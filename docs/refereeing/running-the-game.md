@@ -245,7 +245,7 @@ A retainer is someone a player character hired in town. The employer's player gi
 A retainer's item shows their employer, their pay, what the party owes them, and the experience they keep. The players never see their loyalty score, which the item's title shows.
 
 - **Check loyalty:** Enter a **Modifier** and select **Check loyalty**. The game rolls, and a retainer who fails deserts. The roll is in your feed and not in the players'.
-- **Set terms:** Changes the employer, the loyalty, the pay, or the share of experience, and marks a retainer as deserting. The form sends only what you changed.
+- **Set terms:** Changes the employer, the loyalty, the pay, or the share of experience, and marks a retainer as deserting. The form sends only what you changed. While it's open, the other fields keep up with the game, such as when the party pays what it owes.
 - **Take control** and **Give control:** Moves the retainer's orders from the employer's player to you, and back.
 - **Make player character:** Turns the retainer into a player character, who no longer works for anyone. You confirm it first.
 
@@ -253,7 +253,7 @@ A retainer who deserts during an encounter can only flee, and leaves the party w
 
 ### Add and run a companion
 
-Open **Add a companion** and select **Add companion** beside the character, or use the same button on the **Now** tab. Each character can join once. During an encounter the button reads **Join after encounter**, and the game adds the companion when the encounter ends. **When the encounter ends** on the **Now** tab lists everyone who waits to join or leave.
+Open **Add a companion** and select **Add companion** beside the character, or use the same button on the **Now** tab. Each character can join once. During an encounter the button reads **Join after encounter**, and the game adds the companion when the encounter ends. **When the encounter ends** on the **Now** tab lists everyone who will join or leave.
 
 A companion's item shows their true class and, when the adventure disguises them, the class the players see.
 
@@ -263,7 +263,7 @@ A companion's item shows their true class and, when the adventure disguises them
 - **Make player character:** Turns the companion into a player character.
 - **Remove companion:** Takes the companion out of the party for good. During an encounter it reads **Leave after encounter**.
 
-When a companion is disguised, bxvtt asks you to confirm before any of the first, third, or fourth actions, because the players then see the companion's true class. If you take the companion back, the players' party list shows the disguise again, but they already know.
+When a companion is disguised, bxvtt asks you to confirm before any of the first, third, or fourth actions, because the players then see the companion's true class. The same question comes before those commands on the **All** tab. When the table's rules have players control companions, it also comes before you add a disguised companion to the party. If you take the companion back, the players' party list shows the disguise again, but they already know.
 
 ### Change how hiring goes
 
@@ -284,7 +284,7 @@ Each of these sits where you read the thing in **Key**, or in **Now** for the ro
 - **Quests:** Each quest shows when it starts, the author's **Narration notes** for you, what the players read (**Offer** and **Completion**), and its objectives, rewards, and controls. Each objective shows its own **Narration notes** and the **Reveal** and **Progress** text the players read.
 - **Flags:** Each flag is listed by its key, exactly as the adventure writes it, such as `priory.sluice`, with its current value or **Not set**. Expand a flag to see every value the adventure uses, what sets or checks each one, and a **Set** button for each value. **Set** sends the value exactly as the adventure writes it, so a trigger or gate that checks it matches. **Set another value** opens a form for any other value, and the form offers the adventure's values as buttons. When a flag holds a value that the adventure never uses, its row shows **No match**. When the adventure reads a flag as a count, the flag also has an amount field and **Add**, which adds that amount to the count. The game refuses to add to a flag that holds text or true or false.
 - **Gates:** Each door or way out that only opens on a condition is listed by where it is, such as "Stairs down in the flooded stair". Expand a gate to see what it needs, the flag's current value when it needs a flag, **Show on map**, a button that sets that flag, your **Narration notes**, and the **Refusal** and **Success** text the players read.
-- **Triggers:** Each trigger is titled by the name the author gave it, or by its ID in words when it has no name, such as **Gashnak falls** for `gashnak_falls`, with what fires it on the line below. The search finds a trigger by its name and by its ID. Expand a trigger to fire it by hand with **Fire trigger**, record it as fired without running it with **Mark fired**, and read what it does, **When it fires** (your text), its **Narration notes**, and the **Journal entry** the players read.
+- **Triggers:** Each trigger is titled by the name the author gave it, or by its ID in words when it has no name, such as **Gashnak falls** for `gashnak_falls`, with what fires it on the line below. The search finds a trigger by its name and by its ID. Expand a trigger to fire it by hand with **Fire trigger**, which skips any part the game doesn't allow and tells you why, record it as fired without running it with **Mark fired**, and read what it does, **When it fires** (your text), its **Narration notes**, and the **Journal entry** the players read.
 
 A name inside one part, such as a flag key in a trigger's consequences or a trigger in a flag's uses, is a link. Select it to open that part and move to it. Long author text shows its first lines with **Show more**. **Show IDs** adds each trigger's, quest's, and objective's ID and each gate's cell. Two triggers whose IDs read the same in words, such as `dup_x` and `dup.x`, always show their IDs after the title, and two gates with the same title show their cells. On a phone, **Show on map** closes the table panels so the map you moved is in view.
 

@@ -180,6 +180,31 @@ describe('check.mjs on an adventure with characters who can join', () => {
   });
 });
 
+describe('check.mjs on triggers about members', () => {
+  it('has members of the test party join, leave, and die, and notes the event that is a roll', async () => {
+    const { failures, report } = await check('comings', fixtures.comingsAndGoings());
+    for (const id of [
+      'someone_joins',
+      'someone_is_hired',
+      'someone_leaves',
+      'someone_is_dismissed',
+      'someone_deserts',
+      'someone_dies',
+    ])
+      expect(report).toContain(`${id}: fires`);
+    expect(report).toContain("someone_quits isn't checked: a retainer quits only when a loyalty check fails");
+    expect(failures).toBe(0);
+  });
+
+  it('has a character leave for each reason, and fails a trigger that nothing can fire', async () => {
+    const { failures, report } = await check('goes', fixtures.companionWhoGoes());
+    for (const id of ['tam_is_removed', 'tam_is_dismissed', 'tam_deserts', 'a_player_joins'])
+      expect(report).toContain(`${id}: fires`);
+    expect(report).toContain('FAIL  tam_is_hired: tam joins as a companion');
+    expect(failures).toBe(1);
+  });
+});
+
 describe('check.mjs on a document with unknown fields', () => {
   it('prints where each unknown field is, with the count, and fails', async () => {
     const { failures, report } = await check('misspelled', fixtures.misspelledFields());

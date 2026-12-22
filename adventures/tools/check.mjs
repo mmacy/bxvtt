@@ -463,6 +463,25 @@ async function prepare(session, templateIds) {
   }
 }
 
+// A generated first-level character, whom bxapi hasn't given an id yet.
+async function generateCharacter(name, classId, purchases, equipped, spells) {
+  const { character } = await mustRequest(
+    'POST',
+    '/v1/generate/character',
+    {
+      name,
+      class_id: classId,
+      alignment: 'lawful',
+      purchases: purchases.map((item_id) => ({ item_id })),
+      equip_item_ids: equipped,
+      ...(spells ? { starting_spell_ids: spells } : {}),
+      seed: 7,
+    },
+    200,
+  );
+  return character;
+}
+
 // A party of generated first-level characters, raised to level 8 with `config.partyHp` hit points each, so that
 // the checks can walk into every trap and fight every monster without the party dying.
 async function generateParty() {
@@ -475,21 +494,7 @@ async function generateParty() {
   ];
   const characters = [];
   for (const [classId, purchases, equipped, spells] of kits) {
-    const generated = await mustRequest(
-      'POST',
-      '/v1/generate/character',
-      {
-        name: `Checker ${classId}`,
-        class_id: classId,
-        alignment: 'lawful',
-        purchases: purchases.map((item_id) => ({ item_id })),
-        equip_item_ids: equipped,
-        ...(spells ? { starting_spell_ids: spells } : {}),
-        seed: 7,
-      },
-      200,
-    );
-    const character = generated.character;
+    const character = await generateCharacter(`Checker ${classId}`, classId, purchases, equipped, spells);
     character.level = 8;
     character.max_hp = config.partyHp;
     character.current_hp = config.partyHp;
@@ -741,6 +746,105 @@ async function revealHidden(session, dungeonId, levelNumber, { feature, transiti
   );
 }
 
+// An event that can happen in play and that the checker can't make happen. What waits for it gets a note and doesn't
+// fail, because nothing is wrong with the adventure.
+class NotChecked extends Error {}
+
+// Report a trigger or a quest that didn't do what the document says, or that the checker couldn't try.
+function reportProblem(id, error) {
+  if (error instanceof NotChecked) report.note(`${id} isn't checked: ${error.message}`);
+  else report.fail(`${id}: ${error.message}`);
+}
+
+// The member an event happens to: the character a pattern names, who joins first, or the adventure's first character.
+// An adventure without characters uses the dwarf of the test party, who has no part in getting past a monster's defenses.
+async function someone(session, characterRef) {
+  await session.calm();
+  const ref = characterRef ?? session.adventure.characters?.[0]?.id;
+  if (ref !== undefined) {
+    await joinCharacter(session, ref);
+    return (await session.referee()).joined_characters[ref];
+  }
+  const living = session.view.party.filter((member) => !member.conditions.includes('dead'));
+  return (living.find((member) => member.class_id === 'dwarf') ?? living.at(-1)).id;
+}
+
+// Have someone join as the pattern says. An adventure's own character always joins as a companion.
+async function makeMemberJoin(session, { kind, character_ref: ref }, conditions) {
+  const { characters } = session.adventure;
+  if (ref != null || (characters?.length > 0 && (kind ?? 'companion') === 'companion')) {
+    if ((kind ?? 'companion') !== 'companion')
+      throw new Error(`${ref} joins as a companion, so nothing makes them join as a ${kind}`);
+    await session.calm();
+    await holdConditions(session, conditions, 'when the encounter closed');
+    return joinCharacter(session, ref ?? characters[0].id);
+  }
+  if (kind === 'companion') throw new Error('the adventure has no characters, so no companion can join');
+  if (kind === 'retainer') return hireSomeone(session, conditions);
+  await session.calm();
+  await holdConditions(session, conditions, 'when the encounter closed');
+  const character = await generateCharacter('Checker newcomer', 'fighter', [], []);
+  return session.must({ command_type: 'add_member', character }, 'a new player character joining');
+}
+
+// Hire a retainer in town. Whether someone takes an offer is a roll, so each living player character offers each
+// applicant twice what they ask, over several searches.
+async function hireSomeone(session, conditions) {
+  if (session.mode !== 'town') await session.toTown();
+  await session.must({ command_type: 'grant_coins', character_id: session.first.id, coins: { gp: 100_000 } });
+  await holdConditions(session, conditions, 'when the party went to town');
+  for (let search = 0; search < 5; search += 1) {
+    await session.must({ command_type: 'seek_retainers' }, 'looking for retainers');
+    for (const applicant of session.view.town_applicants) {
+      for (const employer of session.view.party) {
+        if (employer.kind !== 'player_character') continue;
+        const outcome = await session.command({
+          command_type: 'offer_retainer',
+          character_id: employer.id,
+          applicant_id: applicant.id,
+          wage_cp_per_day: applicant.wage_cp_per_day * 2,
+          treasure_share_pct: applicant.treasure_share_pct,
+        });
+        if ((await session.referee()).party.retainers?.length > 0) return outcome;
+      }
+    }
+  }
+  throw new NotChecked('nobody for hire in town took an offer');
+}
+
+// Have someone leave the party for the reason the pattern gives, or any way that fits when it gives none.
+async function makeMemberLeave(session, { reason, character_ref: ref }, conditions) {
+  if (reason === 'quit')
+    throw new NotChecked('a retainer quits only when a loyalty check fails, which is a roll');
+  const character = ref ?? session.adventure.characters?.[0]?.id;
+  if (reason === 'left' && character === undefined)
+    throw new Error('the adventure has no characters, so no companion can leave');
+  const memberId = await someone(session, ref);
+  if (reason === 'dismissed' || reason === 'deserted') {
+    // Only a retainer deserts or is dismissed, so the referee makes them one. An employer dismisses them in town.
+    const employer = session.view.party.find(
+      (member) =>
+        member.kind === 'player_character' && member.id !== memberId && !member.conditions.includes('dead'),
+    );
+    await session.must(
+      { command_type: 'set_retainer', member_id: memberId, employer_id: employer.id },
+      'making someone a retainer',
+    );
+    if (reason === 'dismissed' && session.mode !== 'town') await session.toTown();
+  }
+  await holdConditions(session, conditions, 'when the party was made ready');
+  if (reason === 'dismissed')
+    return session.must({ command_type: 'dismiss_retainer', member_id: memberId }, 'dismissing a retainer');
+  if (reason === 'deserted')
+    return session.must(
+      { command_type: 'set_retainer', member_id: memberId, deserting: true },
+      'a retainer deserting',
+    );
+  if (reason !== 'removed' && character !== undefined)
+    return session.must({ command_type: 'leave_party', character_ref: character }, `${character} leaving`);
+  return session.must({ command_type: 'remove_member', character_id: memberId }, 'removing a member');
+}
+
 // Make the event a pattern matches happen, after making its conditions hold.
 async function satisfy(session, pattern, conditions = []) {
   const adventure = session.adventure;
@@ -897,26 +1001,18 @@ async function satisfy(session, pattern, conditions = []) {
       await holdConditions(session, conditions, `when the party was placed at ${feature.id}`);
       return session.must({ command_type: 'use_feature', feature_id: feature.id }, `using ${feature.id}`);
     }
-    // Someone joins, leaves, or dies (osrlib 2.35.0). The checker uses the character the pattern names, or else the
-    // adventure's first one.
+    // Someone joins, leaves, or dies (osrlib 2.35.0).
     case 'member_joined':
+      return makeMemberJoin(session, pattern, conditions);
     case 'member_left':
+      return makeMemberLeave(session, pattern, conditions);
     case 'member_died': {
-      const ref = pattern.character_ref ?? adventure.characters?.[0]?.id;
-      if (ref === undefined || (pattern.kind ?? 'companion') !== 'companion')
-        throw new Error(`the checker can't make a ${pattern.pattern_type} event happen for ${pattern.kind}`);
-      await session.calm();
-      const joined = await joinCharacter(session, ref);
-      if (pattern.pattern_type === 'member_joined') return joined;
-      await holdConditions(session, conditions, `when ${ref} joined`);
-      if (pattern.pattern_type === 'member_left')
-        return session.must({ command_type: 'leave_party', character_ref: ref }, `${ref} leaving`);
-      const referee = await session.referee();
-      const memberId = referee.joined_characters[ref];
-      const member = referee.party.members.find((m) => m.id === memberId);
+      const memberId = await someone(session, pattern.character_ref);
+      await holdConditions(session, conditions, 'when the party was made ready');
+      const member = (await session.referee()).party.members.find((m) => m.id === memberId);
       return session.must(
         { command_type: 'damage_member', character_id: memberId, amount: member.current_hp },
-        `killing ${ref}`,
+        `killing ${member.name}`,
       );
     }
     default:
@@ -1034,7 +1130,7 @@ async function playTriggers(adventure, open) {
       report.pass(`${trigger.id}: fires (${did})`);
       for (const note of session.notes) report.note(`${trigger.id}: ${note}`);
     } catch (error) {
-      report.fail(`${trigger.id}: ${error.message}`);
+      reportProblem(trigger.id, error);
     }
   }
 }
@@ -1211,7 +1307,7 @@ async function checkFile(name, document) {
         `${quest.id}: ${progress}${quest.concludes_adventure ? ', and the adventure ends in victory' : ''}`,
       );
     } catch (error) {
-      report.fail(`${quest.id}: ${error.message}`);
+      reportProblem(quest.id, error);
     }
   }
 }

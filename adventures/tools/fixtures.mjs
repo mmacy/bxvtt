@@ -400,3 +400,40 @@ export const companions = () =>
       trigger('odile_dies', { pattern_type: 'member_died', character_ref: 'odile' }),
     ],
   });
+
+// A valid adventure with no characters, whose triggers wait for a member to join or leave in every way that a member of
+// the test party can, and for anyone to die. One waits for a retainer to quit, which is a roll.
+export const comingsAndGoings = () =>
+  adventure('Comings and goings', {
+    triggers: [
+      trigger('someone_joins', { pattern_type: 'member_joined', character_ref: null, kind: null }),
+      trigger('someone_is_hired', { pattern_type: 'member_joined', character_ref: null, kind: 'retainer' }),
+      trigger('someone_leaves', { pattern_type: 'member_left', character_ref: null, reason: null }),
+      trigger('someone_is_dismissed', {
+        pattern_type: 'member_left',
+        character_ref: null,
+        reason: 'dismissed',
+      }),
+      trigger('someone_deserts', { pattern_type: 'member_left', character_ref: null, reason: 'deserted' }),
+      trigger('someone_quits', { pattern_type: 'member_left', character_ref: null, reason: 'quit' }),
+      trigger('someone_dies', { pattern_type: 'member_died', character_ref: null }),
+    ],
+  });
+
+// The same events for Tam, who is a character of the adventure. Nothing can make the last one happen, because a
+// character always joins as a companion.
+export const companionWhoGoes = () =>
+  adventure('A companion who goes', {
+    characters: [character({ id: 'tam', name: 'Tam', class_id: 'fighter', item_ids: [] })],
+    triggers: [
+      trigger('tam_is_removed', { pattern_type: 'member_left', character_ref: 'tam', reason: 'removed' }),
+      trigger('tam_is_dismissed', { pattern_type: 'member_left', character_ref: 'tam', reason: 'dismissed' }),
+      trigger('tam_deserts', { pattern_type: 'member_left', character_ref: 'tam', reason: 'deserted' }),
+      trigger('a_player_joins', {
+        pattern_type: 'member_joined',
+        character_ref: null,
+        kind: 'player_character',
+      }),
+      trigger('tam_is_hired', { pattern_type: 'member_joined', character_ref: 'tam', kind: 'retainer' }),
+    ],
+  });
