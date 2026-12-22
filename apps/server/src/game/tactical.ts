@@ -28,6 +28,7 @@ import {
   marchingMembers,
   orderedBy,
 } from '@bxvtt/shared/protocol';
+import { confusedTurns } from '@bxvtt/shared/text';
 import type { Context } from '../context';
 import { json, str } from '../db';
 import { ApiError, parseBody } from '../errors';
@@ -47,6 +48,13 @@ const TableParams = z.object({ tableId: z.string() });
 
 /** The condition of a member under the *confusion* spell. */
 const CONFUSED = 'confused';
+const ONLY_CONFUSED: ReadonlySet<string> = new Set([CONFUSED]);
+const DEAD = 'dead';
+/**
+ * The conditions of a combatant whom the player view shows with `able: false`. The view says so before and after a
+ * command. The events in between only name the conditions.
+ */
+const CANT_ACT: ReadonlySet<string> = new Set([DEAD, 'paralysed', 'petrified', 'asleep']);
 /** How long the server waits before it asks bxapi again for a preview that failed. */
 const PREVIEW_RETRY_MS = 5000;
 /** The most area previews the server keeps for one table at one revision. */
@@ -111,15 +119,49 @@ export function membersSessionPlays(view: PlayerView, referee: Pick<RefereeState
 }
 
 /**
- * The confused members whose turns the session played in one command. A turn the session plays always ends in these
- * events, and the member the command names never had one. What remains is to tell such a member from one whose turn
- * somebody else ended, as `end_tactical_turn` does for the whole party:
+ * Whether a member had one of the conditions when the event at `index` happened: the condition they had before the
+ * command, changed by each event up to there. An effect that ends takes its condition away only when no other effect
+ * gives it. The events don't say which, so a member who still has the condition after the command, and didn't gain it
+ * again, kept it.
+ */
+function hadCondition(
+  id: string,
+  conditions: ReadonlySet<string>,
+  index: number,
+  events: readonly GameEvent[],
+  before: PlayerView,
+  after: PlayerView,
+): boolean {
+  const inView = (view: PlayerView) =>
+    [...view.party, ...view.companions].find((member) => member.id === id)?.conditions ?? [];
+  const kept = new Set(inView(after));
+  const had = new Set(inView(before).filter((condition) => conditions.has(condition)));
+  const gains = (event: GameEvent, condition: string) =>
+    event.event_type === 'condition_gained' && event.target_id === id && event.condition === condition;
+  events.slice(0, index).forEach((event, position) => {
+    if (event.event_type === 'death' && event.target_id === id && conditions.has(DEAD)) had.add(DEAD);
+    if (event.event_type === 'condition_gained' && event.target_id === id && conditions.has(event.condition))
+      had.add(event.condition);
+    if (event.event_type === 'condition_removed' && event.target_id === id) {
+      const { condition } = event;
+      const regained = events.slice(position + 1).some((later) => gains(later, condition));
+      if (regained || !kept.has(condition)) had.delete(condition);
+    }
+  });
+  return had.size > 0;
+}
+
+/**
+ * The confused members whose turns the session played in one command. Such a turn always ends in these events, for a
+ * member whom the command doesn't name, who is confused and able to act as the turn begins, and whom the round's
+ * saving throw didn't free. Other turns end there too, and none of them meets all of that:
  *
- * - Before the command, the round already had the member's failed saving throw.
- * - The turn started and ended in the same command.
- * - The confusion caught the member during the command, so the round had no saving throw of theirs before it.
+ * - `end_tactical_turn` ends the turns of the whole party. A member whose turn it ends isn't confused then, or made
+ *   the saving throw. A monster that acts later in the same command can still confuse them.
+ * - The round ends the turn of a member who had started it and then died, fell asleep, or can't act for another
+ *   reason. That member had no turn to play.
  *
- * A member who dies before their turn has none, though the round still ends the turn that they had begun.
+ * A turn that starts and ends in one command is the named member's own, or one the session plays.
  *
  * @param command - The command's events and the party member it names.
  * @param before - The player view before the command, and the referee state then, or `null` when the server didn't
@@ -131,40 +173,29 @@ export function confusedTurnsPlayed(
   before: { view: PlayerView; referee: Pick<RefereeState, 'battle'> | null },
   after: PlayerView,
 ): string[] {
-  const turns = (code: string) =>
-    command.events.flatMap((event) =>
-      event.event_type === 'tactical_turn' && event.code === code ? [event.combatant_id] : [],
-    );
-  const started = new Set(turns('tactical.turn.started'));
-  const isMember = (id: string) =>
-    [before.view, after].some((view) =>
-      [...view.party, ...view.companions].some((member) => member.id === id),
-    );
-  const isConfused = (id: string) =>
-    [...after.party, ...after.companions].some(
-      (member) => member.id === id && member.conditions.includes(CONFUSED),
-    );
-  const round = before.referee?.battle?.grid?.round;
-  const failed = before.referee === null ? [] : membersSessionPlays(before.view, before.referee);
-  const diedFirst = (id: string) => {
-    const death = command.events.findIndex((event) => event.event_type === 'death' && event.target_id === id);
-    const end = command.events.findIndex(
-      (event) =>
-        event.event_type === 'tactical_turn' &&
-        event.code === 'tactical.turn.ended' &&
-        event.combatant_id === id,
-    );
-    return death !== -1 && death < end;
-  };
-  return turns('tactical.turn.ended').filter(
-    (id) =>
-      id !== command.actorId &&
-      isMember(id) &&
-      !diedFirst(id) &&
-      (failed.includes(id) ||
-        started.has(id) ||
-        (round != null && !round.confusion_checked.includes(id) && isConfused(id))),
+  const { events, actorId } = command;
+  const members = new Set(
+    [before.view, after].flatMap((view) => [...view.party, ...view.companions].map((member) => member.id)),
   );
+  const started = new Set(
+    events.flatMap((event) =>
+      event.event_type === 'tactical_turn' && event.code === 'tactical.turn.started'
+        ? [event.combatant_id]
+        : [],
+    ),
+  );
+  const round = before.referee?.battle?.grid?.round;
+  return events.flatMap((event) => {
+    if (event.event_type !== 'tactical_turn' || event.code !== 'tactical.turn.ended') return [];
+    const id = event.combatant_id;
+    if (id === actorId || !members.has(id)) return [];
+    if (!started.has(id) && (round == null || round.free_will.includes(id))) return [];
+    const [turn] = confusedTurns(events, [id]);
+    if (turn === undefined) return [];
+    const had = (conditions: ReadonlySet<string>) =>
+      hadCondition(id, conditions, turn.at, events, before.view, after);
+    return had(ONLY_CONFUSED) && !had(CANT_ACT) ? [id] : [];
+  });
 }
 
 /** A preview the server holds for one table, with the revision and declarations it judged. */

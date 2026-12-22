@@ -27,6 +27,13 @@ const event = (fields: Record<string, unknown>) => fields as unknown as GameEven
 const turn = (code: 'started' | 'ended', combatant_id: string) =>
   event({ event_type: 'tactical_turn', code: `tactical.turn.${code}`, combatant_id });
 
+const gains = (target_id: string, condition: string) =>
+  event({ event_type: 'condition_gained', code: 'effects.condition.gained', target_id, condition });
+const loses = (target_id: string, condition: string) =>
+  event({ event_type: 'condition_removed', code: 'effects.condition.removed', target_id, condition });
+const walks = (combatant_id: string) =>
+  event({ event_type: 'combatant_moved', code: 'tactical.combatant.moved', combatant_id });
+
 describe('confusedTurnsPlayed', () => {
   it('takes the members whose saving throw failed, and leaves out one who made it', () => {
     const view = viewWith(WREN, TOMAS);
@@ -49,7 +56,7 @@ describe('confusedTurnsPlayed', () => {
   it('takes a member whom the command itself confused after their turn began', () => {
     expect(
       confusedTurnsPlayed(
-        { events: [turn('ended', TAM), turn('ended', TOMAS)], actorId: TAM },
+        { events: [turn('ended', TAM), gains(TOMAS, 'confused'), turn('ended', TOMAS)], actorId: TAM },
         { view: viewWith(), referee: roundWith([]) },
         viewWith(TOMAS),
       ),
@@ -60,7 +67,7 @@ describe('confusedTurnsPlayed', () => {
     const view = viewWith(WREN, TOMAS);
     const events = [
       turn('started', WREN),
-      event({ event_type: 'death', code: 'combat.death', target_id: TOMAS }),
+      event({ event_type: 'death', code: 'combat.death.died', target_id: TOMAS }),
       turn('ended', WREN),
       turn('ended', TOMAS),
       turn('started', 'monster-0001'),
@@ -69,5 +76,92 @@ describe('confusedTurnsPlayed', () => {
     expect(
       confusedTurnsPlayed({ events, actorId: null }, { view, referee: roundWith([WREN, TOMAS]) }, view),
     ).toEqual([WREN]);
+  });
+
+  it("leaves out turns that the party ended before a monster's spell confused them in the same command", () => {
+    const events = [
+      turn('ended', WREN),
+      turn('ended', TOMAS),
+      turn('started', 'monster-0001'),
+      gains(WREN, 'confused'),
+      gains(TOMAS, 'confused'),
+      turn('ended', 'monster-0001'),
+    ];
+    expect(
+      confusedTurnsPlayed(
+        { events, actorId: null },
+        { view: viewWith(), referee: roundWith([]) },
+        viewWith(WREN, TOMAS),
+      ),
+    ).toEqual([]);
+  });
+
+  it.each(['asleep', 'paralysed', 'petrified'])(
+    'leaves out a confused member who had started a turn and is then %s',
+    (condition) => {
+      const view = viewWith(WREN, TOMAS);
+      const events = [
+        turn('ended', TAM),
+        gains(WREN, condition),
+        turn('ended', WREN),
+        walks(TOMAS),
+        turn('ended', TOMAS),
+      ];
+      expect(
+        confusedTurnsPlayed({ events, actorId: TAM }, { view, referee: roundWith([WREN, TOMAS]) }, view),
+      ).toEqual([TOMAS]);
+    },
+  );
+
+  it('takes a member who dies or falls asleep in the turn itself, as one who walks into burning oil does', () => {
+    const view = viewWith(WREN, TOMAS);
+    const events = [
+      walks(WREN),
+      event({ event_type: 'death', code: 'combat.death.died', target_id: WREN }),
+      turn('ended', WREN),
+      turn('started', TOMAS),
+      walks(TOMAS),
+      gains(TOMAS, 'asleep'),
+      turn('ended', TOMAS),
+    ];
+    expect(
+      confusedTurnsPlayed({ events, actorId: TAM }, { view, referee: roundWith([WREN, TOMAS]) }, view),
+    ).toEqual([WREN, TOMAS]);
+  });
+
+  it('takes no turn that starts and ends in one command for a member who is not confused then', () => {
+    const events = [
+      loses(WREN, 'confused'),
+      turn('started', WREN),
+      turn('ended', WREN),
+      turn('started', TOMAS),
+      turn('ended', TOMAS),
+      gains(TOMAS, 'confused'),
+    ];
+    expect(
+      confusedTurnsPlayed(
+        { events, actorId: null },
+        { view: viewWith(WREN), referee: null },
+        viewWith(TOMAS),
+      ),
+    ).toEqual([]);
+  });
+
+  it('takes a member who loses one of two confusions, and one whose confusion ends after the turn', () => {
+    const events = [
+      loses(WREN, 'confused'),
+      turn('started', WREN),
+      turn('ended', WREN),
+      turn('started', TOMAS),
+      turn('ended', TOMAS),
+      loses(TOMAS, 'confused'),
+    ];
+    expect(
+      confusedTurnsPlayed(
+        { events, actorId: null },
+        { view: viewWith(WREN, TOMAS), referee: null },
+        viewWith(WREN),
+      ),
+    ).toEqual([WREN, TOMAS]);
   });
 });

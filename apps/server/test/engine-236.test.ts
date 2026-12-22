@@ -77,6 +77,31 @@ interface MuddledBattle {
  * @param weapon - Wren's one weapon.
  */
 async function muddledBattle(radius: number, weapon: string): Promise<MuddledBattle> {
+  const battle = await gridBattle(radius, weapon, { tactical_side_turns: 'combatants' });
+  const { referee, tableId, send } = battle;
+  await referee.client.declareTactical(tableId, TAM, { spell_id: 'muddle' });
+  const opened = await referee.client.openTacticalRound(tableId);
+  const wrenStands = opened.game.view.encounter?.tactical?.combatants.find((e) => e.id === WREN)?.square;
+  const cast = await send(referee, {
+    command_type: 'take_tactical_action',
+    action: {
+      character_id: TAM,
+      action: 'cast',
+      spell_id: 'muddle',
+      spell_mode: 'confuse',
+      aim: wrenStands,
+    },
+  });
+  expect(cast.rejections).toEqual([]);
+  return battle;
+}
+
+/** Starts the battle of {@link muddledBattle} and stops before its first round, with nobody confused. */
+async function gridBattle(
+  radius: number,
+  weapon: string,
+  turns: { individual_initiative?: boolean; tactical_side_turns?: 'phases' | 'combatants' },
+): Promise<MuddledBattle> {
   const server = await startServer({}, { 'muddle.json': await muddleAdventure(radius) });
   const referee = await createUser(server, 'Rhea');
   const alice = await createUser(server, 'Alice');
@@ -84,7 +109,7 @@ async function muddledBattle(radius: number, weapon: string): Promise<MuddledBat
   const tableId = (await createTable(referee, [alice, bob], 'Muddled')).id;
   await referee.client.updateTable(tableId, {
     settings: {
-      ruleset: { combat_mode: 'tactical', tactical_side_turns: 'combatants' },
+      ruleset: { combat_mode: 'tactical', ...turns },
       auto_resolve: false,
       caller_user_id: alice.id,
       party_control: 'caller',
@@ -157,20 +182,6 @@ async function muddledBattle(radius: number, weapon: string): Promise<MuddledBat
     party_aware: true,
   });
   await send(referee, { command_type: 'engage_battle' });
-  await referee.client.declareTactical(tableId, TAM, { spell_id: 'muddle' });
-  const opened = await referee.client.openTacticalRound(tableId);
-  const wrenStands = opened.game.view.encounter?.tactical?.combatants.find((e) => e.id === WREN)?.square;
-  const cast = await send(referee, {
-    command_type: 'take_tactical_action',
-    action: {
-      character_id: TAM,
-      action: 'cast',
-      spell_id: 'muddle',
-      spell_mode: 'confuse',
-      aim: wrenStands,
-    },
-  });
-  expect(cast.rejections).toEqual([]);
   return battle;
 }
 
@@ -251,6 +262,57 @@ describe('osrlib 2.36.0: confused members on a grid', () => {
     // Wren sleeps and Tomas is dead, so the session played no turn, and the feed says nothing of one.
     for (const user of [battle.alice, battle.bob, battle.referee])
       expect((await lastGameEntry(user, battle.tableId)).confused_turns).toBeUndefined();
+  });
+});
+
+describe('osrlib 2.36.0: turns on a grid with nobody confused', () => {
+  it.each([
+    ['in phases', { tactical_side_turns: 'phases' }],
+    ['one member at a time', { tactical_side_turns: 'combatants' }],
+    ['with individual initiative', { individual_initiative: true }],
+  ] as const)('are never recorded as confused turns, %s', async (_, turns) => {
+    const battle = await gridBattle(5, 'sword', turns);
+    const { referee, tableId, send } = battle;
+    try {
+      const grid = () => battle.game.view.encounter?.tactical;
+      const open = async () => {
+        const opened = await referee.client.openTacticalRound(tableId);
+        expect(opened.accepted).toBe(true);
+        battle.game = opened.game;
+      };
+      const endTurns = async () => {
+        for (let turn = 0; turn < 10 && grid()?.round_open; turn += 1)
+          expect((await send(referee, { command_type: 'end_tactical_turn' })).accepted).toBe(true);
+        expect(grid()?.round_open).toBe(false);
+      };
+      const condition = (character_id: string, name: string) =>
+        send(referee, { command_type: 'set_member_condition', character_id, condition: name });
+      // One member acts, or delays where the rules allow it, and everyone else's turn ends.
+      await open();
+      const [first] = grid()?.acting ?? [];
+      const command =
+        'individual_initiative' in turns
+          ? { command_type: 'end_tactical_turn', character_id: first, delay: true }
+          : { command_type: 'take_tactical_action', action: { character_id: first, action: 'hold' } };
+      expect((await send(referee, command)).accepted).toBe(true);
+      await endTurns();
+      // One member can't act and one is afraid from the start, and one falls asleep during the round.
+      await condition(WREN, 'paralysed');
+      await condition(TOMAS, 'afraid');
+      await open();
+      await condition(TAM, 'asleep');
+      await endTurns();
+
+      const feed = await referee.client.getFeed(tableId, { limit: 100 });
+      const entries = feed.entries.filter((entry): entry is GameEntry => entry.kind === 'game');
+      const ended = entries.flatMap((entry) =>
+        entry.events.filter((event) => event.code === 'tactical.turn.ended'),
+      );
+      expect(ended.length).toBeGreaterThan(3);
+      expect(entries.filter((entry) => entry.confused_turns !== undefined)).toEqual([]);
+    } finally {
+      await battle.server.close();
+    }
   });
 });
 
