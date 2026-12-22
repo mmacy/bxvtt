@@ -1,7 +1,7 @@
 /** The people for hire: the search that finds them, and a row for each with what they ask. */
 import type { ApplicantView } from '@bxvtt/shared/bxapi';
-import { capitalizeFirst, formatInteger, joinList, shareShort, wagePhrase } from '@bxvtt/shared/text';
-import { useMemo, useState } from 'react';
+import { capitalizeFirst, count, formatInteger, joinList, shareShort, wagePhrase } from '@bxvtt/shared/text';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   levelClassLine,
   underTitle,
@@ -15,7 +15,7 @@ import {
   useSendCommand,
 } from '@/app';
 import { Badge, BadgePopover, Banner, Button, EmptyState, Panel } from '@/ui';
-import { useFirstReason } from './hooks';
+import { useFirstReason, useOfferRefusal } from './hooks';
 import { OfferDialog } from './OfferDialog';
 import { OutsiderToken, usePanelHeading } from './parts';
 import {
@@ -36,15 +36,43 @@ function searchHint(feeGp: number, replaces: boolean): string {
   return `Looking ${takes}, and you might find no one.`;
 }
 
-/** The characters who already asked. Three or more names don't fit a phone, so a count opens the list. */
+/**
+ * The characters who already asked, on one line: every name when they fit, or else the first one and a count of the
+ * others. A badge that leaves out a name, or cuts off a long one, opens the whole list.
+ */
 function RefusedBadge({ names }: { names: readonly string[] }) {
-  if (names.length === 0) return null;
-  if (names.length <= 2) return <Badge className={styles.refused}>{`Refused ${names.join(', ')}`}</Badge>;
+  const slot = useRef<HTMLSpanElement>(null);
+  const [fits, setFits] = useState(true);
+  const [first = '', ...others] = names;
   const all = `Refused ${joinList(names)}`;
+  useLayoutEffect(() => {
+    const element = slot.current;
+    if (element === null) return;
+    const measure = () => {
+      const whole = element.firstElementChild;
+      if (whole !== null) setFits(whole.scrollWidth <= element.clientWidth);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [all]);
+  if (names.length === 0) return null;
   return (
-    <BadgePopover buttonLabel={all} popoverLabel="Refused" content={all}>
-      {`Refused ${names.length} offers`}
-    </BadgePopover>
+    <span ref={slot} className={styles.refused}>
+      <span className={styles.refusedSize} aria-hidden="true">
+        <Badge>{all}</Badge>
+      </span>
+      {fits ? (
+        <Badge>{all}</Badge>
+      ) : (
+        <BadgePopover buttonLabel={all} popoverLabel="Refused" content={all} className={styles.refusedShort}>
+          <span className={styles.refusedText}>
+            {others.length === 0 ? all : `Refused ${first} and ${others.length} more`}
+          </span>
+        </BadgePopover>
+      )}
+    </span>
   );
 }
 
@@ -53,14 +81,15 @@ function useOfferReason(): (applicant: ApplicantView) => string | null {
   const view = usePlayerView();
   const controllable = useControllableMembers();
   const referee = useIsReferee();
-  const firstReason = useFirstReason();
+  const refusalReason = useOfferRefusal();
   return (applicant) => {
     const mine = offerers(view?.party ?? [], controllable);
     if (mine.length === 0) return 'You need a character in the party to make an offer.';
     const refusals = mine.map((member) => view?.town_offer_rejections?.[member.id]?.[applicant.id] ?? []);
     if (refusals.some((list) => list.length === 0)) return null;
-    if (new Set(refusals.map((list) => list[0]?.code)).size === 1)
-      return firstReason(refusals[0], 'offer_retainer');
+    const [first] = mine;
+    if (first !== undefined && new Set(refusals.map((list) => list[0]?.code)).size === 1)
+      return refusalReason(first, refusals[0]);
     return referee
       ? `No one in the party can hire ${applicant.name} now.`
       : `None of your characters can hire ${applicant.name} now.`;
@@ -84,8 +113,10 @@ function ApplicantRow({
       <OutsiderToken person={applicant} />
       <div className={styles.who}>
         <span className={styles.nameLine}>
-          <span className={styles.name}>{applicant.name}</span>
-          {isNew && <Badge tone="info">New</Badge>}
+          <span className={styles.nameLine}>
+            <span className={styles.name}>{applicant.name}</span>
+            {isNew && <Badge tone="info">New</Badge>}
+          </span>
           {view !== null && <RefusedBadge names={refusedNames(view, applicant.id)} />}
         </span>
         <span className={styles.sub}>{levelClassLine(applicant)}</span>
@@ -140,16 +171,16 @@ export function Applicants() {
     else if (result.status !== 'conflict') setError(result.message);
   };
 
-  const count = applicants.length;
+  const total = applicants.length;
   return (
     <div ref={wrapper}>
       <Panel
         title="For hire"
-        meta={count === 0 ? undefined : `${count} ${count === 1 ? 'person' : 'people'}`}
+        meta={total === 0 ? undefined : count(total, 'person', 'people')}
         bodyPadding="none"
       >
         <div className={styles.search}>
-          <p className={styles.hint}>{searchHint(view?.town_retainer_search_fee_gp ?? 0, count > 0)}</p>
+          <p className={styles.hint}>{searchHint(view?.town_retainer_search_fee_gp ?? 0, total > 0)}</p>
           <Button
             variant="secondary"
             icon="search"
@@ -169,7 +200,7 @@ export function Applicants() {
         <p className="visually-hidden" role="status">
           {heard}
         </p>
-        {count > 0 ? (
+        {total > 0 ? (
           <ul className={styles.list} aria-label="For hire">
             {applicants.map((applicant) => (
               <ApplicantRow

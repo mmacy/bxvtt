@@ -113,6 +113,17 @@ describe('the top of the stage', () => {
     expect(playSound.mock.calls).toEqual([['level'], ['level']]);
   });
 
+  it('puts an open journal note away while the battle board is open, and shows it once the board collapses', () => {
+    const { store } = renderWithTable(<PlayShell />, { snapshot: fixtureSnapshot('exploring', 'player') });
+    arrive(store, 'move_party', [journal]);
+    expect(screen.getByRole('region', { name: 'Journal entry' })).toBeInTheDocument();
+    const { game, declarations } = fixtureSnapshot('battle', 'player');
+    act(() => store.setState({ game, declarations }));
+    expect(screen.queryByRole('region', { name: 'Journal entry' })).not.toBeInTheDocument();
+    act(() => screen.getByRole('button', { name: 'Collapse the battle board' }).click());
+    expect(screen.getByRole('region', { name: 'Journal entry' })).toBeInTheDocument();
+  });
+
   it('counts a journal entry as unread when it is the first entry in the feed', () => {
     const loaded = fixtureSnapshot('exploring', 'player');
     // A table of its own, so no read mark from another test applies.

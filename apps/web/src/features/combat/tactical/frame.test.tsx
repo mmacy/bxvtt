@@ -248,7 +248,7 @@ describe('members and spectators', () => {
     const { user } = renderWithTable(<BattleTab />, {
       snapshot: fixtureSnapshot('tactical-declare', 'player'),
     });
-    const party = screen.getByRole('region', { name: 'Party' });
+    const party = screen.getByRole('list', { name: 'Declare round 1' });
     expect(within(party).getByRole('button', { name: 'Brenna' })).toBeInTheDocument();
     expect(within(party).queryByText('On the field')).not.toBeInTheDocument();
     await user.click(within(party).getByRole('button', { name: "Open Wren's character sheet" }));

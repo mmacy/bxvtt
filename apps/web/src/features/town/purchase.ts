@@ -1,10 +1,11 @@
 /** Sending purchases and keeping what each one changed. */
 import { describeEvents } from '@bxvtt/shared/text';
-import type { MemberView } from '@bxvtt/shared/bxapi';
+import type { MemberView, Rejection } from '@bxvtt/shared/bxapi';
 import { useCallback, useState } from 'react';
 import { useParty, useSendCommand, useTextContext } from '@/app';
 import { cartLines, purchaseItemIds } from './cartLines';
 import type { ShopItem } from './equipment';
+import { COIN_KEYS } from './exchange';
 import { readPurse, type Purse } from './inventory';
 import { useTownUi } from './townUi';
 
@@ -26,6 +27,26 @@ export interface PurchaseProblem {
   memberId: string;
   memberName: string;
   message: string;
+  /** Why bxapi refused the purchase. Empty when it never reached bxapi. */
+  rejections: readonly Rejection[];
+  /** What the buyer carried in coins when the purchase failed. */
+  purse: Purse;
+}
+
+/** What the purchase cost, in gold pieces, when bxapi refused it because the buyer lacks the coins, or else `null`. */
+export function lackedGold(problem: PurchaseProblem): number | null {
+  const cost = problem.rejections.find((entry) => entry.code === 'items.purchase.insufficient_funds')?.params
+    ?.cost_gp;
+  return typeof cost === 'number' ? cost : null;
+}
+
+/** Whether a refusal for lack of coins still stands. Once the buyer's coins change, the next try can end differently. */
+function stands(problem: PurchaseProblem, party: readonly MemberView[]): boolean {
+  if (lackedGold(problem) === null) return true;
+  const buyer = party.find((member) => member.id === problem.memberId);
+  if (buyer === undefined) return true;
+  const purse = readPurse(buyer);
+  return COIN_KEYS.every((key) => purse[key] === problem.purse[key]);
 }
 
 let nextReportId = 1;
@@ -80,7 +101,13 @@ export function usePurchase(items: readonly ShopItem[]) {
       } else if (result.status === 'refused' || result.status === 'error' || result.status === 'skipped') {
         setProblems((previous) => [
           ...previous.filter((problem) => problem.memberId !== member.id),
-          { memberId: member.id, memberName: member.name, message: result.message },
+          {
+            memberId: member.id,
+            memberName: member.name,
+            message: result.message,
+            rejections: result.status === 'refused' ? result.rejections : [],
+            purse: purseBefore,
+          },
         ]);
       }
     },
@@ -106,5 +133,12 @@ export function usePurchase(items: readonly ShopItem[]) {
     setProblems((previous) => previous.filter((problem) => problem.memberId !== memberId));
   }, []);
 
-  return { buy, pending, reports, problems, dismiss, clearProblem };
+  return {
+    buy,
+    pending,
+    reports,
+    problems: problems.filter((problem) => stands(problem, party)),
+    dismiss,
+    clearProblem,
+  };
 }

@@ -17,6 +17,7 @@ import {
   TacticalStage,
   useTacticalUi,
   useBattleMapShown,
+  useBoardOpen,
 } from '@/features/combat';
 import { ScenePanel } from '@/features/explore';
 import { TownStage, useSquareOnArrival } from '@/features/town';
@@ -93,6 +94,8 @@ export function Stage() {
   // Below the phone breakpoint the battle and the summary after it fill the stage instead of floating over the map.
   const phone = useMediaQuery(`(max-width: ${breakpoints.phone - 1}px)`);
   const mapShown = useBattleMapShown();
+  // The journal note would cover the board's range track, so it waits until the board is out of the way.
+  const holdJournal = useBoardOpen() && mode === 'battle';
   const momentsShown = useMomentsShown();
   // In town the notice is the first thing in the town's content instead, where it covers nothing.
   const lastStanding = useLastStanding() !== null && mode === 'exploring' && location?.kind === 'dungeon';
@@ -142,7 +145,7 @@ export function Stage() {
           <RejoinPrompt />
           <PickPrompt />
           {lastStanding && <LastStanding />}
-          <Moments onMap={!inTown} />
+          <Moments onMap={!inTown} holdJournal={holdJournal} />
         </div>
         {/* The scene panel stays mounted for the whole game, so it follows the party through the town and each fight
             and knows an arrival from a page load. On a phone the fight's summary fills the stage, so the scene card

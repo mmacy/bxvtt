@@ -135,6 +135,23 @@ export interface PlaybackStripProps {
 /** The keys of the playback controls. */
 export const PLAYBACK_KEYS = { pause: 'k', forward: '.', back: ',', skip: 'escape' } as const;
 
+/** What the strip says about the last round at rest, or `null` when it has nothing to say. */
+function restingResult(
+  last: PlaybackItem | null,
+  ctx: TextContext,
+  quietText?: PlaybackStripProps['quietText'],
+): { chips: ReturnType<typeof digestChips>; finalLine: string | null } | null {
+  if (last === null) return null;
+  const chips = digestChips(last.digest, ctx);
+  const finalLine = last.beats.at(-1)?.lines.at(-1)?.text ?? quietText?.(last) ?? null;
+  return chips.length === 0 && !finalLine ? null : { chips, finalLine };
+}
+
+/** Whether the strip draws anything now: a beat, or the last round's result. */
+export function stripHasContent(playback: PlaybackView, ctx: TextContext): boolean {
+  return (playback.beat !== null && playback.current !== null) || restingResult(playback.last, ctx) !== null;
+}
+
 /**
  * The beat playing now, with its die and the playback controls, or the last round's summary with a replay
  * control. Before anything has played, and when a round has nothing to say, it draws nothing. The text sits in a live region in every state, so a screen reader reads each beat as it appears and
@@ -214,12 +231,10 @@ export function PlaybackStrip({
     );
   }
 
-  if (last !== null) {
-    const chips = digestChips(last.digest, ctx);
-    const finalLine = last.beats.at(-1)?.lines.at(-1)?.text ?? (quietText ? quietText(last) : null);
+  const result = restingResult(last, ctx, quietText);
+  if (last !== null && result !== null) {
+    const { chips, finalLine } = result;
     const round = last.digest.round;
-    // An entry with nothing to say gets no box at all.
-    if (chips.length === 0 && !finalLine) return null;
     const title = summaryTitle ?? (round !== null ? `Round ${round} result` : 'Result');
     return (
       <div className={styles.strip}>

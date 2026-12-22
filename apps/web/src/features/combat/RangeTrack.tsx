@@ -6,13 +6,14 @@ import {
   isProperLabel,
   joinList,
 } from '@bxvtt/shared/text';
-import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { tokenClass, useTableId, useTextContext } from '@/app';
 import { breakpoints, cx, Icon, TokenPortrait, useMediaQuery } from '@/ui';
 import { groupStateText } from './lane';
 import { useCombatMemory } from './memory';
 import { countBadge, countedGroup, groupHeading, theGroup, type GroupLabels } from './names';
 import type { Pop, TrackGroup, TrackMember, TrackState } from './playback';
+import { fitTray, LEAVER_ROW, splitLeavers } from './tray';
 import styles from './track.module.css';
 
 export interface RangeTrackProps {
@@ -47,6 +48,8 @@ export interface RangeTrackProps {
    * grows only as far as the column drawn now needs.
    */
   laneRows?: number;
+  /** Whether the battle is over, so the deserters in the tray have deserted. */
+  over?: boolean;
 }
 
 const TOKEN = 32;
@@ -67,6 +70,13 @@ const COLUMN_GAP = 8;
 const TOKEN_WITH_HP = 37;
 /** The room kept between two labels in the label row (`--space-2`). */
 const LABEL_ROW_GAP = 8;
+/** The width that the tray at either end takes from the scale: 60 px, and a small gap. */
+const TRAY_PX = 64;
+/** The top of the tray under the ruler (`--space-5`), and its padding (`--space-1`). */
+const TRAY_TOP = 20;
+const TRAY_PAD = 4;
+/** Where a token's left edge stands in the tray, so it's centred. */
+const TRAY_TOKEN_LEFT = 14;
 /** The dashed ring a planned mark draws outside its token (`--border-thick`). */
 const PLANNED_RING = 2;
 /** The room a planned mark keeps from a standing token and the band (ruling 2 of the 217 re-check). */
@@ -547,7 +557,8 @@ function groupLabel(group: TrackGroup, nearest: number | null): string {
 
 /**
  * The battlefield as a range track: the party on the left at each member's advance, the monster groups to the
- * right at their distance, members in a group's front rank joined to it, and the fallen and the fled set aside.
+ * right at their distance, members in a group's front rank joined to it, and the fallen, the fled, and the deserters who
+ * have run far from the fight set aside.
  */
 export function RangeTrack({
   track,
@@ -561,6 +572,7 @@ export function RangeTrack({
   planned = null,
   plannedRanks = null,
   laneRows,
+  over = false,
 }: RangeTrackProps) {
   // How many each group had at its largest, so a group that was all slain is named in the right number.
   const tableId = useTableId();
@@ -620,6 +632,8 @@ export function RangeTrack({
     .filter((m): m is TrackMember => m !== undefined);
   const standing = members.filter((m) => !m.down && m.advance !== null);
   const fallen = members.filter((m) => m.down || m.advance === null);
+  // A deserter far behind the fight leaves the scale for the tray, so the scale stays true and fits the fight.
+  const { onScale, leavers, limit: leaverLimit } = splitLeavers(standing);
   const groups = track.groupOrder
     .map((id) => track.groups[id])
     .filter((g): g is TrackGroup => g !== undefined);
@@ -631,12 +645,17 @@ export function RangeTrack({
     const place = planned?.[member.id];
     return place === undefined || place === (member.advance ?? 0) ? null : place;
   };
-  const advances = standing.map((m) => m.advance ?? 0);
-  const plannedPlaces = standing.flatMap((m) => {
-    const place = plannedFor(m);
-    return place === null ? [] : [place];
+  // A deserter's planned place draws only while it would keep them on the scale. Their label states it either way.
+  const plannedMoves = onScale.flatMap((member) => {
+    const place = plannedFor(member);
+    if (place === null || (member.deserting === true && place < leaverLimit)) return [];
+    return [[member.id, place] as const];
   });
+  const advances = onScale.map((m) => m.advance ?? 0);
+  const plannedPlaces = plannedMoves.map(([, place]) => place);
   const front = advances.length > 0 ? Math.max(...advances) : 0;
+  // The member nearest the monsters, in the tray when nobody stands on the scale.
+  const foremost = standing.length > 0 ? Math.max(...standing.map((m) => m.advance ?? 0)) : null;
   const low = Math.min(0, ...advances, ...plannedPlaces);
   const high = Math.max(front + 10, ...plannedPlaces, ...present.map((g) => g.distance), 30);
   const span = Math.max(high - low, 20);
@@ -645,7 +664,7 @@ export function RangeTrack({
   const max = Math.ceil(high / step) * step + (high % step === 0 ? step / 2 : 0);
   // Stack members who stand at the same advance. Their ranks come from the view's or the event's `ranks`.
   const byAdvance = new Map<number, TrackMember[]>();
-  for (const member of standing) {
+  for (const member of onScale) {
     const key = member.advance ?? 0;
     byAdvance.set(key, [...(byAdvance.get(key) ?? []), member]);
   }
@@ -655,20 +674,20 @@ export function RangeTrack({
   // can move a member away from them, and the track then draws no ranks until the next view.
   const showRanks =
     (frontRank.size > 0 || ranks.length > 0) &&
-    standing.every((m) => track.rankAdvance === undefined || (track.rankAdvance[m.id] ?? null) === m.advance);
+    onScale.every((m) => track.rankAdvance === undefined || (track.rankAdvance[m.id] ?? null) === m.advance);
   const limit = maxColumns(laneWidth);
   const layout = (list: ReadonlyArray<readonly [number, readonly string[]]>) =>
     layoutParty(list, ranks, frontRank, showRanks, limit);
   const sketch = layout(
     [...byAdvance.entries()].map(([advance, stack]) => [advance, stack.map((m) => m.id)] as const),
   );
-  const fallenPx = fallen.length > 0 ? 64 : 0;
-  const rightPx = 104 + (gone.length > 0 ? 64 : 0);
+  const trayPx = fallen.length > 0 || leavers.length > 0 ? TRAY_PX : 0;
+  const rightPx = 104 + (gone.length > 0 ? TRAY_PX : 0);
   // On a narrow track, members a few feet apart would draw their tokens over each other. A stack joins the one in
   // front of it when its first column would overlap that stack's last column. A joined stack draws its ranks in the
   // order of `ranks`, and each token's label still gives the member's own place.
   const footPx =
-    laneWidth > 0 ? (laneWidth - (8 + sketch.widthPx + fallenPx) - rightPx) / (max - min) : Infinity;
+    laneWidth > 0 ? (laneWidth - (8 + sketch.widthPx + trayPx) - rightPx) / (max - min) : Infinity;
   const stacks = new Map<number, TrackMember[]>();
   let anchor: number | null = null;
   let previous: number | null = null;
@@ -684,14 +703,10 @@ export function RangeTrack({
   const party = layout([...stacks.entries()].map(([at, stack]) => [at, stack.map((m) => m.id)] as const));
   // Planned portraits stand at their planned advance, in the column of their rank in the preview's ranks, with no
   // band and no label. Without ranks, members planned to one advance are one count.
-  const plannedMoves = standing.flatMap((member) => {
-    const place = plannedFor(member);
-    return place === null ? [] : [[member.id, place] as const];
-  });
   const plannedFull = layoutPlanned(plannedMoves, plannedRanks, limit, footPx);
   // Margins in pixels that leave room for the party's columns, the group labels, and the set-aside trays. The
   // planned stacks keep their full width here, so the scale doesn't move when fewer of their marks draw.
-  const leftPx = 8 + Math.max(party.widthPx, plannedFull.widthPx) + fallenPx;
+  const leftPx = 8 + Math.max(party.widthPx, plannedFull.widthPx) + trayPx;
   // Each standing token, count, and band as a box in pixels, left to right from the lane's edge and down from the
   // lane's middle, so a planned mark that would come too near one draws less (ruling 2).
   const scalePx = laneWidth > 0 ? (laneWidth - leftPx - rightPx) / (max - min) : null;
@@ -739,6 +754,11 @@ export function RangeTrack({
     lane.height !== (compact ? LANE_COMPACT : LANE)
       ? ({ height: `${lane.height}px`, '--center': `${lane.center}px` } as CSSProperties)
       : undefined;
+  const tray = fitTray(lane.height - TRAY_TOP - 2 * TRAY_PAD, leavers.length, fallen.length);
+  const shownLeavers = leavers.slice(0, tray.leavers);
+  const moreLeavers = leavers.slice(tray.leavers);
+  const moreFallen = fallen.slice(tray.fallen);
+  const leaverTop = (row: number) => `${TRAY_TOP + TRAY_PAD + row * LEAVER_ROW}px`;
   const fraction = (feet: number) => (feet - min) / (max - min);
   const at = (feet: number, offsetPx = 0) =>
     `calc(${leftPx + offsetPx}px + (100% - ${leftPx + rightPx}px) * ${fraction(feet)})`;
@@ -781,12 +801,22 @@ export function RangeTrack({
     top: rowTop(row, count),
   });
   const memberStyle = (member: TrackMember): { left: string; top: string } => {
+    const row = shownLeavers.indexOf(member);
+    if (row !== -1) return { left: `${TRAY_TOKEN_LEFT}px`, top: leaverTop(row) };
     const place = party.places[member.id];
     return {
       left: at(place?.anchor ?? member.advance ?? 0, place?.offsetPx ?? -TOKEN),
       top: rowTop(place?.row ?? 0, place?.count ?? 1),
     };
   };
+  const rankOf = (member: TrackMember): MemberPlace['rank'] => {
+    const place = party.places[member.id];
+    if (place !== undefined) return place.rank;
+    const rank = showRanks ? ranks.findIndex((row) => row.includes(member.id)) : -1;
+    return rank === -1 ? null : rank;
+  };
+  const labelOf = (member: TrackMember) =>
+    memberLabel(member, meleeOf(member.id), plannedFor(member), rankOf(member));
   const bandWidth = BAND_PX;
   const bands = party.columns.filter((column) => column.band);
   // The labels under the later columns, centred under each.
@@ -814,7 +844,7 @@ export function RangeTrack({
         ))}
 
         {present.map((group) => {
-          const nearest = standing.length > 0 ? Math.max(0, group.distance - front) : null;
+          const nearest = foremost === null ? null : Math.max(0, group.distance - foremost);
           const lit = focusSet.has(group.id);
           // bxapi's front rank says who is in melee with the group, so the track never measures it.
           const inMelee = group.frontRank.length > 0;
@@ -823,7 +853,7 @@ export function RangeTrack({
             place.maxWidth === null ? undefined : { maxWidth: `${place.maxWidth}px` };
           return (
             <div key={group.id}>
-              {nearest !== null && !inMelee && group.id === nearestId && (
+              {onScale.length > 0 && !inMelee && group.id === nearestId && (
                 <div
                   className={styles.gap}
                   style={{ left: at(front), width: between(front, group.distance) }}
@@ -959,7 +989,38 @@ export function RangeTrack({
           ];
         })}
 
-        {[...stacks.entries()].flatMap(([, stack]) =>
+        {trayPx > 0 && (
+          <div className={cx(styles.fallen, leavers.length > 0 && styles.fallenBelow)}>
+            {fallen.length > 0 && (
+              <div className={styles.fallenTokens}>
+                {fallen.slice(0, tray.fallen).map((member) => (
+                  <div key={member.id} className={styles.fallenToken} title={memberLabel(member)}>
+                    <span className="visually-hidden">{memberLabel(member)}</span>
+                    <TokenPortrait
+                      name={member.name}
+                      characterClass={tokenClass(member.classId)}
+                      color={colors[member.id]}
+                      size={24}
+                      state="dead"
+                      decorative
+                    />
+                    <Pops pops={popsFor(member.id)} popKey={popKey} />
+                  </div>
+                ))}
+                {moreFallen.length > 0 && (
+                  <TrayCount labels={moreFallen.map((member) => memberLabel(member))}>
+                    <Pops pops={moreFallen.flatMap((member) => popsFor(member.id))} popKey={popKey} />
+                  </TrayCount>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+        {leavers.length > 0 && <div className={styles.scaleBreak} aria-hidden="true" />}
+
+        {/* The deserters in the tray come from the same list as everyone on the scale, so a token that crosses into the
+            tray moves there. */}
+        {[...stacks.values(), shownLeavers].flatMap((stack) =>
           stack
             .filter((member) => !party.places[member.id]?.overflow)
             .map((member) => (
@@ -972,22 +1033,17 @@ export function RangeTrack({
                   engaged.has(member.id) && styles.engaged,
                 )}
                 style={memberStyle(member)}
-                title={memberLabel(
-                  member,
-                  meleeOf(member.id),
-                  plannedFor(member),
-                  party.places[member.id]?.rank,
-                )}
+                title={labelOf(member)}
               >
-                <span className="visually-hidden">
-                  {memberLabel(member, meleeOf(member.id), plannedFor(member), party.places[member.id]?.rank)}
-                </span>
+                <span className="visually-hidden">{labelOf(member)}</span>
                 <TokenPortrait
                   name={member.name}
                   characterClass={tokenClass(member.classId)}
                   color={colors[member.id]}
                   size={TOKEN}
                   selected={selected === member.id}
+                  // Only a retainer deserts, and their coin tells their token from their employer's.
+                  hired={member.deserting === true || undefined}
                   decorative
                   className={styles.memberToken}
                 />
@@ -1001,27 +1057,21 @@ export function RangeTrack({
                     />
                   </span>
                 )}
+                {shownLeavers.includes(member) && (
+                  <span className={styles.leaverDistance} aria-hidden="true">
+                    <Icon name="chevron-left" size={12} />
+                    {formatFeet(-(member.advance ?? 0), 'short')}
+                  </span>
+                )}
                 <Pops pops={popsFor(member.id)} popKey={popKey} />
               </div>
             )),
         )}
-
-        {fallen.length > 0 && (
-          <div className={styles.fallen}>
-            {fallen.map((member) => (
-              <div key={member.id} className={styles.fallenToken} title={memberLabel(member)}>
-                <span className="visually-hidden">{memberLabel(member)}</span>
-                <TokenPortrait
-                  name={member.name}
-                  characterClass={tokenClass(member.classId)}
-                  color={colors[member.id]}
-                  size={24}
-                  state="dead"
-                  decorative
-                />
-                <Pops pops={popsFor(member.id)} popKey={popKey} />
-              </div>
-            ))}
+        {moreLeavers.length > 0 && (
+          <div className={styles.moreLeavers} style={{ top: leaverTop(shownLeavers.length) }}>
+            <TrayCount labels={moreLeavers.map(labelOf)}>
+              <Pops pops={moreLeavers.flatMap((member) => popsFor(member.id))} popKey={popKey} />
+            </TrayCount>
           </div>
         )}
         {gone.length > 0 && (
@@ -1048,7 +1098,11 @@ export function RangeTrack({
       </div>
       {/* Labels have a row of their own under the lane, so no token or number covers them. */}
       <div ref={labelRowRef} className={styles.labels} aria-hidden="true">
-        {fallen.length > 0 && <span className={styles.labelStart}>Fallen</span>}
+        {trayPx > 0 && (
+          <span className={styles.labelStart}>
+            {fallen.length > 0 ? 'Fallen' : over ? 'Deserted' : 'Deserting'}
+          </span>
+        )}
         {bands.map((rank) => (
           <span
             key={`front-${rank.anchor}`}
@@ -1078,6 +1132,18 @@ export function RangeTrack({
         )}
       </div>
     </figure>
+  );
+}
+
+/** The people in the tray who don't fit, as one count. Its name and its tooltip say who they are. */
+function TrayCount({ labels, children }: { labels: readonly string[]; children: ReactNode }) {
+  const label = labels.join('; ');
+  return (
+    <div className={styles.trayCount} title={label}>
+      <span className="visually-hidden">{label}</span>
+      <span aria-hidden="true">+{labels.length}</span>
+      {children}
+    </div>
   );
 }
 

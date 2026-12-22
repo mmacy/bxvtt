@@ -75,14 +75,33 @@
 
 /* People for hire */
 
-/* Two long names wrap inside the badge, so it stays in its column on a phone. */
-.nameLine .refused {
-  height: auto;
+/* Who refused, on one line. The box is as wide as the whole list of names when the row has the room, and the hidden
+   copy says whether that fits. */
+.refused {
+  display: grid;
+  grid-template-columns: minmax(0, auto);
+  justify-items: start;
   max-width: 100%;
-  padding-block: var(--space-0-5);
-  border-radius: var(--radius-lg);
-  line-height: var(--leading-snug);
-  white-space: normal;
+  min-width: 0;
+}
+
+.refusedShort,
+.refusedShort > * {
+  max-width: 100%;
+}
+
+.refusedText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.refusedSize {
+  height: 0;
+  overflow: hidden;
+  max-width: 100%;
+  visibility: hidden;
+  white-space: nowrap;
 }
 
 .search {
@@ -314,16 +333,25 @@
   background: var(--color-surface-2);
 }
 
+/* A sum on paper: the labels on the left, the amounts on the right, and a line above what they come to. */
 .sums {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-6);
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: var(--space-1) var(--space-8);
+  justify-self: start;
   margin: 0;
 }
 
 .sum {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: baseline;
+}
+
+.sumResult {
+  padding-top: var(--space-1);
+  border-top: var(--border-hair) solid var(--color-border-strong);
 }
 
 .sum dt {
@@ -335,8 +363,9 @@
   margin: 0;
   color: var(--color-gold);
   font-family: var(--font-numeric);
-  font-size: var(--text-xl);
+  font-size: var(--text-lg);
   font-variant-numeric: tabular-nums;
+  text-align: end;
 }
 
 .sumShort dd {
@@ -373,18 +402,55 @@
 }
 
 @container town (max-width: 640px) {
+  /* The button is beside the name, and the refusals and the terms have the whole width under them. */
   .applicant {
     grid-template-columns: 40px minmax(0, 1fr) auto;
+    align-items: start;
+    row-gap: var(--space-0-5);
   }
 
-  .applicant .asks {
+  .applicant > .who,
+  .applicant > .who > .nameLine {
+    display: contents;
+  }
+
+  .applicant > :first-child,
+  .applicant > :last-child {
+    grid-row: 1 / span 2;
+  }
+
+  .applicant .nameLine > .nameLine {
+    grid-row: 1;
+    grid-column: 2;
+  }
+
+  .applicant .who > .sub {
     grid-row: 2;
     grid-column: 2;
   }
 
-  .applicant > :last-child {
-    grid-row: 1 / span 2;
-    grid-column: 3;
+  .applicant .refused {
+    grid-row: 3;
+    grid-column: 2 / -1;
+  }
+
+  .applicant .asks {
+    grid-row: 4;
+    grid-column: 2 / -1;
+  }
+
+  .applicant .asks {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: baseline;
+  }
+
+  .applicant .wage {
+    font-size: var(--text-md);
+  }
+
+  .applicant .wage::after {
+    content: ',\00a0';
   }
 
   .settleList {
@@ -398,6 +464,11 @@
 
   .settleFoot {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sums {
+    justify-self: stretch;
+    grid-template-columns: minmax(0, 1fr) auto;
   }
 
   .actions {

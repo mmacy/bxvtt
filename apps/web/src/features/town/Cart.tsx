@@ -1,14 +1,17 @@
 /** The outfitter's cart for the chosen buyer, and the cards that show what each purchase changed. */
 import type { MemberView } from '@bxvtt/shared/bxapi';
 import { formatCoins, formatGold, joinList } from '@bxvtt/shared/text';
-import { useState } from 'react';
-import { usePartyMember, useSendCommand, useTextContext } from '@/app';
+import { useRef, useState } from 'react';
+import { useCanSend, usePartyMember, useSendCommand, useTextContext } from '@/app';
 import { Badge, Banner, Button, CoinPurse, IconButton } from '@/ui';
+import { TransferDialog } from '../sheet/InventoryTab';
+import { sheetFromMember } from '../sheet/model';
 import { cartLines, cartTotal } from './cartLines';
 import { ExchangeButton } from './ExchangeDialog';
 import { isEquippable, lotSentence, type ShopItem } from './equipment';
-import { readInventory, readPurse } from './inventory';
-import type { PurchaseProblem, PurchaseReport } from './purchase';
+import { isEmptyPurse, readInventory, readPurse } from './inventory';
+import { memberStatus } from './members';
+import { lackedGold, type PurchaseProblem, type PurchaseReport } from './purchase';
 import styles from './Cart.module.css';
 
 export interface CartPanelProps {
@@ -31,6 +34,17 @@ export interface CartPanelProps {
   onCopy: () => void;
 }
 
+/**
+ * The employer who can give a retainer the coins that a purchase lacked, for a viewer who acts for them, or `null`.
+ * Someone the party has just hired can arrive with no coins.
+ */
+function useCoinGiver(buyer: MemberView | null): MemberView | null {
+  const employer = usePartyMember(buyer?.retainer?.employer_id ?? null);
+  const access = useCanSend('give_items', employer?.id);
+  if (employer === null || !access.allowed) return null;
+  return memberStatus(employer).dead || isEmptyPurse(readPurse(employer)) ? null : employer;
+}
+
 export function CartPanel({
   buyer,
   items,
@@ -50,6 +64,11 @@ export function CartPanel({
   const ctx = useTextContext();
   const lines = cartLines(cart, items);
   const total = cartTotal(lines);
+  const giver = useCoinGiver(buyer);
+  const lacked = problem === null ? null : lackedGold(problem);
+  const [giving, setGiving] = useState<{ from: string; gold: number } | null>(null);
+  const from = usePartyMember(giving?.from);
+  const buyButton = useRef<HTMLButtonElement>(null);
   return (
     <div className={styles.cart}>
       <div className={styles.purse}>
@@ -73,12 +92,40 @@ export function CartPanel({
           title={`${problem.memberName} can't buy that`}
           onDismiss={onDismissProblem}
           dismissLabel="Dismiss"
+          actions={
+            giver !== null &&
+            lacked !== null && (
+              <Button
+                size="sm"
+                variant="secondary"
+                icon="coins"
+                onClick={() => setGiving({ from: giver.id, gold: Math.min(lacked, readPurse(giver).gp) })}
+              >
+                Give coins
+              </Button>
+            )
+          }
         >
           {problem.message}
         </Banner>
       )}
+      {giving !== null && from !== null && buyer !== null && (
+        <TransferDialog
+          mode="give"
+          member={from}
+          takers={[]}
+          model={sheetFromMember(from, ctx)}
+          initialKey={null}
+          initialRecipient={buyer.id}
+          initialCoins={{ gp: giving.gold }}
+          // The warning and its button leave once the coins arrive.
+          returnFocus={buyButton}
+          onClose={() => setGiving(null)}
+        />
+      )}
       <div className={styles.actions}>
         <Button
+          ref={buyButton}
           variant="primary"
           icon="coins"
           loading={pending}

@@ -16,7 +16,7 @@ import { resetCombatMemory } from './memory';
 import { resetQuickActions } from './quick';
 import { acceptAll, judgeWith } from './judge.fixtures';
 import { resetJudgements } from './judge';
-import { resetCombatUi } from './state';
+import { resetCombatUi, useCombatUi } from './state';
 
 function stubRules(api: FakeApi) {
   // bxapi's preview accepts every quick action unless a test says otherwise.
@@ -647,7 +647,7 @@ describe('CombatActions', () => {
     );
   });
 
-  it('names the characters still to declare once the player has declared for their own', () => {
+  it('says who the round waits for only while the board, which says it too, is collapsed', () => {
     const api = createFakeApi();
     stubRules(api);
     const snapshot = fixtureSnapshot('battle', 'player');
@@ -665,7 +665,9 @@ describe('CombatActions', () => {
       </ActionBar>,
       { snapshot, api },
     );
-    expect(screen.getByText('Waiting for Osric and Tamsin to declare.')).toBeInTheDocument();
+    expect(screen.queryByText(/^Waiting for/)).not.toBeInTheDocument();
+    act(() => useCombatUi.setState({ collapsed: true }));
+    expect(screen.getByText('Waiting for Ruth (Osric and Tamsin).')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Declare for/ })).not.toBeInTheDocument();
   });
 
@@ -722,6 +724,7 @@ describe('CombatActions', () => {
       </ActionBar>,
       { snapshot, api },
     );
+    act(() => useCombatUi.setState({ collapsed: true }));
     expect(
       screen.getByText('Wren needs a different action before the round can resolve.'),
     ).toBeInTheDocument();

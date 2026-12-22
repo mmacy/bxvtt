@@ -800,6 +800,8 @@ export interface DeclarationScene {
   view?: Pick<PlayerView, 'spell_modes' | 'reversed_spell_modes'> | null;
   /** The declaring member, the centre of an area cast that names no one. */
   memberId?: string;
+  /** Whether the declaring member is a retainer who deserts, whose retreat reads as the **Flee** that declared it. */
+  deserting?: boolean;
   /**
    * What kind of item a catalog ID is, from the equipment catalog, for an item the member no longer carries, such
    * as the flask they threw last round. See {@link catalogItemKinds}.
@@ -906,7 +908,7 @@ export function describeDeclaration(
     case 'move':
       if (d.move === 'close') text = `Close in on ${anyGroup}`;
       else if (d.move === 'fighting_withdrawal') text = 'Fighting withdrawal';
-      else if (d.move === 'retreat') text = 'Retreat';
+      else if (d.move === 'retreat') text = scene.deserting ? 'Flee' : 'Retreat';
       else text = 'Move';
       if (d.replacement_id) text += `, trading places with ${memberName(d.replacement_id, ctx)}`;
       break;

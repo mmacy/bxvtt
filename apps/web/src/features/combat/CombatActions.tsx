@@ -1,4 +1,4 @@
-import { audienceClause, encounterAudience, joinList, memberName } from '@bxvtt/shared/text';
+import { audienceClause, encounterAudience, memberName } from '@bxvtt/shared/text';
 import {
   formatShortcut,
   useAction,
@@ -24,10 +24,12 @@ import {
 import { engageReason, fleeReasons, noWayToFlee } from './EncounterPanel';
 import { blockedNote, blockedReason, blockingMembers, ROUND_REFUSED_REASON } from './model';
 import { useCombatPeople } from './people';
+import { useBoardOpen } from './phoneView';
 import { useCombatUi } from './state';
 import { NO_SPEAKER, useEncounterCommands } from './useEncounterCommands';
 import styles from './combat.module.css';
 import { useBattleShortcut } from './useBattleShortcut';
+import { useWaitingFor, waitingSentence } from './waiting';
 
 /**
  * The action bar in `encounter` and `battle` modes: the few primary actions, each with a shortcut. While the last
@@ -67,8 +69,11 @@ function ActionButton({
   primary,
   loading,
   tooltip,
+  keepLabel,
 }: {
   label: string;
+  /** Whether the bar hides this label only after every other one, for an action whose icon doesn't say it. */
+  keepLabel?: boolean;
   /** What the action does, for the tooltip, when the label doesn't say it all. */
   tooltip?: ReactNode;
   keys: string;
@@ -81,7 +86,7 @@ function ActionButton({
   loading?: boolean;
 }) {
   return (
-    <ActionBarItem>
+    <ActionBarItem keepLabel={keepLabel}>
       <Button
         size="sm"
         variant={primary ? 'secondary' : 'ghost'}
@@ -298,6 +303,8 @@ function BattleActions() {
   );
   const everyone = declarers.length > 0 && declarers.every((id) => declared.includes(id));
   const waiting = declarers.filter((id) => !declared.includes(id));
+  const waitingFor = useWaitingFor(waiting, people);
+  const boardOpen = useBoardOpen();
   // After the server failed to resolve the round, it waits for someone to, as at a table that resolves by hand.
   const failed = declarations?.resolve_failed != null;
   const auto = (settings?.auto_resolve ?? true) && !failed;
@@ -414,6 +421,7 @@ function BattleActions() {
       {offers.length > 1 && !fresh && (
         <ActionButton
           label={`Declare all ${offers.length}`}
+          keepLabel
           keys="shift+a"
           icon="check"
           onClick={declareAll}
@@ -444,14 +452,14 @@ function BattleActions() {
           />
         </>
       )}
-      {!showResolve && next === null && declarers.length > 0 && (
+      {/* The open board's footer says the same. */}
+      {!showResolve && !boardOpen && next === null && declarers.length > 0 && (
         <span className={styles.barNote}>
-          {waiting.length > 0
-            ? `Waiting for ${joinList(waiting.map((id) => memberName(id, ctx)))} to declare.`
-            : (blockedNote(refused) ??
-              (auto
-                ? 'Everyone has declared. The round resolves now.'
-                : 'Everyone has declared. The caller or the referee resolves the round.'))}
+          {waitingSentence(waitingFor) ??
+            blockedNote(refused) ??
+            (auto
+              ? 'Everyone has declared. The round resolves now.'
+              : 'Everyone has declared. The caller or the referee resolves the round.')}
         </span>
       )}
     </>

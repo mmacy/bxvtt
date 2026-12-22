@@ -531,6 +531,10 @@ interface TransferProps {
   takers: readonly MemberView[];
   model: SheetModel;
   initialKey: string | null;
+  /** The member who is chosen to receive the goods when the dialog opens. Defaults to the first one. */
+  initialRecipient?: string;
+  /** The coins the dialog starts with. */
+  initialCoins?: Partial<Purse>;
   /** Where focus goes when the dialog's action removed the row that opened it. */
   returnFocus: RefObject<HTMLElement | null>;
   onClose: () => void;
@@ -540,12 +544,22 @@ interface TransferProps {
  * Gives items and coins to another member, drops them on the party's cell, or takes them from a member who can't
  * hand them over. A take includes what the member wears and wields, because the engine takes it off.
  */
-function TransferDialog({ mode, member, takers, model, initialKey, returnFocus, onClose }: TransferProps) {
+export function TransferDialog({
+  mode,
+  member,
+  takers,
+  model,
+  initialKey,
+  initialRecipient = '',
+  initialCoins,
+  returnFocus,
+  onClose,
+}: TransferProps) {
   const party = useParty();
   const view = usePlayerView();
   const { send, pending } = useSendCommand();
   const recipients = mode === 'take' ? takers : party.filter((m) => m.id !== member.id);
-  const [chosenRecipient, setRecipient] = useState<string>('');
+  const [chosenRecipient, setRecipient] = useState<string>(initialRecipient);
   // The recipient is worked out on every render, so a member who leaves the party never stays chosen.
   const recipient = recipients.some((m) => m.id === chosenRecipient)
     ? chosenRecipient
@@ -566,7 +580,7 @@ function TransferDialog({ mode, member, takers, model, initialKey, returnFocus, 
     const first = entries.find((e) => e.key === initialKey);
     return first ? { [first.key]: 1 } : {};
   });
-  const [coins, setCoins] = useState<Purse>({ pp: 0, gp: 0, ep: 0, sp: 0, cp: 0 });
+  const [coins, setCoins] = useState<Purse>({ pp: 0, gp: 0, ep: 0, sp: 0, cp: 0, ...initialCoins });
   const [error, setError] = useState<string | null>(null);
 
   const itemIds = [...worn, ...entries].flatMap((entry) =>

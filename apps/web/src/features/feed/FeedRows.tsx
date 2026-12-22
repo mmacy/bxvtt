@@ -539,7 +539,7 @@ const CommandBlock = memo(function CommandBlock({ row }: { row: Extract<FeedRow,
   );
   if (first === undefined || last === undefined) return null;
   const headingId = `feed-${first.seq}`;
-  let label = commandLabel(first, view.ctx);
+  let label = commandLabel(first, view.ctx, view.lens);
   if (label === null && isRefereeCommand(first)) label = 'Referee action';
   const parts = view.hiddenOnly ? row.parts.filter((part) => part.kind === 'entry') : row.parts;
   if (parts.length === 0) return null;

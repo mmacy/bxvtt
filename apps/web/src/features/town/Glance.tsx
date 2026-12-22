@@ -316,7 +316,7 @@ export function ActivityPanel() {
           size="compact"
           icon="coins"
           title="No recent activity"
-          description="Purchases, sales, healing, and rests appear here."
+          description="What the party does in town appears here."
         />
       ) : (
         <ul className={styles.activity}>
