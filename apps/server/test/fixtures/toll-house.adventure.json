@@ -132,6 +132,25 @@
         "appears_as": "fighter"
       },
       {
+        "id": "false-sellsword",
+        "name": "Ysolt",
+        "class_id": "magic_user",
+        "level": 1,
+        "scores": {
+          "str": 11,
+          "int": 15,
+          "wis": 10,
+          "dex": 12,
+          "con": 11,
+          "cha": 9
+        },
+        "hit_points": 4,
+        "alignment": "neutral",
+        "item_ids": ["dagger"],
+        "xp_share_pct": 50,
+        "appears_as": "fighter"
+      },
+      {
         "id": "guide",
         "name": "Osk",
         "class_id": "normal_human",

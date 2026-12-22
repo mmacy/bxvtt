@@ -424,7 +424,9 @@ describe('a party with retainers and a companion of the referee', () => {
           // Alice, the caller, can't end the party's turn while Mirel can act, so she may end Odo's turn by name. She
           // can't delay it, and Bob, who isn't the caller, can't end Wren's.
           const odo = { command_type: 'end_tactical_turn', character_id: ODO };
-          expect((await refused(table.send(alice, { ...odo, delay: true }))).code).toBe('forbidden');
+          // bxapi reads each of these as true.
+          for (const delay of [true, 'true', 1])
+            expect((await refused(table.send(alice, { ...odo, delay }))).code).toBe('forbidden');
           expect(
             (await refused(table.send(bob, { command_type: 'end_tactical_turn', character_id: WREN }))).code,
           ).toBe('forbidden');
@@ -512,6 +514,53 @@ describe('a party with retainers and a companion of the referee', () => {
   }, 60_000);
 
   describe("the players' copies", () => {
+    it('say nothing of what the referee does with a companion, unless the players see it happen', async () => {
+      const table = await company();
+      const { tableId } = table;
+      const joined = await table.must({ command_type: 'join_party', character_ref: 'false-sellsword' });
+      const ysolt = joined.view.companions.find((companion) => companion.name === 'Ysolt')?.id ?? '';
+      await table.must({ command_type: 'rest', kind: 'night' }, alice);
+      const { party } = await referee.client.getRefereeState(tableId);
+      const book = party.members.find((member) => member.id === ysolt)?.spell_book ?? [];
+      const start = (await referee.client.getFeed(tableId)).entries.at(-1)?.seq ?? 0;
+      await table.must({
+        command_type: 'prepare_spells',
+        character_id: ysolt,
+        selections: [{ spell_id: book[0] }],
+      });
+      await table.must({ command_type: 'unequip_item', character_id: ysolt, item_id: 'dagger' });
+      const since = async (user: TestUser) =>
+        (await user.client.getFeed(tableId, { after: start })).entries.filter(
+          (entry) => entry.kind === 'game',
+        );
+      expect(await since(referee)).toMatchObject([
+        { command_type: 'prepare_spells', actor_id: ysolt, visibility: 'referees' },
+        { command_type: 'unequip_item', actor_id: ysolt },
+      ]);
+      // Bob reads the stored feed, and has had each entry over the WebSocket.
+      await waitFor(() =>
+        table.bobWs.messages.some(
+          (message) => message.type === 'game' && message.game?.revision === joined.revision + 3,
+        ),
+      );
+      const pushed = table.bobWs.messages.flatMap((message) =>
+        message.type === 'feed' && message.entry.kind === 'game' && message.entry.seq > start
+          ? [message.entry]
+          : [],
+      );
+      for (const entries of [await since(bob), pushed])
+        for (const entry of entries) {
+          expect(entry).toMatchObject({ command_type: null, actor_id: null });
+          expect(entry.kind === 'game' ? entry.events : []).not.toEqual([]);
+        }
+      expect(JSON.stringify([await since(bob), pushed])).not.toMatch(/prepare_spells|unequip_item/);
+
+      // A command for a member whom a player orders still names its type and its member.
+      await table.must({ command_type: 'unequip_item', character_id: HILD, item_id: 'sword' });
+      expect((await since(bob)).at(-1)).toMatchObject({ command_type: 'unequip_item', actor_id: HILD });
+      table.bobWs.close();
+    }, 60_000);
+
     it("equal bxapi's own, and hold nothing from the companion's sheet", async () => {
       const table = await company();
       await fight(table);

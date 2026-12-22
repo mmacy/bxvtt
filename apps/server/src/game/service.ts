@@ -55,7 +55,7 @@ import { TacticalService } from './tactical';
 import type { CommandInfo } from './classify';
 import { CommandClassifier, OPEN_TACTICAL_ROUND, PURCHASE_HEALING, memberOf } from './classify';
 import { CatalogIntros } from './intros';
-import { checkHelper, checkOrders, unseenGoods } from './orders';
+import { checkHelper, checkOrders, onlyRefereeOrders, unseenGoods } from './orders';
 import { SaveService } from './saves';
 import {
   appendSeat,
@@ -1353,7 +1353,9 @@ export class GameService {
    * others' turns by name instead. Delaying a turn stays the choice of the person who gives the member's orders.
    */
   private endsForParty(live: LiveGame, command: Command, memberId: string): boolean {
-    if (command.command_type !== 'end_tactical_turn' || command.delay === true) return false;
+    if (command.command_type !== 'end_tactical_turn') return false;
+    // bxapi reads values such as `1` and `"true"` as true, so anything but a missing or `false` delay is a delay.
+    if (command.delay !== undefined && command.delay !== false) return false;
     return (
       orderSeat(live.view, memberId) !== null &&
       turnsEndedTogether(live.view, live.ruleset).some((id) => orderSeat(live.view, id) === null)
@@ -1661,7 +1663,14 @@ export class GameService {
       });
       this.ctx.tables.broadcastTable(live.tableId);
     }
-    const hidden = meta.class === 'referee' && forPlayers.events.length === 0;
+    // What the referee does with a member whom only the referee orders reaches the players as a referee command does:
+    // through its events alone. The command's type can say what the players don't see, as `prepare_spells` does for a
+    // companion who poses as a fighter.
+    const actorId = meta.actorId ?? null;
+    const refereeActs =
+      meta.class === 'referee' ||
+      (actorId !== null && (onlyRefereeOrders(previous, actorId) || onlyRefereeOrders(live.view, actorId)));
+    const hidden = refereeActs && forPlayers.events.length === 0;
     const xpGained: Record<string, number> = {};
     for (const member of live.view.party) {
       const before = previous.party.find((candidate) => candidate.id === member.id);
@@ -1694,7 +1703,7 @@ export class GameService {
       visibility: hidden ? 'referees' : 'everyone',
       body: {
         kind: 'game',
-        command_type: meta.class === 'referee' ? null : meta.commandType,
+        command_type: refereeActs ? null : meta.commandType,
         revision: live.revision,
         session_id: live.sessionId,
         events: forPlayers.events,
@@ -1706,11 +1715,11 @@ export class GameService {
             view: live.view,
             before: previous,
             dungeons: dungeonNames(live.view),
-            actorId: meta.class === 'referee' ? null : meta.actorId,
+            actorId: refereeActs ? null : actorId,
           }),
           levels: levelNames(live.view, forPlayers.events),
         },
-        actor_id: meta.class === 'referee' ? null : (meta.actorId ?? null),
+        actor_id: refereeActs ? null : actorId,
         xp_gained: xpGained,
         ...arrivalField,
         ...hitPointsField,
@@ -1729,13 +1738,13 @@ export class GameService {
             view: live.view,
             before: previous,
             dungeons: dungeonNames(live.view),
-            actorId: meta.actorId,
+            actorId,
           }),
           // The referee's copy names the levels from the player view too, so a level the party hasn't reached has
           // no name in either copy.
           levels: levelNames(live.view, outcome.events),
         },
-        actor_id: meta.actorId ?? null,
+        actor_id: actorId,
         xp_gained: xpGained,
         ...arrivalField,
         ...hitPointsField,

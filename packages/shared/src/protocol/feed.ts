@@ -212,7 +212,9 @@ export type HitPointsBefore = z.infer<typeof HitPointsBefore>;
 
 /**
  * The result of an accepted command. `events` and `messages` are projected for the reader: a player's copy
- * holds only player events. `command_type` is `null` in a player's copy of a referee command.
+ * holds only player events. `command_type` is `null` in a player's copy of a referee command, and of any
+ * command for a member whom only a referee orders, because the type can say what the players don't see. When such a
+ * command has no event for the players, they get no entry.
  */
 export const GameEntry = FeedEntryBase.extend({
   kind: z.literal('game'),
@@ -245,8 +247,8 @@ export const GameEntry = FeedEntryBase.extend({
   names: EntryNames.optional(),
   /**
    * The party member who acted: the member a member command names, or the speaker of a `parley` and the
-   * searcher of a `search`. `null` for a command that names no member, and in a player's copy of a referee
-   * command. `describeGameEntry` from `@bxvtt/shared/text` uses it, for example to name who talked. Optional in
+   * searcher of a `search`. `null` for a command that names no member, and in a player's copy that has no
+   * `command_type`. `describeGameEntry` from `@bxvtt/shared/text` uses it, for example to name who talked. Optional in
    * the type so that older fixtures still compile.
    */
   actor_id: z.string().nullable().optional(),

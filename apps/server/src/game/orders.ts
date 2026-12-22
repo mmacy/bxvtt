@@ -62,6 +62,20 @@ export function checkHelper(view: PlayerView, memberId: string): void {
   if (orderSeat(view, memberId) === null && name !== memberId) throw refereeOrders(name);
 }
 
+/**
+ * Whether someone is in the party and only a referee gives their orders, such as a companion whose sheet the players
+ * don't see.
+ *
+ * @param view - The player view.
+ * @param memberId - The member.
+ */
+export function onlyRefereeOrders(view: PlayerView, memberId: string): boolean {
+  return (
+    [...view.party, ...view.companions].some((member) => member.id === memberId) &&
+    orderSeat(view, memberId) === null
+  );
+}
+
 /** The refusal of a player's order to a member whose orders only a referee gives. */
 function refereeOrders(name: string): ApiError {
   return new ApiError('forbidden', `The referee controls ${name}.`);

@@ -120,6 +120,8 @@ export type TacticalActionBody = z.infer<typeof TacticalActionBody>;
  * the companion's entry in `turns` has only the `rejection` `party.control.referee_controls`, `declarations`,
  * `declared_by`, and `previous` have no entry for the companion, and a refusal of the companion's declaration has that
  * same code. A referee's copy has all of it.
+ * Once the round opens, bxapi's player view shows everyone's declaration in `encounter.tactical.declarations`, the
+ * companion's included.
  *
  * A client offers no command from a state whose `revision` is older than the revision of the game state it
  * shows. The state of a table that stores declarations changes without the game's revision changing, so a client
