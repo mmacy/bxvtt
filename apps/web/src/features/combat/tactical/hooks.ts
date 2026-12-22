@@ -191,7 +191,8 @@ export interface TacticalCommands {
   move: (memberId: string, path: readonly Square[], exit?: string) => Promise<SendResult>;
   attack: (memberId: string, choice: AttackChoice) => Promise<SendResult>;
   endTurn: (memberId: string) => Promise<SendResult>;
-  endPartyTurn: () => Promise<SendResult>;
+  /** Ends the whole party's turn: with one command, or with one for each member in `memberIds`. */
+  endPartyTurn: (memberIds: readonly string[] | null) => Promise<void>;
   delay: (memberId: string) => Promise<SendResult>;
 }
 
@@ -201,6 +202,7 @@ export interface TacticalCommands {
  * has moved on gets the conflict toast from the command path.
  */
 export function useTacticalCommands(): TacticalCommands {
+  const storeApi = useTableStoreApi();
   const { send, pending } = useSendCommand();
   const setRefusal = useTacticalUi((s) => s.setRefusal);
   const setReselect = useTacticalUi((s) => s.setReselect);
@@ -240,10 +242,22 @@ export function useTacticalCommands(): TacticalCommands {
           },
         }),
       endTurn: (memberId) => run({ command_type: 'end_tactical_turn', character_id: memberId }),
-      endPartyTurn: () => run({ command_type: 'end_tactical_turn' }),
+      endPartyTurn: async (memberIds) => {
+        if (memberIds === null) {
+          await run({ command_type: 'end_tactical_turn' });
+          return;
+        }
+        for (const memberId of memberIds) {
+          // An earlier end can finish the phase, and then the others' turns are over too.
+          const acting = storeApi.getState().game?.view.encounter?.tactical?.acting ?? [];
+          if (!acting.includes(memberId)) continue;
+          const result = await run({ command_type: 'end_tactical_turn', character_id: memberId });
+          if (result.status !== 'accepted') return;
+        }
+      },
       delay: (memberId) => run({ command_type: 'end_tactical_turn', character_id: memberId, delay: true }),
     }),
-    [pending, run],
+    [pending, run, storeApi],
   );
 }
 

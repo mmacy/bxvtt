@@ -28,6 +28,8 @@ import {
   redactForPlayers,
   withPlayerIntros,
   type IsMember,
+  orderSeat,
+  turnsEndedTogether,
 } from '@bxvtt/shared/protocol';
 import { clockStartHour, commandInfo, sessionModeWhen } from '@bxvtt/shared/text';
 import {
@@ -53,7 +55,7 @@ import { TacticalService } from './tactical';
 import type { CommandInfo } from './classify';
 import { CommandClassifier, OPEN_TACTICAL_ROUND, PURCHASE_HEALING, memberOf } from './classify';
 import { CatalogIntros } from './intros';
-import { checkHelper, checkOrders, turnsEndedTogether, unseenGoods } from './orders';
+import { checkHelper, checkOrders, unseenGoods } from './orders';
 import { SaveService } from './saves';
 import {
   appendSeat,
@@ -1333,6 +1335,7 @@ export class GameService {
         });
       }
       if (info.commandType === PURCHASE_HEALING && this.controlsParty(live, user)) return;
+      if (this.endsForParty(live, command, memberId) && this.controlsParty(live, user)) return;
       checkOrders(live.view, seats, user.id, memberId, 'act');
       return;
     }
@@ -1342,6 +1345,19 @@ export class GameService {
     if (info.commandType === 'end_tactical_turn') {
       for (const endingId of turnsEndedTogether(live.view, live.ruleset)) checkHelper(live.view, endingId);
     }
+  }
+
+  /**
+   * Whether a named `end_tactical_turn` stands in for the one that ends the whole party's turn. A player can't send that
+   * one while it would end the turn of a member whom only a referee orders, so whoever acts for the party ends the
+   * others' turns by name instead. Delaying a turn stays the choice of the person who gives the member's orders.
+   */
+  private endsForParty(live: LiveGame, command: Command, memberId: string): boolean {
+    if (command.command_type !== 'end_tactical_turn' || command.delay === true) return false;
+    return (
+      orderSeat(live.view, memberId) !== null &&
+      turnsEndedTogether(live.view, live.ruleset).some((id) => orderSeat(live.view, id) === null)
+    );
   }
 
   /** Whether a player acts for the party, as {@link checkPartyControl} judges it. */

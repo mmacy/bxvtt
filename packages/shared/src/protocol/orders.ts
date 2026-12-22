@@ -1,4 +1,4 @@
-import type { PlayerView } from '../bxapi';
+import type { PlayerView, Ruleset } from '../bxapi';
 import type { Seat } from './game';
 
 /** The parts of the player view that say who gives each party member's orders. */
@@ -87,4 +87,24 @@ export function marchingMembers(view: MarchingView): MarchingMember[] {
     return entry === undefined ? [] : [entry];
   });
   return [...ordered, ...entries.values()];
+}
+
+/**
+ * The members whose turns `end_tactical_turn` would end when it names nobody. bxapi ends the turn of each member who
+ * may act now, and under side initiative by combatants, of each able member whose turn isn't over, because the whole
+ * party's run passes.
+ *
+ * @param view - The player view.
+ * @param ruleset - The ruleset the game plays by.
+ */
+export function turnsEndedTogether(
+  view: Pick<PlayerView, 'encounter'>,
+  ruleset: Pick<Ruleset, 'tactical_side_turns'> | null | undefined,
+): string[] {
+  const tactical = view.encounter?.tactical;
+  if (tactical == null) return [];
+  if (tactical.side_acting == null || ruleset?.tactical_side_turns !== 'combatants') return tactical.acting;
+  return tactical.combatants
+    .filter((combatant) => combatant.side === 'party' && combatant.able && !combatant.turn_over)
+    .map((combatant) => combatant.id);
 }

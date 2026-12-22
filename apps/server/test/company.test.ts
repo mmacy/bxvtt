@@ -388,6 +388,7 @@ describe('a party with retainers and a companion of the referee', () => {
       expect(opened.accepted).toBe(true);
 
       const seenActing = new Set<string>();
+      let endedByCaller = false;
       for (let step = 0; step < 40; step += 1) {
         const now = await state(referee);
         const encounter = (await referee.client.getGame(tableId)).view.encounter;
@@ -419,12 +420,26 @@ describe('a party with retainers and a companion of the referee', () => {
           ])
             expect((await refused(table.send(alice, command))).code).toBe('forbidden');
         }
+        if (acting.includes(MIREL) && acting.includes(ODO)) {
+          // Alice, the caller, can't end the party's turn while Mirel can act, so she may end Odo's turn by name. She
+          // can't delay it, and Bob, who isn't the caller, can't end Wren's.
+          const odo = { command_type: 'end_tactical_turn', character_id: ODO };
+          expect((await refused(table.send(alice, { ...odo, delay: true }))).code).toBe('forbidden');
+          expect(
+            (await refused(table.send(bob, { command_type: 'end_tactical_turn', character_id: WREN }))).code,
+          ).toBe('forbidden');
+          await table.must(odo, alice);
+          seenActing.add(ODO);
+          endedByCaller = true;
+          continue;
+        }
         const next = acting[0] ?? '';
         seenActing.add(next);
         const owner = next === MIREL ? referee : next === WREN || next === HILD ? alice : bob;
         await table.must({ command_type: 'end_tactical_turn', character_id: next }, owner);
       }
       expect(seenActing).toContain(MIREL);
+      expect(endedByCaller).toBe(true);
       expect((await state(referee)).round_open).toBe(false);
       table.bobWs.close();
     }, 60_000);

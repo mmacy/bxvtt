@@ -560,3 +560,31 @@ describe('a refused command', () => {
     expect(screen.queryByText('Wren is not in the front rank.')).not.toBeInTheDocument();
   });
 });
+
+describe("ending the party's turn beside a companion of the referee's", () => {
+  const COMPANION = 'character-0099';
+
+  it('sends one command for each member a player orders, and none for the companion', async () => {
+    const { user, api, snapshot } = turnOf({}, (edited) => {
+      const encounter = edited.game?.view.encounter;
+      const tactical = encounter?.tactical;
+      const brenna = tactical?.combatants.find((combatant) => combatant.id === BRENNA);
+      if (!edited.game || !tactical || !brenna) throw new Error('The fixture has no battle.');
+      tactical.acting = [...tactical.acting, COMPANION];
+      tactical.combatants = [...tactical.combatants, { ...brenna, id: COMPANION }];
+      edited.game.view.companions = [{ id: COMPANION, name: 'Mirel' } as never];
+    });
+    const acting = snapshot.game?.view.encounter?.tactical?.acting ?? [];
+    expect(acting.length).toBeGreaterThan(2);
+    await user.click(screen.getByRole('button', { name: /^End the party's turn/ }));
+    const dialog = screen.queryByRole('alertdialog') ?? screen.queryByRole('dialog');
+    if (dialog) await user.click(within(dialog).getByRole('button', { name: /^End/ }));
+    await waitFor(() => expect(api.sendCommand).toHaveBeenCalledTimes(acting.length - 1));
+    const named = api.sendCommand.mock.calls.map(([, command]) => command);
+    expect(named).toEqual(
+      acting
+        .filter((id) => id !== COMPANION)
+        .map((character_id) => ({ command_type: 'end_tactical_turn', character_id })),
+    );
+  });
+});

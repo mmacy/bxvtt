@@ -1,7 +1,6 @@
 import type { Command, PlayerView, Seat } from '@bxvtt/shared/protocol';
 import { orderSeat, orderedBy } from '@bxvtt/shared/protocol';
 import type { Rejection } from '@bxvtt/shared/bxapi';
-import type { Ruleset } from '@bxvtt/shared/bxapi';
 import { ApiError } from '../errors';
 
 /** What a player asked a member to do, for the sentence that refuses it. */
@@ -66,23 +65,6 @@ export function checkHelper(view: PlayerView, memberId: string): void {
 /** The refusal of a player's order to a member whose orders only a referee gives. */
 function refereeOrders(name: string): ApiError {
   return new ApiError('forbidden', `The referee controls ${name}.`);
-}
-
-/**
- * The members whose turns `end_tactical_turn` would end when it names nobody. bxapi ends the turn of each member who
- * may act now, and under side initiative by combatants, of each able member whose turn isn't over, because the whole
- * party's run passes.
- *
- * @param view - The player view.
- * @param ruleset - The ruleset the game plays by.
- */
-export function turnsEndedTogether(view: PlayerView, ruleset: Ruleset): string[] {
-  const tactical = view.encounter?.tactical;
-  if (tactical == null) return [];
-  if (tactical.side_acting == null || ruleset.tactical_side_turns !== 'combatants') return tactical.acting;
-  return tactical.combatants
-    .filter((combatant) => combatant.side === 'party' && combatant.able && !combatant.turn_over)
-    .map((combatant) => combatant.id);
 }
 
 /** Adds every `instance_id` in a JSON value to a set. */
