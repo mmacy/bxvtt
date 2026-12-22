@@ -21,6 +21,7 @@ import type {
   TableSettings,
   User,
 } from '@bxvtt/shared/protocol';
+import { marchingMembers, orderedBy } from '@bxvtt/shared/protocol';
 import type { EncounterView, MemberView } from '@bxvtt/shared/bxapi';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { getApi, reportError } from '../api';
@@ -31,7 +32,7 @@ import {
   canDeclare,
   canResolveRound,
   canSendCommand,
-  seatedMemberIds,
+  orderedMemberIds,
   type Permission,
   type PermissionContext,
 } from '../permissions';
@@ -222,18 +223,49 @@ export function useMySeats(): readonly string[] {
 }
 
 /**
- * Whether a party member is the viewer's own: the viewer holds the member's seat. A referee who holds a seat owns
- * its member too, and an empty seat belongs to nobody. The answer reads the seats every table member already
- * receives, so it reveals nothing new about other players.
+ * Who gives each party member's orders, in the form of a seat for every member: the user in a player character's own
+ * seat, and for a retainer or a companion, the user in the seat of the character they take orders from. `user_id` is
+ * `null` when only a referee gives them. `useSeats` has the player characters alone, which are the ones a seat is for.
+ */
+export function useOrders(): readonly Seat[] {
+  const seats = useSeats();
+  const view = useTableStore((s) => s.game?.view);
+  return useMemo(() => {
+    if (view === undefined) return seats;
+    const seated = new Set(seats.map((seat) => seat.member_id));
+    const followers = marchingMembers(view)
+      .map((entry) => entry.member ?? entry.companion)
+      .filter((person) => !seated.has(person.id));
+    if (followers.length === 0) return seats;
+    return [
+      ...seats,
+      ...followers.map((person) => ({
+        member_id: person.id,
+        name: person.name,
+        user_id: orderedBy(view, seats, person.id),
+      })),
+    ];
+  }, [seats, view]);
+}
+
+/**
+ * Whether a party member is the viewer's own: the viewer gives the member's orders, from the seat of the character or
+ * of the character they work for. A referee who holds a seat owns its member too, and an empty seat belongs to nobody.
+ * The answer reads the seats every table member already receives, so it reveals nothing new about other players.
  *
  * @returns A function that takes a `MemberView.id` and returns `true` for the viewer's own member.
  */
 export function useIsYours(): (memberId: string) => boolean {
-  const mine = useMySeats();
+  const orders = useOrders();
+  const userId = useTableStore((s) => s.user?.id ?? null);
   return useMemo(() => {
-    const set = new Set(mine);
-    return (memberId: string) => set.has(memberId);
-  }, [mine]);
+    const mine = new Set(
+      orders
+        .filter((entry) => entry.user_id !== null && entry.user_id === userId)
+        .map((entry) => entry.member_id),
+    );
+    return (memberId: string) => mine.has(memberId);
+  }, [orders, userId]);
 }
 
 /** The caller: the member who speaks for the party, and whether it is this user. */
@@ -302,7 +334,7 @@ export function useCanSend(commandType: string, memberId?: string): Permission {
   return useMemo(() => canSendCommand(ctx, commandType, memberId), [ctx, commandType, memberId]);
 }
 
-/** Whether the user may act for a party member: their seat, or a referee. */
+/** Whether the user may act for a party member: they give the member's orders, or they're a referee. */
 export function useCanControlMember(memberId: string): Permission {
   const ctx = usePermissionContext();
   return useMemo(() => canControlMember(ctx, memberId), [ctx, memberId]);
@@ -327,12 +359,15 @@ export function useCanResolveRound(options: { early?: boolean } = {}): Permissio
   return useMemo(() => canResolveRound(ctx, { early }), [ctx, early]);
 }
 
-/** The member IDs the user can act for: their seats, and every member for a referee. */
+/**
+ * The IDs of the members in `party` whom the user can act for: those whose orders they give, and every one for a
+ * referee. A companion whom the referee controls isn't in `party`, so none of them is listed.
+ */
 export function useControllableMembers(): readonly string[] {
   const ctx = usePermissionContext();
   return useMemo(() => {
     if (ctx.role === 'referee') return ctx.game?.view.party.map((m) => m.id) ?? [];
-    return seatedMemberIds(ctx);
+    return orderedMemberIds(ctx);
   }, [ctx]);
 }
 

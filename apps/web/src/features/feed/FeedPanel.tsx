@@ -1,7 +1,7 @@
 import type { FeedEntry, GameEntry } from '@bxvtt/shared/protocol';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  useGame,
+  useOrders,
   useIsReferee,
   usePreferences,
   useFeed,
@@ -93,7 +93,7 @@ export function FeedPanel() {
   const [filter, setFilter] = useState<FeedFilter>('all');
   const [whose, setWhose] = useState<RollsWhose>('everyone');
   const referee = useIsReferee();
-  const seats = useGame()?.seats;
+  const seats = useOrders();
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [atBottom, setAtBottom] = useState(true);

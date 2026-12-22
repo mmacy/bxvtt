@@ -40,7 +40,6 @@ import {
   itemList,
   itemName,
   knownAreaName,
-  memberClass,
   memberName,
   monsterName,
   pluralNoun,
@@ -53,7 +52,6 @@ import {
 } from './context';
 import {
   capitalizeFirst,
-  classInSentence,
   coinParts,
   coinsPhrase,
   count,

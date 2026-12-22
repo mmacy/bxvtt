@@ -53,7 +53,7 @@ import { TacticalService } from './tactical';
 import type { CommandInfo } from './classify';
 import { CommandClassifier, OPEN_TACTICAL_ROUND, PURCHASE_HEALING, memberOf } from './classify';
 import { CatalogIntros } from './intros';
-import { checkHelper, checkOrders, memberName, turnsEndedTogether, unseenGoods } from './orders';
+import { checkHelper, checkOrders, turnsEndedTogether, unseenGoods } from './orders';
 import { SaveService } from './saves';
 import {
   appendSeat,

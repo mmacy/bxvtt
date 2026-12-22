@@ -645,6 +645,38 @@ describe('milestones', () => {
   });
 });
 
+describe('retainers and companions', () => {
+  it('weighs a hire as major, and a day of wages as minor', () => {
+    const terms = { character_id: 'character-0001', employer_id: 'character-0002' };
+    const hired = game(RUTH, 'offer_retainer', [
+      {
+        event_type: 'retainer_hired',
+        code: 'town.hiring.hired',
+        visibility: 'player',
+        ...terms,
+        wage_cp_per_day: 100,
+        treasure_share_pct: 50,
+        xp_share_pct: 50,
+      },
+    ]);
+    expect(narrateEntry(hired, ctx, { lens: false }).weight).toBe('major');
+    const paid = game(RUTH, 'rest', [
+      {
+        event_type: 'wage_paid',
+        code: 'session.retainer.wage_paid',
+        visibility: 'player',
+        ...terms,
+        wage_cp: 100,
+        paid_cp: 100,
+        owed_cp: 0,
+        payers: [],
+        payments_cp: [],
+      },
+    ]);
+    expect(narrateEntry(paid, ctx, { lens: false }).weight).toBe('minor');
+  });
+});
+
 describe('entries without player events', () => {
   it('shows a wait that changed nothing, once', () => {
     const wait = game(SAM, 'wait', []);

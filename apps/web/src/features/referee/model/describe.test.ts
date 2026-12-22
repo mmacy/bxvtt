@@ -42,3 +42,38 @@ describe('a trigger that spawns creatures', () => {
     expect(consequenceText(beside, ctx, null)).toBe('Spawn a party of NPC adventurers next to the party.');
   });
 });
+
+describe("the adventure's characters", () => {
+  const ctx = { ...emptyContext(), cast: { mirel: 'Mirel' } };
+  const pattern = (fields: Record<string, unknown>) => patternText(fields as unknown as TriggerPattern, ctx);
+  const consequence = (fields: Record<string, unknown>) =>
+    consequenceText(fields as unknown as Consequence, ctx, null);
+
+  it('reads who joins, leaves, and dies', () => {
+    const joined = { pattern_type: 'member_joined', character_ref: null, kind: null };
+    expect(pattern({ ...joined, character_ref: 'mirel' })).toBe('Mirel joins the party');
+    expect(pattern(joined)).toBe('A member joins the party');
+    expect(pattern({ ...joined, kind: 'retainer' })).toBe('A retainer joins the party');
+    const left = { pattern_type: 'member_left', character_ref: null, reason: null };
+    expect(pattern(left)).toBe('A member leaves the party for any reason');
+    expect(pattern({ ...left, reason: 'dismissed' })).toBe('The party dismisses a member');
+    expect(pattern({ ...left, character_ref: 'mirel', reason: 'left' })).toBe(
+      'Mirel leaves the party when the adventure says so',
+    );
+    expect(pattern({ pattern_type: 'member_died', character_ref: null })).toBe('A member dies');
+  });
+
+  it('reads the consequences that add, remove, and check a member', () => {
+    expect(consequence({ command_type: 'join_party', character_ref: 'mirel' })).toBe(
+      'Add Mirel to the party.',
+    );
+    expect(consequence({ command_type: 'leave_party', character_ref: 'mirel' })).toBe(
+      'Remove Mirel from the party.',
+    );
+    const check = { command_type: 'check_loyalty', member_id: '@retainers', modifier: 0 };
+    expect(consequence(check)).toBe('Check the loyalty of each retainer.');
+    expect(consequence({ ...check, modifier: 2 })).toBe(
+      'Check the loyalty of each retainer, with a +2 modifier.',
+    );
+  });
+});

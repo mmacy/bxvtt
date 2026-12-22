@@ -93,6 +93,7 @@ const MILESTONE_EVENTS = new Set(['leveled_up', 'quest_completed', 'adventure_co
  */
 export function lineWeight(line: EventLine, ctx: TextContext): LineWeight {
   if (CRITICAL_CODES.has(line.code)) return 'critical';
+  if (line.importance !== undefined) return line.importance;
   if (MILESTONE_EVENTS.has(line.eventType)) return 'milestone';
   if (line.eventType === 'death' || (line.eventType === 'condition_gained' && line.code.includes('dead'))) {
     const target = line.actorIds.find((id) => id in ctx.members);

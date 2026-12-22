@@ -6,6 +6,8 @@ import {
   canDeclare,
   canResolveRound,
   canSendCommand,
+  orderedMemberIds,
+  seatedMemberIds,
   type PermissionContext,
 } from './permissions';
 import { fixtureSnapshot, type FixtureRole, type FixtureStage } from './testing/fixtures';
@@ -203,5 +205,56 @@ describe('reasons', () => {
     expect(canDeclare(resting, brenna).reason).toBe(
       "Brenna can't act this round, so there is no action to declare.",
     );
+  });
+});
+
+describe('members who take orders from another character, or from the referee', () => {
+  /** The fixture with the third member as a retainer or a companion who takes orders from `controller`. */
+  function withFollower(ctx: PermissionContext, controller: string | null, patch: object = {}) {
+    const game = ctx.game as GameState;
+    const followerId = memberId(ctx, 'Osric');
+    const follower = {
+      kind: 'retainer' as const,
+      controller_id: controller === null ? null : memberId(ctx, controller),
+      ...patch,
+    };
+    return {
+      followerId,
+      ctx: {
+        ...ctx,
+        game: {
+          ...game,
+          seats: game.seats.filter((seat) => seat.member_id !== followerId),
+          view: {
+            ...game.view,
+            party: game.view.party.map((member) =>
+              member.id === followerId ? { ...member, ...follower } : member,
+            ),
+          },
+        },
+      },
+    };
+  }
+
+  it("lets the player in the employer's seat order a retainer, and lists the retainer as theirs", () => {
+    const { ctx, followerId } = withFollower(context('exploring', 'player'), 'Brenna');
+    expect(canControlMember(ctx, followerId).allowed).toBe(true);
+    expect(orderedMemberIds(ctx)).toContain(followerId);
+    expect(seatedMemberIds(ctx)).not.toContain(followerId);
+  });
+
+  it("says whose seat gives another player's retainer their orders", () => {
+    const sam = context('exploring', 'player');
+    const { ctx, followerId } = withFollower({ ...sam, userId: 'usr_other' }, 'Brenna');
+    expect(canControlMember(ctx, followerId, 'cast a spell').reason).toBe(
+      "Only the player in Brenna's seat or a referee can act for Osric.",
+    );
+  });
+
+  it('says when the referee controls a member, and lets a referee act', () => {
+    const { ctx, followerId } = withFollower(context('exploring', 'player'), null);
+    expect(canControlMember(ctx, followerId).reason).toBe('The referee controls Osric.');
+    const referee = withFollower(context('exploring', 'referee'), null);
+    expect(canControlMember(referee.ctx, referee.followerId).allowed).toBe(true);
   });
 });

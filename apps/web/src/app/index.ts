@@ -30,6 +30,7 @@ export {
   canResolveRound,
   canSendCommand,
   isReferee,
+  orderedMemberIds,
   seatedMemberIds,
 } from './permissions';
 export type { Permission, PermissionContext } from './permissions';

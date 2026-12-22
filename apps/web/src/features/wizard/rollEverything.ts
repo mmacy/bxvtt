@@ -38,6 +38,17 @@ export type RollEverythingApi = Pick<
 export type Random = () => number;
 
 /**
+ * The adventuring classes that the roll may take. bxapi lists a class with no levels, the normal human, as one that
+ * any scores may take, and a player's character is an adventurer.
+ */
+function eligibleClasses(
+  roll: Pick<AbilityRoll, 'eligible_class_ids'>,
+  details: ReadonlyMap<string, ClassDetail>,
+): string[] {
+  return roll.eligible_class_ids.filter((id) => details.get(id)?.max_level !== 0);
+}
+
+/**
  * The classes a roll qualifies for. bxapi states which classes the scores may take (`eligible_class_ids`), and
  * each class's experience modifier for the scores (`xp_tiers`, which set the percentage from the prime
  * requisites' scores). A class qualifies when the roll may take it and its experience modifier is not a penalty.
@@ -52,7 +63,7 @@ export function qualifyingClasses(
 ): string[] {
   const scores = readScores(roll.scores);
   if (scores === null) return [];
-  return roll.eligible_class_ids.filter((id) => {
+  return eligibleClasses(roll, details).filter((id) => {
     const detail = details.get(id);
     return detail !== undefined && xpModifierFor(detail, scores) >= 0;
   });
@@ -88,8 +99,8 @@ export function chooseClass(
 ): string | null {
   const qualifying = qualifyingClasses(roll, details);
   if (qualifying.length > 0) return pickOne(qualifying, random);
-  if (roll.eligible_class_ids.length > 0) return pickOne(roll.eligible_class_ids, random);
-  return null;
+  const eligible = eligibleClasses(roll, details);
+  return eligible.length > 0 ? pickOne(eligible, random) : null;
 }
 
 /**

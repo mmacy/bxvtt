@@ -377,7 +377,10 @@ export function RollStep({
   }
 
   const scores = readScores(roll.scores);
-  const eligible = new Set(roll.eligible_class_ids);
+  // `classes` has the adventuring classes alone, and the roll also lists the normal human.
+  const eligible = new Set(
+    roll.eligible_class_ids.filter((id) => classes?.some((summary) => summary.id === id) ?? true),
+  );
   const offer = rerollOffer(roll);
 
   return (

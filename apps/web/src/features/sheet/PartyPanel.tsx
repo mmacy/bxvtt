@@ -1,4 +1,4 @@
-import type { MemberView } from '@bxvtt/shared/bxapi';
+import type { MemberView, PlayerView } from '@bxvtt/shared/bxapi';
 import { classInSentence, conditionLabel } from '@bxvtt/shared/text';
 import { useId, useMemo, useState, type DragEvent, type KeyboardEvent } from 'react';
 import {
@@ -15,7 +15,7 @@ import {
   type MemberLight,
   memberClassName,
   usePlayerView,
-  useSeats,
+  useOrders,
   useSendCommand,
   useTableUi,
   useTextContext,
@@ -67,6 +67,21 @@ export function moveTo<T>(ids: readonly T[], from: number, to: number): T[] {
   return next;
 }
 
+/**
+ * The whole marching order after the members the panel lists move. Each companion of the referee's, whom the panel
+ * doesn't list, keeps the place they have, because `reorder_party` names everyone.
+ *
+ * @param ids - The listed members, in their new order.
+ * @param view - The player view, whose `marching_order` has everyone.
+ */
+export function withCompanions(ids: readonly string[], view: PlayerView | null): string[] {
+  const companions = new Set((view?.companions ?? []).map((companion) => companion.id));
+  if (view === null || companions.size === 0) return [...ids];
+  const next = [...ids];
+  const order = view.marching_order.flatMap((id) => (companions.has(id) ? [id] : next.splice(0, 1)));
+  return [...order, ...next];
+}
+
 /** The party tab of the dock: every member at a glance, in marching order. Select a member to open their sheet. */
 export function PartyPanel() {
   const liveParty = useParty();
@@ -106,7 +121,7 @@ export function PartyPanel() {
     member.memorized_spells.length === 0 &&
     member.conditions.indexOf('dead') === -1 &&
     member.preparable_spells.length > 0;
-  const seats = useSeats();
+  const seats = useOrders();
   const members = useMembers();
   const isYours = useIsYours();
   const newLevel = useNewLevels();
@@ -153,7 +168,7 @@ export function PartyPanel() {
     setOrder({ base: partyKey, ids });
     const name = party.find((m) => m.id === movedId)?.name ?? 'The character';
     setAnnouncement(`${name} moves to place ${to + 1} in the marching order.`);
-    const result = await send({ command_type: 'reorder_party', order: ids });
+    const result = await send({ command_type: 'reorder_party', order: withCompanions(ids, liveView) });
     if (result.status !== 'accepted') setOrder(null);
   };
 

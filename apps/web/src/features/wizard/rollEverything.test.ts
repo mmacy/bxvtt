@@ -197,6 +197,13 @@ describe('chooseClass', () => {
     expect(chooseClass(roll, CLASSES, () => 0.99)).toBe('dwarf');
   });
 
+  it('never picks the normal human, a class with no levels that every roll may take', () => {
+    const classes = new Map([...CLASSES, ['normal_human', { ...fighter, max_level: 0 }]]);
+    const roll = makeRoll({ ...LOW_STRENGTH, int: 3 }, ['fighter', 'normal_human']);
+    expect(chooseClass(roll, classes, () => 0.99)).toBe('fighter');
+    expect(chooseClass(makeRoll(LOW_STRENGTH, ['normal_human']), classes, () => 0)).toBeNull();
+  });
+
   it('returns null when the roll may take no class', () => {
     expect(chooseClass(makeRoll(LOW_STRENGTH, []), CLASSES, () => 0)).toBeNull();
   });

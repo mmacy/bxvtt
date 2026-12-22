@@ -38,31 +38,29 @@ import type { EventLine, GameEvent, LooseEvent } from './types';
 type Entry = ReadonlyArray<GameEvent | LooseEvent>;
 type EventOf<T extends GameEvent['event_type']> = Extract<GameEvent, { event_type: T }>;
 
-const PEOPLE_EVENT_TYPES = [
-  'applicants_found',
-  'class_chosen',
-  'command_held',
-  'control_changed',
-  'declaration_dropped',
-  'hiring_reaction_rolled',
-  'ill_will_changed',
-  'loyalty_changed',
-  'loyalty_checked',
-  'member_added',
-  'member_kind_changed',
-  'member_removed',
-  'offer_answered',
-  'reputation_changed',
-  'retainer_hired',
-  'retainer_paid',
-  'retainer_set',
-  'retainers_settled',
-  'treasure_share_due',
-  'wage_paid',
-] as const satisfies readonly GameEvent['event_type'][];
-
 /** An event that `describePeople` words. */
-export type PeopleEvent = EventOf<(typeof PEOPLE_EVENT_TYPES)[number]>;
+export type PeopleEvent = EventOf<
+  | 'applicants_found'
+  | 'class_chosen'
+  | 'command_held'
+  | 'control_changed'
+  | 'declaration_dropped'
+  | 'hiring_reaction_rolled'
+  | 'ill_will_changed'
+  | 'loyalty_changed'
+  | 'loyalty_checked'
+  | 'member_added'
+  | 'member_kind_changed'
+  | 'member_removed'
+  | 'offer_answered'
+  | 'reputation_changed'
+  | 'retainer_hired'
+  | 'retainer_paid'
+  | 'retainer_set'
+  | 'retainers_settled'
+  | 'treasure_share_due'
+  | 'wage_paid'
+>;
 
 /** The first event of a type in an entry that is about a member, when the entry has one. */
 function eventAbout<

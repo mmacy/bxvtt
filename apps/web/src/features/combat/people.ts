@@ -3,7 +3,7 @@
  */
 import type { Member } from '@bxvtt/shared/protocol';
 import { useMemo } from 'react';
-import { useIsReferee, useMembers, useSeats, useTableUser } from '@/app';
+import { useIsReferee, useMembers, useOrders, usePlayerView, useTableUser } from '@/app';
 import { playerColorHex } from '@/ui';
 import { seatOwner } from './model';
 
@@ -22,11 +22,13 @@ export interface CombatPeople {
 }
 
 export function useCombatPeople(): CombatPeople {
-  const seats = useSeats();
+  const seats = useOrders();
   const members = useMembers();
   const user = useTableUser();
   const referee = useIsReferee();
+  const view = usePlayerView();
   return useMemo(() => {
+    const companions = new Set((view?.companions ?? []).map((companion) => companion.id));
     const colors: Record<string, string> = {};
     for (const seat of seats)
       colors[seat.member_id] = seatOwner(seats, members, seat.member_id)?.color ?? EMPTY_SEAT_COLOR;
@@ -37,9 +39,10 @@ export function useCombatPeople(): CombatPeople {
         const seat = seats.find((s) => s.member_id === memberId);
         if (seat === undefined) return false;
         if (seat.user_id !== null) return seat.user_id === user?.id;
-        return referee;
+        // The board plans a member's action from their sheet, which it doesn't have for a companion of the referee's.
+        return referee && !companions.has(memberId);
       },
       userId: user?.id ?? null,
     };
-  }, [seats, members, user, referee]);
+  }, [seats, members, user, referee, view]);
 }
