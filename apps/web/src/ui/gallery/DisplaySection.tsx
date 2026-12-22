@@ -111,6 +111,10 @@ export function DisplaySection() {
               <AvatarStack users={people} max={5} />
               <Caption>Presence in the top bar</Caption>
             </Row>
+            <div style={{ display: 'flex', width: 90 }}>
+              <AvatarStack users={people} fit />
+            </div>
+            <Caption>The same people in a narrow row, with fit</Caption>
           </Stack>
         </Specimen>
         <Specimen title="Feedback">

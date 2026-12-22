@@ -45,8 +45,19 @@ function EntryList({ entries }: { entries: InventoryEntry[] }) {
   );
 }
 
-/** A read-only inventory: what the character wears, wields, and carries. */
-export function ReadOnlyInventory({ model }: { model: SheetModel }) {
+/**
+ * A read-only inventory: what the character wears, wields, and carries.
+ *
+ * @param model - The sheet.
+ * @param empty - What to say about a character with no equipment.
+ */
+export function ReadOnlyInventory({
+  model,
+  empty = 'No equipment. The party can shop in town once the game starts.',
+}: {
+  model: SheetModel;
+  empty?: string;
+}) {
   const equipped = equippedEntries(model.inventory);
   const carried = [...model.inventory.pack, ...model.inventory.valuables];
   return (
@@ -55,7 +66,7 @@ export function ReadOnlyInventory({ model }: { model: SheetModel }) {
         Equipment
       </h3>
       {equipped.length + carried.length === 0 ? (
-        <p className={styles.muted}>No equipment. The party can shop in town once the game starts.</p>
+        <p className={styles.muted}>{empty}</p>
       ) : (
         <EntryList entries={[...equipped, ...carried]} />
       )}
@@ -65,7 +76,7 @@ export function ReadOnlyInventory({ model }: { model: SheetModel }) {
 }
 
 /** A read-only list of spells in the book and in memory. */
-function ReadOnlySpells({ model }: { model: SheetModel }) {
+export function ReadOnlySpells({ model }: { model: SheetModel }) {
   const catalog = useSpellCatalog();
   if (model.spellBook.length === 0 && model.memorized.length === 0) return null;
   const name = (id: string) =>

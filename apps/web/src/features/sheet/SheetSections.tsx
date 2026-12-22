@@ -42,15 +42,15 @@ export function usePrimeRequisites(classId: string): readonly string[] {
 function headline(model: SheetModel, ability: string): number | undefined {
   switch (ability) {
     case 'str':
-      return model.modifiers.melee;
+      return model.modifiers?.melee;
     case 'wis':
-      return model.modifiers.magicSave;
+      return model.modifiers?.magicSave;
     case 'dex':
-      return model.modifiers.missile;
+      return model.modifiers?.missile;
     case 'con':
-      return model.modifiers.hitPoints;
+      return model.modifiers?.hitPoints;
     case 'cha':
-      return model.modifiers.reactions;
+      return model.modifiers?.reactions;
     default:
       return undefined;
   }
@@ -58,9 +58,11 @@ function headline(model: SheetModel, ability: string): number | undefined {
 
 export interface SheetHeaderProps {
   model: SheetModel;
-  /** The seat owner's player color. */
+  /** The ring color of the character's token. */
   color?: string;
-  /** Who plays the character, shown under the class line. */
+  /** The token to draw in place of a stored character's, such as a party member's `PersonToken` at 64 px. */
+  token?: ReactNode;
+  /** Who gives the character's orders, shown under the class line. */
   controller?: ReactNode;
   /** Controls at the trailing edge. */
   actions?: ReactNode;
@@ -68,24 +70,42 @@ export interface SheetHeaderProps {
   newLevel?: boolean;
 }
 
+/** The name at the top of a sheet. It takes focus when a control on the sheet goes with what it did. */
+export function SheetName({ name }: { name: string }) {
+  return (
+    <p className={styles.name} data-sheet-name="" tabIndex={-1}>
+      {name}
+    </p>
+  );
+}
+
 /** The sheet's heading: token, name, class and level, alignment, and who plays the character. */
-export function SheetHeader({ model, color, controller, actions, newLevel = false }: SheetHeaderProps) {
+export function SheetHeader({
+  model,
+  color,
+  token,
+  controller,
+  actions,
+  newLevel = false,
+}: SheetHeaderProps) {
   const down = model.currentHp <= 0;
   const dead = model.conditions.includes('dead');
   return (
     <header className={styles.header}>
-      <TokenPortrait
-        name={model.name}
-        characterClass={tokenClass(model.classId)}
-        color={color}
-        size={64}
-        state={dead ? 'dead' : down ? 'unconscious' : 'normal'}
-        decorative
-      />
+      {token ?? (
+        <TokenPortrait
+          name={model.name}
+          characterClass={tokenClass(model.classId)}
+          color={color}
+          size={64}
+          state={dead ? 'dead' : down ? 'unconscious' : 'normal'}
+          decorative
+        />
+      )}
       <div className={styles.headerText}>
-        <p className={styles.name}>{model.name}</p>
+        <SheetName name={model.name} />
         <p className={styles.classLine}>
-          Level {model.level}{' '}
+          {model.level > 0 && `Level ${model.level} `}
           <RuleLink entry={{ kind: 'classes', id: model.classId }}>{model.className}</RuleLink>
           {[model.title, alignmentLabel(model.alignment)]
             .filter((part): part is string => Boolean(part))
@@ -119,22 +139,28 @@ export function VitalsRow({ model, hideHp = false }: { model: SheetModel; hideHp
           <HpBar current={model.currentHp} max={model.maxHp} />
         </div>
       )}
-      <div className={styles.vital}>
-        <AcShield value={model.armourClass} size="lg" />
-        <span className={styles.vitalNote}>
-          Ascending <span className={styles.num}>{model.armourClassAscending}</span>
-        </span>
-      </div>
-      <Vital
-        label="THAC0"
-        value={String(model.thac0)}
-        hint="Roll this number or higher on a d20 to hit armour class 0"
-      />
-      <Vital
-        label="Attack bonus"
-        value={formatModifier(model.attackBonus)}
-        hint="Add this bonus to an attack roll against ascending armour class"
-      />
+      {model.armourClass !== null && (
+        <div className={styles.vital}>
+          <AcShield value={model.armourClass} size="lg" />
+          <span className={styles.vitalNote}>
+            Ascending <span className={styles.num}>{model.armourClassAscending}</span>
+          </span>
+        </div>
+      )}
+      {model.thac0 !== null && (
+        <Vital
+          label="THAC0"
+          value={String(model.thac0)}
+          hint="Roll this number or higher on a d20 to hit armour class 0"
+        />
+      )}
+      {model.attackBonus !== null && (
+        <Vital
+          label="Attack bonus"
+          value={formatModifier(model.attackBonus)}
+          hint="Add this bonus to an attack roll against ascending armour class"
+        />
+      )}
       {model.movementFeet !== null && (
         <Vital
           label="Movement"
@@ -186,8 +212,21 @@ function Vital({ label, value, hint, note }: { label: string; value: string; hin
   );
 }
 
-/** Experience points with progress to the next level. */
-export function XpProgress({ model }: { model: SheetModel }) {
+/** How much of each award a character earns, or `null` for all of it. */
+function awardText(sharePct: number): string | null {
+  if (sharePct >= 100) return null;
+  if (sharePct === 0) return 'Earns none';
+  return sharePct === 50 ? 'Earns half' : `Earns ${sharePct}%`;
+}
+
+/**
+ * Experience points with progress to the next level.
+ *
+ * @param model - The sheet.
+ * @param sharePct - How much of each award the character earns, as a percentage. A retainer earns less than all of it.
+ */
+export function XpProgress({ model, sharePct = 100 }: { model: SheetModel; sharePct?: number }) {
+  const award = awardText(sharePct);
   const next = model.xpNextLevel;
   return (
     <div className={styles.xp}>
@@ -201,11 +240,12 @@ export function XpProgress({ model }: { model: SheetModel }) {
               of {next.toLocaleString('en-US')} for level {model.level + 1}
             </span>
           )}
-          {next === null && <span className={styles.muted}> (highest level)</span>}
+          {next === null && model.level > 0 && <span className={styles.muted}> (highest level)</span>}
         </span>
         {model.xpModifierPct !== null && model.xpModifierPct !== 0 && (
           <span className={styles.muted}>{formatModifier(model.xpModifierPct)}% to experience earned</span>
         )}
+        {award !== null && <span className={styles.muted}>{award}</span>}
       </div>
       {typeof next === 'number' && next > 0 && (
         <ProgressBar
@@ -253,6 +293,7 @@ export function AbilityScores({ model }: { model: SheetModel }) {
 /** What the ability scores do, as bxapi reports each modifier. */
 export function ScoreModifiers({ model }: { model: SheetModel }) {
   const m = model.modifiers;
+  if (m === null) return null;
   const lines: Array<[string, string]> = [
     ['Melee attacks and damage', formatModifier(m.melee)],
     ['Open stuck doors', `${m.openDoors} in 6`],
@@ -281,6 +322,7 @@ export function ScoreModifiers({ model }: { model: SheetModel }) {
 
 /** The five saving throws. */
 export function SavingThrows({ model }: { model: SheetModel }) {
+  if (Object.keys(model.saves).length === 0) return null;
   const order = ['death', 'wands', 'paralysis', 'breath', 'spells'];
   const keys = [
     ...order.filter((k) => k in model.saves),

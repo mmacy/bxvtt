@@ -11,19 +11,19 @@ import {
 } from '@bxvtt/shared/text';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
+  PersonToken,
   describeProblem,
   getApi,
-  memberClassName,
-  tokenClass,
+  levelClassLine,
   useApiAction,
+  useCompany,
   useFeed,
   useGame,
   useIsReferee,
-  useParty,
   useTableId,
   useTableUi,
 } from '@/app';
-import { Badge, Banner, Button, ConfirmDialog, HpBar, SectionLabel, Skeleton, TokenPortrait } from '@/ui';
+import { Badge, Banner, Button, ConfirmDialog, HpBar, SectionLabel, Skeleton } from '@/ui';
 import styles from './table.module.css';
 
 /** How many recent saves the end screen lists. The saves dialog lists every one. */
@@ -230,7 +230,7 @@ function RefereeChoices() {
  */
 export function EndScreen() {
   const game = useGame();
-  const party = useParty();
+  const company = useCompany();
   const referee = useIsReferee();
   const tableId = useTableId();
   const { quests, closing } = useGameOutcome(tableId, game?.session_id ?? null, game?.revision ?? 0);
@@ -244,7 +244,7 @@ export function EndScreen() {
   }, [shown]);
   if (game === null) return null;
   const victory = game.mode === 'victory';
-  const fallen = party.filter((member) => member.conditions.includes('dead')).map((member) => member.name);
+  const fallen = company.filter((person) => person.dead).map((person) => person.name);
   return (
     <div className={styles.end}>
       <div className={styles.endCard}>
@@ -276,31 +276,32 @@ export function EndScreen() {
         </dl>
 
         <ul className={styles.endParty} aria-label="The party">
-          {party.map((member) => {
-            const dead = member.conditions.includes('dead');
+          {company.map((person) => {
+            const { member } = person;
+            const shown = member ?? person.companion;
+            const conditions = [
+              // The players see that a companion the referee controls is dead from a field of its own.
+              ...new Set([...(person.dead ? ['dead'] : []), ...shown.conditions]),
+            ];
             return (
-              <li key={member.id} className={styles.endMember}>
-                <TokenPortrait
-                  name={member.name}
-                  characterClass={tokenClass(member.class_id)}
-                  size={32}
-                  state={dead ? 'dead' : member.current_hp <= 0 ? 'unconscious' : 'normal'}
-                  decorative
-                />
+              <li key={person.id} className={styles.endMember}>
+                <PersonToken id={person.id} person={person} size={32} />
                 <div className={styles.grow}>
-                  <p className={styles.saveTitle}>{member.name}</p>
+                  <p className={styles.saveTitle}>{person.name}</p>
                   <p className={styles.endMeta}>
                     <span>
-                      Level {member.level} {memberClassName(member)}
-                      <span className="visually-hidden-inline">,</span>
+                      {levelClassLine(shown)}
+                      {member !== null && <span className="visually-hidden-inline">,</span>}
                     </span>
-                    <span>{formatInteger(member.xp)} XP</span>
+                    {member !== null && <span>{formatInteger(member.xp)} XP</span>}
                   </p>
                 </div>
-                <div className={styles.endHp}>
-                  <HpBar current={member.current_hp} max={member.max_hp} size="sm" />
-                </div>
-                {member.conditions.map((condition) => (
+                {member !== null && (
+                  <div className={styles.endHp}>
+                    <HpBar current={member.current_hp} max={member.max_hp} size="sm" />
+                  </div>
+                )}
+                {conditions.map((condition) => (
                   // An outline badge sets the condition's color on the row's own surface, which keeps the small
                   // text above a 4.5:1 contrast ratio.
                   <Badge

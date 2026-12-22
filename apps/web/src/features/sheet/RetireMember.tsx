@@ -1,14 +1,13 @@
-import type { MemberView } from '@bxvtt/shared/bxapi';
-import { sessionModeWhen } from '@bxvtt/shared/text';
+import { joinList, sessionModeWhen } from '@bxvtt/shared/text';
 import { useRef, useState } from 'react';
 import {
   useGameMode,
   useIsReferee,
   useParty,
   usePlayerView,
-  useSeats,
+  useTableDetail,
   useTableUi,
-  useTableUser,
+  type CompanyEntry,
 } from '@/app';
 import { Banner, Button, ConfirmDialog, Field, Select } from '@/ui';
 import { focusWhenSettled, marchingOrderHeading } from './focusAfter';
@@ -34,20 +33,33 @@ export function removalUnavailable(referee: boolean, dead: boolean, mode: string
   return undefined;
 }
 
+/** What a removal says will happen: who leaves, which retainers go with them, and whether they can come back. */
+function leavingText(name: string, dead: boolean, retainers: readonly string[], onRoster: boolean): string {
+  const sentences = [dead ? `${name} leaves the party for good.` : `${name} leaves the party.`];
+  if (retainers.length > 0)
+    sentences.push(`${joinList(retainers)} ${retainers.length === 1 ? 'leaves' : 'leave'} too.`);
+  if (!dead)
+    sentences.push(
+      onRoster
+        ? `If ${name} joins again later, they return as you first created them.`
+        : `${name} can't join again later.`,
+    );
+  return sentences.join(' ');
+}
+
 /**
- * The sheet header's **Retire** button for a living member, or **Remove from party** for a dead one, and the dialog
- * that confirms it and says who takes the belongings. It shows to the member's player and to a referee. After the
- * member leaves, the sheet closes and focus moves to the party panel's **Marching order** heading.
+ * The sheet header's **Retire** button for a living player character, or **Remove from party** for anyone who is dead,
+ * and the dialog that confirms it and says who takes the belongings. It shows to the person who gives the orders and to
+ * a referee. After the member leaves, the sheet closes and focus moves to the party panel's **Marching order** heading.
  *
- * @param member - The member the sheet shows.
+ * @param person - The person the sheet shows.
  */
-export function RetireMember({ member }: { member: MemberView }) {
+export function RetireMember({ person }: { person: CompanyEntry }) {
   const referee = useIsReferee();
-  const me = useTableUser();
-  const seats = useSeats();
   const mode = useGameMode();
   const party = useParty();
   const view = usePlayerView();
+  const roster = useTableDetail()?.roster ?? [];
   const closeSheet = useTableUi((s) => s.closeCharacterSheet);
   const { removeMember } = useJoinGame();
   const [open, setOpen] = useState(false);
@@ -55,15 +67,19 @@ export function RetireMember({ member }: { member: MemberView }) {
   const [refusal, setRefusal] = useState<string | null>(null);
   const keepOpen = useRef(false);
 
-  const yours = me !== null && seats.some((seat) => seat.member_id === member.id && seat.user_id === me.id);
-  if (mode === null || (!referee && !yours)) return null;
+  if (mode === null || (!referee && !person.yours)) return null;
 
-  const name = member.name;
-  const dead = member.conditions.includes('dead');
-  const living = party.filter((other) => other.id !== member.id && !other.conditions.includes('dead'));
+  const { name, dead } = person;
+  // bxapi takes a member's retainers out with them, the dead ones too, so none of them can take the belongings.
+  const retainers = party.filter((other) => other.retainer?.employer_id === person.id);
+  const living = party.filter(
+    (other) => other.id !== person.id && !retainers.includes(other) && !other.conditions.includes('dead'),
+  );
+  // Only a character with a roster entry can come back. An entry with no `member_id` field comes from an old fixture.
+  const onRoster = roster.some((entry) => entry.member_id === undefined || entry.member_id === person.id);
   const reason = removalUnavailable(referee, dead, mode);
   const raisable =
-    dead && mode === 'town' && view?.town_healing_rejections[member.id]?.raise_dead?.length === 0;
+    dead && mode === 'town' && view?.town_healing_rejections[person.id]?.raise_dead?.length === 0;
   const taker = living.find((other) => other.id === giveTo) ?? null;
   const hint =
     taker !== null
@@ -81,7 +97,7 @@ export function RetireMember({ member }: { member: MemberView }) {
 
   const confirm = async () => {
     setRefusal(null);
-    const outcome = await removeMember(member.id, taker?.id ?? null, () => {
+    const outcome = await removeMember(person.id, taker?.id ?? null, () => {
       closeSheet();
       focusWhenSettled(marchingOrderHeading);
     });
@@ -114,11 +130,12 @@ export function RetireMember({ member }: { member: MemberView }) {
         }}
         tone="danger"
         title={dead ? `Remove ${name} from the party?` : `Retire ${name}?`}
-        description={
-          dead
-            ? `${name} leaves the party for good.`
-            : `${name} leaves the party. If ${name} joins again later, they return as you first created them.`
-        }
+        description={leavingText(
+          name,
+          dead,
+          retainers.map((retainer) => retainer.name),
+          onRoster,
+        )}
         confirmLabel={dead ? `Remove ${name}` : `Retire ${name}`}
         onConfirm={confirm}
       >
@@ -130,7 +147,7 @@ export function RetireMember({ member }: { member: MemberView }) {
         {raisable && <p>The temple can raise {name} from the dead.</p>}
         <Field label={`Give ${name}'s belongings to`} hint={hint}>
           <Select
-            value={giveTo}
+            value={taker?.id ?? NO_ONE}
             onValueChange={setGiveTo}
             options={[
               ...living.map((other) => ({ value: other.id, label: other.name })),

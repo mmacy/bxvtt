@@ -1,20 +1,12 @@
 import type { ClassSummary, EquipmentSummary } from '@bxvtt/shared/bxapi';
-import {
-  abilityLabel,
-  capitalizeFirst,
-  classInSentence,
-  classLabel,
-  emptyContext,
-  joinList,
-  resolveItemNoun,
-  withArticle,
-} from '@bxvtt/shared/text';
-import { tokenClass, type ClassDetail } from '@/app';
+import { abilityLabel, capitalizeFirst, classInSentence, classLabel, withArticle } from '@bxvtt/shared/text';
+import { tokenClass } from '@/app';
 import { Accordion, Badge, Banner, Skeleton, TokenPortrait, cx, formatModifier } from '@/ui';
 import { requirementGap } from './RollStep';
 import { xpModifierFor, type Scores } from './tables';
 import { RuleLink } from '../sheet/RuleLink';
 import styles from './wizard.module.css';
+import { armourText, weaponText } from '../sheet/classFacts';
 import { useClassDetail } from '../sheet/catalogs';
 
 const RACES: Record<string, string> = {
@@ -27,39 +19,6 @@ const RACES: Record<string, string> = {
 /** A catalog title such as "Turning the Undead" in sentence case: "Turning the undead". */
 export function sentenceCase(title: string): string {
   return title.charAt(0) + title.slice(1).toLowerCase();
-}
-
-/** The class's armour rule, as its entry states it. */
-export function armourText(detail: ClassDetail): string {
-  const shields = detail.armour.shields_allowed ? 'shields allowed' : 'no shields';
-  switch (detail.armour.kind) {
-    case 'any':
-      return `Any armour, ${shields}`;
-    case 'leather_only':
-      return `Leather armour only, ${shields}`;
-    case 'none':
-      return detail.armour.shields_allowed ? 'No armour, shields allowed' : 'No armour or shields';
-    default:
-      return `See class description for armour, ${shields}`;
-  }
-}
-
-/** The class's weapon rule, as its entry states it. */
-export function weaponText(detail: ClassDetail, equipment: readonly EquipmentSummary[] | null): string {
-  const ctx = emptyContext();
-  const names = detail.weapons.weapon_ids.map(
-    (id) => resolveItemNoun(id, ctx, { name: equipment?.find((item) => item.id === id)?.name }).one,
-  );
-  switch (detail.weapons.kind) {
-    case 'any':
-      return 'Any weapon';
-    case 'allowed':
-      return `Only ${joinList(names, 'or')}`;
-    case 'forbidden':
-      return `Any weapon except ${joinList(names, 'or')}`;
-    default:
-      return names.length > 0 ? joinList(names) : 'See the class description';
-  }
 }
 
 interface CardProps {

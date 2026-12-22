@@ -8,13 +8,26 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react';
-import { useCombatStage, useFeed, useReduceMotion, useTableId, useTableUser, useTextContext } from '@/app';
-import { Button, Card, IconButton, StageLiveRegion, cx } from '@/ui';
+import {
+  PersonToken,
+  useCombatStage,
+  useCompany,
+  useFeed,
+  useGameMode,
+  useReduceMotion,
+  useTableId,
+  useTableUser,
+  useTextContext,
+} from '@/app';
+import { Button, Card, IconButton, StageLiveRegion, TokenPortrait, cx } from '@/ui';
 import { useSound } from '@/features/feed';
 import { JournalHandout } from '@/features/journal';
 import { LevelGainRows, useRecordPartyLevels, type LevelGain } from '@/features/sheet';
-import { useMoments, type JournalMoment } from './momentsStore';
+import { useMoments, type JournalMoment, type PersonMoment } from './momentsStore';
 import styles from './moments.module.css';
+
+/** The modes of a fight, which closes the party card as it starts. */
+const FIGHT_MODES: ReadonlySet<string> = new Set(['encounter', 'battle', 'tactical']);
 
 /** Reads new feed entries into the moments store as they arrive. */
 function useTrackMoments(): void {
@@ -23,9 +36,15 @@ function useTrackMoments(): void {
   const ctx = useTextContext();
   const selfId = useTableUser()?.id ?? null;
   const playing = useCombatStage((s) => s.playing);
+  const company = useCompany();
+  const fighting = FIGHT_MODES.has(useGameMode() ?? '');
   const update = useMoments((s) => s.update);
   // A stage that mounts starts after the newest entry, so a reload or a new page never brings a moment back.
   useEffect(() => useMoments.getState().reset(), []);
+  useEffect(() => useMoments.getState().remember(company), [company]);
+  useEffect(() => {
+    if (fighting) useMoments.getState().closePeople();
+  }, [fighting]);
   useEffect(() => {
     update({ tableId, feed, ctx, selfId, playing });
   }, [update, tableId, feed, ctx, selfId, playing]);
@@ -67,7 +86,7 @@ function StageCard({
   leaving: boolean;
   onLeft: () => void;
   close: ReactNode;
-  tone: 'gold' | 'paper';
+  tone: 'gold' | 'plain' | 'paper';
   children: ReactNode;
 }) {
   const reduce = useReduceMotion();
@@ -91,7 +110,7 @@ function StageCard({
       // A closing card is on its way out, so nothing in it can be reached.
       inert={leaving}
       aria-hidden={leaving || undefined}
-      // The level card keeps its height, and the journal note gives way and scrolls when the two don't fit.
+      // The level card keeps its height, and the others give way and scroll when they don't all fit.
       className={cx(
         styles.moment,
         tone === 'gold' && styles.keep,
@@ -186,6 +205,65 @@ function LevelCard({ onAnnounce }: { onAnnounce: (text: string) => void }) {
   );
 }
 
+/** The token of someone whom the party card names, in their class and ring color even after they leave. */
+function MomentToken({ memberId, name }: { memberId: string; name: string }) {
+  const company = useCompany();
+  const known = useMoments((s) => s.known);
+  const person = company.find((other) => other.id === memberId) ?? known.get(memberId);
+  // A new game counts its people from the start again, so an ID alone can name someone else.
+  if (person === undefined || person.name !== name) return <TokenPortrait name={name} size={40} decorative />;
+  return <PersonToken id={memberId} person={person} size={40} />;
+}
+
+/** The party card: everyone who joined, left, or became a player character since it opened. */
+function PartyCard({ onAnnounce }: { onAnnounce: (text: string) => void }) {
+  const people = useMoments((s) => s.people);
+  const closePeople = useMoments((s) => s.closePeople);
+  const { shown, leaving, gone } = useFading(people);
+  const announced = useRef(new Set<string>());
+  useEffect(() => {
+    const fresh = people.filter((change) => !announced.current.has(change.key));
+    if (fresh.length === 0) return;
+    for (const change of fresh) announced.current.add(change.key);
+    onAnnounce(
+      fresh.map((change: PersonMoment) => [change.text, change.detail ?? ''].join(' ').trim()).join(' '),
+    );
+  }, [people, onAnnounce]);
+  if (shown.length === 0) return null;
+  return (
+    <StageCard
+      label="Party changes"
+      tone="plain"
+      leaving={leaving}
+      onLeft={gone}
+      close={
+        <IconButton
+          icon="close"
+          label="Close"
+          size="sm"
+          variant="ghost"
+          onClick={(event) => {
+            focusStage(event.currentTarget);
+            closePeople();
+          }}
+        />
+      }
+    >
+      <ul className={styles.people}>
+        {shown.map((change) => (
+          <li key={change.key} className={styles.person}>
+            <MomentToken memberId={change.memberId} name={change.name} />
+            <span className={styles.personText}>
+              <span className={styles.personHeadline}>{change.text}</span>
+              {change.detail !== null && <span className={styles.personDetail}>{change.detail}</span>}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </StageCard>
+  );
+}
+
 /** The journal note: every journal entry added since it opened, oldest first, until the viewer closes it. */
 function JournalNote({ onAnnounce }: { onAnnounce: (text: string) => void }) {
   const journals = useMoments((s) => s.journals);
@@ -229,30 +307,33 @@ function JournalNote({ onAnnounce }: { onAnnounce: (text: string) => void }) {
 }
 
 /**
- * The level card and the journal note at the top of the stage, level card first, with the polite regions that read
- * each one once as it shows. Neither takes focus when it appears.
+ * The level card, the party card, and the journal note at the top of the stage, in that order, with the polite regions
+ * that read each one once as it shows. None takes focus when it appears.
  *
- * @param onMap - Whether the stage shows the dungeon map, so the two must leave the party's square in view.
+ * @param onMap - Whether the stage shows the dungeon map, so the cards must leave the party's square in view.
  */
 export function Moments({ onMap }: { onMap: boolean }) {
   useTrackMoments();
   useRecordPartyLevels();
   const [levels, announceLevels] = useState('');
+  const [people, announcePeople] = useState('');
   const [journals, announceJournals] = useState('');
   return (
     <>
-      {/* On the map, the two together stop above the middle of the stage, where the map keeps the party. */}
+      {/* On the map, the cards together stop above the middle of the stage, where the map keeps the party. */}
       <div className={cx(styles.moments, onMap && styles.clearParty)}>
         <LevelCard onAnnounce={announceLevels} />
+        <PartyCard onAnnounce={announcePeople} />
         <JournalNote onAnnounce={announceJournals} />
       </div>
       <StageLiveRegion className="visually-hidden">{levels}</StageLiveRegion>
+      <StageLiveRegion className="visually-hidden">{people}</StageLiveRegion>
       <StageLiveRegion className="visually-hidden">{journals}</StageLiveRegion>
     </>
   );
 }
 
-/** Whether the level card or the journal note shows, so the stage's top slot can span a compact stage. */
+/** Whether a card shows at the top of the stage, so the stage's top slot can span a compact stage. */
 export function useMomentsShown(): boolean {
-  return useMoments((s) => s.levels.length > 0 || s.journals.length > 0);
+  return useMoments((s) => s.levels.length > 0 || s.people.length > 0 || s.journals.length > 0);
 }

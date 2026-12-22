@@ -393,7 +393,7 @@ export interface RevealClassDialogProps {
 }
 
 /**
- * Asks the referee before the players learn a companion's true class, because nothing hides it again. It draws nothing
+ * Asks the referee before the players learn a companion's true class. It draws nothing
  * for someone who isn't disguised, so check {@link useIsDisguised} first and send the command at once when it's false.
  */
 export function RevealClassDialog({
@@ -413,7 +413,7 @@ export function RevealClassDialog({
       open={open}
       onOpenChange={onOpenChange}
       title={`Show ${possessive(person.name)} true class?`}
-      description={`The players will see that ${person.name} is ${truth}, not ${shown}, and you can't hide it again.`}
+      description={`The players will see that ${person.name} is ${truth}, not ${shown}.`}
       confirmLabel="Show class"
       tone="danger"
       onConfirm={onConfirm}
