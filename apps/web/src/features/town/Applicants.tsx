@@ -30,7 +30,7 @@ function searchHint(feeGp: number, replaces: boolean): string {
 /** The characters who already asked. Three or more names don't fit a phone, so a count opens the list. */
 function RefusedBadge({ names }: { names: readonly string[] }) {
   if (names.length === 0) return null;
-  if (names.length <= 2) return <Badge>{`Refused ${names.join(', ')}`}</Badge>;
+  if (names.length <= 2) return <Badge className={styles.refused}>{`Refused ${names.join(', ')}`}</Badge>;
   const all = `Refused ${joinList(names)}`;
   return (
     <BadgePopover buttonLabel={all} popoverLabel="Refused" content={all}>

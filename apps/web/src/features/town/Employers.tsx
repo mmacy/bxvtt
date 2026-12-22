@@ -60,7 +60,7 @@ function RetainerRow({
         </span>
         <span className={styles.sub}>{terms}</span>
         {promotable && (
-          <LinkButton tone="quiet" className={styles.promote} onClick={() => openSheet(member.id)}>
+          <LinkButton className={styles.promote} onClick={() => openSheet(member.id)}>
             {`Play as ${member.name}`}
           </LinkButton>
         )}

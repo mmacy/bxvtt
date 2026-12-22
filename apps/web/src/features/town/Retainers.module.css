@@ -74,6 +74,16 @@
 }
 
 /* People for hire */
+
+/* Two long names wrap inside the badge, so it stays in its column on a phone. */
+.nameLine .refused {
+  height: auto;
+  max-width: 100%;
+  padding-block: var(--space-0-5);
+  line-height: var(--leading-snug);
+  white-space: normal;
+}
+
 .search {
   display: flex;
   flex-wrap: wrap;
@@ -157,6 +167,12 @@
   padding: var(--space-3);
   border-radius: var(--radius-md);
   background: var(--color-surface-sunken);
+}
+
+/* The chooser sets its second line for coins. This one is words. */
+.employerMeta {
+  color: var(--color-text-muted);
+  font-family: var(--font-ui);
 }
 
 .terms {

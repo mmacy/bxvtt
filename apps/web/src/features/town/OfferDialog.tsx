@@ -101,7 +101,7 @@ function Employer({
       members={members}
       value={value}
       onChange={onChange}
-      meta={meta}
+      meta={(member) => <span className={styles.employerMeta}>{meta(member)}</span>}
       description={spoken}
       disabledReason={disabledReason}
     />
