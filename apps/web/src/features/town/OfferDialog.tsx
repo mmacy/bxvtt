@@ -6,10 +6,12 @@ import {
   PersonToken,
   REFEREE_RING,
   levelClassLine,
+  partyFullReason,
   ringColor,
   tokenClass,
   underTitle,
   useControllableMembers,
+  useGame,
   useIsReferee,
   useParty,
   usePerson,
@@ -327,6 +329,7 @@ export interface OfferDialogProps {
  */
 export function OfferDialog({ applicant, onClose, returnFocus }: OfferDialogProps) {
   const view = usePlayerView();
+  const game = useGame();
   const controllable = useControllableMembers();
   const refusalReason = useOfferRefusal();
   const openSheet = useTableUi((s) => s.openCharacterSheet);
@@ -348,7 +351,9 @@ export function OfferDialog({ applicant, onClose, returnFocus }: OfferDialogProp
   const [answer, setAnswer] = useState<Answer | null>(null);
 
   const employer = members.find((member) => member.id === chosen) ?? null;
-  const refusal = employer === null ? null : refusalOf(employer);
+  // The view's refusals don't count a full party, which bxapi checks before it checks the employer.
+  const full = game === null ? null : partyFullReason(game);
+  const refusal = employer === null ? null : (full ?? refusalOf(employer));
   const listed = view?.town_applicants?.some((candidate) => candidate.id === applicant.id) ?? false;
   // The person also leaves the list with their own answer, which arrives a moment after the new list does.
   const gone = !listed && !sending && answer === null;

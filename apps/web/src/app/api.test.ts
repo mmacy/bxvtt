@@ -184,4 +184,28 @@ describe('describeProblem', () => {
     expect(message.title).toBe('Check what you entered');
     expect(message.detail).toBe("One of these values isn't accepted.");
   });
+
+  it('says what is wrong with the dice of a command, by the field that has them', () => {
+    const message = describeProblem(
+      new BxvttProblemError({
+        type: 'about:blank',
+        title: 'Unprocessable Entity',
+        status: 422,
+        code: 'validation_error',
+        detail: 'The server says why.',
+        errors: [
+          {
+            path: ['grant_coins', 'coins_dice'],
+            message: 'for developers',
+            type: 'dice_out_of_range',
+            ctx: { highest: 5_999_994, limit: 1_000_000, minimum: 1 },
+          },
+          { path: ['grant_coins', 'denomination'], message: 'for developers' },
+        ],
+      }),
+    );
+    expect(message.diceErrors).toEqual({
+      coins_dice: 'These dice can roll 5,999,994, and the limit is 1,000,000.',
+    });
+  });
 });

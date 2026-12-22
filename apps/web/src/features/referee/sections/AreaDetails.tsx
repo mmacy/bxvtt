@@ -68,6 +68,7 @@ import { IdMark } from '../details';
 import { CommandOutcome, useRefereeCommand } from '../RefereeCommand';
 import type { RefereeData } from '../useReferee';
 import { RunTriggerButton, SpawnKeyedButton } from './FollowUps';
+import { useButtons } from './formParts';
 import { RichText } from './RichText';
 import { StockingBadges } from './StockingBadges';
 import { useClampOpen } from './clampMemory';
@@ -347,16 +348,20 @@ export function DoorRow({
 }) {
   const now = doorNow(door);
   const { run, busy, outcome, clear } = useRefereeCommand();
-  const set = (change: Record<string, boolean | number>) =>
-    run({
-      command_type: 'set_door_state',
-      dungeon_id: dungeonId,
-      level_number: levelNumber,
-      x: door.x,
-      y: door.y,
-      direction: door.direction,
-      ...change,
-    });
+  const buttons = useButtons(busy);
+  /** Runs one button's change. The name tells the buttons apart, so the one you press keeps keyboard focus. */
+  const set = (button: string, change: Record<string, boolean | number>) =>
+    void buttons.press(button, () =>
+      run({
+        command_type: 'set_door_state',
+        dungeon_id: dungeonId,
+        level_number: levelNumber,
+        x: door.x,
+        y: door.y,
+        direction: door.direction,
+        ...change,
+      }),
+    );
   const tags: Array<{ label: string; tone: BadgeTone }> = [];
   tags.push(now.open ? { label: 'Open', tone: 'success' } : { label: 'Closed', tone: 'neutral' });
   if (now.secret)
@@ -364,6 +369,7 @@ export function DoorRow({
   if (now.locked) tags.push({ label: 'Locked', tone: 'warning' });
   else if (door.spec.locked) tags.push({ label: 'Unlocked', tone: 'neutral' });
   if (now.stuck) tags.push({ label: 'Stuck', tone: 'warning' });
+  else if (door.spec.stuck) tags.push({ label: 'Unstuck', tone: 'neutral' });
   if (now.wedged) tags.push({ label: 'Wedged', tone: 'warning' });
   if (now.gated) tags.push({ label: 'Gated', tone: 'magic' });
   // A hold or lock the party knows of reads as magic, and one it doesn't know of reads as the referee's secret.
@@ -394,41 +400,76 @@ export function DoorRow({
           ))}
         </div>
         <div className={styles.rowActions} role="group" aria-label={`Change the door: ${label}`}>
-          <Button size="sm" variant="secondary" disabled={busy} onClick={() => set({ open: !now.open })}>
+          <Button
+            size="sm"
+            variant="secondary"
+            {...buttons.state('open')}
+            onClick={() => set('open', { open: !now.open })}
+          >
             {now.open ? 'Close' : 'Open'}
           </Button>
           {door.spec.locked && (
-            <Button size="sm" variant="ghost" disabled={busy} onClick={() => set({ unlocked: now.locked })}>
+            <Button
+              size="sm"
+              variant="ghost"
+              {...buttons.state('lock')}
+              onClick={() => set('lock', { unlocked: now.locked })}
+            >
               {now.locked ? 'Unlock' : 'Lock'}
+            </Button>
+          )}
+          {door.spec.stuck && (
+            <Button
+              size="sm"
+              variant="ghost"
+              {...buttons.state('stuck')}
+              onClick={() => set('stuck', { unstuck: now.stuck })}
+            >
+              {now.stuck ? 'Unstick' : 'Make it stick'}
             </Button>
           )}
           {now.secret && (
             <Button
               size="sm"
               variant="ghost"
-              disabled={busy}
+              {...buttons.state('secret')}
               tooltip={
                 now.found
                   ? 'Mark this secret door as not found'
                   : 'Mark this secret door as found by the party'
               }
-              onClick={() => set({ discovered: !now.found })}
+              onClick={() => set('secret', { discovered: !now.found })}
             >
               {now.found ? 'Hide' : 'Reveal'}
             </Button>
           )}
           {now.wedged && (
-            <Button size="sm" variant="ghost" disabled={busy} onClick={() => set({ wedged: false })}>
+            <Button
+              size="sm"
+              variant="ghost"
+              {...buttons.state('spike')}
+              onClick={() => set('spike', { wedged: false })}
+            >
               Remove spike
             </Button>
           )}
           {now.heldUntilRound !== null && (
-            <Button size="sm" variant="ghost" disabled={busy} onClick={() => set({ held_turns: 0 })}>
+            <Button
+              size="sm"
+              variant="ghost"
+              {...buttons.state('hold')}
+              onClick={() => set('hold', { held_turns: 0 })}
+            >
               End hold
             </Button>
           )}
           {now.wizardLocked && (
-            <Button size="sm" variant="ghost" disabled={busy} onClick={() => set({ wizard_lock_level: 0 })}>
+            <Button
+              size="sm"
+              variant="ghost"
+              {...buttons.state('wizard')}
+              onClick={() => set('wizard', { wizard_lock_level: 0 })}
+            >
               Lift wizard lock
             </Button>
           )}

@@ -78,6 +78,8 @@ export interface FormEnv {
   errors: FormErrors;
   /** Errors show once the user has tried to send the form. */
   showErrors: boolean;
+  /** What bxapi says is wrong with the dice the form sent, by path. It shows until the referee changes a value. */
+  refused?: FormErrors;
   /** Lets an editor report a problem the schema can't see, such as JSON that doesn't parse. */
   setExtraError: (path: string, message: string | null) => void;
   /** Lets an editor make the send button unavailable, with the reason, or available again with `null`. */
@@ -220,12 +222,14 @@ function Labelled({
 }) {
   const env = useEnv();
   const text = textFor(env.commandType, props.parentName, props.field.name);
-  const error = env.showErrors ? env.errors[props.path] : undefined;
+  const refusal = env.refused?.[props.path];
+  const error = refusal ?? (env.showErrors ? env.errors[props.path] : undefined);
   return (
     <Field
       label={text.label}
       hint={hint ?? text.help}
       error={error}
+      announceError={refusal !== undefined}
       required={props.field.required}
       aside={aside}
     >

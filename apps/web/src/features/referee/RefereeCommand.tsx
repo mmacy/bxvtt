@@ -27,8 +27,8 @@ export type CommandOutcomeState =
       commandType: string;
       message: string;
       id: number;
-      /** The command's fields that bxapi found malformed, when it names them. */
-      fields?: readonly string[];
+      /** What's wrong with the command's dice: a sentence for each field at fault, by the field's name. */
+      diceErrors?: Readonly<Record<string, string>>;
     };
 
 export interface RunOptions {
@@ -39,6 +39,14 @@ export interface RunOptions {
    * beside the result. By default the first refusal ends the run.
    */
   pastRefusals?: boolean;
+}
+
+/**
+ * What's wrong with the dice that a form's last command sent as `field`, such as `amount_dice`, or `null`. The form shows
+ * the sentence on that field, in place of the outcome.
+ */
+export function diceErrorOf(outcome: CommandOutcomeState | null, field: string): string | null {
+  return outcome?.status === 'error' ? (outcome.diceErrors?.[field] ?? null) : null;
 }
 
 let nextOutcomeId = 1;
@@ -127,7 +135,7 @@ export function useRefereeCommand(): {
               commandType,
               message: result.message,
               id,
-              fields: result.problem.fields,
+              diceErrors: result.problem.diceErrors,
             },
           };
       }

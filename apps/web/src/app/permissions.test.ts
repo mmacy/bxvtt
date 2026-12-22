@@ -7,6 +7,7 @@ import {
   canResolveRound,
   canSendCommand,
   orderedMemberIds,
+  partyFullReason,
   seatedMemberIds,
   type PermissionContext,
 } from './permissions';
@@ -256,5 +257,50 @@ describe('members who take orders from another character, or from the referee', 
     expect(canControlMember(ctx, followerId).reason).toBe('The referee controls Osric.');
     const referee = withFollower(context('exploring', 'referee'), null);
     expect(canControlMember(referee.ctx, referee.followerId).allowed).toBe(true);
+  });
+});
+
+describe('a full party', () => {
+  function full(role: FixtureRole, extra = 0): PermissionContext & { game: GameState } {
+    const ctx = context('town', role);
+    if (ctx.game === null) throw new Error('No game.');
+    // The fixture predates the marching order.
+    ctx.game.view.marching_order = ctx.game.view.party.map((member) => member.id);
+    ctx.game.max_party_size = ctx.game.view.party.length + extra;
+    return { ...ctx, game: ctx.game };
+  }
+
+  it('says that the party is full, and that a dead member still counts when one is dead', () => {
+    const { game } = full('referee');
+    expect(partyFullReason(game)).toBe('The party is full.');
+    const [first] = game.view.party;
+    if (first === undefined) throw new Error('No party.');
+    first.conditions = ['dead'];
+    expect(partyFullReason(game)).toBe(
+      'The party is full. A dead member still counts until someone removes them.',
+    );
+  });
+
+  it('gives no reason while there is room, or when the limit is unknown', () => {
+    expect(partyFullReason(full('referee', 1).game)).toBeNull();
+    expect(partyFullReason({ ...full('referee').game, max_party_size: null })).toBeNull();
+  });
+
+  it('stops a referee from adding a member, after the reasons that come first', () => {
+    const ruth = full('referee');
+    for (const type of ['add_member', 'join_party'])
+      if (!ruth.game.commands.some((command) => command.command_type === type))
+        ruth.game.commands.push({
+          command_type: type,
+          kind: 'referee',
+          class: 'referee',
+          member_field: null,
+        });
+    for (const type of ['add_member', 'join_party'])
+      expect(canSendCommand(ruth, type)).toEqual({ allowed: false, reason: 'The party is full.' });
+    expect(canSendCommand(ruth, 'advance_time').allowed).toBe(true);
+    expect(canSendCommand({ ...ruth, lens: false }, 'join_party').reason).toMatch(
+      /^Turn on the referee lens/,
+    );
   });
 });

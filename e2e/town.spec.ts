@@ -759,14 +759,14 @@ test.describe('town', () => {
       .getByRole('button', { name: /^Set out/ });
     await expect(setOut).toHaveAccessibleDescription(`Settle up with ${name} before the party leaves town.`);
     await sam.page.getByRole('button', { name: 'Settle up' }).click();
-    const bonus = () => sam.page.getByRole('spinbutton', { name: `Bonus for ${name}, in gold pieces` });
-    await bonus().fill('10');
+    const bonus = () => sam.page.getByRole('checkbox', { name: new RegExp(`^Bonus of .+ for ${name}$`) });
+    await bonus().check();
     await sam.page.getByRole('button', { name: 'Sell treasure first' }).click();
     await sam.page.getByRole('button', { name: 'Sell everything' }).click();
     await expect(sam.page.getByRole('checkbox')).toHaveCount(0);
     await sam.page.getByRole('button', { name: 'Back to retainers' }).click();
     await expect(sam.page.getByRole('heading', { name: 'Settle up' })).toBeFocused();
-    await expect(bonus()).toHaveValue('10');
+    await expect(bonus()).toBeChecked();
 
     // Alice sees what the party owes and who can pay it.
     await alice.page.getByRole('button', { name: 'View retainers' }).click();

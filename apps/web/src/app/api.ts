@@ -6,7 +6,7 @@
  */
 import { BxvttClient, isProblem } from '@bxvtt/shared/client';
 import { displayString, type Problem } from '@bxvtt/shared/protocol';
-import { describeRejectionsText } from '@bxvtt/shared/text';
+import { describeRejectionsText, diceIssueText } from '@bxvtt/shared/text';
 import { toast } from '@/ui';
 import { toParamMap } from './params';
 
@@ -40,10 +40,10 @@ export interface ProblemMessage {
    */
   engineDetail?: string;
   /**
-   * The request fields that a `validation_error` names: the last name in the path of each of its `errors`, such as
-   * `amount_dice`. A form shows its own message on the field at fault. Never show them.
+   * What's wrong with the dice of a command that the game refused: a sentence for each field at fault, by the field's
+   * name, such as `amount_dice`. A form shows the sentence on that field.
    */
-  fields?: string[];
+  diceErrors?: Readonly<Record<string, string>>;
 }
 
 /** Whether an error is a network failure: the request never reached the server, or the answer wasn't JSON. */
@@ -344,11 +344,17 @@ function describeKnownProblem(problem: Problem, options: DescribeOptions): Probl
   }
   const fixed = FIXED[code];
   if (code === 'validation_error' && fixed !== undefined && problem.errors !== undefined) {
-    const fields = problem.errors.flatMap((issue) => {
-      const last = issue.path[issue.path.length - 1];
-      return typeof last === 'string' ? [last] : [];
+    const dice = problem.errors.flatMap((issue) => {
+      const field = issue.path.at(-1);
+      const sentence = diceIssueText(issue);
+      return typeof field === 'string' && sentence !== null ? [[field, sentence] as const] : [];
     });
-    return { code, title: fixed.title, detail: detailOf(fixed, options), fields };
+    return {
+      code,
+      title: fixed.title,
+      detail: detailOf(fixed, options),
+      ...(dice.length > 0 ? { diceErrors: Object.fromEntries(dice) } : {}),
+    };
   }
   if (fixed !== undefined) return { code, title: fixed.title, detail: detailOf(fixed, options) };
   return { code, title: UNKNOWN_PROBLEM.title, detail: detailOf(UNKNOWN_PROBLEM, options) };

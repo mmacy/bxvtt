@@ -9,7 +9,12 @@ import { commandResult, fakeProseLayout, refereeApi, withCommands } from '../tes
 const STORY = 'Quests, flags, gates, and triggers';
 
 function snapshotWith(flags: Record<string, unknown> = {}) {
-  const snapshot = withCommands(fixtureSnapshot('exploring', 'referee'), 'increment_flag', 'join_party');
+  const snapshot = withCommands(
+    fixtureSnapshot('exploring', 'referee'),
+    'increment_flag',
+    'join_party',
+    'fail_quest',
+  );
   if (!snapshot.game?.referee) throw new Error('The fixture has no referee state.');
   snapshot.game.referee.flags = flags as never;
   return snapshot;
@@ -529,5 +534,66 @@ describe('a trigger’s name and a counted flag', () => {
     await user.click(within(flags).getByRole('button', { name: /^crypt\.tally/ }));
     expect(within(flags).getByRole('spinbutton', { name: 'Amount to add to crypt.tally' })).toBeVisible();
     expect(within(flags).queryByText('Nothing in this adventure sets or checks this flag.')).toBeNull();
+  });
+});
+
+describe('Failing a quest', () => {
+  /** The bell's document, whose first quest ends the adventure and fails with a flag. */
+  function failing() {
+    const document = structuredClone(bell.payload) as unknown as {
+      quests: Array<{ failure?: unknown; concludes_adventure: boolean; narrative: { failure: string } }>;
+    };
+    const [quest] = document.quests;
+    if (quest === undefined) throw new Error('No quest.');
+    quest.failure = {
+      pattern: { pattern_type: 'flag_set', key: 'priory.gashnak', value: 'fled' },
+      conditions: [],
+    };
+    quest.concludes_adventure = true;
+    quest.narrative.failure = 'Gashnak is long gone.';
+    return document as unknown as Record<string, unknown>;
+  }
+
+  async function openQuest() {
+    const rendered = await openStory({}, failing());
+    const quests = section(rendered.panel, 'Quests');
+    const header = within(quests).getByRole('button', { name: /^Break the Red Thumbs/ });
+    if (header.getAttribute('aria-expanded') !== 'true') await rendered.user.click(header);
+    const fail = () => within(quests).getAllByRole('button', { name: 'Fail quest' })[0] as HTMLElement;
+    return { ...rendered, quests, header, fail };
+  }
+
+  it('says when the quest fails, and shows the text that players read then', async () => {
+    const { quests } = await openQuest();
+    expect(within(quests).getByText('Fails when:').closest('p')).toHaveTextContent(/priory\.gashnak/);
+    expect(within(quests).getByText('Gashnak is long gone.')).toBeInTheDocument();
+  });
+
+  it('asks first, then sends the command, moves focus to the quest, and drops what no longer applies', async () => {
+    const { quests, user, api, snapshot, header, fail } = await openQuest();
+    const failed = structuredClone(snapshot);
+    const state = failed.game?.referee?.quests.red_thumbs;
+    if (state === undefined) throw new Error('No quest state.');
+    state.status = 'failed';
+    api.sendCommand.mockResolvedValue(commandResult(failed));
+    const completes = within(quests).getAllByText(/^Completes when/).length;
+    await user.click(fail());
+    const dialog = await screen.findByRole('alertdialog', { name: 'Fail “Break the Red Thumbs”?' });
+    expect(dialog).toHaveTextContent(
+      "The party can't complete it after this, and it pays nothing. The adventure goes on.",
+    );
+    expect(api.sendCommand).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole('button', { name: 'Fail quest' }));
+    await waitFor(() =>
+      expect(api.sendCommand).toHaveBeenCalledWith(
+        expect.any(String),
+        { command_type: 'fail_quest', quest_id: 'red_thumbs' },
+        expect.any(Number),
+      ),
+    );
+    await waitFor(() => expect(header).toHaveTextContent('Failed'));
+    await waitFor(() => expect(header).toHaveFocus());
+    expect(within(quests).queryByText('Fails when:')).toBeNull();
+    expect(within(quests).queryAllByText(/^Completes when/)).toHaveLength(completes - 1);
   });
 });

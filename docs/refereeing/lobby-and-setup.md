@@ -67,7 +67,7 @@ Roll a dungeon when you want to run a dungeon that nobody has prepared. The game
 1. Select **Roll a dungeon**.
 2. Enter a **Town**. It's required, and it's the town the party sets out from.
 3. Enter a **Name**, or leave it empty. An empty name becomes the rolled setting's name, such as "Temple". When the table already has an adventure with that name, the name adds your town ("Temple near Hollin") and then a number.
-4. To choose more, select **Show more**. **Size** offers **Small**, **Medium**, and **Large**. **Dungeon level** is the level the party enters first. **Setting** is **Random** or one of the SRD's six settings.
+4. To choose more, select **Show more**. **Size** offers **Small**, **Medium**, and **Large**, and the line under it says how many levels and rooms the choice has, such as "1 level, 13 rooms". **Dungeon level** is the level the party enters first. **Setting** is **Random** or one of the SRD's six settings.
 5. Select **Roll and read** to see the dungeon before you add it, or **Add unread** to add it without reading it. Pressing Enter in **Town**, **Name**, or **Dungeon level** selects **Roll and read**, and the roll uses the level you just typed.
 
 ### Read the stocking and add it
@@ -175,6 +175,7 @@ The tab lists the SRD's optional rules under **Optional rules**, the rules for p
 | **Readying takes an action** | House | On | Readying a carried weapon or shield takes the character's action for the round. When it's off, readying takes no time. In a battle without a map, a character readies from the action composer and then declares any action. On a grid, a character readies during their turn, before acting, and keeps their move and their action. |
 | **Failed trap removal** | House | On | A thief who fails to remove a treasure trap springs it. |
 | **Strict back-stab** | House | On | Back-stabbing from hiding requires both hide in shadows and move silently to succeed, rather than just one. |
+| **Doors stay unstuck** | House | Off | A stuck door that is forced open, or opened by a spell or a monster, doesn't stick again. |
 
 #### When the battle rules apply
 

@@ -1,3 +1,4 @@
+import { BxvttProblemError } from '@bxvtt/shared/client';
 import { screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
@@ -9,10 +10,12 @@ import type { JsonSchema } from './model';
 
 function render(commandType: 'heal_member' | 'roll_dice') {
   const entry = (schemas as unknown as Record<string, { json_schema: unknown }>)[commandType];
-  return renderWithTable(<SchemaForm commandType={commandType} schema={entry?.json_schema as JsonSchema} />, {
-    snapshot: withCommands(fixtureSnapshot('exploring', 'referee'), commandType),
-    api: refereeApi(),
-  });
+  const api = refereeApi();
+  const rendered = renderWithTable(
+    <SchemaForm commandType={commandType} schema={entry?.json_schema as JsonSchema} />,
+    { snapshot: withCommands(fixtureSnapshot('exploring', 'referee'), commandType), api },
+  );
+  return { ...rendered, api };
 }
 
 describe('the generated form’s `source` field', () => {
@@ -110,5 +113,29 @@ describe('the battlefield form', () => {
         expect.any(Number),
       ),
     );
+  });
+});
+
+describe('dice that the game refuses', () => {
+  it('says so on the field that has them, in place of the outcome, until the field changes', async () => {
+    const { user, api } = render('roll_dice');
+    api.sendCommand.mockRejectedValueOnce(
+      new BxvttProblemError({
+        type: 'about:blank',
+        title: 'Unprocessable Entity',
+        status: 422,
+        code: 'validation_error',
+        detail: 'The request failed validation. See `errors` for each field.',
+        errors: [{ path: ['roll_dice', 'expression'], message: 'for developers', type: 'dice_invalid' }],
+      }),
+    );
+    const dice = screen.getByRole('textbox');
+    await user.type(dice, 'abc');
+    await user.click(screen.getByRole('button', { name: /^Roll/ }));
+    const sentence = "The game can't roll these dice. Write them as 2d6, 1d6+1, or 1d6x100.";
+    expect(await screen.findByRole('alert')).toHaveTextContent(sentence);
+    expect(screen.queryByText(/Check what you entered/)).toBeNull();
+    await user.type(dice, 'd');
+    expect(screen.queryByText(sentence)).toBeNull();
   });
 });

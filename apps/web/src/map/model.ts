@@ -71,6 +71,8 @@ export interface MapDoor {
   unlocked: boolean | null;
   /** Whether it is stuck and has to be forced. `null` when unknown. */
   stuck: boolean | null;
+  /** Whether it is stuck in the adventure but has been freed. Only a referee's map has it. */
+  unstuck?: boolean;
   /** Whether it is a secret door. `null` on a player map: a found secret door looks like any door. */
   secret: boolean | null;
   /** For a secret door, whether the party has found it. `null` when unknown or not secret. */
@@ -498,7 +500,7 @@ export function doorNow(facts: { spec: Schemas['DoorSpec']; state: Schemas['Door
     secret: facts.spec.kind === 'secret',
     found: state?.discovered ?? false,
     wedged: state?.wedged ?? false,
-    stuck: facts.spec.stuck,
+    stuck: facts.spec.stuck && !(state?.unstuck ?? false),
     gated: facts.spec.requires !== null && facts.spec.requires !== undefined,
     heldUntilRound: state?.held_until_round ?? null,
     knownHeld: state?.known_held ?? false,
@@ -604,6 +606,7 @@ export function fromRefereeView(level: LevelSpec, state: DungeonState, options: 
             locked: now.locked,
             unlocked: door.locked && !now.locked,
             stuck: now.stuck,
+            unstuck: door.stuck && !now.stuck,
             secret: now.secret,
             discovered: now.secret ? now.found : null,
             gated: now.gated,

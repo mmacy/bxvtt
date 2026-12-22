@@ -220,3 +220,24 @@ describe('flagAge', () => {
     expect(flagAge(undefined, 840)).toBeNull();
   });
 });
+
+describe('a flag that fails a quest', () => {
+  it('names the quest, as its trigger and as its condition', () => {
+    const quest = {
+      id: 'q',
+      name: 'Save the well',
+      activation: null,
+      failure: {
+        pattern: { pattern_type: 'flag_set', key: 'keep.well', value: 'dry' },
+        conditions: [{ condition_type: 'flag_equals', key: 'keep.gate', value: 'open' }],
+      },
+      objectives: [],
+      rewards: [],
+    };
+    const story = { ...watched, triggers: [], quests: [quest] } as unknown as Adventure;
+    const flags = flagCatalog(story, adventureGates(story), []);
+    const uses = (key: string) => entry(flags, key).values.flatMap((value) => value.uses.map(flagUseText));
+    expect(uses('keep.well')).toEqual(['Fails Save the well.']);
+    expect(uses('keep.gate')).toEqual(['Checked to fail Save the well.']);
+  });
+});

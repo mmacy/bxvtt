@@ -1,14 +1,14 @@
 import type { Stocking, StockingRoom } from '@bxvtt/shared/protocol';
 import { emptyContext } from '@bxvtt/shared/text';
 import { act, screen, waitFor, within } from '@testing-library/react';
-import type { ReactElement } from 'react';
+import type { ComponentProps, ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import bell from '../../../../../../adventures/the-drowned-bell.json';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable, type FakeApi } from '@/app/testing/renderWithTable';
 import { asAdventure, findArea, playRecord, type Adventure, type AreaSpec } from '../model/adventure';
-import { commandResult, refereeApi } from '../testing/helpers';
-import { AreaDetails } from './AreaDetails';
+import { commandResult, refereeApi, withCommands } from '../testing/helpers';
+import { AreaDetails, DoorRow } from './AreaDetails';
 
 const adventure = asAdventure(bell.payload as unknown as Record<string, unknown>) as Adventure;
 
@@ -514,5 +514,52 @@ describe('the example trap of a rolled trap room', () => {
     await waitFor(() => expect(api.getGameStocking).toHaveBeenCalled());
     await screen.findByRole('radiogroup', { name: 'Trap state: Room trap' });
     expect(screen.queryByText(/Example trap/)).toBeNull();
+  });
+});
+
+describe('a stuck door in the area key', () => {
+  function renderDoor(unstuck: boolean) {
+    const spec = adventure.dungeons[0]?.levels[0]?.edges['20,4:west']?.door;
+    if (!spec) throw new Error('No door at 20,4:west.');
+    const door = { x: 20, y: 4, direction: 'west', spec, state: { unstuck } } as unknown as ComponentProps<
+      typeof DoorRow
+    >['door'];
+    const snapshot = withCommands(fixtureSnapshot('exploring', 'referee'), 'set_door_state');
+    const api = refereeApi();
+    api.sendCommand.mockResolvedValue(commandResult(snapshot));
+    const row = (
+      <ul>
+        <DoorRow door={door} dungeonId="priory" levelNumber={1} ctx={emptyContext()} />
+      </ul>
+    );
+    return { ...renderWithTable(row, { snapshot, api }), api };
+  }
+
+  it('frees a stuck door, and keeps focus on the button', async () => {
+    const { user, api } = renderDoor(false);
+    expect(screen.getByText('Stuck')).toBeInTheDocument();
+    const button = screen.getByRole('button', { name: 'Unstick' });
+    await user.click(button);
+    await waitFor(() =>
+      expect(api.sendCommand).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.objectContaining({ command_type: 'set_door_state', x: 20, y: 4, unstuck: true }),
+        expect.any(Number),
+      ),
+    );
+    expect(button).toHaveFocus();
+  });
+
+  it('makes a door that was freed stick again', async () => {
+    const { user, api } = renderDoor(true);
+    expect(screen.getByText('Unstuck')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Make it stick' }));
+    await waitFor(() =>
+      expect(api.sendCommand).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.objectContaining({ unstuck: false }),
+        expect.any(Number),
+      ),
+    );
   });
 });

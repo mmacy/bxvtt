@@ -117,3 +117,26 @@ describe('Companions on the Now tab', () => {
     expect(screen.queryByRole('region', { name: 'When the encounter ends' })).not.toBeInTheDocument();
   });
 });
+
+describe('A companion for a full party', () => {
+  function full(stage: 'town' | 'encounter') {
+    const snapshot = peopleSnapshot({ stage });
+    if (!snapshot.game) throw new Error('No game.');
+    snapshot.game.max_party_size = snapshot.game.view.marching_order.length;
+    return snapshot;
+  }
+
+  it('stops the referee now, and during an encounter when the companion would wait for its end', async () => {
+    const town = renderWithTable(<RefereePanel />, { snapshot: full('town'), api: peopleApi() });
+    const now = await screen.findByRole('button', { name: 'Add companion: Odo Pell' });
+    expect(now).toHaveAttribute('aria-disabled', 'true');
+    expect(now).toHaveAccessibleDescription('The party is full.');
+    town.unmount();
+    const { user } = renderWithTable(<RefereePanel />, { snapshot: full('encounter'), api: peopleApi() });
+    await user.click(screen.getByRole('tab', { name: 'Quick actions' }));
+    await user.click(await screen.findByRole('button', { name: /^Add a companion/ }));
+    const later = await screen.findByRole('button', { name: /: Odo Pell$/ });
+    expect(later).toHaveAttribute('aria-disabled', 'true');
+    expect(later).toHaveAccessibleDescription('The party is full.');
+  });
+});

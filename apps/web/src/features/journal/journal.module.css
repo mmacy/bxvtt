@@ -78,11 +78,13 @@
   }
 }
 
-.questDone {
+.questDone,
+.questFailed {
   background: var(--color-surface-1);
 }
 
-.questDone .questName {
+.questDone .questName,
+.questFailed .questName {
   color: var(--color-text-muted);
 }
 
@@ -112,6 +114,11 @@
 .questDone .questIcon {
   background: var(--color-success-subtle);
   color: var(--color-success);
+}
+
+.questFailed .questIcon {
+  background: var(--color-danger-subtle);
+  color: var(--color-danger);
 }
 
 .questHidden .questIcon {
@@ -146,6 +153,10 @@
   padding-left: var(--space-2-5);
   border-left: var(--border-thick) solid var(--color-success);
   color: var(--color-text-muted);
+}
+
+.questFailed .completion {
+  border-left-color: var(--color-danger);
 }
 
 .progress {

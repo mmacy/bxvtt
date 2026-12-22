@@ -8,7 +8,7 @@ import { useState } from 'react';
 import { useRefereeState, useTextContext, type GameCommand } from '@/app';
 import { Button, Checkbox, Field, NumberInput, Select } from '@/ui';
 import { useRefereeMembers } from '../members';
-import { CommandOutcome, useRefereeCommand } from '../RefereeCommand';
+import { CommandOutcome, diceErrorOf, useRefereeCommand } from '../RefereeCommand';
 import {
   enumValues,
   integerLimits,
@@ -17,15 +17,7 @@ import {
   useCommandSpecs,
   type FieldSpecs,
 } from '../schema/useFieldSpecs';
-import {
-  AmountModeSwitch,
-  DICE_PLACEHOLDERS,
-  DICE_REFUSED,
-  DiceField,
-  diceRefused,
-  EMPTY_DICE,
-  type AmountMode,
-} from './DiceAmounts';
+import { AmountModeSwitch, DICE_PLACEHOLDERS, DiceField, EMPTY_DICE, type AmountMode } from './DiceAmounts';
 import { LabelledChoice, ModeSwitch } from './formParts';
 import { useCommandReason } from '../useCommandReason';
 import styles from './sections.module.css';
@@ -82,15 +74,14 @@ function HitPointsForm({ specs }: { specs: Readonly<Record<string, FieldSpecs>> 
   );
   const [errors, setErrors] = useState<Record<string, string>>({});
   const { run, busy, outcome, clear } = useRefereeCommand();
-  const refused = amountMode === 'roll' && diceRefused(outcome, 'amount_dice');
-  const diceError = errors.amount ?? (refused ? DICE_REFUSED : undefined);
+  const refusal = amountMode === 'roll' ? diceErrorOf(outcome, 'amount_dice') : null;
   const damageLimits = integerLimits(damageFields?.get('amount'));
   const healLimits = integerLimits(healFields?.get('amount'));
   const damageReason = useCommandReason('damage_member');
   const healReason = useCommandReason('heal_member');
 
   // A fixed amount is checked against the schema's limits. A rolled one must not be empty, and then goes to bxapi as
-  // typed, and bxapi's answer shows under the form.
+  // typed, and bxapi says what's wrong with it.
   const check = (
     amount: number | null,
     limits: { min?: number; max?: number },
@@ -171,10 +162,13 @@ function HitPointsForm({ specs }: { specs: Readonly<Record<string, FieldSpecs>> 
           {amountMode === 'roll' ? (
             <DiceField
               value={damageDice}
-              onChange={setDamageDice}
+              onChange={(next) => {
+                setDamageDice(next);
+                if (refusal !== null) clear();
+              }}
               placeholder={DICE_PLACEHOLDERS.hitPoints}
-              error={diceError}
-              announce={errors.amount === undefined && refused}
+              error={errors.amount}
+              refusal={refusal}
             />
           ) : (
             <Field label="Damage" error={errors.amount}>
@@ -224,10 +218,13 @@ function HitPointsForm({ specs }: { specs: Readonly<Record<string, FieldSpecs>> 
           {amountMode === 'roll' ? (
             <DiceField
               value={healDice}
-              onChange={setHealDice}
+              onChange={(next) => {
+                setHealDice(next);
+                if (refusal !== null) clear();
+              }}
               placeholder={DICE_PLACEHOLDERS.hitPoints}
-              error={diceError}
-              announce={errors.amount === undefined && refused}
+              error={errors.amount}
+              refusal={refusal}
             />
           ) : (
             <Field label="Hit points" error={errors.amount}>
@@ -263,7 +260,7 @@ function HitPointsForm({ specs }: { specs: Readonly<Record<string, FieldSpecs>> 
           </div>
         </>
       )}
-      <CommandOutcome outcome={refused ? null : outcome} onDismiss={clear} />
+      <CommandOutcome outcome={refusal === null ? outcome : null} onDismiss={clear} />
     </div>
   );
 }

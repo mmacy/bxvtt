@@ -25,9 +25,9 @@ it("drops what the viewer filled in while in town when they open another table, 
   });
   render(<RouterProvider router={router} />);
   act(() => {
-    useTownUi.getState().setBonus('character-0005', 10);
+    useTownUi.getState().setBonus('character-0005', true);
     useTownUi.setState({ carts: { 'character-0001': {} }, sessionId: 'ses_one' });
   });
   await act(() => router.navigate('/tables/tbl_two'));
-  expect(useTownUi.getState()).toMatchObject({ settleDraft: {}, carts: {}, sessionId: null });
+  expect(useTownUi.getState()).toMatchObject({ settleDraft: [], carts: {}, sessionId: null });
 });

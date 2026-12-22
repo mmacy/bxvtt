@@ -6,11 +6,13 @@ import { capitalizeFirst, classLevelLabel, commandInfo, formatCopper, termsPhras
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react';
 import {
   kindPhrase,
+  partyFullReason,
   PersonToken,
   revealSentence,
   useCompany,
   useDisguise,
   useFocusRescue,
+  useGame,
   useRefereePerson,
   useTableUi,
   type CompanyEntry,
@@ -652,6 +654,7 @@ export interface PeopleGroupProps {
  */
 export function PeopleGroup({ data, open, onOpenChange }: PeopleGroupProps) {
   const company = useCompany();
+  const game = useGame();
   useFocusRequestedPerson();
   const { run, busy, outcome, clear } = useRefereeCommand();
   const [sent, setSent] = useState<{ memberId: string; place: Place } | null>(null);
@@ -705,7 +708,8 @@ export function PeopleGroup({ data, open, onOpenChange }: PeopleGroupProps) {
   });
   if ((adventure?.characters ?? []).length > 0) {
     const waiting = waitingCharacters(data);
-    const available = join.available || hold.available;
+    const full = game === null ? null : partyFullReason(game);
+    const available = join.available || (hold.available && full === null);
     items.push({
       value: 'add-companion',
       title: (
