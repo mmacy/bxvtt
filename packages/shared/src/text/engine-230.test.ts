@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { describeEvent, describeEvents, emptyContext, type LooseEvent, type TextContext } from './index';
+import {
+  contextFromPlayerView,
+  describeEvent,
+  describeEvents,
+  emptyContext,
+  type LooseEvent,
+  type TextContext,
+} from './index';
 
 /** A party of three. */
 function context(): TextContext {
@@ -194,6 +201,46 @@ describe('several days of meals in one entry', () => {
     expect(texts(two)).toEqual(["Wren and Osric eat and drink 2 days' rations."]);
     const alone = [...ordinaryDay(['character-0003']), ...ordinaryDay(['character-0003'])].map(event);
     expect(texts(alone)).toEqual(["Tamsin eats and drinks 2 days' rations."]);
+  });
+
+  describe('with the party from the latest view', () => {
+    const members = (conditions: Record<string, string[]> = {}) => [
+      { id: 'character-0001', name: 'Wren', conditions: conditions['Wren'] ?? [] },
+      { id: 'character-0002', name: 'Osric', conditions: conditions['Osric'] ?? [] },
+    ];
+    // Tamsin was in the party in an earlier view, so the context still knows the name.
+    const after = (party: ReturnType<typeof members>) => contextFromPlayerView({ party }, context());
+    const day = (ids: string[], ctx: TextContext) =>
+      describeEvents(ordinaryDay(ids).map(event), ctx).map((line) => line.text);
+
+    it('is the party when everyone still in it ate and drank, though someone left', () => {
+      const ctx = after(members());
+      expect(day(all.slice(0, 2), ctx)).toEqual(["The party eats and drinks the day's rations."]);
+      // An entry from before Tamsin left reads the same.
+      expect(day(all, ctx)).toEqual(["The party eats and drinks the day's rations."]);
+    });
+
+    it('is still the party in an entry from before someone joined', () => {
+      const joined = after([...members(), { id: 'character-0004', name: 'Kes', conditions: [] }]);
+      expect(day(all.slice(0, 2), joined)).toEqual(["The party eats and drinks the day's rations."]);
+    });
+
+    it('names the people who ate when someone in the party is stone, dead, or went without', () => {
+      for (const condition of ['petrified', 'dead'])
+        expect(day(['character-0001'], after(members({ Osric: [condition] })))).toEqual([
+          "Wren eats and drinks the day's rations.",
+        ]);
+      const run = [
+        ...ordinaryDay(['character-0001']),
+        short('character-0002', 'food'),
+        meal('character-0002', 'water'),
+      ].map(event);
+      expect(describeEvents(run, after(members())).map((line) => line.text)).toEqual([
+        "Wren eats and drinks the day's rations.",
+        'Osric has no food for the day.',
+        "Osric drinks the day's water.",
+      ]);
+    });
   });
 
   it('keeps a day with a short member between ordinary days on its own', () => {

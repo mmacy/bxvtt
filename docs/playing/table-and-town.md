@@ -151,7 +151,7 @@ Select **Visit** on the inn's card (`Shift+R`) and choose a rest:
 - **Rest for a night:** Sleep, so casters can prepare spells.
 - **Rest for a full day:** Sleep, so casters can prepare spells, and recover hit points.
 
-After a rest, the panel reports the game time that passed and the hit points each character recovered. Under **Spells and gear**, each character's row shows their level and class, and for a caster how many spells are in the spell book and how many are memorized, such as "Level 1 magic-user, 1 in spell book, none memorized". Select **Open spells** in a caster's row (or use the **Party** panel) to prepare spells on the character sheet. For anyone else, the button is **Open sheet**.
+After a rest, the panel reports the game time that passed and the hit points each character recovered. Under **Spells and gear**, each character's row shows their level and class, and for a character with spells to prepare how many spells are in the spell book and how many are memorized, such as "Level 1 magic-user, 1 in spell book, none memorized". Select **Open spells** in that row (or use the **Party** panel) to prepare spells on the character sheet. For anyone else, the button is **Open sheet**.
 
 ### Hire retainers
 

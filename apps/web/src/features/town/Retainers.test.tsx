@@ -684,7 +684,7 @@ describe('settling up', () => {
     expect(quit).toHaveTextContent('Unpaid 10 gp');
     expect(quit).not.toHaveTextContent('Owed');
     expect(stays).toHaveTextContent('Owed 3 gp');
-    expect(stays).toHaveTextContent("Includes a bonus of 50 gp. From Brenna's purse");
+    expect(stays).toHaveTextContent("Includes a bonus of 50 gp. From Brenna's purse.");
   });
 
   it('goes to sell treasure and comes back with the bonuses kept', async () => {

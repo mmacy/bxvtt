@@ -301,6 +301,7 @@ function Receipt({ rows, onClose }: { rows: readonly ReceiptRow[]; onClose: () =
                   <span className={styles.sub}>
                     {row.bonus > 0 && `Includes a bonus of ${formatCopperSum(row.bonus)}. `}
                     {row.from}
+                    {row.bonus > 0 && !row.from.endsWith('.') && '.'}
                   </span>
                 )}
                 {row.leftWith !== null && (

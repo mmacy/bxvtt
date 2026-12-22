@@ -148,6 +148,12 @@ export interface TextContext {
    */
   overloaded?: string[];
   /**
+   * The IDs of the members in the latest player view who are dead or turned to stone, who don't eat.
+   * `contextFromPlayerView` replaces it with each view, so it never names a member who left. A line for a day's
+   * rations names the people who ate while the party has such a member.
+   */
+  notEating?: string[];
+  /**
    * The act that works each feature the party can work, by its `feature:` handle: the author's `use_label` with a
    * lower-case first letter, such as `pull the lever`. `contextFromPlayerView` replaces it with each view. A refused
    * `use_feature` names the feature by its handle, so its sentence can name the act.
@@ -301,7 +307,13 @@ export interface PlayerViewLike {
     conditions?: readonly string[];
   }>;
   /** The companions whom the referee controls, who aren't in `party`. */
-  companions?: ReadonlyArray<{ id: string; name: string; class_id?: string; class_name?: string }>;
+  companions?: ReadonlyArray<{
+    id: string;
+    name: string;
+    class_id?: string;
+    class_name?: string;
+    conditions?: readonly string[];
+  }>;
   /** The people for hire in town. */
   town_applicants?: ReadonlyArray<{ id: string; name: string }>;
   encounter?: {
@@ -484,6 +496,11 @@ export function contextFromPlayerView(view: PlayerViewLike, base?: TextContext):
   if (view.party !== undefined) {
     ctx.overloaded = view.party
       .filter((member) => member.movement_rate_feet === 0 && !(member.conditions ?? []).includes('dead'))
+      .map((member) => member.id);
+    ctx.notEating = [...view.party, ...(view.companions ?? [])]
+      .filter((member) =>
+        (member.conditions ?? []).some((condition) => condition === 'dead' || condition === 'petrified'),
+      )
       .map((member) => member.id);
   }
   for (const member of view.party ?? []) {
@@ -1160,6 +1177,7 @@ export function cloneContext(ctx: TextContext): TextContext {
   if (ctx.valuablePhrases !== undefined) copy.valuablePhrases = { ...ctx.valuablePhrases };
   if (ctx.reversedSpells !== undefined) copy.reversedSpells = { ...ctx.reversedSpells };
   if (ctx.overloaded !== undefined) copy.overloaded = [...ctx.overloaded];
+  if (ctx.notEating !== undefined) copy.notEating = [...ctx.notEating];
   if (ctx.featureActs !== undefined) copy.featureActs = { ...ctx.featureActs };
   if (ctx.mode !== undefined) copy.mode = ctx.mode;
   if (ctx.townName !== undefined) copy.townName = ctx.townName;
@@ -1192,6 +1210,7 @@ export function mergeContexts(...contexts: readonly TextContext[]): TextContext 
     if (ctx.reversedSpells !== undefined)
       merged.reversedSpells = { ...merged.reversedSpells, ...ctx.reversedSpells };
     if (ctx.overloaded !== undefined) merged.overloaded = [...ctx.overloaded];
+    if (ctx.notEating !== undefined) merged.notEating = [...ctx.notEating];
     if (ctx.featureActs !== undefined) merged.featureActs = { ...ctx.featureActs };
     if (ctx.mode !== undefined) merged.mode = ctx.mode;
     if (ctx.townName !== undefined) merged.townName = ctx.townName;

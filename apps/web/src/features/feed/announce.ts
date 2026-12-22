@@ -5,6 +5,7 @@ import { markupText, parseMarkup } from './model/markup';
 import { narrateEntry } from './model/narrate';
 import { isEntryVisible } from './model/rows';
 import { startedAdventureName, systemSentence } from './model/text';
+import { changedPerson } from './partyChange';
 
 const MAX_LENGTH = 280;
 
@@ -23,7 +24,7 @@ function clip(text: string): string {
  * text the players read there, so the feed leaves those lines to it. A reader whose map isn't showing hears them
  * from the feed. The town has no scene panel, so the feed always reads the party's arrival in town. A level gained
  * and a journal entry are read on the stage, by the level card, the journal note, or the fight's summary. So is a
- * companion who joins outside a fight, by the party card.
+ * change in the party outside a fight, by the party card.
  */
 export function announcementFor(
   entry: FeedEntry,
@@ -55,21 +56,17 @@ export function announcementFor(
       return /[.!?]$/.test(title) ? `${title} ${sentence}` : `${title}. ${sentence}`;
     }
     case 'game': {
-      const companions = new Set(
-        entry.events.flatMap((event) =>
-          event.event_type === 'member_added' && event.kind === 'companion' ? [event.character_id] : [],
-        ),
+      const onCard = new Set(
+        entry.events.flatMap((event) => {
+          const person = event.visibility === 'referee' ? null : changedPerson(event);
+          return person === null ? [] : [`${event.event_type} ${person}`];
+        }),
       );
       const narration = narrateEntry(entry, options.ctx, { lens: options.lens });
       const lines = narration.items
         .flatMap((item) => (item.kind === 'line' ? [item.line] : []))
         .filter((line) => line.weight !== 'minor' && !READ_ON_STAGE.has(line.eventType))
-        .filter(
-          (line) =>
-            options.inFight ||
-            line.eventType !== 'member_added' ||
-            !line.actorIds.some((id) => companions.has(id)),
-        )
+        .filter((line) => options.inFight || !onCard.has(`${line.eventType} ${line.actorIds[0] ?? ''}`))
         .filter((line) => !(options.mapShown && line.place !== undefined && line.place.kind !== 'town'));
       if (lines.length === 0) return null;
       return clip(lines.map((line) => line.text).join(' '));
