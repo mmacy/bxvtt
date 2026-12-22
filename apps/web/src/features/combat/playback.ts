@@ -23,7 +23,7 @@ import {
 } from '@bxvtt/shared/text';
 
 import type { CombatSnapshot } from './memory';
-import { sheetOfCompanion } from './model';
+import { sheetOfCompanion } from './companionSheet';
 
 /** An event as the feed delivers it. Fields are read defensively, because bxapi can add event types. */
 export type AnyEvent = LooseEvent;

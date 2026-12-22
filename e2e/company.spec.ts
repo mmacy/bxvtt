@@ -172,6 +172,8 @@ test('on the grid, the referee takes the turn of the companion they control', as
   await expect(sam.page.getByRole('button', { name: "End Mirel's turn" })).toHaveCount(0);
   await expect(sam.page.getByRole('meter', { name: "Mirel's hit points" })).toHaveCount(0);
   await ruth.page.getByRole('button', { name: /^End Mirel's turn/ }).click();
+  // Mirel can still move, so the game asks first.
+  await ruth.page.getByRole('alertdialog').getByRole('button', { name: 'End turn' }).click();
   const mirel = (await ruth.client.getGame(id)).view.companions[0]?.id;
   await expect
     .poll(async () => (await ruth.client.getGame(id)).view.encounter?.tactical?.acting.includes(mirel ?? ''))
