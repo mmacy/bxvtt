@@ -26,7 +26,7 @@ import {
   memo,
   type ReactNode,
 } from 'react';
-import { scopedStorage, useMapBus, useRefereeState } from '@/app';
+import { partyFullReason, scopedStorage, useGame, useMapBus, useRefereeState } from '@/app';
 import {
   Accordion,
   Badge,
@@ -90,7 +90,8 @@ import { integerLimits, rangeSentence, useCommandSpecs } from '../schema/useFiel
 import { CommandForm } from '../schema/CommandForm';
 import { useCommandReason } from '../useCommandReason';
 import type { RefereeData } from '../useReferee';
-import { RunTriggerButton, carrierOf, forMembers, livingFor } from './FollowUps';
+import { FailQuestDialog, RunTriggerButton, carrierOf, forMembers, livingFor } from './FollowUps';
+import { useButtons } from './formParts';
 import { RichText } from './RichText';
 import { PlayerBeats, RefereeText } from './StoryText';
 import styles from './sections.module.css';
@@ -180,27 +181,6 @@ function useFocusAfterAction(kind: Kind, id: string, changed: unknown): { onClic
       pressed.current = Date.now();
     },
   };
-}
-
-/**
- * Marks which of a part's buttons runs a command. A button that runs shows as busy and keeps keyboard focus, where a
- * `disabled` button would drop it. The part's other buttons wait with `disabled`.
- *
- * @param busy - Whether the part's commands are running, from `useRefereeCommand`.
- * @returns `press`, which runs a named button's work, and `state`, the button's `loading` and `disabled` props.
- */
-function useButtons(busy: boolean) {
-  const [pressed, setPressed] = useState<string | null>(null);
-  const press = async (name: string, work: () => Promise<unknown>) => {
-    setPressed(name);
-    try {
-      await work();
-    } finally {
-      setPressed(null);
-    }
-  };
-  const state = (name: string) => ({ loading: busy && pressed === name, disabled: busy && pressed !== name });
-  return { press, state };
 }
 
 /** A sentence whose flag keys link to the flag's row. */
@@ -347,6 +327,8 @@ function RewardRow({
   const target = who ?? initial;
   const { runAll, busy, outcome, clear } = useRefereeCommand();
   const nobodyStanding = selector !== null && target === EVERYONE && standing.length === 0;
+  const game = useGame();
+  const full = reward.command_type === 'join_party' && game !== null ? partyFullReason(game) : null;
   const give = () => {
     const { source: _source, ...rest } = fields;
     const base = { ...rest, source: `quest:${questId}` };
@@ -377,13 +359,13 @@ function RewardRow({
           size="sm"
           variant="secondary"
           loading={busy}
-          disabled={(selector !== null && !target) || nobodyStanding}
+          disabled={(selector !== null && !target) || nobodyStanding || full !== null}
           disabledReason={
             nobodyStanding
               ? 'No one in the party is alive.'
               : selector !== null && !target
                 ? 'Choose who receives this reward.'
-                : null
+                : full
           }
           onClick={give}
         >
@@ -413,6 +395,9 @@ function QuestBody({
   const { run, busy, outcome, clear } = useRefereeCommand();
   const buttons = useButtons(busy);
   const keepFocus = useFocusAfterAction('quest', quest.id, status);
+  const { anchor } = useLinks();
+  const [failing, setFailing] = useState(false);
+  const header = useRef<HTMLElement | null>(null);
   const narrative = quest.narrative;
   const done = quest.objectives.filter((o) => state?.objectives[o.id]?.complete).length;
   // The game completes a quest from its own rules. When the referee marks the objectives done instead, the
@@ -434,6 +419,7 @@ function QuestBody({
         beats={[
           { label: 'Offer', text: narrative?.offer, caption: narrative?.speaker },
           { label: 'Completion', text: narrative?.completion },
+          { label: 'Failure', text: narrative?.failure },
         ]}
       />
       <ul className={styles.objectiveList} aria-label="Objectives">
@@ -449,13 +435,21 @@ function QuestBody({
           />
         ))}
       </ul>
-      <p className={styles.secondaryLine}>
-        {quest.completion === 'any'
-          ? 'Completes when any objective is done.'
-          : 'Completes when every objective is done.'}
-        {quest.concludes_adventure ? ' Completing it ends the adventure.' : ''}
-      </p>
-      {quest.rewards.length > 0 && (
+      {status !== 'failed' && (
+        <p className={styles.secondaryLine}>
+          {quest.completion === 'any'
+            ? 'Completes when any objective is done.'
+            : 'Completes when every objective is done.'}
+          {quest.concludes_adventure ? ' Completing it ends the adventure.' : ''}
+        </p>
+      )}
+      {quest.failure && (status === 'inactive' || status === 'active') && (
+        <p className={styles.secondaryLine}>
+          <strong>Fails when: </strong>
+          <LinkedRich parts={asClauseRich(clauseRich(quest.failure, ctx, adventure))} />
+        </p>
+      )}
+      {quest.rewards.length > 0 && status !== 'failed' && (
         <div className={styles.rewards}>
           <h5 className={styles.minorHead}>Rewards</h5>
           <p className={styles.secondaryLine}>
@@ -511,7 +505,28 @@ function QuestBody({
             Complete quest
           </Button>
         )}
+        {status === 'active' && (
+          <Button
+            size="sm"
+            variant="ghost"
+            {...buttons.state('fail')}
+            onClick={() => {
+              header.current =
+                document.getElementById(anchor({ kind: 'quest', id: quest.id }))?.closest('button') ?? null;
+              setFailing(true);
+            }}
+          >
+            Fail quest
+          </Button>
+        )}
       </div>
+      <FailQuestDialog
+        quest={quest}
+        open={failing}
+        onOpenChange={setFailing}
+        returnFocus={header}
+        onConfirm={() => buttons.press('fail', () => run({ command_type: 'fail_quest', quest_id: quest.id }))}
+      />
       <CommandOutcome outcome={outcome} onDismiss={clear} />
     </div>
   );

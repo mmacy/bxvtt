@@ -18,7 +18,7 @@ import {
   withArticle,
   type TextContext,
 } from '@bxvtt/shared/text';
-import { REFEREE_RING, tokenClass, useCompany, useFocusRescue } from '@/app';
+import { REFEREE_RING, partyFullReason, tokenClass, useCompany, useFocusRescue, useGame } from '@/app';
 import { Badge, Button, Icon, SectionLabel, TokenPortrait, type BadgeTone } from '@/ui';
 import {
   className,
@@ -105,6 +105,7 @@ export interface CastListProps {
  */
 export function CastList({ data, characters }: CastListProps) {
   const company = useCompany();
+  const game = useGame();
   const { run, busy, outcome, clear } = useRefereeCommand();
   const join = useCommandReason('join_party');
   const hold = useCommandReason('hold_until_encounter_ends');
@@ -113,6 +114,8 @@ export function CastList({ data, characters }: CastListProps) {
   const { state, ctx } = data;
   if (state === null) return null;
   const later = hold.available;
+  // bxapi refuses a full party's newcomer now and later. `join` counts that already, and `hold` doesn't.
+  const full = game === null ? null : partyFullReason(game);
   const add = (characterRef: string) => {
     const command = { command_type: 'join_party', character_ref: characterRef };
     if (!later) return void run(command);
@@ -144,8 +147,8 @@ export function CastList({ data, characters }: CastListProps) {
                   variant="ghost"
                   aria-label={`${verb}: ${character.name}`}
                   loading={busy}
-                  disabled={!later && !join.available}
-                  disabledReason={later ? null : join.reason}
+                  disabled={later ? full !== null : !join.available}
+                  disabledReason={later ? full : join.reason}
                   onClick={() => add(character.id)}
                 >
                   {verb}

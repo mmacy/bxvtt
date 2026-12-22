@@ -1,6 +1,6 @@
 import { classLabel } from '@bxvtt/shared/text';
 import { useState } from 'react';
-import { useGameMode, useIsReferee, useMyCharacters, useTableDetail } from '@/app';
+import { partyFullReason, useGame, useIsReferee, useMyCharacters, useTableDetail } from '@/app';
 import { Banner, Button, Dialog, EmptyState, RadioGroup, Skeleton, toast } from '@/ui';
 import { CharacterWizard } from '@/features/wizard';
 import { addUnavailableReason, addsAtOnce, useJoinGame, type AddTarget } from './joinGame';
@@ -42,7 +42,8 @@ interface AddCharacterProps {
  */
 export function AddCharacter({ mode }: AddCharacterProps) {
   const referee = useIsReferee();
-  const liveMode = useGameMode();
+  const game = useGame();
+  const liveMode = game?.mode ?? null;
   const { offer, add } = useJoinGame();
   const [open, setOpen] = useState(false);
   const [refusal, setRefusal] = useState<{ name: string; sentence: string } | null>(null);
@@ -51,7 +52,9 @@ export function AddCharacter({ mode }: AddCharacterProps) {
   const ended = mode === 'game_over' || mode === 'victory';
   // A referee's add waits for the board too: the game's mode can move on while the battle that ended it plays back.
   const refereeBlocked = referee && (!ADD_MODES.includes(mode) || mode !== liveMode);
-  const reason = ended ? 'The game has ended.' : refereeBlocked ? addUnavailableReason(mode) : undefined;
+  // An offer adds nobody, so a full party doesn't stop it.
+  const full = adds && game !== null ? partyFullReason(game) : null;
+  const reason = ended ? 'The game has ended.' : refereeBlocked ? addUnavailableReason(mode) : full;
 
   /** Adds or offers the character. Resolves to whether it went through. */
   const bring = async (target: AddTarget): Promise<boolean> => {
@@ -78,7 +81,7 @@ export function AddCharacter({ mode }: AddCharacterProps) {
           size="sm"
           variant="ghost"
           icon="plus"
-          disabled={reason !== undefined}
+          disabled={reason !== null}
           disabledReason={reason}
           onClick={() => {
             setRefusal(null);

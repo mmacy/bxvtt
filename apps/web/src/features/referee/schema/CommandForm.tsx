@@ -192,9 +192,25 @@ export function SchemaForm({
     return set;
   }, [hide, fixed, showSource]);
 
+  // What bxapi says is wrong with the dice shows on their field. The outcome says it for a field the form doesn't show.
+  const diceErrors = outcome?.status === 'error' ? outcome.diceErrors : undefined;
+  const refusedFields = Object.keys(diceErrors ?? {});
+  const refusalShows =
+    refusedFields.length > 0 &&
+    refusedFields.every((name) => !hidden.has(name) && fields.some((field) => field.name === name));
+
   const env: FormEnv = useMemo(
-    () => ({ commandType, data, errors, showErrors, setExtraError, setBlocked, fixed: fixed ?? {} }),
-    [commandType, data, errors, showErrors, setExtraError, fixed],
+    () => ({
+      commandType,
+      data,
+      errors,
+      showErrors,
+      refused: refusalShows ? diceErrors : undefined,
+      setExtraError,
+      setBlocked,
+      fixed: fixed ?? {},
+    }),
+    [commandType, data, errors, showErrors, refusalShows, diceErrors, setExtraError, fixed],
   );
 
   const info = commandInfo(commandType);
@@ -254,7 +270,7 @@ export function SchemaForm({
           </Button>
           {reason !== null && <span className={styles.muted}>{reason}</span>}
         </div>
-        {!command && <CommandOutcome outcome={outcome} onDismiss={clear} />}
+        {!command && <CommandOutcome outcome={refusalShows ? null : outcome} onDismiss={clear} />}
       </form>
     </FormEnvContext.Provider>
   );

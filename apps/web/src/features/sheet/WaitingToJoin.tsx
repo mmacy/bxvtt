@@ -4,9 +4,10 @@ import { classLabel } from '@bxvtt/shared/text';
 import { useState, type ReactNode } from 'react';
 import {
   YoursBadge,
+  partyFullReason,
   tokenClass,
   useCanSend,
-  useGameMode,
+  useGame,
   useFocusRescue,
   useIsReferee,
   useMembers,
@@ -53,7 +54,8 @@ interface WaitingToJoinProps {
  */
 export function WaitingToJoin({ party, mode, onPlayAs }: WaitingToJoinProps) {
   const table = useTableDetail();
-  const liveMode = useGameMode();
+  const game = useGame();
+  const liveMode = game?.mode ?? null;
   const me = useTableUser();
   const referee = useIsReferee();
   const lens = useRefereeLens();
@@ -75,6 +77,10 @@ export function WaitingToJoin({ party, mode, onPlayAs }: WaitingToJoinProps) {
   const ownerAddsBack = mode === 'town' && mode === liveMode;
   // The button waits for the board too: the game's mode can move on while the battle that ended it plays back.
   const addDisabled = !addPermission.allowed || mode !== liveMode;
+  const full = game === null ? null : partyFullReason(game);
+  // A mode in which nobody can be added is the reason even when the party is full.
+  const addReason =
+    full !== null && mode === liveMode && addPermission.reason === full ? full : addUnavailableReason(mode);
   const hasOwnRow = [...waiting, ...left].some((entry) => entry.owner_user_id === me?.id);
 
   const addToParty = async (entry: RosterEntry) => {
@@ -117,7 +123,7 @@ export function WaitingToJoin({ party, mode, onPlayAs }: WaitingToJoinProps) {
           aria-label={`Add to party for ${entry.name}`}
           loading={busy === entry.id}
           disabled={addDisabled}
-          disabledReason={addUnavailableReason(mode)}
+          disabledReason={addReason}
           onClick={() => void addToParty(entry)}
         >
           Add to party
@@ -145,7 +151,7 @@ export function WaitingToJoin({ party, mode, onPlayAs }: WaitingToJoinProps) {
           aria-label={`Add back for ${entry.name}`}
           loading={busy === entry.id}
           disabled={addDisabled}
-          disabledReason={addUnavailableReason(mode)}
+          disabledReason={addReason}
           onClick={() => void addToParty(entry)}
         >
           Add back
@@ -167,6 +173,8 @@ export function WaitingToJoin({ party, mode, onPlayAs }: WaitingToJoinProps) {
           variant="secondary"
           aria-label={`Add back for ${entry.name}`}
           loading={busy === entry.id}
+          disabled={full !== null}
+          disabledReason={full}
           onClick={() => void addToParty(entry)}
         >
           Add back

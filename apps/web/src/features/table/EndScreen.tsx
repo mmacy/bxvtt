@@ -56,36 +56,41 @@ function saveTitle(save: SaveEntry): string {
 }
 
 interface GameOutcome {
+  /** The quests the party completed. */
   quests: string[];
+  failed: string[];
   closing: string | null;
 }
 
-/** Reads the quests the party completed, in order, and the adventure's closing words, from a list of events. */
+/** Reads the quests that ended, in order, and the adventure's closing words, from a list of events. */
 function outcomeOf(
   events: Iterable<{ event_type?: unknown; name?: unknown; narrative?: unknown }>,
 ): GameOutcome {
   const quests: string[] = [];
+  const failed: string[] = [];
   let closing: string | null = null;
   for (const event of events) {
-    if (event.event_type === 'quest_completed') {
-      if (typeof event.name === 'string' && event.name !== '' && !quests.includes(event.name)) {
-        quests.push(event.name);
+    if (event.event_type === 'quest_completed' || event.event_type === 'quest_failed') {
+      const names = event.event_type === 'quest_completed' ? quests : failed;
+      if (typeof event.name === 'string' && event.name !== '' && !names.includes(event.name)) {
+        names.push(event.name);
       }
     } else if (event.event_type === 'adventure_completed') {
       if (typeof event.narrative === 'string' && event.narrative.trim() !== '') closing = event.narrative;
     }
   }
-  return { quests, closing };
+  return { quests, failed, closing };
 }
 
 /** How many pages of the event log the end screen reads at most, 500 events each. */
 const MAX_EVENT_PAGES = 40;
 
 /**
- * What the game that ended achieved: the quests the party completed, in order, and the adventure's closing words.
+ * What the game that ended achieved: the quests the party completed and the ones that failed, in order, and the
+ * adventure's closing words.
  *
- * It reads the game's event log, which a restored game inherits from its save, so the quests the party completed
- * before the save count too, and the table's earlier adventures don't. Until the log arrives, or if it can't be
+ * It reads the game's event log, which a restored game inherits from its save, so the quests that ended before the
+ * save count too, and the table's earlier adventures don't. Until the log arrives, or if it can't be
  * read, it counts the game's own entries in the feed.
  */
 function useGameOutcome(tableId: string, sessionId: string | null, revision: number): GameOutcome {
@@ -233,7 +238,7 @@ export function EndScreen() {
   const company = useCompany();
   const referee = useIsReferee();
   const tableId = useTableId();
-  const { quests, closing } = useGameOutcome(tableId, game?.session_id ?? null, game?.revision ?? 0);
+  const { quests, failed, closing } = useGameOutcome(tableId, game?.session_id ?? null, game?.revision ?? 0);
   // When the battle board a keyboard user was on goes as the game ends, focus moves to the result rather than to
   // the page (N-4).
   const title = useRef<HTMLHeadingElement>(null);
@@ -273,6 +278,12 @@ export function EndScreen() {
             <dt>Quests completed</dt>
             <dd>{quests.length === 0 ? 'None' : joinList(quests)}</dd>
           </div>
+          {failed.length > 0 && (
+            <div className={styles.endFact}>
+              <dt>Quests failed</dt>
+              <dd>{joinList(failed)}</dd>
+            </div>
+          )}
         </dl>
 
         <ul className={styles.endParty} aria-label="The party">

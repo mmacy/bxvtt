@@ -13,6 +13,14 @@ import { readSeenQuests, writeSeenQuests } from './model/storage';
 import { useQuestHistory } from './useQuestHistory';
 import styles from './journal.module.css';
 
+const QUEST_ICONS = { active: 'flag', failed: 'close', completed: 'check', inactive: 'eye-off' } as const;
+
+/** What a screen reader hears before an objective's name. A quest that's over leaves nothing to do. */
+function objectiveState(complete: boolean, status: QuestCard['status']): string {
+  if (complete) return 'Done: ';
+  return status === 'failed' || status === 'completed' ? 'Not done: ' : 'To do: ';
+}
+
 /** A quest's offer shows this many lines in the list, so the list stays quick to scan. */
 const NARRATIVE_LINES = 3;
 
@@ -27,6 +35,7 @@ function QuestItem({ quest, seen }: { quest: QuestCard; seen: SeenQuests | null 
       className={cx(
         styles.quest,
         quest.status === 'completed' && styles.questDone,
+        quest.status === 'failed' && styles.questFailed,
         quest.status === 'inactive' && styles.questHidden,
         change !== null && styles.questChanged,
       )}
@@ -34,10 +43,7 @@ function QuestItem({ quest, seen }: { quest: QuestCard; seen: SeenQuests | null 
     >
       <header className={styles.questHeader}>
         <span className={styles.questIcon} aria-hidden="true">
-          <Icon
-            name={quest.status === 'completed' ? 'check' : quest.status === 'inactive' ? 'eye-off' : 'flag'}
-            size={14}
-          />
+          <Icon name={QUEST_ICONS[quest.status]} size={14} />
         </span>
         <h3 id={headingId} className={styles.questName}>
           {quest.name}
@@ -88,7 +94,7 @@ function QuestItem({ quest, seen }: { quest: QuestCard; seen: SeenQuests | null 
                   )}
                 </span>
                 <span className={styles.objectiveName}>
-                  <span className="visually-hidden">{objective.complete ? 'Done: ' : 'To do: '}</span>
+                  <span className="visually-hidden">{objectiveState(objective.complete, quest.status)}</span>
                   {objective.name}
                 </span>
                 {objective.hidden && <span className={styles.hiddenNote}>Hidden from players</span>}

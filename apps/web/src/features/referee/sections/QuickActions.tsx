@@ -32,7 +32,7 @@ import {
 } from '../pickers';
 import { IdMark } from '../details';
 import { useRefereeMembers } from '../members';
-import { CommandOutcome, useRefereeCommand } from '../RefereeCommand';
+import { CommandOutcome, diceErrorOf, useRefereeCommand } from '../RefereeCommand';
 import { useCommandReason } from '../useCommandReason';
 import { CommandForm } from '../schema/CommandForm';
 import { CarryingTreasureAction, carriesTreasureRuleApplies } from './CarryingTreasure';
@@ -195,6 +195,7 @@ function CountField({
   dice,
   onDiceChange,
   error,
+  refusal,
   what,
 }: {
   mode: 'fixed' | 'dice';
@@ -204,13 +205,16 @@ function CountField({
   dice: string;
   onDiceChange: (value: string) => void;
   error?: string;
+  /** What bxapi says is wrong with the dice. It arrives while focus is on the button, so it's announced. */
+  refusal: string | null;
   what: string;
 }) {
   return (
     <Field
       label={`How many ${what}`}
       hint={mode === 'dice' ? 'Rolls and logs the count when spawned.' : undefined}
-      error={error}
+      error={error ?? refusal}
+      announceError={error === undefined && refusal !== null}
       aside={
         <SegmentedControl
           size="sm"
@@ -270,6 +274,9 @@ function DistanceField({
   );
 }
 
+/** What an empty dice count says. */
+const EMPTY_COUNT = 'Enter a dice expression, such as 2d4.';
+
 /** Spawns monsters, by which, how many, and how far. Also used from the generators. */
 export function SpawnMonstersForm({
   data,
@@ -288,10 +295,16 @@ export function SpawnMonstersForm({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const full = useFullMonsters();
   const { run, busy, outcome, clear } = useRefereeCommand();
+  const refusal = diceErrorOf(outcome, 'count_dice');
+  /** Forgets what was wrong with the dice, once the referee changes what decides it. */
+  const forget = () => {
+    if (refusal !== null) clear();
+  };
   const { available, reason } = useCommandReason('spawn_monsters');
   // A newly chosen monster rolls its dungeon number appearing by default, as its entry prints it.
   const chooseMonster = (id: string | null) => {
     setMonster(id);
+    forget();
     const appearing = dungeonNumberAppearing(full?.find((m) => m.id === id));
     if (appearing && /d/i.test(appearing)) {
       setMode('dice');
@@ -302,7 +315,7 @@ export function SpawnMonstersForm({
     const next: Record<string, string> = {};
     if (!monster) next.monster = 'Choose a monster.';
     if (mode === 'fixed' && (fixed === null || fixed < 1)) next.count = 'Enter 1 or more.';
-    if (mode === 'dice' && dice.trim() === '') next.count = 'Enter a dice expression, such as 2d4.';
+    if (mode === 'dice' && dice.trim() === '') next.count = EMPTY_COUNT;
     if (distance === null || distance < 0) next.distance = 'Enter 0 or more.';
     setErrors(next);
     if (Object.keys(next).length > 0 || !monster || distance === null) return;
@@ -328,11 +341,18 @@ export function SpawnMonstersForm({
       <CountField
         what="monsters"
         mode={mode}
-        onModeChange={setMode}
+        onModeChange={(next) => {
+          setMode(next);
+          forget();
+        }}
         fixed={fixed}
         onFixedChange={setFixed}
         dice={dice}
-        onDiceChange={setDice}
+        onDiceChange={(next) => {
+          setDice(next);
+          forget();
+        }}
+        refusal={refusal}
         error={errors.count}
       />
       <DistanceField what="monsters" value={distance} onChange={setDistance} error={errors.distance} />
@@ -351,7 +371,7 @@ export function SpawnMonstersForm({
           <span className={styles.secondary}>Joins the active encounter, or starts a new one.</span>
         )}
       </div>
-      <CommandOutcome outcome={outcome} onDismiss={clear} />
+      <CommandOutcome outcome={refusal === null ? outcome : null} onDismiss={clear} />
     </div>
   );
 }
@@ -363,8 +383,14 @@ function SpawnNpcPartyForm() {
   const [dice, setDice] = useState('1d4+3');
   const [distance, setDistance] = useState<number | null>(60);
   const { run, busy, outcome, clear } = useRefereeCommand();
+  const refusal = diceErrorOf(outcome, 'count_dice');
+  /** Forgets what was wrong with the dice, once the referee changes what decides it. */
+  const forget = () => {
+    if (refusal !== null) clear();
+  };
   const { available, reason } = useCommandReason('spawn_npc_party');
-  // The count only has to be entered when the referee chose "Exactly". A dice count is checked when it rolls.
+  const [emptyDice, setEmptyDice] = useState(false);
+  // The count only has to be entered when the referee chose "Exactly". A dice count is checked when it's sent.
   const missing =
     mode === 'fixed' && fixed === null
       ? 'Enter how many adventurers to add.'
@@ -373,6 +399,9 @@ function SpawnNpcPartyForm() {
         : null;
   const submit = () => {
     if (distance === null) return;
+    const noDice = mode === 'dice' && dice.trim() === '';
+    setEmptyDice(noDice);
+    if (noDice) return;
     const command: GameCommand = {
       command_type: 'spawn_npc_party',
       party_kind: kind,
@@ -388,7 +417,10 @@ function SpawnNpcPartyForm() {
         aria-label="Party kind"
         orientation="horizontal"
         value={kind}
-        onValueChange={setKind}
+        onValueChange={(next) => {
+          setKind(next);
+          forget();
+        }}
         options={[
           { value: 'basic', label: 'Basic', description: 'Low-level adventurers' },
           { value: 'expert', label: 'Expert', description: 'Higher-level adventurers' },
@@ -397,11 +429,19 @@ function SpawnNpcPartyForm() {
       <CountField
         what="adventurers"
         mode={mode}
-        onModeChange={setMode}
+        onModeChange={(next) => {
+          setMode(next);
+          forget();
+        }}
         fixed={fixed}
         onFixedChange={setFixed}
         dice={dice}
-        onDiceChange={setDice}
+        onDiceChange={(next) => {
+          setDice(next);
+          forget();
+        }}
+        error={mode === 'dice' && emptyDice ? EMPTY_COUNT : undefined}
+        refusal={refusal}
       />
       <DistanceField what="adventurers" value={distance} onChange={setDistance} />
       <div className={styles.rowActions}>
@@ -416,7 +456,7 @@ function SpawnNpcPartyForm() {
           Spawn party
         </Button>
       </div>
-      <CommandOutcome outcome={outcome} onDismiss={clear} />
+      <CommandOutcome outcome={refusal === null ? outcome : null} onDismiss={clear} />
     </div>
   );
 }
@@ -630,6 +670,7 @@ function RollDiceForm() {
     rolled && rolled.event_type === 'dice_rolled'
       ? { expression: rolled.expression, total: rolled.total, rolls: rolled.rolls }
       : null;
+  const refusal = diceErrorOf(outcome, 'expression');
   const parsed = roll ? parseDice(roll.expression) : null;
   const roll1 = (text: string) => void run({ command_type: 'roll_dice', expression: text });
   return (
@@ -655,8 +696,15 @@ function RollDiceForm() {
           if (expression.trim()) roll1(expression.trim());
         }}
       >
-        <Field label="Dice">
-          <TextInput value={expression} placeholder="3d6+1" onChange={(e) => setExpression(e.target.value)} />
+        <Field label="Dice" error={refusal} announceError>
+          <TextInput
+            value={expression}
+            placeholder="3d6+1"
+            onChange={(e) => {
+              setExpression(e.target.value);
+              if (refusal !== null) clear();
+            }}
+          />
         </Field>
         <Button type="submit" variant="primary" loading={busy}>
           Roll
@@ -681,7 +729,7 @@ function RollDiceForm() {
           </span>
         </div>
       )}
-      {!roll && <CommandOutcome outcome={outcome} onDismiss={clear} />}
+      {!roll && refusal === null && <CommandOutcome outcome={outcome} onDismiss={clear} />}
     </div>
   );
 }

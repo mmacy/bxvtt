@@ -294,7 +294,7 @@
 }
 
 /* Settling up */
-/* The rows share their columns, because only some of them have a bonus field. The first column holds a row's padding
+/* The rows share their columns, because only some of them have a bonus. The first column holds a row's padding
    and the token. */
 .settleList {
   display: grid;
@@ -312,9 +312,7 @@
 }
 
 .bonus {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
+  max-width: 14rem;
 }
 
 .bonusHint {

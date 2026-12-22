@@ -4,7 +4,7 @@
  * places the party gets these as one-click follow-ups. Each one sends the commands the adventure wrote.
  */
 import type { TextContext } from '@bxvtt/shared/text';
-import { useState } from 'react';
+import { useRef, useState, type RefObject } from 'react';
 import type { GameCommand } from '@/app';
 import { Button, ConfirmDialog } from '@/ui';
 import {
@@ -14,6 +14,7 @@ import {
   type AreaSpec,
   type CharacterSheet,
   type KeyedEncounter,
+  type QuestSpec,
   type TriggerClause,
   type TriggerSpec,
 } from '../model/adventure';
@@ -298,6 +299,66 @@ function entersArea(
   );
 }
 
+/** Asks before a quest fails, because nothing brings a failed quest back. */
+export function FailQuestDialog({
+  quest,
+  open,
+  onOpenChange,
+  onConfirm,
+  returnFocus,
+}: {
+  quest: QuestSpec;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onConfirm: () => Promise<void>;
+  /** Takes focus once the quest has failed and the button that asked has gone. */
+  returnFocus: RefObject<HTMLElement | null>;
+}) {
+  return (
+    <ConfirmDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={`Fail “${quest.name}”?`}
+      description={`The party can't complete it after this, and it pays nothing.${
+        quest.concludes_adventure ? ' The adventure goes on.' : ''
+      }`}
+      confirmLabel="Fail quest"
+      tone="danger"
+      onConfirm={onConfirm}
+      returnFocus={returnFocus}
+    />
+  );
+}
+
+/** The step that fails a quest whose author has it fail when the party enters the area. */
+function FailQuestStep({
+  quest,
+  returnFocus,
+}: {
+  quest: QuestSpec;
+  returnFocus: RefObject<HTMLElement | null>;
+}) {
+  const { run, busy, outcome, clear } = useRefereeCommand();
+  const [asking, setAsking] = useState(false);
+  return (
+    <div className={styles.followUp}>
+      <Button size="sm" variant="secondary" icon="flag" disabled={busy} onClick={() => setAsking(true)}>
+        {`Fail “${quest.name}”`}
+      </Button>
+      <FailQuestDialog
+        quest={quest}
+        open={asking}
+        onOpenChange={setAsking}
+        returnFocus={returnFocus}
+        onConfirm={async () => {
+          await run({ command_type: 'fail_quest', quest_id: quest.id });
+        }}
+      />
+      <CommandOutcome outcome={outcome} onDismiss={clear} />
+    </div>
+  );
+}
+
 /** One quest step that entering the area would take. */
 function QuestStep({ command, label }: { command: GameCommand; label: string }) {
   const { run, busy, outcome, clear } = useRefereeCommand();
@@ -325,6 +386,7 @@ export function ArrivalFollowUps({
 }) {
   const adventure = data.adventure;
   const record = data.record;
+  const group = useRef<HTMLDivElement>(null);
   if (!adventure || !record) return null;
   const level = findLevel(adventure, dungeonId, levelNumber);
   if (!level) return null;
@@ -338,7 +400,9 @@ export function ArrivalFollowUps({
       t.when.dungeon_id === dungeonId,
   );
   const quests = data.state?.quests ?? {};
-  const steps: Array<{ key: string; command: GameCommand; label: string }> = [];
+  const steps: Array<
+    { key: string; command: GameCommand; label: string } | { key: string; fails: QuestSpec }
+  > = [];
   for (const quest of adventure.quests) {
     const state = quests[quest.id];
     const status = state?.status ?? 'inactive';
@@ -367,11 +431,13 @@ export function ArrivalFollowUps({
         });
       }
     }
+    if (entersArea(quest.failure, dungeonId, levelNumber, area.id))
+      steps.push({ key: `f:${quest.id}`, fails: quest });
   }
   const hasMonsters = encounter !== null && encounter !== undefined && !resolved;
   const nothing = !hasMonsters && triggers.length === 0 && steps.length === 0;
   return (
-    <div className={styles.arrival} role="group" aria-label="Arrival actions">
+    <div ref={group} tabIndex={-1} className={styles.arrival} role="group" aria-label="Arrival actions">
       <p className={styles.prose}>
         The party is in {areaInSentence(area.name)}.{' '}
         {nothing
@@ -387,9 +453,13 @@ export function ArrivalFollowUps({
           <RunTriggerButton trigger={t} data={data} />
         </div>
       ))}
-      {steps.map((step) => (
-        <QuestStep key={step.key} command={step.command} label={step.label} />
-      ))}
+      {steps.map((step) =>
+        'fails' in step ? (
+          <FailQuestStep key={step.key} quest={step.fails} returnFocus={group} />
+        ) : (
+          <QuestStep key={step.key} command={step.command} label={step.label} />
+        ),
+      )}
     </div>
   );
 }
