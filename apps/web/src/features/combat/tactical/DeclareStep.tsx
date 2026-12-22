@@ -10,10 +10,16 @@ import { useEffect, useRef, useState } from 'react';
 import { Accordion, Badge, Button, Field, IconButton, Select, cx, type SelectOption } from '@/ui';
 import { useIsReferee, useTextContext, type CompanyEntry } from '@/app';
 import { mightNotHappen } from '../confusion';
-import { isConfused, useCombatPeople, type BattlePerson } from '../people';
+import { isConfused, type BattlePerson } from '../people';
 import { refusalTexts } from '../model';
 import { FULL_ROWS } from '../rowOrder';
-import { useDeclareCommands, useMyCombatants, useTacticalSlice, useTacticalView } from './hooks';
+import {
+  useDeclareCommands,
+  useMyCombatants,
+  useShownPeople,
+  useTacticalSlice,
+  useTacticalView,
+} from './hooks';
 import { MemberBadge, MemberLine } from './MemberLine';
 import {
   declarationState,
@@ -41,6 +47,11 @@ function bodyOf(declaration: TacticalDeclaration | undefined): TacticalDeclarati
       ([key, value]) => key !== 'character_id' && value != null && value !== false,
     ),
   );
+}
+
+/** Whether a guard against a gaze is all that the person can declare. */
+function guardsOnly(option: TacticalDeclarationOption | undefined, person: CompanyEntry): boolean {
+  return !hasSomethingToDeclare(option) && !person.deserting && (option?.gaze_defenses.length ?? 0) > 0;
 }
 
 /** The fields of one member's declaration, as the preview offers them. */
@@ -192,18 +203,25 @@ function DeclareFields({
 /**
  * One person's card, or with `short` one line: the token, the name, the status, and the hit points. The line opens into
  * the card, for a guard against a gaze, or for a referee who declares for a player who is away. The card then takes the
- * focus that the line's button had.
+ * focus that the line's button had, and the same button closes it again.
+ *
+ * @param props.onClose - Closes the card again. A card that shows without anyone opening it has none.
+ * @param props.chevrons - Whether a line in the list has the button that opens it, so the other lines keep its space.
  */
 function DeclareRow({
   fighter,
   short = false,
   opened = false,
   onOpen,
+  onClose,
+  chevrons = false,
 }: {
   fighter: BattlePerson;
   short?: boolean;
   opened?: boolean;
-  onOpen?: () => void;
+  onOpen: () => void;
+  onClose?: () => void;
+  chevrons?: boolean;
 }) {
   const member = fighter.person;
   const view = useTacticalView();
@@ -223,12 +241,16 @@ function DeclareRow({
   const isSelected = useTacticalUi((s) => s.selected === member.id);
   if (!state || view === null) return null;
   const place = memberStatus(view, member.id);
+  const noChevron = chevrons && (
+    <span className={styles.chevronSpace} data-chevron-space="" aria-hidden="true" />
+  );
   // Someone who fell, left, or waits to enter has nothing to do with this round's declarations.
   if (member.dead || place !== null)
     return (
       <li className={styles.declareShort} aria-label={member.name}>
         <MemberLine fighter={fighter} status={place}>
           <MemberBadge person={member} status={place} />
+          {noChevron}
         </MemberLine>
       </li>
     );
@@ -237,7 +259,7 @@ function DeclareRow({
   const status = declarationState(declaration);
   const something = hasSomethingToDeclare(option);
   // A member whose only choice is a guard against a gaze has nothing to decide, so the row shows the guard alone.
-  const onlyGuard = !something && !member.deserting && (option?.gaze_defenses.length ?? 0) > 0;
+  const onlyGuard = guardsOnly(option, member);
   const refusal = refusalTexts(state.refusals, ctx).byMember[member.id]?.[0];
   const yours = mine.includes(member.id);
   const waiting = declare.pending || !fresh;
@@ -248,7 +270,7 @@ function DeclareRow({
     // Clearing every field returns a declared member to undecided, and a member who hasn't decided stays so.
     if (!isDeclared(body)) {
       if (status !== 'declared') return;
-      if (confused) onOpen?.();
+      if (confused) onOpen();
       await declare.clear(member.id);
       return;
     }
@@ -256,7 +278,7 @@ function DeclareRow({
   };
   const clear = () => {
     // Without the declaration, a confused member's card would close under the person who uses it.
-    if (confused) onOpen?.();
+    if (confused) onOpen();
     void declare.clear(member.id);
   };
   const nothing = async () => {
@@ -264,6 +286,27 @@ function DeclareRow({
     await declare.store(member.id, {});
   };
 
+  // The line and the open card hold the same button in the same place, so it keeps the focus when it closes the card.
+  const toggle =
+    short && yours && (something || onlyGuard) ? (
+      <IconButton
+        icon="chevron-down"
+        size="sm"
+        label={`Declare for ${member.name}`}
+        aria-expanded={false}
+        className={styles.memberSheet}
+        onClick={onOpen}
+      />
+    ) : !short && onClose ? (
+      <IconButton
+        icon="chevron-up"
+        size="sm"
+        label={`Close ${member.name}'s choices`}
+        aria-expanded
+        className={styles.memberSheet}
+        onClick={onClose}
+      />
+    ) : null;
   const header = (beside: React.ReactNode = null) => (
     <MemberLine
       fighter={fighter}
@@ -273,6 +316,7 @@ function DeclareRow({
       {member.deserting && <Badge tone="danger">Deserting</Badge>}
       {confused && <Badge tone="warning">Confused</Badge>}
       {beside}
+      {toggle ?? (short && noChevron)}
     </MemberLine>
   );
 
@@ -315,20 +359,7 @@ function DeclareRow({
   if (short)
     return (
       <li className={styles.declareShort} aria-label={member.name}>
-        {header(
-          <>
-            {status_}
-            {yours && (something || onlyGuard) && onOpen && (
-              <IconButton
-                icon="chevron-down"
-                size="sm"
-                label={`Declare for ${member.name}`}
-                className={styles.memberSheet}
-                onClick={onOpen}
-              />
-            )}
-          </>,
-        )}
+        {header(status_)}
       </li>
     );
 
@@ -431,7 +462,8 @@ function DeclareRow({
  */
 export function DeclareStep({ fighters }: { fighters: readonly BattlePerson[] }) {
   const view = useTacticalView();
-  const people = useCombatPeople();
+  const people = useShownPeople();
+  const mine = useMyCombatants();
   const [opened, setOpened] = useState<readonly string[]>([]);
   const { state } = useTacticalSlice();
   if (view === null) return null;
@@ -449,22 +481,37 @@ export function DeclareStep({ fighters }: { fighters: readonly BattlePerson[] })
     state?.options?.members.find((entry) => entry.character_id === person.id);
   const declares = (person: CompanyEntry) =>
     state?.declarations[person.id] !== undefined || hasSomethingToDeclare(optionOf(person));
-  const row = (fighter: BattlePerson) => {
-    const { person } = fighter;
-    const open = opened.includes(person.id);
+  const layoutOf = (person: CompanyEntry) => {
     const confused = isConfused(person);
     const card =
       confused && !person.deserting
         ? // The declaration has no room on one line beside the name and Confused, so everyone sees the card.
           isDeclared(state?.declarations[person.id])
         : people.isOwn(person.id) && declares(person);
+    const line = !card && (large || person.deserting || confused);
+    const open = opened.includes(person.id);
+    const option = optionOf(person);
+    return {
+      open,
+      short: line && !open,
+      // The person opens the line into the card and closes it again, when the card has something to choose.
+      opens:
+        line && mine.includes(person.id) && (hasSomethingToDeclare(option) || guardsOnly(option, person)),
+    };
+  };
+  const chevrons = members.some(({ person }) => !person.dead && layoutOf(person).opens);
+  const row = (fighter: BattlePerson) => {
+    const { id } = fighter.person;
+    const { open, short, opens } = layoutOf(fighter.person);
     return (
       <DeclareRow
-        key={person.id}
+        key={id}
         fighter={fighter}
-        short={!open && !card && (large || person.deserting || confused)}
+        short={short}
         opened={open}
-        onOpen={() => setOpened((ids) => (ids.includes(person.id) ? ids : [...ids, person.id]))}
+        onOpen={() => setOpened((ids) => (ids.includes(id) ? ids : [...ids, id]))}
+        onClose={open && opens ? () => setOpened((ids) => ids.filter((entry) => entry !== id)) : undefined}
+        chevrons={chevrons}
       />
     );
   };

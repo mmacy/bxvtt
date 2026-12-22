@@ -1,12 +1,22 @@
 /**
  * Interface state of the frame around a battle on the grid: the monsters' account, the combatant whose turn is
- * playing, whether the phone's battle sheet is expanded, and the last round's order for the strip. It lives apart
- * from `state.ts` because it belongs to the order strip, the account, and the sheet.
+ * playing, whether the phone's battle sheet is expanded, the last round's order for the strip, and the game from before
+ * the turns that the board plays. It lives apart from `state.ts` because it belongs to the order strip, the account, and
+ * the sheet.
  */
-import type { GameEvent } from '@bxvtt/shared/protocol';
+import type { GameEvent, GameState, TacticalState } from '@bxvtt/shared/protocol';
 import type { ConfusedTurn } from '@bxvtt/shared/text';
 import { create } from 'zustand';
+import type { HeldParty } from '../people';
 import type { Strip } from './order';
+
+/** The game at one revision, with the tactical state that belongs to it. */
+export interface GameMoment {
+  game: GameState;
+  tactical: TacticalState | null;
+  /** The same game's party, as the people hooks read it. */
+  party: HeldParty;
+}
 
 interface FrameState {
   /** What the monsters did in the last command that ran their turns, until it is closed or the round moves on. */
@@ -25,6 +35,12 @@ interface FrameState {
   /** The last round's order, which the strip greys between rounds. */
   lastStrip: Strip | null;
   setLastStrip: (strip: Strip | null) => void;
+  /**
+   * The game from before a command whose monsters' or confused members' turns the board has yet to play, or `null` when
+   * no such turn is left. The panel and the action bar show it, as {@link heldGame} says.
+   */
+  before: GameMoment | null;
+  setBefore: (before: GameMoment | null) => void;
 }
 
 let counter = 0;
@@ -46,7 +62,18 @@ export const useFrame = create<FrameState>()((set) => ({
   setSheetExpanded: (sheetExpanded) => set({ sheetExpanded }),
   lastStrip: null,
   setLastStrip: (lastStrip) => set({ lastStrip }),
+  before: null,
+  setBefore: (before) => set({ before }),
 }));
+
+/**
+ * The game that the panel and the action bar hold while the board plays turns that the game takes, or `null` when they
+ * show the table's own. A game from another session, or from after a save that was restored, holds nothing.
+ */
+export function heldGame(before: GameMoment | null, live: GameState | null): GameMoment | null {
+  if (before === null || live === null) return null;
+  return before.game.session_id === live.session_id && before.game.revision <= live.revision ? before : null;
+}
 
 /** Resets the frame's state, when the stage mounts or unmounts, when the table or its session changes, and in tests. */
 export function resetFrame(): void {
@@ -56,6 +83,7 @@ export function resetFrame(): void {
     confusedTurn: null,
     sheetExpanded: false,
     lastStrip: null,
+    before: null,
   });
 }
 

@@ -2946,7 +2946,7 @@ function describeKnown(
       return {
         text: spoken(`Quest failed: ${event.name}.`, event.speaker, event.narrative),
         category: 'quest',
-        tone: 'bad',
+        tone: 'danger',
         icon: 'quest',
       };
     case 'adventure_completed': {

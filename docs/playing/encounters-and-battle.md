@@ -78,7 +78,7 @@ When more than 6 people are on the field, everyone you don't give orders to has 
 
 A retainer who deserts has a **Deserting** badge. Next to an enemy, their row has one button, **Retreat**, because they can't move away without it. Anywhere else they have nothing to declare. A companion whom the referee controls shows **Declared** once the referee has declared for them, and nothing before that.
 
-A confused character, such as one caught by the *confusion* spell, has one line with a **Confused** badge. You don't have to declare anything for them, and **Start round** never asks about them. To declare for your own character anyway, select the line. The hint "What you declare for Wren might not happen." is there because the confusion can take over the character's turn.
+A confused character, such as one caught by the *confusion* spell, has one line with a **Confused** badge. You don't have to declare anything for them, and **Start round** never asks about them. To declare for your own character anyway, select the arrow on their line, and select it again to close the card. The hint "What you declare for Wren might not happen." is there because the confusion can take over the character's turn.
 
 ### Take a turn
 
@@ -150,7 +150,7 @@ On the turn of a companion whom the referee controls, the **Battle** tab shows t
 
 ### When a character is confused
 
-At the start of a round, a confused character makes a saving throw. On a success, you take their turn as usual. On a failure, they act without your orders, and the status in the **Party** list is **Confused** until their turn is over. They might attack a friend. Nobody waits for you to take that turn, and the character's card says "Wren acts without your orders this round."
+At the start of a round, a confused character makes a saving throw. On a success, you take their turn as usual. On a failure, they act without your orders, and the status in the **Party** list is **Confused** until their turn is over. They might attack a friend. Nobody waits for you to take that turn, and the character's card says "Wren acts without your orders this round." The card of a deserting retainer, who takes no orders, leaves that sentence out.
 
 With individual initiative, a character can also become confused in the middle of a round, before their turn. They make the saving throw when their turn comes, and their status is **Waiting** until then.
 
@@ -162,15 +162,17 @@ The card shows **Confused** while the condition lasts, also in a round when the 
 
 With individual initiative, **Delay** (`D`) lets a character act after everyone whose turn comes later. A character can delay once a round, and only before doing anything in the turn. The button shows only at a table that plays individual initiative. When the character can't delay, it says why.
 
-### Watch the monsters' turns
+### Watch the round
 
-After a command, the monsters take their turns, and the board plays them one at a time. The **Battle** tab shows a heading such as **The goblins are acting**, with no other controls, and the action bar shows **Skip** (`Esc`). Playback is the only thing that makes anyone wait.
+The board plays each move and action, whoever takes it. You don't have to wait for the party's own moves and actions: the **Battle** tab and the action bar are ready for the next one while the board still plays.
+
+The game takes the turns of the monsters, of NPC adventurers, and of characters whom confusion controls. The board plays them one at a time, after the action that came before them. Until it's done, the **Battle** tab and the action bar show the battle as it was before that action, and you can't act. During each of these turns, the **Battle** tab shows only a heading, such as **The goblins are acting**, and the action bar shows only **Skip**. Select **Skip** (`Esc`) to go on at once.
 
 When the monsters finish, or when you skip, an account such as **What the goblins did** appears at the top of the **Battle** tab. It has one line for each fact that applies, such as "Goblin 2 attacked and missed.", "The goblins attacked 3 times and missed every time.", "Wren lost 4 hit points.", "Mazpar's spell was disrupted.", or "No one in the party was hurt." A screen reader announces it once. It stays until you select **Close**, the monsters act again, or the next round starts.
 
 ### Wait for other players
 
-While another player's character acts, the action bar says "Waiting for" the player and the character's name in parentheses, and the **Battle** tab shows the acting character's card without controls. For a seat the referee controls, it says "Waiting for the referee" and the character's name. The referee sees the same sentence when only players' characters are left to act. The board, the feed, and the **Party** list show every move and action as it happens.
+While another player's character acts, the action bar says "Waiting for" the player and the character's name in parentheses, and the **Battle** tab shows the acting character's card without controls. For a seat the referee controls, it says "Waiting for the referee" and the character's name. The referee sees the same sentence when only players' characters are left to act. The board, the feed, and the **Party** list show every move and action as it happens. When the game takes turns, the **Party** list follows once the board has played them.
 
 A player with no character in the battle sees "You don't have a character in this battle." in place of the turn panel, and watches.
 
@@ -213,7 +215,7 @@ On a phone, the battle fills the screen between the top bar and the action bar, 
 
 Each of your characters' rows says **Not declared yet** until you declare, and **Declared:** followed by the action once you have. Every way of declaring below saves the action the same way, with no confirmation step:
 
-1. Starting in round 2, a character's row offers the action you declared for that character last round, with the repeat icon (for example, **Hold**). A blow at one creature is offered at that creature again while it stands, and at its group once it has fallen or fled. The game checks it beside the actions your party already declared. Select it to declare it again. A character who closed in and attacked last round and now stands in melee is offered the plain attack (for example, **Attack the goblins with a sword**). A character who only closed in last round isn't offered **Close in on** again once they can attack from where they stand. Their row offers only **Actions**, or the attack itself with **Suggest actions** on, and **Declare all** skips a character whose row offers only **Actions**. If the game would refuse last round's action now, such as an attack on a group that escaped, the button is unavailable and says why. The action bar offers the same choice for your next undeclared character as **Declare for** followed by the character's name (press `A`). The game remembers last round's actions, so they're still offered after you reload or open the table in another browser.
+1. Starting in round 2, a character's row offers the action you declared for that character last round, with the repeat icon (for example, **Hold**). A blow at one creature is offered at that creature again while it stands, and at its group once it has fallen or fled. The game checks it beside the actions your party already declared. Select it to declare it again. A character who closed in and attacked last round and now stands in melee is offered the plain attack (for example, **Attack the goblins with a sword**). A character who only closed in last round isn't offered **Close in on** again once they can attack from where they stand. Their row offers only **Actions**, or the attack itself with **Suggest actions** on, and **Declare all** skips a character whose row offers only **Actions**. If the game would refuse last round's action now, such as an attack on a group that escaped, the button is unavailable and says why. The action bar offers the same choice for your next undeclared character as **Declare for** followed by the character's name (press `A`). In a narrow action bar, that button shows only the action, such as **Hold**, or only its icon when the action is too long to fit beside **Declare all**. The game remembers last round's actions, so they're still offered after you reload or open the table in another browser.
    - **Suggest actions:** Select **Board options** (the settings icon in the battle board's header) and turn on **Suggest actions** to have the board suggest an action for a character with no action from last round, or whose action from last round won't work now. It's off until you turn it on, and the setting applies to this browser only. With it off, a row with nothing to repeat, such as every row in round 1, offers only **Actions**, and the action bar shows **Actions for** followed by the character's name (press `A`). In a narrow action bar, such as on a phone, that button reads **Actions**.
    - **Words for moving and attacking:** An action that starts with **Close in and** moves and attacks (for example, **Close in and attack the goblins with a sword** or **Close in and throw a dagger at the goblins**). **Close in on** only moves. When the board suggests **Close in on** because the game would refuse the close and attack, the button's tooltip gives the game's reason.
 2. For any other tactic, select **Actions** on the character's row (or press `1` through `9` for your first through ninth character) to open the action composer. Choosing a tile or a button there saves the action at once, and **Close** puts the composer away:
@@ -229,7 +231,7 @@ Each of your characters' rows says **Not declared yet** until you declare, and *
 3. When two or more of your rows offer an action, select **Declare all** and the number of offers (`Shift+A`), such as **Declare all 5**, in the board's footer to declare them all at once. The button's tooltip lists each person and their action.
 4. To change an action before the round resolves, select **Change** on the character's row. The composer highlights the saved choice, and choosing another one replaces it. Select the clear button (`X`) to remove the action.
 
-You also declare for a confused character in a battle without a map. The composer starts with "What you declare for Wren might not happen.", because the confusion can take over the character's round.
+You also declare for a confused character in a battle without a map. Their row has a **Confused** badge beside the name. The composer starts with "What you declare for Wren might not happen.", because the confusion can take over the character's round.
 
 ### Declare for retainers, and wait for a companion
 

@@ -71,12 +71,15 @@ function ActionButton({
   tooltip,
   keepLabel,
   shortLabel,
+  briefLabel,
 }: {
   label: string;
   /** Whether the bar hides this label only after every other one, for an action whose icon doesn't say it. */
   keepLabel?: boolean;
   /** What the button shows in place of its label when the bar runs out of room. */
   shortLabel?: string;
+  /** What the button shows in place of its label while that leaves room for every other button. */
+  briefLabel?: string;
   /** What the action does, for the tooltip, when the label doesn't say it all. */
   tooltip?: ReactNode;
   keys: string;
@@ -89,7 +92,7 @@ function ActionButton({
   loading?: boolean;
 }) {
   return (
-    <ActionBarItem keepLabel={keepLabel} shortLabel={shortLabel}>
+    <ActionBarItem keepLabel={keepLabel} shortLabel={shortLabel} briefLabel={briefLabel}>
       <Button
         size="sm"
         variant={primary ? 'secondary' : 'ghost'}
@@ -403,6 +406,7 @@ function BattleActions() {
               ? `Declare for ${nextMember.name}: ${quick.label}`
               : `${nextMember.name}: ${quick.label}`
           }
+          briefLabel={quick.label}
           keys="a"
           icon={offerIcon(quick)}
           onClick={attack}

@@ -6,9 +6,8 @@
 import { joinList, memberName } from '@bxvtt/shared/text';
 import { useCaller, useCanActForParty, useIsReferee, useTextContext } from '@/app';
 import { actsWithoutOrders } from '../confusion';
-import { useCombatPeople } from '../people';
 import { useFrame } from './frame';
-import { useMyCombatants, useTacticalSlice, useTacticalView } from './hooks';
+import { useMyCombatants, useShownPeople, useTacticalSlice, useTacticalView } from './hooks';
 import { deserterHint, memberStatus, moveHint, roundToShow } from './model';
 import { useTacticalUi } from './state';
 
@@ -19,7 +18,7 @@ import { useTacticalUi } from './state';
  */
 export function useWaitingForOthers(): string | null {
   const view = useTacticalView();
-  const people = useCombatPeople();
+  const people = useShownPeople();
   const ctx = useTextContext();
   const mine = useMyCombatants();
   const referee = useIsReferee();
@@ -46,7 +45,7 @@ export function waitingToStart(callerName: string | null, round: number): string
 /** The sentence for a screen where the person has nothing to do now, or `null`. */
 export function useStatusSentence(): string | null {
   const view = useTacticalView();
-  const { state, fresh } = useTacticalSlice();
+  const { state, fresh, held } = useTacticalSlice();
   const ctx = useTextContext();
   const actForParty = useCanActForParty();
   const caller = useCaller();
@@ -54,7 +53,7 @@ export function useStatusSentence(): string | null {
   const account = useFrame((s) => s.account);
   const selected = useTacticalUi((s) => s.selected);
   const mine = useMyCombatants();
-  const people = useCombatPeople();
+  const people = useShownPeople();
   if (view === null || state === null) return null;
   if (account) return account.lines[0] ?? null;
   const round = roundToShow(view);
@@ -65,11 +64,14 @@ export function useStatusSentence(): string | null {
   if (
     selected !== null &&
     mine.includes(selected) &&
+    // Nobody gives a deserter orders, so there are none to act without.
+    !people.isDeserting(selected) &&
     memberStatus(view, selected, state.session_plays) === 'confused'
   )
     return actsWithoutOrders(memberName(selected, ctx));
   const preview = selected !== null && mine.includes(selected) ? state.turns[selected] : undefined;
-  if (preview && fresh) {
+  // The hint stays while the panel holds, so the line doesn't blink.
+  if (preview && (fresh || held)) {
     const hint =
       selected !== null && people.isDeserting(selected)
         ? deserterHint(preview, memberName(selected, ctx), ctx)

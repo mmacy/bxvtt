@@ -40,7 +40,17 @@ export interface StageHelpers {
 }
 
 /** A pause between beats, in milliseconds at normal speed. */
-const BEAT = { round: 250, blocked: 200, hit: 60, miss: 260, hurt: 180, cast: 420, disrupted: 260, end: 300 };
+const BEAT = {
+  round: 250,
+  blocked: 200,
+  hit: 60,
+  miss: 260,
+  hurt: 180,
+  cast: 420,
+  idle: 900,
+  disrupted: 260,
+  end: 300,
+};
 
 /** Brings a square into view without taking the rest of the fight out of it. */
 function showSquare(board: Board, square: Square): void {
@@ -222,11 +232,14 @@ export async function stageEvent(
   }
 }
 
-/** Shows that the turn that starts is the confusion's: the word floats up from the member, as a spell's name does. */
-async function stageConfusedTurn(board: Board, id: string): Promise<void> {
-  board.flare(id, MAGIC);
-  board.floater(id, 'Confused', MAGIC);
-  await board.pause(BEAT.cast);
+/**
+ * Shows that the turn that starts is the confusion's: the word floats up from the member, as a spell's name does. A turn
+ * with nothing else in it holds longer, so there is time to read whose it was.
+ */
+async function stageConfusedTurn(board: Board, turn: ConfusedTurn): Promise<void> {
+  board.flare(turn.id, MAGIC);
+  board.floater(turn.id, 'Confused', MAGIC);
+  await board.pause(turn.acts ? BEAT.cast : BEAT.idle);
 }
 
 /** What playback hears while the events of an entry show. */
@@ -261,7 +274,7 @@ export async function stageEvents(
     for (const turn of confused) {
       if (turn.at !== index) continue;
       onConfusedTurn?.(turn);
-      await stageConfusedTurn(board, turn.id);
+      await stageConfusedTurn(board, turn);
     }
     const after =
       event.event_type === 'damage_dealt' ? reportAfter(events, index, event.target_id) : undefined;

@@ -110,12 +110,14 @@ function orderEntries(input: StripInput): OrderEntry[] {
   const hidden = unseen ?? new Set<string>();
   const ids = grid?.round?.order?.length ? grid.round.order : view.order;
   const finished = new Set(grid?.round?.finished ?? []);
+  // While a turn plays, it is that one's turn alone, whoever the view says may act.
+  const acting = playing ? [playing] : view.acting;
   return ids
     .filter((id) => !view.left.includes(id) && (present.has(id) || hidden.has(id)))
     .map((id): OrderEntry => {
       const combatant = present.get(id);
       let state: PlaceState = 'waiting';
-      if (playing === id || view.acting.includes(id)) state = 'acting';
+      if (acting.includes(id)) state = 'acting';
       else if (view.delayed.includes(id)) state = 'delayed';
       else if (combatant ? combatant.turn_over : finished.has(id)) state = 'done';
       return { id, side: combatant?.side ?? sideOf(id), state, unseen: !combatant };

@@ -4,10 +4,20 @@
  *
  * The tactical state arrives in a frame of its own after the game frame, so for a moment the game can be newer than
  * the state. {@link useTacticalSlice} says so with `fresh`, and the screen offers nothing from a state that isn't.
+ *
+ * While the board plays turns that the game takes, a monster's or a confused member's, these hooks read the game from
+ * before the command that ran them, so the panel, the action bar, and the keys don't run ahead of the board. The slice
+ * isn't `fresh` then, so nobody can act on that older game. After any other command they follow the game at once,
+ * whatever the board still plays, so nobody waits for an animation.
  */
-import type { EncounterGroupView, TacticalTurnPreview, TacticalView } from '@bxvtt/shared/bxapi';
+import type {
+  EncounterGroupView,
+  EncounterView,
+  TacticalTurnPreview,
+  TacticalView,
+} from '@bxvtt/shared/bxapi';
 import { isProblem } from '@bxvtt/shared/client';
-import type { TacticalDeclarationBody, TacticalState } from '@bxvtt/shared/protocol';
+import type { GameState, TacticalDeclarationBody, TacticalState } from '@bxvtt/shared/protocol';
 import { describeRejections, memberName } from '@bxvtt/shared/text';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import {
@@ -15,9 +25,7 @@ import {
   getApi,
   toParamMap,
   useControllableMembers,
-  useEncounter,
   useIsReferee,
-  usePlayerView,
   useRefereeLens,
   useSendCommand,
   useTableStore,
@@ -26,18 +34,67 @@ import {
   type SendResult,
 } from '@/app';
 import { toast } from '@/ui';
+import {
+  useBattlePeople,
+  useCombatPeople,
+  type BattlePerson,
+  type CombatPeople,
+  type HeldParty,
+} from '../people';
 import type { Square } from './board';
+import { heldGame, useFrame, type GameMoment } from './frame';
 import { useTacticalUi } from './state';
 import { asPhase, nextMember, work, type Phase, type Work } from './tactics';
 
-/** The battle's tactical view from the player view, or `null` outside a battle on the grid. */
-export function useTacticalView(): TacticalView | null {
-  return useEncounter()?.tactical ?? null;
+/** The game from before the turns that the board plays, or `null` while the screen shows the table's own. */
+function useHeldGame(): GameMoment | null {
+  const live = useTableStore((s) => s.game);
+  return useFrame((s) => heldGame(s.before, live));
 }
 
-/** The encounter's groups from the player view. */
+/** The game that the screen shows: the table's, or the one held from before the turns that the board plays. */
+export function useShownGame(): GameState | null {
+  const held = useHeldGame();
+  const live = useTableStore((s) => s.game);
+  return held?.game ?? live;
+}
+
+/** The party that the screen shows, for the people hooks, or `null` while it's the table's own. */
+function useHeldParty(): HeldParty | null {
+  return useHeldGame()?.party ?? null;
+}
+
+/** Everyone in the party as the screen shows them, as {@link useBattlePeople} lists them. */
+export function useShownFighters(): readonly BattlePerson[] {
+  return useBattlePeople(useHeldParty());
+}
+
+/** Who gives each person's orders as the screen shows them, as {@link useCombatPeople} says. */
+export function useShownPeople(): CombatPeople {
+  return useCombatPeople(useHeldParty());
+}
+
+/** The encounter that the screen shows. */
+export function useShownEncounter(): EncounterView | null {
+  return useShownGame()?.view.encounter ?? null;
+}
+
+/** The battle's tactical view that the screen shows, or `null` outside a battle on the grid. */
+export function useTacticalView(): TacticalView | null {
+  return useShownEncounter()?.tactical ?? null;
+}
+
+/**
+ * The tactical view of the table's own game, whatever the board plays. The playback starts from it. Everything that
+ * shows the battle reads {@link useTacticalView}.
+ */
+export function useLatestTacticalView(): TacticalView | null {
+  return useTableStore((s) => s.game?.view.encounter?.tactical ?? null);
+}
+
+/** The encounter's groups that the screen shows. */
 export function useEncounterGroups(): readonly EncounterGroupView[] | undefined {
-  return useEncounter()?.groups;
+  return useShownEncounter()?.groups;
 }
 
 export interface TacticalSlice {
@@ -45,9 +102,11 @@ export interface TacticalSlice {
   state: TacticalState | null;
   /**
    * Whether the state is at least as new as the game state the screen shows. The screen offers no command from a
-   * state that is older, and its controls wait.
+   * state that is older, and its controls wait. It's false while the state is `held`.
    */
   fresh: boolean;
+  /** Whether the state is the one held from before the turns that the board plays. */
+  held: boolean;
 }
 
 /**
@@ -60,8 +119,10 @@ export function deserterTurn(preview: TacticalTurnPreview): TacticalTurnPreview 
 
 /** The server's tactical state, and whether it is as new as the game state. A deserter's turn has only their moves. */
 export function useTacticalSlice(): TacticalSlice {
-  const latest = useTableStore((s) => s.tactical);
-  const party = useTableStore((s) => s.game?.view.party);
+  const held = useHeldGame();
+  const live = useTableStore((s) => s.tactical);
+  const latest = held === null ? live : held.tactical;
+  const party = useShownGame()?.view.party;
   const state = useMemo(() => {
     const deserters = (party ?? []).filter((member) => member.retainer?.deserting === true);
     const turns = deserters.flatMap(({ id }): [string, TacticalTurnPreview][] => {
@@ -76,9 +137,10 @@ export function useTacticalSlice(): TacticalSlice {
   return useMemo(
     () => ({
       state: state?.active ? state : null,
-      fresh: state?.active === true && revision !== null && state.revision >= revision,
+      fresh: held === null && state?.active === true && revision !== null && state.revision >= revision,
+      held: held !== null,
     }),
-    [state, revision],
+    [state, revision, held],
   );
 }
 
@@ -90,7 +152,7 @@ export function useTacticalSlice(): TacticalSlice {
 export function useMyCombatants(): readonly string[] {
   const view = useTacticalView();
   const controllable = useControllableMembers();
-  const companions = usePlayerView()?.companions;
+  const companions = useShownGame()?.view.companions;
   const lens = useRefereeLens();
   const referee = useIsReferee();
   return useMemo(() => {

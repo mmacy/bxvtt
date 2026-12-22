@@ -10,7 +10,7 @@ import { useFeed, useGame, useRefereeLens, useTextContext } from '@/app';
 import { type AccountPart, monsterActed, monstersAccount } from './account';
 import { useFrame } from './frame';
 import { viewerEvents } from './playbackOpening';
-import { useTacticalView } from './hooks';
+import { useLatestTacticalView } from './hooks';
 import { partyIdsOf } from './usePlayback';
 import { useTacticalUi } from './state';
 
@@ -29,7 +29,8 @@ export function useMonstersAccount(playing: boolean, opening: GameEntry | null =
   const game = useGame();
   const lens = useRefereeLens();
   const ctx = useTextContext();
-  const view = useTacticalView();
+  // The table's own round, because the account of the round that opens shows as the panel stops holding.
+  const view = useLatestTacticalView();
   const showAccount = useFrame((s) => s.showAccount);
   const closeAccount = useFrame((s) => s.closeAccount);
   const setPlayingTurn = useFrame((s) => s.setPlayingTurn);

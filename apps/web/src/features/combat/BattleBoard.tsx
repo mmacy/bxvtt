@@ -72,6 +72,7 @@ import {
 } from '@/ui';
 import { memberCasts } from './casting';
 import { useSpellScene } from './companionSpells';
+import { CONFUSED } from './confusion';
 import { Composer } from './Composer';
 import { closeEncounter, openEncounter } from './encounterEnd';
 import { distanceLine, useLaneRows } from './lane';
@@ -950,6 +951,7 @@ function MemberRow({
   const conditions = shown ? shown.conditions : known.conditions;
   const dead = shown ? shown.down && conditions.includes('dead') : member.dead;
   const down = shown ? shown.down : dead || (hp !== null && hp <= 0);
+  const confused = !down && conditions.includes(CONFUSED);
   // While a round plays back, the row shows the beat on screen, so it offers nothing to declare yet.
   const quick = mine && canAct && !declaration && !playing ? offered : null;
   const [error, setError] = useState<string | null>(null);
@@ -1097,6 +1099,7 @@ function MemberRow({
             ) : (
               !compact && !mine && owner && <span className={styles.memberOwner}>{owner.name}</span>
             )}
+            {confused && <Badge tone="warning">{conditionLabel(CONFUSED)}</Badge>}
             {/* The view lists who is hiding, never whether the hide worked, and so does the board. During
                 playback the badge waits, so it never shows before the hide plays. */}
             {!playing && encounter.hiding.includes(member.id) && (
@@ -1118,7 +1121,12 @@ function MemberRow({
             <span className={cx(styles.rowHp, styles.memberConditions)}>
               {declarer &&
                 !down &&
-                joinList([...new Set(conditions)].map((condition) => conditionLabel(condition)))}
+                joinList(
+                  [...new Set(conditions)]
+                    // The badge beside the name says it.
+                    .filter((condition) => condition !== CONFUSED)
+                    .map((condition) => conditionLabel(condition)),
+                )}
             </span>
           )}
         </div>

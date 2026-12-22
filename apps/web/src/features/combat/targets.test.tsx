@@ -631,4 +631,19 @@ describe('declaring for a confused member in a battle by range', () => {
     const { user: again } = renderWithTable(<BattleBoard />, { snapshot });
     expect(within(await openActions(again, 'Wren')).getByText(hint)).toBeInTheDocument();
   });
+
+  it('says so beside the name, whoever orders them, until they fall', () => {
+    const snapshot = fixtureSnapshot('battle', 'player');
+    const [first, second, third] = snapshot.game?.view.party ?? [];
+    if (!first || !second || !third) throw new Error('The fixture has too few members.');
+    first.conditions = ['confused'];
+    third.conditions = ['confused', 'dead'];
+    renderWithTable(<BattleBoard />, { snapshot });
+    const row = (name: string) =>
+      screen.getAllByRole('listitem').filter((li) => within(li).queryByText(name, { exact: true }))[0];
+    const badges = [first, second, third].map(
+      ({ name }) => row(name)?.textContent?.includes('Confused') ?? null,
+    );
+    expect(badges).toEqual([true, false, false]);
+  });
 });

@@ -35,7 +35,9 @@ function Bar({ onRest = () => {}, onTorch = () => {} }: { onRest?: () => void; o
 function fakeLayout(available: number) {
   const labelHidden = (item: HTMLElement) => {
     const density = item.closest('[data-density]')?.getAttribute('data-density');
-    return density === 'icons' || (density === 'compact' && !item.hasAttribute('data-keep-label'));
+    if (item.hasAttribute('data-brief-label') && item.closest('[data-no-brief]')) return true;
+    const keeps = item.hasAttribute('data-keep-label') || item.hasAttribute('data-brief-label');
+    return density === 'icons' || (density === 'compact' && !keeps);
   };
   vi.spyOn(HTMLElement.prototype, 'getClientRects').mockImplementation(() => [{}] as unknown as DOMRectList);
   vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) {
@@ -188,5 +190,41 @@ describe('an action with a short label', () => {
     await user.click(screen.getByRole('button', { name: 'More actions' }));
     const names = screen.getAllByRole('menuitem').map((item) => item.textContent);
     expect(names).toContain('Actions for Flarg');
+  });
+});
+
+describe('an action with a brief label', () => {
+  function show(available: number) {
+    fakeLayout(available);
+    render(
+      <ActionBar aria-label="Party actions">
+        <ActionBarItem briefLabel="Hold">
+          <Button icon="refresh">Declare for Wren: Hold</Button>
+        </ActionBarItem>
+        <ActionBarItem keepLabel>
+          <Button icon="check">Declare all</Button>
+        </ActionBarItem>
+        <ActionBarItem>
+          <Button icon="play">Resolve round</Button>
+        </ActionBarItem>
+      </ActionBar>,
+    );
+    const toolbar = screen.getByRole('toolbar');
+    return {
+      density: toolbar.getAttribute('data-density'),
+      brief: !toolbar.hasAttribute('data-no-brief'),
+      overflowed: toolbar.querySelectorAll('[data-overflowed]').length,
+    };
+  }
+
+  it('shows it while every button fits beside it, and keeps the long label as its name', () => {
+    // 100 for Hold, 100 for Declare all, and 40 for Resolve round.
+    expect(show(245)).toEqual({ density: 'compact', brief: true, overflowed: 0 });
+    expect(screen.getByRole('button', { name: 'Declare for Wren: Hold' })).toHaveTextContent('Hold');
+  });
+
+  it('drops it before another button loses its label or its place', () => {
+    // 40 for the icon, 100 for Declare all, and 40 for Resolve round.
+    expect(show(190)).toEqual({ density: 'compact', brief: false, overflowed: 0 });
   });
 });
