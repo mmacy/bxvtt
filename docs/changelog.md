@@ -26,11 +26,23 @@ This release needs `bxapi` 0.23.0 or later, which runs `osrlib` 2.35.0 or later.
 - **`orderSeat`, `orderedBy`, `membersOrderedBy`, and `marchingMembers` (`@bxvtt/shared/protocol`):** These functions say who gives a member's orders and list the whole party in marching order. `BattleEnd` has `companions` and `marching_order`, and `EntryNames` has `applicants` and `petrified`.
 - **An icon for the normal human (`@bxvtt/web`):** The token of a normal human shows a walking stick with a tied bundle. It showed the person's initials.
 - **Shared pieces for the people of a party (`@bxvtt/web`, `@bxvtt/shared`):** `useCompany`, `PersonToken`, and `OrdersMark` in `@/app` list everyone in marching order and show who gives each person's orders. `TokenPortrait` has a `hired` prop that draws a retainer's coin. `@bxvtt/shared/text` has `shareShort`, `wagePhrase`, `formatCopperSum`, `classLevelLabel`, `classShortLabel`, and `classAndLevel`. No screen uses the token's coin yet.
+- **The referee's tools for retainers and companions (`@bxvtt/web`):** The **Act** tab of the referee panel has a group called **Retainers and companions**:
+  - **Retainers:** Each one's item shows their employer, pay, and loyalty, and has **Check loyalty**, **Set terms**, **Take control** or **Give control**, and **Make player character**.
+  - **Companions:** **Add a companion** lists the adventure's characters. A companion's item shows their true class, and has **Takes orders from**, **Open sheet**, **Make a retainer**, **Make player character**, and **Remove companion**. When a choice shows the players a disguised companion's true class, bxvtt asks you to confirm it first.
+  - **During an encounter:** A companion you add or remove joins or leaves when the encounter ends. **When the encounter ends** on the **Now** tab lists who is waiting.
+  - **Reputation and ill will:** You set each player character's reputation as an employer, and whether the town bears the party ill will.
+- **People for hire and companions on the referee's Now tab (`@bxvtt/web`):** In town, the tab lists everyone the adventure offers for hire and everyone who can join the party.
+- **The Companions page of the adventure module (`@bxvtt/web`):** The page describes each character who can join the party, and the town's page has **People for hire**. **Find** looks through both.
+- **Four rules on the Rules of play tab (`@bxvtt/web`):** The group **Retainers and companions** has **Companions**, **Retainer experience**, **Loyalty in danger**, and **Loyalty after an adventure**. The players' summary lists them.
+- **People in both sample adventures:** Hollin Ferry and Wethercote each have two people for hire. Osric Penn can join the party in *The Drowned Bell*, and Ambrose Tew in *The Toll Bridge*.
+- **People in the adventure tools:** `adventures/tools/lib.mjs` has `character`, `candidate`, and `retainers`. `check.mjs` adds every character who can join, checks the class that the players see, and sets off triggers about members who join, leave, or die.
 
 ### Changed
 
 - **The server requires `bxapi` 0.23.0 and `osrlib` 2.35.0 (`@bxvtt/server`, `@bxvtt/shared`).**
 - **The character wizard offers only classes that gain levels (`@bxvtt/web`):** `bxapi` now lists the normal human as a class that any ability scores may take. The class list and **Roll everything** leave it out.
+- **The referee's member lists include the companions the referee runs (`@bxvtt/web`):** Changing hit points or conditions, giving valuables, awarding experience, and the forms under **All commands** offer them. The forms that put something in a companion's pack warn you that the players don't see it.
+- **The sample adventures use adventure schema version 5:** An `osrlib` that reads only version 4 refuses them.
 - **A retainer acts on today's screens (`@bxvtt/web`):** The party list, the sheet, the town, and the battle boards treat a retainer as the employer's player's to order. On a grid, **End the party's turn** leaves out a companion whom the referee controls.
 
 ## [0.22.0] - 2026-12-19

@@ -19,7 +19,7 @@ Edit source scripts rather than editing `adventures/*.json` by hand, then regene
 node adventures/tools/build.mjs                                  # writes adventures/*.json
 node adventures/tools/build.mjs --maps                           # writes JSON and prints ASCII maps of every level
 node adventures/tools/build.mjs --url http://127.0.0.1:8655      # reads the version from a bxapi on another port (or set BXAPI_URL)
-node adventures/tools/build.mjs --engine-version 2.22.0          # stamps a version and asks no server
+node adventures/tools/build.mjs --engine-version 2.35.0          # stamps a version and asks no server
 ```
 
 `osrlib` doesn't read a document's `engine_version` when it loads an adventure, so a stale value changes nothing in play. The stamp records which engine you built and checked the adventure against, and `check.mjs` notes a document whose stamp differs from the engine it runs on. Rebuild after you upgrade `bxapi`. A document you haven't edited changes only that line.
@@ -85,7 +85,7 @@ Each dungeon level starts as an ASCII grid where each character represents one 1
 - Adjacent cells with the **same** character connect via open edges, while adjacent cells with **different** characters are separated by walls.
 - Characters registered with `area()` become keyed dungeon rooms; any other non-rock character becomes an unkeyed corridor cell.
 - Helper methods (`open()`, `wall()`, `door()`, `join()`, `feature()`, and `transition()`) carve doors, secret passages, treasure caches, traps, stairs, trapdoors, and chutes by `(x, y)` coordinates and cardinal direction (`north`, `east`, `south`, `west`).
-- Document helpers (`coins`, `valuable`, `monsters`, `wanderingTable`, `trap`, `gate`, `hasItem`, `flagEquals`, `narrative`, `section`, `npc`, `faction`, `prose`, and `envelope`) assemble the complete `osrlib` schema v4 envelope.
+- Document helpers (`coins`, `valuable`, `monsters`, `wanderingTable`, `trap`, `gate`, `hasItem`, `flagEquals`, `narrative`, `section`, `npc`, `faction`, `character`, `candidate`, `retainers`, `prose`, and `envelope`) assemble the complete `osrlib` schema v5 envelope.
 
 ### Design tips for multiplayer fog of war
 
@@ -173,6 +173,51 @@ export const document = envelope({
 ```
 
 The server sends all of this text to referees alone, in the adventure document. The referee's panel shows the `referee_notes` of an area, a feature, a level, and the town. It shows a level's `guidance` under **Narration notes** only when the level has no `referee_notes`. The adventure module shows every field, a dungeon's `referee_notes`, `referee_sections`, and `roster` included, and a referee can read it in the lobby before a game starts. `check.mjs` counts the text for the referee in each document it checks. The two sample adventures use every field.
+
+## Add people for hire and companions
+
+A town can have people for hire, and an adventure can have characters who join the party.
+
+- **`town.retainers`:** What happens when the party looks for retainers. `candidates` are the people the adventure names, who all answer the first search. `applicants_dice` is how many other people a search finds, and `search_fee_gp` is what it costs. A town with no `retainers` finds 1d4-1 people for free.
+- **`characters`:** The people who can join as companions. Each has an `id`, a `name`, a `class_id` (a built-in class or `normal_human`), a `level`, and the `xp_share_pct` they keep of each experience award.
+
+```js
+export const document = envelope({
+  // ...
+  town: {
+    // ...
+    retainers: retainers({
+      applicants_dice: '1d4-2',
+      search_fee_gp: 2,
+      candidates: [
+        { id: 'wilf-garth', name: 'Wilf Garth', class_id: 'normal_human', item_ids: ['club', 'lantern'], wage_cp_per_day: 100, treasure_share_pct: 0 },
+      ],
+    }),
+  },
+  characters: [
+    character({ id: 'ambrose-tew', name: 'Ambrose Tew', class_id: 'magic_user', item_ids: ['dagger'], xp_share_pct: 50, appears_as: 'normal_human' }),
+  ],
+  triggers: [
+    {
+      id: 'deal_made',
+      when: { pattern_type: 'flag_set', key: 'clerk', value: 'bought' },
+      conditions: [],
+      repeatable: false,
+      consequences: [{ command_type: 'join_party', source: null, character_ref: 'ambrose-tew' }],
+      narrative: narrative({ fired: 'Ambrose Tew joins the party.' }),
+    },
+  ],
+});
+```
+
+- **Gear:** Each ID in `item_ids` gives the lot the store sells, so one `torch` is six torches. Leave `item_ids` out for the class's usual gear, or write `[]` for none.
+- **What bxapi rolls:** Leave out a character's `scores`, `hit_points`, or `alignment`, or a candidate's wage or share of treasure, and `bxapi` rolls it or uses the usual one.
+- **A disguise:** The players see the class in `appears_as` while the referee runs the companion.
+- **Joining and leaving:** `join_party` and `leave_party` consequences name the character in `character_ref`. During an encounter, they wait until it ends. A character joins once. Without a trigger, the referee adds the character with **Add companion**.
+- **Triggers about people:** The patterns `member_joined`, `member_left`, and `member_died` can name a `character_ref`. Without one, they match any member.
+- **Loyalty:** A `check_loyalty` consequence with `member_id` `@retainers` has every retainer in the party check loyalty, for a danger the rules don't know about. It does nothing in a party with no retainers.
+
+Put what the referee needs to know about a person in `roster`, under the same name. The adventure module links the two.
 
 ## Write text for the players
 
@@ -310,6 +355,8 @@ Each part of an adventure document has a reader: the players, only the referee, 
 | `hooks` | Referee only | The lobby's adventure picker and the Now tab while the party is in town. Players read a hook only when the referee adds it to the journal with **Add to journal**, in the words the referee confirms. |
 | `start_hour`, `dawn_hour`, `dusk_hour` | Referee only | Players read the hour and whether it's day from their view, so they learn the day's length by watching the clock. They never receive the three fields. |
 | `town.name`, `description`, `services` | Players | From the start of the game, on the town screen and in the Journal. |
+| `town.retainers` | Players in part | Players learn who is for hire when a search finds them: the name, the class and level, and what the person asks. The whole field is in the adventure module and on the Now tab for the referee. |
+| `characters` | Referee only | In the adventure module, on the Now tab, and under **Add a companion** on the Act tab. Once a companion joins, players see the name, the class in `appears_as`, and what the party can see the companion wear and hold. |
 | `dungeons[].name` | Players | In the town's list of destinations from the start of the game, in the feed when the party enters the dungeon, and in the level switcher once the party has mapped a level in the dungeon. |
 | `dungeons[].description` | Players | The scene panel on the party's first arrival at the dungeon, the feed under the line for that arrival, and the journal's opening, once the party has entered the dungeon. |
 | Level `name` | Players | The feed's lines for entering the dungeon and changing level, the detail of a room's feed line, the map's level selector, the scene panel's title outside every room, and the journal's opening, once the party has reached the level. On the party's first arrival in a room or together with the dungeon's description, it also heads the level's description in the scene panel, and together with the dungeon's description it heads the level's description in the feed. A level with no name reads as **Level** and its number. The referee's panel names the level from the start of the game: in the status strip, in the Key, in the Act tab's lists of areas, as a way out's destination, and as a gate's place on the Story tab. |
@@ -424,10 +471,11 @@ For each JSON file, the checker runs static graph analysis followed by automated
 4. **Door and transition landings:** Verifies that every level transition and trap chute arrives on a carved floor cell within map bounds rather than solid rock, and notes one-way drops.
 5. **Live transitions:** Uploads the adventure, satisfies any item or flag gates, steps through every staircase, trapdoor, chute, and passage, and confirms the party arrives at `to_position`.
 6. **Live keyed encounters:** Walks into every room with keyed monsters and verifies that an encounter or battle starts for that area.
-7. **Live triggers:** Opens an isolated session per trigger, satisfies its `when` event and `conditions` recursively, and verifies that the trigger appears in `fired_triggers`.
-8. **Live quests:** Opens a session per quest, triggers activation, reveals hidden objectives, completes objectives in order until `bxapi` completes the quest, and confirms that any quest with `concludes_adventure: true` transitions the session to `victory`. The report counts the objectives that were complete when the quest completed, so a quest with `completion: "any"` reads "complete after objective `reach_hall` (1 of 2)" and a quest with `completion: "all"` reads "all 3 objectives complete".
+7. **Live characters:** Adds each character in `characters` to a party once and verifies that the players see the class in `appears_as`, or the true class without one. It prints a `note` line for a character whom nothing in the adventure adds, because the referee has to add them.
+8. **Live triggers:** Opens an isolated session per trigger, satisfies its `when` event and `conditions` recursively, and verifies that the trigger appears in `fired_triggers`.
+9. **Live quests:** Opens a session per quest, triggers activation, reveals hidden objectives, completes objectives in order until `bxapi` completes the quest, and confirms that any quest with `concludes_adventure: true` transitions the session to `victory`. The report counts the objectives that were complete when the quest completed, so a quest with `completion: "any"` reads "complete after objective `reach_hall` (1 of 2)" and a quest with `completion: "all"` reads "all 3 objectives complete".
 
-To make a flag, an item, a monster defeat, or the use of a feature happen, the checker plays the way a party would and falls back to what the referee does when play can't do it. For a flag it tries each trigger that sets the value, the ones that don't wait on another flag first, and follows a ring of triggers (a visit counter that wraps from its last value to its first) once. A trigger that waits for a write of a flag gets one: when the flag already holds the value, the checker writes it again, because a write that came before the trigger's conditions held doesn't count. For an item it takes it from a cache, then from a trigger that grants it. For a monster defeat it fights the keyed encounter, or spawns the monster in a dungeon when no area keys it. For a `feature_used` trigger it walks the party into the feature's area, stands it on the feature's cell, meets the gate of the feature's `use` as it meets a door's gate, and sends `use_feature`. It leaves a gate with a negated condition alone, because such a gate holds until the party acts. For an entry into town it brings the party back from a dungeon, because a party that is already in town enters nothing: when making a trigger's conditions hold left the party in town, the checker goes to the first dungeon and comes back. The checker can't make an `encounter_ended`, `parley_answered`, or `time_elapsed` event happen, and it fails a trigger that waits for one. When nothing in the adventure can do it, such as a flag only the referee sets on the Story tab, the checker sets the flag or grants the item with the referee's command and prints a `note` line that says so, once for each document.
+To make a flag, an item, a monster defeat, or the use of a feature happen, the checker plays the way a party would and falls back to what the referee does when play can't do it. For a flag it tries each trigger that sets the value, the ones that don't wait on another flag first, and follows a ring of triggers (a visit counter that wraps from its last value to its first) once. A trigger that waits for a write of a flag gets one: when the flag already holds the value, the checker writes it again, because a write that came before the trigger's conditions held doesn't count. For an item it takes it from a cache, then from a trigger that grants it. For a monster defeat it fights the keyed encounter, or spawns the monster in a dungeon when no area keys it. For a `feature_used` trigger it walks the party into the feature's area, stands it on the feature's cell, meets the gate of the feature's `use` as it meets a door's gate, and sends `use_feature`. It leaves a gate with a negated condition alone, because such a gate holds until the party acts. For an entry into town it brings the party back from a dungeon, because a party that is already in town enters nothing: when making a trigger's conditions hold left the party in town, the checker goes to the first dungeon and comes back. For a member who joins, leaves, or dies, it adds the character the trigger names, then takes them out or kills them. The checker can't make an `encounter_ended`, `parley_answered`, or `time_elapsed` event happen, and it fails a trigger that waits for one. When nothing in the adventure can do it, such as a flag only the referee sets on the Story tab, the checker sets the flag or grants the item with the referee's command and prints a `note` line that says so, once for each document.
 
 To walk the party into an area, the checker puts it on a cell beside the area and moves it in. Putting the party there fires the triggers of the area it lands in, as any placement does. When one of them opens an encounter, such as a monster that waits in the next room, the checker ends the encounter before it moves on. When one of them changes a flag that the trigger under test needs, such as a sentry next door who hears the party, the referee sets the flag back, and the checker prints a `note` line that names the flag and the place. The checker makes the same check before it takes stairs or a passage for a trigger, and before it leaves or enters town.
 

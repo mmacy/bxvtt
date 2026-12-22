@@ -19,15 +19,19 @@ Every bxvtt server offers three adventures in the lobby without requiring any up
 | **The Toll at Crookback Bridge** | `Sample` | 4-6 characters of levels 1-2 | Wethercote and 2 levels (13 keyed areas, 2 quests, about 1 hour) |
 | **The Barrow of the Forgotten King** | `Comes with bxapi` | Unspecified on card | Built-in barrow adventure bundled directly inside `bxapi` |
 
-Both sample adventures fill in the text fields an adventure has for the referee and the players, so you can read them as examples: referee notes on the town, the dungeon, each level, and most rooms, headed sections for the referee, NPCs and factions, and a name and a description for each dungeon and level. The Drowned Bell's levels are the Undercroft, the Crypts, and the Drowned Belfry, and the Toll's are the Deck and the Pier.
+Both sample adventures fill in the text fields an adventure has for the referee and the players, so you can read them as examples: referee notes on the town, the dungeon, each level, and most rooms, headed sections for the referee, NPCs and factions, and a name and a description for each dungeon and level. Each town also has two people for hire as retainers, and each adventure has a character who can join the party as a companion. The Drowned Bell's levels are the Undercroft, the Crypts, and the Drowned Belfry, and the Toll's are the Deck and the Pier.
 
 ### The Drowned Bell
 
 On still nights, the people of Hollin Ferry hear a bell tolling beneath the Grey Mere from the sunken priory on Corvane's Holm, and drowned dead have begun walking the causeway. Mother Aldis at the temple wants the bell's iron tongue brought back and melted down, Reeve Tamsin Hale offers 100 gp for the head of the hobgoblin raider Gashnak One-Ear, and the priory's lost relic (the Hand of Saint Corvane) still lies somewhere below. Designed as an introductory B/X campaign, it exercises every door type, stairs, a trapdoor, a chute, secret passages, room and treasure traps, parleyable kobolds, turnable undead, and level-specific wandering monster tables.
 
+Nell Tarrow, a torchbearer, and Bram Stott, a first-level fighter, are for hire in Hollin Ferry. Every retainer checks loyalty when the party takes the Hand. Osric Penn, a pilgrim the goblins hold captive, joins the party as a companion when Gashnak dies, and leaves it when the party returns to Hollin Ferry.
+
 ### The Toll at Crookback Bridge
 
 Mag Corrie's bandits have seized the toll tower on Crookback Bridge and extort travelers crossing the gorge. Reeve Odo Pell of Wethercote wants the bandits driven off and the east portcullis raised, while Miller Aske wants his stolen strongbox recovered. Built for a single evening of play, it pits a small party against human brigands in a compact 13-area tower and bridge.
+
+Wilf Garth, a carter who carries a lantern, and Hester Lorne, a first-level cleric, are for hire in Wethercote, where looking for retainers costs 2 gp. The toll clerk, Ambrose Tew, changes sides for a price. No trigger adds him, so use **Add companion** when the party makes the deal. The players see him as a normal human while you run him, and he is a magic-user.
 
 Play starts at 06:00, before dawn. The days are short, as they are in a deep gorge: dawn comes at 07:00 and dusk at 16:00. The first level, the Deck, holds the bridge and its towers, the gatehouse, the far road, the ledge, and the river. It is open to the sky, so it is lit by day and dark at night. The pier undercroft and the smugglers' hole are on a second level, the Pier, that no sky reaches, so the party needs its own light there at any hour. An iron ladder joins the two levels, and so does a passage from the undercroft to the ledge. The Deck's wandering monster table is rolled on 2d6, and the Pier's on 1d6.
 
