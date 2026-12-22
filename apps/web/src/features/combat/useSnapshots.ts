@@ -23,6 +23,8 @@ export function useRecordSnapshots(pick: (encounter: EncounterView | null) => En
         revision: game.revision,
         encounter: pick(game.view.encounter ?? null),
         party: game.view.party,
+        companions: game.view.companions,
+        marching_order: game.view.marching_order,
         referee: game.referee ?? null,
       });
     };

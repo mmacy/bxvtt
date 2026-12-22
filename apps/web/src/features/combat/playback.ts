@@ -6,6 +6,7 @@
  * here computes a rule. When playback ends, the board shows the view bxapi sent after the round.
  */
 import type { EncounterView, MemberView } from '@bxvtt/shared/bxapi';
+import { marchingMembers } from '@bxvtt/shared/protocol';
 import {
   advanceGroupCounts,
   conditionLabel,
@@ -21,6 +22,9 @@ import {
   type TextContext,
 } from '@bxvtt/shared/text';
 
+import type { CombatSnapshot } from './memory';
+import { sheetOfCompanion } from './companionSheet';
+
 /** An event as the feed delivers it. Fields are read defensively, because bxapi can add event types. */
 export type AnyEvent = LooseEvent;
 
@@ -32,10 +36,15 @@ export interface TrackMember {
   classId: string;
   /** Feet forward of the party line, or `null` for a member with no place, such as the dead. */
   advance: number | null;
-  hp: number;
-  maxHp: number;
+  /** Hit points, or `null` for a companion whose sheet this user doesn't see. */
+  hp: number | null;
+  maxHp: number | null;
   conditions: string[];
   down: boolean;
+  /** Whether the referee controls the companion, so the track shows no hit points, for a referee either. */
+  companion?: boolean;
+  /** Whether the member is a retainer who deserts. */
+  deserting?: boolean;
 }
 
 export interface TrackGroup {
@@ -77,23 +86,46 @@ export interface TrackState {
   openingLabels?: Array<{ label: string; labelPlural: string; count: number }>;
 }
 
-/** Builds the battlefield from the view. */
-export function trackFromView(encounter: EncounterView | null, party: readonly MemberView[]): TrackState {
+/**
+ * Builds the battlefield from the view.
+ *
+ * @param encounter - The encounter view, or `null`.
+ * @param party - The party's sheets.
+ * @param rest - The rest of the party from the same view: the companions whom the referee controls, and the marching
+ *   order. Pass the referee state only for a referee with the lens on, whose rows then have each companion's hit points.
+ */
+export function trackFromView(
+  encounter: EncounterView | null,
+  party: readonly MemberView[],
+  rest: Partial<Pick<CombatSnapshot, 'companions' | 'marching_order' | 'referee'>> = {},
+): TrackState {
   const members: Record<string, TrackMember> = {};
   const inBattle = encounter?.in_battle ?? false;
-  for (const member of party) {
+  const people = marchingMembers({
+    party: [...party],
+    companions: [...(rest.companions ?? [])],
+    marching_order: [...(rest.marching_order ?? [])],
+  });
+  for (const { member, companion } of people) {
+    const person = member ?? companion;
+    const sheet = member ?? (companion ? sheetOfCompanion(companion, rest.referee) : null);
     const down =
-      member.conditions.includes('dead') || member.conditions.includes('petrified') || member.current_hp <= 0;
-    const advance = encounter?.advance_feet[member.id];
-    members[member.id] = {
-      id: member.id,
-      name: member.name,
-      classId: member.class_id,
+      person.conditions.includes('dead') ||
+      person.conditions.includes('petrified') ||
+      companion?.dead === true ||
+      (sheet !== null && sheet.current_hp <= 0);
+    const advance = encounter?.advance_feet[person.id];
+    members[person.id] = {
+      id: person.id,
+      name: person.name,
+      classId: person.class_id,
       advance: advance ?? (inBattle || down ? null : 0),
-      hp: member.current_hp,
-      maxHp: member.max_hp,
-      conditions: [...member.conditions],
+      hp: sheet?.current_hp ?? null,
+      maxHp: sheet?.max_hp ?? null,
+      conditions: [...person.conditions],
       down,
+      ...(companion ? { companion: true } : {}),
+      ...(member?.retainer?.deserting === true ? { deserting: true } : {}),
     };
   }
   const groups: Record<string, TrackGroup> = {};
@@ -115,7 +147,7 @@ export function trackFromView(encounter: EncounterView | null, party: readonly M
   }
   return {
     members,
-    memberOrder: party.map((m) => m.id),
+    memberOrder: people.map(({ member, companion }) => (member ?? companion).id),
     groups,
     groupOrder: (encounter?.groups ?? []).map((g) => g.id),
     partyFrontRank: [...(encounter?.front_rank ?? [])],
@@ -123,6 +155,9 @@ export function trackFromView(encounter: EncounterView | null, party: readonly M
     rankAdvance: advancesOf(members),
   };
 }
+
+/** The code of the event that says a retainer starts to desert. */
+const DESERTING_CODE = 'session.retainer.deserting';
 
 /** Finds the group of a monster, or `null` when the client can't tell. */
 export type MonsterGroupLookup = (monsterId: string) => string | null;
@@ -412,27 +447,42 @@ export function applyEvent(state: TrackState, event: AnyEvent, lookup: MonsterGr
       const target = str(event, 'target_id');
       const amount = num(event, 'amount') ?? 0;
       const m = member(target);
-      return m ? withMember(m.id, { hp: Math.max(0, m.hp - amount) }) : state;
+      return m && m.hp !== null ? withMember(m.id, { hp: Math.max(0, m.hp - amount) }) : state;
     }
     case 'healing_applied': {
       if (event.code !== 'combat.healing.applied') return state;
       const m = member(str(event, 'target_id'));
       const amount = num(event, 'amount') ?? 0;
-      return m ? withMember(m.id, { hp: Math.min(m.maxHp, m.hp + amount) }) : state;
+      return m && m.hp !== null && m.maxHp !== null
+        ? withMember(m.id, { hp: Math.min(m.maxHp, m.hp + amount) })
+        : state;
     }
     case 'hit_points_reported': {
       // A member's hit points after the change before it, which a player's copy has since osrlib 2.28.0.
       const m = member(str(event, 'target_id'));
       const current = num(event, 'current_hp');
       const max = num(event, 'max_hp');
-      return m && current !== null && max !== null ? withMember(m.id, { hp: current, maxHp: max }) : state;
+      return m && m.hp !== null && current !== null && max !== null
+        ? withMember(m.id, { hp: current, maxHp: max })
+        : state;
     }
     case 'death': {
       const target = str(event, 'target_id');
       const m = member(target);
       // The `party_ranks_changed` that follows says how the rows close up.
-      if (m) return withMember(m.id, { down: true, hp: Math.min(m.hp, 0), advance: null });
+      if (m)
+        return withMember(m.id, { down: true, hp: m.hp === null ? null : Math.min(m.hp, 0), advance: null });
       return withGroup(groupOf(target), (g) => ({ count: Math.max(0, g.count - 1) }));
+    }
+    case 'control_changed': {
+      // A loyalty check that a retainer fails in the fight. The badge on their row waits for this beat.
+      const m = member(str(event, 'character_id'));
+      return m && event.code === DESERTING_CODE ? withMember(m.id, { deserting: true }) : state;
+    }
+    case 'retainer_set': {
+      // A deserter whose orders the referee already gives has no change of control, and this event alone says it.
+      const m = member(str(event, 'character_id'));
+      return m && event.deserting === true ? withMember(m.id, { deserting: true }) : state;
     }
     case 'monster_revived':
       return withGroup(groupOf(str(event, 'target_id')), (g) => ({ count: g.count + 1 }));
@@ -820,6 +870,8 @@ export function buildBeats(events: readonly AnyEvent[], ctx: TextContext, option
     kept.push({ event, message: options.messages?.[i] });
   });
   const messageOf = new Map(kept.map((k) => [k.event, k.message]));
+  // Two events can say one thing, so what each beat says depends on everything the round says.
+  const entry = events.filter((event) => options.includeReferee || event.visibility !== 'referee');
   const beats: Beat[] = [];
   // The beat each event plays in. An event with no beat of its own applies at the beat of the event before it.
   const beatOf = new Map<AnyEvent, number>();
@@ -828,6 +880,7 @@ export function buildBeats(events: readonly AnyEvent[], ctx: TextContext, option
     const messages = slice.map((e) => messageOf.get(e) ?? '');
     const lines = describeEvents(slice, learned, {
       messages,
+      entry,
       collapseChecks: false,
       ...(counts === undefined ? {} : { groupCounts: counts }),
     });
@@ -865,9 +918,24 @@ export function buildBeats(events: readonly AnyEvent[], ctx: TextContext, option
   let at = 0;
   for (const event of events) {
     at = beatOf.get(event) ?? at;
-    if (options.includeReferee || event.visibility !== 'referee') applies[at]?.push(event);
+    if (!options.includeReferee && event.visibility === 'referee') continue;
+    // A desertion that another beat tells applies at that beat, so the badge never comes before the words.
+    applies[beatOf.has(event) ? at : (desertionBeat(event, beats) ?? at)]?.push(event);
   }
   return beats.map((beat, i) => ({ ...beat, applies: applies[i] ?? [] }));
+}
+
+/** The first beat that tells the desertion an event repeats: the change of orders, or the deserter's removal. */
+function desertionBeat(event: AnyEvent, beats: readonly Beat[]): number | null {
+  if (event.event_type !== 'retainer_set' && event.event_type !== 'control_changed') return null;
+  const found = beats.findIndex((beat) =>
+    beat.events.some(
+      (other) =>
+        (other.event_type === 'control_changed' || other.event_type === 'member_removed') &&
+        other.character_id === event.character_id,
+    ),
+  );
+  return found === -1 ? null : found;
 }
 
 function sameText(a: readonly EventLine[], b: readonly EventLine[]): boolean {

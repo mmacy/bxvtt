@@ -3429,6 +3429,7 @@
     "round": 1,
     "round_open": true,
     "options": null,
+    "declared": [],
     "declarations": {},
     "declared_by": {},
     "refusals": [],

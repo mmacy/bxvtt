@@ -3,9 +3,9 @@
  * click does or why it does nothing. The lines come from the same choices that the click and the menu use, so the tip
  * never promises what a click won't do.
  */
-import type { MemberView, TacticalTurnPreview } from '@bxvtt/shared/bxapi';
+import type { CompanionView, MemberView, TacticalTurnPreview } from '@bxvtt/shared/bxapi';
 import { conditionLabel, type TextContext } from '@bxvtt/shared/text';
-import { memberClassName } from '@/app/display';
+import { levelClassLine } from '@/app/display';
 import { choiceTipLine, menuChoices, noChoiceReason, type BodyAt, type Choice, type Place } from './choices';
 
 /** The most lines a tip shows. */
@@ -22,6 +22,10 @@ export interface TipToken {
   invisible?: boolean;
 }
 
+/** What the tip says about a person of the party. */
+export type TipPerson = Pick<CompanionView, 'class_id' | 'class_name' | 'conditions'> &
+  Partial<Pick<MemberView, 'level' | 'current_hp' | 'max_hp'>>;
+
 export interface TipInput {
   place: Place;
   /** Whether the last touch of the board, rather than the pointer, made it. */
@@ -34,8 +38,8 @@ export interface TipInput {
   /** Every choice at the place. */
   choices: readonly Choice[];
   token: TipToken | undefined;
-  /** The party member's sheet, when the figure is one. */
-  member: MemberView | undefined;
+  /** The person of the party, when the figure is one. The players see no level and no hit points of a companion. */
+  member: TipPerson | undefined;
   body: (BodyAt & { name: string }) | undefined;
   /** What the board says the terrain of the place is, such as `Floor`, `Door, closed`, or `Exit`. */
   terrain: readonly string[];
@@ -68,8 +72,9 @@ export function tipLines(input: TipInput): string[] {
       if (token.unseen) lines.push(token.invisible ? 'Invisible to the party' : "The party can't see it.");
     } else if (input.member) {
       const { member } = input;
-      lines.push(`Level ${member.level} ${memberClassName(member)}`);
-      lines.push(`${Math.max(0, member.current_hp)} of ${member.max_hp} hit points`);
+      lines.push(levelClassLine(member));
+      if (member.current_hp !== undefined && member.max_hp !== undefined)
+        lines.push(`${Math.max(0, member.current_hp)} of ${member.max_hp} hit points`);
       const conditions = member.conditions.map(conditionLabel);
       if (conditions.length > 0) lines.push(conditions.join(', '));
     }

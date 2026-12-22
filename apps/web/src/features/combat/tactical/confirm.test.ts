@@ -12,6 +12,12 @@ describe('the confirmations', () => {
     expect(c.confirm).toBe('Start round 2');
   });
 
+  it('addresses a referee who has a companion to decide for', () => {
+    expect(startRound(2, [{ owner: 'You', members: ['Mirel'] }]).body).toBe(
+      "You haven't decided for Mirel yet.",
+    );
+  });
+
   it('lists the members who can still act when the party ends its turn', () => {
     expect(endPartyTurn(['Brenna', 'Wren', 'Osric']).body).toBe(
       'Brenna, Wren, and Osric can still act this round.',

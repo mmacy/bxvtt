@@ -6,12 +6,11 @@
  * The monsters' account sits between the heading and the declare step or the turn panel. On a screen narrower than
  * the dock, the battle sheet shows the heading and this body.
  */
-import type { MemberView } from '@bxvtt/shared/bxapi';
 import { audienceClause, capitalizeFirst, describeRejection } from '@bxvtt/shared/text';
-import { Avatar, Badge, ConditionChip, HpBar, Icon, IconButton, SectionLabel, Spinner } from '@/ui';
-import { useParty, useRefereeLens, useTableUi, useTextContext } from '@/app';
+import { Badge, ConditionChip, HpBar, IconButton, SectionLabel, Spinner } from '@/ui';
+import { PersonToken, useRefereeLens, useTableUi, useTextContext } from '@/app';
 import { MonstersAccount } from './AccountPanel';
-import { useCombatPeople } from '../people';
+import { useBattlePeople, type BattlePerson } from '../people';
 import { DeclareStep } from './DeclareStep';
 import { usePartyInPhases } from './frameHooks';
 import { useMyCombatants, useTacticalSlice, useTacticalView } from './hooks';
@@ -21,13 +20,13 @@ import { TurnPanel } from './TurnPanel';
 import styles from './tactical.module.css';
 
 /**
- * Every member: the owner, hit points, and the status that says where the member stands in the round. Conditions
+ * The whole party in marching order: the token, hit points, and the status that says where each person stands in the
+ * round. The players see no hit points of a companion whom the referee controls. Conditions
  * show on the turn card, in the pointer tip, and on the character sheet instead. A row selects its member, and the icon button at its end opens
  * the character sheet. They are two buttons, because one row can't be both.
  */
-function MembersList({ party }: { party: readonly MemberView[] }) {
+function MembersList({ fighters }: { fighters: readonly BattlePerson[] }) {
   const view = useTacticalView();
-  const people = useCombatPeople();
   const openSheet = useTableUi((s) => s.openCharacterSheet);
   const selected = useTacticalUi((s) => s.selected);
   const setSelected = useTacticalUi((s) => s.setSelected);
@@ -37,10 +36,9 @@ function MembersList({ party }: { party: readonly MemberView[] }) {
     <section className={styles.section} aria-label="Party">
       <SectionLabel>Party</SectionLabel>
       <ul className={styles.members}>
-        {party.map((member) => {
+        {fighters.map(({ person: member, sheet }) => {
           const status = listedStatus(memberStatus(view, member.id), inPhases);
-          const owner = people.ownerOf(member.id);
-          const dead = member.conditions.includes('dead');
+          const { dead } = member;
           const left = status === 'left';
           const row = [
             styles.member,
@@ -53,32 +51,32 @@ function MembersList({ party }: { party: readonly MemberView[] }) {
                 type="button"
                 className={styles.memberSelect}
                 aria-pressed={selected === member.id}
-                aria-label={status ? `${member.name}, ${STATUS_LABELS[status].toLowerCase()}` : member.name}
+                aria-label={[
+                  member.name,
+                  ...(member.deserting && !dead ? ['deserting'] : []),
+                  ...(status ? [STATUS_LABELS[status].toLowerCase()] : []),
+                ].join(', ')}
                 disabled={left}
                 onClick={() => setSelected(member.id)}
               >
-                {owner ? (
-                  <Avatar name={owner.name} color={owner.color} size="xs" decorative />
-                ) : (
-                  <Icon name="user" size={16} />
-                )}
+                <PersonToken id={member.id} person={member} size={24} />
                 <span className={styles.memberName}>{member.name}</span>
               </button>
               <span className={styles.memberHp}>
-                <HpBar
-                  current={member.current_hp}
-                  max={member.max_hp}
-                  size="sm"
-                  showValue={false}
-                  label={`${member.name}'s hit points`}
-                />
+                {sheet !== null && (
+                  <HpBar
+                    current={sheet.current_hp}
+                    max={sheet.max_hp}
+                    size="sm"
+                    showValue={false}
+                    label={`${member.name}'s hit points`}
+                  />
+                )}
               </span>
-              {status === 'entering' || status === 'left' ? (
-                <Badge tone="neutral" className={styles.memberBadge}>
-                  {STATUS_LABELS[status]}
-                </Badge>
-              ) : dead ? (
+              {dead ? (
                 <ConditionChip label="Dead" tone="harm" icon="skull" />
+              ) : member.deserting && status !== 'left' ? (
+                <Badge tone="danger">Deserting</Badge>
               ) : status ? (
                 <Badge
                   tone={status === 'disrupted' ? 'danger' : status === 'acting' ? 'accent' : 'neutral'}
@@ -138,7 +136,7 @@ export function BattleHeading({ withRound = true }: { withRound?: boolean }) {
 export function BattleBody() {
   const view = useTacticalView();
   const { state } = useTacticalSlice();
-  const party = useParty();
+  const fighters = useBattlePeople();
   const mine = useMyCombatants();
   const monstersActing = useTacticalUi((s) => s.monstersActing);
   const selected = useTacticalUi((s) => s.selected);
@@ -146,7 +144,8 @@ export function BattleBody() {
   if (view === null || state === null) return null;
   if (monstersActing) return null;
 
-  const member = party.find((entry) => entry.id === selected);
+  const fighter = fighters.find((entry) => entry.person.id === selected);
+  const member = fighter?.person;
   const spectator = mine.length === 0;
   const waitingToEnter = member !== undefined && memberStatus(view, member.id) === 'entering';
   return (
@@ -154,7 +153,7 @@ export function BattleBody() {
       <MonstersAccount />
       {spectator && <p className={styles.hint}>You don&apos;t have a character in this battle.</p>}
       {view.round_open ? (
-        !spectator && member && <TurnPanel member={member} />
+        !spectator && fighter && <TurnPanel fighter={fighter} />
       ) : (
         <>
           {waitingToEnter && (
@@ -162,10 +161,10 @@ export function BattleBody() {
               {describeRejection({ code: 'tactical.actor.waiting', params: {} }, ctx)}
             </p>
           )}
-          <DeclareStep party={party} />
+          <DeclareStep fighters={fighters} />
         </>
       )}
-      <MembersList party={party} />
+      <MembersList fighters={fighters} />
     </>
   );
 }

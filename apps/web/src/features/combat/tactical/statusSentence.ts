@@ -8,7 +8,7 @@ import { useCaller, useCanActForParty, useIsReferee, useTextContext } from '@/ap
 import { useCombatPeople } from '../people';
 import { useFrame } from './frame';
 import { useMyCombatants, useTacticalSlice, useTacticalView } from './hooks';
-import { moveHint, roundToShow } from './model';
+import { deserterHint, moveHint, roundToShow } from './model';
 import { useTacticalUi } from './state';
 
 /**
@@ -28,7 +28,8 @@ export function useWaitingForOthers(): string | null {
   if (others.length === 0 || view.acting.some(own)) return null;
   const byOwner = new Map<string, string[]>();
   for (const id of others) {
-    const owner = people.ownerOf(id)?.name ?? 'the referee';
+    // With the lens off, a companion waits for the referee who reads this.
+    const owner = people.ownerOf(id)?.name ?? (referee ? 'you' : 'the referee');
     byOwner.set(owner, [...(byOwner.get(owner) ?? []), memberName(id, ctx)]);
   }
   return `Waiting for ${joinList([...byOwner].map(([owner, members]) => `${owner} (${joinList(members)})`))}.`;
@@ -52,6 +53,7 @@ export function useStatusSentence(): string | null {
   const account = useFrame((s) => s.account);
   const selected = useTacticalUi((s) => s.selected);
   const mine = useMyCombatants();
+  const people = useCombatPeople();
   if (view === null || state === null) return null;
   if (account) return account.lines[0] ?? null;
   const round = roundToShow(view);
@@ -61,7 +63,10 @@ export function useStatusSentence(): string | null {
   }
   const preview = selected !== null && mine.includes(selected) ? state.turns[selected] : undefined;
   if (preview && fresh) {
-    const hint = moveHint(preview, ctx);
+    const hint =
+      selected !== null && people.isDeserting(selected)
+        ? deserterHint(preview, memberName(selected, ctx), ctx)
+        : moveHint(preview, ctx);
     if (hint) return hint;
   }
   return waiting;

@@ -14,6 +14,7 @@ import type {
 import { itemNoun, memberName, spellFormName } from '@bxvtt/shared/text';
 import { useCallback, useMemo } from 'react';
 import { useGame, useTextContext } from '@/app';
+import { useBattlePeople } from '../people';
 import {
   isUnidentified,
   magicAction,
@@ -66,6 +67,7 @@ export function useTurnActions(memberId: string, preview: TacticalTurnPreview | 
   const view = useTacticalView();
   const groups = useEncounterGroups();
   const playerView = useGame()?.view;
+  const fighters = useBattlePeople();
   const phase = usePhase();
   const workOf = useWorkOf();
   const commands = useTacticalCommands();
@@ -92,7 +94,7 @@ export function useTurnActions(memberId: string, preview: TacticalTurnPreview | 
   );
 
   return useMemo(() => {
-    const member = playerView?.party.find((entry) => entry.id === memberId);
+    const member = fighters.find(({ person }) => person.id === memberId)?.sheet;
     const name = memberName(memberId, ctx);
 
     const begin = (option: TacticalMagicOption, kind: MagicKind) => {
@@ -203,6 +205,7 @@ export function useTurnActions(memberId: string, preview: TacticalTurnPreview | 
     };
   }, [
     playerView,
+    fighters,
     memberId,
     ctx,
     view,

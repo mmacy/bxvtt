@@ -8,6 +8,7 @@ import { ActionBar } from '@/ui';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable, type FakeApi } from '@/app/testing/renderWithTable';
 import { CombatActions, resolveRoundReason } from './CombatActions';
+import { MIREL, withCompany } from './company.fixtures';
 import { EncounterPanel } from './EncounterPanel';
 import { EncounterEndAnnouncer } from './encounterEnd';
 import { spawnMissing } from './RefereeTools';
@@ -218,6 +219,48 @@ describe('EncounterPanel', () => {
       { command_type: 'parley', character_id: 'character-0002' },
       expect.any(Number),
     );
+  });
+
+  it('leaves a deserter out of those who can speak for the party', async () => {
+    const api = createFakeApi();
+    stubRules(api);
+    const { user } = renderWithTable(<EncounterPanel />, {
+      snapshot: withCompany('encounter', 'player', { deserting: true }),
+      api,
+    });
+    await user.click(screen.getByRole('button', { name: 'Talk' }));
+    expect(await screen.findByRole('option', { name: /Wren/ })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: /Hild/ })).not.toBeInTheDocument();
+  });
+
+  it('gives the reason on Talk when nobody can speak, as the action bar does', () => {
+    const api = createFakeApi();
+    stubRules(api);
+    const snapshot = fixtureSnapshot('encounter', 'player');
+    if (snapshot.game?.view.encounter) snapshot.game.view.encounter.declarers = [];
+    renderWithTable(<EncounterPanel />, { snapshot, api });
+    const talk = screen.getByRole('button', { name: 'Talk' });
+    expect(talk).toHaveAttribute('aria-disabled', 'true');
+    expect(talk).toHaveAccessibleDescription(/No one in the party can act, so no one can talk\./);
+  });
+
+  it('lets a referee with the lens on speak through the companion they control', async () => {
+    const snapshot = withCompany('encounter', 'referee');
+    const api = createFakeApi();
+    stubRules(api);
+    api.sendCommand.mockResolvedValue(accepted(snapshot.game as GameState));
+    const { user, unmount } = renderWithTable(<EncounterPanel />, { snapshot, api });
+    await user.click(screen.getByRole('button', { name: 'Talk' }));
+    await user.click(await screen.findByRole('option', { name: 'Mirel' }));
+    expect(api.sendCommand.mock.calls[0]?.[1]).toEqual({ command_type: 'parley', character_id: MIREL });
+    unmount();
+    const other = renderWithTable(<EncounterPanel />, {
+      snapshot: withCompany('encounter', 'referee'),
+      preferences: { refereeLens: false },
+    });
+    await other.user.click(screen.getByRole('button', { name: 'Talk' }));
+    expect(await screen.findByRole('option', { name: /Wren/ })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: 'Mirel' })).not.toBeInTheDocument();
   });
 
   it('names the caller once above the choices, and gives each choice its own reason, for a player who is not the caller', async () => {
@@ -600,6 +643,7 @@ describe('CombatActions', () => {
       expect.any(String),
       'character-0002',
       expect.objectContaining({ target_group_id: 'group-0001' }),
+      expect.any(Number),
     );
   });
 

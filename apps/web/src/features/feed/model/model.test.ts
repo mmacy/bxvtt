@@ -7,13 +7,14 @@ import type {
   RollEntry,
   SystemEntry,
 } from '@bxvtt/shared/protocol';
+import { redactForPlayers } from '@bxvtt/shared/protocol';
 import { emptyContext, type TextContext } from '@bxvtt/shared/text';
 import { describe, expect, it } from 'vitest';
 import { parseComposer, matchSlashCommands, type Recipient } from './commands';
 import { arrivalPlaces, currentGameStart, roomTextLookup, startDescription } from './arrival';
 import { addDie, EMPTY_TRAY, parseDiceExpression, rollSentence, rollView, trayExpression } from './dice';
 import { markupText, parseMarkup } from './markup';
-import { movementRunText, movementSteps, narrateEntry } from './narrate';
+import { movementRunText, movementSteps, narrateEntry, readerEntry } from './narrate';
 import {
   buildRows,
   commandLabel,
@@ -549,6 +550,47 @@ describe('recorded names', () => {
     const after = narrateEntry(entry, ctx, { lens: false }).text;
     expect(before).toContain('A monster misses Brenna');
     expect(after).toContain('A goblin misses Brenna');
+  });
+});
+
+describe("a companion's roll", () => {
+  const rolled = game(
+    SAM,
+    'resolve_battle_round',
+    [
+      {
+        event_type: 'initiative_rolled',
+        code: 'battle.initiative.rolled',
+        visibility: 'player',
+        entries: [
+          { key: 'character-0001', rolls: [4], modifier: 0, total: 4 },
+          { key: 'character-0009', rolls: [3], modifier: 2, total: 5 },
+        ],
+        order: ['character-0009', 'character-0001'],
+      },
+    ],
+    {
+      messages: ['character-0009 acts on 5.'],
+      names: {
+        members: { 'character-0009': 'Mirel' },
+        companions: ['character-0009'],
+        groups: {},
+        monsters: {},
+        items: {},
+      },
+    },
+  );
+
+  it('reads for a referee with the lens off as it does for a player, who sees no number from the sheet', () => {
+    const companion = (id: string) => id === 'character-0009';
+    const party = (id: string) => id.startsWith('character-');
+    const copy = {
+      ...rolled,
+      ...redactForPlayers(rolled.events, rolled.messages, party, companion),
+    };
+    expect(readerEntry(rolled, false, ctx)).toEqual(copy);
+    expect(copy.events).not.toEqual(rolled.events);
+    expect(readerEntry(rolled, true, ctx)).toEqual(rolled);
   });
 });
 

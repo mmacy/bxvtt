@@ -574,9 +574,12 @@ export function useSendDeclaration(): {
   );
 
   const declare = useCallback(
-    (memberId: string, declaration: DeclarationBody, options: SendOptions = {}) =>
-      save((tableId) => getApi().declare(tableId, memberId, declaration), options),
-    [save],
+    (memberId: string, declaration: DeclarationBody, options: SendOptions = {}) => {
+      // The choice is for the round this user sees, so the server refuses it once another round is open.
+      const round = store.getState().declarations?.round ?? undefined;
+      return save((tableId) => getApi().declare(tableId, memberId, declaration, round), options);
+    },
+    [save, store],
   );
 
   const clear = useCallback(

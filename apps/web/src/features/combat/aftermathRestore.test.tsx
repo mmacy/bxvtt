@@ -101,6 +101,57 @@ describe('the summary of a battle that ended before this browser opened the tabl
     expect(screen.queryByRole('button', { name: 'Pause' })).not.toBeInTheDocument();
   });
 
+  it('lists who deserted, who joined, and who left, each in a row', async () => {
+    const snapshot = fixtureSnapshot('exploring', 'player');
+    const round = lastRound(snapshot, snapshot.game?.revision ?? 0);
+    if (round.kind !== 'game') throw new Error('Not a game entry.');
+    const person = (event_type: string, id: string, name: string, fields: Record<string, unknown>) => ({
+      event_type,
+      code: `session.party.${event_type}`,
+      visibility: 'player',
+      character_id: id,
+      name,
+      kind: 'retainer',
+      ...fields,
+    });
+    round.events = [
+      ...round.events,
+      person('member_removed', 'character-0005', 'Hild', { reason: 'deserted', removed_with: null }),
+      person('member_removed', 'character-0006', 'Mirel', {
+        kind: 'companion',
+        reason: 'removed',
+        removed_with: null,
+      }),
+      person('member_added', 'character-0007', 'Garrick', {
+        kind: 'companion',
+        class_id: 'fighter',
+        shown_class_id: null,
+        level: 1,
+        from_id: null,
+        controller_id: null,
+      }),
+    ] as never;
+    snapshot.feed.entries.push(round);
+    renderWithTable(
+      <>
+        <RestoreAftermath />
+        <Slot />
+      </>,
+      { snapshot },
+    );
+    const summary = await screen.findByRole('region', { name: 'The goblin is beaten' });
+    const facts = within(summary)
+      .getAllByRole('term')
+      .map((term) => [term.textContent, term.nextElementSibling?.textContent]);
+    expect(facts).toEqual(
+      expect.arrayContaining([
+        ['Deserted', 'Hild'],
+        ['Joined', 'Garrick'],
+        ['Left', 'Mirel'],
+      ]),
+    );
+  });
+
   it('draws the range track from the battle as the server kept it, and none when the server has nothing', async () => {
     const battle = fixtureSnapshot('battle', 'player').game?.view;
     if (!battle?.encounter) throw new Error('The fixture has no battle.');

@@ -514,7 +514,8 @@ function memberLabel(
       : rank !== null
         ? `${member.name}, rank ${rank + 1}`
         : member.name;
-  const parts = [name, `${member.hp} of ${member.maxHp} hit points`];
+  const parts = [name];
+  if (!member.companion && member.hp !== null) parts.push(`${member.hp} of ${member.maxHp} hit points`);
   if (meleeWith.length > 0) parts.push(`in melee with ${joinList(meleeWith)}`);
   if (member.down) parts.push(member.conditions.includes('dead') ? 'dead' : 'unconscious');
   else if (member.advance !== null && member.advance !== 0)
@@ -990,13 +991,16 @@ export function RangeTrack({
                   decorative
                   className={styles.memberToken}
                 />
-                <span className={styles.memberHp} aria-hidden="true">
-                  <span
-                    style={{
-                      width: `${Math.max(0, Math.min(100, (member.hp / Math.max(1, member.maxHp)) * 100))}%`,
-                    }}
-                  />
-                </span>
+                {/* The lane shows no hit points of a companion whom the referee controls, for a referee either. */}
+                {!member.companion && member.hp !== null && member.maxHp !== null && (
+                  <span className={styles.memberHp} aria-hidden="true">
+                    <span
+                      style={{
+                        width: `${Math.max(0, Math.min(100, (member.hp / Math.max(1, member.maxHp)) * 100))}%`,
+                      }}
+                    />
+                  </span>
+                )}
                 <Pops pops={popsFor(member.id)} popKey={popKey} />
               </div>
             )),

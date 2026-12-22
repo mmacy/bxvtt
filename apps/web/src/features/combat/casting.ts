@@ -3,11 +3,10 @@
  * member's `spell_slots`, spell book, and memorized spells) and the feed (the member's last preparation and the
  * spells cast since).
  */
-import type { MemberView } from '@bxvtt/shared/bxapi';
 import type { FeedEntry } from '@bxvtt/shared/protocol';
 import { useMemo } from 'react';
 import { useFeed } from '@/app';
-import { memorizedSpells } from './model';
+import { memorizedSpells, type ActingMember } from './model';
 
 export interface CastingState {
   /** Whether the member's class casts spells at the member's level. */
@@ -51,10 +50,10 @@ export function noSpellsReason(name: string, spent: boolean): string {
 }
 
 /** Whether a member casts, and why they have nothing to cast now. */
-export function useCasting(member: MemberView): CastingState {
+export function useCasting(member: ActingMember): CastingState {
   const feed = useFeed();
   return useMemo(() => {
-    const caster = member.spell_slots.some((n) => n > 0) || member.spell_book.length > 0;
+    const caster = (member.spell_slots ?? []).some((n) => n > 0) || member.spell_book.length > 0;
     if (!caster || memorizedSpells(member).length > 0) return { caster, reason: null };
     const spent = castEverySpell(feed, member.id);
     return { caster, reason: noSpellsReason(member.name, spent) };
@@ -66,7 +65,11 @@ export function useCasting(member: MemberView): CastingState {
  * `spell_slots` for each spell level, and a class that casts nothing none. A spell book or a memorized spell
  * counts too. The row's suggestion keeps such members out of melee by default.
  */
-export function memberCasts(member: MemberView | null): boolean {
+export function memberCasts(member: ActingMember | null): boolean {
   if (member === null) return false;
-  return member.spell_slots.length > 0 || member.spell_book.length > 0 || member.memorized_spells.length > 0;
+  return (
+    (member.spell_slots ?? []).length > 0 ||
+    member.spell_book.length > 0 ||
+    member.memorized_spells.length > 0
+  );
 }

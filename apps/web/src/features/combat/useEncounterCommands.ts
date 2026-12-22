@@ -2,7 +2,6 @@
  * The party's encounter commands, shared by the encounter panel and the action bar so both offer the same
  * choices with the same permissions.
  */
-import type { MemberView } from '@bxvtt/shared/bxapi';
 import type { FeedEntry } from '@bxvtt/shared/protocol';
 import { useMemo } from 'react';
 import {
@@ -10,12 +9,12 @@ import {
   useEncounter,
   useFeed,
   useLegalCommands,
-  useParty,
   usePermissionContext,
   canSendCommand,
   useSendCommand,
   type Permission,
 } from '@/app';
+import { useBattlePeople, type BattlePerson } from './people';
 import type { AnyEvent } from './playback';
 
 /** The surprise the encounter opened with, from the newest `encounter_started` event in the feed. */
@@ -56,14 +55,34 @@ export function openingFrom(feed: readonly FeedEntry[]): ReturnType<typeof useEn
   return { partySurprised: false, monstersSurprised: false, refereeEvents };
 }
 
-/** The member with the best reaction modifier among those who can act, for "who speaks". */
-export function bestSpeaker(party: readonly MemberView[], declarers: readonly string[]): MemberView | null {
-  const able = party.filter((m) => declarers.includes(m.id));
-  let best: MemberView | null = null;
-  for (const member of able)
-    if (best === null || member.npc_reaction_modifier > best.npc_reaction_modifier) best = member;
-  return best;
+/** Someone who can speak for the party. */
+export interface Speaker {
+  id: string;
+  name: string;
+  /** Their reaction modifier, or `null` for a companion whom the referee controls, whose sheet doesn't state it. */
+  reaction: number | null;
 }
+
+/**
+ * The people who can speak for the party, the best reaction modifier first. A deserter never speaks. A companion whom
+ * the referee controls speaks only for a referee with the lens on, and comes after everyone whose modifier is known.
+ *
+ * @param people - The party, with the sheets this user plans from.
+ * @param declarers - The members who can act, from `view.encounter.declarers`.
+ */
+export function speakersOf(people: readonly BattlePerson[], declarers: readonly string[]): Speaker[] {
+  return people
+    .filter(({ person, sheet }) => sheet !== null && !person.deserting && declarers.includes(person.id))
+    .map(({ person }) => ({
+      id: person.id,
+      name: person.name,
+      reaction: person.member?.npc_reaction_modifier ?? null,
+    }))
+    .sort((a, b) => (b.reaction ?? -Infinity) - (a.reaction ?? -Infinity) || 0);
+}
+
+/** Why Talk is unavailable when nobody in the party can act, so nobody can speak. */
+export const NO_SPEAKER = 'No one in the party can act, so no one can talk.';
 
 export interface EncounterCommands {
   pursuit: boolean;
@@ -73,7 +92,8 @@ export interface EncounterCommands {
   partyPermission: Permission;
   pending: boolean;
   pendingType: string | null;
-  speaker: MemberView | null;
+  /** Everyone who can speak for the party, the best first. */
+  speakers: readonly Speaker[];
   talk: (speakerId: string) => void;
   wait: () => void;
   flee: (drop: 'none' | 'treasure' | 'food') => void;
@@ -83,7 +103,7 @@ export interface EncounterCommands {
 
 export function useEncounterCommands(): EncounterCommands {
   const encounter = useEncounter();
-  const party = useParty();
+  const people = useBattlePeople();
   const legalCommands = useLegalCommands();
   const ctx = usePermissionContext();
   const partyPermission = useCanActForParty();
@@ -97,13 +117,13 @@ export function useEncounterCommands(): EncounterCommands {
       partyPermission,
       pending,
       pendingType,
-      speaker: bestSpeaker(party, encounter?.declarers ?? []),
+      speakers: speakersOf(people, encounter?.declarers ?? []),
       talk: (speakerId: string) => void send({ command_type: 'parley', character_id: speakerId }),
       wait: () => void send({ command_type: 'wait' }),
       flee: (drop: 'none' | 'treasure' | 'food') => void send({ command_type: 'evade', drop }),
       fight: () => void send({ command_type: 'engage_battle' }),
       turn: (memberId: string) => void send({ command_type: 'turn_undead', character_id: memberId }),
     }),
-    [pursuit, ctx, legalCommands, partyPermission, pending, pendingType, party, encounter, send],
+    [pursuit, ctx, legalCommands, partyPermission, pending, pendingType, people, encounter, send],
   );
 }

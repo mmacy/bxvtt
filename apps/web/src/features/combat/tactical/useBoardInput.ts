@@ -35,7 +35,7 @@ import { useTacticalCommands } from './hooks';
 import { exitEnds } from './tactics';
 import { moveHighlights, pathTo, sheetItemOrder } from './model';
 import { useTacticalUi } from './state';
-import type { Scene } from './usePlayback';
+import { actingSheet, type Scene } from './usePlayback';
 import { useAreaAnswer, useAreaRevision, usePickCommit } from './useActions';
 import { useTurnActions } from './useTurnActions';
 
@@ -120,16 +120,16 @@ export function useBoardInput({
   // A touch needs two taps: the first shows what the second will do.
   const [armed, setArmed] = useState<string | null>(null);
 
-  const partyIds = useMemo(() => new Set(scene.party.map((member) => member.id)), [scene.party]);
+  const partyIds = useMemo(
+    () => new Set([...scene.party, ...(scene.companions ?? [])].map((member) => member.id)),
+    [scene.party, scene.companions],
+  );
   const bodies = useMemo<BodyAt[]>(
     () => scene.view.bodies.map((body) => ({ id: body.id, square: body.square })),
     [scene.view.bodies],
   );
   const name = selected === null ? '' : memberName(selected, ctx);
-  const itemOrder = useMemo(
-    () => sheetItemOrder(scene.party.find((member) => member.id === selected)?.inventory),
-    [scene.party, selected],
-  );
+  const itemOrder = useMemo(() => sheetItemOrder(actingSheet(scene, selected)?.inventory), [scene, selected]);
 
   const ends = useMemo(() => exitEnds(scene.view, turn ?? undefined), [scene.view, turn]);
 

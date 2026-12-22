@@ -117,8 +117,9 @@ export function visibleEvents(entry: GameEntry, lens: boolean): GameEntry['event
 
 /**
  * An entry as the reader reads it. A referee with the lens on reads every number. Anyone else reads the numbers
- * behind a monster's roll left out, through the redaction the server applies to a player's copy, so a referee
- * with the lens off sees what a player sees. The server already sends a player that copy.
+ * behind a roll of a monster, or of a companion whom the referee controlled then, left out, through the redaction the
+ * server applies to a player's copy, so a referee with the lens off sees what a player sees. The server already sends a
+ * player that copy.
  *
  * @param entry - The game entry.
  * @param lens - Whether the reader is a referee with the lens on.
@@ -127,7 +128,11 @@ export function visibleEvents(entry: GameEntry, lens: boolean): GameEntry['event
 export function readerEntry(entry: GameEntry, lens: boolean, ctx: TextContext): GameEntry {
   if (lens) return entry;
   const members = memberTest([...Object.keys(ctx.members), ...Object.keys(entry.names?.members ?? {})]);
-  return { ...entry, ...redactForPlayers(entry.events, entry.messages, members) };
+  const companions = new Set(entry.names?.companions);
+  return {
+    ...entry,
+    ...redactForPlayers(entry.events, entry.messages, members, (id) => companions.has(id)),
+  };
 }
 
 /** A round's opening line: its number, and any declarations the text layer adds after it. */

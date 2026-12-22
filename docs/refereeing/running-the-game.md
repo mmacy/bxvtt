@@ -316,6 +316,12 @@ The game asks before it starts a round when another player's character has choic
 
 You control every character, with the lens on or off. Select a character in the **Party** list on the **Battle** tab to declare for it and to take its turn. A seat set to **Empty seat (referee controls)** in **Seats** has no player, and the players see "Waiting for the referee" and the character's name during its turn. Between rounds, declare for those characters if they have something to declare, then take their turns as they come. A round of several acting characters ends with **End the party's turn** (`Shift+E`). It asks first when a character still has something to do.
 
+### Act for a companion
+
+You give the orders of a companion unless you hand them to a player's character. Turn on the **Referee lens** (`Shift+L`) to declare for the companion and take their turn, because their choices show what the players mustn't know, such as a thief whom the party takes for a fighter. With the lens on, the companion has the same controls as anyone else. With it off, your screen shows what the players see and reminds you to turn it on.
+
+This works in a battle without a map too. There, the companion has a row with **Actions**, and the round waits for you to declare. Both with and without a map, the players see whether you have declared, but not what. Without a map, the range track also shows them where the companion will stand once the declared moves are made, so a companion who closes in gives that away. On a grid, they see what the companion declared once the round starts.
+
 ### Set the battlefield
 
 The game builds the battlefield from the dungeon map. To fight on a different one, such as a cave or a room that the map doesn't draw, use the **Set the battlefield** command. There is no battlefield editor. Open **All** (**Every referee command**) in the **Referee** tab, find **Set the battlefield**, fill in the form, and submit it:
@@ -379,7 +385,14 @@ Moving the party with **Place the party** (in **Act**, or via **Place party here
 
 ### Cover for an absent player
 
-Select **Seats** in the **Table menu** and set each absent player's character to **Empty seat (referee controls)** or assign them temporarily to another player. If the absent player was the caller, select **Table settings** in the **Table menu** and pick a new **Caller** on the **Running the table** tab. During a battle round, you can also declare for any character directly. In a battle without a map, the footer of the battle board lists who still has to declare, by player and character. Select **Resolve now** to resolve the round before everyone has declared: each character without an action holds that round, an action that someone already chose is never replaced, and bxvtt asks you to confirm first. While a character's action won't work, **Resolve now** and **Resolve round** are unavailable until someone chooses a different action for that character. In a battle on a grid, see [Act for empty seats](#act-for-empty-seats).
+Select **Seats** in the **Table menu** and set each absent player's character to **Empty seat (referee controls)** or assign them temporarily to another player. If the absent player was the caller, select **Table settings** in the **Table menu** and pick a new **Caller** on the **Running the table** tab. During a battle round, you can also declare for any character directly. In a battle without a map, the footer of the battle board lists who still has to declare, by player and character. Select **Resolve now** to resolve the round before everyone has declared: each character without an action holds that round, except a deserting retainer, who flees. An action that someone already chose is never replaced, and bxvtt asks you to confirm first. While a character's action won't work, **Resolve now** and **Resolve round** are unavailable until someone chooses a different action for that character. In a battle on a grid, see [Act for empty seats](#act-for-empty-seats).
+
+### Go on when only a deserter or a companion is left
+
+When everyone else is dead or turned to stone, a notice at the top of the stage names the one person left, for you and the players. You decide how the game goes on:
+
+- **A deserting retainer:** Select **Set terms** with the lens on to open the retainer in the referee panel, where you can keep them in the party. In town, when the temple can't raise anyone the party can pay for, **Open saves** opens the saves, so you can restore an earlier one.
+- **A companion you control:** Act for the party yourself. **Referee panel** opens the companion there.
 
 ### Fix a mistake
 

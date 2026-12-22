@@ -1,5 +1,5 @@
 import { contextFromPlayerView, describeRejection } from '@bxvtt/shared/text';
-import type { DeclarationsState, FeedEntry } from '@bxvtt/shared/protocol';
+import type { DeclarationsState, FeedEntry, ResolveFailure } from '@bxvtt/shared/protocol';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { DEFAULT_PREFERENCES, ShortcutLayer, usePreferences } from '@/app';
@@ -77,6 +77,13 @@ function everyoneDeclared(role: 'player' | 'referee', autoResolve: boolean): Sna
   return snapshot;
 }
 
+/** The battle fixture after the server failed to resolve the round, which everyone has declared for. */
+function resolveFailed(role: 'player' | 'referee', failure: ResolveFailure): Snapshot {
+  const snapshot = everyoneDeclared(role, true);
+  (snapshot.declarations as DeclarationsState).resolve_failed = failure;
+  return snapshot;
+}
+
 /** The board's footer, which says who still has to declare and what starts the round. */
 function footer(): HTMLElement {
   return screen.getByRole('contentinfo');
@@ -132,6 +139,71 @@ function receiveRound(store: TableStore, snapshot: Snapshot, offset: number, rou
       });
   });
 }
+
+describe('a round that the server failed to resolve', () => {
+  const FAILED =
+    "The round didn't resolve, because the game server returned an unexpected response. Change someone's action or try again. If it keeps happening, contact the server host.";
+
+  function both(snapshot: Snapshot) {
+    const api = createFakeApi();
+    stubRules(api);
+    return Object.assign(
+      renderWithTable(
+        <>
+          <BattleBoard />
+          <ActionBar aria-label="Party actions">
+            <CombatActions />
+          </ActionBar>
+        </>,
+        { snapshot, api },
+      ),
+      { api },
+    );
+  }
+
+  it('says so, and gives a referee Resolve now to try again', async () => {
+    const { api, user, store } = both(resolveFailed('referee', 'bxapi_error'));
+    expect(within(footer()).getByText(FAILED)).toBeInTheDocument();
+    expect(screen.queryByText(/resolves now/)).not.toBeInTheDocument();
+    await user.click(within(footer()).getByRole('button', { name: 'Resolve now' }));
+    // Everyone has declared, so nobody is filled in and nothing asks for confirmation.
+    await waitFor(() => expect(api.resolveRound).toHaveBeenCalledWith(store.getState().tableId, false));
+    expect(
+      within(screen.getByRole('toolbar', { name: 'Party actions' })).getByRole('button', {
+        name: 'Resolve now',
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it('tells a player who may not resolve the round whom it waits for', () => {
+    const snapshot = resolveFailed('player', 'bxapi_error');
+    if (snapshot.table) snapshot.table.settings.caller_user_id = 'usr_someoneelse';
+    both(snapshot);
+    expect(within(footer()).getByText(FAILED)).toBeInTheDocument();
+    expect(footer()).toHaveTextContent(/Everyone has declared\. Waiting for .* to resolve the round\./);
+    expect(screen.queryByText(/resolves now/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Resolve/ })).not.toBeInTheDocument();
+  });
+
+  it('says that the game service is out of reach in the same words as everywhere else', () => {
+    both(resolveFailed('referee', 'bxapi_unavailable'));
+    expect(within(footer()).getByText("Can't reach the game service")).toBeInTheDocument();
+    expect(screen.queryByText(FAILED)).not.toBeInTheDocument();
+  });
+
+  it('claims that the round resolves again once the failure is gone', () => {
+    const { store } = both(resolveFailed('referee', 'bxapi_error'));
+    act(() => {
+      const { declarations } = store.getState();
+      if (declarations)
+        store
+          .getState()
+          .receive({ type: 'declarations', declarations: { ...declarations, resolve_failed: null } });
+    });
+    expect(screen.queryByText(FAILED)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Resolve now' })).not.toBeInTheDocument();
+  });
+});
 
 describe('BattleBoard', () => {
   it('shows a player each saved declaration, who the table waits for, and what starts the round', () => {
@@ -247,6 +319,7 @@ describe('BattleBoard', () => {
       store.getState().tableId,
       'character-0002',
       expect.objectContaining({ target_group_id: 'group-0001' }),
+      expect.any(Number),
     );
   });
 
@@ -351,7 +424,12 @@ describe('BattleBoard', () => {
     const composer = screen.getByRole('region', { name: 'Declare for Wren' });
     await user.click(within(composer).getByRole('radio', { name: 'Hold' }));
     await user.click(within(composer).getByRole('button', { name: 'Hold this round' }));
-    expect(api.declare).toHaveBeenCalledWith(store.getState().tableId, 'character-0002', { action: 'hold' });
+    expect(api.declare).toHaveBeenCalledWith(
+      store.getState().tableId,
+      'character-0002',
+      { action: 'hold' },
+      expect.any(Number),
+    );
   });
 
   /** The battle fixture with Wren wielding a dagger, far behind the others. */
@@ -407,12 +485,17 @@ describe('BattleBoard', () => {
     expect(close).not.toHaveAttribute('aria-disabled');
     expect(close).toHaveAccessibleDescription('Closes in, then throws a dagger.');
     await user.click(close);
-    expect(api.declare).toHaveBeenCalledWith(store.getState().tableId, 'character-0002', {
-      action: 'attack',
-      weapon_id: 'dagger',
-      move: 'close',
-      target_group_id: 'group-0001',
-    });
+    expect(api.declare).toHaveBeenCalledWith(
+      store.getState().tableId,
+      'character-0002',
+      {
+        action: 'attack',
+        weapon_id: 'dagger',
+        move: 'close',
+        target_group_id: 'group-0001',
+      },
+      expect.any(Number),
+    );
   });
 
   it('marks a group the member can’t reach with Too far, and says why to a screen reader only', async () => {
@@ -548,12 +631,17 @@ describe('BattleBoard', () => {
     const cast = await within(composer).findByRole('button', { name: /^Cast magic missile at 3 targets/i });
     await waitFor(() => expect(cast).not.toHaveAttribute('aria-disabled'));
     await user.click(cast);
-    expect(api.declare).toHaveBeenCalledWith(store.getState().tableId, 'character-0002', {
-      action: 'cast',
-      spell_id: 'magic_missile',
-      spell_mode: 'missiles',
-      targets: [second, second, second],
-    });
+    expect(api.declare).toHaveBeenCalledWith(
+      store.getState().tableId,
+      'character-0002',
+      {
+        action: 'cast',
+        spell_id: 'magic_missile',
+        spell_mode: 'missiles',
+        targets: [second, second, second],
+      },
+      expect.any(Number),
+    );
   });
 
   it("aims as many pickers as the chosen usage's own count says, not the first usage's", async () => {
@@ -774,7 +862,12 @@ describe('BattleBoard', () => {
     const composer = screen.getByRole('region', { name: 'Declare for Wren' });
     await user.click(within(composer).getByRole('radio', { name: 'Hide' }));
     await user.click(within(composer).getByRole('button', { name: 'Hide in shadows' }));
-    expect(api.declare).toHaveBeenCalledWith(store.getState().tableId, 'character-0002', { action: 'hide' });
+    expect(api.declare).toHaveBeenCalledWith(
+      store.getState().tableId,
+      'character-0002',
+      { action: 'hide' },
+      expect.any(Number),
+    );
   });
 
   it("keeps the Hide tab for a member's own saved hide when the lists leave her out, and shows the refusal", async () => {
@@ -802,7 +895,12 @@ describe('BattleBoard', () => {
     const composer = screen.getByRole('region', { name: 'Declare for Wren' });
     expect(within(composer).getByRole('radio', { name: 'Hide' })).toBeChecked();
     await user.click(within(composer).getByRole('button', { name: 'Hide in shadows' }));
-    expect(api.declare).toHaveBeenCalledWith(store.getState().tableId, 'character-0002', { action: 'hide' });
+    expect(api.declare).toHaveBeenCalledWith(
+      store.getState().tableId,
+      'character-0002',
+      { action: 'hide' },
+      expect.any(Number),
+    );
   });
 
   it("offers Hide from the encounter's list when there is no preview, and to no one else", async () => {
@@ -944,6 +1042,7 @@ describe('BattleBoard', () => {
       store.getState().tableId,
       'character-0002',
       expect.objectContaining({ action: 'attack', target_group_id: 'group-0001', back_stab: true }),
+      expect.any(Number),
     );
     await user.click(within(row('Wren')).getByRole('button', { name: 'Actions' }));
     const composer = screen.getByRole('region', { name: 'Declare for Wren' });
@@ -1578,7 +1677,8 @@ describe("the row's offer: last round's action, and suggestions as a setting", (
       </>,
       { snapshot, api, preferences: { suggestActions: true, motion: 'full', playbackSpeed: 'slow' } },
     );
-    const repeat = () => screen.queryByRole('button', { name: /^Declare same as last round for all/ });
+    const bar = () => screen.getByRole('toolbar', { name: 'Party actions' });
+    const repeat = () => within(bar()).queryByRole('button', { name: /^Declare all/ });
     await waitFor(() => expect(repeat()).toBeInTheDocument());
     receiveRound(store, snapshot, 1, 1);
     expect(await screen.findByText('Round 1 begins.')).toBeInTheDocument();
@@ -1617,9 +1717,14 @@ describe("the row's offer: last round's action, and suggestions as a setting", (
     const offer = await within(row('Wren')).findByRole('button', { name: 'Hold' });
     expect(within(row('Wren')).getAllByRole('button')).toHaveLength(2);
     await user.click(offer);
-    expect(api.declare).toHaveBeenCalledWith(store.getState().tableId, 'character-0002', {
-      action: 'hold',
-    });
+    expect(api.declare).toHaveBeenCalledWith(
+      store.getState().tableId,
+      'character-0002',
+      {
+        action: 'hold',
+      },
+      expect.any(Number),
+    );
   });
 
   it('offers the plain attack to a member who closed in and attacked last round and now reaches', async () => {
@@ -1681,21 +1786,25 @@ describe("the row's offer: last round's action, and suggestions as a setting", (
     expect(usePreferences.getState().suggestActions).toBe(true);
   });
 
-  it('offers Declare same as last round in the footer when two of the viewer’s members can repeat', async () => {
+  it('declares every offer from the footer, one at a time in marching order', async () => {
     const api = createFakeApi();
     stubRules(api);
     const snapshot = withPrevious('referee', {
       'character-0003': { action: 'hold' },
       'character-0004': { action: 'hold' },
     });
-    const { store } = render(snapshot, api, false);
-    expect(
-      await within(footer()).findByRole('button', { name: 'Declare same as last round' }),
-    ).toBeInTheDocument();
+    api.declare.mockResolvedValue(snapshot.declarations as DeclarationsState);
+    const { user, store } = render(snapshot, api, false);
+    await user.click(await within(footer()).findByRole('button', { name: 'Declare all 2' }));
+    await waitFor(() => expect(api.declare).toHaveBeenCalledTimes(2));
+    expect(api.declare.mock.calls.map(([, memberId]) => memberId)).toEqual([
+      'character-0003',
+      'character-0004',
+    ]);
     // Like the rows' offers, it waits while a round plays back, so the footer keeps its height between beats.
     receiveRound(store, snapshot, 1, 2);
     expect(await screen.findByText('Round 2 begins.')).toBeInTheDocument();
-    expect(within(footer()).queryByRole('button', { name: 'Declare same as last round' })).toBeNull();
+    expect(within(footer()).queryByRole('button', { name: /^Declare all/ })).toBeNull();
   });
 });
 

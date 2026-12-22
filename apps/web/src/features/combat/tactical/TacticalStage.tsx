@@ -50,10 +50,11 @@ function useLatestScene(): Scene | null {
   const view = useTacticalView();
   const referee = useRefereeState();
   const party = game?.view.party;
+  const companions = game?.view.companions;
   const groups = game?.view.encounter?.groups;
   return useMemo(
-    () => (view === null || party === undefined ? null : { view, party, groups, referee }),
-    [view, party, groups, referee],
+    () => (view === null || party === undefined ? null : { view, party, companions, groups, referee }),
+    [view, party, companions, groups, referee],
   );
 }
 
@@ -120,6 +121,7 @@ function BoardView({
       tacticalTokens({
         view: scene.view,
         party: scene.party,
+        companions: scene.companions,
         groups: scene.groups,
         referee: scene.referee,
         hitDiceOf,

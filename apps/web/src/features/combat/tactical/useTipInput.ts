@@ -11,7 +11,7 @@ import { bodyAt } from './choices';
 import { useTacticalUi } from './state';
 import type { TipInput } from './tip';
 import type { BoardInput } from './useBoardInput';
-import type { Scene } from './usePlayback';
+import { actingSheet, type Scene } from './usePlayback';
 
 /** The tip's input for the pointer's place, or `null` while the pointer is on nothing. */
 export function useTipInput({
@@ -52,7 +52,9 @@ export function useTipInput({
                 ?.conditions.some((entry) => entry.condition === 'invisible') ?? false,
           }
         : undefined,
-      member: found ? scene.party.find((member) => member.id === found.id) : undefined,
+      member: found
+        ? (actingSheet(scene, found.id) ?? scene.companions?.find((companion) => companion.id === found.id))
+        : undefined,
       body: body ? { ...body, name: entityName(body.id, ctx) } : undefined,
       terrain: place.cell && board ? board.terrainOf(place.cell) : [],
       aiming,

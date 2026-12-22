@@ -1,4 +1,4 @@
-import type { EncounterGroupView, EncounterView, MemberView, PlayerView } from '@bxvtt/shared/bxapi';
+import type { CompanionView, EncounterGroupView, EncounterView, PlayerView } from '@bxvtt/shared/bxapi';
 import type { CandidateRejection, DeclarationBody, PreviewCandidate } from '@bxvtt/shared/protocol';
 import {
   conditionLabel,
@@ -23,11 +23,12 @@ import {
   useMonsterCatalog,
   useRevision,
   useSendDeclaration,
+  useRulesEntry,
   useSpellDetail,
-  usePlayerView,
   useTextContext,
   toParamMap,
   usageOptions,
+  type ClassDetail,
 } from '@/app';
 import {
   Badge,
@@ -76,6 +77,8 @@ import {
   readyTitle,
   usableItems,
   withAmmunition,
+  withClass,
+  type ActingMember,
   type AmmunitionKind,
   type CarriedItem,
   type CatalogAmmunition,
@@ -86,6 +89,7 @@ import { withoutPointers } from '../sheet/spellText';
 import styles from './combat.module.css';
 import { useEncounterCreatures } from './text';
 import { useCasting } from './casting';
+import { useSpellScene } from './companionSpells';
 import { FreeReadyButton, readyingIsFree } from './FreeReady';
 import { countBadge, groupHeading, theGroup, viewLabels } from './names';
 
@@ -172,10 +176,13 @@ const WAKE_BODY: DeclarationBody = { action: 'wake' };
  * The living party members other than the declarer who have the `asleep` condition, whom the Wake tab offers
  * (spec B-8). Whether one can be woken is bxapi's to judge.
  *
- * @param party - The party's sheets.
+ * @param party - The people of the party, the companions the referee controls included.
  * @param memberId - The declarer.
  */
-export function sleepersFor(party: readonly MemberView[], memberId: string): string[] {
+export function sleepersFor(
+  party: ReadonlyArray<Pick<CompanionView, 'id' | 'conditions'>>,
+  memberId: string,
+): string[] {
   return party
     .filter((m) => m.id !== memberId && m.conditions.includes('asleep') && !m.conditions.includes('dead'))
     .map((m) => m.id);
@@ -208,7 +215,7 @@ function giveBody(itemId: string): DeclarationBody {
  * @param sleepers - The members the Wake tab offers, from {@link sleepersFor}.
  */
 export function composerCandidates(
-  member: MemberView,
+  member: ActingMember,
   encounter: EncounterView,
   gear: MemberGear,
   view: PlayerView | null,
@@ -296,12 +303,22 @@ export function composerCandidates(
 const HIDE_BODY: DeclarationBody = { action: 'hide' };
 
 /** Whether the member has the hide in shadows thief skill, as the player view lists it. */
-export function hasHideSkill(member: MemberView): boolean {
+export function hasHideSkill(member: ActingMember): boolean {
   return Object.hasOwn(member.thief_skills ?? {}, 'hide_in_shadows');
 }
 
+/**
+ * The member with what their class gives them. The player view states it for a member, and the referee state doesn't for
+ * a companion, so a companion's comes from the entry of their class in the rules catalog.
+ */
+function useClassParts(member: ActingMember): ActingMember {
+  const known = member.reverses_at !== undefined;
+  const entry = useRulesEntry<ClassDetail>(known ? null : `classes/${member.class_id}`).data;
+  return useMemo(() => (known || entry === null ? member : withClass(member, entry)), [known, entry, member]);
+}
+
 export interface ComposerProps {
-  member: MemberView;
+  member: ActingMember;
   encounter: EncounterView;
   gear: MemberGear;
   /** The member's saved declaration, to start on its tab. */
@@ -320,7 +337,7 @@ export interface ComposerProps {
  * Builds one member's declaration for the round from the choices the view supports, and saves it.
  */
 export function Composer({
-  member,
+  member: declarer,
   encounter,
   gear,
   current,
@@ -329,20 +346,20 @@ export function Composer({
   onDeclared,
   onClose,
 }: ComposerProps) {
-  const ctx = useTextContext();
+  const member = useClassParts(declarer);
+  const { view, ctx } = useSpellScene(declarer.id, useTextContext());
   const { declare, pending } = useSendDeclaration();
   // bxapi's map says who can turn and why not, and a member whose class never turns gets no tab (spec 217, C-26).
   const turning = turningRejections(encounter, member.id);
   const lists = stealthLists(encounter, currentProjection(useDeclarations(), useRevision()));
   const gazers = useGazeGroups(encounter);
-  const view = usePlayerView();
   // A spell aimed only at a door has no place in a battle (spec 218, D-6).
   const spells = battleSpells(member, view);
   const usable = usableItems(gear);
   const others = encounter.declarers.filter((id) => id !== member.id);
   const groups = liveGroups(encounter);
   const ammunition = useAmmunitionCatalog();
-  const sleepers = sleepersFor(view?.party ?? [], member.id);
+  const sleepers = sleepersFor([...(view?.party ?? []), ...(view?.companions ?? [])], member.id);
 
   const tabs: ComposerTab[] = [];
   if (groups.length > 0) tabs.push('attack');
@@ -923,7 +940,7 @@ interface CreatureMenuProps {
   body: DeclarationBody;
   /** The tile's verb, such as "Close in and attack", for the menu's name. */
   verb: string;
-  member: MemberView;
+  member: ActingMember;
   judged: JudgementLookup;
   current: DeclarationBody | null;
   pending: boolean;
@@ -1029,7 +1046,7 @@ function groupConditions(group: EncounterGroupView): string | null {
 }
 
 interface ChoiceProps {
-  member: MemberView;
+  member: ActingMember;
   encounter: EncounterView;
   /** The member's saved declaration, to mark the choice it names. */
   current?: DeclarationBody | null;
@@ -1207,7 +1224,7 @@ function CastChoices({
   pending,
   onSubmit,
 }: ChoiceProps & { ctx: TextContext; judged: JudgementLookup }) {
-  const view = usePlayerView();
+  const { view } = useSpellScene(member.id, ctx);
   const spells = battleSpells(member, view);
   // A saved cast opens on its spell, so its refusal shows under it.
   const saved = current?.action === 'cast' ? current : null;
@@ -1267,7 +1284,7 @@ function SpellTargets({
   onSubmit,
 }: ChoiceProps & { spellId: string; memorizedReversed: boolean; ctx: TextContext; judged: JudgementLookup }) {
   const entry = useSpellDetail(spellId);
-  const view = usePlayerView();
+  const { view } = useSpellScene(member.id, ctx);
   const creatures = useEncounterCreatures();
   const spell = entry.data;
   const [modeKey, setModeKey] = useState<string | null>(null);
@@ -1730,7 +1747,7 @@ function ItemChoices({
   // The refusal of a saved use, for the item it names.
   const refusalFor = (itemId: string) => (used?.item_id === itemId ? refusal : null);
   const [drinker, setDrinker] = useState<Record<string, string>>({});
-  const view = usePlayerView();
+  const { view } = useSpellScene(member.id, ctx);
   // Which scrolls to read reversed: a saved reversed read starts checked.
   const [reversed, setReversed] = useState<Record<string, boolean>>(() =>
     used?.item_id && used.reversed === true ? { [used.item_id]: true } : {},

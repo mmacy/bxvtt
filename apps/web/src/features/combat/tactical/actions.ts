@@ -4,7 +4,6 @@
  * exists only when the preview lists it, and the area preview says what an aimed action covers and catches.
  */
 import type {
-  MemberView,
   PlayerView,
   SpellModeView,
   TacticalBodyAttackOption,
@@ -23,7 +22,7 @@ import {
 } from '@bxvtt/shared/text';
 import { toParamMap } from '@/app/params';
 import { spellUsages } from '@/app/spellUsages';
-import { memberGear, type ItemKind } from '../model';
+import { memberGear, type ActingMember, type ItemKind } from '../model';
 import { wantsTargets, usable, type Phase } from './tactics';
 
 /** The text of a rejection, in the game's terms. */
@@ -47,7 +46,7 @@ export type MagicKind =
 
 /** The kind of an item a member carries, or `null` for one the member's sheet doesn't list. */
 export function itemKindOf(
-  member: MemberView | undefined,
+  member: ActingMember | null | undefined,
   itemId: string | null | undefined,
   ctx: TextContext,
 ): ItemKind | null {
@@ -260,7 +259,10 @@ export function startable(option: TacticalMagicOption): boolean {
  * Whether a magic item the member carries is one the party hasn't identified, which a confirmation asks about before
  * the member uses it.
  */
-export function isUnidentified(member: MemberView | undefined, itemId: string | null | undefined): boolean {
+export function isUnidentified(
+  member: ActingMember | null | undefined,
+  itemId: string | null | undefined,
+): boolean {
   if (!member || !itemId) return false;
   const search = (value: unknown): boolean => {
     if (!value || typeof value !== 'object') return false;

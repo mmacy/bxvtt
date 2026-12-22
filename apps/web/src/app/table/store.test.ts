@@ -103,6 +103,7 @@ describe('reduceServerMessage', () => {
       round: 1,
       round_open: false,
       options: null,
+      declared: [],
       declarations: {},
       declared_by: {},
       refusals: [],

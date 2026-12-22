@@ -308,6 +308,12 @@ export function entryNames(
     .filter((member) => member.conditions.includes('petrified') && names.members[member.id] !== undefined)
     .map((member) => member.id);
   if (petrified.length > 0) names.petrified = petrified;
+  const companions = new Set(
+    [...(context.before?.companions ?? []), ...(context.view?.companions ?? [])]
+      .map((companion) => companion.id)
+      .filter((id) => names.members[id] !== undefined),
+  );
+  if (companions.size > 0) names.companions = [...companions];
   // The living counts before the command, so the text can count each group down through the round.
   const before = context.before?.encounter?.groups ?? [];
   for (const group of before) {

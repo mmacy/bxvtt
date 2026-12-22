@@ -5,14 +5,20 @@
 import type { GameEntry } from '@bxvtt/shared/protocol';
 import { countedLabel, formatFeet } from '@bxvtt/shared/text';
 import { useMemo } from 'react';
-import { useFeed, useParty, usePlayerView, useTableId } from '@/app';
-import { useCombatMemory } from './memory';
+import { useFeed, usePlayerView, useTableId } from '@/app';
+import { useCombatMemory, type CombatSnapshot } from './memory';
 import type { TrackGroup, TrackState } from './playback';
 
-/** Whether a member stands: alive, conscious, and not turned to stone. */
-function standing(member: { current_hp: number; conditions: readonly string[] }): boolean {
+/**
+ * How many people of the party stand: alive, conscious, and not turned to stone. The view gives no hit points for a
+ * companion whom the referee controls, so only their conditions count.
+ */
+function standing({ party, companions = [] }: Pick<CombatSnapshot, 'party' | 'companions'>): number {
+  const upright = (person: { conditions: readonly string[] }) =>
+    !person.conditions.includes('dead') && !person.conditions.includes('petrified');
   return (
-    member.current_hp > 0 && !member.conditions.includes('dead') && !member.conditions.includes('petrified')
+    party.filter((member) => member.current_hp > 0 && upright(member)).length +
+    companions.filter((companion) => !companion.dead && upright(companion)).length
   );
 }
 
@@ -41,7 +47,7 @@ export function useLaneRows(): number {
 function useMemberRows(): number {
   const feed = useFeed();
   const tableId = useTableId();
-  const party = useParty();
+  const view = usePlayerView();
   const snapshots = useCombatMemory((s) => s.snapshots);
   const startRevision = useMemo(
     () =>
@@ -60,13 +66,17 @@ function useMemberRows(): number {
       : snapshots.find((s) => s.tableId === tableId && s.revision === startRevision);
   // The count from the battle's start wins, and is kept once the snapshot leaves the combat memory.
   if (atStart) {
-    const rows = Math.max(1, atStart.party.filter(standing).length);
+    const rows = Math.max(1, standing(atStart));
     known.set(key, rows);
     return rows;
   }
   const remembered = known.get(key);
   if (remembered !== undefined) return remembered;
-  const rows = Math.max(1, party.filter((m) => !m.conditions.includes('dead')).length);
+  const alive = [
+    ...(view?.party ?? []).filter((member) => !member.conditions.includes('dead')),
+    ...(view?.companions ?? []).filter((companion) => !companion.dead),
+  ];
+  const rows = Math.max(1, alive.length);
   if (startRevision !== null) known.set(key, rows);
   return rows;
 }

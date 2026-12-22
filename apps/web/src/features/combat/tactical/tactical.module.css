@@ -249,6 +249,31 @@
   border-radius: var(--radius-md);
 }
 
+/* Someone another person orders, in a party too large for a card each. */
+.declareShort {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--space-8);
+  padding-inline: var(--space-2);
+}
+
+.declareShort > .declareHead {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.shortName {
+  overflow: hidden;
+  font-size: var(--text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.declareOpen {
+  flex: none;
+}
+
 .declareHead {
   display: flex;
   align-items: center;
