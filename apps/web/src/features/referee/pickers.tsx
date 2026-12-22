@@ -3,7 +3,6 @@
  * quests, objectives, triggers, flags, dungeons, areas, and places on the map. Each one offers names, and hands
  * the command the ID it needs.
  */
-import type { MemberView } from '@bxvtt/shared/bxapi';
 import {
   classLabel,
   itemTypeLabel,
@@ -18,18 +17,17 @@ import type { FullCatalog } from '@bxvtt/shared/protocol';
 import { useEffect, useMemo, useState } from 'react';
 import {
   getApi,
-  memberClassName,
   useEquipmentCatalog,
   useMagicItemCatalog,
   useMapBus,
   useMonsterCatalog,
-  useParty,
   useSpellCatalog,
   useTextContext,
   type CellPick,
   type EdgePick,
 } from '@/app';
 import { Button, Combobox, Select, type ComboboxOption, type SelectOption } from '@/ui';
+import { useRefereeMembers, type RefereeMember } from './members';
 import { allLevels, type Adventure, type CharacterSheet } from './model/adventure';
 import { patternText, templateLabel } from './model/describe';
 import { dungeonLabel, levelNamesOf, pickerPlace, type LevelNames } from './model/levelNames';
@@ -40,15 +38,15 @@ function capital(text: string): string {
 }
 
 /** What a party member picker shows under the name: the level and the class the view states, and whether the member is down. */
-export function memberDescription(member: MemberView): string {
-  const parts = [`Level ${member.level} ${memberClassName(member)}`];
+export function memberDescription(member: Pick<RefereeMember, 'classLine' | 'current_hp'>): string {
+  const parts = [member.classLine];
   if (member.current_hp <= 0) parts.push('down');
   return parts.join(', ');
 }
 
-/** The party as select options, in marching order. */
+/** The party as select options, in marching order, the companions the referee runs included. */
 export function useMemberOptions(): SelectOption[] {
-  const party = useParty();
+  const party = useRefereeMembers();
   return useMemo(
     () => party.map((m) => ({ value: m.id, label: m.name, description: memberDescription(m) })),
     [party],

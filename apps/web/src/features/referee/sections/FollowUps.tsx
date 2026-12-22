@@ -5,7 +5,7 @@
  */
 import type { TextContext } from '@bxvtt/shared/text';
 import { useState } from 'react';
-import { useParty, type GameCommand } from '@/app';
+import type { GameCommand } from '@/app';
 import { Button, ConfirmDialog } from '@/ui';
 import {
   findLevel,
@@ -18,6 +18,7 @@ import {
   type TriggerSpec,
 } from '../model/adventure';
 import { areaInSentence, encounterText, patternText } from '../model/describe';
+import { PACK_COMMANDS, useRefereeMembers, type RefereeMember } from '../members';
 import { carriedItems } from '../pickers';
 import { CommandOutcome, useRefereeCommand } from '../RefereeCommand';
 import { useCommandReason } from '../useCommandReason';
@@ -42,7 +43,8 @@ export function keyedSpawns(encounter: KeyedEncounter): GameCommand[] {
   });
 }
 
-type Party = ReturnType<typeof useParty>;
+/** What the selectors read of each member, in marching order. */
+type Party = readonly Pick<RefereeMember, 'id' | 'current_hp' | 'packHidden' | 'checksLoyalty'>[];
 
 /**
  * The member a `@carrier` removal names, as the interpreter picks one: the first living member in marching order
@@ -72,21 +74,41 @@ export function carrierOf(
 }
 
 /**
- * An adventure command with a party selector (`@party`, `@first`, `@carrier`) made into commands for members.
- * A selector names who the interpreter would choose; the referee's panel chooses the same members.
+ * The living members whom `@party` and `@first` stand for. As the interpreter does, a command about goods passes by a
+ * companion the referee runs, because the players don't see that pack.
+ */
+export function livingFor<M extends Party[number]>(commandType: string, party: readonly M[]): M[] {
+  const hidden = PACK_COMMANDS.has(commandType);
+  return party.filter((member) => member.current_hp > 0 && !(hidden && member.packHidden));
+}
+
+/**
+ * An adventure's command made into the commands that bxapi's interpreter would run. A selector (`@party`, `@first`,
+ * `@carrier`, or `@retainers`) becomes a command for each member it stands for. During an encounter, a companion who
+ * joins or leaves does so when it ends.
  */
 export function forMembers(
   command: Record<string, unknown> & { command_type: string },
   party: Party,
   sheets: readonly CharacterSheet[],
   ctx: TextContext,
+  inEncounter = false,
 ): GameCommand[] {
+  if (command.command_type === 'check_loyalty' && command.member_id === '@retainers')
+    return party.filter((m) => m.checksLoyalty).map((m) => ({ ...command, member_id: m.id }));
+  if (inEncounter && (command.command_type === 'join_party' || command.command_type === 'leave_party'))
+    return [{ command_type: 'hold_until_encounter_ends', command }];
   const selector = command.character_id;
-  const standing = party.filter((m) => m.current_hp > 0);
+  const standing = livingFor(command.command_type, party);
   if (selector === '@party') return standing.map((m) => ({ ...command, character_id: m.id }));
   if (selector === '@first') return standing[0] ? [{ ...command, character_id: standing[0].id }] : [];
   if (selector === '@carrier') {
-    const carrier = carrierOf(command, standing, sheets, ctx);
+    const carrier = carrierOf(
+      command,
+      party.filter((m) => m.current_hp > 0),
+      sheets,
+      ctx,
+    );
     return carrier !== null ? [{ ...command, character_id: carrier }] : [];
   }
   return [command];
@@ -98,6 +120,7 @@ export function triggerCommands(
   party: Party,
   sheets: readonly CharacterSheet[],
   ctx: TextContext,
+  inEncounter = false,
 ): GameCommand[] {
   const source = `trigger:${trigger.id}`;
   const commands: GameCommand[] = trigger.consequences.flatMap((c) =>
@@ -106,6 +129,7 @@ export function triggerCommands(
       party,
       sheets,
       ctx,
+      inEncounter,
     ),
   );
   // The speaker and the name travel as they do when the game fires the trigger: the players read the speaker with
@@ -220,7 +244,7 @@ export function SpawnKeyedButton({
 
 /** A button that fires a trigger by hand: it sends what the trigger does and records that it fired. */
 export function RunTriggerButton({ trigger, data }: { trigger: TriggerSpec; data: RefereeData }) {
-  const party = useParty();
+  const party = useRefereeMembers();
   const { runAll, busy, outcome, clear } = useRefereeCommand();
   const fired = data.state?.fired_triggers.includes(trigger.id) ?? false;
   if (fired && !trigger.repeatable) return null;
@@ -232,7 +256,15 @@ export function RunTriggerButton({ trigger, data }: { trigger: TriggerSpec; data
         icon="flag"
         loading={busy}
         onClick={() =>
-          void runAll(triggerCommands(trigger, party, data.state?.party.members ?? [], data.ctx))
+          void runAll(
+            triggerCommands(
+              trigger,
+              party,
+              data.state?.party.members ?? [],
+              data.ctx,
+              data.state?.encounter != null,
+            ),
+          )
         }
       >
         Fire trigger

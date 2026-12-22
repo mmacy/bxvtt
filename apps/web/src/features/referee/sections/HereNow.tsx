@@ -15,6 +15,7 @@ import { useClampOpen } from './clampMemory';
 import { EncounterNow } from './EncounterNow';
 import { Hooks } from './Hooks';
 import { LevelText } from './LevelText';
+import { Companions, PeopleForHire } from './PeopleNow';
 import { PlayerTextSlip, RefereeNotesBlock } from './TextMarks';
 import { WanderingBlock } from './Wandering';
 import styles from './sections.module.css';
@@ -136,11 +137,13 @@ export function HereNow({ data }: { data: RefereeData }) {
     // The status strip names the town and says the party is in it, so Now starts with the town's text.
     return (
       <div className={styles.section}>
-        {encounter && <EncounterNow encounter={encounter} state={state} adventure={adventure} />}
+        {encounter && <EncounterNow encounter={encounter} state={state} adventure={adventure} ctx={ctx} />}
         <TownSlip text={town.description} />
         {/* A save made before towns had notes can lack them. */}
         <TownNotes text={town.referee_notes ?? ''} />
         <Hooks hooks={adventure.hooks} inJournal={state.hooks_in_journal} />
+        <PeopleForHire data={data} />
+        <Companions data={data} />
         {services.length > 0 && (
           <section aria-label="Services">
             <SectionLabel level={3}>Services</SectionLabel>
@@ -168,7 +171,7 @@ export function HereNow({ data }: { data: RefereeData }) {
           <h3 className={styles.sectionTitle}>
             <Icon name="battle" size={16} /> {state.battle ? 'Battle' : 'Encounter'}
           </h3>
-          <EncounterNow encounter={encounter} state={state} adventure={adventure} />
+          <EncounterNow encounter={encounter} state={state} adventure={adventure} ctx={ctx} />
         </section>
       )}
 
@@ -205,6 +208,8 @@ export function HereNow({ data }: { data: RefereeData }) {
           </section>
         )
       )}
+
+      <Companions data={data} waitingOnly />
 
       <DungeonBlock dungeon={dungeon} names={data.names} />
       <LevelBlock level={level} dungeon={dungeon} data={data} />

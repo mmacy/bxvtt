@@ -6,6 +6,7 @@ import { commandFieldText, commandInfo } from '@bxvtt/shared/text';
 import { useState } from 'react';
 import { Button, Field, NumberInput, TextInput } from '@/ui';
 import { CommandOutcome, useRefereeCommand } from '../RefereeCommand';
+import { unseenPackHint, useRefereeMembers } from '../members';
 import { MemberPicker } from '../pickers';
 import {
   integerLimits,
@@ -28,6 +29,7 @@ function GiveValuableForm({ specs }: { specs: Readonly<Record<string, FieldSpecs
   const nameNode = fields?.get('name')?.node;
   const maxName = nameNode?.kind === 'string' ? nameNode.maxLength : undefined;
   const [member, setMember] = useState<string | null>(null);
+  const unseen = unseenPackHint(useRefereeMembers(), member);
   const [kind, setKind] = useState<Kind>('gem');
   const [name, setName] = useState('');
   const [value, setValue] = useState<Amount>('roll');
@@ -64,7 +66,11 @@ function GiveValuableForm({ specs }: { specs: Readonly<Record<string, FieldSpecs
 
   return (
     <div className={styles.form}>
-      <Field label={commandFieldText('grant_valuable', 'character_id').label} error={errors.member}>
+      <Field
+        label={commandFieldText('grant_valuable', 'character_id').label}
+        hint={unseen ?? undefined}
+        error={errors.member}
+      >
         <MemberPicker
           value={member}
           invalid={errors.member !== undefined}

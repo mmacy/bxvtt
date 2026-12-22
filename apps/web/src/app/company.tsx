@@ -381,6 +381,18 @@ export function useIsDisguised(): (memberId: string) => boolean {
   }, [view, referee]);
 }
 
+/**
+ * What the players learn when a disguise ends. Every dialog that asks the referee before it does says this.
+ *
+ * @param name - The companion's name.
+ * @param disguise - From {@link useDisguise}.
+ */
+export function revealSentence(name: string, disguise: Disguise): string {
+  const truth = withArticle(classInSentence(disguise.truth));
+  const shown = withArticle(classInSentence(disguise.shown));
+  return `The players will see that ${name} is ${truth}, not ${shown}, and you can't hide it again.`;
+}
+
 export interface RevealClassDialogProps {
   /** The disguised companion. */
   memberId: string;
@@ -406,14 +418,12 @@ export function RevealClassDialog({
   const person = usePerson(memberId);
   const disguise = useDisguise(memberId);
   if (person === null || disguise === null) return null;
-  const truth = withArticle(classInSentence(disguise.truth));
-  const shown = withArticle(classInSentence(disguise.shown));
   return (
     <ConfirmDialog
       open={open}
       onOpenChange={onOpenChange}
       title={`Show ${possessive(person.name)} true class?`}
-      description={`The players will see that ${person.name} is ${truth}, not ${shown}, and you can't hide it again.`}
+      description={revealSentence(person.name, disguise)}
       confirmLabel="Show class"
       tone="danger"
       onConfirm={onConfirm}

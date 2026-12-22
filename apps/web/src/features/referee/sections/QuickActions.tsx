@@ -31,6 +31,7 @@ import {
   useFullMonsters,
 } from '../pickers';
 import { IdMark } from '../details';
+import { useRefereeMembers } from '../members';
 import { CommandOutcome, useRefereeCommand } from '../RefereeCommand';
 import { useCommandReason } from '../useCommandReason';
 import { CommandForm } from '../schema/CommandForm';
@@ -130,7 +131,7 @@ const EVERYONE = '__everyone__';
 
 /** Experience for one member or for every living member, one `award_xp` each. */
 function AwardXpAction() {
-  const party = useParty();
+  const party = useRefereeMembers();
   const [who, setWho] = useState<string | null>(EVERYONE);
   const [amount, setAmount] = useState<number | null>(100);
   const { runAll, busy, outcome, clear } = useRefereeCommand();
@@ -146,7 +147,15 @@ function AwardXpAction() {
   };
   return (
     <div className={styles.form}>
-      <Field label="Receiver" hint="Each member gets the full amount, before the prime requisite adjustment.">
+      <Field
+        label="Receiver"
+        // A retainer or a companion keeps only their share of an award, so the hint would be wrong for them.
+        hint={
+          party.some((m) => targets.includes(m.id) && m.sharesAwards)
+            ? undefined
+            : 'Each member gets the full amount, before the prime requisite adjustment.'
+        }
+      >
         <Select
           options={[
             { value: EVERYONE, label: 'Every living member' },

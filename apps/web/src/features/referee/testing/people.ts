@@ -20,9 +20,6 @@ const COMMANDS = [
   'make_player_character',
   'set_reputation',
   'set_hiring_ill_will',
-  'join_party',
-  'leave_party',
-  'hold_until_encounter_ends',
   'damage_member',
   'heal_member',
   'grant_valuable',
@@ -38,7 +35,10 @@ export interface PeopleOptions {
 
 /** The snapshot, for a referee. */
 export function peopleSnapshot({ stage = 'town', hild = {}, mirelRunBy }: PeopleOptions = {}): Snapshot {
-  const snapshot = withCommands(fixtureSnapshot(stage, 'referee'), ...COMMANDS);
+  // As bxapi has it, a companion joins and leaves outside an encounter, and waits for the end of one.
+  const moves =
+    stage === 'town' || stage === 'exploring' ? ['join_party', 'leave_party'] : ['hold_until_encounter_ends'];
+  const snapshot = withCommands(fixtureSnapshot(stage, 'referee'), ...COMMANDS, ...moves);
   const game = snapshot.game;
   const brenna = game?.view.party[0];
   const sheet = game?.referee?.party.members[0];
