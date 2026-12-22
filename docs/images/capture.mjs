@@ -7,8 +7,9 @@
 //
 // The script starts its own bxvtt server on a temporary data directory, sets up a table that plays The Drowned
 // Bell with four named characters, drives a referee and three players in headless Chromium at 1440 by 900, and
-// writes one WebP file for each screen. A second table fights a battle on a grid. When it finishes, it stops the server, deletes what the server stored in
-// bxapi, and deletes the data directory.
+// writes one WebP file for each screen. A second table fights a battle on a grid, and a third hires retainers and takes
+// a companion along. When it finishes, the script stops the server, deletes what the server stored in bxapi, and
+// deletes the data directory.
 //
 // The browsers send only the commands that a screenshot shows, such as the town purchase. Every other game command,
 // declaration, and fight goes through the HTTP API in a fixed order, so the session's dice come out the same on
@@ -22,8 +23,9 @@
 // - BXVTT_CAPTURE_PORT: the port of the temporary bxvtt server. Default: 8670
 // - CAPTURE_ONLY: a comma-separated list of file names (without the extension) to keep. The script still plays
 //   the whole game, but it writes only those files.
-// - CAPTURE_PARTS: which games to play, `game`, `grid`, or `game,grid`. Default: both. The `game` part makes the
-//   screens of a table that fights without a map, and the `grid` part makes the screens of a battle on a grid.
+// - CAPTURE_PARTS: a comma-separated list of the games to play: `game`, `grid`, and `company`. Default: all three.
+//   The `game` part makes the screens of a table that fights without a map, the `grid` part makes the screens of a
+//   battle on a grid, and the `company` part makes the screens with retainers and a companion.
 import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -45,6 +47,8 @@ const viewport = { width: 1440, height: 900 };
 const SESSION_SEED = 1981;
 // The grid table's seed opens its fight with the goblins 30 feet away.
 const GRID_SEED = 3;
+// The third table's seed, under which both of the town's people for hire take their offers.
+const COMPANY_SEED = 7;
 const TABLE_NAME = 'Thursday at the Drowned Bell';
 
 const dataDir = mkdtempSync(join(tmpdir(), 'bxvtt-capture-'));
@@ -462,8 +466,18 @@ async function playTheGame() {
   await ruthPage.getByRole('button', { name: 'Start game' }).waitFor();
   await sleep(1200);
   // The lobby is taller than the other screens now that the Table settings panel sits under the party, so this shot
-  // uses a taller window to show the whole panel.
-  await ruthPage.setViewportSize({ width: viewport.width, height: 1340 });
+  // uses a window that ends just under that panel.
+  await ruthPage.setViewportSize({ width: viewport.width, height: 2400 });
+  const settings = await ruthPage
+    .locator('section')
+    .filter({ has: ruthPage.getByRole('heading', { name: 'Table settings' }) })
+    .last()
+    .boundingBox();
+  if (settings === null) throw new Error('The lobby has no Table settings panel.');
+  await ruthPage.setViewportSize({
+    width: viewport.width,
+    height: Math.ceil(settings.y + settings.height) + 12,
+  });
   await sleep(500);
   await snap(ruthPage, 'lobby');
   await ruthPage.setViewportSize(viewport);
@@ -865,7 +879,7 @@ async function playTheGrid() {
   await snap(samPage, 'grid-declare');
 
   // Another goblin comes down the corridor from the dark, farther than the torch shines. It joins the field when
-  // the round starts, and the party can't see it.
+  // the round starts.
   await apis.ruth.send({
     command_type: 'spawn_monsters',
     template_id: 'goblin',
@@ -881,7 +895,7 @@ async function playTheGrid() {
   await sleep(1500);
   await snap(samPage, 'grid-battle');
 
-  // The referee's lens shows the goblin that the party can't see.
+  // The referee's lens shows a hit point bar over every goblin.
   await ruthPage.getByRole('heading', { name: /^Round 1/ }).waitFor();
   await sleep(1200);
   await snap(ruthPage, 'grid-lens');
@@ -909,7 +923,7 @@ async function playTheGrid() {
   await sleep(1200);
   await snap(phonePage, 'grid-phone');
 
-  // Mazpar aims the wand. The cursor goes to the far goblin, which the party sees now, and the board shades what the fireball covers.
+  // Mazpar aims the wand. The cursor goes to the far goblin, and the board shades what the fireball covers.
   await theoPage
     .getByRole('button', { name: /^Mazpar/ })
     .first()
@@ -930,12 +944,153 @@ async function playTheGrid() {
   await snap(theoPage, 'grid-area');
 }
 
+/**
+ * Plays a third table with retainers and a companion. Flarg and Clarence each hire one of Hollin Ferry's people, the
+ * party brings the chapel's candlesticks home, and the Retainers page shows what it owes. Then the party pays, takes
+ * Osric Penn along, and meets the goblins in the guardroom.
+ */
+async function playTheCompany() {
+  const ruth = await newPerson('Ruth');
+  const sam = await newPerson('Sam');
+  const priya = await newPerson('Priya');
+  const theo = await newPerson('Theo');
+  const table = await ruth.call('POST', '/tables', { name: 'Saturday at the Drowned Bell' });
+  const tableId = table.id;
+  for (const player of [sam, priya, theo])
+    await player.call('POST', '/join', { invite_code: table.invite_code });
+
+  const create = (person, spec) => createCharacter(tableId, person, spec);
+  await create(sam, {
+    name: 'Flarg',
+    classId: 'fighter',
+    seed: 109,
+    buy: ['chainmail', 'shield', 'sword', 'torch', 'tinder_box', 'rations_standard'],
+    equip: ['chainmail', 'shield', 'sword'],
+  });
+  await create(priya, {
+    name: 'Clarence',
+    classId: 'cleric',
+    seed: 63,
+    buy: ['chainmail', 'shield', 'mace', 'holy_symbol', 'rations_standard'],
+    equip: ['chainmail', 'shield', 'mace'],
+  });
+  await create(theo, {
+    name: 'Mazpar',
+    classId: 'magic_user',
+    seed: 19,
+    buy: ['dagger', 'torch', 'rations_standard'],
+    equip: ['dagger'],
+    spells: ['sleep'],
+  });
+
+  await ruth.call('POST', `/tables/${tableId}/game`, {
+    adventure_id: 'sample:the-drowned-bell',
+    seed: COMPANY_SEED,
+  });
+  const apis = {
+    ruth: at(ruth, tableId),
+    sam: at(sam, tableId),
+    priya: at(priya, tableId),
+    theo: at(theo, tableId),
+  };
+  const start = await apis.ruth.game();
+  const ids = Object.fromEntries(
+    ['Flarg', 'Clarence', 'Mazpar'].map((name) => [name, memberId(start, name)]),
+  );
+
+  // The first search turns up the town's two people, and each takes a full share of treasure.
+  const found = (await apis.ruth.send({ command_type: 'seek_retainers' })).game.view.town_applicants;
+  const hire = async (employer, name) => {
+    const person = found.find((candidate) => candidate.name === name);
+    if (person === undefined) throw new Error(`${name} isn't for hire.`);
+    const { game } = await apis.ruth.send({
+      command_type: 'offer_retainer',
+      character_id: ids[employer],
+      applicant_id: person.id,
+      // More than they ask for, so they're glad to take it.
+      wage_cp_per_day: person.wage_cp_per_day,
+      treasure_share_pct: 100,
+    });
+    const member = game.view.party.find((candidate) => candidate.name === name);
+    if (member === undefined) throw new Error(`${name} didn't take ${employer}'s offer.`);
+    return member.id;
+  };
+  const bram = await hire('Flarg', 'Bram Stott');
+  await hire('Clarence', 'Nell Tarrow');
+
+  // A short delve: the chapel's altar holds two silver candlesticks. Back in town, the party looks again, so people
+  // are for hire while the retainers wait to be paid.
+  const place = (position, facing) =>
+    apis.ruth.send({
+      command_type: 'place_party',
+      location: { kind: 'dungeon', dungeon_id: 'priory', level_number: 1, position, facing },
+    });
+  await apis.sam.send({ command_type: 'enter_dungeon', dungeon_id: 'priory' });
+  const chapel = (await place([17, 12], 'east')).game;
+  const altar = chapel.view.explored
+    .flatMap((level) => level.features)
+    .find((feature) => feature.kind === 'treasure_cache' && feature.area_id === 'chapel');
+  if (altar === undefined) throw new Error("The priory's chapel has no treasure.");
+  await apis.sam.send({ command_type: 'take_treasure', feature_id: altar.id });
+  await place([14, 23], 'north');
+  await apis.sam.send({ command_type: 'travel_to_town' });
+  await apis.ruth.send({ command_type: 'seek_retainers' });
+
+  const samPage = await newPage(sam);
+  const priyaPage = await newPage(priya);
+  const theoPage = await newPage(theo);
+  const ruthPage = await newPage(ruth);
+  for (const page of [priyaPage, theoPage, ruthPage, samPage]) await page.goto(`${base}/tables/${tableId}`);
+  await samPage.getByRole('button', { name: "Visit Ostler's store" }).waitFor();
+  await samPage.keyboard.press('h');
+  await samPage.getByRole('heading', { name: 'Settle up' }).waitFor();
+  await samPage.getByRole('button', { name: 'Make an offer' }).first().waitFor();
+  // The page is taller than the other screens, with the settlement above the people for hire.
+  await samPage.setViewportSize({ width: viewport.width, height: 1100 });
+  await sleep(1500);
+  await snap(samPage, 'retainers');
+  await samPage.setViewportSize(viewport);
+
+  // The party pays, and the referee frees Osric Penn to go back to the priory with it.
+  await apis.sam.send({ command_type: 'settle_retainers', bonuses: [] });
+  await apis.sam.send({ command_type: 'enter_dungeon', dungeon_id: 'priory' });
+  await apis.ruth.send({ command_type: 'join_party', character_ref: 'osric-penn' });
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    const result = await apis.sam.send(
+      { command_type: 'light_source', character_id: ids.Flarg, item_id: 'torch' },
+      { refusable: true },
+    );
+    if (result.game.view.effects.some((effect) => effect.kind === 'light')) break;
+  }
+  let game = await apis.sam.game();
+  for (let step = 0; step < 4 && game.mode === 'exploring'; step += 1) {
+    game = (await apis.sam.send({ command_type: 'move_party', direction: 'north' })).game;
+  }
+  if (game.mode !== 'encounter') throw new Error(`The party met no one in the guardroom (${game.mode}).`);
+  await apis.sam.send({ command_type: 'engage_battle' });
+  await samPage.getByRole('button', { name: 'Actions', exact: true }).first().waitFor();
+
+  // Round 1, as Sam sees it: Flarg and his retainer close in, and the rest of the table hasn't declared.
+  const goblins = firstGroup(await apis.ruth.game());
+  if (goblins === undefined) throw new Error('The battle has no monsters.');
+  for (const id of [ids.Flarg, bram]) {
+    await apis.sam.declare(id, { action: 'move', move: 'close', target_group_id: goblins.id });
+  }
+  await samPage.getByText('Waiting for the referee').first().waitFor();
+  await samPage.getByText('2 of 6 declared').waitFor();
+  // A little taller than the other screens, so the board shows all six rows without scrolling.
+  await samPage.setViewportSize({ width: viewport.width, height: 960 });
+  await sleep(1200);
+  await snap(samPage, 'battle-retainers');
+}
+
 async function main() {
   await startServer();
   browser = await chromium.launch();
-  const parts = (process.env.CAPTURE_PARTS ?? 'game,grid').split(',').map((part) => part.trim());
+  const parts = (process.env.CAPTURE_PARTS ?? 'game,grid,company').split(',').map((part) => part.trim());
   if (parts.includes('game')) await playTheGame();
   if (parts.includes('grid')) await playTheGrid();
+  if (parts.includes('company')) await playTheCompany();
 }
 
 try {

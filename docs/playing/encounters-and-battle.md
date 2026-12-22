@@ -59,7 +59,7 @@ A character who waits off the battlefield to enter later shows **Waiting to ente
 
 Between rounds, the **Battle** tab shows **Declare round 2**, or the number of the round to come, and one row for everyone in the party, your characters first and whoever isn't on the field last. Each row has the person's hit points and a button that opens their character sheet. Your characters' rows show only the choices the game offers that character. A choice saves the moment you make it, and you can change it until the round starts.
 
-![The Battle tab at the declare step for round 1: Flarg's row has the guard against a gaze open with Avert eyes chosen, Tinks's row has it closed, Clarence's row shows only her name, and Mazpar's row reads Not decided yet](../images/grid-declare.webp)
+![The Battle tab at the declare step for round 1: Flarg's row has the guard against a gaze open with Avert eyes chosen, Tinks's row has it closed, Clarence's row has nothing to choose, and Mazpar's row reads Not decided yet](../images/grid-declare.webp)
 
 - **Cast:** Choose **No spell**, a memorized spell such as **Sleep**, or a scroll such as **Read scroll of light**. A character who declares a spell or scroll can't move that round, and the cast is the only thing the character does.
 - **Slow weapon:** Choose **Not this round** or one of the character's slow weapons, such as a two-handed sword. When a character declared a slow weapon last round, or has only that weapon to use, the field already shows it. Change it or clear it like any other choice. Choosing a spell or a scroll clears it, because a character can't declare both.
@@ -220,6 +220,8 @@ Each of your characters' rows says **Not declared yet** until you declare, and *
 ### Declare for retainers, and wait for a companion
 
 You declare for your character's retainers as you do for the character. A row's token has a gold coin when the person is a retainer.
+
+![The battle board in round 1 with six people in the front rank: the rows of Flarg and the retainer Bram Stott say Close in on the goblins, the rows of Clarence, Mazpar, and the retainer Nell Tarrow wait for their players, and the row of the companion Osric Penn reads Waiting for the referee](../images/battle-retainers.webp)
 
 When more than 6 people are in the fight, the rows of the people you declare for come first, in marching order. Everyone else has one short row with their name and whether they have declared. The rows keep these places for the whole battle.
 
