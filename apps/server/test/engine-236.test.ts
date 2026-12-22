@@ -1,7 +1,13 @@
 import { readFile } from 'node:fs/promises';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { BxvttProblemError } from '@bxvtt/shared/client';
-import type { GameState, SpellTemplate, StoredCharacter, TacticalState } from '@bxvtt/shared/protocol';
+import type {
+  CommandResult,
+  GameState,
+  SpellTemplate,
+  StoredCharacter,
+  TacticalState,
+} from '@bxvtt/shared/protocol';
 import { diceIssueText } from '@bxvtt/shared/text';
 import type { TestServer, TestUser } from './helpers';
 import {
@@ -31,127 +37,172 @@ async function problemOf(request: Promise<unknown>) {
 /**
  * The fixture adventure `bundled-rules` with a first-level copy of *confusion*, so a level 2 hedge mage can cast it on
  * the party's own fighters. A creature of 2 Hit Dice or fewer never makes a saving throw against it.
+ *
+ * @param radius - How far from its target the spell reaches, in feet.
  */
-async function muddleAdventure(): Promise<string> {
+async function muddleAdventure(radius: number): Promise<string> {
   const document = JSON.parse(await readFile(new URL('bundled-rules.adventure.json', FIXTURES), 'utf8')) as {
     payload: { spells: unknown[] };
   };
   const response = await fetch(`${BXAPI_URL}/v1/rules/spells/confusion`);
   const { overrides_applied: _overrides, ...confusion } = (await response.json()) as SpellTemplate;
   const spell = structuredClone(confusion);
-  for (const mode of spell.modes) if (mode.targeting) mode.targeting.dimensions = { radius_feet: 5 };
+  for (const mode of spell.modes) if (mode.targeting) mode.targeting.dimensions = { radius_feet: radius };
   document.payload.spells.push({ ...spell, id: 'muddle', name: 'Muddle', level: 1 });
   return JSON.stringify(document);
 }
 
-describe('osrlib 2.36.0: confused members on a grid', () => {
-  const [WREN, TOMAS, TAM] = ['character-0001', 'character-0002', 'character-0003'];
-  let server: TestServer;
-  let referee: TestUser;
-  let alice: TestUser;
-  let bob: TestUser;
-  let tableId: string;
-  let game: GameState;
+const [WREN, TOMAS, TAM] = ['character-0001', 'character-0002', 'character-0003'];
 
-  const send = async (user: TestUser, command: Record<string, unknown>) => {
-    const result = await user.client.sendCommand(tableId, command as never);
-    game = result.game;
-    return result;
+/** A battle on a grid in which Tam, the referee's hedge mage, has cast confusion at Wren in the first round. */
+interface MuddledBattle {
+  server: TestServer;
+  referee: TestUser;
+  /** Wren's player, who is the caller. */
+  alice: TestUser;
+  /** Tomas's player. */
+  bob: TestUser;
+  tableId: string;
+  /** The game after the last command. */
+  game: GameState;
+  send: (user: TestUser, command: Record<string, unknown>) => Promise<CommandResult>;
+  tactical: (user: TestUser) => Promise<TacticalState>;
+}
+
+/**
+ * Starts a {@link MuddledBattle}.
+ *
+ * @param radius - How far from Wren the spell reaches, in feet: 5 confuses Wren and Tomas, and 30 the whole party.
+ * @param weapon - Wren's one weapon.
+ */
+async function muddledBattle(radius: number, weapon: string): Promise<MuddledBattle> {
+  const server = await startServer({}, { 'muddle.json': await muddleAdventure(radius) });
+  const referee = await createUser(server, 'Rhea');
+  const alice = await createUser(server, 'Alice');
+  const bob = await createUser(server, 'Bob');
+  const tableId = (await createTable(referee, [alice, bob], 'Muddled')).id;
+  await referee.client.updateTable(tableId, {
+    settings: {
+      ruleset: { combat_mode: 'tactical', tactical_side_turns: 'combatants' },
+      auto_resolve: false,
+      caller_user_id: alice.id,
+      party_control: 'caller',
+    },
+  });
+  const wren = await createFromRoll(
+    alice,
+    {
+      name: 'Wren',
+      class_id: 'fighter',
+      alignment: 'lawful',
+      purchases: ['leather', weapon].map((item_id) => ({ item_id })),
+      equip_item_ids: ['leather', weapon],
+    },
+    71,
+    tableId,
+  );
+  await alice.client.addToRoster(tableId, wren.id);
+  const tomas = await createCharacter(bob, 'Tomas', 'fighter', 81, tableId);
+  await bob.client.addToRoster(tableId, tomas.id);
+  const imported = await fetch(`${BXAPI_URL}/v1/characters/import`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: await readFile(new URL('hedge-mage.character.json', FIXTURES), 'utf8'),
+  });
+  const mage = (await imported.json()) as StoredCharacter;
+  server.server.ctx.db.run(
+    'INSERT INTO characters (id, owner_user_id, name, class_id, level, max_hp, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    mage.id,
+    referee.id,
+    mage.name,
+    mage.class_id,
+    mage.level,
+    mage.character.max_hp,
+    mage.created_at,
+  );
+  await referee.client.addToRoster(tableId, mage.id);
+  const battle: MuddledBattle = {
+    server,
+    referee,
+    alice,
+    bob,
+    tableId,
+    game: await referee.client.startGame(tableId, { adventure_id: 'sample:muddle', seed: 3 }),
+    send: async (user, command) => {
+      const result = await user.client.sendCommand(tableId, command as never);
+      battle.game = result.game;
+      return result;
+    },
+    tactical: async (user) => {
+      const state = await user.client.getTactical(tableId);
+      if (state === null) throw new Error('The table is not in a tactical battle.');
+      return state;
+    },
   };
-  const tactical = async (user: TestUser): Promise<TacticalState> => {
-    const state = await user.client.getTactical(tableId);
-    if (state === null) throw new Error('The table is not in a tactical battle.');
-    return state;
-  };
+  const { send } = battle;
+  await send(referee, { command_type: 'learn_spell', character_id: TAM, spell_id: 'muddle' });
+  await send(referee, { command_type: 'rest', kind: 'night' });
+  await send(referee, {
+    command_type: 'prepare_spells',
+    character_id: TAM,
+    selections: [{ spell_id: 'muddle' }],
+  });
+  await send(referee, { command_type: 'enter_dungeon', dungeon_id: 'cellar' });
+  await send(referee, {
+    command_type: 'spawn_monsters',
+    template_id: 'goblin',
+    count_fixed: 1,
+    distance_feet: 60,
+    party_aware: true,
+  });
+  await send(referee, { command_type: 'engage_battle' });
+  await referee.client.declareTactical(tableId, TAM, { spell_id: 'muddle' });
+  const opened = await referee.client.openTacticalRound(tableId);
+  const wrenStands = opened.game.view.encounter?.tactical?.combatants.find((e) => e.id === WREN)?.square;
+  const cast = await send(referee, {
+    command_type: 'take_tactical_action',
+    action: {
+      character_id: TAM,
+      action: 'cast',
+      spell_id: 'muddle',
+      spell_mode: 'confuse',
+      aim: wrenStands,
+    },
+  });
+  expect(cast.rejections).toEqual([]);
+  return battle;
+}
+
+/** The members with the condition, in the order of the party. */
+const confusedIn = (game: GameState) =>
+  game.view.party.filter((member) => member.conditions.includes('confused')).map((member) => member.id);
+
+describe('osrlib 2.36.0: confused members on a grid', () => {
+  let battle: MuddledBattle;
 
   beforeAll(async () => {
-    server = await startServer({}, { 'muddle.json': await muddleAdventure() });
-    referee = await createUser(server, 'Rhea');
-    alice = await createUser(server, 'Alice');
-    bob = await createUser(server, 'Bob');
-    tableId = (await createTable(referee, [alice, bob], 'Muddled')).id;
-    await referee.client.updateTable(tableId, {
-      settings: {
-        ruleset: { combat_mode: 'tactical', tactical_side_turns: 'combatants' },
-        auto_resolve: false,
-        caller_user_id: alice.id,
-        party_control: 'caller',
-      },
-    });
-    const wren = await createCharacter(alice, 'Wren', 'fighter', 71, tableId);
-    await alice.client.addToRoster(tableId, wren.id);
-    const tomas = await createCharacter(bob, 'Tomas', 'fighter', 81, tableId);
-    await bob.client.addToRoster(tableId, tomas.id);
-    const imported = await fetch(`${BXAPI_URL}/v1/characters/import`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: await readFile(new URL('hedge-mage.character.json', FIXTURES), 'utf8'),
-    });
-    const mage = (await imported.json()) as StoredCharacter;
-    server.server.ctx.db.run(
-      'INSERT INTO characters (id, owner_user_id, name, class_id, level, max_hp, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      mage.id,
-      referee.id,
-      mage.name,
-      mage.class_id,
-      mage.level,
-      mage.character.max_hp,
-      mage.created_at,
-    );
-    await referee.client.addToRoster(tableId, mage.id);
-    await referee.client.startGame(tableId, { adventure_id: 'sample:muddle', seed: 3 });
-    await send(referee, { command_type: 'learn_spell', character_id: TAM, spell_id: 'muddle' });
-    await send(referee, { command_type: 'rest', kind: 'night' });
-    await send(referee, {
-      command_type: 'prepare_spells',
-      character_id: TAM,
-      selections: [{ spell_id: 'muddle' }],
-    });
-    await send(referee, { command_type: 'enter_dungeon', dungeon_id: 'cellar' });
-    await send(referee, {
-      command_type: 'spawn_monsters',
-      template_id: 'goblin',
-      count_fixed: 1,
-      distance_feet: 60,
-      party_aware: true,
-    });
-    await send(referee, { command_type: 'engage_battle' });
-    await referee.client.declareTactical(tableId, TAM, { spell_id: 'muddle' });
-    game = (await referee.client.openTacticalRound(tableId)).game;
-    const wrenStands = game.view.encounter?.tactical?.combatants.find((entry) => entry.id === WREN)?.square;
-    const cast = await send(referee, {
-      command_type: 'take_tactical_action',
-      action: {
-        character_id: TAM,
-        action: 'cast',
-        spell_id: 'muddle',
-        spell_mode: 'confuse',
-        aim: wrenStands,
-      },
-    });
-    expect(cast.rejections).toEqual([]);
+    battle = await muddledBattle(5, 'sword');
   });
 
   afterAll(async () => {
-    await server.close();
+    await battle.server.close();
   });
 
   it('names nobody between rounds, when a confused member can still declare', async () => {
-    const confused = game.view.party.filter((member) => member.conditions.includes('confused'));
-    expect(confused.map((member) => member.id)).toEqual([WREN, TOMAS]);
-    const state = await tactical(alice);
+    expect(confusedIn(battle.game)).toEqual([WREN, TOMAS]);
+    const state = await battle.tactical(battle.alice);
     expect(state).toMatchObject({ round_open: false, session_plays: [], unavailable: false });
     expect(state.options?.members.map((option) => option.character_id)).toContain(WREN);
   });
 
   it('names the members whose turns the session plays, and waits for nobody else', async () => {
-    const opened = await alice.client.openTacticalRound(tableId);
+    const opened = await battle.alice.client.openTacticalRound(battle.tableId);
     expect(opened.accepted).toBe(true);
-    game = opened.game;
+    battle.game = opened.game;
     expect(opened.tactical.session_plays).toEqual([WREN, TOMAS]);
-    expect(game.view.encounter?.tactical?.acting).toEqual([TAM]);
-    for (const user of [alice, bob, referee]) {
-      const state = await tactical(user);
+    expect(battle.game.view.encounter?.tactical?.acting).toEqual([TAM]);
+    for (const user of [battle.alice, battle.bob, battle.referee]) {
+      const state = await battle.tactical(user);
       expect(state.session_plays).toEqual([WREN, TOMAS]);
       expect(Object.keys(state.turns)).toEqual([TAM]);
       expect(state.unavailable).toBe(false);
@@ -161,9 +212,9 @@ describe('osrlib 2.36.0: confused members on a grid', () => {
   it('accepts no order for a confused member, from their own player or the referee', async () => {
     const hold = { command_type: 'take_tactical_action', action: { character_id: WREN, action: 'hold' } };
     const end = { command_type: 'end_tactical_turn', character_id: WREN };
-    for (const user of [alice, referee]) {
+    for (const user of [battle.alice, battle.referee]) {
       for (const command of [hold, end]) {
-        const result = await send(user, command);
+        const result = await battle.send(user, command);
         expect(result.accepted).toBe(false);
         expect(result.rejections.map((rejection) => rejection.code)).toEqual([
           'session.command.member_confused',
@@ -172,11 +223,51 @@ describe('osrlib 2.36.0: confused members on a grid', () => {
     }
   });
 
+  it('drops a member who falls asleep or dies in the round, whose turn nobody plays', async () => {
+    const { referee, alice, send, tactical } = battle;
+    await send(referee, { command_type: 'set_member_condition', character_id: WREN, condition: 'asleep' });
+    expect((await tactical(alice)).session_plays).toEqual([TOMAS]);
+    await send(referee, { command_type: 'damage_member', character_id: TOMAS, amount: 100 });
+    expect(battle.game.view.party.find((member) => member.id === TOMAS)?.conditions).toEqual(
+      expect.arrayContaining(['confused', 'dead']),
+    );
+    expect(await tactical(alice)).toMatchObject({ round_open: true, session_plays: [] });
+  });
+
   it("ends the round after the last turn that is somebody's to give", async () => {
-    const ended = await send(alice, { command_type: 'end_tactical_turn' });
+    const ended = await battle.send(battle.alice, { command_type: 'end_tactical_turn' });
     expect(ended.accepted).toBe(true);
-    expect(game.view.encounter?.tactical).toMatchObject({ round: 2, round_open: false });
-    expect(await tactical(alice)).toMatchObject({ round_open: false, session_plays: [] });
+    expect(battle.game.view.encounter?.tactical).toMatchObject({ round: 2, round_open: false });
+    expect(await battle.tactical(battle.alice)).toMatchObject({ round_open: false, session_plays: [] });
+  });
+});
+
+describe('osrlib 2.36.0: a round in which the whole party is confused', () => {
+  let battle: MuddledBattle;
+
+  beforeAll(async () => {
+    battle = await muddledBattle(30, 'two_handed_sword');
+  });
+
+  afterAll(async () => {
+    await battle.server.close();
+  });
+
+  it('opens and ends in one command, and the slow weapon stays declared for the next round', async () => {
+    const { alice, tableId, tactical } = battle;
+    expect(confusedIn(battle.game)).toEqual([WREN, TOMAS, TAM]);
+    const slow = { [WREN]: { character_id: WREN, weapon_id: 'two_handed_sword' } };
+    expect(await tactical(alice)).toMatchObject({ round: 1, declarations: slow });
+    const opened = await alice.client.openTacticalRound(tableId);
+    expect(opened.accepted).toBe(true);
+    expect(opened.tactical).toMatchObject({ round: 2, round_open: false, declarations: slow });
+  });
+
+  it('leaves a declaration that its player cleared cleared after a command between rounds', async () => {
+    const { alice, referee, tableId, send, tactical } = battle;
+    await alice.client.clearTacticalDeclaration(tableId, WREN);
+    await send(referee, { command_type: 'set_flag', key: 'checked', value: true });
+    expect(await tactical(alice)).toMatchObject({ round: 2, declarations: {} });
   });
 });
 

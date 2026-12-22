@@ -86,6 +86,7 @@ export function isEmptyDeclaration(declaration: TacticalDeclarationBody): boolea
  * The confused members whose turns the session plays in the open round: those whose saving throw against the confusion
  * is settled and didn't give them free will. bxapi's player view leaves them out of `acting`, and only the referee
  * view's round says why. The players see each saving throw and who is confused, so the list tells them nothing new.
+ * A member who can't act, such as one who died or fell asleep this round, has no turn to play and isn't in it.
  *
  * @param view - The player view.
  * @param referee - The referee state at the same revision.
@@ -93,10 +94,14 @@ export function isEmptyDeclaration(declaration: TacticalDeclarationBody): boolea
 export function membersSessionPlays(view: PlayerView, referee: Pick<RefereeState, 'battle'>): string[] {
   const round = referee.battle?.grid?.round;
   if (round == null) return [];
+  const able = new Set(
+    (view.encounter?.tactical?.combatants ?? []).filter((entry) => entry.able).map((entry) => entry.id),
+  );
   return marchingMembers(view)
     .map((entry) => entry.member ?? entry.companion)
     .filter(
       (member) =>
+        able.has(member.id) &&
         member.conditions.includes(CONFUSED) &&
         round.confusion_checked.includes(member.id) &&
         !round.free_will.includes(member.id),
@@ -471,9 +476,12 @@ export class TacticalService {
       live.sessionId,
       tactical.round,
     );
-    const wasOpen = before.mode === 'tactical' ? before.encounter?.tactical?.round_open === true : null;
-    // A declare step begins when the battle starts, or when the round that was open ends.
-    if (tactical.round_open || wasOpen === false) return;
+    const previous = before.mode === 'tactical' ? before.encounter?.tactical : null;
+    // A declare step begins when the battle starts or when a round ends. One command opens and ends a round in which the
+    // session plays every turn, such as when the whole party is confused, so the round number tells that round's end
+    // from a command between rounds.
+    const betweenRounds = previous?.round_open === false && previous.round === tactical.round;
+    if (tactical.round_open || betweenRounds) return;
     await this.carryOverLocked(live, userId);
   }
 
