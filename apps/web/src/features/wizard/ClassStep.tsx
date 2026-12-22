@@ -1,11 +1,5 @@
 import type { ClassSummary, EquipmentSummary } from '@bxvtt/shared/bxapi';
-import {
-  abilityLabel,
-  capitalizeFirst,
-  classInSentence,
-  classLabel,
-  withArticle,
-} from '@bxvtt/shared/text';
+import { abilityLabel, capitalizeFirst, classInSentence, classLabel, withArticle } from '@bxvtt/shared/text';
 import { tokenClass } from '@/app';
 import { Accordion, Badge, Banner, Skeleton, TokenPortrait, cx, formatModifier } from '@/ui';
 import { requirementGap } from './RollStep';

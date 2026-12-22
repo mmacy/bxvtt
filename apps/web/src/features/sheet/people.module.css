@@ -1,0 +1,234 @@
+/* The parts of a sheet that only a retainer, a companion, or a normal human has, and their dialogs. */
+
+/* What a retainer works for, between the sheet's header and its tabs. */
+.terms {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-6);
+  margin: 0;
+  padding-block: var(--space-2);
+  border-block: var(--border-hair) solid var(--color-border);
+  font-size: var(--text-sm);
+}
+
+.terms > div {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.terms dt {
+  color: var(--color-text-muted);
+  font-weight: var(--weight-semibold);
+}
+
+.terms dd {
+  margin: 0;
+  color: var(--color-text-strong);
+}
+
+/* The refusal over a dialog's footer. */
+.refusal {
+  margin-top: var(--space-4);
+}
+
+/* Taking over a retainer -------------------------------------------------------------------------------------- */
+
+.promotion {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-4);
+  padding-block: var(--space-2) var(--space-4);
+  color: var(--color-text-muted);
+}
+
+.points {
+  display: grid;
+  gap: var(--space-1-5);
+  margin: 0;
+  padding-inline-start: 1.2em;
+}
+
+.fallen {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.heading {
+  margin: 0;
+  font-family: var(--font-display);
+  font-variation-settings: var(--font-display-plain);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+}
+
+.people {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.personRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2-5);
+  padding-block: var(--space-1-5);
+  border-bottom: var(--border-hair) solid var(--color-border);
+}
+
+.personText {
+  display: grid;
+  flex: 1;
+  gap: var(--space-0-5);
+  min-width: 0;
+}
+
+.personName {
+  font-weight: var(--weight-semibold);
+  color: var(--color-text-strong);
+  overflow-wrap: anywhere;
+}
+
+.personLine {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+/* The choice of a class --------------------------------------------------------------------------------------- */
+
+/* Each option is a card with its radio button at the end. */
+.classes > * {
+  position: relative;
+  flex-direction: row-reverse;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2-5) var(--space-3);
+  border: var(--border-hair) solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-2);
+}
+
+.classes > *:has([data-state='checked']) {
+  border-color: var(--color-accent);
+}
+
+/* The text column takes the card's width, so the whole card up to the button is the option's label. */
+.classes > * > :last-child {
+  flex: 1;
+}
+
+.classRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.classText {
+  display: grid;
+  flex: 1;
+  gap: var(--space-0-5);
+  min-width: 0;
+}
+
+.className {
+  font-weight: var(--weight-semibold);
+  color: var(--color-text-strong);
+}
+
+.classFacts {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+/* The spell starts where the class's name does. */
+.spell {
+  margin-top: var(--space-2);
+  padding-inline-start: calc(40px + var(--space-3));
+}
+
+.gear {
+  margin: var(--space-3) 0 0;
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+/* The menu that hands a companion over. It looks like the kit's menu, whose radio items hold only a label. ------ */
+
+.menu {
+  z-index: var(--z-dropdown);
+  width: 280px;
+  max-width: calc(100vw - 2 * var(--space-4));
+  max-height: var(--radix-dropdown-menu-content-available-height);
+  overflow-y: auto;
+  padding: var(--space-1);
+  border: var(--border-hair) solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-2);
+  box-shadow: var(--edge-highlight), var(--shadow-2);
+  color: var(--color-text);
+}
+
+.menuLabel {
+  padding: var(--space-1-5) var(--space-2) var(--space-1);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  color: var(--color-text-subtle);
+}
+
+.menuItem {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-md);
+  padding-inline: var(--space-2);
+  border-radius: var(--radius-sm);
+  cursor: default;
+  user-select: none;
+}
+
+/* The highlight marks the active item, as in the kit's menu. */
+.menuItem[data-highlighted] {
+  outline: none;
+  background: var(--color-surface-selected);
+  color: var(--color-text-strong);
+}
+
+.menuTick {
+  display: inline-flex;
+  flex: none;
+  width: 16px;
+}
+
+.menuName {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.menuWho {
+  flex: none;
+  max-width: 45%;
+  overflow: hidden;
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A companion the referee controls ---------------------------------------------------------------------------- */
+
+.disguise {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-text);
+}

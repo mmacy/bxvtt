@@ -1,15 +1,6 @@
-import type { MemberView } from '@bxvtt/shared/bxapi';
 import { sessionModeWhen } from '@bxvtt/shared/text';
 import { useRef, useState } from 'react';
-import {
-  useGameMode,
-  useIsReferee,
-  useParty,
-  usePlayerView,
-  useSeats,
-  useTableUi,
-  useTableUser,
-} from '@/app';
+import { useGameMode, useIsReferee, useParty, usePlayerView, useTableUi, type CompanyEntry } from '@/app';
 import { Banner, Button, ConfirmDialog, Field, Select } from '@/ui';
 import { focusWhenSettled, marchingOrderHeading } from './focusAfter';
 import { useJoinGame } from './joinGame';
@@ -35,16 +26,14 @@ export function removalUnavailable(referee: boolean, dead: boolean, mode: string
 }
 
 /**
- * The sheet header's **Retire** button for a living member, or **Remove from party** for a dead one, and the dialog
- * that confirms it and says who takes the belongings. It shows to the member's player and to a referee. After the
- * member leaves, the sheet closes and focus moves to the party panel's **Marching order** heading.
+ * The sheet header's **Retire** button for a living player character, or **Remove from party** for anyone who is dead,
+ * and the dialog that confirms it and says who takes the belongings. It shows to the person who gives the orders and to
+ * a referee. After the member leaves, the sheet closes and focus moves to the party panel's **Marching order** heading.
  *
- * @param member - The member the sheet shows.
+ * @param person - The person the sheet shows.
  */
-export function RetireMember({ member }: { member: MemberView }) {
+export function RetireMember({ person }: { person: CompanyEntry }) {
   const referee = useIsReferee();
-  const me = useTableUser();
-  const seats = useSeats();
   const mode = useGameMode();
   const party = useParty();
   const view = usePlayerView();
@@ -55,15 +44,13 @@ export function RetireMember({ member }: { member: MemberView }) {
   const [refusal, setRefusal] = useState<string | null>(null);
   const keepOpen = useRef(false);
 
-  const yours = me !== null && seats.some((seat) => seat.member_id === member.id && seat.user_id === me.id);
-  if (mode === null || (!referee && !yours)) return null;
+  if (mode === null || (!referee && !person.yours)) return null;
 
-  const name = member.name;
-  const dead = member.conditions.includes('dead');
-  const living = party.filter((other) => other.id !== member.id && !other.conditions.includes('dead'));
+  const { name, dead } = person;
+  const living = party.filter((other) => other.id !== person.id && !other.conditions.includes('dead'));
   const reason = removalUnavailable(referee, dead, mode);
   const raisable =
-    dead && mode === 'town' && view?.town_healing_rejections[member.id]?.raise_dead?.length === 0;
+    dead && mode === 'town' && view?.town_healing_rejections[person.id]?.raise_dead?.length === 0;
   const taker = living.find((other) => other.id === giveTo) ?? null;
   const hint =
     taker !== null
@@ -81,7 +68,7 @@ export function RetireMember({ member }: { member: MemberView }) {
 
   const confirm = async () => {
     setRefusal(null);
-    const outcome = await removeMember(member.id, taker?.id ?? null, () => {
+    const outcome = await removeMember(person.id, taker?.id ?? null, () => {
       closeSheet();
       focusWhenSettled(marchingOrderHeading);
     });
