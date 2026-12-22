@@ -129,9 +129,11 @@ export function TacticalShortcuts() {
     run: () => {
       if (!state || selected === null || !mine.includes(selected)) return;
       if (declarationState(state.declarations[selected]) !== 'undecided') return;
-      // A member with nothing to declare has no button for it, and neither has a deserter, so the key does nothing.
+      // A member with nothing to declare has no button for it, and neither has a deserter or a confused member, so
+      // the key does nothing.
       const option = state.options?.members.find((entry) => entry.character_id === selected);
-      if (!hasSomethingToDeclare(option) || people.isDeserting(selected)) return;
+      if (!hasSomethingToDeclare(option) || people.isDeserting(selected) || people.isConfused(selected))
+        return;
       void declare.store(selected, {});
     },
   });

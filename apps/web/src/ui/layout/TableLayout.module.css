@@ -279,11 +279,13 @@
 }
 
 /* When the actions don't fit, buttons with an icon show only the icon. The label stays as the accessible name. A
-   button that keeps its label loses it only when nothing else makes room. */
+   button that keeps its label loses it only when nothing else makes room, and one with a short label shows that
+   first. */
 .actionItems[data-density='compact']
   > button:is(:has(> svg), [aria-busy='true']):not([data-keep-label])
   > [data-button-label],
-.actionItems[data-density='icons'] > button:is(:has(> svg), [aria-busy='true']) > [data-button-label] {
+.actionItems[data-density='icons'] > button:is(:has(> svg), [aria-busy='true']) > [data-button-label],
+.actionItems[data-density='compact'] > button [data-long-label] {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -293,6 +295,10 @@
   clip: rect(0 0 0 0);
   white-space: nowrap;
   border: 0;
+}
+
+.actionItems:not([data-density='compact']) > button [data-short-label] {
+  display: none;
 }
 
 /* An action that moved into the overflow menu. It stays in the page, inert, so the menu can press it. */

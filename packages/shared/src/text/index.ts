@@ -6,6 +6,7 @@
 
 export * from './catalog';
 export * from './commands';
+export * from './confusion';
 export * from './context';
 export * from './creatures';
 export * from './dice-issues';

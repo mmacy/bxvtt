@@ -2,7 +2,8 @@
 import { useLayoutEffect } from 'react';
 import { useTableStore } from '@/app';
 import { useIndividualInitiative } from './hooks';
-import { resetFrame } from './frame';
+import { resetFrame, useFrame } from './frame';
+import { useTacticalUi } from './state';
 
 /** How the party's members share its turn under side initiative: in phases (the default) or a member at a time. */
 export function useSideTurns(): 'phases' | 'combatants' {
@@ -15,6 +16,16 @@ export function useSideTurns(): 'phases' | 'combatants' {
 export function usePartyInPhases(): boolean {
   const individual = useIndividualInitiative();
   return useSideTurns() === 'phases' && !individual;
+}
+
+/**
+ * Whether the board plays a turn that nobody at the table directs: a monster's, or a confused member's. The controls
+ * wait until it's over.
+ */
+export function useUndirectedTurn(): boolean {
+  const monsters = useTacticalUi((s) => s.monstersActing);
+  const confused = useFrame((s) => s.confusedTurn !== null);
+  return monsters || confused;
 }
 
 /**

@@ -9,7 +9,8 @@ import { battleMoveLabel, itemNoun, spellFormName } from '@bxvtt/shared/text';
 import { useEffect, useRef, useState } from 'react';
 import { Accordion, Badge, Button, Field, IconButton, Select, cx, type SelectOption } from '@/ui';
 import { useIsReferee, useTextContext, type CompanyEntry } from '@/app';
-import { useCombatPeople, type BattlePerson } from '../people';
+import { mightNotHappen } from '../confusion';
+import { isConfused, useCombatPeople, type BattlePerson } from '../people';
 import { refusalTexts } from '../model';
 import { FULL_ROWS } from '../rowOrder';
 import { useDeclareCommands, useMyCombatants, useTacticalSlice, useTacticalView } from './hooks';
@@ -240,14 +241,23 @@ function DeclareRow({
   const refusal = refusalTexts(state.refusals, ctx).byMember[member.id]?.[0];
   const yours = mine.includes(member.id);
   const waiting = declare.pending || !fresh;
+  // What a confused member declares might not happen, so nothing asks for it: the row has no decision to make.
+  const confused = isConfused(member);
 
   const store = async (body: TacticalDeclarationBody) => {
     // Clearing every field returns a declared member to undecided, and a member who hasn't decided stays so.
     if (!isDeclared(body)) {
-      if (status === 'declared') await declare.clear(member.id);
+      if (status !== 'declared') return;
+      if (confused) onOpen?.();
+      await declare.clear(member.id);
       return;
     }
     await declare.store(member.id, body);
+  };
+  const clear = () => {
+    // Without the declaration, a confused member's card would close under the person who uses it.
+    if (confused) onOpen?.();
+    void declare.clear(member.id);
   };
   const nothing = async () => {
     setEditing(member.id, false);
@@ -255,10 +265,19 @@ function DeclareRow({
   };
 
   const header = (beside: React.ReactNode = null) => (
-    <MemberLine fighter={fighter} status={null} className={cx(!short && styles.declareLine)}>
+    <MemberLine
+      fighter={fighter}
+      status={confused ? 'confused' : null}
+      className={cx(!short && styles.declareLine)}
+    >
       {member.deserting && <Badge tone="danger">Deserting</Badge>}
+      {confused && <Badge tone="warning">Confused</Badge>}
       {beside}
     </MemberLine>
+  );
+
+  const mightNot = confused && yours && something && (
+    <p className={styles.hint}>{mightNotHappen(member.name)}</p>
   );
 
   let status_: React.ReactNode;
@@ -266,13 +285,16 @@ function DeclareRow({
     // Only a referee with the lens on sees what the companion can declare and what they declared. Everyone else sees
     // whether the referee has. Starting the round doesn't wait for the referee, so nothing says that it does. A
     // declaration that the game refuses doesn't count.
-    status_ = isReferee ? (
-      <span className={styles.hint}>Turn on the referee lens to declare for {member.name}.</span>
-    ) : state.declared.includes(member.id) && !refusal ? (
-      <Badge>Declared</Badge>
-    ) : null;
+    status_ =
+      isReferee && !confused ? (
+        <span className={styles.hint}>Turn on the referee lens to declare for {member.name}.</span>
+      ) : state.declared.includes(member.id) && !refusal ? (
+        <Badge>Declared</Badge>
+      ) : null;
   } else if (refusal) {
     status_ = <span className={styles.danger}>{`Won't work: ${refusal}`}</span>;
+  } else if (confused && status !== 'declared') {
+    status_ = null;
   } else if (!yours || short) {
     // Another person's member whose only choice is a guard shows the name alone until a guard is stored: "Nothing to
     // declare" is false, because the owner can still guard, and the starter needs nothing from that player.
@@ -315,6 +337,7 @@ function DeclareRow({
     return (
       <li ref={row} className={styles.declareRow} aria-label={member.name}>
         {header()}
+        {mightNot}
         {status_}
         {yours &&
           (status === 'declared' ? (
@@ -325,7 +348,7 @@ function DeclareRow({
                 label={`Clear ${member.name}'s declaration`}
                 size="sm"
                 disabled={waiting}
-                onClick={() => void declare.clear(member.id)}
+                onClick={clear}
               />
             </div>
           ) : option?.moves.includes('retreat') ? (
@@ -347,16 +370,17 @@ function DeclareRow({
   const showFields =
     yours &&
     option &&
-    (status !== 'nothing' || editing || onlyGuard) &&
+    (status !== 'nothing' || editing || onlyGuard || confused) &&
     (something || option.gaze_defenses.length > 0);
   return (
     <li ref={row} className={styles.declareRow} aria-label={member.name}>
       {header()}
+      {mightNot}
       {status_}
-      {yours && !something && !onlyGuard && status === 'undecided' && (
+      {yours && !confused && !something && !onlyGuard && status === 'undecided' && (
         <Badge appearance="outline">Nothing to declare</Badge>
       )}
-      {yours && something && status === 'nothing' && !editing && (
+      {yours && !confused && something && status === 'nothing' && !editing && (
         <div className={styles.declareHead}>
           <Badge>Nothing this round</Badge>
           <Button size="sm" variant="ghost" onClick={() => setEditing(member.id, true)}>
@@ -380,11 +404,11 @@ function DeclareRow({
             label={`Clear ${member.name}'s declaration`}
             size="sm"
             disabled={waiting}
-            onClick={() => void declare.clear(member.id)}
+            onClick={clear}
           />
         </div>
       )}
-      {yours && something && status === 'undecided' && (
+      {yours && !confused && something && status === 'undecided' && (
         <Button
           size="sm"
           variant="secondary"
@@ -402,7 +426,8 @@ function DeclareRow({
 /**
  * The whole party and what they declared, the people whose orders this person gives first, and whoever isn't on the
  * field last. In a large party everyone else has one line, and so has each of the person's own people who has nothing to
- * declare but a guard against a gaze. A deserter who can't retreat has one line in a party of any size.
+ * declare but a guard against a gaze. In a party of any size, a deserter who can't retreat has one line, and so has a
+ * confused member until someone declares for them.
  */
 export function DeclareStep({ fighters }: { fighters: readonly BattlePerson[] }) {
   const view = useTacticalView();
@@ -427,14 +452,19 @@ export function DeclareStep({ fighters }: { fighters: readonly BattlePerson[] })
   const row = (fighter: BattlePerson) => {
     const { person } = fighter;
     const open = opened.includes(person.id);
-    const card = people.isOwn(person.id) && declares(person);
+    const confused = isConfused(person);
+    const card =
+      confused && !person.deserting
+        ? // The declaration has no room on one line beside the name and Confused, so everyone sees the card.
+          isDeclared(state?.declarations[person.id])
+        : people.isOwn(person.id) && declares(person);
     return (
       <DeclareRow
         key={person.id}
         fighter={fighter}
-        short={!open && !card && (large || person.deserting)}
+        short={!open && !card && (large || person.deserting || confused)}
         opened={open}
-        onOpen={() => setOpened([...opened, person.id])}
+        onOpen={() => setOpened((ids) => (ids.includes(person.id) ? ids : [...ids, person.id]))}
       />
     );
   };

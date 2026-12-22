@@ -28,7 +28,7 @@ import { attackPhase, type Phase } from './tactics';
 
 /** Where a member stands in the round, for a badge. A member shows one status at a time. */
 export type MemberStatus =
-  'acting' | 'done' | 'waiting' | 'delayed' | 'entering' | 'left' | 'disrupted' | null;
+  'acting' | 'done' | 'waiting' | 'delayed' | 'entering' | 'left' | 'disrupted' | 'confused' | null;
 
 /** The badge text of each status. */
 export const STATUS_LABELS: Record<Exclude<MemberStatus, null>, string> = {
@@ -39,20 +39,32 @@ export const STATUS_LABELS: Record<Exclude<MemberStatus, null>, string> = {
   entering: 'Waiting to enter',
   left: 'Left the battle',
   disrupted: 'Spell disrupted',
+  confused: 'Confused',
 };
 
 /**
  * A member's status. A member off the field or gone from it is that and nothing else, and a member whose spell was
- * disrupted shows that. Between rounds, a member who is on the field has no status.
+ * disrupted shows that. A confused member whose turn the session plays reads Confused until that turn is over. Between
+ * rounds, a member who is on the field has no status.
+ *
+ * @param view - The tactical view.
+ * @param id - The member.
+ * @param sessionPlays - The members whose turns the session plays this round, from `TacticalState.session_plays`.
  */
-export function memberStatus(view: TacticalView, id: string): MemberStatus {
+export function memberStatus(
+  view: TacticalView,
+  id: string,
+  sessionPlays: readonly string[] = [],
+): MemberStatus {
   if (view.left.includes(id)) return 'left';
   if (view.waiting.includes(id)) return 'entering';
   if (!view.round_open) return null;
+  const combatant = view.combatants.find((entry) => entry.id === id);
+  // A member who can't act, such as one asleep, does nothing in the confusion either.
+  if (sessionPlays.includes(id) && combatant?.able && !combatant.turn_over) return 'confused';
   if (view.disrupted.includes(id)) return 'disrupted';
   if (view.delayed.includes(id)) return 'delayed';
   if (view.acting.includes(id)) return 'acting';
-  const combatant = view.combatants.find((entry) => entry.id === id);
   if (combatant?.turn_over) return 'done';
   return combatant ? 'waiting' : null;
 }

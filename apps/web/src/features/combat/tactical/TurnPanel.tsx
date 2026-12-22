@@ -21,6 +21,7 @@ import {
   useTextContext,
 } from '@/app';
 import { conditionTone } from '@/features/sheet/SheetSections';
+import { actsWithoutOrders } from '../confusion';
 import { FreeReadyButton, readyingIsFree } from '../FreeReady';
 import { type ActingMember } from '../model';
 import { useCombatPeople, type BattlePerson } from '../people';
@@ -234,7 +235,7 @@ export function TurnPanel({ fighter }: { fighter: BattlePerson }) {
   const section = useRef<HTMLElement>(null);
   if (view === null || state === null) return null;
 
-  const status = memberStatus(view, member.id);
+  const status = memberStatus(view, member.id, state.session_plays);
   const owner = people.ownerOf(member.id);
   const yours = mine.includes(member.id);
   const preview = state.turns[member.id];
@@ -258,6 +259,8 @@ export function TurnPanel({ fighter }: { fighter: BattlePerson }) {
     );
   } else if (status === 'left') {
     body = null;
+  } else if (status === 'confused') {
+    body = yours && <p className={styles.hint}>{actsWithoutOrders(member.name)}</p>;
   } else if (sheet === null) {
     // A companion whom the referee controls. The status line says who everyone waits for.
     body = referee && acting && (

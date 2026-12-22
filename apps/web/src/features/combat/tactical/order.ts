@@ -64,7 +64,7 @@ export interface StripInput {
   individual: boolean;
   /** Whether the party's turn goes through phases. */
   phases: boolean;
-  /** The monster whose turn is playing now, or `null`. */
+  /** The monster whose turn is playing now, or the confused member whose turn the game plays, or `null`. */
   playing?: string | null;
 }
 
@@ -128,7 +128,7 @@ function orderEntries(input: StripInput): OrderEntry[] {
  */
 function sideSegments(input: StripInput): Segment[] {
   const { view, playing } = input;
-  const acting: 'party' | 'monsters' | null = playing ? 'monsters' : (view.side_acting ?? null);
+  const acting: 'party' | 'monsters' | null = playing ? sideOf(playing) : (view.side_acting ?? null);
   return (['party', 'monsters'] as const).map((side): Segment => {
     const state = acting === side ? 'acting' : null;
     let phases: PhaseStep[] | null = null;
@@ -174,7 +174,7 @@ export function greyed(
       label,
       segments: strip.segments.map((segment) => ({
         ...segment,
-        state: playing && segment.side === 'monsters' ? 'acting' : 'done',
+        state: playing && segment.side === sideOf(playing) ? 'acting' : 'done',
         phases: segment.phases?.map((step) => ({ ...step, state: 'past' })) ?? null,
       })),
     };

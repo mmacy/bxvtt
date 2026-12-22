@@ -5,10 +5,11 @@
  */
 import { joinList, memberName } from '@bxvtt/shared/text';
 import { useCaller, useCanActForParty, useIsReferee, useTextContext } from '@/app';
+import { actsWithoutOrders } from '../confusion';
 import { useCombatPeople } from '../people';
 import { useFrame } from './frame';
 import { useMyCombatants, useTacticalSlice, useTacticalView } from './hooks';
-import { deserterHint, moveHint, roundToShow } from './model';
+import { deserterHint, memberStatus, moveHint, roundToShow } from './model';
 import { useTacticalUi } from './state';
 
 /**
@@ -61,6 +62,12 @@ export function useStatusSentence(): string | null {
     if (actForParty.allowed) return null;
     return waitingToStart(caller.member?.name ?? null, round);
   }
+  if (
+    selected !== null &&
+    mine.includes(selected) &&
+    memberStatus(view, selected, state.session_plays) === 'confused'
+  )
+    return actsWithoutOrders(memberName(selected, ctx));
   const preview = selected !== null && mine.includes(selected) ? state.turns[selected] : undefined;
   if (preview && fresh) {
     const hint =

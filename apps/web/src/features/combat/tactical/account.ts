@@ -109,6 +109,9 @@ export function hitPointsLost(parts: readonly AccountPart[]): Map<string, number
  * they acted and nothing happened to the party. The events that open a battle with the monsters' free round, after
  * they surprised the party, start with a line that says so.
  *
+ * What a confused member did to a fellow member isn't the monsters' doing, so the account leaves it out: the damage, a
+ * death from it, and a spell it disrupted.
+ *
  * @param parts - The events of each feed entry, in the copy the person may see, with the hit points it recorded.
  * @param ctx - Names for the party's members, the creatures, and their groups.
  */
@@ -123,8 +126,17 @@ export function monstersAccount(parts: readonly AccountPart[], ctx: TextContext)
   const disrupted: string[] = [];
   const afflicted: string[] = [];
   const left: string[] = [];
+  // The members whose last wound came from a fellow member.
+  const struckByFellow = new Set<string>();
+  let fellowHurt = false;
   for (const event of events) {
     switch (event.event_type) {
+      case 'damage_dealt':
+        if (isMember(event.target_id) && isMember(event.attacker_id)) {
+          struckByFellow.add(event.target_id);
+          fellowHurt = true;
+        } else struckByFellow.delete(event.target_id);
+        break;
       case 'attack_rolled':
         if (isMonster(event.attacker_id) && isMember(event.defender_id)) {
           attacks += 1;
@@ -134,10 +146,16 @@ export function monstersAccount(parts: readonly AccountPart[], ctx: TextContext)
         }
         break;
       case 'death':
-        if (isMember(event.target_id) && !died.includes(event.target_id)) died.push(event.target_id);
+        if (
+          isMember(event.target_id) &&
+          !struckByFellow.has(event.target_id) &&
+          !died.includes(event.target_id)
+        )
+          died.push(event.target_id);
         break;
       case 'spell_disrupted':
-        if (isMember(event.caster_id)) disrupted.push(event.caster_id);
+        if (isMember(event.caster_id) && !struckByFellow.has(event.caster_id))
+          disrupted.push(event.caster_id);
         break;
       case 'condition_gained':
         if (isMember(event.target_id) && !event.target_dead)
@@ -184,5 +202,5 @@ export function monstersAccount(parts: readonly AccountPart[], ctx: TextContext)
   for (const id of disrupted) lines.push(`${memberName(id, ctx)}'s spell was disrupted.`);
   lines.push(...afflicted, ...left);
   const harmed = lines.length > (surprised ? 1 : 0);
-  return harmed ? lines : [...lines, 'No one in the party was hurt.'];
+  return harmed || fellowHurt ? lines : [...lines, 'No one in the party was hurt.'];
 }

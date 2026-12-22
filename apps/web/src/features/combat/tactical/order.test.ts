@@ -219,3 +219,23 @@ describe('where the strip is clipped', () => {
     expect(clipOf(250, 390, 640, 80)).toMatchObject({ start: true, end: false });
   });
 });
+
+describe("the strip while a confused member's turn plays", () => {
+  it('highlights the party under side initiative, and between rounds too', () => {
+    const strip = buildStrip({
+      view: viewOf({ side_acting: 'monsters' }),
+      ...sides,
+      playing: 'character-0002',
+    });
+    const states = (of: typeof strip) =>
+      of.kind === 'sides' && of.segments.map((segment) => [segment.side, segment.state]);
+    expect(states(strip)).toEqual([
+      ['party', 'acting'],
+      ['monsters', null],
+    ]);
+    expect(states(greyed(strip, 'Before round 3', 'character-0002'))).toEqual([
+      ['party', 'acting'],
+      ['monsters', 'done'],
+    ]);
+  });
+});

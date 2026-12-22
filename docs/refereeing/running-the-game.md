@@ -322,6 +322,8 @@ You give the orders of a companion unless you hand them to a player's character.
 
 This works in a battle without a map too. There, the companion has a row with **Actions**, and the round waits for you to declare. Both with and without a map, the players see whether you have declared, but not what. Without a map, the range track also shows them where the companion will stand once the declared moves are made, so a companion who closes in gives that away. On a grid, they see what the companion declared once the round starts.
 
+When the companion is confused and doesn't make the round's saving throw, the game takes their turn, and you give no order. Everyone sees the **Confused** status and what the companion does. With the lens on, their card also tells you that they act without your orders. See [When a character is confused](../playing/encounters-and-battle.md#when-a-character-is-confused).
+
 ### Set the battlefield
 
 The game builds the battlefield from the dungeon map. To fight on a different one, such as a cave or a room that the map doesn't draw, use the **Set the battlefield** command. There is no battlefield editor. Open **All** (**Every referee command**) in the **Referee** tab, find **Set the battlefield**, fill in the form, and submit it:
@@ -345,7 +347,7 @@ When players talk their way past monsters or an encounter ends without a fight t
    - **Broke off:** Ends a standoff or calls off pursuit without marking the room cleared.
 3. Select **End encounter**.
 
-The encounter panel closes for everyone, and the map and the scene card return. Unless the party fought a battle in the encounter, no summary appears.
+The encounter panel closes for everyone, and the map and the scene card return. Unless the party fought a battle in the encounter, no summary appears. After a battle that you end with **Broke off**, the summary's title says who left, such as **The party and the goblins part ways**.
 
 ### Award quest rewards, treasure, or experience
 

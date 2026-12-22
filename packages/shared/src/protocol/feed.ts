@@ -267,6 +267,13 @@ export const GameEntry = FeedEntryBase.extend({
    */
   xp_gained: z.record(z.string(), z.number().int()).optional(),
   /**
+   * The confused members whose turns the session played in the command, by member ID: those who didn't make the round's
+   * saving throw in a battle on a grid. The events don't tell such a turn from one that a player ended, so the server
+   * records it. `describeGameEntry` gives each turn a line. Missing on an entry that has no such turn, and on every
+   * entry written before the server recorded them. Both copies of an entry carry the same value.
+   */
+  confused_turns: z.array(z.string()).optional(),
+  /**
    * The places the command put on the party's map for the first time, with their names and texts as the player
    * view after the command showed them. See {@link Arrival}. Missing on an entry whose command reached no new
    * place, and on every entry written before the server recorded arrivals, which the server doesn't fill in. Both

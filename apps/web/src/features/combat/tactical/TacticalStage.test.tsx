@@ -250,7 +250,7 @@ describe('the end of the battle', () => {
     await waitFor(() => expect(screen.queryByRole('application', { name: BOARD })).not.toBeInTheDocument());
     const said = () =>
       [...document.querySelectorAll('[aria-live="polite"]')].map((region) => region.textContent ?? '');
-    await waitFor(() => expect(said().some((text) => /party go\.$/.test(text))).toBe(true));
+    await waitFor(() => expect(said().some((text) => /part ways\.$/.test(text))).toBe(true));
     expect(useCombatStage.getState().aftermath).toBeNull();
   });
 

@@ -24,7 +24,7 @@ import { attackTargetIds } from './model';
 import { BattleKeys } from './BattleKeys';
 import { BattleSheet, useCompactBattle } from './BattleSheet';
 import { ConfirmHost } from './ConfirmHost';
-import { useResetFrame } from './frameHooks';
+import { useResetFrame, useUndirectedTurn } from './frameHooks';
 import { useLensFraming } from './lensFraming';
 import { centreOnParty } from './camera';
 import { OrderStrip } from './OrderStrip';
@@ -80,7 +80,7 @@ function BoardView({
   boardRef,
 }: {
   scene: Scene;
-  /** Whether the person can use the board: it isn't the monsters' turn on screen. */
+  /** Whether the person can use the board: no turn that nobody directs is on screen. */
   interactive: boolean;
   /** Whether the scene is the settled one with nothing playing, so the figures can change their marks. */
   settled: boolean;
@@ -327,13 +327,13 @@ export function TacticalStage() {
   }, [setEnded, store]);
 
   const playing = useCombatUi((s) => s.playing);
-  const monstersActing = useTacticalUi((s) => s.monstersActing);
+  const undirected = useUndirectedTurn();
   if (playback.scene === null) return null;
   return (
     <>
       <BoardView
         scene={playback.scene}
-        interactive={!monstersActing}
+        interactive={!undirected}
         settled={playback.scene === latest && !playing}
         speed={playback.speed}
         boardRef={attach}

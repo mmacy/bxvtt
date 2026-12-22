@@ -3,12 +3,13 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { BxvttProblemError } from '@bxvtt/shared/client';
 import type {
   CommandResult,
+  GameEntry,
   GameState,
   SpellTemplate,
   StoredCharacter,
   TacticalState,
 } from '@bxvtt/shared/protocol';
-import { diceIssueText } from '@bxvtt/shared/text';
+import { contextFromPlayerView, describeGameEntry, diceIssueText } from '@bxvtt/shared/text';
 import type { TestServer, TestUser } from './helpers';
 import {
   BXAPI_URL,
@@ -173,6 +174,14 @@ async function muddledBattle(radius: number, weapon: string): Promise<MuddledBat
   return battle;
 }
 
+/** The newest entry about the game in the feed that a user reads. */
+async function lastGameEntry(user: TestUser, tableId: string): Promise<GameEntry> {
+  const feed = await user.client.getFeed(tableId, { limit: 50 });
+  const entry = feed.entries.filter((candidate): candidate is GameEntry => candidate.kind === 'game').at(-1);
+  if (entry === undefined) throw new Error('The feed has no game entry.');
+  return entry;
+}
+
 /** The members with the condition, in the order of the party. */
 const confusedIn = (game: GameState) =>
   game.view.party.filter((member) => member.conditions.includes('confused')).map((member) => member.id);
@@ -239,6 +248,9 @@ describe('osrlib 2.36.0: confused members on a grid', () => {
     expect(ended.accepted).toBe(true);
     expect(battle.game.view.encounter?.tactical).toMatchObject({ round: 2, round_open: false });
     expect(await battle.tactical(battle.alice)).toMatchObject({ round_open: false, session_plays: [] });
+    // Wren sleeps and Tomas is dead, so the session played no turn, and the feed says nothing of one.
+    for (const user of [battle.alice, battle.bob, battle.referee])
+      expect((await lastGameEntry(user, battle.tableId)).confused_turns).toBeUndefined();
   });
 });
 
@@ -261,6 +273,17 @@ describe('osrlib 2.36.0: a round in which the whole party is confused', () => {
     const opened = await alice.client.openTacticalRound(tableId);
     expect(opened.accepted).toBe(true);
     expect(opened.tactical).toMatchObject({ round: 2, round_open: false, declarations: slow });
+  });
+
+  it('tells every reader about each turn that the session played', async () => {
+    for (const user of [battle.alice, battle.bob, battle.referee]) {
+      const entry = await lastGameEntry(user, battle.tableId);
+      expect([...(entry.confused_turns ?? [])].sort()).toEqual([WREN, TOMAS, TAM]);
+      const turns = describeGameEntry(entry, contextFromPlayerView(battle.game.view), { only: 'player' })
+        .filter((line) => line.eventType === 'tactical_turn')
+        .map((line) => line.text.replace(/ (acts in confusion|is confused and does nothing)\.$/, ''));
+      expect(turns.sort()).toEqual(['Tam Fletcher', 'Tomas', 'Wren']);
+    }
   });
 
   it('leaves a declaration that its player cleared cleared after a command between rounds', async () => {

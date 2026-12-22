@@ -16,6 +16,11 @@ This version needs `bxapi` 0.24.0 or later, which runs `osrlib` 2.36.0 or later.
 
 ### Added
 
+- **Confused characters in a battle on a grid (`@bxvtt/web`):** The screens show when confusion takes a character's turn:
+  - **Between rounds:** A confused character has one line with a **Confused** badge, and **Start round** doesn't ask about them. You can open the line and declare anyway. A hint says that what you declare might not happen.
+  - **During a round:** The status is **Confused** for a character who acts without their player's orders, and the character's card says so. With individual initiative, a character who becomes confused before their turn is still **Waiting**.
+  - **On the board and in the feed:** The turn opens with "Wren acts in confusion." or "Wren is confused and does nothing.", which a screen reader also reads. The account of what the monsters did leaves out what a confused character did to a friend.
+- **Confused characters in a battle without a map (`@bxvtt/web`):** The action composer has the same hint, that what you declare might not happen.
 - **Failed quests (`@bxvtt/web`, `@bxvtt/shared`):** A quest can fail, from the adventure's own rule or by the referee's command **Fail a quest** on the **All** tab. The feed says so, and the Journal lists the quest under **Failed** with the author's text.
 - **Player descriptions in both sample adventures:** Each named monster in *The Drowned Bell* and *The Toll Bridge* has a `player_intro`, which the players read on its card.
 - **Quest failure and player descriptions in the adventure tools:** `check.mjs` fails each quest that has a `failure` clause, and warns about a custom monster with an `intro` and no `player_intro`. `narrative` has the text `failure`, and `named` takes a `player_intro`.
@@ -23,16 +28,18 @@ This version needs `bxapi` 0.24.0 or later, which runs `osrlib` 2.36.0 or later.
   - **Party limit:** `GameState.max_party_size` has the most members a party can have. `partyIsFull(game)` from `@bxvtt/shared/protocol` compares the party with it.
   - **Rolled dungeons:** `GET /api/rules/adventure-sizes` and `getAdventureSizes()` give the number of levels and rooms for each size.
   - **Errors about dice:** An entry of a `validation_error`'s `errors` has a `type` and `ctx` when it's about dice. `diceIssueText` from `@bxvtt/shared/text` words it.
-  - **Confusion on a grid:** `TacticalState.session_plays` lists the confused members whose turns the session plays.
+  - **Confusion on a grid:** `TacticalState.session_plays` lists the confused members whose turns the session plays. A game feed entry's `confused_turns` lists the members whose turns the session played in it, and `describeGameEntry` opens each turn with a line. For `describeEvents`, pass the result of `confusedTurns` as the option `confusedTurns`.
 
 ### Changed
 
 - **Descriptions of monsters in an encounter (`@bxvtt/web`, `@bxvtt/server`):** An encounter card shows the description that `bxapi` gives the players. People such as bandits have one now. For an adventure's own monster, the players read only its `player_intro`. The server no longer compares descriptions with the rules catalog, and `introFamilies`, `withPlayerIntros`, and `rulebookIntro` are gone from `@bxvtt/shared`.
+- **A battle or encounter that the referee breaks off (`@bxvtt/web`, `@bxvtt/shared`):** The feed says "The party and the goblins part ways.", and the summary of a battle has the same words as its title. The title was **Departed**, which didn't say who left.
 - **`turnsEndedTogether` takes a third argument (`@bxvtt/shared/protocol`):** Pass `TacticalState.session_plays`.
 
 ### Fixed
 
 - **Confusion in a battle on a grid:** The session plays the turn of a confused member who doesn't make the saving throw, and the round doesn't wait for their player.
+- **The action bar on a phone (`@bxvtt/web`):** The button for a character's actions reads **Actions** when its full label doesn't fit. It was an arrow with no words beside **Declare all**.
 - **Slow weapons after a round that nobody could play:** When the whole party was confused for a round on a grid, a member's slow weapon stays declared for the next round.
 - **Turning undead at NPC adventurers:** The attempt fails and the battle goes on. It was an error in `bxapi` 0.23.0.
 

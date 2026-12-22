@@ -616,3 +616,19 @@ describe('choosing a monster in the composer (spec 218, section 1)', () => {
     expect(describeDeclaration(throwAt, ctx, empty)).toBe('Use a flask of oil on the goblins');
   });
 });
+
+describe('declaring for a confused member in a battle by range', () => {
+  it('says that the declaration might not happen, for them alone', async () => {
+    const snapshot = fixtureSnapshot('battle', 'player');
+    const wren = snapshot.game?.view.party.find((member) => member.name === 'Wren');
+    if (!wren) throw new Error('No Wren.');
+    const hint = 'What you declare for Wren might not happen.';
+    const { user, unmount } = renderWithTable(<BattleBoard />, { snapshot });
+    expect(within(await openActions(user, 'Wren')).queryByText(hint)).not.toBeInTheDocument();
+    unmount();
+    resetCombatUi();
+    wren.conditions = ['confused'];
+    const { user: again } = renderWithTable(<BattleBoard />, { snapshot });
+    expect(within(await openActions(again, 'Wren')).getByText(hint)).toBeInTheDocument();
+  });
+});

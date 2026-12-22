@@ -39,6 +39,10 @@ for (const line of describeEvents(outcome.events, ctx, { messages: outcome.messa
 - **`describeRejection(rejection, ctx, { command })`** takes the type of the refused command, because `items.purchase.insufficient_funds` reads differently for `seek_retainers` than for a purchase. Always pass it for a command's refusals.
 - **Names:** `ctx.applicants` names the people for hire. They leave `town_applicants` when they're hired or offended, so a feed entry records their names in `names.applicants`. `ctx.cast` names the adventure's characters for a referee.
 
+### Turns that confusion takes
+
+In a battle on a grid, the session plays the turn of a confused member who doesn't make the round's saving throw. The events of that turn don't say so. A feed entry lists the members in `confused_turns`, and `describeGameEntry` opens each of their turns with a line: "Wren acts in confusion." or "Wren is confused and does nothing." When you call `describeEvents` yourself, pass `confusedTurns(events, entry.confused_turns)` as the option `confusedTurns`. Without it, the turns have no line of their own.
+
 ### Refused dice
 
 `diceIssueText(issue)` words an entry of a `validation_error` problem's `errors` that's about dice, from its `type` and `ctx`: "These dice can roll 5,999,994, and the limit is 1,000,000." It returns `null` for any other error. The entry's `path` names the field to show the sentence on.
