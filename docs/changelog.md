@@ -12,11 +12,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.24.0] - 2026-12-22
+
 This version needs `bxapi` 0.24.0 or later, which runs `osrlib` 2.36.0 or later. The minimums were `bxapi` 0.23.0 and `osrlib` 2.35.0. The file `.bxapi-version` names the release `v0.24.0`. Update and restart `bxapi` before you start this version.
 
 ### Added
 
-- **Confused characters in a battle on a grid (`@bxvtt/web`):** The screens show when confusion takes a character's turn:
+- **Confusion in a battle on a grid (`@bxvtt/web`, `@bxvtt/server`):** *Confusion* now works in a battle on a grid. Before, confused characters and monsters acted as usual there. A confused character who doesn't make the saving throw acts without their player's orders, and the round doesn't wait for the player. The screens show when this happens:
   - **Between rounds:** A confused character has one line with a **Confused** badge, and **Start round** doesn't ask about them. You can open the line and declare anyway. A hint says that what you declare might not happen.
   - **During a round:** The status is **Confused** for a character who acts without their player's orders, and the character's card says so. With individual initiative, a character who becomes confused before their turn is still **Waiting**.
   - **On the board and in the feed:** The turn opens with "Wren acts in confusion." or "Wren is confused and does nothing.", which a screen reader also reads. The account of what the monsters did leaves out what a confused character did to a friend.
@@ -44,16 +46,13 @@ This version needs `bxapi` 0.24.0 or later, which runs `osrlib` 2.36.0 or later.
 
 ### Fixed
 
-- **Confusion in a battle on a grid:** The session plays the turn of a confused member who doesn't make the saving throw, and the round doesn't wait for their player.
 - **The action bar on a phone (`@bxvtt/web`):** The button for a character's actions reads **Actions** when its full label doesn't fit, and the button that repeats last round's action shows the action, such as **Hold**, when there is room. Each was an icon with no words beside **Declare all**.
 - **Order of play during playback (`@bxvtt/web`):** The order strip highlights only the combatant whose turn the board plays. It also highlighted whoever acted next.
-- **Slow weapons after a round that nobody could play:** When the whole party was confused for a round on a grid, a member's slow weapon stays declared for the next round.
 - **Turning undead at NPC adventurers:** The attempt fails and the battle goes on. It was an error in `bxapi` 0.23.0.
 - **Placing the party (`@bxvtt/web`):**
   - **What a placement runs:** **Place the party** and **Place party here** said that a placement skips the room's triggers, and then offered to run the ones that had just run. The form now says that triggers fire, that quests start, finish, or fail, and that the room's monsters and trap wait until the party moves inside the room. The panel offers triggers and quest steps only when the party was already in the room.
   - **After you spawn a room's monsters:** The line under **Spawn** says that the room keeps its own monsters until you clear it.
   - **Rooms with the same ID on two levels:** **Place the party** puts the party in the room you choose. It chose the first room with that ID before.
-- **Failed quests in the referee's results (`@bxvtt/web`):** The result of a command always shows the line for a failed quest. A long result counted it among the "more events".
 - **The owner's name in the party panel (`@bxvtt/web`):** The name in **Waiting to join** and **Left the party** no longer touches the avatar.
 - **Keyboard focus on a door's buttons (`@bxvtt/web`):** The button you press in **Now** or **Key** keeps focus while the door changes.
 - **Objectives of a finished quest (`@bxvtt/web`):** A screen reader hears "Not done" for an objective the party skipped. It heard "To do" before.
@@ -1039,7 +1038,8 @@ This release needs a `bxapi` built on `osrlib` 2.8, which is `bxapi` `main` from
 - **Bundled adventures, authoring builder, and automated verifier (`adventures/`):** Every server offers two original `osrlib` modules compiled from `adventures/src/*.mjs` (*The Drowned Bell*, a 3-level, 36-area campaign dungeon, and *The Toll at Crookback Bridge*, a 1-level, 13-area single-session module) alongside `bxapi`'s built-in *The Barrow of the Forgotten King*, plus per-table custom `.json` upload validation (up to 8 MiB) and live `adventures/` directory scanning. Zero-dependency scripts in `adventures/tools/` provide an ASCII grid compiler (`LevelBuilder` in `build.mjs`) and an automated static and live `bxapi` verifier (`check.mjs`) that checks schema validity, entrance reachability, level transitions, keyed encounters, triggers, and quests. See [Included and custom adventures](adventures/included-adventures.md) and [Author and validate adventures](adventures/authoring-and-checking.md).
 - **Design system, verification suites, and documentation site:** `@bxvtt/web` builds on a token-driven UI kit (`apps/web/src/ui`, with component galleries at `/kit` and `/kit/table`) using Radix UI primitives, self-hosted Fraunces, Atkinson Hyperlegible Next, and Rokkitt variable fonts, custom B/X class, equipment, and die SVGs, full keyboard navigation, code-split client bundles, and in-memory Brotli and gzip asset serving. Automated checks cover TypeScript, ESLint, Prettier, Vitest unit and live-`bxapi` server integration suites (including scans ensuring player responses never include referee data), multi-browser Playwright end-to-end game and `axe-core` accessibility suites (`e2e/`), GitHub Actions CI against production bundles, and a Docusaurus 3.10 documentation site (`website/` and `docs/`) with light and dark torch-ember themes.
 
-[Unreleased]: https://github.com/mmacy/bxvtt/compare/v0.23.0...HEAD
+[Unreleased]: https://github.com/mmacy/bxvtt/compare/v0.24.0...HEAD
+[0.24.0]: https://github.com/mmacy/bxvtt/compare/v0.23.0...v0.24.0
 [0.23.0]: https://github.com/mmacy/bxvtt/compare/v0.22.0...v0.23.0
 [0.22.0]: https://github.com/mmacy/bxvtt/compare/v0.21.0...v0.22.0
 [0.21.0]: https://github.com/mmacy/bxvtt/compare/v0.20.0...v0.21.0
