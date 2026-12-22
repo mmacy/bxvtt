@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react';
+import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { colorIdForName, initialsForName } from '../lib/identity';
 import { cx } from '../lib/cx';
 import { isPlayerColorId, playerColorHex } from '../tokens';
@@ -71,25 +71,79 @@ export interface AvatarStackProps {
   /** Most avatars to show before "+N". Defaults to 5. */
   max?: number;
   size?: AvatarSize;
+  /**
+   * Shows fewer avatars when the row around the stack is too narrow, and counts the people it leaves out. The stack
+   * never takes less room than the count. Pass it for a stack in a flex row that has to keep its other controls.
+   */
+  fit?: boolean;
   className?: string;
 }
 
-/** Overlapping avatars for the people at the table, with a count for the rest. */
-export function AvatarStack({ users, max = 5, size = 'sm', className }: AvatarStackProps) {
-  const shown = users.slice(0, max);
+/** An avatar's width and the gap between two, in pixels, as in Avatar.module.css. */
+const STACK_WIDTH: Record<AvatarSize, number> = { xs: 20, sm: 26, md: 32, lg: 44 };
+const STACK_GAP = 4;
+
+/** The width of a number of avatars in a stack, in pixels. */
+function stackWidth(count: number, size: AvatarSize): number {
+  return count * STACK_WIDTH[size] + Math.max(0, count - 1) * STACK_GAP;
+}
+
+/**
+ * How many people a stack shows in a width. When it can't show everyone, the count of the rest takes one place.
+ *
+ * @param total - The number of people.
+ * @param max - The most avatars to show.
+ * @param width - The room for the stack, in pixels.
+ * @param size - The size of an avatar.
+ */
+export function avatarsThatFit(total: number, max: number, width: number, size: AvatarSize): number {
+  const most = Math.min(total, max);
+  if (stackWidth(most + (total > most ? 1 : 0), size) <= width) return most;
+  const places = Math.floor((width + STACK_GAP) / (STACK_WIDTH[size] + STACK_GAP));
+  return Math.max(0, Math.min(most, places - 1));
+}
+
+/** The people at the table, with a count for the rest. */
+export function AvatarStack({ users, max = 5, size = 'sm', fit = false, className }: AvatarStackProps) {
+  const stack = useRef<HTMLSpanElement>(null);
+  const [room, setRoom] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const element = stack.current;
+    if (!fit || element === null) return undefined;
+    // The stack asks for the width of everyone and the row shrinks it, so its width is the room it has.
+    const measure = () => setRoom(element.clientWidth);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [fit]);
+  const most = Math.min(users.length, max);
+  const wanted = stackWidth(most + (users.length > most ? 1 : 0), size);
+  const count = fit && room !== null && room > 0 ? avatarsThatFit(users.length, max, room, size) : most;
+  const shown = users.slice(0, count);
   const rest = users.length - shown.length;
   return (
-    <span className={cx(styles.stack, className)} role="group" aria-label={`${users.length} at the table`}>
+    <span
+      ref={stack}
+      className={cx(styles.stack, fit && styles.fit, className)}
+      style={fit ? { flexBasis: wanted, minWidth: STACK_WIDTH[size] } : undefined}
+      role="group"
+      aria-label={`${users.length} at the table`}
+    >
       {shown.map((user) => (
         <Avatar key={user.id} {...user} size={size} className={styles.stacked} />
       ))}
       {rest > 0 && (
         <span
           className={cx(styles.avatar, styles[size], styles.more, styles.stacked)}
-          aria-label={`${rest} more`}
+          aria-label={count === 0 ? `${rest} people` : `${rest} more`}
+          title={users
+            .slice(count)
+            .map((user) => user.name)
+            .join(', ')}
           role="img"
         >
-          <span className={styles.initials}>+{rest}</span>
+          <span className={styles.initials}>{count === 0 ? rest : `+${rest}`}</span>
         </span>
       )}
     </span>

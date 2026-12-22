@@ -38,6 +38,16 @@ This release needs `bxapi` 0.23.0 or later, which runs `osrlib` 2.35.0 or later.
   - **Large parties:** With more than 6 people in a fight, the rows of the people you declare for come first, and everyone else has one short line.
   - **The summary of a fight** lists who deserted, who joined, and who left.
 - **A notice when one person is left (`@bxvtt/web`):** When only a deserting retainer or a companion whom the referee controls is left standing, the stage says who it is and what the party can still do, such as travel to town or visit the temple.
+- **Retainers and companions in the party panel and on their sheets (`@bxvtt/web`):** The **Party** tab lists everyone in marching order, and says who employs each retainer, who is a companion, and who gives each one's orders.
+  - **Sheets:** A retainer's sheet has their wage, their share of treasure and experience, and what they're owed. The sheet of a companion whom the referee controls shows a player only what the party can see. A referee with the lens on sees the true sheet.
+  - **Choose a class:** A normal human who gains experience can take a class from their row or their sheet, with a first spell for a magic-user. The level card names the class.
+  - **Hand over:** A player hands a companion to another player character, and a referee hands one over or takes them back. The game asks a referee before a disguised companion's true class shows.
+  - **Play as a retainer:** A player whose character dies can take over one of the character's retainers. A referee can promote the retainer for them.
+  - **Retire or remove an employer:** The dialog names the retainers who leave with the character, and doesn't offer them the belongings.
+  - **Changes in the party:** A card at the top of the stage shows a companion who joins, a retainer who deserts or quits, and a retainer who becomes a player character. A card for a change in a fight waits until the fight ends.
+  - **Large parties:** In a party of more than 8 people, the rows are shorter, and **Change order** has a list of places for each person. `Home` and `End` on a row's handle move a person to the front or the back in a party of any size.
+- **Retainers and companions in the seats and at the end of the game (`@bxvtt/web`):** The **Seats** dialog names the people whom each character's player also gives orders to. The end screen lists the whole party.
+- **A picture and text in a menu's radio entry (`@bxvtt/web`):** A `radio` entry of the kit's `DropdownMenu` takes `leading`, `secondary`, and `id`, and `AvatarStack` takes `fit`.
 
 ### Changed
 
@@ -54,6 +64,8 @@ This release needs `bxapi` 0.23.0 or later, which runs `osrlib` 2.35.0 or later.
 - **Battle keys behind a dialog (`@bxvtt/web`):** The keys that declare, attack, and end a turn do nothing while a dialog is open, such as a character's sheet.
 - **Talk with nobody to speak (`@bxvtt/web`):** The encounter panel's **Talk** is unavailable with the reason when nobody in the party can act. It opened an empty list.
 - **A round that fails to resolve by itself says so (`@bxvtt/server`, `@bxvtt/shared`, `@bxvtt/web`):** When the game service failed as the server resolved a round that everyone had declared for, nobody was told, and the battle board went on saying that the round resolves now. The board now says what went wrong, and the caller and the referee have **Resolve now** to try again. `DeclarationsState.resolve_failed` holds the reason until a declaration changes or the round resolves.
+- **A referee can tap Table menu on a phone (`@bxvtt/web`):** With the lens switch and three or more people in the top bar, the **Table menu** button sat under the button that opens the table panels. The bar now shows as many people as it has room for and counts the rest.
+- **The party panel keeps the latest marching order (`@bxvtt/web`):** After you changed the order and someone else changed it back, your panel could keep showing your order.
 
 ## [0.22.0] - 2026-12-19
 

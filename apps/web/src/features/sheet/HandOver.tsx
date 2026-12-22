@@ -1,0 +1,113 @@
+/**
+ * The **Hand over** button of a companion's sheet. It gives the companion's orders to another player character's
+ * player. A referee can give them to any player character, or take them back.
+ */
+import { useRef, useState } from 'react';
+import {
+  PersonToken,
+  RevealClassDialog,
+  useCanSend,
+  useCompany,
+  useIsDisguised,
+  useIsReferee,
+  useSendCommand,
+  type CompanyEntry,
+} from '@/app';
+import { Button, DropdownMenu, type MenuEntry } from '@/ui';
+import { sheetName, useReturnToPerson } from './sheetFocus';
+
+/** The value of the choice that gives the orders back to the referee, which no member ID can be. */
+const REFEREE = '__referee__';
+
+/** Who sits in a player character's seat, for the end of an item. */
+function seatText(person: CompanyEntry): string {
+  if (person.yours) return 'You';
+  return person.orderedBy?.name ?? 'Empty seat';
+}
+
+/**
+ * The button and its menu. It draws nothing for a viewer who can't hand the companion over.
+ *
+ * @param person - The companion.
+ */
+export function HandOver({ person }: { person: CompanyEntry }) {
+  const referee = useIsReferee();
+  const allowed = useCanSend(referee ? 'grant_control' : 'take_control', person.id).allowed;
+  const characters = useCompany().filter((other) => other.kind === 'player_character');
+  const isDisguised = useIsDisguised();
+  const { send, pending } = useSendCommand();
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [asking, setAsking] = useState<string | null>(null);
+  const returnFocus = useReturnToPerson(person.id);
+  if (!allowed) return null;
+  const current = person.orderSeat ?? REFEREE;
+
+  const give = async (to: string) => {
+    const result = await send(
+      to === REFEREE
+        ? { command_type: 'revoke_control', member_id: person.id }
+        : referee
+          ? { command_type: 'grant_control', member_id: person.id, character_id: to }
+          : { command_type: 'take_control', member_id: person.id, character_id: to },
+    );
+    if (result.status !== 'accepted') return;
+    // The button goes with the orders, and the sheet can change to another one, so focus goes to the name they share.
+    requestAnimationFrame(() => {
+      if (trigger.current === null || !trigger.current.isConnected) sheetName()?.focus();
+    });
+  };
+  const choose = (to: string) => {
+    if (to === current) return;
+    // Handing over a disguised companion shows the players the true class, so the referee says yes to that first.
+    if (to !== REFEREE && isDisguised(person.id)) setAsking(to);
+    else void give(to);
+  };
+
+  return (
+    <>
+      <DropdownMenu
+        align="end"
+        trigger={
+          <Button ref={trigger} size="sm" variant="secondary" iconEnd="chevron-down" loading={pending}>
+            Hand over
+          </Button>
+        }
+        items={[
+          { type: 'label', label: `${person.name} takes orders from` },
+          ...characters.map((character): MenuEntry => ({
+            type: 'radio',
+            // The marching order can change while the menu is open.
+            id: character.id,
+            label: character.name,
+            checked: character.id === current,
+            onSelect: () => choose(character.id),
+            leading: <PersonToken id={character.id} person={character} size={24} />,
+            secondary: seatText(character),
+          })),
+          ...(referee
+            ? [
+                {
+                  type: 'radio',
+                  id: REFEREE,
+                  label: 'The referee',
+                  checked: current === REFEREE,
+                  onSelect: () => choose(REFEREE),
+                } satisfies MenuEntry,
+              ]
+            : []),
+        ]}
+      />
+      <RevealClassDialog
+        memberId={person.id}
+        open={asking !== null}
+        onOpenChange={(open) => {
+          if (!open) setAsking(null);
+        }}
+        onConfirm={async () => {
+          if (asking !== null) await give(asking);
+        }}
+        returnFocus={returnFocus}
+      />
+    </>
+  );
+}

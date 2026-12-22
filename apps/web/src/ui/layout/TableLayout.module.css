@@ -135,11 +135,17 @@
   height: var(--topbar-height);
 }
 
+/* The bar's buttons keep their size. The table's name gives way first, and then the people at the table. */
+.topBar > button {
+  flex: none;
+}
+
 .topMark {
   flex: none;
 }
 
 .tableName {
+  flex-shrink: 1000;
   min-width: 0;
   font-family: var(--font-display);
   font-variation-settings: var(--font-display-plain);
@@ -358,7 +364,12 @@
  */
 @media (max-width: 640px) {
   .topBar {
-    gap: var(--space-2);
+    gap: var(--space-1-5);
+  }
+
+  /* The spacer is empty when the line is full, so it doesn't take a gap of its own. */
+  .topBar > .spacer {
+    margin-inline-start: calc(var(--space-1-5) * -1);
   }
 
   .tableName,

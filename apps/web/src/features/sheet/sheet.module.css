@@ -13,7 +13,7 @@
 }
 
 .headerText {
-  flex: 1;
+  flex: 1 1 0;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -35,6 +35,27 @@
   font-weight: var(--weight-semibold);
   line-height: var(--leading-tight);
   overflow-wrap: anywhere;
+}
+
+/* The name takes focus from a control that went, and a person can't click it, so it needs no ring of its own. */
+.name:focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* On a phone the button goes under the text, which needs the width. */
+@media (max-width: 520px) {
+  .header {
+    flex-wrap: wrap;
+  }
+
+  .headerActions {
+    flex-basis: 100%;
+    padding-inline-start: calc(64px + var(--space-4));
+  }
+
+  .headerActions:empty {
+    display: none;
+  }
 }
 
 .classLine {

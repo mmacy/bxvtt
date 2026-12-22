@@ -4,18 +4,20 @@
  * here is bxapi's. The functions only rename fields and read the inventory's JSON.
  */
 import type { MemberView } from '@bxvtt/shared/bxapi';
-import type { StoredCharacter } from '@bxvtt/shared/protocol';
+import type { RefereeState, StoredCharacter } from '@bxvtt/shared/protocol';
 import {
   capitalizeFirst,
   emptyContext,
   itemLabel,
   magicItemTemplateName,
+  classCatalogName,
+  classInLabel,
   classLabel,
   pluralize,
   resolveItemNoun,
   type TextContext,
 } from '@bxvtt/shared/text';
-import { memberClassName } from '@/app';
+import { memberClassName, type ClassDetail } from '@/app';
 
 /** Coins by denomination. */
 export interface Purse {
@@ -95,6 +97,7 @@ export interface SheetModel {
   scores: Record<string, number>;
   /** The STR the rules use, when an item sets it. */
   effectiveStrength: number | null;
+  /** What the scores do, or `null` when bxapi doesn't report it. */
   modifiers: {
     melee: number;
     openDoors: number;
@@ -103,12 +106,13 @@ export interface SheetModel {
     hitPoints: number;
     magicSave: number;
     reactions: number;
-  };
+  } | null;
   saves: Record<string, number>;
-  thac0: number;
-  attackBonus: number;
-  armourClass: number;
-  armourClassAscending: number;
+  /** `null`, as the armour class can be, when bxapi doesn't report it. */
+  thac0: number | null;
+  attackBonus: number | null;
+  armourClass: number | null;
+  armourClassAscending: number | null;
   currentHp: number;
   maxHp: number;
   conditions: string[];
@@ -483,5 +487,55 @@ export function sheetFromStored(stored: StoredCharacter, xpNextLevel?: number | 
     spellBook: character.spell_book,
     memorized: memorizedList(character.memorized_spells),
     inventory: readInventory(character.inventory),
+  };
+}
+
+/**
+ * The true sheet of a companion the referee controls, from the referee state. Show it only to a referee with the lens
+ * on. The referee state has the character as the game keeps it, without the values bxapi works out from the armour and
+ * the scores, so those are `null`. THAC0 and the saving throws come from the row of the class's printed table.
+ *
+ * @param member - The companion in `party.members` of the referee state.
+ * @param progression - The class's level table, when it has loaded.
+ * @param ctx - Names for IDs.
+ */
+export function sheetFromTruth(
+  member: RefereeState['party']['members'][number],
+  progression?: ClassDetail['progression'],
+  ctx?: TextContext,
+): SheetModel {
+  const row = progression?.find((entry) => entry.level === member.level);
+  const next = progression?.find((entry) => entry.level === member.level + 1);
+  return {
+    name: member.name,
+    classId: member.class_id,
+    className: classInLabel(
+      member.custom_class?.name ?? classCatalogName(member.class_id) ?? classLabel(member.class_id),
+    ),
+    race: member.race,
+    level: member.level,
+    title: null,
+    alignment: member.alignment,
+    xp: member.xp,
+    xpNextLevel: progression ? (next?.xp ?? null) : undefined,
+    xpModifierPct: null,
+    scores: member.scores,
+    effectiveStrength: null,
+    modifiers: null,
+    saves: row ? { ...row.saves } : {},
+    thac0: row?.thac0 ?? null,
+    attackBonus: row?.attack_bonus ?? null,
+    armourClass: null,
+    armourClassAscending: null,
+    currentHp: member.current_hp,
+    maxHp: member.max_hp,
+    conditions: uniqueConditions(conditionList(member.conditions)),
+    movementFeet: null,
+    encounterFeet: null,
+    languages: [],
+    thiefSkills: {},
+    spellBook: member.spell_book,
+    memorized: memorizedList(member.memorized_spells),
+    inventory: readInventory(member.inventory, ctx),
   };
 }

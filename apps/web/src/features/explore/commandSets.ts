@@ -1,6 +1,10 @@
 /** The groups of exploring commands that the action bar, the map, and the scene panel handle themselves. */
 
-/** The commands this bar, the map, and the scene panel give their own controls. */
+/**
+ * The commands that this bar, the map, the scene panel, the party panel, and the character sheet give their own
+ * controls, so the bar's "Other" menu leaves them out. The last three belong to one person of the party, and the panel
+ * and the sheet offer each only for someone bxapi accepts it for.
+ */
 export const CUSTOM_COMMANDS: ReadonlySet<string> = new Set([
   'move_party',
   'turn_party',
@@ -19,6 +23,9 @@ export const CUSTOM_COMMANDS: ReadonlySet<string> = new Set([
   'rest',
   'use_stairs',
   'travel_to_town',
+  'choose_class',
+  'promote_retainer',
+  'take_control',
 ]);
 
 /** Commands the character sheet handles, which the bar's "Other" menu opens the sheet for. */

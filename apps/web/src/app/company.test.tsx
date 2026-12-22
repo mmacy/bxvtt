@@ -208,7 +208,7 @@ describe('a disguise', () => {
       { snapshot: snapshot('referee'), preferences: { refereeLens: true } },
     );
     expect(screen.getByRole('alertdialog', { name: "Show Mirel's true class?" })).toHaveAccessibleDescription(
-      "The players will see that Mirel is a thief, not a fighter, and you can't hide it again.",
+      'The players will see that Mirel is a thief, not a fighter.',
     );
     await user.click(screen.getByRole('button', { name: 'Show class' }));
     expect(onConfirm).toHaveBeenCalledOnce();

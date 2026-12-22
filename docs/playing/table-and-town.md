@@ -30,18 +30,51 @@ Select **Sound and motion** in the **Table menu**, or in **Your profile** on the
 
 bxvtt separates individual character actions from party-wide movement, following 1981 B/X table play:
 
-- **Your seats:** You always control the characters seated with you. You buy and equip their gear, manage their inventory, prepare and cast their spells, and declare their actions in battle.
+- **Your seats:** You always control the characters seated with you. You buy and equip their gear, manage their inventory, prepare and cast their spells, and declare their actions in battle. You also control the retainers your characters employ and the companions handed to your characters. See [Retainers and companions](#retainers-and-companions).
 - **The caller:** By default, one player serves as the caller who speaks for the party. Only the caller (or a referee) moves the party on the map, opens doors, searches rooms, rests, takes treasure, sets marching order, and picks the party's reaction to encounters. The action bar states **You are the caller** or names the current caller. If a player who is the caller has no living character in the party when it sets out, the role passes to the player of the first living character in marching order. If your referee sets **Who moves the party** to **Anyone with a character**, every player with a seated character can perform party actions.
 
 Any button you cannot use right now appears dimmed; point at it to read why.
 
 ### The party panel
 
-Open the **Party** tab (`Alt+1`) to view all party members in marching order with their hit points, armour class, active light remaining (while in a dungeon), a **No spells memorized** marker on a caster who could prepare spells (while in town), and the player who plays each one. Your characters have a **Yours** badge. When one of your characters gains a level, its row shows a **New level** badge beside its level and class until you open the character's sheet, and the sheet's header shows the badge until you close the sheet. For a level that a fight brings, the badge waits until the fight's last round finishes playing. A referee sees the badge on a character in an empty seat. On a phone, where the top bar has no room, the party's light and food left are the panel's first row, under **Supplies**. Tap a badge to read what makes up its number. Select the marker to open that caster's **Spells** tab. A member who carries too much to move shows an **Overloaded** marker, and the panel shows a **Can't move** badge under **Party conditions** while any member is overloaded. Select the marker to open that member's **Inventory** tab. A member who a *sleep* spell put to sleep shows **Wake** followed by the member's name while another member can wake them, and selecting it has that member shake the sleeper awake. When more than one member can, it opens a menu of who wakes the sleeper. A sleep that only the referee can end shows no button. A member who is asleep from a spell and from a referee's ruling shows one **Asleep** chip. If you may act for the party, select **Change order** to reorder members by dragging, pressing arrow keys on a row's handle, or clicking the forward and back buttons, then select **Done**. The **Width** list above the marching order sets how many members stand side by side at most. It offers only the widths the game accepts now, and it is unavailable during an encounter or a battle, with the reason.
+Open the **Party** tab (`Alt+1`) to view all party members in marching order with their hit points, armour class, active light remaining (while in a dungeon), a **No spells memorized** marker on a caster who could prepare spells (while in town), and the player who plays each one. Your characters have a **Yours** badge. When one of your characters gains a level, its row shows a **New level** badge beside its level and class until you open the character's sheet, and the sheet's header shows the badge until you close the sheet. For a level that a fight brings, the badge waits until the fight's last round finishes playing. A referee sees the badge on a character in an empty seat. On a phone, where the top bar has no room, the party's light and food left are the panel's first row, under **Supplies**. Tap a badge to read what makes up its number. Select the marker to open that caster's **Spells** tab. A member who carries too much to move shows an **Overloaded** marker, and the panel shows a **Can't move** badge under **Party conditions** while any member is overloaded. Select the marker to open that member's **Inventory** tab. A member who a *sleep* spell put to sleep shows **Wake** followed by the member's name while another member can wake them, and selecting it has that member shake the sleeper awake. When more than one member can, it opens a menu of who wakes the sleeper. A sleep that only the referee can end shows no button. A member who is asleep from a spell and from a referee's ruling shows one **Asleep** chip. If you may act for the party, select **Change order** to reorder members by dragging, pressing arrow keys on a row's handle, or clicking the forward and back buttons, then select **Done**. On a handle, `Home` moves the member to the front and `End` moves them to the back. In a party of more than 8 people, each row also has a list of places. Choose a number to move the member there. The **Width** list above the marching order sets how many members stand side by side at most. It offers only the widths the game accepts now, and it is unavailable during an encounter or a battle, with the reason.
 
 ### A character gains a level
 
 When a character gains a level outside a fight, such as on the return to town or when the referee awards experience, a gold card at the top of the stage shows it to everyone at the table, such as "Wren reaches level 2", with the hit points the level added and the character's new title when the class has one. A level gained while the card is open adds a row. The card stays until you select **Close**. A level that a fight's experience brings shows in the fight's summary instead (see [Aftermath and end of the game](encounters-and-battle.md#aftermath-and-end-of-the-game)). When sound is on, a short rising chime plays as the card opens, as a level joins the open card, or as a summary with a level reaches the end of its playback. On the town square, **Recently in town** lists the party's return to town with any level it brought.
+
+### Retainers and companions
+
+Two kinds of people can travel with the player characters. A *retainer* is someone a player character hires in town. A *companion* is someone the adventure or the referee adds to the party. Both have rows in the **Party** tab, in marching order. A retainer's row names their employer and a companion's row says **companion**. The row's **Yours** badge or player name shows whose orders they follow. A retainer's token has a coin on its edge.
+
+Select a name to open the sheet:
+
+- **A retainer's sheet** adds their wage, their share of treasure, what they're owed, and the share of experience they earn. In town, select **Dismiss** to let a retainer you control go.
+- **A companion the referee controls** shows only what the party can see: the class they appear to be, the gear in their hands and on their body, and their conditions. You don't see their hit points.
+
+A retainer who fails a loyalty check in a fight shows a **Deserting** badge, and they leave when they can get away.
+
+#### Choose a class for a normal human
+
+A normal human who gains experience can take a class. Their row shows **Choose a class** to the player who controls them and to a referee.
+
+1. Select **Choose a class** in the row or on the sheet.
+2. Choose one of the classes, which are the ones the person can take. For a magic-user, also choose a **First spell**.
+3. Select the button that names the class, such as **Choose fighter**.
+
+You don't have to choose at once. The button stays until you use it, but it's hidden during a fight.
+
+#### Hand over a companion
+
+When a companion follows your orders, you can give them to another character. Open the companion's sheet, select **Hand over**, and choose the character. From then on, that character's player controls the companion.
+
+#### Play on as a retainer
+
+When your character dies, you can take over one of their living retainers as your new character. Outside a fight, select **Play as** followed by the retainer's name in the retainer's row, or open either sheet and use the button there. The retainer keeps their level, their gear, and their place in the marching order. The party stops paying them a wage, and they earn full shares of experience and treasure.
+
+#### Changes in the party
+
+A card at the top of the stage tells everyone when a companion joins, when a retainer deserts or quits, and when a retainer becomes a player character. If it happens in a fight, the card waits for the fight to end. The card stays until you close it or a fight begins.
 
 ### Bring in or retire a character
 
@@ -53,9 +86,9 @@ Every member of the table has a button under the marching order to bring in one 
 
 If the game refuses a character, a banner in the dialog says why, and the dialog stays open so you can choose another. A player whose characters are all dead, or who has none in the game, sees **Waiting to join** with a sentence that says so.
 
-To take a character out of the party, open its sheet and select **Retire** for a living character or **Remove from party** for a dead one. You can retire a character only in town, and you can remove a dead one in town or while exploring. In the dialog, choose who takes the character's belongings. With **No one**, everything the character carries leaves the party with them. When the temple could raise a dead character, the dialog says so. If the game refuses, for example because the character carries an item the adventure needs, a banner says why and you can choose someone to take the belongings and try again. You can retire or remove only the characters in your seats.
+To take a character out of the party, open its sheet and select **Retire** for a living character or **Remove from party** for a dead one. You can retire a character only in town, and you can remove a dead one in town or while exploring. In the dialog, choose who takes the character's belongings. With **No one**, everything the character carries leaves the party with them. A character's retainers leave with them, and the dialog names each one. To keep a retainer after your character dies, select **Play as** followed by their name before you remove the character. When the temple could raise a dead character, the dialog says so. If the game refuses, for example because the character carries an item the adventure needs, a banner says why and you can choose someone to take the belongings and try again. You can retire or remove only the characters in your seats, and you can also remove a dead retainer or companion who followed your orders.
 
-A character who leaves the party stays on the table's roster under **Left the party**, which shows to everyone. In town, its owner can select **Add back** to return it to the party, or **Withdraw** to take it off the roster. A character who rejoins returns as you first created it.
+A character who leaves the party stays on the table's roster under **Left the party**, which shows to everyone. In town, its owner can select **Add back** to return it to the party, or **Withdraw** to take it off the roster. A character who rejoins returns as you first created it. A retainer who became a player character isn't on the roster, so they can't rejoin.
 
 A referee sees each waiting character with **Add to party** and **Decline**. **Add to party** puts the character at the back of the marching order, in its owner's seat. It is unavailable during an encounter, during a battle, and after the game ends. If the game refuses the character, a banner above the list says why and the character stays in the list so you can try again. A declined or withdrawn character goes back to its owner's list of characters.
 

@@ -5,7 +5,7 @@ import { CommandPalette, useCommandPaletteShortcut, type CommandAction } from '.
 import { ConfirmDialog, Dialog, DialogClose, Drawer } from '../components/Dialog';
 import { Field } from '../components/Field';
 import { Kbd } from '../components/Kbd';
-import { ContextMenu, DropdownMenu } from '../components/Menu';
+import { ContextMenu, DropdownMenu, type MenuEntry } from '../components/Menu';
 import { Popover } from '../components/Popover';
 import { Stepper } from '../components/Stepper';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/Tabs';
@@ -28,6 +28,7 @@ const wizardSteps = [
 export function OverlaysSection() {
   const [step, setStep] = useState(2);
   const [lens, setLens] = useState(true);
+  const [orders, setOrders] = useState<string | null>('Wren');
   const [paletteOpen, setPaletteOpen] = useState(false);
   const openPalette = useCallback(() => setPaletteOpen(true), []);
   useCommandPaletteShortcut(openPalette);
@@ -289,6 +290,44 @@ export function OverlaysSection() {
                     icon: 'log-out',
                     danger: true,
                     onSelect: () => toast.info('You left the table.'),
+                  },
+                ]}
+              />
+              <DropdownMenu
+                trigger={
+                  <Button variant="secondary" iconEnd="chevron-down">
+                    Hand over
+                  </Button>
+                }
+                items={[
+                  { type: 'label', label: 'Mirel takes orders from' },
+                  ...(
+                    [
+                      ['Wren', 'fighter', 'azurite', 'Sam'],
+                      ['Oswin', 'cleric', 'verdigris', 'Theo'],
+                    ] as const
+                  ).map(([name, characterClass, color, player]): MenuEntry => ({
+                    type: 'radio',
+                    label: name,
+                    checked: orders === name,
+                    onSelect: () => setOrders(name),
+                    leading: (
+                      <TokenPortrait
+                        name={name}
+                        characterClass={characterClass}
+                        color={color}
+                        size={24}
+                        showInitials={false}
+                        decorative
+                      />
+                    ),
+                    secondary: player,
+                  })),
+                  {
+                    type: 'radio',
+                    label: 'The referee',
+                    checked: orders === null,
+                    onSelect: () => setOrders(null),
                   },
                 ]}
               />
