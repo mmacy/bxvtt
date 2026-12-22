@@ -138,7 +138,7 @@ While the party is in town, the status strip shows the town's name and **In town
 1. The town's text for the players, on parchment, clamped to eight lines with **Show more**. A text you open stays open while the party stays in town.
 2. The town's **Referee notes**, clamped to eight lines with **Show more**.
 3. **Hooks**: the adventure's reasons for the party to go, which players don't see until you give them one. See [Add a hook to the journal](#add-a-hook-to-the-journal).
-4. **People for hire**: everyone the adventure offers for hire, with a badge that says whether the party has found them, and everyone else a search found. Open someone the party found to read their ability scores, hit points, and gear, and whose offers they refused. Under the list are the reputations and the ill will that make hiring harder.
+4. **People for hire**: everyone the adventure offers for hire and everyone else a search found. A badge says **Found**, **Not found**, or **Gone**, which means that the party hired them or that they left offended. Open someone the party found to read their ability scores, hit points, and gear, and whose offers they refused. Under the list are the reputations and the ill will that make hiring harder.
 5. **Companions**: the adventure's characters who can join the party, each with **Add companion** or a badge that says they joined or left.
 6. **Services**: the town's services as the adventure lists them.
 
@@ -263,7 +263,7 @@ A companion's item shows their true class and, when the adventure disguises them
 - **Make player character:** Turns the companion into a player character.
 - **Remove companion:** Takes the companion out of the party for good. During an encounter it reads **Leave after encounter**.
 
-When a companion is disguised, bxvtt asks you to confirm before any of the first, third, or fourth actions, because the players then see the companion's true class and nothing hides it again.
+When a companion is disguised, bxvtt asks you to confirm before any of the first, third, or fourth actions, because the players then see the companion's true class. If you take the companion back, the players' party list shows the disguise again, but they already know.
 
 ### Change how hiring goes
 
