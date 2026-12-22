@@ -8,9 +8,28 @@ sidebar_position: 11
 
 All notable changes to bxvtt are documented in this file.
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The release version (the root `package.json` version, which the server reads at startup and the web build reads at build time, and which `GET /api/health` reports) covers the HTTP `/api` and WebSocket `/ws` protocol in `@bxvtt/shared/protocol`, the `@bxvtt/shared/client` TypeScript SDK, server environment variables, and the web client. `SCHEMA_VERSION` (`14` in `apps/server/src/db.ts`) versions the SQLite schema in `.data/bxvtt.db`, which the server migrates forward automatically at startup, whereas `bxapi` (the loopback HTTP rules server) and `osrlib` (its B/X rules engine) version game rules and save documents separately.
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The release version (the root `package.json` version, which the server reads at startup and the web build reads at build time, and which `GET /api/health` reports) covers the HTTP `/api` and WebSocket `/ws` protocol in `@bxvtt/shared/protocol`, the `@bxvtt/shared/client` TypeScript SDK, server environment variables, and the web client. `SCHEMA_VERSION` (`15` in `apps/server/src/db.ts`) versions the SQLite schema in `.data/bxvtt.db`, which the server migrates forward automatically at startup, whereas `bxapi` (the loopback HTTP rules server) and `osrlib` (its B/X rules engine) version game rules and save documents separately.
 
 ## [Unreleased]
+
+This release needs `bxapi` 0.23.0 or later, which runs `osrlib` 2.35.0 or later. The minimums were `bxapi` 0.22.0 and `osrlib` 2.33.0. Update and restart `bxapi` before you start this version. `SCHEMA_VERSION`, the database layout version, goes from 14 to 15, and the server migrates the database when it starts.
+
+### Added
+
+- **Retainers and companions in the game (`@bxvtt/server`, `@bxvtt/shared`):** A party can have retainers, whom player characters hire in town, and companions, whom the adventure or the referee adds. The server decides who gives each one's orders:
+  - **Orders:** The player in the employer's seat orders a retainer, and a player orders a companion whom the referee handed to that player's character. The rule covers commands, battle declarations, and turns on a grid. Only a referee orders any other companion. While an encounter is open, the employer's player still orders a retainer who deserts.
+  - **Seats:** Only player characters have seats. When a retainer is promoted to a player character, the player who gave the retainer's orders gets the seat. Saves record this and restore it.
+  - **The caller:** A caller whose character died keeps the role while they still order a living retainer.
+  - **Secrets:** Players never receive the sheet, the true class, or the declarations of a companion whom the referee controls. A battle round still waits for that companion's declaration.
+- **Feed lines for hiring, wages, loyalty, and desertion (`@bxvtt/shared`):** The feed has a sentence for each new event, and every new refusal and command has text. A hire, a desertion, and a companion who joins stand out in the feed, and a day of wages is a minor line.
+- **Four rules in a table's ruleset (`@bxvtt/shared`):** The protocol accepts `companion_control`, `retainer_xp_pct`, `retainer_peril_checks`, and `retainer_adventure_checks`. `rulesetRange(name)` gives the limits of a rule that is a number.
+- **`orderSeat`, `orderedBy`, `membersOrderedBy`, and `marchingMembers` (`@bxvtt/shared/protocol`):** These functions say who gives a member's orders and list the whole party in marching order. `BattleEnd` has `companions` and `marching_order`, and `EntryNames` has `applicants` and `petrified`.
+
+### Changed
+
+- **The server requires `bxapi` 0.23.0 and `osrlib` 2.35.0 (`@bxvtt/server`, `@bxvtt/shared`).**
+- **The character wizard offers only classes that gain levels (`@bxvtt/web`):** `bxapi` now lists the normal human as a class that any ability scores may take. The class list and **Roll everything** leave it out.
+- **A retainer acts on today's screens (`@bxvtt/web`):** The party list, the sheet, the town, and the battle boards treat a retainer as the employer's player's to order.
 
 ## [0.22.0] - 2026-12-19
 

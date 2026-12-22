@@ -1197,8 +1197,9 @@ export class GameService {
    * The seat goes with the member, and the member's roster entry is marked as having left the game. A referee may
    * remove any member, in any mode bxapi allows. A player may remove only a player character in their own seat, in
    * `town`, or in `exploring` when the member is dead, and the body of a retainer or a companion whose orders they
-   * gave. A living retainer goes with `dismiss_retainer`, which settles what they're owed. `remove_member` is a referee command, so the server sends it for the
-   * player after these checks. bxapi checks `give_to`, the mode, and the last member standing.
+   * gave. A living retainer goes with `dismiss_retainer`, which settles what they're owed. `remove_member` is a referee
+   * command, so the server sends it for the player after these checks. bxapi checks `give_to`, the mode, and the last
+   * member standing.
    *
    * @param tableId - The table ID.
    * @param user - The sender.

@@ -1697,9 +1697,9 @@ test.describe('fleeing through a door, waking a sleeper, and fighting', () => {
       character_id: 'character-0001',
       condition: 'asleep',
     });
-    // The engine lists the condition once for each cause, and the referee's ruling as an effect too.
+    // The engine lists the condition once, whatever the number of causes, and the referee's ruling as an effect too.
     const game = await sam.client.getGame(id);
-    expect(game.view.party[0]?.conditions.filter((condition) => condition === 'asleep')).toHaveLength(2);
+    expect(game.view.party[0]?.conditions.filter((condition) => condition === 'asleep')).toHaveLength(1);
     await openTable(sam.page, table.path);
     const row = sam.page
       .getByRole('list', { name: 'Marching order' })

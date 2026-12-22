@@ -175,24 +175,24 @@ Every route that answers with a `TableDetail` builds it for the caller's role af
 | `DELETE /tables/{t}/game` | `endGame(tableId)` | Referee | `204` |
 | `POST /tables/{t}/game/commands` | `sendCommand(tableId, cmd, expectedRevision?)` | Command permission class | `CommandResult` |
 | `POST /tables/{t}/game/members` | `addGameMember(tableId, characterId, expectedRevision?)` | Referee, or a player for their own character in town | `CommandResult`. See [Adding a character to a running game](#adding-a-character-to-a-running-game). |
-| `POST /tables/{t}/game/members/{member_id}/remove` | `removeGameMember(tableId, memberId, giveTo, expectedRevision?)` | Referee, or the member's player | `CommandResult`. See [Removing a member from a running game](#removing-a-member-from-a-running-game). |
+| `POST /tables/{t}/game/members/{member_id}/remove` | `removeGameMember(tableId, memberId, giveTo, expectedRevision?)` | Referee, or the player who gives the member's orders, with limits | `CommandResult`. See [Removing a member from a running game](#removing-a-member-from-a-running-game). |
 | `GET /tables/{t}/game/events` | `listEvents(tableId, query?)` | Table member (`referee` visibility requires referee) | `bxapi` `EventPage` |
 | `GET /tables/{t}/game/referee` | `getRefereeState(tableId)` | Referee | `RefereeState` |
 | `GET /tables/{t}/game/adventure` | `getAdventureDocument(tableId)` | Referee | `bxapi` `Adventure`, compressed, with a weak `ETag` |
 | `GET /tables/{t}/game/rules/spells/{spell_id}` | `getSessionSpell(tableId, spellId)` | Table member | `bxapi` `SpellTemplate` from the session's catalog, with `ETag` |
 | `PUT /tables/{t}/game/seats/{member_id}` | `setSeat(tableId, memberId, userId)` | Referee | `SeatList` |
 | `GET /tables/{t}/game/declarations` | `getDeclarations(tableId)` | Table member | `DeclarationsState` or `null` |
-| `PUT /tables/{t}/game/declarations/{member_id}` | `declare(tableId, memberId, decl)` | Seat holder or referee | `DeclarationsState` |
-| `DELETE /tables/{t}/game/declarations/{member_id}` | `clearDeclaration(tableId, memberId)` | Seat holder or referee | `DeclarationsState` |
-| `POST /tables/{t}/game/declarations/preview` | `previewCandidates(tableId, candidates)` | Seat holder or referee, for each candidate's member | `PreviewCandidatesResult` |
-| `POST /tables/{t}/game/declarations/check` | `checkDeclaration(tableId, memberId, declaration)` | Seat holder or referee | `DeclarationCheck` |
+| `PUT /tables/{t}/game/declarations/{member_id}` | `declare(tableId, memberId, decl)` | The user who gives the member's orders, or a referee | `DeclarationsState` |
+| `DELETE /tables/{t}/game/declarations/{member_id}` | `clearDeclaration(tableId, memberId)` | The user who gives the member's orders, or a referee | `DeclarationsState` |
+| `POST /tables/{t}/game/declarations/preview` | `previewCandidates(tableId, candidates)` | The user who gives the member's orders, or a referee, for each candidate's member | `PreviewCandidatesResult` |
+| `POST /tables/{t}/game/declarations/check` | `checkDeclaration(tableId, memberId, declaration)` | The user who gives the member's orders, or a referee | `DeclarationCheck` |
 | `POST /tables/{t}/game/declarations/resolve` | `resolveRound(tableId, fillWithHold?)` | Party-command sender (early fill requires referee) | `ResolveRoundResult` |
 | `GET /tables/{t}/game/battle-end` | `getBattleEnd(tableId)` | Table member | `BattleEnd` (the player view's encounter and party just before the command that ended the last battle, while that command is the game's newest) or `null`. The server holds it in memory, so it is `null` after a restart. |
 | `GET /tables/{t}/game/tactical` | `getTactical(tableId)` | Table member | `TacticalState` or `null` outside a tactical battle |
-| `PUT /tables/{t}/game/tactical/declarations/{member_id}` | `declareTactical(tableId, memberId, decl)` | Seat holder or referee | `TacticalState`. `{}` is a valid declaration. |
-| `DELETE /tables/{t}/game/tactical/declarations/{member_id}` | `clearTacticalDeclaration(tableId, memberId)` | Seat holder or referee | `TacticalState` |
+| `PUT /tables/{t}/game/tactical/declarations/{member_id}` | `declareTactical(tableId, memberId, decl)` | The user who gives the member's orders, or a referee | `TacticalState`. `{}` is a valid declaration. |
+| `DELETE /tables/{t}/game/tactical/declarations/{member_id}` | `clearTacticalDeclaration(tableId, memberId)` | The user who gives the member's orders, or a referee | `TacticalState` |
 | `POST /tables/{t}/game/tactical/round` | `openTacticalRound(tableId, expectedRevision?)` | Party-command sender | `OpenTacticalRoundResult` |
-| `POST /tables/{t}/game/tactical/area-preview` | `previewTacticalArea(tableId, action)` | Seat holder or referee, for the action's member | `TacticalAreaResult` |
+| `POST /tables/{t}/game/tactical/area-preview` | `previewTacticalArea(tableId, action)` | The user who gives the member's orders, or a referee, for the action's member | `TacticalAreaResult` |
 | `GET /tables/{t}/saves` | `listSaves(tableId)` | Table member | `SaveList` |
 | `POST /tables/{t}/saves` | `createSave(tableId, label?)` | Table member | `SaveEntry` |
 | `PATCH /tables/{t}/saves/{save_id}` | `renameSave(tableId, saveId, label)` | Save creator or referee | `SaveEntry` |
@@ -360,11 +360,29 @@ A game feed entry whose player events include `battle_started` or `hit_points_re
 - **The answer:** a `CommandResult`, with the `member_added` event, the new `game` state, and `accepted: true`. When `bxapi` refuses, the answer has `accepted: false` and `bxapi`'s rejections, such as `session.command.wrong_mode` (the game accepts a new member in town and while exploring) or `party.add.under_effects` (the character has a condition, a modifier, or a magic item or valuable). Nothing changes and nobody else hears of it. A full party, with dead members counted until someone removes them, gives `422 party_invalid`. For a referee, a character that is neither on the roster nor the referee's own gives `404 not_found`.
 - **What the table receives:** after an accepted add, every member gets a `game` message with the new member and seat (a player's has `referee: null`), a `table` message with the roster's `member_id`, and a feed entry for `member_added`. Any accepted command that changes a roster entry's `member_id` or `left_game`, such as `remove_member`, pushes a `table` message after its `game` message, so every browser lists the entry as it stands. The server reads no referee data for a player, and the browser never calls `bxapi`.
 
+### Ordering retainers and companions
+
+`GameState.seats` lists player characters only. For every other member of the party, `@bxvtt/shared/protocol` has functions that say who gives the orders. Each takes the player view and applies the rule in [Who gives a member's orders](../architecture.md#who-gives-a-members-orders):
+
+- **`orderSeat(view, memberId)`** returns the player character whose seat gives the member's orders, or `null` when only a referee does.
+- **`orderedBy(view, seats, memberId)`** returns the user in that seat, or `null`.
+- **`membersOrderedBy(view, seats, userId)`** returns the members whose orders a player gives, in the order of `view.party`.
+- **`marchingMembers(view)`** returns the whole party in marching order. Each entry has a `member` from `view.party` or a `companion` from `view.companions`, because a companion whom the referee controls isn't in `party`.
+
+A player who orders someone else's member gets `403 forbidden` with a sentence, such as "Only the player in Wren's seat or a referee can act for Hild." or "The referee controls Mirel." The server sends nothing to `bxapi`. The other commands follow the class in `GameState.commands`:
+
+- **`seek_retainers` and `settle_retainers`** are `party` commands.
+- **`offer_retainer`** is a `member` command of the hiring character.
+- **`dismiss_retainer`, `promote_retainer`, and `choose_class`** are `member` commands of the retainer or the character they name.
+- **`take_control`** is a `member` command whose `member_field` is `member_id`, the companion.
+
+A full party gives `422 party_invalid` for `offer_retainer` and `join_party`, as it does for a new character, and the sentence identifies who can't join.
+
 ### Removing a member from a running game
 
 `POST /api/tables/{t}/game/members/{member_id}/remove` with `{ "give_to": "character-0002", "expected_revision": 12 }` takes a member out of the party for good. Both fields are optional. `give_to` names the member who takes everything the leaving member carries. Leave it out or pass `null`, and the belongings leave the game with the member.
 
-- **Who may remove:** a referee may remove any member. A player may remove only a member in their own seat, in `town`, or while `exploring` when the member has `dead` in `conditions`. `remove_member` is a referee command, so the server checks these conditions and then sends it for the player. Any other request from a player gets `403 forbidden` with a sentence, such as "You can retire a character only in town.", and the server sends nothing to `bxapi`.
+- **Who may remove:** a referee may remove any member. A player may remove only a player character in their own seat, in `town`, or while `exploring` when the member has `dead` in `conditions`. A player may also remove a dead retainer or companion whose orders they gave, but not a living one, because a retainer leaves with `dismiss_retainer`. `remove_member` is a referee command, so the server checks these conditions and then sends it for the player. Any other request from a player gets `403 forbidden` with a sentence, such as "You can retire a character only in town.", and the server sends nothing to `bxapi`.
 - **What `bxapi` checks:** the mode for a referee, `give_to`, the last member standing, and an item the adventure needs. Its refusal comes back as `accepted: false` with the rejections, such as `party.remove.same_member` or `party.remove.carries_quest_item`, and nothing changes.
 - **What the table receives:** the same as for an accepted `remove_member` command. The seat goes with the member, the roster entry gets `left_game: true`, and the feed shows `member_removed`, written in the sender's name.
 
