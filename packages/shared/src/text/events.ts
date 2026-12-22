@@ -3503,6 +3503,12 @@ export interface DescribeEventsOptions {
    * line reads by the context's counts.
    */
   groupCounts?: GroupCounts;
+  /**
+   * Every event of the same command that the reader sees, for a caller that describes the command a few events at a
+   * time, such as one beat of a round. A line then takes a fact from an event outside the list, and an event that
+   * another one of the command repeats has no line. Defaults to the list itself.
+   */
+  entry?: ReadonlyArray<GameEvent | LooseEvent>;
 }
 
 /** True when an event is visible to players. */
@@ -3617,6 +3623,7 @@ export function describeEvents(
   );
   const list = kept.flatMap((index) => (events[index] === undefined ? [] : [events[index]]));
   const messages = kept.map((index) => options.messages?.[index]);
+  const entry = options.entry ?? list;
   const messageOption = (index: number): { message?: string } => {
     const message = messages[index];
     return message === undefined ? {} : { message };
@@ -3634,7 +3641,7 @@ export function describeEvents(
   const paidOut = new Set<number>();
   for (let index = 0; index < list.length; index += 1) {
     const event = list[index];
-    if (event === undefined || isSilentEvent(event) || saidElsewhere(event, list)) continue;
+    if (event === undefined || isSilentEvent(event) || saidElsewhere(event, entry)) continue;
     // A feature used with no success text has no line: the entry's heading names the act (osrlib 2.29.0).
     if (
       event.event_type === 'feature_used' &&
@@ -4028,7 +4035,7 @@ export function describeEvents(
         continue;
       }
     }
-    lines.push(describeEvent(event, learned, { ...messageOption(index), entry: list }));
+    lines.push(describeEvent(event, learned, { ...messageOption(index), entry }));
   }
   return lines;
 }

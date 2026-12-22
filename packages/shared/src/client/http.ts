@@ -1040,14 +1040,17 @@ export class BxvttClient {
    * @param tableId - The table ID.
    * @param memberId - The party member ID.
    * @param declaration - The declaration, without `character_id`.
+   * @param round - The `round` of the declarations that the choice was made from. When another round is open, the
+   *   server answers `409 revision_conflict` and stores nothing.
    */
   declare(
     tableId: string,
     memberId: string,
     declaration: DeclarationBody | Partial<BattleDeclaration>,
+    round?: number,
   ): Promise<DeclarationsState> {
     return this.request('PUT', `/api/tables/${enc(tableId)}/game/declarations/${enc(memberId)}`, {
-      body: { declaration },
+      body: { declaration, ...(round === undefined ? {} : { round }) },
     });
   }
 

@@ -1,0 +1,137 @@
+import type { MemberView } from '@bxvtt/shared/bxapi';
+import { act, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { useRefereePerson, useTableUi } from '@/app';
+import type { FixtureRole, Snapshot } from '@/app/testing/fixtures';
+import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
+import { HILD, MIREL, withCompany } from '@/features/combat/company.fixtures';
+import { useTownUi } from '@/features/town/townUi';
+import { allowRetainers } from '@/features/town/testKit';
+import { TownStage } from '@/features/town/TownStage';
+import { LastStanding } from './LastStanding';
+
+/** The party with everyone dead but the deserter Hild, or but Mirel, whom the referee controls. */
+function only(who: 'Hild' | 'Mirel', stage: 'town' | 'exploring', role: FixtureRole): Snapshot {
+  const snapshot = withCompany(stage, role, { deserting: true });
+  const view = snapshot.game?.view;
+  if (!view) throw new Error('The fixture has no game.');
+  view.party = view.party.map((member): MemberView =>
+    member.id === HILD && who === 'Hild' ? member : { ...member, conditions: ['dead'], current_hp: 0 },
+  );
+  if (who === 'Hild') view.companions = [];
+  view.can_travel_to_town = stage === 'exploring';
+  view.town_healing_prices = { raise_dead: 1500 };
+  view.town_healing_funds_gp = 0;
+  view.town_healing_rejections = Object.fromEntries(
+    view.party.map((member) => [
+      member.id,
+      { raise_dead: member.name === 'Wren' ? [{ code: 'x', params: {} }] : [] },
+    ]),
+  ) as never;
+  return snapshot;
+}
+
+function notice(snapshot: Snapshot, preferences: { refereeLens?: boolean } = {}) {
+  const api = createFakeApi();
+  return Object.assign(renderWithTable(<LastStanding />, { snapshot, api, preferences }), { api });
+}
+
+const buttons = () => screen.queryAllByRole('button').map((button) => button.textContent);
+
+beforeEach(() => useTownUi.getState().reset());
+afterEach(() => {
+  useRefereePerson.getState().done();
+  useTableUi.getState().reset();
+});
+
+describe('LastStanding', () => {
+  it('offers the trip to town when only a deserter is left in a dungeon', async () => {
+    const { api, user } = notice(only('Hild', 'exploring', 'player'));
+    expect(screen.getByRole('status')).toHaveTextContent('Only Hild is left');
+    await user.click(screen.getByRole('button', { name: 'Travel to town' }));
+    await waitFor(() => expect(api.sendCommand).toHaveBeenCalled());
+    expect(api.sendCommand.mock.calls[0]?.[1]).toEqual({ command_type: 'travel_to_town' });
+  });
+
+  it("offers no trip that the party can't make from where it stands", () => {
+    const snapshot = only('Hild', 'exploring', 'player');
+    if (snapshot.game) snapshot.game.view.can_travel_to_town = false;
+    notice(snapshot);
+    expect(buttons()).toEqual([]);
+  });
+
+  it('names only the dead whom the temple can raise, and leads to the temple', async () => {
+    const snapshot = only('Hild', 'town', 'player');
+    if (snapshot.game) snapshot.game.view.town_healing_funds_gp = 1500;
+    const { user } = notice(snapshot);
+    expect(screen.getByRole('status')).toHaveTextContent('the temple can raise Brenna, Osric, or Tamsin.');
+    await user.click(screen.getByRole('button', { name: 'Visit the temple' }));
+    expect(useTownUi.getState().section).toBe('temple');
+    expect(screen.queryByRole('button', { name: 'Visit the temple' })).not.toBeInTheDocument();
+  });
+
+  it('shows once on the town square and on each of its pages', () => {
+    for (const section of ['square', 'outfitter', 'temple', 'treasure', 'rest', 'retainers'] as const) {
+      const snapshot = only('Hild', 'town', 'player');
+      // The helper makes everyone a player character, so this puts Hild’s terms back.
+      const hild = snapshot.game?.view.party.find((member) => member.id === HILD);
+      if (!hild) throw new Error('The fixture has no Hild.');
+      const terms = { kind: hild.kind, controller_id: hild.controller_id, retainer: hild.retainer };
+      allowRetainers(snapshot);
+      Object.assign(hild, terms);
+      const { unmount } = renderWithTable(<TownStage />, { snapshot });
+      act(() => useTownUi.getState().setSection(section, null, null));
+      expect(useTownUi.getState().section).toBe(section);
+      const onPage = document.querySelector('[data-town-page]') !== null;
+      expect({ section, onPage }).toEqual({ section, onPage: section !== 'square' });
+      expect(screen.getAllByText('Only Hild is left')).toHaveLength(1);
+      unmount();
+    }
+  });
+
+  it("leaves the choice to the referee when the party can't pay the temple", async () => {
+    const { unmount } = notice(only('Hild', 'town', 'player'));
+    expect(screen.getByRole('status')).toHaveTextContent('The referee decides what happens next.');
+    expect(buttons()).toEqual([]);
+    unmount();
+    const { user } = notice(only('Hild', 'town', 'referee'));
+    expect(screen.getByRole('status')).toHaveTextContent('You decide what happens next.');
+    await user.click(screen.getByRole('button', { name: 'Open saves' }));
+    expect(useTableUi.getState().savesOpen).toBe(true);
+    await user.click(screen.getByRole('button', { name: 'Set terms' }));
+    expect(useRefereePerson.getState().request?.memberId).toBe(HILD);
+  });
+
+  it('says that the referee acts for the party when only their companion is left', () => {
+    const { unmount } = notice(only('Mirel', 'exploring', 'player'));
+    expect(screen.getByRole('status')).toHaveTextContent('Only Mirel is left');
+    expect(buttons()).toEqual([]);
+    unmount();
+    notice(only('Mirel', 'exploring', 'referee'));
+    screen.getByRole('button', { name: 'Referee panel' }).click();
+    expect(useRefereePerson.getState().request?.memberId).toBe(MIREL);
+  });
+
+  it('keeps the referee panel’s button for the lens, because the panel shows only then', () => {
+    notice(only('Hild', 'exploring', 'referee'), { refereeLens: false });
+    expect(buttons()).toEqual(['Travel to town']);
+  });
+
+  it('draws nothing while a player gives the orders of someone standing', () => {
+    const snapshot = only('Hild', 'exploring', 'player');
+    const wren = snapshot.game?.view.party[1];
+    if (!wren) throw new Error('The fixture has no Wren.');
+    wren.conditions = [];
+    notice(snapshot);
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  it('counts someone turned to stone as fallen', () => {
+    const snapshot = only('Hild', 'exploring', 'player');
+    const wren = snapshot.game?.view.party[1];
+    if (!wren) throw new Error('The fixture has no Wren.');
+    wren.conditions = ['petrified'];
+    notice(snapshot);
+    expect(screen.getByRole('status')).toHaveTextContent('Only Hild is left');
+  });
+});

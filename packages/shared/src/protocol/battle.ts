@@ -55,6 +55,12 @@ export type DeclarationBody = z.infer<typeof DeclarationBody>;
 /** Body of `PUT /api/tables/{table_id}/game/declarations/{member_id}`. The seat's user or a referee may send it. */
 export const SaveDeclarationRequest = z.strictObject({
   declaration: DeclarationBody,
+  /**
+   * The `round` of the declarations that the sender chose from. When another round is open by the time the request
+   * arrives, the server answers 409 `revision_conflict` and stores nothing, so an action chosen for one round is never
+   * declared for the next. Without it, the declaration is for the round that is open.
+   */
+  round: z.number().int().optional(),
 });
 /** Body of `PUT /api/tables/{table_id}/game/declarations/{member_id}`. */
 export type SaveDeclarationRequest = z.infer<typeof SaveDeclarationRequest>;
@@ -119,6 +125,20 @@ export const RoundProjection = z.object({
 export type RoundProjection = z.infer<typeof RoundProjection>;
 
 /**
+ * Why the server couldn't resolve a round by itself, as the problem code that a person who asked for it would read:
+ * the game service is unreachable, out of date, out of storage, or busy, or (`bxapi_error`) anything else went wrong.
+ */
+export const ResolveFailure = z.enum([
+  'bxapi_error',
+  'bxapi_unavailable',
+  'bxapi_outdated',
+  'bxapi_storage_full',
+  'session_busy',
+]);
+/** Why the server couldn't resolve a round by itself. */
+export type ResolveFailure = z.infer<typeof ResolveFailure>;
+
+/**
  * The declarations for the current battle round. Everyone at the table sees them, because the party plans
  * together. The `declarations` WebSocket message carries the same object.
  *
@@ -167,6 +187,14 @@ export const DeclarationsState = z.object({
    * Optional in the type so that the web fixtures captured before it compile. This server always sends it.
    */
   preview_unavailable: z.boolean().optional(),
+  /**
+   * Why the round is still open although everyone has declared, the table's `auto_resolve` is on, and nothing is
+   * refused: the server sent these declarations to bxapi, and bxapi failed. `null` when that hasn't happened. The
+   * server doesn't try again by itself. A changed declaration clears the failure, and so does a round that resolves.
+   * The caller or a referee can also try again with `POST /api/tables/{table_id}/game/declarations/resolve`. Optional in
+   * the type so that the web fixtures captured before it compile. This server always sends it.
+   */
+  resolve_failed: ResolveFailure.nullable().optional(),
   /**
    * Each member's declaration in the last round the battle resolved, keyed by member ID, with the same fields as a
    * stored declaration in `declarations`. A member whom a referee's early resolve left to hold has `hold`. Empty in

@@ -85,7 +85,6 @@ export function Aftermath({
 }: AftermathProps) {
   const feed = useFeed();
   const ctx = useTextContext();
-  const people = useCombatPeople();
   const reduce = useReduceMotion();
   // Below the phone breakpoint the summary fills the phone battle view, with touch-sized controls.
   const phone = useMediaQuery(`(max-width: ${breakpoints.phone - 1}px)`);
@@ -99,6 +98,8 @@ export function Aftermath({
   const playback = usePlayback(
     played ? { afterSeq, accept, history: true, historyFrom: afterSeq } : { afterSeq, accept },
   );
+  // The track draws the fight as it stood, so its colors come from there too: a deserter has left the party by now.
+  const people = useCombatPeople((playback.current ?? playback.last)?.before ?? null);
   // The party panel and the top bar follow the last round while it plays here, and settle when it ends.
   usePublishPlayback(playback, useParty());
   // Once played, the last entry is the history the summary starts from, at `afterSeq` itself.
@@ -264,6 +265,21 @@ export function Aftermath({
                 <dt>Fallen</dt>
                 <dd>{joinList(summary.fallen)}</dd>
               </div>
+            )}
+            {(
+              [
+                ['Deserted', summary.deserted],
+                ['Joined', summary.joined],
+                ['Left', summary.left],
+              ] as const
+            ).map(
+              ([label, names]) =>
+                names.length > 0 && (
+                  <div key={label} className={styles.fact}>
+                    <dt>{label}</dt>
+                    <dd>{joinList([...names])}</dd>
+                  </div>
+                ),
             )}
           </dl>
           <PickUp />
@@ -622,6 +638,8 @@ export function RestoreAftermath() {
             revision: end.revision,
             encounter: end.encounter,
             party: end.party,
+            companions: end.companions,
+            marching_order: end.marching_order,
             referee: null,
           });
       })

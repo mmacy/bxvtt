@@ -15,7 +15,6 @@ import {
   useCanActForParty,
   useGame,
   useIsReferee,
-  useShortcut,
   useTextContext,
 } from '@/app';
 import { ActionBarDivider, ActionBarItem, Button, type IconName } from '@/ui';
@@ -37,6 +36,7 @@ import { useTacticalUi } from './state';
 import { useWaitingForOthers, waitingToStart } from './statusSentence';
 import { hasWork } from './tactics';
 import styles from '../combat.module.css';
+import { useBattleShortcut } from '../useBattleShortcut';
 
 const GROUP = 'Battle';
 
@@ -126,7 +126,7 @@ export function TacticalActions() {
     for (const member of state?.options?.members ?? []) {
       if (people.isMine(member.character_id) || !hasSomethingToDeclare(member)) continue;
       if (declarationState(state?.declarations[member.character_id]) !== 'undecided') continue;
-      const owner = people.ownerOf(member.character_id)?.name ?? 'The referee';
+      const owner = people.ownerOf(member.character_id)?.name ?? (isReferee ? 'You' : 'The referee');
       byOwner.set(owner, [...(byOwner.get(owner) ?? []), memberName(member.character_id, ctx)]);
     }
     return [...byOwner].map(([owner, members]) => ({ owner, members }));
@@ -174,7 +174,7 @@ export function TacticalActions() {
   const showParty = view?.round_open === true && ending.length > 1 && myActing.length > 0 && !monstersActing;
   const nobodyWorks = acting.every((id) => !hasWork(workOf(id)));
 
-  useShortcut({
+  useBattleShortcut({
     id: 'tactical.start',
     keys: 'mod+enter',
     label: 'Start the round',
@@ -182,7 +182,7 @@ export function TacticalActions() {
     enabled: showStart,
     run: startRound,
   });
-  useShortcut({
+  useBattleShortcut({
     id: 'tactical.end',
     keys: 'e',
     label: "End the selected character's turn",
@@ -190,7 +190,7 @@ export function TacticalActions() {
     enabled: showEnd,
     run: endTurn,
   });
-  useShortcut({
+  useBattleShortcut({
     id: 'tactical.end.party',
     keys: 'shift+e',
     label: "End the party's turn",
@@ -198,7 +198,7 @@ export function TacticalActions() {
     enabled: showParty,
     run: endParty,
   });
-  useShortcut({
+  useBattleShortcut({
     id: 'tactical.delay',
     keys: 'd',
     label: "Delay the selected character's turn",
@@ -206,7 +206,7 @@ export function TacticalActions() {
     enabled: showEnd && canDelay,
     run: delay,
   });
-  useShortcut({
+  useBattleShortcut({
     id: 'tactical.skip',
     keys: 'escape',
     label: 'Cancel, or skip ahead',

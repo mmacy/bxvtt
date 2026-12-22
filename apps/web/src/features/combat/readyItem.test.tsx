@@ -109,10 +109,15 @@ describe('the Ready tab in a battle', () => {
     expect(api.declare).not.toHaveBeenCalled();
 
     await user.click(bowTile);
-    expect(api.declare).toHaveBeenCalledWith(store.getState().tableId, WREN, {
-      action: 'ready_item',
-      item_id: 'short_bow',
-    });
+    expect(api.declare).toHaveBeenCalledWith(
+      store.getState().tableId,
+      WREN,
+      {
+        action: 'ready_item',
+        item_id: 'short_bow',
+      },
+      expect.any(Number),
+    );
   });
 
   it('leaves out what a readying puts away when a curse holds it, since the reason names the item', async () => {
@@ -177,10 +182,15 @@ describe('the Ready tab in a battle', () => {
     await user.click(within(composer).getByRole('radio', { name: 'Ready' }));
     await user.click(within(composer).getByRole('button', { name: 'Ready a short bow' }));
     // bxapi refuses a readying that carries a move, so the withdrawal doesn't come along.
-    expect(api.declare).toHaveBeenCalledWith(store.getState().tableId, WREN, {
-      action: 'ready_item',
-      item_id: 'short_bow',
-    });
+    expect(api.declare).toHaveBeenCalledWith(
+      store.getState().tableId,
+      WREN,
+      {
+        action: 'ready_item',
+        item_id: 'short_bow',
+      },
+      expect.any(Number),
+    );
   });
 });
 

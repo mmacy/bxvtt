@@ -217,6 +217,9 @@ export const useCommandSchema = (commandType: string | null) =>
   useRulesEntry<CommandDetail>(commandType === null ? null : `commands/${commandType}`);
 /** Every equipment entry in full, with each item's combat qualities. */
 export const useFullEquipmentCatalog = () => useCatalog<FullCatalog<'equipment'>>(FULL_EQUIPMENT);
+/** Every spell in full, with the usages of each form, or nothing while `load` is `false`. */
+export const useFullSpellCatalog = (load: boolean) =>
+  useCatalog<FullCatalog<'spells'>>(load ? FULL_SPELLS : null);
 /** The license of the rules content. */
 export const useRulesLicense = () => useRulesEntry<RulesLicense>('license');
 

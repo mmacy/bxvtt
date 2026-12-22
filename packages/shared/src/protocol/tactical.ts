@@ -119,7 +119,8 @@ export type TacticalActionBody = z.infer<typeof TacticalActionBody>;
  * `view.companions`) would say what is on a sheet the players don't see. A player's `options` leave the companion out,
  * the companion's entry in `turns` has only the `rejection` `party.control.referee_controls`, `declarations`,
  * `declared_by`, and `previous` have no entry for the companion, and a refusal of the companion's declaration has that
- * same code. A referee's copy has all of it.
+ * same code. `declared` lists the companion's ID once a declaration is stored, and says nothing of what it is. A
+ * referee's copy has all of it.
  * Once the round opens, bxapi's player view shows everyone's declaration in `encounter.tactical.declarations`, the
  * companion's included.
  *
@@ -145,6 +146,11 @@ export const TacticalState = z.object({
    * while a round is open, outside a battle, and when the preview failed (`unavailable`).
    */
   options: z.custom<TacticalDeclarationPreview>().nullable(),
+  /**
+   * Between rounds, the IDs of the members who have a stored declaration, an empty one included, in the order of the
+   * members on the field. Empty while a round is open.
+   */
+  declared: z.array(z.string()),
   /**
    * Between rounds, the stored declarations by member ID, each with `character_id` filled in. Empty while a round is
    * open. A member with no entry hasn't decided. An entry with no field but `character_id` is an empty declaration,

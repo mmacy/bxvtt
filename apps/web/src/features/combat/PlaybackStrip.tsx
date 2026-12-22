@@ -11,7 +11,7 @@ import {
 } from '@bxvtt/shared/text';
 import { useCallback, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
-import { formatShortcut, PLAYBACK_SPEEDS, usePreferences, useReduceMotion, useShortcut } from '@/app';
+import { formatShortcut, PLAYBACK_SPEEDS, usePreferences, useReduceMotion } from '@/app';
 import {
   ariaKeyShortcuts,
   Badge,
@@ -30,6 +30,7 @@ import type { Beat, RoundDigest } from './playback';
 import { SPEEDS } from './transport';
 import type { PlaybackItem, PlaybackView } from './usePlayback';
 import styles from './combat.module.css';
+import { useBattleShortcut } from './useBattleShortcut';
 
 const ICONS: Partial<Record<EventIcon, IconName>> = {
   step: 'footprints',
@@ -151,7 +152,7 @@ export function PlaybackStrip({
   // The strip's text box, which a beat's lines must fit. State, so the lines measure once the box is attached.
   const [body, setBody] = useState<HTMLDivElement | null>(null);
   const group = 'Battle';
-  useShortcut({
+  useBattleShortcut({
     id: 'combat.playback.skip',
     keys: PLAYBACK_KEYS.skip,
     label: 'Skip round playback',
@@ -159,7 +160,7 @@ export function PlaybackStrip({
     enabled: shortcuts && playing,
     run: skip,
   });
-  useShortcut({
+  useBattleShortcut({
     id: 'combat.playback.pause',
     keys: PLAYBACK_KEYS.pause,
     label: paused ? 'Resume round playback' : 'Pause round playback',
@@ -167,7 +168,7 @@ export function PlaybackStrip({
     enabled: shortcuts && playing,
     run: playback.togglePause,
   });
-  useShortcut({
+  useBattleShortcut({
     id: 'combat.playback.forward',
     keys: PLAYBACK_KEYS.forward,
     label: 'Step forward one beat',
@@ -175,7 +176,7 @@ export function PlaybackStrip({
     enabled: shortcuts && playing,
     run: playback.stepForward,
   });
-  useShortcut({
+  useBattleShortcut({
     id: 'combat.playback.back',
     keys: PLAYBACK_KEYS.back,
     label: playing ? 'Step back one beat' : 'Step back into the last round',

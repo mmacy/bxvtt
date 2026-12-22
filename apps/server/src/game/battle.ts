@@ -6,6 +6,7 @@ import type {
   BattleEnd,
   DeclarationRefusal,
   DeclarationsState,
+  ResolveFailure,
   ResolveRoundResult,
   Role,
   RoundProjection,
@@ -65,6 +66,21 @@ interface Preview {
   failedAt: number | null;
 }
 
+/** The failures that a table reads in their own words. Any other is an unexpected response from bxapi. */
+const NAMED_FAILURES: ReadonlySet<string> = new Set<ResolveFailure>([
+  'bxapi_unavailable',
+  'bxapi_outdated',
+  'bxapi_storage_full',
+  'session_busy',
+]);
+
+/** What a failed resolution tells the table. */
+function failureOf(error: unknown): ResolveFailure {
+  return error instanceof ApiError && NAMED_FAILURES.has(error.code)
+    ? (error.code as ResolveFailure)
+    : 'bxapi_error';
+}
+
 /** A refusal as a comparable key: its member, its code, and its params. */
 function refusalKey(refusal: DeclarationRefusal): string {
   return JSON.stringify([refusal.member_id, refusal.code, refusal.params]);
@@ -119,6 +135,11 @@ export class BattleService {
     player: new Map(),
     referee: new Map(),
   };
+  /**
+   * The last round that the server couldn't resolve by itself, by table, with the key of the declarations it sent, so
+   * a changed declaration or a new revision leaves the failure behind. The server holds it in memory only.
+   */
+  private readonly failures = new Map<string, { key: string; failure: ResolveFailure }>();
   /**
    * Each table's last battle as the player view stated it just before the command that ended it, with the session
    * it belongs to. The server holds it in memory only, so a restart forgets it.
@@ -336,7 +357,10 @@ export class BattleService {
     const declarers = live.view.encounter?.declarers ?? [];
     const { declarations, declaredBy } = this.stored(live);
     const declared = declarers.filter((memberId) => declarations[memberId] !== undefined);
-    const preview = declared.length === 0 ? null : await this.preview(live, this.plan(live), 'referee');
+    const plan = this.plan(live);
+    const failed = this.failures.get(live.tableId);
+    const failure = failed?.key === this.previewKey(live, plan) ? failed.failure : null;
+    const preview = declared.length === 0 ? null : await this.preview(live, plan, 'referee');
     return {
       active: true,
       revision,
@@ -348,6 +372,8 @@ export class BattleService {
       refusals: preview?.refusals ?? [],
       projection: preview?.projection ?? null,
       preview_unavailable: preview?.failedAt != null,
+      // A refusal says more than a failure, so it takes the failure's place.
+      resolve_failed: (preview?.refusals ?? []).length === 0 ? failure : null,
       previous: this.previous(live),
     };
   }
@@ -419,6 +445,7 @@ export class BattleService {
       );
     }
     this.forgetPreviews(live.tableId);
+    this.failures.delete(live.tableId);
   }
 
   private forgetPreviews(tableId: string): void {
@@ -427,12 +454,13 @@ export class BattleService {
   }
 
   /**
-   * Forgets the preview the server holds for a table that was deleted.
+   * Forgets the previews and the failure the server holds for a table that was deleted.
    *
    * @param tableId - The deleted table.
    */
   forgetTable(tableId: string): void {
     this.forgetPreviews(tableId);
+    this.failures.delete(tableId);
     this.ends.delete(tableId);
   }
 
@@ -464,7 +492,9 @@ export class BattleService {
    * @param role - The user's role.
    * @param memberId - The member.
    * @param declaration - The declaration, parsed, so it holds only the fields bxapi defines.
+   * @param round - The round the sender chose for, as `DeclarationsState.round` states it, if they said.
    * @param requestId - The request ID, for bxapi's log.
+   * @throws ApiError `revision_conflict` when another round is open.
    */
   async save(
     tableId: string,
@@ -472,10 +502,15 @@ export class BattleService {
     role: Role,
     memberId: string,
     declaration: DeclarationBody,
+    round: number | undefined,
     requestId: string,
   ): Promise<DeclarationsState> {
     return this.game.locked(tableId, async () => {
       const live = await this.requireBattle(tableId);
+      if (round !== undefined && round !== roundOf(live))
+        throw new ApiError('revision_conflict', 'The round resolved before the declaration arrived.', {
+          revision: live.revision,
+        });
       this.checkMember(live, user, role, memberId);
       const stored = { ...declaration, character_id: memberId };
       this.ctx.db.run(
@@ -491,12 +526,7 @@ export class BattleService {
       );
       await this.pushLocked(tableId);
       if (this.ctx.tables.settings(tableId).auto_resolve && (await this.readyToResolve(live))) {
-        try {
-          await this.resolveLocked(live, user.id, false, requestId);
-        } catch (error) {
-          // The declaration is saved either way. The table can resolve the round again.
-          this.ctx.log.warn({ err: error, table: tableId }, 'could not resolve the round automatically');
-        }
+        await this.autoResolveLocked(live, user.id, requestId);
       }
       return this.stateOrInactive(await this.game.require(tableId), role);
     });
@@ -715,8 +745,25 @@ export class BattleService {
     await this.game.locked(tableId, async () => {
       const live = await this.game.current(tableId);
       if (live === null) return;
-      if (await this.readyToResolve(live)) await this.resolveLocked(live, user.id, false, 'auto-resolve');
+      if (await this.readyToResolve(live)) await this.autoResolveLocked(live, user.id, 'auto-resolve');
     });
+  }
+
+  /**
+   * Resolves the round without anyone asking for it. A failure doesn't fail the request that led here, because the
+   * declaration or the setting it saved stays: the declarations state tells the table instead (`resolve_failed`). The
+   * caller holds the table's lock.
+   */
+  private async autoResolveLocked(live: LiveGame, userId: string, requestId: string): Promise<void> {
+    // The declarations as bxapi gets them. A resolution that failed after it changed the game has a new revision.
+    const key = this.previewKey(live, this.plan(live));
+    try {
+      await this.resolveLocked(live, userId, false, requestId);
+    } catch (error) {
+      this.ctx.log.warn({ err: error, table: live.tableId }, 'could not resolve the round automatically');
+      this.failures.set(live.tableId, { key, failure: failureOf(error) });
+      await this.pushLocked(live.tableId);
+    }
   }
 
   /**
@@ -834,6 +881,7 @@ export class BattleService {
         refusals: [],
         projection: null,
         preview_unavailable: false,
+        resolve_failed: null,
         previous: {},
       }
     );
@@ -880,7 +928,7 @@ export function registerBattleRoutes(app: FastifyInstance, ctx: Context): void {
         },
       );
     }
-    return battle.save(tableId, user, role, memberId, body.declaration, request.id);
+    return battle.save(tableId, user, role, memberId, body.declaration, body.round, request.id);
   });
 
   app.delete('/api/tables/:tableId/game/declarations/:memberId', async (request) => {

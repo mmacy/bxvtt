@@ -1,0 +1,6 @@
+/* In town the notice lines up with the page below it. */
+.inTown {
+  max-width: var(--page-max);
+  margin-inline: auto;
+  margin-bottom: var(--space-4);
+}

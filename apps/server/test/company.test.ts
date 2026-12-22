@@ -2,6 +2,8 @@ import { readFile } from 'node:fs/promises';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { BxvttProblemError } from '@bxvtt/shared/client';
 import type { CommandResult, DeclarationsState, GameState, TacticalState } from '@bxvtt/shared/protocol';
+import { memberTest, redactForPlayers } from '@bxvtt/shared/protocol';
+import { BxapiProblem, BxapiUnreachable } from '../src/bxapi';
 import type { TestConnection, TestServer, TestUser } from './helpers';
 import {
   comparePlayerCopies,
@@ -134,6 +136,30 @@ describe('a party with retainers and a companion of the referee', () => {
     const state = await user.client.getDeclarations(tableId);
     if (state === null) throw new Error('The table is not in a battle.');
     return state;
+  };
+
+  /**
+   * Expects the players' copy of every entry that Bob reads to come out of the referee's own copy, with the companions
+   * it names. A client does this for a referee with the lens off.
+   */
+  const expectPlayersCopies = async (tableId: string) => {
+    const read = async (user: TestUser) =>
+      (await user.client.getFeed(tableId)).entries.flatMap((entry) => (entry.kind === 'game' ? [entry] : []));
+    const theirs = new Map((await read(bob)).map((entry) => [entry.seq, entry]));
+    const mine = (await read(referee)).filter((entry) => theirs.has(entry.seq));
+    expect(mine.some((entry) => entry.names?.companions?.includes(MIREL))).toBe(true);
+    for (const entry of mine) {
+      const companions = new Set(entry.names?.companions);
+      const visible = entry.events.map((event) => event.visibility !== 'referee');
+      const copy = redactForPlayers(
+        entry.events.filter((_event, index) => visible[index]),
+        entry.messages.filter((_line, index) => visible[index]),
+        memberTest(Object.keys(entry.names?.members ?? {})),
+        (id) => companions.has(id),
+      );
+      const { events, messages } = theirs.get(entry.seq) ?? {};
+      expect(copy).toEqual({ events, messages });
+    }
   };
 
   /** Everything Bob received, over HTTP and over the WebSocket. */
@@ -337,6 +363,98 @@ describe('a party with retainers and a companion of the referee', () => {
       table.bobWs.close();
     }, 60_000);
 
+    /** Makes bxapi fail to resolve a round while `failure` returns an error, and returns how to undo it. */
+    const failRounds = (failure: () => Error | null): (() => void) => {
+      const bxapi = server.server.ctx.bxapi;
+      const original = bxapi.request;
+      bxapi.request = (async (method: string, path: string, options?: Parameters<typeof original>[2]) => {
+        const error = options?.rawBody?.includes('"resolve_battle_round"') === true ? failure() : null;
+        if (error !== null) throw error;
+        return original.call(bxapi, method, path, options);
+      }) as typeof bxapi.request;
+      return () => {
+        bxapi.request = original;
+      };
+    };
+
+    it('tells everyone when bxapi fails to resolve the round by itself, until an action changes or the round resolves', async () => {
+      const table = await company({ auto_resolve: true });
+      await fight(table);
+      const { tableId } = table;
+      let failure: Error | null = new BxapiProblem(
+        500,
+        { code: 'internal_error', detail: 'The server failed to handle the request.', status: 500 },
+        null,
+      );
+      const restore = failRounds(() => failure);
+      const hold = { action: 'hold' } as never;
+      const latest = () =>
+        table.bobWs.messages.findLast((message) => message.type === 'declarations')?.declarations;
+      try {
+        for (const [user, id] of [
+          [alice, WREN],
+          [alice, HILD],
+          [bob, ODO],
+          [bob, BREE],
+        ] as const)
+          expect((await user.client.declare(tableId, id, hold)).resolve_failed).toBeNull();
+        // The declaration is saved, and nobody asked for the round, so the referee's request succeeds.
+        const last = await referee.client.declare(tableId, MIREL, hold);
+        expect(last).toMatchObject({ round: 0, resolve_failed: 'bxapi_error' });
+        expect((await declarations(bob, tableId)).resolve_failed).toBe('bxapi_error');
+        await waitFor(() => latest()?.resolve_failed === 'bxapi_error');
+
+        // Another action clears it, and this time nothing answers.
+        expect((await bob.client.clearDeclaration(tableId, ODO)).resolve_failed).toBeNull();
+        await waitFor(() => latest()?.resolve_failed === null);
+        failure = new BxapiUnreachable('refused', false);
+        expect((await bob.client.declare(tableId, ODO, hold)).resolve_failed).toBe('bxapi_unavailable');
+
+        // The caller tries again.
+        failure = null;
+        const retried = await alice.client.resolveRound(tableId);
+        expect(retried.accepted).toBe(true);
+        expect(retried.declarations).toMatchObject({ round: 1, resolve_failed: null });
+      } finally {
+        restore();
+        table.bobWs.close();
+      }
+    }, 60_000);
+
+    it('refuses a declaration made for a round that has resolved, and stores nothing', async () => {
+      const table = await company();
+      await fight(table);
+      const { tableId } = table;
+      const hold = { action: 'hold' } as const;
+      const chosen = (await declarations(alice, tableId)).round ?? undefined;
+      expect((await alice.client.declare(tableId, WREN, hold, chosen)).declared).toContain(WREN);
+      expect((await referee.client.resolveRound(tableId, true)).accepted).toBe(true);
+
+      const stale = await refused(alice.client.declare(tableId, HILD, hold, chosen));
+      expect(stale).toMatchObject({ status: 409, code: 'revision_conflict' });
+      expect(await declarations(alice, tableId)).toMatchObject({ round: 1, declared: [] });
+      // Without a round, the declaration is for the one that is open, as an older client sends it.
+      expect((await alice.client.declare(tableId, HILD, hold)).declared).toEqual([HILD]);
+      table.bobWs.close();
+    }, 60_000);
+
+    it('keeps a changed setting when the round it starts fails', async () => {
+      const table = await company();
+      await fight(table);
+      const { tableId } = table;
+      for (const id of [WREN, ODO, HILD, BREE, MIREL])
+        await referee.client.declare(tableId, id, { action: 'hold' } as never);
+      const restore = failRounds(() => new BxapiUnreachable('refused', false));
+      try {
+        const updated = await referee.client.updateTable(tableId, { settings: { auto_resolve: true } });
+        expect(updated.settings.auto_resolve).toBe(true);
+        expect((await declarations(alice, tableId)).resolve_failed).toBe('bxapi_unavailable');
+      } finally {
+        restore();
+        table.bobWs.close();
+      }
+    }, 60_000);
+
     it("lets the employer's player order a deserter who is fleeing, and fills the rest with hold", async () => {
       const table = await company();
       await fight(table);
@@ -381,9 +499,21 @@ describe('a party with retainers and a companion of the referee', () => {
       expect((await refused(bob.client.declareTactical(tableId, HILD, {}))).detail).toBe(
         "Only the player in Wren's seat or a referee can declare for Hild.",
       );
+      const undeclared = await state(bob);
+      expect(undeclared.declared).not.toContain(MIREL);
+      const pushed = table.bobWs.messages.length;
+      await referee.client.declareTactical(tableId, MIREL, { gaze_defense: 'avert_eyes' });
+      const forReferee = await state(referee);
+      expect(forReferee.declared).toContain(MIREL);
+      expect(forReferee.declarations[MIREL]).toMatchObject({ gaze_defense: 'avert_eyes' });
+      // The only thing that changes for a player is that the referee has declared, here and in the pushed frame.
+      const declared = { ...undeclared, declared: [...undeclared.declared, MIREL] };
+      expect(await state(bob)).toEqual(declared);
+      const frame = () => table.bobWs.messages.slice(pushed).find((message) => message.type === 'tactical');
+      await waitFor(() => frame() !== undefined);
+      expect(frame()).toEqual({ type: 'tactical', tactical: declared });
       await referee.client.declareTactical(tableId, MIREL, {});
-      expect(Object.keys((await state(referee)).declarations)).toContain(MIREL);
-      expect(Object.keys((await state(bob)).declarations)).not.toContain(MIREL);
+      expect((await state(bob)).declared).toContain(MIREL);
       const opened = await alice.client.openTacticalRound(tableId);
       expect(opened.accepted).toBe(true);
 
@@ -443,6 +573,9 @@ describe('a party with retainers and a companion of the referee', () => {
       expect(seenActing).toContain(MIREL);
       expect(endedByCaller).toBe(true);
       expect((await state(referee)).round_open).toBe(false);
+      // The round rolled Mirel's initiative, whose numbers the players don't read.
+      expect(JSON.stringify(await bob.client.getFeed(tableId))).toContain('tactical_initiative_rolled');
+      await expectPlayersCopies(tableId);
       table.bobWs.close();
     }, 60_000);
   });
@@ -592,6 +725,7 @@ describe('a party with retainers and a companion of the referee', () => {
         .flatMap((entry) => (entry.kind === 'game' ? entry.events : []))
         .find((event) => event.event_type === 'attack_rolled' && event.attacker_id === MIREL);
       expect(swing).toMatchObject({ modifier: null, total: null, attacker_sheet_hidden: true });
+      await expectPlayersCopies(tableId);
       const report = await comparePlayerCopies(
         server,
         (await referee.client.getGame(tableId)).session_id,

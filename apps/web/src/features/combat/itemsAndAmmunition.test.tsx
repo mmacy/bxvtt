@@ -80,25 +80,40 @@ describe('reading a scroll reversed (spec B-10)', () => {
     if (!readLight || !readSleep) throw new Error('No Read buttons.');
 
     await user.click(readLight);
-    expect(api.declare).toHaveBeenLastCalledWith(expect.any(String), 'character-0002', {
-      action: 'use_item',
-      item_id: 'magic-item-0001',
-    });
+    expect(api.declare).toHaveBeenLastCalledWith(
+      expect.any(String),
+      'character-0002',
+      {
+        action: 'use_item',
+        item_id: 'magic-item-0001',
+      },
+      expect.any(Number),
+    );
 
     await user.click(reverse);
     await user.click(readLight);
-    expect(api.declare).toHaveBeenLastCalledWith(expect.any(String), 'character-0002', {
-      action: 'use_item',
-      item_id: 'magic-item-0001',
-      reversed: true,
-    });
+    expect(api.declare).toHaveBeenLastCalledWith(
+      expect.any(String),
+      'character-0002',
+      {
+        action: 'use_item',
+        item_id: 'magic-item-0001',
+        reversed: true,
+      },
+      expect.any(Number),
+    );
 
     // The box belongs to its own scroll: the scroll of Sleep still reads its spell as written.
     await user.click(readSleep);
-    expect(api.declare).toHaveBeenLastCalledWith(expect.any(String), 'character-0002', {
-      action: 'use_item',
-      item_id: 'magic-item-0002',
-    });
+    expect(api.declare).toHaveBeenLastCalledWith(
+      expect.any(String),
+      'character-0002',
+      {
+        action: 'use_item',
+        item_id: 'magic-item-0002',
+      },
+      expect.any(Number),
+    );
   });
 });
 
@@ -185,11 +200,16 @@ describe('tiles judged with the chosen ammunition (spec B-3)', () => {
     await vi.waitFor(() => expect(tile()).not.toHaveAttribute('aria-disabled', 'true'));
     expect(tile()).toHaveAccessibleName('Shoot: the goblins, 30 feet away');
     await user.click(tile());
-    expect(api.declare).toHaveBeenLastCalledWith(expect.any(String), 'character-0002', {
-      action: 'attack',
-      weapon_id: 'short_bow',
-      ammunition_id: 'silver_tipped_arrow',
-      target_group_id: 'group-0001',
-    });
+    expect(api.declare).toHaveBeenLastCalledWith(
+      expect.any(String),
+      'character-0002',
+      {
+        action: 'attack',
+        weapon_id: 'short_bow',
+        ammunition_id: 'silver_tipped_arrow',
+        target_group_id: 'group-0001',
+      },
+      expect.any(Number),
+    );
   });
 });

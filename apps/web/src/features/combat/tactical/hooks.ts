@@ -5,7 +5,7 @@
  * The tactical state arrives in a frame of its own after the game frame, so for a moment the game can be newer than
  * the state. {@link useTacticalSlice} says so with `fresh`, and the screen offers nothing from a state that isn't.
  */
-import type { EncounterGroupView, TacticalView } from '@bxvtt/shared/bxapi';
+import type { EncounterGroupView, TacticalTurnPreview, TacticalView } from '@bxvtt/shared/bxapi';
 import { isProblem } from '@bxvtt/shared/client';
 import type { TacticalDeclarationBody, TacticalState } from '@bxvtt/shared/protocol';
 import { describeRejections, memberName } from '@bxvtt/shared/text';
@@ -16,6 +16,9 @@ import {
   toParamMap,
   useControllableMembers,
   useEncounter,
+  useIsReferee,
+  usePlayerView,
+  useRefereeLens,
   useSendCommand,
   useTableStore,
   useTableStoreApi,
@@ -47,9 +50,28 @@ export interface TacticalSlice {
   fresh: boolean;
 }
 
-/** The server's tactical state, and whether it is as new as the game state. */
+/**
+ * What a deserter can still do on their turn: move, and leave by an exit. bxapi's preview may list more, but it refuses
+ * everything else but the end of their turn.
+ */
+export function deserterTurn(preview: TacticalTurnPreview): TacticalTurnPreview {
+  return { ...preview, attacks: [], body_attacks: [], doors: [], magic: [], can_hide: false };
+}
+
+/** The server's tactical state, and whether it is as new as the game state. A deserter's turn has only their moves. */
 export function useTacticalSlice(): TacticalSlice {
-  const state = useTableStore((s) => s.tactical);
+  const latest = useTableStore((s) => s.tactical);
+  const party = useTableStore((s) => s.game?.view.party);
+  const state = useMemo(() => {
+    const deserters = (party ?? []).filter((member) => member.retainer?.deserting === true);
+    const turns = deserters.flatMap(({ id }): [string, TacticalTurnPreview][] => {
+      const preview = latest?.turns[id];
+      return preview === undefined ? [] : [[id, deserterTurn(preview)]];
+    });
+    return latest === null || turns.length === 0
+      ? latest
+      : { ...latest, turns: { ...latest.turns, ...Object.fromEntries(turns) } };
+  }, [latest, party]);
   const revision = useTableStore((s) => s.game?.revision ?? null);
   return useMemo(
     () => ({
@@ -61,20 +83,24 @@ export function useTacticalSlice(): TacticalSlice {
 }
 
 /**
- * The party members in the battle that the person may command: their seats, and for a referee every member. The
- * members on the field come first, in the combatants' order in the view, then those waiting to enter and those who
+ * The party members in the battle that the person may command: the ones they give the orders of, and for a referee every
+ * member. The companions whom the referee controls count while the lens is on. The members on the field come first, in the combatants' order in the view, then those waiting to enter and those who
  * left.
  */
 export function useMyCombatants(): readonly string[] {
   const view = useTacticalView();
   const controllable = useControllableMembers();
+  const companions = usePlayerView()?.companions;
+  const lens = useRefereeLens();
+  const referee = useIsReferee();
   return useMemo(() => {
-    const mine = new Set(controllable);
+    const hidden = referee && lens ? (companions ?? []).map((companion) => companion.id) : [];
+    const mine = new Set([...controllable, ...hidden]);
     const onField = (view?.combatants ?? [])
       .filter((combatant) => combatant.side === 'party' && mine.has(combatant.id))
       .map((combatant) => combatant.id);
     return [...onField, ...[...(view?.waiting ?? []), ...(view?.left ?? [])].filter((id) => mine.has(id))];
-  }, [view, controllable]);
+  }, [view, controllable, companions, referee, lens]);
 }
 
 /** Whether the party sees undead, which is when turning them is worth a reminder. */

@@ -22,6 +22,7 @@ import { ScenePanel } from '@/features/explore';
 import { TownStage, useSquareOnArrival } from '@/features/town';
 import { ConnectionBanner } from './ConnectionBanner';
 import { EndScreen } from './EndScreen';
+import { LastStanding, useLastStanding } from './LastStanding';
 import { LoadingScreen } from './LoadingScreen';
 import { MapStagePart } from './parts';
 import { Moments, useMomentsShown } from './Moments';
@@ -93,6 +94,8 @@ export function Stage() {
   const phone = useMediaQuery(`(max-width: ${breakpoints.phone - 1}px)`);
   const mapShown = useBattleMapShown();
   const momentsShown = useMomentsShown();
+  // In town the notice is the first thing in the town's content instead, where it covers nothing.
+  const lastStanding = useLastStanding() !== null && mode === 'exploring' && location?.kind === 'dungeon';
   // The board of a battle on the grid stays under its summary until the summary closes.
   const ended = useTacticalUi((s) => s.ended);
   const setEnded = useTacticalUi((s) => s.setEnded);
@@ -132,12 +135,13 @@ export function Stage() {
           className={cx(
             styles.overlayTop,
             !inTown && styles.overlayBelowChrome,
-            momentsShown && styles.overlaySpan,
+            (momentsShown || lastStanding) && styles.overlaySpan,
           )}
         >
           <ConnectionBanner floating />
           <RejoinPrompt />
           <PickPrompt />
+          {lastStanding && <LastStanding />}
           <Moments onMap={!inTown} />
         </div>
         {/* The scene panel stays mounted for the whole game, so it follows the party through the town and each fight

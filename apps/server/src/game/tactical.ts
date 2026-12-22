@@ -303,6 +303,8 @@ export class TacticalService {
       round: tactical.round,
       round_open: open,
       options,
+      // Everyone hears that the referee has declared for a companion, and only a referee hears what.
+      declared: Object.keys(stored.declarations),
       declarations: withoutHidden(stored.declarations, hidden),
       declared_by: withoutHidden(stored.declaredBy, hidden),
       refusals,
@@ -320,6 +322,7 @@ export class TacticalService {
       round: null,
       round_open: false,
       options: null,
+      declared: [],
       declarations: {},
       declared_by: {},
       refusals: [],

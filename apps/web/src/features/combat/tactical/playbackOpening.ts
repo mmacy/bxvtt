@@ -35,14 +35,21 @@ const PLAYED_KEY = 'openingPlayed';
  *
  * @param entry - A game entry.
  * @param seeAll - Whether the person sees what the referee sees.
- * @param partyIds - The IDs of the party's members.
+ * @param partyIds - The IDs of everyone in the party, the companions whom the referee controls included.
+ * @param hiddenIds - The IDs of those companions, whose rolls read as a monster's do.
  */
-export function viewerEvents(entry: GameEntry, seeAll: boolean, partyIds: readonly string[]): GameEvent[] {
+export function viewerEvents(
+  entry: GameEntry,
+  seeAll: boolean,
+  partyIds: readonly string[],
+  hiddenIds: readonly string[] = [],
+): GameEvent[] {
   if (seeAll) return entry.events;
   return redactForPlayers(
     entry.events.filter((event) => event.visibility !== 'referee'),
     [],
     memberTest(partyIds),
+    memberTest(hiddenIds),
   ).events;
 }
 
@@ -186,6 +193,8 @@ export function sceneBefore(
     return hp === member.current_hp ? member : { ...member, current_hp: hp };
   };
 
+  // A companion's hit points are only in the referee's state.
+  const companions = new Set((scene.companions ?? []).map((companion) => companion.id));
   let refereeBefore = referee;
   if (referee && grid) {
     const positions = { ...grid.positions };
@@ -196,6 +205,14 @@ export function sceneBefore(
     }
     refereeBefore = {
       ...referee,
+      party: {
+        ...referee.party,
+        members: referee.party.members.map((member) => {
+          const id = member.id ?? '';
+          const hp = companions.has(id) ? before(id, member.current_hp, member.max_hp) : member.current_hp;
+          return hp === member.current_hp ? member : { ...member, current_hp: hp };
+        }),
+      },
       monsters: referee.monsters.map((monster) => {
         const hp = before(monster.id, monster.current_hp, monster.max_hp);
         return hp === monster.current_hp ? monster : { ...monster, current_hp: hp };

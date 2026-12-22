@@ -4,7 +4,7 @@
  * sits among the member's actions. The game's setting comes from the encounter view alone, never from the table's
  * settings, because a game keeps the ruleset it started with.
  */
-import type { EncounterView, MemberView, ReadyItemOption } from '@bxvtt/shared/bxapi';
+import type { EncounterView, ReadyItemOption } from '@bxvtt/shared/bxapi';
 import { describeEvents, describeRejection, type TextContext } from '@bxvtt/shared/text';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -16,7 +16,7 @@ import {
   type SendResult,
 } from '@/app';
 import { Button, DropdownMenu, type MenuEntry } from '@/ui';
-import { memberGear, putAwayNote, readyOptions, readyTitle } from './model';
+import { memberGear, putAwayNote, readyOptions, readyTitle, type ActingMember } from './model';
 
 /**
  * Whether readying is free in the game: the encounter view's `readying_takes_action` is `false`. A view without the
@@ -55,7 +55,7 @@ export interface FreeReadyMenu {
  */
 export function freeReadyMenu(
   options: readonly ReadyItemOption[],
-  member: MemberView,
+  member: ActingMember,
   ctx: TextContext,
 ): FreeReadyMenu {
   const gear = memberGear(member, ctx);
@@ -93,7 +93,7 @@ export function readiedSentence(result: SendResult, ctx: TextContext): string | 
 }
 
 export interface FreeReadyButtonProps {
-  member: MemberView;
+  member: ActingMember;
   encounter: EncounterView;
   /** Whether the surface waits, such as for a command or for choices older than the game. The trigger waits too. */
   waiting?: boolean;

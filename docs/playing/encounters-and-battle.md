@@ -74,6 +74,10 @@ The caller or the referee starts the round with **Start round** and its number i
 
 When the round starts, the game rolls initiative, and the first turn begins. A spell is lost if its caster is hit, or fails a saving throw, before the caster's turn. The character shows **Spell disrupted**, and the feed says so.
 
+When more than 6 people are on the field, the rows for the people you order come first. Everyone else has one line, and so does a person of yours whose only choice is the guard against a gaze. Select the arrow at the end of a line to open its fields. A person of yours with nothing to choose has no row then.
+
+A retainer who deserts has a **Deserting** badge. Next to an enemy, their row has one button, **Retreat**, because they can't move away without it. Anywhere else they have nothing to declare. A companion whom the referee controls shows **Waiting for the referee**, and **Declared** once the referee has declared for them.
+
 ### Take a turn
 
 When a character you control can act, that character is highlighted in the order strip and in the **Party** list, and a screen reader announces "Your turn" and the name. The **Battle** tab shows the turn panel for the selected character. After any command, the selection moves to your next character who has something to do, and it does the same when someone else's command finishes the selected character's turn. Press `A` to jump to that character yourself.
@@ -135,6 +139,12 @@ Select **Cancel** or press `Esc` to back out of a pick. Using **Turn undead** wh
 A character beside a door can open or close it, with **Open the north door** or **Close the north door**, naming the door's side. A locked door opens only for the character who carries its key, and a stuck door stays shut, because nobody forces a door in a battle. A door action ends the turn.
 
 **Leave by the west exit** takes the character out of the battle. The game asks **Leave the battle?** first, because the character takes no further part in it. When every character who can still move has left, the party flees, and the monsters may pursue. When the battlefield has more than one exit on a side, the buttons add where the exit lies on that side, such as **Leave by the west exit (north)**, **(middle)**, or **(south)**. The word comes from all the exits of the battlefield, not only the ones the character can reach this turn, so an exit keeps its word from turn to turn. Focus or point at a button, and the board highlights its square.
+
+### Take a deserter's or a companion's turn
+
+A retainer who deserts only flees, so on their turn the panel offers no attacks, spells, or items. Move them toward an exit, and select the exit when they reach it. When they can't move, the panel says so, and you can only end their turn.
+
+On the turn of a companion whom the referee controls, the **Battle** tab shows their name and class, and the action bar says that everyone waits for the referee. The companion has no hit point bar for you, on the board or in the **Party** list.
 
 ### Delay
 
@@ -204,8 +214,17 @@ Each of your characters' rows says **Not declared yet** until you declare, and *
    - **Hide:** A character with the hide in shadows skill, such as a thief, has a **Hide** tab every round. **Hide in shadows** sets up a back-stab instead of acting. When the game would refuse the hide, the button is unavailable and says why, for example "Tinks will be in the front rank this round and can't hide there." Another character's planned move can change that while the tab is open, such as a fighter who closes in ahead of the thief. The referee rolls in secret, so the board never says whether a hide worked. A **Hiding** badge on the character's row shows who is hiding. A saved hide or back-stab stays on the character's row even when it no longer works, and the row says why.
    - **Give**, **Turn undead**, and **Hold**.
    - When a monster with a petrifying gaze is in the fight, a **Guard against the gaze** selector at the top of the composer lets you choose **No guard**, **Avert eyes**, or **Use a mirror**. **Use a mirror** appears only for a character who carries one. The row then adds ", averting eyes" or ", using a mirror" to the action.
-3. When two or more of your characters can repeat last round's action, select **Declare same as last round** (`Shift+A`) in the board's footer to declare them all at once.
+3. When two or more of your rows offer an action, select **Declare all** and the number of offers (`Shift+A`), such as **Declare all 5**, in the board's footer to declare them all at once. The button's tooltip lists each person and their action.
 4. To change an action before the round resolves, select **Change** on the character's row. The composer highlights the saved choice, and choosing another one replaces it. Select the clear button (`X`) to remove the action.
+
+### Declare for retainers, and wait for a companion
+
+You declare for your character's retainers as you do for the character. A row's token has a gold coin when the person is a retainer.
+
+When more than 6 people are in the fight, the rows of the people you declare for come first, in marching order. Everyone else has one short row with their name and whether they have declared. The rows keep these places for the whole battle.
+
+- **A retainer who deserts:** The row shows a **Deserting** badge. A deserter won't attack, cast, or follow any other order, so the row offers only **Flee**, or **Hold** when they can't get away. A deserter who hasn't declared when the referee resolves the round flees. They leave the party when the fight ends, and take what they carry.
+- **A companion whom the referee controls:** The referee declares for them, and the row reads **Waiting for the referee** until then. Once the referee has declared, the row says so, and the range track shows where the companion will stand. You find out what else they do when the round plays. You see no hit points for the companion.
 
 ### See who still has to declare
 
@@ -219,7 +238,9 @@ Once you have declared for all your characters, the action bar names the charact
 
 ## Resolve the round and watch playback
 
-A referee can also select **Resolve now** to resolve the round before everyone has declared. Every character without an action holds that round, and an action that someone already chose is never replaced.
+A referee can also select **Resolve now** to resolve the round before everyone has declared. Every character without an action holds that round, except a deserter, who flees. An action that someone already chose is never replaced.
+
+If the game server fails while a round resolves by itself, the battle board says so and every action stays. The caller and the referee can select **Resolve now** to try again.
 
 ### See why an action won't work
 
@@ -254,11 +275,23 @@ If you reduce motion (see [Sound and motion](table-and-town.md#sound-and-motion)
 
 When the last round of a battle resolves, your screen stays in the battle until your own playback of that round ends: the board keeps its size, the top bar still shows the battle, and the action bar offers only **Skip playback**. Nothing on screen names the result before the round shows it. The rows drop their controls while the round plays, and the footer goes away. Nobody waits for anyone else's playback, and if anyone acts in the game meanwhile, your screen moves on at once. Skipping (`Esc`) shows the result straight away.
 
-When the playback ends, a summary takes the board's place, at the board's width, with the range track as the fight ended. A battle that turned into a chase gets its summary when the chase ends. An encounter that ends with no battle, or before any round of the battle resolves, has no summary. Its title says how the fight ended, for example **The goblins are beaten**, **The goblins are driven off** when every monster ran away or was turned, or **The party escaped**. It lists defeated monsters, experience earned, fallen party members, and what was left behind when the pick up row doesn't already list it. When the adventure adds a journal entry during the fight, such as a note that a slain monster got back up and fled, the entry shows on parchment at the top of the summary. A character who gained a level in the fight gets a gold row below the journal entries, with the hit points the level added and the character's new title when the class has one. A summary usually closes after the party moves on a few steps, but a summary with a journal entry stays until you close it. A screen reader hears the levels and "New journal entry." after the summary's title. If you open the table, or reload it, just after a battle ended, the same summary shows at rest, track included, with **Replay last round**. While the summary is open, the scene card folds to its title bar, because the summary holds the same rows. Expand the scene card to show it above the summary.
+When the playback ends, a summary takes the board's place, at the board's width, with the range track as the fight ended. A battle that turned into a chase gets its summary when the chase ends. An encounter that ends with no battle, or before any round of the battle resolves, has no summary. Its title says how the fight ended, for example **The goblins are beaten**, **The goblins are driven off** when every monster ran away or was turned, or **The party escaped**. It lists defeated monsters, experience earned, fallen party members, who deserted, joined, or left the party in the fight, and what was left behind when the pick up row doesn't already list it. When the adventure adds a journal entry during the fight, such as a note that a slain monster got back up and fled, the entry shows on parchment at the top of the summary. A character who gained a level in the fight gets a gold row below the journal entries, with the hit points the level added and the character's new title when the class has one. A summary usually closes after the party moves on a few steps, but a summary with a journal entry stays until you close it. A screen reader hears the levels and "New journal entry." after the summary's title. If you open the table, or reload it, just after a battle ended, the same summary shows at rest, track included, with **Replay last round**. While the summary is open, the scene card folds to its title bar, because the summary holds the same rows. Expand the scene card to show it above the summary.
 
 In the summary:
 
 - **Pick up** collects dropped goods, and the line under "Dropped goods lie here." lists what lies there. Each treasure the party can reach appears as a row with its full description and a **Take** button. When the party has found a trap on a treasure, the row shows a **Trapped** badge and the button reads **Take anyway**, so the table decides. The card never says whether a treasure the party hasn't checked has a trap.
 - Select **Replay last round** to rewatch the decisive round, or **Close** (`Esc`) to dismiss the summary. The key press that skipped the playback never closes the summary too.
+
+### When only one person is left
+
+The game goes on while anyone in the party is alive, even when no player can give that person orders. A notice then names the person and says what the party can do:
+
+- **A deserting retainer in a dungeon:** The party can still travel. When it stands where it can leave for town, the caller has a **Travel to town** button.
+- **A deserting retainer in town:** When the party can pay the temple to raise someone, the notice names who, and **Visit the temple** opens the temple's page. Otherwise the referee decides what happens next.
+- **A companion whom the referee controls:** The referee acts for the party.
+
+The notice closes by itself as soon as someone else is back on their feet.
+
+### End of the game
 
 If the party completes an adventure's concluding quest, the **Victory** screen displays the closing narrative, total game time, completed quests, and final party roster. If every party member dies, **The party has fallen** (`Game over`) appears instead. On either end screen, the referee can restore a recent save to continue playing or select **Return to lobby** to start fresh.

@@ -1,16 +1,35 @@
-import type { EncounterView, MemberView } from '@bxvtt/shared/bxapi';
-import type { DeclarationBody, DeclarationsState, GameEntry } from '@bxvtt/shared/protocol';
+import type { EncounterView } from '@bxvtt/shared/bxapi';
+import { BxvttProblemError } from '@bxvtt/shared/client';
 import {
+  PROBLEM_CODES,
+  type DeclarationBody,
+  type DeclarationsState,
+  type GameEntry,
+  type ResolveFailure,
+} from '@bxvtt/shared/protocol';
+import {
+  capitalizeFirst,
   conditionLabel,
   contextFromPlayerView,
   joinList,
   memberName,
   type TextContext,
 } from '@bxvtt/shared/text';
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import {
   battleRound,
-  tokenClass,
+  describeProblem,
+  kindPhrase,
+  PersonToken,
   useCaller,
   useCanDeclare,
   useCanResolveRound,
@@ -18,12 +37,14 @@ import {
   useEncounter,
   useFeed,
   useFullEquipmentCatalog,
+  useIsReferee,
   useIsYours,
   useParty,
   usePlayerView,
   usePreferences,
   useReduceMotion,
   useRefereeLens,
+  useRefereeState,
   useRevision,
   useSendDeclaration,
   useTableId,
@@ -44,11 +65,13 @@ import {
   HpBar,
   Icon,
   IconButton,
-  TokenPortrait,
   useMediaQuery,
+  toast,
+  Tooltip,
   type IconName,
 } from '@/ui';
 import { memberCasts } from './casting';
+import { useSpellScene } from './companionSpells';
 import { Composer } from './Composer';
 import { closeEncounter, openEncounter } from './encounterEnd';
 import { distanceLine, useLaneRows } from './lane';
@@ -70,11 +93,12 @@ import {
   type ItemKind,
   type MemberGear,
 } from './model';
-import { useCombatPeople, type CombatPeople } from './people';
+import { useBattlePeople, useCombatPeople, type BattlePerson, type CombatPeople } from './people';
 import { useViewportWidth } from './phoneView';
 import { PlaybackStrip } from './PlaybackStrip';
 import { trackFromView, type TrackMember } from './playback';
 import {
+  deserterCandidates,
   quickCandidates,
   useQuickActions,
   type OfferInput,
@@ -82,6 +106,7 @@ import {
   type QuickAnswer,
 } from './quick';
 import { RangeTrack } from './RangeTrack';
+import { useRowOrder } from './rowOrder';
 import { MonsterRoster, RefereeActions } from './RefereeTools';
 import { useCombatUi } from './state';
 import { usePlayback, usePublishPlayback } from './usePlayback';
@@ -120,7 +145,7 @@ function useCatalogItemKinds(): ReadonlyMap<string, ItemKind> | undefined {
  */
 export function useBattleQuickActions(enabled: boolean): QuickAnswer {
   const encounter = useEncounter();
-  const party = useParty();
+  const fighters = useBattlePeople();
   const declarations = useDeclarations();
   const revision = useRevision();
   const ctx = useTextContext();
@@ -133,13 +158,19 @@ export function useBattleQuickActions(enabled: boolean): QuickAnswer {
     if (encounter === null) return { lists: result, gear: gearOf };
     const declared = declarations?.declared ?? [];
     const backStab = stealthLists(encounter, projection).canBackStab;
-    for (const member of party) {
+    for (const { person, sheet: member } of fighters) {
       if (
+        member === null ||
         !encounter.declarers.includes(member.id) ||
         declared.includes(member.id) ||
         !people.isMine(member.id)
       )
         continue;
+      if (person.deserting) {
+        gearOf[member.id] = memberGear(member, ctx);
+        result[member.id] = { previous: null, suggestions: deserterCandidates(member.name) };
+        continue;
+      }
       const last = declarations?.previous?.[member.id] ?? null;
       const gear = memberGear(member, ctx);
       const previous = last === null ? null : repeatableDeclaration(last, encounter, gear);
@@ -156,7 +187,7 @@ export function useBattleQuickActions(enabled: boolean): QuickAnswer {
       };
     }
     return { lists: result, gear: gearOf };
-  }, [encounter, party, declarations, projection, people, ctx, suggest]);
+  }, [encounter, fighters, declarations, projection, people, ctx, suggest]);
   const state = `${revision ?? ''}|${JSON.stringify(declarations?.declarations ?? {})}`;
   const view = usePlayerView();
   const itemKinds = useCatalogItemKinds();
@@ -174,12 +205,13 @@ export const QUICK_ICONS: Record<QuickAction['kind'], IconName> = {
   cast: 'spell',
   close: 'footprints',
   hold: 'pause',
+  flee: 'footprints',
 };
 
 /**
  * What the offer's button does, for its tooltip: declare last round's action again, declare the suggestion, or open
- * the member's spells. A "Close in on" suggestion that takes the place of a refused close and attack gives bxapi's
- * reason instead.
+ * the member's spells. An offer with a note of its own gives that instead: bxapi's reason, for a "Close in on"
+ * suggestion that takes the place of a refused close and attack, and what a deserter does.
  */
 export function quickTooltip(quick: QuickAction, name: string): string {
   if (quick.source === 'previous') return `Declare last round's action again for ${name}`;
@@ -194,34 +226,71 @@ export function offerIcon(quick: QuickAction): IconName {
   return quick.source === 'previous' ? 'rotate' : QUICK_ICONS[quick.kind];
 }
 
-/** The tooltip of a control that repeats last round's declarations, naming the members it declares for. */
-export function repeatTooltip(repeatable: ReadonlyArray<{ memberId: string }>, ctx: TextContext): string {
-  return `Repeat last round's actions for ${joinList(repeatable.map((r) => memberName(r.memberId, ctx)))}`;
+/** An offer that a member can declare with one press, for **Declare all**. */
+export interface ReadyOffer {
+  memberId: string;
+  label: string;
+  body: DeclarationBody;
 }
 
 /**
- * Repeats last round's action for each of the given members whose offer is last round's action and bxapi accepts
- * it, from the offers {@link useBattleQuickActions} picked.
+ * The offers that **Declare all** declares, in the given order: each enabled one with an action. A caster's offer that
+ * only opens their spells doesn't count.
  *
- * @param quicks - The offers, by member.
+ * @param quicks - The offers, by member, from {@link useBattleQuickActions}.
+ * @param memberIds - The members this user declares for who haven't declared, in marching order.
  */
-export function useRepeatLastRound(quicks: QuickAnswer): {
-  candidates: (memberIds: readonly string[]) => Array<{ memberId: string; body: DeclarationBody }>;
-  run: (memberIds: readonly string[]) => Promise<void>;
+export function readyOffers(quicks: QuickAnswer, memberIds: readonly string[]): ReadyOffer[] {
+  return memberIds.flatMap((memberId) => {
+    const offer = quicks.actions?.[memberId];
+    return offer?.body && !offer.refused ? [{ memberId, label: offer.label, body: offer.body }] : [];
+  });
+}
+
+/** The tooltip of **Declare all**: each person and their action, one to a line. */
+export function declareAllTooltip(offers: readonly ReadyOffer[], ctx: TextContext): ReactNode {
+  return offers.map(({ memberId, label }, index) => (
+    <span key={memberId} className={styles.tooltipLine}>
+      {index > 0 && ' '}
+      {memberName(memberId, ctx)}: {label}.
+    </span>
+  ));
+}
+
+/**
+ * Declares several offers, one at a time in their order. bxapi judges each beside the ones saved so far, so a later
+ * one can come back refused, and its row then says why. Someone else can declare for one of the members meanwhile, or
+ * resolve the round, so the loop leaves out whoever has declared and ends with the round that the offers are for.
+ */
+export function useDeclareAll(): {
+  declareAll: (offers: readonly ReadyOffer[]) => Promise<void>;
+  busy: boolean;
 } {
   const { declare } = useSendDeclaration();
-  const candidates = (memberIds: readonly string[]) =>
-    quicks.pending
-      ? []
-      : memberIds.flatMap((memberId) => {
-          const offer = quicks.actions?.[memberId];
-          if (!offer || offer.source !== 'previous' || offer.refused || !offer.body) return [];
-          return [{ memberId, body: offer.body }];
+  const store = useTableStoreApi();
+  const [busy, setBusy] = useState(false);
+  const declareAll = async (offers: readonly ReadyOffer[]) => {
+    setBusy(true);
+    const round = store.getState().declarations?.round ?? null;
+    try {
+      for (const { memberId, body } of offers) {
+        const now = store.getState().declarations;
+        if (now === null || now.round !== round) return;
+        if (now.declared.includes(memberId)) continue;
+        const result = await declare(memberId, body, { display: 'inline' });
+        if (result.status !== 'error') continue;
+        // The round resolved while this declaration was on its way, and the board shows that.
+        if (result.problem.code === 'revision_conflict') return;
+        toast.error(result.problem.title, {
+          description: result.problem.detail,
+          id: `problem-${result.problem.code}`,
         });
-  const run = async (memberIds: readonly string[]) => {
-    for (const { memberId, body } of candidates(memberIds)) await declare(memberId, body);
+      }
+    } finally {
+      setBusy(false);
+    }
   };
-  return { candidates, run };
+  return { declareAll, busy };
 }
 
 /**
@@ -246,18 +315,19 @@ export function BattleBoard() {
   const tableId = useTableId();
   // When the round that ends the battle resolves, the view has no battle any more, but the shell keeps the board
   // on screen while that round plays back. The board then shows the battle as it last stood.
-  const lastEncounter = useCombatMemory(
+  const lastBattle = useCombatMemory(
     (s) =>
-      s.snapshots.filter((snap) => snap.tableId === tableId && snap.encounter?.in_battle === true).at(-1)
-        ?.encounter ?? null,
+      s.snapshots.filter((snap) => snap.tableId === tableId && snap.encounter?.in_battle === true).at(-1) ??
+      null,
   );
-  const encounter = liveEncounter ?? lastEncounter;
+  const encounter = liveEncounter ?? lastBattle?.encounter ?? null;
   const party = useParty();
+  const view = usePlayerView();
+  const refereeState = useRefereeState();
   const declarations = useDeclarations();
   const revision = useRevision();
   const projection = currentProjection(declarations, revision);
   const ctx = useTextContext();
-  const people = useCombatPeople();
   const reduce = useReduceMotion();
   const lens = useRefereeLens();
   const store = useTableStoreApi();
@@ -456,12 +526,15 @@ export function BattleBoard() {
     };
   }, [store]);
 
-  const liveTrack = useMemo(() => trackFromView(encounter, party), [encounter, party]);
-  const gears = useMemo(() => {
-    const map: Record<string, MemberGear> = {};
-    for (const member of party) map[member.id] = memberGear(member, ctx);
-    return map;
-  }, [party, ctx]);
+  const liveTrack = useMemo(
+    () =>
+      trackFromView(encounter, party, {
+        companions: view?.companions,
+        marching_order: view?.marching_order,
+        referee: refereeState,
+      }),
+    [encounter, party, view, refereeState],
+  );
   const refusals = useMemo(() => refusalTexts(declarations?.refusals ?? [], ctx), [declarations, ctx]);
   // The board asks for the next round's quick actions while a round plays back, so they are ready when it ends. The
   // rows show them only once the playback ends, since until then they show the beat on screen.
@@ -503,12 +576,22 @@ export function BattleBoard() {
     playback.fresh && playback.playing && playback.current?.digest.round != null
       ? (playback.current.before ?? null)
       : null;
+  // The people come from there too, because a retainer who deserts leaves the party in the entry that ends the fight.
+  const heldParty = roundStart ?? (liveEncounter === null ? lastBattle : null);
+  const people = useCombatPeople(heldParty);
+  const fighters = useBattlePeople(heldParty);
+  const { short, rows } = useRowOrder(fighters, people.isOwn, battleStart);
   const playedScene = useMemo(() => {
     if (roundStart === null) return null;
-    const startCtx = contextFromPlayerView({ encounter: roundStart.encounter, party: roundStart.party }, ctx);
-    const gear: Record<string, MemberGear> = {};
-    for (const member of roundStart.party) gear[member.id] = memberGear(member, startCtx);
-    return { ctx: startCtx, gear, fallen: fallenCreatures(roundStart.encounter) };
+    const startCtx = contextFromPlayerView(
+      {
+        encounter: roundStart.encounter,
+        party: roundStart.party,
+        companions: [...(roundStart.companions ?? [])],
+      },
+      ctx,
+    );
+    return { ctx: startCtx, fallen: fallenCreatures(roundStart.encounter) };
   }, [roundStart, ctx]);
   if (encounter === null) return null;
   // The game ended in this round, and the shell keeps the board up while the round plays back.
@@ -655,36 +738,33 @@ export function BattleBoard() {
               if (!event.currentTarget.contains(event.relatedTarget)) focusInList.current = false;
             }}
           >
-            {party.map((member) => (
-              <MemberRow
-                key={member.id}
-                member={member}
-                encounter={encounter}
-                declarations={declarations}
-                gear={gears[member.id] ?? { wielded: [], items: [] }}
-                people={people}
-                ctx={ctx}
-                refusals={refusals.byMember[member.id] ?? []}
-                quick={quicks.actions?.[member.id] ?? null}
-                quickPending={quicks.pending}
-                attackKind={projection?.attack_kinds?.[member.id] ?? null}
-                shown={playback.track?.members[member.id] ?? null}
-                playing={playback.track !== null}
-                playedRound={lockedRound !== null}
-                played={playedDeclaration(member.id)}
-                playedScene={
-                  playedScene && {
-                    ctx: playedScene.ctx,
-                    gear: playedScene.gear[member.id] ?? null,
-                    fallen: playedScene.fallen,
-                  }
-                }
-                ended={holding}
-                composing={composing === member.id}
-                onCompose={(open) => setComposing(open ? member.id : null)}
-                onDeclared={() => setComposing(nextUndeclared(member.id))}
-              />
-            ))}
+            {rows.map((fighter) => {
+              const { person: member } = fighter;
+              return (
+                <MemberRow
+                  key={member.id}
+                  fighter={fighter}
+                  short={short && !people.isOwn(member.id)}
+                  encounter={encounter}
+                  declarations={declarations}
+                  people={people}
+                  ctx={ctx}
+                  refusals={refusals.byMember[member.id] ?? []}
+                  quick={quicks.actions?.[member.id] ?? null}
+                  quickPending={quicks.pending}
+                  attackKind={projection?.attack_kinds?.[member.id] ?? null}
+                  shown={playback.track?.members[member.id] ?? null}
+                  playing={playback.track !== null}
+                  playedRound={lockedRound !== null}
+                  played={playedDeclaration(member.id)}
+                  playedScene={playedScene}
+                  ended={holding}
+                  composing={composing === member.id}
+                  onCompose={(open) => setComposing(open ? member.id : null)}
+                  onDeclared={() => setComposing(nextUndeclared(member.id))}
+                />
+              );
+            })}
           </ul>
           {lens && refereeOpen && !holding && (
             <section className={styles.refereeBlock} aria-label="Monsters and referee tools">
@@ -705,11 +785,14 @@ export function BattleBoard() {
           general={refusals.general}
           refused={blockingMembers(declarations?.refusals ?? [], declarers)}
           unchecked={declarations?.preview_unavailable === true}
+          failed={declarations?.resolve_failed ?? null}
           ctx={ctx}
           waiting={<WaitingSummary waiting={waiting} people={people} ctx={ctx} />}
           playing={playback.playing}
           playingRound={lockedRound}
           quicks={quicks}
+          people={people}
+          immobile={encounter.immobile ?? []}
         />
       )}
     </div>
@@ -742,12 +825,21 @@ function BoardOptions({ phone }: { phone: boolean }) {
  * Why a member doesn't declare, in the words the party panel uses: "Dead" for a dead member, the condition for a
  * member who is alive but can't act, such as "Asleep", and "Unconscious" at 0 hit points with no condition.
  */
-export function outOfActionText(member: MemberView): string {
+export function outOfActionText(member: { conditions: readonly string[]; current_hp?: number }): string {
   if (member.conditions.includes('dead')) return conditionLabel('dead');
   const conditions = member.conditions.map((c) => conditionLabel(c));
   if (conditions.length > 0) return `${joinList(conditions)}: can't act this round`;
-  if (member.current_hp <= 0) return 'Unconscious';
+  if (member.current_hp !== undefined && member.current_hp <= 0) return 'Unconscious';
   return "Can't act this round";
+}
+
+/** The most names the waiting line gives for one person at the table. */
+const WAITING_NAMES = 3;
+
+/** The members one person hasn't declared for: every name, or the first 2 and how many more. */
+export function waitingNames(names: readonly string[]): string {
+  if (names.length <= WAITING_NAMES) return joinList([...names]);
+  return `${names[0] ?? ''}, ${names[1] ?? ''}, and ${names.length - 2} more`;
 }
 
 function WaitingSummary({
@@ -759,15 +851,16 @@ function WaitingSummary({
   people: CombatPeople;
   ctx: TextContext;
 }) {
+  const referee = useIsReferee();
   // The note under the progress line says when everyone has declared.
   if (waiting.length === 0) return null;
-  // Group the members still to declare by the person in their seat.
+  // Group the members still to declare by the person who gives their orders.
   const byOwner = new Map<string, { name: string; color: string; members: string[] }>();
   for (const id of waiting) {
     const owner = people.ownerOf(id);
     const key = owner?.user_id ?? 'referee';
     const entry = byOwner.get(key) ?? {
-      name: owner?.name ?? 'the referee',
+      name: owner?.name ?? (referee ? 'you' : 'the referee'),
       color: owner?.color ?? people.colors[id] ?? '',
       members: [],
     };
@@ -782,7 +875,7 @@ function WaitingSummary({
           <Avatar name={owner.name} color={owner.color} size="xs" decorative />
           <span>
             {key === people.userId ? 'you' : owner.name}
-            <span className={styles.waitingMembers}> ({joinList(owner.members)})</span>
+            <span className={styles.waitingMembers}> ({waitingNames(owner.members)})</span>
           </span>
         </span>
       ))}
@@ -791,7 +884,9 @@ function WaitingSummary({
 }
 
 interface MemberRowProps {
-  member: MemberView;
+  fighter: BattlePerson;
+  /** Whether the row takes one short line, for someone this user doesn't declare for in a large party. */
+  short: boolean;
   /** The member as the playback shows them now, or `null` outside playback. */
   shown: TrackMember | null;
   /**
@@ -811,13 +906,12 @@ interface MemberRowProps {
   /** The member's declaration in the round playing back, or `null` for none. */
   played?: DeclarationBody | null;
   /**
-   * The text context, the member's gear, and the fallen creatures from the start of the round playing back, which
-   * describe `played`, or `null` when the board has no view from before the round.
+   * The text context and the fallen creatures from the start of the round playing back, which describe `played`, or
+   * `null` when the board has no view from before the round.
    */
-  playedScene?: { ctx: TextContext; gear: MemberGear | null; fallen: ReadonlySet<string> } | null;
+  playedScene?: { ctx: TextContext; fallen: ReadonlySet<string> } | null;
   encounter: EncounterView;
   declarations: DeclarationsState | null;
-  gear: MemberGear;
   people: CombatPeople;
   ctx: TextContext;
   refusals: string[];
@@ -832,8 +926,12 @@ interface MemberRowProps {
   onDeclared: () => void;
 }
 
+const NO_GEAR: MemberGear = { wielded: [], items: [] };
+const NO_REFUSALS: string[] = [];
+
 function MemberRow({
-  member,
+  fighter,
+  short,
   shown,
   playing,
   ended = false,
@@ -842,10 +940,9 @@ function MemberRow({
   playedScene = null,
   encounter,
   declarations,
-  gear,
   people,
   ctx,
-  refusals,
+  refusals: given,
   quick: offered,
   quickPending,
   attackKind,
@@ -853,29 +950,44 @@ function MemberRow({
   onCompose,
   onDeclared,
 }: MemberRowProps) {
+  const { person: member, sheet } = fighter;
+  const known = member.member ?? member.companion;
+  const sceneCtx = playedScene?.ctx ?? ctx;
+  // A played round's fighter comes from the round's start, so their gear is what they had then.
+  const gear = useMemo(() => (sheet === null ? NO_GEAR : memberGear(sheet, sceneCtx)), [sheet, sceneCtx]);
   const permission = useCanDeclare(member.id);
+  const referee = useIsReferee();
   const isYours = useIsYours();
   const { declare, clear, pending } = useSendDeclaration();
   const declarer = encounter.declarers.includes(member.id);
-  const view = usePlayerView();
+  const { view } = useSpellScene(member.id, ctx);
   const itemKinds = useCatalogItemKinds();
   const scene = { fallen: fallenCreatures(encounter), view, memberId: member.id, itemKinds };
   // On a phone every control in the battle view is at least the medium size, for touch (F-9).
   const phone = useMediaQuery(`(max-width: ${breakpoints.phone - 1}px)`);
   const controlSize = phone ? 'md' : 'sm';
-  const declaration = declarations?.declarations[member.id];
+  // A referee orders a companion whose sheet they can't see until they turn the lens on, and until then the row reads
+  // as it does to the players.
+  const lensOff = referee && people.isHidden(member.id) && sheet === null;
+  const declaration = lensOff ? undefined : declarations?.declarations[member.id];
+  const refusals = lensOff ? NO_REFUSALS : given;
   const owner = people.ownerOf(member.id);
   const mine = people.isMine(member.id);
+  const deserting = shown ? shown.deserting === true : member.deserting;
   const canAct = permission.allowed && declarer && !ended && !playedRound;
   // During playback the row follows the beat on screen, and lands on the live state when playback ends.
-  const hp = shown ? shown.hp : member.current_hp;
-  const dead = shown ? shown.down && shown.conditions.includes('dead') : member.conditions.includes('dead');
-  const down = shown ? shown.down || shown.hp <= 0 : dead || member.current_hp <= 0;
+  const hp = sheet === null ? null : shown ? shown.hp : sheet.current_hp;
+  const conditions = shown ? shown.conditions : known.conditions;
+  const dead = shown ? shown.down && conditions.includes('dead') : member.dead;
+  const down = shown ? shown.down : dead || (hp !== null && hp <= 0);
   // While a round plays back, the row shows the beat on screen, so it offers nothing to declare yet.
   const quick = mine && canAct && !declaration && !playing ? offered : null;
   const [error, setError] = useState<string | null>(null);
   const reasonId = useId();
   const showReason = refusals.length > 0 && !composing;
+  // Opening the composer turns a short row into a full one.
+  const compact = short && !composing;
+  const kind = kindPhrase(member);
   // When the composer closes with focus inside it, such as when its round resolves, focus returns to the row's
   // Actions button rather than to the page.
   const actionsButton = useRef<HTMLButtonElement>(null);
@@ -909,24 +1021,26 @@ function MemberRow({
       <span className={styles.statusMuted}>
         {shown.conditions.includes('dead') ? conditionLabel('dead') : 'Unconscious'}
       </span>
-    ) : played ? (
+    ) : played && !lensOff ? (
       <span className={styles.statusDeclared}>
         <Icon name="check" size={14} />
         <span>
           <span className={styles.declaredLabel}>Declared: </span>
-          {playedScene
-            ? describeDeclaration(played, playedScene.ctx, playedScene.gear ?? gear, null, {
-                ...scene,
-                fallen: playedScene.fallen,
-              })
-            : describeDeclaration(played, ctx, gear, null, scene)}
+          {describeDeclaration(played, sceneCtx, gear, null, {
+            ...scene,
+            fallen: playedScene?.fallen ?? scene.fallen,
+          })}
         </span>
       </span>
     ) : null;
   } else if (!declarer) {
     // A member who falls this round shows as standing until the beat where they fall.
     status =
-      shown && !shown.down ? null : <span className={styles.statusMuted}>{outOfActionText(member)}</span>;
+      shown && !shown.down ? null : (
+        <span className={styles.statusMuted}>
+          {outOfActionText({ conditions: known.conditions, ...(sheet && { current_hp: sheet.current_hp }) })}
+        </span>
+      );
   } else if (declaration && refusals.length > 0) {
     // The words carry the state, and the reason follows in the line below, in reading order.
     status = (
@@ -948,6 +1062,17 @@ function MemberRow({
         </span>
       </span>
     );
+  } else if (declarations?.declared.includes(member.id)) {
+    // Only for a companion whose action the referee keeps to themselves.
+    status = (
+      <span className={styles.statusDeclared}>
+        <Icon name="check" size={14} />
+        Declared
+      </span>
+    );
+  } else if (mine && deserting) {
+    // The badge says it all.
+    status = null;
   } else if (mine || composing) {
     status = composing ? (
       <span className={styles.statusChoosing}>Choosing…</span>
@@ -965,38 +1090,54 @@ function MemberRow({
           size="xs"
           decorative
         />
-        Waiting for {owner?.user_id === people.userId ? 'you' : (owner?.name ?? 'the referee')}
+        Waiting for{' '}
+        {owner === null
+          ? referee
+            ? 'you'
+            : 'the referee'
+          : owner.user_id === people.userId
+            ? 'you'
+            : owner.name}
       </span>
     );
   }
 
+  const token = (
+    <PersonToken
+      id={member.id}
+      person={member}
+      size={compact ? 24 : 32}
+      state={dead ? 'dead' : down ? 'unconscious' : 'normal'}
+      selected={composing}
+    />
+  );
   return (
     <li
       className={cx(
         styles.memberRow,
-        mine && styles.memberMine,
+        compact && styles.memberShort,
+        people.isOwn(member.id) && styles.memberMine,
         refusals.length > 0 && styles.memberRefused,
         (playedRound ? Boolean(shown?.down) : !declarer) && styles.memberOut,
         playing && styles.dimmedForPlayback,
       )}
     >
       <div className={styles.memberMain}>
-        <TokenPortrait
-          name={member.name}
-          characterClass={tokenClass(member.class_id)}
-          color={people.colors[member.id]}
-          size={32}
-          state={dead ? 'dead' : down ? 'unconscious' : 'normal'}
-          selected={composing}
-          decorative
-        />
+        {kind === null ? (
+          token
+        ) : (
+          <Tooltip content={capitalizeFirst(kind)} describe={false}>
+            <span className={styles.rowToken}>{token}</span>
+          </Tooltip>
+        )}
         <div className={styles.memberWho}>
           <span className={styles.memberName}>
-            {member.name}
+            <span className={styles.memberNameText}>{member.name}</span>
+            {kind !== null && <span className="visually-hidden">, {kind}</span>}
             {isYours(member.id) ? (
               <YoursBadge />
             ) : (
-              !mine && owner && <span className={styles.memberOwner}>{owner.name}</span>
+              !compact && !mine && owner && <span className={styles.memberOwner}>{owner.name}</span>
             )}
             {/* The view lists who is hiding, never whether the hide worked, and so does the board. During
                 playback the badge waits, so it never shows before the hide plays. */}
@@ -1006,20 +1147,41 @@ function MemberRow({
               </Badge>
             )}
           </span>
-          <HpBar
-            size="sm"
-            current={Math.max(0, hp)}
-            max={member.max_hp}
-            label={`${member.name}'s hit points`}
-          />
+          {hp !== null && sheet !== null ? (
+            <HpBar
+              size="sm"
+              className={styles.rowHp}
+              current={Math.max(0, hp)}
+              max={sheet.max_hp}
+              label={`${member.name}'s hit points`}
+            />
+          ) : (
+            // The players see a companion's conditions and no hit points. The status says why someone can't act.
+            <span className={cx(styles.rowHp, styles.memberConditions)}>
+              {declarer &&
+                !down &&
+                joinList([...new Set(conditions)].map((condition) => conditionLabel(condition)))}
+            </span>
+          )}
         </div>
         <div
           className={cx(
             styles.memberStatus,
-            !status && refusals.length === 0 && !error && styles.memberStatusEmpty,
+            !status && !deserting && refusals.length === 0 && !error && styles.memberStatusEmpty,
           )}
         >
-          {status}
+          {(status || deserting) && (
+            <span className={styles.statusLine}>
+              {deserting && !down && <Badge tone="danger">Deserting</Badge>}
+              {status}
+            </span>
+          )}
+          {declaration && sheet !== null && people.isHidden(member.id) && !playedRound && (
+            <span className={styles.privateNote}>
+              <Icon name="eye-off" size={12} />
+              Players don't see this
+            </span>
+          )}
           {/* A polite live region that stays mounted with its text, so a new refusal is announced once. While the
               composer shows the refusal, the line is only hidden visually, so closing the composer announces
               nothing again. */}
@@ -1053,7 +1215,8 @@ function MemberRow({
               {quick.label}
             </Button>
           )}
-          {canAct && (
+          {/* A deserter only flees, so there is nothing to choose. */}
+          {canAct && !deserting && (
             <Button
               ref={actionsButton}
               size={controlSize}
@@ -1061,6 +1224,8 @@ function MemberRow({
               iconEnd={composing ? 'chevron-up' : 'chevron-down'}
               aria-expanded={composing}
               aria-describedby={showReason && declaration ? reasonId : undefined}
+              disabled={lensOff}
+              disabledReason={lensOff ? `Turn on the referee lens to declare for ${member.name}.` : undefined}
               tooltip={
                 composing
                   ? `Close ${member.name}'s actions`
@@ -1072,10 +1237,14 @@ function MemberRow({
               }
               onClick={() => onCompose(!composing)}
             >
-              {declaration ? 'Change' : mine ? 'Actions' : `Declare for ${member.name}`}
+              {declaration && !compact
+                ? 'Change'
+                : people.isOwn(member.id)
+                  ? 'Actions'
+                  : `Declare for ${member.name}`}
             </Button>
           )}
-          {canAct && declaration && !composing && (
+          {canAct && declaration && !composing && !compact && (
             <IconButton
               icon="close"
               size={controlSize}
@@ -1087,9 +1256,9 @@ function MemberRow({
           )}
         </div>
       </div>
-      {composing && canAct && (
+      {composing && canAct && !deserting && sheet !== null && (
         <Composer
-          member={member}
+          member={sheet}
           encounter={encounter}
           gear={gear}
           current={declaration ? declarationBody(declaration) : null}
@@ -1105,6 +1274,25 @@ function MemberRow({
       )}
     </li>
   );
+}
+
+/** What happens to the people who haven't declared when a referee resolves the round without them. */
+function undeclaredDo(deserter: boolean): string {
+  return deserter ? "holds, or flees if they're deserting" : 'holds';
+}
+
+/**
+ * What the confirm of **Resolve now** says about the people who haven't declared: who holds and who flees.
+ *
+ * @param holding - The names of those who hold.
+ * @param fleeing - The names of the deserters who flee.
+ */
+export function resolveNowText(holding: readonly string[], fleeing: readonly string[]): string {
+  const undeclared = (names: readonly string[], verb: string) =>
+    `${joinList([...names])} ${names.length === 1 ? "hasn't" : "haven't"} declared yet and will ${verb} this round.`;
+  if (holding.length === 0) return undeclared(fleeing, 'flee');
+  const others = fleeing.length === 0 ? '' : ` ${joinList([...fleeing])} will flee.`;
+  return `${undeclared(holding, 'hold')}${others}`;
 }
 
 /**
@@ -1125,8 +1313,13 @@ export function roundStartNote(facts: {
   early: boolean;
   /** The caller's name, or `null` when the user is the caller or the table has none. */
   caller: string | null;
-}): string {
-  const { auto, everyone, refused, canResolve, early, caller } = facts;
+  /** Whether a deserter hasn't declared, who flees when the round resolves without them. */
+  deserter?: boolean;
+  /** Whether the server tried to resolve the round and failed, so it waits for someone to try again. */
+  failed?: boolean;
+}): string | null {
+  const { everyone, refused, canResolve, early, caller, deserter = false, failed = false } = facts;
+  const auto = facts.auto && !failed;
   const resolver = caller ? `${caller} (the caller) or the referee` : 'the caller or the referee';
   let note: string;
   const names = Array.isArray(refused) ? refused : [];
@@ -1138,6 +1331,8 @@ export function roundStartNote(facts: {
     note = everyone
       ? 'Everyone has declared, so the round resolves now.'
       : 'The round resolves by itself as soon as everyone has declared.';
+  // The banner of the failure says what to do, beside Resolve now.
+  else if (failed && canResolve) return null;
   else if (everyone)
     note = canResolve
       ? "Everyone has declared. Resolve the round when you're ready."
@@ -1147,8 +1342,43 @@ export function roundStartNote(facts: {
       ? 'When everyone has declared, you resolve the round.'
       : `When everyone has declared, ${resolver} resolves the round.`;
   return early && names.length === 0
-    ? `${note} Resolve now starts it at once, and anyone who hasn't declared holds.`
+    ? `${note} Resolve now starts it at once, and anyone who hasn't declared ${undeclaredDo(deserter)}.`
     : note;
+}
+
+/**
+ * What the board says when the server couldn't resolve the round by itself. It scrolls into sight, because a phone's
+ * board can be longer than the screen while Resolve now sits in the action bar.
+ */
+function ResolveFailedBanner({ failure }: { failure: ResolveFailure }) {
+  const banner = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    banner.current?.scrollIntoView({ block: 'nearest' });
+  }, [failure]);
+  // Any other failure reads as it does to someone who resolves the round themselves.
+  const { title, detail } =
+    failure === 'bxapi_error'
+      ? {
+          title: undefined,
+          detail:
+            "The round didn't resolve, because the game server returned an unexpected response. Change someone's action or try again. If it keeps happening, contact the server host.",
+        }
+      : describeProblem(
+          new BxvttProblemError({
+            type: 'about:blank',
+            title: '',
+            status: PROBLEM_CODES[failure],
+            code: failure,
+            detail: '',
+          }),
+        );
+  return (
+    <div ref={banner}>
+      <Banner tone="danger" title={title} className={styles.footBanner}>
+        {detail}
+      </Banner>
+    </div>
+  );
 }
 
 function RoundFooter({
@@ -1159,12 +1389,15 @@ function RoundFooter({
   general,
   refused,
   unchecked,
+  failed,
   ctx,
   waiting,
   playing,
   playingRound = null,
   phone = false,
   quicks,
+  people,
+  immobile,
 }: {
   /** Whether the board is the phone battle view, where the action bar already holds the note and Resolve round. */
   phone?: boolean;
@@ -1178,6 +1411,8 @@ function RoundFooter({
   refused: string[];
   /** Whether the server couldn't check the declared actions with bxapi, so a refusal may come only on resolve. */
   unchecked: boolean;
+  /** Why the server couldn't resolve the round by itself, or `null`. */
+  failed: ResolveFailure | null;
   ctx: TextContext;
   waiting: React.ReactNode;
   /** Whether a resolved round is playing back, which dims the footer. */
@@ -1189,19 +1424,38 @@ function RoundFooter({
   playingRound?: number | null;
   /** The offers, by member, from {@link useBattleQuickActions}. */
   quicks: QuickAnswer;
+  people: CombatPeople;
+  /** The people who can't move, who hold even when they desert. */
+  immobile: readonly string[];
 }) {
   const settings = useTableSettings();
   const canResolve = useCanResolveRound();
   const canResolveEarly = useCanResolveRound({ early: true });
   const { resolve, pending } = useSendDeclaration();
-  const repeat = useRepeatLastRound(quicks);
+  const all = useDeclareAll();
   const [confirming, setConfirming] = useState(false);
   const caller = useCaller();
   const missing = declarers.filter((id) => !declared.includes(id));
   const everyone = missing.length === 0 && declarers.length > 0;
-  const auto = settings?.auto_resolve ?? true;
-  const repeatable = repeat.candidates(mine.filter((id) => !declared.includes(id)));
+  // After a failure the round waits for someone to resolve it, as it does at a table that resolves by hand.
+  const auto = (settings?.auto_resolve ?? true) && failed === null;
+  const offers = readyOffers(
+    quicks,
+    mine.filter((id) => !declared.includes(id)),
+  );
+  const flees = (id: string) => people.isDeserting(id) && !immobile.includes(id);
+  const deserter = missing.some((id) => people.isDeserting(id));
   const early = !everyone && canResolveEarly.allowed && declarers.length > 0;
+  const note = roundStartNote({
+    auto,
+    everyone,
+    refused: refused.length > 0 ? refused.map((id) => memberName(id, ctx)) : general.length > 0,
+    canResolve: canResolve.allowed,
+    early,
+    caller: caller.isMe ? null : (caller.member?.name ?? null),
+    deserter,
+    failed: failed !== null,
+  });
   const refusedNames = refused.map((id) => memberName(id, ctx));
   // The round can't resolve while a declared action won't work. A hold for the members who haven't declared
   // never replaces one.
@@ -1231,6 +1485,7 @@ function RoundFooter({
           {general.join(' ')} Change an action and try again.
         </Banner>
       )}
+      {failed !== null && <ResolveFailedBanner failure={failed} />}
       <div className={styles.footRow}>
         <div className={styles.progressBlock}>
           {/* A status, not an alert: nothing is wrong yet, and the round can still resolve. It stays mounted
@@ -1256,32 +1511,24 @@ function RoundFooter({
               </span>
               {!phone && waiting}
             </div>
-            {!phone && (
-              <span className={styles.progressNote}>
-                {roundStartNote({
-                  auto,
-                  everyone,
-                  refused: refusedNames.length > 0 ? refusedNames : general.length > 0,
-                  canResolve: canResolve.allowed,
-                  early,
-                  caller: caller.isMe ? null : (caller.member?.name ?? null),
-                })}
-              </span>
-            )}
+            {!phone && note !== null && <span className={styles.progressNote}>{note}</span>}
           </div>
         </div>
         <div className={styles.footActions}>
           {/* Like the rows' offers, it waits for the playback to end, so the board doesn't grow between beats when
               the game's checks of the next round's offers come back. */}
-          {repeatable.length > 1 && !phone && !playing && (
+          {offers.length > 1 && !playing && (
             <Button
-              size="sm"
-              variant="ghost"
-              icon="rotate"
-              tooltip={repeatTooltip(repeatable, ctx)}
-              onClick={() => void repeat.run(mine)}
+              size={phone ? 'md' : 'sm'}
+              variant="secondary"
+              icon="check"
+              loading={all.busy || quicks.pending}
+              tooltip={declareAllTooltip(offers, ctx)}
+              onClick={() => {
+                if (!quicks.pending) void all.declareAll(offers);
+              }}
             >
-              Declare same as last round
+              Declare all {offers.length}
             </Button>
           )}
           {/* On a phone the referee keeps Resolve now here, because the action bar doesn't offer it. */}
@@ -1290,7 +1537,7 @@ function RoundFooter({
               size={phone ? 'md' : 'sm'}
               variant="ghost"
               icon="flag"
-              tooltip="Resolve the round at once, and anyone who hasn't declared holds"
+              tooltip={`Resolve the round at once, and anyone who hasn't declared ${undeclaredDo(deserter)}`}
               disabled={blocked !== null}
               disabledReason={blocked}
               onClick={() => setConfirming(true)}
@@ -1313,7 +1560,7 @@ function RoundFooter({
                 disabledReason={resolveBlocked}
                 onClick={() => void resolve()}
               >
-                Resolve round
+                {failed === null ? 'Resolve round' : 'Resolve now'}
               </Button>
             )}
         </div>
@@ -1322,7 +1569,10 @@ function RoundFooter({
         open={confirming}
         onOpenChange={setConfirming}
         title="Resolve round now?"
-        description={`${joinList(missing.map((id) => memberName(id, ctx)))} ${missing.length === 1 ? "hasn't" : "haven't"} declared yet and will hold this round.`}
+        description={resolveNowText(
+          missing.filter((id) => !flees(id)).map((id) => memberName(id, ctx)),
+          missing.filter(flees).map((id) => memberName(id, ctx)),
+        )}
         confirmLabel="Resolve now"
         onConfirm={async () => {
           await resolve({ fillWithHold: true });

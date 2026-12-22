@@ -3,32 +3,31 @@ import {
   formatShortcut,
   useAction,
   useCanResolveRound,
+  useCompany,
   useDeclarations,
   useEncounter,
-  useParty,
   useSendDeclaration,
-  useShortcut,
   useShownMode,
   useTableSettings,
   useTextContext,
 } from '@/app';
+import type { ReactNode } from 'react';
 import { ActionBarDivider, ActionBarItem, Button } from '@/ui';
 import {
   offerIcon,
   quickTooltip,
-  repeatTooltip,
+  declareAllTooltip,
+  readyOffers,
   useBattleQuickActions,
-  useRepeatLastRound,
+  useDeclareAll,
 } from './BattleBoard';
 import { engageReason, fleeReasons, noWayToFlee } from './EncounterPanel';
 import { blockedNote, blockedReason, blockingMembers, ROUND_REFUSED_REASON } from './model';
 import { useCombatPeople } from './people';
 import { useCombatUi } from './state';
-import { useEncounterCommands } from './useEncounterCommands';
+import { NO_SPEAKER, useEncounterCommands } from './useEncounterCommands';
 import styles from './combat.module.css';
-
-/** Why Talk is unavailable when nobody in the party can act, so nobody can speak. */
-const NO_SPEAKER = 'No one in the party can act, so no one can talk.';
+import { useBattleShortcut } from './useBattleShortcut';
 
 /**
  * The action bar in `encounter` and `battle` modes: the few primary actions, each with a shortcut. While the last
@@ -71,7 +70,7 @@ function ActionButton({
 }: {
   label: string;
   /** What the action does, for the tooltip, when the label doesn't say it all. */
-  tooltip?: string;
+  tooltip?: ReactNode;
   keys: string;
   onClick: () => void;
   disabled?: boolean;
@@ -133,7 +132,7 @@ function EncounterActions() {
   const commands = useEncounterCommands();
   const encounter = useEncounter();
   const ctx = useTextContext();
-  const speaker = commands.speaker;
+  const speaker = commands.speakers[0] ?? null;
   const allowed = (type: string) => commands.legal(type) && commands.can(type).allowed && !commands.pending;
   // `canSendCommand` explains a command that isn't legal now too, from the command catalog. While a command is on
   // its way, the buttons wait without a reason.
@@ -160,7 +159,7 @@ function EncounterActions() {
     if (allowed('engage_battle') && fightReason === null) commands.fight();
   };
   const group = 'Encounter';
-  useShortcut({
+  useBattleShortcut({
     id: 'combat.talk',
     keys: 't',
     label: 'Talk',
@@ -168,14 +167,14 @@ function EncounterActions() {
     enabled: !commands.pursuit,
     run: talk,
   });
-  useShortcut({
+  useBattleShortcut({
     id: 'combat.wait',
     keys: 'w',
     label: commands.pursuit ? 'Keep running' : 'Wait a round',
     group,
     run: wait,
   });
-  useShortcut({
+  useBattleShortcut({
     id: 'combat.flee',
     keys: 'shift+f',
     label: 'Flee',
@@ -183,7 +182,7 @@ function EncounterActions() {
     enabled: !commands.pursuit,
     run: flee,
   });
-  useShortcut({ id: 'combat.fight', keys: 'f', label: 'Fight', group, run: fight });
+  useBattleShortcut({ id: 'combat.fight', keys: 'f', label: 'Fight', group, run: fight });
   useAction({
     id: 'combat.fight',
     label: 'Fight',
@@ -267,7 +266,7 @@ function EncounterActions() {
 
 function BattleActions() {
   const encounter = useEncounter();
-  const party = useParty();
+  const company = useCompany();
   const declarations = useDeclarations();
   const ctx = useTextContext();
   const people = useCombatPeople();
@@ -288,15 +287,21 @@ function BattleActions() {
   const declared = declarations?.declared ?? [];
   const mine = declarers.filter((id) => people.isMine(id));
   const next = mine.find((id) => !declared.includes(id)) ?? null;
-  const nextMember = party.find((m) => m.id === next) ?? null;
+  const nextMember = company.find((person) => person.id === next) ?? null;
   // While a round plays back, the bar offers nothing to declare yet. It shares the board's answer for the round.
   const quicks = useBattleQuickActions(true);
   const quick = nextMember && !playing ? (quicks.actions?.[nextMember.id] ?? null) : null;
-  const repeat = useRepeatLastRound(quicks);
-  const repeatable = repeat.candidates(mine.filter((id) => !declared.includes(id)));
+  const all = useDeclareAll();
+  const offers = readyOffers(
+    quicks,
+    mine.filter((id) => !declared.includes(id)),
+  );
   const everyone = declarers.length > 0 && declarers.every((id) => declared.includes(id));
   const waiting = declarers.filter((id) => !declared.includes(id));
-  const auto = settings?.auto_resolve ?? true;
+  // After the server failed to resolve the round, it waits for someone to, as at a table that resolves by hand.
+  const failed = declarations?.resolve_failed != null;
+  const auto = (settings?.auto_resolve ?? true) && !failed;
+  const resolveLabel = failed ? 'Resolve now' : 'Resolve round';
   const showResolve = canResolve.allowed && !auto;
   const refused = blockingMembers(declarations?.refusals ?? [], declarers).map((id) => memberName(id, ctx));
   const roundRefused = (declarations?.refusals ?? []).some((refusal) => refusal.member_id === null);
@@ -322,8 +327,8 @@ function BattleActions() {
     if (quick.body) void declare(next, quick.body);
     else openComposer(next);
   };
-  const again = () => {
-    if (repeatable.length > 1 && !fresh) void repeat.run(mine);
+  const declareAll = () => {
+    if (offers.length > 1 && !fresh && !quicks.pending) void all.declareAll(offers);
   };
   // The round can't resolve while a declared action won't work, so the bar's button and the command palette's
   // action are unavailable then, with the reason, like the board's button.
@@ -332,7 +337,7 @@ function BattleActions() {
     if (resolvable) void resolve();
   };
   const group = 'Battle';
-  useShortcut({
+  useBattleShortcut({
     id: 'combat.quick',
     keys: 'a',
     label: "Declare or choose your next character's action",
@@ -340,17 +345,17 @@ function BattleActions() {
     enabled: composing === null,
     run: attack,
   });
-  useShortcut({
-    id: 'combat.repeat',
+  useBattleShortcut({
+    id: 'combat.all',
     keys: 'shift+a',
-    label: 'Declare the same as last round for all your characters',
+    label: 'Declare all',
     group,
-    run: again,
+    run: declareAll,
   });
-  useShortcut({
+  useBattleShortcut({
     id: 'combat.resolve',
     keys: 'mod+enter',
-    label: 'Resolve round',
+    label: resolveLabel,
     group,
     enabled: showResolve,
     run: resolveRound,
@@ -361,7 +366,7 @@ function BattleActions() {
   };
   useAction({
     id: 'combat.resolve',
-    label: 'Resolve round',
+    label: resolveLabel,
     group,
     icon: 'play',
     shortcut: 'mod+enter',
@@ -377,7 +382,7 @@ function BattleActions() {
           key={id}
           slot={index + 1}
           memberId={id}
-          name={party.find((m) => m.id === id)?.name ?? ''}
+          name={company.find((person) => person.id === id)?.name ?? ''}
           onOpen={openComposer}
         />
       ))}
@@ -406,14 +411,14 @@ function BattleActions() {
           tooltip={`Choose ${nextMember.name}'s action for this round`}
         />
       )}
-      {repeatable.length > 1 && !fresh && (
+      {offers.length > 1 && !fresh && (
         <ActionButton
-          label="Declare same as last round for all"
+          label={`Declare all ${offers.length}`}
           keys="shift+a"
-          icon="rotate"
-          onClick={again}
-          loading={pending}
-          tooltip={repeatTooltip(repeatable, ctx)}
+          icon="check"
+          onClick={declareAll}
+          loading={all.busy || quicks.pending}
+          tooltip={declareAllTooltip(offers, ctx)}
         />
       )}
       {playing && skip && (
@@ -429,7 +434,7 @@ function BattleActions() {
         <>
           <ActionBarDivider />
           <ActionButton
-            label="Resolve round"
+            label={resolveLabel}
             keys="mod+enter"
             icon="play"
             primary
@@ -465,7 +470,7 @@ function MemberKey({
   name: string;
   onOpen: (memberId: string) => void;
 }) {
-  useShortcut({
+  useBattleShortcut({
     id: `combat.member.${slot}`,
     keys: String(slot),
     label: `Choose ${name}'s action`,

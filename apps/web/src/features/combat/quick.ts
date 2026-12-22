@@ -6,11 +6,14 @@
  * a suggestion instead: the first of their plausible choices, listed in order from facts the view states, that
  * bxapi accepts.
  *
+ * A retainer who deserts takes no other order than to flee, so their offer is the retreat, or a hold when they can't
+ * move, whatever they declared last round and whatever the setting says.
+ *
  * The client never judges whether an action works. It sends last round's action and the suggestions as candidates
  * in one round preview request, which bxapi judges beside the declarations already saved, so clicking an enabled
  * offer never declares a choice the session would refuse as the plan stands.
  */
-import type { EncounterView, MemberView } from '@bxvtt/shared/bxapi';
+import type { EncounterView } from '@bxvtt/shared/bxapi';
 import type { DeclarationBody, PreviewCandidate } from '@bxvtt/shared/protocol';
 import { describeRejection, groupName, type TextContext } from '@bxvtt/shared/text';
 import { useEffect, useState } from 'react';
@@ -28,6 +31,7 @@ import {
   meleeWeapon,
   memberDistance,
   memorizedSpells,
+  type ActingMember,
   type AttackOption,
   type MemberGear,
   type SuggestionFacts,
@@ -35,7 +39,7 @@ import {
 
 /** The row's highlighted choice, in words for its button. */
 export interface QuickAction {
-  kind: 'melee' | 'missile' | 'cast' | 'close' | 'hold';
+  kind: 'melee' | 'missile' | 'cast' | 'close' | 'hold' | 'flee';
   label: string;
   /** What the button declares, or `null` for a choice that opens the composer (a spell). */
   body: DeclarationBody | null;
@@ -51,8 +55,8 @@ export interface QuickAction {
   /** Why bxapi refuses last round's action now, for an offer the board shows disabled, or `null`. */
   refused?: string | null;
   /**
-   * bxapi's reason for refusing the close and attack, for a "Close in on" suggestion that takes its place. The
-   * button shows it as its tooltip.
+   * What the button shows as its tooltip: bxapi's reason for refusing the close and attack, for a "Close in on"
+   * suggestion that takes its place, or what a deserter does.
    */
   note?: string | null;
 }
@@ -66,8 +70,8 @@ export interface QuickFacts extends SuggestionFacts {
 }
 
 /**
- * One of a member's plausible choices: an attack or a close in on a group, which bxapi judges, or a choice it
- * needn't judge.
+ * One of a member's plausible choices: an attack or a close in on a group, which bxapi judges at the group, a choice
+ * without a target, which it judges in the whole plan, or a choice it needn't judge.
  */
 export type QuickCandidate =
   | {
@@ -77,7 +81,41 @@ export type QuickCandidate =
       backStab: boolean;
     }
   | { type: 'close'; group: string; body: DeclarationBody }
+  | { type: 'planned'; action: QuickAction & { body: DeclarationBody } }
   | { type: 'unchecked'; action: QuickAction };
+
+/**
+ * A deserter's two choices: to flee, and to hold when they can't move. A retreat has no target for bxapi to judge it
+ * at, so the check of the whole plan judges it.
+ *
+ * @param name - The deserter's name.
+ */
+export function deserterCandidates(name: string): QuickCandidate[] {
+  return [
+    {
+      type: 'planned',
+      action: {
+        kind: 'flee',
+        label: 'Flee',
+        body: { action: 'move', move: 'retreat' },
+        reason: null,
+        checked: true,
+        note: `${name} won't do anything but flee.`,
+      },
+    },
+    {
+      type: 'unchecked',
+      action: {
+        kind: 'hold',
+        label: 'Hold',
+        body: { action: 'hold' },
+        reason: null,
+        checked: false,
+        note: `${name} wants to flee but can't move.`,
+      },
+    },
+  ];
+}
 
 /**
  * A member's plausible one-click choices, best first. bxapi judges every attack and move, and the board offers
@@ -99,7 +137,7 @@ export type QuickCandidate =
  * @param facts - What the class catalog and bxapi's lists say about the member.
  */
 export function quickCandidates(
-  member: MemberView,
+  member: ActingMember,
   encounter: EncounterView | null,
   gear: MemberGear,
   facts: QuickFacts,
@@ -155,7 +193,7 @@ export function quickCandidates(
 
 /** The candidate that bxapi judges for a quick candidate, or `null` for one it needn't judge. */
 function previewOf(memberId: string, entry: QuickCandidate): PreviewCandidate | null {
-  if (entry.type === 'unchecked') return null;
+  if (entry.type === 'unchecked' || entry.type === 'planned') return null;
   const body = entry.type === 'attack' ? entry.option.body : entry.body;
   return candidate(memberId, body, 'target_group_id', [entry.group]);
 }
@@ -174,7 +212,7 @@ export function quickAction(
   ctx: TextContext,
   gear: MemberGear,
 ): QuickAction {
-  if (entry.type === 'unchecked') return entry.action;
+  if (entry.type === 'unchecked' || entry.type === 'planned') return entry.action;
   if (entry.type === 'close') {
     const body = { ...entry.body, target_group_id: entry.group };
     return { kind: 'close', label: describeDeclaration(body, ctx, gear), body, reason: null, checked: true };
@@ -336,6 +374,13 @@ export async function pickOffers(
     // bxapi's reason for refusing the close and attack, for the plain close that follows it.
     let closeRefusal: string | null = null;
     for (const [place, entry] of list.entries()) {
+      if (entry.type === 'planned') {
+        const verdict = await runCheck(memberId, entry.action.body);
+        // Only a refusal of the choice itself rules it out. The session decides the rest when the round resolves.
+        if (verdict.accepted || verdict.unavailable || (verdict.rejections ?? []).length === 0)
+          return entry.action;
+        continue;
+      }
       const index = suggestionAt[memberId]?.[place];
       if (index === undefined) return quickAction(entry, null, ctx, memberGear);
       if (entry.type === 'unchecked' || checks >= MAX_PLAN_CHECKS) continue;

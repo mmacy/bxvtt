@@ -25,7 +25,10 @@ export function startRound(
     id: 'C1',
     title: `Start round ${round}?`,
     body: undecided
-      .map(({ owner, members }) => `${owner} hasn't decided for ${joinList(members)} yet.`)
+      .map(
+        ({ owner, members }) =>
+          `${owner} ${owner === 'You' ? "haven't" : "hasn't"} decided for ${joinList(members)} yet.`,
+      )
       .join(' '),
     confirm: `Start round ${round}`,
   };

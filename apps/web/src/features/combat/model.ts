@@ -10,7 +10,6 @@ import type {
   BattleDeclaration,
   EncounterGroupView,
   EncounterView,
-  MemberView,
   PlayerView,
   ReadyItemOption,
   SpellModeView,
@@ -19,9 +18,7 @@ import type {
   DeclarationBody,
   DeclarationRefusal,
   DeclarationsState,
-  Member,
   RoundProjection,
-  Seat,
 } from '@bxvtt/shared/protocol';
 import {
   battleActionLabel,
@@ -41,6 +38,9 @@ import {
   type TextContext,
 } from '@bxvtt/shared/text';
 import { spellUsages, toParamMap } from '@/app';
+import type { ActingMember } from './companionSheet';
+
+export { companionSheet, sheetOfCompanion, withClass, type ActingMember } from './companionSheet';
 
 // Inventory ----------------------------------------------------------------------------------------------------
 
@@ -149,7 +149,7 @@ export function magicItemKind(templateId: string | null, display: string): ItemK
  * @param member - The member's sheet.
  * @param ctx - The text context, which names catalog items.
  */
-export function memberGear(member: MemberView, ctx: TextContext): MemberGear {
+export function memberGear(member: Pick<ActingMember, 'inventory'>, ctx: TextContext): MemberGear {
   const inventory = asRecord(member.inventory);
   const wielded: WeaponInfo[] = [];
   for (const entry of asArray(inventory?.wielded)) {
@@ -509,7 +509,7 @@ export function attackBody(
  * @param backStab - Whether every attack is a back-stab.
  */
 export function attackOptions(
-  member: MemberView,
+  member: ActingMember,
   encounter: EncounterView,
   gear: MemberGear,
   weaponId: string | null = null,
@@ -588,7 +588,7 @@ export interface SuggestionFacts {
 }
 
 /** Whether the member wears armour or carries a shield, from the inventory. */
-export function hasArmour(member: MemberView): boolean {
+export function hasArmour(member: Pick<ActingMember, 'inventory'>): boolean {
   const inventory = asRecord(member.inventory);
   return asRecord(inventory?.worn_armour) !== null || asRecord(inventory?.shield) !== null;
 }
@@ -969,19 +969,6 @@ function capitalize(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-// People -------------------------------------------------------------------------------------------------------
-
-/** The table member in a party member's seat, or `null` for an empty seat, which referees control. */
-export function seatOwner(
-  seats: readonly Seat[],
-  members: readonly Member[],
-  memberId: string,
-): Member | null {
-  const seat = seats.find((s) => s.member_id === memberId);
-  if (!seat?.user_id) return null;
-  return members.find((m) => m.user_id === seat.user_id) ?? null;
-}
-
 // Refusals -----------------------------------------------------------------------------------------------------
 
 /**
@@ -1043,7 +1030,7 @@ export function blockedNote(names: readonly string[]): string | null {
 
 /** The member's memorized spells, one entry per spell with a count of copies, in memorization order. */
 export function memorizedSpells(
-  member: MemberView,
+  member: ActingMember,
 ): Array<{ spellId: string; reversed: boolean; copies: number }> {
   const list: Array<{ spellId: string; reversed: boolean; copies: number }> = [];
   for (const entry of member.memorized_spells) {
@@ -1075,7 +1062,7 @@ export function battleUsages(
  * or that the view lists no usages for, which bxapi then judges.
  */
 export function battleSpells(
-  member: MemberView,
+  member: ActingMember,
   view: Pick<PlayerView, 'spell_modes' | 'reversed_spell_modes'> | null | undefined,
 ): Array<{ spellId: string; reversed: boolean; copies: number }> {
   return memorizedSpells(member).filter(

@@ -3,11 +3,11 @@
  * longer acts, or its option is gone from the turn's choices, and the area preview is asked while an area is aimed. It renders nothing.
  */
 import { useEffect, useRef } from 'react';
-import { useShortcut } from '@/app';
 import { useTacticalSlice, useTacticalView } from './hooks';
 import { pickStartSquare, stillOffered, usePickState } from './pick';
 import { useTacticalUi } from './state';
 import { useAreaDriver } from './useActions';
+import { useBattleShortcut } from '../useBattleShortcut';
 
 const GROUP = 'Battle';
 
@@ -21,7 +21,7 @@ export function PickKeys() {
   const { state } = useTacticalSlice();
   useAreaDriver();
 
-  useShortcut({
+  useBattleShortcut({
     id: 'tactical.cancel',
     keys: 'escape',
     label: 'Cancel a pick',

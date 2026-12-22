@@ -32,8 +32,9 @@ export interface PlaybackMoment {
   clockRounds: number;
 }
 
-/** A party member as a playing round shows them at one beat. */
+/** A party member, or a companion whom the referee controls, as a playing round shows them at one beat. */
 export interface PlaybackMemberState {
+  /** Their hit points. `hp` and `maxHp` are 0 for a companion whose hit points this user doesn't see. */
   hp: number;
   maxHp: number;
   conditions: string[];
