@@ -24,6 +24,7 @@
 .members,
 .reportLines {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-2);
   margin: 0;
   padding: 0;
@@ -96,12 +97,16 @@
 .memberText {
   display: flex;
   flex-direction: column;
+  min-width: 0;
   line-height: var(--leading-snug);
 }
 
 .memberName {
+  overflow: hidden;
   color: var(--color-text-strong);
   font-weight: var(--weight-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .memberMeta {

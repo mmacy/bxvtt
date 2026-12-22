@@ -46,12 +46,12 @@ describe('who waits for the party to settle up', () => {
     const owed = { unsettled: true, owed: 1050 };
     const summary = (...fixtures: RetainerFixture[]) => settleSummary(retainersInService(party(...fixtures)));
     expect(summary(owed)).toBe('Ysolde Fenn is owed 10 gp and 5 sp.');
-    expect(summary(owed, { unsettled: true })).toBe(
-      'Ysolde Fenn and Wat Reedy are owed 10 gp and 5 sp in all.',
-    );
+    expect(summary(owed, owed)).toBe('Ysolde Fenn and Wat Reedy are owed 21 gp in all.');
+    // Someone who is owed nothing isn't named.
+    expect(summary(owed, { unsettled: true })).toBe('Ysolde Fenn is owed 10 gp and 5 sp.');
     expect(summary(owed, owed, owed, owed)).toBe('4 retainers are owed 42 gp in all.');
-    expect(summary({ unsettled: true })).toBe('The party owes Ysolde Fenn nothing.');
-    expect(summary({}, {}, {}, {})).toBe('The party owes its 4 retainers nothing.');
+    expect(summary({ unsettled: true })).toBe('The party owes Ysolde Fenn nothing, so settling up is free.');
+    expect(summary({}, {}, {}, {})).toBe('The party owes its 4 retainers nothing, so settling up is free.');
   });
 });
 
@@ -136,10 +136,10 @@ describe('the receipt', () => {
       ),
       people,
     );
-    expect(rows.map((row) => [row.name, row.paid, row.from, row.quit, row.leftWith])).toEqual([
-      ['Wat Reedy', 500, "From Brenna's purse", true, 'Brenna'],
-      ['Ysolde Fenn', 1200, "9 gp from Brenna's purse, 3 gp from Wren's purse", false, null],
-      ['Hild', 0, null, false, null],
+    expect(rows.map((row) => [row.name, row.paid, row.bonus, row.from, row.quit, row.leftWith])).toEqual([
+      ['Wat Reedy', 500, 0, "From Brenna's purse", true, 'Brenna'],
+      ['Ysolde Fenn', 1200, 200, "Brenna's purse: 9 gp. Wren's purse: 3 gp.", false, null],
+      ['Hild', 0, 0, null, false, null],
     ]);
     expect(receiptSummary(rows)).toBe('The party paid 17 gp in all. Wat Reedy quit.');
   });

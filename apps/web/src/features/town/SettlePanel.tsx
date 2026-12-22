@@ -69,9 +69,20 @@ export function useSettlement(): Settlement {
 }
 
 /** One of the sums at the foot of the panel. */
-function Sum({ label, cp, short = false }: { label: string; cp: number; short?: boolean }) {
+function Sum({
+  label,
+  cp,
+  short = false,
+  result = false,
+}: {
+  label: string;
+  cp: number;
+  short?: boolean;
+  /** Whether this is what the other sums come to, under a line. */
+  result?: boolean;
+}) {
   return (
-    <div className={cx(styles.sum, short && styles.sumShort)}>
+    <div className={cx(styles.sum, result && styles.sumResult, short && styles.sumShort)}>
       <dt>{label}</dt>
       <dd>{formatCopperSum(cp)}</dd>
     </div>
@@ -129,7 +140,7 @@ function SettleRow({
             maxReason={
               bonus.short
                 ? "The party doesn't have enough coin for what it owes, so it can't pay a bonus."
-                : "That's all the coin the party has left."
+                : "That's all the gold the party has left."
             }
           />
           <span className={styles.sub}>gp bonus</span>
@@ -195,8 +206,8 @@ function SettleForm({ settlement }: { settlement: Settlement }) {
         <p className={styles.note}>
           <Icon name="warning" size={14} />
           <span>
-            Unpaid retainers become less loyal. If one leaves while still owed, their employer&apos;s
-            reputation gets worse.
+            {waitingToSettle(party).length > 0 && 'Unpaid retainers become less loyal. '}
+            If one leaves while still owed, their employer&apos;s reputation gets worse.
           </span>
         </p>
       )}
@@ -215,7 +226,7 @@ function SettleForm({ settlement }: { settlement: Settlement }) {
           <Sum label="Party's coin" cp={sums.funds} />
           <Sum label="Owed" cp={sums.owed} />
           {waiting.length > 0 && <Sum label="Bonuses" cp={sums.bonuses} />}
-          <Sum label={short || over ? 'Short by' : 'Left over'} cp={sums.rest} short={short || over} />
+          <Sum result label={short || over ? 'Short by' : 'Left over'} cp={sums.rest} short={short || over} />
         </dl>
         {actions && (
           <div className={styles.actions}>
@@ -282,9 +293,16 @@ function Receipt({ rows, onClose }: { rows: readonly ReceiptRow[]; onClose: () =
                 <span className={styles.nameLine}>
                   <span className={styles.name}>{row.name}</span>
                   {row.quit && <Badge tone="danger">Quit</Badge>}
-                  {row.owed > 0 && <Badge tone="warning">{`Owed ${formatCopper(row.owed)}`}</Badge>}
+                  {row.owed > 0 && (
+                    <Badge tone="warning">{`${row.quit ? 'Unpaid' : 'Owed'} ${formatCopper(row.owed)}`}</Badge>
+                  )}
                 </span>
-                {row.from !== null && <span className={styles.sub}>{row.from}</span>}
+                {row.from !== null && (
+                  <span className={styles.sub}>
+                    {row.bonus > 0 && `Includes a bonus of ${formatCopperSum(row.bonus)}. `}
+                    {row.from}
+                  </span>
+                )}
                 {row.leftWith !== null && (
                   <span className={styles.sub}>{`${row.leftWith} has their coins and treasure now.`}</span>
                 )}

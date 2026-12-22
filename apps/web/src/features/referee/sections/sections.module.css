@@ -361,7 +361,7 @@
 /* Quick actions --------------------------------------------------------------------------------------- */
 
 .actionTitle {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: var(--space-2);
 }

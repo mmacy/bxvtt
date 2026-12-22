@@ -80,6 +80,8 @@ export interface FormEnv {
   showErrors: boolean;
   /** Lets an editor report a problem the schema can't see, such as JSON that doesn't parse. */
   setExtraError: (path: string, message: string | null) => void;
+  /** Lets an editor make the send button unavailable, with the reason, or available again with `null`. */
+  setBlocked?: (reason: string | null) => void;
   /** Values the form sends without showing their fields, such as a fixed flag key. */
   fixed?: Readonly<Record<string, unknown>>;
 }
@@ -1262,6 +1264,8 @@ function AreaEditor(props: FieldEditorProps) {
   );
 }
 
+const NO_STORED_CHARACTERS = 'You have no characters to add.';
+
 /**
  * The character for `add_member`: one of the referee's stored characters, which fills the sheet, and the
  * sheet itself folded below for a referee who wants to change it.
@@ -1289,6 +1293,13 @@ function CharacterEditor(props: FieldEditorProps) {
     const { id: _id, ...rest } = sheet;
     onChangeRef.current(rest);
   }, [sheet]);
+  const nobody = mine.items?.length === 0;
+  const setBlocked = env.setBlocked;
+  useEffect(() => {
+    if (!nobody) return;
+    setBlocked?.(NO_STORED_CHARACTERS);
+    return () => setBlocked?.(null);
+  }, [nobody, setBlocked]);
   const error = env.showErrors ? errorsUnder(env.errors, props.path) : 0;
   const options = (mine.items ?? []).map((c) => ({
     value: c.id,
@@ -1317,13 +1328,13 @@ function CharacterEditor(props: FieldEditorProps) {
           onValueChange={setChosen}
         />
       </Field>
-      {isRecord(props.value) && (
+      {isRecord(props.value) && typeof props.value.name === 'string' && props.value.name !== '' && (
         <p className={styles.muted}>
-          {String(props.value.name ?? 'The character')}, level {String(props.value.level ?? 1)},{' '}
-          {String(props.value.current_hp ?? '?')} of {String(props.value.max_hp ?? '?')} hit points.
+          {props.value.name}, level {String(props.value.level ?? 1)}, {String(props.value.current_hp ?? '?')}{' '}
+          of {String(props.value.max_hp ?? '?')} hit points.
         </p>
       )}
-      {node.kind === 'object' && (
+      {node.kind === 'object' && !nobody && (
         <>
           <Button
             type="button"
