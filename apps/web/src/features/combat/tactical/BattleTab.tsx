@@ -7,91 +7,38 @@
  * the dock, the battle sheet shows the heading and this body.
  */
 import { audienceClause, capitalizeFirst, describeRejection } from '@bxvtt/shared/text';
-import { Badge, ConditionChip, HpBar, IconButton, SectionLabel, Spinner } from '@/ui';
-import { PersonToken, useRefereeLens, useTableUi, useTextContext } from '@/app';
+import { Badge, SectionLabel, Spinner } from '@/ui';
+import { useRefereeLens, useTextContext } from '@/app';
 import { MonstersAccount } from './AccountPanel';
 import { useBattlePeople, type BattlePerson } from '../people';
 import { DeclareStep } from './DeclareStep';
 import { usePartyInPhases } from './frameHooks';
 import { useMyCombatants, useTacticalSlice, useTacticalView } from './hooks';
-import { listedStatus, memberStatus, roundToShow, STATUS_LABELS } from './model';
+import { MemberBadge, MemberLine } from './MemberLine';
+import { listedStatus, memberStatus, roundToShow } from './model';
 import { useTacticalUi } from './state';
 import { TurnPanel } from './TurnPanel';
 import styles from './tactical.module.css';
 
 /**
- * The whole party in marching order: the token, hit points, and the status that says where each person stands in the
- * round. The players see no hit points of a companion whom the referee controls. Conditions
- * show on the turn card, in the pointer tip, and on the character sheet instead. A row selects its member, and the icon button at its end opens
- * the character sheet. They are two buttons, because one row can't be both.
+ * The whole party in marching order, each on a line of their own with the status that says where they stand in the
+ * round. Conditions show on the turn card, in the pointer tip, and on the character sheet instead.
  */
 function MembersList({ fighters }: { fighters: readonly BattlePerson[] }) {
   const view = useTacticalView();
-  const openSheet = useTableUi((s) => s.openCharacterSheet);
-  const selected = useTacticalUi((s) => s.selected);
-  const setSelected = useTacticalUi((s) => s.setSelected);
   const inPhases = usePartyInPhases();
   if (view === null) return null;
   return (
     <section className={styles.section} aria-label="Party">
       <SectionLabel>Party</SectionLabel>
       <ul className={styles.members}>
-        {fighters.map(({ person: member, sheet }) => {
-          const status = listedStatus(memberStatus(view, member.id), inPhases);
-          const { dead } = member;
-          const left = status === 'left';
-          const row = [
-            styles.member,
-            selected === member.id && styles.memberSelected,
-            left && styles.memberLeft,
-          ];
+        {fighters.map((fighter) => {
+          const status = listedStatus(memberStatus(view, fighter.person.id), inPhases);
           return (
-            <li key={member.id} className={row.filter(Boolean).join(' ')}>
-              <button
-                type="button"
-                className={styles.memberSelect}
-                aria-pressed={selected === member.id}
-                aria-label={[
-                  member.name,
-                  ...(member.deserting && !dead ? ['deserting'] : []),
-                  ...(status ? [STATUS_LABELS[status].toLowerCase()] : []),
-                ].join(', ')}
-                disabled={left}
-                onClick={() => setSelected(member.id)}
-              >
-                <PersonToken id={member.id} person={member} size={24} />
-                <span className={styles.memberName}>{member.name}</span>
-              </button>
-              <span className={styles.memberHp}>
-                {sheet !== null && (
-                  <HpBar
-                    current={sheet.current_hp}
-                    max={sheet.max_hp}
-                    size="sm"
-                    showValue={false}
-                    label={`${member.name}'s hit points`}
-                  />
-                )}
-              </span>
-              {dead ? (
-                <ConditionChip label="Dead" tone="harm" icon="skull" />
-              ) : member.deserting && status !== 'left' ? (
-                <Badge tone="danger">Deserting</Badge>
-              ) : status ? (
-                <Badge
-                  tone={status === 'disrupted' ? 'danger' : status === 'acting' ? 'accent' : 'neutral'}
-                  className={styles.memberBadge}
-                >
-                  {STATUS_LABELS[status]}
-                </Badge>
-              ) : null}
-              <IconButton
-                icon="book"
-                size="sm"
-                className={styles.memberSheet}
-                label={`Open ${member.name}'s character sheet`}
-                onClick={() => openSheet(member.id)}
-              />
+            <li key={fighter.person.id}>
+              <MemberLine fighter={fighter} status={status}>
+                <MemberBadge person={fighter.person} status={status} />
+              </MemberLine>
             </li>
           );
         })}
@@ -132,7 +79,7 @@ export function BattleHeading({ withRound = true }: { withRound?: boolean }) {
   );
 }
 
-/** Everything under the heading: the account, the declare step or the turn panel, and the members. */
+/** Everything under the heading: the account, and the declare step or the turn panel with the members. */
 export function BattleBody() {
   const view = useTacticalView();
   const { state } = useTacticalSlice();
@@ -164,7 +111,8 @@ export function BattleBody() {
           <DeclareStep fighters={fighters} />
         </>
       )}
-      <MembersList fighters={fighters} />
+      {/* The declare step lists everyone itself, unless its choices didn't load. */}
+      {(view.round_open || state.unavailable) && <MembersList fighters={fighters} />}
     </>
   );
 }

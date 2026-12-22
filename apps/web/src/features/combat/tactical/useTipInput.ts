@@ -5,7 +5,7 @@
 import type { TacticalTurnPreview } from '@bxvtt/shared/bxapi';
 import { entityName, memberName } from '@bxvtt/shared/text';
 import { useMemo } from 'react';
-import { useTextContext } from '@/app';
+import { kindPhrase, useCompany, useTextContext } from '@/app';
 import type { BoardToken } from './board';
 import { bodyAt } from './choices';
 import { useTacticalUi } from './state';
@@ -29,6 +29,7 @@ export function useTipInput({
 }): Omit<TipInput, 'place' | 'touch' | 'ctx'> | null {
   const ctx = useTextContext();
   const board = useTacticalUi((s) => s.board);
+  const company = useCompany();
   const { pointer, choices, aiming, picking } = input;
   return useMemo(() => {
     if (!pointer) return null;
@@ -36,6 +37,10 @@ export function useTipInput({
     const found = tokens.find((token) => token.id === place.tokenId);
     const bodies = scene.view.bodies.map((body) => ({ id: body.id, square: body.square }));
     const body = bodyAt(place, bodies);
+    const sheet = found
+      ? (actingSheet(scene, found.id) ?? scene.companions?.find((companion) => companion.id === found.id))
+      : undefined;
+    const person = company.find((entry) => entry.id === found?.id);
     return {
       selectedName: selected === null || turn === undefined ? null : memberName(selected, ctx),
       preview: picking ? undefined : turn,
@@ -52,12 +57,10 @@ export function useTipInput({
                 ?.conditions.some((entry) => entry.condition === 'invisible') ?? false,
           }
         : undefined,
-      member: found
-        ? (actingSheet(scene, found.id) ?? scene.companions?.find((companion) => companion.id === found.id))
-        : undefined,
+      member: sheet && { ...sheet, kind: person === undefined ? null : kindPhrase(person) },
       body: body ? { ...body, name: entityName(body.id, ctx) } : undefined,
       terrain: place.cell && board ? board.terrainOf(place.cell) : [],
       aiming,
     };
-  }, [pointer, tokens, scene, selected, turn, choices, aiming, picking, ctx, board]);
+  }, [pointer, tokens, scene, selected, turn, choices, aiming, picking, ctx, board, company]);
 }

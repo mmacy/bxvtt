@@ -320,6 +320,57 @@ describe('pickOffers', () => {
     });
   });
 
+  describe('after a round that only closed in', () => {
+    const previous = { action: 'move', move: 'close', target_group_id: 'group-0001' } as const;
+    const standing: QuickCandidate = {
+      type: 'attack',
+      group: 'group-0001',
+      option: { close: false, weapon: sword, body: { action: 'attack', weapon_id: 'sword' } },
+      backStab: false,
+    };
+    const closing: QuickCandidate = {
+      ...standing,
+      option: { close: true, weapon: sword, body: { action: 'attack', weapon_id: 'sword', move: 'close' } },
+    };
+    const offer = (reaches: boolean, suggestions: QuickCandidate[] | null) =>
+      pickOffers(
+        { flarg: { previous, suggestions } },
+        { flarg: gear },
+        ctx,
+        vi.fn(async (candidates: readonly PreviewCandidate[]) =>
+          judgeWith(
+            candidates,
+            ({ declaration }) =>
+              reaches || declaration.action !== 'attack' || declaration.move === 'close'
+                ? null
+                : { code: 'combat.attack.out_of_reach', params: { character: 'flarg', distance_feet: 30 } },
+            'melee',
+          ),
+        ),
+        passes,
+      );
+
+    it('suggests an attack, and not as a repeat, once the member reaches from where they stand', async () => {
+      const offered = (await offer(true, [standing, closing])).flarg;
+      expect(offered?.source).not.toBe('previous');
+      expect(offered).toMatchObject({
+        label: 'Attack the goblins with a sword',
+        body: { action: 'attack', weapon_id: 'sword' },
+      });
+    });
+
+    it('repeats the close while nobody is in reach, and doesn’t turn it into a close and attack', async () => {
+      expect((await offer(false, [standing, closing])).flarg).toMatchObject({
+        source: 'previous',
+        label: 'Close in on the goblins',
+      });
+    });
+
+    it('repeats the close with suggestions off', async () => {
+      expect((await offer(true, null)).flarg).toMatchObject({ source: 'previous', body: { move: 'close' } });
+    });
+  });
+
   it('offers nothing again after a readying, since the item is in hand, and checks nothing', async () => {
     const preview = vi.fn(async (candidates: readonly PreviewCandidate[]) => acceptAll(candidates));
     const check = vi.fn(async () => ({ accepted: true, unavailable: false }));

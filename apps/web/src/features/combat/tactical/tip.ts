@@ -24,7 +24,10 @@ export interface TipToken {
 
 /** What the tip says about a person of the party. */
 export type TipPerson = Pick<CompanionView, 'class_id' | 'class_name' | 'conditions'> &
-  Partial<Pick<MemberView, 'level' | 'current_hp' | 'max_hp'>>;
+  Partial<Pick<MemberView, 'level' | 'current_hp' | 'max_hp'>> & {
+    /** Whose retainer they are, or that they're a companion, from `kindPhrase`, or `null` for a player character. */
+    kind?: string | null;
+  };
 
 export interface TipInput {
   place: Place;
@@ -72,7 +75,7 @@ export function tipLines(input: TipInput): string[] {
       if (token.unseen) lines.push(token.invisible ? 'Invisible to the party' : "The party can't see it.");
     } else if (input.member) {
       const { member } = input;
-      lines.push(levelClassLine(member));
+      lines.push([levelClassLine(member), member.kind].filter(Boolean).join(', '));
       if (member.current_hp !== undefined && member.max_hp !== undefined)
         lines.push(`${Math.max(0, member.current_hp)} of ${member.max_hp} hit points`);
       const conditions = member.conditions.map(conditionLabel);

@@ -264,9 +264,13 @@ function PartyCard({ onAnnounce }: { onAnnounce: (text: string) => void }) {
   );
 }
 
+/** What the note shows while it waits. */
+const NO_ENTRIES: readonly JournalMoment[] = [];
+
 /** The journal note: every journal entry added since it opened, oldest first, until the viewer closes it. */
-function JournalNote({ onAnnounce }: { onAnnounce: (text: string) => void }) {
-  const journals = useMoments((s) => s.journals);
+function JournalNote({ hold, onAnnounce }: { hold: boolean; onAnnounce: (text: string) => void }) {
+  const added = useMoments((s) => s.journals);
+  const journals = hold ? NO_ENTRIES : added;
   const closeJournals = useMoments((s) => s.closeJournals);
   const { shown, leaving, gone } = useFading(journals);
   const announced = useRef(new Set<string>());
@@ -311,8 +315,10 @@ function JournalNote({ onAnnounce }: { onAnnounce: (text: string) => void }) {
  * that read each one once as it shows. None takes focus when it appears.
  *
  * @param onMap - Whether the stage shows the dungeon map, so the cards must leave the party's square in view.
+ * @param holdJournal - Whether the journal note waits, because it would cover the battle board. It shows, with every
+ *   entry added meanwhile, once this is `false`.
  */
-export function Moments({ onMap }: { onMap: boolean }) {
+export function Moments({ onMap, holdJournal = false }: { onMap: boolean; holdJournal?: boolean }) {
   useTrackMoments();
   useRecordPartyLevels();
   const [levels, announceLevels] = useState('');
@@ -324,7 +330,7 @@ export function Moments({ onMap }: { onMap: boolean }) {
       <div className={cx(styles.moments, onMap && styles.clearParty)}>
         <LevelCard onAnnounce={announceLevels} />
         <PartyCard onAnnounce={announcePeople} />
-        <JournalNote onAnnounce={announceJournals} />
+        <JournalNote hold={holdJournal} onAnnounce={announceJournals} />
       </div>
       <StageLiveRegion className="visually-hidden">{levels}</StageLiveRegion>
       <StageLiveRegion className="visually-hidden">{people}</StageLiveRegion>

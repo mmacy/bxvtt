@@ -18,6 +18,7 @@ import { movementRunText, movementSteps, narrateEntry, readerEntry } from './nar
 import {
   buildRows,
   commandLabel,
+  isRefereeCommand,
   estimateRowHeight,
   isEntryVisible,
   type FeedRow,
@@ -968,7 +969,7 @@ describe('a battle on a grid', () => {
     const commands = list.filter((row) => row.type === 'command');
     expect(commands.map((row) => row.group)).toEqual(['round', 'round']);
     expect(narrateEntry(opened(), ctx, { lens: false }).headline).toBe('Round 3');
-    expect(commandLabel(opened(), ctx)).toBe('Battle round');
+    expect(commandLabel(opened(), ctx, true)).toBe('Battle round');
   });
 
   it('keeps a declared move under the heading', () => {
@@ -981,18 +982,35 @@ describe('a battle on a grid', () => {
 
   it('names the member whose turn ended, or the party', () => {
     const one = game(SAM, 'end_tactical_turn', [], { actor_id: 'character-0001' });
-    expect(commandLabel(one, ctx)).toBe("End Brenna's turn");
-    expect(commandLabel(game(SAM, 'end_tactical_turn', []), ctx)).toBe("End the party's turn");
+    expect(commandLabel(one, ctx, true)).toBe("End Brenna's turn");
+    expect(commandLabel(game(SAM, 'end_tactical_turn', []), ctx, true)).toBe("End the party's turn");
     const named = game(SAM, 'end_tactical_turn', [], {
       actor_id: 'character-0009',
       names: { members: { 'character-0009': 'Mazpar' }, groups: {}, monsters: {}, items: {} },
     });
-    expect(commandLabel(named, ctx)).toBe("End Mazpar's turn");
+    expect(commandLabel(named, ctx, true)).toBe("End Mazpar's turn");
     const plural = game(SAM, 'end_tactical_turn', [], {
       actor_id: 'character-0009',
       names: { members: { 'character-0009': 'Silas' }, groups: {}, monsters: {}, items: {} },
     });
-    expect(commandLabel(plural, ctx)).toBe("End Silas's turn");
+    expect(commandLabel(plural, ctx, true)).toBe("End Silas's turn");
+  });
+
+  it('names neither the command nor the companion to a referee with the lens off, as to a player', () => {
+    const names = {
+      members: { 'character-0009': 'Mirel' },
+      groups: {},
+      monsters: {},
+      items: {},
+      companions: ['character-0009'],
+    };
+    const prepared = game(SAM, 'prepare_spells', [], { actor_id: 'character-0009', names });
+    expect(commandLabel(prepared, ctx, true)).not.toBeNull();
+    expect(commandLabel(prepared, ctx, false)).toBeNull();
+    expect(isRefereeCommand(prepared)).toBe(true);
+    // The party buys a healing for the companion, so everyone reads what it was.
+    const healed = game(SAM, 'purchase_healing', [], { actor_id: 'character-0009', names });
+    expect(commandLabel(healed, ctx, false)).not.toBeNull();
   });
 
   const turn = (code: string, id: string) => ({
@@ -1007,7 +1025,7 @@ describe('a battle on a grid', () => {
     const delayed = game(SAM, 'end_tactical_turn', [turn('tactical.turn.delayed', 'character-0001')], {
       actor_id: 'character-0001',
     });
-    expect(commandLabel(delayed, ctx)).toBe("Delay Brenna's turn");
+    expect(commandLabel(delayed, ctx, true)).toBe("Delay Brenna's turn");
   });
 
   it('gives the ends of different turns headings of their own, so each heading names its own turn', () => {

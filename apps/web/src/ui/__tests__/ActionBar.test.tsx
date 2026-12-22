@@ -33,13 +33,16 @@ function Bar({ onRest = () => {}, onTorch = () => {} }: { onRest?: () => void; o
  * its icon, 32 px for the overflow button, and `available` px for the row of actions.
  */
 function fakeLayout(available: number) {
+  const labelHidden = (item: HTMLElement) => {
+    const density = item.closest('[data-density]')?.getAttribute('data-density');
+    return density === 'icons' || (density === 'compact' && !item.hasAttribute('data-keep-label'));
+  };
   vi.spyOn(HTMLElement.prototype, 'getClientRects').mockImplementation(() => [{}] as unknown as DOMRectList);
   vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) {
     return this.getAttribute('role') === 'toolbar' ? available : 0;
   });
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-    const compact = this.closest('[data-density="compact"]') !== null;
-    const width = this.hasAttribute('data-action-bar-more') ? 32 : compact ? 40 : 100;
+    const width = this.hasAttribute('data-action-bar-more') ? 32 : labelHidden(this) ? 40 : 100;
     return { width, height: 28, x: 0, y: 0, top: 0, left: 0, right: width, bottom: 28, toJSON: () => ({}) };
   });
 }
@@ -105,5 +108,47 @@ describe('ActionBar when room runs out', () => {
     await waitFor(() => expect(torch).toHaveFocus());
     await user.keyboard('{Enter}');
     expect(onTorch).toHaveBeenCalledOnce();
+  });
+});
+
+describe('an action that keeps its label', () => {
+  /** Search, **Declare all**, and Rest, with the label of the second kept. */
+  function show(available: number) {
+    fakeLayout(available);
+    render(
+      <ActionBar aria-label="Party actions">
+        <ActionBarItem>
+          <Button icon="search">Search</Button>
+        </ActionBarItem>
+        <ActionBarItem keepLabel>
+          <Button icon="check">Declare all</Button>
+        </ActionBarItem>
+        <ActionBarItem>
+          <Button icon="rest">Rest</Button>
+        </ActionBarItem>
+      </ActionBar>,
+    );
+    const overflowed = (name: string) =>
+      screen.getByText(name).closest('button')?.hasAttribute('data-overflowed');
+    return {
+      density: screen.getByRole('toolbar').getAttribute('data-density'),
+      overflowed: ['Search', 'Declare all', 'Rest'].filter(overflowed),
+    };
+  }
+
+  it('keeps it while the other labels hide', () => {
+    // 40 for Search, 100 for Declare all, and 40 for Rest.
+    expect(show(200)).toEqual({ density: 'compact', overflowed: [] });
+  });
+
+  it('keeps it while the other actions move into the menu, from the end', () => {
+    // 40 for Search, 100 for Declare all, and 32 for More.
+    expect(show(175)).toEqual({ density: 'compact', overflowed: ['Rest'] });
+    screen.getByRole('toolbar').remove();
+    expect(show(140)).toEqual({ density: 'compact', overflowed: ['Search', 'Rest'] });
+  });
+
+  it('loses it when it has no room beside the menu, and the other actions come back', () => {
+    expect(show(120)).toEqual({ density: 'icons', overflowed: [] });
   });
 });

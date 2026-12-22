@@ -29,11 +29,13 @@ import {
   useTacticalView,
   useWorkOf,
 } from './hooks';
+import { useCompactBattle } from './BattleSheet';
 import * as confirm from './confirm';
+import { useFrame } from './frame';
 import { declarationState, hasSomethingToDeclare, roundToShow } from './model';
 import { usePickState } from './pick';
 import { useTacticalUi } from './state';
-import { useWaitingForOthers, waitingToStart } from './statusSentence';
+import { useStatusSentence, useWaitingForOthers, waitingToStart } from './statusSentence';
 import { hasWork } from './tactics';
 import styles from '../combat.module.css';
 import { useBattleShortcut } from '../useBattleShortcut';
@@ -51,9 +53,12 @@ function BarButton({
   disabled = false,
   reason = null,
   loading = false,
+  keepLabel = false,
   onClick,
 }: {
   label: string;
+  /** Whether the bar hides this label only after every other one, for an action whose icon doesn't say it. */
+  keepLabel?: boolean;
   keys: string;
   icon: IconName;
   primary?: boolean;
@@ -63,7 +68,7 @@ function BarButton({
   onClick: () => void;
 }) {
   return (
-    <ActionBarItem>
+    <ActionBarItem keepLabel={keepLabel}>
       <Button
         size="sm"
         variant={primary ? 'primary' : 'ghost'}
@@ -98,6 +103,10 @@ export function TacticalActions() {
   const monstersActing = useTacticalUi((s) => s.monstersActing);
   const skip = useCombatUi((s) => s.skip);
   const waiting = useWaitingForOthers();
+  const sheetLine = useStatusSentence();
+  const compact = useCompactBattle();
+  const sheetExpanded = useFrame((s) => s.sheetExpanded);
+  const sheetAtRest = compact && !sheetExpanded;
   const people = useCombatPeople();
   const game = useGame();
   const isReferee = useIsReferee();
@@ -230,6 +239,8 @@ export function TacticalActions() {
   } else if (!between && !monstersActing) {
     sentence = waiting;
   }
+  // The battle sheet at rest sits directly above the bar and shows the same line.
+  if (sheetAtRest && sheetLine === sentence) sentence = null;
 
   return (
     <>
@@ -274,6 +285,7 @@ export function TacticalActions() {
           <ActionBarDivider />
           <BarButton
             label="End the party's turn"
+            keepLabel
             keys="shift+e"
             icon="skip-forward"
             primary={nobodyWorks}
