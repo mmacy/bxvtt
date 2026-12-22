@@ -7,8 +7,13 @@ import { USER_COLORS } from '@bxvtt/shared/protocol';
 import { Database, SCHEMA_VERSION } from './db';
 import { standardRuleset } from './rulesets';
 
+/** Takes out what layout version 15 added. */
+const UNDO_VERSION_15 = `
+  ALTER TABLE seats DROP COLUMN player_character;
+`;
+
 /** Takes a new database back to layout version 13, before each user's default table settings. */
-const UNDO_VERSION_14 = `
+const UNDO_VERSION_14 = `${UNDO_VERSION_15}
   ALTER TABLE users DROP COLUMN table_defaults_json;
 `;
 
@@ -336,6 +341,27 @@ describe('the database layout', () => {
     expect(db.get("SELECT name, table_defaults_json FROM users WHERE id = 'usr_1'")).toEqual({
       name: 'Rhea',
       table_defaults_json: null,
+    });
+    db.close();
+  });
+
+  it('gives every seat of a version 14 database to a player character', () => {
+    new Database(dir).close();
+    const raw = new DatabaseSync(join(dir, 'bxvtt.db'));
+    raw.exec(`${UNDO_VERSION_15}
+      INSERT INTO users (id, name, color, token_hash, created_at) VALUES ('usr_1', 'Rhea', '#e69f00', 'h', 'now');
+      INSERT INTO tables (id, name, invite_code, created_by, created_at, party_control, auto_resolve, autosave)
+        VALUES ('tbl_1', 'Table', 'code', 'usr_1', 'now', 'caller', 1, 1);
+      INSERT INTO seats (table_id, session_id, member_id, user_id, name, position)
+        VALUES ('tbl_1', 'ses_1', 'character-0001', 'usr_1', 'Hild', 0);
+      PRAGMA user_version = 14;`);
+    raw.close();
+    const db = new Database(dir);
+    expect(db.get('PRAGMA user_version')).toEqual({ user_version: SCHEMA_VERSION });
+    expect(db.get('SELECT name, user_id, player_character FROM seats')).toEqual({
+      name: 'Hild',
+      user_id: 'usr_1',
+      player_character: 1,
     });
     db.close();
   });

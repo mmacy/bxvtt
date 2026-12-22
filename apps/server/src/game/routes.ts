@@ -102,6 +102,8 @@ export function registerGameRoutes(app: FastifyInstance, ctx: Context): void {
       page.events as unknown as GameEvent[],
       page.messages,
       memberTest(live.view.party.map((member) => member.id)),
+      // The page can go back to a companion who has left, so a member whose sheet isn't in the view now is hidden.
+      (id) => !live.view.party.some((member) => member.id === id),
     );
     return { ...page, events: redacted.events, messages: redacted.messages };
   });
@@ -185,7 +187,7 @@ export function registerGameRoutes(app: FastifyInstance, ctx: Context): void {
     return game.locked(tableId, async () => {
       const live = await game.require(tableId);
       const changed = ctx.db.run(
-        'UPDATE seats SET user_id = ? WHERE table_id = ? AND session_id = ? AND member_id = ?',
+        'UPDATE seats SET user_id = ? WHERE table_id = ? AND session_id = ? AND member_id = ? AND player_character = 1',
         body.user_id,
         tableId,
         live.sessionId,

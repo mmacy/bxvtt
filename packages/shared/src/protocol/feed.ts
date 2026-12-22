@@ -96,8 +96,13 @@ export type EntryLabel = z.infer<typeof EntryLabel>;
  * name. The server reads every name from what a player can see, never from the referee view.
  */
 export const EntryNames = z.object({
-  /** Party member names by member ID: `character-0001` to `Brenna`. */
+  /** Party member names by member ID: `character-0001` to `Brenna`. Retainers and companions have one too. */
   members: z.record(z.string(), z.string()),
+  /**
+   * The names of the people for hire in town, by applicant ID: `applicant-0001` to `Osk`. An entry written before
+   * osrlib 2.35.0 has none. Optional in the type so that older fixtures and stored entries still parse.
+   */
+  applicants: z.record(z.string(), z.string()).optional(),
   /** Group labels by group ID. */
   groups: z.record(z.string(), EntryLabel),
   /** The label of each monster's group, by monster ID (`monster-0003`) or NPC ID (`npc-0001`). */
