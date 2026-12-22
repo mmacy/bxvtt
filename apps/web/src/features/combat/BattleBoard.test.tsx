@@ -1276,7 +1276,9 @@ describe('BattleBoard', () => {
     });
     expect(within(row('Wren')).getByText(/Hold/)).toBeInTheDocument();
     expect(row('Brenna').className).toMatch(/dimmedForPlayback/);
-    expect(footer().className).toMatch(/dimmedForPlayback/);
+    // The footer's content dims, and its background stays opaque over the rows that scroll under it.
+    expect(footer().className).not.toMatch(/dimmedForPlayback/);
+    expect(footer().firstElementChild?.className).toMatch(/dimmedForPlayback/);
     // Each row keeps its declaration from the round on screen, and offers nothing for the next round yet.
     expect(within(row('Brenna')).getByText(/attack the goblins/)).toBeInTheDocument();
     expect(within(row('Wren')).queryByText('Not declared yet')).not.toBeInTheDocument();
@@ -1297,7 +1299,7 @@ describe('BattleBoard', () => {
     await user.click(screen.getByRole('button', { name: 'Skip' }));
     expect(await screen.findByText('Round 1 result')).toBeInTheDocument();
     expect(row('Brenna').className).not.toMatch(/dimmedForPlayback/);
-    expect(footer().className).not.toMatch(/dimmedForPlayback/);
+    expect(footer().firstElementChild?.className).not.toMatch(/dimmedForPlayback/);
     expect(within(row('Brenna')).getByText('Hiding')).toBeInTheDocument();
     expect(within(row('Wren')).getByRole('button', { name: 'Actions' })).toBeInTheDocument();
     expect(footer()).toHaveTextContent('declared for round 1');

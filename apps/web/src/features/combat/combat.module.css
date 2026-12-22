@@ -26,13 +26,15 @@
   min-height: var(--control-sm);
 }
 
-/* The expanded board on a wide screen keeps its full height all battle, and the member list scrolls inside it. */
+/* The expanded board on a wide screen keeps its full height all battle and scrolls as one, so one scroll reaches every
+   row. The padding keeps a control that takes focus clear of the header and the footer, which stay in view. */
 .boardFixed {
   height: var(--board-max-height);
+  scroll-padding-block: calc(var(--control-sm) + var(--space-5)) var(--space-24);
 }
 
-/* When the list's room for three rows makes the board scroll as one (N-3), its header stays at the top, as on a
-   phone. The negative margin and the padding keep it where it was, and cover the board's padding as it scrolls. */
+/* The header stays at the top, as on a phone. The negative margin and the padding keep it where it was, and cover the
+   board's padding as it scrolls. */
 .boardFixed > .boardHead {
   position: sticky;
   top: calc(-1 * var(--space-3));
@@ -42,46 +44,30 @@
   background: var(--color-surface-2);
 }
 
-/* On a phone the rows don't shrink at all. The board scrolls as one, so every row can be reached. */
-.boardPhone > .memberList {
-  flex: none;
-  overflow-y: visible;
-}
-
-/* With a large party the board on a wide screen scrolls as one too, so one scroll reaches every row, and its footer
-   stays at the bottom as its header stays at the top. */
-.boardLarge > .memberList {
-  flex: 1 0 auto;
-  align-content: start;
-  min-height: 0;
-  overflow-y: visible;
-}
-
-.boardLarge > .refereeBlock {
-  flex: none;
-  overflow-y: visible;
-}
-
-.boardLarge > .boardFoot {
+/* The footer stays at the bottom in the same way. With few rows, the list takes the room that is left, so the footer is
+   at the bottom then too. It always has room for its two lines, whether or not
+   both show, so it keeps its height while a round plays. */
+.boardFixed > .boardFoot {
   position: sticky;
   bottom: calc(-1 * var(--space-3));
   z-index: 2;
+  min-height: calc(var(--space-2) + var(--border-hair) + var(--space-6) + var(--space-5) + var(--space-3));
   margin-bottom: calc(-1 * var(--space-3));
   padding-bottom: var(--space-3);
   background: var(--color-surface-2);
 }
 
 /* The buttons stay at the end of the footer's first line, and the text beside them wraps. */
-.boardLarge .footRow {
+.boardFixed .footRow {
   flex-wrap: nowrap;
   align-items: flex-start;
 }
 
-.boardLarge .progressBlock {
+.boardFixed .progressBlock {
   flex: 1 1 0;
 }
 
-.boardLarge .footActions {
+.boardFixed .footActions {
   flex: none;
 }
 
@@ -122,10 +108,18 @@
   color: var(--color-text);
 }
 
-/* Only the member list shrinks and scrolls, so the header, the track, the playback strip, and the footer always
-   show in full. */
-.board > :not(.memberList, .refereeBlock) {
+/* Every part shows in full, and the board scrolls. Only the encounter panel's box for the referee shrinks. */
+.board > :not(.refereeBlock) {
   flex: none;
+}
+
+.boardFixed > .memberList {
+  flex: 1 0 auto;
+}
+
+.boardFixed > .refereeBlock {
+  flex: none;
+  overflow-y: visible;
 }
 
 .headKeepClose {
@@ -436,13 +430,10 @@
   display: grid;
   /* One column no wider than the board, so a long offer truncates instead of widening the row. */
   grid-template-columns: minmax(0, 1fr);
-  flex: 1 1 auto;
   gap: var(--space-1);
-  /* The list shrinks and scrolls, but always shows at least one row. Past that, the board scrolls. */
-  min-height: var(--space-16);
+  align-content: start;
   margin: 0;
   padding: 0;
-  overflow-y: auto;
   list-style: none;
 }
 
@@ -934,10 +925,13 @@
 
 /* The footer: progress and the resolve control. */
 .boardFoot {
-  display: grid;
-  gap: var(--space-2);
   padding-top: var(--space-2);
   border-top: var(--border-hair) solid var(--color-border);
+}
+
+.footContent {
+  display: grid;
+  gap: var(--space-2);
 }
 
 .footBanner {
@@ -1455,21 +1449,12 @@
 /* At phone width the referee's Monsters and Collapse leave too little room for the decorative icon and the round
    heading side by side, so the icon gives way and the heading stays on the first line. */
 /*
- * Over the map, the board keeps one height from the first round to the last. A row never wraps its controls under
- * its status, and the footer always keeps room for its two lines and a row of controls, such as **Declare all** or
- * the referee's **Resolve now**, whether or not they show.
+ * Over the map, a row never wraps its controls under its status.
  */
 @media (min-width: 640px) {
   .memberMain,
   .memberActions {
     flex-wrap: nowrap;
-  }
-
-  .boardFoot {
-    min-height: calc(
-      var(--space-2) + var(--border-hair) + 2 * var(--space-5) + var(--space-2) + var(--control-sm)
-    );
-    align-content: start;
   }
 }
 

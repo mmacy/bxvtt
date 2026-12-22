@@ -32,7 +32,7 @@ This release adds retainers, companions, and normal humans. It needs `bxapi` 0.2
 - **Retainers and companions in battle (`@bxvtt/web`):** The battle board, the grid, and the encounter panel show everyone in the fight:
   - **Companions:** The referee declares for a companion they control. In a battle without a map, the round waits for that. Players see that the referee has declared, but not the action.
   - **Deserters:** A retainer who deserts has a **Deserting** badge and only flees. The playback shows the desertion after the blow that caused it. On the range track, a deserter far behind the party stands in a tray at the left end with their distance.
-  - **Large parties:** With more than 6 people in a fight, the people you declare for come first, and everyone else has one short line. In a battle without a map, the board scrolls as one and its footer stays in view.
+  - **Large parties:** With more than 6 people in a fight, the people you declare for come first, and everyone else has one short line.
   - **After the fight:** The summary lists who deserted, who joined, and who left.
   - **One person left:** When only a deserting retainer or a companion whom the referee controls is left standing, a notice says who it is and what the party can still do.
 - **The referee's tools for retainers and companions (`@bxvtt/web`):**
@@ -57,6 +57,7 @@ This release adds retainers, companions, and normal humans. It needs `bxapi` 0.2
 - **The caller keeps the role through a retainer (`@bxvtt/server`):** A caller whose character died stays the caller while they give a living retainer's orders.
 - **The experience line in the feed (`@bxvtt/shared`):** On the return to town, the line gives the base award in place of what each survivor gets, because a retainer keeps only part of it.
 - **Declaring on a grid (`@bxvtt/web`):** Between rounds, the **Battle** tab lists everyone once, your characters first, with their hit points and a button for each sheet. It showed two lists of the same people.
+- **One scroll on the battle board (`@bxvtt/web`):** On a wide screen, the whole board scrolls when the party doesn't fit, where the list of characters used to scroll inside it. The header and the footer stay in view, and each round that starts playing scrolls the board back to the range track.
 - **The strip on the battle board (`@bxvtt/web`):** Before the first round, the board has no empty space where the playback strip goes. On a phone, the strip between rounds is only as tall as its result, with **Replay** beside it.
 - **Labels in the action bar on a phone (`@bxvtt/web`):** When the buttons don't all fit, **Declare all** and **End the party's turn** are the last to lose their labels.
 - **Who a round waits for (`@bxvtt/web`):** While the battle board is open, its footer says who the round waits for, and the action bar no longer repeats it. When the board is collapsed, the action bar groups the names by player.
@@ -73,11 +74,13 @@ This release adds retainers, companions, and normal humans. It needs `bxapi` 0.2
 - **A round that fails to resolve by itself (`@bxvtt/server`, `@bxvtt/web`):** When `bxapi` failed after everyone had declared, the battle board went on saying that the round resolves now. It now says what went wrong, and the caller and the referee have **Resolve now** to try again.
 - **Battle keys behind a dialog (`@bxvtt/web`):** The keys that declare, attack, and end a turn worked while a dialog was open, such as a character's sheet. They now do nothing until you close it.
 - **Close in, round after round (`@bxvtt/web`):** After a character closed in, their row went on offering **Close in on** while they stood in melee, so a player who pressed **Declare all** every round never attacked. The row now stops offering it once the character can attack from where they stand. It offers only **Actions** then, or the attack with **Suggest actions** on.
-- **A journal entry over the range track (`@bxvtt/web`):** A journal card stayed on top of the range track until you closed it. It now waits until the battle ends or you collapse the board.
+- **A journal entry over a battle (`@bxvtt/web`):** A journal card stayed on top of the range track, the grid, or the battle's summary until you closed it. It now waits until you close the summary or collapse the battle board.
 - **The day's rations after someone leaves (`@bxvtt/shared`):** After someone left the party, the feed named everyone who ate and drank, as if someone had gone without. It now says "The party eats and drinks the day's rations." It names people only when someone in the party went without.
 - **A 1st-level cleric at the inn (`@bxvtt/web`):** The cleric's row said "none memorized" before the cleric could have any spells. It now shows only the level and class, with **Open sheet**.
 - **Results of a round (`@bxvtt/web`):** The damage dealt and the damage taken on the battle board were too dim to read.
-- **The track after a battle (`@bxvtt/web`):** The range track in the summary is only as tall as the people on it, so the summary starts higher on the screen.
+- **The track after a battle (`@bxvtt/web`):** The range track in the summary is only as tall as the people on it, so the summary starts higher on the screen. Once every monster is gone, the track uses the room that their names took.
+- **View controls on a grid (`@bxvtt/web`):** On a phone, the view controls covered the last figure of a wide rank. The battlefield now fits beside them.
+- **Waiting for room on a grid (`@bxvtt/web`):** Between rounds, the sentence about a character who waits for room to join the battle said "A party member". It now names the character.
 - **The referee's avatar on the battle board (`@bxvtt/web`):** Beside **Waiting for**, the avatar showed "TR", for "the referee". It now has the same initials as in the top bar.
 - **Fight before a battle on a grid (`@bxvtt/web`):** The description of **Fight** said that everyone declares an action before each round, which is true only without a map. On a grid, it says that each character moves and acts.
 - **Choosing from a list with Enter (`@bxvtt/web`):** When a choice from a drop-down list opened a dialog, the same press of `Enter` also pressed the dialog's button. The dialog now stays open, and focus returns to the list when you close it.

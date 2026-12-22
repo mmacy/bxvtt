@@ -72,6 +72,8 @@ const TOKEN_WITH_HP = 37;
 const LABEL_ROW_GAP = 8;
 /** The width that the tray at either end takes from the scale: 60 px, and a small gap. */
 const TRAY_PX = 64;
+/** The room to the right of the scale for a monster group's name and distance. */
+const LABEL_PX = 104;
 /** The top of the tray under the ruler (`--space-5`), and its padding (`--space-1`). */
 const TRAY_TOP = 20;
 const TRAY_PAD = 4;
@@ -633,7 +635,13 @@ export function RangeTrack({
   const standing = members.filter((m) => !m.down && m.advance !== null);
   const fallen = members.filter((m) => m.down || m.advance === null);
   // A deserter far behind the fight leaves the scale for the tray, so the scale stays true and fits the fight.
-  const { onScale, leavers, limit: leaverLimit } = splitLeavers(standing);
+  const {
+    onScale,
+    leavers,
+    limit: leaverLimit,
+  } = splitLeavers(standing, {
+    tight: phone || fallen.length > 0,
+  });
   const groups = track.groupOrder
     .map((id) => track.groups[id])
     .filter((g): g is TrackGroup => g !== undefined);
@@ -682,7 +690,8 @@ export function RangeTrack({
     [...byAdvance.entries()].map(([advance, stack]) => [advance, stack.map((m) => m.id)] as const),
   );
   const trayPx = fallen.length > 0 || leavers.length > 0 ? TRAY_PX : 0;
-  const rightPx = 104 + (gone.length > 0 ? TRAY_PX : 0);
+  // The monsters' labels need room to the right of the last token, and nothing does once no monster is on the track.
+  const rightPx = (present.length > 0 ? LABEL_PX : 8) + (gone.length > 0 ? TRAY_PX : 0);
   // On a narrow track, members a few feet apart would draw their tokens over each other. A stack joins the one in
   // front of it when its first column would overlap that stack's last column. A joined stack draws its ranks in the
   // order of `ranks`, and each token's label still gives the member's own place.

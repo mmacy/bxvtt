@@ -16,6 +16,13 @@ export interface Camera {
 export interface Viewport {
   width: number;
   height: number;
+  /** The width at the right edge that something covers, such as the view controls on a phone. Defaults to 0. */
+  covered?: number;
+}
+
+/** The part of the canvas that nothing covers, where the camera fits what it shows. */
+function clearView({ width, height, covered = 0 }: Viewport): { width: number; height: number } {
+  return { width: Math.max(1, width - covered), height };
 }
 
 /** The part of a field that the camera needs. */
@@ -33,8 +40,9 @@ export function worldSize(field: Pick<FieldBox, 'width' | 'height'>): { width: n
   };
 }
 
-/** The camera that shows the whole battlefield, centred. */
-export function fitCamera(field: FieldBox, view: Viewport): Camera {
+/** The camera that shows the whole battlefield, centred in the clear part of the canvas. */
+export function fitCamera(field: FieldBox, viewport: Viewport): Camera {
+  const view = clearView(viewport);
   const world = worldSize(field);
   const scale = Math.max(
     MIN_SCALE,
@@ -53,10 +61,11 @@ export function fitCamera(field: FieldBox, view: Viewport): Camera {
  */
 export function frameCamera(
   field: FieldBox,
-  view: Viewport,
+  viewport: Viewport,
   squares: readonly Square[],
   maxScale = 3,
 ): Camera {
+  const view = clearView(viewport);
   const [ox, oy] = field.origin;
   const xs = squares.map(([x]) => x - ox);
   const ys = squares.map(([, y]) => y - oy);

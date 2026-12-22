@@ -355,10 +355,11 @@ describe('who can use the controls', () => {
     expect(screen.getByRole('button', { name: 'Skip' })).toBeInTheDocument();
   });
 
-  it("shows a person's member who waits to enter, instead of saying they have no character", () => {
+  it.each([true, false])("names a person's member who waits to enter, with the round open: %s", (open) => {
     const snapshot = fixtureSnapshot('tactical-round', 'player');
     const view = snapshot.game?.view.encounter?.tactical;
     if (!view) throw new Error('The fixture has no battle on the grid.');
+    view.round_open = open;
     view.waiting = ['character-0001', 'character-0002'];
     view.combatants = view.combatants.filter(
       (combatant) => combatant.id !== 'character-0001' && combatant.id !== 'character-0002',
@@ -367,7 +368,7 @@ describe('who can use the controls', () => {
     useTacticalUi.setState({ selected: 'character-0001' });
     screenOf(snapshot);
     expect(screen.queryByText("You don't have a character in this battle.")).not.toBeInTheDocument();
-    expect(screen.getByRole('region', { name: "Brenna's turn" })).toBeInTheDocument();
+    expect(screen.queryAllByRole('region', { name: "Brenna's turn" })).toHaveLength(open ? 1 : 0);
     expect(screen.getByText('Brenna is waiting for room to join the battle.')).toBeInTheDocument();
   });
 

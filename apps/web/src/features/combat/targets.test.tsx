@@ -390,12 +390,12 @@ describe('turn undead in the composer (spec 217, C-26)', () => {
 });
 
 describe('bringing an opened composer into view (D-8)', () => {
-  it('scrolls the list only as far as the row needs, and keeps the row’s name in view', () => {
-    // The list shows 100 to 400. A row from 300 to 500 scrolls down 100, so it ends at the list's bottom.
+  it('scrolls the board only as far as the row needs, and keeps the row’s name in view', () => {
+    // The board shows 100 to 400. A row from 300 to 500 scrolls down 100, so it ends at the board's bottom.
     expect(revealDelta(300, 500, 100, 400)).toBe(100);
-    // A row from 350 to 800 is taller than the list: it scrolls until its top, the name, meets the list's top.
+    // A row from 350 to 800 is taller than the board: it scrolls until its top, the name, meets the board's top.
     expect(revealDelta(350, 800, 100, 400)).toBe(250);
-    // A row above the list scrolls up to its top, and a row in view doesn't scroll.
+    // A row above the board scrolls up to its top, and a row in view doesn't scroll.
     expect(revealDelta(50, 200, 100, 400)).toBe(-50);
     expect(revealDelta(150, 300, 100, 400)).toBe(0);
   });

@@ -1592,7 +1592,7 @@ test.describe('the label row under the track (spec 217, D-1 and D-2)', () => {
     });
   }
 
-  test('at 640 px with six in a room the list keeps room for three rows, and the board keeps its height (N-3)', async ({
+  test('at 640 px with six in a room the board shows every row whole, and keeps its height (N-3)', async ({
     crew,
   }) => {
     const { sam } = await labelsBattle(
@@ -1606,22 +1606,24 @@ test.describe('the label row under the track (spec 217, D-1 and D-2)', () => {
     await sam.page.reload();
     const board = battleBoard(sam.page);
     const list = board.getByRole('list', { name: 'Actions this round' });
-    await expect(list.getByRole('listitem').first()).toBeVisible();
-    const rows = await Promise.all(
-      (await list.getByRole('listitem').all()).slice(0, 3).map((row) => row.boundingBox()),
-    );
-    const three = rows.reduce((sum, box) => sum + (box?.height ?? 0), 0);
-    const listBox = await list.boundingBox();
-    expect(listBox?.height ?? 0).toBeGreaterThanOrEqual(three);
+    await expect(list.getByRole('listitem')).toHaveCount(6);
+    // The list doesn't scroll. The board does.
+    expect(await list.evaluate((node) => node.scrollHeight - node.clientHeight)).toBeLessThanOrEqual(0);
     const height = (await board.boundingBox())?.height;
-    // Opening Huge's composer changes nothing about the board's size.
-    await list
-      .getByRole('listitem')
-      .filter({ hasText: /^Huge/ })
-      .getByRole('button', { name: 'Actions' })
-      .click();
-    await expect(sam.page.getByRole('region', { name: 'Declare for Huge' })).toBeVisible();
+    // Doke's composer changes nothing about the board's size, and opens whole between the header and the footer.
+    const doke = list.getByRole('listitem').filter({ hasText: /^Doke/ });
+    await doke.getByRole('button', { name: 'Actions' }).click();
+    await expect(sam.page.getByRole('region', { name: 'Declare for Doke' })).toBeVisible();
     expect((await board.boundingBox())?.height).toBe(height);
+    await expect
+      .poll(async () => {
+        const [row, head, foot] = await Promise.all(
+          [doke, board.locator('> header'), board.locator('> footer')].map((part) => part.boundingBox()),
+        );
+        if (!row || !head || !foot) return false;
+        return row.y >= head.y + head.height - 1 && row.y + row.height <= foot.y + 1;
+      })
+      .toBe(true);
     await shot(sam.page, 'list-640-room');
   });
 });
@@ -1668,6 +1670,77 @@ test('with a large party the board scrolls as one, and its footer stays in view'
     })
     .toBe(true);
   expect(await footerInView()).toBe(true);
+});
+
+test('a round plays with the whole track and strip in view, however far down the board was scrolled', async ({
+  crew,
+}) => {
+  const ruth = await crew.person('Ruth');
+  const sam = await crew.person('Sam', { startPaused: true, playbackSpeed: 'normal', suggestActions: false });
+  const names = ['Flarg', 'Tinks', 'Clarence', 'Mazpar', 'Huge', 'Doke', 'Wren'];
+  const setup = await setupTable({
+    name: 'Seven at the table',
+    referee: ruth,
+    players: [sam],
+    party: names.map((name) => ({ owner: sam, name, classId: 'fighter' })),
+    seed: 5,
+    settings: { auto_resolve: true },
+  });
+  const tableId = setup.table.id;
+  await enterDungeon(sam.client, tableId, 'priory');
+  const game = await meetGoblinsUpTheCorridor({ ruth, tableId });
+  await send(sam.client, tableId, { command_type: 'engage_battle' });
+  const { page } = sam;
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openTable(page, setup.path);
+  const board = battleBoard(page);
+  const inView = async () => {
+    const strip = board.locator('[class*="_stripSlot_"]');
+    const parts = [board.getByRole('figure', { name: /^Battlefield/ }), strip, board.locator('> header')];
+    const [track, slot, head] = await Promise.all(parts.map((part) => part.boundingBox()));
+    const outer = await board.boundingBox();
+    if (!track || !slot || !head || !outer) return false;
+    return track.y >= head.y + head.height - 1 && slot.y + slot.height <= outer.y + outer.height;
+  };
+  const scrollDown = async (by: number) => {
+    await board.getByRole('list', { name: 'Actions this round' }).hover();
+    await page.mouse.wheel(0, by);
+    await expect.poll(inView).toBe(false);
+  };
+  const holds = async (names: readonly string[]) => {
+    for (const name of names)
+      await sam.client.declare(tableId, game.seats.find((seat) => seat.name === name)?.member_id ?? '', {
+        action: 'hold',
+      });
+  };
+
+  // The browser plays only a round that resolves while the board is open.
+  await expect(board.getByRole('heading', { name: 'Round 1' })).toBeVisible();
+  // Round 1 resolves first, because only then does the board have a strip and more than it can show at once.
+  await holds(names);
+  await expect(board.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
+  await board.getByRole('button', { name: 'Skip' }).click();
+  await expect(board.getByRole('heading', { name: 'Round 2' })).toBeVisible();
+
+  // The last action is declared on the last row, with the board scrolled to its end.
+  await holds(names.slice(0, -1));
+  await expect(declarationRow(page, 'Huge')).toContainText('Declared');
+  await scrollDown(2000);
+  await declarationRow(page, 'Wren').getByRole('button', { name: 'Hold', exact: true }).click();
+  await expect(board.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
+  await expect.poll(inView).toBe(true);
+  // The footer's background covers the rows that pass under it while its text is dim.
+  expect(await board.locator('> footer').evaluate((node) => getComputedStyle(node).opacity)).toBe('1');
+  await shot(page, 'round-plays-seven-1440');
+  await board.getByRole('button', { name: 'Skip' }).click();
+  await expect(board.getByRole('heading', { name: 'Round 3' })).toBeVisible();
+  expect(await inView()).toBe(true);
+
+  // One notch of the wheel leaves Replay on screen and hides the top of the track.
+  await scrollDown(100);
+  await board.getByRole('button', { name: 'Replay' }).click();
+  await expect(board.getByRole('button', { name: 'Skip' })).toBeVisible();
+  await expect.poll(inView).toBe(true);
 });
 
 test.describe('each round starts paused (#87)', () => {

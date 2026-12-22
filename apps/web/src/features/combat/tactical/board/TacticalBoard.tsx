@@ -38,6 +38,8 @@ export interface TacticalBoardProps {
   highlights?: BoardHighlights;
   /** Animation speed: 1 is normal, 0 shows each result at once, and more than 1 is slower. Defaults to 1. */
   speed?: number;
+  /** The width at the canvas's right edge that the screen covers, in CSS pixels. The view fits beside it. Defaults to 0. */
+  covered?: number;
   /** The canvas's accessible name. Defaults to the instructions for the keys of the battle screen. */
   ariaLabel?: string;
   /**
@@ -136,6 +138,7 @@ export function TacticalBoard(props: TacticalBoardProps) {
   useEffect(() => {
     board?.setSpeed(props.speed ?? 1);
   }, [board, props.speed]);
+  useEffect(() => board?.setCovered(props.covered ?? 0), [board, props.covered]);
   useEffect(() => board?.setField(field), [board, field]);
   useEffect(() => board?.setTokens(tokens), [board, tokens]);
   useEffect(() => board?.setBodies(bodies), [board, bodies]);

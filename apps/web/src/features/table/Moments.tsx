@@ -389,8 +389,8 @@ export function MomentsNews({ holdJournal = false }: { holdJournal?: boolean }) 
  *
  * @param place - Where the cards show: over the dungeon map, where they leave the party's square in view, or at the top
  *   of a town page, where they push the page down and cover nothing.
- * @param holdJournal - Whether the journal note waits, because it would cover the battle board. It shows, with every
- *   entry added meanwhile, once this is `false`.
+ * @param holdJournal - Whether the journal note waits, because it would cover a battle or the summary after one. It
+ *   shows, with every entry added meanwhile, once this is `false`.
  */
 export function Moments({ place, holdJournal = false }: { place: 'map' | 'page'; holdJournal?: boolean }) {
   return (

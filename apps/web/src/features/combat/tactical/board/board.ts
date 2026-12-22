@@ -210,6 +210,8 @@ export class Board {
   followed: Square[] | null = null;
   /** Set while the camera shows the whole battlefield. The user's own pan or zoom clears it and `follow`. */
   framed = false;
+  /** How much of the canvas's right edge the screen covers, in CSS pixels. Set with `setCovered`. */
+  private covered = 0;
 
   private readonly context: CanvasRenderingContext2D;
   private readonly scene = new OffscreenCanvas(1, 1);
@@ -733,8 +735,22 @@ export class Board {
 
   // Camera
 
-  #viewport(): { width: number; height: number } {
-    return { width: this.canvas.clientWidth, height: this.canvas.clientHeight };
+  #viewport(): { width: number; height: number; covered: number } {
+    return { width: this.canvas.clientWidth, height: this.canvas.clientHeight, covered: this.covered };
+  }
+
+  /** Say how much of the canvas's right edge the screen covers, in CSS pixels, so the view fits beside it. */
+  setCovered(px: number): void {
+    if (this.covered === px) return;
+    this.covered = px;
+    this.#refit();
+    this.redraw();
+  }
+
+  /** Fit the view again, unless the user has moved it. */
+  #refit(): void {
+    if (this.follow && this.followed && this.field) this.frameOn(this.followed);
+    else if (this.framed && this.field) this.fit();
   }
 
   #resize(): void {
@@ -744,8 +760,7 @@ export class Board {
     if (width === 0 || height === 0) return;
     this.canvas.width = Math.round(width * ratio);
     this.canvas.height = Math.round(height * ratio);
-    if (this.follow && this.followed && this.field) this.frameOn(this.followed);
-    else if (this.framed && this.field) this.fit();
+    this.#refit();
     this.redraw();
   }
 

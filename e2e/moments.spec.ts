@@ -2,6 +2,7 @@
  * The top of the stage: a journal entry an adventure's trigger adds, and a level gained, show to everyone at the
  * table as they happen. Ruth is the referee and Sam is a player.
  */
+import { meetGoblinsUpTheCorridor } from './support/combat';
 import { SCREENS_DIR } from './support/env';
 import { expect, test } from './support/fixtures';
 import { SQUARE_PX, dungeonMap, explorationParty, squarePoint } from './support/map';
@@ -85,6 +86,49 @@ test('a player sees the journal entry a trigger adds and a level gained, and the
     await expect(sam.page.getByRole('tab', { name: /^Journal/ })).not.toHaveAccessibleName(/new/);
   });
 });
+
+for (const mode of ['abstract', 'tactical'] as const) {
+  test(`the journal note waits for the end of a ${mode === 'tactical' ? 'battle on a grid' : 'battle by range'} and its summary`, async ({
+    crew,
+  }) => {
+    const ruth = await crew.person('Ruth');
+    const sam = await crew.person('Sam', { viewport: { width: 390, height: 844 } });
+    const setup = await setupTable({
+      name: 'Moments',
+      referee: ruth,
+      players: [sam],
+      party: explorationParty(sam, ruth),
+      seed: 5,
+      settings: { ruleset: { combat_mode: mode } },
+    });
+    const { page } = sam;
+    const id = setup.table.id;
+    await openTable(page, setup.path);
+    await expect(page.getByText('In town').first()).toBeVisible();
+    await enterDungeon(sam.client, id, 'priory');
+    const note = page.getByRole('region', { name: /^Journal entr(y|ies)$/ });
+    await expect(note).toBeVisible();
+
+    await meetGoblinsUpTheCorridor({ ruth, tableId: id });
+    await send(sam.client, id, { command_type: 'engage_battle' });
+    const battle =
+      mode === 'tactical'
+        ? page.getByRole('application', { name: /^Battle board/ })
+        : page.getByRole('region', { name: /^Battle, round/ });
+    await expect(battle).toBeVisible();
+    await expect(note).toHaveCount(0);
+
+    if (mode === 'tactical') expect((await sam.client.openTacticalRound(id)).accepted).toBe(true);
+    else await ruth.client.resolveRound(id, true);
+    await send(ruth.client, id, { command_type: 'end_encounter', outcome: 'departed' });
+    const summary = page.getByRole('region', { name: 'Departed' });
+    await expect(summary).toBeVisible({ timeout: 30_000 });
+    await expect(note).toHaveCount(0);
+    await page.screenshot({ path: `${SCREENS_DIR}/moments-after-${mode}-390.png` });
+    await summary.getByRole('button', { name: 'Close' }).click();
+    await expect(note).toBeVisible();
+  });
+}
 
 for (const viewport of [
   { width: 1440, height: 900 },

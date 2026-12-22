@@ -26,6 +26,15 @@ describe('fitting the whole battlefield', () => {
     expect(left).toBeGreaterThanOrEqual(0);
   });
 
+  it('leaves out what covers the right edge, and centres the scenery in the rest', () => {
+    const world = worldSize(field);
+    const camera = fitCamera(field, { ...view, covered: 160 });
+    const left = camera.x - REACH.left * camera.scale;
+    const right = left + world.width * camera.scale;
+    expect(right).toBeLessThanOrEqual(view.width - 160);
+    expect(left).toBeCloseTo(view.width - 160 - right);
+  });
+
   it('draws a small battlefield no larger than the fit limit', () => {
     expect(fitCamera({ width: 2, height: 2, origin: [0, 0] }, { width: 4000, height: 3000 }).scale).toBe(
       FIT_SCALE,

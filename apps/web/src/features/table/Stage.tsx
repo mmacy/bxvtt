@@ -57,6 +57,22 @@ function useHeight(ref: RefObject<HTMLElement | null>, matters: boolean): number
   return matters ? height : 0;
 }
 
+/**
+ * Whether the journal note waits, because it would cover the fight on screen or the summary after it. The summary opens
+ * just after the fight leaves the stage, so the note comes back only once the stage has settled. Otherwise it would
+ * show and be read out in between, and never be read again.
+ */
+function useHoldJournal(covers: boolean): boolean {
+  const [held, setHeld] = useState(covers);
+  if (covers && !held) setHeld(true);
+  useEffect(() => {
+    if (covers || !held) return;
+    const timer = setTimeout(() => setHeld(false), 0);
+    return () => clearTimeout(timer);
+  }, [covers, held]);
+  return covers || held;
+}
+
 /** The prompt of an open map pick, with a cancel button. Escape cancels it too. */
 function PickPrompt() {
   const pick = useMapBus((s) => s.pick);
@@ -118,8 +134,6 @@ export function Stage() {
   // Below the phone breakpoint the battle and the summary after it fill the stage instead of floating over the map.
   const phone = useMediaQuery(`(max-width: ${breakpoints.phone - 1}px)`);
   const mapShown = useBattleMapShown();
-  // The journal note would cover the board's range track, so it waits until the board is out of the way.
-  const holdJournal = useBoardOpen() && mode === 'battle';
   const momentsShown = useMomentsShown();
   const top = useRef<HTMLDivElement>(null);
   // In town the notice is the first thing in the town's content instead, where it covers nothing.
@@ -129,6 +143,10 @@ export function Stage() {
   const ended = useTacticalUi((s) => s.ended);
   const setEnded = useTacticalUi((s) => s.setEnded);
   const boardStays = mode !== 'tactical' && ended !== false;
+  const boardOpen = useBoardOpen();
+  const holdJournal = useHoldJournal(
+    (mode === 'battle' && boardOpen) || mode === 'tactical' || boardStays || aftermath !== null,
+  );
   useEffect(() => {
     if (ended === 'summary' && aftermath === null) setEnded(false);
   }, [ended, aftermath, setEnded]);

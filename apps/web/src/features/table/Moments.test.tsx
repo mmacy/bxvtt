@@ -113,7 +113,7 @@ describe('the top of the stage', () => {
     expect(playSound.mock.calls).toEqual([['level'], ['level']]);
   });
 
-  it('puts an open journal note away while the battle board is open, and shows it once the board collapses', () => {
+  it('puts an open journal note away while the battle board is open, and shows it once the board collapses', async () => {
     const { container, store } = renderWithTable(<PlayShell />, {
       snapshot: fixtureSnapshot('exploring', 'player'),
     });
@@ -129,9 +129,40 @@ describe('the top of the stage', () => {
     expect(screen.queryByRole('region', { name: 'Journal entry' })).not.toBeInTheDocument();
     expect(read()).toHaveLength(0);
     act(() => screen.getByRole('button', { name: 'Collapse the battle board' }).click());
-    expect(screen.getByRole('region', { name: 'Journal entry' })).toBeInTheDocument();
+    expect(await screen.findByRole('region', { name: 'Journal entry' })).toBeInTheDocument();
     // The entry was read when it arrived, so the note comes back without reading it again.
     expect(read()).toHaveLength(0);
+  });
+
+  it('keeps the journal note away under the summary of a fight, and reads what was added once it closes', async () => {
+    const { container, store } = renderWithTable(<PlayShell />, {
+      snapshot: fixtureSnapshot('exploring', 'player'),
+    });
+    const read = (text: string) =>
+      [...container.querySelectorAll('[aria-live="polite"]')].filter((region) =>
+        region.textContent.includes(text),
+      );
+    arrive(store, 'move_party', [journal]);
+    act(() => useCombatStage.getState().showAftermath(<p>The goblins are beaten</p>));
+    expect(screen.queryByRole('region', { name: 'Journal entry' })).not.toBeInTheDocument();
+    arrive(store, 'add_journal_entry', [{ ...journal, text: 'A bell rings below.' }]);
+    expect(screen.queryByRole('region', { name: /^Journal entr/ })).not.toBeInTheDocument();
+    expect(read('A bell rings below.')).toHaveLength(0);
+
+    act(() => useCombatStage.getState().closeAftermath());
+    const note = await screen.findByRole('region', { name: 'Journal entries' });
+    expect(within(note).getAllByText(/the stair below goes quiet|A bell rings below/)).toHaveLength(2);
+    expect(read('A bell rings below.')).toHaveLength(1);
+    expect(read('the stair below goes quiet')).toHaveLength(0);
+  });
+
+  it('puts the journal note away for the whole of a battle on the grid', () => {
+    const { store } = renderWithTable(<PlayShell />, { snapshot: fixtureSnapshot('exploring', 'player') });
+    arrive(store, 'move_party', [journal]);
+    expect(screen.getByRole('region', { name: 'Journal entry' })).toBeInTheDocument();
+    const { game, tactical } = fixtureSnapshot('tactical-round', 'player');
+    act(() => store.setState({ game, tactical }));
+    expect(screen.queryByRole('region', { name: 'Journal entry' })).not.toBeInTheDocument();
   });
 
   it('counts a journal entry as unread when it is the first entry in the feed', () => {

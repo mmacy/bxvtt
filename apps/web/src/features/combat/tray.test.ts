@@ -19,6 +19,16 @@ describe('splitLeavers', () => {
     expect(ids(splitLeavers([wren, theo, far]).leavers)).toEqual(['wat']);
   });
 
+  it('moves every deserter behind the others once one of them is in the tray, or on a tight track', () => {
+    const slow = member('wat', -25, { deserting: true });
+    const far = member('hild', -60, { deserting: true });
+    expect(ids(splitLeavers([wren, theo, slow, far]).leavers)).toEqual(['wat', 'hild']);
+    expect(ids(splitLeavers([wren, theo, slow], { tight: true }).leavers)).toEqual(['wat']);
+    // One who still stands level with the last of the others stays with them.
+    const level = member('nell', -20, { deserting: true });
+    expect(splitLeavers([wren, theo, level], { tight: true }).leavers).toEqual([]);
+  });
+
   it('never moves someone who isn’t deserting, however far back they are', () => {
     expect(splitLeavers([wren, member('osric', -400)]).leavers).toEqual([]);
   });
