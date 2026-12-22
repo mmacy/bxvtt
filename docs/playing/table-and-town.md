@@ -110,7 +110,7 @@ The town square's picture follows the time of day. By day the sky is blue with a
 2. Under **Shopping for**, select the character buying equipment. Each button displays that character's available gold, and the cart shows the coins that the character carries.
 3. Search or filter items across **All**, **Weapons**, **Armour**, **Gear**, and **Ammunition** (prices are in gold pieces and weights are measured in coins, where 10 coins equal 1 pound). Select an item's name to inspect its stats, or select **Add** to place it in that character's cart.
 4. Optionally select **Copy to your other characters** to copy the current cart to your other living characters.
-5. Select **Buy for** that character (such as **Buy for Wren**, or **Buy all carts** when multiple characters have items queued). If a character lacks enough gold for their entire cart, `bxapi` rejects that purchase without spending anything. After buying weapons, armour, or a shield, use **Wear** or **Wield** followed by the item's name under **Equip now** on the confirmation card to equip it immediately.
+5. Select **Buy for** that character (such as **Buy for Wren**, or **Buy all carts** when multiple characters have items queued). If a character lacks enough gold for their entire cart, `bxapi` rejects that purchase without spending anything. When the character is a retainer, select **Give coins** in the warning to give them coins from their employer, and then buy again. After buying weapons, armour, or a shield, use **Wear** or **Wield** followed by the item's name under **Equip now** on the confirmation card to equip it immediately.
 
 ![The town's outfitter page with a Town square button at the top, showing Tinks's shopping cart beside the Ready for the dungeon? checklist, and no action bar below](../images/town.webp)
 
@@ -151,7 +151,7 @@ Select **Visit** on the inn's card (`Shift+R`) and choose a rest:
 - **Rest for a night:** Sleep, so casters can prepare spells.
 - **Rest for a full day:** Sleep, so casters can prepare spells, and recover hit points.
 
-After a rest, the panel reports the game time that passed and the hit points each character recovered. Under **Spells and gear**, each character's row shows their level and class, and for a caster how many spells are in the spell book and how many are memorized, such as "Level 1 magic-user, 1 in spell book, none memorized". Select **Open** followed by the caster's name (or use the **Party** panel) to prepare spells on the character sheet.
+After a rest, the panel reports the game time that passed and the hit points each character recovered. Under **Spells and gear**, each character's row shows their level and class, and for a caster how many spells are in the spell book and how many are memorized, such as "Level 1 magic-user, 1 in spell book, none memorized". Select **Open spells** in a caster's row (or use the **Party** panel) to prepare spells on the character sheet. For anyone else, the button is **Open sheet**.
 
 ### Hire retainers
 
@@ -167,7 +167,7 @@ A retainer is someone a player character pays to join the party. The player of t
    - **Refused:** They won't consider another offer from that character. When another of your characters can still ask, select **Offer as** followed by the character's name to try again with the same terms.
    - **Offended:** They leave, and people in this town become less willing to work for the party. A banner on the page says so for as long as that lasts.
 
-A **Refused** badge under **For hire** names the characters whom that person has turned down.
+A **Refused** badge under **For hire** names the characters whom that person has turned down. When the names don't fit, the badge gives the first one and how many more, and selecting it shows them all.
 
 The **Employers** card lists each player character with the retainers who work for them and the terms of each one. A **Bad reputation** or **Very bad reputation** badge marks a character whom people are less willing to work for. Select the badge to read why. When an employer dies, the card can offer **Play as** followed by the retainer's name, which asks you to confirm.
 
@@ -180,7 +180,7 @@ A retainer earns their share of the treasure when the party returns to town, and
 3. To give someone a bonus, enter it in gold pieces beside their name. A bonus can make a retainer more loyal. Only a retainer who has come back from an adventure since you last settled up has a bonus field.
 4. Check **Party's coin**, **Owed**, **Bonuses**, and **Left over**, and then select **Pay** followed by the total, such as **Pay 58 gp**.
 
-The coins come from the whole party's purses. The **Settled up** card then shows what each retainer received and from whose purse. A retainer who quits has a **Quit** badge there and leaves the party.
+The coins come from the whole party's purses. The **Settled up** card then shows what each retainer received and from whose purse. A retainer who quits has a **Quit** badge there and leaves the party. An amount the party couldn't pay shows as **Owed**, or as **Unpaid** for a retainer who quit.
 
 When the party has less coin than it owes, **Short by** takes the place of **Left over**, bonuses are unavailable, and the button reads **Pay what you can**. The party still owes the rest. Unpaid retainers who came back from the adventure become less loyal. If a retainer leaves while still owed, their employer's reputation gets worse.
 

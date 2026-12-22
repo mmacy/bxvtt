@@ -267,7 +267,7 @@ When a companion is disguised, bxvtt asks you to confirm before you hand them to
 
 ### Change how hiring goes
 
-**Reputation and ill will** has each player character's reputation as an employer, from 0 to -2, and an **Ill will** switch for the town. Both make people less willing to accept an offer. The game sets them when an offer goes badly, and you can set or clear them yourself.
+**Reputation and ill will** has each player character's reputation as an employer, from 0 to −2, and an **Ill will** switch for the town. Both make people less willing to accept an offer. The game sets them when an offer goes badly, and you can set or clear them yourself.
 
 ## Clear a room, reveal a hidden thing, and free a door
 
@@ -314,7 +314,7 @@ The game asks before it starts a round when another player's character has choic
 
 ### Act for empty seats
 
-You control every character, with the lens on or off. Select a character in the **Party** list on the **Battle** tab to declare for it and to take its turn. A seat set to **Empty seat (referee controls)** in **Seats** has no player, and the players see "Waiting for the referee" and the character's name during its turn. Between rounds, declare for those characters if they have something to declare, then take their turns as they come. A round of several acting characters ends with **End the party's turn** (`Shift+E`). It asks first when a character still has something to do.
+You control every character, with the lens on or off. Select a character in the list on the **Battle** tab to declare for it and to take its turn. A seat set to **Empty seat (referee controls)** in **Seats** has no player, and the players see "Waiting for the referee" and the character's name during its turn. Between rounds, declare for those characters if they have something to declare, then take their turns as they come. A round of several acting characters ends with **End the party's turn** (`Shift+E`). It asks first when a character still has something to do.
 
 ### Act for a companion
 

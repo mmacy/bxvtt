@@ -18,7 +18,7 @@ This release adds retainers, companions, and normal humans. It needs `bxapi` 0.2
 
 - **Retainers (`@bxvtt/web`, `@bxvtt/server`, `@bxvtt/shared`):** A player character can hire people in town. The employer's player gives a retainer's orders, in town, in the dungeon, and in battle:
   - **Hire:** Open the **Retainers** card in town, or press `H`. **Look for retainers** takes a day and costs the town's fee. With **Make an offer**, you choose the employer, the wage, and the share of treasure, and then you see whether the person joins, refuses, or takes offence.
-  - **Give coins:** When a retainer can't pay in the shop, select **Give coins** in the warning to give them the employer's coins without leaving the page.
+  - **Give coins:** When a retainer can't pay in the shop, **Give coins** in the warning opens the give dialog with the employer, the retainer, and the amount filled in.
   - **Settle up:** After an adventure, the page lists what the party owes each retainer. You can sell treasure first and add bonuses. A party without enough coin pays what it can. The party can't leave town again until it settles up.
   - **Dismiss:** The dialog says what the party pays the retainer first, and what they leave behind.
   - **Play as a retainer:** When your character dies, you can go on as one of their living retainers. A referee can promote the retainer for you.
@@ -31,8 +31,8 @@ This release adds retainers, companions, and normal humans. It needs `bxapi` 0.2
   - **Retiring an employer:** The dialog names the retainers who leave with the character.
 - **Retainers and companions in battle (`@bxvtt/web`):** The battle board, the grid, and the encounter panel show everyone in the fight:
   - **Companions:** The referee declares for a companion they control. In a battle without a map, the round waits for that. Players see that the referee has declared, but not the action.
-  - **Deserters:** A retainer who deserts has a **Deserting** badge and only flees. The playback shows the desertion after the blow that caused it.
-  - **Large parties:** With more than 6 people in a fight, the people you declare for come first, and everyone else has one short line.
+  - **Deserters:** A retainer who deserts has a **Deserting** badge and only flees. The playback shows the desertion after the blow that caused it. On the range track, a deserter far behind the party stands in a tray at the left end with their distance.
+  - **Large parties:** With more than 6 people in a fight, the people you declare for come first, and everyone else has one short line. In a battle without a map, the board scrolls as one and its footer stays in view.
   - **After the fight:** The summary lists who deserted, who joined, and who left.
   - **One person left:** When only a deserting retainer or a companion whom the referee controls is left standing, a notice says who it is and what the party can still do.
 - **The referee's tools for retainers and companions (`@bxvtt/web`):**
@@ -56,10 +56,10 @@ This release adds retainers, companions, and normal humans. It needs `bxapi` 0.2
 - **Set out says why the party can't leave town (`@bxvtt/web`):** The button and its shortcut are unavailable with the game's reason, such as a member who carries too much to move.
 - **The caller keeps the role through a retainer (`@bxvtt/server`):** A caller whose character died stays the caller while they give a living retainer's orders.
 - **The experience line in the feed (`@bxvtt/shared`):** On the return to town, the line gives the base award in place of what each survivor gets, because a retainer keeps only part of it.
-- **Declaring on a grid (`@bxvtt/web`):** Between rounds, the **Battle** tab shows the party in one list, with hit points and a button for each sheet. It showed two lists of the same people.
-- **The strip on the battle board (`@bxvtt/web`):** Before the first round, the board has no empty space where the playback strip goes. On a phone, the strip between rounds is only as tall as its text, with **Replay** beside the results.
+- **Declaring on a grid (`@bxvtt/web`):** Between rounds, the **Battle** tab lists everyone once, your characters first, with their hit points and a button for each sheet. It showed two lists of the same people.
+- **The strip on the battle board (`@bxvtt/web`):** Before the first round, the board has no empty space where the playback strip goes. On a phone, the strip between rounds is only as tall as its result, with **Replay** beside it.
 - **Labels in the action bar on a phone (`@bxvtt/web`):** When the buttons don't all fit, **Declare all** and **End the party's turn** are the last to lose their labels.
-- **Who a round waits for (`@bxvtt/web`):** While the battle board is open, the action bar no longer repeats the names under it. When the board is collapsed, the action bar groups them by player.
+- **Who a round waits for (`@bxvtt/web`):** While the battle board is open, its footer says who the round waits for, and the action bar no longer repeats it. When the board is collapsed, the action bar groups them by player.
 - **Cards in town (`@bxvtt/web`):** The cards for a new level and a new journal entry are part of the town page. They covered its heading and the way back to the town square.
 - **Hunger and thirst in the party panel (`@bxvtt/web`):** People who have gone without food or water for the same number of days share one badge, such as "Yorick and Pim: 2 days without food".
 - **Markers in the party panel (`@bxvtt/web`):** A marker such as **No spells memorized** is closer to the row it belongs to.
@@ -80,13 +80,16 @@ This release adds retainers, companions, and normal humans. It needs `bxapi` 0.2
 - **Fire trigger with a part the game refuses (`@bxvtt/web`):** When you fired a trigger by hand and the game refused one part of it, the rest didn't happen and the trigger stayed waiting. The rest now happens, the trigger is marked as fired, and the panel says why the part was refused.
 - **Talk with nobody to speak (`@bxvtt/web`):** **Talk** opened an empty list when nobody in the party could act. It's now unavailable with the reason.
 - **The latest marching order in the party panel (`@bxvtt/web`):** After you changed the order and someone else changed it back, your panel could keep showing your order.
-- **Several days in the referee's feed (`@bxvtt/shared`):** When several days passed at once, the referee read a line for every dusk, every dawn, and each day's rations. The referee now reads the same lines as the players, which give the days' rations together.
+- **Several days in the feed (`@bxvtt/shared`):** When several days passed at once, the referee read a line for every dusk, every dawn, and each day's rations. In the open air, so did the players. Everyone now reads the days' rations together, with no line for each dusk and dawn.
 - **One day without food (`@bxvtt/web`):** The party panel and the character sheet said "1 days without food".
 - **Long names at the inn (`@bxvtt/web`):** A long character name ran under the button beside it, and on a phone the page scrolled sideways.
 - **Add member with no characters (`@bxvtt/web`):** With no stored characters to choose from, **Add member** is now unavailable with the reason. The form showed a line with no name in it.
 - **Choices in a screen reader (`@bxvtt/web`):** A screen reader now reads the text under a radio button, such as what a rule in the table settings does.
 - **Closed cards in a screen reader (`@bxvtt/web`):** After you closed the card for a new level or a journal entry, a screen reader still found its text on the page.
 - **Outfitter carts at another table (`@bxvtt/web`):** Items you added to a cart at one table no longer show in a character's cart at the next table or game you open.
+- **The strip at 640 pixels (`@bxvtt/web`):** In a window about 640 pixels wide, the playback strip took more height than its text needs.
+- **The battle board after the window narrows (`@bxvtt/web`):** When the window became as narrow as a phone while a round played, the battle board didn't fill the screen.
+- **Minus signs (`@bxvtt/web`, `@bxvtt/shared`):** Modifiers in the feed, the battle, and the rules reference have a minus sign in place of a hyphen, as they already had on the character sheet.
 - **Counts in panel headers (`@bxvtt/web`):** The count at the end of a panel's header now lines up with the rows below it.
 - **Names in "Recently in town" (`@bxvtt/web`):** A long player name no longer runs into the text beside it.
 - **Table menu on a phone (`@bxvtt/web`):** For a referee, with three or more people in the top bar, the **Table menu** button sat under the button that opens the table panels. The bar now shows as many people as it has room for and counts the rest.
