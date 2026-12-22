@@ -183,7 +183,7 @@ A retainer earns their share of the treasure when the party returns to town, and
 
 1. Select **Settle up** in the banner. The **Settle up** card lists each retainer with what they are owed and what it is for, such as **share of treasure** or **back pay**.
 2. If the party has gems or jewellery to sell, select **Sell treasure first** to open the treasure buyers' page. **Retainers** at the top of that page brings you back, with any bonuses you ticked still there.
-3. To give someone a bonus, tick the box beside their name, such as **Bonus of 30 gp**. The game sets the amount. A bonus can make a retainer more loyal, and only a retainer whom it would make more loyal has a box. A box is unavailable when its bonus costs more than the party has left.
+3. To give someone a bonus, tick the box beside their name, such as **Bonus of 30 gp**. The game sets the amount. A bonus can make a retainer more loyal. Only a retainer who came back from an adventure since you last settled up has a box. A box is unavailable when its bonus costs more than the party has left.
 4. Check **Party's coin**, **Owed**, **Bonuses**, and **Left over**, and then select **Pay** followed by the total, such as **Pay 58 gp**.
 
 The coins come from the whole party's purses. The **Settled up** card then shows what each retainer received and from whose purse. A retainer who quits has a **Quit** badge there and leaves the party. An amount the party couldn't pay shows as **Owed**, or as **Unpaid** for a retainer who quit.

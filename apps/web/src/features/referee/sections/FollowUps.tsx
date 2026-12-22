@@ -1,7 +1,8 @@
 /**
- * What walking into an area does that placing the party there skips. osrlib runs an area's arrival (its keyed
- * monsters, its triggers, and the quest steps that watch for it) only when the party walks in, so a referee who
- * places the party gets these as one-click follow-ups. Each one sends the commands the adventure wrote.
+ * What the referee can run by hand after placing the party in an area. A placement that brings the party in from
+ * somewhere else fires the area's triggers and moves its quests, as walking in does. The keyed monsters and the room's
+ * trap wait for the party's first step inside. A placement within the same area runs nothing. Each follow-up sends the
+ * commands the adventure wrote.
  */
 import type { TextContext } from '@bxvtt/shared/text';
 import { useRef, useState, type RefObject } from 'react';
@@ -10,6 +11,7 @@ import { Button, ConfirmDialog } from '@/ui';
 import {
   findLevel,
   areaRef,
+  partyAreaRef,
   type Adventure,
   type AreaSpec,
   type CharacterSheet,
@@ -235,7 +237,7 @@ export function SpawnKeyedButton({
       {spawn && !resolved && (
         <span className={styles.secondary}>
           {available
-            ? `Up to ${SPAWN_FEET} feet away. Ending their encounter won't mark the area resolved.`
+            ? `Up to ${SPAWN_FEET} feet away. The room keeps its own monsters until you clear it.`
             : reason}
         </span>
       )}
@@ -372,17 +374,24 @@ function QuestStep({ command, label }: { command: GameCommand; label: string }) 
   );
 }
 
-/** Every follow-up for an area the party was placed in. */
+/**
+ * The follow-ups for an area the party was placed in. When the party came from outside the area, its triggers and quests
+ * have already run, so only the monsters are left to offer, until the party meets them or leaves. When the party was
+ * already in the area, nothing ran, and everything is on offer.
+ */
 export function ArrivalFollowUps({
   data,
   dungeonId,
   levelNumber,
   area,
+  wasInside,
 }: {
   data: RefereeData;
   dungeonId: string;
   levelNumber: number;
   area: AreaSpec;
+  /** Whether the party was already in the area when the referee placed it there. */
+  wasInside: boolean;
 }) {
   const adventure = data.adventure;
   const record = data.record;
@@ -391,7 +400,21 @@ export function ArrivalFollowUps({
   const level = findLevel(adventure, dungeonId, levelNumber);
   if (!level) return null;
   const encounter = area.encounter;
-  const resolved = record.resolvedEncounters.has(areaRef(dungeonId, levelNumber, area.id));
+  const ref = areaRef(dungeonId, levelNumber, area.id);
+  const hasMonsters = encounter !== null && encounter !== undefined && !record.resolvedEncounters.has(ref);
+  if (!wasInside) {
+    const met = data.state?.dungeon_state.entry_checked_area === ref;
+    if (!hasMonsters || met || partyAreaRef(adventure, data.state) !== ref) return null;
+    return (
+      <div className={styles.arrival} role="group" aria-label="Arrival actions">
+        <p className={styles.prose}>
+          The party is in {areaInSentence(area.name)}. Its monsters appear when the party moves inside the
+          room, or when you spawn them.
+        </p>
+        <SpawnKeyedButton encounter={encounter} adventure={adventure} />
+      </div>
+    );
+  }
   const triggers = adventure.triggers.filter(
     (t) =>
       t.when.pattern_type === 'area_entered' &&
@@ -434,17 +457,14 @@ export function ArrivalFollowUps({
     if (entersArea(quest.failure, dungeonId, levelNumber, area.id))
       steps.push({ key: `f:${quest.id}`, fails: quest });
   }
-  const hasMonsters = encounter !== null && encounter !== undefined && !resolved;
   const nothing = !hasMonsters && triggers.length === 0 && steps.length === 0;
   return (
     <div ref={group} tabIndex={-1} className={styles.arrival} role="group" aria-label="Arrival actions">
       <p className={styles.prose}>
-        The party is in {areaInSentence(area.name)}.{' '}
-        {nothing
-          ? 'Entering normally triggers nothing else here.'
-          : 'Placing the party skips room-entry effects. Run any you want now:'}
+        The party was already in {areaInSentence(area.name)}, so nothing happened on arrival.
+        {!nothing && ' Run any of these now:'}
       </p>
-      {hasMonsters && encounter && <SpawnKeyedButton encounter={encounter} adventure={adventure} />}
+      {hasMonsters && <SpawnKeyedButton encounter={encounter} adventure={adventure} />}
       {triggers.map((t) => (
         <div key={t.id} className={styles.followUpGroup}>
           <span className={styles.secondary}>

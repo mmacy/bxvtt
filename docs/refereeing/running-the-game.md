@@ -348,7 +348,7 @@ When players talk their way past monsters or an encounter ends without a fight t
    - **Broke off:** Ends a standoff or calls off pursuit without marking the room cleared.
 3. Select **End encounter**.
 
-The encounter panel closes for everyone, and the map and the scene card return. Unless the party fought a battle in the encounter, no summary appears. After a battle that you end with **Broke off**, the summary's title says who left, such as **The party and the goblins part ways**.
+The encounter panel closes for everyone, and the map and the scene card return. Unless the party fought a battle in the encounter, no summary appears. After a battle that you end with **Broke off**, the summary's title names both sides, such as **The party and the goblins part ways**.
 
 ### Award quest rewards, treasure, or experience
 
@@ -358,7 +358,7 @@ Completing a quest in `bxapi` never transfers items, coins, or XP automatically.
 2. Mark objectives or select **Complete quest** if an automatic trigger has not already done so.
 3. Choose the recipient beside each listed reward and select **Give**.
 
-When the party can no longer do what a quest asks, expand the quest and select **Fail quest**. The dialog asks first, because nothing brings a failed quest back. The players read the adventure's text about the failure, and the quest moves to **Failed** in their Journal. A quest can also fail by the adventure's own rule, which **Fails when** states under the objectives. When the rule is that the party enters an area and you place the party there, the arrival actions on **Now** offer the button.
+When the party can no longer do what a quest asks, expand the quest and select **Fail quest**. The dialog asks first, because nothing brings a failed quest back. The players read the adventure's text about the failure, and the quest moves to **Failed** in their Journal. A quest can also fail by the adventure's own rule, which **Fails when** states under the objectives. Placing the party in an area counts as entering it, so a quest with that rule fails at once.
 
 For ad-hoc awards at any time, open **Act** (**Quick actions**) and use **Give or take coins**, **Give or take an item**, or **Award experience** (which can award XP to **Every living member** or one character). To reward a gem or a piece of jewellery, use **Give a gem or jewellery** (see [Give a gem or jewellery](#give-a-gem-or-jewellery)). **Give or take coins** can roll the coins (see [Roll an amount](#roll-an-amount)). When a grant of coins could leave the member carrying too much to move, a line under the form names the member. The warning never blocks the grant.
 
@@ -385,9 +385,14 @@ You can act for anyone in the party. [Run retainers and companions](#run-retaine
 
 **Seats** in the **Table menu** lists only player characters. Under each one, "Also gives orders to" names the retainers and companions whose control goes with the seat, so assigning the seat to another player moves them too.
 
-### Teleport the party and handle skipped triggers
+### Teleport the party
 
-Moving the party with **Place the party** (in **Act**, or via **Place party here** in **Key**, or by right-clicking the referee map) teleports them without firing room-entry encounters or triggers. Immediately after placement in a keyed room, the panel says that placing the party skips room-entry effects and offers one-click buttons to spawn the room's monsters (**Spawn** followed by the monsters' name), **Fire trigger**, or start, reveal, or complete matching quest objectives.
+**Place the party** (in **Act**, or **Place party here** in **Key** or in the referee map's menu) moves the party without a walk, and no game time passes. You can place the party in town and while it explores, but not during an encounter or a battle.
+
+What happens on arrival depends on where the party was:
+
+- **Outside the area, such as in another room, on another level, or in town:** Triggers for entering the area fire, and so do triggers for entering the level or the dungeon when the party crosses into it. Quests start or fail, and their objectives are revealed or completed. The room's monsters, its trap, and treasure that the game rolls for the room wait until the party moves inside the room. To bring the monsters in sooner, select **Spawn** followed by their name in the panel in **Act** or **Key**. The room keeps its own monsters until you clear it, so select **Clear room** after the fight, or the party meets them again.
+- **In the same area:** Nothing happens on arrival, and the panel in **Act** and **Key** offers the monsters, each trigger, and each quest step for you to run.
 
 ### Cover for an absent player
 

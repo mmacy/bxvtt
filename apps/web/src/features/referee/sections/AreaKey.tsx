@@ -30,6 +30,7 @@ import {
   allLevels,
   areaCenter,
   areaRef,
+  partyAreaRef,
   areaVisited,
   levelFeaturesOn,
   type Adventure,
@@ -153,7 +154,7 @@ function PlaceHereButton({
 }) {
   const { run, busy, outcome, clear } = useRefereeCommand();
   const { available, reason } = useCommandReason('place_party');
-  const [placed, setPlaced] = useState(false);
+  const [placed, setPlaced] = useState<{ wasInside: boolean } | null>(null);
   const [x, y] = areaCenter(area);
   return (
     <div className={styles.keyActions}>
@@ -167,7 +168,8 @@ function PlaceHereButton({
           disabledReason={reason}
           tooltip="Move the party to the middle of this area, facing north"
           onClick={async () => {
-            setPlaced(false);
+            setPlaced(null);
+            const before = partyAreaRef(data.adventure, data.state);
             const ok = await run({
               command_type: 'place_party',
               location: {
@@ -178,7 +180,7 @@ function PlaceHereButton({
                 facing: 'north',
               },
             });
-            setPlaced(ok);
+            if (ok) setPlaced({ wasInside: before === areaRef(dungeonId, level.number, area.id) });
           }}
         >
           Place party here
@@ -186,7 +188,13 @@ function PlaceHereButton({
       </div>
       <CommandOutcome outcome={outcome} onDismiss={clear} />
       {placed && (
-        <ArrivalFollowUps data={data} dungeonId={dungeonId} levelNumber={level.number} area={area} />
+        <ArrivalFollowUps
+          data={data}
+          dungeonId={dungeonId}
+          levelNumber={level.number}
+          area={area}
+          wasInside={placed.wasInside}
+        />
       )}
     </div>
   );

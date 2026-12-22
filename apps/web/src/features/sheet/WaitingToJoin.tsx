@@ -270,13 +270,13 @@ function EntryList({ label, entries, buttons }: EntryListProps) {
               <span className={party.topLine}>
                 <span className={party.name}>{entry.name}</span>
                 {yours ? (
-                  <span className={party.controller}>
+                  <span className={styles.owner}>
                     <YoursBadge />
                   </span>
                 ) : owner ? (
-                  <span className={party.controller}>
+                  <span className={styles.owner}>
                     <Avatar name={owner.name} color={owner.color} size="xs" decorative />
-                    <span className={party.controllerName}>{owner.name}</span>
+                    <span className={styles.ownerName}>{owner.name}</span>
                   </span>
                 ) : null}
               </span>
