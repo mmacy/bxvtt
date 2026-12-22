@@ -2,7 +2,6 @@
  * The **Hand over** button of a companion's sheet. It gives the companion's orders to another player character's
  * player. A referee can give them to any player character, or take them back.
  */
-import { DropdownMenu } from 'radix-ui';
 import { useRef, useState } from 'react';
 import {
   PersonToken,
@@ -14,11 +13,10 @@ import {
   useSendCommand,
   type CompanyEntry,
 } from '@/app';
-import { Button, Icon } from '@/ui';
+import { Button, DropdownMenu, type MenuEntry } from '@/ui';
 import { sheetName, useReturnToPerson } from './sheetFocus';
-import styles from './people.module.css';
 
-/** The value of the item that gives the orders back to the referee, which no member ID can be. */
+/** The value of the choice that gives the orders back to the referee, which no member ID can be. */
 const REFEREE = '__referee__';
 
 /** Who sits in a player character's seat, for the end of an item. */
@@ -67,54 +65,35 @@ export function HandOver({ person }: { person: CompanyEntry }) {
 
   return (
     <>
-      <DropdownMenu.Root>
-        <DropdownMenu.Trigger asChild>
+      <DropdownMenu
+        align="end"
+        trigger={
           <Button ref={trigger} size="sm" variant="secondary" iconEnd="chevron-down" loading={pending}>
             Hand over
           </Button>
-        </DropdownMenu.Trigger>
-        <DropdownMenu.Portal>
-          <DropdownMenu.Content className={styles.menu} align="end" sideOffset={4} collisionPadding={16}>
-            <DropdownMenu.RadioGroup
-              value={current}
-              onValueChange={choose}
-              aria-label={`${person.name} takes orders from`}
-            >
-              <DropdownMenu.Label className={styles.menuLabel}>
-                {person.name} takes orders from
-              </DropdownMenu.Label>
-              {characters.map((character) => (
-                <DropdownMenu.RadioItem
-                  key={character.id}
-                  value={character.id}
-                  className={styles.menuItem}
-                  textValue={character.name}
-                  aria-label={`${character.name}, ${seatText(character)}`}
-                >
-                  <span className={styles.menuTick}>
-                    <DropdownMenu.ItemIndicator>
-                      <Icon name="check" size={16} />
-                    </DropdownMenu.ItemIndicator>
-                  </span>
-                  <PersonToken id={character.id} person={character} size={24} />
-                  <span className={styles.menuName}>{character.name}</span>
-                  <span className={styles.menuWho}>{seatText(character)}</span>
-                </DropdownMenu.RadioItem>
-              ))}
-              {referee && (
-                <DropdownMenu.RadioItem value={REFEREE} className={styles.menuItem}>
-                  <span className={styles.menuTick}>
-                    <DropdownMenu.ItemIndicator>
-                      <Icon name="check" size={16} />
-                    </DropdownMenu.ItemIndicator>
-                  </span>
-                  <span className={styles.menuName}>The referee</span>
-                </DropdownMenu.RadioItem>
-              )}
-            </DropdownMenu.RadioGroup>
-          </DropdownMenu.Content>
-        </DropdownMenu.Portal>
-      </DropdownMenu.Root>
+        }
+        items={[
+          { type: 'label', label: `${person.name} takes orders from` },
+          ...characters.map((character): MenuEntry => ({
+            type: 'radio',
+            label: character.name,
+            checked: character.id === current,
+            onSelect: () => choose(character.id),
+            leading: <PersonToken id={character.id} person={character} size={24} />,
+            secondary: seatText(character),
+          })),
+          ...(referee
+            ? [
+                {
+                  type: 'radio',
+                  label: 'The referee',
+                  checked: current === REFEREE,
+                  onSelect: () => choose(REFEREE),
+                } satisfies MenuEntry,
+              ]
+            : []),
+        ]}
+      />
       <RevealClassDialog
         memberId={person.id}
         open={asking !== null}

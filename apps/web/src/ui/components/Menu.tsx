@@ -67,7 +67,17 @@ export type MenuEntry =
       label: string;
       checked: boolean;
       onSelect: () => void;
-      /** The entry's accessible name, when it says more than the label. It begins with the label. */
+      /**
+       * A picture of the choice, up to 24 px high, between the check mark and the label, such as a character's token.
+       * A screen reader skips it, so the label says what it shows.
+       */
+      leading?: ReactNode;
+      /**
+       * Muted text at the end of the entry, such as who plays a character. It is part of the entry's accessible name,
+       * after a comma: "Wren, Sam". Text wider than a little under half of the menu truncates.
+       */
+      secondary?: string;
+      /** The entry's accessible name, when it says more than the label and `secondary`. It begins with the label. */
       ariaLabel?: string;
     }
   | { type: 'separator' }
@@ -159,9 +169,14 @@ interface MenuParts {
       'aria-label'?: string;
     }
   >;
-  RadioGroup: ComponentType<ChildProps & { value?: string }>;
+  RadioGroup: ComponentType<ChildProps & { value?: string; 'aria-label'?: string }>;
   RadioItem: ComponentType<
-    ChildProps & { value: string; onSelect?: (event: Event) => void; 'aria-label'?: string }
+    ChildProps & {
+      value: string;
+      onSelect?: (event: Event) => void;
+      textValue?: string;
+      'aria-label'?: string;
+    }
   >;
   ItemIndicator: ComponentType<ChildProps>;
   Separator: ComponentType<ChildProps>;
@@ -355,13 +370,20 @@ function radioValue(index: number): string {
 
 /**
  * Renders a menu's entries. A menu with radio entries is one radio group, with its labels and separators inside it,
- * so its checked entry is the group's value.
+ * so its checked entry is the group's value. When a label starts the menu and is its only one, it names the group.
  */
 function renderEntries(entries: MenuEntry[], parts: MenuParts): ReactNode {
   const rendered = renderEach(entries, parts);
   if (!entries.some((entry) => entry.type === 'radio')) return rendered;
   const checked = entries.findIndex((entry) => entry.type === 'radio' && entry.checked);
-  return <parts.RadioGroup value={checked >= 0 ? radioValue(checked) : ''}>{rendered}</parts.RadioGroup>;
+  const [first, ...rest] = entries;
+  const name =
+    first?.type === 'label' && !rest.some((entry) => entry.type === 'label') ? first.label : undefined;
+  return (
+    <parts.RadioGroup value={checked >= 0 ? radioValue(checked) : ''} aria-label={name}>
+      {rendered}
+    </parts.RadioGroup>
+  );
 }
 
 function renderEach(entries: MenuEntry[], parts: MenuParts): ReactNode {
@@ -414,14 +436,24 @@ function renderEach(entries: MenuEntry[], parts: MenuParts): ReactNode {
             className={styles.item}
             value={radioValue(index)}
             onSelect={() => entry.onSelect()}
-            aria-label={entry.ariaLabel}
+            // Typing jumps to an entry by its label, and not by the text in its picture.
+            textValue={entry.label}
+            aria-label={entry.ariaLabel ?? itemName(entry.label, entry.secondary, [])}
           >
             <span className={styles.iconSlot}>
               <parts.ItemIndicator>
                 <Icon name="check" size={14} />
               </parts.ItemIndicator>
             </span>
+            {entry.leading !== undefined && (
+              <span className={styles.leading} aria-hidden="true">
+                {entry.leading}
+              </span>
+            )}
             <span className={styles.itemLabel}>{entry.label}</span>
+            {entry.secondary !== undefined && entry.secondary !== '' && (
+              <span className={cx(styles.secondary, styles.secondaryShort)}>{entry.secondary}</span>
+            )}
           </parts.RadioItem>
         );
       case 'checkbox': {
