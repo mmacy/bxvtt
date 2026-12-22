@@ -1,10 +1,11 @@
 import './cleanup';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { BadgePopover } from '../components/Badge';
 import { Checkbox, SegmentedControl, Switch } from '../components/Choice';
+import { ConfirmDialog } from '../components/Dialog';
 import { KitProvider } from '../components/KitProvider';
 import { LinkButton } from '../components/Link';
 import { NumberInput } from '../components/NumberInput';
@@ -160,6 +161,63 @@ describe('read-only values', () => {
     expect(screen.getByRole('button', { name: 'Increase Rerolls' })).toBeDisabled();
     expect(onChange).not.toHaveBeenCalled();
     expect(input).toHaveValue('2');
+  });
+});
+
+describe('a select whose choice opens a dialog', () => {
+  function Orders({ later, onConfirm }: { later: boolean; onConfirm: () => void }) {
+    const [asking, setAsking] = useState(false);
+    return (
+      <>
+        <Select
+          aria-label="Takes orders from"
+          value="referee"
+          onValueChange={() => {
+            if (later) void Promise.resolve().then(() => setAsking(true));
+            else setAsking(true);
+          }}
+          options={[
+            { value: 'referee', label: 'The referee' },
+            { value: 'wren', label: 'Wren' },
+          ]}
+        />
+        {asking && (
+          <ConfirmDialog
+            open
+            onOpenChange={setAsking}
+            title="Show their class?"
+            description="The players see it."
+            confirmLabel="Show class"
+            onConfirm={onConfirm}
+          />
+        )}
+      </>
+    );
+  }
+
+  it.each([
+    ['at once', false],
+    ['a moment later', true],
+  ])('leaves the dialog open after Enter, and takes focus back, when it opens %s', async (_when, later) => {
+    const user = userEvent.setup();
+    const onConfirm = vi.fn();
+    render(<Orders later={later} onConfirm={onConfirm} />);
+    const select = screen.getByRole('combobox', { name: 'Takes orders from' });
+    await user.tab();
+    await user.keyboard('{Enter}');
+    await screen.findByRole('option', { name: 'Wren' });
+    await user.keyboard('{ArrowDown}');
+    await waitFor(() => expect(screen.getByRole('option', { name: 'Wren' })).toHaveFocus());
+    await user.keyboard('{Enter}');
+    const dialog = await screen.findByRole('alertdialog', { name: 'Show their class?' });
+    // The list gives focus back a moment after it closes.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(dialog).toBeInTheDocument();
+    expect(dialog).toContainElement(document.activeElement as HTMLElement);
+    expect(onConfirm).not.toHaveBeenCalled();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    await waitFor(() => expect(select).toHaveFocus());
   });
 });
 

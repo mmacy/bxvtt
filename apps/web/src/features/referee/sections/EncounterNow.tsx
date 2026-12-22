@@ -9,6 +9,7 @@ import {
   formatFeet,
   stanceDescription,
   stanceLabel,
+  type TextContext,
 } from '@bxvtt/shared/text';
 import { useState } from 'react';
 import { Badge, Button, ConditionChip, HpBar, Icon, RadioGroup, SectionLabel, toast } from '@/ui';
@@ -16,6 +17,7 @@ import type { Adventure, MonsterInstance } from '../model/adventure';
 import { templateLabel } from '../model/describe';
 import { CommandOutcome, useRefereeCommand } from '../RefereeCommand';
 import { useCommandReason } from '../useCommandReason';
+import { HeldChanges } from './PeopleNow';
 import styles from './sections.module.css';
 
 type EncounterState = NonNullable<RefereeState['encounter']>;
@@ -138,10 +140,12 @@ export function EncounterNow({
   encounter,
   state,
   adventure,
+  ctx,
 }: {
   encounter: EncounterState;
   state: RefereeState;
   adventure: Adventure | null;
+  ctx: TextContext;
 }) {
   const monsters = new Map(state.monsters.map((m) => [m.id, m]));
   const npcs = new Map<string, Npc>(state.npcs.flatMap((n) => (n.id ? [[n.id, n] as [string, Npc]] : [])));
@@ -226,6 +230,7 @@ export function EncounterNow({
       })}
       <SectionLabel level={4}>End encounter</SectionLabel>
       <EndEncounterForm />
+      <HeldChanges state={state} adventure={adventure} ctx={ctx} />
     </div>
   );
 }

@@ -381,6 +381,18 @@ export function useIsDisguised(): (memberId: string) => boolean {
   }, [view, referee]);
 }
 
+/**
+ * What the players learn when a disguise ends. Every dialog that asks the referee before it does says this.
+ *
+ * @param name - The companion's name.
+ * @param disguise - From {@link useDisguise}.
+ */
+export function revealSentence(name: string, disguise: Disguise): string {
+  const truth = withArticle(classInSentence(disguise.truth));
+  const shown = withArticle(classInSentence(disguise.shown));
+  return `The players will see that ${name} is ${truth}, not ${shown}.`;
+}
+
 export interface RevealClassDialogProps {
   /** The disguised companion. */
   memberId: string;
@@ -406,14 +418,12 @@ export function RevealClassDialog({
   const person = usePerson(memberId);
   const disguise = useDisguise(memberId);
   if (person === null || disguise === null) return null;
-  const truth = withArticle(classInSentence(disguise.truth));
-  const shown = withArticle(classInSentence(disguise.shown));
   return (
     <ConfirmDialog
       open={open}
       onOpenChange={onOpenChange}
       title={`Show ${possessive(person.name)} true class?`}
-      description={`The players will see that ${person.name} is ${truth}, not ${shown}.`}
+      description={revealSentence(person.name, disguise)}
       confirmLabel="Show class"
       tone="danger"
       onConfirm={onConfirm}
@@ -435,8 +445,8 @@ export interface RefereePersonState {
  * A request to open the referee panel at one retainer or companion, such as from the **Referee panel** button on a
  * companion's sheet. Offer it only with the lens on, because the panel shows only then.
  *
- * Nothing answers a request yet. The pull request for the referee panel (mmacy/bxvtt#270, item 5) does: it turns to the
- * Act tab, opens the person, moves focus there, and calls `done`.
+ * The play screen turns the dock to the referee panel, and the panel turns to its Act tab, opens the person's item, moves
+ * focus to it, and calls `done`.
  */
 export const useRefereePerson = create<RefereePersonState>()((set) => ({
   request: null,

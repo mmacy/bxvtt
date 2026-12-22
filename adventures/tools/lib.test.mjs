@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { LevelBuilder, faction, npc, prose, section, wanderingTable } from './lib.mjs';
+import {
+  LevelBuilder,
+  candidate,
+  character,
+  faction,
+  npc,
+  prose,
+  retainers,
+  section,
+  wanderingTable,
+} from './lib.mjs';
 
 const rats = (from, to) => [from, to, 'Rats', 'giant_rat', '1d4'];
 
@@ -125,6 +135,40 @@ describe('wanderingTable', () => {
     expect(() => wanderingTable('t', 'T', 1, [rats(2, 1), rats(2, 20)])).toThrow(
       /2 to 1 ends before it starts/,
     );
+  });
+});
+
+describe('the people of an adventure', () => {
+  it('leaves what bxapi rolls to bxapi, and keeps a normal human at level 0', () => {
+    expect(
+      character({ id: 'tam', name: 'Tam', class_id: 'normal_human', xp_share_pct: 0, item_ids: [] }),
+    ).toEqual({
+      id: 'tam',
+      name: 'Tam',
+      class_id: 'normal_human',
+      level: 0,
+      scores: null,
+      hit_points: null,
+      alignment: null,
+      item_ids: [],
+      xp_share_pct: 0,
+      appears_as: null,
+    });
+    expect(candidate({ id: 'ysolde', name: 'Ysolde', class_id: 'fighter', wage_cp_per_day: 0 })).toEqual({
+      id: 'ysolde',
+      name: 'Ysolde',
+      class_id: 'fighter',
+      level: 1,
+      item_ids: null,
+      wage_cp_per_day: 0,
+      treasure_share_pct: null,
+    });
+  });
+
+  it('gives a town its people for hire', () => {
+    const town = retainers({ candidates: [{ id: 'ysolde', name: 'Ysolde', class_id: 'fighter' }] });
+    expect(town).toMatchObject({ applicants_dice: '1d4-1', search_fee_gp: 0 });
+    expect(town.candidates[0]).toMatchObject({ id: 'ysolde', level: 1 });
   });
 });
 

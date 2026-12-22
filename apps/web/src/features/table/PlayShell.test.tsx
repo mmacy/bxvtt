@@ -2,7 +2,15 @@ import type { FeedEntry } from '@bxvtt/shared/protocol';
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import { isValidElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { END_GRACE_MS, END_STALL_MS, ShortcutLayer, useCombatStage, useTableUi } from '@/app';
+import {
+  END_GRACE_MS,
+  END_STALL_MS,
+  ShortcutLayer,
+  useCombatStage,
+  usePreferences,
+  useRefereePerson,
+  useTableUi,
+} from '@/app';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { renderWithTable } from '@/app/testing/renderWithTable';
 import type { AftermathProps } from '@/features/combat/Aftermath';
@@ -42,6 +50,18 @@ describe('PlayShell', () => {
     expect(screen.getByRole('tab', { name: /Referee/ })).toBeInTheDocument();
     await user.click(screen.getByRole('switch', { name: 'Referee lens' }));
     expect(screen.queryByRole('tab', { name: /Referee/ })).not.toBeInTheDocument();
+  });
+
+  it('shows the referee panel when a screen asks it to open a person, and only with the lens on', () => {
+    renderWithTable(<PlayShell />, {
+      snapshot: fixtureSnapshot('exploring', 'referee'),
+      preferences: { dockTab: 'party', dockCollapsed: true },
+    });
+    act(() => useRefereePerson.getState().show('character-0001'));
+    expect(screen.getByRole('tab', { name: /Referee/ })).toHaveAttribute('aria-selected', 'true');
+    act(() => usePreferences.setState({ refereeLens: false, dockTab: 'feed' }));
+    act(() => useRefereePerson.getState().show('character-0001'));
+    expect(screen.getByRole('tab', { name: /Feed/ })).toHaveAttribute('aria-selected', 'true');
   });
 
   it('offers "Delete table" in the table menu to a referee and not to a player', async () => {

@@ -48,12 +48,24 @@ This release needs `bxapi` 0.23.0 or later, which runs `osrlib` 2.35.0 or later.
   - **Large parties:** In a party of more than 8 people, the rows are shorter, and **Change order** has a list of places for each person. `Home` and `End` on a row's handle move a person to the front or the back in a party of any size.
 - **Retainers and companions in the seats and at the end of the game (`@bxvtt/web`):** The **Seats** dialog names the people whom each character's player also gives orders to. The end screen lists the whole party.
 - **A picture and text in a menu's radio entry (`@bxvtt/web`):** A `radio` entry of the kit's `DropdownMenu` takes `leading`, `secondary`, and `id`, and `AvatarStack` takes `fit`.
+- **The referee's tools for retainers and companions (`@bxvtt/web`):** The **Act** tab of the referee panel has a group called **Retainers and companions**:
+  - **Retainers:** Each one's item shows their employer, pay, and loyalty, and has **Check loyalty**, **Set terms**, **Take control** or **Give control**, and **Make player character**.
+  - **Companions:** **Add a companion** lists the adventure's characters. A companion's item shows their true class, and has **Takes orders from**, **Open sheet**, **Make a retainer**, **Make player character**, and **Remove companion**. Before anything you do in the panel shows the players a disguised companion's true class, bxvtt asks you to confirm it.
+  - **During an encounter:** A companion you add or remove joins or leaves when the encounter ends. **When the encounter ends** on the **Now** tab lists who is waiting.
+  - **Reputation and ill will:** You set each player character's reputation as an employer, and whether the town bears the party ill will.
+- **People for hire and companions on the referee's Now tab (`@bxvtt/web`):** In town, the tab lists everyone the adventure offers for hire and everyone who can join the party.
+- **The Companions page of the adventure module (`@bxvtt/web`):** The page describes each character who can join the party, and the town's page has **People for hire**. **Find** looks through both.
+- **Four rules on the Rules of play tab (`@bxvtt/web`):** The group **Retainers and companions** has **Who controls companions**, **Retainer experience**, **Loyalty in danger**, and **Loyalty after an adventure**. The players' summary lists them.
+- **People in both sample adventures:** Hollin Ferry and Wethercote each have two people for hire. Osric Penn can join the party in *The Drowned Bell*, and Ambrose Tew in *The Toll Bridge*.
+- **People in the adventure tools:** `adventures/tools/lib.mjs` has `character`, `candidate`, and `retainers`. `check.mjs` adds every character who can join, checks the class that the players see, and sets off triggers about members who join, leave, or die. It prints a note for a trigger that waits for a retainer to quit, because that depends on a roll.
 
 ### Changed
 
 - **Declare all replaces Declare same as last round (`@bxvtt/web`):** The button in the battle board's footer and `Shift+A` declare every action that your rows offer, suggestions and a deserter's flight included. Its tooltip lists them.
 - **The server requires `bxapi` 0.23.0 and `osrlib` 2.35.0 (`@bxvtt/server`, `@bxvtt/shared`).**
 - **The character wizard offers only classes that gain levels (`@bxvtt/web`):** `bxapi` now lists the normal human as a class that any ability scores may take. The class list and **Roll everything** leave it out.
+- **The referee's member lists include the companions the referee runs (`@bxvtt/web`):** Changing hit points or conditions, giving valuables, awarding experience, and the forms under **All commands** offer them. The forms that put something in a companion's pack warn you that the players don't see it.
+- **The sample adventures use adventure schema version 5:** An `osrlib` that reads only version 4 refuses them.
 - **A retainer acts on today's screens (`@bxvtt/web`):** The party list, the sheet, the town, and the battle boards treat a retainer as the employer's player's to order. On a grid, **End the party's turn** leaves out a companion whom the referee controls.
 - **Set out is unavailable while the party can't leave town (`@bxvtt/web`):** The button and its shortcut read the game's reason, such as a member who carries too much to move.
 
@@ -66,6 +78,8 @@ This release needs `bxapi` 0.23.0 or later, which runs `osrlib` 2.35.0 or later.
 - **A round that fails to resolve by itself says so (`@bxvtt/server`, `@bxvtt/shared`, `@bxvtt/web`):** When the game service failed as the server resolved a round that everyone had declared for, nobody was told, and the battle board went on saying that the round resolves now. The board now says what went wrong, and the caller and the referee have **Resolve now** to try again. `DeclarationsState.resolve_failed` holds the reason until a declaration changes or the round resolves.
 - **A referee can tap Table menu on a phone (`@bxvtt/web`):** With the lens switch and three or more people in the top bar, the **Table menu** button sat under the button that opens the table panels. The bar now shows as many people as it has room for and counts the rest.
 - **The party panel keeps the latest marching order (`@bxvtt/web`):** After you changed the order and someone else changed it back, your panel could keep showing your order.
+- **Fire trigger goes on past a part the game doesn't allow (`@bxvtt/web`):** When you fired a trigger by hand and one part of it was refused, such as adding a companion who had already joined, the rest didn't happen and the trigger stayed waiting. The rest now happens, the trigger is marked as fired, and the panel shows why the part was refused.
+- **Choosing from a list with Enter no longer confirms the dialog it opens (`@bxvtt/web`):** When a choice from a drop-down list opened a dialog, the same press of `Enter` also pressed the dialog's button. The dialog now stays open, and focus returns to the list when you close it.
 
 ## [0.22.0] - 2026-12-19
 

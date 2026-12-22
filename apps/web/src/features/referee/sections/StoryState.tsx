@@ -26,7 +26,7 @@ import {
   memo,
   type ReactNode,
 } from 'react';
-import { scopedStorage, useMapBus, useParty } from '@/app';
+import { scopedStorage, useMapBus, useRefereeState } from '@/app';
 import {
   Accordion,
   Badge,
@@ -81,6 +81,7 @@ import {
   type FlagUse,
   type StoryTarget,
 } from '../model/story';
+import { useRefereeMembers } from '../members';
 import { questStatusLabel } from '../pickers';
 import { IdMark } from '../details';
 import { CommandOutcome, useRefereeCommand } from '../RefereeCommand';
@@ -89,7 +90,7 @@ import { integerLimits, rangeSentence, useCommandSpecs } from '../schema/useFiel
 import { CommandForm } from '../schema/CommandForm';
 import { useCommandReason } from '../useCommandReason';
 import type { RefereeData } from '../useReferee';
-import { RunTriggerButton, carrierOf } from './FollowUps';
+import { RunTriggerButton, carrierOf, forMembers, livingFor } from './FollowUps';
 import { RichText } from './RichText';
 import { PlayerBeats, RefereeText } from './StoryText';
 import styles from './sections.module.css';
@@ -325,16 +326,23 @@ function RewardRow({
   adventure: Adventure;
   sheets: readonly CharacterSheet[];
 }) {
-  const party = useParty();
+  const party = useRefereeMembers();
   const fields = reward as unknown as Record<string, unknown> & { command_type: string };
   const selector = typeof fields.character_id === 'string' ? fields.character_id : null;
-  const standing = party.filter((m) => m.current_hp > 0);
+  const standing = livingFor(reward.command_type, party);
+  const inEncounter = useRefereeState()?.encounter != null;
   const initial = useMemo(() => {
     if (selector === '@party') return EVERYONE;
-    if (selector === '@carrier') return carrierOf(fields, standing, sheets, ctx);
+    if (selector === '@carrier')
+      return carrierOf(
+        fields,
+        party.filter((m) => m.current_hp > 0),
+        sheets,
+        ctx,
+      );
     if (selector === '@first') return standing[0]?.id ?? null;
     return selector;
-  }, [selector, fields, sheets, ctx, standing]);
+  }, [selector, fields, sheets, ctx, party, standing]);
   const [who, setWho] = useState<string | null>(null);
   const target = who ?? initial;
   const { runAll, busy, outcome, clear } = useRefereeCommand();
@@ -342,7 +350,7 @@ function RewardRow({
   const give = () => {
     const { source: _source, ...rest } = fields;
     const base = { ...rest, source: `quest:${questId}` };
-    if (selector === null) return void runAll([base]);
+    if (selector === null) return void runAll(forMembers(base, party, sheets, ctx, inEncounter));
     const ids = target === EVERYONE ? standing.map((m) => m.id) : target ? [target] : [];
     if (ids.length > 0) void runAll(ids.map((id) => ({ ...base, character_id: id })));
   };
@@ -987,9 +995,9 @@ function TriggerBody({
   ];
   return (
     <div className={styles.questBody} {...keepFocus}>
-      {!spent && (
-        <div className={styles.triggerActions}>
-          <RunTriggerButton trigger={trigger} data={data} />
+      <div className={styles.triggerActions}>
+        <RunTriggerButton trigger={trigger} data={data} />
+        {!spent && (
           <div className={styles.followUp}>
             <Button
               size="sm"
@@ -1008,8 +1016,8 @@ function TriggerBody({
             </Button>
             <CommandOutcome outcome={outcome} onDismiss={clear} />
           </div>
-        </div>
-      )}
+        )}
+      </div>
       <p className={styles.prose}>
         <strong>When: </strong>
         <LinkedRich parts={when} />

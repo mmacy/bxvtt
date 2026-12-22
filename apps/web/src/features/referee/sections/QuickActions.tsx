@@ -3,8 +3,8 @@
  * Where a purpose-built form adds nothing, the action reuses the schema-driven `CommandForm`.
  */
 import { directionLabel, formatDuration, formatFeet, type TimeUnitName } from '@bxvtt/shared/text';
-import { useMemo, useState, type ReactNode } from 'react';
-import { useLegalCommands, useParty, type GameCommand } from '@/app';
+import { Fragment, useMemo, useState, type ReactNode } from 'react';
+import { useLegalCommands, useParty, useRefereePerson, type GameCommand } from '@/app';
 import {
   Accordion,
   Button,
@@ -31,6 +31,7 @@ import {
   useFullMonsters,
 } from '../pickers';
 import { IdMark } from '../details';
+import { useRefereeMembers } from '../members';
 import { CommandOutcome, useRefereeCommand } from '../RefereeCommand';
 import { useCommandReason } from '../useCommandReason';
 import { CommandForm } from '../schema/CommandForm';
@@ -43,6 +44,7 @@ import { SchemasGate, useCommandSpecs } from '../schema/useFieldSpecs';
 import type { RefereeData } from '../useReferee';
 import { EndEncounterForm } from './EncounterNow';
 import { ArrivalFollowUps } from './FollowUps';
+import { PeopleGroup, personItem } from './People';
 import { changesEndedStory, useGameEnded } from '../endedGuard';
 import { NameComma, UnavailableMark } from '../UnavailableMark';
 import styles from './sections.module.css';
@@ -129,7 +131,7 @@ const EVERYONE = '__everyone__';
 
 /** Experience for one member or for every living member, one `award_xp` each. */
 function AwardXpAction() {
-  const party = useParty();
+  const party = useRefereeMembers();
   const [who, setWho] = useState<string | null>(EVERYONE);
   const [amount, setAmount] = useState<number | null>(100);
   const { runAll, busy, outcome, clear } = useRefereeCommand();
@@ -145,7 +147,15 @@ function AwardXpAction() {
   };
   return (
     <div className={styles.form}>
-      <Field label="Receiver" hint="Each member gets the full amount, before the prime requisite adjustment.">
+      <Field
+        label="Receiver"
+        // A retainer or a companion keeps only their share of an award, so the hint would be wrong for them.
+        hint={
+          party.some((m) => targets.includes(m.id) && m.sharesAwards)
+            ? undefined
+            : 'Each member gets the full amount, before the prime requisite adjustment.'
+        }
+      >
         <Select
           options={[
             { value: EVERYONE, label: 'Every living member' },
@@ -700,7 +710,14 @@ function UnavailableNote({ commands }: { commands: readonly string[] }) {
 export function QuickActions({ data }: { data: RefereeData }) {
   const legal = useLegalCommands();
   const legalSet = useMemo(() => new Set(legal.map((c) => c.command_type)), [legal]);
-  const [open, setOpen] = useState<string>('');
+  // A request to open a retainer or a companion opens their item. One made before the Act tab mounted is still pending.
+  const personRequest = useRefereePerson((s) => s.request);
+  const [open, setOpen] = useState<string>(personRequest === null ? '' : personItem(personRequest.memberId));
+  const [seenRequest, setSeenRequest] = useState(personRequest);
+  if (personRequest !== seenRequest) {
+    setSeenRequest(personRequest);
+    if (personRequest !== null) setOpen(personItem(personRequest.memberId));
+  }
   const inEncounter = data.state?.encounter !== null && data.state?.encounter !== undefined;
   const ended = useGameEnded();
   const party = useParty();
@@ -868,49 +885,55 @@ export function QuickActions({ data }: { data: RefereeData }) {
     const monsters = groups.shift();
     if (monsters) groups.splice(1, 0, monsters);
   }
+  const people = <PeopleGroup data={data} open={open} onOpenChange={setOpen} />;
 
   return (
     <div className={styles.section}>
-      {groups.map((group) => (
-        <section key={group.title} aria-label={group.title}>
-          <SectionLabel level={3}>{group.title}</SectionLabel>
-          <Accordion
-            type="single"
-            value={open}
-            onValueChange={setOpen}
-            items={group.actions.map((action) => {
-              const available = action.commands.some((c) => legalSet.has(c));
-              return {
-                value: action.value,
-                title: (
-                  <span className={styles.actionTitle}>
-                    <Icon
-                      name={action.icon}
-                      size={16}
-                      className={available ? styles.actionIcon : styles.actionIconOff}
-                    />
-                    <span>
-                      {action.label}
-                      {(!available || (ended && action.commands.every(changesEndedStory))) && <NameComma />}
+      {!inEncounter && people}
+      {groups.map((group, index) => (
+        <Fragment key={group.title}>
+          <section aria-label={group.title}>
+            <SectionLabel level={3}>{group.title}</SectionLabel>
+            <Accordion
+              type="single"
+              value={open}
+              onValueChange={setOpen}
+              items={group.actions.map((action) => {
+                const available = action.commands.some((c) => legalSet.has(c));
+                return {
+                  value: action.value,
+                  title: (
+                    <span className={styles.actionTitle}>
+                      <Icon
+                        name={action.icon}
+                        size={16}
+                        className={available ? styles.actionIcon : styles.actionIconOff}
+                      />
+                      <span>
+                        {action.label}
+                        {(!available || (ended && action.commands.every(changesEndedStory))) && <NameComma />}
+                      </span>
                     </span>
-                  </span>
-                ),
-                meta: !available ? (
-                  <UnavailableMark />
-                ) : ended && action.commands.every(changesEndedStory) ? (
-                  <UnavailableMark>Game over</UnavailableMark>
-                ) : undefined,
-                content:
-                  open === action.value ? (
-                    <>
-                      {action.bare && !available && <UnavailableNote commands={action.commands} />}
-                      {action.render()}
-                    </>
-                  ) : null,
-              };
-            })}
-          />
-        </section>
+                  ),
+                  meta: !available ? (
+                    <UnavailableMark />
+                  ) : ended && action.commands.every(changesEndedStory) ? (
+                    <UnavailableMark>Game over</UnavailableMark>
+                  ) : undefined,
+                  content:
+                    open === action.value ? (
+                      <>
+                        {action.bare && !available && <UnavailableNote commands={action.commands} />}
+                        {action.render()}
+                      </>
+                    ) : null,
+                };
+              })}
+            />
+          </section>
+          {/* During an encounter, ending it comes first. */}
+          {inEncounter && index === 0 && people}
+        </Fragment>
       ))}
     </div>
   );

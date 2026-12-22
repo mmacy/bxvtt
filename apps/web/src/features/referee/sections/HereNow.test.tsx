@@ -150,6 +150,8 @@ describe('Now in town', () => {
         adventure.town.description = '  \n ';
         adventure.town.referee_notes = '';
         adventure.hooks = [' ', ''];
+        adventure.town.retainers = null;
+        adventure.characters = [];
       },
     });
     // The services stay, so the tab has drawn once the adventure is in.

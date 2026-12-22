@@ -5,8 +5,9 @@
  */
 import { commandFieldOptionLabel, commandFieldText, describeRejections } from '@bxvtt/shared/text';
 import { useState } from 'react';
-import { useParty, useRefereeState, useTextContext, type GameCommand } from '@/app';
+import { useRefereeState, useTextContext, type GameCommand } from '@/app';
 import { Button, Checkbox, Field, NumberInput, Select } from '@/ui';
+import { useRefereeMembers } from '../members';
 import { CommandOutcome, useRefereeCommand } from '../RefereeCommand';
 import {
   enumValues,
@@ -36,7 +37,7 @@ function isDead(conditions: readonly string[]): boolean {
   return conditions.includes('dead');
 }
 
-/** The party in marching order, each named with the hit points the view states, or "dead". */
+/** The whole party in marching order, each named with their hit points, or "dead". */
 function MemberField({
   value,
   onChange,
@@ -46,7 +47,7 @@ function MemberField({
   onChange: (value: string) => void;
   error?: string;
 }) {
-  const party = useParty();
+  const party = useRefereeMembers();
   const options = party.map((member) => ({
     value: member.id,
     label: isDead(member.conditions)
@@ -278,7 +279,7 @@ const UNTIL_CLEARED = 'until_cleared';
 const ROUNDS = 'rounds';
 
 function ConditionsForm({ specs }: { specs: Readonly<Record<string, FieldSpecs>> }) {
-  const party = useParty();
+  const party = useRefereeMembers();
   const [member, setMember] = useState<string | null>(null);
   const [change, setChange] = useState<Change>('set');
   const [condition, setCondition] = useState<string | null>(null);

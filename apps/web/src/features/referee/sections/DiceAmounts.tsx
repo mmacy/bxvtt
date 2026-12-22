@@ -7,6 +7,7 @@ import { commandFieldOptionLabel, commandFieldText, commandInfo } from '@bxvtt/s
 import { useState } from 'react';
 import { Button, Field, Select, TextInput } from '@/ui';
 import { CommandOutcome, useRefereeCommand, type CommandOutcomeState } from '../RefereeCommand';
+import { unseenPackHint, useRefereeMembers } from '../members';
 import { MemberPicker } from '../pickers';
 import { defaultText, enumValues, type FieldSpecs } from '../schema/useFieldSpecs';
 import { useCommandReason } from '../useCommandReason';
@@ -106,6 +107,7 @@ export function GrantCoinsRollForm({
   const { run, busy, outcome, clear } = useRefereeCommand();
   const refused = diceRefused(outcome, 'coins_dice');
   const { available, reason } = useCommandReason('grant_coins');
+  const unseen = unseenPackHint(useRefereeMembers(), member);
   const submit = () => {
     setError(member ? null : 'Choose a member.');
     setDiceError(dice.trim() === '' ? EMPTY_DICE : null);
@@ -121,7 +123,11 @@ export function GrantCoinsRollForm({
   };
   return (
     <div className={styles.form}>
-      <Field label={commandFieldText('grant_coins', 'character_id').label} error={error ?? undefined}>
+      <Field
+        label={commandFieldText('grant_coins', 'character_id').label}
+        hint={unseen ?? undefined}
+        error={error ?? undefined}
+      >
         <MemberPicker
           value={member}
           invalid={error !== null}

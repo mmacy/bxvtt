@@ -930,6 +930,11 @@
   gap: var(--space-2);
 }
 
+/* A trigger that has fired for good has no buttons, and shows a result only right after it fires. */
+.triggerActions:empty {
+  display: none;
+}
+
 /* A link inside the Story tab brings a section heading or an item header to the top, just below the search. */
 .story h3 {
   scroll-margin-top: calc(var(--story-search-height) + var(--space-2));

@@ -67,6 +67,9 @@ export interface TableLayoutProps {
   dockCollapsed?: boolean;
   defaultDockCollapsed?: boolean;
   onDockCollapsedChange?: (collapsed: boolean) => void;
+  /** Whether the drawer that holds the dock below the tablet breakpoint is open. Beside the stage, it does nothing. */
+  dockDrawerOpen?: boolean;
+  onDockDrawerOpenChange?: (open: boolean) => void;
   /**
    * The adventure module as a pane between the tool rail and the stage. Pass it only while the pane is open and
    * `playBookRoom(...).fits` says the window has room for it. Below that the feature shows the module as a drawer
@@ -104,6 +107,8 @@ export function TableLayout({
   dockCollapsed,
   defaultDockCollapsed = false,
   onDockCollapsedChange,
+  dockDrawerOpen,
+  onDockDrawerOpenChange,
   book,
   bookLabel = 'Adventure module',
   bookWidth,
@@ -121,7 +126,7 @@ export function TableLayout({
     defaultDockCollapsed,
     onDockCollapsedChange,
   );
-  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useControllableState(dockDrawerOpen, false, onDockDrawerOpenChange);
   const dockId = useId();
   const bookId = useId();
   const bookRef = useEscapeToClose(onBookClose);
@@ -136,7 +141,7 @@ export function TableLayout({
   const [announcer, setAnnouncer] = useState<HTMLElement | null>(null);
   // A table with no module to hold doesn't follow the window's width.
   const windowWidth = useWindowSize((value) => (book === undefined ? breakpoints.wide : value));
-  const closeDrawer = useMemo(() => () => setDrawerOpen(false), []);
+  const closeDrawer = useMemo(() => () => setDrawerOpen(false), [setDrawerOpen]);
   const hasDock = dock !== undefined;
   const dockVisible = hasDock && !compact && !collapsed;
   const room = playBookRoom(windowWidth, Boolean(toolRail), dockVisible ? width : 0);

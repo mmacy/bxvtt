@@ -1978,6 +1978,55 @@
       "type": "object"
     }
   },
+  "check_loyalty": {
+    "command_type": "check_loyalty",
+    "kind": "referee",
+    "allowed_modes": ["battle", "encounter", "exploring", "tactical", "town"],
+    "summary": "Referee: roll a retainer's loyalty check now, and have the retainer desert if it fails.",
+    "json_schema": {
+      "description": "Referee: roll a retainer's loyalty check now, and have the retainer desert if it fails.\n\nUse it when you rule that a retainer is in \"unexpectedly great danger\", the OSE SRD's words for when a\nretainer checks loyalty: the party walks into a dragon's lair, a retainer is ordered across a rotten bridge, or\na spell has just dropped the fighter in front of them. The session rolls 2d6 against the retainer's loyalty\nscore with `check_loyalty`, on the `\"loyalty\"` stream, and the check\npasses on a roll at or under the score plus `modifier`.\n\nA retainer who passes carries on, and the players learn nothing. A retainer who fails deserts, exactly as one\nwho fails a check the session rolls itself: the session sets\n`RetainerRecord.deserting` and gives the retainer's orders to\nthe referee. From then on the only declaration it accepts from the retainer in a battle is a retreat, and the\nretainer leaves the party, with what they carry, at the end of the first command after which no encounter is\nopen. With no encounter open, that's this command. To keep a retainer who failed, clear `deserting` with\n`SetRetainer` before the encounter ends, and give the orders back with\n`GrantControl`.\n\nThe session rolls its own checks when a retainer's employer falls and when half the party has fallen in a\nbattle, while `Ruleset.retainer_peril_checks` is on.\nThis command is for every other danger, and for every check at a table that turns the flag off. It's independent\nof the session's own checks: it rolls whenever you send it, and it doesn't count as one of the two checks a\nbattle makes. The command is for a check in peril. The SRD's other loyalty check, after an adventure, isn't\nthis command.\n\nA retainer who is asleep, paralysed, or turned to stone can check, because the ruling is yours, and one who\nfails leaves once they can walk. The command takes no time.\n\nAn adventure can issue the command as a trigger's consequence or a quest's reward, with\n`RETAINERS_SELECTOR` as the `member_id`. Each retainer who is\nalive and isn't deserting then checks, in marching order, and a party with no such retainer checks nothing.\n\nModes:\n\n`town`, `exploring`, `encounter`, `battle`, `tactical`\n\nRejections:\n\n- `session.command.wrong_mode` - the session has ended.\n- `session.command.unknown_member` - `member_id` matches no party member.\n- `party.loyalty.not_a_retainer` - the member is a player character or a companion, who has no loyalty\n  score. The rejection includes the member's `kind`.\n- `party.member.dead` - the retainer is dead.\n- `party.loyalty.already_deserting` - the retainer is deserting already.\n\nThe session checks in this order and reports the first that fails. A refused command rolls nothing.\n\nEvents:\n\nA referee-only `LoyaltyCheckedEvent` with the roll, the score,\nthe modifier, and the cause `ruling`. After a failed check, a\n`RetainerSetEvent` with `deserting` set, and then, when a\nplayer had the retainer's orders, a `ControlChangedEvent` with\nthe code `session.retainer.deserting`. With no encounter open, the events of the retainer's departure\nfollow, ending in a `MemberRemovedEvent` with the reason\n`deserted`.",
+      "properties": {
+        "command_type": {
+          "const": "check_loyalty",
+          "default": "check_loyalty",
+          "description": "The name that identifies the command class in serialized data. Each command class fixes\nit to a distinct snake_case string, like `\"move_party\"` or `\"open_door\"`. In Python,\nconstructing the class sets it, so you don't pass it.\n`parse_command` and the\n`AnyCommand` union use it to rebuild the right class\nfrom a serialized mapping, so a mapping you pass to either one has to include it, like\nthe JSON body of a request. A class's value never changes between releases.",
+          "title": "Command Type",
+          "type": "string"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Who or what issued the command on whose behalf: an authored trigger or quest id, or the\nname of one of your game's systems. The engine never reads it, so a command with a\n`source` does exactly what the same command without one does. The session logs and\nreplays it with the command, so the log alone shows why something happened. Leave it\n`None` when there's nothing to record. An empty string fails validation when the command\nis constructed.",
+          "title": "Source"
+        },
+        "member_id": {
+          "description": "The retainer who checks, by `MemberView.id`. In an adventure's\nconsequence, write `RETAINERS_SELECTOR` instead.",
+          "minLength": 1,
+          "title": "Member Id",
+          "type": "string"
+        },
+        "modifier": {
+          "default": 0,
+          "description": "What to add to the loyalty score for this check, from -12 to 12. A positive number makes the check easier\nto pass, and a negative number makes it harder. The SRD specifies none, so the size is your ruling. The score\nitself doesn't change. The default is 0.",
+          "maximum": 12,
+          "minimum": -12,
+          "title": "Modifier",
+          "type": "integer"
+        }
+      },
+      "required": ["member_id"],
+      "title": "CheckLoyalty",
+      "type": "object"
+    }
+  },
   "clear_member_condition": {
     "command_type": "clear_member_condition",
     "kind": "referee",
@@ -2389,6 +2438,51 @@
       "type": "object"
     }
   },
+  "grant_control": {
+    "command_type": "grant_control",
+    "kind": "referee",
+    "allowed_modes": ["battle", "encounter", "exploring", "game_over", "tactical", "town", "victory"],
+    "summary": "Referee: give a player the orders of a retainer or a companion.",
+    "json_schema": {
+      "description": "Referee: give a player the orders of a retainer or a companion.\n\nEvery retainer and companion has a controller: a player character, whose player gives the member's orders, or\nnobody, which means the referee gives them. osrlib has no model of players, so you name a character, and a\nclient that seats players seats the member with that character's player. Use this command to hand a companion\nto the player who volunteers to run them, and to give a retainer back to their employer after a\n`RevokeControl` took them.\n\nA companion can go to any player character. A retainer can go only to their employer, because a retainer\nfollows the character who hired them. A player character's control doesn't change, because that character's\nplayer plays them. The controller can be dead, since the player of a dead character is still at the table.\n\nThe session doesn't enforce control, because it can't tell who sent a command, so it goes on accepting an\norder for any member. It reports each member's controller in\n`MemberView.controller_id`, and\n`GameSession.ordered_members` names the members a command\ngives orders to. A server uses the two to refuse a player's order to a member the referee runs. The command\ndraws nothing and takes no time.\n\nModes:\n\n`town`, `exploring`, `encounter`, `battle`, `tactical`, `game_over`, `victory`\n\nRejections:\n\n- `session.command.unknown_member` - `member_id` or `character_id` matches no party member. The rejection\n  has the id as `character`.\n- `party.control.player_character` - `member_id` names a player character, whose control doesn't change.\n- `party.control.controller_not_player_character` - `character_id` names a retainer or a companion, and\n  only a player character can control another member. The rejection has that member's `kind`.\n- `party.control.not_employer` - `member_id` names a retainer, and `character_id` isn't their employer.\n  The rejection has the employer's id as `employer`.\n- `party.control.unchanged` - `character_id` already controls the member.\n\nThe session checks in this order and reports the first that fails.\n\nEvents:\n\nA `ControlChangedEvent` with the member, the new controller,\nand the one before.",
+      "properties": {
+        "command_type": {
+          "const": "grant_control",
+          "default": "grant_control",
+          "description": "The name that identifies the command class in serialized data. Each command class fixes\nit to a distinct snake_case string, like `\"move_party\"` or `\"open_door\"`. In Python,\nconstructing the class sets it, so you don't pass it.\n`parse_command` and the\n`AnyCommand` union use it to rebuild the right class\nfrom a serialized mapping, so a mapping you pass to either one has to include it, like\nthe JSON body of a request. A class's value never changes between releases.",
+          "title": "Command Type",
+          "type": "string"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Who or what issued the command on whose behalf: an authored trigger or quest id, or the\nname of one of your game's systems. The engine never reads it, so a command with a\n`source` does exactly what the same command without one does. The session logs and\nreplays it with the command, so the log alone shows why something happened. Leave it\n`None` when there's nothing to record. An empty string fails validation when the command\nis constructed.",
+          "title": "Source"
+        },
+        "member_id": {
+          "description": "The retainer or companion whose orders change hands, by\n`MemberView.id`.",
+          "title": "Member Id",
+          "type": "string"
+        },
+        "character_id": {
+          "description": "The player character whose player gives the member's orders from now on, by\n`MemberView.id`. For a retainer, it must be the retainer's employer.",
+          "title": "Character Id",
+          "type": "string"
+        }
+      },
+      "required": ["member_id", "character_id"],
+      "title": "GrantControl",
+      "type": "object"
+    }
+  },
   "grant_item": {
     "command_type": "grant_item",
     "kind": "referee",
@@ -2617,6 +2711,132 @@
       "type": "object"
     }
   },
+  "hold_until_encounter_ends": {
+    "command_type": "hold_until_encounter_ends",
+    "kind": "referee",
+    "allowed_modes": ["battle", "encounter", "tactical"],
+    "summary": "Referee: hold a `JoinParty` or a `LeaveParty` until the open encounter closes, then run it.",
+    "json_schema": {
+      "$defs": {
+        "JoinParty": {
+          "description": "Referee: bring one of the adventure's characters into the party as a companion.\n\nA companion is a person the story puts in the party: a guide, a rescued prisoner, or someone the party\nescorts. The adventure lists the people who can join in\n`Adventure.characters`, and this command names one by their\n`id`. An author writes it as one of a trigger's consequences or as a\nquest's reward, and a referee sends it directly. To free a prisoner the adventure keys in a room as a monster,\na trigger sends an `EndEncounter` and then this command.\n\nThe session builds the character, gives them a member id, and puts them at the back of the marching order, so\nthe front rank doesn't change. They join as a companion, with a\n`CompanionRecord` that has the character's\n`xp_share_pct`.\n`Ruleset.companion_control` decides who gives their orders:\nthe referee, by default, or the first living player character in marching order. Read the new id and the\ncontroller from the event. A companion takes no pay and no share of treasure, and counts against no\ncharacter's limit of retainers.\n\nThe session builds the character with `generate_npc_adventurer`\nfrom what the adventure states and rolls the rest on the `npc_party` stream, in this order: the alignment d6,\nunless the adventure states the alignment; the six ability scores, 3d6 each, unless it states them; the hit\ndie of each level, which it rolls even when the adventure states the hit points; and, for a spell caster, one\ndraw for each memorization slot. They join at full hit points, with the experience points of their level's\nthreshold, no coins, and the gear the adventure lists or their class's standard kit. Joining takes no time.\n\nEach character joins once in a session. The session remembers which member each character became, in\n`GameSession.joined_characters`, and refuses a second\n`JoinParty` for the same character, whether they're still in the party, have left it, or have died. A\ncompanion who dies stays in the party as a body, as any dead member does.\n\nThe session refuses the command during an encounter or a battle, as it refuses\n`AddMember`, because the fight is already set up for the party it started\nwith. A trigger or a quest's reward that brings someone in during a fight isn't lost: the session holds the\ncommand, as `HoldUntilEncounterEnds` describes, and the\ncharacter joins as soon as the encounter closes. A refused command draws nothing, takes no time, and changes\nnothing.\n\nModes:\n\n`town`, `exploring`\n\nRejections:\n\n- `session.command.wrong_mode` - an encounter or a battle is open, or the session has ended.\n- `party.join.unknown_character` - `character_ref` is the id of none of the adventure's characters. The\n  rejection has the id as `character_ref`.\n- `party.join.already_joined` - the character has joined in this session already. The rejection has the\n  id as `character_ref` and the member they became as `character`.\n\nThe session checks in this order and reports the first that fails.\n\nEvents:\n\nA `MemberAddedEvent` with the new member's id, name, class, and\nlevel, the kind `companion`, and the controller. When the referee controls the companion, the event also\nhas the class the players see, and the players' copy has that class and no level.",
+          "properties": {
+            "command_type": {
+              "const": "join_party",
+              "default": "join_party",
+              "description": "The name that identifies the command class in serialized data. Each command class fixes\nit to a distinct snake_case string, like `\"move_party\"` or `\"open_door\"`. In Python,\nconstructing the class sets it, so you don't pass it.\n`parse_command` and the\n`AnyCommand` union use it to rebuild the right class\nfrom a serialized mapping, so a mapping you pass to either one has to include it, like\nthe JSON body of a request. A class's value never changes between releases.",
+              "title": "Command Type",
+              "type": "string"
+            },
+            "source": {
+              "anyOf": [
+                {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Who or what issued the command on whose behalf: an authored trigger or quest id, or the\nname of one of your game's systems. The engine never reads it, so a command with a\n`source` does exactly what the same command without one does. The session logs and\nreplays it with the command, so the log alone shows why something happened. Leave it\n`None` when there's nothing to record. An empty string fails validation when the command\nis constructed.",
+              "title": "Source"
+            },
+            "character_ref": {
+              "description": "The `id` of the character who joins, one of the adventure's\n`characters`. It's the id the author wrote, not a member id:\nthe session gives the companion a member id when they join. In an adventure document,\n`validate_adventure` reports an id that names no character.",
+              "minLength": 1,
+              "title": "Character Ref",
+              "type": "string"
+            }
+          },
+          "required": ["character_ref"],
+          "title": "JoinParty",
+          "type": "object"
+        },
+        "LeaveParty": {
+          "description": "Referee: take a companion who joined from the adventure's characters out of the party.\n\nUse it when the story takes a companion away: a guide who goes no further than the bridge, or an envoy the\nparty has brought home. An author writes it as one of a trigger's consequences or as a quest's reward, with the\nsame `id` the `JoinParty` named,\nand a referee sends it directly. The companion can be alive, dead, asleep, or turned to stone. They don't come\nback: the session refuses a second `JoinParty` for the same character.\n\nThe companion leaves with their own gear, which is the mundane equipment they carry, worn and in hand\nincluded. What they carry for the party stays in it: every coin, gem, piece of jewellery, and magic item, and\nany item the adventure depends on, as `RemoveMember` counts them. Those\npass to the first other member in marching order who can act, or, when nobody else can act, to the first who is\nneither dead nor turned to stone. They arrive unequipped in that member's pack, as they do after a\n`RemoveMember` with `give_to`, so nothing the party found, and nothing it needs to finish the adventure, leaves\nthe game. A lantern or a torch burning in the companion's hand leaves with them.\n\nThe companion leaves through the path every departure takes. The session deletes their record, ends the\neffects on them, drops what it tracks about them, and retires their id, exactly as `RemoveMember` describes.\nThe `MemberRemovedEvent` has the\n`reason` `left`. Leaving makes no draws and takes no time.\n\nThe command applies only to a member who is still a companion. A referee who has made the companion a retainer\nor a player character has taken them out of the adventure's hands, so the session refuses the command for them,\nand a referee removes them with `RemoveMember`.\n\nThe session refuses the command during an encounter or a battle, as it refuses `RemoveMember`, because the fight\nis set up for the party it started with. A trigger or a quest's reward that takes someone away during a fight\nisn't lost: the session holds the command, as\n`HoldUntilEncounterEnds` describes, and the companion leaves as\nsoon as the encounter closes. The session also never takes out the last member who stands, because a party with\nnobody standing has lost the game.\n\nModes:\n\n`town`, `exploring`\n\nRejections:\n\n- `session.command.wrong_mode` - an encounter or a battle is open, or the session has ended.\n- `party.leave.unknown_character` - `character_ref` is the id of none of the adventure's characters. The\n  rejection has the id as `character_ref`.\n- `party.leave.not_in_party` - the character isn't in the party: they never joined, or they have left\n  already. The rejection has the id as `character_ref`.\n- `party.leave.not_companion` - the member the character became is a retainer or a player character now.\n  The rejection has the member's id as `character` and their `kind`.\n- `party.remove.last_standing` - no other member is standing, which means neither dead nor turned to\n  stone. The rejection has the member's id as `character`.\n\nThe session checks in this order and reports the first that fails.\n\nEvents:\n\nAn `EffectReleasedEvent` for each effect of an equipped magic\nitem that stays, then an `ItemsGivenEvent` with what stayed in the\nparty, when anything did. Then a `MemberRemovedEvent` with the\nmember's id and name, the reason `left`, and in `given_to` the member who took what stayed. Last, a\n`LightEvent` for each light that left with the companion.",
+          "properties": {
+            "command_type": {
+              "const": "leave_party",
+              "default": "leave_party",
+              "description": "The name that identifies the command class in serialized data. Each command class fixes\nit to a distinct snake_case string, like `\"move_party\"` or `\"open_door\"`. In Python,\nconstructing the class sets it, so you don't pass it.\n`parse_command` and the\n`AnyCommand` union use it to rebuild the right class\nfrom a serialized mapping, so a mapping you pass to either one has to include it, like\nthe JSON body of a request. A class's value never changes between releases.",
+              "title": "Command Type",
+              "type": "string"
+            },
+            "source": {
+              "anyOf": [
+                {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Who or what issued the command on whose behalf: an authored trigger or quest id, or the\nname of one of your game's systems. The engine never reads it, so a command with a\n`source` does exactly what the same command without one does. The session logs and\nreplays it with the command, so the log alone shows why something happened. Leave it\n`None` when there's nothing to record. An empty string fails validation when the command\nis constructed.",
+              "title": "Source"
+            },
+            "character_ref": {
+              "description": "The `id` of the character who leaves, one of the adventure's\n`characters`: the id a `JoinParty` named, not the member id\nthe session gave them. In an adventure document,\n`validate_adventure` reports an id that names no character.",
+              "minLength": 1,
+              "title": "Character Ref",
+              "type": "string"
+            }
+          },
+          "required": ["character_ref"],
+          "title": "LeaveParty",
+          "type": "object"
+        }
+      },
+      "description": "Referee: hold a `JoinParty` or a `LeaveParty` until the open encounter closes, then run it.\n\nA companion joins and leaves only in town or while the party explores, because a fight is set up for the party\nit started with. An adventure's trigger can still fire in the middle of one: a guide who leaves when the party\nenters a room whose keyed monsters attack at once, or a count of turns whose mark falls during a battle. When a\ntrigger's consequence or a quest's reward is a `JoinParty` or a\n`LeaveParty` and the session is in an encounter or a battle, the\n`Interpreter` sends this command with the consequence in it instead, so\nthe consequence isn't dropped. A referee can send it too, to have someone join or leave once the fight is over.\nA referee who sends `JoinParty` or `LeaveParty` itself during a fight is refused with\n`session.command.wrong_mode`.\n\nThe session keeps the held commands, in the order it took them, in\n`GameSession.held_commands`. A save writes them, and the\nreferee sees them in `RefereeView.held_commands`. The players\ndon't learn of a held command until it runs. When a command closes the encounter and the session is in\n`exploring` or `town` again, the session runs every held command inside that command, after its other steps and\nbefore any listener sees its events, so the companion has joined or left before the interpreter checks any\ntrigger against the close. Each runs as it would on its own, with the same checks: one the session refuses then,\nsuch as a `JoinParty` for a character who has joined since, is dropped with a\n`NoteRecordedEvent` for the referee, as the interpreter drops a\nconsequence. When the party is wiped instead, the session is in `game_over`, and it drops every held command\nwith a note. The command itself draws nothing, takes no time, and changes nothing but the list.\n\nModes:\n\n`encounter`, `battle`, `tactical`\n\nRejections:\n\n- `session.command.wrong_mode` - no encounter is open. Send the `JoinParty` or `LeaveParty` itself.\n\nEvents:\n\nA `CommandHeldEvent`, for the referee, with the held command's\ntype and character.",
+      "properties": {
+        "command_type": {
+          "const": "hold_until_encounter_ends",
+          "default": "hold_until_encounter_ends",
+          "description": "The name that identifies the command class in serialized data. Each command class fixes\nit to a distinct snake_case string, like `\"move_party\"` or `\"open_door\"`. In Python,\nconstructing the class sets it, so you don't pass it.\n`parse_command` and the\n`AnyCommand` union use it to rebuild the right class\nfrom a serialized mapping, so a mapping you pass to either one has to include it, like\nthe JSON body of a request. A class's value never changes between releases.",
+          "title": "Command Type",
+          "type": "string"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Who or what issued the command on whose behalf: an authored trigger or quest id, or the\nname of one of your game's systems. The engine never reads it, so a command with a\n`source` does exactly what the same command without one does. The session logs and\nreplays it with the command, so the log alone shows why something happened. Leave it\n`None` when there's nothing to record. An empty string fails validation when the command\nis constructed.",
+          "title": "Source"
+        },
+        "command": {
+          "description": "The `JoinParty` or `LeaveParty` to run when the encounter closes. Its `source` is the one it runs with: the\ninterpreter gives it the trigger's or quest's, as on every command it sends.",
+          "discriminator": {
+            "mapping": {
+              "join_party": "#/$defs/JoinParty",
+              "leave_party": "#/$defs/LeaveParty"
+            },
+            "propertyName": "command_type"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/JoinParty"
+            },
+            {
+              "$ref": "#/$defs/LeaveParty"
+            }
+          ],
+          "title": "Command"
+        }
+      },
+      "required": ["command"],
+      "title": "HoldUntilEncounterEnds",
+      "type": "object"
+    }
+  },
   "identify_item": {
     "command_type": "identify_item",
     "kind": "referee",
@@ -2708,6 +2928,128 @@
       },
       "required": ["key"],
       "title": "IncrementFlag",
+      "type": "object"
+    }
+  },
+  "join_party": {
+    "command_type": "join_party",
+    "kind": "referee",
+    "allowed_modes": ["exploring", "town"],
+    "summary": "Referee: bring one of the adventure's characters into the party as a companion.",
+    "json_schema": {
+      "description": "Referee: bring one of the adventure's characters into the party as a companion.\n\nA companion is a person the story puts in the party: a guide, a rescued prisoner, or someone the party\nescorts. The adventure lists the people who can join in\n`Adventure.characters`, and this command names one by their\n`id`. An author writes it as one of a trigger's consequences or as a\nquest's reward, and a referee sends it directly. To free a prisoner the adventure keys in a room as a monster,\na trigger sends an `EndEncounter` and then this command.\n\nThe session builds the character, gives them a member id, and puts them at the back of the marching order, so\nthe front rank doesn't change. They join as a companion, with a\n`CompanionRecord` that has the character's\n`xp_share_pct`.\n`Ruleset.companion_control` decides who gives their orders:\nthe referee, by default, or the first living player character in marching order. Read the new id and the\ncontroller from the event. A companion takes no pay and no share of treasure, and counts against no\ncharacter's limit of retainers.\n\nThe session builds the character with `generate_npc_adventurer`\nfrom what the adventure states and rolls the rest on the `npc_party` stream, in this order: the alignment d6,\nunless the adventure states the alignment; the six ability scores, 3d6 each, unless it states them; the hit\ndie of each level, which it rolls even when the adventure states the hit points; and, for a spell caster, one\ndraw for each memorization slot. They join at full hit points, with the experience points of their level's\nthreshold, no coins, and the gear the adventure lists or their class's standard kit. Joining takes no time.\n\nEach character joins once in a session. The session remembers which member each character became, in\n`GameSession.joined_characters`, and refuses a second\n`JoinParty` for the same character, whether they're still in the party, have left it, or have died. A\ncompanion who dies stays in the party as a body, as any dead member does.\n\nThe session refuses the command during an encounter or a battle, as it refuses\n`AddMember`, because the fight is already set up for the party it started\nwith. A trigger or a quest's reward that brings someone in during a fight isn't lost: the session holds the\ncommand, as `HoldUntilEncounterEnds` describes, and the\ncharacter joins as soon as the encounter closes. A refused command draws nothing, takes no time, and changes\nnothing.\n\nModes:\n\n`town`, `exploring`\n\nRejections:\n\n- `session.command.wrong_mode` - an encounter or a battle is open, or the session has ended.\n- `party.join.unknown_character` - `character_ref` is the id of none of the adventure's characters. The\n  rejection has the id as `character_ref`.\n- `party.join.already_joined` - the character has joined in this session already. The rejection has the\n  id as `character_ref` and the member they became as `character`.\n\nThe session checks in this order and reports the first that fails.\n\nEvents:\n\nA `MemberAddedEvent` with the new member's id, name, class, and\nlevel, the kind `companion`, and the controller. When the referee controls the companion, the event also\nhas the class the players see, and the players' copy has that class and no level.",
+      "properties": {
+        "command_type": {
+          "const": "join_party",
+          "default": "join_party",
+          "description": "The name that identifies the command class in serialized data. Each command class fixes\nit to a distinct snake_case string, like `\"move_party\"` or `\"open_door\"`. In Python,\nconstructing the class sets it, so you don't pass it.\n`parse_command` and the\n`AnyCommand` union use it to rebuild the right class\nfrom a serialized mapping, so a mapping you pass to either one has to include it, like\nthe JSON body of a request. A class's value never changes between releases.",
+          "title": "Command Type",
+          "type": "string"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Who or what issued the command on whose behalf: an authored trigger or quest id, or the\nname of one of your game's systems. The engine never reads it, so a command with a\n`source` does exactly what the same command without one does. The session logs and\nreplays it with the command, so the log alone shows why something happened. Leave it\n`None` when there's nothing to record. An empty string fails validation when the command\nis constructed.",
+          "title": "Source"
+        },
+        "character_ref": {
+          "description": "The `id` of the character who joins, one of the adventure's\n`characters`. It's the id the author wrote, not a member id:\nthe session gives the companion a member id when they join. In an adventure document,\n`validate_adventure` reports an id that names no character.",
+          "minLength": 1,
+          "title": "Character Ref",
+          "type": "string"
+        }
+      },
+      "required": ["character_ref"],
+      "title": "JoinParty",
+      "type": "object"
+    }
+  },
+  "leave_party": {
+    "command_type": "leave_party",
+    "kind": "referee",
+    "allowed_modes": ["exploring", "town"],
+    "summary": "Referee: take a companion who joined from the adventure's characters out of the party.",
+    "json_schema": {
+      "description": "Referee: take a companion who joined from the adventure's characters out of the party.\n\nUse it when the story takes a companion away: a guide who goes no further than the bridge, or an envoy the\nparty has brought home. An author writes it as one of a trigger's consequences or as a quest's reward, with the\nsame `id` the `JoinParty` named,\nand a referee sends it directly. The companion can be alive, dead, asleep, or turned to stone. They don't come\nback: the session refuses a second `JoinParty` for the same character.\n\nThe companion leaves with their own gear, which is the mundane equipment they carry, worn and in hand\nincluded. What they carry for the party stays in it: every coin, gem, piece of jewellery, and magic item, and\nany item the adventure depends on, as `RemoveMember` counts them. Those\npass to the first other member in marching order who can act, or, when nobody else can act, to the first who is\nneither dead nor turned to stone. They arrive unequipped in that member's pack, as they do after a\n`RemoveMember` with `give_to`, so nothing the party found, and nothing it needs to finish the adventure, leaves\nthe game. A lantern or a torch burning in the companion's hand leaves with them.\n\nThe companion leaves through the path every departure takes. The session deletes their record, ends the\neffects on them, drops what it tracks about them, and retires their id, exactly as `RemoveMember` describes.\nThe `MemberRemovedEvent` has the\n`reason` `left`. Leaving makes no draws and takes no time.\n\nThe command applies only to a member who is still a companion. A referee who has made the companion a retainer\nor a player character has taken them out of the adventure's hands, so the session refuses the command for them,\nand a referee removes them with `RemoveMember`.\n\nThe session refuses the command during an encounter or a battle, as it refuses `RemoveMember`, because the fight\nis set up for the party it started with. A trigger or a quest's reward that takes someone away during a fight\nisn't lost: the session holds the command, as\n`HoldUntilEncounterEnds` describes, and the companion leaves as\nsoon as the encounter closes. The session also never takes out the last member who stands, because a party with\nnobody standing has lost the game.\n\nModes:\n\n`town`, `exploring`\n\nRejections:\n\n- `session.command.wrong_mode` - an encounter or a battle is open, or the session has ended.\n- `party.leave.unknown_character` - `character_ref` is the id of none of the adventure's characters. The\n  rejection has the id as `character_ref`.\n- `party.leave.not_in_party` - the character isn't in the party: they never joined, or they have left\n  already. The rejection has the id as `character_ref`.\n- `party.leave.not_companion` - the member the character became is a retainer or a player character now.\n  The rejection has the member's id as `character` and their `kind`.\n- `party.remove.last_standing` - no other member is standing, which means neither dead nor turned to\n  stone. The rejection has the member's id as `character`.\n\nThe session checks in this order and reports the first that fails.\n\nEvents:\n\nAn `EffectReleasedEvent` for each effect of an equipped magic\nitem that stays, then an `ItemsGivenEvent` with what stayed in the\nparty, when anything did. Then a `MemberRemovedEvent` with the\nmember's id and name, the reason `left`, and in `given_to` the member who took what stayed. Last, a\n`LightEvent` for each light that left with the companion.",
+      "properties": {
+        "command_type": {
+          "const": "leave_party",
+          "default": "leave_party",
+          "description": "The name that identifies the command class in serialized data. Each command class fixes\nit to a distinct snake_case string, like `\"move_party\"` or `\"open_door\"`. In Python,\nconstructing the class sets it, so you don't pass it.\n`parse_command` and the\n`AnyCommand` union use it to rebuild the right class\nfrom a serialized mapping, so a mapping you pass to either one has to include it, like\nthe JSON body of a request. A class's value never changes between releases.",
+          "title": "Command Type",
+          "type": "string"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Who or what issued the command on whose behalf: an authored trigger or quest id, or the\nname of one of your game's systems. The engine never reads it, so a command with a\n`source` does exactly what the same command without one does. The session logs and\nreplays it with the command, so the log alone shows why something happened. Leave it\n`None` when there's nothing to record. An empty string fails validation when the command\nis constructed.",
+          "title": "Source"
+        },
+        "character_ref": {
+          "description": "The `id` of the character who leaves, one of the adventure's\n`characters`: the id a `JoinParty` named, not the member id\nthe session gave them. In an adventure document,\n`validate_adventure` reports an id that names no character.",
+          "minLength": 1,
+          "title": "Character Ref",
+          "type": "string"
+        }
+      },
+      "required": ["character_ref"],
+      "title": "LeaveParty",
+      "type": "object"
+    }
+  },
+  "make_player_character": {
+    "command_type": "make_player_character",
+    "kind": "referee",
+    "allowed_modes": ["battle", "encounter", "exploring", "game_over", "tactical", "town", "victory"],
+    "summary": "Referee: make a retainer or a companion a player character.",
+    "json_schema": {
+      "description": "Referee: make a retainer or a companion a player character.\n\nThe session deletes the member's retainer or companion record, and from then on the member is a player\ncharacter: a player gives their orders, they take a full share of every experience award, and they\nhave no employer, wage, or loyalty score. Use it to give a player whose character died a retainer or a\ncompanion to play. The member keeps their place in the marching order, their sheet, and everything they\ncarry.\n\nThe session deletes what a retainer was owed with the record, so pay it first when it matters. The command is a\nruling, so no rule about who may take over a retainer applies to it. It draws nothing and takes no time.\n\nModes:\n\n`town`, `exploring`, `encounter`, `battle`, `tactical`, `game_over`, `victory`\n\nRejections:\n\n- `session.command.unknown_member` - `member_id` matches no party member.\n- `party.kind.unchanged` - the member is already a player character.\n\nThe session checks in this order and reports the first that fails.\n\nEvents:\n\nA `MemberKindChangedEvent` with the kind the member was,\nthen a `ControlChangedEvent` that gives the member's orders to\nthe member's player.",
+      "properties": {
+        "command_type": {
+          "const": "make_player_character",
+          "default": "make_player_character",
+          "description": "The name that identifies the command class in serialized data. Each command class fixes\nit to a distinct snake_case string, like `\"move_party\"` or `\"open_door\"`. In Python,\nconstructing the class sets it, so you don't pass it.\n`parse_command` and the\n`AnyCommand` union use it to rebuild the right class\nfrom a serialized mapping, so a mapping you pass to either one has to include it, like\nthe JSON body of a request. A class's value never changes between releases.",
+          "title": "Command Type",
+          "type": "string"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Who or what issued the command on whose behalf: an authored trigger or quest id, or the\nname of one of your game's systems. The engine never reads it, so a command with a\n`source` does exactly what the same command without one does. The session logs and\nreplays it with the command, so the log alone shows why something happened. Leave it\n`None` when there's nothing to record. An empty string fails validation when the command\nis constructed.",
+          "title": "Source"
+        },
+        "member_id": {
+          "description": "The retainer or companion who becomes a player character, by\n`MemberView.id`.",
+          "title": "Member Id",
+          "type": "string"
+        }
+      },
+      "required": ["member_id"],
+      "title": "MakePlayerCharacter",
       "type": "object"
     }
   },
@@ -3269,6 +3611,46 @@
       },
       "required": ["quest_id", "objective_id"],
       "title": "RevealObjective",
+      "type": "object"
+    }
+  },
+  "revoke_control": {
+    "command_type": "revoke_control",
+    "kind": "referee",
+    "allowed_modes": ["battle", "encounter", "exploring", "game_over", "tactical", "town", "victory"],
+    "summary": "Referee: take the orders of a retainer or a companion back from a player.",
+    "json_schema": {
+      "description": "Referee: take the orders of a retainer or a companion back from a player.\n\nThe member's controller becomes nobody, which means the referee gives the member's orders. Use it when a\ncompanion stops doing what the players say, such as a guide who won't go past the bridge, and to run a\nretainer yourself for a while. `GrantControl` gives the orders back. A\nplayer character's control doesn't change.\n\nThe session doesn't play the member itself, and it goes on accepting an order for any member, as\n`GrantControl` describes. So after this command the member still needs a declaration in each battle round, and\na server that can tell a player from the referee takes that declaration from the referee. The command draws\nnothing and takes no time.\n\nModes:\n\n`town`, `exploring`, `encounter`, `battle`, `tactical`, `game_over`, `victory`\n\nRejections:\n\n- `session.command.unknown_member` - `member_id` matches no party member.\n- `party.control.player_character` - `member_id` names a player character, whose control doesn't change.\n- `party.control.unchanged` - the referee already gives the member's orders.\n\nThe session checks in this order and reports the first that fails.\n\nEvents:\n\nA `ControlChangedEvent` with the member, `None` as the new\ncontroller, and the controller before.",
+      "properties": {
+        "command_type": {
+          "const": "revoke_control",
+          "default": "revoke_control",
+          "description": "The name that identifies the command class in serialized data. Each command class fixes\nit to a distinct snake_case string, like `\"move_party\"` or `\"open_door\"`. In Python,\nconstructing the class sets it, so you don't pass it.\n`parse_command` and the\n`AnyCommand` union use it to rebuild the right class\nfrom a serialized mapping, so a mapping you pass to either one has to include it, like\nthe JSON body of a request. A class's value never changes between releases.",
+          "title": "Command Type",
+          "type": "string"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Who or what issued the command on whose behalf: an authored trigger or quest id, or the\nname of one of your game's systems. The engine never reads it, so a command with a\n`source` does exactly what the same command without one does. The session logs and\nreplays it with the command, so the log alone shows why something happened. Leave it\n`None` when there's nothing to record. An empty string fails validation when the command\nis constructed.",
+          "title": "Source"
+        },
+        "member_id": {
+          "description": "The retainer or companion whose orders the referee takes, by\n`MemberView.id`.",
+          "title": "Member Id",
+          "type": "string"
+        }
+      },
+      "required": ["member_id"],
+      "title": "RevokeControl",
       "type": "object"
     }
   },
@@ -3844,6 +4226,46 @@
       "type": "object"
     }
   },
+  "set_hiring_ill_will": {
+    "command_type": "set_hiring_ill_will",
+    "kind": "referee",
+    "allowed_modes": ["battle", "encounter", "exploring", "game_over", "tactical", "town", "victory"],
+    "summary": "Referee: set or clear the ill will that makes hiring in the town harder.",
+    "json_schema": {
+      "description": "Referee: set or clear the ill will that makes hiring in the town harder.\n\nWhen an applicant answers an `OfferRetainer` with ill will, the OSE\nSRD's Retainers page gives \"a –1 penalty to further hiring reaction rolls made in the same settlement or\narea\", and the session applies it to every later offer in the town. The SRD doesn't say when the ill will\nends, so the session never ends it. Use this command to end it when you rule that the town has forgotten, or\nto set it when the party has given the town another reason to think badly of it.\n\nThe players see the state as\n`PlayerView.town_hiring_ill_will`. The command draws\nnothing and takes no time.\n\nModes:\n\n`town`, `exploring`, `encounter`, `battle`, `tactical`, `game_over`, `victory`\n\nRejections:\n\n- `town.hiring.ill_will_unchanged` - the town's ill will is already as `ill_will` states.\n\nEvents:\n\nAn `IllWillChangedEvent`.",
+      "properties": {
+        "command_type": {
+          "const": "set_hiring_ill_will",
+          "default": "set_hiring_ill_will",
+          "description": "The name that identifies the command class in serialized data. Each command class fixes\nit to a distinct snake_case string, like `\"move_party\"` or `\"open_door\"`. In Python,\nconstructing the class sets it, so you don't pass it.\n`parse_command` and the\n`AnyCommand` union use it to rebuild the right class\nfrom a serialized mapping, so a mapping you pass to either one has to include it, like\nthe JSON body of a request. A class's value never changes between releases.",
+          "title": "Command Type",
+          "type": "string"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Who or what issued the command on whose behalf: an authored trigger or quest id, or the\nname of one of your game's systems. The engine never reads it, so a command with a\n`source` does exactly what the same command without one does. The session logs and\nreplays it with the command, so the log alone shows why something happened. Leave it\n`None` when there's nothing to record. An empty string fails validation when the command\nis constructed.",
+          "title": "Source"
+        },
+        "ill_will": {
+          "description": "Whether hiring rolls in the town have the penalty of 1: `True` to set it, `False` to clear it.",
+          "title": "Ill Will",
+          "type": "boolean"
+        }
+      },
+      "required": ["ill_will"],
+      "title": "SetHiringIllWill",
+      "type": "object"
+    }
+  },
   "set_member_condition": {
     "command_type": "set_member_condition",
     "kind": "referee",
@@ -3916,6 +4338,194 @@
       },
       "required": ["character_id", "condition"],
       "title": "SetMemberCondition",
+      "type": "object"
+    }
+  },
+  "set_reputation": {
+    "command_type": "set_reputation",
+    "kind": "referee",
+    "allowed_modes": ["battle", "encounter", "exploring", "game_over", "tactical", "town", "victory"],
+    "summary": "Referee: set a party member's reputation as an employer.",
+    "json_schema": {
+      "description": "Referee: set a party member's reputation as an employer.\n\nA character's reputation is the modifier it gives the hiring roll of every\n`OfferRetainer` the character makes: 0, -1, or -2. The OSE SRD's\nRetainers page says \"A penalty of -1 or -2 may be applied, if the hiring PC has a bad reputation\", and leaves\nwhat earns one to the referee. osrlib's rule is 1 for each retainer who leaves the character with pay still\nowed, to -2 at worst. The session applies that rule itself when a retainer leaves with\n`RetainerRecord.owed_cp` above 0: one who deserts, quits after\n`SettleRetainers`, or is let go with a\n`DismissRetainer`. Use this command for every other ruling: to give a\nbad name to a character who left a retainer to die, or to clear one that the character has made amends for.\n\nThe players see the reputation as\n`MemberView.reputation`. The command draws nothing and takes no\ntime. Any member can be named, and the reputation of a retainer or a companion does nothing until they become a\nplayer character, because only a player character hires.\n\nModes:\n\n`town`, `exploring`, `encounter`, `battle`, `tactical`, `game_over`, `victory`\n\nRejections:\n\n- `session.command.unknown_member` - `character_id` matches no party member.\n- `party.reputation.unchanged` - the member's reputation is already `reputation`.\n\nEvents:\n\nA `ReputationChangedEvent` with the reputation now and before.",
+      "properties": {
+        "command_type": {
+          "const": "set_reputation",
+          "default": "set_reputation",
+          "description": "The name that identifies the command class in serialized data. Each command class fixes\nit to a distinct snake_case string, like `\"move_party\"` or `\"open_door\"`. In Python,\nconstructing the class sets it, so you don't pass it.\n`parse_command` and the\n`AnyCommand` union use it to rebuild the right class\nfrom a serialized mapping, so a mapping you pass to either one has to include it, like\nthe JSON body of a request. A class's value never changes between releases.",
+          "title": "Command Type",
+          "type": "string"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Who or what issued the command on whose behalf: an authored trigger or quest id, or the\nname of one of your game's systems. The engine never reads it, so a command with a\n`source` does exactly what the same command without one does. The session logs and\nreplays it with the command, so the log alone shows why something happened. Leave it\n`None` when there's nothing to record. An empty string fails validation when the command\nis constructed.",
+          "title": "Source"
+        },
+        "character_id": {
+          "description": "The member whose reputation is set, by `MemberView.id`.",
+          "title": "Character Id",
+          "type": "string"
+        },
+        "reputation": {
+          "description": "The reputation to set: 0 for none, or -1 or -2 for a bad one. The value is the modifier to the member's\nhiring rolls, and the SRD allows no penalty beyond -2.",
+          "maximum": 0,
+          "minimum": -2,
+          "title": "Reputation",
+          "type": "integer"
+        }
+      },
+      "required": ["character_id", "reputation"],
+      "title": "SetReputation",
+      "type": "object"
+    }
+  },
+  "set_retainer": {
+    "command_type": "set_retainer",
+    "kind": "referee",
+    "allowed_modes": ["battle", "encounter", "exploring", "game_over", "tactical", "town", "victory"],
+    "summary": "Referee: make a party member a retainer, or change a retainer's record.",
+    "json_schema": {
+      "description": "Referee: make a party member a retainer, or change a retainer's record.\n\nA retainer is a member with a `RetainerRecord`: an employer, a loyalty\nscore, a wage, and shares of treasure and experience. Use this command to take any member into a character's\nservice, which is how a companion who wants pay becomes a retainer, and to rule on a retainer already in the\nparty: raise their loyalty after the party saved them, change their wage, clear what they're owed, or set\nand clear `deserting` when you rule that a retainer flees or stays after all. Every field except\n`member_id` is optional, and a field you leave `None` keeps its value.\n\nTo make a retainer of a member who isn't one, name the employer. The fields you leave `None` then start at\nthese values:\n\n- `loyalty`: the score the Charisma table gives the employer, from\n  `starting_loyalty`. The OSE SRD says\n  \"Loyalty is determined by the hiring character’s CHA\".\n- `wage_cp_per_day` and `treasure_share_pct`: 100 and 50, the SRD's example of a standard rate, \"a fee of 1gp\n  per day plus a half share of treasure\".\n- `xp_share_pct`: the ruleset's `retainer_xp_pct`, 50 by\n  default.\n- `owed_cp`: 0, and `deserting`: false.\n\nThe new retainer's controller is the employer, so the employer's player gives their orders. A companion who\nbecomes a retainer loses the companion record, and its experience share with it. A player character who\nbecomes a retainer gives up every companion they controlled, and each goes back to the referee.\n\nThe employer has to be a player character, because the SRD sets its limit on retainers \"per PC\", so a retainer\nor a companion employs nobody, and a member who employs retainers can't become one. Nothing else is checked:\nthis is a ruling, so it isn't bound by the employer's\n`retainer_limit` or to the rule that a retainer is of the\nemployer's level or lower, and the employer can be dead.\n\nNaming a new employer for a member who already is a retainer moves them to that character's service. Their\ncontroller follows when it was the old employer, and stays the referee when the referee had it. The command\ndraws nothing and takes no time. A command that would change nothing in a retainer's record is refused, as\n`GrantControl` and\n`MakePlayerCharacter` refuse theirs.\n\nThe session acts on `deserting`, as\n`RetainerRecord.deserting` describes. Setting it has the\nretainer flee: in a battle they declare only a retreat, and they leave the party, with what they carry, at the\nend of the first command after which no encounter is open. With no encounter open, that's this command, so\nsend `deserting=True` in town or while exploring only to have the retainer walk out now. Clearing it during an\nencounter keeps a retainer who failed a loyalty check. The command leaves the controller as it is, so give a\nkept retainer's orders back to the employer with `GrantControl`.\n\nModes:\n\n`town`, `exploring`, `encounter`, `battle`, `tactical`, `game_over`, `victory`\n\nRejections:\n\n- `session.command.unknown_member` - `member_id` or `employer_id` matches no party member. The rejection\n  has the id as `character`.\n- `party.retainer.own_employer` - `employer_id` names the member themself.\n- `party.retainer.employer_not_player_character` - `employer_id` names a retainer or a companion. The\n  rejection has that member's `kind`.\n- `party.retainer.unchanged` - the member is a retainer already, and every field the command sets has the\n  value in their record, or the command sets none.\n- `party.retainer.no_employer` - the member isn't a retainer yet, and `employer_id` is `None`.\n- `party.retainer.employs_retainers` - the member isn't a retainer yet and employs retainers.\n  Make those retainers player characters, or move them to another employer, first.\n\nThe session checks in this order and reports the first that fails.\n\nEvents:\n\nA `MemberKindChangedEvent` when the member wasn't a\nretainer. A `RetainerSetEvent` with the record's\nplayer-visible fields when the member wasn't a retainer or any of those fields changed. A\n`ControlChangedEvent` when the member's controller changed. A\nreferee-visible `LoyaltyChangedEvent` when the member wasn't a\nretainer or the loyalty score changed. Then a `ControlChangedEvent` for each companion the member\ncontrolled, in the order of the party's companion records. When the command leaves a deserter who can\nleave at once, the events of the departure follow, ending in a\n`MemberRemovedEvent` with the reason `deserted`.",
+      "properties": {
+        "command_type": {
+          "const": "set_retainer",
+          "default": "set_retainer",
+          "description": "The name that identifies the command class in serialized data. Each command class fixes\nit to a distinct snake_case string, like `\"move_party\"` or `\"open_door\"`. In Python,\nconstructing the class sets it, so you don't pass it.\n`parse_command` and the\n`AnyCommand` union use it to rebuild the right class\nfrom a serialized mapping, so a mapping you pass to either one has to include it, like\nthe JSON body of a request. A class's value never changes between releases.",
+          "title": "Command Type",
+          "type": "string"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Who or what issued the command on whose behalf: an authored trigger or quest id, or the\nname of one of your game's systems. The engine never reads it, so a command with a\n`source` does exactly what the same command without one does. The session logs and\nreplays it with the command, so the log alone shows why something happened. Leave it\n`None` when there's nothing to record. An empty string fails validation when the command\nis constructed.",
+          "title": "Source"
+        },
+        "member_id": {
+          "description": "The member who becomes a retainer, or the retainer whose record changes, by\n`MemberView.id`.",
+          "title": "Member Id",
+          "type": "string"
+        },
+        "employer_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The player character the retainer works for, by `MemberView.id`. It's\nrequired for a member who isn't a retainer yet. `None`, the default, keeps a retainer's employer.",
+          "title": "Employer Id"
+        },
+        "loyalty": {
+          "anyOf": [
+            {
+              "maximum": 12,
+              "minimum": 2,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The retainer's loyalty score, from 2 to 12. `None`, the default, keeps a retainer's score, and gives a new\nretainer the score for the employer's Charisma.",
+          "title": "Loyalty"
+        },
+        "wage_cp_per_day": {
+          "anyOf": [
+            {
+              "maximum": 100000000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The retainer's daily fee, in copper pieces, from 0 to 100,000,000. `None`, the default, keeps a retainer's\nwage, and gives a new retainer 100, which is 1 gp a day.",
+          "title": "Wage Cp Per Day"
+        },
+        "treasure_share_pct": {
+          "anyOf": [
+            {
+              "maximum": 100,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The retainer's share of treasure, as a percentage of a player character's share, from 0 to 100. `None`, the\ndefault, keeps a retainer's share, and gives a new retainer 50, a half share.",
+          "title": "Treasure Share Pct"
+        },
+        "xp_share_pct": {
+          "anyOf": [
+            {
+              "maximum": 100,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "How much of each experience award the retainer keeps, as a percentage from 0 to 100. `None`, the default,\nkeeps a retainer's percentage, and gives a new retainer the ruleset's\n`retainer_xp_pct`.",
+          "title": "Xp Share Pct"
+        },
+        "owed_cp": {
+          "anyOf": [
+            {
+              "maximum": 100000000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Pay that has come due and hasn't been paid, in copper pieces, from 0 to 100,000,000. `None`, the default,\nkeeps what a retainer is owed, and a new retainer is owed 0.",
+          "title": "Owed Cp"
+        },
+        "deserting": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Whether the retainer is deserting. Send `True` to rule that they flee and leave, and `False` to rule that\nthey stay. `None`, the default, keeps a retainer's state, and a new retainer isn't deserting.",
+          "title": "Deserting"
+        }
+      },
+      "required": ["member_id"],
+      "title": "SetRetainer",
       "type": "object"
     }
   },

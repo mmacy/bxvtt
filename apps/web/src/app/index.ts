@@ -146,6 +146,7 @@ export {
   RevealClassDialog,
   companyOf,
   kindPhrase,
+  revealSentence,
   ringColor,
   rowDescription,
   useCompany,

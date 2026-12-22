@@ -12,6 +12,7 @@ import {
   usePartyLocation,
   usePreferences,
   useRefereeLens,
+  useRefereePerson,
   useShortcut,
   useTableId,
   useTableStore,
@@ -256,6 +257,19 @@ export function PlayShell() {
     }
     wasTactical.current = tactical;
   }, [tactical, setPreference]);
+  // A request to open a retainer or a companion in the referee panel shows the panel, which answers it.
+  const [dockDrawerOpen, setDockDrawerOpen] = useState(false);
+  const personRequest = useRefereePerson((s) => s.request);
+  const [seenPersonRequest, setSeenPersonRequest] = useState(personRequest);
+  if (personRequest !== seenPersonRequest) {
+    setSeenPersonRequest(personRequest);
+    if (personRequest !== null && lens && compact) setDockDrawerOpen(true);
+  }
+  useEffect(() => {
+    if (personRequest === null || !lens) return;
+    setPreference('dockTab', 'referee');
+    setPreference('dockCollapsed', false);
+  }, [personRequest, lens, setPreference]);
   const selectTab = (next: string) => {
     if (next === 'party' || next === 'feed' || next === 'journal' || next === 'referee') {
       setPreference('dockTab', next);
@@ -332,6 +346,8 @@ export function PlayShell() {
         onDockWidthChange={(width) => setPreference('dockWidth', width)}
         dockCollapsed={dockCollapsed}
         onDockCollapsedChange={(collapsed) => setPreference('dockCollapsed', collapsed)}
+        dockDrawerOpen={dockDrawerOpen}
+        onDockDrawerOpenChange={setDockDrawerOpen}
         // The adventure module is a pane beside the map where the window has room, and a drawer elsewhere.
         book={lens && pane.form === 'pane' ? <BookSlot /> : undefined}
         bookWidth={bookWidth}

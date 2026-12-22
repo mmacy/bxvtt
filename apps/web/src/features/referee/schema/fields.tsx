@@ -52,6 +52,7 @@ import {
   TriggerPicker,
   useAreaOptions,
 } from '../pickers';
+import { PACK_COMMANDS, unseenPackHint, useRefereeMembers } from '../members';
 import styles from '../referee.module.css';
 import type { RefereeData } from '../useReferee';
 import type { Adventure } from '../model/adventure';
@@ -207,16 +208,25 @@ function Labelled({
   props,
   children,
   aside,
+  hint,
 }: {
   props: FieldEditorProps;
   children: ReactNode;
   aside?: ReactNode;
+  /** Replaces the field's own help. */
+  hint?: string;
 }) {
   const env = useEnv();
   const text = textFor(env.commandType, props.parentName, props.field.name);
   const error = env.showErrors ? env.errors[props.path] : undefined;
   return (
-    <Field label={text.label} hint={text.help} error={error} required={props.field.required} aside={aside}>
+    <Field
+      label={text.label}
+      hint={hint ?? text.help}
+      error={error}
+      required={props.field.required}
+      aside={aside}
+    >
       {children}
       {props.below}
     </Field>
@@ -258,11 +268,16 @@ function useSmartEditor(props: FieldEditorProps): ReactNode | undefined {
   const name = field.name;
   const inner = field.node.kind === 'nullable' ? field.node.inner : field.node;
   const isText = inner.kind === 'string';
+  const members = useRefereeMembers();
 
   if (commandType === 'grant_item' && name === 'spell_ids') return <ScrollSpellsEditor {...props} />;
-  if (isText && (name === 'character_id' || name === 'recipient_id')) {
+  if (
+    isText &&
+    (name === 'character_id' || name === 'recipient_id' || name === 'member_id' || name === 'employer_id')
+  ) {
+    const unseen = PACK_COMMANDS.has(commandType) ? unseenPackHint(members, str(value)) : null;
     return (
-      <Labelled props={props}>
+      <Labelled props={props} hint={unseen ?? undefined}>
         <MemberPicker value={str(value)} invalid={invalid} onChange={(v) => onChange(v ?? undefined)} />
       </Labelled>
     );
@@ -331,6 +346,22 @@ function useSmartEditor(props: FieldEditorProps): ReactNode | undefined {
     return (
       <Labelled props={props}>
         <SpellPicker value={str(value)} invalid={invalid} onChange={(v) => onChange(v ?? undefined)} />
+      </Labelled>
+    );
+  }
+  if (isText && name === 'character_ref' && data.adventure) {
+    return (
+      <Labelled props={props}>
+        <Select
+          options={(data.adventure.characters ?? []).map((character) => ({
+            value: character.id,
+            label: character.name,
+          }))}
+          value={str(value) ?? ''}
+          placeholder="Choose a character"
+          invalid={invalid}
+          onValueChange={onChange}
+        />
       </Labelled>
     );
   }

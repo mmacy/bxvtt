@@ -800,6 +800,14 @@
   gap: var(--space-4);
 }
 
+/* A percentage: the number, then its unit. */
+.percentRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-text);
+}
+
 @media (max-width: 560px) {
   .ruleSelect {
     flex-direction: column;

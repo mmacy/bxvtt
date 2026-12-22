@@ -2,6 +2,7 @@
 // writes it to adventures/the-toll-bridge.json.
 import {
   LevelBuilder,
+  character,
   coins,
   envelope,
   faction,
@@ -10,6 +11,7 @@ import {
   narrative,
   npc,
   prose,
+  retainers,
   save,
   section,
   trap,
@@ -102,7 +104,7 @@ level
     description:
       'A cramped office inside the toll tower, lit by a smoking lamp. Ledgers record every toll in a neat hand. A wizened man in an ink-stained robe sits behind the desk, and a bandit with a crossbow stands at his shoulder. Beside the desk is a square trapdoor with a rope handle, and a ladder climbs to the room above.',
     referee_notes:
-      "The clerk is a hedge-wizard. The ledgers name every traveller who paid, and one entry, three weeks old, reads: Aske, miller, refused. Cart in river, box to the captain. The trapdoor drops to the ledge under the arch, and the ladder climbs to the captain's loft.",
+      "The clerk, Ambrose Tew, is a hedge-wizard. The ledgers name every traveller who paid, and one entry, three weeks old, reads: Aske, miller, refused. Cart in river, box to the captain. The trapdoor drops to the ledge under the arch, and the ladder climbs to the captain's loft. If the party buys him, the bandit goes along with the deal. End the encounter, clear the room, and add Ambrose Tew to the party. The players see him as a normal human while you control him.",
     encounter: monsters(
       [
         ['toll_clerk', 1],
@@ -393,8 +395,16 @@ const payload = {
     ),
     npc(
       'toll-clerk',
-      'The toll clerk',
-      "A wizened hedge-wizard who keeps the band's books and passes for a harmless clerk. He joined Mag for the money, and he would change sides for more.",
+      'Ambrose Tew',
+      prose(
+        "The toll clerk. A wizened hedge-wizard who keeps the band's books and passes for a harmless clerk. He joined Mag for the money, and he would change sides for more. His price is 50 gp, or the strongbox under his desk. For that he goes with the party until Mag is beaten. He stays at the back, and he hides that he can cast until he has to.",
+        [
+          'What he knows:',
+          'The strongbox under his desk is trapped.',
+          "Miller Aske's box is in the captain's chest, still locked.",
+          'Mag lies when she bargains, and her bodyguard fights until he drops.',
+        ],
+      ),
     ),
     npc(
       'odo-pell',
@@ -405,6 +415,16 @@ const payload = {
       'miller-aske',
       'Miller Aske',
       'Refused the toll and lost his cart to the river and his strongbox to the bandits. The box holds his savings and the deeds to his mill. He wants it back unopened, and he pays the finder as he promised.',
+    ),
+    npc(
+      'wilf-garth',
+      'Wilf Garth',
+      'For hire to carry a lantern. A carter, out of work since the bandits took the bridge. Loud, cheerful, and sure of everything. He asks for more pay than most and no share of the treasure, because he doubts there is any. He has crossed the bridge for twenty years, and he knows that the iron ladder on the deck goes down inside the pier.',
+    ),
+    npc(
+      'hester-lorne',
+      'Hester Lorne',
+      'For hire as a cleric. She tends the wayside shrine of the Shepherd, and her share of any treasure goes to it. Mild, until someone mentions Mag Corrie. She climbed down to the beach to bury a traveller, and ran when something pale with too many legs moved among the rocks.',
     ),
     faction(
       'corries-band',
@@ -428,6 +448,7 @@ const payload = {
     ],
     referee_notes: prose(
       "Reeve Odo Pell runs Wethercote. Miller Aske, whose strongbox the bandits took, drinks every evening at the Drover's Rest and tells anyone who will listen.",
+      'Two people here will go to the bridge for pay: Wilf Garth and Hester Lorne. Both answer the first time the party looks for retainers.',
       [
         'What the village knows:',
         'The bandits came three weeks ago, after the old toll keeper died and the tower stood empty.',
@@ -438,7 +459,40 @@ const payload = {
     ),
     travel_turns: { [DUNGEON]: 1 },
     healing_prices: { cure_light_wounds: 30, cure_serious_wounds: 120, raise_dead: 2000 },
+    // The fee is for notices at the Drover's Rest.
+    retainers: retainers({
+      applicants_dice: '1d4-1',
+      search_fee_gp: 2,
+      candidates: [
+        {
+          id: 'wilf-garth',
+          name: 'Wilf Garth',
+          class_id: 'normal_human',
+          item_ids: ['club', 'lantern', 'oil_flask', 'oil_flask', 'tinder_box', 'rope'],
+          wage_cp_per_day: 100,
+          treasure_share_pct: 0,
+        },
+        {
+          id: 'hester-lorne',
+          name: 'Hester Lorne',
+          class_id: 'cleric',
+          item_ids: ['chainmail', 'shield', 'mace', 'holy_symbol', 'backpack', 'rations_standard'],
+        },
+      ],
+    }),
   },
+  characters: [
+    // The toll clerk, if the party buys him. No trigger adds him, because only the referee knows when the deal is made.
+    character({
+      id: 'ambrose-tew',
+      name: 'Ambrose Tew',
+      class_id: 'magic_user',
+      alignment: 'neutral',
+      item_ids: ['dagger'],
+      xp_share_pct: 50,
+      appears_as: 'normal_human',
+    }),
+  ],
   dungeons: [
     {
       id: DUNGEON,

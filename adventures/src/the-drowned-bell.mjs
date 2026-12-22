@@ -2,6 +2,7 @@
 // to adventures/the-drowned-bell.json.
 import {
   LevelBuilder,
+  character,
   coins,
   envelope,
   faction,
@@ -12,6 +13,7 @@ import {
   narrative,
   npc,
   prose,
+  retainers,
   save,
   section,
   transition,
@@ -241,7 +243,7 @@ level1
     description:
       'A cramped room with a real bed and a carved chair. Gashnak One-Ear, the hobgoblin who leads the Red Thumbs, keeps his best plunder here. An iron-bound chest stands at the foot of the bed.',
     referee_notes:
-      "While his goblins can see him, Gashnak offers no terms. Alone and hurt, he bargains: he offers the iron key from his chest, which he can't use, for his life.",
+      "While his goblins can see him, Gashnak offers no terms. Alone and hurt, he bargains: he offers the iron key from his chest, which he can't use, for his life. Osric Penn, a pilgrim, lies roped and gagged under the bed. He joins the party when Gashnak dies. If the party finds him while Gashnak lives, add him to the party yourself.",
     encounter: monsters([
       ['gashnak', 1],
       ['goblin', 2],
@@ -1117,6 +1119,29 @@ const payload = {
       'Rows the party to the Holm and back, and talks the whole way. He saw the robed figures on the causeway himself, and he will not set foot on the Holm for any money.',
     ),
     npc(
+      'nell-tarrow',
+      'Nell Tarrow',
+      "For hire as a torchbearer. An eel-catcher's daughter, quick on her feet and slow to complain. Goblins have emptied her family's traps since spring, and they need the coin. Her father is one of the two eel-men who saw the robed figures, so she keeps well back from the water.",
+    ),
+    npc(
+      'bram-stott',
+      'Bram Stott',
+      'For hire as a fighter. He guarded the ferry until the goblins robbed it with him aboard. Gloomy, steady, and ashamed of that day. He saw the goblins drag a pilgrim over the side nine days ago, and he believes the man drowned.',
+    ),
+    npc(
+      'osric-penn',
+      'Osric Penn',
+      prose(
+        "A pilgrim whom the Red Thumbs dragged off the ferry nine days ago. They keep him roped and gagged under Gashnak's bed, and Hollin Ferry believes he drowned. He is weak, polite, and frightened of the bell, and he won't fight. He wants only to get back to Hollin Ferry.",
+        [
+          'What he knows:',
+          'Gashnak has an iron key with a bow shaped like a bell, and no idea what it opens.',
+          "A hidden door leads out of the warden's cell, and the goblins use it when they are frightened.",
+          'The kobolds go hungry because the goblins steal their eels.',
+        ],
+      ),
+    ),
+    npc(
       'widow-marl',
       'Widow Marl',
       "The moneychanger. She pays fair prices for gems and jewellery and keeps her customers' business to herself. A pedlar has sold her goods that the goblins stole from the ferry, and she knows it.",
@@ -1173,6 +1198,7 @@ const payload = {
     ],
     referee_notes: prose(
       'Reeve Tamsin Hale runs Hollin Ferry, and Mother Aldis keeps its temple. Both want the Holm quiet: the reeve for the sake of the ferry, and Mother Aldis because the tolling has silenced her own bell.',
+      'Two people here will go to the Holm for pay: Nell Tarrow and Bram Stott. Both answer the first time the party looks for retainers.',
       [
         'What the village knows, and will tell anyone who buys a drink at the Smoked Eel:',
         'The bell began a month ago, on the first still night after the mere fell low.',
@@ -1183,7 +1209,37 @@ const payload = {
     ),
     travel_turns: { [DUNGEON]: 3 },
     healing_prices: { cure_light_wounds: 20, raise_dead: 1000 },
+    // A small village, so a search finds few people besides these two.
+    retainers: retainers({
+      applicants_dice: '1d4-2',
+      candidates: [
+        {
+          id: 'nell-tarrow',
+          name: 'Nell Tarrow',
+          class_id: 'normal_human',
+          item_ids: ['dagger', 'torch', 'tinder_box', 'sack_large'],
+        },
+        {
+          id: 'bram-stott',
+          name: 'Bram Stott',
+          class_id: 'fighter',
+          item_ids: ['chainmail', 'shield', 'spear', 'hand_axe', 'backpack', 'rations_standard', 'waterskin'],
+        },
+      ],
+    }),
   },
+  characters: [
+    // The goblins took everything he had, and he keeps no experience, because the party is taking him home.
+    character({
+      id: 'osric-penn',
+      name: 'Osric Penn',
+      class_id: 'normal_human',
+      hit_points: 2,
+      alignment: 'lawful',
+      item_ids: [],
+      xp_share_pct: 0,
+    }),
+  ],
   dungeons: [
     {
       id: DUNGEON,
@@ -1296,13 +1352,46 @@ const payload = {
     triggerSpec(
       'gashnak_falls',
       { pattern_type: 'monster_defeated', template_id: 'gashnak' },
-      [{ command_type: 'set_flag', source: null, key: 'priory.gashnak', value: 'dead' }],
+      [
+        { command_type: 'set_flag', source: null, key: 'priory.gashnak', value: 'dead' },
+        { command_type: 'join_party', source: null, character_ref: 'osric-penn' },
+      ],
       {
         fired:
-          'Gashnak is dead. The surviving goblins check morale at a penalty and flee the Holm if they fail.',
+          "Gashnak is dead. The surviving goblins check morale at a penalty and flee the Holm if they fail. Osric Penn, the pilgrim under his bed, joins the party if he hasn't already.",
         journal:
           'Gashnak One-Ear is dead. Without him, the Red Thumbs will not hold the undercroft for long.',
       },
+    ),
+    // His rescue has its own trigger, so the journal is right when the referee adds him by hand too. The flag keeps
+    // the last trigger from thanking the party after his death.
+    triggerSpec(
+      'pilgrim_freed',
+      { pattern_type: 'member_joined', character_ref: 'osric-penn', kind: null },
+      [{ command_type: 'set_flag', source: null, key: 'priory.pilgrim', value: 'freed' }],
+      {
+        fired:
+          "Osric Penn is free. He won't fight, and he leaves the party when it gets back to Hollin Ferry.",
+        journal:
+          'You cut the ropes from Osric Penn, a pilgrim the Red Thumbs dragged off the ferry nine days ago. He asks you to see him safe to Hollin Ferry, and he flinches when the bell tolls.',
+      },
+    ),
+    triggerSpec(
+      'pilgrim_dies',
+      { pattern_type: 'member_died', character_ref: 'osric-penn' },
+      [{ command_type: 'set_flag', source: null, key: 'priory.pilgrim', value: 'dead' }],
+      { fired: 'Osric Penn is dead. His body stays in the party until you remove it.' },
+    ),
+    triggerSpec(
+      'pilgrim_home',
+      { pattern_type: 'town_entered' },
+      [{ command_type: 'leave_party', source: null, character_ref: 'osric-penn' }],
+      {
+        fired: 'Osric Penn is safe in Hollin Ferry and has left the party.',
+        journal:
+          'Osric Penn thanks each of you by name on the landing stage. Then he walks up the street to the temple to sleep.',
+      },
+      { conditions: [flagEquals('priory.pilgrim', 'freed')] },
     ),
     triggerSpec('bell_louder', { pattern_type: 'level_entered', dungeon_id: DUNGEON, level_number: 2 }, [], {
       journal: 'In the crypts the tolling is louder, slow and regular, like a summons.',
@@ -1345,9 +1434,11 @@ const payload = {
           count_fixed: 3,
           distance_feet: 20,
         },
+        { command_type: 'check_loyalty', source: null, member_id: '@retainers', modifier: 0 },
       ],
       {
-        fired: 'Three skeletons, the last guardians of the relic, climb out of the walls of the vault.',
+        fired:
+          'Three skeletons, the last guardians of the relic, climb out of the walls of the vault. Every retainer checks loyalty.',
         journal: 'As the Hand leaves its casket, the blue tiles crack, and bony arms reach out of the walls.',
       },
     ),

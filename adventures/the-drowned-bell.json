@@ -1,7 +1,7 @@
 {
   "kind": "adventure",
-  "schema_version": 4,
-  "engine_version": "2.22.0",
+  "schema_version": 5,
+  "engine_version": "2.35.0",
   "payload": {
     "name": "The Drowned Bell",
     "description": "On still nights, the people of Hollin Ferry hear a bell tolling under the Grey Mere, from the sunken priory on Corvane's Holm. Since it began, the drowned dead have been seen walking on the causeway. An introductory adventure for three to six characters of first level.",
@@ -63,6 +63,24 @@
         "referee_notes": "Rows the party to the Holm and back, and talks the whole way. He saw the robed figures on the causeway himself, and he will not set foot on the Holm for any money."
       },
       {
+        "id": "nell-tarrow",
+        "name": "Nell Tarrow",
+        "kind": "npc",
+        "referee_notes": "For hire as a torchbearer. An eel-catcher's daughter, quick on her feet and slow to complain. Goblins have emptied her family's traps since spring, and they need the coin. Her father is one of the two eel-men who saw the robed figures, so she keeps well back from the water."
+      },
+      {
+        "id": "bram-stott",
+        "name": "Bram Stott",
+        "kind": "npc",
+        "referee_notes": "For hire as a fighter. He guarded the ferry until the goblins robbed it with him aboard. Gloomy, steady, and ashamed of that day. He saw the goblins drag a pilgrim over the side nine days ago, and he believes the man drowned."
+      },
+      {
+        "id": "osric-penn",
+        "name": "Osric Penn",
+        "kind": "npc",
+        "referee_notes": "A pilgrim whom the Red Thumbs dragged off the ferry nine days ago. They keep him roped and gagged under Gashnak's bed, and Hollin Ferry believes he drowned. He is weak, polite, and frightened of the bell, and he won't fight. He wants only to get back to Hollin Ferry.\n\nWhat he knows:\n- Gashnak has an iron key with a bow shaped like a bell, and no idea what it opens.\n- A hidden door leads out of the warden's cell, and the goblins use it when they are frightened.\n- The kobolds go hungry because the goblins steal their eels."
+      },
+      {
         "id": "widow-marl",
         "name": "Widow Marl",
         "kind": "npc",
@@ -114,15 +132,66 @@
         "Widow Marl, moneychanger: buys gems, jewellery, and coin",
         "The Smoked Eel: beds, hot food, and a quiet corner to study spells"
       ],
-      "referee_notes": "Reeve Tamsin Hale runs Hollin Ferry, and Mother Aldis keeps its temple. Both want the Holm quiet: the reeve for the sake of the ferry, and Mother Aldis because the tolling has silenced her own bell.\n\nWhat the village knows, and will tell anyone who buys a drink at the Smoked Eel:\n- The bell began a month ago, on the first still night after the mere fell low.\n- Two eel-men saw robed figures walking on the drowned causeway at dusk, up to their knees in the water.\n- Goblins have robbed the ferry and the eel traps along the north shore since spring.\n\nNobody from the village has set foot inside the priory since the flood.",
+      "referee_notes": "Reeve Tamsin Hale runs Hollin Ferry, and Mother Aldis keeps its temple. Both want the Holm quiet: the reeve for the sake of the ferry, and Mother Aldis because the tolling has silenced her own bell.\n\nTwo people here will go to the Holm for pay: Nell Tarrow and Bram Stott. Both answer the first time the party looks for retainers.\n\nWhat the village knows, and will tell anyone who buys a drink at the Smoked Eel:\n- The bell began a month ago, on the first still night after the mere fell low.\n- Two eel-men saw robed figures walking on the drowned causeway at dusk, up to their knees in the water.\n- Goblins have robbed the ferry and the eel traps along the north shore since spring.\n\nNobody from the village has set foot inside the priory since the flood.",
       "travel_turns": {
         "priory": 3
       },
       "healing_prices": {
         "cure_light_wounds": 20,
         "raise_dead": 1000
+      },
+      "retainers": {
+        "applicants_dice": "1d4-2",
+        "search_fee_gp": 0,
+        "candidates": [
+          {
+            "id": "nell-tarrow",
+            "name": "Nell Tarrow",
+            "class_id": "normal_human",
+            "level": 0,
+            "item_ids": [
+              "dagger",
+              "torch",
+              "tinder_box",
+              "sack_large"
+            ],
+            "wage_cp_per_day": null,
+            "treasure_share_pct": null
+          },
+          {
+            "id": "bram-stott",
+            "name": "Bram Stott",
+            "class_id": "fighter",
+            "level": 1,
+            "item_ids": [
+              "chainmail",
+              "shield",
+              "spear",
+              "hand_axe",
+              "backpack",
+              "rations_standard",
+              "waterskin"
+            ],
+            "wage_cp_per_day": null,
+            "treasure_share_pct": null
+          }
+        ]
       }
     },
+    "characters": [
+      {
+        "id": "osric-penn",
+        "name": "Osric Penn",
+        "class_id": "normal_human",
+        "level": 0,
+        "scores": null,
+        "hit_points": 2,
+        "alignment": "lawful",
+        "item_ids": [],
+        "xp_share_pct": 0,
+        "appears_as": null
+      }
+    ],
     "dungeons": [
       {
         "id": "priory",
@@ -3489,7 +3558,7 @@
                 "id": "wardens_cell",
                 "name": "Warden's cell",
                 "description": "A cramped room with a real bed and a carved chair. Gashnak One-Ear, the hobgoblin who leads the Red Thumbs, keeps his best plunder here. An iron-bound chest stands at the foot of the bed.",
-                "referee_notes": "While his goblins can see him, Gashnak offers no terms. Alone and hurt, he bargains: he offers the iron key from his chest, which he can't use, for his life.",
+                "referee_notes": "While his goblins can see him, Gashnak offers no terms. Alone and hurt, he bargains: he offers the iron key from his chest, which he can't use, for his life. Osric Penn, a pilgrim, lies roped and gagged under the bed. He joins the party when Gashnak dies. If the party finds him while Gashnak lives, add him to the party yourself.",
                 "cells": [
                   [
                     24,
@@ -10874,16 +10943,110 @@
             "source": null,
             "key": "priory.gashnak",
             "value": "dead"
+          },
+          {
+            "command_type": "join_party",
+            "source": null,
+            "character_ref": "osric-penn"
           }
         ],
         "narrative": {
           "refusal": "",
           "success": "",
-          "fired": "Gashnak is dead. The surviving goblins check morale at a penalty and flee the Holm if they fail.",
+          "fired": "Gashnak is dead. The surviving goblins check morale at a penalty and flee the Holm if they fail. Osric Penn, the pilgrim under his bed, joins the party if he hasn't already.",
           "offer": "",
           "progress": "",
           "completion": "",
           "journal": "Gashnak One-Ear is dead. Without him, the Red Thumbs will not hold the undercroft for long.",
+          "guidance": "",
+          "speaker": ""
+        }
+      },
+      {
+        "id": "pilgrim_freed",
+        "when": {
+          "pattern_type": "member_joined",
+          "character_ref": "osric-penn",
+          "kind": null
+        },
+        "conditions": [],
+        "repeatable": false,
+        "consequences": [
+          {
+            "command_type": "set_flag",
+            "source": null,
+            "key": "priory.pilgrim",
+            "value": "freed"
+          }
+        ],
+        "narrative": {
+          "refusal": "",
+          "success": "",
+          "fired": "Osric Penn is free. He won't fight, and he leaves the party when it gets back to Hollin Ferry.",
+          "offer": "",
+          "progress": "",
+          "completion": "",
+          "journal": "You cut the ropes from Osric Penn, a pilgrim the Red Thumbs dragged off the ferry nine days ago. He asks you to see him safe to Hollin Ferry, and he flinches when the bell tolls.",
+          "guidance": "",
+          "speaker": ""
+        }
+      },
+      {
+        "id": "pilgrim_dies",
+        "when": {
+          "pattern_type": "member_died",
+          "character_ref": "osric-penn"
+        },
+        "conditions": [],
+        "repeatable": false,
+        "consequences": [
+          {
+            "command_type": "set_flag",
+            "source": null,
+            "key": "priory.pilgrim",
+            "value": "dead"
+          }
+        ],
+        "narrative": {
+          "refusal": "",
+          "success": "",
+          "fired": "Osric Penn is dead. His body stays in the party until you remove it.",
+          "offer": "",
+          "progress": "",
+          "completion": "",
+          "journal": "",
+          "guidance": "",
+          "speaker": ""
+        }
+      },
+      {
+        "id": "pilgrim_home",
+        "when": {
+          "pattern_type": "town_entered"
+        },
+        "conditions": [
+          {
+            "condition_type": "flag_equals",
+            "key": "priory.pilgrim",
+            "value": "freed"
+          }
+        ],
+        "repeatable": false,
+        "consequences": [
+          {
+            "command_type": "leave_party",
+            "source": null,
+            "character_ref": "osric-penn"
+          }
+        ],
+        "narrative": {
+          "refusal": "",
+          "success": "",
+          "fired": "Osric Penn is safe in Hollin Ferry and has left the party.",
+          "offer": "",
+          "progress": "",
+          "completion": "",
+          "journal": "Osric Penn thanks each of you by name on the landing stage. Then he walks up the street to the temple to sleep.",
           "guidance": "",
           "speaker": ""
         }
@@ -10969,12 +11132,18 @@
             "count_dice": null,
             "count_fixed": 3,
             "distance_feet": 20
+          },
+          {
+            "command_type": "check_loyalty",
+            "source": null,
+            "member_id": "@retainers",
+            "modifier": 0
           }
         ],
         "narrative": {
           "refusal": "",
           "success": "",
-          "fired": "Three skeletons, the last guardians of the relic, climb out of the walls of the vault.",
+          "fired": "Three skeletons, the last guardians of the relic, climb out of the walls of the vault. Every retainer checks loyalty.",
           "offer": "",
           "progress": "",
           "completion": "",

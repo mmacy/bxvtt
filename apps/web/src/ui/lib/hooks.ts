@@ -110,13 +110,26 @@ function trackFocus(): void {
   );
 }
 
+/** The trigger of a `Select` whose list is closing after a choice, or `null`. */
+let choosing: HTMLElement | null = null;
+
 /**
- * The element focus should return to when a dialog closes: whatever has focus now. When that is an item of a
+ * Marks a `Select` as closing after a choice. A dialog that the choice opens takes focus before the select has it back,
+ * so {@link useReturnFocus} returns focus to the select. Pass `null` once the list has closed.
+ */
+export function setChoosing(trigger: HTMLElement | null): void {
+  choosing = trigger;
+}
+
+/**
+ * The element focus should return to when a dialog closes: whatever has focus now. When a choice from a `Select` opened
+ * the dialog, it is the select, because its option is already gone. When that is an item of a
  * menu that is about to close, it is the button that opened the menu. When it is inside a dialog that is closing,
  * or on the page itself because that dialog is gone, such as the command palette that ran the action, it is the
  * element that had focus before that dialog.
  */
 function focusOrigin(): HTMLElement | null {
+  if (isShown(choosing)) return choosing;
   const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   // The layer that ran the action may already be gone, which leaves focus on the page itself.
   if (active === null || active === document.body) return lastOutside?.isConnected ? lastOutside : null;

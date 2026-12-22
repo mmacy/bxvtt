@@ -2,6 +2,7 @@
 // or misreported, and each is invented for the test: none comes from a published module.
 import {
   LevelBuilder,
+  character,
   envelope,
   flagEquals,
   gate,
@@ -68,7 +69,7 @@ function quest(id, objectives, completion = 'all') {
 // the dungeon at `entrance`, in the entry unless the adventure says otherwise.
 function adventure(
   name,
-  { encounter = null, triggers = [], quests = [], hallFeatures = [], entrance = [1, 1] },
+  { encounter = null, triggers = [], quests = [], hallFeatures = [], entrance = [1, 1], characters = [] },
 ) {
   const level = new LevelBuilder({
     dungeonId: DUNGEON,
@@ -108,6 +109,7 @@ function adventure(
     spells: [],
     triggers,
     quests,
+    characters,
   });
 }
 
@@ -381,3 +383,57 @@ export const misspelledFields = () => {
   document.payload.dungeons[0].levels[0].light_level = 'open_sky';
   return document;
 };
+
+// Two people who can join: Tam, whom a trigger adds, and Odile, whom only the referee adds. Odile hides her class. Two
+// triggers wait for Tam to leave and for Odile to die.
+export const companions = () =>
+  adventure('Companions', {
+    characters: [
+      character({ id: 'tam', name: 'Tam', class_id: 'normal_human', item_ids: [], xp_share_pct: 0 }),
+      character({ id: 'odile', name: 'Odile', class_id: 'thief', level: 2, appears_as: 'fighter' }),
+    ],
+    triggers: [
+      trigger('tam_joins', areaEntered('hall'), {
+        consequences: [{ command_type: 'join_party', source: null, character_ref: 'tam' }],
+      }),
+      trigger('tam_leaves', { pattern_type: 'member_left', character_ref: 'tam', reason: null }),
+      trigger('odile_dies', { pattern_type: 'member_died', character_ref: 'odile' }),
+    ],
+  });
+
+// A valid adventure with no characters, whose triggers wait for a member to join or leave in every way that a member of
+// the test party can, and for anyone to die. One waits for a retainer to quit, which is a roll.
+export const comingsAndGoings = () =>
+  adventure('Comings and goings', {
+    triggers: [
+      trigger('someone_joins', { pattern_type: 'member_joined', character_ref: null, kind: null }),
+      trigger('someone_is_hired', { pattern_type: 'member_joined', character_ref: null, kind: 'retainer' }),
+      trigger('someone_leaves', { pattern_type: 'member_left', character_ref: null, reason: null }),
+      trigger('someone_is_dismissed', {
+        pattern_type: 'member_left',
+        character_ref: null,
+        reason: 'dismissed',
+      }),
+      trigger('someone_deserts', { pattern_type: 'member_left', character_ref: null, reason: 'deserted' }),
+      trigger('someone_quits', { pattern_type: 'member_left', character_ref: null, reason: 'quit' }),
+      trigger('someone_dies', { pattern_type: 'member_died', character_ref: null }),
+    ],
+  });
+
+// The same events for Tam, who is a character of the adventure. Nothing can make the last one happen, because a
+// character always joins as a companion.
+export const companionWhoGoes = () =>
+  adventure('A companion who goes', {
+    characters: [character({ id: 'tam', name: 'Tam', class_id: 'fighter', item_ids: [] })],
+    triggers: [
+      trigger('tam_is_removed', { pattern_type: 'member_left', character_ref: 'tam', reason: 'removed' }),
+      trigger('tam_is_dismissed', { pattern_type: 'member_left', character_ref: 'tam', reason: 'dismissed' }),
+      trigger('tam_deserts', { pattern_type: 'member_left', character_ref: 'tam', reason: 'deserted' }),
+      trigger('a_player_joins', {
+        pattern_type: 'member_joined',
+        character_ref: null,
+        kind: 'player_character',
+      }),
+      trigger('tam_is_hired', { pattern_type: 'member_joined', character_ref: 'tam', kind: 'retainer' }),
+    ],
+  });

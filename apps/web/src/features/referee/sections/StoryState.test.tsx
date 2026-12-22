@@ -9,7 +9,7 @@ import { commandResult, fakeProseLayout, refereeApi, withCommands } from '../tes
 const STORY = 'Quests, flags, gates, and triggers';
 
 function snapshotWith(flags: Record<string, unknown> = {}) {
-  const snapshot = withCommands(fixtureSnapshot('exploring', 'referee'), 'increment_flag');
+  const snapshot = withCommands(fixtureSnapshot('exploring', 'referee'), 'increment_flag', 'join_party');
   if (!snapshot.game?.referee) throw new Error('The fixture has no referee state.');
   snapshot.game.referee.flags = flags as never;
   return snapshot;
@@ -84,12 +84,12 @@ describe('the Story tab', () => {
   it('lists every flag by its key with Show IDs off (issue 96)', async () => {
     const { panel } = await openStory();
     const flags = section(panel, 'Flags');
-    for (const key of ['priory.gashnak', 'priory.prior', 'priory.sluice', 'quest.bell']) {
+    for (const key of ['priory.gashnak', 'priory.pilgrim', 'priory.prior', 'priory.sluice', 'quest.bell']) {
       expect(
         within(flags).getByRole('button', { name: new RegExp(`^${key.replace('.', '\\.')}`) }),
       ).toBeVisible();
     }
-    expect(within(flags).getAllByText('Not set')).toHaveLength(4);
+    expect(within(flags).getAllByText('Not set')).toHaveLength(5);
   });
 
   it('sets a flag to the value the adventure uses with one button, underscores and all (issue 97)', async () => {
@@ -135,10 +135,13 @@ describe('the Story tab', () => {
   it('titles each trigger by its ID in words, with what fires it under the title (issue 101)', async () => {
     const { panel } = await openStory();
     const triggers = section(panel, 'Triggers');
-    expect(headers(triggers).map((text) => text.split(/(?=The |Gashnak|A )/)[0])).toEqual([
+    expect(headers(triggers).map((text) => text.split(/(?=The |Gashnak|Osric|A )/)[0])).toEqual([
       'Landing',
       'Drain folk talk',
       'Gashnak falls',
+      'Pilgrim freed',
+      'Pilgrim dies',
+      'Pilgrim home',
       'Bell louder',
       'Sluice runs',
       'Hand taken',
@@ -227,14 +230,48 @@ describe('the Story tab', () => {
     expect(screen.queryByText('Already fired')).toBeNull();
   });
 
+  it('fires a trigger past a part that bxapi refuses, and keeps the refusal on screen once it has fired', async () => {
+    const { panel, user, api, snapshot } = await openStory();
+    const triggers = section(panel, 'Triggers');
+    api.sendCommand.mockImplementation((_id, command) => {
+      const refused = command.command_type === 'join_party';
+      if (command.command_type === 'mark_trigger_fired' && snapshot.game?.referee)
+        snapshot.game.referee = {
+          ...snapshot.game.referee,
+          fired_triggers: [...snapshot.game.referee.fired_triggers, 'gashnak_falls'],
+        };
+      return Promise.resolve(
+        commandResult(snapshot, {
+          accepted: !refused,
+          rejections: refused
+            ? [{ code: 'party.join.already_joined', params: { character_ref: 'osric-penn' } }]
+            : [],
+        }),
+      );
+    });
+    await user.click(within(triggers).getByRole('button', { name: /^Gashnak falls/ }));
+    await user.click(within(triggers).getByRole('button', { name: 'Fire trigger' }));
+    expect(await within(triggers).findByText(/^Osric Penn has already joined the party once/)).toBeVisible();
+    await waitFor(() =>
+      expect(within(triggers).queryByRole('button', { name: 'Fire trigger' })).not.toBeInTheDocument(),
+    );
+    expect(within(triggers).getByText(/^Osric Penn has already joined the party once/)).toBeVisible();
+    expect(api.sendCommand.mock.calls.map((call) => call[1].command_type)).toEqual([
+      'set_flag',
+      'join_party',
+      'add_journal_entry',
+      'mark_trigger_fired',
+    ]);
+  });
+
   it('finds a flag with what uses it, and counts each section', async () => {
     const { panel, user } = await openStory();
     await user.type(
       within(panel).getByRole('searchbox', { name: 'Search quests, flags, gates, and triggers' }),
       'priory.sluice',
     );
-    await waitFor(() => expect(within(section(panel, 'Flags')).getByText('1 of 4')).toBeVisible());
-    expect(within(section(panel, 'Triggers')).getByText('1 of 8')).toBeVisible();
+    await waitFor(() => expect(within(section(panel, 'Flags')).getByText('1 of 5')).toBeVisible());
+    expect(within(section(panel, 'Triggers')).getByText('1 of 11')).toBeVisible();
     expect(within(section(panel, 'Gates')).getByText('1 of 3')).toBeVisible();
     expect(within(section(panel, 'Quests')).getByText('No matching quests.')).toBeVisible();
     expect(within(section(panel, 'Triggers')).getByRole('button', { name: /^Sluice runs/ })).toBeVisible();

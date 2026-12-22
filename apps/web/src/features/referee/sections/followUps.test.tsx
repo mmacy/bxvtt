@@ -1,4 +1,3 @@
-import type { MemberView } from '@bxvtt/shared/bxapi';
 import { emptyContext } from '@bxvtt/shared/text';
 import { screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
@@ -6,11 +5,28 @@ import bell from '../../../../../../adventures/the-drowned-bell.json';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { renderWithTable } from '@/app/testing/renderWithTable';
 import { asAdventure, findArea, type Adventure, type CharacterSheet } from '../model/adventure';
+import type { RefereeMember } from '../members';
 import { RefereePanel } from '../RefereePanel';
 import { commandResult, refereeApi } from '../testing/helpers';
 import { forMembers, keyedSpawns, triggerCommands } from './FollowUps';
 
 const bellAdventure = asAdventure(bell.payload as unknown as Record<string, unknown>) as Adventure;
+
+/** A living player character, with the changes a test needs. */
+function person(id: string, changes: Partial<RefereeMember> = {}): RefereeMember {
+  return {
+    id,
+    name: id,
+    classLine: 'Level 1 Fighter',
+    current_hp: 6,
+    max_hp: 6,
+    conditions: [],
+    packHidden: false,
+    sharesAwards: false,
+    checksLoyalty: false,
+    ...changes,
+  };
+}
 
 describe('follow-ups for a placed party', () => {
   it('spawns an area’s keyed monsters as the key writes them', () => {
@@ -24,8 +40,7 @@ describe('follow-ups for a placed party', () => {
   it('fires a trigger by sending what it does, its journal line, and the record that it fired', () => {
     const talk = bellAdventure.triggers.find((t) => t.id === 'drain_folk_talk');
     if (!talk) throw new Error('no trigger');
-    const party = fixtureSnapshot('exploring', 'referee').game?.view.party ?? [];
-    const commands = triggerCommands(talk, party, [], {
+    const commands = triggerCommands(talk, [], [], {
       members: {},
       groups: {},
       monsters: {},
@@ -37,11 +52,37 @@ describe('follow-ups for a placed party', () => {
     expect(commands.map((c) => c.command_type)).toEqual(['add_journal_entry', 'mark_trigger_fired']);
     expect(commands[1]).toMatchObject({ trigger_id: 'drain_folk_talk' });
   });
+
+  it('has a companion wait for the end of an encounter that the trigger itself opens', () => {
+    const talk = bellAdventure.triggers.find((t) => t.id === 'drain_folk_talk');
+    if (!talk) throw new Error('no trigger');
+    const join = { command_type: 'join_party', source: null, character_ref: 'osric-penn' } as const;
+    const spawn = {
+      command_type: 'spawn_monsters',
+      source: null,
+      template_id: 'goblin',
+      count_fixed: 2,
+      distance_feet: 30,
+    };
+    const trigger = { ...talk, consequences: [spawn, join] as unknown as typeof talk.consequences };
+    const commands = triggerCommands(trigger, [], [], {
+      members: {},
+      groups: {},
+      monsters: {},
+      items: {},
+      spells: {},
+      areas: {},
+      dungeons: {},
+    });
+    expect(commands[1]).toEqual({
+      command_type: 'hold_until_encounter_ends',
+      command: { ...join, source: 'trigger:drain_folk_talk' },
+    });
+  });
 });
 
 describe('a removal from whoever carries the item', () => {
-  const member = (id: string, dead = false) =>
-    ({ id, name: id, current_hp: dead ? 0 : 6, conditions: dead ? ['dead'] : [] }) as unknown as MemberView;
+  const member = (id: string, dead = false) => person(id, { current_hp: dead ? 0 : 6 });
   const sheet = (id: string, quantity: number) =>
     ({
       id,
@@ -75,6 +116,38 @@ describe('a removal from whoever carries the item', () => {
 
   it('sends nothing when no living member carries enough', () => {
     expect(forMembers(removal(3), party, sheets, emptyContext())).toEqual([]);
+  });
+});
+
+describe('selectors with retainers and companions', () => {
+  const party = [
+    person('mirel', { packHidden: true, sharesAwards: true }),
+    person('brenna'),
+    person('hild', { sharesAwards: true, checksLoyalty: true }),
+    person('kael', { sharesAwards: true }),
+  ];
+  const ids = (command: Record<string, unknown> & { command_type: string }) =>
+    forMembers(command, party, [], emptyContext()).map((sent) => sent.character_id ?? sent.member_id);
+
+  it('passes by a companion the referee runs for goods, and counts them for experience', () => {
+    expect(ids({ command_type: 'grant_coins', character_id: '@party' })).toEqual(['brenna', 'hild', 'kael']);
+    expect(ids({ command_type: 'grant_item', character_id: '@first' })).toEqual(['brenna']);
+    expect(ids({ command_type: 'award_xp', character_id: '@party' })).toHaveLength(4);
+  });
+
+  it('checks the loyalty of each retainer who can check', () => {
+    expect(ids({ command_type: 'check_loyalty', member_id: '@retainers', modifier: -1 })).toEqual(['hild']);
+    expect(
+      forMembers({ command_type: 'check_loyalty', member_id: '@retainers' }, [], [], emptyContext()),
+    ).toEqual([]);
+  });
+
+  it('has a companion join when the encounter ends, during one', () => {
+    const join = { command_type: 'join_party', character_ref: 'nan-tarry' };
+    expect(forMembers(join, party, [], emptyContext())).toEqual([join]);
+    expect(forMembers(join, party, [], emptyContext(), true)).toEqual([
+      { command_type: 'hold_until_encounter_ends', command: join },
+    ]);
   });
 });
 

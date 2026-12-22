@@ -8,11 +8,20 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSendRefereeCommand, useTextContext, type GameCommand } from '@/app';
 import { Banner, Icon, IconButton } from '@/ui';
 import { useEndedGuard } from './endedGuard';
+import { useRevealGuard } from './revealGuard';
 import styles from './referee.module.css';
 
 /** What the last command of one form did. */
 export type CommandOutcomeState =
-  | { status: 'accepted'; commandType: string; lines: EventLine[]; events: GameEvent[]; id: number }
+  | {
+      status: 'accepted';
+      commandType: string;
+      lines: EventLine[];
+      events: GameEvent[];
+      id: number;
+      /** Why bxapi refused some of the commands, when the others went on. */
+      refusals: readonly string[];
+    }
   | {
       status: 'refused' | 'error' | 'conflict' | 'skipped';
       commandType: string;
@@ -21,6 +30,16 @@ export type CommandOutcomeState =
       /** The command's fields that bxapi found malformed, when it names them. */
       fields?: readonly string[];
     };
+
+export interface RunOptions {
+  /** The referee has agreed to show the players a companion's true class, so the command doesn't ask again. */
+  revealed?: boolean;
+  /**
+   * Goes on after a command that bxapi refuses, as the game does with what a trigger does, and reports each refusal
+   * beside the result. By default the first refusal ends the run.
+   */
+  pastRefusals?: boolean;
+}
 
 let nextOutcomeId = 1;
 
@@ -31,14 +50,15 @@ let nextOutcomeId = 1;
  *   its way; the last `outcome`; and `clear`.
  */
 export function useRefereeCommand(): {
-  run: (command: GameCommand) => Promise<boolean>;
-  runAll: (commands: readonly GameCommand[]) => Promise<boolean>;
+  run: (command: GameCommand, options?: RunOptions) => Promise<boolean>;
+  runAll: (commands: readonly GameCommand[], options?: RunOptions) => Promise<boolean>;
   busy: boolean;
   outcome: CommandOutcomeState | null;
   clear: () => void;
 } {
   const { send } = useSendRefereeCommand();
   const guard = useEndedGuard();
+  const guardClass = useRevealGuard();
   const ctx = useTextContext();
   const ctxRef = useRef(ctx);
   useEffect(() => {
@@ -85,11 +105,17 @@ export function useRefereeCommand(): {
             },
           };
         case 'skipped':
+          // The client holds back a command that bxapi would refuse now, such as a spawn in town.
           return {
             ok: false,
             lines: [],
             events: [],
-            failure: { status: 'skipped', commandType, message: result.message, id },
+            failure: {
+              status: result.reason === 'not_allowed' ? 'refused' : 'skipped',
+              commandType,
+              message: result.message,
+              id,
+            },
           };
         case 'error':
           return {
@@ -110,19 +136,30 @@ export function useRefereeCommand(): {
   );
 
   const runAll = useCallback(
-    async (commands: readonly GameCommand[]): Promise<boolean> => {
+    async (
+      commands: readonly GameCommand[],
+      { revealed = false, pastRefusals = false }: RunOptions = {},
+    ): Promise<boolean> => {
       if (commands.length === 0) return false;
       if (!(await guard(commands))) return false;
+      if (!revealed && !(await guardClass(commands))) return false;
       setBusy(true);
       try {
         const lines: EventLine[] = [];
         const events: GameEvent[] = [];
+        const refused: CommandOutcomeState[] = [];
+        const refusals = new Set<string>();
         for (const command of commands) {
           let attempt = await sendOne(command);
           // Commands in a batch can arrive faster than the table's pacing allows. Wait a moment and retry once.
           if (attempt.failure?.status === 'skipped') {
             await new Promise((resolve) => setTimeout(resolve, 300));
             attempt = await sendOne(command);
+          }
+          if (pastRefusals && attempt.failure?.status === 'refused') {
+            refused.push(attempt.failure);
+            refusals.add(attempt.failure.message);
+            continue;
           }
           if (attempt.failure) {
             setOutcome(attempt.failure);
@@ -131,12 +168,17 @@ export function useRefereeCommand(): {
           lines.push(...attempt.lines);
           events.push(...attempt.events);
         }
+        if (refused.length === commands.length) {
+          setOutcome(refused.at(-1) ?? null);
+          return false;
+        }
         const last = commands[commands.length - 1];
         setOutcome({
           status: 'accepted',
           commandType: last?.command_type ?? '',
           lines,
           events,
+          refusals: [...refusals],
           id: nextOutcomeId++,
         });
         return true;
@@ -144,10 +186,13 @@ export function useRefereeCommand(): {
         setBusy(false);
       }
     },
-    [sendOne, guard],
+    [sendOne, guard, guardClass],
   );
 
-  const run = useCallback((command: GameCommand) => runAll([command]), [runAll]);
+  const run = useCallback(
+    (command: GameCommand, options?: RunOptions) => runAll([command], options),
+    [runAll],
+  );
   const clear = useCallback(() => setOutcome(null), []);
   return { run, runAll, busy, outcome, clear };
 }
@@ -155,7 +200,10 @@ export function useRefereeCommand(): {
 /** The most event lines a confirmation shows before it summarizes the rest. */
 const MAX_LINES = 4;
 
-/** Shows the outcome of a form's last command: a confirmation, or the reason bxapi refused it. */
+/**
+ * Shows the outcome of a form's last command: a confirmation, or the reason bxapi refused it. A run that went on past
+ * refusals shows both.
+ */
 export function CommandOutcome({
   outcome,
   onDismiss,
@@ -167,7 +215,7 @@ export function CommandOutcome({
   if (outcome.status === 'accepted') {
     const shown = outcome.lines.slice(0, MAX_LINES);
     const more = outcome.lines.length - shown.length;
-    return (
+    const confirmation = (
       <div className={styles.confirm} role="status" key={outcome.id}>
         <Icon name="success" size={16} className={styles.confirmIcon} />
         <div className={styles.confirmBody}>
@@ -189,6 +237,17 @@ export function CommandOutcome({
           <IconButton icon="close" label="Dismiss the result" size="sm" variant="ghost" onClick={onDismiss} />
         )}
       </div>
+    );
+    if (outcome.refusals.length === 0) return confirmation;
+    return (
+      <>
+        {confirmation}
+        <Banner tone="warning" title="Action not allowed" key={`refused-${outcome.id}`}>
+          {outcome.refusals.map((refusal) => (
+            <p key={refusal}>{refusal}</p>
+          ))}
+        </Banner>
+      </>
     );
   }
   const title =

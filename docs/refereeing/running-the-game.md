@@ -43,8 +43,8 @@ With the **Referee lens** on, select **Referee** (`Alt+4`) in the dock. A persis
 
 | Tab | Section title | What you can do |
 | --- | --- | --- |
-| **Now** | **Current location** | Answer what is here right now and act on it: read the current room's text for the players and its **Referee notes**, read what the players are reading on a first arrival (see [Follow the party to a new place](#follow-the-party-to-a-new-place)), inspect its doors, traps, and triggers, read the level's notes and its wandering monster check and table (see [Read a level's notes](#read-a-levels-notes) and [Read a wandering monster table](#read-a-wandering-monster-table)), or manage active encounter monster HP and end the encounter with **End encounter**. In town it shows the town's text, its notes, the adventure's hooks, and the services (see [Run the town](#run-the-town)). In a rolled dungeon it adds the room's stocking badges. See [Read a rolled dungeon's stocking](#read-a-rolled-dungeons-stocking). |
-| **Act** | **Quick actions** | Open streamlined forms grouped under **Monsters** (moved first during encounters), **Party**, **Places and time**, and **Dice and records**. The distance you give when you spawn monsters or an NPC party is the farthest they can appear. In a keyed room the game places them no farther away than the room reaches, and elsewhere no farther than the party's longest straight line of sight. The encounter panel shows the distance they appear at. |
+| **Now** | **Current location** | Answer what is here right now and act on it: read the current room's text for the players and its **Referee notes**, read what the players are reading on a first arrival (see [Follow the party to a new place](#follow-the-party-to-a-new-place)), inspect its doors, traps, and triggers, read the level's notes and its wandering monster check and table (see [Read a level's notes](#read-a-levels-notes) and [Read a wandering monster table](#read-a-wandering-monster-table)), or manage active encounter monster HP and end the encounter with **End encounter**. In town it shows the town's text, its notes, the adventure's hooks, the people for hire, the companions, and the services (see [Run the town](#run-the-town)). In a rolled dungeon it adds the room's stocking badges. See [Read a rolled dungeon's stocking](#read-a-rolled-dungeons-stocking). |
+| **Act** | **Quick actions** | Open streamlined forms grouped under **Monsters** (moved first during encounters), **Retainers and companions** (see [Run retainers and companions](#run-retainers-and-companions)), **Party**, **Places and time**, and **Dice and records**. The distance you give when you spawn monsters or an NPC party is the farthest they can appear. In a keyed room the game places them no farther away than the room reaches, and elsewhere no farther than the party's longest straight line of sight. The encounter panel shows the distance they appear at. |
 | **Story** | **Quests, flags, gates, and triggers** | Search the adventure's story, activate or complete quests, **Reveal** hidden objectives, **Mark complete** objectives, distribute quest rewards with **Give**, set flags to the values the adventure uses, read and test gates, and **Fire trigger** or **Mark fired** any trigger. See [Run the story](#run-the-story). |
 | **Key** | **Adventure key** | Read every room under its key number, such as "4 Chapel of Saint Corvane", use the find field to list the rooms whose name, text, notes, monsters, or badges match, open each level's block of notes and wandering monsters, see **Party**, **Monsters**/**Cleared**, **Treasure**, **Trap**, and **Unvisited** badges (and, in a rolled dungeon, **Special**, **Lair**, and **Hidden**), center the map on any room, **Place party here**, **Clear room**, **Reveal** a hidden treasure or way, and end a hold or wizard lock on a door. See [Clear a room, reveal a hidden thing, and free a door](#clear-a-room-reveal-a-hidden-thing-and-free-a-door). |
 | **Roll** | **Generators** | Roll stateless **Treasure** (types A-V), **Monsters** (hit points), **Room** stocking, and **NPCs** parties. Rolls stay out of the game until you click **Give coins**, **Give**, **Spawn these**, **Spawn these monsters**, or **Spawn a party like this**, and **Same roll** repeats any result from its seed. |
@@ -67,10 +67,11 @@ The module's pages follow the adventure's order:
 1. **Overview:** The adventure's name, its recommended party, the text the players read, and its **Hooks**. During play, each hook has **Add to journal**, which opens the same entry form as the hooks on the referee panel's **Now** tab, and a hook that is in the journal shows an **In journal** badge. The lobby's overview has no such buttons.
 2. Each of the author's sections, under its title, or under its kind, such as **Background** or **Getting there**, when it has no title.
 3. **NPCs and factions:** Each entry with an **NPC** or **Faction** badge and its notes.
-4. The town, with its text, its **Referee notes**, and its **Services**.
-5. Each dungeon, and under it each level. A level's page shows its text, its **Referee notes**, its wandering monster table, its **Narration notes** (closed until you open them), and its **Rooms**, each under its key number. The links under **Rooms** jump to each room on the page. During play, each room also has **Show in adventure key**, which closes the module, opens the room in the referee panel's **Key** tab, and moves focus to the room.
+4. **Companions:** The characters who can join the party, each with their class, gear, and share of experience, and whatever else the author set. A badge such as **Seen as a normal human** names the class the players see. **NPC entry** opens the author's notes about them, when **NPCs and factions** has an entry with the same name.
+5. The town, with its text, its **Referee notes**, its **Services**, and its **People for hire**: what each one asks, what looking for retainers costs, and how many other people a search finds.
+6. Each dungeon, and under it each level. A level's page shows its text, its **Referee notes**, its wandering monster table, its **Narration notes** (closed until you open them), and its **Rooms**, each under its key number. The links under **Rooms** jump to each room on the page. During play, each room also has **Show in adventure key**, which closes the module, opens the room in the referee panel's **Key** tab, and moves focus to the room.
 
-A page with no text is left out of the module, but each dungeon keeps its page so that its levels have a place in the contents. The contents list every page, with the levels under their dungeon and each level's number of rooms after its name, and the names of the NPCs and factions under **NPCs and factions** while that page is open. The contents sit beside the page when the module is at least 656 pixels wide, and on a narrower module they open from the **Contents** button. Each page ends with links to the previous and next page.
+A page with no text is left out of the module, but each dungeon keeps its page so that its levels have a place in the contents. The contents list every page, with the levels under their dungeon and each level's number of rooms after its name, and the names under **NPCs and factions** and **Companions** while that page is open. The contents sit beside the page when the module is at least 656 pixels wide, and on a narrower module they open from the **Contents** button. Each page ends with links to the previous and next page.
 
 **Back** (`Alt+Left`) and **Forward** (`Alt+Right`) move through the pages you opened since you opened the module. During play the module remembers the page you were reading and how far down it, for each table in this browser, so it opens there again, even after a reload. A game of another adventure opens at the overview.
 
@@ -137,7 +138,9 @@ While the party is in town, the status strip shows the town's name and **In town
 1. The town's text for the players, on parchment, clamped to eight lines with **Show more**. A text you open stays open while the party stays in town.
 2. The town's **Referee notes**, clamped to eight lines with **Show more**.
 3. **Hooks**: the adventure's reasons for the party to go, which players don't see until you give them one. See [Add a hook to the journal](#add-a-hook-to-the-journal).
-4. **Services**: the town's services as the adventure lists them.
+4. **People for hire**: everyone the adventure offers for hire and everyone else a search found. A badge says **Found**, **Not found**, or **Gone**, which means that the party hired them or that they left offended. Open someone the party found to read their ability scores, hit points, and gear, and whose offers they refused. Under the list are the reputations and the ill will that make hiring harder.
+5. **Companions**: the adventure's characters who can join the party, each with **Add companion** or a badge that says they joined or left.
+6. **Services**: the town's services as the adventure lists them.
 
 A part with no text doesn't show.
 
@@ -210,7 +213,7 @@ While what the party last saw differs from the state you set, a line under the c
 
 ## Change a member's hit points and conditions
 
-Two forms in the **Party** group of **Act** carry out rulings that the rules don't cover. In both, pick the member first. Each member's entry shows the hit points the game records, or **dead**.
+Two forms in the **Party** group of **Act** carry out rulings that the rules don't cover. In both, pick the member first. Each member's entry shows the hit points the game records, or **dead**. The list includes the companions you run, whose hit points the players don't see.
 
 - **Damage or heal a member:** With **Damage** chosen, enter the hit points to deal, choose an **Element** if the damage has one, and select **Destroys belongings** if a kill should destroy what the member carried. Select **Deal damage**. With **Heal** chosen, enter the hit points to restore, choose **Magical** or **Natural** for the **Kind of healing**, and select **Heal**. The amount clears after each ruling, and the member stays chosen. To roll the amount, see [Roll an amount](#roll-an-amount).
 - **Set or clear a condition:** With **Set condition** chosen, pick a condition and choose **Until cleared** or **Rounds** for how long it lasts. With **Clear condition** chosen, the list shows every condition the member has. A condition that only your ruling keeps can be cleared. A condition that something else also keeps, such as a *sleep* spell or a monster's power, stays in the list but is unavailable, and its reason says that something other than your ruling keeps it. If the member has no condition, the list is unavailable and says so.
@@ -225,11 +228,46 @@ The field sends your expression as you type it, and the game decides whether it 
 
 ### Give a gem or jewellery
 
-**Give a gem or jewellery** in **Act** puts one piece in a member's pack, for a reward that isn't coins. Choose the member, choose **Gem** or **Jewellery** for the **Kind**, and optionally enter a **Name**. Leave the name empty to name the piece by its kind. **Value** is **Roll** to let the game roll the piece's value, or **Set** to enter a value in gold pieces. **Weight** is **Usual** or **Set**, which takes a weight in coins. Select **Give**. The party can sell the piece at the **Treasure buyers**, like any other gem or jewellery.
+**Give a gem or jewellery** in **Act** puts one piece in a member's pack, for a reward that isn't coins. Choose the member, choose **Gem** or **Jewellery** for the **Kind**, and optionally enter a **Name**. Leave the name empty to name the piece by its kind. **Value** is **Roll** to let the game roll the piece's value, or **Set** to enter a value in gold pieces. **Weight** is **Usual** or **Set**, which takes a weight in coins. Select **Give**. The party can sell the piece at the **Treasure buyers**, like any other gem or jewellery. A line under the member warns you when you choose a companion you run, because the players don't see what that companion's pack holds.
 
 ### Rule on a monster group's morale
 
 A monster group's heading in the monster roster has a **Morale** button. The roster is under **Monsters and referee tools** on the encounter panel and the battle board. **Morale** opens a small form where you enter a score from 2 to 12 and select **Set morale** (or press Enter in the field), so the group checks that score in place of its own. While a ruling stands, the heading shows a **Morale** badge with the score, and the form offers **Clear ruling**. A group that has escaped has no **Morale** button. The players never see your ruling. Your feed line reads "The referee sets the goblins' morale to 9." or "The referee clears the ruling on the goblins' morale."
+
+## Run retainers and companions
+
+A retainer is someone a player character hired in town. The employer's player gives a retainer's orders, and every player sees the retainer's sheet. A companion is one of the adventure's characters, and joins when the adventure or you say so. You run a companion unless you hand them to a player, and players see only what the party can see of them.
+
+**Act** has a group called **Retainers and companions** with an item for each of them in marching order, then **Add a companion** and **Reputation and ill will**.
+
+### Rule on a retainer
+
+A retainer's item shows their employer, their pay, what the party owes them, and the experience they keep. The players never see their loyalty score, which the item's title shows.
+
+- **Check loyalty:** Enter a **Modifier** and select **Check loyalty**. The game rolls, and a retainer who fails deserts. The roll is in your feed and not in the players'.
+- **Set terms:** Changes the employer, the loyalty, the pay, or the share of experience, and marks a retainer as deserting. The form sends only what you changed. While it's open, the other fields keep up with the game, such as when the party pays what it owes.
+- **Take control** and **Give control:** Moves the retainer's orders from the employer's player to you, and back.
+- **Make player character:** Turns the retainer into a player character, who no longer works for anyone. You confirm it first.
+
+A retainer who deserts during an encounter can only flee, and leaves the party when the encounter ends.
+
+### Add and run a companion
+
+Open **Add a companion** and select **Add companion** beside the character, or use the same button on the **Now** tab. Each character can join once. During an encounter the button reads **Join after encounter**, and the game adds the companion when the encounter ends. **When the encounter ends** on the **Now** tab lists everyone who will join or leave.
+
+A companion's item shows their true class and, when the adventure disguises them, the class the players see.
+
+- **Takes orders from:** Hands the companion to a player character, or back to **The referee**. The player who gives the orders sees the companion's whole sheet.
+- **Open sheet:** Opens the companion's sheet, which only you can read while you run them.
+- **Make a retainer:** Has the companion work for a player character on the terms you set.
+- **Make player character:** Turns the companion into a player character.
+- **Remove companion:** Takes the companion out of the party for good. During an encounter it reads **Leave after encounter**.
+
+When a companion is disguised, bxvtt asks you to confirm before any of the first, third, or fourth actions, because the players then see the companion's true class. The same question comes before those commands on the **All** tab. When the table's rules have players control companions, it also comes before you add a disguised companion to the party. If you take the companion back, the players' party list shows the disguise again, but they already know.
+
+### Change how hiring goes
+
+**Reputation and ill will** has each player character's reputation as an employer, from 0 to -2, and an **Ill will** switch for the town. Both make people less willing to accept an offer. The game sets them when an offer goes badly, and you can set or clear them yourself.
 
 ## Clear a room, reveal a hidden thing, and free a door
 
@@ -246,7 +284,7 @@ Each of these sits where you read the thing in **Key**, or in **Now** for the ro
 - **Quests:** Each quest shows when it starts, the author's **Narration notes** for you, what the players read (**Offer** and **Completion**), and its objectives, rewards, and controls. Each objective shows its own **Narration notes** and the **Reveal** and **Progress** text the players read.
 - **Flags:** Each flag is listed by its key, exactly as the adventure writes it, such as `priory.sluice`, with its current value or **Not set**. Expand a flag to see every value the adventure uses, what sets or checks each one, and a **Set** button for each value. **Set** sends the value exactly as the adventure writes it, so a trigger or gate that checks it matches. **Set another value** opens a form for any other value, and the form offers the adventure's values as buttons. When a flag holds a value that the adventure never uses, its row shows **No match**. When the adventure reads a flag as a count, the flag also has an amount field and **Add**, which adds that amount to the count. The game refuses to add to a flag that holds text or true or false.
 - **Gates:** Each door or way out that only opens on a condition is listed by where it is, such as "Stairs down in the flooded stair". Expand a gate to see what it needs, the flag's current value when it needs a flag, **Show on map**, a button that sets that flag, your **Narration notes**, and the **Refusal** and **Success** text the players read.
-- **Triggers:** Each trigger is titled by the name the author gave it, or by its ID in words when it has no name, such as **Gashnak falls** for `gashnak_falls`, with what fires it on the line below. The search finds a trigger by its name and by its ID. Expand a trigger to fire it by hand with **Fire trigger**, record it as fired without running it with **Mark fired**, and read what it does, **When it fires** (your text), its **Narration notes**, and the **Journal entry** the players read.
+- **Triggers:** Each trigger is titled by the name the author gave it, or by its ID in words when it has no name, such as **Gashnak falls** for `gashnak_falls`, with what fires it on the line below. The search finds a trigger by its name and by its ID. Expand a trigger to fire it by hand with **Fire trigger**, which skips any part the game doesn't allow and tells you why, record it as fired without running it with **Mark fired**, and read what it does, **When it fires** (your text), its **Narration notes**, and the **Journal entry** the players read.
 
 A name inside one part, such as a flag key in a trigger's consequences or a trigger in a flag's uses, is a link. Select it to open that part and move to it. Long author text shows its first lines with **Show more**. **Show IDs** adds each trigger's, quest's, and objective's ID and each gate's cell. Two triggers whose IDs read the same in words, such as `dup_x` and `dup.x`, always show their IDs after the title, and two gates with the same title show their cells. On a phone, **Show on map** closes the table panels so the map you moved is in view.
 
