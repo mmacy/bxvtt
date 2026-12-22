@@ -238,3 +238,100 @@ export function allowExchange(snapshot: Snapshot): void {
     member_field: 'character_id',
   } as (typeof game.commands)[number]);
 }
+
+/** What a test sets on a retainer. The rest comes from the fixture's first member. */
+export interface RetainerFixture {
+  id?: string;
+  name?: string;
+  classId?: string;
+  className?: string;
+  level?: number;
+  wage?: number;
+  share?: number;
+  owed?: number;
+  adventureShare?: number;
+  unsettled?: boolean;
+  deserting?: boolean;
+  conditions?: string[];
+}
+
+/**
+ * Adds a retainer to the party and lets the party hire, pay, and dismiss people, which the recorded town fixtures
+ * predate. Every member of the fixture's party becomes a player character with no retainers yet and room for four.
+ *
+ * @returns The retainer, for a test that changes them further.
+ */
+export function addRetainer(
+  snapshot: Snapshot,
+  employerName: string,
+  fixture: RetainerFixture = {},
+): GameState['view']['party'][number] {
+  const game = allowRetainers(snapshot);
+  const { view } = game;
+  const employer = view.party.find((candidate) => candidate.name === employerName);
+  if (!employer) throw new Error(`No member named ${employerName}.`);
+  const retainer: GameState['view']['party'][number] = {
+    ...structuredClone(employer),
+    id: fixture.id ?? `character-000${view.party.length + 1}`,
+    name: fixture.name ?? 'Ysolde Fenn',
+    class_id: fixture.classId ?? 'fighter',
+    class_name: fixture.className ?? 'Fighter',
+    level: fixture.level ?? 1,
+    kind: 'retainer',
+    controller_id: fixture.deserting === true ? null : employer.id,
+    conditions: fixture.conditions ?? [],
+    retainer: {
+      employer_id: employer.id,
+      wage_cp_per_day: fixture.wage ?? 100,
+      treasure_share_pct: fixture.share ?? 50,
+      xp_share_pct: 50,
+      owed_cp: fixture.owed ?? 0,
+      deserting: fixture.deserting ?? false,
+      unsettled: fixture.unsettled ?? false,
+      adventure_share_cp: fixture.adventureShare ?? 0,
+    },
+  };
+  (retainer.inventory as Record<string, unknown>).valuables = [];
+  view.party.push(retainer);
+  view.marching_order = [...(view.marching_order ?? []), retainer.id];
+  view.town_dismiss_rejections = { ...view.town_dismiss_rejections, [retainer.id]: [] };
+  return retainer;
+}
+
+const RETAINER_COMMANDS = [
+  { command_type: 'seek_retainers', kind: 'play', class: 'party', member_field: null },
+  { command_type: 'offer_retainer', kind: 'play', class: 'member', member_field: 'character_id' },
+  { command_type: 'settle_retainers', kind: 'play', class: 'party', member_field: null },
+  { command_type: 'dismiss_retainer', kind: 'play', class: 'member', member_field: 'member_id' },
+] as const;
+
+/** Adds the commands about retainers and the view's fields for them, with nobody for hire and nothing owed. */
+export function allowRetainers(snapshot: Snapshot): GameState {
+  const game = snapshot.game;
+  if (!game) throw new Error('No game.');
+  if (game.commands.some((command) => command.command_type === 'seek_retainers')) return game;
+  game.commands.push(...(RETAINER_COMMANDS as unknown as typeof game.commands));
+  const { view } = game;
+  for (const member of view.party)
+    Object.assign(member, {
+      kind: 'player_character',
+      controller_id: member.id,
+      retainer: null,
+      retainer_limit: 4,
+      reputation: 0,
+    });
+  Object.assign(view, {
+    companions: [],
+    marching_order: view.party.map((member) => member.id),
+    town_applicants: [],
+    town_offer_rejections: {},
+    town_seek_retainers_rejections: [],
+    town_retainer_search_fee_gp: 5,
+    town_hiring_ill_will: false,
+    town_settle_rejections: [{ code: 'town.retainers.nothing_to_settle', params: {} }],
+    town_settle_funds_cp: 100_000,
+    town_dismiss_rejections: {},
+    town_enter_dungeon_rejections: [],
+  });
+  return game;
+}

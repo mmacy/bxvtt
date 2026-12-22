@@ -16,6 +16,7 @@ import {
   type TableData,
 } from '@/app';
 import { Button, Card, EmptyState, PageLayout, Skeleton, Spinner } from '@/ui';
+import { useTownUi } from '@/features/town/townUi';
 import { NameForm, ProfileMenu, homeNoticeState, type HomeNotice } from '@/features/home';
 import { ConnectionBanner } from './ConnectionBanner';
 import { GameMissing } from './GameMissing';
@@ -241,6 +242,7 @@ function TableSessionView({ tableId, token }: { tableId: string; token: string }
       useMapBus.getState().reset();
       useTableUi.getState().reset();
       useCombatStage.getState().reset();
+      useTownUi.getState().reset();
     },
     [tableId],
   );

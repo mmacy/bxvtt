@@ -19,6 +19,7 @@ const SECTION_ICON: Record<ServiceSection, IconName> = {
   temple: 'heart',
   treasure: 'gem',
   rest: 'rest',
+  retainers: 'users',
 };
 
 /** What each "Shop" button on the checklist does, since the label is the same on every line. */
@@ -214,6 +215,10 @@ const TOWN_COMMANDS = new Set([
   'equip_item',
   'exchange_coins',
   'travel_to_town',
+  'seek_retainers',
+  'offer_retainer',
+  'settle_retainers',
+  'dismiss_retainer',
 ]);
 
 /** The event types that headline each town command, in the order they read. Other lines wait behind "more". */
@@ -226,6 +231,11 @@ const HEADLINE: Record<string, readonly string[]> = {
   exchange_coins: ['coins_exchanged'],
   // The return to town lists a level gained, when the award on the way back brought one.
   travel_to_town: ['leveled_up'],
+  seek_retainers: ['applicants_found'],
+  // An accepted offer reads by the hire, because the answer has no line of its own.
+  offer_retainer: ['offer_answered', 'retainer_hired'],
+  settle_retainers: ['retainer_paid', 'member_removed'],
+  dismiss_retainer: ['member_removed'],
 };
 
 interface ActivityItem {

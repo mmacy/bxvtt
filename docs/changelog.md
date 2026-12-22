@@ -21,13 +21,16 @@ This release needs `bxapi` 0.23.0 or later, which runs `osrlib` 2.35.0 or later.
   - **Seats:** Only player characters have seats. When a retainer is promoted to a player character, the player who gave the retainer's orders gets the seat. Saves record this and restore it.
   - **The caller:** A caller whose character died keeps the role while they still order a living retainer.
   - **Secrets:** Players never receive the sheet or the true class of a companion whom the referee controls. The feed tells them what the referee does with the companion only when they can see it happen. A battle round waits for the companion's declaration, and the players see that it's made but not what it is. On a grid, they see what it is once the round opens.
+- **Hire, pay, and dismiss retainers in town (`@bxvtt/web`):** The town square has a **Retainers** card, and `H` opens its page:
+  - **Hiring:** **Look for retainers** spends a day and the town's fee. **Make an offer** opens a dialog where you choose the employer, the wage, and the share of treasure, and it shows whether the person joins, refuses, or takes offence.
+  - **Settling up:** After an adventure, the page lists what the party owes each retainer. You can sell treasure first, add bonuses, and pay, or pay what the party has when it is short. A receipt shows whose purses paid and who quit. **Set out** is unavailable until the party settles up, and the town square says so.
+  - **Dismissing:** The dialog says what the party pays the retainer and what they leave behind.
 - **Feed lines for hiring, wages, loyalty, and desertion (`@bxvtt/shared`):** The feed has a sentence for each new event, and every new refusal and command has text. A hire, a desertion, and a companion who joins stand out in the feed, and a day of wages is a minor line.
 - **Four rules in a table's ruleset (`@bxvtt/shared`):** The protocol accepts `companion_control`, `retainer_xp_pct`, `retainer_peril_checks`, and `retainer_adventure_checks`. `rulesetRange(name)` gives the limits of a rule that is a number.
 - **`orderSeat`, `orderedBy`, `membersOrderedBy`, and `marchingMembers` (`@bxvtt/shared/protocol`):** These functions say who gives a member's orders and list the whole party in marching order. `BattleEnd` has `companions` and `marching_order`, and `EntryNames` has `applicants`, `petrified`, and `companions`.
 - **`declared` in `TacticalState` (`@bxvtt/shared/protocol`):** The IDs of the members who have a stored declaration. For a companion whom the referee controls, a player's copy has the ID and nothing of the declaration.
 - **An icon for the normal human (`@bxvtt/web`):** The token of a normal human shows a walking stick with a tied bundle. It showed the person's initials.
-- **Shared pieces for the people of a party (`@bxvtt/web`, `@bxvtt/shared`):** `useCompany`, `PersonToken`, and `OrdersMark` in `@/app` list everyone in marching order and show who gives each person's orders. `TokenPortrait` has a `hired` prop that draws a retainer's coin. `@bxvtt/shared/text` has `shareShort`, `wagePhrase`, `formatCopperSum`, `classLevelLabel`, `classShortLabel`, and `classAndLevel`. No screen uses the token's coin yet.
-
+- **Shared pieces for the people of a party (`@bxvtt/web`, `@bxvtt/shared`):** `useCompany`, `PersonToken`, and `OrdersMark` in `@/app` list everyone in marching order and show who gives each person's orders. `TokenPortrait` has a `hired` prop that draws a retainer's coin. `@bxvtt/shared/text` has `shareShort`, `wagePhrase`, `formatCopperSum`, `classLevelLabel`, `classShortLabel`, and `classAndLevel`.
 - **Retainers, deserters, and companions in battle (`@bxvtt/web`):** The battle board, the grid, and the encounter panel show the whole party:
   - **The referee declares for a companion:** With the lens on, a referee has the companion's row, composer, and turn on the grid. A battle with a companion used to need **Resolve now**. Players see that the round waits for the referee and whether the referee has declared.
   - **Deserters flee:** A retainer who deserts has a **Deserting** badge. Their row offers **Flee**, and their turn on the grid offers only moves and exits. The playback shows the desertion in a beat of its own, after the blow that caused it.
@@ -41,9 +44,12 @@ This release needs `bxapi` 0.23.0 or later, which runs `osrlib` 2.35.0 or later.
 - **The server requires `bxapi` 0.23.0 and `osrlib` 2.35.0 (`@bxvtt/server`, `@bxvtt/shared`).**
 - **The character wizard offers only classes that gain levels (`@bxvtt/web`):** `bxapi` now lists the normal human as a class that any ability scores may take. The class list and **Roll everything** leave it out.
 - **A retainer acts on today's screens (`@bxvtt/web`):** The party list, the sheet, the town, and the battle boards treat a retainer as the employer's player's to order. On a grid, **End the party's turn** leaves out a companion whom the referee controls.
+- **Set out is unavailable while the party can't leave town (`@bxvtt/web`):** The button and its shortcut read the game's reason, such as a member who carries too much to move.
 
 ### Fixed
 
+- **Outfitter carts at another table (`@bxvtt/web`):** Items you added to a cart at one table no longer show in a character's cart at the next table or game you open.
+- **Names in "Recently in town" (`@bxvtt/web`):** A long player name no longer runs into the text beside it.
 - **A round that fails to resolve by itself says so (`@bxvtt/server`, `@bxvtt/shared`, `@bxvtt/web`):** When the game service failed as the server resolved a round that everyone had declared for, nobody was told, and the battle board went on saying that the round resolves now. The board now says what went wrong, and the caller and the referee have **Resolve now** to try again. `DeclarationsState.resolve_failed` holds the reason until a declaration changes or the round resolves.
 
 ## [0.22.0] - 2026-12-19

@@ -34,6 +34,17 @@
   box-shadow: var(--glow-accent);
 }
 
+.choice[aria-disabled='true'],
+.choice[aria-disabled='true']:hover {
+  border-color: var(--color-border);
+  background: var(--color-surface-2);
+  cursor: not-allowed;
+}
+
+.choice[aria-disabled='true'] > * {
+  opacity: 0.55;
+}
+
 .choiceText {
   display: flex;
   flex-direction: column;
@@ -105,4 +116,9 @@
 
 .dense .placeTitle {
   font-size: var(--text-2xl);
+}
+
+/* The colors of a dead token without the skull, for a person who left in anger. */
+.faded {
+  filter: grayscale(1) brightness(0.8);
 }
