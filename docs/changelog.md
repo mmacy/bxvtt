@@ -70,7 +70,7 @@ This release adds retainers, companions, and normal humans. It needs `bxapi` 0.2
 
 - **A round that fails to resolve by itself (`@bxvtt/server`, `@bxvtt/web`):** When `bxapi` failed after everyone had declared, the battle board went on saying that the round resolves now. It now says what went wrong, and the caller and the referee have **Resolve now** to try again.
 - **Battle keys behind a dialog (`@bxvtt/web`):** The keys that declare, attack, and end a turn worked while a dialog was open, such as a character's sheet. They now do nothing until you close it.
-- **Close in, round after round (`@bxvtt/web`):** After a character closed in, their row went on offering **Close in on** while they stood in melee. With **Suggest actions** on, the row now offers an attack as soon as the game accepts one.
+- **Close in, round after round (`@bxvtt/web`):** After a character closed in, their row went on offering **Close in on** while they stood in melee, so a player who pressed **Declare all** every round never attacked. The row now stops offering it once the character can attack from where they stand. It offers only **Actions** then, or the attack with **Suggest actions** on.
 - **A journal entry over the range track (`@bxvtt/web`):** A journal card stayed on top of the range track until you closed it. It now waits until the battle ends or you collapse the board.
 - **Results of a round (`@bxvtt/web`):** The damage dealt and the damage taken on the battle board were too dim to read.
 - **The track after a battle (`@bxvtt/web`):** The range track in the summary is only as tall as the people on it, so the summary starts higher on the screen.

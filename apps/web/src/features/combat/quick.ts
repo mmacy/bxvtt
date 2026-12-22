@@ -248,6 +248,22 @@ export interface OfferInput {
   previous: DeclarationBody | null;
   /** The member's suggestions, best first, from {@link quickCandidates}, or `null` when suggestions are off. */
   suggestions: readonly QuickCandidate[] | null;
+  /**
+   * With suggestions off, for a member who only closed in last round: their attacks from where they stand, from
+   * {@link standingAttacks}. They're never offered. One that bxapi accepts says that the member has no need to close
+   * in again.
+   */
+  standing?: readonly QuickCandidate[];
+}
+
+/** Whether a declaration closes in without an attack. */
+export function isPlainClose(body: DeclarationBody): boolean {
+  return body.action === 'move' && body.move === 'close';
+}
+
+/** The attacks from where the member stands, from {@link quickCandidates}. */
+export function standingAttacks(list: readonly QuickCandidate[]): QuickCandidate[] {
+  return list.filter((entry) => entry.type === 'attack' && !entry.option.close);
 }
 
 /** A way to send last round's action again, with the candidate bxapi judges it as. */
@@ -297,7 +313,7 @@ function previousKind(body: DeclarationBody, kind: 'melee' | 'missile' | null): 
   if (body.action === 'attack')
     return kind === 'missile' ? 'missile' : body.move === 'close' ? 'close' : 'melee';
   if (body.action === 'cast') return 'cast';
-  if (body.action === 'move' && body.move === 'close') return 'close';
+  if (isPlainClose(body)) return 'close';
   return 'hold';
 }
 
@@ -305,8 +321,9 @@ function previousKind(body: DeclarationBody, kind: 'melee' | 'missile' | null): 
  * Picks each member's offer, from one request that carries every member's candidates. Each candidate is judged in
  * place of its member's saved declaration, beside everyone else's.
  *
- * 1. Last round's action, when bxapi accepts it (or nothing could be checked). After a close without an attack, and
- *    with suggestions on, an attack from where the member stands comes first.
+ * 1. Last round's action, when bxapi accepts it (or nothing could be checked). After a close without an attack, a
+ *    member who can attack from where they stand gets no second close: the offer is that attack with suggestions on,
+ *    and nothing with suggestions off.
  * 2. Otherwise, with suggestions on, the first suggestion bxapi accepts.
  * 3. Otherwise last round's action, disabled, with bxapi's reason.
  *
@@ -353,7 +370,7 @@ export async function pickOffers(
       variantsOf[memberId] = variants;
       previousAt[memberId] = variants.map((v) => push(v.candidate));
     }
-    suggestionAt[memberId] = (input.suggestions ?? []).map((entry) => {
+    suggestionAt[memberId] = (input.suggestions ?? input.standing ?? []).map((entry) => {
       const c = previewOf(memberId, entry);
       return c === null ? undefined : push(c);
     });
@@ -443,11 +460,12 @@ export async function pickOffers(
       }
       // Nothing can be checked without an answer.
       if (answer.unavailable) return offerPrevious(original, null, null);
-      // bxapi accepts a close at melee distance too, so a member who closed in last round is offered an attack from
-      // where they stand first, or **Declare all** would never attack.
-      if (original.action === 'move' && original.move === 'close' && input.suggestions !== null) {
-        const attack = await suggest(memberId, input.suggestions, true);
-        if (attack !== null) return attack;
+      // bxapi accepts a close at melee distance too, so a member who closed in last round and can attack from where
+      // they stand isn't offered the close again, or **Declare all** would close in every round and never attack.
+      const attacks = input.suggestions ?? input.standing;
+      if (isPlainClose(original) && attacks !== undefined) {
+        const attack = await suggest(memberId, attacks, true);
+        if (attack !== null) return input.suggestions === null ? null : attack;
       }
       for (const [place, variant] of variants.entries()) {
         const judgement = answer.judgements[previousAt[memberId]?.[place] ?? -1];

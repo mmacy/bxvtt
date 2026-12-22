@@ -332,9 +332,9 @@ describe('pickOffers', () => {
       ...standing,
       option: { close: true, weapon: sword, body: { action: 'attack', weapon_id: 'sword', move: 'close' } },
     };
-    const offer = (reaches: boolean, suggestions: QuickCandidate[] | null) =>
+    const offer = (reaches: boolean, suggestions: QuickCandidate[] | null, attacks?: QuickCandidate[]) =>
       pickOffers(
-        { flarg: { previous, suggestions } },
+        { flarg: { previous, suggestions, ...(attacks && { standing: attacks }) } },
         { flarg: gear },
         ctx,
         vi.fn(async (candidates: readonly PreviewCandidate[]) =>
@@ -366,8 +366,16 @@ describe('pickOffers', () => {
       });
     });
 
-    it('repeats the close with suggestions off', async () => {
-      expect((await offer(true, null)).flarg).toMatchObject({ source: 'previous', body: { move: 'close' } });
+    it('offers nothing with suggestions off, once the member reaches from where they stand', async () => {
+      expect((await offer(true, null, [standing])).flarg).toBeNull();
+    });
+
+    it('repeats the close with suggestions off while nobody is in reach', async () => {
+      expect((await offer(false, null, [standing])).flarg).toMatchObject({
+        source: 'previous',
+        refused: null,
+        body: { move: 'close' },
+      });
     });
   });
 
