@@ -67,6 +67,7 @@ import { PlaybackStrip } from './PlaybackStrip';
 import type { AnyEvent } from './playback';
 import { MonsterRoster, RefereeActions } from './RefereeTools';
 import { useEncounterCommands, useEncounterOpening, type EncounterCommands } from './useEncounterCommands';
+import { takesOrders } from './people';
 import { useCombatUi } from './state';
 import { ACCEPT_ALL, usePlayback } from './usePlayback';
 import { useRecordSnapshots } from './useSnapshots';
@@ -203,7 +204,8 @@ export function EncounterPanel() {
         </Banner>
       )}
 
-      <PartyOptions encounter={encounter} party={party} commands={commands} ctx={ctx} />
+      {/* bxapi refuses every command that names a deserter, so the choices list only the people who take orders. */}
+      <PartyOptions encounter={encounter} party={party.filter(takesOrders)} commands={commands} ctx={ctx} />
 
       <PlaybackStrip
         playback={playback}
@@ -921,9 +923,13 @@ function UseItemPopover({
   const item = items.find((i) => i.id === itemId) ?? items[0];
   const [target, setTarget] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const party = useParty();
+  const drinkers = encounter.declarers.filter((id) =>
+    party.every((person) => person.id !== id || takesOrders(person)),
+  );
   const targets =
     item?.kind === 'potion'
-      ? encounter.declarers.map((id) => ({
+      ? drinkers.map((id) => ({
           value: id,
           label: id === memberId ? `${memberName(id, ctx)} drinks it` : `Give it to ${memberName(id, ctx)}`,
         }))

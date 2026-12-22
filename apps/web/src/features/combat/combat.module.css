@@ -466,7 +466,13 @@
   flex: 0 0 90px;
 }
 
-.memberShort .memberNameText {
+.memberName > * {
+  flex: none;
+}
+
+/* A long name gives way before the badge after it. */
+.memberName > .memberNameText {
+  flex: 0 1 auto;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -516,7 +522,7 @@
 
 .memberWho {
   display: grid;
-  flex: 0 0 120px;
+  flex: 0 0 160px;
   gap: 2px;
   min-width: 0;
 }

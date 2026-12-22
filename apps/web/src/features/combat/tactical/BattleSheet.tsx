@@ -5,10 +5,10 @@
  * rounds when one of them has something to declare.
  */
 import { useEffect } from 'react';
-import { useParty } from '@/app';
 import { Badge, IconButton, useMediaQuery, breakpoints } from '@/ui';
 import { conditionLabel } from '@bxvtt/shared/text';
 import { BattleBody, BattleHeading } from './BattleTab';
+import { useBattlePeople } from '../people';
 import { useFrame } from './frame';
 import { usePartyInPhases } from './frameHooks';
 import { useMyCombatants, useTacticalSlice, useTacticalView } from './hooks';
@@ -25,13 +25,14 @@ export function useCompactBattle(): boolean {
 /** The selected member's name and status, and the one line. */
 function Peek() {
   const view = useTacticalView();
-  const party = useParty();
+  const fighters = useBattlePeople();
   const selected = useTacticalUi((s) => s.selected);
   const monstersActing = useTacticalUi((s) => s.monstersActing);
   const line = useStatusSentence();
   const inPhases = usePartyInPhases();
   if (view === null || monstersActing) return null;
-  const member = party.find((entry) => entry.id === selected);
+  const person = fighters.find((entry) => entry.person.id === selected)?.person;
+  const member = person?.member ?? person?.companion;
   const status = member ? listedStatus(memberStatus(view, member.id), inPhases) : null;
   const condition = member?.conditions.find((entry) => entry !== 'dead');
   return (
@@ -39,7 +40,9 @@ function Peek() {
       {member && (
         <p className={styles.peekMember}>
           <strong>{member.name}</strong>
-          {condition ? (
+          {person?.deserting ? (
+            <Badge tone="danger">Deserting</Badge>
+          ) : condition ? (
             <Badge>{conditionLabel(condition)}</Badge>
           ) : (
             status && (

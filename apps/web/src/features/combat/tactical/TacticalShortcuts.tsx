@@ -6,6 +6,7 @@
 import { audienceClause, capitalizeFirst, memberName, joinList } from '@bxvtt/shared/text';
 import { useEffect, useEffectEvent, useRef } from 'react';
 import { useShortcut, useTextContext } from '@/app';
+import { useCombatPeople } from '../people';
 import { centreOnSelected, toggleFollow } from './camera';
 import {
   useDeclareCommands,
@@ -81,6 +82,7 @@ export function TacticalShortcuts() {
   const view = useTacticalView();
   const { state } = useTacticalSlice();
   const mine = useMyCombatants();
+  const people = useCombatPeople();
   const workOf = useWorkOf();
   const phase = usePhase();
   const ctx = useTextContext();
@@ -126,9 +128,9 @@ export function TacticalShortcuts() {
     run: () => {
       if (!state || selected === null || !mine.includes(selected)) return;
       if (declarationState(state.declarations[selected]) !== 'undecided') return;
-      // A member with nothing to declare has no button for it, so the key does nothing either.
+      // A member with nothing to declare has no button for it, and neither has a deserter, so the key does nothing.
       const option = state.options?.members.find((entry) => entry.character_id === selected);
-      if (!hasSomethingToDeclare(option)) return;
+      if (!hasSomethingToDeclare(option) || people.isDeserting(selected)) return;
       void declare.store(selected, {});
     },
   });

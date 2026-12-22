@@ -16,6 +16,7 @@ import {
   useSendCommand,
   type Permission,
 } from '@/app';
+import { takesOrders } from './people';
 import type { AnyEvent } from './playback';
 
 /** The surprise the encounter opened with, from the newest `encounter_started` event in the feed. */
@@ -56,9 +57,9 @@ export function openingFrom(feed: readonly FeedEntry[]): ReturnType<typeof useEn
   return { partySurprised: false, monstersSurprised: false, refereeEvents };
 }
 
-/** The member with the best reaction modifier among those who can act, for "who speaks". */
+/** The member with the best reaction modifier among those who can act, for "who speaks". A deserter never speaks. */
 export function bestSpeaker(party: readonly MemberView[], declarers: readonly string[]): MemberView | null {
-  const able = party.filter((m) => declarers.includes(m.id));
+  const able = party.filter((m) => declarers.includes(m.id) && takesOrders(m));
   let best: MemberView | null = null;
   for (const member of able)
     if (best === null || member.npc_reaction_modifier > best.npc_reaction_modifier) best = member;

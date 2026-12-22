@@ -7,17 +7,27 @@
  * `can_hide` options belong below the attacks, in a section each, and a pick on the board (3.6) takes over this
  * panel's body with its own heading.
  */
-import type { MemberView, TacticalAttackOption, TacticalTurnPreview } from '@bxvtt/shared/bxapi';
+import type { TacticalAttackOption, TacticalTurnPreview } from '@bxvtt/shared/bxapi';
 import { capitalizeFirst, conditionLabel, describeRejection, entityName } from '@bxvtt/shared/text';
 import { useMemo, useRef } from 'react';
 import { Avatar, Badge, Banner, Button, ConditionChip, DropdownMenu, HpBar, type MenuEntry } from '@/ui';
-import { memberClassName, useEncounter, useSendCommand, useTextContext } from '@/app';
+import {
+  kindPhrase,
+  levelClassLine,
+  OrdersMark,
+  useEncounter,
+  useIsReferee,
+  useSendCommand,
+  useTextContext,
+} from '@/app';
 import { conditionTone } from '@/features/sheet/SheetSections';
 import { FreeReadyButton, readyingIsFree } from '../FreeReady';
-import { useCombatPeople } from '../people';
+import { type ActingMember } from '../model';
+import { useCombatPeople, type BattlePerson } from '../people';
 import { useMyCombatants, useTacticalSlice, useTacticalView } from './hooks';
 import {
   attackEntries,
+  deserterHint,
   declaredBadges,
   groupAttacks,
   memberStatus,
@@ -127,15 +137,18 @@ function Choices({
   member,
   preview,
   stale,
+  deserting,
 }: {
-  member: MemberView;
+  member: ActingMember;
   preview: TacticalTurnPreview;
   stale: boolean;
+  /** Whether the member is a retainer who deserts, so their turn has only their moves. */
+  deserting: boolean;
 }) {
   // While the choices are older than the game, every button waits, with no reason text. The turn's actions say so.
   const turn = useTurnActions(member.id, preview);
   const ctx = useTextContext();
-  const hint = moveHint(preview, ctx);
+  const hint = deserting ? deserterHint(preview, member.name) : moveHint(preview, ctx);
   const groups = groupAttacks(preview);
   const order = useMemo(() => sheetItemOrder(member.inventory), [member.inventory]);
   return (
@@ -168,7 +181,7 @@ function CardReady({
   member,
   section,
 }: {
-  member: MemberView;
+  member: ActingMember;
   section: React.RefObject<HTMLElement | null>;
 }) {
   const encounter = useEncounter();
@@ -205,7 +218,10 @@ function CardReady({
 }
 
 /** The selected member's card and what they can do. */
-export function TurnPanel({ member }: { member: MemberView }) {
+export function TurnPanel({ fighter }: { fighter: BattlePerson }) {
+  const { person: member, sheet } = fighter;
+  const known = member.member ?? member.companion;
+  const referee = useIsReferee();
   const view = useTacticalView();
   const { state, fresh } = useTacticalSlice();
   const mine = useMyCombatants();
@@ -224,8 +240,8 @@ export function TurnPanel({ member }: { member: MemberView }) {
   const preview = state.turns[member.id];
   const badges = declaredBadges(state.previous[member.id], ctx);
   const disrupted = view.disrupted.includes(member.id);
-  const dead = member.conditions.includes('dead');
-  const conditions = member.conditions.filter((condition) => condition !== 'dead');
+  const { dead } = member;
+  const conditions = known.conditions.filter((condition) => condition !== 'dead');
   const acting = view.acting.includes(member.id);
 
   // The choices have loaded and no pick is open, so the member can ready before acting.
@@ -242,6 +258,9 @@ export function TurnPanel({ member }: { member: MemberView }) {
     );
   } else if (status === 'left') {
     body = null;
+  } else if (sheet === null) {
+    // A companion whom the referee controls. The status line says who everyone waits for.
+    body = referee && <p className={styles.hint}>Turn on the referee lens to declare for {member.name}.</p>;
   } else if (yours && acting) {
     if (state.unavailable || !preview) {
       body = <p className={styles.hint}>This turn&apos;s choices didn&apos;t load. Trying again.</p>;
@@ -250,7 +269,7 @@ export function TurnPanel({ member }: { member: MemberView }) {
         pick?.memberId === member.id ? (
           <PickPanel pick={pick} />
         ) : (
-          <Choices member={member} preview={preview} stale={!fresh} />
+          <Choices member={sheet} preview={preview} stale={!fresh} deserting={member.deserting} />
         );
     }
   }
@@ -265,17 +284,25 @@ export function TurnPanel({ member }: { member: MemberView }) {
       <div className={styles.card} data-turn-card="">
         <div className={styles.cardHead}>
           <h3 className={styles.name}>{member.name}</h3>
-          {owner && !yours && <Avatar name={owner.name} color={owner.color} size="xs" />}
+          {member.deserting && !dead ? (
+            <Badge tone="danger">Deserting</Badge>
+          ) : member.companion !== null && sheet === null ? (
+            <OrdersMark id={member.id} person={member} />
+          ) : (
+            owner && !yours && <Avatar name={owner.name} color={owner.color} size="xs" />
+          )}
         </div>
         <span className={styles.meta}>
-          Level {member.level} {memberClassName(member)}
+          {[levelClassLine(sheet ?? known), kindPhrase(member)].filter(Boolean).join(', ')}
         </span>
-        <HpBar
-          current={member.current_hp}
-          max={member.max_hp}
-          size="sm"
-          label={`${member.name}'s hit points`}
-        />
+        {sheet !== null && (
+          <HpBar
+            current={sheet.current_hp}
+            max={sheet.max_hp}
+            size="sm"
+            label={`${member.name}'s hit points`}
+          />
+        )}
         <div className={styles.chips}>
           {dead && <ConditionChip label="Dead" tone="harm" icon="skull" />}
           {conditions.map((condition) => (
@@ -287,7 +314,7 @@ export function TurnPanel({ member }: { member: MemberView }) {
           ))}
           {!disrupted && badges.map((badge) => <Badge key={badge}>{badge}</Badge>)}
         </div>
-        {readyHere && <CardReady member={member} section={section} />}
+        {readyHere && sheet !== null && !member.deserting && <CardReady member={sheet} section={section} />}
       </div>
       {body}
     </section>

@@ -3,7 +3,7 @@
  * exits, a blow at a body, handing an item over, waking a sleeper, and readying an item. A button exists only for an
  * option that the member's turn preview lists, and a magic option that the session can't take shows its reason.
  */
-import type { MemberView, TacticalTurnPreview } from '@bxvtt/shared/bxapi';
+import type { TacticalTurnPreview } from '@bxvtt/shared/bxapi';
 import { useEffect } from 'react';
 import { capitalizeFirst, itemName, memberName } from '@bxvtt/shared/text';
 import { useTextContext } from '@/app';
@@ -25,7 +25,7 @@ import {
   type MagicGroup,
 } from './actions';
 import { readyingIsFree } from '../FreeReady';
-import { memberGear, putAwayNote, readyTitle } from '../model';
+import { memberGear, putAwayNote, readyTitle, type ActingMember } from '../model';
 import { useTacticalUi } from './state';
 import { useTacticalView } from './hooks';
 import { doorways, exitEnds } from './tactics';
@@ -122,7 +122,7 @@ function MagicButton({ group, turn }: { group: MagicGroup; turn: TurnActions }) 
 }
 
 /** One button for each magic option the preview lists, apart from handing an item over, waking, and readying. */
-export function MagicSection({ member, preview }: { member: MemberView; preview: TacticalTurnPreview }) {
+export function MagicSection({ member, preview }: { member: ActingMember; preview: TacticalTurnPreview }) {
   const ctx = useTextContext();
   const turn = useTurnActions(member.id, preview);
   const groups = magicGroups(preview.magic, (option) => itemKindOf(member, option.item_id, ctx));
@@ -141,7 +141,7 @@ export function MagicSection({ member, preview }: { member: MemberView; preview:
 }
 
 /** Hide, doors, exits, bodies, handing an item over, waking a sleeper, and readying an item. */
-export function OtherActions({ member, preview }: { member: MemberView; preview: TacticalTurnPreview }) {
+export function OtherActions({ member, preview }: { member: ActingMember; preview: TacticalTurnPreview }) {
   const ctx = useTextContext();
   const turn = useTurnActions(member.id, preview);
   const view = useTacticalView();
@@ -282,7 +282,7 @@ export function OtherActions({ member, preview }: { member: MemberView; preview:
 }
 
 /** Magic and items, then the other actions, as the turn preview lists them. */
-export function ActionSections({ member, preview }: { member: MemberView; preview: TacticalTurnPreview }) {
+export function ActionSections({ member, preview }: { member: ActingMember; preview: TacticalTurnPreview }) {
   return (
     <>
       <MagicSection member={member} preview={preview} />

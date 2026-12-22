@@ -11,7 +11,13 @@
  * entries that arrive, and releases the hold when it has played every entry up to the game's revision. When no entry
  * comes, which is the case for a command that has no events, the hold ends after a short wait.
  */
-import type { EncounterGroupView, MemberView, TacticalView } from '@bxvtt/shared/bxapi';
+import type {
+  CompanionView,
+  EncounterGroupView,
+  MemberView,
+  PlayerView,
+  TacticalView,
+} from '@bxvtt/shared/bxapi';
 import type { GameEntry, RefereeState } from '@bxvtt/shared/protocol';
 import { conditionLabel, entityName, spellFormName } from '@bxvtt/shared/text';
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
@@ -25,6 +31,7 @@ import {
   useTextContext,
   type PlaybackSpeed,
 } from '@/app';
+import { sheetOfCompanion, type ActingMember } from '../model';
 import { useCombatUi } from '../state';
 import type { Board } from './board';
 import { stageEvents, type StageHelpers } from './stage';
@@ -43,8 +50,27 @@ import {
 export interface Scene {
   view: TacticalView;
   party: readonly MemberView[];
+  /** The companions whom the referee controls, as the players see them. */
+  companions?: readonly CompanionView[];
   groups: readonly EncounterGroupView[] | undefined;
   referee: RefereeState | null;
+}
+
+/** The IDs of everyone in the party, and of the companions among them whose sheets the players don't see. */
+export function partyIdsOf(view: PlayerView | undefined): { all: string[]; hidden: string[] } {
+  const hidden = (view?.companions ?? []).map((companion) => companion.id);
+  return { all: [...(view?.party ?? []).map((member) => member.id), ...hidden], hidden };
+}
+
+/**
+ * The sheet a scene has for a person of the party: a member's, or for a referee with the lens on, a companion's. It's
+ * `null` for a companion whose sheet the viewer doesn't see.
+ */
+export function actingSheet(scene: Scene, id: string | null): ActingMember | null {
+  const member = scene.party.find((entry) => entry.id === id);
+  if (member !== undefined) return member;
+  const companion = scene.companions?.find((entry) => entry.id === id);
+  return companion === undefined ? null : sheetOfCompanion(companion, scene.referee);
 }
 
 /** How long a held scene waits for an entry that doesn't come, in milliseconds. */
@@ -123,13 +149,15 @@ export function useTacticalPlayback({ latest, boardRef, hitDiceOf }: PlaybackInp
   const setProgress = useCombatStage((s) => s.setProgress);
   const setUiPlayback = useCombatUi((s) => s.setPlayback);
 
-  const partyIds = (game?.view.party ?? []).map((member) => member.id);
+  const partyIds = partyIdsOf(game?.view);
   // The entry that opened this battle with the monsters' turns already played, which plays from the scene before it.
   const [opening] = useState(() => {
     const entry = openingToPlay(feed, sessionId, revision, (candidate) =>
-      viewerEvents(candidate, lens, partyIds),
+      viewerEvents(candidate, lens, partyIds.all, partyIds.hidden),
     );
-    return entry === null ? null : { entry, events: viewerEvents(entry, lens, partyIds) };
+    return entry === null
+      ? null
+      : { entry, events: viewerEvents(entry, lens, partyIds.all, partyIds.hidden) };
   });
   // The scene before the newest revision, which the board holds while the revision's entries play.
   const [track, setTrack] = useState({ revision, scene: latest });
@@ -157,9 +185,9 @@ export function useTacticalPlayback({ latest, boardRef, hitDiceOf }: PlaybackInp
   const speed = reduce ? 0 : SPEED_FACTORS[speedSetting];
 
   // The newest things the playback reads, which change while it runs.
-  const live = useRef({ latest, ctx, lens, hitDiceOf, revision, party: game?.view.party ?? [] });
+  const live = useRef({ latest, ctx, lens, hitDiceOf, revision, partyIds });
   useEffect(() => {
-    live.current = { latest, ctx, lens, hitDiceOf, revision, party: game?.view.party ?? [] };
+    live.current = { latest, ctx, lens, hitDiceOf, revision, partyIds };
   });
 
   const queue = useRef<GameEntry[]>([]);
@@ -200,12 +228,8 @@ export function useTacticalPlayback({ latest, boardRef, hitDiceOf }: PlaybackInp
 
   const playEntry = useCallback(
     async (entry: GameEntry, board: Board): Promise<void> => {
-      const { lens: seeAll, party } = live.current;
-      const events = viewerEvents(
-        entry,
-        seeAll,
-        party.map((member) => member.id),
-      );
+      const { lens: seeAll, partyIds: ids } = live.current;
+      const events = viewerEvents(entry, seeAll, ids.all, ids.hidden);
       await stageEvents(board, events, helpers(), (event) => {
         // The monsters keep acting through their hits and deaths, until a party member's turn begins.
         if (monsterActs(event)) setMonstersActing(true);
@@ -252,12 +276,8 @@ export function useTacticalPlayback({ latest, boardRef, hitDiceOf }: PlaybackInp
     for (const entry of arrived) {
       // The sender's own game state can open the battle before the entry with the monsters' turns arrives. The board
       // then shows the scene after them, so it goes back to the scene before them to play them.
-      const { lens: seeAll, party, latest: after } = live.current;
-      const events = viewerEvents(
-        entry,
-        seeAll,
-        party.map((member) => member.id),
-      );
+      const { lens: seeAll, partyIds: ids, latest: after } = live.current;
+      const events = viewerEvents(entry, seeAll, ids.all, ids.hidden);
       if (entry.revision === mountRevision.current && opensWithMonstersActing(events)) {
         markOpeningPlayed(entry);
         if (after !== null)

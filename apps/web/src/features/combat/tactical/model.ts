@@ -233,6 +233,17 @@ export function moveHint(preview: TacticalTurnPreview, ctx: TextContext): string
   return describeRejection({ code: why.code, params: toParamMap(why.params) }, ctx);
 }
 
+/**
+ * The line under a deserter's card, which takes the place of {@link moveHint}: that they only flee, or that they can't.
+ * It's `null` once their move is over, when what remains is the end of their turn.
+ */
+export function deserterHint(preview: TacticalTurnPreview, name: string): string | null {
+  if (preview.moves.length > 0 || preview.exits.length > 0)
+    return `${name} won't do anything but flee. Move them toward an exit.`;
+  const why = preview.move_rejection;
+  return !why || ANSWERS_AN_ACTION.has(why.code) ? null : `${name} wants to flee but can't move.`;
+}
+
 // Attacks ---------------------------------------------------------------------------------------------------
 
 /** A target and the ways the member can attack it. */

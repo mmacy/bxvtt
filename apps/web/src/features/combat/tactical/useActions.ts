@@ -5,7 +5,14 @@
 import { useCallback, useEffect, useMemo } from 'react';
 import { useTextContext } from '@/app';
 import type { TacticalActionBody } from '@bxvtt/shared/protocol';
-import { getApi, useParty, useSendCommand, useTableStore, useTableStoreApi, type SendResult } from '@/app';
+import {
+  getApi,
+  usePlayerView,
+  useSendCommand,
+  useTableStore,
+  useTableStoreApi,
+  type SendResult,
+} from '@/app';
 import {
   actionKey,
   areaAction,
@@ -17,6 +24,7 @@ import {
   type Pick,
 } from './pick';
 import { useTacticalUi } from './state';
+import { partyIdsOf } from './usePlayback';
 
 export interface ActionCommands {
   /** Whether a command is on its way, so the controls wait. */
@@ -112,10 +120,10 @@ export function useAreaAnswer(): AreaAnswer {
   return useMemo(() => areaAnswer(pick, aim, area, revision), [pick, aim, area, revision]);
 }
 
-/** The IDs of the party's members. */
+/** The IDs of everyone in the party, the companions whom the referee controls included. */
 export function usePartyIds(): ReadonlySet<string> {
-  const party = useParty();
-  return useMemo(() => new Set(party.map((member) => member.id)), [party]);
+  const view = usePlayerView();
+  return useMemo(() => new Set(partyIdsOf(view ?? undefined).all), [view]);
 }
 
 /**

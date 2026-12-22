@@ -44,6 +44,12 @@ export interface FightSummary {
   /** What the slain left on the floor, as phrases. */
   loot: string[];
   fallen: string[];
+  /** The names of the retainers who deserted as the fight ended. */
+  deserted: string[];
+  /** The names of the people who joined the party in the fight. */
+  joined: string[];
+  /** The names of the people who left the party in the fight, without those who deserted. */
+  left: string[];
 }
 
 function str(event: AnyEvent, key: string): string | null {
@@ -228,6 +234,9 @@ export function summarizeFight(events: readonly AnyEvent[], ctx: TextContext): F
   const awards: FightSummary['awards'] = [];
   const loot: string[] = [];
   const fallen: string[] = [];
+  const deserted: string[] = [];
+  const joined: string[] = [];
+  const left: string[] = [];
   let lootGp = 0;
   const lootCoins: Required<Coins> = { pp: 0, gp: 0, ep: 0, sp: 0, cp: 0 };
 
@@ -315,6 +324,14 @@ export function summarizeFight(events: readonly AnyEvent[], ctx: TextContext): F
         if (idKind(target) === 'character' && !fallen.includes(target)) fallen.push(target);
         break;
       }
+      case 'member_added':
+      case 'member_removed': {
+        const name = str(event, 'name') ?? memberName(str(event, 'character_id') ?? '', learned);
+        if (event.event_type === 'member_added') joined.push(name);
+        else if (event.reason === 'deserted') deserted.push(name);
+        else left.push(name);
+        break;
+      }
       case 'condition_gained': {
         const target = str(event, 'target_id') ?? '';
         if (
@@ -395,6 +412,9 @@ export function summarizeFight(events: readonly AnyEvent[], ctx: TextContext): F
     awards,
     loot,
     fallen: fallen.map((id) => memberName(id, learned)),
+    deserted,
+    joined,
+    left,
   };
 }
 

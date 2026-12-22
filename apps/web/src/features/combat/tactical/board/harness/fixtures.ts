@@ -37,7 +37,16 @@ function wallsAroundSeen(seen: readonly Square[], exits: readonly string[]): str
   return [...walls];
 }
 
-const CLASSES = ['fighter', 'cleric', 'magic_user', 'thief', 'dwarf', 'elf', 'halfling'] as const;
+const CLASSES = [
+  'fighter',
+  'cleric',
+  'magic_user',
+  'thief',
+  'dwarf',
+  'elf',
+  'halfling',
+  'normal_human',
+] as const;
 const NAMES: Record<(typeof CLASSES)[number], string> = {
   fighter: 'Brenna',
   cleric: 'Tomas',
@@ -46,10 +55,13 @@ const NAMES: Record<(typeof CLASSES)[number], string> = {
   dwarf: 'Dagna',
   elf: 'Aelar',
   halfling: 'Pip',
+  normal_human: 'Wat',
 };
 
-/** One monster family id for each shape of figure. */
-const MONSTER_FAMILIES: Record<ShapeName, string> = {
+type MonsterShape = Exclude<ShapeName, 'normal_human'>;
+
+/** One monster family id for each shape of figure that a monster has. */
+const MONSTER_FAMILIES: Record<MonsterShape, string> = {
   fighter: 'veteran',
   cleric: 'acolyte',
   magic_user: 'medium',
@@ -234,7 +246,8 @@ function hallScene(kind: HallKind, label: string): Scene {
 
 /** Every party figure in a row, and one monster of each shape in the rows below. */
 function figuresScene(): Scene {
-  const monsters = SHAPES.map((shape, index) =>
+  const shapes = SHAPES.filter((shape): shape is MonsterShape => shape !== 'normal_human');
+  const monsters = shapes.map((shape, index) =>
     monster(
       index + 1,
       MONSTER_FAMILIES[shape],

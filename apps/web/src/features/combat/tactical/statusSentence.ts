@@ -8,7 +8,7 @@ import { useCaller, useCanActForParty, useIsReferee, useTextContext } from '@/ap
 import { useCombatPeople } from '../people';
 import { useFrame } from './frame';
 import { useMyCombatants, useTacticalSlice, useTacticalView } from './hooks';
-import { moveHint, roundToShow } from './model';
+import { deserterHint, moveHint, roundToShow } from './model';
 import { useTacticalUi } from './state';
 
 /**
@@ -52,6 +52,7 @@ export function useStatusSentence(): string | null {
   const account = useFrame((s) => s.account);
   const selected = useTacticalUi((s) => s.selected);
   const mine = useMyCombatants();
+  const people = useCombatPeople();
   if (view === null || state === null) return null;
   if (account) return account.lines[0] ?? null;
   const round = roundToShow(view);
@@ -61,7 +62,10 @@ export function useStatusSentence(): string | null {
   }
   const preview = selected !== null && mine.includes(selected) ? state.turns[selected] : undefined;
   if (preview && fresh) {
-    const hint = moveHint(preview, ctx);
+    const hint =
+      selected !== null && people.isDeserting(selected)
+        ? deserterHint(preview, memberName(selected, ctx))
+        : moveHint(preview, ctx);
     if (hint) return hint;
   }
   return waiting;

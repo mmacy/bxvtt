@@ -5,6 +5,7 @@
  * never gets a monster's.
  */
 import type {
+  CompanionView,
   EncounterGroupView,
   MemberView,
   MonsterInstance,
@@ -13,6 +14,7 @@ import type {
 } from '@bxvtt/shared/bxapi';
 import type { RefereeState } from '@bxvtt/shared/protocol';
 import { creatureNames } from '@bxvtt/shared/text';
+import { sheetOfCompanion } from '../model';
 import { spriteFor, type BoardToken, type Facing } from './board';
 
 const FACINGS: readonly Facing[] = [
@@ -93,6 +95,8 @@ function conditionsOf(instance: MonsterInstance): string[] {
 export interface TokenInput {
   view: TacticalView;
   party: readonly MemberView[];
+  /** The companions whom the referee controls, as the players see them. */
+  companions?: readonly CompanionView[];
   /** The player view's encounter groups, which name each monster and say what it is. */
   groups: readonly EncounterGroupView[] | undefined;
   /** The referee's state, for a referee with the lens on, and `null` for everyone else. */
@@ -165,12 +169,17 @@ export function tacticalTokens(input: TokenInput): BoardToken[] {
       target: targets.has(combatant.id),
     } satisfies Partial<BoardToken>;
     if (combatant.side === 'party') {
+      const companion = input.companions?.find((entry) => entry.id === combatant.id);
       const member = party.find((entry) => entry.id === combatant.id);
+      // A companion is drawn as the class the players see, for a referee too, and only a referee's state has their hit
+      // points.
+      const person = member ?? companion;
+      const sheet = member ?? (companion && sheetOfCompanion(companion, referee));
       tokens.push({
         ...base,
-        name: member?.name ?? 'Party member',
-        sprite: spriteFor({ side: 'party', classId: member?.class_id }),
-        hp: member ? { current: member.current_hp, max: member.max_hp } : null,
+        name: person?.name ?? 'Party member',
+        sprite: spriteFor({ side: 'party', classId: person?.class_id }),
+        hp: sheet ? { current: sheet.current_hp, max: sheet.max_hp } : null,
       });
       continue;
     }

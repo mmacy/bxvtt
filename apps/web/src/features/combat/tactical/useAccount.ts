@@ -11,6 +11,7 @@ import { type AccountPart, monsterActed, monstersAccount } from './account';
 import { useFrame } from './frame';
 import { viewerEvents } from './playbackOpening';
 import { useTacticalView } from './hooks';
+import { partyIdsOf } from './usePlayback';
 import { useTacticalUi } from './state';
 
 /** How long an account waits for a playback that never starts, in milliseconds. */
@@ -34,7 +35,7 @@ export function useMonstersAccount(playing: boolean, opening: GameEntry | null =
   const setPlayingTurn = useFrame((s) => s.setPlayingTurn);
   const announce = useTacticalUi((s) => s.announce);
   const sessionId = game?.session_id ?? null;
-  const party = game?.view.party;
+  const partyIds = partyIdsOf(game?.view);
 
   // The entries in the feed when the screen mounted were played, or never will be, but for the opening.
   const lastSeq = useRef(feed.at(-1)?.seq ?? 0);
@@ -44,19 +45,15 @@ export function useMonstersAccount(playing: boolean, opening: GameEntry | null =
       ? null
       : [
           {
-            events: viewerEvents(
-              opening,
-              lens,
-              (party ?? []).map((member) => member.id),
-            ),
+            events: viewerEvents(opening, lens, partyIds.all, partyIds.hidden),
             hitPointsBefore: opening.hit_points_before,
           },
         ],
   );
   const sawPlaying = useRef(false);
-  const live = useRef({ ctx, lens, party });
+  const live = useRef({ ctx, lens, partyIds });
   useEffect(() => {
-    live.current = { ctx, lens, party };
+    live.current = { ctx, lens, partyIds };
   });
 
   useEffect(() => {
@@ -68,12 +65,8 @@ export function useMonstersAccount(playing: boolean, opening: GameEntry | null =
     );
     lastSeq.current = newest;
     for (const entry of arrived) {
-      const { lens: seeAll, party: members } = live.current;
-      const events = viewerEvents(
-        entry,
-        seeAll,
-        (members ?? []).map((member) => member.id),
-      );
+      const { lens: seeAll, partyIds: ids } = live.current;
+      const events = viewerEvents(entry, seeAll, ids.all, ids.hidden);
       if (events.some(monsterActed)) {
         pending.current = [...(pending.current ?? []), { events, hitPointsBefore: entry.hit_points_before }];
         sawPlaying.current = false;
