@@ -21,7 +21,7 @@ This release adds retainers, companions, and normal humans. It needs `bxapi` 0.2
   - **Give coins:** When a retainer can't pay in the shop, **Give coins** in the warning opens the give dialog with the employer, the retainer, and the amount filled in.
   - **Settle up:** After an adventure, the page lists what the party owes each retainer. You can sell treasure first and add bonuses. A party without enough coin pays what it can. The party can't leave town again until it settles up.
   - **Dismiss:** The dialog says what the party pays the retainer first, and what they leave behind.
-  - **Play as a retainer:** When your character dies, you can go on as one of their living retainers. A referee can promote the retainer for you.
+  - **Play as a retainer:** When your character dies, you can go on as one of their living retainers, whose sheet then opens. A referee can promote the retainer for you.
 - **Companions (`@bxvtt/web`, `@bxvtt/server`, `@bxvtt/shared`):** The adventure or the referee can add a companion to the party. The referee controls the companion or hands them to a player character's player, who can hand them on to another character. Players see only what the party can see of a companion whom the referee controls. They never receive that companion's sheet, or their true class when they're disguised.
 - **Normal humans (`@bxvtt/web`):** A retainer or a companion can be a normal human, whose token shows a walking stick with a tied bundle. One who gains experience can take a class from their row or their sheet, with a first spell for a magic-user.
 - **The whole party in one list (`@bxvtt/web`):** The **Party** tab, the **Seats** dialog, and the end screen include retainers and companions:
@@ -82,6 +82,7 @@ This release adds retainers, companions, and normal humans. It needs `bxapi` 0.2
 - **The latest marching order in the party panel (`@bxvtt/web`):** After you changed the order and someone else changed it back, your panel could keep showing your order.
 - **Several days in the feed (`@bxvtt/shared`):** When several days passed at once, the referee read a line for every dusk, every dawn, and each day's rations. In the open air, so did the players. Everyone now reads the days' rations together, with no line for each dusk and dawn.
 - **One day without food (`@bxvtt/web`):** The party panel and the character sheet said "1 days without food".
+- **The sheet of someone who left (`@bxvtt/web`):** When someone left the party while their sheet was open, the sheet said "Character not in party". It now closes.
 - **Long names at the inn (`@bxvtt/web`):** A long character name ran under the button beside it, and on a phone the page scrolled sideways.
 - **Add member with no characters (`@bxvtt/web`):** With no stored characters to choose from, **Add member** is now unavailable with the reason. The form showed a line with no name in it.
 - **Choices in a screen reader (`@bxvtt/web`):** A screen reader now reads the text under a radio button, such as what a rule in the table settings does.

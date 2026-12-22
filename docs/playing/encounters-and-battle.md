@@ -290,7 +290,7 @@ The game goes on while anyone in the party is alive, even when no player can giv
 - **A deserting retainer in town:** When the party can pay the temple to raise someone, the notice names who, and **Visit the temple** opens the temple's page. Otherwise the referee decides what happens next.
 - **A companion whom the referee controls:** The referee acts for the party.
 
-The notice closes by itself as soon as someone else is back on their feet.
+On a narrow screen, the room's card folds up under the notice. The notice closes by itself as soon as someone else is back on their feet.
 
 ### End of the game
 
