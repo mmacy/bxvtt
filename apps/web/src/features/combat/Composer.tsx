@@ -1,4 +1,4 @@
-import type { EncounterGroupView, EncounterView, MemberView, PlayerView } from '@bxvtt/shared/bxapi';
+import type { CompanionView, EncounterGroupView, EncounterView, PlayerView } from '@bxvtt/shared/bxapi';
 import type { CandidateRejection, DeclarationBody, PreviewCandidate } from '@bxvtt/shared/protocol';
 import {
   conditionLabel,
@@ -23,11 +23,13 @@ import {
   useMonsterCatalog,
   useRevision,
   useSendDeclaration,
+  useRulesEntry,
   useSpellDetail,
   usePlayerView,
   useTextContext,
   toParamMap,
   usageOptions,
+  type ClassDetail,
 } from '@/app';
 import {
   Badge,
@@ -76,6 +78,7 @@ import {
   readyTitle,
   usableItems,
   withAmmunition,
+  type ActingMember,
   type AmmunitionKind,
   type CarriedItem,
   type CatalogAmmunition,
@@ -172,10 +175,13 @@ const WAKE_BODY: DeclarationBody = { action: 'wake' };
  * The living party members other than the declarer who have the `asleep` condition, whom the Wake tab offers
  * (spec B-8). Whether one can be woken is bxapi's to judge.
  *
- * @param party - The party's sheets.
+ * @param party - The people of the party, the companions the referee controls included.
  * @param memberId - The declarer.
  */
-export function sleepersFor(party: readonly MemberView[], memberId: string): string[] {
+export function sleepersFor(
+  party: ReadonlyArray<Pick<CompanionView, 'id' | 'conditions'>>,
+  memberId: string,
+): string[] {
   return party
     .filter((m) => m.id !== memberId && m.conditions.includes('asleep') && !m.conditions.includes('dead'))
     .map((m) => m.id);
@@ -208,7 +214,7 @@ function giveBody(itemId: string): DeclarationBody {
  * @param sleepers - The members the Wake tab offers, from {@link sleepersFor}.
  */
 export function composerCandidates(
-  member: MemberView,
+  member: ActingMember,
   encounter: EncounterView,
   gear: MemberGear,
   view: PlayerView | null,
@@ -296,12 +302,25 @@ export function composerCandidates(
 const HIDE_BODY: DeclarationBody = { action: 'hide' };
 
 /** Whether the member has the hide in shadows thief skill, as the player view lists it. */
-export function hasHideSkill(member: MemberView): boolean {
+export function hasHideSkill(member: ActingMember): boolean {
   return Object.hasOwn(member.thief_skills ?? {}, 'hide_in_shadows');
 }
 
+/**
+ * The member with their thief skills. The referee state has none for a companion, so theirs come from the entry of
+ * their class in the rules catalog, at their level.
+ */
+function useThiefSkills(member: ActingMember): ActingMember {
+  const known = member.thief_skills !== undefined;
+  const entry = useRulesEntry<ClassDetail>(known ? null : `classes/${member.class_id}`).data;
+  return useMemo(() => {
+    const row = entry?.thief_skills.find((skills) => skills.level === member.level);
+    return row === undefined ? member : { ...member, thief_skills: { ...row } };
+  }, [entry, member]);
+}
+
 export interface ComposerProps {
-  member: MemberView;
+  member: ActingMember;
   encounter: EncounterView;
   gear: MemberGear;
   /** The member's saved declaration, to start on its tab. */
@@ -320,7 +339,7 @@ export interface ComposerProps {
  * Builds one member's declaration for the round from the choices the view supports, and saves it.
  */
 export function Composer({
-  member,
+  member: declarer,
   encounter,
   gear,
   current,
@@ -329,6 +348,7 @@ export function Composer({
   onDeclared,
   onClose,
 }: ComposerProps) {
+  const member = useThiefSkills(declarer);
   const ctx = useTextContext();
   const { declare, pending } = useSendDeclaration();
   // bxapi's map says who can turn and why not, and a member whose class never turns gets no tab (spec 217, C-26).
@@ -342,7 +362,7 @@ export function Composer({
   const others = encounter.declarers.filter((id) => id !== member.id);
   const groups = liveGroups(encounter);
   const ammunition = useAmmunitionCatalog();
-  const sleepers = sleepersFor(view?.party ?? [], member.id);
+  const sleepers = sleepersFor([...(view?.party ?? []), ...(view?.companions ?? [])], member.id);
 
   const tabs: ComposerTab[] = [];
   if (groups.length > 0) tabs.push('attack');
@@ -923,7 +943,7 @@ interface CreatureMenuProps {
   body: DeclarationBody;
   /** The tile's verb, such as "Close in and attack", for the menu's name. */
   verb: string;
-  member: MemberView;
+  member: ActingMember;
   judged: JudgementLookup;
   current: DeclarationBody | null;
   pending: boolean;
@@ -1029,7 +1049,7 @@ function groupConditions(group: EncounterGroupView): string | null {
 }
 
 interface ChoiceProps {
-  member: MemberView;
+  member: ActingMember;
   encounter: EncounterView;
   /** The member's saved declaration, to mark the choice it names. */
   current?: DeclarationBody | null;

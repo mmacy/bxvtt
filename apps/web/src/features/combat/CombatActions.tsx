@@ -3,22 +3,24 @@ import {
   formatShortcut,
   useAction,
   useCanResolveRound,
+  useCompany,
   useDeclarations,
   useEncounter,
-  useParty,
   useSendDeclaration,
   useShortcut,
   useShownMode,
   useTableSettings,
   useTextContext,
 } from '@/app';
+import type { ReactNode } from 'react';
 import { ActionBarDivider, ActionBarItem, Button } from '@/ui';
 import {
   offerIcon,
   quickTooltip,
-  repeatTooltip,
+  declareAllTooltip,
+  readyOffers,
   useBattleQuickActions,
-  useRepeatLastRound,
+  useDeclareAll,
 } from './BattleBoard';
 import { engageReason, fleeReasons, noWayToFlee } from './EncounterPanel';
 import { blockedNote, blockedReason, blockingMembers, ROUND_REFUSED_REASON } from './model';
@@ -71,7 +73,7 @@ function ActionButton({
 }: {
   label: string;
   /** What the action does, for the tooltip, when the label doesn't say it all. */
-  tooltip?: string;
+  tooltip?: ReactNode;
   keys: string;
   onClick: () => void;
   disabled?: boolean;
@@ -267,7 +269,7 @@ function EncounterActions() {
 
 function BattleActions() {
   const encounter = useEncounter();
-  const party = useParty();
+  const company = useCompany();
   const declarations = useDeclarations();
   const ctx = useTextContext();
   const people = useCombatPeople();
@@ -288,12 +290,15 @@ function BattleActions() {
   const declared = declarations?.declared ?? [];
   const mine = declarers.filter((id) => people.isMine(id));
   const next = mine.find((id) => !declared.includes(id)) ?? null;
-  const nextMember = party.find((m) => m.id === next) ?? null;
+  const nextMember = company.find((person) => person.id === next) ?? null;
   // While a round plays back, the bar offers nothing to declare yet. It shares the board's answer for the round.
   const quicks = useBattleQuickActions(true);
   const quick = nextMember && !playing ? (quicks.actions?.[nextMember.id] ?? null) : null;
-  const repeat = useRepeatLastRound(quicks);
-  const repeatable = repeat.candidates(mine.filter((id) => !declared.includes(id)));
+  const all = useDeclareAll();
+  const offers = readyOffers(
+    quicks,
+    mine.filter((id) => !declared.includes(id)),
+  );
   const everyone = declarers.length > 0 && declarers.every((id) => declared.includes(id));
   const waiting = declarers.filter((id) => !declared.includes(id));
   const auto = settings?.auto_resolve ?? true;
@@ -322,8 +327,8 @@ function BattleActions() {
     if (quick.body) void declare(next, quick.body);
     else openComposer(next);
   };
-  const again = () => {
-    if (repeatable.length > 1 && !fresh) void repeat.run(mine);
+  const declareAll = () => {
+    if (offers.length > 1 && !fresh && !quicks.pending) void all.declareAll(offers);
   };
   // The round can't resolve while a declared action won't work, so the bar's button and the command palette's
   // action are unavailable then, with the reason, like the board's button.
@@ -341,11 +346,11 @@ function BattleActions() {
     run: attack,
   });
   useShortcut({
-    id: 'combat.repeat',
+    id: 'combat.all',
     keys: 'shift+a',
-    label: 'Declare the same as last round for all your characters',
+    label: 'Declare all',
     group,
-    run: again,
+    run: declareAll,
   });
   useShortcut({
     id: 'combat.resolve',
@@ -377,7 +382,7 @@ function BattleActions() {
           key={id}
           slot={index + 1}
           memberId={id}
-          name={party.find((m) => m.id === id)?.name ?? ''}
+          name={company.find((person) => person.id === id)?.name ?? ''}
           onOpen={openComposer}
         />
       ))}
@@ -406,14 +411,14 @@ function BattleActions() {
           tooltip={`Choose ${nextMember.name}'s action for this round`}
         />
       )}
-      {repeatable.length > 1 && !fresh && (
+      {offers.length > 1 && !fresh && (
         <ActionButton
-          label="Declare same as last round for all"
+          label={`Declare all ${offers.length}`}
           keys="shift+a"
-          icon="rotate"
-          onClick={again}
-          loading={pending}
-          tooltip={repeatTooltip(repeatable, ctx)}
+          icon="check"
+          onClick={declareAll}
+          loading={all.busy || quicks.pending}
+          tooltip={declareAllTooltip(offers, ctx)}
         />
       )}
       {playing && skip && (

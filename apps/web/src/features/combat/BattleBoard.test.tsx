@@ -1578,7 +1578,8 @@ describe("the row's offer: last round's action, and suggestions as a setting", (
       </>,
       { snapshot, api, preferences: { suggestActions: true, motion: 'full', playbackSpeed: 'slow' } },
     );
-    const repeat = () => screen.queryByRole('button', { name: /^Declare same as last round for all/ });
+    const bar = () => screen.getByRole('toolbar', { name: 'Party actions' });
+    const repeat = () => within(bar()).queryByRole('button', { name: /^Declare all/ });
     await waitFor(() => expect(repeat()).toBeInTheDocument());
     receiveRound(store, snapshot, 1, 1);
     expect(await screen.findByText('Round 1 begins.')).toBeInTheDocument();
@@ -1681,21 +1682,25 @@ describe("the row's offer: last round's action, and suggestions as a setting", (
     expect(usePreferences.getState().suggestActions).toBe(true);
   });
 
-  it('offers Declare same as last round in the footer when two of the viewer’s members can repeat', async () => {
+  it('declares every offer from the footer, one at a time in marching order', async () => {
     const api = createFakeApi();
     stubRules(api);
     const snapshot = withPrevious('referee', {
       'character-0003': { action: 'hold' },
       'character-0004': { action: 'hold' },
     });
-    const { store } = render(snapshot, api, false);
-    expect(
-      await within(footer()).findByRole('button', { name: 'Declare same as last round' }),
-    ).toBeInTheDocument();
+    api.declare.mockResolvedValue(snapshot.declarations as DeclarationsState);
+    const { user, store } = render(snapshot, api, false);
+    await user.click(await within(footer()).findByRole('button', { name: 'Declare all 2' }));
+    await waitFor(() => expect(api.declare).toHaveBeenCalledTimes(2));
+    expect(api.declare.mock.calls.map(([, memberId]) => memberId)).toEqual([
+      'character-0003',
+      'character-0004',
+    ]);
     // Like the rows' offers, it waits while a round plays back, so the footer keeps its height between beats.
     receiveRound(store, snapshot, 1, 2);
     expect(await screen.findByText('Round 2 begins.')).toBeInTheDocument();
-    expect(within(footer()).queryByRole('button', { name: 'Declare same as last round' })).toBeNull();
+    expect(within(footer()).queryByRole('button', { name: /^Declare all/ })).toBeNull();
   });
 });
 

@@ -1,48 +1,132 @@
 /**
- * Who sits where: each party member's seat owner and color, and which members this user declares for.
+ * The people in a fight: who gives each one's orders, which of them this user plans for, and the parts of a sheet
+ * that planning reads.
+ *
+ * The players' sheets come from the player view. A companion whom the referee controls has none there, so a referee
+ * with the lens on plans from the referee state, and nobody else has a sheet for them.
  */
+import type { MemberView } from '@bxvtt/shared/bxapi';
 import type { Member } from '@bxvtt/shared/protocol';
 import { useMemo } from 'react';
-import { useIsReferee, useMembers, useOrders, usePlayerView, useTableUser } from '@/app';
-import { playerColorHex } from '@/ui';
-import { seatOwner } from './model';
+import {
+  ringColor,
+  useCompany,
+  useIsReferee,
+  useRefereeLens,
+  useRefereeState,
+  useSeats,
+  useTableUser,
+  type CompanyEntry,
+} from '@/app';
+import type { CombatSnapshot } from './memory';
+import { sheetOfCompanion, type ActingMember } from './model';
 
-/** The color of a member whose seat is empty, which the referee controls. */
-export const EMPTY_SEAT_COLOR = playerColorHex('slate');
+/** One person in the fight. */
+export interface BattlePerson {
+  person: CompanyEntry;
+  /** What to plan their action from, or `null` for a companion whose sheet this user doesn't see. */
+  sheet: ActingMember | null;
+}
+
+/** The party as an earlier view had it, for a board that shows a round from its start. */
+export type HeldParty = Omit<CombatSnapshot, 'tableId' | 'revision'>;
+
+/** The whole party from a held view, or from the live one with `null`. */
+function useFighters(held: HeldParty | null): readonly CompanyEntry[] {
+  const seats = useSeats();
+  const game = useMemo(
+    () =>
+      held === null
+        ? undefined
+        : {
+            view: {
+              party: [...held.party],
+              companions: [...(held.companions ?? [])],
+              marching_order: [...(held.marching_order ?? [])],
+              encounter: held.encounter,
+            },
+            seats,
+          },
+    [held, seats],
+  );
+  return useCompany(game);
+}
+
+/**
+ * Everyone in the party, in marching order, with the sheet this user plans each one's action from.
+ *
+ * @param held - The view to read in place of the live one, such as the one from before the round that plays back.
+ */
+export function useBattlePeople(held: HeldParty | null = null): readonly BattlePerson[] {
+  const company = useFighters(held);
+  const live = useRefereeState();
+  const lens = useRefereeLens();
+  const referee = held === null ? live : lens ? held.referee : null;
+  return useMemo(
+    () =>
+      company.map((person) => ({
+        person,
+        sheet: person.member ?? sheetOfCompanion(person.companion, referee),
+      })),
+    [company, referee],
+  );
+}
 
 export interface CombatPeople {
-  /** The table member in the party member's seat, or `null` for an empty seat. */
+  /** The person at the table who gives the party member's orders, or `null` when only a referee does. */
   ownerOf: (memberId: string) => Member | null;
-  /** The seat owner's color, by party member ID. */
+  /** The color of each token's ring, by party member ID. */
   colors: Record<string, string>;
-  /** Whether this user declares for the member: their seat, or an empty seat for a referee. */
+  /**
+   * Whether this user declares for the member: they give the member's orders, or they are a referee and no player
+   * does. A companion whom the referee controls counts only with the lens on.
+   */
   isMine: (memberId: string) => boolean;
-  /** The user's name for "waiting for" text. */
+  /**
+   * Whether the member is one of this user's own people, whatever the lens says. It differs from `isMine` for a
+   * companion whom the referee controls while the lens is off.
+   */
+  isOwn: (memberId: string) => boolean;
+  /** Whether the referee controls the companion, so the players don't see their sheet. */
+  isHidden: (memberId: string) => boolean;
+  /** Whether the member is a retainer who deserts, so they only flee. */
+  isDeserting: (memberId: string) => boolean;
   userId: string | null;
 }
 
-export function useCombatPeople(): CombatPeople {
-  const seats = useOrders();
-  const members = useMembers();
+/**
+ * Who gives each person's orders, and the colors that say so.
+ *
+ * @param held - The view to read in place of the live one, as in {@link useBattlePeople}.
+ */
+export function useCombatPeople(held: HeldParty | null = null): CombatPeople {
+  const company = useFighters(held);
   const user = useTableUser();
   const referee = useIsReferee();
-  const view = usePlayerView();
+  const lens = useRefereeLens();
   return useMemo(() => {
-    const companions = new Set((view?.companions ?? []).map((companion) => companion.id));
-    const colors: Record<string, string> = {};
-    for (const seat of seats)
-      colors[seat.member_id] = seatOwner(seats, members, seat.member_id)?.color ?? EMPTY_SEAT_COLOR;
+    const byId = new Map(company.map((person) => [person.id, person]));
+    const isOwn = (memberId: string) => {
+      const person = byId.get(memberId);
+      return person !== undefined && (person.yours || (referee && person.orderedBy === null));
+    };
+    const isHidden = (memberId: string) => byId.get(memberId)?.companion != null;
     return {
-      ownerOf: (memberId: string) => seatOwner(seats, members, memberId),
-      colors,
-      isMine: (memberId: string) => {
-        const seat = seats.find((s) => s.member_id === memberId);
-        if (seat === undefined) return false;
-        if (seat.user_id !== null) return seat.user_id === user?.id;
-        // The board plans a member's action from their sheet, which it doesn't have for a companion of the referee's.
-        return referee && !companions.has(memberId);
-      },
+      ownerOf: (memberId: string) => byId.get(memberId)?.orderedBy ?? null,
+      colors: Object.fromEntries(company.map((person) => [person.id, ringColor(person)])),
+      isMine: (memberId: string) => isOwn(memberId) && (lens || !isHidden(memberId)),
+      isOwn,
+      isHidden,
+      isDeserting: (memberId: string) => byId.get(memberId)?.deserting ?? false,
       userId: user?.id ?? null,
     };
-  }, [seats, members, user, referee, view]);
+  }, [company, user, referee, lens]);
+}
+
+/**
+ * Whether bxapi takes an order from the member in an encounter before a battle. It refuses every command that names a
+ * deserter, so the panel's member lists leave deserters out.
+ */
+export function takesOrders(member: Pick<MemberView, 'retainer'>): boolean {
+  return member.retainer?.deserting !== true;
 }

@@ -12,7 +12,7 @@ import {
   type EventLine,
 } from '@bxvtt/shared/text';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { EncounterView, MemberView } from '@bxvtt/shared/bxapi';
+import type { MemberView } from '@bxvtt/shared/bxapi';
 import {
   useCombatStage,
   useEncounter,
@@ -26,7 +26,7 @@ import {
   type PlaybackMemberState,
   type PlaybackSpeed,
 } from '@/app';
-import { learnMonsterGroups, snapshotBefore, useCombatMemory } from './memory';
+import { learnMonsterGroups, snapshotBefore, useCombatMemory, type CombatSnapshot } from './memory';
 import {
   beatDuration,
   buildBeats,
@@ -130,8 +130,11 @@ export interface PlaybackItem {
   states: TrackState[];
   /** The battlefield before the first beat. */
   start: TrackState | null;
-  /** The encounter and the party as the viewer last saw them before the entry's command, or `null` when unknown. */
-  before: { encounter: EncounterView | null; party: readonly MemberView[] } | null;
+  /**
+   * The encounter and the party as the viewer last saw them before the entry's command, or `null` when unknown. It
+   * has the referee state only for a referee with the lens on.
+   */
+  before: Omit<CombatSnapshot, 'tableId' | 'revision'> | null;
   digest: RoundDigest;
   /** The game clock, in rounds, before the entry's command ran, when the feed recorded it. */
   clockBefore: number | null;
@@ -246,7 +249,8 @@ export function usePlayback(options: PlaybackOptions): PlaybackView {
               ...redactForPlayers(original.events, original.messages, memberTest(Object.keys(named.members))),
             };
         const events = entry.events as AnyEvent[];
-        const before = snapshotBefore(tableId, entry.revision);
+        const snapshot = snapshotBefore(tableId, entry.revision);
+        const before = snapshot && { ...snapshot, referee: lens ? snapshot.referee : null };
         const groups = before?.encounter?.groups ?? [];
         const pairs = roundMonsterGroups(groups, events, declaredGroups(tableId));
         const after = snapshots.find((s) => s.tableId === tableId && s.revision === entry.revision) ?? null;
@@ -257,12 +261,15 @@ export function usePlayback(options: PlaybackOptions): PlaybackView {
           const matches = label ? groups.filter((g) => g.label === label) : [];
           return matches.length === 1 ? (matches[0]?.id ?? null) : null;
         };
-        // A parley is narrated as a whole by the text layer, with the speaker the entry names.
         // A parley, and an entry whose events say nothing (a wait while the monsters hold back), are narrated as
         // a whole by the text layer, so the panel and the feed say the same sentence.
         const whole = () => linesToBeats(describeGameEntry(entry, ctx, lens ? {} : { only: 'player' }));
         const built =
-          entry.command_type === 'parley'
+          // A player's copy of what the referee does with a companion has no command type, so the events say it too.
+          entry.command_type === 'parley' ||
+          events.some(
+            ({ event_type }) => event_type === 'parley_answered' || event_type === 'parley_unanswered',
+          )
             ? whole()
             : buildBeats(events, named, {
                 includeReferee: lens,
@@ -271,7 +278,7 @@ export function usePlayback(options: PlaybackOptions): PlaybackView {
                 groupCounts: entryGroupCounts(entry.names),
               });
         const beats = built.length > 0 ? built : whole();
-        const start = before ? trackFromView(before.encounter, before.party) : null;
+        const start = before ? trackFromView(before.encounter, before.party, before) : null;
         return {
           seq: entry.seq,
           revision: entry.revision,
@@ -279,7 +286,7 @@ export function usePlayback(options: PlaybackOptions): PlaybackView {
           events,
           beats,
           start,
-          before: before ? { encounter: before.encounter, party: before.party } : null,
+          before,
           // A command between rounds states what it changes in its events, as a round does (osrlib 2.18.0): a
           // referee's damage, a death, or a spawn with `party_ranks_changed` after it. So every entry plays its
           // events beat by beat, and nothing on the board runs ahead of the beat that changes it.
@@ -407,7 +414,7 @@ export function usePublishPlayback(playback: PlaybackView, party: readonly Membe
     const states: Record<string, PlaybackMemberState> = {};
     for (const member of party) {
       const shown = beatMembers[member.id];
-      if (!shown) continue;
+      if (!shown || shown.hp === null) continue;
       const dead = shown.down && shown.conditions.includes('dead');
       states[member.id] = { hp: shown.hp, maxHp: member.max_hp, conditions: shown.conditions, dead };
     }

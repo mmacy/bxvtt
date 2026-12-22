@@ -6,16 +6,20 @@
  * It lives at module level because the encounter panel and the battle board mount and unmount as the mode
  * changes, and the playback of a round needs the state from before the round.
  */
-import type { EncounterView, MemberView } from '@bxvtt/shared/bxapi';
+import type { CompanionView, EncounterView, MemberView } from '@bxvtt/shared/bxapi';
 import type { DeclarationBody, RefereeState } from '@bxvtt/shared/protocol';
 import { create } from 'zustand';
 
-/** The encounter, the party, and the referee state at one game revision. */
+/** The encounter, the party with its companions, and the referee state at one game revision. */
 export interface CombatSnapshot {
   tableId: string;
   revision: number;
   encounter: EncounterView | null;
   party: readonly MemberView[];
+  /** The companions whom the referee controls, as the players see them. A view from before osrlib 2.35.0 has none. */
+  companions?: readonly CompanionView[];
+  /** The whole party's IDs in marching order. */
+  marching_order?: readonly string[];
   /** The referee state, which only a referee's frame carries, or `null`. */
   referee: RefereeState | null;
 }
@@ -80,6 +84,7 @@ export function recordSnapshot(snapshot: CombatSnapshot): void {
     last.revision === snapshot.revision &&
     last.encounter === snapshot.encounter &&
     last.party === snapshot.party &&
+    last.companions === snapshot.companions &&
     last.referee === snapshot.referee
   )
     return;

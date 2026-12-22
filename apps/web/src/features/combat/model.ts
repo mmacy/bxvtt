@@ -8,6 +8,7 @@
  */
 import type {
   BattleDeclaration,
+  CompanionView,
   EncounterGroupView,
   EncounterView,
   MemberView,
@@ -19,13 +20,13 @@ import type {
   DeclarationBody,
   DeclarationRefusal,
   DeclarationsState,
-  Member,
+  RefereeState,
   RoundProjection,
-  Seat,
 } from '@bxvtt/shared/protocol';
 import {
   battleActionLabel,
   capitalizeFirst,
+  classCatalogName,
   definiteItemList,
   describeRejection,
   encounterAudience,
@@ -33,6 +34,7 @@ import {
   itemNoun,
   itemPhrase,
   joinList,
+  magicItemTemplateName,
   memberName,
   monsterName,
   resolveItemNoun,
@@ -100,6 +102,85 @@ export interface MemberGear {
   items: CarriedItem[];
 }
 
+/**
+ * The parts of a character sheet that a fight's screens read. A `MemberView` has them all, and {@link companionSheet}
+ * builds them for a companion whom the referee controls.
+ */
+export type ActingMember = Pick<
+  MemberView,
+  | 'id'
+  | 'name'
+  | 'class_id'
+  | 'class_name'
+  | 'level'
+  | 'current_hp'
+  | 'max_hp'
+  | 'conditions'
+  | 'inventory'
+  | 'memorized_spells'
+  | 'spell_book'
+> &
+  Partial<
+    Pick<
+      MemberView,
+      | 'spell_slots'
+      | 'thief_skills'
+      | 'reverses_at'
+      | 'missile_counts'
+      | 'reversed_missile_counts'
+      | 'mode_missile_counts'
+      | 'reversed_mode_missile_counts'
+    >
+  >;
+
+type RefereeMember = RefereeState['party']['members'][number];
+
+/**
+ * The sheet a referee plans a companion's action from, out of the companion's entry in the referee state. It holds the
+ * true class and hit points, so pass it only to what a referee with the lens on sees.
+ *
+ * An enchanted item's entry in the referee state has no name or qualities. What the companion wields takes them from
+ * the player view's entry, which shows what the party can see in their hands, and the rest take the catalog's name.
+ *
+ * @param sheet - The companion's entry in the referee state's `party.members`.
+ * @param companion - The companion's entry in the player view.
+ */
+export function companionSheet(sheet: RefereeMember, companion: CompanionView): ActingMember {
+  const { inventory } = sheet;
+  const wielded = (inventory?.wielded ?? []).map((item) => {
+    if (item.instance_type !== 'magic_item') return item;
+    return companion.wielded.find((entry) => entry['instance_id'] === item.instance_id) ?? item;
+  });
+  const items = (inventory?.items ?? []).map((item) =>
+    item.instance_type === 'magic_item' ? { ...item, name: magicItemTemplateName(item.template_id) } : item,
+  );
+  return {
+    id: companion.id,
+    name: companion.name,
+    class_id: sheet.class_id,
+    class_name: sheet.custom_class?.name ?? classCatalogName(sheet.class_id) ?? '',
+    level: sheet.level,
+    current_hp: sheet.current_hp,
+    max_hp: sheet.max_hp,
+    conditions: [...new Set(sheet.conditions.map((condition) => condition.condition))],
+    inventory: { ...inventory, items, wielded },
+    memorized_spells: sheet.memorized_spells.map((spell) => ({ ...spell })),
+    spell_book: [...sheet.spell_book],
+  };
+}
+
+/**
+ * The sheet of a companion whom the referee controls, or `null` without the referee state, which is so for a player
+ * and with the lens off.
+ */
+export function sheetOfCompanion(
+  companion: CompanionView,
+  referee: Pick<RefereeState, 'party'> | null | undefined,
+): ActingMember | null {
+  const sheet = referee?.party.members.find((member) => member.id === companion.id);
+  return sheet === undefined ? null : companionSheet(sheet, companion);
+}
+
 type Json = Record<string, unknown>;
 
 function asRecord(value: unknown): Json | null {
@@ -149,7 +230,7 @@ export function magicItemKind(templateId: string | null, display: string): ItemK
  * @param member - The member's sheet.
  * @param ctx - The text context, which names catalog items.
  */
-export function memberGear(member: MemberView, ctx: TextContext): MemberGear {
+export function memberGear(member: Pick<ActingMember, 'inventory'>, ctx: TextContext): MemberGear {
   const inventory = asRecord(member.inventory);
   const wielded: WeaponInfo[] = [];
   for (const entry of asArray(inventory?.wielded)) {
@@ -509,7 +590,7 @@ export function attackBody(
  * @param backStab - Whether every attack is a back-stab.
  */
 export function attackOptions(
-  member: MemberView,
+  member: ActingMember,
   encounter: EncounterView,
   gear: MemberGear,
   weaponId: string | null = null,
@@ -588,7 +669,7 @@ export interface SuggestionFacts {
 }
 
 /** Whether the member wears armour or carries a shield, from the inventory. */
-export function hasArmour(member: MemberView): boolean {
+export function hasArmour(member: Pick<ActingMember, 'inventory'>): boolean {
   const inventory = asRecord(member.inventory);
   return asRecord(inventory?.worn_armour) !== null || asRecord(inventory?.shield) !== null;
 }
@@ -969,19 +1050,6 @@ function capitalize(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-// People -------------------------------------------------------------------------------------------------------
-
-/** The table member in a party member's seat, or `null` for an empty seat, which referees control. */
-export function seatOwner(
-  seats: readonly Seat[],
-  members: readonly Member[],
-  memberId: string,
-): Member | null {
-  const seat = seats.find((s) => s.member_id === memberId);
-  if (!seat?.user_id) return null;
-  return members.find((m) => m.user_id === seat.user_id) ?? null;
-}
-
 // Refusals -----------------------------------------------------------------------------------------------------
 
 /**
@@ -1043,7 +1111,7 @@ export function blockedNote(names: readonly string[]): string | null {
 
 /** The member's memorized spells, one entry per spell with a count of copies, in memorization order. */
 export function memorizedSpells(
-  member: MemberView,
+  member: ActingMember,
 ): Array<{ spellId: string; reversed: boolean; copies: number }> {
   const list: Array<{ spellId: string; reversed: boolean; copies: number }> = [];
   for (const entry of member.memorized_spells) {
@@ -1075,7 +1143,7 @@ export function battleUsages(
  * or that the view lists no usages for, which bxapi then judges.
  */
 export function battleSpells(
-  member: MemberView,
+  member: ActingMember,
   view: Pick<PlayerView, 'spell_modes' | 'reversed_spell_modes'> | null | undefined,
 ): Array<{ spellId: string; reversed: boolean; copies: number }> {
   return memorizedSpells(member).filter(

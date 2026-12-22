@@ -269,7 +269,7 @@ describe('the battlefield during playback', () => {
     const lookup = () => 'group-0001';
     const start = trackFromView(encounter, party);
     const brenna = start.members['character-0001'];
-    if (!brenna) throw new Error('No Brenna.');
+    if (!brenna || brenna.hp === null) throw new Error('No Brenna.');
     let state = start;
     for (const event of round) state = applyEvent(state, event, lookup);
     expect(state.members['character-0001']?.advance).toBe(35);

@@ -437,6 +437,76 @@
   opacity: 0.7;
 }
 
+/*
+ * Someone another person declares for, in a party too large for a full row each: the token, the name, the hit points,
+ * and the status on one line.
+ */
+.memberShort {
+  padding-block: 0;
+}
+
+.memberShort > .memberMain {
+  gap: 0 var(--space-3);
+  min-height: var(--space-8);
+}
+
+.memberShort .memberWho {
+  display: flex;
+  flex: 0 0 240px;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.memberShort .memberName {
+  flex: 1 1 0;
+  font-size: var(--text-sm);
+}
+
+.memberShort .rowHp {
+  flex: 0 0 90px;
+}
+
+.memberShort .memberNameText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rowToken {
+  display: inline-flex;
+  flex: none;
+}
+
+/* A companion's conditions, where a member's hit points show. */
+.memberConditions {
+  overflow: hidden;
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text-muted);
+}
+
+.statusLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-0-5) var(--space-2);
+  min-width: 0;
+}
+
+/* Says that only a referee sees a companion's action. */
+.privateNote {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--text-xs);
+  color: var(--color-referee);
+}
+
+/* One person and action to a line, in the tooltip of Declare all. */
+.tooltipLine {
+  display: block;
+}
+
 .memberMain {
   display: flex;
   flex-wrap: wrap;
@@ -1331,8 +1401,8 @@
    heading side by side, so the icon gives way and the heading stays on the first line. */
 /*
  * Over the map, the board keeps one height from the first round to the last. A row never wraps its controls under
- * its status, and the footer always keeps room for its two lines and a row of controls, such as **Declare same as
- * last round** or the referee's **Resolve now**, whether or not they show.
+ * its status, and the footer always keeps room for its two lines and a row of controls, such as **Declare all** or
+ * the referee's **Resolve now**, whether or not they show.
  */
 @media (min-width: 640px) {
   .memberMain,
@@ -1351,6 +1421,26 @@
 @media (max-width: 640px) {
   .boardTitle > svg:first-child {
     display: none;
+  }
+
+  /* On a phone a short row leaves the hit points to the party panel, and its status goes under the name. */
+  .memberShort {
+    padding-block: var(--space-1);
+  }
+
+  .memberShort .rowHp:not(.memberConditions) {
+    display: none;
+  }
+
+  .memberShort .memberWho {
+    flex: 1 1 0;
+  }
+
+  .memberShort .memberStatus {
+    order: 3;
+    flex: 0 0 100%;
+    padding-inline-start: calc(24px + var(--space-3));
+    font-size: var(--text-xs);
   }
 }
 
