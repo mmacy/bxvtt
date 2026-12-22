@@ -1665,11 +1665,13 @@ export class GameService {
     }
     // What the referee does with a member whom only the referee orders reaches the players as a referee command does:
     // through its events alone. The command's type can say what the players don't see, as `prepare_spells` does for a
-    // companion who poses as a fighter.
+    // companion who poses as a fighter. The temple's patient doesn't act, and the purchase is the party's.
     const actorId = meta.actorId ?? null;
     const refereeActs =
       meta.class === 'referee' ||
-      (actorId !== null && (onlyRefereeOrders(previous, actorId) || onlyRefereeOrders(live.view, actorId)));
+      (actorId !== null &&
+        meta.commandType !== PURCHASE_HEALING &&
+        (onlyRefereeOrders(previous, actorId) || onlyRefereeOrders(live.view, actorId)));
     const hidden = refereeActs && forPlayers.events.length === 0;
     const xpGained: Record<string, number> = {};
     for (const member of live.view.party) {

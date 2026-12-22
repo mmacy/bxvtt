@@ -558,6 +558,12 @@ describe('a party with retainers and a companion of the referee', () => {
       // A command for a member whom a player orders still names its type and its member.
       await table.must({ command_type: 'unequip_item', character_id: HILD, item_id: 'sword' });
       expect((await since(bob)).at(-1)).toMatchObject({ command_type: 'unequip_item', actor_id: HILD });
+
+      // So does the party's purchase of healing for a companion, who only receives it.
+      await table.must({ command_type: 'damage_member', character_id: MIREL, amount: 3 });
+      const heal = { command_type: 'purchase_healing', character_id: MIREL, service: 'cure_light_wounds' };
+      await table.must(heal, alice);
+      expect((await since(bob)).at(-1)).toMatchObject({ command_type: 'purchase_healing', actor_id: MIREL });
       table.bobWs.close();
     }, 60_000);
 
