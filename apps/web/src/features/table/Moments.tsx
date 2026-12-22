@@ -241,9 +241,13 @@ function PartyCard() {
   );
 }
 
+/** What the note shows while it waits. */
+const NO_ENTRIES: readonly JournalMoment[] = [];
+
 /** The journal note: every journal entry added since it opened, oldest first, until the viewer closes it. */
-function JournalNote() {
-  const journals = useMoments((s) => s.journals);
+function JournalNote({ hold }: { hold: boolean }) {
+  const added = useMoments((s) => s.journals);
+  const journals = hold ? NO_ENTRIES : added;
   const closeJournals = useMoments((s) => s.closeJournals);
   const { shown, leaving, gone } = useFading(journals);
   const list = useRef<HTMLDivElement>(null);
@@ -306,11 +310,14 @@ function JournalNote() {
   );
 }
 
-/** The text of what is new in a list of moments since the last render, which a polite region reads once. */
+/**
+ * The text of what is new in a list of moments since the last render, which a polite region reads once. While `hold` is
+ * `true`, the card is put away and nothing reads. What was added meanwhile reads when the card shows.
+ */
 function useNews<T extends { key: string }>(
   items: readonly T[],
   say: (item: T) => string,
-  onNews?: () => void,
+  { onNews, hold = false }: { onNews?: () => void; hold?: boolean } = {},
 ): string {
   const [text, setText] = useState('');
   const announced = useRef(new Set<string>());
@@ -319,8 +326,9 @@ function useNews<T extends { key: string }>(
     latest.current = { say, onNews };
   });
   // A closed card empties its region, or a screen reader would still find the text on the page.
-  if (items.length === 0 && text !== '') setText('');
+  if ((items.length === 0 || hold) && text !== '') setText('');
   useEffect(() => {
+    if (hold) return;
     if (items.length === 0) announced.current.clear();
     const fresh = items.filter((item) => !announced.current.has(item.key));
     if (fresh.length === 0) return;
@@ -332,7 +340,7 @@ function useNews<T extends { key: string }>(
         .filter(Boolean)
         .join(' '),
     );
-  }, [items]);
+  }, [items, hold]);
   return text;
 }
 
@@ -344,8 +352,10 @@ const sayJournal = (entry: JournalMoment) => `Journal entry. ${entry.text}`;
 /**
  * Reads new feed entries into the cards, and has the polite regions that read each card's news once. The stage mounts it
  * once and keeps it, so a card that moves between the map and a town page is never read twice.
+ *
+ * @param holdJournal - Whether the journal note waits, as {@link Moments} takes it, so its news waits too.
  */
-export function MomentsNews() {
+export function MomentsNews({ holdJournal = false }: { holdJournal?: boolean }) {
   useTrackMoments();
   useRecordPartyLevels();
   const sound = useSound();
@@ -353,7 +363,7 @@ export function MomentsNews() {
   const levels = useNews(
     useMoments((s) => s.levels),
     sayLevel,
-    () => sound('level'),
+    { onNews: () => sound('level') },
   );
   const people = useNews(
     useMoments((s) => s.people),
@@ -362,6 +372,7 @@ export function MomentsNews() {
   const journals = useNews(
     useMoments((s) => s.journals),
     sayJournal,
+    { hold: holdJournal },
   );
   return (
     <>
@@ -378,13 +389,15 @@ export function MomentsNews() {
  *
  * @param place - Where the cards show: over the dungeon map, where they leave the party's square in view, or at the top
  *   of a town page, where they push the page down and cover nothing.
+ * @param holdJournal - Whether the journal note waits, because it would cover the battle board. It shows, with every
+ *   entry added meanwhile, once this is `false`.
  */
-export function Moments({ place }: { place: 'map' | 'page' }) {
+export function Moments({ place, holdJournal = false }: { place: 'map' | 'page'; holdJournal?: boolean }) {
   return (
     <div className={cx(styles.moments, place === 'map' ? styles.clearParty : styles.inPage)}>
       <LevelCard />
       <PartyCard />
-      <JournalNote />
+      <JournalNote hold={holdJournal} />
     </div>
   );
 }

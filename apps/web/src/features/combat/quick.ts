@@ -305,7 +305,8 @@ function previousKind(body: DeclarationBody, kind: 'melee' | 'missile' | null): 
  * Picks each member's offer, from one request that carries every member's candidates. Each candidate is judged in
  * place of its member's saved declaration, beside everyone else's.
  *
- * 1. Last round's action, when bxapi accepts it (or nothing could be checked).
+ * 1. Last round's action, when bxapi accepts it (or nothing could be checked). After a close without an attack, and
+ *    with suggestions on, an attack from where the member stands comes first.
  * 2. Otherwise, with suggestions on, the first suggestion bxapi accepts.
  * 3. Otherwise last round's action, disabled, with bxapi's reason.
  *
@@ -368,12 +369,18 @@ export async function pickOffers(
   const rejectionText = (rejection: { code: string; params: Record<string, unknown> }) =>
     describeRejection({ code: rejection.code, params: toParamMap(rejection.params) }, ctx);
 
-  const suggest = async (memberId: string, list: readonly QuickCandidate[]): Promise<QuickAction | null> => {
+  /** The first of the suggestions that bxapi accepts. With `standing`, only an attack from where the member stands. */
+  const suggest = async (
+    memberId: string,
+    list: readonly QuickCandidate[],
+    standing = false,
+  ): Promise<QuickAction | null> => {
     const memberGear = gear[memberId] ?? { wielded: [], items: [] };
     let checks = 0;
     // bxapi's reason for refusing the close and attack, for the plain close that follows it.
     let closeRefusal: string | null = null;
     for (const [place, entry] of list.entries()) {
+      if (standing && (entry.type !== 'attack' || entry.option.close)) continue;
       if (entry.type === 'planned') {
         const verdict = await runCheck(memberId, entry.action.body);
         // Only a refusal of the choice itself rules it out. The session decides the rest when the round resolves.
@@ -436,6 +443,12 @@ export async function pickOffers(
       }
       // Nothing can be checked without an answer.
       if (answer.unavailable) return offerPrevious(original, null, null);
+      // bxapi accepts a close at melee distance too, so a member who closed in last round is offered an attack from
+      // where they stand first, or **Declare all** would never attack.
+      if (original.action === 'move' && original.move === 'close' && input.suggestions !== null) {
+        const attack = await suggest(memberId, input.suggestions, true);
+        if (attack !== null) return attack;
+      }
       for (const [place, variant] of variants.entries()) {
         const judgement = answer.judgements[previousAt[memberId]?.[place] ?? -1];
         // The server judges a candidate only for a member who can still act, so there is nothing to go on.

@@ -596,15 +596,15 @@ test.describe('town', () => {
     await openTable(page, staged.path);
     await visit(page, PLACE.inn);
     const rest = stage(page);
-    await expect(rest.getByRole('button', { name: "Open Flarg's sheet" })).toBeVisible();
+    await expect(rest.getByRole('button', { name: 'Open sheet for Flarg' })).toBeVisible();
     await expect(rest.getByText('Level 1 Magic-User, 1 in spell book, none memorized')).toBeVisible();
-    await rest.getByRole('button', { name: "Open Clarence's spells" }).click();
+    await rest.getByRole('button', { name: 'Open spells for Clarence' }).click();
     const clarence = page.getByRole('dialog', { name: 'Clarence' });
     await expect(clarence.getByRole('tab', { name: 'Spells' })).toHaveAttribute('aria-selected', 'true');
     await expect(clarence.getByRole('tabpanel', { name: 'Spells' })).toContainText('No spell slots yet');
     await clarence.getByRole('button', { name: 'Close' }).click();
     await expect(clarence).toHaveCount(0);
-    await rest.getByRole('button', { name: "Open Mazpar's spells" }).click();
+    await rest.getByRole('button', { name: 'Open spells for Mazpar' }).click();
     const sheet = page.getByRole('dialog', { name: 'Mazpar' });
     await expect(sheet.getByRole('tab', { name: 'Spells' })).toHaveAttribute('aria-selected', 'true');
     await expect(sheet.getByRole('tabpanel', { name: 'Spells' })).toContainText('Sleep');

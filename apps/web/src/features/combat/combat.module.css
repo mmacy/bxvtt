@@ -48,6 +48,43 @@
   overflow-y: visible;
 }
 
+/* With a large party the board on a wide screen scrolls as one too, so one scroll reaches every row, and its footer
+   stays at the bottom as its header stays at the top. */
+.boardLarge > .memberList {
+  flex: 1 0 auto;
+  align-content: start;
+  min-height: 0;
+  overflow-y: visible;
+}
+
+.boardLarge > .refereeBlock {
+  flex: none;
+  overflow-y: visible;
+}
+
+.boardLarge > .boardFoot {
+  position: sticky;
+  bottom: calc(-1 * var(--space-3));
+  z-index: 2;
+  margin-bottom: calc(-1 * var(--space-3));
+  padding-bottom: var(--space-3);
+  background: var(--color-surface-2);
+}
+
+/* The buttons stay at the end of the footer's first line, and the text beside them wraps. */
+.boardLarge .footRow {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+}
+
+.boardLarge .progressBlock {
+  flex: 1 1 0;
+}
+
+.boardLarge .footActions {
+  flex: none;
+}
+
 /* On a phone the battle fills the stage between the top bar and the action bar, as one scrolling view. */
 .boardFull {
   width: 100%;
@@ -267,14 +304,16 @@
 }
 
 /*
- * The battle board's strip has one height in every state: declaring, a round playing or paused, and the last
- * round's hold, so the board never changes size when a round arrives or ends. The height fits the tallest beat
- * the strip shows (a first line over two lines, two more lines, "And {n} more.", and the dice) at the text's
- * width. A beat with longer lines folds the lines that don't fit into "And {n} more." (`BeatText`). When the board
- * is narrower than 720 px, the controls take a line of their own, wrapped onto two rows at 390 px, so the text
- * keeps a usable width and the controls add two rows. Beside the controls, the text column would be 86 px wide at
- * 640 px. When the strip has nothing to say, the slot is empty: it keeps its height and draws
- * no border or background.
+ * The battle board's strip has one height while a round plays or is paused, so nothing moves between two beats. The
+ * height fits the tallest beat the strip shows (a first line over two lines, two more lines, "And {n} more.", and the
+ * dice) at the text's width. A beat with longer lines folds the lines that don't fit into "And {n} more."
+ * (`BeatText`). When the board is narrower than 720 px, the controls take a line of their own under the text, so the
+ * text keeps a usable width: beside the controls, it would be 86 px wide at 640 px. On a phone the controls are larger
+ * and wrap onto two rows, and the text wraps more.
+ *
+ * At rest, Replay stands beside the result. From 640 px the strip keeps its height then, and on a phone it is as tall
+ * as the result. Before the first result there is no strip. The board's own size never changes with it, because
+ * `.boardFixed` and `.boardFull` set that.
  */
 .stripSlot {
   --strip-line: calc(var(--text-sm) * var(--leading-normal));
@@ -305,17 +344,27 @@
 
 @container (max-width: 720px) {
   .stripSlot {
-    --strip-lines: 7;
-    --strip-controls: calc(2 * var(--control-md) + var(--space-1) + var(--space-2));
+    --strip-controls: calc(var(--control-sm) + var(--space-2));
   }
 
-  .stripSlot > .strip {
+  .stripSlot:not(.stripRest) > .strip {
     grid-template-columns: auto minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr) auto;
   }
 
-  .stripSlot .stripControls {
+  .stripSlot:not(.stripRest) .stripControls {
     grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 639px) {
+  .stripSlot {
+    --strip-lines: 7;
+    --strip-controls: calc(2 * var(--control-md) + var(--space-1) + var(--space-2));
+  }
+
+  .stripRest {
+    height: auto;
   }
 }
 
@@ -374,12 +423,12 @@
 
 .chipGood {
   background: var(--color-success-subtle);
-  color: var(--color-success-strong);
+  color: var(--color-success);
 }
 
 .chipBad {
   background: var(--color-danger-subtle);
-  color: var(--color-danger-strong);
+  color: var(--color-danger);
 }
 
 /* The members and their declarations. */

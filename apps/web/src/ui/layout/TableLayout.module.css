@@ -278,8 +278,12 @@
   min-width: 0;
 }
 
-/* When the actions don't fit, buttons with an icon show only the icon. The label stays as the accessible name. */
-.actionItems[data-density='compact'] > button:is(:has(> svg), [aria-busy='true']) > [data-button-label] {
+/* When the actions don't fit, buttons with an icon show only the icon. The label stays as the accessible name. A
+   button that keeps its label loses it only when nothing else makes room. */
+.actionItems[data-density='compact']
+  > button:is(:has(> svg), [aria-busy='true']):not([data-keep-label])
+  > [data-button-label],
+.actionItems[data-density='icons'] > button:is(:has(> svg), [aria-busy='true']) > [data-button-label] {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -352,7 +356,7 @@
 }
 
 /* A compact action shows only its icon, so its key hint goes too. */
-.actionItems[data-density='compact'] > button:has(> svg) > [data-kbd-hint] {
+.actionItems[data-density] > button:has(> svg) > [data-kbd-hint] {
   display: none;
 }
 

@@ -49,6 +49,17 @@ export function useBattleMapShown(): boolean {
 }
 
 /**
+ * Whether the battle board, in a battle that has it, shows its rows and its footer: on a phone unless the player looks
+ * at the map, and at wider widths unless the board is collapsed.
+ */
+export function useBoardOpen(): boolean {
+  const phone = usePhoneWidth();
+  const mapShown = useCombatUi((s) => s.mapShown);
+  const collapsed = useCombatUi((s) => s.collapsed);
+  return phone ? !mapShown : !collapsed;
+}
+
+/**
  * The button that brings the phone battle view back while the player looks at the map. It takes focus when it
  * appears, because **Map**, which had it, is now hidden.
  */

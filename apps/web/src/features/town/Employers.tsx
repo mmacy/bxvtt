@@ -2,8 +2,9 @@
 import type { MemberView } from '@bxvtt/shared/bxapi';
 import { count, formatCopper, possessive, shareShort, signed, wagePhrase } from '@bxvtt/shared/text';
 import { useState } from 'react';
-import { PersonToken, shortClassLine, useCanSend, useParty, usePlayerView, useTableUi } from '@/app';
+import { PersonToken, shortClassLine, useCanSend, useParty, usePlayerView } from '@/app';
 import { Badge, BadgePopover, Button, LinkButton, Panel, cx } from '@/ui';
+import { PromoteDialog, promoteLabel, usePromotions, type Promotion } from '../sheet/Promote';
 import { DismissDialog } from './DismissDialog';
 import { useFirstReason } from './hooks';
 import { usePanelHeading } from './parts';
@@ -29,23 +30,24 @@ function ReputationBadge({ member }: { member: MemberView }) {
 function RetainerRow({
   member,
   settling,
+  promotion,
+  onPromote,
   onDismiss,
 }: {
   member: Retainer;
   settling: boolean;
+  /** Set when their employer is dead and the viewer may make them a player character. */
+  promotion: Promotion | null;
+  onPromote: () => void;
   onDismiss: () => void;
 }) {
   const view = usePlayerView();
-  const openSheet = useTableUi((s) => s.openCharacterSheet);
   const dismissal = useCanSend('dismiss_retainer', member.id);
-  const promotion = useCanSend('promote_retainer', member.id);
   const firstReason = useFirstReason();
   const { retainer } = member;
   const dead = isDead(member);
   const refusals = view?.town_dismiss_rejections?.[member.id];
   const reason = firstReason(refusals, 'dismiss_retainer');
-  // bxapi accepts a promotion only when the employer is dead.
-  const promotable = promotion.allowed && view?.promote_rejections?.[member.id]?.length === 0;
   const terms = `${shortClassLine(member)}, ${wagePhrase(retainer.wage_cp_per_day)}, ${shareShort(retainer.treasure_share_pct)}`;
   return (
     <li className={styles.staffRow}>
@@ -54,14 +56,23 @@ function RetainerRow({
         <span className={styles.nameLine}>
           <span className={styles.name}>{member.name}</span>
           {dead && <span className="visually-hidden">, dead</span>}
+          {!dead && retainer.deserting === true && (
+            <Badge tone="danger" icon="footprints">
+              Deserting
+            </Badge>
+          )}
           {retainer.owed_cp > 0 && !settling && (
             <Badge tone="warning">{`Owed ${formatCopper(retainer.owed_cp)}`}</Badge>
           )}
         </span>
         <span className={styles.sub}>{terms}</span>
-        {promotable && (
-          <LinkButton className={styles.promote} onClick={() => openSheet(member.id)}>
-            {`Play as ${member.name}`}
+        {promotion !== null && (
+          <LinkButton
+            className={styles.promote}
+            aria-label={promotion.forViewer ? undefined : `Promote ${member.name}`}
+            onClick={onPromote}
+          >
+            {promoteLabel(promotion)}
           </LinkButton>
         )}
       </div>
@@ -91,6 +102,8 @@ export function Employers({ settling }: { settling: boolean }) {
   const party = useParty();
   const [wrapper, heading] = usePanelHeading();
   const [dismissing, setDismissing] = useState<string | null>(null);
+  const [promoting, setPromoting] = useState<string | null>(null);
+  const promotions = usePromotions();
   const staffOf = (id: string) =>
     party.filter((member): member is Retainer => member.retainer?.employer_id === id);
   const employers = playerCharacters(party).filter(
@@ -151,6 +164,8 @@ export function Employers({ settling }: { settling: boolean }) {
                         key={retainer.id}
                         member={retainer}
                         settling={settling}
+                        promotion={promotions.get(retainer.id) ?? null}
+                        onPromote={() => setPromoting(retainer.id)}
                         onDismiss={() => setDismissing(retainer.id)}
                       />
                     ))}
@@ -161,6 +176,15 @@ export function Employers({ settling }: { settling: boolean }) {
           })}
         </ul>
       </Panel>
+      {promoting !== null && (
+        <PromoteDialog
+          memberId={promoting}
+          open
+          onOpenChange={(open) => {
+            if (!open) setPromoting(null);
+          }}
+        />
+      )}
       {dismissing !== null && (
         <DismissDialog
           memberId={dismissing}

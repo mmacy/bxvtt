@@ -132,6 +132,26 @@ export function useFirstReason(): (
 }
 
 /**
+ * Why a character can't make an offer, or `null` when bxapi would accept one. bxapi says of the dead and those turned
+ * to stone only that they can't act, so the character's own condition gives the cause.
+ */
+export function useOfferRefusal(): (
+  member: MemberView,
+  rejections: readonly Rejection[] | undefined,
+) => string | null {
+  const firstReason = useFirstReason();
+  return useCallback(
+    (member, rejections) => {
+      const reason = firstReason(rejections, 'offer_retainer');
+      if (reason === null) return null;
+      if (member.conditions.includes('dead')) return `${member.name} is dead.`;
+      return member.conditions.includes('petrified') ? `${member.name} is turned to stone.` : reason;
+    },
+    [firstReason],
+  );
+}
+
+/**
  * Whether the party can set out now, and why it can't: the viewer may not send the command, or bxapi would refuse it,
  * such as while the party hasn't settled up with its retainers.
  */

@@ -8,6 +8,7 @@ import { osrlibDefaultRuleset, type GameState } from '@bxvtt/shared/protocol';
 import { useGameMode } from '@/app';
 import { resetDungeonCache, useSquareOnArrival } from './hooks';
 import {
+  addRetainer,
   accepted,
   gameEntry,
   givePurse,
@@ -477,6 +478,44 @@ describe('the outfitter', () => {
     expect(useTownUi.getState().carts['character-0001']).toEqual({ leather: 1 });
   });
 
+  it('lets the employer give a retainer the coins that a purchase lacks, and goes back to the purchase', async () => {
+    const snapshot = fixtureSnapshot('town', 'player');
+    const hob = addRetainer(snapshot, 'Brenna', { id: 'character-0005', name: 'Hob' });
+    const game = snapshot.game;
+    const brenna = game?.view.party.find((member) => member.name === 'Brenna');
+    if (!game || !brenna) throw new Error('No game.');
+    const coins = (gp: number) => ({ pp: 0, gp, ep: 0, sp: 0, cp: 0 });
+    Object.assign(hob.inventory, { purse: coins(0) });
+    Object.assign(brenna.inventory, { purse: coins(12) });
+    const api = createFakeApi();
+    stubCatalog(api, ADVENTURES);
+    const { user } = renderWithTable(<TownStage />, { snapshot, api });
+    await user.click(screen.getByRole('button', { name: VISIT.outfitter }));
+    await user.click(screen.getByRole('button', { name: /^Hob, / }));
+    await user.click(await screen.findByRole('button', { name: 'Add Leather to the cart' }));
+    api.sendCommand.mockResolvedValue(refused(game, 'items.purchase.insufficient_funds', { cost_gp: 20 }));
+    await user.click(screen.getByRole('button', { name: 'Buy for Hob' }));
+    await user.click(await screen.findByRole('button', { name: 'Give coins' }));
+    const dialog = screen.getByRole('dialog', { name: "Give from Brenna's pack" });
+    // Brenna has less than the purchase costs, so the dialog starts with all of it.
+    expect(within(dialog).getByRole('spinbutton', { name: /^Gold/ })).toHaveValue('12');
+    const party = structuredClone(game.view.party);
+    for (const member of party)
+      if (member.id === hob.id) Object.assign(member.inventory, { purse: coins(12) });
+    api.sendCommand.mockResolvedValue(accepted(game, [], { party }));
+    await user.click(within(dialog).getByRole('button', { name: 'Give' }));
+    expect(api.sendCommand.mock.calls.at(-1)?.[1]).toEqual({
+      command_type: 'give_items',
+      character_id: brenna.id,
+      recipient_id: hob.id,
+      item_ids: [],
+      coins: { gp: 12 },
+    });
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.queryByText("Hob can't buy that")).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Buy for Hob' })).toHaveFocus());
+  });
+
   it('copies one cart to the other members the viewer shops for, and shops for each in turn', async () => {
     const { user } = setup();
     await user.click(screen.getByRole('button', { name: VISIT.outfitter }));
@@ -711,7 +750,7 @@ describe('rest and preparation', () => {
     // spells.
     expect(await screen.findAllByText(/, none memorized$/)).toHaveLength(1);
     expect(screen.queryByText(/in spell book/)).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: "Open Osric's spells" }));
+    await user.click(screen.getByRole('button', { name: 'Open spells for Osric' }));
     const { useTableUi } = await import('@/app');
     expect(useTableUi.getState().sheetTab).toBe('spells');
   });
@@ -719,7 +758,7 @@ describe('rest and preparation', () => {
   it('opens the character sheet from the party list', async () => {
     const { user } = setup();
     await user.click(screen.getByRole('button', { name: VISIT.rest }));
-    await user.click(screen.getByRole('button', { name: "Open Wren's sheet" }));
+    await user.click(screen.getByRole('button', { name: 'Open sheet for Wren' }));
     const { useTableUi } = await import('@/app');
     expect(useTableUi.getState().sheetMemberId).toBe('character-0002');
   });

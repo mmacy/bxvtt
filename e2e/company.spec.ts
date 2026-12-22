@@ -154,7 +154,7 @@ test("a deserter's row offers only to flee", async ({ crew }) => {
   const row = rowOf(sam.page, 'Hild');
   await expect(row).toContainText('Deserting');
   await row.getByRole('button', { name: 'Flee', exact: true }).click();
-  await expect(row).toContainText('Declared: Retreat');
+  await expect(row).toContainText('Declared: Flee');
 });
 
 test('on the grid, the referee takes the turn of the companion they control', async ({ crew }) => {

@@ -36,6 +36,8 @@ export interface MemberChooserProps {
    * focusing it, or pressing it shows the reason.
    */
   disabledReason?: (member: MemberView) => string | null;
+  /** Pass `false` to leave out the **Yours** badge, such as where the viewer can choose only their own members. */
+  markYours?: boolean;
   className?: string;
 }
 
@@ -64,7 +66,7 @@ function WithReason({
 
 /**
  * A row of buttons that picks one member. Each button shows the member's token and name, with the **Yours** badge
- * on the viewer's own members, and `aria-pressed` marks the chosen one.
+ * on the viewer's own members by default, and `aria-pressed` marks the chosen one.
  */
 export function MemberChooser({
   members,
@@ -75,6 +77,7 @@ export function MemberChooser({
   badge,
   description,
   disabledReason,
+  markYours = true,
   className,
 }: MemberChooserProps) {
   const isYours = useIsYours();
@@ -83,7 +86,7 @@ export function MemberChooser({
     <div role="group" aria-label={label} className={cx(styles.chooser, className)}>
       {members.map((member) => {
         const status = memberStatus(member);
-        const yours = isYours(member.id);
+        const yours = markYours && isYours(member.id);
         const reason = disabledReason?.(member) ?? null;
         const reasonId = `${baseId}-${member.id}`;
         const button = (reveal?: () => void) => (

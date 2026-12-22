@@ -46,8 +46,8 @@ import { claimStripFocus, PlaybackStrip } from './PlaybackStrip';
 import { RangeTrack } from './RangeTrack';
 import { useCombatPeople } from './people';
 import type { AnyEvent } from './playback';
-import { useLaneRows } from './lane';
 import { recordSnapshot } from './memory';
+import { tallestColumn } from './tray';
 import { usePlayback, usePublishPlayback } from './usePlayback';
 import styles from './combat.module.css';
 
@@ -88,8 +88,6 @@ export function Aftermath({
   const reduce = useReduceMotion();
   // Below the phone breakpoint the summary fills the phone battle view, with touch-sized controls.
   const phone = useMediaQuery(`(max-width: ${breakpoints.phone - 1}px)`);
-  // The track keeps the battle's lane height, at every width.
-  const laneRows = useLaneRows();
   const mode = useGameMode();
   const revision = useRevision();
   const here = useHere();
@@ -223,7 +221,17 @@ export function Aftermath({
           pops={playback.beat?.pops}
           popKey={playback.current ? `${playback.current.seq}-${playback.beatIndex}` : undefined}
           animate={!reduce}
-          laneRows={laneRows}
+          // The lane fits its tallest column. While the last round plays, that's the round's tallest, so nothing moves
+          // between two beats.
+          laneRows={
+            playback.playing && playback.current
+              ? tallestColumn([
+                  ...(playback.current.start ? [playback.current.start] : []),
+                  ...playback.current.states,
+                ])
+              : undefined
+          }
+          over={!playback.playing}
         />
       )}
       {playback.playing ? (

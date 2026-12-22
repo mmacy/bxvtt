@@ -2,7 +2,7 @@ import type { MemberView } from '@bxvtt/shared/bxapi';
 import type { CommandResult } from '@bxvtt/shared/protocol';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { useCombatStage, useRefereePerson, useTableUi } from '@/app';
+import { useCombatStage, usePreferences, useRefereePerson, useTableUi } from '@/app';
 import { fixtureSnapshot, type FixtureRole, type Snapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable, type FakeApi } from '@/app/testing/renderWithTable';
 import { CharacterSheet } from './CharacterSheet';
@@ -194,6 +194,14 @@ describe('the party panel', () => {
     unmount();
     open(party('referee'));
     expect(within(row('Mirel')).getByLabelText("Mirel's hit points")).toBeInTheDocument();
+  });
+  it('hides those hit points as soon as the lens goes off, also while a round plays back', () => {
+    open(party('referee'));
+    act(() => useCombatStage.getState().setPlaying(true));
+    expect(within(row('Mirel')).getByLabelText("Mirel's hit points")).toBeInTheDocument();
+    act(() => usePreferences.getState().set('refereeLens', false));
+    expect(within(row('Mirel')).queryByLabelText(/hit points/)).not.toBeInTheDocument();
+    act(() => useCombatStage.getState().setPlaying(false));
   });
 
   it('states those hit points in the description that a referee with the lens on hears', () => {

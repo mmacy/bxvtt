@@ -207,9 +207,10 @@ function SheetPanel() {
                 size="sm"
                 variant="secondary"
                 icon="book"
+                aria-label={`${caster ? 'Open spells' : 'Open sheet'} for ${member.name}`}
                 onClick={() => (caster ? openSheet(member.id, 'spells') : openSheet(member.id))}
               >
-                {caster ? `Open ${member.name}'s spells` : `Open ${member.name}'s sheet`}
+                {caster ? 'Open spells' : 'Open sheet'}
               </Button>
             </li>
           );

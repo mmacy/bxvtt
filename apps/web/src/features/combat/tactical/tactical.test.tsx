@@ -71,7 +71,11 @@ describe('between rounds', () => {
     const rows = within(screen.getByRole('list', { name: 'Declare round 1' })).getAllByRole('listitem');
     expect(rows.map((row) => row.getAttribute('aria-label'))).toEqual(['Brenna', 'Wren', 'Osric', 'Tamsin']);
     expect(within(rows[0] as HTMLElement).getByText('Nothing to declare')).toBeInTheDocument();
-    expect(within(rows[0] as HTMLElement).queryByRole('button')).not.toBeInTheDocument();
+    const buttons = within(rows[0] as HTMLElement).getAllByRole('button');
+    expect(buttons.map((button) => button.getAttribute('aria-label'))).toEqual([
+      'Brenna',
+      "Open Brenna's character sheet",
+    ]);
   });
 
   it('shows only the collapsed guard against a gaze for your member whose only option is that guard', () => {

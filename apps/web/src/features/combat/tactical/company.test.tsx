@@ -38,6 +38,14 @@ function declareRow(name: string): HTMLElement {
   return found;
 }
 
+/** The labels of what someone's card offers to declare, which leaves out the line that selects them. */
+function choicesOf(name: string): (string | null)[] {
+  return within(declareRow(name))
+    .queryAllByRole('button')
+    .filter((button) => button.closest('[data-member-line]') === null)
+    .map((button) => button.textContent);
+}
+
 /** Adds copies of Osric to the party and the field until `count` people are there. */
 function crowd(snapshot: Snapshot, count: number): Snapshot {
   const view = snapshot.game?.view;
@@ -163,16 +171,15 @@ describe('declaring on the grid', () => {
   it('tells a player whether the referee has declared for the companion, and gives them no choice', () => {
     const snapshot = withCompany('tactical-declare', 'player');
     const { unmount } = screenOf(snapshot, null);
-    expect(within(declareRow('Mirel')).getByText('Waiting for the referee')).toBeInTheDocument();
-    expect(within(declareRow('Mirel')).queryByRole('button')).not.toBeInTheDocument();
+    expect(declareRow('Mirel')).toHaveTextContent(/^Mirel$/);
+    expect(choicesOf('Mirel')).toEqual([]);
     unmount();
     snapshot.tactical?.declared.push(MIREL);
     screenOf(snapshot, null);
     expect(within(declareRow('Mirel')).getByText('Declared')).toBeInTheDocument();
-    expect(within(declareRow('Mirel')).queryByText('Waiting for the referee')).not.toBeInTheDocument();
   });
 
-  it('waits for the referee again when the game refuses what they declared, and gives a player no reason', () => {
+  it('drops the badge when the game refuses what the referee declared, and gives a player no reason', () => {
     const snapshot = withCompany('tactical-declare', 'player');
     snapshot.tactical?.declared.push(MIREL);
     snapshot.tactical?.refusals.push({
@@ -181,8 +188,7 @@ describe('declaring on the grid', () => {
       params: { character: MIREL },
     });
     screenOf(snapshot, null);
-    expect(within(declareRow('Mirel')).getByText('Waiting for the referee')).toBeInTheDocument();
-    expect(within(declareRow('Mirel')).queryByText(/Won't work/)).not.toBeInTheDocument();
+    expect(declareRow('Mirel')).toHaveTextContent(/^Mirel$/);
   });
 
   it('gives a referee with the lens on the choices of the companion', () => {
@@ -198,9 +204,8 @@ describe('declaring on the grid', () => {
     if (!option) throw new Error('The fixture has no options for Hild.');
     option.moves = ['fighting_withdrawal', 'retreat'];
     const { api, user, store } = screenOf(snapshot, null);
-    const buttons = within(declareRow('Hild')).getAllByRole('button');
-    expect(buttons.map((button) => button.textContent)).toEqual(['Retreat']);
-    await user.click(buttons[0] as HTMLElement);
+    expect(choicesOf('Hild')).toEqual(['Retreat']);
+    await user.click(within(declareRow('Hild')).getByRole('button', { name: 'Retreat' }));
     await waitFor(() =>
       expect(api.declareTactical).toHaveBeenCalledWith(
         store.getState().tableId,
@@ -210,11 +215,36 @@ describe('declaring on the grid', () => {
     );
   });
 
+  it('keeps a deserter who is out of melee in the list, with no choice', () => {
+    screenOf(crowd(withCompany('tactical-declare', 'player', { deserting: true }), 8), null);
+    expect(within(declareRow('Hild')).getByText('Deserting')).toBeInTheDocument();
+    expect(within(declareRow('Hild')).queryByText('Nothing to declare')).not.toBeInTheDocument();
+    expect(choicesOf('Hild')).toEqual([]);
+  });
+
+  it('lists everyone once, with their hit points and their sheet, and whoever is off the field last', () => {
+    const snapshot = withCompany('tactical-declare', 'player');
+    const tactical = snapshot.game?.view.encounter?.tactical;
+    if (!tactical) throw new Error('The fixture has no battle on the grid.');
+    tactical.combatants = tactical.combatants.filter((entry) => entry.id !== HILD);
+    tactical.left = [HILD];
+    screenOf(snapshot, null);
+    expect(screen.queryByRole('region', { name: 'Party' })).not.toBeInTheDocument();
+    const names = rowsOf('Declare round 1').map((entry) => entry.getAttribute('aria-label'));
+    expect([...names].sort()).toEqual(['Brenna', 'Hild', 'Mirel', 'Osric', 'Tamsin', 'Wren']);
+    expect(names.at(-1)).toBe('Hild');
+    expect(within(declareRow('Hild')).getByText('Left the battle')).toBeInTheDocument();
+    const wren = within(declareRow('Wren'));
+    expect(wren.getByRole('meter', { name: "Wren's hit points" })).toBeInTheDocument();
+    expect(wren.getByRole('button', { name: "Open Wren's character sheet" })).toBeInTheDocument();
+    expect(within(declareRow('Mirel')).queryByRole('meter')).not.toBeInTheDocument();
+  });
+
   it("puts the viewer's own people first, and in a large party gives everyone else one line", async () => {
     const { user } = screenOf(crowd(withCompany('tactical-declare', 'player'), 8), null);
     const names = rowsOf('Declare round 1').map((row) => row.getAttribute('aria-label'));
     expect(names.slice(0, 3)).toEqual(['Brenna', 'Wren', 'Hild']);
-    expect(within(declareRow('Osric')).queryByRole('button')).not.toBeInTheDocument();
+    expect(choicesOf('Osric')).toEqual([]);
     // A guard is all that Hild can declare, so the line opens into the card.
     await user.click(within(declareRow('Hild')).getByRole('button', { name: 'Declare for Hild' }));
     expect(within(declareRow('Hild')).getByRole('button', { name: 'Guard against a gaze' })).toHaveFocus();

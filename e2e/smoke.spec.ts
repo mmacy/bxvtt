@@ -212,7 +212,7 @@ test('a referee and two players play The Toll at Crookback Bridge from table cre
     await ann.page.getByRole('button', { name: "Visit The Drover's Rest" }).click();
     for (const name of ['Mazpar', 'Elfy']) {
       // A caster's button opens the sheet at its Spells tab.
-      await ann.page.getByRole('button', { name: `Open ${name}'s spells` }).click();
+      await ann.page.getByRole('button', { name: `Open spells for ${name}` }).click();
       const sheet = ann.page.getByRole('dialog', { name });
       await expect(sheet.getByRole('tab', { name: 'Spells' })).toHaveAttribute('aria-selected', 'true');
       await sheet.getByRole('button', { name: 'Prepare spells' }).click();

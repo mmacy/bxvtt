@@ -47,6 +47,14 @@ function characterLine(character: CharacterSpec, playersControl: boolean): strin
   return `${line}, seen as ${withArticle(classInSentence(disguise.shown))}`;
 }
 
+/**
+ * The class of the token that the players will see once the character joins, so the token stays the same then. The line
+ * about the character states the true class.
+ */
+function shownClass(character: CharacterSpec, playersControl: boolean): string {
+  return playersControl ? character.class_id : (character.appears_as ?? character.class_id);
+}
+
 /** Someone who isn't in the party, with their class in the ring of a person whom no player orders. */
 function StrangerToken({ name, classId }: { name: string; classId: string }) {
   const key = tokenClass(classId);
@@ -122,7 +130,7 @@ export function CastList({ data, characters }: CastListProps) {
           const verb = later ? 'Join after encounter' : commandInfo('join_party').button;
           return (
             <li key={character.id} className={people.person}>
-              <StrangerToken name={character.name} classId={character.class_id} />
+              <StrangerToken name={character.name} classId={shownClass(character, playersControl)} />
               <span className={people.name}>{character.name}</span>
               {memberId !== undefined ? (
                 <Badge tone="neutral">
@@ -160,9 +168,15 @@ export function CastList({ data, characters }: CastListProps) {
   );
 }
 
-/** The adventure's characters in town, or those who haven't joined in a dungeon. */
+/**
+ * The adventure's characters in town, or in a dungeon those who haven't joined. Someone who joins when the encounter ends
+ * is on the list of what waits for that, so they aren't here too.
+ */
 export function Companions({ data, waitingOnly = false }: { data: RefereeData; waitingOnly?: boolean }) {
-  const characters = waitingOnly ? waitingCharacters(data) : (data.adventure?.characters ?? []);
+  const { state } = data;
+  const characters = waitingOnly
+    ? waitingCharacters(data).filter(({ id }) => state === null || !isHeld(state, 'join_party', id))
+    : (data.adventure?.characters ?? []);
   if (characters.length === 0) return null;
   return (
     <section aria-label="Companions" className={styles.form}>
@@ -185,6 +199,7 @@ export function HeldChanges({
   adventure: RefereeData['adventure'];
   ctx: TextContext;
 }) {
+  const playersControl = usePlayersControlCompanions();
   const held = new Map(
     (state.held_commands ?? [])
       .filter((command) => stillApplies(state, command))
@@ -200,7 +215,9 @@ export function HeldChanges({
           const character = adventure?.characters?.find((entry) => entry.id === command.character_ref);
           return (
             <li key={key}>
-              {character !== undefined && <StrangerToken name={name} classId={character.class_id} />}
+              {character !== undefined && (
+                <StrangerToken name={name} classId={shownClass(character, playersControl)} />
+              )}
               <span>
                 {name} {command.command_type === 'join_party' ? 'joins the party.' : 'leaves the party.'}
               </span>
@@ -329,6 +346,8 @@ function ApplicantRow({ applicant, ctx }: { applicant: Applicant; ctx: TextConte
 
 /** Someone the adventure offers for hire who isn't looking for work now. */
 function CandidateRow({ candidate, gone }: { candidate: RetainerCandidate; gone: boolean }) {
+  // Nothing in bxapi's state ties a hired retainer to the candidate, who also counts as departed, so the name does.
+  const hired = useCompany().some((person) => person.name === candidate.name);
   return (
     <li className={people.person}>
       <HireHead
@@ -340,7 +359,7 @@ function CandidateRow({ candidate, gone }: { candidate: RetainerCandidate; gone:
           candidate.wage_cp_per_day,
           candidate.treasure_share_pct,
         )}
-        state={gone ? 'Gone' : 'Not found'}
+        state={!gone ? 'Not found' : hired ? 'In the party' : 'Gone'}
         tone="neutral"
       />
     </li>

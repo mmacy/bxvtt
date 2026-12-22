@@ -1,10 +1,11 @@
 import type { ApplicantView, Rejection } from '@bxvtt/shared/bxapi';
 import type { CommandResult, GameState } from '@bxvtt/shared/protocol';
 import { act, screen, waitFor, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ShortcutLayer, useTableUi } from '@/app';
 import { fixtureSnapshot, type FixtureRole, type Snapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
+import { CharacterSheet } from '../sheet';
 import { resetDungeonCache } from './hooks';
 import {
   accepted,
@@ -65,6 +66,13 @@ function refuse(snapshot: Snapshot, memberId: string, applicantId: string, code:
   rejections[applicantId] = [{ code, params: { character: memberId, applicant: applicantId, limit: 4 } }];
 }
 
+/** The sheet the table shell shows over the town. */
+function SheetFromUi() {
+  const memberId = useTableUi((s) => s.sheetMemberId);
+  const close = useTableUi((s) => s.closeCharacterSheet);
+  return <CharacterSheet memberId={memberId} onClose={close} />;
+}
+
 function setup(snapshot: Snapshot, section: 'square' | 'retainers' = 'retainers') {
   const api = createFakeApi();
   stubCatalog(api, { items: [] });
@@ -73,6 +81,7 @@ function setup(snapshot: Snapshot, section: 'square' | 'retainers' = 'retainers'
     <>
       <ShortcutLayer />
       <TownStage />
+      <SheetFromUi />
     </>,
     { snapshot, api },
   );
@@ -100,6 +109,10 @@ function answered(answer: 'accepted' | 'refused' | 'ill_will'): CommandResult['e
     },
   ] as unknown as CommandResult['events'];
 }
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 beforeEach(() => {
   useTownUi.getState().reset();
@@ -233,15 +246,41 @@ describe('looking for people', () => {
     expect(jorund).toHaveAccessibleDescription('None of your characters can hire Jorund now.');
   });
 
-  it('counts the refusals when there are too many names', () => {
+  it('names everyone who was refused when the names fit, and else counts them and opens the list', async () => {
     const snapshot = town('referee');
     forHire(snapshot, [KESTREL]);
     for (const id of [BRENNA, WREN, 'character-0003'])
       refuse(snapshot, id, KESTREL.id, 'town.hiring.offer_already_refused');
-    setup(snapshot);
-    expect(screen.getByRole('button', { name: 'Refused Brenna, Wren, and Osric' })).toHaveTextContent(
-      'Refused 3 offers',
-    );
+    const all = 'Refused Brenna, Wren, and Osric';
+    const wide = setup(snapshot);
+    expect(screen.queryByRole('button', { name: all })).not.toBeInTheDocument();
+    expect(screen.getByRole('list', { name: 'For hire' })).toHaveTextContent(all);
+    wide.unmount();
+    vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockReturnValue(200);
+    const { user } = setup(snapshot);
+    const badge = screen.getByRole('button', { name: all });
+    expect(badge).toHaveTextContent('Refused Brenna and 2 more');
+    await user.click(badge);
+    expect(screen.getByRole('dialog', { name: 'Refused' })).toHaveTextContent(all);
+  });
+
+  it('says that your only character is dead or turned to stone', () => {
+    for (const [condition, reason] of [
+      ['dead', 'Brenna is dead.'],
+      ['petrified', 'Brenna is turned to stone.'],
+    ] as const) {
+      const snapshot = town();
+      const { view } = gameOf(snapshot);
+      gameOf(snapshot).seats = gameOf(snapshot).seats.filter((seat) => seat.member_id !== WREN);
+      forHire(snapshot, [KESTREL]);
+      refuse(snapshot, BRENNA, KESTREL.id, 'items.give.unable_to_act');
+      for (const member of view.party) if (member.id === BRENNA) member.conditions = [condition];
+      const { unmount } = setup(snapshot);
+      expect(screen.getByRole('button', { name: 'Make an offer to Kestrel' })).toHaveAccessibleDescription(
+        reason,
+      );
+      unmount();
+    }
   });
 });
 
@@ -263,7 +302,7 @@ describe('an offer', () => {
     refuse(snapshot, BRENNA, KESTREL.id, 'town.hiring.offer_already_refused');
     const { api, user, dialog } = await openOffer(snapshot);
     expect(within(dialog).getByText('Asks for 1 gp a day and a half share of treasure')).toBeInTheDocument();
-    const wren = within(dialog).getByRole('button', { name: /^Wren, yours, 0 retainers, 4 at most/ });
+    const wren = within(dialog).getByRole('button', { name: /^Wren, 0 retainers, 4 at most/ });
     expect(wren).toHaveAttribute('aria-pressed', 'true');
     expect(wren).toHaveFocus();
     const brenna = within(dialog).getByRole('button', { name: /^Brenna/ });
@@ -426,7 +465,7 @@ describe('settling up', () => {
     await user.click(bonus);
     await user.keyboard('{End}');
     expect(bonus).toHaveValue('15');
-    expect(bonus).toHaveAccessibleDescription("That's all the coin the party has left.");
+    expect(bonus).toHaveAccessibleDescription("That's all the gold the party has left.");
     await user.keyboard('{Home}{ArrowUp}');
     expect(within(settle).getByText('Left over').nextSibling).toHaveTextContent('5 gp and 5 sp');
     const paid = [
@@ -607,6 +646,47 @@ describe('settling up', () => {
     expect(useTownUi.getState()).toMatchObject({ settleDraft: {}, carts: {}, sessionId: 'ses_other' });
   });
 
+  it('says that loyalty falls only when someone has come back from an adventure', () => {
+    const snapshot = town();
+    addRetainer(snapshot, 'Brenna', { owed: 1000 });
+    Object.assign(gameOf(snapshot).view, { town_settle_rejections: [], town_settle_funds_cp: 100 });
+    setup(snapshot);
+    const settle = panel('Settle up');
+    expect(settle).not.toHaveTextContent('less loyal');
+    expect(settle).toHaveTextContent(
+      "If one leaves while still owed, their employer's reputation gets worse.",
+    );
+  });
+
+  it('tells a bonus from the pay on the receipt, and what went unpaid from what is still owed', async () => {
+    const snapshot = owing();
+    const { api, user } = setup(snapshot);
+    const paid = (id: string, fields: Record<string, unknown>) => ({
+      event_type: 'retainer_paid',
+      code: 'town.retainers.paid',
+      character_id: id,
+      employer_id: BRENNA,
+      paid_cp: 0,
+      bonus_cp: 0,
+      payers: [BRENNA],
+      payments_cp: [100],
+      ...fields,
+    });
+    const events = [
+      paid('character-0005', { paid_cp: 100, bonus_cp: 5000, owed_cp: 300 }),
+      paid('character-0006', { payers: [], payments_cp: [], owed_cp: 1000 }),
+      { event_type: 'member_removed', character_id: 'character-0006', name: 'Wat Reedy', reason: 'quit' },
+    ] as unknown as CommandResult['events'];
+    api.sendCommand.mockResolvedValue(accepted(gameOf(snapshot), events));
+    await user.click(screen.getByRole('button', { name: 'Pay 10 gp' }));
+    await screen.findByRole('heading', { name: 'Settled up' });
+    const [quit, stays] = within(panel('Settled up')).getAllByRole('listitem');
+    expect(quit).toHaveTextContent('Unpaid 10 gp');
+    expect(quit).not.toHaveTextContent('Owed');
+    expect(stays).toHaveTextContent('Owed 3 gp');
+    expect(stays).toHaveTextContent("Includes a bonus of 50 gp. From Brenna's purse");
+  });
+
   it('goes to sell treasure and comes back with the bonuses kept', async () => {
     const snapshot = owing();
     giveValuables(snapshot, 'Brenna', [{ id: 'gem-1', kind: 'gem', name: 'Ruby', value: 50 }]);
@@ -675,11 +755,45 @@ describe('the employers', () => {
       class: 'member',
       member_field: 'member_id',
     } as (typeof game.commands)[number]);
-    const { user } = setup(snapshot);
+    const { api, user } = setup(snapshot);
     const employers = panel('Employers');
     expect(employers).toHaveTextContent('Brenna, dead');
     expect(employers).not.toHaveTextContent('Wren');
     await user.click(within(employers).getByRole('button', { name: 'Play as Ysolde Fenn' }));
-    expect(useTableUi.getState().sheetMemberId).toBe('character-0005');
+    const dialog = screen.getByRole('dialog', { name: 'Play as Ysolde Fenn?' });
+    // The player goes on as Ysolde, so their sheet opens over the town page.
+    api.sendCommand.mockResolvedValue(
+      accepted(game, [], {
+        promote_rejections: {},
+        party: game.view.party.map((member) =>
+          member.id === 'character-0005'
+            ? { ...member, kind: 'player_character', controller_id: null, retainer: null }
+            : member,
+        ),
+      }),
+    );
+    await user.click(within(dialog).getByRole('button', { name: 'Play as Ysolde Fenn' }));
+    const sheet = await screen.findByRole('dialog', { name: 'Ysolde Fenn' });
+    await waitFor(() => expect(within(sheet).getByText('Ysolde Fenn', { selector: 'p' })).toHaveFocus());
+  });
+
+  it('offers nobody dead to play, and marks someone who deserts', () => {
+    const snapshot = town();
+    addRetainer(snapshot, 'Brenna', { id: 'character-0005', conditions: ['dead'] });
+    addRetainer(snapshot, 'Brenna', { id: 'character-0006', name: 'Wat Reedy', deserting: true });
+    const game = gameOf(snapshot);
+    for (const member of game.view.party) if (member.name === 'Brenna') member.conditions = ['dead'];
+    game.view.promote_rejections = { 'character-0005': [] };
+    game.commands.push({
+      command_type: 'promote_retainer',
+      kind: 'play',
+      class: 'member',
+      member_field: 'member_id',
+    } as (typeof game.commands)[number]);
+    setup(snapshot);
+    const employers = panel('Employers');
+    expect(employers).toHaveTextContent('Ysolde Fenn, dead');
+    expect(within(employers).queryByRole('button', { name: /Play as/ })).not.toBeInTheDocument();
+    expect(within(employers).getAllByText('Deserting')).toHaveLength(1);
   });
 });

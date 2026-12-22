@@ -133,7 +133,8 @@ export function PartyPanel() {
   const company = useCompany(view === null ? undefined : { view, seats });
   const party = useMemo(() => view?.party ?? [], [view]);
   // The players never see a companion's hit points while the referee controls them, and a referee with the lens on does.
-  const referee = playing ? held.referee : liveReferee;
+  // Turning the lens off hides them at once, also while a round plays back.
+  const referee = playing && liveReferee !== null ? held.referee : liveReferee;
   const secretHp = (id: string): { current: number; max: number } | null => {
     const truly = referee?.party.members.find((member) => member.id === id);
     if (truly === undefined) return null;
