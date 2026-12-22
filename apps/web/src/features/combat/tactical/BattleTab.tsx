@@ -10,11 +10,11 @@ import { audienceClause, capitalizeFirst, confusedTurnLine, describeRejection } 
 import { Badge, SectionLabel, Spinner } from '@/ui';
 import { useRefereeLens, useTextContext } from '@/app';
 import { MonstersAccount } from './AccountPanel';
-import { useBattlePeople, type BattlePerson } from '../people';
+import type { BattlePerson } from '../people';
 import { DeclareStep } from './DeclareStep';
 import { useFrame } from './frame';
 import { usePartyInPhases, useUndirectedTurn } from './frameHooks';
-import { useMyCombatants, useTacticalSlice, useTacticalView } from './hooks';
+import { useMyCombatants, useShownFighters, useTacticalSlice, useTacticalView } from './hooks';
 import { MemberBadge, MemberLine } from './MemberLine';
 import { listedStatus, memberStatus, roundToShow } from './model';
 import { useTacticalUi } from './state';
@@ -58,7 +58,9 @@ function MembersList({ fighters }: { fighters: readonly BattlePerson[] }) {
  */
 export function BattleHeading({ withRound = true }: { withRound?: boolean }) {
   const view = useTacticalView();
-  const { state, fresh } = useTacticalSlice();
+  const { state, fresh, held } = useTacticalSlice();
+  // While the board plays, the choices wait for it and not for the server.
+  const updating = !fresh && !held;
   const lens = useRefereeLens();
   const ctx = useTextContext();
   const monstersActing = useTacticalUi((s) => s.monstersActing);
@@ -74,11 +76,11 @@ export function BattleHeading({ withRound = true }: { withRound?: boolean }) {
         : view.round_open
           ? `Round ${round}`
           : `Declare round ${round}`;
-  if (heading === null && fresh && !lens) return null;
+  if (heading === null && !updating && !lens) return null;
   return (
     <h2 className={styles.heading}>
       {heading}
-      {!fresh && <Spinner size={14} label="Updating choices" />}
+      {updating && <Spinner size={14} label="Updating choices" />}
       {lens && <Badge appearance="outline">Referee lens</Badge>}
     </h2>
   );
@@ -88,7 +90,7 @@ export function BattleHeading({ withRound = true }: { withRound?: boolean }) {
 export function BattleBody() {
   const view = useTacticalView();
   const { state } = useTacticalSlice();
-  const fighters = useBattlePeople();
+  const fighters = useShownFighters();
   const mine = useMyCombatants();
   const undirected = useUndirectedTurn();
   const selected = useTacticalUi((s) => s.selected);

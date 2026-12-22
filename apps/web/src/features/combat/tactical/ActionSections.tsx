@@ -8,7 +8,6 @@ import { useEffect } from 'react';
 import { capitalizeFirst, itemName, memberName } from '@bxvtt/shared/text';
 import { useTextContext } from '@/app';
 import { Button, DropdownMenu, type IconName, type MenuEntry } from '@/ui';
-import { useEncounter, useGame } from '@/app';
 import {
   bodyAttackLabel,
   doorLabel,
@@ -27,7 +26,7 @@ import {
 import { readyingIsFree } from '../FreeReady';
 import { memberGear, putAwayNote, readyTitle, type ActingMember } from '../model';
 import { useTacticalUi } from './state';
-import { useTacticalView } from './hooks';
+import { useShownEncounter, useShownGame, useTacticalView } from './hooks';
 import { doorways, exitEnds } from './tactics';
 import { useTurnActions, type TurnActions } from './useTurnActions';
 import styles from './actions.module.css';
@@ -48,7 +47,7 @@ const MAGIC_ICONS: Record<MagicGroup['kind'], IconName> = {
 /** One magic button, or a menu where the spell has several usages or the potion has several drinkers. */
 function MagicButton({ group, turn }: { group: MagicGroup; turn: TurnActions }) {
   const ctx = useTextContext();
-  const view = useGame()?.view;
+  const view = useShownGame()?.view;
   const label = groupLabel(group, ctx);
   const icon = MAGIC_ICONS[group.kind];
   const reasonOf = (option: MagicGroup['option']) =>
@@ -168,7 +167,7 @@ export function OtherActions({ member, preview }: { member: ActingMember; previe
   // pack. A refused one says why first. Where readying is free, the member's card offers it instead, although the
   // preview still lists the readyings that take the action.
   const gear = memberGear(member, ctx);
-  const free = readyingIsFree(useEncounter());
+  const free = readyingIsFree(useShownEncounter());
   const readies: MenuEntry[] = (free ? [] : readyItemOptions(preview)).map((option) => {
     const reason =
       !startable(option) && option.rejection ? capitalizeFirst(why(option.rejection, ctx)) : null;

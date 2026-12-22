@@ -710,7 +710,7 @@ describe('events', () => {
         speaker: 'the abbot',
       },
       'Quest failed: The Jade Idol. From the abbot: The idol is dust.',
-      'bad',
+      'danger',
       'quest',
     ],
     [

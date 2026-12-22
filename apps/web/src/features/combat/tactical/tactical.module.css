@@ -255,6 +255,12 @@
   padding: 0;
 }
 
+/* The room of the button that opens a line, on the lines that have none, so the badges line up. */
+.chevronSpace {
+  flex: none;
+  width: var(--control-sm);
+}
+
 /* Someone who has one line and no card. */
 .declareShort > .member {
   padding-block: var(--space-0-5);

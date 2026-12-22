@@ -13,17 +13,17 @@ import {
   toParamMap,
   useCaller,
   useCanActForParty,
-  useGame,
   useIsReferee,
   useTextContext,
 } from '@/app';
 import { ActionBarDivider, ActionBarItem, Button, type IconName } from '@/ui';
-import { useCombatPeople } from '../people';
 import { useCombatUi } from '../state';
 import {
   useDeclareCommands,
   useIndividualInitiative,
   useMyCombatants,
+  useShownGame,
+  useShownPeople,
   useTacticalCommands,
   useTacticalSlice,
   useTacticalView,
@@ -108,8 +108,8 @@ export function TacticalActions() {
   const compact = useCompactBattle();
   const sheetExpanded = useFrame((s) => s.sheetExpanded);
   const sheetAtRest = compact && !sheetExpanded;
-  const people = useCombatPeople();
-  const game = useGame();
+  const people = useShownPeople();
+  const game = useShownGame();
   const isReferee = useIsReferee();
   const ask = usePickState((s) => s.ask);
 

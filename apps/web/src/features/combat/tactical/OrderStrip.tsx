@@ -7,12 +7,12 @@ import type { TacticalView } from '@bxvtt/shared/bxapi';
 import type { RefereeState } from '@bxvtt/shared/protocol';
 import { creatureNames, memberName } from '@bxvtt/shared/text';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useEncounter, usePreferences, useRefereeLens, useTextContext } from '@/app';
+import { usePreferences, useRefereeLens, useTextContext } from '@/app';
 import { Badge, Icon, useReducedMotion } from '@/ui';
 import { useCompactBattle } from './BattleSheet';
 import { useFrame } from './frame';
 import { useSideTurns } from './frameHooks';
-import { useIndividualInitiative } from './hooks';
+import { useIndividualInitiative, useShownEncounter } from './hooks';
 import {
   buildStrip,
   clipOf,
@@ -153,7 +153,8 @@ function usePanelHeading(): boolean {
  */
 export function OrderStrip({ view, referee }: { view: TacticalView; referee: RefereeState | null }) {
   const ctx = useTextContext();
-  const encounter = useEncounter();
+  const encounter = useShownEncounter();
+  const groups = encounter?.groups;
   const individual = useIndividualInitiative();
   const phases = useSideTurns() === 'phases';
   const playing = useFrame((s) => s.playingTurn);
@@ -168,8 +169,8 @@ export function OrderStrip({ view, referee }: { view: TacticalView; referee: Ref
     [grid, referee?.monsters, present],
   );
   const names = useMemo(
-    () => new Map(creatureNames(encounter?.groups).map((creature) => [creature.id, creature.name])),
-    [encounter?.groups],
+    () => new Map(creatureNames(groups).map((creature) => [creature.id, creature.name])),
+    [groups],
   );
   const nameOf = (id: string): string => {
     if (id.startsWith('character-')) return memberName(id, ctx);

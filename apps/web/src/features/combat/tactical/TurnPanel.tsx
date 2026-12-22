@@ -11,21 +11,19 @@ import type { TacticalAttackOption, TacticalTurnPreview } from '@bxvtt/shared/bx
 import { capitalizeFirst, conditionLabel, describeRejection, entityName } from '@bxvtt/shared/text';
 import { useMemo, useRef } from 'react';
 import { Avatar, Badge, Banner, Button, ConditionChip, DropdownMenu, HpBar, type MenuEntry } from '@/ui';
-import {
-  kindPhrase,
-  levelClassLine,
-  OrdersMark,
-  useEncounter,
-  useIsReferee,
-  useSendCommand,
-  useTextContext,
-} from '@/app';
+import { kindPhrase, levelClassLine, OrdersMark, useIsReferee, useSendCommand, useTextContext } from '@/app';
 import { conditionTone } from '@/features/sheet/SheetSections';
 import { actsWithoutOrders } from '../confusion';
 import { FreeReadyButton, readyingIsFree } from '../FreeReady';
 import { type ActingMember } from '../model';
-import { useCombatPeople, type BattlePerson } from '../people';
-import { useMyCombatants, useTacticalSlice, useTacticalView } from './hooks';
+import type { BattlePerson } from '../people';
+import {
+  useMyCombatants,
+  useShownEncounter,
+  useShownPeople,
+  useTacticalSlice,
+  useTacticalView,
+} from './hooks';
 import {
   attackEntries,
   deserterHint,
@@ -185,7 +183,7 @@ function CardReady({
   member: ActingMember;
   section: React.RefObject<HTMLElement | null>;
 }) {
-  const encounter = useEncounter();
+  const encounter = useShownEncounter();
   // The turn's other buttons wait while a command is on its way or the choices are older than the game.
   const { pending } = useSendCommand();
   const { fresh } = useTacticalSlice();
@@ -224,14 +222,14 @@ export function TurnPanel({ fighter }: { fighter: BattlePerson }) {
   const known = member.member ?? member.companion;
   const referee = useIsReferee();
   const view = useTacticalView();
-  const { state, fresh } = useTacticalSlice();
+  const { state, fresh, held } = useTacticalSlice();
   const mine = useMyCombatants();
-  const people = useCombatPeople();
+  const people = useShownPeople();
   const ctx = useTextContext();
   const refusal = useTacticalUi((s) => s.refusal);
   const setRefusal = useTacticalUi((s) => s.setRefusal);
   const pick = usePickState((s) => s.pick);
-  const encounter = useEncounter();
+  const encounter = useShownEncounter();
   const section = useRef<HTMLElement>(null);
   if (view === null || state === null) return null;
 
@@ -260,7 +258,8 @@ export function TurnPanel({ fighter }: { fighter: BattlePerson }) {
   } else if (status === 'left') {
     body = null;
   } else if (status === 'confused') {
-    body = yours && <p className={styles.hint}>{actsWithoutOrders(member.name)}</p>;
+    // Nobody gives a deserter orders, so there are none to act without.
+    body = yours && !member.deserting && <p className={styles.hint}>{actsWithoutOrders(member.name)}</p>;
   } else if (sheet === null) {
     // A companion whom the referee controls. The status line says who everyone waits for.
     body = referee && acting && (
@@ -274,7 +273,7 @@ export function TurnPanel({ fighter }: { fighter: BattlePerson }) {
         pick?.memberId === member.id ? (
           <PickPanel pick={pick} />
         ) : (
-          <Choices member={sheet} preview={preview} stale={!fresh} deserting={member.deserting} />
+          <Choices member={sheet} preview={preview} stale={!fresh && !held} deserting={member.deserting} />
         );
     }
   }

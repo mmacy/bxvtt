@@ -13,8 +13,7 @@ import type {
 } from '@bxvtt/shared/bxapi';
 import { itemNoun, memberName, spellFormName } from '@bxvtt/shared/text';
 import { useCallback, useMemo } from 'react';
-import { useGame, useTextContext } from '@/app';
-import { useBattlePeople } from '../people';
+import { useTextContext } from '@/app';
 import {
   isUnidentified,
   magicAction,
@@ -32,6 +31,8 @@ import { usePickState, type Pick } from './pick';
 import {
   partySeesUndead,
   useEncounterGroups,
+  useShownFighters,
+  useShownGame,
   useTacticalCommands,
   useTacticalSlice,
   useTacticalView,
@@ -66,8 +67,8 @@ export function useTurnActions(memberId: string, preview: TacticalTurnPreview | 
   const ctx = useTextContext();
   const view = useTacticalView();
   const groups = useEncounterGroups();
-  const playerView = useGame()?.view;
-  const fighters = useBattlePeople();
+  const playerView = useShownGame()?.view;
+  const fighters = useShownFighters();
   const phase = usePhase();
   const workOf = useWorkOf();
   const commands = useTacticalCommands();

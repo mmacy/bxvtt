@@ -280,9 +280,12 @@
 
 /* When the actions don't fit, buttons with an icon show only the icon. The label stays as the accessible name. A
    button that keeps its label loses it only when nothing else makes room, and one with a short label shows that
-   first. */
+   first. A brief label shows only while every button fits beside it. */
 .actionItems[data-density='compact']
-  > button:is(:has(> svg), [aria-busy='true']):not([data-keep-label])
+  > button:is(:has(> svg), [aria-busy='true']):not([data-keep-label], [data-brief-label])
+  > [data-button-label],
+.actionItems[data-no-brief]
+  > button[data-brief-label]:is(:has(> svg), [aria-busy='true'])
   > [data-button-label],
 .actionItems[data-density='icons'] > button:is(:has(> svg), [aria-busy='true']) > [data-button-label],
 .actionItems[data-density='compact'] > button [data-long-label] {

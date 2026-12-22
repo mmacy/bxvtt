@@ -10,6 +10,9 @@
  * the game state can arrive first. Either way the screen holds the scene it showed before the revision, plays the
  * entries that arrive, and releases the hold when it has played every entry up to the game's revision. When no entry
  * comes, which is the case for a command that has no events, the hold ends after a short wait.
+ *
+ * Each time nothing is held, the playback records the game that the board shows in `useFrame`. The panel and the action
+ * bar show that game until the board has played the next one.
  */
 import type {
   CompanionView,
@@ -27,7 +30,7 @@ import {
   spellFormName,
   type ConfusedTurn,
 } from '@bxvtt/shared/text';
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import {
   useCombatStage,
   useFeed,
@@ -35,6 +38,7 @@ import {
   usePreferences,
   useReduceMotion,
   useRefereeLens,
+  useTableStore,
   useTextContext,
   type PlaybackSpeed,
 } from '@/app';
@@ -191,6 +195,37 @@ export function useTacticalPlayback({ latest, boardRef, hitDiceOf }: PlaybackInp
   const shownNow = hold ?? latest;
   if (shownNow !== null && shownNow !== lastScene) setLastScene(shownNow);
   const speed = reduce ? 0 : SPEED_FACTORS[speedSetting];
+
+  // The board plays the end of a battle on its last scene, with nothing held, so the end waits here for its entry.
+  const ended = latest === null && revision !== null;
+  const [quietEnd, setQuietEnd] = useState<number | null>(null);
+  const awaitingEnd = ended && !playing && coveredRevision < revision && quietEnd !== revision;
+  useEffect(() => {
+    if (!awaitingEnd) return;
+    const timer = setTimeout(() => setQuietEnd(revision), HOLD_GRACE_MS);
+    return () => clearTimeout(timer);
+  }, [awaitingEnd, revision]);
+  const behind = hold !== null || (ended && playing) || awaitingEnd;
+  const tactical = useTableStore((s) => s.tactical);
+  const setSettled = useFrame((s) => s.setSettled);
+  useLayoutEffect(() => {
+    if (behind) return;
+    setSettled(
+      game === null || ended
+        ? null
+        : {
+            game,
+            tactical,
+            party: {
+              encounter: game.view.encounter ?? null,
+              party: game.view.party,
+              companions: game.view.companions,
+              marching_order: game.view.marching_order,
+              referee: game.referee ?? null,
+            },
+          },
+    );
+  }, [behind, ended, game, tactical, setSettled]);
 
   // The newest things the playback reads, which change while it runs.
   const live = useRef({ latest, ctx, lens, hitDiceOf, revision, partyIds });

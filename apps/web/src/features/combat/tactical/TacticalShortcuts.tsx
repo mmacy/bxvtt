@@ -6,12 +6,12 @@
 import { audienceClause, capitalizeFirst, memberName, joinList } from '@bxvtt/shared/text';
 import { useEffect, useEffectEvent, useRef } from 'react';
 import { useTextContext } from '@/app';
-import { useCombatPeople } from '../people';
 import { centreOnSelected, toggleFollow } from './camera';
 import {
   useDeclareCommands,
   useMyCombatants,
   usePhase,
+  useShownPeople,
   useTacticalSlice,
   useTacticalView,
   useWorkOf,
@@ -81,9 +81,9 @@ function useTurnAnnouncements(): void {
 /** Registers the board's keys. Renders nothing. */
 export function TacticalShortcuts() {
   const view = useTacticalView();
-  const { state } = useTacticalSlice();
+  const { state, fresh } = useTacticalSlice();
   const mine = useMyCombatants();
-  const people = useCombatPeople();
+  const people = useShownPeople();
   const workOf = useWorkOf();
   const phase = usePhase();
   const ctx = useTextContext();
@@ -127,7 +127,7 @@ export function TacticalShortcuts() {
     group: GROUP,
     enabled: view !== null && !view.round_open,
     run: () => {
-      if (!state || selected === null || !mine.includes(selected)) return;
+      if (!state || !fresh || selected === null || !mine.includes(selected)) return;
       if (declarationState(state.declarations[selected]) !== 'undecided') return;
       // A member with nothing to declare has no button for it, and neither has a deserter or a confused member, so
       // the key does nothing.

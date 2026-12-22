@@ -41,6 +41,8 @@ const ActionBarContext = createContext<ActionBarContextValue | null>(null);
 
 const OVERFLOWED = 'data-overflowed';
 const KEEP_LABEL = 'data-keep-label';
+const BRIEF_LABEL = 'data-brief-label';
+const NO_BRIEF = 'data-no-brief';
 const SLACK = 0.5;
 
 function isSeparator(element: Element): boolean {
@@ -55,7 +57,7 @@ function widthOf(elements: readonly HTMLElement[], gap: number): number {
 
 /**
  * Fits the bar's items into its width. It first shows every item in full, then hides the labels of buttons that
- * have an icon, and then moves items from the end into the "More" menu. A button that keeps its label (`KEEP_LABEL`)
+ * have an icon, then hides the brief labels (`BRIEF_LABEL`), and then moves items from the end into the "More" menu. A button that keeps its label (`KEEP_LABEL`)
  * goes last: only when it doesn't fit beside "More" does the bar hide its label too and start again. It reads layout
  * synchronously and writes only attributes the components don't render, so nothing paints between the steps.
  *
@@ -66,6 +68,7 @@ function fitItems(container: HTMLElement, more: HTMLElement | null): HTMLElement
     (child): child is HTMLElement => child instanceof HTMLElement && child !== more,
   );
   container.removeAttribute('data-density');
+  container.removeAttribute(NO_BRIEF);
   more?.removeAttribute('data-active');
   for (const item of items) {
     item.removeAttribute(OVERFLOWED);
@@ -78,6 +81,10 @@ function fitItems(container: HTMLElement, more: HTMLElement | null): HTMLElement
 
   container.setAttribute('data-density', 'compact');
   if (widthOf(shown, gap) <= available + SLACK) return [];
+  if (shown.some((item) => item.hasAttribute(BRIEF_LABEL))) {
+    container.setAttribute(NO_BRIEF, '');
+    if (widthOf(shown, gap) <= available + SLACK) return [];
+  }
 
   if (!more) return [];
   more.setAttribute('data-active', '');
@@ -191,7 +198,7 @@ export interface ActionBarProps {
  * Contextual actions under the stage. Arrow keys move between actions. When the actions don't fit, the bar hides
  * the labels of buttons that have an icon (each keeps its accessible name), and then moves actions from the end
  * into a "More actions" menu. An `ActionBarItem` with `keepLabel` keeps its label the longest, and one with
- * `shortLabel` shows the short label first.
+ * `shortLabel` shows the short label first. One with `briefLabel` shows that while every button still fits.
  */
 export function ActionBar({
   status,
@@ -311,27 +318,38 @@ export interface ActionBarItemProps {
    * late as one with `keepLabel`.
    */
   shortLabel?: string;
+  /**
+   * What the button shows in place of its label when the bar runs out of room, for as long as that takes no room from
+   * another button, such as "Hold" for "Declare for Wren: Hold". After that only the icon shows. The label stays the
+   * button's accessible name.
+   */
+  briefLabel?: string;
   /** The Button. */
   children: ReactNode;
 }
 
 /** Wraps a Button so it joins the ActionBar's arrow-key navigation. */
-export function ActionBarItem({ keepLabel = false, shortLabel, children }: ActionBarItemProps) {
+export function ActionBarItem({ keepLabel = false, shortLabel, briefLabel, children }: ActionBarItemProps) {
+  const less = shortLabel ?? briefLabel;
   const button =
-    shortLabel !== undefined && isValidElement<{ children?: ReactNode }>(children)
+    less !== undefined && isValidElement<{ children?: ReactNode }>(children)
       ? cloneElement(
           children,
           undefined,
           <>
             <span data-long-label="">{children.props.children}</span>
             <span data-short-label="" aria-hidden="true">
-              {shortLabel}
+              {less}
             </span>
           </>,
         )
       : children;
   return (
-    <Toolbar.Button asChild {...((keepLabel || shortLabel !== undefined) && { [KEEP_LABEL]: '' })}>
+    <Toolbar.Button
+      asChild
+      {...((keepLabel || shortLabel !== undefined) && { [KEEP_LABEL]: '' })}
+      {...(shortLabel === undefined && briefLabel !== undefined && { [BRIEF_LABEL]: '' })}
+    >
       {button}
     </Toolbar.Button>
   );

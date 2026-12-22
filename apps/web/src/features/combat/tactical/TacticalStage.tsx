@@ -19,7 +19,7 @@ import { useCombatUi } from '../state';
 import { TacticalBoard, type Board } from './board';
 import { centreOnSelected, toggleFollow } from './camera';
 import { boardField } from './field';
-import { useMyCombatants, useTacticalSelection, useTacticalSlice, useTacticalView } from './hooks';
+import { useLatestTacticalView, useMyCombatants, useTacticalSelection, useTacticalSlice } from './hooks';
 import { attackTargetIds } from './model';
 import { BattleKeys } from './BattleKeys';
 import { BattleSheet, useCompactBattle } from './BattleSheet';
@@ -47,7 +47,7 @@ const DRAWN_EFFECTS = new Set(['web', 'burning_oil_pool']);
 /** The scene the game state shows now, or `null` outside a battle on the grid. */
 function useLatestScene(): Scene | null {
   const game = useGame();
-  const view = useTacticalView();
+  const view = useLatestTacticalView();
   const referee = useRefereeState();
   const party = game?.view.party;
   const companions = game?.view.companions;
@@ -270,9 +270,10 @@ export function TacticalStage() {
     },
     [setBoard],
   );
+  // The reset comes first, because the playback then records the game that the board shows.
+  useResetFrame();
   const playback = useTacticalPlayback({ latest, boardRef, hitDiceOf });
   useTacticalSelection();
-  useResetFrame();
   useMonstersAccount(playback.playing, playback.opening);
 
   // When the battle ends and its last round has played, the board stays, and the summary takes the map's place over

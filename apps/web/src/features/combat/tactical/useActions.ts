@@ -23,6 +23,7 @@ import {
   type AreaAnswer,
   type Pick,
 } from './pick';
+import { heldGame, useFrame } from './frame';
 import { useTacticalUi } from './state';
 import { partyIdsOf } from './usePlayback';
 
@@ -145,6 +146,8 @@ export function usePickCommit(): {
       const now = store.getState();
       // A state older than the game's is not one to send from.
       if (now.tactical === null || now.game === null || now.tactical.revision < now.game.revision) return;
+      // Nor is one that the board hasn't shown yet.
+      if (heldGame(useFrame.getState().settled, now.game) !== null) return;
       if (!stillOffered(pick, now.tactical.turns[pick.memberId])) {
         cancelPick();
         return;

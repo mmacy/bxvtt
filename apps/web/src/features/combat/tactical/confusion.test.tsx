@@ -95,6 +95,33 @@ describe('declaring for a confused member', () => {
     expect(declareRow('Wren')).toContainElement(document.activeElement as HTMLElement);
   });
 
+  it('closes the card again, and keeps the focus on the button that opens it', async () => {
+    const { user } = screenOf(inMelee(muddled('tactical-declare', 'player', [WREN]), WREN), null);
+    await user.click(within(declareRow('Wren')).getByRole('button', { name: 'Declare for Wren' }));
+    const close = within(declareRow('Wren')).getByRole('button', { name: "Close Wren's choices" });
+    expect(close).toHaveAttribute('aria-expanded', 'true');
+    await user.click(close);
+    expect(rowText('Wren')).toBe('WrenConfused');
+    expect(within(declareRow('Wren')).getByRole('button', { name: 'Declare for Wren' })).toHaveFocus();
+  });
+
+  it("can't close a card that shows a declaration", () => {
+    const snapshot = inMelee(muddled('tactical-declare', 'player', [WREN]), WREN);
+    if (snapshot.tactical)
+      snapshot.tactical.declarations[WREN] = { character_id: WREN, move: 'retreat' } as never;
+    screenOf(snapshot, null);
+    expect(screen.queryByRole('button', { name: "Close Wren's choices" })).not.toBeInTheDocument();
+  });
+
+  it('keeps the room of the button on the lines without one, when another line has it', () => {
+    const spaces = (name: string) => declareRow(name).querySelectorAll('[data-chevron-space]').length;
+    const { unmount } = screenOf(inMelee(muddled('tactical-declare', 'player', [WREN, OSRIC]), WREN), null);
+    expect([spaces('Wren'), spaces('Osric')]).toEqual([0, 1]);
+    unmount();
+    screenOf(muddled('tactical-declare', 'player', [OSRIC]), null);
+    expect(spaces('Osric')).toBe(0);
+  });
+
   it('leaves out the hint when a guard against a gaze is the only choice', async () => {
     const { user } = screenOf(muddled('tactical-declare', 'player', [HILD]), null);
     await user.click(within(declareRow('Hild')).getByRole('button', { name: 'Declare for Hild' }));
@@ -180,6 +207,12 @@ describe('a round in which the game plays the turn of a confused member', () => 
   it('gives no hint to anyone else', () => {
     screenOf(muddled('tactical-round', 'player', [OSRIC], { plays: [OSRIC] }), OSRIC);
     expect(screen.getByRole('button', { name: 'Osric, confused' })).toBeInTheDocument();
+    expect(screen.queryByText(/acts without your orders/)).not.toBeInTheDocument();
+  });
+
+  it('gives no hint for a deserter, who takes no orders', () => {
+    screenOf(muddled('tactical-round', 'player', [HILD], { plays: [HILD], deserting: true }), HILD);
+    expect(screen.getByRole('button', { name: 'Hild, confused' })).toBeInTheDocument();
     expect(screen.queryByText(/acts without your orders/)).not.toBeInTheDocument();
   });
 

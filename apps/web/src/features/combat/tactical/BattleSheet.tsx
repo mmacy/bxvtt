@@ -9,10 +9,16 @@ import { Badge, IconButton, useMediaQuery, breakpoints } from '@/ui';
 import { conditionLabel } from '@bxvtt/shared/text';
 import { BattleBody, BattleHeading } from './BattleTab';
 import { CONFUSED } from '../confusion';
-import { isConfused, useBattlePeople, useCombatPeople } from '../people';
+import { isConfused } from '../people';
 import { useFrame } from './frame';
 import { usePartyInPhases, useUndirectedTurn } from './frameHooks';
-import { useMyCombatants, useTacticalSlice, useTacticalView } from './hooks';
+import {
+  useMyCombatants,
+  useShownFighters,
+  useShownPeople,
+  useTacticalSlice,
+  useTacticalView,
+} from './hooks';
 import { hasSomethingToDeclare, listedStatus, memberStatus, STATUS_LABELS } from './model';
 import { useStatusSentence } from './statusSentence';
 import { useTacticalUi } from './state';
@@ -26,7 +32,7 @@ export function useCompactBattle(): boolean {
 /** The selected member's name and status, and the one line. */
 function Peek() {
   const view = useTacticalView();
-  const fighters = useBattlePeople();
+  const fighters = useShownFighters();
   const selected = useTacticalUi((s) => s.selected);
   const undirected = useUndirectedTurn();
   const line = useStatusSentence();
@@ -68,7 +74,7 @@ function useSheetState(): void {
   const view = useTacticalView();
   const { state } = useTacticalSlice();
   const mine = useMyCombatants();
-  const people = useCombatPeople();
+  const people = useShownPeople();
   const setExpanded = useFrame((s) => s.setSheetExpanded);
   const myTurn = view !== null && view.round_open && view.acting.some((id) => mine.includes(id));
   const toDeclare =

@@ -1,5 +1,5 @@
 import type { GameEvent } from '@bxvtt/shared/protocol';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Board, BoardToken } from './board';
 import { stageEvents, type StageHelpers } from './stage';
 
@@ -305,5 +305,17 @@ describe("a confused member's turn", () => {
     );
     expect(calls).toEqual(['float character-0001 Confused', 'strike character-0001 character-0002']);
     expect(heard).toEqual(['character-0001']);
+  });
+
+  it('holds longer when the turn has nothing else in it', async () => {
+    const pauses = async (acts: boolean) => {
+      const { board } = recordingBoard({ 'character-0001': [0, 0] });
+      const pause = vi.spyOn(board, 'pause');
+      const started = event({ event_type: 'tactical_turn', combatant_id: 'character-0001' });
+      await stageEvents(board, [started], helpers, {}, [{ id: 'character-0001', at: 0, acts }]);
+      return pause.mock.calls;
+    };
+    expect(await pauses(false)).toEqual([[900]]);
+    expect(await pauses(true)).toEqual([[420]]);
   });
 });

@@ -96,6 +96,19 @@ describe('the strip under individual initiative', () => {
       'monster-0001',
     );
   });
+
+  it('marks nobody else as acting while a turn plays', () => {
+    const view = viewOf({
+      order: ['character-0001', 'character-0002', 'monster-0001'],
+      acting: ['character-0002'],
+    });
+    const strip = buildStrip({ view, ...base, playing: 'character-0001' });
+    expect(strip.kind === 'order' && strip.entries.map((e) => [e.id, e.state])).toEqual([
+      ['character-0001', 'acting'],
+      ['character-0002', 'waiting'],
+      ['monster-0001', 'waiting'],
+    ]);
+  });
 });
 
 describe('the strip under side initiative', () => {
