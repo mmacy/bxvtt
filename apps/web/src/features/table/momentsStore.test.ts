@@ -146,3 +146,101 @@ describe('trackEntries', () => {
     expect(trackEntries(tracker, feed, emptyContext(), SAM).queue.journals).toHaveLength(2);
   });
 });
+
+describe('changes in the party', () => {
+  const HILD = 'character-0005';
+  const names = {
+    members: { 'character-0001': 'Wren', [HILD]: 'Hild' },
+    groups: {},
+    monsters: {},
+    items: {},
+    levels: {},
+  };
+  const joined = (kind: string) => ({
+    event_type: 'member_added',
+    code: 'session.member.added',
+    visibility: 'player',
+    character_id: HILD,
+    name: 'Hild',
+    class_id: 'fighter',
+    shown_class_id: 'fighter',
+    level: 0,
+    kind,
+    controller_id: null,
+  });
+  const left = (reason: string) => ({
+    event_type: 'member_removed',
+    code: 'session.member.removed',
+    visibility: 'player',
+    character_id: HILD,
+    name: 'Hild',
+    reason,
+    given_to: null,
+    removed_with: null,
+  });
+  const promoted = {
+    event_type: 'member_kind_changed',
+    code: 'session.member.kind_changed',
+    visibility: 'player',
+    character_id: HILD,
+    kind: 'player_character',
+    employer_id: null,
+  };
+  const people = (events: Array<Record<string, unknown>>, extra: Partial<GameEntry> = {}, reader = RUTH) => {
+    const before: FeedEntry[] = [game([])];
+    const tracker = start(before);
+    const entry = game(events, { names, ...extra });
+    return trackEntries(tracker, [...before, entry], emptyContext(), reader).queue.people;
+  };
+
+  it("shows a companion who joins and a retainer who deserts or quits, in the feed's words", () => {
+    expect(people([joined('companion')])).toMatchObject([
+      {
+        memberId: HILD,
+        name: 'Hild',
+        text: 'Hild, a fighter, joins the party as a companion.',
+        detail: 'The referee controls Hild.',
+      },
+    ]);
+    expect(people([left('deserted')])[0]?.text).toBe('Hild deserts the party. Their gear goes with them.');
+    expect(people([left('quit')])[0]?.text).toBe('Hild quits and leaves the party.');
+  });
+
+  it('leaves out what somebody chose: a hire, a dismissal, and a departure with the story', () => {
+    expect(people([joined('retainer')])).toEqual([]);
+    for (const reason of ['dismissed', 'removed', 'left']) expect(people([left(reason)])).toEqual([]);
+  });
+
+  it("leaves out what the reader's own screen already says", () => {
+    const own = { command_type: 'promote_retainer', user_id: SAM };
+    expect(people([promoted], own, SAM)).toEqual([]);
+    expect(people([promoted], own, RUTH)[0]?.text).toBe('Hild is now a player character.');
+  });
+
+  it("never shows a referee's event", () => {
+    expect(people([{ ...joined('companion'), visibility: 'referee' }])).toEqual([]);
+  });
+
+  it('counts a class as a level gained, for the person who chose it too', () => {
+    const chosen = {
+      event_type: 'class_chosen',
+      code: 'session.member.class_chosen',
+      visibility: 'player',
+      character_id: HILD,
+      class_id: 'fighter',
+      previous_class_id: 'normal_human',
+      level: 1,
+      xp_before: 30,
+      xp_after: 30,
+      hp_rolled: 5,
+      hp_gained: 2,
+      unequipped_item_ids: [],
+    };
+    const feed: FeedEntry[] = [game([])];
+    const tracker = start(feed);
+    feed.push(game([chosen], { names, command_type: 'choose_class', user_id: SAM }));
+    expect(trackEntries(tracker, feed, emptyContext(), SAM).queue.levels).toMatchObject([
+      { name: 'Hild', becomes: 'a fighter', levelAfter: 1, hpGained: 2, title: null },
+    ]);
+  });
+});

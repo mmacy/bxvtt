@@ -20,7 +20,7 @@ import { Banner, Button, Dialog, Field, RadioGroup, Select, Skeleton, TokenPortr
 import { classMagic, spellSlotsAt } from '../wizard/tables';
 import { useFullCatalog } from './catalogs';
 import { armourText, weaponText } from './classFacts';
-import { useReturnToPerson } from './sheetFocus';
+import { useCloseWhenGone, useReturnToPerson } from './sheetFocus';
 import styles from './people.module.css';
 
 const NO_CLASSES: readonly string[] = [];
@@ -68,7 +68,7 @@ export function ChooseClassDialog(props: ChooseClassDialogProps) {
   const person = usePerson(props.memberId);
   if (person === null || held.length === 0) return null;
   // The catalogs load only for someone who can choose.
-  return <ClassForm {...props} name={person.name} offered={held} />;
+  return <ClassForm {...props} name={person.name} offered={held} gone={live.length === 0} />;
 }
 
 function ClassForm({
@@ -77,7 +77,13 @@ function ClassForm({
   onOpenChange,
   name,
   offered,
-}: ChooseClassDialogProps & { name: string; offered: readonly string[] }) {
+  gone,
+}: ChooseClassDialogProps & {
+  name: string;
+  offered: readonly string[];
+  /** Whether the person can't take a class any more, because they took one elsewhere or a fight began. */
+  gone: boolean;
+}) {
   const classes = useFullCatalog('classes');
   const equipment = useEquipmentCatalog().data;
   const spells = useSpellCatalog().data;
@@ -106,6 +112,7 @@ function ClassForm({
     }
     onOpenChange(next);
   };
+  useCloseWhenGone(open && gone && !pending, () => change(false));
   const choose = async () => {
     if (classId === null) return;
     setRefusal(null);

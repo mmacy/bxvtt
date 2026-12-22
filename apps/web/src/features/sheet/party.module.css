@@ -195,7 +195,7 @@
   position: relative;
   z-index: 1;
   flex: none;
-  width: 3.25rem;
+  width: var(--rank-width);
 }
 
 .compactLine {
@@ -290,6 +290,7 @@
 }
 
 .rowStack {
+  --rank-width: 1.25rem;
   flex: 1;
   min-width: 0;
   display: flex;
@@ -297,10 +298,23 @@
   gap: var(--space-0-5);
 }
 
+/*
+ * A row with a list of places in the rank's column. The arrows beside it already make it taller, so the hit points take a
+ * line of their own and the class keeps its width.
+ */
+.rowStack:has(.place) {
+  --rank-width: 3.25rem;
+}
+
+.rowStack:has(.place) .withHp {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-1);
+}
+
 /* The markers and the badge under a row start where the names do. */
 .badgeLine {
   align-self: flex-start;
-  margin-inline-start: calc(1.25rem + 40px + var(--space-2-5) * 2);
+  margin-inline-start: calc(var(--rank-width) + 40px + var(--space-2-5) * 2 + var(--space-2));
   margin-block-end: var(--space-1-5);
 }
 
@@ -309,7 +323,7 @@
   align-items: center;
   gap: var(--space-1);
   align-self: flex-start;
-  margin-inline-start: calc(1.25rem + 40px + var(--space-2-5) * 2);
+  margin-inline-start: calc(var(--rank-width) + 40px + var(--space-2-5) * 2 + var(--space-2));
   font-size: var(--text-xs);
 }
 

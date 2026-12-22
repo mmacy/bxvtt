@@ -16,7 +16,7 @@ import {
   type CompanyEntry,
 } from '@/app';
 import { Banner, Button, Dialog, Icon } from '@/ui';
-import { useReturnToPerson } from './sheetFocus';
+import { useCloseWhenGone, useReturnToPerson } from './sheetFocus';
 import styles from './people.module.css';
 
 /** A retainer whom the viewer may promote now. */
@@ -77,34 +77,37 @@ export function PromoteDialog({ memberId, open, onOpenChange }: PromoteDialogPro
   const { send, pending } = useSendCommand();
   const [refusal, setRefusal] = useState<string | null>(null);
   const returnFocus = useReturnToPerson(memberId);
+  const close = () => {
+    setRefusal(null);
+    onOpenChange(false);
+  };
+  useCloseWhenGone(open && live === null && !pending, close);
   if (asked === null) return null;
   const { retainer, employer, forViewer } = asked;
   const pay = payLine(asked);
 
-  const change = (next: boolean) => {
-    setRefusal(null);
-    onOpenChange(next);
-  };
   const promote = async () => {
     setRefusal(null);
     const result = await send(
       { command_type: 'promote_retainer', member_id: memberId },
       { display: 'inline' },
     );
-    if (result.status === 'accepted') change(false);
+    if (result.status === 'accepted') close();
     else if ('message' in result) setRefusal(result.message);
   };
 
   return (
     <Dialog
       open={open}
-      onOpenChange={change}
+      onOpenChange={(next) => {
+        if (!next) close();
+      }}
       title={forViewer ? `Play as ${retainer.name}?` : `Promote ${retainer.name}?`}
       size="sm"
       returnFocus={returnFocus}
       footer={
         <>
-          <Button variant="ghost" onClick={() => change(false)}>
+          <Button variant="ghost" onClick={close}>
             Cancel
           </Button>
           <Button variant="primary" loading={pending} onClick={() => void promote()}>

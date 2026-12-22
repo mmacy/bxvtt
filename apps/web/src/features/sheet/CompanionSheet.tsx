@@ -7,6 +7,7 @@ import { classInSentence, joinList, withArticle } from '@bxvtt/shared/text';
 import { useMemo } from 'react';
 import {
   PersonToken,
+  kindPhrase,
   memberClassName,
   useDisguise,
   useRefereePerson,
@@ -70,6 +71,7 @@ function ObservedSheet({ person }: { person: ObservedCompanion }) {
             <RuleLink entry={{ kind: 'classes', id: companion.class_id }}>
               {memberClassName(companion)}
             </RuleLink>
+            , {kindPhrase(person)}
           </p>
           <OrdersSentence name={name} />
         </div>
@@ -170,7 +172,7 @@ function RefereePanelButton({ companion }: { companion: CompanionView }) {
   return (
     <Button
       size="sm"
-      variant="ghost"
+      variant="secondary"
       aria-label={`Referee panel for ${companion.name}`}
       onClick={() => {
         closeSheet();

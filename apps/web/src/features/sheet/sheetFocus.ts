@@ -1,4 +1,4 @@
-import { useMemo, type RefObject } from 'react';
+import { useEffect, useMemo, useRef, type RefObject } from 'react';
 import { isShown } from '@/ui';
 import { memberRowButton } from './focusAfter';
 
@@ -23,4 +23,20 @@ export function useReturnToPerson(memberId: string): RefObject<HTMLElement | nul
     }),
     [memberId],
   );
+}
+
+/**
+ * Closes a dialog whose choice went away while it was open, such as when someone else made the choice or a fight began.
+ *
+ * @param gone - Whether the dialog is open and its choice is gone. Leave out a choice that the dialog itself is sending.
+ * @param close - Closes the dialog.
+ */
+export function useCloseWhenGone(gone: boolean, close: () => void): void {
+  const latest = useRef(close);
+  useEffect(() => {
+    latest.current = close;
+  });
+  useEffect(() => {
+    if (gone) latest.current();
+  }, [gone]);
 }
