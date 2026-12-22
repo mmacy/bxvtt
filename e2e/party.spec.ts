@@ -176,15 +176,18 @@ test('a disguised companion goes from the referee to a player, to another player
     await expect(sheet.getByText('Hit points')).toHaveCount(0);
     await expectAccessible(sam.page, 'companion');
     await sam.page.keyboard.press('Escape');
-    // The true class stays out of everything the server sent, too.
+    // The true class stays out of everything the server sent, too: the game, and the feed's events.
     const about = frames.filter((frame) => frame.includes(mirel));
-    expect(about.length).toBeGreaterThan(0);
-    for (const frame of about) {
-      const party = (JSON.parse(frame) as { game?: { view?: { companions?: unknown }; referee?: unknown } })
-        .game;
-      expect(party?.referee ?? null).toBeNull();
-      expect(JSON.stringify(party?.view?.companions ?? [])).not.toContain('thief');
-    }
+    const types = about.map((frame) => (JSON.parse(frame) as { type: string }).type);
+    expect(types).toContain('game');
+    expect(types).toContain('feed');
+    // The classes that Wat, a normal human, could take name every class, so only the companion's own entry counts there.
+    const withoutChoices = about.map((frame) =>
+      JSON.stringify(JSON.parse(frame), (key, value: unknown) =>
+        key === 'class_choice_rejections' ? (value as Record<string, unknown>)[mirel] : value,
+      ),
+    );
+    expect(withoutChoices.filter((frame) => frame.includes('"thief"'))).toEqual([]);
   });
 
   await test.step('the referee confirms before the players see the true class', async () => {
