@@ -1,4 +1,4 @@
-/* The level card and the journal note at the top of the stage. */
+/* The level card, the party card, and the journal note at the top of the stage. */
 
 .moments {
   display: flex;
@@ -27,7 +27,7 @@
 
 /*
  * On the map, the slot starts below the map's toolbar (76 px, as in table.module.css) and the map keeps the party at
- * the middle of the stage, so the two stop half a square (20 px) and a margin above the middle.
+ * the middle of the stage, so the cards stop half a square (20 px) and a margin above the middle.
  */
 .clearParty {
   max-height: calc(50cqh - 76px - var(--space-3) - var(--space-6) - var(--space-3));
@@ -76,7 +76,10 @@
 
 .body {
   min-height: 0;
-  max-height: 100%;
+  /* Room for a retainer's coin, which hangs below the token of the last row. */
+  max-height: calc(100% + var(--space-2));
+  margin-block-end: calc(var(--space-2) * -1);
+  padding-block-end: var(--space-2);
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--color-border-strong) transparent;
@@ -89,6 +92,36 @@
 
 .close {
   display: flex;
+}
+
+.people {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.person {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.personText {
+  display: grid;
+  gap: var(--space-0-5);
+  min-width: 0;
+}
+
+.personHeadline {
+  font-weight: var(--weight-semibold);
+  color: var(--color-text-strong);
+}
+
+.personDetail {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
 }
 
 .entries {

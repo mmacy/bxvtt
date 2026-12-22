@@ -359,9 +359,19 @@ When a player offers a character, it appears under **Waiting to join** at the to
 
 To bring in one of your own characters, select **Add a character** under the marching order, choose a character, and select **Add to party**. It joins in your seat. The button works in town and while exploring, with the referee lens on or off, and it is unavailable during an encounter or a battle, with the reason. Players add their own characters the same way in town, without you. In any other mode, a player's button offers the character instead, and it waits for you under **Waiting to join**.
 
-To take a member out of the party, open the member's sheet and select **Retire** for a living member or **Remove from party** for a dead one. Choose who takes the member's belongings, or **No one**. You can do this for any member, in town and while exploring. A player can retire their own living characters in town, and remove their own dead characters in town or while exploring. The game never removes the last member who is still standing, so add a replacement first.
+To take a member out of the party, open the member's sheet and select **Retire** for a living member or **Remove from party** for a dead one. Choose who takes the member's belongings, or **No one**. The member's retainers leave with them, and the dialog names each one. You can do this for any member, in town and while exploring. A player can retire their own living characters in town, and remove their own dead characters in town or while exploring. The game never removes the last member who is still standing, so add a replacement first.
 
 A character who left the party stays on the roster under **Left the party**, with **Add back** and **Remove**. **Add back** puts the character at the back of the marching order again, in its owner's seat. In town, the owner can add it back too.
+
+### Control retainers and companions
+
+You can act for anyone in the party. With the lens on, you also see what the players can't:
+
+- **A companion you control:** The **Party** tab shows their hit points, and their sheet shows their true class and level, scores, and gear. For a companion in disguise, the sheet also states the class the players see.
+- **Hand over:** On a companion's sheet, select **Hand over** and choose a player character to have that character's player control the companion. Choose **The referee** to take control back. The player gets the companion's full sheet, so handing over a disguised companion shows everyone their true class. The game asks you to confirm that first.
+- **Choose a class and Promote:** You can choose a class for a normal human who has gained experience. You can also select **Promote** to make a dead character's retainer the new character of the player who controlled them.
+
+**Seats** in the **Table menu** lists only player characters. Under each one, "Also gives orders to" names the retainers and companions whose control goes with the seat, so assigning the seat to another player moves them too.
 
 ### Teleport the party and handle skipped triggers
 

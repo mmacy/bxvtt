@@ -83,6 +83,20 @@
   font-size: var(--text-sm);
 }
 
+/* A radio item's text at its end can be a person's name, so it truncates before it crowds out the label. */
+.secondaryShort {
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A radio item's picture before its label. */
+.leading {
+  display: inline-flex;
+  flex: none;
+}
+
 /* An icon after an item's label that states something about the choice. */
 .mark {
   display: inline-flex;

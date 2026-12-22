@@ -1,5 +1,5 @@
 /**
- * Some referee commands show the players the true class of a companion who hides it, and showing it can't be taken back:
+ * Some referee commands show the players the true class of a companion who hides it, and the players can't unlearn it:
  * giving a player their orders, hiring them, making them a player character, and adding them to the party of a game whose
  * players control companions. The panel asks before it sends one, whichever form it comes from.
  */

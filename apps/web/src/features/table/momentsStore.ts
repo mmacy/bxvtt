@@ -1,12 +1,18 @@
 /**
- * What the top of the stage shows as it happens: the levels gained and the journal entries added after the page
- * loaded. A result that comes out of a fight waits for the fight to end: the fight's summary shows it when the fight
+ * What the top of the stage shows as it happens: the levels gained, the changes in who is in the party that nobody
+ * chose or that everyone will remember, and the journal entries added, all after the page loaded. A result that comes out of a fight waits for the fight to end: the fight's summary shows it when the fight
  * has one, and the stage shows it when the fight closes with no summary. Everything waits while a round plays back,
  * so nothing shows before the round that caused it.
  */
 import type { FeedEntry } from '@bxvtt/shared/protocol';
-import { extendContextWithEntryNames, type TextContext } from '@bxvtt/shared/text';
+import {
+  describeEvents,
+  extendContextWithEntryNames,
+  memberName,
+  type TextContext,
+} from '@bxvtt/shared/text';
 import { create } from 'zustand';
+import type { CompanyEntry } from '@/app';
 import { fightHasSummary, isFightEntry } from '@/features/combat';
 import { isOwnJournalEntry } from '@/features/journal';
 import { levelGains, type LevelGain } from '@/features/sheet';
@@ -18,21 +24,37 @@ export interface JournalMoment {
   speaker: string | null;
 }
 
-/** Levels gained and journal entries, oldest first. */
+/** One change in who is in the party, for the party card. */
+export interface PersonMoment {
+  key: string;
+  memberId: string;
+  name: string;
+  /** The feed's sentence for the event. */
+  text: string;
+  /** The feed's detail for the event, or `null` when it has none. */
+  detail: string | null;
+}
+
+/** Levels gained, changes in the party, and journal entries, oldest first. */
 export interface Moments {
   levels: LevelGain[];
+  people: PersonMoment[];
   journals: JournalMoment[];
 }
 
-const NONE: Moments = { levels: [], journals: [] };
+const NONE: Moments = { levels: [], people: [], journals: [] };
 
 function join(a: Moments, b: Moments): Moments {
-  if (b.levels.length === 0 && b.journals.length === 0) return a;
-  return { levels: [...a.levels, ...b.levels], journals: [...a.journals, ...b.journals] };
+  if (isEmpty(b)) return a;
+  return {
+    levels: [...a.levels, ...b.levels],
+    people: [...a.people, ...b.people],
+    journals: [...a.journals, ...b.journals],
+  };
 }
 
 function isEmpty(moments: Moments): boolean {
-  return moments.levels.length === 0 && moments.journals.length === 0;
+  return moments.levels.length === 0 && moments.people.length === 0 && moments.journals.length === 0;
 }
 
 /** Where the tracker stands in the feed. */
@@ -45,7 +67,55 @@ export interface Tracker {
   queue: Moments;
 }
 
-/** The moments of one game entry: its levels gained and its journal entries, but not the reader's own entries. */
+/** Commands whose own dialog or page tells the person who sent them who left or changed. */
+const SAID_BY_SCREEN: ReadonlySet<string> = new Set([
+  'settle_retainers',
+  'promote_retainer',
+  'dismiss_retainer',
+]);
+
+type GameEvents = Extract<FeedEntry, { kind: 'game' }>['events'];
+
+/** The person an event moved into or out of the party, when the party card shows it, or `null`. */
+function changedPerson(event: GameEvents[number]): string | null {
+  switch (event.event_type) {
+    case 'member_added':
+      return event.kind === 'companion' ? event.character_id : null;
+    case 'member_removed':
+      return event.reason === 'deserted' || event.reason === 'quit' ? event.character_id : null;
+    case 'member_kind_changed':
+      return event.kind === 'player_character' ? event.character_id : null;
+    default:
+      return null;
+  }
+}
+
+/** The changes in the party that an entry brought, in the feed's words for a player. */
+function personMoments(
+  entry: Extract<FeedEntry, { kind: 'game' }>,
+  ctx: TextContext,
+  selfId: string | null,
+): PersonMoment[] {
+  if (entry.user_id === selfId && SAID_BY_SCREEN.has(entry.command_type ?? '')) return [];
+  const changes = entry.events.flatMap((event, index) => {
+    const memberId = event.visibility === 'referee' ? null : changedPerson(event);
+    return memberId === null ? [] : [{ memberId, type: event.event_type, key: `${entry.seq}-${index}` }];
+  });
+  if (changes.length === 0) return [];
+  // The whole entry is described, because the reason someone deserts is in the events beside the one that says it.
+  const lines = describeEvents(entry.events, ctx, { only: 'player' });
+  return changes.flatMap(({ memberId, type, key }) => {
+    const line = lines.find((other) => other.eventType === type && other.actorIds[0] === memberId);
+    if (line === undefined) return [];
+    const name = memberName(memberId, ctx);
+    return [{ key, memberId, name, text: line.text, detail: line.detail ?? null }];
+  });
+}
+
+/**
+ * The moments of one game entry: its levels gained, its changes in the party, and its journal entries, but not the
+ * reader's own entries.
+ */
 export function entryMoments(
   entry: Extract<FeedEntry, { kind: 'game' }>,
   ctx: TextContext,
@@ -64,7 +134,11 @@ export function entryMoments(
       });
     });
   }
-  return { levels: levelGains(entry.events, named, String(entry.seq)), journals };
+  return {
+    levels: levelGains(entry.events, named, String(entry.seq)),
+    people: personMoments(entry, named, selfId),
+    journals,
+  };
 }
 
 /**
@@ -111,6 +185,10 @@ interface MomentsState extends Moments {
   tableId: string | null;
   /** Where the tracker stands, or `null` until the table's feed first loads. */
   tracker: Tracker | null;
+  /** Everyone the party has had since the stage mounted, by ID, as last seen. Someone who leaves keeps their token. */
+  known: ReadonlyMap<string, CompanyEntry>;
+  /** Records the party as it stands. */
+  remember: (company: readonly CompanyEntry[]) => void;
   /**
    * Reads new feed entries, and shows what waits once no round plays back. The first call for a table starts after
    * the newest entry, so a reload never brings a moment back.
@@ -123,6 +201,7 @@ interface MomentsState extends Moments {
     playing: boolean;
   }) => void;
   closeLevels: () => void;
+  closePeople: () => void;
   closeJournals: () => void;
   /** Forgets everything, when the stage mounts, so the next update starts after the newest entry. */
   reset: () => void;
@@ -132,6 +211,11 @@ export const useMoments = create<MomentsState>()((set, get) => ({
   ...NONE,
   tableId: null,
   tracker: null,
+  known: new Map(),
+  remember: (company) =>
+    set((state) => ({
+      known: new Map([...state.known, ...company.map((person) => [person.id, person] as const)]),
+    })),
   update: ({ tableId, feed, ctx, selfId, playing }) => {
     const state = get();
     if (state.tableId !== tableId || state.tracker === null) {
@@ -144,7 +228,7 @@ export const useMoments = create<MomentsState>()((set, get) => ({
       return;
     }
     let tracker = trackEntries(state.tracker, feed, ctx, selfId);
-    let shown: Moments = { levels: state.levels, journals: state.journals };
+    let shown: Moments = { levels: state.levels, people: state.people, journals: state.journals };
     if (!playing && !isEmpty(tracker.queue)) {
       shown = join(shown, tracker.queue);
       tracker = { ...tracker, queue: NONE };
@@ -152,7 +236,8 @@ export const useMoments = create<MomentsState>()((set, get) => ({
     if (tracker === state.tracker) return;
     set({ tracker, ...shown });
   },
-  reset: () => set({ ...NONE, tableId: null, tracker: null }),
+  reset: () => set({ ...NONE, tableId: null, tracker: null, known: new Map() }),
   closeLevels: () => set({ levels: [] }),
+  closePeople: () => set({ people: [] }),
   closeJournals: () => set({ journals: [] }),
 }));

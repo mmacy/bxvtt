@@ -220,3 +220,61 @@ describe('gutterShift', () => {
     expect(gutterShift(-10, 380, 390, 16)).toBe(26);
   });
 });
+
+describe('a radio entry with a picture and text at its end', () => {
+  const items: MenuEntry[] = [
+    { type: 'label', label: 'Mirel takes orders from' },
+    {
+      type: 'radio',
+      label: 'Wren',
+      checked: true,
+      onSelect: () => {},
+      leading: <span>OS</span>,
+      secondary: 'Sam',
+    },
+    { type: 'radio', label: 'Oswin', checked: false, onSelect: () => {}, leading: <span>WR</span> },
+  ];
+
+  it('names the entry by its label and the text, leaves the picture out, and names the group by the label', async () => {
+    const user = userEvent.setup();
+    render(<DropdownMenu trigger={<Button>Hand over</Button>} items={items} />);
+    await user.click(screen.getByRole('button', { name: 'Hand over' }));
+    expect(await screen.findByRole('menuitemradio', { name: 'Wren, Sam' })).toBeChecked();
+    expect(screen.getByRole('menuitemradio', { name: 'Oswin' })).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Mirel takes orders from' })).toBeInTheDocument();
+  });
+
+  it('keeps the highlight on an entry with an ID when the entries move', async () => {
+    const user = userEvent.setup();
+    const chosen = vi.fn();
+    const entry = (label: string): MenuEntry => ({
+      type: 'radio',
+      id: label,
+      label,
+      checked: label === 'Wren',
+      onSelect: () => chosen(label),
+    });
+    const menu = (labels: string[]) => (
+      <DropdownMenu trigger={<Button>Hand over</Button>} items={labels.map(entry)} />
+    );
+    const { rerender } = render(menu(['Wren', 'Oswin', 'Pim']));
+    await user.click(screen.getByRole('button', { name: 'Hand over' }));
+    await waitFor(() => expect(screen.getByRole('menuitemradio', { name: 'Wren' })).toHaveFocus());
+    await user.keyboard('{ArrowDown}');
+    expect(screen.getByRole('menuitemradio', { name: 'Oswin' })).toHaveFocus();
+    rerender(menu(['Pim', 'Wren', 'Oswin']));
+    expect(screen.getByRole('menuitemradio', { name: 'Oswin' })).toHaveFocus();
+    expect(screen.getByRole('menuitemradio', { name: 'Wren' })).toBeChecked();
+    await user.keyboard('{Enter}');
+    expect(chosen).toHaveBeenCalledExactlyOnceWith('Oswin');
+  });
+
+  it('jumps to an entry by its label when the user types, and not by the text in a picture', async () => {
+    const user = userEvent.setup();
+    render(<DropdownMenu trigger={<Button>Hand over</Button>} items={items} />);
+    await user.click(screen.getByRole('button', { name: 'Hand over' }));
+    await waitFor(() => expect(screen.getByRole('menuitemradio', { name: 'Wren, Sam' })).toHaveFocus());
+    await user.keyboard('os');
+    await waitFor(() => expect(screen.getByRole('menuitemradio', { name: 'Oswin' })).toHaveFocus());
+  });
+});

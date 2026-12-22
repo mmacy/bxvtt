@@ -510,14 +510,40 @@
   gap: var(--space-4);
 }
 
-.seatName {
+.seatText {
+  display: grid;
   flex: 1;
+  gap: var(--space-0-5);
+  min-width: 0;
+}
+
+.seatFollowers {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.seatName {
   font-weight: var(--weight-medium);
   color: var(--color-text-strong);
 }
 
 .seatSelect {
   width: 240px;
+}
+
+/* On a phone the select takes its own line under the name, so both keep their width. */
+@media (max-width: 640px) {
+  .seatRow {
+    flex-wrap: wrap;
+  }
+
+  .seatText {
+    flex-basis: calc(100% - 32px - var(--space-3));
+  }
+
+  .seatSelect {
+    width: 100%;
+  }
 }
 
 /* The tool rail with the documentation link and the version under it. The rail keeps the height it needs. */

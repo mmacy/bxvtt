@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { capitalizeFirst } from '@bxvtt/shared/text';
 import {
-  useIsReferee,
-  useMembers,
-  usePartyMember,
+  OrdersMark,
+  PersonToken,
+  kindPhrase,
+  usePerson,
   usePlayerView,
-  useOrders,
-  useTableUser,
   useTextContext,
+  YoursBadge,
+  type CompanyMember,
   type SheetTab,
 } from '@/app';
 import {
@@ -23,11 +25,15 @@ import {
   TabsTrigger,
 } from '@/ui';
 import { effectLabel, effectRemaining } from './actions';
+import { ChooseClassDialog, ClassBanner, useClassChoice } from './ChooseClass';
+import { CompanionSheet } from './CompanionSheet';
 import { InventoryTab } from './InventoryTab';
 import { useSheetNewLevel } from './newLevel';
 import { effectsBesideConditions, sheetFromMember } from './model';
+import { PersonActions } from './PersonActions';
+import { FallenRetainers, PromoteBanner, PromoteDialog, usePromotions } from './Promote';
 import { RefereeNotes } from './RefereeNotes';
-import { RetireMember } from './RetireMember';
+import { RetainerTerms } from './RetainerTerms';
 import { RuleLinksContext } from './RuleLink';
 import {
   AbilityScores,
@@ -52,16 +58,30 @@ export interface CharacterSheetProps {
   tab?: SheetTab;
 }
 
-/** Who plays a member: the seat owner with their color, or the referee for an empty seat. */
-function useController(memberId: string | null) {
-  const seats = useOrders();
-  const members = useMembers();
-  const me = useTableUser();
-  return useMemo(() => {
-    const seat = seats.find((s) => s.member_id === memberId);
-    const owner = seat?.user_id ? (members.find((m) => m.user_id === seat.user_id) ?? null) : null;
-    return { owner, mine: owner !== null && owner.user_id === me?.id, empty: !seat?.user_id };
-  }, [seats, members, memberId, me]);
+/** Who gives a member's orders, for the line under the class: a player character by their player, and the rest by whose. */
+function OrdersLine({ person }: { person: CompanyMember }) {
+  const kind = kindPhrase(person);
+  if (kind !== null)
+    return (
+      <>
+        {person.deserting ? (
+          <Badge tone="danger" icon="footprints">
+            Deserting
+          </Badge>
+        ) : (
+          <OrdersMark id={person.id} person={person} />
+        )}
+        {capitalizeFirst(kind)}
+      </>
+    );
+  if (person.yours) return <YoursBadge />;
+  if (person.orderedBy === null) return 'Empty seat. The referee plays this character.';
+  return (
+    <>
+      <Avatar name={person.orderedBy.name} color={person.orderedBy.color} size="xs" decorative />
+      {`Played by ${person.orderedBy.name}`}
+    </>
+  );
 }
 
 /**
@@ -96,7 +116,7 @@ function useMemberRowRef(memberId: string | null): RefObject<HTMLElement | null>
  * The shell renders it and opens it from `useTableUi().openCharacterSheet(memberId)`.
  */
 export function CharacterSheet({ memberId, onClose, tab }: CharacterSheetProps) {
-  const member = usePartyMember(memberId);
+  const person = usePerson(memberId);
   const returnFocus = useMemberRowRef(memberId);
   const newLevel = useSheetNewLevel(memberId);
   return (
@@ -105,80 +125,77 @@ export function CharacterSheet({ memberId, onClose, tab }: CharacterSheetProps) 
       onOpenChange={(open) => {
         if (!open) onClose();
       }}
-      title={member?.name ?? 'Character sheet'}
-      description={member ? 'Character sheet' : undefined}
-      hideTitle={member !== null}
+      title={person?.name ?? 'Character sheet'}
+      description={person ? 'Character sheet' : undefined}
+      hideTitle={person !== null}
       returnFocus={returnFocus}
       width="min(700px, 96vw)"
       flush
     >
-      {member === null ? (
+      {person === null ? (
         <EmptyState
           icon="scroll"
           title="Character not in party"
           description="Select another character in the party panel."
         />
       ) : (
-        <SheetContent
-          key={`${member.id}:${tab ?? 'sheet'}`}
-          memberId={member.id}
-          initialTab={tab ?? 'sheet'}
-          newLevel={newLevel}
-        />
+        <RuleLinksContext.Provider value={true}>
+          {person.member === null ? (
+            <CompanionSheet key={person.id} person={person} />
+          ) : (
+            <SheetContent
+              key={`${person.id}:${tab ?? 'sheet'}`}
+              person={person}
+              initialTab={tab ?? 'sheet'}
+              newLevel={newLevel}
+            />
+          )}
+        </RuleLinksContext.Provider>
       )}
     </Drawer>
   );
 }
 
 function SheetContent({
-  memberId,
+  person,
   initialTab,
   newLevel,
 }: {
-  memberId: string;
+  person: CompanyMember;
   initialTab: SheetTab;
   newLevel: boolean;
 }) {
-  const member = usePartyMember(memberId);
+  const { id: memberId, member } = person;
   const ctx = useTextContext();
   const view = usePlayerView();
-  const controller = useController(memberId);
-  const referee = useIsReferee();
+  const promotion = usePromotions().get(memberId);
+  const canTakeClass = useClassChoice()(memberId).length > 0;
+  // The dialogs outlive the banners and buttons that open them, which go once the choice is made.
+  const [promoting, setPromoting] = useState<{ memberId: string; open: boolean } | null>(null);
+  const [choosingClass, setChoosingClass] = useState(false);
   const [chosenTab, setTab] = useState<string>(initialTab);
-  const model = useMemo(() => (member ? sheetFromMember(member, ctx) : null), [member, ctx]);
+  const model = useMemo(() => sheetFromMember(member, ctx), [member, ctx]);
   const hasSpells = memberHasSpells(member);
   const tab = chosenTab === 'spells' && !hasSpells ? 'sheet' : chosenTab;
-  if (!member || !model) return null;
+  const terms = member.retainer ?? null;
   const effects = effectsBesideConditions(
     (view?.effects ?? []).filter((e) => e.character_id === memberId),
     model.conditions,
   );
   const deprivation = view?.deprivation[memberId];
 
-  const who = controller.mine ? (
-    <Badge tone="neutral" appearance="outline">
-      Yours
-    </Badge>
-  ) : controller.owner ? (
-    <>
-      <Avatar name={controller.owner.name} color={controller.owner.color} size="xs" decorative />
-      {`Played by ${controller.owner.name}`}
-    </>
-  ) : (
-    'Empty seat. The referee plays this character.'
-  );
-
   return (
-    <RuleLinksContext.Provider value={true}>
+    <>
       <div className={styles.sheetScroll}>
         <Parchment variant="plain" className={styles.sheetPaper}>
           <SheetHeader
             model={model}
-            color={controller.owner?.color}
-            controller={who}
+            token={<PersonToken id={memberId} person={person} size={64} />}
+            controller={<OrdersLine person={person} />}
             newLevel={newLevel}
-            actions={controller.mine || referee ? <RetireMember member={member} /> : undefined}
+            actions={<PersonActions person={person} />}
           />
+          {terms !== null && <RetainerTerms terms={terms} />}
           <Tabs value={tab} onValueChange={setTab} variant="line">
             <TabsList aria-label="Sheet sections" className={styles.tabsBar}>
               <TabsTrigger value="sheet" icon="scroll">
@@ -195,8 +212,21 @@ function SheetContent({
             </TabsList>
             <TabsContent value="sheet">
               <div className={styles.tabPanel}>
+                {promotion !== undefined && (
+                  <PromoteBanner
+                    promotion={promotion}
+                    onPromote={() => setPromoting({ memberId, open: true })}
+                  />
+                )}
+                {canTakeClass && <ClassBanner name={person.name} onChoose={() => setChoosingClass(true)} />}
                 <VitalsRow model={model} />
-                <XpProgress model={model} />
+                <XpProgress model={model} sharePct={terms?.xp_share_pct} />
+                {person.dead && (
+                  <FallenRetainers
+                    employerId={memberId}
+                    onPromote={(id) => setPromoting({ memberId: id, open: true })}
+                  />
+                )}
                 {(model.conditions.length > 0 || effects.length > 0 || deprivation) && (
                   <section className={styles.section} aria-labelledby="sheet-conditions">
                     <h3 id="sheet-conditions" className={styles.sectionTitle}>
@@ -250,6 +280,15 @@ function SheetContent({
           </Tabs>
         </Parchment>
       </div>
-    </RuleLinksContext.Provider>
+      {promoting !== null && (
+        <PromoteDialog
+          key={promoting.memberId}
+          memberId={promoting.memberId}
+          open={promoting.open}
+          onOpenChange={(open) => setPromoting({ ...promoting, open })}
+        />
+      )}
+      <ChooseClassDialog memberId={memberId} open={choosingClass} onOpenChange={setChoosingClass} />
+    </>
   );
 }

@@ -124,6 +124,7 @@ export function ShellTopBar() {
         presence={
           <AvatarStack
             max={6}
+            fit
             users={members.map((m) => ({
               id: m.user_id,
               name: m.name,
