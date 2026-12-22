@@ -360,9 +360,9 @@ export function withArticle(phrase: string): string {
   return `${indefiniteArticle(phrase)} ${phrase}`;
 }
 
-/** Format a modifier with its sign: `+2`, `-1`, `+0`. */
+/** Format a modifier with its sign, for people to read: `+2`, `−1` with a true minus sign, `+0`. */
 export function signed(n: number): string {
-  return n < 0 ? `-${Math.abs(n)}` : `+${n}`;
+  return n < 0 ? `−${Math.abs(n)}` : `+${n}`;
 }
 
 /** Format a distance in feet. `short` gives the B/X notation `30'`. */

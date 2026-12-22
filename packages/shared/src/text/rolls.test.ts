@@ -32,7 +32,7 @@ describe('engine roll rows', () => {
       label: "Mazpar's attack on Goblin 2",
       badge: 'Hit',
       d20: 16,
-      detail: 'Rolled 16 -1 = 15.',
+      detail: 'Rolled 16 −1 = 15.',
       owner: { kind: 'creature', id: 'character-0001' },
       refereeOnly: false,
     });

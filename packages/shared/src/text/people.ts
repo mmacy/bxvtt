@@ -78,14 +78,18 @@ function classWords(classId: string): string {
   return classInSentence(classCatalogName(classId) ?? classLabel(classId));
 }
 
-/** Whose purses paid, and how much each, as a sentence, or `undefined` when nobody paid. */
+/**
+ * Whose purses paid, or `undefined` when nobody paid: `From Hild's purse.` for one, and for several a sentence each,
+ * `Hild's purse: 9 gp and 1 sp. Odo's purse: 4 sp.`, because an amount can have commas and an "and" of its own.
+ */
 function whoPaid(payments: ReadonlyMap<string, number>, ctx: TextContext): string | undefined {
   const purses = [...payments];
   const only = purses[0];
   if (only === undefined) return undefined;
   if (purses.length === 1) return `From ${possessive(memberName(only[0], ctx))} purse.`;
-  const parts = purses.map(([id, cp]) => `${formatCopper(cp)} from ${possessive(memberName(id, ctx))} purse`);
-  return `${capitalizeFirst(joinList(parts))}.`;
+  return purses
+    .map(([id, cp]) => `${capitalizeFirst(possessive(memberName(id, ctx)))} purse: ${formatCopper(cp)}.`)
+    .join(' ');
 }
 
 /** The payments of one event or several, added up for each purse in the order the purses first paid. */
@@ -265,7 +269,7 @@ function hiringDetail(event: EventOf<'hiring_reaction_rolled'>, who: string): st
 const LOYALTY_CAUSES: Readonly<Record<string, string>> = {
   employer_fell: 'Their employer was killed or turned to stone.',
   half_fallen: 'At least half the party was out of the fight.',
-  after_adventure: 'The check after an adventure.',
+  after_adventure: 'Retainers check loyalty after an adventure.',
 };
 
 function keepsShare(name: string, percent: number): string | false {
@@ -300,7 +304,7 @@ function retainerPaid(event: EventOf<'retainer_paid'>, ctx: TextContext): Parts 
       : event.bonus_cp === 0
         ? `The party pays ${name} ${paid}.`
         : event.paid_cp > 0
-          ? `The party pays ${name} ${paid} and a bonus of ${bonus}.`
+          ? `The party pays ${name} ${paid}, plus a bonus of ${bonus}.`
           : `The party pays ${name} a bonus of ${bonus}.`;
   return {
     text,
@@ -477,7 +481,7 @@ export function describePeople(event: PeopleEvent, entry: Entry, ctx: TextContex
       return {
         text: event.deserting
           ? `${name} is deserting.`
-          : `${name} now works for ${memberName(event.employer_id, ctx)} for ${termsPhrase(event.wage_cp_per_day, event.treasure_share_pct)}.`,
+          : `${name} works for ${memberName(event.employer_id, ctx)} for ${termsPhrase(event.wage_cp_per_day, event.treasure_share_pct)}.`,
         detail: sentences(
           keepsShare(name, event.xp_share_pct),
           event.owed_cp > 0 && `The party owes them ${formatCopper(event.owed_cp)}.`,

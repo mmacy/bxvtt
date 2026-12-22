@@ -37,22 +37,22 @@ Any button you cannot use right now appears dimmed; point at it to read why.
 
 ### The party panel
 
-Open the **Party** tab (`Alt+1`) to view all party members in marching order with their hit points, armour class, active light remaining (while in a dungeon), a **No spells memorized** marker on a caster who could prepare spells (while in town), and the player who plays each one. Your characters have a **Yours** badge. When one of your characters gains a level, its row shows a **New level** badge beside its level and class until you open the character's sheet, and the sheet's header shows the badge until you close the sheet. For a level that a fight brings, the badge waits until the fight's last round finishes playing. A referee sees the badge on a character in an empty seat. On a phone, where the top bar has no room, the party's light and food left are the panel's first row, under **Supplies**. Tap a badge to read what makes up its number. Select the marker to open that caster's **Spells** tab. A member who carries too much to move shows an **Overloaded** marker, and the panel shows a **Can't move** badge under **Party conditions** while any member is overloaded. Select the marker to open that member's **Inventory** tab. A member who a *sleep* spell put to sleep shows **Wake** followed by the member's name while another member can wake them, and selecting it has that member shake the sleeper awake. When more than one member can, it opens a menu of who wakes the sleeper. A sleep that only the referee can end shows no button. A member who is asleep from a spell and from a referee's ruling shows one **Asleep** chip. If you may act for the party, select **Change order** to reorder members by dragging, pressing arrow keys on a row's handle, or clicking the forward and back buttons, then select **Done**. On a handle, `Home` moves the member to the front and `End` moves them to the back. In a party of more than 8 people, each row also has a list of places. Choose a number to move the member there. The **Width** list above the marching order sets how many members stand side by side at most. It offers only the widths the game accepts now, and it is unavailable during an encounter or a battle, with the reason.
+Open the **Party** tab (`Alt+1`) to view all party members in marching order with their hit points, armour class, active light remaining (while in a dungeon), a **No spells memorized** marker on a caster who could prepare spells (while in town), and the player who plays each one. Your characters have a **Yours** badge. With the **Hunger and thirst** rule on, a badge under **Party conditions** says who has gone without food or water and for how long, such as "Yorick and Pim: 2 days without food". A badge that counts people instead lists their names when you point at it or tap it. When one of your characters gains a level, its row shows a **New level** badge beside its level and class until you open the character's sheet, and the sheet's header shows the badge until you close the sheet. For a level that a fight brings, the badge waits until the fight's last round finishes playing. A referee sees the badge on a character in an empty seat. On a phone, where the top bar has no room, the party's light and food left are the panel's first row, under **Supplies**. Tap a badge to read what makes up its number. Select the marker to open that caster's **Spells** tab. A member who carries too much to move shows an **Overloaded** marker, and the panel shows a **Can't move** badge under **Party conditions** while any member is overloaded. Select the marker to open that member's **Inventory** tab. A member who a *sleep* spell put to sleep shows **Wake** followed by the member's name while another member can wake them, and selecting it has that member shake the sleeper awake. When more than one member can, it opens a menu of who wakes the sleeper. A sleep that only the referee can end shows no button. A member who is asleep from a spell and from a referee's ruling shows one **Asleep** chip. If you may act for the party, select **Change order** to reorder members by dragging, pressing arrow keys on a row's handle, or clicking the forward and back buttons, then select **Done**. On a handle, `Home` moves the member to the front and `End` moves them to the back. In a party of more than 8 people, each row also has a list of places between the handle and the arrows. Choose a number to move the member there. The **Width** list above the marching order sets how many members stand side by side at most. It offers only the widths the game accepts now, and it is unavailable during an encounter or a battle, with the reason.
 
 ### A character gains a level
 
-When a character gains a level outside a fight, such as on the return to town or when the referee awards experience, a gold card at the top of the stage shows it to everyone at the table, such as "Wren reaches level 2", with the hit points the level added and the character's new title when the class has one. A level gained while the card is open adds a row. The card stays until you select **Close**. A level that a fight's experience brings shows in the fight's summary instead (see [Aftermath and end of the game](encounters-and-battle.md#aftermath-and-end-of-the-game)). When sound is on, a short rising chime plays as the card opens, as a level joins the open card, or as a summary with a level reaches the end of its playback. On the town square, **Recently in town** lists the party's return to town with any level it brought.
+When a character gains a level outside a fight, such as on the return to town or when the referee awards experience, a gold card at the top of the stage, or of the page in town, shows it to everyone at the table, such as "Wren reaches level 2", with the hit points the level added and the character's new title when the class has one. A level gained while the card is open adds a row. The card stays until you select **Close**. A level that a fight's experience brings shows in the fight's summary instead (see [Aftermath and end of the game](encounters-and-battle.md#aftermath-and-end-of-the-game)). When sound is on, a short rising chime plays as the card opens, as a level joins the open card, or as a summary with a level reaches the end of its playback. On the town square, **Recently in town** lists the party's return to town with any level it brought.
 
 ### Retainers and companions
 
-Two kinds of people can travel with the player characters. A *retainer* is someone a player character hires in town. A *companion* is someone the adventure or the referee adds to the party. Both have rows in the **Party** tab, in marching order. A retainer's row names their employer and a companion's row says **companion**. The row's **Yours** badge or player name shows whose orders they follow. A retainer's token has a coin on its edge.
+Two kinds of people can travel with the player characters. A *retainer* is someone a player character hires in town. A *companion* is someone the adventure or the referee adds to the party. Both have rows in the **Party** tab, in marching order. A retainer's row names their employer, such as "Wren's fighter, level 1", and a companion's row says **Companion**. The row's **Yours** badge or player name shows whose orders they follow. A retainer's token has a coin on its edge.
 
 Select a name to open the sheet:
 
 - **A retainer's sheet** adds their wage, their share of treasure, what they're owed, and the share of experience they earn. In town, select **Dismiss** to let a retainer you control go.
 - **A companion the referee controls** shows only what the party can see: the class they appear to be, the gear in their hands and on their body, and their conditions. You don't see their hit points.
 
-A retainer who fails a loyalty check in a fight shows a **Deserting** badge, and they leave when they can get away.
+A retainer who fails a loyalty check in a fight shows a **Deserting** badge, and leaves the party when the fight ends.
 
 #### Choose a class for a normal human
 
@@ -70,11 +70,11 @@ When a companion follows your orders, you can give them to another character. Op
 
 #### Play on as a retainer
 
-When your character dies, you can take over one of their living retainers as your new character. Outside a fight, select **Play as** followed by the retainer's name in the retainer's row, or open either sheet and use the button there. The retainer keeps their level, their gear, and their place in the marching order. The party stops paying them a wage, and they earn full shares of experience and treasure.
+When your character dies, you can take over one of their living retainers as your new character. Outside a fight, select **Play as** followed by the retainer's name in the retainer's row, or open either sheet and use the button there. The retainer keeps their level, their gear, and their place in the marching order. The party stops paying them a wage, and they earn full shares of experience and treasure. Their sheet opens when you take over.
 
 #### Changes in the party
 
-A card at the top of the stage tells everyone when a companion joins, when a retainer deserts or quits, and when a retainer becomes a player character. If it happens in a fight, the card waits for the fight to end. The card stays until you close it or a fight begins.
+A card at the top of the stage, or of the page in town, tells everyone when a companion joins, when a retainer deserts or quits, and when a retainer becomes a player character. The card has one line for each person, with the latest change. If it happens in a fight, the card waits for the fight to end. The card stays until you close it or a fight begins.
 
 ### Bring in or retire a character
 
@@ -110,7 +110,7 @@ The town square's picture follows the time of day. By day the sky is blue with a
 2. Under **Shopping for**, select the character buying equipment. Each button displays that character's available gold, and the cart shows the coins that the character carries.
 3. Search or filter items across **All**, **Weapons**, **Armour**, **Gear**, and **Ammunition** (prices are in gold pieces and weights are measured in coins, where 10 coins equal 1 pound). Select an item's name to inspect its stats, or select **Add** to place it in that character's cart.
 4. Optionally select **Copy to your other characters** to copy the current cart to your other living characters.
-5. Select **Buy for** that character (such as **Buy for Wren**, or **Buy all carts** when multiple characters have items queued). If a character lacks enough gold for their entire cart, `bxapi` rejects that purchase without spending anything. After buying weapons, armour, or a shield, use **Wear** or **Wield** followed by the item's name under **Equip now** on the confirmation card to equip it immediately.
+5. Select **Buy for** that character (such as **Buy for Wren**, or **Buy all carts** when multiple characters have items queued). If a character lacks enough gold for their entire cart, `bxapi` rejects that purchase without spending anything. When the character is a retainer, select **Give coins** in the warning to give them coins from their employer, and then buy again. After buying weapons, armour, or a shield, use **Wear** or **Wield** followed by the item's name under **Equip now** on the confirmation card to equip it immediately.
 
 ![The town's outfitter page with a Town square button at the top, showing Tinks's shopping cart beside the Ready for the dungeon? checklist, and no action bar below](../images/town.webp)
 
@@ -151,7 +151,7 @@ Select **Visit** on the inn's card (`Shift+R`) and choose a rest:
 - **Rest for a night:** Sleep, so casters can prepare spells.
 - **Rest for a full day:** Sleep, so casters can prepare spells, and recover hit points.
 
-After a rest, the panel reports the game time that passed and the hit points each character recovered. Under **Spells and gear**, each character's row shows their level and class, and for a caster how many spells are in the spell book and how many are memorized, such as "Level 1 magic-user, 1 in spell book, none memorized". Select **Open** followed by the caster's name (or use the **Party** panel) to prepare spells on the character sheet.
+After a rest, the panel reports the game time that passed and the hit points each character recovered. Under **Spells and gear**, each character's row shows their level and class, and for a caster how many spells are in the spell book and how many are memorized, such as "Level 1 magic-user, 1 in spell book, none memorized". Select **Open spells** in a caster's row (or use the **Party** panel) to prepare spells on the character sheet. For anyone else, the button is **Open sheet**.
 
 ### Hire retainers
 
@@ -167,9 +167,9 @@ A retainer is someone a player character pays to join the party. The player of t
    - **Refused:** They won't consider another offer from that character. When another of your characters can still ask, select **Offer as** followed by the character's name to try again with the same terms.
    - **Offended:** They leave, and people in this town become less willing to work for the party. A banner on the page says so for as long as that lasts.
 
-A **Refused** badge under **For hire** names the characters whom that person has turned down.
+A **Refused** badge under **For hire** names the characters whom that person has turned down. When the names don't fit, the badge gives the first one and how many more, and selecting it shows them all.
 
-The **Employers** card lists each player character with the retainers who work for them and the terms of each one. A **Bad reputation** or **Very bad reputation** badge marks a character whom people are less willing to work for. Select the badge to read why. When an employer dies, the card can offer **Play as** followed by the retainer's name, which opens the retainer's sheet.
+The **Employers** card lists each player character with the retainers who work for them and the terms of each one. A **Bad reputation** or **Very bad reputation** badge marks a character whom people are less willing to work for. Select the badge to read why. When an employer dies, the card can offer **Play as** followed by the retainer's name, which asks you to confirm.
 
 ### Settle up with retainers
 
@@ -180,9 +180,11 @@ A retainer earns their share of the treasure when the party returns to town, and
 3. To give someone a bonus, enter it in gold pieces beside their name. A bonus can make a retainer more loyal. Only a retainer who has come back from an adventure since you last settled up has a bonus field.
 4. Check **Party's coin**, **Owed**, **Bonuses**, and **Left over**, and then select **Pay** followed by the total, such as **Pay 58 gp**.
 
-The coins come from the whole party's purses. The **Settled up** card then shows what each retainer received and from whose purse. A retainer who quits has a **Quit** badge there and leaves the party.
+The coins come from the whole party's purses. The **Settled up** card then shows what each retainer received and from whose purse. A retainer who quits has a **Quit** badge there and leaves the party. An amount the party couldn't pay shows as **Owed**, or as **Unpaid** for a retainer who quit.
 
-When the party has less coin than it owes, **Short by** takes the place of **Left over**, bonuses are unavailable, and the button reads **Pay what you can**. If the party can pay what it owes but not the bonuses, such as after someone spends coins while you enter them, **Pay** is unavailable until you lower a bonus. The party still owes the rest. Unpaid retainers become less loyal, and if one leaves while still owed, their employer's reputation gets worse.
+When the party has less coin than it owes, **Short by** takes the place of **Left over**, bonuses are unavailable, and the button reads **Pay what you can**. The party still owes the rest. Unpaid retainers who came back from the adventure become less loyal. If a retainer leaves while still owed, their employer's reputation gets worse.
+
+If the party can pay what it owes but not the bonuses, such as after someone spends coins while you enter them, **Pay** is unavailable until you lower a bonus.
 
 Only the caller or a referee can settle up, unless anyone with a character can act for the party. Other players see the same card with the amounts and who can pay.
 

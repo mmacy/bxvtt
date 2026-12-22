@@ -3,6 +3,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { Button } from '../components/Button';
+import { RadioGroup } from '../components/Choice';
 import { Kbd, ariaKeyShortcuts } from '../components/Kbd';
 import { DropdownMenu } from '../components/Menu';
 import { Popover } from '../components/Popover';
@@ -29,6 +30,24 @@ describe('a button whose tooltip repeats its label', () => {
     expect(screen.getByRole('button', { name: 'Fill with the kit' })).toHaveAccessibleDescription(
       'Replace your cart with the kit',
     );
+  });
+});
+
+describe('a radio button with text under its label', () => {
+  it('has the text as its description, and none when there is no text', () => {
+    render(
+      <RadioGroup
+        aria-label="Wage"
+        options={[
+          { value: 'as asked', label: '1 gp a day', description: 'What they ask for' },
+          { value: 'more', label: 'Another wage' },
+        ]}
+      />,
+    );
+    expect(screen.getByRole('radio', { name: '1 gp a day' })).toHaveAccessibleDescription(
+      'What they ask for',
+    );
+    expect(screen.getByRole('radio', { name: 'Another wage' })).not.toHaveAccessibleDescription();
   });
 });
 

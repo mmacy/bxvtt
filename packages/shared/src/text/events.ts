@@ -2714,12 +2714,14 @@ function describeKnown(
 
     // Town, experience, time, and the session ------------------------------------------------------------------
     case 'adventure_xp_award': {
-      const recipients =
+      // The share is the same for every survivor, but a retainer keeps only part of it, so it reads as the base award.
+      const share = `${formatInteger(event.share)} XP`;
+      const award =
         event.survivors.length === 1
-          ? `giving the sole survivor ${formatInteger(event.share)} XP`
-          : `giving each of the ${count(event.survivors.length, 'survivor')} ${formatInteger(event.share)} XP`;
+          ? `The base award for the only survivor is ${share}.`
+          : `Divided among ${count(event.survivors.length, 'survivor')}, the base award is ${share}.`;
       return {
-        text: `The party earns ${formatInteger(event.monster_xp)} XP from monsters and ${formatInteger(event.treasure_xp)} XP from treasure, ${recipients}.`,
+        text: `The party earns ${formatInteger(event.monster_xp)} XP from monsters and ${formatInteger(event.treasure_xp)} XP from treasure. ${award}`,
         category: 'xp',
         tone: 'good',
         icon: 'star',
@@ -3624,6 +3626,10 @@ export function describeEvents(
   const list = kept.flatMap((index) => (events[index] === undefined ? [] : [events[index]]));
   const messages = kept.map((index) => options.messages?.[index]);
   const entry = options.entry ?? list;
+  // Players have only the daylight's dawns, in the open air, and the referee has both kinds.
+  const severalDawns = ['session.time.dawn', 'exploration.light.dawn'].some(
+    (code) => entry.filter((event) => event.code === code).length > 1,
+  );
   const messageOption = (index: number): { message?: string } => {
     const message = messages[index];
     return message === undefined ? {} : { message };
@@ -3678,6 +3684,8 @@ export function describeEvents(
       if (list.some((other) => other.event_type === 'monster_disintegrated' && other.monster_id === target))
         continue;
     }
+    // Over several days, the days' lines read as one run, and the clock shows the day.
+    if (dropRedundant && severalDawns && DUSKS_AND_DAWNS.has(event.code)) continue;
     if (dropRedundant && event.event_type === 'dawn_dusk') {
       // The referee's dawn or dusk reads only when the players' light line for it isn't there (spec F-33, F-34).
       const lightCode =
@@ -3871,9 +3879,13 @@ export function describeEvents(
         for (const at of day) gathered.add(at);
         const described = describeDay(run, learned);
         const ordinary = described.ordinary;
-        // A line of wages, which joins every day of its run, doesn't come between two days' rations.
+        // A line of wages, which joins every day of its run, doesn't come between two days' rations, and neither does
+        // a line for a dusk or a dawn.
         let at = lines.length - 1;
-        while (lines[at]?.eventType === 'wage_paid') at -= 1;
+        for (let line = lines[at]; line !== undefined; line = lines[at]) {
+          if (line.eventType !== 'wage_paid' && !DUSKS_AND_DAWNS.has(line.code)) break;
+          at -= 1;
+        }
         const last = lines[at];
         if (
           ordinary !== null &&
@@ -4238,9 +4250,18 @@ function waitLine(entry: GameEntryLike, ctx: TextContext): EventLine {
   };
 }
 
-/** Whether an event between two days' wages leaves them one run: a day's food, or an event that has no line. */
+/** The codes of a dusk and a dawn: the referee's, and the daylight's in the open air, which everyone reads. */
+const DUSKS_AND_DAWNS: ReadonlySet<string> = new Set([
+  'session.time.dawn',
+  'session.time.dusk',
+  'exploration.light.dawn',
+  'exploration.light.dusk',
+]);
+
+/** Whether an event between two days' wages leaves them one run: a day's food, a dusk or a dawn, or an event that has no line. */
 function isDailyRoutine(event: GameEvent | LooseEvent): boolean {
-  if (event.event_type === 'provisions' || isSilentEvent(event)) return true;
+  if (event.event_type === 'provisions' || DUSKS_AND_DAWNS.has(event.code) || isSilentEvent(event))
+    return true;
   return event.event_type === 'healing_applied' && event.amount === 0 && event.source === 'natural';
 }
 

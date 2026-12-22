@@ -128,14 +128,13 @@ function nameForToken(token: string, ctx: TextContext): string {
 /**
  * Replace the em dashes and en dashes in bxapi's wording, which the text layer never emits. A dash between
  * numbers becomes a hyphen. A dash before a clause, as in `the spell is disrupted \u2014 the spell is lost`,
- * becomes `, and`, and any other dash becomes a comma.
+ * becomes `, and`, and any other dash becomes a comma. A minus sign stays.
  */
 export function removeDashes(text: string): string {
   return text
     .replace(/(\d)\s*[\u2013\u2014]\s*(\d)/g, '$1-$2')
     .replace(/\s*[\u2013\u2014]\s*(?=(?:the|a|an|it|its|both|they|exhaustion)\b|[A-Z])/g, ', and ')
-    .replace(/\s*[\u2013\u2014]\s*/g, ', ')
-    .replace(/\u2212/g, '-');
+    .replace(/\s*[\u2013\u2014]\s*/g, ', ');
 }
 
 /** Rewrite osrlib's wording that reads badly once its IDs are names: map cells, empty lists, and `town town`. */

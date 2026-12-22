@@ -12,74 +12,88 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-This release needs `bxapi` 0.23.0 or later, which runs `osrlib` 2.35.0 or later. The minimums were `bxapi` 0.22.0 and `osrlib` 2.33.0. Update and restart `bxapi` before you start this version. `SCHEMA_VERSION`, the database layout version, goes from 14 to 15, and the server migrates the database when it starts.
+This release adds retainers, companions, and normal humans. It needs `bxapi` 0.23.0 or later, which runs `osrlib` 2.35.0 or later. The minimums were `bxapi` 0.22.0 and `osrlib` 2.33.0. It was built and tested against `bxapi` 0.23.0 (tag `v0.23.0`, commit `39e0308`), and the file `.bxapi-version` names that release. Update and restart `bxapi` before you start this version. `SCHEMA_VERSION`, the database layout version, goes from 14 to 15, and the server migrates the database when it starts.
 
 ### Added
 
-- **Retainers and companions in the game (`@bxvtt/server`, `@bxvtt/shared`):** A party can have retainers, whom player characters hire in town, and companions, whom the adventure or the referee adds. The server decides who gives each one's orders:
-  - **Orders:** The player in the employer's seat orders a retainer, and a player orders a companion whom the referee handed to that player's character. The rule covers commands, battle declarations, and turns on a grid. Only a referee orders any other companion. While an encounter is open, the employer's player still orders a retainer who deserts.
-  - **Seats:** Only player characters have seats. When a retainer is promoted to a player character, the player who gave the retainer's orders gets the seat. Saves record this and restore it.
-  - **The caller:** A caller whose character died keeps the role while they still order a living retainer.
-  - **Secrets:** Players never receive the sheet or the true class of a companion whom the referee controls. The feed tells them what the referee does with the companion only when they can see it happen. A battle round waits for the companion's declaration, and the players see that it's made but not what it is. On a grid, they see what it is once the round opens.
-- **Hire, pay, and dismiss retainers in town (`@bxvtt/web`):** The town square has a **Retainers** card, and `H` opens its page:
-  - **Hiring:** **Look for retainers** spends a day and the town's fee. **Make an offer** opens a dialog where you choose the employer, the wage, and the share of treasure, and it shows whether the person joins, refuses, or takes offence.
-  - **Settling up:** After an adventure, the page lists what the party owes each retainer. You can sell treasure first, add bonuses, and pay, or pay what the party has when it is short. A receipt shows whose purses paid and who quit. **Set out** is unavailable until the party settles up, and the town square says so.
-  - **Dismissing:** The dialog says what the party pays the retainer and what they leave behind.
-- **Feed lines for hiring, wages, loyalty, and desertion (`@bxvtt/shared`):** The feed has a sentence for each new event, and every new refusal and command has text. A hire, a desertion, and a companion who joins stand out in the feed, and a day of wages is a minor line.
-- **Four rules in a table's ruleset (`@bxvtt/shared`):** The protocol accepts `companion_control`, `retainer_xp_pct`, `retainer_peril_checks`, and `retainer_adventure_checks`. `rulesetRange(name)` gives the limits of a rule that is a number.
-- **`orderSeat`, `orderedBy`, `membersOrderedBy`, and `marchingMembers` (`@bxvtt/shared/protocol`):** These functions say who gives a member's orders and list the whole party in marching order. `BattleEnd` has `companions` and `marching_order`, and `EntryNames` has `applicants`, `petrified`, and `companions`.
-- **`round` in `SaveDeclarationRequest` (`@bxvtt/server`, `@bxvtt/shared`):** The round that a battle declaration is for. The server refuses the declaration with `409 revision_conflict` when that round has resolved. The web client sends it with every declaration, so **Declare all** and a late click never declare for the next round.
-- **`declared` in `TacticalState` (`@bxvtt/shared/protocol`):** The IDs of the members who have a stored declaration. For a companion whom the referee controls, a player's copy has the ID and nothing of the declaration.
-- **An icon for the normal human (`@bxvtt/web`):** The token of a normal human shows a walking stick with a tied bundle. It showed the person's initials.
-- **Shared pieces for the people of a party (`@bxvtt/web`, `@bxvtt/shared`):** `useCompany`, `PersonToken`, and `OrdersMark` in `@/app` list everyone in marching order and show who gives each person's orders. `TokenPortrait` has a `hired` prop that draws a retainer's coin. `@bxvtt/shared/text` has `shareShort`, `wagePhrase`, `formatCopperSum`, `classLevelLabel`, `classShortLabel`, and `classAndLevel`.
-- **Retainers, deserters, and companions in battle (`@bxvtt/web`):** The battle board, the grid, and the encounter panel show the whole party:
-  - **The referee declares for a companion:** With the lens on, a referee has the companion's row, composer, and turn on the grid. A battle with a companion used to need **Resolve now**. Players see that the round waits for the referee and whether the referee has declared.
-  - **Deserters flee:** A retainer who deserts has a **Deserting** badge. Their row offers **Flee**, and their turn on the grid offers only moves and exits. The playback shows the desertion in a beat of its own, after the blow that caused it.
-  - **Large parties:** With more than 6 people in a fight, the rows of the people you declare for come first, and everyone else has one short line.
-  - **The summary of a fight** lists who deserted, who joined, and who left.
-- **A notice when one person is left (`@bxvtt/web`):** When only a deserting retainer or a companion whom the referee controls is left standing, the stage says who it is and what the party can still do, such as travel to town or visit the temple.
-- **Retainers and companions in the party panel and on their sheets (`@bxvtt/web`):** The **Party** tab lists everyone in marching order, and says who employs each retainer, who is a companion, and who gives each one's orders.
-  - **Sheets:** A retainer's sheet has their wage, their share of treasure and experience, and what they're owed. The sheet of a companion whom the referee controls shows a player only what the party can see. A referee with the lens on sees the true sheet.
-  - **Choose a class:** A normal human who gains experience can take a class from their row or their sheet, with a first spell for a magic-user. The level card names the class.
-  - **Hand over:** A player hands a companion to another player character, and a referee hands one over or takes them back. The game asks a referee before a disguised companion's true class shows.
-  - **Play as a retainer:** A player whose character dies can take over one of the character's retainers. A referee can promote the retainer for them.
-  - **Retire or remove an employer:** The dialog names the retainers who leave with the character, and doesn't offer them the belongings.
-  - **Changes in the party:** A card at the top of the stage shows a companion who joins, a retainer who deserts or quits, and a retainer who becomes a player character. A card for a change in a fight waits until the fight ends.
-  - **Large parties:** In a party of more than 8 people, the rows are shorter, and **Change order** has a list of places for each person. `Home` and `End` on a row's handle move a person to the front or the back in a party of any size.
-- **Retainers and companions in the seats and at the end of the game (`@bxvtt/web`):** The **Seats** dialog names the people whom each character's player also gives orders to. The end screen lists the whole party.
-- **A picture and text in a menu's radio entry (`@bxvtt/web`):** A `radio` entry of the kit's `DropdownMenu` takes `leading`, `secondary`, and `id`, and `AvatarStack` takes `fit`.
-- **The referee's tools for retainers and companions (`@bxvtt/web`):** The **Act** tab of the referee panel has a group called **Retainers and companions**:
-  - **Retainers:** Each one's item shows their employer, pay, and loyalty, and has **Check loyalty**, **Set terms**, **Take control** or **Give control**, and **Make player character**.
-  - **Companions:** **Add a companion** lists the adventure's characters. A companion's item shows their true class, and has **Takes orders from**, **Open sheet**, **Make a retainer**, **Make player character**, and **Remove companion**. Before anything you do in the panel shows the players a disguised companion's true class, bxvtt asks you to confirm it.
-  - **During an encounter:** A companion you add or remove joins or leaves when the encounter ends. **When the encounter ends** on the **Now** tab lists who is waiting.
-  - **Reputation and ill will:** You set each player character's reputation as an employer, and whether the town bears the party ill will.
-- **People for hire and companions on the referee's Now tab (`@bxvtt/web`):** In town, the tab lists everyone the adventure offers for hire and everyone who can join the party.
-- **The Companions page of the adventure module (`@bxvtt/web`):** The page describes each character who can join the party, and the town's page has **People for hire**. **Find** looks through both.
-- **Four rules on the Rules of play tab (`@bxvtt/web`):** The group **Retainers and companions** has **Who controls companions**, **Retainer experience**, **Loyalty in danger**, and **Loyalty after an adventure**. The players' summary lists them.
+- **Retainers (`@bxvtt/web`, `@bxvtt/server`, `@bxvtt/shared`):** A player character can hire people in town. The employer's player gives a retainer's orders, in town, in the dungeon, and in battle:
+  - **Hire:** Open the **Retainers** card in town, or press `H`. **Look for retainers** takes a day and costs the town's fee. With **Make an offer**, you choose the employer, the wage, and the share of treasure, and then you see whether the person joins, refuses, or takes offence.
+  - **Give coins:** When a retainer can't pay in the shop, **Give coins** in the warning opens the give dialog with the employer, the retainer, and the amount filled in.
+  - **Settle up:** After an adventure, the page lists what the party owes each retainer. You can sell treasure first and add bonuses. A party without enough coin pays what it can. The party can't leave town again until it settles up.
+  - **Dismiss:** The dialog says what the party pays the retainer first, and what they leave behind.
+  - **Play as a retainer:** When your character dies, you can go on as one of their living retainers, whose sheet then opens. A referee can promote the retainer for you.
+- **Companions (`@bxvtt/web`, `@bxvtt/server`, `@bxvtt/shared`):** The adventure or the referee can add a companion to the party. The referee controls the companion or hands them to a player character's player, who can hand them on to another character. Players see only what the party can see of a companion whom the referee controls. They never receive that companion's sheet, or their true class when they're disguised.
+- **Normal humans (`@bxvtt/web`):** A retainer or a companion can be a normal human, whose token shows a walking stick with a tied bundle. One who gains experience can take a class from their row or their sheet, with a first spell for a magic-user.
+- **The whole party in one list (`@bxvtt/web`):** The **Party** tab, the **Seats** dialog, and the end screen include retainers and companions:
+  - **Rows and sheets:** A row says who employs a retainer, who is a companion, and who gives each one's orders. A retainer's sheet has their wage, their shares of treasure and experience, and what they're owed.
+  - **Changes in the party:** A card at the top of the stage shows a companion who joins, a retainer who deserts or quits, and a retainer who becomes a player character. A change during a fight shows after the fight.
+  - **Large parties:** In a party of more than 8, the rows are shorter and **Change order** has a list of places for each person. In a party of any size, `Home` and `End` on a row's handle move that person to the front or the back.
+  - **Retiring an employer:** The dialog names the retainers who leave with the character.
+- **Retainers and companions in battle (`@bxvtt/web`):** The battle board, the grid, and the encounter panel show everyone in the fight:
+  - **Companions:** The referee declares for a companion they control. In a battle without a map, the round waits for that. Players see that the referee has declared, but not the action.
+  - **Deserters:** A retainer who deserts has a **Deserting** badge and only flees. The playback shows the desertion after the blow that caused it. On the range track, a deserter far behind the party stands in a tray at the left end with their distance.
+  - **Large parties:** With more than 6 people in a fight, the people you declare for come first, and everyone else has one short line. In a battle without a map, the board scrolls as one and its footer stays in view.
+  - **After the fight:** The summary lists who deserted, who joined, and who left.
+  - **One person left:** When only a deserting retainer or a companion whom the referee controls is left standing, a notice says who it is and what the party can still do.
+- **The referee's tools for retainers and companions (`@bxvtt/web`):**
+  - **Act:** The group **Retainers and companions** has each one's pay, loyalty, and orders. You can check a retainer's loyalty, set their terms, add or remove a companion, and turn a companion into a retainer or either one into a player character. You can also set each employer's reputation and the town's ill will. bxvtt asks you to confirm before an action shows the players a disguised companion's true class.
+  - **Now:** In town, the tab lists the people for hire and the characters who can join the party. During an encounter, it lists who joins or leaves when the encounter ends.
+  - **Adventure module:** The **Companions** page describes each character who can join, and the town's page has **People for hire**. **Find** looks through both.
+- **Four rules on the Rules of play tab (`@bxvtt/web`, `@bxvtt/shared`):** The group **Retainers and companions** has **Who controls companions**, **Retainer experience**, **Loyalty in danger**, and **Loyalty after an adventure**. The players' summary lists them.
 - **People in both sample adventures:** Hollin Ferry and Wethercote each have two people for hire. Osric Penn can join the party in *The Drowned Bell*, and Ambrose Tew in *The Toll Bridge*.
 - **People in the adventure tools:** `adventures/tools/lib.mjs` has `character`, `candidate`, and `retainers`. `check.mjs` adds every character who can join, checks the class that the players see, and sets off triggers about members who join, leave, or die. It prints a note for a trigger that waits for a retainer to quit, because that depends on a roll.
+- **For client authors (`@bxvtt/server`, `@bxvtt/shared`):**
+  - **Orders:** Only player characters have seats. `orderSeat`, `orderedBy`, and `membersOrderedBy` from `@bxvtt/shared/protocol` say who gives a member's orders, and `marchingMembers` lists the whole party in marching order.
+  - **Declarations:** `SaveDeclarationRequest` takes an optional `round`. When that round has resolved, the server refuses the declaration with `409 revision_conflict`, so a late request never declares for the next round. `TacticalState.declared` lists the members who have a stored declaration. For a companion whom the referee controls, a player's copy has the ID and nothing of the declaration.
+  - **Failed rounds:** `DeclarationsState.resolve_failed` says why the server couldn't resolve a round by itself. It holds the reason until a declaration changes or the round resolves.
+  - **Names and lists:** `BattleEnd` has `companions` and `marching_order`, and `EntryNames` has `applicants`, `petrified`, and `companions`.
+  - **Rules:** A ruleset accepts `companion_control`, `retainer_xp_pct`, `retainer_peril_checks`, and `retainer_adventure_checks`. `rulesetRange(name)` gives the limits of a rule that is a number.
+  - **Text:** `@bxvtt/shared/text` has a sentence for each new event, refusal, and command. It adds `shareShort`, `wagePhrase`, `formatCopperSum`, `classLevelLabel`, `classShortLabel`, and `classAndLevel`.
 
 ### Changed
 
-- **Declare all replaces Declare same as last round (`@bxvtt/web`):** The button in the battle board's footer and `Shift+A` declare every action that your rows offer, suggestions and a deserter's flight included. Its tooltip lists them.
-- **The server requires `bxapi` 0.23.0 and `osrlib` 2.35.0 (`@bxvtt/server`, `@bxvtt/shared`).**
-- **The character wizard offers only classes that gain levels (`@bxvtt/web`):** `bxapi` now lists the normal human as a class that any ability scores may take. The class list and **Roll everything** leave it out.
-- **The referee's member lists include the companions the referee runs (`@bxvtt/web`):** Changing hit points or conditions, giving valuables, awarding experience, and the forms under **All commands** offer them. The forms that put something in a companion's pack warn you that the players don't see it.
-- **The sample adventures use adventure schema version 5:** An `osrlib` that reads only version 4 refuses them.
-- **A retainer acts on today's screens (`@bxvtt/web`):** The party list, the sheet, the town, and the battle boards treat a retainer as the employer's player's to order. On a grid, **End the party's turn** leaves out a companion whom the referee controls.
-- **Set out is unavailable while the party can't leave town (`@bxvtt/web`):** The button and its shortcut read the game's reason, such as a member who carries too much to move.
+- **Declare all replaces Declare same as last round (`@bxvtt/web`):** The button in the battle board's footer and `Shift+A` declare every action that your rows offer, including suggestions. The button's tooltip lists them.
+- **Set out says why the party can't leave town (`@bxvtt/web`):** The button and its shortcut are unavailable with the game's reason, such as a member who carries too much to move.
+- **The caller keeps the role through a retainer (`@bxvtt/server`):** A caller whose character died stays the caller while they give a living retainer's orders.
+- **The experience line in the feed (`@bxvtt/shared`):** On the return to town, the line gives the base award in place of what each survivor gets, because a retainer keeps only part of it.
+- **Declaring on a grid (`@bxvtt/web`):** Between rounds, the **Battle** tab lists everyone once, your characters first, with their hit points and a button for each sheet. It showed two lists of the same people.
+- **The strip on the battle board (`@bxvtt/web`):** Before the first round, the board has no empty space where the playback strip goes. On a phone, the strip between rounds is only as tall as its result, with **Replay** beside it.
+- **Labels in the action bar on a phone (`@bxvtt/web`):** When the buttons don't all fit, **Declare all** and **End the party's turn** are the last to lose their labels.
+- **Who a round waits for (`@bxvtt/web`):** While the battle board is open, its footer says who the round waits for, and the action bar no longer repeats it. When the board is collapsed, the action bar groups the names by player.
+- **Cards in town (`@bxvtt/web`):** The cards for a new level and a new journal entry are part of the town page. They covered its heading and the way back to the town square.
+- **Hunger and thirst in the party panel (`@bxvtt/web`):** People who have gone without food or water for the same number of days share one badge, such as "Yorick and Pim: 2 days without food".
+- **Markers in the party panel (`@bxvtt/web`):** A marker such as **No spells memorized** is closer to the row it belongs to.
+- **An empty "Recently in town" (`@bxvtt/web`):** The list now says that what the party does in town appears there.
+- **The sample adventures use adventure schema version 5:** A program whose `osrlib` reads only version 4 can't open them.
 
 ### Fixed
 
+- **A round that fails to resolve by itself (`@bxvtt/server`, `@bxvtt/web`):** When `bxapi` failed after everyone had declared, the battle board went on saying that the round resolves now. It now says what went wrong, and the caller and the referee have **Resolve now** to try again.
+- **Battle keys behind a dialog (`@bxvtt/web`):** The keys that declare, attack, and end a turn worked while a dialog was open, such as a character's sheet. They now do nothing until you close it.
+- **Close in, round after round (`@bxvtt/web`):** After a character closed in, their row went on offering **Close in on** while they stood in melee. With **Suggest actions** on, the row now offers an attack as soon as the game accepts one.
+- **A journal entry over the range track (`@bxvtt/web`):** A journal card stayed on top of the range track until you closed it. It now waits until the battle ends or you collapse the board.
+- **Results of a round (`@bxvtt/web`):** The damage dealt and the damage taken on the battle board were too dim to read.
+- **The track after a battle (`@bxvtt/web`):** The range track in the summary is only as tall as the people on it, so the summary starts higher on the screen.
+- **The referee's avatar on the battle board (`@bxvtt/web`):** Beside **Waiting for**, the avatar showed "TR", for "the referee". It now has the same initials as in the top bar.
+- **Fight before a battle on a grid (`@bxvtt/web`):** The description of **Fight** said that everyone declares an action before each round, which is true only without a map. On a grid, it says that each character moves and acts.
+- **Choosing from a list with Enter (`@bxvtt/web`):** When a choice from a drop-down list opened a dialog, the same press of `Enter` also pressed the dialog's button. The dialog now stays open, and focus returns to the list when you close it.
+- **Fire trigger with a part the game refuses (`@bxvtt/web`):** When you fired a trigger by hand and the game refused one part of it, the rest didn't happen and the trigger stayed waiting. The rest now happens, the trigger is marked as fired, and the panel says why the part was refused.
+- **Talk with nobody to speak (`@bxvtt/web`):** **Talk** opened an empty list when nobody in the party could act. It's now unavailable with the reason.
+- **The latest marching order in the party panel (`@bxvtt/web`):** After you changed the order and someone else changed it back, your panel could keep showing your order.
+- **Several days in the feed (`@bxvtt/shared`):** When several days passed at once, the referee read a line for every dusk, every dawn, and each day's rations. In the open air, so did the players. Everyone now reads the days' rations together, with no line for each dusk and dawn.
+- **One day without food (`@bxvtt/web`):** The party panel and the character sheet said "1 days without food".
+- **The sheet of someone who left (`@bxvtt/web`):** When someone left the party while their sheet was open, the sheet said "Character not in party". It now closes.
+- **Long names at the inn (`@bxvtt/web`):** A long character name ran under the button beside it, and on a phone the page scrolled sideways.
+- **Add member with no characters (`@bxvtt/web`):** With no stored characters to choose from, **Add member** is now unavailable with the reason. The form showed a line with no name in it.
+- **Choices in a screen reader (`@bxvtt/web`):** A screen reader now reads the text under a radio button, such as what a rule in the table settings does.
+- **Closed cards in a screen reader (`@bxvtt/web`):** After you closed the card for a new level or a journal entry, a screen reader still found its text on the page.
 - **Outfitter carts at another table (`@bxvtt/web`):** Items you added to a cart at one table no longer show in a character's cart at the next table or game you open.
+- **The strip at 640 pixels (`@bxvtt/web`):** In a window about 640 pixels wide, the playback strip took more height than its text needs.
+- **The battle board after the window narrows (`@bxvtt/web`):** When the window became as narrow as a phone while a round played, the battle board didn't fill the screen.
+- **Minus signs (`@bxvtt/web`, `@bxvtt/shared`):** Modifiers in the feed, the battle, and the rules reference have a minus sign in place of a hyphen, as they already had on the character sheet.
+- **Counts in panel headers (`@bxvtt/web`):** The count at the end of a panel's header now lines up with the rows below it.
 - **Names in "Recently in town" (`@bxvtt/web`):** A long player name no longer runs into the text beside it.
-- **Battle keys behind a dialog (`@bxvtt/web`):** The keys that declare, attack, and end a turn do nothing while a dialog is open, such as a character's sheet.
-- **Talk with nobody to speak (`@bxvtt/web`):** The encounter panel's **Talk** is unavailable with the reason when nobody in the party can act. It opened an empty list.
-- **A round that fails to resolve by itself says so (`@bxvtt/server`, `@bxvtt/shared`, `@bxvtt/web`):** When the game service failed as the server resolved a round that everyone had declared for, nobody was told, and the battle board went on saying that the round resolves now. The board now says what went wrong, and the caller and the referee have **Resolve now** to try again. `DeclarationsState.resolve_failed` holds the reason until a declaration changes or the round resolves.
-- **A referee can tap Table menu on a phone (`@bxvtt/web`):** With the lens switch and three or more people in the top bar, the **Table menu** button sat under the button that opens the table panels. The bar now shows as many people as it has room for and counts the rest.
-- **The party panel keeps the latest marching order (`@bxvtt/web`):** After you changed the order and someone else changed it back, your panel could keep showing your order.
-- **Fire trigger goes on past a part the game doesn't allow (`@bxvtt/web`):** When you fired a trigger by hand and one part of it was refused, such as adding a companion who had already joined, the rest didn't happen and the trigger stayed waiting. The rest now happens, the trigger is marked as fired, and the panel shows why the part was refused.
-- **Choosing from a list with Enter no longer confirms the dialog it opens (`@bxvtt/web`):** When a choice from a drop-down list opened a dialog, the same press of `Enter` also pressed the dialog's button. The dialog now stays open, and focus returns to the list when you close it.
+- **Table menu on a phone (`@bxvtt/web`):** For a referee, with three or more people in the top bar, the **Table menu** button sat under the button that opens the table panels. The bar now shows as many people as it has room for and counts the rest.
 
 ## [0.22.0] - 2026-12-19
 

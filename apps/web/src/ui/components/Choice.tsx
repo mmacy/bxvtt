@@ -204,8 +204,10 @@ export function RadioGroup({
       disabled={disabled}
       {...aria}
     >
-      {options.map((option) => {
+      {options.map((option, index) => {
         const id = `${baseId}-${option.value}`;
+        // By its place, because a value can have a space, which ends an ID in `aria-describedby`.
+        const descriptionId = option.description ? `${baseId}-description-${index}` : undefined;
         return (
           <div
             key={option.value}
@@ -216,6 +218,7 @@ export function RadioGroup({
               value={option.value}
               className={styles.radio}
               disabled={option.disabled}
+              aria-describedby={descriptionId}
             >
               <RadioPrimitive.Indicator className={styles.radioIndicator} />
             </RadioPrimitive.Item>
@@ -223,7 +226,11 @@ export function RadioGroup({
               <label htmlFor={id} className={styles.label}>
                 {option.label}
               </label>
-              {option.description && <span className={styles.description}>{option.description}</span>}
+              {option.description && (
+                <span id={descriptionId} className={styles.description}>
+                  {option.description}
+                </span>
+              )}
             </span>
           </div>
         );

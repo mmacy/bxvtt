@@ -253,12 +253,12 @@ describe('looking for people', () => {
       refuse(snapshot, id, KESTREL.id, 'town.hiring.offer_already_refused');
     const all = 'Refused Brenna, Wren, and Osric';
     const wide = setup(snapshot);
-    expect(screen.queryByRole('button', { name: all })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Refused/ })).not.toBeInTheDocument();
     expect(screen.getByRole('list', { name: 'For hire' })).toHaveTextContent(all);
     wide.unmount();
     vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockReturnValue(200);
     const { user } = setup(snapshot);
-    const badge = screen.getByRole('button', { name: all });
+    const badge = screen.getByRole('button', { name: 'Refused Brenna and 2 more' });
     expect(badge).toHaveTextContent('Refused Brenna and 2 more');
     await user.click(badge);
     expect(screen.getByRole('dialog', { name: 'Refused' })).toHaveTextContent(all);

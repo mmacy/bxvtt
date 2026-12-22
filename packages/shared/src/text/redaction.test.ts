@@ -126,9 +126,9 @@ describe('a player sees only the outcome of a monster’s roll', () => {
 
   it('reads a member’s attack on a monster', () => {
     expect(read(flargHits, false)).toEqual([
-      ['Flarg hits Goblin 1 with a sword.', 'Rolled 16 -1 = 15, needed 13 against armour class 6.'],
+      ['Flarg hits Goblin 1 with a sword.', 'Rolled 16 −1 = 15, needed 13 against armour class 6.'],
     ]);
-    expect(read(flargHits, true)).toEqual([['Flarg hits Goblin 1 with a sword.', 'Rolled 16 -1 = 15.']]);
+    expect(read(flargHits, true)).toEqual([['Flarg hits Goblin 1 with a sword.', 'Rolled 16 −1 = 15.']]);
   });
 
   it('leaves out a natural 1 on a member’s attack, which would say the total was enough to hit', () => {
@@ -138,9 +138,9 @@ describe('a player sees only the outcome of a monster’s roll', () => {
       { ...attack, code: 'combat.attack.missed', roll: 1, total: 14, natural: 1 },
     ] as GameEvent[];
     expect(read(fumble, false)[0]?.[1]).toBe(
-      'Rolled 1 -1 = 14, needed 13 against armour class 6, a natural 1.',
+      'Rolled 1 −1 = 14, needed 13 against armour class 6, a natural 1.',
     );
-    expect(read(fumble, true)[0]?.[1]).toBe('Rolled 1 -1 = 14.');
+    expect(read(fumble, true)[0]?.[1]).toBe('Rolled 1 −1 = 14.');
   });
 
   it('leaves a monster’s experience value and true kind out of a player’s line for its defeat', () => {
