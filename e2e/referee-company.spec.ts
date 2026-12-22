@@ -196,7 +196,8 @@ test('a companion added or removed in an encounter waits until it ends', async (
 
   const group = await openItem(ruth.page, /^Add a companion/);
   await group.getByRole('button', { name: 'Join after encounter: Ambrose Tew' }).click();
-  await expect(group.getByText('Ambrose Tew will join the party when the encounter ends.')).toBeVisible();
+  // The group says it once, in his line, and not again as the result of the button.
+  await expect(group.getByText('Ambrose Tew will join the party when the encounter ends.')).toHaveCount(1);
   const now = await openRefereeSection(ruth.page, 'now');
   await expect(
     now.getByRole('region', { name: 'When the encounter ends' }).getByText('Ambrose Tew joins the party.'),
