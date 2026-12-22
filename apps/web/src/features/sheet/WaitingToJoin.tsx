@@ -15,7 +15,7 @@ import {
   useTableDetail,
   useTableUser,
 } from '@/app';
-import { Avatar, Banner, Button, SectionLabel, TokenPortrait, toast } from '@/ui';
+import { Avatar, Banner, Button, Icon, LinkButton, SectionLabel, TokenPortrait, toast } from '@/ui';
 import { focusWhenSettled, memberRowButton } from './focusAfter';
 import {
   addUnavailableReason,
@@ -24,6 +24,7 @@ import {
   useJoinGame,
   waitingEntries,
 } from './joinGame';
+import { promoteLabel, usePromotions } from './Promote';
 import party from './party.module.css';
 import styles from './waiting.module.css';
 
@@ -34,20 +35,23 @@ interface WaitingToJoinProps {
   party: readonly Pick<MemberView, 'id' | 'conditions'>[];
   /** The mode the panel shows, which lags the game's while a battle's last round plays back. */
   mode: string | null;
+  /** Opens the dialog in which the viewer goes on as a retainer. */
+  onPlayAs: (memberId: string) => void;
 }
 
 /**
  * The characters that wait to join the running game, and the ones that left it, at the top of the party panel. The
  * owner withdraws a waiting character, and the referee adds it to the party or declines it. A character whose member
  * left the game is listed apart: the referee adds it back or removes it, and in town its owner adds it back too. A
- * player with no living character sees why there is nothing to play. The button that adds or offers a character is
+ * player with no living character sees the retainers they can go on as, or why there is nothing to play. The button that adds or offers a character is
  * under the marching order. The sections stay out of the way when nobody waits and the viewer has a character to
  * play.
  *
  * @param party - The party the panel shows.
  * @param mode - The mode the panel shows.
+ * @param onPlayAs - Opens the dialog in which the viewer goes on as a retainer.
  */
-export function WaitingToJoin({ party, mode }: WaitingToJoinProps) {
+export function WaitingToJoin({ party, mode, onPlayAs }: WaitingToJoinProps) {
   const table = useTableDetail();
   const liveMode = useGameMode();
   const me = useTableUser();
@@ -57,6 +61,7 @@ export function WaitingToJoin({ party, mode }: WaitingToJoinProps) {
   const addPermission = useCanSend('add_member');
   const { remove, add } = useJoinGame();
   const rescue = useFocusRescue();
+  const promotions = usePromotions();
   const [busy, setBusy] = useState<string | null>(null);
   const [refusal, setRefusal] = useState<{ name: string; sentence: string } | null>(null);
 
@@ -173,7 +178,10 @@ export function WaitingToJoin({ party, mode }: WaitingToJoinProps) {
     ) : null;
 
   // After the game ends nobody can add a character, so the section shows only to list the characters already waiting.
-  const showWaiting = waiting.length > 0 || (nobodyToPlay && !ended);
+  const playable =
+    nobodyToPlay && !ended ? [...promotions.values()].filter((promotion) => promotion.forViewer) : [];
+  const nothingToPlay = nobodyToPlay && !ended && playable.length === 0;
+  const showWaiting = waiting.length > 0 || nothingToPlay;
   const showLeft = left.length > 0;
   const banner =
     refusal !== null ? (
@@ -184,11 +192,27 @@ export function WaitingToJoin({ party, mode }: WaitingToJoinProps) {
 
   return (
     <div ref={rescue} className={styles.host}>
+      {playable.length > 0 && (
+        <section className={styles.section}>
+          <SectionLabel>Play as a retainer</SectionLabel>
+          {playable.map((promotion) => (
+            <LinkButton
+              key={promotion.retainer.id}
+              tone="inline"
+              className={styles.playAs}
+              onClick={() => onPlayAs(promotion.retainer.id)}
+            >
+              <Icon name="user" size={12} />
+              {promoteLabel(promotion)}
+            </LinkButton>
+          ))}
+        </section>
+      )}
       {showWaiting && (
         <section className={styles.section}>
           <SectionLabel>Waiting to join</SectionLabel>
           {banner}
-          {nobodyToPlay && !hasOwnRow && !ended && (
+          {nothingToPlay && !hasOwnRow && (
             <p className={styles.empty}>
               {mode === 'town'
                 ? 'You have no living character in this game.'

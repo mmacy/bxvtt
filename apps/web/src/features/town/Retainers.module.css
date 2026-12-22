@@ -462,6 +462,21 @@
     grid-column: 2;
   }
 
+  /* The amount goes under the name, which has the rest of the width. */
+  .paidRow {
+    grid-template-columns: 40px minmax(0, 1fr);
+    row-gap: var(--space-0-5);
+  }
+
+  .paidRow > :first-child {
+    grid-row: 1 / span 2;
+  }
+
+  .paidRow > .amount {
+    grid-column: 2;
+    text-align: start;
+  }
+
   .settleFoot {
     grid-template-columns: minmax(0, 1fr);
   }

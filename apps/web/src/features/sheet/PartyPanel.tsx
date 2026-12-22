@@ -6,7 +6,17 @@ import {
   conditionLabel,
   possessive,
 } from '@bxvtt/shared/text';
-import { useId, useMemo, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react';
+import {
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type DragEvent,
+  type KeyboardEvent,
+  type MouseEvent,
+  type ReactNode,
+} from 'react';
 import {
   OrdersMark,
   PersonToken,
@@ -190,6 +200,15 @@ export function PartyPanel() {
   }, [company, order]);
   const crowded = company.length > FULL_ROWS;
 
+  // An arrow that takes someone to the first or the last place has nothing left to do, so focus goes to the other one.
+  const list = useRef<HTMLOListElement>(null);
+  const nextArrow = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (nextArrow.current === null) return;
+    list.current?.querySelector<HTMLElement>(`[data-arrow="${nextArrow.current}"]`)?.focus();
+    nextArrow.current = null;
+  }, [ordered]);
+
   if (company.length === 0) {
     return (
       <div className={styles.panel}>
@@ -224,6 +243,18 @@ export function PartyPanel() {
       member.id,
       to,
     );
+  };
+
+  /** Moves someone one place, or ignores the press while a move is on its way, so the arrow keeps the focus. */
+  const step = (event: MouseEvent, index: number, by: 1 | -1) => {
+    const member = ordered[index];
+    const to = index + by;
+    if (member === undefined || pending) return;
+    if (event.currentTarget === document.activeElement) {
+      if (to === 0) nextArrow.current = `${member.id} back`;
+      else if (to === ordered.length - 1) nextArrow.current = `${member.id} forward`;
+    }
+    move(index, to);
   };
 
   const onHandleKey = (event: KeyboardEvent, index: number) => {
@@ -285,7 +316,11 @@ export function PartyPanel() {
         </section>
       )}
 
-      <WaitingToJoin party={party} mode={shownMode} />
+      <WaitingToJoin
+        party={party}
+        mode={shownMode}
+        onPlayAs={(memberId) => setDialog({ kind: 'promote', memberId, open: true })}
+      />
 
       <SectionLabel
         actions={
@@ -317,7 +352,7 @@ export function PartyPanel() {
         </p>
       )}
 
-      <ol className={styles.list} aria-label="Marching order">
+      <ol ref={list} className={styles.list} aria-label="Marching order">
         {ordered.map((person, index) => {
           const { member } = person;
           const promotion = promotions.get(person.id);
@@ -340,24 +375,26 @@ export function PartyPanel() {
                 label={`Move ${person.name} forward`}
                 size="sm"
                 variant="ghost"
-                disabled={index === 0 || pending}
+                data-arrow={`${person.id} forward`}
+                disabled={index === 0}
                 disabledReason={
                   index === 0 ? `${person.name} is already first in the marching order.` : undefined
                 }
-                onClick={() => move(index, index - 1)}
+                onClick={(event) => step(event, index, -1)}
               />
               <IconButton
                 icon="arrow-down"
                 label={`Move ${person.name} back`}
                 size="sm"
                 variant="ghost"
-                disabled={index === ordered.length - 1 || pending}
+                data-arrow={`${person.id} back`}
+                disabled={index === ordered.length - 1}
                 disabledReason={
                   index === ordered.length - 1
                     ? `${person.name} is already last in the marching order.`
                     : undefined
                 }
-                onClick={() => move(index, index + 1)}
+                onClick={(event) => step(event, index, 1)}
               />
             </>
           );

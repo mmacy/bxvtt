@@ -63,6 +63,8 @@ This release adds retainers, companions, and normal humans. It needs `bxapi` 0.2
 - **Cards in town (`@bxvtt/web`):** The cards for a new level and a new journal entry are part of the town page. They covered its heading and the way back to the town square.
 - **Hunger and thirst in the party panel (`@bxvtt/web`):** People who have gone without food or water for the same number of days share one badge, such as "Yorick and Pim: 2 days without food".
 - **Markers in the party panel (`@bxvtt/web`):** A marker such as **No spells memorized** is closer to the row it belongs to.
+- **A player whose last character dies (`@bxvtt/web`):** When you can go on as a retainer, **Play as** is at the top of the party panel, in place of the line that tells you to offer a new character.
+- **Colors of new users (`@bxvtt/server`):** People who sign up one after another get colors that are easy to tell apart. They used to get neighbors on the color wheel. Existing users keep their colors.
 - **An empty "Recently in town" (`@bxvtt/web`):** The list now says that what the party does in town appears there.
 - **The sample adventures use adventure schema version 5:** A program whose `osrlib` reads only version 4 can't open them.
 
@@ -81,6 +83,8 @@ This release adds retainers, companions, and normal humans. It needs `bxapi` 0.2
 - **Talk with nobody to speak (`@bxvtt/web`):** **Talk** opened an empty list when nobody in the party could act. It's now unavailable with the reason.
 - **The latest marching order in the party panel (`@bxvtt/web`):** After you changed the order and someone else changed it back, your panel could keep showing your order.
 - **Several days in the feed (`@bxvtt/shared`):** When several days passed at once, the referee read a line for every dusk, every dawn, and each day's rations. In the open air, so did the players. Everyone now reads the days' rations together, with no line for each dusk and dawn.
+- **The arrow buttons in Change order (`@bxvtt/web`):** Each press dropped the keyboard focus. The button now keeps it, so you can press again. When the character reaches the first or the last place, focus goes to the other arrow.
+- **Long names on the receipt (`@bxvtt/web`):** On a phone, the receipt for settling up broke a long name inside a word. The amount is now under the name.
 - **One day without food (`@bxvtt/web`):** The party panel and the character sheet said "1 days without food".
 - **The sheet of someone who left (`@bxvtt/web`):** When someone left the party while their sheet was open, the sheet said "Character not in party". It now closes.
 - **Long names at the inn (`@bxvtt/web`):** A long character name ran under the button beside it, and on a phone the page scrolled sideways.

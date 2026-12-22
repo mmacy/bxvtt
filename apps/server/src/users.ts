@@ -20,6 +20,12 @@ import { rateLimited } from './auth';
 import { addressKey } from './util';
 
 /**
+ * How far apart in the palette two users who sign up in a row are. The palette runs around the color wheel, so
+ * neighbors look alike, and 5 shares no factor with its 12 colors, so every color comes up before one repeats.
+ */
+const COLOR_STEP = 5;
+
+/**
  * Stores users. A user has a display name, a color from {@link USER_COLORS}, and a token, of which the
  * database keeps only a hash.
  */
@@ -30,14 +36,14 @@ export class UserStore {
   constructor(private readonly db: Database) {}
 
   /**
-   * Creates a user with the next color of the palette.
+   * Creates a user with the next color, {@link COLOR_STEP} places along the palette from the last one.
    *
    * @param name - The display name.
    * @returns The user and the token, which the server never shows again.
    */
   create(name: string): { user: User; token: string } {
     const count = num(this.db.get('SELECT count(*) AS n FROM users') ?? { n: 0 }, 'n');
-    const color = USER_COLORS[count % USER_COLORS.length] ?? USER_COLORS[0];
+    const color = USER_COLORS[(count * COLOR_STEP) % USER_COLORS.length] ?? USER_COLORS[0];
     const token = newToken();
     const user: User = { id: newId('usr'), name, color, created_at: now() };
     this.db.run(
