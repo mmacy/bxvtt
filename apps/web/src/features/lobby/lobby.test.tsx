@@ -392,7 +392,7 @@ describe('LobbyPage', () => {
     // The SRD's optional rules and the house rules each have a row.
     expect(playing.getByText('Optional rules').nextSibling).toHaveTextContent(/^Weapon reload$/);
     expect(playing.getByText('Retainers and companions').nextSibling).toHaveTextContent(
-      /^Companions: The referee, Retainer experience: 50%$/,
+      /^Who controls companions: The referee, Retainer experience: 50%$/,
     );
     expect(playing.getByText('House rules').nextSibling).toHaveTextContent(/^Friendly fire$/);
     // In the lobby, the rules of play are the table's, so the summary doesn't call them the game's.
@@ -1100,7 +1100,7 @@ describe('LobbyPage', () => {
       settings: { ruleset: { retainer_xp_pct: 75 } },
     });
 
-    await user.click(within(dialog).getByRole('combobox', { name: 'Companions' }));
+    await user.click(within(dialog).getByRole('combobox', { name: 'Who controls companions' }));
     await user.click(await screen.findByRole('option', { name: 'A player' }));
     expect(api.updateTable).toHaveBeenLastCalledWith(snapshot.table.id, {
       settings: { ruleset: { companion_control: 'player' } },

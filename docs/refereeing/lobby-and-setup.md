@@ -161,7 +161,7 @@ The tab lists the SRD's optional rules under **Optional rules**, the rules for p
 | **Weapon reload** | Optional | Off | Crossbows and other slow-loading weapons must spend a round reloading between shots. |
 | **Monsters bypassing immunity** | Optional | Off | Monsters with at least 5 hit dice or immunity to mundane weapons can harm other immune monsters. |
 | **Magic item saves** | Optional | On | When a breath weapon or another destructive effect kills a character, each of their magic items makes a saving throw to survive. |
-| **Companions** | Retainers and companions | **The referee** | Who controls a companion who joins the party. **The referee**: players see only what the party can see of the companion. **A player**: the first living player character in marching order gives the orders, and their player sees the companion's whole sheet. |
+| **Who controls companions** | Retainers and companions | **The referee** | Who controls a companion who joins the party. **The referee**: players see only what the party can see of the companion. **A player**: the first living player character in marching order gives the orders, and their player sees the companion's whole sheet. |
 | **Retainer experience** | Retainers and companions | 50% | The percentage of each experience award a retainer keeps. A change takes effect when you leave the field or press Enter. |
 | **Loyalty in danger** | Retainers and companions | On | A retainer checks loyalty when their employer is killed or turned to stone, and when at least half the party is out of a battle. One who fails deserts. |
 | **Loyalty after an adventure** | Retainers and companions | On | Each retainer checks loyalty when the party settles up. One who fails quits. |

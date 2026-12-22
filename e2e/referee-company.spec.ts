@@ -226,7 +226,7 @@ test('a referee sets the rules for retainers and reads the Companions page', asy
   await page.getByRole('button', { name: 'Change settings' }).click();
   const settings = page.getByRole('dialog', { name: 'Table settings' });
   await settings.getByRole('tab', { name: 'Rules of play' }).click();
-  await choose(page, settings.getByRole('combobox', { name: 'Companions' }), /^A player/);
+  await choose(page, settings.getByRole('combobox', { name: 'Who controls companions' }), /^A player/);
   await settings.getByRole('spinbutton', { name: 'Retainer experience' }).fill('25');
   await page.keyboard.press('Enter');
   await settings.getByRole('switch', { name: 'Loyalty in danger' }).click();

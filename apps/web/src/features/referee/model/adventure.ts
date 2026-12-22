@@ -5,7 +5,7 @@
  */
 import type { components } from '@bxvtt/shared/bxapi';
 import type { RefereeState } from '@bxvtt/shared/protocol';
-import { classCatalogName, classLabel, hiddenWayRef } from '@bxvtt/shared/text';
+import { classCatalogName, classInLabel, classLabel, hiddenWayRef } from '@bxvtt/shared/text';
 
 export { doorNow } from '@/map/model';
 
@@ -56,6 +56,11 @@ export function asAdventure(document: Record<string, unknown> | null): Adventure
 /** The name of the class on a character's own sheet, a class the adventure or the referee wrote included. */
 export function sheetClassName(sheet: Pick<CharacterSheet, 'class_id' | 'custom_class'>): string {
   return sheet.custom_class?.name ?? classCatalogName(sheet.class_id) ?? classLabel(sheet.class_id);
+}
+
+/** The name of a class an adventure's character has, as a label: `Magic-User`. */
+export function className(classId: string): string {
+  return classInLabel(classCatalogName(classId) ?? classLabel(classId));
 }
 
 /** A level of a dungeon, or `null`. */

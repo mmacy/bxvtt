@@ -365,7 +365,7 @@ export const RULES_FOR_PLAY: PlayRule[] = [
     kind: 'select',
     group: 'retainers',
     key: 'companion_control',
-    label: 'Companions',
+    label: 'Who controls companions',
     description: 'Who controls a companion who joins the party.',
     options: optionsOf('companion_control', {
       referee: {

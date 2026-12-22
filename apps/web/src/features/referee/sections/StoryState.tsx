@@ -995,9 +995,9 @@ function TriggerBody({
   ];
   return (
     <div className={styles.questBody} {...keepFocus}>
-      {!spent && (
-        <div className={styles.triggerActions}>
-          <RunTriggerButton trigger={trigger} data={data} />
+      <div className={styles.triggerActions}>
+        <RunTriggerButton trigger={trigger} data={data} />
+        {!spent && (
           <div className={styles.followUp}>
             <Button
               size="sm"
@@ -1016,8 +1016,8 @@ function TriggerBody({
             </Button>
             <CommandOutcome outcome={outcome} onDismiss={clear} />
           </div>
-        </div>
-      )}
+        )}
+      </div>
       <p className={styles.prose}>
         <strong>When: </strong>
         <LinkedRich parts={when} />

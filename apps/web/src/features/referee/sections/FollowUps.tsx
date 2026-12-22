@@ -123,13 +123,15 @@ export function triggerCommands(
   inEncounter = false,
 ): GameCommand[] {
   const source = `trigger:${trigger.id}`;
-  const commands: GameCommand[] = trigger.consequences.flatMap((c) =>
+  // A trigger that spawns monsters opens an encounter, which what comes after it then happens in.
+  const spawns = trigger.consequences.findIndex((c) => c.command_type === 'spawn_monsters');
+  const commands: GameCommand[] = trigger.consequences.flatMap((c, index) =>
     forMembers(
       { ...(c as unknown as Record<string, unknown> & { command_type: string }), source },
       party,
       sheets,
       ctx,
-      inEncounter,
+      inEncounter || (spawns !== -1 && index > spawns),
     ),
   );
   // The speaker and the name travel as they do when the game fires the trigger: the players read the speaker with
@@ -242,12 +244,16 @@ export function SpawnKeyedButton({
   );
 }
 
-/** A button that fires a trigger by hand: it sends what the trigger does and records that it fired. */
+/**
+ * A button that fires a trigger by hand: it sends what the trigger does and records that it fired. As in the game, a
+ * part that bxapi refuses doesn't stop the rest.
+ */
 export function RunTriggerButton({ trigger, data }: { trigger: TriggerSpec; data: RefereeData }) {
   const party = useRefereeMembers();
   const { runAll, busy, outcome, clear } = useRefereeCommand();
   const fired = data.state?.fired_triggers.includes(trigger.id) ?? false;
-  if (fired && !trigger.repeatable) return null;
+  // What the trigger did, and what bxapi refused, stays once the button has gone.
+  if (fired && !trigger.repeatable) return <CommandOutcome outcome={outcome} onDismiss={clear} />;
   return (
     <div className={styles.followUp}>
       <Button
@@ -264,6 +270,7 @@ export function RunTriggerButton({ trigger, data }: { trigger: TriggerSpec; data
               data.ctx,
               data.state?.encounter != null,
             ),
+            { pastRefusals: true },
           )
         }
       >

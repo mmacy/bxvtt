@@ -103,6 +103,49 @@ describe('A retainer', () => {
     expect(screen.queryByRole('combobox', { name: 'Employer' })).not.toBeInTheDocument();
   });
 
+  it('shows what changes while the form is open, and sends only what the referee edited', async () => {
+    const { user, sent, store } = await openItem(/^Hild/, peopleSnapshot({ hild: { owed_cp: 600 } }));
+    await user.click(screen.getByRole('button', { name: 'Set terms' }));
+    const gold = await screen.findByRole('spinbutton', { name: 'Wage a day, gold pieces' });
+    await user.clear(gold);
+    await user.type(gold, '3');
+    expect(screen.getByRole('spinbutton', { name: 'Owed, gold pieces' })).toHaveValue('6');
+    // The party pays her, and she fails a check, while the form is open.
+    act(() => store.setState({ game: peopleSnapshot({ hild: { owed_cp: 0, deserting: true } }).game }));
+    expect(screen.getByRole('spinbutton', { name: 'Owed, gold pieces' })).toHaveValue('0');
+    expect(screen.getByRole('switch', { name: 'Deserting' })).toBeChecked();
+    expect(gold).toHaveValue('3');
+    await user.tab();
+    await user.click(screen.getByRole('button', { name: 'Set terms' }));
+    expect(sent()).toEqual([{ command_type: 'set_retainer', member_id: HILD, wage_cp_per_day: 300 }]);
+  });
+
+  it('follows the record again in a field the referee puts back', async () => {
+    const { user, store } = await openItem(/^Hild/);
+    await user.click(screen.getByRole('button', { name: 'Set terms' }));
+    const loyalty = await screen.findByRole('spinbutton', { name: 'Loyalty' });
+    await user.click(loyalty);
+    await user.keyboard('{ArrowUp}{ArrowDown}');
+    act(() => store.setState({ game: peopleSnapshot({ hild: { loyalty: 6 } }).game }));
+    expect(loyalty).toHaveValue('6');
+    expect(screen.getByRole('button', { name: 'Set terms' })).toHaveAccessibleDescription(
+      "You haven't changed anything.",
+    );
+  });
+
+  it('keeps the copper of an amount, and shows no copper where there is none', async () => {
+    const { user, sent } = await openItem(/^Hild/, peopleSnapshot({ hild: { owed_cp: 157 } }));
+    await user.click(screen.getByRole('button', { name: 'Set terms' }));
+    const gold = await screen.findByRole('spinbutton', { name: 'Owed, gold pieces' });
+    expect(screen.getByRole('spinbutton', { name: 'Owed, copper pieces' })).toHaveValue('7');
+    expect(screen.queryByRole('spinbutton', { name: 'Wage a day, copper pieces' })).not.toBeInTheDocument();
+    await user.clear(gold);
+    await user.type(gold, '2');
+    await user.tab();
+    await user.click(screen.getByRole('button', { name: 'Set terms' }));
+    expect(sent()).toEqual([{ command_type: 'set_retainer', member_id: HILD, owed_cp: 257 }]);
+  });
+
   it('closes the form on Escape without sending anything', async () => {
     const { user, sent } = await openItem(/^Hild/);
     await user.click(screen.getByRole('button', { name: 'Set terms' }));
@@ -194,6 +237,9 @@ describe('A companion', () => {
     const { user, sent } = await openItem(/^Mirel/);
     await user.click(screen.getByRole('button', { name: 'Make a retainer' }));
     const submit = await screen.findByRole('button', { name: 'Make a retainer' });
+    expect(screen.getByRole('group', { name: 'Make a retainer' })).toHaveAccessibleDescription(
+      'Anything you leave empty gets the usual terms.',
+    );
     await user.click(submit);
     expect(screen.getByText('Choose one.')).toBeVisible();
     await user.click(screen.getByRole('combobox', { name: 'Employer' }));
@@ -206,10 +252,13 @@ describe('A companion', () => {
   });
 
   it('says in one dialog that a player character’s true class shows', async () => {
-    const { user } = await openItem(/^Mirel/);
+    const { user, sent } = await openItem(/^Mirel/);
     await user.click(screen.getByRole('button', { name: 'Make player character' }));
     const dialog = screen.getByRole('alertdialog', { name: 'Make Mirel a player character?' });
     expect(dialog).toHaveTextContent('The players will see that Mirel is a thief, not a fighter');
+    await user.click(within(dialog).getByRole('button', { name: 'Make player character' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    expect(sent()).toEqual([{ command_type: 'make_player_character', member_id: MIREL }]);
   });
 
   it('leaves the party by the adventure’s own ID, or when the encounter ends', async () => {
@@ -240,6 +289,31 @@ describe('Adding a companion', () => {
     const fight = await openItem(/^Add a companion/, peopleSnapshot({ stage: 'encounter' }));
     await fight.user.click(screen.getByRole('button', { name: 'Join after encounter: Odo Pell' }));
     expect(fight.sent()).toEqual([{ command_type: 'hold_until_encounter_ends', command: join }]);
+  });
+
+  it('asks first in a game whose players control companions, and says nothing of a disguise there', async () => {
+    const open = (stage: 'town' | 'encounter') =>
+      openItem(/^Add a companion/, peopleSnapshot({ stage, playersControl: true }));
+    const join = { command_type: 'join_party', character_ref: 'toll-clerk' };
+    const town = await open('town');
+    expect(await screen.findByText('Level 1 Magic-User')).toBeVisible();
+    await town.user.click(screen.getByRole('button', { name: 'Add companion: Odo Pell' }));
+    const dialog = await screen.findByRole('alertdialog', { name: "Show Odo Pell's true class?" });
+    expect(dialog).toHaveTextContent(
+      'The players will see that Odo Pell is a magic-user, not a normal human',
+    );
+    await town.user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(town.sent()).toEqual([]);
+    await town.user.click(screen.getByRole('button', { name: 'Add companion: Odo Pell' }));
+    await town.user.click(await screen.findByRole('button', { name: 'Show class' }));
+    await waitFor(() => expect(town.sent()).toEqual([join]));
+    town.unmount();
+    const fight = await open('encounter');
+    await fight.user.click(await screen.findByRole('button', { name: 'Join after encounter: Odo Pell' }));
+    await fight.user.click(await screen.findByRole('button', { name: 'Show class' }));
+    await waitFor(() =>
+      expect(fight.sent()).toEqual([{ command_type: 'hold_until_encounter_ends', command: join }]),
+    );
   });
 
   it('offers nobody twice', async () => {

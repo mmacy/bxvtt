@@ -1,8 +1,8 @@
 import { Select as SelectPrimitive } from 'radix-ui';
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Icon, type IconName } from '../icons/Icon';
 import { cx } from '../lib/cx';
-import { useControllableState } from '../lib/hooks';
+import { setChoosing, useControllableState } from '../lib/hooks';
 import { hasContent, joinIds, useControlHelp } from './ControlHelp';
 import { useFieldContext } from './Field';
 import type { InputSize } from './TextInput';
@@ -101,6 +101,22 @@ export function Select({
   const locked = readOnly || help.unavailable || loading;
   // The list is always controlled, so a select that becomes locked or unlocked doesn't change how it is driven.
   const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const choose = (next: string) => {
+    if (open) setChoosing(trigger.current);
+    setCurrent(next);
+  };
+  // Enter chooses an option on the way down. When the choice opens a dialog, the rest of the key press would click the
+  // button that the dialog focuses.
+  const endKeyPress = (event: KeyboardEvent) => {
+    if (event.key === 'Enter') event.preventDefault();
+  };
+  // Radix gives focus back to the select a moment after the list closes, which would take it from that dialog.
+  const returnFocus = (event: Event) => {
+    setChoosing(null);
+    const dialog = document.activeElement?.closest('[role="dialog"], [role="alertdialog"]') ?? null;
+    if (dialog !== null && !dialog.contains(trigger.current)) event.preventDefault();
+  };
   const renderOption = (option: SelectOption) => (
     <SelectPrimitive.Item
       key={option.value}
@@ -122,7 +138,7 @@ export function Select({
     <SelectPrimitive.Root
       value={current}
       // A locked trigger ignores the typeahead that changes a closed select's value, and never opens.
-      onValueChange={locked ? undefined : setCurrent}
+      onValueChange={locked ? undefined : choose}
       open={locked ? false : open}
       onOpenChange={locked ? () => {} : setOpen}
       disabled={help.unavailable ? undefined : isDisabled}
@@ -130,6 +146,7 @@ export function Select({
     >
       {help.render(
         <SelectPrimitive.Trigger
+          ref={trigger}
           id={id ?? field?.id}
           aria-label={ariaLabel}
           aria-invalid={isInvalid || undefined}
@@ -161,7 +178,13 @@ export function Select({
         </SelectPrimitive.Trigger>,
       )}
       <SelectPrimitive.Portal>
-        <SelectPrimitive.Content className={styles.content} position="popper" sideOffset={4}>
+        <SelectPrimitive.Content
+          className={styles.content}
+          position="popper"
+          sideOffset={4}
+          onKeyDown={endKeyPress}
+          onCloseAutoFocus={returnFocus}
+        >
           <SelectPrimitive.ScrollUpButton className={styles.scrollButton}>
             <Icon name="chevron-up" size={14} />
           </SelectPrimitive.ScrollUpButton>

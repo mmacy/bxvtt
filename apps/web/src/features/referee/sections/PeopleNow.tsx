@@ -7,10 +7,7 @@ import {
   abilityLabel,
   capitalizeFirst,
   castName,
-  classCatalogName,
-  classInLabel,
   classInSentence,
-  classLabel,
   classLevelLabel,
   commandInfo,
   itemCount,
@@ -24,6 +21,7 @@ import {
 import { REFEREE_RING, tokenClass, useCompany, useFocusRescue } from '@/app';
 import { Badge, Button, Icon, SectionLabel, TokenPortrait, type BadgeTone } from '@/ui';
 import {
+  className,
   sheetClassName,
   type Applicant,
   type CharacterSheet,
@@ -32,27 +30,21 @@ import {
 } from '../model/adventure';
 import { carriedItems } from '../pickers';
 import { CommandOutcome, useRefereeCommand } from '../RefereeCommand';
+import { castDisguise, usePlayersControlCompanions } from '../revealGuard';
 import { useCommandReason } from '../useCommandReason';
 import type { RefereeData } from '../useReferee';
 import people from './People.module.css';
 import styles from './sections.module.css';
 
-/** The name of a class an adventure's character has, as a label: `Magic-User`. */
-export function className(classId: string): string {
-  return classInLabel(classCatalogName(classId) ?? classLabel(classId));
-}
-
-/** `seen as a fighter`: the class the players see of a disguised companion. */
-export function seenAs(classId: string): string {
-  return `seen as ${withArticle(classInSentence(className(classId)))}`;
-}
-
-/** The adventure's character with their class, their level, and the class the players see. */
-function characterLine(character: CharacterSpec): string {
+/**
+ * The adventure's character with their class, their level, and the class the players see. When players control
+ * companions, they see the true class.
+ */
+function characterLine(character: CharacterSpec, playersControl: boolean): string {
   const line = classLevelLabel(character.level, className(character.class_id));
-  const disguise = character.appears_as ?? null;
-  if (disguise === null || disguise === character.class_id) return line;
-  return `${line}, ${seenAs(disguise)}`;
+  const disguise = playersControl ? null : castDisguise(character);
+  if (disguise === null) return line;
+  return `${line}, seen as ${withArticle(classInSentence(disguise.shown))}`;
 }
 
 /** Someone who isn't in the party, with their class in the ring of a person whom no player orders. */
@@ -71,6 +63,15 @@ function StrangerToken({ name, classId }: { name: string; classId: string }) {
 }
 
 type Held = NonNullable<RefereeState['held_commands']>[number];
+
+/** Whether a held change will happen when the encounter ends. */
+function stillApplies(state: RefereeState, command: Held): boolean {
+  const memberId = state.joined_characters?.[command.character_ref];
+  if (command.command_type === 'join_party') return memberId === undefined;
+  // Someone who joins when this encounter ends can leave then too.
+  if (memberId === undefined) return isHeld(state, 'join_party', command.character_ref);
+  return (state.party.companions ?? []).some((companion) => companion.member_id === memberId);
+}
 
 /** Whether a character already waits for the encounter to end, to join the party or to leave it. */
 export function isHeld(state: RefereeState, type: Held['command_type'], characterRef: string): boolean {
@@ -100,6 +101,7 @@ export function CastList({ data, characters }: CastListProps) {
   const join = useCommandReason('join_party');
   const hold = useCommandReason('hold_until_encounter_ends');
   const rescue = useFocusRescue();
+  const playersControl = usePlayersControlCompanions();
   const { state, ctx } = data;
   if (state === null) return null;
   const later = hold.available;
@@ -142,7 +144,7 @@ export function CastList({ data, characters }: CastListProps) {
                 </Button>
               )}
               <span className={people.about}>
-                {characterLine(character)}
+                {characterLine(character, playersControl)}
                 {held && (
                   <span className={people.waiting}>
                     {castName(character.id, ctx)} will join the party when the encounter ends.
@@ -170,7 +172,10 @@ export function Companions({ data, waitingOnly = false }: { data: RefereeData; w
   );
 }
 
-/** What waits for the encounter to end, each arrival or departure once. */
+/**
+ * What waits for the encounter to end, each arrival or departure once. bxapi keeps a change that it will drop because
+ * the referee has overtaken it: a companion leaves only while they are a companion, and a character joins only once.
+ */
 export function HeldChanges({
   state,
   adventure,
@@ -181,10 +186,9 @@ export function HeldChanges({
   ctx: TextContext;
 }) {
   const held = new Map(
-    (state.held_commands ?? []).map((command) => [
-      `${command.command_type}:${command.character_ref}`,
-      command,
-    ]),
+    (state.held_commands ?? [])
+      .filter((command) => stillApplies(state, command))
+      .map((command) => [`${command.command_type}:${command.character_ref}`, command]),
   );
   if (held.size === 0) return null;
   return (

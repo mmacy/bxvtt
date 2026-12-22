@@ -26,6 +26,7 @@ import {
 } from '@/ui';
 import { DetailsProvider, IdMark, useDetails } from './details';
 import { EndedGuardProvider, endedSentence, useGameEnded } from './endedGuard';
+import { RevealGuardProvider } from './revealGuard';
 import { usePartyMoved } from './nowMark';
 import styles from './RefereePanel.module.css';
 import { AreaKey } from './sections/AreaKey';
@@ -339,60 +340,62 @@ export function RefereePanel() {
   return (
     <DetailsProvider>
       <EndedGuardProvider>
-        <div className={styles.root} ref={rootRef}>
-          <SectionActions onOpen={setSection} />
-          <StatusStrip data={data} />
-          <EndedBanner />
-          <Tabs
-            value={section}
-            onValueChange={(value) => setSection(value as RefereeSection)}
-            variant="enclosed"
-            className={styles.tabs}
-          >
-            <div className={styles.tabBar}>
-              <TabsList aria-label="Referee tools" stretch className={styles.tabList}>
-                {SECTIONS.map((s) => (
-                  <TabsTrigger
-                    key={s.value}
-                    value={s.value}
-                    icon={s.icon}
-                    iconOnly={!showLabels}
-                    mark={s.value === 'now' && partyMoved ? 'party moved' : undefined}
-                    tooltip={showLabels ? s.tooltip : undefined}
-                    className={showLabels ? undefined : styles.iconTab}
-                  >
-                    {showLabels ? s.label : s.title}
-                  </TabsTrigger>
-                ))}
-              </TabsList>
-              <h2 className={styles.sectionName}>{current?.title}</h2>
-            </div>
-            <TabsContent value="now" className={styles.content}>
-              <HereNow data={data} />
-            </TabsContent>
-            <TabsContent value="actions" className={styles.content}>
-              <QuickActions data={data} />
-            </TabsContent>
-            <TabsContent value="story" className={styles.content}>
-              <StoryState data={data} />
-            </TabsContent>
-            <TabsContent value="key" className={styles.content} keepMounted>
-              <AreaKey data={data} />
-            </TabsContent>
-            <TabsContent value="tables" className={styles.content} keepMounted>
-              <Generators data={data} />
-            </TabsContent>
-            <TabsContent value="log" className={styles.content}>
-              <RefereeLog />
-            </TabsContent>
-            <TabsContent value="notes" className={styles.content} keepMounted>
-              <RefereeNotes />
-            </TabsContent>
-            <TabsContent value="commands" className={styles.content}>
-              <CommandConsole />
-            </TabsContent>
-          </Tabs>
-        </div>
+        <RevealGuardProvider>
+          <div className={styles.root} ref={rootRef}>
+            <SectionActions onOpen={setSection} />
+            <StatusStrip data={data} />
+            <EndedBanner />
+            <Tabs
+              value={section}
+              onValueChange={(value) => setSection(value as RefereeSection)}
+              variant="enclosed"
+              className={styles.tabs}
+            >
+              <div className={styles.tabBar}>
+                <TabsList aria-label="Referee tools" stretch className={styles.tabList}>
+                  {SECTIONS.map((s) => (
+                    <TabsTrigger
+                      key={s.value}
+                      value={s.value}
+                      icon={s.icon}
+                      iconOnly={!showLabels}
+                      mark={s.value === 'now' && partyMoved ? 'party moved' : undefined}
+                      tooltip={showLabels ? s.tooltip : undefined}
+                      className={showLabels ? undefined : styles.iconTab}
+                    >
+                      {showLabels ? s.label : s.title}
+                    </TabsTrigger>
+                  ))}
+                </TabsList>
+                <h2 className={styles.sectionName}>{current?.title}</h2>
+              </div>
+              <TabsContent value="now" className={styles.content}>
+                <HereNow data={data} />
+              </TabsContent>
+              <TabsContent value="actions" className={styles.content}>
+                <QuickActions data={data} />
+              </TabsContent>
+              <TabsContent value="story" className={styles.content}>
+                <StoryState data={data} />
+              </TabsContent>
+              <TabsContent value="key" className={styles.content} keepMounted>
+                <AreaKey data={data} />
+              </TabsContent>
+              <TabsContent value="tables" className={styles.content} keepMounted>
+                <Generators data={data} />
+              </TabsContent>
+              <TabsContent value="log" className={styles.content}>
+                <RefereeLog />
+              </TabsContent>
+              <TabsContent value="notes" className={styles.content} keepMounted>
+                <RefereeNotes />
+              </TabsContent>
+              <TabsContent value="commands" className={styles.content}>
+                <CommandConsole />
+              </TabsContent>
+            </Tabs>
+          </div>
+        </RevealGuardProvider>
       </EndedGuardProvider>
     </DetailsProvider>
   );

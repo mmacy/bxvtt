@@ -9,7 +9,7 @@ import { commandResult, fakeProseLayout, refereeApi, withCommands } from '../tes
 const STORY = 'Quests, flags, gates, and triggers';
 
 function snapshotWith(flags: Record<string, unknown> = {}) {
-  const snapshot = withCommands(fixtureSnapshot('exploring', 'referee'), 'increment_flag');
+  const snapshot = withCommands(fixtureSnapshot('exploring', 'referee'), 'increment_flag', 'join_party');
   if (!snapshot.game?.referee) throw new Error('The fixture has no referee state.');
   snapshot.game.referee.flags = flags as never;
   return snapshot;
@@ -228,6 +228,40 @@ describe('the Story tab', () => {
       landing && within(landing as HTMLElement).queryByRole('button', { name: 'Mark fired' }),
     ).toBeNull();
     expect(screen.queryByText('Already fired')).toBeNull();
+  });
+
+  it('fires a trigger past a part that bxapi refuses, and keeps the refusal on screen once it has fired', async () => {
+    const { panel, user, api, snapshot } = await openStory();
+    const triggers = section(panel, 'Triggers');
+    api.sendCommand.mockImplementation((_id, command) => {
+      const refused = command.command_type === 'join_party';
+      if (command.command_type === 'mark_trigger_fired' && snapshot.game?.referee)
+        snapshot.game.referee = {
+          ...snapshot.game.referee,
+          fired_triggers: [...snapshot.game.referee.fired_triggers, 'gashnak_falls'],
+        };
+      return Promise.resolve(
+        commandResult(snapshot, {
+          accepted: !refused,
+          rejections: refused
+            ? [{ code: 'party.join.already_joined', params: { character_ref: 'osric-penn' } }]
+            : [],
+        }),
+      );
+    });
+    await user.click(within(triggers).getByRole('button', { name: /^Gashnak falls/ }));
+    await user.click(within(triggers).getByRole('button', { name: 'Fire trigger' }));
+    expect(await within(triggers).findByText(/^Osric Penn has already joined the party once/)).toBeVisible();
+    await waitFor(() =>
+      expect(within(triggers).queryByRole('button', { name: 'Fire trigger' })).not.toBeInTheDocument(),
+    );
+    expect(within(triggers).getByText(/^Osric Penn has already joined the party once/)).toBeVisible();
+    expect(api.sendCommand.mock.calls.map((call) => call[1].command_type)).toEqual([
+      'set_flag',
+      'join_party',
+      'add_journal_entry',
+      'mark_trigger_fired',
+    ]);
   });
 
   it('finds a flag with what uses it, and counts each section', async () => {

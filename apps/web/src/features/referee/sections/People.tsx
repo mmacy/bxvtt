@@ -7,7 +7,6 @@ import { useCallback, useEffect, useId, useRef, useState, type ReactNode, type R
 import {
   kindPhrase,
   PersonToken,
-  RevealClassDialog,
   revealSentence,
   useCompany,
   useDisguise,
@@ -33,7 +32,7 @@ import {
   type SelectOption,
 } from '@/ui';
 import { sheetClassName, type CharacterSheet, type RetainerRecord } from '../model/adventure';
-import { CommandOutcome, useRefereeCommand } from '../RefereeCommand';
+import { CommandOutcome, useRefereeCommand, type RunOptions } from '../RefereeCommand';
 import { integerLimits, SchemasGate, useCommandSpecs, type FieldSpecs } from '../schema/useFieldSpecs';
 import { NameComma, UnavailableMark } from '../UnavailableMark';
 import { useCommandReason } from '../useCommandReason';
@@ -197,11 +196,15 @@ function CompanionFacts({
  * person has left.
  */
 interface Sender {
-  /** `quiet` shows only a refusal, for a command whose result the item itself then says. */
-  send: (memberId: string, place: Place, command: GameCommand, quiet?: boolean) => Promise<boolean>;
+  send: (memberId: string, place: Place, command: GameCommand, options?: SendOptions) => Promise<boolean>;
   busy: (memberId: string, place: Place) => boolean;
   /** What the last command did, when it came from one of these places in the person's item. */
   outcome: (memberId: string, places: readonly Place[]) => ReactNode;
+}
+
+interface SendOptions extends RunOptions {
+  /** Shows only a refusal, for a command whose result the item itself then says. */
+  quiet?: boolean;
 }
 
 type Place = 'check' | 'orders' | 'terms' | 'person';
@@ -320,10 +323,13 @@ function MakePlayerCharacter({
           tone={disguise === null ? 'primary' : 'danger'}
           returnFocus={group}
           onConfirm={async () => {
-            await sender.send(person.id, 'person', {
-              command_type: 'make_player_character',
-              member_id: person.id,
-            });
+            await sender.send(
+              person.id,
+              'person',
+              { command_type: 'make_player_character', member_id: person.id },
+              // This question says what the players will see.
+              { revealed: true },
+            );
           }}
         >
           {disguise === null ? undefined : (
@@ -433,15 +439,6 @@ function RetainerBody({
 
 const REFEREE = 'referee';
 
-/**
- * Runs once a `Select` has closed and has focus again. The Enter that chose the option would otherwise go on to press
- * the button that a dialog focuses, and the dialog would give focus back to an option that has gone. The list gives
- * focus back in a timeout that starts after this one, so this waits for two.
- */
-function afterChoice(run: () => void): void {
-  setTimeout(() => setTimeout(run));
-}
-
 /** The player characters who can give a companion their orders, the living first, each with their player. */
 function useOrderOptions(): SelectOption[] {
   const company = useCompany();
@@ -472,28 +469,6 @@ function CompanionBody({
   const options = useOrderOptions();
   const orders = useCommandReason(controller === null ? 'grant_control' : 'revoke_control');
   const openSheet = useTableUi((s) => s.openCharacterSheet);
-  const disguise = useDisguise(person.id);
-  // A command that would show the players the true class, which waits for the referee to agree.
-  const [reveal, setReveal] = useState<{ place: Place; command: GameCommand } | null>(null);
-  const ask = (place: Place, command: GameCommand) => {
-    if (disguise !== null) setReveal({ place, command });
-    else void sendNow(place, command);
-  };
-  const sendNow = async (place: Place, command: GameCommand) => {
-    const ok = await sender.send(person.id, place, command);
-    if (ok && place === 'terms') close();
-  };
-  const dialog = reveal !== null && (
-    <RevealClassDialog
-      memberId={person.id}
-      open
-      onOpenChange={(next) => {
-        if (!next) setReveal(null);
-      }}
-      onConfirm={() => sendNow(reveal.place, reveal.command)}
-      returnFocus={group}
-    />
-  );
 
   if (editing)
     return (
@@ -503,11 +478,14 @@ function CompanionBody({
           record={null}
           inEncounter={inEncounter}
           busy={sender.busy(person.id, 'terms')}
-          onSend={(command) => ask('terms', command)}
+          onSend={(command) =>
+            void sender.send(person.id, 'terms', command).then((ok) => {
+              if (ok) close();
+            })
+          }
           onCancel={close}
         />
         {sender.outcome(person.id, ['terms'])}
-        {dialog}
       </div>
     );
   return (
@@ -526,12 +504,13 @@ function CompanionBody({
           disabledReason={orders.reason}
           onValueChange={(next) => {
             if (next === (controller ?? REFEREE)) return;
-            if (next === REFEREE)
-              void sendNow('orders', { command_type: 'revoke_control', member_id: person.id });
-            else
-              afterChoice(() =>
-                ask('orders', { command_type: 'grant_control', member_id: person.id, character_id: next }),
-              );
+            void sender.send(
+              person.id,
+              'orders',
+              next === REFEREE
+                ? { command_type: 'revoke_control', member_id: person.id }
+                : { command_type: 'grant_control', member_id: person.id, character_id: next },
+            );
           }}
         />
       </Field>
@@ -547,7 +526,6 @@ function CompanionBody({
         <RemoveCompanion person={person} sender={sender} group={group} data={data} />
       </div>
       {sender.outcome(person.id, ['terms', 'person', 'check'])}
-      {dialog}
     </div>
   );
 }
@@ -590,7 +568,7 @@ function RemoveCompanion({ person, sender, group, data }: PersonProps & { data: 
               'person',
               later ? { command_type: 'hold_until_encounter_ends', command } : command,
               // The line that takes the button's place says that they will leave.
-              later,
+              { quiet: later },
             );
           }}
         />
@@ -693,11 +671,11 @@ export function PeopleGroup({ data, open, onOpenChange }: PeopleGroupProps) {
   if (state === null) return null;
 
   const sender: Sender = {
-    send: async (memberId, place, command, quiet = false) => {
+    send: async (memberId, place, command, { quiet = false, ...options } = {}) => {
       if (busy) return false;
       setSent({ memberId, place });
       clear();
-      const ok = await run(command);
+      const ok = await run(command, options);
       if (ok && quiet) clear();
       return ok;
     },

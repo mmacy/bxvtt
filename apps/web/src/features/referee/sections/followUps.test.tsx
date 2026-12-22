@@ -52,6 +52,33 @@ describe('follow-ups for a placed party', () => {
     expect(commands.map((c) => c.command_type)).toEqual(['add_journal_entry', 'mark_trigger_fired']);
     expect(commands[1]).toMatchObject({ trigger_id: 'drain_folk_talk' });
   });
+
+  it('has a companion wait for the end of an encounter that the trigger itself opens', () => {
+    const talk = bellAdventure.triggers.find((t) => t.id === 'drain_folk_talk');
+    if (!talk) throw new Error('no trigger');
+    const join = { command_type: 'join_party', source: null, character_ref: 'osric-penn' } as const;
+    const spawn = {
+      command_type: 'spawn_monsters',
+      source: null,
+      template_id: 'goblin',
+      count_fixed: 2,
+      distance_feet: 30,
+    };
+    const trigger = { ...talk, consequences: [spawn, join] as unknown as typeof talk.consequences };
+    const commands = triggerCommands(trigger, [], [], {
+      members: {},
+      groups: {},
+      monsters: {},
+      items: {},
+      spells: {},
+      areas: {},
+      dungeons: {},
+    });
+    expect(commands[1]).toEqual({
+      command_type: 'hold_until_encounter_ends',
+      command: { ...join, source: 'trigger:drain_folk_talk' },
+    });
+  });
 });
 
 describe('a removal from whoever carries the item', () => {

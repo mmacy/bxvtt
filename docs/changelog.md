@@ -37,7 +37,7 @@ This release needs `bxapi` 0.23.0 or later, which runs `osrlib` 2.35.0 or later.
   - **Reputation and ill will:** You set each player character's reputation as an employer, and whether the town bears the party ill will.
 - **People for hire and companions on the referee's Now tab (`@bxvtt/web`):** In town, the tab lists everyone the adventure offers for hire and everyone who can join the party.
 - **The Companions page of the adventure module (`@bxvtt/web`):** The page describes each character who can join the party, and the town's page has **People for hire**. **Find** looks through both.
-- **Four rules on the Rules of play tab (`@bxvtt/web`):** The group **Retainers and companions** has **Companions**, **Retainer experience**, **Loyalty in danger**, and **Loyalty after an adventure**. The players' summary lists them.
+- **Four rules on the Rules of play tab (`@bxvtt/web`):** The group **Retainers and companions** has **Who controls companions**, **Retainer experience**, **Loyalty in danger**, and **Loyalty after an adventure**. The players' summary lists them.
 - **People in both sample adventures:** Hollin Ferry and Wethercote each have two people for hire. Osric Penn can join the party in *The Drowned Bell*, and Ambrose Tew in *The Toll Bridge*.
 - **People in the adventure tools:** `adventures/tools/lib.mjs` has `character`, `candidate`, and `retainers`. `check.mjs` adds every character who can join, checks the class that the players see, and sets off triggers about members who join, leave, or die.
 

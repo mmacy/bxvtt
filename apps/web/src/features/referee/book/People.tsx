@@ -15,8 +15,13 @@ import {
   type TextContext,
 } from '@bxvtt/shared/text';
 import { Badge, LinkButton } from '@/ui';
-import type { CharacterSpec, RetainerCandidate, TownRetainers } from '../model/adventure';
-import { className, scoresPhrase } from '../sections/PeopleNow';
+import {
+  className,
+  type CharacterSpec,
+  type RetainerCandidate,
+  type TownRetainers,
+} from '../model/adventure';
+import { scoresPhrase } from '../sections/PeopleNow';
 import type { FindTerms } from '../sections/TextMarks';
 import { entryId, headingId, type BookPage } from './model';
 import { list, text } from './offered';

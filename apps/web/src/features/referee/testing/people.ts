@@ -31,10 +31,17 @@ export interface PeopleOptions {
   hild?: Partial<RetainerRecord>;
   /** Gives Mirel's orders to a player character, who then shows with a whole sheet. */
   mirelRunBy?: string;
+  /** Has players control companions in this game. */
+  playersControl?: boolean;
 }
 
 /** The snapshot, for a referee. */
-export function peopleSnapshot({ stage = 'town', hild = {}, mirelRunBy }: PeopleOptions = {}): Snapshot {
+export function peopleSnapshot({
+  stage = 'town',
+  hild = {},
+  mirelRunBy,
+  playersControl = false,
+}: PeopleOptions = {}): Snapshot {
   // As bxapi has it, a companion joins and leaves outside an encounter, and waits for the end of one.
   const moves =
     stage === 'town' || stage === 'exploring' ? ['join_party', 'leave_party'] : ['hold_until_encounter_ends'];
@@ -43,6 +50,10 @@ export function peopleSnapshot({ stage = 'town', hild = {}, mirelRunBy }: People
   const brenna = game?.view.party[0];
   const sheet = game?.referee?.party.members[0];
   if (!game?.referee || brenna === undefined || sheet === undefined) throw new Error('No party.');
+  game.ruleset = {
+    ...snapshot.table.settings.ruleset,
+    companion_control: playersControl ? 'player' : 'referee',
+  };
   const record: RetainerRecord = {
     member_id: HILD,
     employer_id: BRENNA,

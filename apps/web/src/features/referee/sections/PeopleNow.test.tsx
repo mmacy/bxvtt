@@ -85,4 +85,23 @@ describe('Companions on the Now tab', () => {
         .map((item) => item.textContent),
     ).toEqual(['Odo Pell joins the party.', 'Mirel leaves the party.']);
   });
+
+  it('leaves out a change that the referee has overtaken', async () => {
+    const { snapshot, referee } = refereeState(peopleSnapshot({ stage: 'encounter' }));
+    referee.held_commands = [
+      { command_type: 'join_party', character_ref: 'toll-clerk' },
+      { command_type: 'leave_party', character_ref: 'false-guard' },
+    ];
+    // Mirel is a player character now.
+    referee.party.companions = [];
+    const some = renderWithTable(<RefereePanel />, { snapshot, api: peopleApi() });
+    const section = await screen.findByRole('region', { name: 'When the encounter ends' });
+    expect(section).toHaveTextContent('Odo Pell joins the party.');
+    expect(section).not.toHaveTextContent('Mirel');
+    some.unmount();
+    referee.joined_characters = { ...referee.joined_characters, 'toll-clerk': 'character-0009' };
+    renderWithTable(<RefereePanel />, { snapshot, api: peopleApi() });
+    await screen.findByRole('region', { name: 'Monsters' }).catch(() => null);
+    expect(screen.queryByRole('region', { name: 'When the encounter ends' })).not.toBeInTheDocument();
+  });
 });
