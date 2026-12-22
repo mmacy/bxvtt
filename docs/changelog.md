@@ -25,7 +25,16 @@ This release needs `bxapi` 0.23.0 or later, which runs `osrlib` 2.35.0 or later.
 - **Four rules in a table's ruleset (`@bxvtt/shared`):** The protocol accepts `companion_control`, `retainer_xp_pct`, `retainer_peril_checks`, and `retainer_adventure_checks`. `rulesetRange(name)` gives the limits of a rule that is a number.
 - **`orderSeat`, `orderedBy`, `membersOrderedBy`, and `marchingMembers` (`@bxvtt/shared/protocol`):** These functions say who gives a member's orders and list the whole party in marching order. `BattleEnd` has `companions` and `marching_order`, and `EntryNames` has `applicants` and `petrified`.
 - **An icon for the normal human (`@bxvtt/web`):** The token of a normal human shows a walking stick with a tied bundle. It showed the person's initials.
-- **Shared pieces for the people of a party (`@bxvtt/web`, `@bxvtt/shared`):** `useCompany`, `PersonToken`, and `OrdersMark` in `@/app` list everyone in marching order and show who gives each person's orders. `TokenPortrait` has a `hired` prop that draws a retainer's coin. `@bxvtt/shared/text` has `shareShort`, `wagePhrase`, `formatCopperSum`, `classLevelLabel`, `classShortLabel`, and `classAndLevel`. No screen uses the token's coin yet.
+- **Shared pieces for the people of a party (`@bxvtt/web`, `@bxvtt/shared`):** `useCompany`, `PersonToken`, and `OrdersMark` in `@/app` list everyone in marching order and show who gives each person's orders. `TokenPortrait` has a `hired` prop that draws a retainer's coin. `@bxvtt/shared/text` has `shareShort`, `wagePhrase`, `formatCopperSum`, `classLevelLabel`, `classShortLabel`, and `classAndLevel`.
+
+- **Retainers and companions in the party panel and on their sheets (`@bxvtt/web`):** The **Party** tab lists everyone in marching order, and says who employs each retainer, who is a companion, and who gives each one's orders.
+  - **Sheets:** A retainer's sheet has their wage, their share of treasure and experience, and what they're owed. The sheet of a companion whom the referee controls shows a player only what the party can see. A referee with the lens on sees the true sheet.
+  - **Choose a class:** A normal human who gains experience can take a class from their row or their sheet, with a first spell for a magic-user. The level card names the class.
+  - **Hand over:** A player hands a companion to another player character, and a referee hands one over or takes them back. The game asks a referee before a disguised companion's true class shows.
+  - **Play as a retainer:** A player whose character dies can take over one of the character's retainers. A referee can promote the retainer for them.
+  - **Changes in the party:** A card at the top of the stage shows a companion who joins, a retainer who deserts or quits, and a retainer who becomes a player character. A card for a change in a fight waits until the fight ends.
+  - **Large parties:** In a party of more than 8 people, the rows are shorter, and **Change order** has a list of places for each person. `Home` and `End` on a row's handle move a person to the front or the back in a party of any size.
+- **Retainers and companions in the seats and at the end of the game (`@bxvtt/web`):** The **Seats** dialog names the people whom each character's player also gives orders to. The end screen lists the whole party.
 
 ### Changed
 

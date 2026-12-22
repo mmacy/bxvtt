@@ -76,10 +76,10 @@
 
 .body {
   min-height: 0;
-  max-height: 100%;
   /* Room for a retainer's coin, which hangs below the token of the last row. */
-  margin-block-end: calc(var(--space-1) * -1);
-  padding-block-end: var(--space-1);
+  max-height: calc(100% + var(--space-2));
+  margin-block-end: calc(var(--space-2) * -1);
+  padding-block-end: var(--space-2);
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--color-border-strong) transparent;

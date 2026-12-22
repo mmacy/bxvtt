@@ -325,6 +325,16 @@ To take a member out of the party, open the member's sheet and select **Retire**
 
 A character who left the party stays on the roster under **Left the party**, with **Add back** and **Remove**. **Add back** puts the character at the back of the marching order again, in its owner's seat. In town, the owner can add it back too.
 
+### Control retainers and companions
+
+You can act for anyone in the party. With the lens on, you also see what the players can't:
+
+- **A companion you control:** The **Party** tab shows their hit points, and their sheet shows their true class and level, scores, and gear. For a companion in disguise, the sheet also states the class the players see.
+- **Hand over:** On a companion's sheet, select **Hand over** and choose a player character to have that character's player control the companion. Choose **The referee** to take control back. The player gets the companion's full sheet, so handing over a disguised companion shows everyone their true class. The game asks you to confirm that first, because you can't hide the class again.
+- **Choose a class and Promote:** You can choose a class for a normal human who has gained experience. You can also select **Promote** to make a dead character's retainer the new character of the player who controlled them.
+
+**Seats** in the **Table menu** lists only player characters. Under each one, "Also gives orders to" names the retainers and companions whose control goes with the seat, so assigning the seat to another player moves them too.
+
 ### Teleport the party and handle skipped triggers
 
 Moving the party with **Place the party** (in **Act**, or via **Place party here** in **Key**, or by right-clicking the referee map) teleports them without firing room-entry encounters or triggers. Immediately after placement in a keyed room, the panel says that placing the party skips room-entry effects and offers one-click buttons to spawn the room's monsters (**Spawn** followed by the monsters' name), **Fire trigger**, or start, reveal, or complete matching quest objectives.
