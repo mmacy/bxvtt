@@ -29,7 +29,7 @@ function leaked(player: Actor): string[] {
 }
 
 /** Sam plays Brenna and Wren in Wethercote, where Wilf Garth and Hester Lorne are for hire. */
-async function wethercote(crew: Crew) {
+async function wethercote(crew: Crew, playersControl = false) {
   const ruth = await crew.person('Ruth');
   const sam = await crew.person('Sam', { record: true });
   const { table, path } = await setupTable({
@@ -41,6 +41,7 @@ async function wethercote(crew: Crew) {
     ],
     adventure: ADVENTURES.toll,
     seed: 3,
+    ...(playersControl ? { settings: { ruleset: { companion_control: 'player' as const } } } : {}),
   });
   return { ruth, sam, id: table.id, path };
 }
@@ -177,6 +178,47 @@ test('a referee adds a disguised companion, and asks before the disguise ends', 
     await ruth.page.getByRole('alertdialog').getByRole('button', { name: 'Show class' }).click();
     await expect(group.getByRole('button', { name: /^Ambrose Tew.*Loyalty \d+/ })).toBeVisible();
   });
+});
+
+test('a referee is asked before a companion whom players will control joins', async ({ crew }) => {
+  const { ruth, sam, id, path } = await wethercote(crew, true);
+  await openTable(ruth.page, path);
+  await openTable(sam.page, path);
+  const now = await openRefereeSection(ruth.page, 'now');
+  const list = now.getByRole('region', { name: 'Companions' });
+  // The players will see the true class, so the row says nothing of a disguise.
+  await expect(list.getByText('Level 1 Magic-User', { exact: true })).toBeVisible();
+  const add = list.getByRole('button', { name: 'Add companion: Ambrose Tew' });
+  await add.click();
+  const dialog = ruth.page.getByRole('alertdialog', { name: "Show Ambrose Tew's true class?" });
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(add).toBeFocused();
+  expect(sam.received.join('\n')).not.toContain('Ambrose');
+  await add.click();
+  await dialog.getByRole('button', { name: 'Show class' }).click();
+  await expect(list.getByText('In the party', { exact: true })).toBeVisible();
+  const joined = await waitForGame(sam.client, id, (game) => game.view.party.length === 3);
+  expect(joined.view.party.find((member) => member.name === 'Ambrose Tew')?.class_id).toBe('magic_user');
+});
+
+test('a trigger fired by hand goes on past someone who already joined', async ({ crew }) => {
+  const ruth = await crew.person('Ruth');
+  const sam = await crew.person('Sam');
+  const { table, path } = await setupTable({
+    referee: ruth,
+    players: [sam],
+    party: [{ owner: sam, name: 'Brenna', classId: 'fighter' }],
+  });
+  await send(ruth.client, table.id, { command_type: 'join_party', character_ref: 'osric-penn' });
+  await openTable(ruth.page, path);
+  const story = await openRefereeSection(ruth.page, 'story');
+  await story.getByRole('button', { name: /^Gashnak falls/ }).click();
+  await story.getByRole('button', { name: 'Fire trigger' }).click();
+  await expect(story.getByText('Osric Penn has already joined the party once.')).toBeVisible();
+  await expect(story.getByRole('button', { name: /^Gashnak falls.*Fired/ })).toBeVisible();
+  // The refusal stays once the button has gone.
+  await expect(story.getByRole('button', { name: 'Fire trigger' })).toHaveCount(0);
+  await expect(story.getByText('Osric Penn has already joined the party once.')).toBeVisible();
 });
 
 test('a companion added or removed in an encounter waits until it ends', async ({ crew }) => {
