@@ -2,7 +2,17 @@ import type { Ruleset, TableSettings } from '@bxvtt/shared/protocol';
 import { Fragment, type ReactNode } from 'react';
 import { useCaller, useGame, useTableDetail } from '@/app';
 import { LinkButton, Popover, SectionLabel } from '@/ui';
-import { GRID_RULE_KEYS, RULES_FOR_PLAY, autoResolveHint, playRuleHint, type PlayRuleGroup } from './rules';
+import {
+  GRID_RULE_KEYS,
+  RULES_FOR_PLAY,
+  autoResolveHint,
+  playRuleDescription,
+  playRuleHint,
+  type PlayRule,
+  type PlayRuleGroup,
+  type SelectPlayRule,
+} from './rules';
+import { useStartingRulesets } from './startingRulesets';
 import styles from './lobby.module.css';
 
 /** How many rerolls a character gets, as the summary says it. */
@@ -33,18 +43,31 @@ function RuleHint({ hint }: { hint: string | null }) {
   return hint === null ? null : <span className={styles.summaryHint}>{hint}</span>;
 }
 
+/** A rule's name in a list of the rules that are on, with the value of a rule that isn't a switch. */
+function ruleInSummary(rule: PlayRule, ruleset: Ruleset): string {
+  if (rule.kind === 'boolean') return rule.label;
+  if (rule.kind === 'number') return `${rule.label}: ${ruleset[rule.key]}%`;
+  return `${rule.label}: ${chosenOption(rule, ruleset)?.label ?? ''}`;
+}
+
+function chosenOption(rule: SelectPlayRule, ruleset: Ruleset) {
+  return rule.options.find((option) => option.value === ruleset[rule.key]);
+}
+
 /**
  * The rules of play in one group that are on, each name opening its description, or "None". The rules for the grid
- * have their own rows, so the house rules leave them out.
+ * have their own rows, so the house rules leave them out. The rules for retainers and companions have no row of their
+ * own, so their group lists the ones with a value too.
  */
 function RulesOn({ ruleset, group }: { ruleset: Ruleset; group: PlayRuleGroup }) {
   const on = RULES_FOR_PLAY.filter(
     (rule) =>
       rule.group === group &&
-      rule.kind === 'boolean' &&
-      ruleset[rule.key] &&
+      (rule.kind === 'boolean' ? ruleset[rule.key] : group === 'retainers') &&
       !GRID_RULE_KEYS.includes(rule.key),
   );
+  const starting = useStartingRulesets();
+  const standard = starting.items?.find((item) => item.id === 'standard');
   if (on.length === 0) return <>None</>;
   return (
     <>
@@ -54,10 +77,13 @@ function RulesOn({ ruleset, group }: { ruleset: Ruleset; group: PlayRuleGroup })
           <span className={styles.summaryRule}>
             <Popover
               title={rule.label}
-              trigger={<LinkButton tone="inline">{rule.label}</LinkButton>}
+              trigger={<LinkButton tone="inline">{ruleInSummary(rule, ruleset)}</LinkButton>}
               align="start"
             >
-              <p className={styles.summaryRuleText}>{rule.description}</p>
+              <p className={styles.summaryRuleText}>
+                {(rule.kind === 'select' ? chosenOption(rule, ruleset)?.description : undefined) ??
+                  playRuleDescription(rule, standard)}
+              </p>
             </Popover>
             {index < on.length - 1 && ','}
           </span>
@@ -139,6 +165,9 @@ export function TableSettingsSummary() {
           </Row>
           <Row label="Optional rules">
             <RulesOn ruleset={play} group="optional" />
+          </Row>
+          <Row label="Retainers and companions">
+            <RulesOn ruleset={play} group="retainers" />
           </Row>
           <Row label="House rules">
             <RulesOn ruleset={play} group="house" />

@@ -391,6 +391,9 @@ describe('LobbyPage', () => {
     expect(playing.getByText('Encumbrance').nextSibling).toHaveTextContent('Basic');
     // The SRD's optional rules and the house rules each have a row.
     expect(playing.getByText('Optional rules').nextSibling).toHaveTextContent(/^Weapon reload$/);
+    expect(playing.getByText('Retainers and companions').nextSibling).toHaveTextContent(
+      /^Companions: The referee, Retainer experience: 50%$/,
+    );
     expect(playing.getByText('House rules').nextSibling).toHaveTextContent(/^Friendly fire$/);
     // In the lobby, the rules of play are the table's, so the summary doesn't call them the game's.
     expect(settings.queryByText('The rules this game started with.')).toBeNull();
@@ -1065,6 +1068,42 @@ describe('LobbyPage', () => {
       localStorage.setItem(draftKey(null, tableId), unfinished);
       await user.click(screen.getByRole('button', { name: 'Close' }));
       await waitFor(() => expect(screen.getByRole('button', { name: 'Resume character' })).toHaveFocus());
+    });
+  });
+
+  it('sets the rules for retainers and companions between the optional and the house rules', async () => {
+    const snapshot = fixtureSnapshot('lobby', 'referee');
+    const fake = createFakeApi();
+    fake.listRulesets.mockResolvedValue({ items: STARTING });
+    fake.listAdventures.mockResolvedValue({ items: [] });
+    fake.listCharacters.mockResolvedValue({ items: [] });
+    const { api, user } = renderWithTable(<LobbyPage />, { snapshot, api: fake });
+    api.updateTable.mockResolvedValue(snapshot.table);
+    const dialog = await openSettings(user, 'Rules of play');
+    const groups = within(dialog)
+      .getAllByRole('region')
+      .map((region) => within(region).getByRole('heading').textContent);
+    expect(groups).toEqual(['Optional rules', 'Retainers and companions', 'House rules']);
+
+    const share = within(dialog).getByRole('spinbutton', { name: 'Retainer experience' });
+    // The number in the text is the standard starting ruleset's.
+    await waitFor(() =>
+      expect(share).toHaveAccessibleDescription(
+        `The percentage of each experience award a retainer keeps. The SRD's rule is ${STANDARD.retainer_xp_pct}%.`,
+      ),
+    );
+    await user.clear(share);
+    await user.type(share, '75');
+    expect(api.updateTable).not.toHaveBeenCalled();
+    await user.tab();
+    expect(api.updateTable).toHaveBeenCalledExactlyOnceWith(snapshot.table.id, {
+      settings: { ruleset: { retainer_xp_pct: 75 } },
+    });
+
+    await user.click(within(dialog).getByRole('combobox', { name: 'Companions' }));
+    await user.click(await screen.findByRole('option', { name: 'A player' }));
+    expect(api.updateTable).toHaveBeenLastCalledWith(snapshot.table.id, {
+      settings: { ruleset: { companion_control: 'player' } },
     });
   });
 

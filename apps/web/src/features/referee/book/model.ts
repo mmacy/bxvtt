@@ -1,11 +1,18 @@
 /**
  * The adventure module's pages, in the module's reading order: the overview, each referee section, the NPCs and
- * factions, the town, and each dungeon with its levels. A page with nothing to show is left out. Everything here
+ * factions, the companions, the town, and each dungeon with its levels. A page with nothing to show is left out. Everything here
  * reads the adventure document and prints what its author wrote. None of it decides what the rules allow.
  */
 import { adventureBookEntry, adventureBookPage } from '@/app';
 import { levelIsDungeon, levelLabel, placeInSentence, roomNameAfterKey } from '@bxvtt/shared/text';
-import type { Adventure, AreaSpec, DungeonSpec, LevelSpec } from '../model/adventure';
+import type {
+  Adventure,
+  AreaSpec,
+  CharacterSpec,
+  DungeonSpec,
+  LevelSpec,
+  RetainerCandidate,
+} from '../model/adventure';
 import { areaKeyLabel } from '@/map/model';
 import { list, text, written } from './offered';
 
@@ -80,7 +87,7 @@ interface PageBase {
   eyebrow: string | null;
   /** A level page sits under its dungeon in the contents. */
   nested: boolean;
-  /** The number after the label in the contents: the roster's entries. */
+  /** The number after the label in the contents, such as the roster's entries. */
   count: number | null;
 }
 
@@ -88,6 +95,7 @@ export type BookPage =
   | (PageBase & { kind: 'overview' })
   | (PageBase & { kind: 'section'; section: RefereeSection })
   | (PageBase & { kind: 'roster'; roster: readonly RosterEntry[] })
+  | (PageBase & { kind: 'companions'; characters: readonly CharacterSpec[] })
   | (PageBase & { kind: 'town' })
   | (PageBase & { kind: 'dungeon'; dungeon: DungeonSpec })
   | (PageBase & { kind: 'level'; dungeon: DungeonSpec; level: LevelSpec });
@@ -158,9 +166,29 @@ export function buildBook(adventure: Adventure): Book {
     });
   }
 
+  const characters = list(adventure.characters);
+  if (characters.length > 0) {
+    pages.push({
+      kind: 'companions',
+      id: adventureBookPage.companions,
+      label: 'Companions',
+      secondary: null,
+      title: 'Companions',
+      eyebrow: null,
+      nested: false,
+      count: characters.length,
+      characters,
+    });
+  }
+
   const town = adventure.town;
-  // A town with only services keeps its page (ruling 17 of the review).
-  if (written(town.description) || written(town.referee_notes) || list(town.services).some(written)) {
+  // A town with only services, or only retainers, keeps its page (ruling 17 of the review).
+  if (
+    written(town.description) ||
+    written(town.referee_notes) ||
+    list(town.services).some(written) ||
+    (town.retainers ?? null) !== null
+  ) {
     pages.push({
       kind: 'town',
       id: adventureBookPage.town,
@@ -226,9 +254,11 @@ export function pageName(page: BookPage): string {
   return page.secondary === null ? page.label : `${page.label}, ${page.secondary}`;
 }
 
-/** The ID of an NPC's or a faction's entry, or of a room's. */
+/** The ID of an entry: an NPC or a faction, a companion, someone for hire, or a room. */
 export const entryId = {
   roster: (entry: RosterEntry) => adventureBookEntry.roster(entry.id),
+  companion: (character: CharacterSpec) => adventureBookEntry.companion(character.id),
+  candidate: (candidate: RetainerCandidate) => adventureBookEntry.candidate(candidate.id),
   room: (area: AreaSpec) => adventureBookEntry.room(area.id),
 } as const;
 

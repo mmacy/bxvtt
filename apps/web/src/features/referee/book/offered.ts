@@ -1,6 +1,6 @@
 /**
  * Whether an adventure has anything for the adventure module. The module is offered when the author wrote a referee
- * section, an NPC or a faction, a hook, or any description, referee notes, or narration notes. A rolled dungeon has
+ * section, an NPC or a faction, a character who can join, the town's hiring, a hook, or any description, referee notes, or narration notes. A rolled dungeon has
  * none of these, so it has no module, and its stocking view stays its preparation.
  */
 import type { AdventureListing } from '@bxvtt/shared/protocol';
@@ -29,10 +29,12 @@ export function adventureHasBook(adventure: Adventure | null): boolean {
   if (adventure === null) return false;
   if (list(adventure.referee_sections).some((section) => written(section.text))) return true;
   if (list(adventure.roster).length > 0) return true;
+  if (list(adventure.characters).length > 0) return true;
   if (list(adventure.hooks).some(written)) return true;
   if (written(adventure.description)) return true;
   const town = adventure.town;
   if (written(town.description) || written(town.referee_notes)) return true;
+  if ((town.retainers ?? null) !== null) return true;
   return list(adventure.dungeons).some(
     (dungeon) =>
       written(dungeon.description) ||

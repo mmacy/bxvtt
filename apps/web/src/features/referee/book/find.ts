@@ -10,7 +10,7 @@ import type { AdventureBookPlace } from '@/app';
 import { findTerms, foldText, matchesEveryTerm, type FoldedText } from '@/ui';
 import { ownWanderingEncounters } from '../sections/Wandering';
 import { list, text } from './offered';
-import { entryId, qualifiedLevelLabel, roomTitle, type Book } from './model';
+import { entryId, qualifiedLevelLabel, roomTitle, type Book, type BookPage } from './model';
 
 /** The most results the list shows. The count above it counts them all. */
 export const RESULT_LIMIT = 50;
@@ -76,6 +76,11 @@ function entry(
   };
 }
 
+/** Someone who can join the party or is for hire. The find covers their name alone, the one text of theirs it marks. */
+function nameEntry(page: BookPage, id: string, name: string): FindEntry {
+  return entry(`${page.id}#${id}`, { page: page.id, entry: id }, name, [], { pageLabel: page.label });
+}
+
 /** Every page and entry the find searches, in the contents' order, each folded once for matching. */
 export function findEntries(book: Book): FindEntry[] {
   const { adventure } = book;
@@ -112,6 +117,13 @@ export function findEntries(book: Book): FindEntry[] {
           );
         }
         break;
+      case 'companions':
+        entries.push(entry(page.id, place, page.label, []));
+        for (const character of page.characters) {
+          const id = entryId.companion(character);
+          entries.push(nameEntry(page, id, character.name));
+        }
+        break;
       case 'town':
         entries.push(
           entry(page.id, place, page.label, [
@@ -120,6 +132,9 @@ export function findEntries(book: Book): FindEntry[] {
             ...list(adventure.town.services),
           ]),
         );
+        for (const candidate of list(adventure.town.retainers?.candidates)) {
+          entries.push(nameEntry(page, entryId.candidate(candidate), candidate.name));
+        }
         break;
       case 'dungeon':
         entries.push(

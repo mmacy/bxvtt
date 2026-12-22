@@ -23,6 +23,7 @@ describe('buildBook', () => {
       ['section:3', 'Getting there'],
       ['section:4', 'After the bell'],
       ['roster', 'NPCs and factions'],
+      ['companions', 'Companions'],
       ['town', 'Hollin Ferry'],
       ['dungeon:priory', "The priory on Corvane's Holm"],
       ['level:priory:1', 'The Undercroft'],
@@ -38,7 +39,7 @@ describe('buildBook', () => {
     expect(page('section:0')).toMatchObject({ title: 'The priory and the bell', eyebrow: 'Background' });
     // An untitled section's kind is its title, so it has no eyebrow.
     expect(page('section:3')).toMatchObject({ title: 'Getting there', eyebrow: null, secondary: null });
-    expect(page('roster')).toMatchObject({ count: 10 });
+    expect(page('roster')).toMatchObject({ count: 13 });
     expect(page('town')).toMatchObject({ eyebrow: 'Town' });
     expect(page('dungeon:priory')).toMatchObject({ eyebrow: 'Dungeon' });
     expect(page('level:priory:2')).toMatchObject({
@@ -49,26 +50,35 @@ describe('buildBook', () => {
     });
   });
 
-  it('keeps the town page for a town with only services', () => {
-    const town = { ...drownedBell.town, description: '', referee_notes: '', services: ['Moneychanger'] };
+  it('keeps the town page for a town with only services or only people for hire', () => {
+    const town = {
+      ...drownedBell.town,
+      description: '',
+      referee_notes: '',
+      services: ['Moneychanger'],
+      retainers: null,
+    };
     expect(buildBook(variant({ town })).pages.map((page) => page.id)).toContain('town');
     const bare = { ...town, services: [] };
     expect(buildBook(variant({ town: bare })).pages.map((page) => page.id)).not.toContain('town');
+    const hiring = { ...bare, retainers: drownedBell.town.retainers };
+    expect(buildBook(variant({ town: hiring })).pages.map((page) => page.id)).toContain('town');
   });
 
-  it('leaves out a section with no text and the roster when it is empty', () => {
+  it('leaves out a section with no text, and the roster and the companions when nobody is in them', () => {
     const sections = drownedBell.referee_sections.map((section, index) =>
       index === 1 ? { ...section, text: '  \n ' } : section,
     );
-    const book = buildBook(variant({ referee_sections: sections, roster: [] }));
+    const book = buildBook(variant({ referee_sections: sections, roster: [], characters: [] }));
     const ids = book.pages.map((page) => page.id);
     expect(ids).not.toContain('section:1');
     expect(ids).not.toContain('roster');
+    expect(ids).not.toContain('companions');
     expect(ids).toContain('section:2');
   });
 
   it('leaves out a town with nothing written for it', () => {
-    const town = { ...drownedBell.town, description: '', referee_notes: '', services: [] };
+    const town = { ...drownedBell.town, description: '', referee_notes: '', services: [], retainers: null };
     expect(buildBook(variant({ town })).pages.map((page) => page.id)).not.toContain('town');
   });
 
@@ -107,7 +117,7 @@ describe('buildBook', () => {
     expect(neighbours(book, 'overview').previous).toBeNull();
     expect(neighbours(book, 'overview').next?.id).toBe('section:0');
     expect(neighbours(book, 'level:priory:3').next).toBeNull();
-    expect(neighbours(book, 'town').previous?.id).toBe('roster');
+    expect(neighbours(book, 'town').previous?.id).toBe('companions');
   });
 });
 
@@ -156,7 +166,8 @@ describe('adventureHasBook', () => {
       hooks: [],
       referee_sections: [],
       roster: [],
-      town: { ...drownedBell.town, description: '', referee_notes: '' },
+      characters: [],
+      town: { ...drownedBell.town, description: '', referee_notes: '', retainers: null },
       dungeons: [
         {
           ...dungeon,

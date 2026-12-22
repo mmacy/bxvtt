@@ -167,6 +167,19 @@ describe('check.mjs on a valid adventure', () => {
   });
 });
 
+describe('check.mjs on an adventure with characters who can join', () => {
+  it('joins each one once, makes the triggers about them happen, and says whom only the referee adds', async () => {
+    const { failures, report } = await check('companions', fixtures.companions());
+    expect(failures).toBe(0);
+    expect(report).toContain('Tam joins, and the players see a normal_human');
+    // The players see the disguise, and never the true class.
+    expect(report).toContain('Odile joins, and the players see a fighter');
+    expect(report).toContain('nothing in the adventure adds Odile, so the referee does');
+    expect(report).not.toContain('nothing in the adventure adds Tam');
+    for (const id of ['tam_joins', 'tam_leaves', 'odile_dies']) expect(report).toContain(`${id}: fires`);
+  });
+});
+
 describe('check.mjs on a document with unknown fields', () => {
   it('prints where each unknown field is, with the count, and fails', async () => {
     const { failures, report } = await check('misspelled', fixtures.misspelledFields());

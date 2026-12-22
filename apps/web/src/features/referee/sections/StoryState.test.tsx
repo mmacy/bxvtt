@@ -84,12 +84,12 @@ describe('the Story tab', () => {
   it('lists every flag by its key with Show IDs off (issue 96)', async () => {
     const { panel } = await openStory();
     const flags = section(panel, 'Flags');
-    for (const key of ['priory.gashnak', 'priory.prior', 'priory.sluice', 'quest.bell']) {
+    for (const key of ['priory.gashnak', 'priory.pilgrim', 'priory.prior', 'priory.sluice', 'quest.bell']) {
       expect(
         within(flags).getByRole('button', { name: new RegExp(`^${key.replace('.', '\\.')}`) }),
       ).toBeVisible();
     }
-    expect(within(flags).getAllByText('Not set')).toHaveLength(4);
+    expect(within(flags).getAllByText('Not set')).toHaveLength(5);
   });
 
   it('sets a flag to the value the adventure uses with one button, underscores and all (issue 97)', async () => {
@@ -135,10 +135,13 @@ describe('the Story tab', () => {
   it('titles each trigger by its ID in words, with what fires it under the title (issue 101)', async () => {
     const { panel } = await openStory();
     const triggers = section(panel, 'Triggers');
-    expect(headers(triggers).map((text) => text.split(/(?=The |Gashnak|A )/)[0])).toEqual([
+    expect(headers(triggers).map((text) => text.split(/(?=The |Gashnak|Osric|A )/)[0])).toEqual([
       'Landing',
       'Drain folk talk',
       'Gashnak falls',
+      'Pilgrim freed',
+      'Pilgrim dies',
+      'Pilgrim home',
       'Bell louder',
       'Sluice runs',
       'Hand taken',
@@ -233,8 +236,8 @@ describe('the Story tab', () => {
       within(panel).getByRole('searchbox', { name: 'Search quests, flags, gates, and triggers' }),
       'priory.sluice',
     );
-    await waitFor(() => expect(within(section(panel, 'Flags')).getByText('1 of 4')).toBeVisible());
-    expect(within(section(panel, 'Triggers')).getByText('1 of 8')).toBeVisible();
+    await waitFor(() => expect(within(section(panel, 'Flags')).getByText('1 of 5')).toBeVisible());
+    expect(within(section(panel, 'Triggers')).getByText('1 of 11')).toBeVisible();
     expect(within(section(panel, 'Gates')).getByText('1 of 3')).toBeVisible();
     expect(within(section(panel, 'Quests')).getByText('No matching quests.')).toBeVisible();
     expect(within(section(panel, 'Triggers')).getByRole('button', { name: /^Sluice runs/ })).toBeVisible();

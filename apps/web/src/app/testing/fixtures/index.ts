@@ -16,7 +16,7 @@
  *
  * Sam (the player) owns Brenna and Wren and is the caller. Ruth (the referee) owns Osric and Tamsin.
  */
-import { SnapshotMessage, type ServerMessageOf } from '@bxvtt/shared/protocol';
+import { completeRuleset, SnapshotMessage, type ServerMessageOf } from '@bxvtt/shared/protocol';
 import battlePlayer from './battle-player.json';
 import battleReferee from './battle-referee.json';
 import encounterPlayer from './encounter-player.json';
@@ -53,11 +53,14 @@ const RAW: Record<FixtureStage, Record<FixtureRole, unknown>> = {
 };
 
 /**
- * A fixture snapshot, parsed with the protocol schema. Each call returns a fresh copy, so a test can change it.
+ * A fixture snapshot, parsed with the protocol schema, with every rule in the table's ruleset. Each call returns a fresh copy, so a test can change it.
  *
  * @param stage - The stage of the game.
  * @param role - Whose browser: `referee` or `player`.
  */
 export function fixtureSnapshot(stage: FixtureStage, role: FixtureRole): Snapshot {
-  return SnapshotMessage.parse(structuredClone(RAW[stage][role]));
+  const snapshot = SnapshotMessage.parse(structuredClone(RAW[stage][role]));
+  // The server fills in a rule that bxapi added after the table was stored, so a fixture has every rule too.
+  snapshot.table.settings.ruleset = completeRuleset(snapshot.table.settings.ruleset);
+  return snapshot;
 }

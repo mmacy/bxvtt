@@ -29,12 +29,13 @@ import {
   creationRulesOfPreset,
   hasStandardPlayRules,
   matchCreationPreset,
+  playRuleDescription,
   playRuleHint,
   playRulesOf,
   selectRulePatch,
-  type BooleanPlayRule,
+  type NumberPlayRule,
+  type PlayRule,
   type PlayRuleGroup,
-  type SelectPlayRule,
 } from './rules';
 import { HintedSwitch } from './HintedSwitch';
 import { useStartingRulesets, type StartingRulesetsState } from './startingRulesets';
@@ -43,8 +44,8 @@ import styles from './lobby.module.css';
 /** The settings a rules change sends. */
 type RulesChange = NonNullable<UpdateTableRequest['settings']>;
 
-/** How long the rerolls field waits after the last step before it sends the number, in milliseconds. */
-const REROLLS_DELAY_MS = 600;
+/** How long a number field waits after the last step before it sends the number, in milliseconds. */
+const NUMBER_DELAY_MS = 600;
 
 /** The most ability score rerolls a referee can set as a number. */
 const MAX_REROLLS = 99;
@@ -83,10 +84,73 @@ function useRulesUpdate() {
 }
 
 /**
- * The ability score rerolls house rule: a number from 0 to 99, or unlimited. The number goes to the server when the
- * field loses focus, when the referee presses Enter, and a moment after the last step, never on each keystroke. A
- * number still waiting when the form closes goes to the server then.
+ * A number that goes to the server when the field loses focus, when the referee presses Enter, and a moment after the
+ * last step, never on each keystroke. A number still waiting when the form closes goes to the server then.
  */
+function useDelayedNumber(stored: number | null, onSave: (value: number) => Promise<boolean>) {
+  // A number the referee chose that isn't stored yet. The field shows the stored number otherwise.
+  const [local, setLocal] = useState<number | null>(null);
+  const pending = useRef<number | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const saveRef = useRef(onSave);
+  useEffect(() => {
+    saveRef.current = onSave;
+  });
+
+  useEffect(
+    () => () => {
+      if (timer.current !== null) clearTimeout(timer.current);
+      // A number the referee chose just before the form closed still reaches the table.
+      if (pending.current !== null) void saveRef.current(pending.current);
+    },
+    [],
+  );
+
+  const stop = () => {
+    if (timer.current !== null) clearTimeout(timer.current);
+    timer.current = null;
+    pending.current = null;
+  };
+
+  const flush = () => {
+    const value = pending.current;
+    stop();
+    if (value === null) return;
+    // Success shows the stored number, and a refusal shows the number the table still has. A newer number the
+    // referee chose meanwhile stays on screen until it's saved too.
+    void saveRef.current(value).then(() => setLocal((current) => (current === value ? null : current)));
+  };
+
+  /** Shows the stored number again and sends nothing. */
+  const reset = () => {
+    stop();
+    setLocal(null);
+  };
+
+  return {
+    shown: local ?? stored,
+    reset,
+    choose: (value: number | null) => {
+      // An empty field keeps the stored number.
+      if (value === null) return reset();
+      setLocal(value);
+      pending.current = value;
+      if (timer.current !== null) clearTimeout(timer.current);
+      timer.current = setTimeout(flush, NUMBER_DELAY_MS);
+    },
+    /** For the element around the field, which sends the number as soon as the referee is done with it. */
+    handlers: {
+      onBlur: (event: FocusEvent<HTMLDivElement>) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) flush();
+      },
+      onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => {
+        if (event.key === 'Enter') flush();
+      },
+    },
+  };
+}
+
+/** The ability score rerolls house rule: a number from 0 to 99, or unlimited. */
 function RerollsField({
   stored,
   saving,
@@ -99,41 +163,9 @@ function RerollsField({
 }) {
   const inputId = useId();
   const hintId = useId();
-  // A number the referee chose that isn't stored yet. The field shows the stored number otherwise.
-  const [local, setLocal] = useState<number | null>(null);
   // The last number the referee had, so unchecking Unlimited returns to it.
   const [remembered, setRemembered] = useState<number>(stored ?? 0);
-  const pending = useRef<number | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const saveRef = useRef(onSave);
-  useEffect(() => {
-    saveRef.current = onSave;
-  });
-  const shown = local ?? stored;
-
-  useEffect(
-    () => () => {
-      if (timer.current !== null) clearTimeout(timer.current);
-      // A number the referee chose just before the form closed still reaches the table.
-      if (pending.current !== null) void saveRef.current(pending.current);
-    },
-    [],
-  );
-
-  const cancel = () => {
-    if (timer.current !== null) clearTimeout(timer.current);
-    timer.current = null;
-    pending.current = null;
-  };
-
-  const flush = () => {
-    const value = pending.current;
-    cancel();
-    if (value === null) return;
-    // Success shows the stored number, and a refusal shows the number the table still has. A newer number the
-    // referee chose meanwhile stays on screen until it's saved too.
-    void saveRef.current(value).then(() => setLocal((current) => (current === value ? null : current)));
-  };
+  const number = useDelayedNumber(stored, onSave);
 
   const unlimited = stored === null;
   return (
@@ -146,19 +178,11 @@ function RerollsField({
           How many times each player can roll new ability scores for one character.
         </p>
       </div>
-      <div
-        className={styles.rerollsRow}
-        onBlur={(event: FocusEvent<HTMLDivElement>) => {
-          if (!event.currentTarget.contains(event.relatedTarget)) flush();
-        }}
-        onKeyDown={(event: KeyboardEvent<HTMLDivElement>) => {
-          if (event.key === 'Enter') flush();
-        }}
-      >
+      <div className={styles.rerollsRow} {...number.handlers}>
         <NumberInput
           id={inputId}
           aria-describedby={hintId}
-          value={unlimited ? null : shown}
+          value={unlimited ? null : number.shown}
           min={0}
           max={MAX_REROLLS}
           // Unlimited leaves no number to read, so the field is off then.
@@ -167,17 +191,8 @@ function RerollsField({
           incrementLabel="More rerolls"
           maxReason="For more than 99, choose Unlimited."
           onChange={(value) => {
-            if (value === null) {
-              // An empty field keeps the stored number.
-              cancel();
-              setLocal(null);
-              return;
-            }
-            setLocal(value);
-            setRemembered(value);
-            pending.current = value;
-            if (timer.current !== null) clearTimeout(timer.current);
-            timer.current = setTimeout(flush, REROLLS_DELAY_MS);
+            if (value !== null) setRemembered(value);
+            number.choose(value);
           }}
         />
         <Checkbox
@@ -185,8 +200,7 @@ function RerollsField({
           checked={unlimited}
           readOnly={saving}
           onCheckedChange={(checked) => {
-            cancel();
-            setLocal(null);
+            number.reset();
             if (checked && stored !== null) setRemembered(stored);
             void onSave(checked ? null : remembered);
           }}
@@ -321,22 +335,73 @@ export function CreatingCharactersForm() {
   );
 }
 
-/** One rule of play: a switch, or a select with the description of the chosen value. */
-function PlayRule({
+/** A rule of play that is a percentage. */
+function PercentRule({
+  rule,
+  stored,
+  description,
+  onSave,
+}: {
+  rule: NumberPlayRule;
+  stored: number;
+  description: string;
+  onSave: (patch: RulesChange) => Promise<boolean>;
+}) {
+  const inputId = useId();
+  const hintId = useId();
+  const number = useDelayedNumber(stored, (value) => onSave({ ruleset: { [rule.key]: value } }));
+  return (
+    <div className={cx(styles.ruleSelect, styles.ruleNumber)}>
+      <div>
+        <label htmlFor={inputId} className={styles.ruleLabel}>
+          {rule.label}
+        </label>
+        <p id={hintId} className={styles.ruleDescription}>
+          {description}
+        </p>
+      </div>
+      <div className={styles.percentRow} {...number.handlers}>
+        <NumberInput
+          id={inputId}
+          aria-describedby={hintId}
+          value={number.shown}
+          min={rule.minimum}
+          max={rule.maximum}
+          onChange={number.choose}
+        />
+        <span aria-hidden>%</span>
+      </div>
+    </div>
+  );
+}
+
+/** One rule of play: a switch, a percentage, or a select with the description of the chosen value. */
+function PlayRuleRow({
   rule,
   saving,
   onSave,
 }: {
-  rule: BooleanPlayRule | SelectPlayRule;
+  rule: PlayRule;
   saving: boolean;
-  onSave: (patch: RulesChange) => void;
+  onSave: (patch: RulesChange) => Promise<boolean>;
 }) {
   const table = useTableDetail();
+  const starting = useStartingRulesets();
   const id = useId();
   if (table === null) return null;
   const ruleset = table.settings.ruleset;
   // A rule that doesn't apply stays on screen with its stored value, and says why.
   const hint = playRuleHint(rule.key, ruleset);
+  if (rule.kind === 'number') {
+    return (
+      <PercentRule
+        rule={rule}
+        stored={ruleset[rule.key]}
+        description={playRuleDescription(rule, presetOf(starting, 'standard'))}
+        onSave={onSave}
+      />
+    );
+  }
   if (rule.kind === 'boolean') {
     return (
       <HintedSwitch
@@ -346,7 +411,7 @@ function PlayRule({
         labelPosition="start"
         readOnly={saving}
         checked={ruleset[rule.key]}
-        onCheckedChange={(checked) => onSave({ ruleset: booleanRulePatch(rule, checked) })}
+        onCheckedChange={(checked) => void onSave({ ruleset: booleanRulePatch(rule, checked) })}
       />
     );
   }
@@ -373,7 +438,7 @@ function PlayRule({
         options={rule.options.map((option) => ({ value: option.value, label: option.label }))}
         onValueChange={(value) => {
           const patch = selectRulePatch(rule, value);
-          if (patch !== null) onSave({ ruleset: patch });
+          if (patch !== null) void onSave({ ruleset: patch });
         }}
       />
     </div>
@@ -392,13 +457,13 @@ function PlayRuleSection({
   title: string;
   hint: string;
   saving: boolean;
-  onSave: (patch: RulesChange) => void;
+  onSave: (patch: RulesChange) => Promise<boolean>;
 }) {
   return (
     <RulesSection title={title} hint={hint}>
       {RULES_FOR_PLAY.filter((rule) => rule.group === group).map((rule) => (
         <li key={rule.key} className={styles.rule}>
-          <PlayRule rule={rule} saving={saving} onSave={onSave} />
+          <PlayRuleRow rule={rule} saving={saving} onSave={onSave} />
         </li>
       ))}
     </RulesSection>
@@ -406,8 +471,8 @@ function PlayRuleSection({
 }
 
 /**
- * The "Rules of play" settings: whether the rules match standard B/X, the SRD's optional rules, and the house rules.
- * Each change applies to the next new game. The referee's table settings dialog shows it.
+ * The "Rules of play" settings: whether the rules match standard B/X, the SRD's optional rules, the rules
+ * for retainers and companions, and the house rules. Each change applies to the next new game. The referee's table settings dialog shows it.
  */
 export function RulesOfPlayForm() {
   const table = useTableDetail();
@@ -421,7 +486,6 @@ export function RulesOfPlayForm() {
   const standard = presetOf(starting, 'standard');
   const isStandard =
     starting.items === null ? null : hasStandardPlayRules(table.settings.ruleset, starting.items);
-  const onSave = (patch: RulesChange) => void save(patch);
 
   return (
     <div ref={rules} className={styles.rules}>
@@ -448,14 +512,21 @@ export function RulesOfPlayForm() {
         title="Optional rules"
         hint="Optional rules from the SRD."
         saving={saving}
-        onSave={onSave}
+        onSave={save}
+      />
+      <PlayRuleSection
+        group="retainers"
+        title="Retainers and companions"
+        hint="Rules for party members who aren't player characters."
+        saving={saving}
+        onSave={save}
       />
       <PlayRuleSection
         group="house"
         title="House rules"
         hint="Rules that aren't in the SRD."
         saving={saving}
-        onSave={onSave}
+        onSave={save}
       />
 
       {confirm && standard !== undefined && (

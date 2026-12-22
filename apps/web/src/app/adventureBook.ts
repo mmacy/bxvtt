@@ -25,6 +25,8 @@ export const adventureBookPage = {
   /** A referee section, by its position in `referee_sections`. */
   section: (index: number) => `section:${index}`,
   roster: 'roster',
+  /** The characters who can join the party. */
+  companions: 'companions',
   town: 'town',
   dungeon: (dungeonId: string) => `dungeon:${dungeonId}`,
   level: (dungeonId: string, levelNumber: number) => `level:${dungeonId}:${levelNumber}`,
@@ -34,6 +36,10 @@ export const adventureBookPage = {
 export const adventureBookEntry = {
   /** An NPC or a faction on the roster page. */
   roster: (rosterId: string) => `roster:${rosterId}`,
+  /** A character on the companions' page. */
+  companion: (characterId: string) => `companion:${characterId}`,
+  /** Someone for hire, on the town's page. */
+  candidate: (candidateId: string) => `candidate:${candidateId}`,
   /** A room on its level's page. */
   room: (areaId: string) => `room:${areaId}`,
 } as const;

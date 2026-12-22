@@ -897,6 +897,28 @@ async function satisfy(session, pattern, conditions = []) {
       await holdConditions(session, conditions, `when the party was placed at ${feature.id}`);
       return session.must({ command_type: 'use_feature', feature_id: feature.id }, `using ${feature.id}`);
     }
+    // Someone joins, leaves, or dies (osrlib 2.35.0). The checker uses the character the pattern names, or else the
+    // adventure's first one.
+    case 'member_joined':
+    case 'member_left':
+    case 'member_died': {
+      const ref = pattern.character_ref ?? adventure.characters?.[0]?.id;
+      if (ref === undefined || (pattern.kind ?? 'companion') !== 'companion')
+        throw new Error(`the checker can't make a ${pattern.pattern_type} event happen for ${pattern.kind}`);
+      await session.calm();
+      const joined = await joinCharacter(session, ref);
+      if (pattern.pattern_type === 'member_joined') return joined;
+      await holdConditions(session, conditions, `when ${ref} joined`);
+      if (pattern.pattern_type === 'member_left')
+        return session.must({ command_type: 'leave_party', character_ref: ref }, `${ref} leaving`);
+      const referee = await session.referee();
+      const memberId = referee.joined_characters[ref];
+      const member = referee.party.members.find((m) => m.id === memberId);
+      return session.must(
+        { command_type: 'damage_member', character_id: memberId, amount: member.current_hp },
+        `killing ${ref}`,
+      );
+    }
     default:
       throw new Error(`the checker can't make a ${pattern.pattern_type} event happen`);
   }
@@ -954,6 +976,43 @@ async function playEncounters(session) {
           report.fail(`${label}: ${error.message}`);
         }
       }
+    }
+  }
+}
+
+// Add one of the adventure's characters to the party, unless a trigger already did. bxapi adds each one once.
+async function joinCharacter(session, ref) {
+  if (Object.hasOwn((await session.referee()).joined_characters ?? {}, ref)) return null;
+  return session.must({ command_type: 'join_party', character_ref: ref }, `${ref} joining`);
+}
+
+// Whether a trigger or a quest's reward adds a character to the party.
+export function addsCharacter(adventure, ref) {
+  const authored = [
+    ...(adventure.triggers ?? []).flatMap((trigger) => trigger.consequences),
+    ...(adventure.quests ?? []).flatMap((quest) => quest.rewards ?? []),
+  ];
+  return authored.some((c) => c.command_type === 'join_party' && c.character_ref === ref);
+}
+
+async function playCharacters(adventure, open) {
+  const characters = adventure.characters ?? [];
+  if (characters.length === 0) return;
+  report.section('Play: every character who can join');
+  for (const { id, name, class_id: classId, appears_as: disguise } of characters) {
+    try {
+      const session = await open();
+      await joinCharacter(session, id);
+      const memberId = (await session.referee()).joined_characters[id];
+      // What the players see while the referee controls the companion, which is a new game's default.
+      const seen = session.view.companions?.find((companion) => companion.id === memberId)?.class_id;
+      const expected = disguise ?? classId;
+      if (seen === expected) report.pass(`${name} joins, and the players see a ${seen}`);
+      else report.fail(`${name}: the players see ${seen}, not ${expected}`);
+      if (!addsCharacter(adventure, id))
+        report.note(`nothing in the adventure adds ${name}, so the referee does`);
+    } catch (error) {
+      report.fail(`${name}: ${error.message}`);
     }
   }
 }
@@ -1134,6 +1193,7 @@ async function checkFile(name, document) {
 
   await playTransitions(await open());
   await playEncounters(await open());
+  await playCharacters(adventure, open);
   await playTriggers(adventure, open);
 
   report.section('Play: every quest');

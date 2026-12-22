@@ -11,7 +11,7 @@ import type {
   StartingRulesetId,
   TableSettings,
 } from '@bxvtt/shared/protocol';
-import { RULESET_FIELDS, rulesetValues } from '@bxvtt/shared/protocol';
+import { RULESET_FIELDS, rulesetRange, rulesetValues } from '@bxvtt/shared/protocol';
 
 /** The `Ruleset` fields that change character creation. Each starting ruleset differs from the other only in these. */
 export const CREATION_RULE_FIELDS: ReadonlyArray<keyof Ruleset> = [
@@ -141,10 +141,11 @@ type BooleanRule = {
 }[keyof Ruleset];
 
 /**
- * Where the SRD stands on a rule of play: `optional` for one of its optional rules, and `house` for a rule that
+ * Where the SRD stands on a rule of play: `optional` for one of its optional rules, `retainers` for a rule about the
+ * party members who aren't player characters, which the SRD partly leaves to the referee, and `house` for a rule that
  * isn't in the SRD.
  */
-export type PlayRuleGroup = 'optional' | 'house';
+export type PlayRuleGroup = 'optional' | 'retainers' | 'house';
 
 /** A rule of play that is on or off. */
 export interface BooleanPlayRule {
@@ -155,7 +156,19 @@ export interface BooleanPlayRule {
   description: string;
 }
 
-type SelectRule = 'encumbrance' | 'xp_award_timing' | 'combat_mode' | 'tactical_side_turns';
+type SelectRule =
+  'encumbrance' | 'xp_award_timing' | 'combat_mode' | 'tactical_side_turns' | 'companion_control';
+
+/** A rule of play that is a percentage, within the limits that bxapi's `Ruleset` gives it. */
+export interface NumberPlayRule {
+  kind: 'number';
+  group: PlayRuleGroup;
+  key: 'retainer_xp_pct';
+  label: string;
+  description: string;
+  minimum: number;
+  maximum: number;
+}
 
 /** A rule for play with named values, each value one that bxapi's `Ruleset` allows for the rule. */
 export type SelectPlayRule = {
@@ -168,6 +181,8 @@ export type SelectPlayRule = {
     options: { value: Ruleset[K]; label: string; description: string }[];
   };
 }[SelectRule];
+
+export type PlayRule = BooleanPlayRule | SelectPlayRule | NumberPlayRule;
 
 /**
  * The ruleset change that gives a rule for play one of its named values, or `null` for a value the rule doesn't
@@ -194,6 +209,10 @@ export function selectRulePatch(rule: SelectPlayRule, value: string): Partial<Ru
       const option = rule.options.find((o) => o.value === value);
       return option === undefined ? null : { tactical_side_turns: option.value };
     }
+    case 'companion_control': {
+      const option = rule.options.find((o) => o.value === value);
+      return option === undefined ? null : { companion_control: option.value };
+    }
   }
 }
 
@@ -218,6 +237,18 @@ function optionsOf<K extends SelectRule>(
   text: Record<Ruleset[K], { label: string; description: string }>,
 ): Array<{ value: Ruleset[K]; label: string; description: string }> {
   return rulesetValues(key).map((value) => ({ value, ...text[value] }));
+}
+
+/**
+ * What a rule changes. A percentage also says the SRD's number, which comes from the `standard` starting ruleset, so
+ * the text leaves it out until that loads.
+ *
+ * @param rule - The rule.
+ * @param standard - The `standard` starting ruleset, or `undefined` before it loads.
+ */
+export function playRuleDescription(rule: PlayRule, standard: StartingRuleset | undefined): string {
+  if (rule.kind !== 'number' || standard === undefined) return rule.description;
+  return `${rule.description} The SRD's rule is ${standard.ruleset[rule.key]}%.`;
 }
 
 /** The rules that matter only in a battle on a grid. The summary lists them apart from the house rules. */
@@ -260,10 +291,11 @@ export function autoResolveHint(ruleset: Ruleset): string | null {
 
 /**
  * The rules of play: the `Ruleset` fields that apply once a game starts, each with a sentence that says what it
- * changes. The SRD's optional rules come first, then the house rules, in the order the settings list them. The
+ * changes. The SRD's optional rules come first, then the rules for retainers and companions, then the house rules, in
+ * the order the settings list them. The
  * meanings come from osrlib's `Ruleset` model, and the values from the table's stored ruleset.
  */
-export const RULES_FOR_PLAY: Array<BooleanPlayRule | SelectPlayRule> = [
+export const RULES_FOR_PLAY: PlayRule[] = [
   {
     kind: 'select',
     group: 'optional',
@@ -328,6 +360,47 @@ export const RULES_FOR_PLAY: Array<BooleanPlayRule | SelectPlayRule> = [
     label: 'Magic item saves',
     description:
       'When a breath weapon or another destructive effect kills a character, each of their magic items makes a saving throw to survive.',
+  },
+  {
+    kind: 'select',
+    group: 'retainers',
+    key: 'companion_control',
+    label: 'Companions',
+    description: 'Who controls a companion who joins the party.',
+    options: optionsOf('companion_control', {
+      referee: {
+        label: 'The referee',
+        description: 'Players see only what the party can see of the companion.',
+      },
+      player: {
+        label: 'A player',
+        description:
+          "The first living player character in marching order gives the orders, and their player sees the companion's whole sheet.",
+      },
+    }),
+  },
+  {
+    kind: 'number',
+    group: 'retainers',
+    key: 'retainer_xp_pct',
+    label: 'Retainer experience',
+    description: 'The percentage of each experience award a retainer keeps.',
+    ...(rulesetRange('retainer_xp_pct') ?? { minimum: 0, maximum: 100 }),
+  },
+  {
+    kind: 'boolean',
+    group: 'retainers',
+    key: 'retainer_peril_checks',
+    label: 'Loyalty in danger',
+    description:
+      'A retainer checks loyalty when their employer is killed or turned to stone, and when at least half the party is out of a battle. One who fails deserts.',
+  },
+  {
+    kind: 'boolean',
+    group: 'retainers',
+    key: 'retainer_adventure_checks',
+    label: 'Loyalty after an adventure',
+    description: 'Each retainer checks loyalty when the party settles up. One who fails quits.',
   },
   {
     kind: 'select',

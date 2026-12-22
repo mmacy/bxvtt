@@ -53,6 +53,7 @@ describe('flagCatalog', () => {
     const flags = flagCatalog(adventure, gates, []);
     expect(flags.map((f) => f.key)).toEqual([
       'priory.gashnak',
+      'priory.pilgrim',
       'priory.prior',
       'priory.sluice',
       'quest.bell',

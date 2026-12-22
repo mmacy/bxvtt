@@ -5,7 +5,10 @@
 // apart unless the level opens the edge or puts a door on it. Area symbols are declared with
 // `LevelBuilder.area`. Every other carved character is corridor.
 
-export const SCHEMA_VERSION = 4;
+// The version that osrlib 2.35.0 writes. Version 5 changed nothing in an adventure, so bxapi reads the same document
+// under 4 too, but an osrlib that writes 4 doesn't know the fields for characters and retainers. The stamp makes that
+// osrlib refuse the document for its version, before it reads a field it can't name.
+export const SCHEMA_VERSION = 5;
 
 // The osrlib version that stamps a document's envelope. osrlib stamps its own documents with the version that wrote
 // them and reads an adventure without checking the stamp, so the value records which engine the document was built
@@ -205,6 +208,49 @@ export function section(kind, title, text) {
 // the roster, and `notes` says who the entry is, what it wants, and what it knows.
 export const npc = (id, name, notes) => ({ id, name, kind: 'npc', referee_notes: notes });
 export const faction = (id, name, notes) => ({ id, name, kind: 'faction', referee_notes: notes });
+
+// The class and level of a character or a candidate. A normal human's level is 0, and bxapi refuses any other.
+const classAndLevel = ({ class_id, level = class_id === 'normal_human' ? 0 : 1 }) => ({ class_id, level });
+
+// Someone who can join the party as a companion, for the adventure's `characters` (osrlib 2.35.0). `class_id` is a
+// built-in class or `normal_human`. Leave out `scores`, `hit_points`, or `alignment` and bxapi rolls them. `item_ids`
+// lists mundane items, and each id gives the lot the store sells, so one `torch` is six torches. Leave it out for the
+// class's usual gear, and write `[]` for none. `xp_share_pct` is the part of each experience award they keep. While
+// the referee controls them, the players see the class in `appears_as`, or the true one when you leave it out.
+// A `join_party` consequence adds them, or the referee does.
+export function character(spec) {
+  return {
+    id: spec.id,
+    name: spec.name,
+    ...classAndLevel(spec),
+    scores: spec.scores ?? null,
+    hit_points: spec.hit_points ?? null,
+    alignment: spec.alignment ?? null,
+    item_ids: spec.item_ids ?? null,
+    xp_share_pct: spec.xp_share_pct ?? 100,
+    appears_as: spec.appears_as ?? null,
+  };
+}
+
+// Someone for hire in the town (osrlib 2.35.0), who answers the party's first search for retainers. Gear works as it
+// does for a `character`. Leave out the wage in copper pieces a day, or the share of treasure as a percentage of a
+// player character's, and they ask the usual one.
+export function candidate(spec) {
+  return {
+    id: spec.id,
+    name: spec.name,
+    ...classAndLevel(spec),
+    item_ids: spec.item_ids ?? null,
+    wage_cp_per_day: spec.wage_cp_per_day ?? null,
+    treasure_share_pct: spec.treasure_share_pct ?? null,
+  };
+}
+
+// A town's `retainers`: the dice for how many people a search finds besides the candidates, what the search costs, and
+// the candidates. A town without it finds 1d4-1 people for nothing.
+export function retainers({ applicants_dice = '1d4-1', search_fee_gp = 0, candidates = [] }) {
+  return { applicants_dice, search_fee_gp, candidates: candidates.map(candidate) };
+}
 
 // Text in paragraphs, for any text field. A string is a paragraph. An array is a list: its first string leads it,
 // and each later string becomes a line that starts with "- ", in the same paragraph.

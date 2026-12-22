@@ -2,6 +2,7 @@
 // or misreported, and each is invented for the test: none comes from a published module.
 import {
   LevelBuilder,
+  character,
   envelope,
   flagEquals,
   gate,
@@ -68,7 +69,7 @@ function quest(id, objectives, completion = 'all') {
 // the dungeon at `entrance`, in the entry unless the adventure says otherwise.
 function adventure(
   name,
-  { encounter = null, triggers = [], quests = [], hallFeatures = [], entrance = [1, 1] },
+  { encounter = null, triggers = [], quests = [], hallFeatures = [], entrance = [1, 1], characters = [] },
 ) {
   const level = new LevelBuilder({
     dungeonId: DUNGEON,
@@ -108,6 +109,7 @@ function adventure(
     spells: [],
     triggers,
     quests,
+    characters,
   });
 }
 
@@ -381,3 +383,20 @@ export const misspelledFields = () => {
   document.payload.dungeons[0].levels[0].light_level = 'open_sky';
   return document;
 };
+
+// Two people who can join: Tam, whom a trigger adds, and Odile, whom only the referee adds. Odile hides her class. Two
+// triggers wait for Tam to leave and for Odile to die.
+export const companions = () =>
+  adventure('Companions', {
+    characters: [
+      character({ id: 'tam', name: 'Tam', class_id: 'normal_human', item_ids: [], xp_share_pct: 0 }),
+      character({ id: 'odile', name: 'Odile', class_id: 'thief', level: 2, appears_as: 'fighter' }),
+    ],
+    triggers: [
+      trigger('tam_joins', areaEntered('hall'), {
+        consequences: [{ command_type: 'join_party', source: null, character_ref: 'tam' }],
+      }),
+      trigger('tam_leaves', { pattern_type: 'member_left', character_ref: 'tam', reason: null }),
+      trigger('odile_dies', { pattern_type: 'member_died', character_ref: 'odile' }),
+    ],
+  });

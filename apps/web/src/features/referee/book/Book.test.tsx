@@ -162,14 +162,14 @@ describe('the adventure module drawer', () => {
     await user.keyboard('{Enter}');
     const heading = await screen.findByRole('heading', { name: 'Gashnak One-Ear' });
     expect(heading).toHaveFocus();
-    // Another NPC's notes name Gashnak first, so the result opens at the page's second match.
-    expect(within(dialog).getByText('Match 2 of 4 on this page')).toBeInTheDocument();
+    // The notes of two other people name Gashnak first, so the result opens at the page's fourth match.
+    expect(within(dialog).getByText('Match 4 of 6 on this page')).toBeInTheDocument();
     // The page draws one match as the current one: the first in the entry the result opened.
     const current = () => Array.from(dialog.querySelectorAll('mark[data-current]'));
     expect(current()).toHaveLength(1);
     expect(heading).toContainElement(current()[0] as HTMLElement);
     await user.click(within(dialog).getByRole('button', { name: 'Next match' }));
-    expect(within(dialog).getByText('Match 3 of 4 on this page')).toBeInTheDocument();
+    expect(within(dialog).getByText('Match 5 of 6 on this page')).toBeInTheDocument();
     expect(current()).toHaveLength(1);
     expect(heading).not.toContainElement(current()[0] as HTMLElement);
     // Escape clears the find before it closes the module.
@@ -201,17 +201,55 @@ describe('the adventure module drawer', () => {
     expect(within(dialog).queryByRole('button', { name: /in the adventure key$/ })).not.toBeInTheDocument();
   });
 
+  it('lists the companions and the people for hire, with what the author set and what bxapi rolls', async () => {
+    const { user, dialog } = await setup();
+    // The contents are a sheet that closes when the referee chooses a page.
+    const contents = async () => {
+      await user.click(within(dialog).getByRole('button', { name: 'Contents' }));
+      return within(within(dialog).getByRole('navigation', { name: 'Contents' }));
+    };
+    await user.click((await contents()).getByRole('link', { name: /^Companions/ }));
+    expect((await contents()).getByRole('link', { name: 'Osric Penn' })).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Contents' }));
+    const osric = screen.getByRole('region', { name: 'Osric Penn' });
+    expect(osric).toHaveTextContent('Class Normal humanGear NoneExperience NoneHit points 2Alignment Lawful');
+    expect(osric).not.toHaveTextContent('Ability scores');
+    // The author's notes about them are on the NPC's own entry.
+    await user.click(within(osric).getByRole('button', { name: 'NPC entry for Osric Penn' }));
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Osric Penn' })).toHaveFocus());
+    expect(screen.getByRole('region', { name: 'Osric Penn' })).toHaveTextContent(
+      'A pilgrim whom the Red Thumbs',
+    );
+
+    await user.type(find(), 'nell');
+    const results = await within(dialog).findByRole('listbox', { name: 'Results' });
+    expect(
+      within(results)
+        .getAllByRole('option')
+        .map((option) => option.textContent),
+    ).toContainEqual(expect.stringContaining('Hollin Ferry'));
+    await user.keyboard('{Escape}');
+    await user.click((await contents()).getByRole('link', { name: 'Hollin Ferry' }));
+    const nell = screen.getByRole('region', { name: 'Nell Tarrow' });
+    expect(nell).toHaveTextContent(
+      'Gear A dagger, 6 torches, a tinder box, and a large sackAsks Usual terms',
+    );
+    expect(screen.getByRole('region', { name: 'People for hire' })).toHaveTextContent(
+      'Looking for retainers takes a day. It also finds 1d4−2 other people.',
+    );
+  });
+
   it('moves between the matches with Enter and Shift+Enter once a result is open', async () => {
     const { user, dialog } = await setup();
     await user.type(find(), 'gashnak');
     await within(dialog).findByRole('listbox', { name: 'Results' });
     await user.keyboard('{Enter}');
-    expect(within(dialog).getByText('Match 2 of 4 on this page')).toBeInTheDocument();
+    expect(within(dialog).getByText('Match 4 of 6 on this page')).toBeInTheDocument();
     find().focus();
     await user.keyboard('{Enter}');
-    expect(within(dialog).getByText('Match 3 of 4 on this page')).toBeInTheDocument();
+    expect(within(dialog).getByText('Match 5 of 6 on this page')).toBeInTheDocument();
     await user.keyboard('{Shift>}{Enter}{/Shift}{Shift>}{Enter}{/Shift}');
-    expect(within(dialog).getByText('Match 1 of 4 on this page')).toBeInTheDocument();
+    expect(within(dialog).getByText('Match 3 of 6 on this page')).toBeInTheDocument();
   });
 
   it('puts focus in the find field when Escape or Clear clears it', async () => {

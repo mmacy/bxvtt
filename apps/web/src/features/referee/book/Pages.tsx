@@ -6,13 +6,7 @@ import type { AdventureBookPlace, AdventureKeyTarget } from '@/app';
 import { useId, useRef } from 'react';
 import { Badge, Icon, LinkButton, Prose } from '@/ui';
 import { partyRecommendation } from '@/features/lobby';
-import {
-  MarkedText,
-  PlayerTextSlip,
-  RefereeNotesBlock,
-  type FindTerms,
-  type NotesMarker,
-} from '../sections/TextMarks';
+import { PlayerTextSlip, RefereeNotesBlock, type FindTerms, type NotesMarker } from '../sections/TextMarks';
 import { HookActions } from '../sections/Hooks';
 import { WanderingBlock } from '../sections/Wandering';
 import type { RefereeData } from '../useReferee';
@@ -22,17 +16,9 @@ import { roomName, roomNameAfterKey } from '@bxvtt/shared/text';
 import { entryId, featureLabel, headingId, neighbours, type Book, type BookPage } from './model';
 import { areaKeyLabel } from '@/map/model';
 import { MatchOwner, useCurrentMatch } from './matches';
+import { OwnedText } from './Owned';
+import { Companions, PeopleForHire } from './People';
 import styles from './book.module.css';
-
-/** A line of the referee's interface, such as a name, whose matches the find counts as one text. */
-function OwnedText({ owner, text: value, terms }: { owner: string; text: string; terms: FindTerms }) {
-  const current = useCurrentMatch(owner);
-  return (
-    <MatchOwner id={owner}>
-      <MarkedText text={value} highlight={terms} currentMatch={current} />
-    </MatchOwner>
-  );
-}
 
 /** The author's notes in the interface face, such as a section's text or an NPC's notes. */
 function OwnedProse({ owner, text: value, terms }: { owner: string; text: string; terms: FindTerms }) {
@@ -449,7 +435,19 @@ export function BookPageView({ book, page, terms, data, onGo, onJump, onShowInKe
     case 'roster':
       content = <Roster page={page} terms={terms} />;
       break;
+    case 'companions':
+      content = (
+        <Companions
+          page={page}
+          roster={book.pages.find((other) => other.kind === 'roster') ?? null}
+          terms={terms}
+          ctx={data.ctx}
+          onGo={onGo}
+        />
+      );
+      break;
     case 'town': {
+      const retainers = adventure.town.retainers ?? null;
       const services = list(adventure.town.services).filter(written);
       content = (
         <>
@@ -471,6 +469,9 @@ export function BookPageView({ book, page, terms, data, onGo, onJump, onShowInKe
                 ))}
               </ul>
             </section>
+          )}
+          {retainers !== null && (
+            <PeopleForHire pageId={page.id} retainers={retainers} terms={terms} ctx={data.ctx} />
           )}
         </>
       );

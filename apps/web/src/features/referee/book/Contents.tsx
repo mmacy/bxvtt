@@ -1,4 +1,4 @@
-/** The adventure module's contents: every page in order, levels under their dungeon, and the roster's names. */
+/** The adventure module's contents: every page in order, levels under their dungeon, and the names of an open list of people. */
 import { forwardRef, useId } from 'react';
 import type { AdventureBookPlace } from '@/app';
 import { cx } from '@/ui';
@@ -50,6 +50,15 @@ function PageLink({
   );
 }
 
+/** The people a page lists, whom the contents name while the page is open. */
+function peopleOn(page: BookPage): Array<{ entry: string; name: string }> {
+  if (page.kind === 'roster')
+    return page.roster.map((person) => ({ entry: entryId.roster(person), name: text(person.name) }));
+  if (page.kind === 'companions')
+    return page.characters.map((person) => ({ entry: entryId.companion(person), name: person.name }));
+  return [];
+}
+
 export const Contents = forwardRef<HTMLElement, ContentsProps>(function Contents(
   { book, place, onGo, sheet = false, id },
   ref,
@@ -69,21 +78,22 @@ export const Contents = forwardRef<HTMLElement, ContentsProps>(function Contents
     ) {
       levels.push(next);
     }
+    const people = peopleOn(page);
     items.push(
       <li key={page.id}>
         <PageLink page={page} current={current} onGo={onGo} />
-        {page.kind === 'roster' && current && (
+        {people.length > 0 && current && (
           <ul>
-            {page.roster.map((person, at) => (
-              <li key={`${person.id}-${at}`}>
+            {people.map((person, at) => (
+              <li key={`${person.entry}-${at}`}>
                 <a
-                  href={`#${entryId.roster(person)}`}
+                  href={`#${person.entry}`}
                   onClick={(event) => {
                     event.preventDefault();
-                    onGo({ page: page.id, entry: entryId.roster(person) });
+                    onGo({ page: page.id, entry: person.entry });
                   }}
                 >
-                  {text(person.name)}
+                  {person.name}
                 </a>
               </li>
             ))}
