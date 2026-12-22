@@ -1072,7 +1072,7 @@ test.describe('the story', () => {
       .getByRole('searchbox', { name: 'Search quests, flags, gates, and triggers' })
       .fill('priory.prior');
     const flags = storySection(story, 'Flags');
-    await expect(flags.getByText('1 of 4', { exact: true })).toBeVisible();
+    await expect(flags.getByText('1 of 5', { exact: true })).toBeVisible();
     await flags.getByRole('button', { name: /^priory\.prior/ }).click();
     await expect(flags.getByText('Fires the trigger Bell quiets.')).toBeVisible();
     await screenshot(ruth.page, 'referee-story-flag');
