@@ -80,7 +80,7 @@ A card at the top of the stage, or of the page in town, tells everyone when a co
 
 Every member of the table has a button under the marching order to bring in one of their own characters. Its dialog lists your characters that aren't on the table's roster, and **Create a character** in the dialog makes a new one.
 
-- **In town,** the button reads **Add a character**. Choose a character and select **Add to party**, and the character joins at the back of the marching order, in your seat. You can bring in as many characters as you like.
+- **In town,** the button reads **Add a character**. Choose a character and select **Add to party**, and the character joins at the back of the marching order, in your seat. The button is unavailable while the party is full (see [When the party is full](#when-the-party-is-full)).
 - **In any other mode,** the button reads **Offer a character**. Choose a character and select **Offer**. The character waits under **Waiting to join** at the top of the **Party** tab, where everyone can see it, until the referee adds it. Select **Withdraw** to take it back.
 - **After the game ends,** the button is unavailable.
 
@@ -89,6 +89,10 @@ If the game refuses a character, a banner in the dialog says why, and the dialog
 To take a character out of the party, open its sheet and select **Retire** for a living character or **Remove from party** for a dead one. You can retire a character only in town, and you can remove a dead one in town or while exploring. In the dialog, choose who takes the character's belongings. With **No one**, everything the character carries leaves the party with them. A character's retainers leave with them, and the dialog names each one. To keep a retainer after your character dies, select **Play as** followed by their name before you remove the character. When the temple could raise a dead character, the dialog says so. If the game refuses, for example because the character carries an item the adventure needs, a banner says why and you can choose someone to take the belongings and try again. You can retire or remove only the characters in your seats, and you can also remove a dead retainer or companion who followed your orders.
 
 A character who leaves the party stays on the table's roster under **Left the party**, which shows to everyone. In town, its owner can select **Add back** to return it to the party, or **Withdraw** to take it off the roster. A character who rejoins returns as you first created it. A retainer who became a player character isn't on the roster, so they can't rejoin.
+
+#### When the party is full
+
+The game limits how many members a party can have, and retainers and companions count. While the party is full, **Add a character**, **Add back**, and **Make an offer** are unavailable, and each gives "The party is full." as the reason. A dead member counts until someone removes them. **Offer a character** still works, because the character waits for the referee.
 
 A referee sees each waiting character with **Add to party** and **Decline**. **Add to party** puts the character at the back of the marching order, in its owner's seat. It is unavailable during an encounter, during a battle, and after the game ends. If the game refuses the character, a banner above the list says why and the character stays in the list so you can try again. A declined or withdrawn character goes back to its owner's list of characters.
 
@@ -178,15 +182,15 @@ The **Employers** card lists each player character with the retainers who work f
 A retainer earns their share of the treasure when the party returns to town, and the party can't leave again until it settles up. Until then, the town square shows **Settle up before you leave town** with who is owed what, and **Set out** is unavailable. You settle up even when the party owes nothing, because each retainer decides then whether to stay, unless the table turns that rule off.
 
 1. Select **Settle up** in the banner. The **Settle up** card lists each retainer with what they are owed and what it is for, such as **share of treasure** or **back pay**.
-2. If the party has gems or jewellery to sell, select **Sell treasure first** to open the treasure buyers' page. **Retainers** at the top of that page brings you back, with any bonuses you entered still there.
-3. To give someone a bonus, enter it in gold pieces beside their name. A bonus can make a retainer more loyal. Only a retainer who has come back from an adventure since you last settled up has a bonus field.
+2. If the party has gems or jewellery to sell, select **Sell treasure first** to open the treasure buyers' page. **Retainers** at the top of that page brings you back, with any bonuses you ticked still there.
+3. To give someone a bonus, tick the box beside their name, such as **Bonus of 30 gp**. The game sets the amount. A bonus can make a retainer more loyal, and only a retainer whom it would make more loyal has a box. A box is unavailable when its bonus costs more than the party has left.
 4. Check **Party's coin**, **Owed**, **Bonuses**, and **Left over**, and then select **Pay** followed by the total, such as **Pay 58 gp**.
 
 The coins come from the whole party's purses. The **Settled up** card then shows what each retainer received and from whose purse. A retainer who quits has a **Quit** badge there and leaves the party. An amount the party couldn't pay shows as **Owed**, or as **Unpaid** for a retainer who quit.
 
 When the party has less coin than it owes, **Short by** takes the place of **Left over**, bonuses are unavailable, and the button reads **Pay what you can**. The party still owes the rest. Unpaid retainers who came back from the adventure become less loyal. If a retainer leaves while still owed, their employer's reputation gets worse.
 
-If the party can pay what it owes but not the bonuses, such as after someone spends coins while you enter them, **Pay** is unavailable until you lower a bonus.
+If the party can pay what it owes but not the bonuses, such as after someone spends coins while you choose, **Pay** is unavailable until you clear a bonus.
 
 Only the caller or a referee can settle up, unless anyone with a character can act for the party. Other players see the same card with the amounts and who can pay.
 

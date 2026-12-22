@@ -16,7 +16,9 @@ This version needs `bxapi` 0.24.0 or later, which runs `osrlib` 2.36.0 or later.
 
 ### Added
 
-- **Failed quests (`@bxvtt/web`, `@bxvtt/shared`):** A quest can fail, from the adventure's own rule or by the referee's command **Fail a quest** on the **All** tab. The feed says so, and the Journal lists the quest under **Failed** with the author's text.
+- **Failed quests (`@bxvtt/web`, `@bxvtt/shared`):** A quest can fail, from the adventure's own rule or when the referee selects **Fail quest** on the **Story** tab. The feed says so, the Journal lists the quest under **Failed** with the author's text, and the end screen lists the **Quests failed**. **Story** says when a quest fails, and which flags fail it.
+- **Doors stay unstuck (`@bxvtt/web`):** The house rule keeps a stuck door free after someone forces it. It's off by default. The referee can also free a stuck door with **Unstick** and undo that with **Make it stick**, in **Now**, in **Key**, and with **Stuck** in the map's menu.
+- **Size of a rolled dungeon (`@bxvtt/web`):** **Roll a dungeon** says how many levels and rooms each size has.
 - **Player descriptions in both sample adventures:** Each named monster in *The Drowned Bell* and *The Toll Bridge* has a `player_intro`, which the players read on its card.
 - **Quest failure and player descriptions in the adventure tools:** `check.mjs` fails each quest that has a `failure` clause, and warns about a custom monster with an `intro` and no `player_intro`. `narrative` has the text `failure`, and `named` takes a `player_intro`.
 - **For client authors (`@bxvtt/server`, `@bxvtt/shared`):**
@@ -27,6 +29,9 @@ This version needs `bxapi` 0.24.0 or later, which runs `osrlib` 2.36.0 or later.
 
 ### Changed
 
+- **Bonuses for retainers (`@bxvtt/web`):** The **Settle up** card has a checkbox with the bonus that would make a retainer more loyal, in place of the field for gold pieces.
+- **A full party (`@bxvtt/web`):** Each button that adds a member is unavailable while the party is full and says why. Before, you found out only after the click.
+- **Errors about dice (`@bxvtt/web`):** A dice field in the referee's forms says what's wrong with the dice, with the most they can roll and the limit. **Roll dice**, **Spawn monsters**, and **Spawn an NPC party** said only "Check what you entered" before.
 - **Descriptions of monsters in an encounter (`@bxvtt/web`, `@bxvtt/server`):** An encounter card shows the description that `bxapi` gives the players. People such as bandits have one now. For an adventure's own monster, the players read only its `player_intro`. The server no longer compares descriptions with the rules catalog, and `introFamilies`, `withPlayerIntros`, and `rulebookIntro` are gone from `@bxvtt/shared`.
 - **`turnsEndedTogether` takes a third argument (`@bxvtt/shared/protocol`):** Pass `TacticalState.session_plays`.
 
@@ -35,6 +40,8 @@ This version needs `bxapi` 0.24.0 or later, which runs `osrlib` 2.36.0 or later.
 - **Confusion in a battle on a grid:** The session plays the turn of a confused member who doesn't make the saving throw, and the round doesn't wait for their player.
 - **Slow weapons after a round that nobody could play:** When the whole party was confused for a round on a grid, a member's slow weapon stays declared for the next round.
 - **Turning undead at NPC adventurers:** The attempt fails and the battle goes on. It was an error in `bxapi` 0.23.0.
+- **Keyboard focus on a door's buttons (`@bxvtt/web`):** The button you press in **Now** or **Key** keeps focus while the door changes.
+- **Objectives of a finished quest (`@bxvtt/web`):** A screen reader hears "Not done" for an objective the party skipped. It heard "To do" before.
 
 ## [0.23.0] - 2026-12-22
 

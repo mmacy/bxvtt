@@ -690,7 +690,7 @@ function RollDiceForm() {
         ))}
       </div>
       <form
-        className={styles.inlineForm}
+        className={styles.form}
         onSubmit={(e) => {
           e.preventDefault();
           if (expression.trim()) roll1(expression.trim());
@@ -706,9 +706,11 @@ function RollDiceForm() {
             }}
           />
         </Field>
-        <Button type="submit" variant="primary" loading={busy}>
-          Roll
-        </Button>
+        <div className={styles.rowActions}>
+          <Button type="submit" variant="primary" size="sm" loading={busy}>
+            Roll
+          </Button>
+        </div>
       </form>
       <p className={styles.secondaryLine}>
         Enter dice notation such as 3d6, 2d4+1, or 1d6x10. Only referees see this roll in the log.
