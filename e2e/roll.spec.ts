@@ -77,6 +77,35 @@ async function expectCentredOn(page: Page, step: Locator, name: string) {
   await expect.poll(() => roomAtCentre(page, step, (nudge += 1))).toBe(`Room ${name}`);
 }
 
+/**
+ * The map's picture once it stops changing. A room comes under the centre before the pan to it ends, and the map paints
+ * its tiles over several frames, so this waits until the camera and the canvas are the same for 10 frames in a row. The
+ * outline's transform follows the camera in fractions of a pixel, which shows a pan that the canvas rounds away.
+ */
+async function stillPicture(step: Locator): Promise<string> {
+  let picture: string | null = null;
+  await expect
+    .poll(async () => {
+      picture = await step.evaluate(async (element) => {
+        const look = () => ({
+          camera: element.querySelector('svg[data-outlined-area] g')?.getAttribute('transform'),
+          canvas: element.querySelector<HTMLCanvasElement>('canvas[role="application"]')?.toDataURL(),
+        });
+        const first = look();
+        if (!first.camera || !first.canvas) return null;
+        for (let frame = 0; frame < 10; frame += 1) {
+          await new Promise((next) => requestAnimationFrame(next));
+          const now = look();
+          if (now.camera !== first.camera || now.canvas !== first.canvas) return null;
+        }
+        return first.canvas;
+      });
+      return picture !== null;
+    })
+    .toBe(true);
+  return picture ?? '';
+}
+
 /** Reads or sets the dialog body's scroll position, from any element inside it. */
 function scrollTopOf(inside: Locator, set?: number): Promise<number> {
   return inside.evaluate((element, value) => {
@@ -568,16 +597,11 @@ test.describe('the map in the stocking step', () => {
     // The tooltip leaves the room's monsters to the row.
     await expect(step.getByRole('tooltip')).not.toContainText('Encounter');
     // The row marks the room under the pointer, so the map draws no cell marker of its own.
-    const pixels = () =>
-      map.evaluate((element) => {
-        const canvas = element instanceof HTMLCanvasElement ? element : element.querySelector('canvas');
-        return canvas?.toDataURL() ?? '';
-      });
-    const pointedAt = await pixels();
+    const pointedAt = await stillPicture(step);
 
     await ruth.page.mouse.move(0, 0);
     await expect(room).not.toHaveAttribute('data-hovered', 'true');
-    expect(await pixels()).toBe(pointedAt);
+    expect((await stillPicture(step)) === pointedAt, 'the map looks the same without the pointer').toBe(true);
     const level1 = await map.screenshot();
     await step.getByRole('radiogroup', { name: 'Level' }).getByRole('radio', { name: 'Level 2' }).click();
     const map2 = step.getByRole('application', { name: 'Map of level 2' });
