@@ -63,11 +63,11 @@ Each HTTP request logs one JSON line with method, query-stripped path, status, d
 | Add a character to the lobby roster | Character owner (in lobby). |
 | Remove a character from the lobby roster | Character owner or referee. |
 | Reorder the roster, start or end a game, restore a save, assign seats | Referee. |
-| Member command (such as `equip_item` or `cast_spell`) | User holding the acting member's seat, or a referee (referees also control all empty seats). |
+| Member command (such as `equip_item` or `cast_spell`) | The user who gives the acting member's orders, or a referee (referees also control all empty seats). [Who gives a member's orders](../../docs/architecture.md#who-gives-a-members-orders) covers retainers and companions. |
 | Party command (such as `move_party`, `search`, or `parley`) | Referee, caller, or any seated player when `party_control` is `anyone`. |
 | Referee command (such as `place_party` or `end_encounter`) | Referee (`403 referee_command` for players). |
 | `resolve_battle_round` | Never accepted directly (`409 use_declarations`). |
-| Save or clear a battle declaration | User holding that member's seat, or a referee. |
+| Save or clear a battle declaration | The user who gives that member's orders, or a referee. |
 | Resolve a battle round | Any user authorized for party commands once all declarers submit (referees may pass `fill_with_hold` to resolve early). |
 | Create a manual save | Any table member. |
 | Rename or delete a save | Save creator or referee. |
