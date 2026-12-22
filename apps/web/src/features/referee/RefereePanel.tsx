@@ -1,6 +1,13 @@
 import { formatClockReading, roomName, sessionModeLabel } from '@bxvtt/shared/text';
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import { useAction, useAdventureKeyRequest, usePreferences, useMapBus, useTableUi } from '@/app';
+import {
+  useAction,
+  useAdventureKeyRequest,
+  useMapBus,
+  usePreferences,
+  useRefereePerson,
+  useTableUi,
+} from '@/app';
 import { useShownClock } from '@/features/table/clock';
 import {
   Badge,
@@ -295,11 +302,20 @@ export function RefereePanel() {
   // A request to show a room in the adventure key, such as from the adventure module, turns to the Key. A request
   // made while the panel was hidden is still pending when it mounts, so the panel opens on the Key.
   const keyRequest = useAdventureKeyRequest((s) => s.request);
-  const [section, setSection] = useState<RefereeSection>(keyRequest === null ? 'now' : 'key');
+  // A request to open a retainer or a companion, such as from their sheet, turns to the Act tab the same way.
+  const personRequest = useRefereePerson((s) => s.request);
+  const [section, setSection] = useState<RefereeSection>(
+    keyRequest !== null ? 'key' : personRequest !== null ? 'actions' : 'now',
+  );
   const [seenKeyRequest, setSeenKeyRequest] = useState(keyRequest);
   if (keyRequest !== seenKeyRequest) {
     setSeenKeyRequest(keyRequest);
     if (keyRequest !== null) setSection('key');
+  }
+  const [seenPersonRequest, setSeenPersonRequest] = useState(personRequest);
+  if (personRequest !== seenPersonRequest) {
+    setSeenPersonRequest(personRequest);
+    if (personRequest !== null) setSection('actions');
   }
   const rootRef = useRef<HTMLDivElement>(null);
   const width = useWidth(rootRef);

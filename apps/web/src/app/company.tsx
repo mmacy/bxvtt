@@ -435,8 +435,8 @@ export interface RefereePersonState {
  * A request to open the referee panel at one retainer or companion, such as from the **Referee panel** button on a
  * companion's sheet. Offer it only with the lens on, because the panel shows only then.
  *
- * Nothing answers a request yet. The pull request for the referee panel (mmacy/bxvtt#270, item 5) does: it turns to the
- * Act tab, opens the person, moves focus there, and calls `done`.
+ * The play screen turns the dock to the referee panel, and the panel turns to its Act tab, opens the person's item, moves
+ * focus to it, and calls `done`.
  */
 export const useRefereePerson = create<RefereePersonState>()((set) => ({
   request: null,

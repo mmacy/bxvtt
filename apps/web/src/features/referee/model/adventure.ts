@@ -5,7 +5,7 @@
  */
 import type { components } from '@bxvtt/shared/bxapi';
 import type { RefereeState } from '@bxvtt/shared/protocol';
-import { hiddenWayRef } from '@bxvtt/shared/text';
+import { classCatalogName, classLabel, hiddenWayRef } from '@bxvtt/shared/text';
 
 export { doorNow } from '@/map/model';
 
@@ -30,6 +30,14 @@ export type Consequence = TriggerSpec['consequences'][number];
 export type KeyedEncounter = Schemas['KeyedEncounter'];
 export type MonsterInstance = Schemas['MonsterInstance'];
 export type CharacterSheet = Schemas['Character'];
+export type RetainerRecord = Schemas['RetainerRecord'];
+export type CompanionRecord = Schemas['CompanionRecord'];
+/** One of the adventure's characters, who can join the party. */
+export type CharacterSpec = Schemas['CharacterSpec'];
+/** Someone whom the adventure offers for hire in its town. */
+export type RetainerCandidate = Schemas['RetainerCandidate'];
+export type TownRetainers = Schemas['TownRetainers'];
+export type Applicant = Schemas['Applicant'];
 export type Direction = 'north' | 'east' | 'south' | 'west';
 export type Cell = readonly [number, number];
 
@@ -43,6 +51,11 @@ export const DIRECTIONS: readonly Direction[] = ['north', 'east', 'south', 'west
 export function asAdventure(document: Record<string, unknown> | null): Adventure | null {
   if (document === null || !Array.isArray(document.dungeons)) return null;
   return document as unknown as Adventure;
+}
+
+/** The name of the class on a character's own sheet, a class the adventure or the referee wrote included. */
+export function sheetClassName(sheet: Pick<CharacterSheet, 'class_id' | 'custom_class'>): string {
+  return sheet.custom_class?.name ?? classCatalogName(sheet.class_id) ?? classLabel(sheet.class_id);
 }
 
 /** A level of a dungeon, or `null`. */
