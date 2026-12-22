@@ -36,7 +36,7 @@ This release needs `bxapi` 0.23.0 or later, which runs `osrlib` 2.35.0 or later.
 - **The server requires `bxapi` 0.23.0 and `osrlib` 2.35.0 (`@bxvtt/server`, `@bxvtt/shared`).**
 - **The character wizard offers only classes that gain levels (`@bxvtt/web`):** `bxapi` now lists the normal human as a class that any ability scores may take. The class list and **Roll everything** leave it out.
 - **A retainer acts on today's screens (`@bxvtt/web`):** The party list, the sheet, the town, and the battle boards treat a retainer as the employer's player's to order. On a grid, **End the party's turn** leaves out a companion whom the referee controls.
-- **Set out is unavailable while the party can't leave town (`@bxvtt/web`):** The button and its shortcut read the game's reason, such as a member who carries too much to move. Before, the dialog opened and the game refused.
+- **Set out is unavailable while the party can't leave town (`@bxvtt/web`):** The button and its shortcut read the game's reason, such as a member who carries too much to move.
 
 ### Fixed
 
