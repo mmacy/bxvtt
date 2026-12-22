@@ -1,7 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { usePlayerView } from '@/app';
 import { Button } from '@/ui';
-import { useTownServices } from './hooks';
+import { useDraftUpkeep, useTownServices } from './hooks';
 import { Masthead } from './Masthead';
 import { Outfitter } from './Outfitter';
 import { RestAndPrepare } from './RestAndPrepare';
@@ -57,6 +57,7 @@ function moveFocus(stage: HTMLElement, section: TownSection, card: number | null
 export function TownStage() {
   const view = usePlayerView();
   const services = useTownServices();
+  useDraftUpkeep();
   const stored = useTownUi((s) => s.section);
   const originCard = useTownUi((s) => s.originCard);
   const setSection = useTownUi((s) => s.setSection);

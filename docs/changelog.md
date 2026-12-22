@@ -40,6 +40,7 @@ This release needs `bxapi` 0.23.0 or later, which runs `osrlib` 2.35.0 or later.
 
 ### Fixed
 
+- **Outfitter carts at another table (`@bxvtt/web`):** Items you added to a cart at one table no longer show in a character's cart at the next table or game you open.
 - **Names in "Recently in town" (`@bxvtt/web`):** A long player name no longer runs into the text beside it.
 
 ## [0.22.0] - 2026-12-19

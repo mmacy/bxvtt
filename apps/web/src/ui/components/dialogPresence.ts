@@ -15,7 +15,10 @@ function subscribe(listener: () => void) {
   };
 }
 
-/** Whether a centred dialog is open. The toast stack reads it to show only its newest toast. */
+/**
+ * Whether a centred dialog is open. The toast stack reads it to show only its newest toast, and a page's shortcuts
+ * read it to leave the page behind the dialog alone.
+ */
 export function useDialogOpen(): boolean {
   return useSyncExternalStore(
     subscribe,

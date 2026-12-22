@@ -96,6 +96,18 @@ export function latestSearch(
   return null;
 }
 
+/**
+ * Whether the party could have searched although the feed here has no search from this game: older entries are still
+ * to load, or the feed has another game's entries, as after a referee restores a save.
+ */
+export function searchUnknown(
+  feed: readonly FeedEntry[],
+  hasOlder: boolean,
+  sessionId: string | null,
+): boolean {
+  return hasOlder || feed.some((entry) => entry.kind === 'game' && entry.session_id !== sessionId);
+}
+
 /** The people to mark as new: those the last search found, when it left others in the list. */
 export function newApplicants(search: EventOf<'applicants_found'> | null): ReadonlySet<string> {
   if (search === null || search.new_applicant_ids.length === search.applicants.length) return new Set();
@@ -160,14 +172,19 @@ export interface SettleSums {
   funds: number;
   owed: number;
   bonuses: number;
-  /** What the party has left, or what it lacks when `short`. */
+  /** What the party has left, or what it lacks when `short` or `over`. */
   rest: number;
-  /** Whether the party can't pay everything it owes. It then pays no bonus. */
+  /** Whether the party can't pay everything it owes. It then pays no bonus, and pays what it can. */
   short: boolean;
+  /**
+   * Whether the party can pay what it owes but not the bonuses on top, as when someone spends coin that a bonus was
+   * counting on. bxapi refuses that settlement.
+   */
+  over: boolean;
 }
 
 /**
- * Adds up a settlement.
+ * Adds up a settlement. Only a retainer who waits to settle up can get a bonus.
  *
  * @param retainers - The retainers in service.
  * @param fundsCp - `PlayerView.town_settle_funds_cp`.
@@ -180,8 +197,11 @@ export function settleSums(
 ): SettleSums {
   const owed = totalOwed(retainers);
   const short = fundsCp < owed;
-  const bonuses = short ? 0 : retainers.reduce((sum, member) => sum + (draft[member.id] ?? 0) * 100, 0);
-  return { funds: fundsCp, owed, bonuses, rest: Math.abs(fundsCp - owed - bonuses), short };
+  const bonuses = short
+    ? 0
+    : waitingToSettle(retainers).reduce((sum, member) => sum + (draft[member.id] ?? 0) * 100, 0);
+  const rest = fundsCp - owed - bonuses;
+  return { funds: fundsCp, owed, bonuses, rest: Math.abs(rest), short, over: !short && rest < 0 };
 }
 
 /** One line of the receipt. */
@@ -191,7 +211,7 @@ export interface ReceiptRow {
   classId: string | null;
   /** Everything the retainer got, the bonus included, in copper pieces. */
   paid: number;
-  /** Whose purses paid. `null` when nothing was paid and nothing is owed. */
+  /** Whose purses paid, or why nobody's did. `null` when nothing was paid and nothing is owed. */
   from: string | null;
   owed: number;
   quit: boolean;
@@ -199,14 +219,14 @@ export interface ReceiptRow {
   leftWith: string | null;
 }
 
-/** Whose purses paid, and how much each when there's more than one. */
+/** Whose purses paid, and how much each when there's more than one. `null` when nobody's did. */
 function paidFrom(
   payers: readonly string[],
   payments: readonly number[],
   nameOf: (id: string) => string,
-): string {
+): string | null {
   const [first] = payers;
-  if (first === undefined) return 'The party had no coin.';
+  if (first === undefined) return null;
   if (payers.length === 1) return `From ${possessive(nameOf(first))} purse`;
   return payers
     .map((id, index) => `${formatCopperSum(payments[index] ?? 0)} from ${possessive(nameOf(id))} purse`)
@@ -221,7 +241,11 @@ function paidFrom(
  */
 export function receiptOf(events: readonly GameEvent[], party: readonly MemberView[]): ReceiptRow[] {
   const nameOf = (id: string) => party.find((member) => member.id === id)?.name ?? 'someone';
-  const paid = new Map(eventsOf(events, 'retainer_paid').map((event) => [event.character_id, event]));
+  const payments = eventsOf(events, 'retainer_paid');
+  const paid = new Map(payments.map((event) => [event.character_id, event]));
+  const noCoin = payments.some((event) => (event.payers ?? []).length > 0)
+    ? 'The party ran out of coin.'
+    : 'The party had no coin.';
   const quits = new Set(
     eventsOf(events, 'member_removed')
       .filter((event) => event.reason === 'quit')
@@ -238,7 +262,10 @@ export function receiptOf(events: readonly GameEvent[], party: readonly MemberVi
       name: member.name,
       classId: member.class_id,
       paid: payment === undefined ? 0 : payment.paid_cp + (payment.bonus_cp ?? 0),
-      from: payment === undefined ? null : paidFrom(payment.payers ?? [], payment.payments_cp ?? [], nameOf),
+      from:
+        payment === undefined
+          ? null
+          : (paidFrom(payment.payers ?? [], payment.payments_cp ?? [], nameOf) ?? noCoin),
       owed: payment?.owed_cp ?? 0,
       quit: quits.has(member.id),
       leftWith: recipient === undefined ? null : nameOf(recipient),

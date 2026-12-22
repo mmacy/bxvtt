@@ -4,7 +4,7 @@
  */
 import type { MemberView, Rejection } from '@bxvtt/shared/bxapi';
 import { describeRejectionsText } from '@bxvtt/shared/text';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import {
   getApi,
   useCanSend,
@@ -17,6 +17,7 @@ import {
   useTableStoreApi,
   useTextContext,
 } from '@/app';
+import { eventsOf, waitingToSettle } from './hiring';
 import {
   GENERIC_PLACE,
   parseService,
@@ -261,6 +262,40 @@ export function usePlaceTitle(section: ServiceSection): string {
   const lines = view?.town_services ?? [];
   const named = lines.some((line) => sectionOf(line) === section && parseService(line).name === opened);
   return (named ? opened : null) ?? placeName(section, lines) ?? GENERIC_PLACE[section].name;
+}
+
+/**
+ * Drops what the viewer filled in once it no longer applies: everything when the game changes, and the bonuses after
+ * any settlement, whoever paid it, and when the party leaves town. Mount it with the town.
+ */
+export function useDraftUpkeep(): void {
+  const store = useTableStoreApi();
+  const sessionId = useGame()?.session_id ?? null;
+  const settled = waitingToSettle(useParty()).length === 0;
+  // Before the browser paints, so another game's carts never show.
+  useLayoutEffect(() => {
+    if (sessionId !== null) useTownUi.getState().enterGame(sessionId);
+  }, [sessionId]);
+  useEffect(() => {
+    if (settled) useTownUi.getState().clearBonuses();
+  }, [settled]);
+  useEffect(() => {
+    // The party can settle up and come back from another adventure while this browser is offline. The feed then has
+    // the settlement, though people are waiting both before and after.
+    const unsubscribe = store.subscribe((state, previous) => {
+      if (state.feed === previous.feed) return;
+      const seen = previous.feed.at(-1)?.seq ?? 0;
+      const paid = state.feed.some(
+        (entry) =>
+          entry.seq > seen && entry.kind === 'game' && eventsOf(entry.events, 'retainers_settled').length > 0,
+      );
+      if (paid) useTownUi.getState().clearBonuses();
+    });
+    return () => {
+      unsubscribe();
+      useTownUi.getState().clearBonuses();
+    };
+  }, [store]);
 }
 
 /**

@@ -10,6 +10,7 @@ import {
   useFeed,
   useGame,
   useIsReferee,
+  useOlderFeed,
   usePlayerView,
   useSendCommand,
 } from '@/app';
@@ -17,7 +18,15 @@ import { Badge, BadgePopover, Banner, Button, EmptyState, Panel } from '@/ui';
 import { useFirstReason } from './hooks';
 import { OfferDialog } from './OfferDialog';
 import { OutsiderToken, usePanelHeading } from './parts';
-import { eventsOf, latestSearch, newApplicants, offerers, refusedNames, searchResult } from './hiring';
+import {
+  eventsOf,
+  latestSearch,
+  newApplicants,
+  offerers,
+  refusedNames,
+  searchResult,
+  searchUnknown,
+} from './hiring';
 import styles from './Retainers.module.css';
 
 /** What a search takes. The fee and whether anyone could leave come from the view. */
@@ -103,10 +112,11 @@ export function Applicants() {
   const view = usePlayerView();
   const sessionId = useGame()?.session_id ?? null;
   const feed = useFeed();
+  const { hasOlder } = useOlderFeed();
   const permission = useCanSend('seek_retainers');
   const firstReason = useFirstReason();
   const offerReason = useOfferReason();
-  const { send, pending } = useSendCommand();
+  const { send, pendingType } = useSendCommand();
   const [wrapper, heading] = usePanelHeading();
   const [offerTo, setOfferTo] = useState<ApplicantView | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -143,7 +153,7 @@ export function Applicants() {
           <Button
             variant="secondary"
             icon="search"
-            loading={pending}
+            loading={pendingType === 'seek_retainers'}
             disabled={reason !== null}
             disabledReason={reason}
             onClick={() => void look()}
@@ -175,7 +185,7 @@ export function Applicants() {
           <EmptyState
             size="compact"
             icon="users"
-            title="No one yet"
+            title={searchUnknown(feed, hasOlder, sessionId) ? 'No one for hire' : 'No one yet'}
             description="People for hire show here after you look for retainers."
           />
         ) : search.applicants.length === 0 ? (

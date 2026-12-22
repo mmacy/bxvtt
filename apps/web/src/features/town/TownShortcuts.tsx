@@ -1,26 +1,31 @@
 import { useAction, useShortcut } from '@/app';
+import { useDialogOpen } from '@/ui';
 import { usePartyAccess, useSetOut, useTownServices } from './hooks';
 import { useRest } from './RestAndPrepare';
 import { useTownUi, type TownSection } from './townUi';
 
 /** Registers the shortcut that opens one page of the town. */
 function usePlaceShortcut(id: string, section: TownSection, keys: string, label: string, enabled: boolean) {
+  const dialogOpen = useDialogOpen();
   useShortcut({
     id: `town.${id}`,
     keys,
     label,
     group: 'Town',
     enabled,
+    // A dialog belongs to the page behind it, such as an offer to a person for hire, so the page stays. The
+    // shortcut stays enabled, because the list of keyboard shortcuts is a dialog too and shows only those.
     run: () => {
-      useTownUi.getState().setSection(section, null, null);
+      if (!dialogOpen) useTownUi.getState().setSection(section, null, null);
     },
   });
 }
 
 /**
  * The town's keyboard shortcuts and command palette actions: the outfitter, the temple, the treasure buyers, the
- * inn, the retainers, resting, and setting out. They add no controls to the screen, because the square's cards and the **Leave
- * town** card already show each place. Each is enabled only when its command is legal and the viewer may send it.
+ * inn, the retainers, resting, and setting out. They add no controls to the screen, because the square's cards and the
+ * **Leave town** card already show each place. Each is enabled only when its command is legal and the viewer may send
+ * it.
  */
 export function TownShortcuts() {
   const services = useTownServices();
@@ -31,6 +36,7 @@ export function TownShortcuts() {
   const { rest, pending } = useRest();
   const restAccess = usePartyAccess('rest');
 
+  const dialogOpen = useDialogOpen();
   const on = !leaveOpen;
   usePlaceShortcut('outfitter', 'outfitter', 'o', 'Go to the outfitter', services.outfitter && on);
   usePlaceShortcut('temple', 'temple', 't', 'Go to the temple', services.temple && on);
@@ -53,7 +59,9 @@ export function TownShortcuts() {
     label: 'Set out for the dungeon',
     group: 'Town',
     enabled: canLeave && on,
-    run: () => setLeaveOpen(true),
+    run: () => {
+      if (!dialogOpen) setLeaveOpen(true);
+    },
   });
   useAction({
     id: 'town.leave',

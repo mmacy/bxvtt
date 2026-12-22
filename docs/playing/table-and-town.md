@@ -128,7 +128,7 @@ A retainer is someone a player character pays to join the party. The player of t
 2. Select **Look for retainers**. The search takes a day, and the line beside the button gives the fee when the town charges one. Searching is a party action, so only the caller or a referee can do it, unless your referee lets anyone with a character act for the party. Everyone at the table sees who turns up under **For hire**. Another search can bring in new people, but some of those you haven't hired might leave.
 3. Select **Make an offer** beside someone. You can hire for the characters you play, and a referee can hire for any character.
 4. Under **Employer**, choose the character who hires them. Each button shows how many retainers the character has and the most their Charisma allows. When a character can't make the offer, their button is unavailable and gives the reason on hover and keyboard focus.
-5. Choose a **Wage** and a **Share of treasure**. Each starts at what the person asks for. Choose **Another wage** or **Another share** to enter a different amount. A better offer is more likely to be accepted, and a poor one can offend.
+5. Choose a **Wage** and a **Share of treasure**. Each starts at what the person asks for. Choose **Another wage** or **Another share** to enter a different amount. Offering more can help, and offering less can offend them.
 6. Select **Make offer**. The game rolls their answer, and the dialog shows it:
    - **Hired:** They join at the back of the marching order. Select **Open sheet** to see what they can do.
    - **Refused:** They won't consider another offer from that character. When another of your characters can still ask, select **Offer as** followed by the character's name to try again with the same terms.
@@ -144,12 +144,12 @@ A retainer earns their share of the treasure when the party returns to town, and
 
 1. Select **Settle up** in the banner. The **Settle up** card lists each retainer with what they are owed and what it is for, such as **share of treasure** or **back pay**.
 2. If the party has gems or jewellery to sell, select **Sell treasure first** to open the treasure buyers' page. **Retainers** at the top of that page brings you back, with any bonuses you entered still there.
-3. To give someone a bonus, enter it in gold pieces beside their name. A bonus can make a retainer more loyal.
+3. To give someone a bonus, enter it in gold pieces beside their name. A bonus can make a retainer more loyal. Only a retainer who has come back from an adventure since you last settled up has a bonus field.
 4. Check **Party's coin**, **Owed**, **Bonuses**, and **Left over**, and then select **Pay** followed by the total, such as **Pay 58 gp**.
 
 The coins come from the whole party's purses. The **Settled up** card then shows what each retainer received and from whose purse. A retainer who quits has a **Quit** badge there and leaves the party.
 
-When the party has less coin than it owes, **Short by** takes the place of **Left over**, bonuses are unavailable, and the button reads **Pay what you can**. The party still owes the rest. Unpaid retainers become less loyal, and if one leaves while still owed, their employer's reputation gets worse.
+When the party has less coin than it owes, **Short by** takes the place of **Left over**, bonuses are unavailable, and the button reads **Pay what you can**. If the party can pay what it owes but not the bonuses, such as after someone spends coins while you enter them, **Pay** is unavailable until you lower a bonus. The party still owes the rest. Unpaid retainers become less loyal, and if one leaves while still owed, their employer's reputation gets worse.
 
 Only the caller or a referee can settle up, unless anyone with a character can act for the party. Other players see the same card with the amounts and who can pay.
 

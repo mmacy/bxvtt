@@ -2,7 +2,7 @@ import type { ApplicantView, Rejection } from '@bxvtt/shared/bxapi';
 import type { CommandResult, GameState } from '@bxvtt/shared/protocol';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { useTableUi } from '@/app';
+import { ShortcutLayer, useTableUi } from '@/app';
 import { fixtureSnapshot, type FixtureRole, type Snapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
 import { resetDungeonCache } from './hooks';
@@ -69,7 +69,14 @@ function setup(snapshot: Snapshot, section: 'square' | 'retainers' = 'retainers'
   const api = createFakeApi();
   stubCatalog(api, { items: [] });
   useTownUi.setState({ section });
-  return { ...renderWithTable(<TownStage />, { snapshot, api }), api, snapshot };
+  const rendered = renderWithTable(
+    <>
+      <ShortcutLayer />
+      <TownStage />
+    </>,
+    { snapshot, api },
+  );
+  return { ...rendered, api, snapshot };
 }
 
 function panel(title: string): HTMLElement {
@@ -182,6 +189,20 @@ describe('looking for people', () => {
     first.unmount();
     after([KESTREL.id]);
     expect(screen.getByText('No one left')).toBeInTheDocument();
+  });
+
+  it("doesn't say that nobody has looked when the feed here might leave the search out", () => {
+    const snapshot = town();
+    snapshot.feed.has_more = true;
+    const first = setup(snapshot);
+    expect(screen.getByText('No one for hire')).toBeInTheDocument();
+    expect(screen.queryByText('No one yet')).not.toBeInTheDocument();
+    first.unmount();
+    // A restored save is another session, and the feed keeps the entries of the one before.
+    const restored = town();
+    restored.feed.entries = [gameEntry(9, 'seek_retainers', [])];
+    setup(restored);
+    expect(screen.getByText('No one for hire')).toBeInTheDocument();
   });
 
   it('gives the reason when the party cannot pay for a search', () => {
@@ -343,6 +364,38 @@ describe('an offer', () => {
     const alert = await within(dialog).findByRole('alert');
     expect(alert).toHaveTextContent("Couldn't make the offer");
     expect(alert).toHaveTextContent("Brenna's Charisma allows 1 retainer at most.");
+    await user.click(within(dialog).getByRole('radio', { name: 'Full share' }));
+    expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Make offer' }));
+    expect(await within(dialog).findByRole('alert')).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: /^Wren/ }));
+    expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('stays open until the answer comes', async () => {
+    const snapshot = hiring();
+    const { api, user, dialog } = await openOffer(snapshot);
+    let answer: (result: CommandResult) => void = () => undefined;
+    api.sendCommand.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    await user.click(within(dialog).getByRole('button', { name: 'Make offer' }));
+    expect(within(dialog).getByRole('button', { name: 'Cancel' })).toBeDisabled();
+    await user.click(within(dialog).getByRole('button', { name: 'Close' }));
+    await user.keyboard('{Escape}');
+    expect(screen.getByRole('dialog', { name: 'Make an offer' })).toBeInTheDocument();
+    act(() => answer(accepted(gameOf(snapshot), answered('accepted'))));
+    expect(await screen.findByRole('dialog', { name: 'Hired' })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it("keeps the town's shortcuts from leaving the page behind it", async () => {
+    const { user } = await openOffer(hiring());
+    for (const key of ['o', 'm', 'g']) await user.keyboard(key);
+    expect(screen.getByRole('dialog', { name: 'Make an offer' })).toBeInTheDocument();
+    expect(useTownUi.getState()).toMatchObject({ section: 'retainers', leaveOpen: false });
+    await user.keyboard('{Escape}');
+    await user.keyboard('o');
+    expect(useTownUi.getState().section).toBe('outfitter');
   });
 });
 
@@ -427,6 +480,133 @@ describe('settling up', () => {
     expect(api.sendCommand.mock.calls[0]?.[1]).toEqual({ command_type: 'settle_retainers', bonuses: [] });
   });
 
+  it('follows a bonus while you type it, and pays the amount on the button', async () => {
+    const snapshot = owing();
+    const { api, user } = setup(snapshot);
+    await user.click(screen.getByRole('spinbutton', { name: BONUS }));
+    await user.keyboard('{Control>}a{/Control}12');
+    api.sendCommand.mockResolvedValue(accepted(gameOf(snapshot)));
+    await user.click(screen.getByRole('button', { name: 'Pay 22 gp' }));
+    expect(api.sendCommand.mock.calls[0]?.[1]).toEqual({
+      command_type: 'settle_retainers',
+      bonuses: [{ member_id: 'character-0005', bonus_cp: 1200 }],
+    });
+  });
+
+  it('counts no more than the party has while you type a bonus', async () => {
+    const { user } = setup(owing());
+    await user.click(screen.getByRole('spinbutton', { name: BONUS }));
+    await user.keyboard('{Control>}a{/Control}99');
+    expect(screen.getByRole('button', { name: 'Pay 25 gp' })).toBeEnabled();
+    await user.tab();
+    expect(screen.getByRole('spinbutton', { name: BONUS })).toHaveValue('15');
+  });
+
+  it("can't pay when the coin for a bonus is gone, until the bonus fits again", async () => {
+    const snapshot = owing();
+    const { api, store, user } = setup(snapshot);
+    await user.click(screen.getByRole('spinbutton', { name: BONUS }));
+    await user.keyboard('{End}');
+    act(() =>
+      store.getState().receiveGame(accepted(gameOf(snapshot), [], { town_settle_funds_cp: 2000 }).game),
+    );
+    const settle = panel('Settle up');
+    expect(within(settle).queryByText('Left over')).not.toBeInTheDocument();
+    expect(within(settle).getByText('Short by').nextSibling).toHaveTextContent('5 gp');
+    const pay = within(settle).getByRole('button', { name: 'Pay 25 gp' });
+    expect(pay).toHaveAccessibleDescription(
+      'What you owe and the bonuses come to 25 gp, but the party has only 20 gp.',
+    );
+    await user.click(pay);
+    expect(api.sendCommand).not.toHaveBeenCalled();
+    await user.click(within(settle).getByRole('spinbutton', { name: BONUS }));
+    await user.keyboard('{End}');
+    expect(within(settle).getByText('Left over').nextSibling).toHaveTextContent('0 gp');
+    expect(within(settle).getByRole('button', { name: 'Pay 20 gp' })).toBeEnabled();
+  });
+
+  it('offers a bonus only for someone who waits to settle up', () => {
+    const snapshot = owing();
+    addRetainer(snapshot, 'Brenna', { id: 'character-0007', name: 'Hild', owed: 100 });
+    const first = setup(snapshot);
+    expect(panel('Settle up')).toHaveTextContent('Hild');
+    expect(screen.getAllByRole('spinbutton')).toHaveLength(2);
+    expect(screen.queryByRole('spinbutton', { name: /Hild/ })).not.toBeInTheDocument();
+    first.unmount();
+    const backPay = town();
+    addRetainer(backPay, 'Brenna', { owed: 100 });
+    Object.assign(gameOf(backPay).view, { town_settle_rejections: [], town_settle_funds_cp: 500 });
+    setup(backPay);
+    expect(screen.queryByRole('spinbutton')).not.toBeInTheDocument();
+    expect(screen.queryByText('A bonus can make a retainer more loyal.')).not.toBeInTheDocument();
+    expect(screen.queryByText('Bonuses')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Pay 1 gp' })).toBeEnabled();
+  });
+
+  it('takes a refusal away once you change a bonus', async () => {
+    const snapshot = owing();
+    const { api, user } = setup(snapshot);
+    api.sendCommand.mockResolvedValue(
+      refused(gameOf(snapshot), 'town.retainers.bonus_unaffordable', { cost_cp: 2000, funds_cp: 1500 }),
+    );
+    await user.click(screen.getByRole('button', { name: 'Pay 10 gp' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't settle up");
+    await user.click(screen.getByRole('spinbutton', { name: BONUS }));
+    await user.keyboard('{ArrowUp}');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('shows work only on the button you pressed', async () => {
+    const { api, user } = setup(owing());
+    api.sendCommand.mockReturnValue(new Promise(() => undefined));
+    const pay = screen.getByRole('button', { name: 'Pay 10 gp' });
+    await user.click(pay);
+    expect(pay).toHaveAttribute('aria-busy', 'true');
+    expect(screen.getByRole('button', { name: 'Look for retainers' })).not.toHaveAttribute('aria-busy');
+  });
+
+  it('drops the bonuses when someone else settles up, on whatever page you are', () => {
+    const snapshot = owing();
+    const { store } = setup(snapshot, 'square');
+    act(() => useTownUi.getState().setBonus('character-0005', 10));
+    const settled = structuredClone(gameOf(snapshot).view.party);
+    for (const member of settled) if (member.retainer) member.retainer.unsettled = false;
+    act(() => store.getState().receiveGame(accepted(gameOf(snapshot), [], { party: settled }).game));
+    expect(useTownUi.getState().settleDraft).toEqual({});
+  });
+
+  it('drops the bonuses for a settlement that it learns of from the feed', () => {
+    const { store } = setup(owing());
+    act(() => useTownUi.getState().setBonus('character-0005', 10));
+    const entry = gameEntry(9999, 'settle_retainers', [
+      { event_type: 'retainers_settled', code: 'town.retainers.settled', visibility: 'player' },
+    ]);
+    act(() => store.getState().receiveFeedPage({ entries: [entry], has_more: false }, 'newer'));
+    expect(useTownUi.getState().settleDraft).toEqual({});
+  });
+
+  it('drops the bonuses when the party leaves town', () => {
+    const { unmount } = setup(owing());
+    act(() => useTownUi.getState().setBonus('character-0005', 10));
+    unmount();
+    expect(useTownUi.getState().settleDraft).toEqual({});
+  });
+
+  it('drops the bonuses and the carts when the game changes, and keeps them within a game', () => {
+    const snapshot = owing();
+    const { store } = setup(snapshot);
+    act(() => {
+      useTownUi.getState().setBonus('character-0005', 10);
+      useTownUi.setState({ carts: { [BRENNA]: {} } });
+    });
+    act(() => store.getState().receiveGame(accepted(gameOf(snapshot)).game));
+    expect(Object.keys(useTownUi.getState().carts)).toEqual([BRENNA]);
+    expect(useTownUi.getState().settleDraft).toEqual({ 'character-0005': 10 });
+    const other = { ...gameOf(snapshot), session_id: 'ses_other', revision: 99 };
+    act(() => store.getState().receiveGame(other));
+    expect(useTownUi.getState()).toMatchObject({ settleDraft: {}, carts: {}, sessionId: 'ses_other' });
+  });
+
   it('goes to sell treasure and comes back with the bonuses kept', async () => {
     const snapshot = owing();
     giveValuables(snapshot, 'Brenna', [{ id: 'gem-1', kind: 'gem', name: 'Ruby', value: 50 }]);
@@ -477,6 +657,9 @@ describe('the employers', () => {
     expect(within(employers).queryByRole('button', { name: 'Dismiss Wat Reedy' })).not.toBeInTheDocument();
     await user.click(within(employers).getByRole('button', { name: 'Dismiss Ysolde Fenn' }));
     expect(screen.getByRole('alertdialog', { name: 'Dismiss Ysolde Fenn?' })).toBeInTheDocument();
+    await user.keyboard('o');
+    expect(screen.getByRole('alertdialog', { name: 'Dismiss Ysolde Fenn?' })).toBeInTheDocument();
+    expect(useTownUi.getState().section).toBe('retainers');
   });
 
   it('keeps a dead character while someone living works for them, with the way to play that person', async () => {

@@ -359,6 +359,17 @@ export function OfferDialog({ applicant, onClose, returnFocus }: OfferDialogProp
     close.current();
   }, [gone, applicant.name]);
 
+  /** Changes the offer. The reason that the last one was refused goes with it. */
+  const change = (apply: () => void) => {
+    setError(null);
+    apply();
+  };
+
+  // Closing now would hide the answer, and the person might already be in the party.
+  const dismiss = () => {
+    if (!sending) onClose();
+  };
+
   const submit = async () => {
     if (employer === null || sending) return;
     setError(null);
@@ -402,7 +413,7 @@ export function OfferDialog({ applicant, onClose, returnFocus }: OfferDialogProp
   const footer =
     answer === null ? (
       <>
-        <Button variant="ghost" onClick={onClose}>
+        <Button variant="ghost" disabled={sending} onClick={dismiss}>
           Cancel
         </Button>
         <Button
@@ -450,7 +461,7 @@ export function OfferDialog({ applicant, onClose, returnFocus }: OfferDialogProp
     <Dialog
       open={!gone}
       onOpenChange={(open) => {
-        if (!open) onClose();
+        if (!open) dismiss();
       }}
       title={answer === null ? 'Make an offer' : TITLES[answer.kind]}
       size="md"
@@ -473,15 +484,20 @@ export function OfferDialog({ applicant, onClose, returnFocus }: OfferDialogProp
           </div>
           <div className={styles.field}>
             <h3 className={styles.legend}>Employer</h3>
-            <Employer members={members} value={chosen} onChange={setChosen} disabledReason={refusalOf} />
+            <Employer
+              members={members}
+              value={chosen}
+              onChange={(id) => change(() => setChosen(id))}
+              disabledReason={refusalOf}
+            />
           </div>
           <TermsFields
             applicant={applicant}
             terms={terms}
-            onChange={(change) => setTerms((current) => ({ ...current, ...change }))}
+            onChange={(next) => change(() => setTerms((current) => ({ ...current, ...next })))}
           />
           <p className={styles.hint}>
-            The party pays the wage every day. Offering more helps, and offering less can offend them.
+            The party pays the wage every day. Offering more can help, and offering less can offend them.
           </p>
           {error !== null && (
             <Banner tone="danger" title="Couldn't make the offer">

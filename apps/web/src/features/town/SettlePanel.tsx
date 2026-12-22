@@ -3,7 +3,7 @@ import { formatCopper, formatCopperSum } from '@bxvtt/shared/text';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { PersonToken, underTitle, usePartyMember, usePlayerView, useSendCommand } from '@/app';
 import { Badge, Banner, Button, Icon, IconButton, NumberInput, Panel, cx } from '@/ui';
-import { usePartyAccess, useTownServices } from './hooks';
+import { useFirstReason, usePartyAccess, useTownServices } from './hooks';
 import { readInventory } from './inventory';
 import { OutsiderToken } from './parts';
 import {
@@ -14,6 +14,7 @@ import {
   settleSums,
   type ReceiptRow,
   type Retainer,
+  waitingToSettle,
 } from './hiring';
 import { useTownUi } from './townUi';
 import styles from './Retainers.module.css';
@@ -29,6 +30,8 @@ export interface Settlement {
   /** Why the last attempt failed, or `null`. */
   error: string | null;
   pending: boolean;
+  /** Drops the error once the viewer changes what they pay. */
+  clearError: () => void;
   /** Pays what the party owes, and the bonuses that the viewer filled in. */
   pay: (bonuses: ReadonlyArray<{ member_id: string; bonus_cp: number }>) => Promise<void>;
 }
@@ -36,7 +39,7 @@ export interface Settlement {
 /** The state of settling up on the Retainers page. It lasts as long as the page is open. */
 export function useSettlement(): Settlement {
   const view = usePlayerView();
-  const { send, pending } = useSendCommand();
+  const { send, pendingType } = useSendCommand();
   const clearBonuses = useTownUi((s) => s.clearBonuses);
   const [receipt, setReceipt] = useState<ReceiptRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -59,7 +62,8 @@ export function useSettlement(): Settlement {
     closeReceipt: () => setReceipt(null),
     announcement: receipt === null ? '' : receiptSummary(receipt),
     error,
-    pending,
+    pending: pendingType === 'settle_retainers',
+    clearError: () => setError(null),
     pay,
   };
 }
@@ -74,14 +78,27 @@ function Sum({ label, cp, short = false }: { label: string; cp: number; short?: 
   );
 }
 
-function SettleRow({ member, bonus }: { member: Retainer; bonus: { max: number; short: boolean } | null }) {
+/** What the bonus field lets the viewer enter, and what to do with it. */
+interface BonusField {
+  max: number;
+  short: boolean;
+  onChange: (gold: number) => void;
+}
+
+function SettleRow({
+  member,
+  bonus,
+}: {
+  member: Retainer;
+  /** `null` for a viewer who can't pay, and for a retainer who has settled up, whose loyalty a bonus doesn't change. */
+  bonus: BonusField | null;
+}) {
   const employer = usePartyMember(member.retainer.employer_id);
   const value = useTownUi((s) => s.settleDraft[member.id] ?? 0);
-  const setBonus = useTownUi((s) => s.setBonus);
   const { owed_cp: owed } = member.retainer;
   const owedLine = owedFor(member.retainer);
   return (
-    <li className={cx(styles.settleRow, bonus === null && styles.settleRowRead)}>
+    <li className={styles.settleRow}>
       <PersonToken id={member.id} />
       <div className={styles.who}>
         <span className={styles.name}>{member.name}</span>
@@ -92,11 +109,19 @@ function SettleRow({ member, bonus }: { member: Retainer; bonus: { max: number; 
         {owedLine !== null && <span>{owedLine}</span>}
       </div>
       {bonus !== null && (
-        <div className={styles.bonus}>
+        <div
+          className={styles.bonus}
+          // The field reports a typed number when it loses focus. The button names what the party pays, so it has to
+          // follow each key.
+          onInput={(event) => {
+            const text = event.target instanceof HTMLInputElement ? event.target.value : '';
+            if (/^\d*$/.test(text)) bonus.onChange(Math.min(Number(text), bonus.max));
+          }}
+        >
           <NumberInput
             aria-label={`Bonus for ${member.name}, in gold pieces`}
             value={bonus.short ? 0 : value}
-            onChange={(next) => setBonus(member.id, next ?? 0)}
+            onChange={(next) => bonus.onChange(next ?? 0)}
             min={0}
             max={bonus.max}
             step={10}
@@ -120,12 +145,22 @@ function SettleForm({ settlement }: { settlement: Settlement }) {
   const sale = usePartyAccess('sell_treasure');
   const services = useTownServices();
   const draft = useTownUi((s) => s.settleDraft);
+  const setBonus = useTownUi((s) => s.setBonus);
+  const firstReason = useFirstReason();
   const sellToSettle = useTownUi((s) => s.sellToSettle);
   const party = view?.party ?? [];
   const retainers = retainersInService(party);
   const sums = settleSums(retainers, view?.town_settle_funds_cp ?? 0, access.allowed ? draft : {});
-  const { short } = sums;
+  const { short, over } = sums;
   const total = sums.owed + sums.bonuses;
+  const waiting = access.allowed ? waitingToSettle(party) : [];
+  // The refusal that bxapi gives a settlement whose bonuses the party can't pay.
+  const reason = over
+    ? firstReason(
+        [{ code: 'town.retainers.bonus_unaffordable', params: { cost_cp: total, funds_cp: sums.funds } }],
+        'settle_retainers',
+      )
+    : null;
   // Whole gold pieces that no bonus uses yet. It's below 0 when someone spent coin that a bonus was counting on.
   const spare = short ? 0 : Math.floor((sums.funds - total) / 100);
   const canSell =
@@ -133,18 +168,27 @@ function SettleForm({ settlement }: { settlement: Settlement }) {
   const actions = access.allowed || canSell;
   return (
     <Panel title="Settle up" bodyPadding="none">
-      <ul className={styles.list} aria-label="Settle up">
+      <ul className={cx(styles.list, styles.settleList)} aria-label="Settle up">
         {retainers.map((member) => (
           <SettleRow
             key={member.id}
             member={member}
             bonus={
-              access.allowed ? { max: short ? 0 : Math.max(0, spare + (draft[member.id] ?? 0)), short } : null
+              waiting.includes(member)
+                ? {
+                    max: short ? 0 : Math.max(0, spare + (draft[member.id] ?? 0)),
+                    short,
+                    onChange: (gold) => {
+                      settlement.clearError();
+                      setBonus(member.id, gold);
+                    },
+                  }
+                : null
             }
           />
         ))}
       </ul>
-      {access.allowed && !short && (
+      {waiting.length > 0 && !short && (
         <p className={cx(styles.hint, styles.bonusHint)}>A bonus can make a retainer more loyal.</p>
       )}
       {short && (
@@ -170,8 +214,8 @@ function SettleForm({ settlement }: { settlement: Settlement }) {
         <dl className={styles.sums}>
           <Sum label="Party's coin" cp={sums.funds} />
           <Sum label="Owed" cp={sums.owed} />
-          {access.allowed && <Sum label="Bonuses" cp={sums.bonuses} />}
-          <Sum label={short ? 'Short by' : 'Left over'} cp={sums.rest} short={short} />
+          {waiting.length > 0 && <Sum label="Bonuses" cp={sums.bonuses} />}
+          <Sum label={short || over ? 'Short by' : 'Left over'} cp={sums.rest} short={short || over} />
         </dl>
         {actions && (
           <div className={styles.actions}>
@@ -185,11 +229,13 @@ function SettleForm({ settlement }: { settlement: Settlement }) {
                 variant="primary"
                 icon="coins"
                 loading={settlement.pending}
+                disabled={reason !== null}
+                disabledReason={reason}
                 onClick={() =>
                   void settlement.pay(
                     short
                       ? []
-                      : retainers.flatMap((member) => {
+                      : waiting.flatMap((member) => {
                           const gold = draft[member.id] ?? 0;
                           return gold > 0 ? [{ member_id: member.id, bonus_cp: gold * 100 }] : [];
                         }),

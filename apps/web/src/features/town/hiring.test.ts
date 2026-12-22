@@ -75,7 +75,9 @@ describe('what an amount owed is for', () => {
 });
 
 describe('the sums of a settlement', () => {
-  const retainers = retainersInService(party({ id: 'a', owed: 500 }, { id: 'b', owed: 250 }));
+  const retainers = retainersInService(
+    party({ id: 'a', owed: 500, unsettled: true }, { id: 'b', owed: 250, unsettled: true }),
+  );
 
   it('adds the bonuses to what the party owes', () => {
     expect(settleSums(retainers, 2000, { a: 5, gone: 9 })).toEqual({
@@ -84,6 +86,21 @@ describe('the sums of a settlement', () => {
       bonuses: 500,
       rest: 750,
       short: false,
+      over: false,
+    });
+  });
+
+  it('counts no bonus for someone who has settled up', () => {
+    const settled = retainersInService(party({ id: 'a', owed: 500, unsettled: false }));
+    expect(settleSums(settled, 2000, { a: 5 })).toMatchObject({ bonuses: 0, rest: 1500 });
+  });
+
+  it('gives what the bonuses lack when the party can pay only what it owes', () => {
+    expect(settleSums(retainers, 1000, { a: 5 })).toMatchObject({
+      bonuses: 500,
+      rest: 250,
+      short: false,
+      over: true,
     });
   });
 
@@ -134,6 +151,17 @@ describe('the receipt', () => {
     );
     expect(rows[0]).toMatchObject({ from: 'The party had no coin.', owed: 1000, paid: 0 });
     expect(receiptSummary(rows)).toBe('The party paid nothing.');
+  });
+
+  it('says that the coin ran out when someone else was paid', () => {
+    const rows = receiptOf(
+      events(
+        paid('ysolde', { paid_cp: 1000, payers: ['character-0001'], payments_cp: [1000] }),
+        paid('wat', { paid_cp: 0, owed_cp: 500, payers: [], payments_cp: [] }),
+      ),
+      people,
+    );
+    expect(rows.map((row) => row.from)).toEqual(["From Brenna's purse", 'The party ran out of coin.', null]);
   });
 });
 

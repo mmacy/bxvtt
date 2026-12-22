@@ -8,6 +8,10 @@ import { create } from 'zustand';
 export type TownSection = 'square' | 'outfitter' | 'temple' | 'treasure' | 'rest' | 'retainers';
 
 export interface TownUiState {
+  /** The game that the rest of this state belongs to, or `null` before the town has shown one. */
+  sessionId: string | null;
+  /** Starts over when the town shows another game, whose `character-0001` is someone else. */
+  enterGame: (sessionId: string) => void;
   section: TownSection;
   /** The name of the card that opened the page, or `null` when a shortcut, the palette, or a button did. */
   placeName: string | null;
@@ -65,6 +69,7 @@ export interface RestReport {
 }
 
 const INITIAL = {
+  sessionId: null,
   section: 'square',
   placeName: null,
   originCard: null,
@@ -80,6 +85,11 @@ const INITIAL = {
 
 export const useTownUi = create<TownUiState>()((set) => ({
   ...INITIAL,
+  enterGame: (sessionId) =>
+    set((state) => {
+      if (state.sessionId === sessionId) return state;
+      return state.sessionId === null ? { sessionId } : { ...INITIAL, sessionId };
+    }),
   setSection: (section, placeName, originCard) =>
     set({ section, placeName, originCard, sellingToSettle: false }),
   sellToSettle: () => set({ section: 'treasure', sellingToSettle: true }),

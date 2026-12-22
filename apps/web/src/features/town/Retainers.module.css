@@ -262,16 +262,21 @@
 }
 
 /* Settling up */
-.settleRow {
+/* The rows share their columns, because only some of them have a bonus field. The first column holds a row's padding
+   and the token. */
+.settleList {
   display: grid;
-  grid-template-columns: 40px minmax(0, 1.2fr) minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--space-2) var(--space-3);
-  padding: var(--space-3);
+  grid-template-columns: calc(40px + var(--space-3)) minmax(0, 1.2fr) minmax(0, 1fr) auto;
+  column-gap: var(--space-3);
 }
 
-.settleRowRead {
-  grid-template-columns: 40px minmax(0, 1.2fr) minmax(0, 1fr);
+.settleRow {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  row-gap: var(--space-2);
+  padding: var(--space-3);
 }
 
 .bonus {
@@ -382,9 +387,8 @@
     grid-column: 3;
   }
 
-  .settleRow,
-  .settleRowRead {
-    grid-template-columns: 40px minmax(0, 1fr);
+  .settleList {
+    grid-template-columns: calc(40px + var(--space-3)) minmax(0, 1fr);
   }
 
   .settleRow > .bonus,
