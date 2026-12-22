@@ -103,6 +103,11 @@ export const EntryNames = z.object({
    * osrlib 2.35.0 has none. Optional in the type so that older fixtures and stored entries still parse.
    */
   applicants: z.record(z.string(), z.string()).optional(),
+  /**
+   * The IDs of the members the events name who were turned to stone before the command, from the player view, so the
+   * line for a dismissed retainer says that the party leaves a statue behind. Missing when there are none.
+   */
+  petrified: z.array(z.string()).optional(),
   /** Group labels by group ID. */
   groups: z.record(z.string(), EntryLabel),
   /** The label of each monster's group, by monster ID (`monster-0003`) or NPC ID (`npc-0001`). */

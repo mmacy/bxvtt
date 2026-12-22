@@ -91,6 +91,13 @@ export interface TextContext {
    * party under a new ID.
    */
   applicants?: Record<string, string>;
+  /**
+   * The names of the adventure's characters who can join the party, by the ID the adventure gives each. A command and
+   * an event name one by `character_ref`. `extendContextWithReferee` fills it from the adventure. Referee clients only.
+   */
+  cast?: Record<string, string>;
+  /** The members whom a feed entry records as turned to stone before its command. `describeGameEntry` sets it. */
+  petrified?: readonly string[];
   /** Monster groups by ID (`group-0001`). */
   groups: Record<string, GroupInfo>;
   /** Individual monsters and NPC adventurers by ID (`monster-0003`, `npc-0001`), where a referee knows them. */
@@ -633,6 +640,12 @@ export function extendContextWithReferee(ctx: TextContext, view: RefereeViewLike
 
 function readAdventure(ctx: TextContext, adventure: unknown): void {
   if (!isRecord(adventure)) return;
+  for (const character of asArray(adventure.characters)) {
+    if (!isRecord(character)) continue;
+    const id = asString(character.id);
+    const name = asString(character.name);
+    if (id && name) (ctx.cast ??= {})[id] = name;
+  }
   const town = adventure.town;
   if (isRecord(town) && asString(town.name)) ctx.townName = asString(town.name);
   for (const dungeon of asArray(adventure.dungeons)) {
@@ -904,6 +917,8 @@ export interface EntryLabelLike {
 /** Loose shape of a game feed entry's `names` from the bxvtt server. A protocol `EntryNames` fits it. */
 export interface EntryNamesLike {
   members?: Readonly<Record<string, string>>;
+  /** The members the events name who were turned to stone before the command. */
+  petrified?: readonly string[];
   /** The names of the people for hire, by applicant ID. An entry stored before osrlib 2.35.0 has none. */
   applicants?: Readonly<Record<string, string>>;
   groups?: Readonly<Record<string, EntryLabelLike>>;
@@ -1085,10 +1100,11 @@ export function extendContextWithEvents(ctx: TextContext, events: readonly Learn
         const name = asString(event.name);
         if (characterId && name) {
           const info: MemberInfo = { name };
-          const classId = asString(event.class_id);
+          // A companion whose sheet the players don't see goes by the class they seem to have, for the referee too, as in
+          // the player view. The level in a player's copy is 0.
+          const classId = asString(event.shown_class_id) ?? asString(event.class_id);
           const level = asNumber(event.level);
           if (classId) info.classId = classId;
-          // The level in a player's copy is 0 for a newcomer whose sheet the players don't see.
           if (level !== undefined && asString(event.shown_class_id) === undefined) info.level = level;
           edit().members[characterId] = info;
         }
@@ -1138,6 +1154,7 @@ export function cloneContext(ctx: TextContext): TextContext {
     dungeons: { ...ctx.dungeons },
   };
   if (ctx.applicants !== undefined) copy.applicants = { ...ctx.applicants };
+  if (ctx.cast !== undefined) copy.cast = { ...ctx.cast };
   if (ctx.levels !== undefined) copy.levels = { ...ctx.levels };
   if (ctx.itemsPlural !== undefined) copy.itemsPlural = { ...ctx.itemsPlural };
   if (ctx.valuablePhrases !== undefined) copy.valuablePhrases = { ...ctx.valuablePhrases };
@@ -1170,6 +1187,7 @@ export function mergeContexts(...contexts: readonly TextContext[]): TextContext 
     Object.assign(merged.areas, ctx.areas);
     Object.assign(merged.dungeons, ctx.dungeons);
     if (ctx.applicants !== undefined) merged.applicants = { ...merged.applicants, ...ctx.applicants };
+    if (ctx.cast !== undefined) merged.cast = { ...merged.cast, ...ctx.cast };
     if (ctx.levels !== undefined) merged.levels = { ...merged.levels, ...ctx.levels };
     if (ctx.reversedSpells !== undefined)
       merged.reversedSpells = { ...merged.reversedSpells, ...ctx.reversedSpells };
@@ -1277,11 +1295,14 @@ export function memberName(id: string | null | undefined, ctx: TextContext): str
   return isEntityId(id) ? entityName(id, ctx) : (referenceName(id) ?? prettifyId(id));
 }
 
-/**
- * The name of a person for hire in town, by applicant ID, or `undefined` when the context doesn't know them.
- */
-export function applicantName(id: string, ctx: TextContext): string | undefined {
-  return ctx.applicants?.[id];
+/** The name of a person for hire in town, by applicant ID, or `that person` when the context doesn't know them. */
+export function applicantName(id: string, ctx: TextContext): string {
+  return ctx.applicants?.[id] ?? 'that person';
+}
+
+/** The name of one of the adventure's characters, which only a referee's context knows. */
+export function castName(ref: string, ctx: TextContext): string {
+  return ctx.cast?.[ref] ?? 'that character';
 }
 
 /**

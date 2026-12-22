@@ -335,7 +335,7 @@ describe('Waiting to join, for the referee', () => {
     [
       'party_invalid',
       422,
-      "The party is full, so Tinks can't join. A member who died stays in the party until you remove them.",
+      "The party is full, so Tinks can't join. A member who died stays in the party until someone removes them.",
     ],
     ['duplicate_character', 409, 'Tinks is already in the party.'],
     ['game_active', 409, 'Tinks is in the party. Retire Tinks first.'],

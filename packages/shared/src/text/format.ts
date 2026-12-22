@@ -204,6 +204,8 @@ export function areaNameInSentence(name: string): string {
  * `fighter`, `Magic-User` gives `magic-user`, and `Warlock of Sarn` gives `warlock of Sarn`.
  */
 export function classInSentence(name: string): string {
+  // The rules' own two-word class isn't a proper name, though its name has two capitals.
+  if (name.trim() === 'Normal Human') return 'normal human';
   const words = name.trim().split(/\s+/);
   const link = words.findIndex((word, index) => index > 0 && PLACE_LINKS.has(word.toLowerCase()));
   const head = link < 0 ? words : words.slice(0, link);
@@ -409,6 +411,35 @@ export function coinsPhrase(coins: Coins): string {
 /** Format a value in gold pieces: `120 gp`. */
 export function formatGold(gp: number): string {
   return `${formatInteger(gp)} gp`;
+}
+
+/**
+ * Describe an amount in copper pieces, highest coin first, in gold, silver, and copper pieces: `2 gp and 5 sp`, `1 gp,
+ * 3 sp, and 5 cp`, or `nothing`. bxapi gives a wage and a debt in copper pieces.
+ */
+export function formatCopper(cp: number): string {
+  const parts = [
+    [Math.floor(cp / 100), 'gp'],
+    [Math.floor((cp % 100) / 10), 'sp'],
+    [cp % 10, 'cp'],
+  ] as const;
+  return (
+    joinList(parts.flatMap(([n, coin]) => (n === 0 ? [] : [`${formatInteger(n)} ${coin}`]))) || 'nothing'
+  );
+}
+
+/** A retainer's share of treasure, as a percentage of a player character's: `a half share of treasure`. */
+export function sharePhrase(percent: number): string {
+  if (percent === 0) return 'no share of treasure';
+  if (percent === 50) return 'a half share of treasure';
+  if (percent === 100) return 'a full share of treasure';
+  return `${percent}% of a full share of treasure`;
+}
+
+/** What a retainer works for: `1 gp a day and a half share of treasure`. */
+export function termsPhrase(wageCpPerDay: number, sharePercent: number): string {
+  const wage = wageCpPerDay === 0 ? 'no wage' : `${formatCopper(wageCpPerDay)} a day`;
+  return `${wage} and ${sharePhrase(sharePercent)}`;
 }
 
 /** Describe a span of real time in words: `30 minutes`, `1 hour 20 minutes`, `10 seconds`. */

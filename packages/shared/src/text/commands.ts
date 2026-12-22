@@ -491,6 +491,108 @@ export const COMMAND_INFO: Record<string, CommandInfo> = {
     "set a group's morale",
     'Set the morale score a monster group checks against, or clear your ruling.',
   ),
+  seek_retainers: play(
+    'Look for retainers',
+    'Look for retainers',
+    'look for retainers',
+    'Spend a day in town looking for people to hire.',
+  ),
+  offer_retainer: play(
+    'Hire a retainer',
+    'Make offer',
+    'hire a retainer',
+    'Offer a person for hire a daily wage and a share of treasure.',
+  ),
+  settle_retainers: play(
+    'Settle up with retainers',
+    'Settle up',
+    'settle up with retainers',
+    "Pay the retainers what they're owed after an adventure, with a bonus if you like.",
+  ),
+  dismiss_retainer: play(
+    'Dismiss a retainer',
+    'Dismiss',
+    'dismiss a retainer',
+    "Pay a retainer what they're owed and send them away.",
+  ),
+  promote_retainer: play(
+    'Promote a retainer',
+    'Promote',
+    'promote a retainer',
+    'Make the retainer of a dead employer a player character.',
+  ),
+  take_control: play(
+    'Hand over a companion',
+    'Hand over',
+    'hand over a companion',
+    'Choose which player character a companion takes orders from.',
+  ),
+  choose_class: play(
+    'Choose a class',
+    'Choose class',
+    'choose a class',
+    'Give a normal human who has earned experience an adventuring class.',
+  ),
+  set_retainer: referee(
+    "Set a retainer's terms",
+    'Set terms',
+    "set a retainer's terms",
+    "Make a member a retainer, or change a retainer's employer, pay, or loyalty.",
+  ),
+  make_player_character: referee(
+    'Make a member a player character',
+    'Make player character',
+    'make a member a player character',
+    'Turn a retainer or a companion into a player character.',
+  ),
+  grant_control: referee(
+    'Give control of a member',
+    'Give control',
+    'give control of a member',
+    'Let a player give a companion or a retainer their orders.',
+  ),
+  revoke_control: referee(
+    'Take control of a member',
+    'Take control',
+    'take control of a member',
+    "Give a companion's or a retainer's orders yourself.",
+  ),
+  check_loyalty: referee(
+    "Check a retainer's loyalty",
+    'Check loyalty',
+    "check a retainer's loyalty",
+    'Roll a loyalty check. A retainer who fails deserts.',
+  ),
+  set_reputation: referee(
+    "Set an employer's reputation",
+    'Set reputation',
+    "set an employer's reputation",
+    "Change how a character's reputation affects their offers to people for hire.",
+  ),
+  set_hiring_ill_will: referee(
+    "Set the town's ill will",
+    'Set ill will',
+    "set the town's ill will",
+    'Decide whether people in town are less willing to work for the party.',
+  ),
+  join_party: referee(
+    'Add a companion',
+    'Add companion',
+    'add a companion',
+    "Add one of the adventure's characters to the party.",
+  ),
+  leave_party: referee(
+    'Remove a companion',
+    'Remove companion',
+    'remove a companion',
+    "Take one of the adventure's characters out of the party.",
+  ),
+  hold_until_encounter_ends: referee(
+    'Schedule a companion',
+    'Schedule',
+    "schedule a companion's arrival or departure",
+    'Add or remove a companion as soon as the encounter ends.',
+  ),
 };
 
 export const COMMAND_TYPES: readonly string[] = Object.keys(COMMAND_INFO);
@@ -1116,6 +1218,85 @@ export const COMMAND_FIELD_TEXT: Record<string, Record<string, FieldText>> = {
     key: field('Flag name', 'The flag that holds the count. A flag that was never set counts from 0.'),
     by: field('Add', 'How much to add to the count.'),
   },
+  offer_retainer: {
+    character_id: field('Employer', 'The player character who makes the offer.'),
+    applicant_id: field('Person for hire', 'Who gets the offer.'),
+    wage_cp_per_day: field('Wage', 'Copper pieces a day.'),
+    treasure_share_pct: field('Share of treasure', "A percentage of a player character's share."),
+  },
+  settle_retainers: {
+    bonuses: field('Bonuses', 'Extra pay for any of the retainers.'),
+  },
+  dismiss_retainer: {
+    member_id: field('Retainer', 'Who leaves the party.'),
+  },
+  promote_retainer: {
+    member_id: field('Retainer', 'Who becomes a player character.'),
+  },
+  take_control: {
+    member_id: field('Companion', 'Who you hand over.'),
+    character_id: field('Takes orders from', 'The player character who gives the orders from now on.'),
+  },
+  choose_class: {
+    character_id: field('Member', 'The normal human who takes a class.'),
+    class_id: field('Class', 'The class they take.'),
+    spell_ids: field('First spell', 'What a new magic-user has in their spell book.'),
+  },
+  set_retainer: {
+    member_id: field('Member', 'Who the terms are for.'),
+    employer_id: field(
+      'Employer',
+      'The player character they work for. Leave it empty to keep the employer they have.',
+    ),
+    loyalty: field('Loyalty', 'The score they check against. Leave it empty to keep it.'),
+    wage_cp_per_day: field('Wage', 'Copper pieces a day. Leave it empty to keep it.'),
+    treasure_share_pct: field(
+      'Share of treasure',
+      "A percentage of a player character's share. Leave it empty to keep it.",
+    ),
+    xp_share_pct: field(
+      'Share of experience',
+      'The percentage of each award they keep. Leave it empty to keep it.',
+    ),
+    owed_cp: field('Owed', 'Copper pieces the party owes them now. Leave it empty to keep it.'),
+    deserting: field('Deserting', "Whether they're running away from the party."),
+  },
+  make_player_character: {
+    member_id: field('Member', 'Who becomes a player character. The party no longer owes them anything.'),
+  },
+  grant_control: {
+    member_id: field('Member', 'The companion or retainer to give control of.'),
+    character_id: field(
+      'Takes orders from',
+      'The player character who gives the orders. For a retainer, choose their employer.',
+    ),
+  },
+  revoke_control: {
+    member_id: field('Member', 'The companion or retainer to take control of.'),
+  },
+  check_loyalty: {
+    member_id: field('Retainer', 'Who makes the check.'),
+    modifier: field(
+      'Modifier',
+      'Added to their loyalty for this check. A positive number makes it easier to pass.',
+    ),
+  },
+  set_reputation: {
+    character_id: field('Employer', 'The character whose reputation changes.'),
+    reputation: field('Reputation', 'The modifier to their hiring rolls.'),
+  },
+  set_hiring_ill_will: {
+    ill_will: field('Ill will', 'Whether every hiring roll in town takes a penalty.'),
+  },
+  join_party: {
+    character_ref: field('Character', "The adventure's character who joins. Each can join only once."),
+  },
+  leave_party: {
+    character_ref: field('Character', 'The companion who leaves. They keep their own gear.'),
+  },
+  hold_until_encounter_ends: {
+    command: field('Arrival or departure', 'What happens when the encounter ends.'),
+  },
 };
 
 /** Text for the fields of a battle declaration, the entries of `resolve_battle_round.declarations`. */
@@ -1256,6 +1437,12 @@ export function commandFieldText(command: string, fieldName: string, parent?: st
   return fallbackField(fieldName);
 }
 
+/** Labels and help for the fields of one bonus in `settle_retainers`. */
+export const BONUS_FIELD_TEXT: Record<string, FieldText> = {
+  member_id: field('Retainer', 'Who gets the bonus.'),
+  bonus_cp: field('Bonus', "Copper pieces, on top of what they're owed."),
+};
+
 /**
  * The labels of the two numbers of a square on a grid: how far across, then how far down. They are the labels of
  * the default `x` and `y` fields, so every form says the same words.
@@ -1325,6 +1512,9 @@ export function commandFieldOptionLabel(command: string, fieldName: string, valu
       return battleMoveLabel(value);
     case 'gaze_defense':
       return GAZE_OPTIONS[value] ?? capitalizeFirst(prettifyId(value));
+    case 'command':
+      // The command that `hold_until_encounter_ends` holds, by its type.
+      return commandInfo(value).label;
     case 'on_save':
       return ON_SAVE[value] ?? capitalizeFirst(prettifyId(value));
     default:

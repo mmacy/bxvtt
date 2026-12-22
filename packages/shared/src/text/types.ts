@@ -129,6 +129,11 @@ export interface EventLine {
   icon: EventIcon;
   /** IDs of the party members, monsters, and monster groups that the line is about, actor first. */
   actorIds: string[];
+  /**
+   * How much the line matters to the story, for an event whose type and code don't say it: a companion's arrival
+   * matters more than another newcomer's. A line without it takes its weight from the event's type.
+   */
+  importance?: 'minor' | 'major' | 'milestone';
   /** The main number of the line, such as the damage dealt or the experience gained. */
   amount?: number;
   /** The event's code, such as `combat.attack.hit`. For filtering and tests, never for display. */

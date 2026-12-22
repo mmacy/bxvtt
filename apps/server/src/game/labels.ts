@@ -304,6 +304,10 @@ export function entryNames(
     const dungeon = context.dungeons?.[id];
     if (dungeon !== undefined && names.dungeons !== undefined) names.dungeons[id] = dungeon;
   }
+  const petrified = [...(context.before?.party ?? []), ...(context.before?.companions ?? [])]
+    .filter((member) => member.conditions.includes('petrified') && names.members[member.id] !== undefined)
+    .map((member) => member.id);
+  if (petrified.length > 0) names.petrified = petrified;
   // The living counts before the command, so the text can count each group down through the round.
   const before = context.before?.encounter?.groups ?? [];
   for (const group of before) {

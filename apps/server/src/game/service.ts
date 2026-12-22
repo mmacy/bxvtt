@@ -29,7 +29,7 @@ import {
   withPlayerIntros,
   type IsMember,
 } from '@bxvtt/shared/protocol';
-import { clockStartHour, sessionModeWhen } from '@bxvtt/shared/text';
+import { clockStartHour, commandInfo, sessionModeWhen } from '@bxvtt/shared/text';
 import {
   BxapiProblem,
   BxapiUnreachable,
@@ -162,6 +162,14 @@ function partyTests(...views: Array<PlayerView | undefined>): [isMember: IsMembe
     memberTest([...views.flatMap((view) => (view?.party ?? []).map((member) => member.id)), ...hidden]),
     (id) => hidden.has(id),
   ];
+}
+
+/** The refusal of a newcomer because the party has as many members as bxapi lets a command add to. */
+function partyFull(name: string): ApiError {
+  return new ApiError(
+    'party_invalid',
+    `The party is full, so ${name} can't join. A member who died stays in the party until someone removes them.`,
+  );
 }
 
 /** Whether a party member has `dead` in `conditions`. */
@@ -1154,10 +1162,7 @@ export class GameService {
         );
       } catch (error) {
         if (error instanceof ApiError && error.code === 'party_invalid') {
-          throw new ApiError(
-            'party_invalid',
-            `The party is full, so ${name} can't join. A member who died stays in the party until you remove them.`,
-          );
+          throw partyFull(name);
         }
         throw error;
       }
@@ -1244,11 +1249,8 @@ export class GameService {
     const seats = readSeats(this.ctx.db, live.tableId, live.sessionId);
     checkOrders(live.view, seats, user.id, memberId, 'act');
     if (!isDead(live, memberId) && !seats.some((seat) => seat.member_id === memberId)) {
-      // STRINGS-PENDING (strings-shared.md): a player removes a living retainer or companion instead of dismissing them.
-      throw new ApiError(
-        'forbidden',
-        `Only a referee can remove ${memberName(live.view, memberId)} from the party.`,
-      );
+      // A player lets a living retainer go with `dismiss_retainer`.
+      throw new ApiError('forbidden', `Only a referee can ${commandInfo('remove_member').phrase}.`);
     }
     const unavailable = playerRemovalUnavailable(live, memberId);
     if (unavailable !== null) throw new ApiError('forbidden', unavailable);
@@ -1396,7 +1398,36 @@ export class GameService {
     requestId: string,
     userId: string | null,
   ): Promise<CommandOutcome> {
-    return this.postLocked(live, 'commands', JSON.stringify(command), requestId, userId);
+    try {
+      return await this.postLocked(live, 'commands', JSON.stringify(command), requestId, userId);
+    } catch (error) {
+      if (!(error instanceof ApiError) || error.code !== 'party_invalid') throw error;
+      throw partyFull(await this.newcomerName(live, command));
+    }
+  }
+
+  /**
+   * Who a refused command would have brought into the party: the person for hire whom an offer names, or the
+   * adventure's character whom a referee adds, now or when the encounter ends.
+   *
+   * @param live - The game.
+   * @param command - The command bxapi refused because the party is full.
+   */
+  private async newcomerName(live: LiveGame, command: Command): Promise<string> {
+    if (command.command_type === 'offer_retainer') {
+      const applicant = live.view.town_applicants.find((person) => person.id === command.applicant_id);
+      return applicant?.name ?? 'that person';
+    }
+    if (command.command_type === 'add_member') {
+      const character = command.character as { name?: unknown } | undefined;
+      return typeof character?.name === 'string' ? character.name : 'that character';
+    }
+    const held = command.command_type === 'hold_until_encounter_ends' ? command.command : command;
+    const ref = (held as { character_ref?: unknown }).character_ref;
+    const adventure = JSON.parse(
+      (await this.adventureDocument(live.tableId)).body,
+    ) as RefereeView['adventure'];
+    return adventure.characters.find((character) => character.id === ref)?.name ?? 'that character';
   }
 
   /**

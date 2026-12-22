@@ -41,7 +41,7 @@ export function checkOrders(
   const name = memberName(view, memberId);
   const seat = orderSeat(view, memberId);
   // An ID that nobody in the party has reads as a member the player doesn't play.
-  if (seat === null && name !== memberId) throw refereeOrders(name, verb);
+  if (seat === null && name !== memberId) throw refereeOrders(name);
   const player = seat === null ? name : memberName(view, seat);
   throw new ApiError(
     'forbidden',
@@ -60,12 +60,12 @@ export function checkOrders(
 export function checkHelper(view: PlayerView, memberId: string): void {
   const name = memberName(view, memberId);
   // bxapi refuses an ID that nobody in the party has.
-  if (orderSeat(view, memberId) === null && name !== memberId) throw refereeOrders(name, 'act');
+  if (orderSeat(view, memberId) === null && name !== memberId) throw refereeOrders(name);
 }
 
-function refereeOrders(name: string, verb: OrderVerb): ApiError {
-  // STRINGS-PENDING (strings-shared.md): a player gives an order to a member whose orders only a referee gives.
-  return new ApiError('forbidden', `Only a referee can ${verb} for ${name}.`);
+/** The refusal of a player's order to a member whose orders only a referee gives. */
+function refereeOrders(name: string): ApiError {
+  return new ApiError('forbidden', `The referee controls ${name}.`);
 }
 
 /**
