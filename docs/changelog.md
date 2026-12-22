@@ -59,7 +59,7 @@ This release adds retainers, companions, and normal humans. It needs `bxapi` 0.2
 - **Declaring on a grid (`@bxvtt/web`):** Between rounds, the **Battle** tab lists everyone once, your characters first, with their hit points and a button for each sheet. It showed two lists of the same people.
 - **The strip on the battle board (`@bxvtt/web`):** Before the first round, the board has no empty space where the playback strip goes. On a phone, the strip between rounds is only as tall as its result, with **Replay** beside it.
 - **Labels in the action bar on a phone (`@bxvtt/web`):** When the buttons don't all fit, **Declare all** and **End the party's turn** are the last to lose their labels.
-- **Who a round waits for (`@bxvtt/web`):** While the battle board is open, its footer says who the round waits for, and the action bar no longer repeats it. When the board is collapsed, the action bar groups them by player.
+- **Who a round waits for (`@bxvtt/web`):** While the battle board is open, its footer says who the round waits for, and the action bar no longer repeats it. When the board is collapsed, the action bar groups the names by player.
 - **Cards in town (`@bxvtt/web`):** The cards for a new level and a new journal entry are part of the town page. They covered its heading and the way back to the town square.
 - **Hunger and thirst in the party panel (`@bxvtt/web`):** People who have gone without food or water for the same number of days share one badge, such as "Yorick and Pim: 2 days without food".
 - **Markers in the party panel (`@bxvtt/web`):** A marker such as **No spells memorized** is closer to the row it belongs to.
