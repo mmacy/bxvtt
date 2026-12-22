@@ -109,3 +109,90 @@ test('a battle on the grid works with a retainer and a companion in the party', 
   for (const { page } of [ruth, sam])
     await expectNoRawText([await page.locator('body').innerText()], 'the screen');
 });
+
+/** A person's row on the battle board. */
+const rowOf = (page: Page, name: string) =>
+  page
+    .getByRole('list', { name: 'Actions this round' })
+    .getByRole('listitem')
+    .filter({ has: page.getByText(name, { exact: true }) });
+
+test('the referee declares for the companion they control, and a player learns only that they did', async ({
+  crew,
+}) => {
+  const table = await tollHouse(crew);
+  const { ruth, sam, id, hild, path } = table;
+  await meet(table);
+  await send(sam.client, id, { command_type: 'engage_battle' });
+  for (const { page } of [ruth, sam]) await openTable(page, path);
+
+  const mirel = rowOf(sam.page, 'Mirel');
+  await expect(mirel).toContainText('Waiting for the referee');
+  await expect(mirel.getByRole('meter')).toHaveCount(0);
+  await expect(mirel.getByRole('button', { name: 'Actions' })).toHaveCount(0);
+
+  await rowOf(ruth.page, 'Mirel').getByRole('button', { name: 'Actions' }).click();
+  const composer = ruth.page.getByRole('region', { name: 'Declare for Mirel' });
+  await composer.getByRole('radio', { name: 'Hold' }).click();
+  await composer.getByRole('button', { name: 'Hold this round' }).click();
+  await expect(rowOf(ruth.page, 'Mirel')).toContainText('Declared: Hold');
+  await expect(mirel).not.toContainText('Waiting for');
+  await expect(mirel).not.toContainText('Hold');
+
+  // Nobody needs Resolve now: the round starts when the last person has declared.
+  for (const member of ['character-0001', hild]) await sam.client.declare(id, member, { action: 'hold' });
+  await expect(sam.page.getByText('Round 1 result')).toBeVisible();
+});
+
+test("a deserter's row offers only to flee", async ({ crew }) => {
+  const table = await tollHouse(crew);
+  const { ruth, sam, id, hild, path } = table;
+  await meet(table);
+  await send(sam.client, id, { command_type: 'engage_battle' });
+  await send(ruth.client, id, { command_type: 'set_retainer', member_id: hild, deserting: true });
+  await openTable(sam.page, path);
+  const row = rowOf(sam.page, 'Hild');
+  await expect(row).toContainText('Deserting');
+  await row.getByRole('button', { name: 'Flee', exact: true }).click();
+  await expect(row).toContainText('Declared: Retreat');
+});
+
+test('on the grid, the referee takes the turn of the companion they control', async ({ crew }) => {
+  const table = await tollHouse(crew, { combat_mode: 'tactical' });
+  const { ruth, sam, id, path } = table;
+  await meet(table);
+  await send(sam.client, id, { command_type: 'engage_battle' });
+  expect((await sam.client.openTacticalRound(id)).accepted).toBe(true);
+  for (const { page } of [ruth, sam]) await openTable(page, path);
+  for (const { page } of [ruth, sam])
+    await page
+      .getByRole('button', { name: /^Mirel/ })
+      .first()
+      .click();
+  await expect(sam.page.getByRole('button', { name: "End Mirel's turn" })).toHaveCount(0);
+  await expect(sam.page.getByRole('meter', { name: "Mirel's hit points" })).toHaveCount(0);
+  await ruth.page.getByRole('button', { name: /^End Mirel's turn/ }).click();
+  const mirel = (await ruth.client.getGame(id)).view.companions[0]?.id;
+  await expect
+    .poll(async () => (await ruth.client.getGame(id)).view.encounter?.tactical?.acting.includes(mirel ?? ''))
+    .toBe(false);
+});
+
+test('the table reads what the party can do when only a companion or a deserter is left', async ({
+  crew,
+}) => {
+  const table = await tollHouse(crew);
+  const { ruth, sam, id, hild, path } = table;
+  await enterDungeon(sam.client, id, 'toll');
+  for (const { page } of [ruth, sam]) await openTable(page, path);
+  const kill = (member: string) =>
+    send(ruth.client, id, { command_type: 'damage_member', character_id: member, amount: 1000 });
+  await kill(hild);
+  await kill('character-0001');
+  const notice = (page: Page) => page.getByRole('status').filter({ hasText: 'is left' });
+  await expect(notice(sam.page)).toContainText('Only Mirel is left');
+  await expect(notice(sam.page).getByRole('button')).toHaveCount(0);
+  await expect(notice(ruth.page)).toContainText('You control them and can act for the party.');
+  for (const { page } of [ruth, sam])
+    await expectNoRawText([await page.locator('body').innerText()], 'the screen');
+});

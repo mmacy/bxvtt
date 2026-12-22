@@ -20,6 +20,7 @@ import {
   type AnyEvent,
 } from './playback';
 import { beatCase } from './beats.fixtures';
+import { BRENNA, HILD, withCompany } from './company.fixtures';
 
 function battle() {
   const game = fixtureSnapshot('battle', 'player').game;
@@ -186,6 +187,40 @@ describe('buildBeats', () => {
       'The goblins are now 10 feet away.',
       'The goblin is now 5 feet away.',
     ]);
+  });
+});
+
+describe('a retainer who deserts as their employer falls', () => {
+  const lookup = (id: string) => (id.startsWith('monster-') ? 'group-0001' : null);
+  const events = [
+    ...round.slice(7, 9),
+    p({ event_type: 'death', code: 'combat.death.died', target_id: BRENNA }),
+    p({
+      event_type: 'control_changed',
+      code: 'session.retainer.deserting',
+      character_id: HILD,
+      controller_id: null,
+      previous_controller_id: BRENNA,
+      cause: null,
+    }),
+  ];
+
+  it('starts to desert in a beat after the blow', () => {
+    const view = withCompany('battle', 'player').game?.view;
+    if (!view) throw new Error('No game in the fixture.');
+    const beats = buildBeats(events, contextFromPlayerView(view), { includeReferee: false, lookup });
+    const start = trackFromView(view.encounter ?? null, view.party, view);
+    const states = trackStates(start, beats, lookup);
+    const deserting = states.map((state) => state.members[HILD]?.deserting === true);
+    const fell = beats.findIndex((beat) => beat.events.some((event) => event.event_type === 'death'));
+    const deserts = beats.findIndex((beat) =>
+      beat.events.some((event) => event.event_type === 'control_changed'),
+    );
+    expect(fell).toBeGreaterThanOrEqual(0);
+    expect(deserts).toBeGreaterThan(fell);
+    expect(beats[deserts]?.lines.map((line) => line.text).join(' ')).toMatch(/Hild/);
+    expect(deserting.indexOf(true)).toBeGreaterThan(fell);
+    expect(deserting.at(-1)).toBe(true);
   });
 });
 

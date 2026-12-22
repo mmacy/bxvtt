@@ -27,8 +27,16 @@ This release needs `bxapi` 0.23.0 or later, which runs `osrlib` 2.35.0 or later.
 - **An icon for the normal human (`@bxvtt/web`):** The token of a normal human shows a walking stick with a tied bundle. It showed the person's initials.
 - **Shared pieces for the people of a party (`@bxvtt/web`, `@bxvtt/shared`):** `useCompany`, `PersonToken`, and `OrdersMark` in `@/app` list everyone in marching order and show who gives each person's orders. `TokenPortrait` has a `hired` prop that draws a retainer's coin. `@bxvtt/shared/text` has `shareShort`, `wagePhrase`, `formatCopperSum`, `classLevelLabel`, `classShortLabel`, and `classAndLevel`. No screen uses the token's coin yet.
 
+- **Retainers, deserters, and companions in battle (`@bxvtt/web`):** The battle board, the grid, and the encounter panel show the whole party:
+  - **The referee declares for a companion:** With the lens on, a referee has the companion's row, composer, and turn on the grid. A battle with a companion used to need **Resolve now**. Players see that the round waits for the referee and whether the referee has declared.
+  - **Deserters flee:** A retainer who deserts has a **Deserting** badge. Their row offers **Flee**, and their turn on the grid offers only moves and exits. The playback shows the desertion in a beat of its own, after the blow that caused it.
+  - **Large parties:** With more than 6 people in a fight, the rows of the people you declare for come first, and everyone else has one short line.
+  - **The summary of a fight** lists who deserted, who joined, and who left.
+- **A notice when one person is left (`@bxvtt/web`):** When only a deserting retainer or a companion whom the referee controls is left standing, the stage says who it is and what the party can still do, such as travel to town or visit the temple.
+
 ### Changed
 
+- **Declare all replaces Declare same as last round (`@bxvtt/web`):** The button in the battle board's footer and `Shift+A` declare every action that your rows offer, suggestions and a deserter's flight included. Its tooltip lists them.
 - **The server requires `bxapi` 0.23.0 and `osrlib` 2.35.0 (`@bxvtt/server`, `@bxvtt/shared`).**
 - **The character wizard offers only classes that gain levels (`@bxvtt/web`):** `bxapi` now lists the normal human as a class that any ability scores may take. The class list and **Roll everything** leave it out.
 - **A retainer acts on today's screens (`@bxvtt/web`):** The party list, the sheet, the town, and the battle boards treat a retainer as the employer's player's to order. On a grid, **End the party's turn** leaves out a companion whom the referee controls.

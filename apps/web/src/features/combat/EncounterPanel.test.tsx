@@ -8,6 +8,7 @@ import { ActionBar } from '@/ui';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable, type FakeApi } from '@/app/testing/renderWithTable';
 import { CombatActions, resolveRoundReason } from './CombatActions';
+import { withCompany } from './company.fixtures';
 import { EncounterPanel } from './EncounterPanel';
 import { EncounterEndAnnouncer } from './encounterEnd';
 import { spawnMissing } from './RefereeTools';
@@ -218,6 +219,18 @@ describe('EncounterPanel', () => {
       { command_type: 'parley', character_id: 'character-0002' },
       expect.any(Number),
     );
+  });
+
+  it('leaves a deserter out of those who can speak for the party', async () => {
+    const api = createFakeApi();
+    stubRules(api);
+    const { user } = renderWithTable(<EncounterPanel />, {
+      snapshot: withCompany('encounter', 'player', { deserting: true }),
+      api,
+    });
+    await user.click(screen.getByRole('button', { name: 'Talk' }));
+    expect(await screen.findByRole('option', { name: /Wren/ })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: /Hild/ })).not.toBeInTheDocument();
   });
 
   it('names the caller once above the choices, and gives each choice its own reason, for a player who is not the caller', async () => {

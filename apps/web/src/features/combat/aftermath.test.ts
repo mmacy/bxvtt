@@ -59,6 +59,39 @@ describe('taking from the aftermath', () => {
   });
 });
 
+describe('who joined and left in a fight', () => {
+  const removed = (id: string, name: string, reason: string): AnyEvent => ({
+    event_type: 'member_removed',
+    code: 'session.party.member_removed',
+    character_id: id,
+    name,
+    given_to: null,
+    removed_with: null,
+    reason,
+  });
+
+  it('tells a deserter from someone else who left, and names who joined', () => {
+    const summary = summarizeFight(
+      [
+        removed('character-0005', 'Hild', 'deserted'),
+        removed('character-0006', 'Mirel', 'left'),
+        {
+          event_type: 'member_added',
+          code: 'session.party.member_added',
+          character_id: 'character-0007',
+          name: 'Garrick',
+          class_id: 'fighter',
+          level: 1,
+          kind: 'retainer',
+        },
+        { event_type: 'battle_ended', code: 'battle.ended.victory' },
+      ],
+      emptyContext(),
+    );
+    expect(summary).toMatchObject({ deserted: ['Hild'], left: ['Mirel'], joined: ['Garrick'] });
+  });
+});
+
 describe('how a fight ended', () => {
   const ended = (code: string, extra: AnyEvent[] = []): AnyEvent[] => [
     ...extra,

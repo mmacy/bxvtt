@@ -6,7 +6,7 @@
 import type { TacticalDeclaration, TacticalDeclarationOption } from '@bxvtt/shared/bxapi';
 import type { TacticalDeclarationBody } from '@bxvtt/shared/protocol';
 import { battleMoveLabel, itemNoun, spellFormName } from '@bxvtt/shared/text';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Accordion, Badge, Button, Field, IconButton, Select, cx, type SelectOption } from '@/ui';
 import { OrdersMark, PersonToken, useIsReferee, useTextContext, type CompanyEntry } from '@/app';
 import { useCombatPeople, type BattlePerson } from '../people';
@@ -187,16 +187,19 @@ function DeclareFields({
 }
 
 /**
- * One person's card, or with `short` one line: the token, the name, and the status. A referee can open the line into
- * the card, to declare for a player who is away.
+ * One person's card, or with `short` one line: the token, the name, and the status. The line opens into the card, for a
+ * guard against a gaze, or for a referee who declares for a player who is away. The card then takes the focus that the
+ * line's button had.
  */
 function DeclareRow({
   member,
   short = false,
+  opened = false,
   onOpen,
 }: {
   member: CompanyEntry;
   short?: boolean;
+  opened?: boolean;
   onOpen?: () => void;
 }) {
   const { state, fresh } = useTacticalSlice();
@@ -204,6 +207,10 @@ function DeclareRow({
   const isReferee = useIsReferee();
   const ctx = useTextContext();
   const declare = useDeclareCommands();
+  const row = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (opened) row.current?.querySelector<HTMLElement>('button')?.focus();
+  }, [opened]);
   const editing = useTacticalUi((s) => s.editing.includes(member.id));
   const setEditing = useTacticalUi((s) => s.setEditing);
   const isSelected = useTacticalUi((s) => s.selected === member.id);
@@ -213,7 +220,7 @@ function DeclareRow({
   const status = declarationState(declaration);
   const something = hasSomethingToDeclare(option);
   // A member whose only choice is a guard against a gaze has nothing to decide, so the row shows the guard alone.
-  const onlyGuard = !something && (option?.gaze_defenses.length ?? 0) > 0;
+  const onlyGuard = !something && !member.deserting && (option?.gaze_defenses.length ?? 0) > 0;
   const refusal = refusalTexts(state.refusals, ctx).byMember[member.id]?.[0];
   const yours = mine.includes(member.id);
   const waiting = declare.pending || !fresh;
@@ -271,7 +278,7 @@ function DeclareRow({
       <li className={styles.declareShort} aria-label={member.name}>
         {header}
         {status_}
-        {yours && something && onOpen && (
+        {yours && (something || onlyGuard) && onOpen && (
           <IconButton
             icon="chevron-down"
             size="sm"
@@ -286,7 +293,7 @@ function DeclareRow({
   // A deserter in melee declares only the retreat, and has nothing to declare anywhere else.
   if (member.deserting)
     return (
-      <li className={styles.declareRow} aria-label={member.name}>
+      <li ref={row} className={styles.declareRow} aria-label={member.name}>
         {header}
         {status_}
         {yours &&
@@ -323,7 +330,7 @@ function DeclareRow({
     (status !== 'nothing' || editing || onlyGuard) &&
     (something || option.gaze_defenses.length > 0);
   return (
-    <li className={styles.declareRow} aria-label={member.name}>
+    <li ref={row} className={styles.declareRow} aria-label={member.name}>
       {header}
       {status_}
       {yours && !something && !onlyGuard && status === 'undecided' && (
@@ -374,7 +381,8 @@ function DeclareRow({
 
 /**
  * Everyone on the field and what they declared, the people whose orders this person gives first. In a large party
- * everyone else has one line, and the person's own people with nothing to declare have no card.
+ * everyone else has one line, and so has each of the person's own people whose only choice is a guard against a gaze.
+ * Their own people with nothing to declare aren't listed then.
  */
 export function DeclareStep({ fighters }: { fighters: readonly BattlePerson[] }) {
   const view = useTacticalView();
@@ -391,25 +399,30 @@ export function DeclareStep({ fighters }: { fighters: readonly BattlePerson[] })
   const large = members.length > FULL_ROWS;
   const own = members.filter((person) => people.isOwn(person.id));
   const others = members.filter((person) => !people.isOwn(person.id));
+  const optionOf = (person: CompanyEntry) =>
+    state?.options?.members.find((entry) => entry.character_id === person.id);
   const declares = (person: CompanyEntry) =>
-    people.isDeserting(person.id) ||
-    state?.declarations[person.id] !== undefined ||
-    hasSomethingToDeclare(state?.options?.members.find((entry) => entry.character_id === person.id));
+    state?.declarations[person.id] !== undefined || hasSomethingToDeclare(optionOf(person));
+  const guards = (person: CompanyEntry) =>
+    !person.deserting && (optionOf(person)?.gaze_defenses.length ?? 0) > 0;
+  const row = (member: CompanyEntry, full: boolean) => {
+    const open = opened.includes(member.id);
+    return (
+      <DeclareRow
+        key={member.id}
+        member={member}
+        short={!full && !open}
+        opened={open}
+        onOpen={() => setOpened([...opened, member.id])}
+      />
+    );
+  };
   return (
     <ul className={styles.members} aria-label={`Declare round ${view.round + 1}`}>
       {own
-        .filter((person) => !large || declares(person))
-        .map((member) => (
-          <DeclareRow key={member.id} member={member} />
-        ))}
-      {others.map((member) => (
-        <DeclareRow
-          key={member.id}
-          member={member}
-          short={large && !opened.includes(member.id)}
-          onOpen={() => setOpened([...opened, member.id])}
-        />
-      ))}
+        .filter((person) => !large || declares(person) || guards(person))
+        .map((member) => row(member, !large || declares(member)))}
+      {others.map((member) => row(member, !large))}
     </ul>
   );
 }
