@@ -60,13 +60,24 @@ export interface ChooseClassDialogProps {
 }
 
 /** The classes a normal human can take, and a magic-user's first spell. It sends `choose_class`. */
-export function ChooseClassDialog({ memberId, open, onOpenChange }: ChooseClassDialogProps) {
-  const live = useClassChoice()(memberId);
+export function ChooseClassDialog(props: ChooseClassDialogProps) {
+  const live = useClassChoice()(props.memberId);
   // An accepted choice reaches the game before the dialog closes, so the dialog keeps the classes it offered.
   const [held, setHeld] = useState(live);
   if (live.length > 0 && live.join() !== held.join()) setHeld(live);
-  const offered = held;
-  const person = usePerson(memberId);
+  const person = usePerson(props.memberId);
+  if (person === null || held.length === 0) return null;
+  // The catalogs load only for someone who can choose.
+  return <ClassForm {...props} name={person.name} offered={held} />;
+}
+
+function ClassForm({
+  memberId,
+  open,
+  onOpenChange,
+  name,
+  offered,
+}: ChooseClassDialogProps & { name: string; offered: readonly string[] }) {
   const classes = useFullCatalog('classes');
   const equipment = useEquipmentCatalog().data;
   const spells = useSpellCatalog().data;
@@ -75,7 +86,6 @@ export function ChooseClassDialog({ memberId, open, onOpenChange }: ChooseClassD
   const [spell, setSpell] = useState<string | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
   const returnFocus = useReturnToPerson(memberId);
-  if (person === null || offered.length === 0) return null;
 
   // Another player's change can close a class while the dialog is open.
   const classId = picked !== null && offered.includes(picked) ? picked : null;
@@ -122,7 +132,7 @@ export function ChooseClassDialog({ memberId, open, onOpenChange }: ChooseClassD
     <Dialog
       open={open}
       onOpenChange={change}
-      title={`Choose a class for ${person.name}`}
+      title={`Choose a class for ${name}`}
       size="md"
       initialFocus={{ selector: '[role="radio"]' }}
       returnFocus={returnFocus}

@@ -65,8 +65,8 @@ const ended = (outcome: string) => ({
 function start(feed: FeedEntry[]): Tracker {
   return {
     processed: feed.at(-1)?.seq ?? 0,
-    held: { levels: [], journals: [] },
-    queue: { levels: [], journals: [] },
+    held: { levels: [], people: [], journals: [] },
+    queue: { levels: [], people: [], journals: [] },
   };
 }
 

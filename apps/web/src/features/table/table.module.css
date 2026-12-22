@@ -510,8 +510,19 @@
   gap: var(--space-4);
 }
 
-.seatName {
+.seatText {
+  display: grid;
   flex: 1;
+  gap: var(--space-0-5);
+  min-width: 0;
+}
+
+.seatFollowers {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.seatName {
   font-weight: var(--weight-medium);
   color: var(--color-text-strong);
 }

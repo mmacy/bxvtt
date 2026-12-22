@@ -1,20 +1,22 @@
+import { joinList } from '@bxvtt/shared/text';
 import {
+  PersonToken,
   getApi,
-  tokenClass,
   useApiAction,
+  useCompany,
   useMembers,
-  useParty,
   useSeats,
   useTableDetail,
   useTableUi,
 } from '@/app';
-import { Dialog, Select, TokenPortrait } from '@/ui';
+import { Dialog, Select } from '@/ui';
 import styles from './table.module.css';
 
 const EMPTY = 'empty';
 
 /**
- * The referee's seat management: which player controls each party member. A referee controls every empty seat.
+ * The referee's seat management: which player controls each player character. A referee controls every empty seat.
+ * The retainers and companions who take orders from a character go with that character's seat.
  * The caller is a table setting, in the "Running the table" tab of the table settings dialog.
  */
 export function SeatsDialog() {
@@ -22,7 +24,7 @@ export function SeatsDialog() {
   const setOpen = useTableUi((s) => s.setSeatsOpen);
   const table = useTableDetail();
   const seats = useSeats();
-  const party = useParty();
+  const company = useCompany();
   const members = useMembers();
   const { run, pending } = useApiAction();
   if (table === null) return null;
@@ -52,17 +54,18 @@ export function SeatsDialog() {
       <div className={styles.seats}>
         <ul className={styles.seatList} aria-label="Seats in marching order">
           {seats.map((seat) => {
-            const member = party.find((m) => m.id === seat.member_id);
+            const followers = company
+              .filter((person) => person.orderSeat === seat.member_id && person.id !== seat.member_id)
+              .map((person) => person.name);
             return (
               <li key={seat.member_id} className={styles.seatRow}>
-                <TokenPortrait
-                  name={seat.name}
-                  characterClass={tokenClass(member?.class_id)}
-                  color={members.find((m) => m.user_id === seat.user_id)?.color}
-                  size={32}
-                  decorative
-                />
-                <span className={styles.seatName}>{seat.name}</span>
+                <PersonToken id={seat.member_id} size={32} />
+                <span className={styles.seatText}>
+                  <span className={styles.seatName}>{seat.name}</span>
+                  {followers.length > 0 && (
+                    <span className={styles.seatFollowers}>Also gives orders to {joinList(followers)}</span>
+                  )}
+                </span>
                 <Select
                   aria-label={`Who plays ${seat.name}`}
                   value={seat.user_id ?? EMPTY}

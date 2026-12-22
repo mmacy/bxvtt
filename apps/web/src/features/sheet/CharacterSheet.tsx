@@ -4,7 +4,6 @@ import {
   OrdersMark,
   PersonToken,
   kindPhrase,
-  usePartyMember,
   usePerson,
   usePlayerView,
   useTextContext,
