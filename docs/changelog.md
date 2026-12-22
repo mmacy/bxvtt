@@ -35,12 +35,17 @@ This release needs `bxapi` 0.23.0 or later, which runs `osrlib` 2.35.0 or later.
   - **Changes in the party:** A card at the top of the stage shows a companion who joins, a retainer who deserts or quits, and a retainer who becomes a player character. A card for a change in a fight waits until the fight ends.
   - **Large parties:** In a party of more than 8 people, the rows are shorter, and **Change order** has a list of places for each person. `Home` and `End` on a row's handle move a person to the front or the back in a party of any size.
 - **Retainers and companions in the seats and at the end of the game (`@bxvtt/web`):** The **Seats** dialog names the people whom each character's player also gives orders to. The end screen lists the whole party.
+- **A picture and text in a menu's radio entry (`@bxvtt/web`):** A `radio` entry of the kit's `DropdownMenu` takes `leading` and `secondary`, and `AvatarStack` takes `fit`.
 
 ### Changed
 
 - **The server requires `bxapi` 0.23.0 and `osrlib` 2.35.0 (`@bxvtt/server`, `@bxvtt/shared`).**
 - **The character wizard offers only classes that gain levels (`@bxvtt/web`):** `bxapi` now lists the normal human as a class that any ability scores may take. The class list and **Roll everything** leave it out.
 - **A retainer acts on today's screens (`@bxvtt/web`):** The party list, the sheet, the town, and the battle boards treat a retainer as the employer's player's to order. On a grid, **End the party's turn** leaves out a companion whom the referee controls.
+
+### Fixed
+
+- **A referee can tap Table menu on a phone (`@bxvtt/web`):** With the lens switch and three or more people in the top bar, the **Table menu** button sat under the button that opens the table panels. The bar now shows as many people as it has room for and counts the rest.
 
 ## [0.22.0] - 2026-12-19
 
