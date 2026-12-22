@@ -278,7 +278,7 @@ describe('wages', () => {
     ]).flat();
     const paid = lines(days).filter((line) => line.eventType === 'wage_paid');
     expect(paid.map((line) => line.text)).toEqual([
-      "The party pays 7 days' wages: 7 gp to Brenna and 3 gp and 5 sp to Odo.",
+      "The party pays 7 days' wages. Brenna: 7 gp. Odo: 3 gp and 5 sp.",
     ]);
     expect(paid[0]?.detail).toBe("Hild's purse: 9 gp and 1 sp. Odo's purse: 1 gp and 4 sp.");
   });

@@ -3547,14 +3547,20 @@ function describeDay(run: readonly ProvisionsEvent[], ctx: TextContext): DayLine
     const key = `${outcome(id, 'food')}/${outcome(id, 'water')}`;
     groups.set(key, [...(groups.get(key) ?? []), id]);
   }
-  const party = Object.keys(ctx.members);
+  // Everyone who could eat has an event, so a line about all of them is about the party, unless a member is dead or
+  // turned to stone. `ctx.members` also holds people who left, so it counts only when no view says who can't eat.
+  const known = Object.keys(ctx.members);
+  const wholeParty = (ids: readonly string[]) =>
+    ids.length === members.length &&
+    (ctx.notEating ?? known).every((id) => ids.includes(id)) &&
+    known.length > 0;
   const lines: EventLine[] = [];
   let ordinary: DayLines['ordinary'] = null;
   /** A line made from one of the group's events, with the group's names and verb. */
   const push = (ids: readonly string[], kind: string, verb: (plural: boolean) => string) => {
     const source = run.find((entry) => entry.character_id === ids[0] && entry.kind === kind);
     if (source === undefined) return;
-    const whole = party.length > 0 && party.every((id) => ids.includes(id));
+    const whole = wholeParty(ids);
     const who = whole ? 'The party' : joinList(ids.map((id) => memberName(id, ctx)));
     const plural = !whole && ids.length > 1;
     const line = describeEvent(source, ctx);
