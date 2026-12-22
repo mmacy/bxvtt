@@ -1,4 +1,12 @@
-import { Suspense, useEffect } from 'react';
+import {
+  Suspense,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type RefObject,
+} from 'react';
 import {
   formatShortcut,
   useCombatStage,
@@ -25,12 +33,28 @@ import { EndScreen } from './EndScreen';
 import { LastStanding, useLastStanding } from './LastStanding';
 import { LoadingScreen } from './LoadingScreen';
 import { MapStagePart } from './parts';
-import { Moments, useMomentsShown } from './Moments';
+import { Moments, MomentsNews, useMomentsShown } from './Moments';
 import { RejoinPrompt } from './RejoinPrompt';
 import styles from './table.module.css';
 
 // The map and its renderer load as a part of their own, when the party first enters a dungeon.
 const MapStage = MapStagePart;
+
+/** The height of an element while it matters, in px, and 0 at other times. */
+function useHeight(ref: RefObject<HTMLElement | null>, matters: boolean): number {
+  const [height, setHeight] = useState(0);
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!matters || element === null) return;
+    const measure = () => setHeight(element.offsetHeight);
+    measure();
+    if (typeof ResizeObserver !== 'function') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [ref, matters]);
+  return matters ? height : 0;
+}
 
 /** The prompt of an open map pick, with a cancel button. Escape cancels it too. */
 function PickPrompt() {
@@ -94,8 +118,10 @@ export function Stage() {
   const phone = useMediaQuery(`(max-width: ${breakpoints.phone - 1}px)`);
   const mapShown = useBattleMapShown();
   const momentsShown = useMomentsShown();
+  const top = useRef<HTMLDivElement>(null);
   // In town the notice is the first thing in the town's content instead, where it covers nothing.
   const lastStanding = useLastStanding() !== null && mode === 'exploring' && location?.kind === 'dungeon';
+  const topHeight = useHeight(top, lastStanding);
   // The board of a battle on the grid stays under its summary until the summary closes.
   const ended = useTacticalUi((s) => s.ended);
   const setEnded = useTacticalUi((s) => s.setEnded);
@@ -114,6 +140,8 @@ export function Stage() {
     );
   }
   const inTown = location?.kind !== 'dungeon';
+  // On a town page the cards are part of the page, and everywhere else they lie over the stage.
+  const cardsInPage = inTown && mode !== 'tactical' && !boardStays;
   const sceneOnStage = !inTown && mode === 'exploring' && !(phone && aftermath !== null);
   return (
     <div className={styles.stageRoot}>
@@ -130,25 +158,32 @@ export function Stage() {
       </div>
       <div className={styles.overlays}>
         {/* On a map, the prompts sit below the map's toolbar, so its level switcher stays usable during a pick. The
-            level card and the journal note follow them, in town and on the map. */}
+            cards follow them on the map. */}
         <div
+          ref={top}
           className={cx(
             styles.overlayTop,
             !inTown && styles.overlayBelowChrome,
-            (momentsShown || lastStanding) && styles.overlaySpan,
+            ((momentsShown && !cardsInPage) || lastStanding) && styles.overlaySpan,
+            lastStanding && styles.overlayNotice,
           )}
         >
           <ConnectionBanner floating />
           <RejoinPrompt />
           <PickPrompt />
           {lastStanding && <LastStanding />}
-          <Moments onMap={!inTown} />
+          {!cardsInPage && <Moments place="map" />}
         </div>
+        <MomentsNews />
         {/* The scene panel stays mounted for the whole game, so it follows the party through the town and each fight
             and knows an arrival from a page load. On a phone the fight's summary fills the stage, so the scene card
             shows after Close. */}
-        <div className={sceneOnStage ? styles.overlayCorner : undefined} hidden={!sceneOnStage}>
-          <ScenePanel onStage={sceneOnStage} />
+        <div
+          className={sceneOnStage ? cx(styles.overlayCorner, lastStanding && styles.underNotice) : undefined}
+          style={lastStanding ? ({ '--stage-top-height': `${topHeight}px` } as CSSProperties) : undefined}
+          hidden={!sceneOnStage}
+        >
+          <ScenePanel onStage={sceneOnStage} underNotice={lastStanding} />
         </div>
         {mode === 'encounter' && (
           <div className={styles.overlayBottom}>

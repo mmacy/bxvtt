@@ -72,7 +72,7 @@ export function LastStanding() {
   const body = !last.deserting
     ? `${referee ? 'You control them' : 'The referee controls them'} and can act for the party.`
     : !inTown
-      ? "They're deserting and won't follow orders. The party can still travel to town, where the temple might raise the dead."
+      ? "They're deserting and won't follow orders. The party can still return to town, where the temple might raise the dead."
       : lost
         ? `They're deserting and won't follow orders, and the temple can't help. ${referee ? 'You decide' : 'The referee decides'} what happens next.`
         : `They're deserting and won't follow orders, but the temple can raise ${joinList(raisable, 'or')}.`;
@@ -87,7 +87,7 @@ export function LastStanding() {
         loading={pendingType === 'travel_to_town'}
         onClick={() => void send({ command_type: 'travel_to_town' })}
       >
-        Travel to town
+        Return to town
       </Button>
     ),
     last.deserting && inTown && !lost && !onTemple && (

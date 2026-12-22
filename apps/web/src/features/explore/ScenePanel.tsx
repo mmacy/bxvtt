@@ -478,7 +478,13 @@ function SceneShortcut({ run }: { run: () => void }) {
  * entering a dungeon from town or ending a fight is news to it, and only a real page load starts without an
  * announcement (lead ruling 98).
  */
-export function ScenePanel({ onStage = true }: { onStage?: boolean }) {
+export function ScenePanel({
+  onStage = true,
+  underNotice = false,
+}: {
+  onStage?: boolean;
+  underNotice?: boolean;
+}) {
   const here = useHere();
   const view = usePlayerView();
   const ctx = useActionContext();
@@ -530,6 +536,7 @@ export function ScenePanel({ onStage = true }: { onStage?: boolean }) {
   const [seen, setSeen] = useState<{ place: string; cell: string } | undefined>(undefined);
   const [pending, setPending] = useState<PendingChange | null>(null);
   const [summaryWas, setSummaryWas] = useState(false);
+  const [noticeWas, setNoticeWas] = useState(false);
   const [openBeforeSummary, setOpenBeforeSummary] = useState(false);
   const [heldBeforeSummary, setHeldBeforeSummary] = useState(false);
   const [focusTitle, setFocusTitle] = useState(0);
@@ -676,6 +683,16 @@ export function ScenePanel({ onStage = true }: { onStage?: boolean }) {
     } else {
       nextOpen = openBeforeSummary;
       nextHeld = heldBeforeSummary;
+    }
+  }
+  // On a compact stage the notice that only one person is left takes the top, so the panel folds to its title bar under
+  // it, a held panel too. The reader can expand it again.
+  const noticeNow = underNotice && isStageCompact(stageNow.width);
+  if (noticeNow !== noticeWas) {
+    setNoticeWas(noticeNow);
+    if (noticeNow) {
+      nextOpen = false;
+      nextHeld = false;
     }
   }
   // A held panel is open whenever the reader can see it, so it is open on a page load anywhere, after town, and

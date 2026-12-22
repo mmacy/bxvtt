@@ -36,14 +36,15 @@ export function removalUnavailable(referee: boolean, dead: boolean, mode: string
 /** What a removal says will happen: who leaves, which retainers go with them, and whether they can come back. */
 function leavingText(name: string, dead: boolean, retainers: readonly string[], onRoster: boolean): string {
   const sentences = [dead ? `${name} leaves the party for good.` : `${name} leaves the party.`];
-  if (retainers.length > 0)
-    sentences.push(`${joinList(retainers)} ${retainers.length === 1 ? 'leaves' : 'leave'} too.`);
   if (!dead)
     sentences.push(
       onRoster
         ? `If ${name} joins again later, they return as you first created them.`
         : `${name} can't join again later.`,
     );
+  // The retainers come last, or "they" in the sentence before would read as them.
+  if (retainers.length > 0)
+    sentences.push(`${joinList(retainers)} ${retainers.length === 1 ? 'leaves' : 'leave'} too.`);
   return sentences.join(' ');
 }
 

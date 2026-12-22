@@ -5,7 +5,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { describeViolations, seriousViolations } from './support/a11y';
 import { REPO_ROOT, SCREENS_DIR } from './support/env';
 import type { Crew } from './support/fixtures';
@@ -94,7 +94,7 @@ test('a normal human takes a class, and their player goes on as them when the em
 }) => {
   const { ruth, sam, theo, id, wat, path } = await hired(crew);
   for (const { page } of [ruth, sam, theo]) await openTable(page, path);
-  await expect(row(sam.page, 'Wat')).toContainText("Normal human, Wren's");
+  await expect(row(sam.page, 'Wat')).toContainText("Wren's retainer");
   await send(ruth.client, id, {
     command_type: 'award_xp',
     character_id: wat,
@@ -123,7 +123,7 @@ test('a normal human takes a class, and their player goes on as them when the em
     await dialog.getByRole('button', { name: 'Choose magic-user' }).press('Enter');
     await expect(dialog).toHaveCount(0);
     await expect(order(page).getByRole('button', { name: 'Wat', exact: true })).toBeFocused();
-    await expect(row(page, 'Wat')).toContainText("Magic-User 1, Wren's");
+    await expect(row(page, 'Wat')).toContainText("Wren's magic-user, level 1");
     for (const actor of [sam, theo])
       await expect(actor.page.getByRole('region', { name: 'Level gained' })).toContainText(
         'Wat becomes a magic-user',
@@ -135,7 +135,7 @@ test('a normal human takes a class, and their player goes on as them when the em
     const sheet = await openSheet(page, 'Wren');
     await sheet.getByRole('button', { name: 'Retire' }).click();
     const dialog = page.getByRole('alertdialog', { name: 'Retire Wren?' });
-    await expect(dialog).toContainText('Wren leaves the party. Wat leaves too. If Wren joins again later');
+    await expect(dialog).toContainText('they return as you first created them. Wat leaves too.');
     await dialog.getByRole('combobox', { name: "Give Wren's belongings to" }).click();
     await expect(page.getByRole('option')).toHaveText(['Oswin', 'No one']);
     await page.keyboard.press('Escape');
@@ -155,7 +155,10 @@ test('a normal human takes a class, and their player goes on as them when the em
     await expectAccessible(page, 'promote');
     await dialog.getByRole('button', { name: 'Play as Wat' }).click();
     await expect(dialog).toHaveCount(0);
-    await expect(sheet.getByRole('button', { name: 'Play as Wat' })).toHaveCount(0);
+    // Sam goes on as Wat, so Wat's sheet takes the place of Wren's.
+    const next = page.getByRole('dialog', { name: 'Wat' });
+    await expect(next.getByText('Yours')).toBeVisible();
+    await expect(next.locator('[data-sheet-name]')).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(row(page, 'Wat')).toContainText('Level 1 Magic-User');
     await expect(row(page, 'Wat')).toContainText('Yours');
@@ -183,11 +186,33 @@ test('a disguised companion goes from the referee to a player, to another player
     socket.on('framereceived', ({ payload }) => frames.push(String(payload))),
   );
   for (const { page } of [ruth, sam, theo]) await openTable(page, path);
+  await theo.page.setViewportSize({ width: 390, height: 844 });
+  await theo.page
+    .getByRole('button', { name: /^Visit/ })
+    .first()
+    .click();
   const joined = await send(ruth.client, id, { command_type: 'join_party', character_ref: 'false-guard' });
   const mirel = joined.view.companions[0]?.id ?? '';
   await expect(sam.page.getByRole('region', { name: 'Party changes' })).toContainText(
     'Mirel, a fighter, joins the party as a companion.',
   );
+
+  await test.step('the card is part of a town page on a phone, and covers nothing', async () => {
+    const box = async (target: Locator) => {
+      const rect = await target.boundingBox();
+      if (rect === null) throw new Error('The element is not on screen.');
+      return rect;
+    };
+    const card = theo.page.getByRole('region', { name: 'Party changes' });
+    const back = await box(theo.page.getByRole('button', { name: 'Back to the town square' }));
+    const heading = await box(theo.page.getByRole('main').getByRole('heading', { level: 2 }).nth(1));
+    const at = await box(card);
+    expect(at.y).toBeGreaterThanOrEqual(back.y + back.height);
+    expect(at.y + at.height).toBeLessThanOrEqual(heading.y);
+    await card.getByRole('button', { name: 'Close' }).click();
+    await expect(card).toHaveCount(0);
+    await theo.page.setViewportSize({ width: 1440, height: 900 });
+  });
 
   await test.step('a player sees only what the party can see', async () => {
     const sheet = await openSheet(sam.page, 'Mirel');
@@ -225,7 +250,7 @@ test('a disguised companion goes from the referee to a player, to another player
     await expect(dialog).toHaveCount(0);
     await page.keyboard.press('Escape');
     await expect(row(sam.page, 'Mirel')).toContainText('Yours');
-    await expect(row(sam.page, 'Mirel')).toContainText('Thief 3, companion');
+    await expect(row(sam.page, 'Mirel')).toContainText('Companion, thief, level 3');
   });
 
   await test.step('the player hands the companion to another player with the keyboard', async () => {

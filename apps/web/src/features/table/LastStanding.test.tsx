@@ -48,7 +48,7 @@ describe('LastStanding', () => {
   it('offers the trip to town when only a deserter is left in a dungeon', async () => {
     const { api, user } = notice(only('Hild', 'exploring', 'player'));
     expect(screen.getByRole('status')).toHaveTextContent('Only Hild is left');
-    await user.click(screen.getByRole('button', { name: 'Travel to town' }));
+    await user.click(screen.getByRole('button', { name: 'Return to town' }));
     await waitFor(() => expect(api.sendCommand).toHaveBeenCalled());
     expect(api.sendCommand.mock.calls[0]?.[1]).toEqual({ command_type: 'travel_to_town' });
   });
@@ -114,7 +114,7 @@ describe('LastStanding', () => {
 
   it('keeps the referee panel’s button for the lens, because the panel shows only then', () => {
     notice(only('Hild', 'exploring', 'referee'), { refereeLens: false });
-    expect(buttons()).toEqual(['Travel to town']);
+    expect(buttons()).toEqual(['Return to town']);
   });
 
   it('draws nothing while a player gives the orders of someone standing', () => {

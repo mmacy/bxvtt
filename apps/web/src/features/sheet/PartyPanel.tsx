@@ -1,6 +1,12 @@
 import type { MemberView, PlayerView } from '@bxvtt/shared/bxapi';
-import { classLevelLabel, conditionLabel, possessive } from '@bxvtt/shared/text';
-import { useId, useMemo, useState, type DragEvent, type KeyboardEvent } from 'react';
+import {
+  capitalizeFirst,
+  classAndLevel,
+  classInSentence,
+  conditionLabel,
+  possessive,
+} from '@bxvtt/shared/text';
+import { useId, useMemo, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react';
 import {
   OrdersMark,
   PersonToken,
@@ -9,7 +15,6 @@ import {
   lightTimeLeft,
   memberClassName,
   rowDescription,
-  shortClassLine,
   useCanSend,
   useCombatStage,
   useCompany,
@@ -48,6 +53,8 @@ import { PartySupplies } from '@/features/table/Supplies';
 import { isOverloaded } from '../town/overload';
 import { effectsBesideConditions, uniqueConditions } from './model';
 import { effectLabel, effectRemaining } from './actions';
+import { DeprivedPill } from './DeprivedPill';
+import { deprivedGroups } from './deprivation';
 import { MarchingWidth } from './MarchingWidth';
 import { AddCharacter } from './AddCharacter';
 import { ChooseClassDialog, useClassChoice } from './ChooseClass';
@@ -244,8 +251,7 @@ export function PartyPanel() {
     if (from !== -1 && from !== index) move(from, index);
   };
 
-  const nameOf = (id: string) => company.find((m) => m.id === id)?.name ?? 'Someone';
-  const deprived = Object.entries(view?.deprivation ?? {});
+  const deprived = deprivedGroups(view?.deprivation ?? {}, company);
   // A living member the engine gives a rate of 0 can't move, and the party moves at its slowest member's rate.
   const cantMove = !ended && party.some(isOverloaded);
 
@@ -270,12 +276,8 @@ export function PartyPanel() {
                   Can&apos;t move
                 </Badge>
               )}
-              {deprived.map(([id, d]) => (
-                <Badge key={id} tone="warning">
-                  {nameOf(id)}: {(d.food_days ?? 0) > 0 ? `${d.food_days} days without food` : ''}
-                  {(d.food_days ?? 0) > 0 && (d.water_days ?? 0) > 0 ? ', ' : ''}
-                  {(d.water_days ?? 0) > 0 ? `${d.water_days} days without water` : ''}
-                </Badge>
+              {deprived.map((group) => (
+                <DeprivedPill key={group.state} group={group} />
               ))}
             </div>
           )}
@@ -318,6 +320,46 @@ export function PartyPanel() {
         {ordered.map((person, index) => {
           const { member } = person;
           const promotion = promotions.get(person.id);
+          const handle = (
+            <Tooltip content={`Drag ${person.name} to a new place in the marching order`} describe={false}>
+              <button
+                type="button"
+                className={styles.handle}
+                aria-label={`${person.name}, place ${index + 1} of ${ordered.length}. Press the up or down arrow to move.`}
+                onKeyDown={(event) => onHandleKey(event, index)}
+              >
+                <Icon name="grip" size={16} />
+              </button>
+            </Tooltip>
+          );
+          const arrows = (
+            <>
+              <IconButton
+                icon="arrow-up"
+                label={`Move ${person.name} forward`}
+                size="sm"
+                variant="ghost"
+                disabled={index === 0 || pending}
+                disabledReason={
+                  index === 0 ? `${person.name} is already first in the marching order.` : undefined
+                }
+                onClick={() => move(index, index - 1)}
+              />
+              <IconButton
+                icon="arrow-down"
+                label={`Move ${person.name} back`}
+                size="sm"
+                variant="ghost"
+                disabled={index === ordered.length - 1 || pending}
+                disabledReason={
+                  index === ordered.length - 1
+                    ? `${person.name} is already last in the marching order.`
+                    : undefined
+                }
+                onClick={() => move(index, index + 1)}
+              />
+            </>
+          );
           return (
             <li
               key={person.id}
@@ -340,54 +382,27 @@ export function PartyPanel() {
                 setDropIndex(null);
               }}
             >
-              {editing && (
+              {editing && !crowded && (
                 <div className={styles.reorder}>
-                  <Tooltip
-                    content={`Drag ${person.name} to a new place in the marching order`}
-                    describe={false}
-                  >
-                    <button
-                      type="button"
-                      className={styles.handle}
-                      aria-label={`${person.name}, place ${index + 1} of ${ordered.length}. Press the up or down arrow to move.`}
-                      onKeyDown={(event) => onHandleKey(event, index)}
-                    >
-                      <Icon name="grip" size={16} />
-                    </button>
-                  </Tooltip>
-                  <IconButton
-                    icon="arrow-up"
-                    label={`Move ${person.name} forward`}
-                    size="sm"
-                    variant="ghost"
-                    disabled={index === 0 || pending}
-                    disabledReason={
-                      index === 0 ? `${person.name} is already first in the marching order.` : undefined
-                    }
-                    onClick={() => move(index, index - 1)}
-                  />
-                  <IconButton
-                    icon="arrow-down"
-                    label={`Move ${person.name} back`}
-                    size="sm"
-                    variant="ghost"
-                    disabled={index === ordered.length - 1 || pending}
-                    disabledReason={
-                      index === ordered.length - 1
-                        ? `${person.name} is already last in the marching order.`
-                        : undefined
-                    }
-                    onClick={() => move(index, index + 1)}
-                  />
+                  {handle}
+                  {arrows}
                 </div>
               )}
               <div className={styles.rowStack}>
                 <PersonRow
                   person={person}
                   rank={index + 1}
-                  places={editing && crowded ? ordered.length : null}
-                  moving={pending}
-                  onPlace={(place) => move(index, place - 1)}
+                  ordering={
+                    editing && crowded
+                      ? {
+                          handle,
+                          arrows,
+                          places: ordered.length,
+                          moving: pending,
+                          onPlace: (place) => move(index, place - 1),
+                        }
+                      : null
+                  }
                   compact={crowded || person.kind !== 'player_character'}
                   secretHp={member === null ? secretHp(person.id) : null}
                   newLevel={member !== null && newLevel(member)}
@@ -406,7 +421,7 @@ export function PartyPanel() {
                 )}
                 {promotion !== undefined && (
                   <LinkButton
-                    tone="quiet"
+                    tone="inline"
                     className={styles.spellMarker}
                     onClick={() => setDialog({ kind: 'promote', memberId: person.id, open: true })}
                     aria-label={promotion.forViewer ? undefined : `Promote ${person.name}`}
@@ -417,7 +432,7 @@ export function PartyPanel() {
                 )}
                 {classChoice(person.id).length > 0 && (
                   <LinkButton
-                    tone="quiet"
+                    tone="inline"
                     className={styles.spellMarker}
                     onClick={() => setDialog({ kind: 'class', memberId: person.id, open: true })}
                     aria-label={`Choose a class for ${person.name}`}
@@ -527,11 +542,16 @@ function WakeMarker({ member, waking }: { member: MemberView; waking: Waking }) 
 interface PersonRowProps {
   person: CompanyEntry;
   rank: number;
-  /** How many places the row's list of places offers, or `null` to show the rank alone. */
-  places: number | null;
-  /** Whether a new order is on its way. */
-  moving: boolean;
-  onPlace: (place: number) => void;
+  /** The controls that move someone in a crowded party, on the row's own line, or `null` to show the rank alone. */
+  ordering: {
+    handle: ReactNode;
+    arrows: ReactNode;
+    /** How many places the list of places offers. */
+    places: number;
+    /** Whether a new order is on its way. */
+    moving: boolean;
+    onPlace: (place: number) => void;
+  } | null;
   /** Whether the row takes two lines, with the hit points beside the class. */
   compact: boolean;
   /** For a referee with the lens on, the hit points of a companion whose hit points the players don't see. */
@@ -551,24 +571,29 @@ function lightRowText(light: MemberLight): string {
   return left ? `${noun}, ${left} left` : noun;
 }
 
-/** The class of a retainer or a companion and whose they are, short enough to share a line with the hit points. */
+/**
+ * Whose a retainer is, or that someone is a companion, and then their class: "Wren's fighter, level 1". The row cuts the
+ * line off at its end, so the level goes first. A normal human's class is on the token and in the tooltip.
+ */
 function followerLine(person: CompanyEntry): string {
-  const whose = person.employer === null ? kindPhrase(person) : possessive(person.employer);
-  return `${shortClassLine(person.member ?? person.companion)}, ${whose ?? ''}`;
+  const shown = person.member ?? person.companion;
+  const kind = capitalizeFirst(kindPhrase(person) ?? '');
+  if (shown.class_id === 'normal_human') return kind;
+  const name = classInSentence(memberClassName(shown));
+  const level = person.member === null || person.member.level === 0 ? '' : `, level ${person.member.level}`;
+  return `${person.employer === null ? `${kind}, ${name}` : `${possessive(person.employer)} ${name}`}${level}`;
 }
 
-/** The whole of a line that the row can cut short: "Level 1 Fighter, Wren's retainer". */
+/** The tooltip of a retainer's or a companion's row: "Wren's retainer, level 1 fighter". */
 function wholeLine(person: CompanyEntry): string {
-  const shown = person.member ?? person.companion;
-  return `${classLevelLabel(person.member?.level ?? 0, memberClassName(shown))}, ${kindPhrase(person) ?? ''}`;
+  const name = classInSentence(memberClassName(person.member ?? person.companion));
+  return `${capitalizeFirst(kindPhrase(person) ?? '')}, ${classAndLevel(person.member?.level ?? 0, name)}`;
 }
 
 function PersonRow({
   person,
   rank,
-  places,
-  moving,
-  onPlace,
+  ordering,
   compact,
   secretHp,
   light,
@@ -584,9 +609,14 @@ function PersonRow({
   const effects = effectsBesideConditions(listed, conditions);
   const detailId = useId();
   const hp = member === null ? secretHp : { current: member.current_hp, max: member.max_hp };
-  const hpBar = hp !== null && (
-    <HpBar current={hp.current} max={hp.max} size="sm" label={`${person.name}'s hit points`} />
-  );
+  // The controls that move someone leave no room for the bar or the shield.
+  const hpBar =
+    hp !== null &&
+    (ordering === null ? (
+      <HpBar current={hp.current} max={hp.max} size="sm" label={`${person.name}'s hit points`} />
+    ) : (
+      <span className={styles.hpNumbers}>{`${hp.current} / ${hp.max}`}</span>
+    ));
   const badge = newLevel && <Badge tone="gold">New level</Badge>;
   // Only the name is inside the button, so its accessible name is exactly the text it shows. The button's
   // hit area stretches over the whole row, and the rest of the row reaches screen readers as its description.
@@ -595,14 +625,23 @@ function PersonRow({
       <span id={detailId} className="visually-hidden">
         {rowDescription(person, {
           newLevel,
+          secretHp,
           notes: [
             ...(light ? [lightRowText(light).toLowerCase()] : []),
             ...effects.map((e) => effectLabel(e.kind, ctx).toLowerCase()),
           ],
         })}
       </span>
-      <div className={cx(styles.row, compact && styles.compactRow, dead && styles.deadRow)}>
-        {places === null ? (
+      <div
+        className={cx(
+          styles.row,
+          compact && styles.compactRow,
+          ordering !== null && styles.orderingRow,
+          dead && styles.deadRow,
+        )}
+      >
+        {ordering?.handle}
+        {ordering === null ? (
           <span className={styles.rank} aria-hidden="true">
             {rank}
           </span>
@@ -612,9 +651,9 @@ function PersonRow({
             className={styles.place}
             aria-label={`${possessive(person.name)} place in the marching order`}
             value={String(rank)}
-            loading={moving}
-            onValueChange={(value) => onPlace(Number(value))}
-            options={Array.from({ length: places }, (_, i) => ({
+            loading={ordering.moving}
+            onValueChange={(value) => ordering.onPlace(Number(value))}
+            options={Array.from({ length: ordering.places }, (_, i) => ({
               value: String(i + 1),
               label: String(i + 1),
             }))}
@@ -682,9 +721,13 @@ function PersonRow({
             </span>
           )}
         </span>
-        <span className={styles.ac} aria-hidden="true">
-          {member !== null && <AcShield value={member.armour_class} size="sm" />}
-        </span>
+        {ordering === null ? (
+          <span className={styles.ac} aria-hidden="true">
+            {member !== null && <AcShield value={member.armour_class} size="sm" />}
+          </span>
+        ) : (
+          <span className={styles.arrows}>{ordering.arrows}</span>
+        )}
       </div>
     </>
   );

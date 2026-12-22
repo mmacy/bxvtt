@@ -9,7 +9,7 @@
 
 .player {
   overflow: hidden;
-  max-width: 7rem;
+  max-width: 10ch;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

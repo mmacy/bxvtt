@@ -5,7 +5,7 @@ import { useTableUi, type TableStore } from '@/app';
 import { fixtureSnapshot, type FixtureRole, type Snapshot } from '@/app/testing/fixtures';
 import { renderWithTable } from '@/app/testing/renderWithTable';
 import { EndScreen } from './EndScreen';
-import { Moments } from './Moments';
+import { Moments, MomentsNews } from './Moments';
 import { SeatsDialog } from './SeatsDialog';
 
 const BRENNA = 'character-0001';
@@ -115,8 +115,15 @@ describe('the card for a change in the party', () => {
     controller_id: null,
   };
 
+  const cards = (
+    <>
+      <MomentsNews />
+      <Moments place="map" />
+    </>
+  );
+
   it('stays until the viewer closes it', async () => {
-    const { store, user } = renderWithTable(<Moments onMap />, { snapshot: company('player') });
+    const { store, user } = renderWithTable(cards, { snapshot: company('player') });
     arrive(store, [joins]);
     const card = screen.getByRole('region', { name: 'Party changes' });
     expect(within(card).getByText('Mirel, a fighter, joins the party as a companion.')).toBeInTheDocument();
@@ -125,8 +132,18 @@ describe('the card for a change in the party', () => {
     expect(screen.queryByRole('region', { name: 'Party changes' })).not.toBeInTheDocument();
   });
 
+  it('is read once, and leaves nothing for a screen reader to find after it closes', async () => {
+    const { container, store, user } = renderWithTable(cards, { snapshot: company('player') });
+    const said = () =>
+      [...container.querySelectorAll('[aria-live="polite"]')].map((region) => region.textContent).join('');
+    arrive(store, [joins]);
+    expect(said()).toBe('Mirel, a fighter, joins the party as a companion. The referee controls Mirel.');
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+    expect(said()).toBe('');
+  });
+
   it('closes when a fight begins', () => {
-    const { store } = renderWithTable(<Moments onMap />, { snapshot: company('player') });
+    const { store } = renderWithTable(cards, { snapshot: company('player') });
     arrive(store, [joins]);
     const game = store.getState().game;
     if (game === null) throw new Error('No game.');

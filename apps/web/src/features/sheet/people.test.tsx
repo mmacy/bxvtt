@@ -180,9 +180,9 @@ describe('the party panel', () => {
       .getAllByRole('button')
       .map((button) => button.textContent);
     expect(names).toEqual(['Brenna', 'Hild', 'Wren', 'Mirel', 'Osric', 'Tamsin', 'Brother Aldous']);
-    expect(within(row('Hild')).getByText("Normal human, Brenna's")).toBeInTheDocument();
-    expect(within(row('Mirel')).getByText('Fighter, companion')).toBeInTheDocument();
-    expect(within(row('Brother Aldous')).getByText(/^\w+ 1, companion$/)).toBeInTheDocument();
+    expect(within(row('Hild')).getByText("Brenna's retainer")).toBeInTheDocument();
+    expect(within(row('Mirel')).getByText('Companion, fighter')).toBeInTheDocument();
+    expect(within(row('Brother Aldous')).getByText(/^Companion, \w+, level 1$/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Mirel' })).toHaveAccessibleDescription(
       'referee, fighter, companion, charmed. Opens the character sheet.',
     );
@@ -194,6 +194,43 @@ describe('the party panel', () => {
     unmount();
     open(party('referee'));
     expect(within(row('Mirel')).getByLabelText("Mirel's hit points")).toBeInTheDocument();
+  });
+
+  it('states those hit points in the description that a referee with the lens on hears', () => {
+    open(party('referee'));
+    expect(screen.getByRole('button', { name: 'Mirel' })).toHaveAccessibleDescription(
+      'referee, fighter, companion, 9 of 12 hit points, charmed. Opens the character sheet.',
+    );
+  });
+
+  it('says whose each follower is before their class, and gives the whole of it in the tooltip', async () => {
+    const { user } = open(
+      party('player', { hild: { class_id: 'magic_user', class_name: 'Magic-User', level: 2 } }),
+    );
+    expect(within(row('Hild')).getByText("Brenna's magic-user, level 2")).toBeInTheDocument();
+    await user.hover(screen.getByRole('button', { name: 'Hild' }));
+    expect(await screen.findByRole('tooltip')).toHaveTextContent("Brenna's retainer, level 2 magic-user");
+  });
+
+  it('has one pill for everyone who has gone without the same things for the same time', async () => {
+    const snapshot = party('player');
+    gameOf(snapshot).view.deprivation = {
+      [BRENNA]: { food_days: 1, water_days: 0 },
+      [WREN]: { food_days: 2, water_days: 1 },
+      [OSRIC]: { food_days: 1, water_days: 0 },
+      [HILD]: { food_days: 1, water_days: 0 },
+      [ALDOUS]: { food_days: 2, water_days: 2 },
+      [TAMSIN]: { food_days: 0, water_days: 0 },
+    } as Game['view']['deprivation'];
+    const { user } = open(snapshot);
+    const pills = screen.getByRole('region', { name: 'Party conditions' });
+    expect(within(pills).getByText('Wren: 2 days without food, 1 day without water')).toBeInTheDocument();
+    expect(within(pills).getByText('Brother Aldous: 2 days without food or water')).toBeInTheDocument();
+    expect(within(pills).queryByText(/Tamsin/)).not.toBeInTheDocument();
+    const count = within(pills).getByRole('button', { name: '3 people: 1 day without food' });
+    expect(count).toHaveAccessibleDescription('Brenna, Hild, and Osric');
+    await user.click(count);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Brenna, Hild, and Osric');
   });
 
   it('marks a retainer who deserts', () => {
@@ -324,6 +361,19 @@ describe("a retainer's sheet", () => {
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Marching order' })).toHaveFocus());
   });
 
+  it('closes when someone else sends the person away', async () => {
+    const snapshot = party('player', { mode: 'town' });
+    const { store } = open(snapshot, HILD);
+    expect(screen.getByRole('dialog', { name: 'Hild' })).toBeInTheDocument();
+    const left = accepted(snapshot, (game) => {
+      game.view.party = game.view.party.filter((member) => member.id !== HILD);
+    }).game;
+    act(() => store.setState({ game: left }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(useTableUi.getState().sheetMemberId).toBeNull();
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Marching order' })).toHaveFocus());
+  });
+
   it('lets the person who gave the orders remove the dead', () => {
     open(party('player', { dead: [HILD] }), HILD);
     expect(screen.getByRole('button', { name: 'Remove from party' })).toBeEnabled();
@@ -369,7 +419,7 @@ describe('Retire and Remove from party', () => {
     const { user } = open(snapshot, BRENNA);
     await user.click(screen.getByRole('button', { name: 'Retire' }));
     expect(await screen.findByRole('alertdialog', { name: 'Retire Brenna?' })).toHaveAccessibleDescription(
-      "Brenna leaves the party. Hild leaves too. Brenna can't join again later.",
+      "Brenna leaves the party. Brenna can't join again later. Hild leaves too.",
     );
   });
 });
@@ -425,6 +475,12 @@ describe('Hand over', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Hand over' })).not.toBeInTheDocument());
     const sheet = screen.getByRole('dialog', { name: 'Brother Aldous' });
     await waitFor(() => expect(within(sheet).getByText('Brother Aldous', { selector: 'p' })).toHaveFocus());
+  });
+
+  it('says which characters are dead', async () => {
+    const { user } = open(party('player', { dead: [OSRIC] }), ALDOUS);
+    await user.click(screen.getByRole('button', { name: 'Hand over' }));
+    expect(await screen.findByRole('menuitemradio', { name: 'Osric, dead, Ruth' })).toBeEnabled();
   });
 
   it('asks a referee before a disguise is lost, and takes orders back at once', async () => {
@@ -588,6 +644,9 @@ describe('Playing as a retainer', () => {
     api.sendCommand.mockResolvedValue(
       accepted(snapshot, (game) => {
         game.view.promote_rejections = {};
+        game.view.party = game.view.party.map((member) =>
+          member.id === HILD ? { ...member, kind: 'player_character', retainer: null } : member,
+        );
       }),
     );
     const { user } = open(snapshot, BRENNA, api);
@@ -603,7 +662,9 @@ describe('Playing as a retainer', () => {
     await waitFor(() =>
       expect(screen.queryByRole('dialog', { name: 'Play as Hild?' })).not.toBeInTheDocument(),
     );
-    await waitFor(() => expect(within(sheet).getByText('Brenna', { selector: 'p' })).toHaveFocus());
+    // The player goes on as Hild, so Hild's sheet takes the place of Brenna's.
+    const next = await screen.findByRole('dialog', { name: 'Hild' });
+    await waitFor(() => expect(within(next).getByText('Hild', { selector: 'p' })).toHaveFocus());
   });
 
   it("tells a referee whose character the retainer becomes, and leaves out pay that doesn't change", async () => {

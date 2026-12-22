@@ -78,7 +78,7 @@ export function HandOver({ person }: { person: CompanyEntry }) {
             type: 'radio',
             // The marching order can change while the menu is open.
             id: character.id,
-            label: character.name,
+            label: character.dead ? `${character.name}, dead` : character.name,
             checked: character.id === current,
             onSelect: () => choose(character.id),
             leading: <PersonToken id={character.id} person={character} size={24} />,
