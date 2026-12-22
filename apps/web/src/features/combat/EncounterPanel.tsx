@@ -66,7 +66,12 @@ import {
 import { PlaybackStrip } from './PlaybackStrip';
 import type { AnyEvent } from './playback';
 import { MonsterRoster, RefereeActions } from './RefereeTools';
-import { useEncounterCommands, useEncounterOpening, type EncounterCommands } from './useEncounterCommands';
+import {
+  NO_SPEAKER,
+  useEncounterCommands,
+  useEncounterOpening,
+  type EncounterCommands,
+} from './useEncounterCommands';
 import { takesOrders } from './people';
 import { useCombatUi } from './state';
 import { ACCEPT_ALL, usePlayback } from './usePlayback';
@@ -615,7 +620,6 @@ function PartyOptions({
   const phone = useMediaQuery(`(max-width: ${breakpoints.phone - 1}px)`);
   const view = usePlayerView();
   const openDoor = (view?.door_targets ?? []).some((door) => door.door_open);
-  const able = party.filter((m) => encounter.declarers.includes(m.id));
   // bxapi's map says who can turn undead and why not (spec 217, C-22). A member whose class never turns is left out.
   // A cleric who can't act this round (asleep, held, or paralysed) is still a turner, with bxapi's reason.
   const living = party.filter((m) => !m.conditions.includes('dead'));
@@ -630,15 +634,15 @@ function PartyOptions({
   const ready = turnable.filter((m) => commands.can('turn_undead', m.id).allowed);
   const undead = encounter.groups.some((g) => !g.fled && g.count > 0 && g.categories.includes('undead'));
   const busy = (type: string) => commands.pendingType === type;
-  const sorted = [...able].sort((a, b) => b.npc_reaction_modifier - a.npc_reaction_modifier);
+  const [speaker] = commands.speakers;
   const options: OptionProps[] = [];
 
   if (!commands.pursuit && commands.legal('parley')) {
     options.push({
       icon: 'message',
       label: 'Talk',
-      description: `Talk and see how ${audienceClause(ctx, 'react', 'reacts')}. ${commands.speaker ? `${commands.speaker.name} has the best reaction bonus.` : ''}`,
-      disabledReason: reasonFor(commands, 'parley'),
+      description: `Talk and see how ${audienceClause(ctx, 'react', 'reacts')}. ${speaker && speaker.reaction !== null ? `${speaker.name} has the best reaction bonus.` : ''}`,
+      disabledReason: reasonFor(commands, 'parley') ?? (speaker === undefined ? NO_SPEAKER : null),
       party: true,
       loading: busy('parley'),
       popover: {
@@ -651,13 +655,13 @@ function PartyOptions({
               close();
             }}
           >
-            {sorted.map((member) => (
+            {commands.speakers.map(({ id, name, reaction }) => (
               <ListItem
-                key={member.id}
-                value={member.id}
-                title={member.name}
+                key={id}
+                value={id}
+                title={name}
                 trailing={
-                  <span className={styles.popoverMeta}>Reaction {signed(member.npc_reaction_modifier)}</span>
+                  reaction !== null && <span className={styles.popoverMeta}>Reaction {signed(reaction)}</span>
                 }
               />
             ))}

@@ -421,6 +421,23 @@ describe('a party with retainers and a companion of the referee', () => {
       }
     }, 60_000);
 
+    it('refuses a declaration made for a round that has resolved, and stores nothing', async () => {
+      const table = await company();
+      await fight(table);
+      const { tableId } = table;
+      const hold = { action: 'hold' } as const;
+      const chosen = (await declarations(alice, tableId)).round ?? undefined;
+      expect((await alice.client.declare(tableId, WREN, hold, chosen)).declared).toContain(WREN);
+      expect((await referee.client.resolveRound(tableId, true)).accepted).toBe(true);
+
+      const stale = await refused(alice.client.declare(tableId, HILD, hold, chosen));
+      expect(stale).toMatchObject({ status: 409, code: 'revision_conflict' });
+      expect(await declarations(alice, tableId)).toMatchObject({ round: 1, declared: [] });
+      // Without a round, the declaration is for the one that is open, as an older client sends it.
+      expect((await alice.client.declare(tableId, HILD, hold)).declared).toEqual([HILD]);
+      table.bobWs.close();
+    }, 60_000);
+
     it('keeps a changed setting when the round it starts fails', async () => {
       const table = await company();
       await fight(table);

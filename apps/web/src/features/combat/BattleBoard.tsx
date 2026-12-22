@@ -66,10 +66,12 @@ import {
   Icon,
   IconButton,
   useMediaQuery,
+  toast,
   Tooltip,
   type IconName,
 } from '@/ui';
 import { memberCasts } from './casting';
+import { useSpellScene } from './companionSpells';
 import { Composer } from './Composer';
 import { closeEncounter, openEncounter } from './encounterEnd';
 import { distanceLine, useLaneRows } from './lane';
@@ -257,18 +259,33 @@ export function declareAllTooltip(offers: readonly ReadyOffer[], ctx: TextContex
 
 /**
  * Declares several offers, one at a time in their order. bxapi judges each beside the ones saved so far, so a later
- * one can come back refused, and its row then says why.
+ * one can come back refused, and its row then says why. Someone else can declare for one of the members meanwhile, or
+ * resolve the round, so the loop leaves out whoever has declared and ends with the round that the offers are for.
  */
 export function useDeclareAll(): {
   declareAll: (offers: readonly ReadyOffer[]) => Promise<void>;
   busy: boolean;
 } {
   const { declare } = useSendDeclaration();
+  const store = useTableStoreApi();
   const [busy, setBusy] = useState(false);
   const declareAll = async (offers: readonly ReadyOffer[]) => {
     setBusy(true);
+    const round = store.getState().declarations?.round ?? null;
     try {
-      for (const { memberId, body } of offers) await declare(memberId, body);
+      for (const { memberId, body } of offers) {
+        const now = store.getState().declarations;
+        if (now === null || now.round !== round) return;
+        if (now.declared.includes(memberId)) continue;
+        const result = await declare(memberId, body, { display: 'inline' });
+        if (result.status !== 'error') continue;
+        // The round resolved while this declaration was on its way, and the board shows that.
+        if (result.problem.code === 'revision_conflict') return;
+        toast.error(result.problem.title, {
+          description: result.problem.detail,
+          id: `problem-${result.problem.code}`,
+        });
+      }
     } finally {
       setBusy(false);
     }
@@ -834,6 +851,7 @@ function WaitingSummary({
   people: CombatPeople;
   ctx: TextContext;
 }) {
+  const referee = useIsReferee();
   // The note under the progress line says when everyone has declared.
   if (waiting.length === 0) return null;
   // Group the members still to declare by the person who gives their orders.
@@ -842,7 +860,7 @@ function WaitingSummary({
     const owner = people.ownerOf(id);
     const key = owner?.user_id ?? 'referee';
     const entry = byOwner.get(key) ?? {
-      name: owner?.name ?? 'the referee',
+      name: owner?.name ?? (referee ? 'you' : 'the referee'),
       color: owner?.color ?? people.colors[id] ?? '',
       members: [],
     };
@@ -909,6 +927,7 @@ interface MemberRowProps {
 }
 
 const NO_GEAR: MemberGear = { wielded: [], items: [] };
+const NO_REFUSALS: string[] = [];
 
 function MemberRow({
   fighter,
@@ -923,7 +942,7 @@ function MemberRow({
   declarations,
   people,
   ctx,
-  refusals,
+  refusals: given,
   quick: offered,
   quickPending,
   attackKind,
@@ -941,7 +960,7 @@ function MemberRow({
   const isYours = useIsYours();
   const { declare, clear, pending } = useSendDeclaration();
   const declarer = encounter.declarers.includes(member.id);
-  const view = usePlayerView();
+  const { view } = useSpellScene(member.id, ctx);
   const itemKinds = useCatalogItemKinds();
   const scene = { fallen: fallenCreatures(encounter), view, memberId: member.id, itemKinds };
   // On a phone every control in the battle view is at least the medium size, for touch (F-9).
@@ -951,6 +970,7 @@ function MemberRow({
   // as it does to the players.
   const lensOff = referee && people.isHidden(member.id) && sheet === null;
   const declaration = lensOff ? undefined : declarations?.declarations[member.id];
+  const refusals = lensOff ? NO_REFUSALS : given;
   const owner = people.ownerOf(member.id);
   const mine = people.isMine(member.id);
   const deserting = shown ? shown.deserting === true : member.deserting;
@@ -1001,7 +1021,7 @@ function MemberRow({
       <span className={styles.statusMuted}>
         {shown.conditions.includes('dead') ? conditionLabel('dead') : 'Unconscious'}
       </span>
-    ) : played ? (
+    ) : played && !lensOff ? (
       <span className={styles.statusDeclared}>
         <Icon name="check" size={14} />
         <span>
@@ -1070,7 +1090,14 @@ function MemberRow({
           size="xs"
           decorative
         />
-        Waiting for {owner?.user_id === people.userId ? 'you' : (owner?.name ?? 'the referee')}
+        Waiting for{' '}
+        {owner === null
+          ? referee
+            ? 'you'
+            : 'the referee'
+          : owner.user_id === people.userId
+            ? 'you'
+            : owner.name}
       </span>
     );
   }

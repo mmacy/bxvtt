@@ -234,14 +234,16 @@ export function moveHint(preview: TacticalTurnPreview, ctx: TextContext): string
 }
 
 /**
- * The line under a deserter's card, which takes the place of {@link moveHint}: that they only flee, or that they can't.
- * It's `null` once their move is over, when what remains is the end of their turn.
+ * The line under a deserter's card, which takes the place of {@link moveHint}: that they only flee, that they can't move
+ * at all, or why they can't move now, such as from melee without a declared retreat. It's `null` once their move is
+ * over, when what remains is the end of their turn.
  */
-export function deserterHint(preview: TacticalTurnPreview, name: string): string | null {
+export function deserterHint(preview: TacticalTurnPreview, name: string, ctx: TextContext): string | null {
   if (preview.moves.length > 0 || preview.exits.length > 0)
     return `${name} won't do anything but flee. Move them toward an exit.`;
   const why = preview.move_rejection;
-  return !why || ANSWERS_AN_ACTION.has(why.code) ? null : `${name} wants to flee but can't move.`;
+  if (why?.code === 'tactical.move.cannot_move') return `${name} wants to flee but can't move.`;
+  return moveHint(preview, ctx);
 }
 
 // Attacks ---------------------------------------------------------------------------------------------------

@@ -5,7 +5,7 @@
  */
 import { audienceClause, capitalizeFirst, memberName, joinList } from '@bxvtt/shared/text';
 import { useEffect, useEffectEvent, useRef } from 'react';
-import { useShortcut, useTextContext } from '@/app';
+import { useTextContext } from '@/app';
 import { useCombatPeople } from '../people';
 import { centreOnSelected, toggleFollow } from './camera';
 import {
@@ -20,13 +20,14 @@ import { attackTargetIds, declarationState, hasSomethingToDeclare, partyOnField 
 import { usePickState } from './pick';
 import { nextMember } from './tactics';
 import { useTacticalUi } from './state';
+import { useBattleShortcut } from '../useBattleShortcut';
 
 const GROUP = 'Battle';
 
 /** The nine number keys, each selecting a character by marching order. */
 function SelectKey({ slot, memberId }: { slot: number; memberId: string }) {
   const setSelected = useTacticalUi((s) => s.setSelected);
-  useShortcut({
+  useBattleShortcut({
     id: `tactical.select.${slot}`,
     keys: String(slot),
     label: 'Select a character by marching order',
@@ -95,7 +96,7 @@ export function TacticalShortcuts() {
 
   const onField = view ? partyOnField(view) : [];
 
-  useShortcut({
+  useBattleShortcut({
     id: 'tactical.next',
     keys: 'a',
     label: 'Select your next character with something to do',
@@ -111,7 +112,7 @@ export function TacticalShortcuts() {
       }
     },
   });
-  useShortcut({
+  useBattleShortcut({
     id: 'tactical.board',
     keys: 'm',
     label: 'Go to the board',
@@ -119,7 +120,7 @@ export function TacticalShortcuts() {
     enabled: view !== null,
     run: () => board?.canvas.focus(),
   });
-  useShortcut({
+  useBattleShortcut({
     id: 'tactical.nothing',
     keys: 'n',
     label: 'Nothing this round for the selected character',
@@ -155,7 +156,7 @@ export function TacticalShortcuts() {
       board.setCursor(next);
     }
   };
-  useShortcut({
+  useBattleShortcut({
     id: 'tactical.target.next',
     keys: 't',
     label: 'Next creature to attack or choose',
@@ -163,7 +164,7 @@ export function TacticalShortcuts() {
     enabled: view !== null,
     run: () => step(1),
   });
-  useShortcut({
+  useBattleShortcut({
     id: 'tactical.target.previous',
     keys: 'shift+t',
     label: 'Previous creature to attack or choose',
@@ -171,7 +172,7 @@ export function TacticalShortcuts() {
     enabled: view !== null,
     run: () => step(-1),
   });
-  useShortcut({
+  useBattleShortcut({
     id: 'tactical.centre',
     keys: 'c',
     label: 'Centre on the selected character',
@@ -179,7 +180,7 @@ export function TacticalShortcuts() {
     enabled: view !== null,
     run: centreOnSelected,
   });
-  useShortcut({
+  useBattleShortcut({
     id: 'tactical.follow',
     keys: 'f',
     label: 'Follow the fight',

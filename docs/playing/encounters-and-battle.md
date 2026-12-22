@@ -224,7 +224,7 @@ You declare for your character's retainers as you do for the character. A row's 
 When more than 6 people are in the fight, the rows of the people you declare for come first, in marching order. Everyone else has one short row with their name and whether they have declared. The rows keep these places for the whole battle.
 
 - **A retainer who deserts:** The row shows a **Deserting** badge. A deserter won't attack, cast, or follow any other order, so the row offers only **Flee**, or **Hold** when they can't get away. A deserter who hasn't declared when the referee resolves the round flees. They leave the party when the fight ends, and take what they carry.
-- **A companion whom the referee controls:** The referee declares for them, and the row reads **Waiting for the referee** until then. Once the referee has declared, the row says so, but you find out what the companion does when the round plays. You see no hit points for the companion.
+- **A companion whom the referee controls:** The referee declares for them, and the row reads **Waiting for the referee** until then. Once the referee has declared, the row says so, and the range track shows where the companion will stand. You find out what else they do when the round plays. You see no hit points for the companion.
 
 ### See who still has to declare
 

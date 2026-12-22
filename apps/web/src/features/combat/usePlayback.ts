@@ -419,11 +419,14 @@ export function usePublishPlayback(playback: PlaybackView, party: readonly Membe
       return;
     }
     const states: Record<string, PlaybackMemberState> = {};
-    for (const member of party) {
-      const shown = beatMembers[member.id];
-      if (!shown || shown.hp === null) continue;
-      const dead = shown.down && shown.conditions.includes('dead');
-      states[member.id] = { hp: shown.hp, maxHp: member.max_hp, conditions: shown.conditions, dead };
+    for (const [id, shown] of Object.entries(beatMembers)) {
+      if (shown.hp === null && !shown.companion) continue;
+      states[id] = {
+        hp: shown.hp ?? 0,
+        maxHp: party.find((member) => member.id === id)?.max_hp ?? shown.maxHp ?? 0,
+        conditions: shown.conditions,
+        dead: shown.down && shown.conditions.includes('dead'),
+      };
     }
     setMemberStates(states);
   }, [beatMembers, party, setMemberStates]);

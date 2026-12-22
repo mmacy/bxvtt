@@ -95,6 +95,7 @@ describe('one creature as an attack’s target (spec 217, C-1 to C-7)', () => {
       expect.any(String),
       'character-0002',
       expect.objectContaining({ action: 'attack', target_group_id: 'group-0001', targets: ['monster-0001'] }),
+      expect.any(Number),
     );
   });
 
@@ -287,6 +288,7 @@ describe('an area spell centred on the party (spec 217, C-12 to C-19)', () => {
       expect.any(String),
       'character-0003',
       expect.objectContaining({ action: 'cast', spell_id: 'bless', targets: ['character-0001'] }),
+      expect.any(Number),
     );
     const sent = api.declare.mock.lastCall?.[2] as Record<string, unknown>;
     expect(sent).not.toHaveProperty('target_group_id');
@@ -324,6 +326,7 @@ describe('an area spell centred on the party (spec 217, C-12 to C-19)', () => {
       expect.any(String),
       'character-0003',
       expect.objectContaining({ action: 'cast', spell_id: 'bless', targets: [] }),
+      expect.any(Number),
     );
   });
 });
@@ -514,6 +517,7 @@ describe('choosing a monster in the composer (spec 218, section 1)', () => {
       expect.any(String),
       'character-0002',
       expect.objectContaining({ target_group_id: 'group-0001', targets: ['monster-0002'] }),
+      expect.any(Number),
     );
   });
 

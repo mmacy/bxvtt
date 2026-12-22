@@ -80,7 +80,7 @@ test('town, the map, and a battle by range work with a retainer and a companion 
   await send(sam.client, id, { command_type: 'engage_battle' });
   // Both people read whom the round waits for, and the companion's orders are the referee's.
   await expect(sam.page.getByText('the referee (Mirel)')).toBeVisible();
-  await expect(ruth.page.getByText('the referee (Mirel)')).toBeVisible();
+  await expect(ruth.page.getByText('you (Mirel)')).toBeVisible();
   await ruth.client.resolveRound(id, true);
   await expect(sam.page.getByText('Round 1 result')).toBeVisible();
   for (const { page } of [ruth, sam])

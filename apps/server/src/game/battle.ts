@@ -492,7 +492,9 @@ export class BattleService {
    * @param role - The user's role.
    * @param memberId - The member.
    * @param declaration - The declaration, parsed, so it holds only the fields bxapi defines.
+   * @param round - The round the sender chose for, as `DeclarationsState.round` states it, if they said.
    * @param requestId - The request ID, for bxapi's log.
+   * @throws ApiError `revision_conflict` when another round is open.
    */
   async save(
     tableId: string,
@@ -500,10 +502,15 @@ export class BattleService {
     role: Role,
     memberId: string,
     declaration: DeclarationBody,
+    round: number | undefined,
     requestId: string,
   ): Promise<DeclarationsState> {
     return this.game.locked(tableId, async () => {
       const live = await this.requireBattle(tableId);
+      if (round !== undefined && round !== roundOf(live))
+        throw new ApiError('revision_conflict', 'The round resolved before the declaration arrived.', {
+          revision: live.revision,
+        });
       this.checkMember(live, user, role, memberId);
       const stored = { ...declaration, character_id: memberId };
       this.ctx.db.run(
@@ -921,7 +928,7 @@ export function registerBattleRoutes(app: FastifyInstance, ctx: Context): void {
         },
       );
     }
-    return battle.save(tableId, user, role, memberId, body.declaration, request.id);
+    return battle.save(tableId, user, role, memberId, body.declaration, body.round, request.id);
   });
 
   app.delete('/api/tables/:tableId/game/declarations/:memberId', async (request) => {

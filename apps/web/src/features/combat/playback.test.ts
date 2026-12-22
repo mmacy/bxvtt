@@ -224,6 +224,74 @@ describe('a retainer who deserts as their employer falls', () => {
   });
 });
 
+describe('a desertion as bxapi states it', () => {
+  const lookup = (id: string) => (id.startsWith('monster-') ? 'group-0001' : null);
+  const fell = p({ event_type: 'death', code: 'combat.death.died', target_id: BRENNA });
+  const terms = p({
+    event_type: 'retainer_set',
+    code: 'session.retainer.set',
+    character_id: HILD,
+    employer_id: BRENNA,
+    wage_cp_per_day: 50,
+    treasure_share_pct: 0,
+    xp_share_pct: 50,
+    owed_cp: 0,
+    deserting: true,
+  });
+  const orders = p({
+    event_type: 'control_changed',
+    code: 'session.retainer.deserting',
+    character_id: HILD,
+    controller_id: null,
+    previous_controller_id: BRENNA,
+    cause: 'employer_fell',
+  });
+  const removed = p({
+    event_type: 'member_removed',
+    code: 'session.party.member_removed',
+    character_id: HILD,
+    name: 'Hild',
+    kind: 'retainer',
+    reason: 'deserted',
+    removed_with: null,
+  });
+
+  /** The beats' lines about the desertion, and the beat at which the badge comes. */
+  function played(events: Parameters<typeof buildBeats>[0]) {
+    const view = withCompany('battle', 'player').game?.view;
+    if (!view) throw new Error('No game in the fixture.');
+    const beats = buildBeats(events, contextFromPlayerView(view), { includeReferee: false, lookup });
+    const start = trackFromView(view.encounter ?? null, view.party, view);
+    const states = trackStates(start, beats, lookup).map((state) => state.members[HILD]?.deserting === true);
+    const told = beats.flatMap((beat, index) =>
+      beat.lines.filter((line) => /desert/.test(line.text)).map((line) => ({ index, text: line.text })),
+    );
+    // The first state is the one before any beat.
+    return { told, badge: states.indexOf(true) - (states.length - beats.length) };
+  }
+
+  it('is one beat, with the badge at that beat', () => {
+    const { told, badge } = played([fell, terms, orders]);
+    expect(told.map((line) => line.text)).toEqual([
+      'Hild has lost their employer, Brenna, and is deserting.',
+    ]);
+    expect(badge).toBe(told[0]?.index);
+  });
+
+  it('shows the badge for a deserter whose orders the referee already gave', () => {
+    const { told, badge } = played([fell, terms]);
+    expect(told.map((line) => line.text)).toEqual(['Hild is deserting.']);
+    expect(badge).toBe(told[0]?.index);
+  });
+
+  it('is one beat when they leave in the same round', () => {
+    const { told, badge } = played([fell, terms, orders, round[7] as never, removed]);
+    expect(told).toHaveLength(1);
+    expect(told[0]?.text).toMatch(/deserts the party/);
+    expect(badge).toBe(told[0]?.index);
+  });
+});
+
 describe('the pace of a beat', () => {
   const line = (text: string, detail?: string): EventLine => ({
     text,

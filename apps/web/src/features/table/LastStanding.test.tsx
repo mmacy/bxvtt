@@ -1,11 +1,13 @@
 import type { MemberView } from '@bxvtt/shared/bxapi';
-import { screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { useRefereePerson, useTableUi } from '@/app';
 import type { FixtureRole, Snapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
 import { HILD, MIREL, withCompany } from '@/features/combat/company.fixtures';
 import { useTownUi } from '@/features/town/townUi';
+import { allowRetainers } from '@/features/town/testKit';
+import { TownStage } from '@/features/town/TownStage';
 import { LastStanding } from './LastStanding';
 
 /** The party with everyone dead but the deserter Hild, or but Mirel, whom the referee controls. */
@@ -66,6 +68,25 @@ describe('LastStanding', () => {
     await user.click(screen.getByRole('button', { name: 'Visit the temple' }));
     expect(useTownUi.getState().section).toBe('temple');
     expect(screen.queryByRole('button', { name: 'Visit the temple' })).not.toBeInTheDocument();
+  });
+
+  it('shows once on the town square and on each of its pages', () => {
+    for (const section of ['square', 'outfitter', 'temple', 'treasure', 'rest', 'retainers'] as const) {
+      const snapshot = only('Hild', 'town', 'player');
+      // The helper makes everyone a player character, so this puts Hild’s terms back.
+      const hild = snapshot.game?.view.party.find((member) => member.id === HILD);
+      if (!hild) throw new Error('The fixture has no Hild.');
+      const terms = { kind: hild.kind, controller_id: hild.controller_id, retainer: hild.retainer };
+      allowRetainers(snapshot);
+      Object.assign(hild, terms);
+      const { unmount } = renderWithTable(<TownStage />, { snapshot });
+      act(() => useTownUi.getState().setSection(section, null, null));
+      expect(useTownUi.getState().section).toBe(section);
+      const onPage = document.querySelector('[data-town-page]') !== null;
+      expect({ section, onPage }).toEqual({ section, onPage: section !== 'square' });
+      expect(screen.getAllByText('Only Hild is left')).toHaveLength(1);
+      unmount();
+    }
   });
 
   it("leaves the choice to the referee when the party can't pay the temple", async () => {

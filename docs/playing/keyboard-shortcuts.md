@@ -6,7 +6,7 @@ sidebar_position: 6
 
 # Keyboard shortcuts
 
-Press `?` on any screen to inspect the shortcuts active right now, or press `Ctrl+K` (`Cmd+K` on macOS) to search and trigger any action from the command palette. Single-key shortcuts never fire while focus is inside a text box. On macOS, use `Cmd` in place of `Ctrl` and `Option` in place of `Alt`.
+Press `?` on any screen to inspect the shortcuts active right now, or press `Ctrl+K` (`Cmd+K` on macOS) to search and trigger any action from the command palette. Single-key shortcuts never fire while focus is inside a text box, and the keys of an encounter or a battle do nothing while a dialog is open. On macOS, use `Cmd` in place of `Ctrl` and `Option` in place of `Alt`.
 
 ## General and panels
 

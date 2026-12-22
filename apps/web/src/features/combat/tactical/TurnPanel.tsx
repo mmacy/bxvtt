@@ -148,7 +148,7 @@ function Choices({
   // While the choices are older than the game, every button waits, with no reason text. The turn's actions say so.
   const turn = useTurnActions(member.id, preview);
   const ctx = useTextContext();
-  const hint = deserting ? deserterHint(preview, member.name) : moveHint(preview, ctx);
+  const hint = deserting ? deserterHint(preview, member.name, ctx) : moveHint(preview, ctx);
   const groups = groupAttacks(preview);
   const order = useMemo(() => sheetItemOrder(member.inventory), [member.inventory]);
   return (
@@ -260,7 +260,9 @@ export function TurnPanel({ fighter }: { fighter: BattlePerson }) {
     body = null;
   } else if (sheet === null) {
     // A companion whom the referee controls. The status line says who everyone waits for.
-    body = referee && <p className={styles.hint}>Turn on the referee lens to declare for {member.name}.</p>;
+    body = referee && acting && (
+      <p className={styles.hint}>Turn on the referee lens to declare for {member.name}.</p>
+    );
   } else if (yours && acting) {
     if (state.unavailable || !preview) {
       body = <p className={styles.hint}>This turn&apos;s choices didn&apos;t load. Trying again.</p>;

@@ -25,7 +25,6 @@ import {
   useSendDeclaration,
   useRulesEntry,
   useSpellDetail,
-  usePlayerView,
   useTextContext,
   toParamMap,
   usageOptions,
@@ -90,6 +89,7 @@ import { withoutPointers } from '../sheet/spellText';
 import styles from './combat.module.css';
 import { useEncounterCreatures } from './text';
 import { useCasting } from './casting';
+import { useSpellScene } from './companionSpells';
 import { FreeReadyButton, readyingIsFree } from './FreeReady';
 import { countBadge, groupHeading, theGroup, viewLabels } from './names';
 
@@ -347,13 +347,12 @@ export function Composer({
   onClose,
 }: ComposerProps) {
   const member = useClassParts(declarer);
-  const ctx = useTextContext();
+  const { view, ctx } = useSpellScene(declarer.id, useTextContext());
   const { declare, pending } = useSendDeclaration();
   // bxapi's map says who can turn and why not, and a member whose class never turns gets no tab (spec 217, C-26).
   const turning = turningRejections(encounter, member.id);
   const lists = stealthLists(encounter, currentProjection(useDeclarations(), useRevision()));
   const gazers = useGazeGroups(encounter);
-  const view = usePlayerView();
   // A spell aimed only at a door has no place in a battle (spec 218, D-6).
   const spells = battleSpells(member, view);
   const usable = usableItems(gear);
@@ -1225,7 +1224,7 @@ function CastChoices({
   pending,
   onSubmit,
 }: ChoiceProps & { ctx: TextContext; judged: JudgementLookup }) {
-  const view = usePlayerView();
+  const { view } = useSpellScene(member.id, ctx);
   const spells = battleSpells(member, view);
   // A saved cast opens on its spell, so its refusal shows under it.
   const saved = current?.action === 'cast' ? current : null;
@@ -1285,7 +1284,7 @@ function SpellTargets({
   onSubmit,
 }: ChoiceProps & { spellId: string; memorizedReversed: boolean; ctx: TextContext; judged: JudgementLookup }) {
   const entry = useSpellDetail(spellId);
-  const view = usePlayerView();
+  const { view } = useSpellScene(member.id, ctx);
   const creatures = useEncounterCreatures();
   const spell = entry.data;
   const [modeKey, setModeKey] = useState<string | null>(null);
@@ -1748,7 +1747,7 @@ function ItemChoices({
   // The refusal of a saved use, for the item it names.
   const refusalFor = (itemId: string) => (used?.item_id === itemId ? refusal : null);
   const [drinker, setDrinker] = useState<Record<string, string>>({});
-  const view = usePlayerView();
+  const { view } = useSpellScene(member.id, ctx);
   // Which scrolls to read reversed: a saved reversed read starts checked.
   const [reversed, setReversed] = useState<Record<string, boolean>>(() =>
     used?.item_id && used.reversed === true ? { [used.item_id]: true } : {},

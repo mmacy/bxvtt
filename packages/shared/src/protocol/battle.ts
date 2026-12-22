@@ -55,6 +55,12 @@ export type DeclarationBody = z.infer<typeof DeclarationBody>;
 /** Body of `PUT /api/tables/{table_id}/game/declarations/{member_id}`. The seat's user or a referee may send it. */
 export const SaveDeclarationRequest = z.strictObject({
   declaration: DeclarationBody,
+  /**
+   * The `round` of the declarations that the sender chose from. When another round is open by the time the request
+   * arrives, the server answers 409 `revision_conflict` and stores nothing, so an action chosen for one round is never
+   * declared for the next. Without it, the declaration is for the round that is open.
+   */
+  round: z.number().int().optional(),
 });
 /** Body of `PUT /api/tables/{table_id}/game/declarations/{member_id}`. */
 export type SaveDeclarationRequest = z.infer<typeof SaveDeclarationRequest>;

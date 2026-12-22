@@ -28,6 +28,7 @@ This release needs `bxapi` 0.23.0 or later, which runs `osrlib` 2.35.0 or later.
 - **Feed lines for hiring, wages, loyalty, and desertion (`@bxvtt/shared`):** The feed has a sentence for each new event, and every new refusal and command has text. A hire, a desertion, and a companion who joins stand out in the feed, and a day of wages is a minor line.
 - **Four rules in a table's ruleset (`@bxvtt/shared`):** The protocol accepts `companion_control`, `retainer_xp_pct`, `retainer_peril_checks`, and `retainer_adventure_checks`. `rulesetRange(name)` gives the limits of a rule that is a number.
 - **`orderSeat`, `orderedBy`, `membersOrderedBy`, and `marchingMembers` (`@bxvtt/shared/protocol`):** These functions say who gives a member's orders and list the whole party in marching order. `BattleEnd` has `companions` and `marching_order`, and `EntryNames` has `applicants`, `petrified`, and `companions`.
+- **`round` in `SaveDeclarationRequest` (`@bxvtt/server`, `@bxvtt/shared`):** The round that a battle declaration is for. The server refuses the declaration with `409 revision_conflict` when that round has resolved. The web client sends it with every declaration, so **Declare all** and a late click never declare for the next round.
 - **`declared` in `TacticalState` (`@bxvtt/shared/protocol`):** The IDs of the members who have a stored declaration. For a companion whom the referee controls, a player's copy has the ID and nothing of the declaration.
 - **An icon for the normal human (`@bxvtt/web`):** The token of a normal human shows a walking stick with a tied bundle. It showed the person's initials.
 - **Shared pieces for the people of a party (`@bxvtt/web`, `@bxvtt/shared`):** `useCompany`, `PersonToken`, and `OrdersMark` in `@/app` list everyone in marching order and show who gives each person's orders. `TokenPortrait` has a `hired` prop that draws a retainer's coin. `@bxvtt/shared/text` has `shareShort`, `wagePhrase`, `formatCopperSum`, `classLevelLabel`, `classShortLabel`, and `classAndLevel`.
@@ -50,6 +51,8 @@ This release needs `bxapi` 0.23.0 or later, which runs `osrlib` 2.35.0 or later.
 
 - **Outfitter carts at another table (`@bxvtt/web`):** Items you added to a cart at one table no longer show in a character's cart at the next table or game you open.
 - **Names in "Recently in town" (`@bxvtt/web`):** A long player name no longer runs into the text beside it.
+- **Battle keys behind a dialog (`@bxvtt/web`):** The keys that declare, attack, and end a turn do nothing while a dialog is open, such as a character's sheet.
+- **Talk with nobody to speak (`@bxvtt/web`):** The encounter panel's **Talk** is unavailable with the reason when nobody in the party can act. It opened an empty list.
 - **A round that fails to resolve by itself says so (`@bxvtt/server`, `@bxvtt/shared`, `@bxvtt/web`):** When the game service failed as the server resolved a round that everyone had declared for, nobody was told, and the battle board went on saying that the round resolves now. The board now says what went wrong, and the caller and the referee have **Resolve now** to try again. `DeclarationsState.resolve_failed` holds the reason until a declaration changes or the round resolves.
 
 ## [0.22.0] - 2026-12-19

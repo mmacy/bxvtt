@@ -7,7 +7,6 @@ import {
   useDeclarations,
   useEncounter,
   useSendDeclaration,
-  useShortcut,
   useShownMode,
   useTableSettings,
   useTextContext,
@@ -26,11 +25,9 @@ import { engageReason, fleeReasons, noWayToFlee } from './EncounterPanel';
 import { blockedNote, blockedReason, blockingMembers, ROUND_REFUSED_REASON } from './model';
 import { useCombatPeople } from './people';
 import { useCombatUi } from './state';
-import { useEncounterCommands } from './useEncounterCommands';
+import { NO_SPEAKER, useEncounterCommands } from './useEncounterCommands';
 import styles from './combat.module.css';
-
-/** Why Talk is unavailable when nobody in the party can act, so nobody can speak. */
-const NO_SPEAKER = 'No one in the party can act, so no one can talk.';
+import { useBattleShortcut } from './useBattleShortcut';
 
 /**
  * The action bar in `encounter` and `battle` modes: the few primary actions, each with a shortcut. While the last
@@ -135,7 +132,7 @@ function EncounterActions() {
   const commands = useEncounterCommands();
   const encounter = useEncounter();
   const ctx = useTextContext();
-  const speaker = commands.speaker;
+  const speaker = commands.speakers[0] ?? null;
   const allowed = (type: string) => commands.legal(type) && commands.can(type).allowed && !commands.pending;
   // `canSendCommand` explains a command that isn't legal now too, from the command catalog. While a command is on
   // its way, the buttons wait without a reason.
@@ -162,7 +159,7 @@ function EncounterActions() {
     if (allowed('engage_battle') && fightReason === null) commands.fight();
   };
   const group = 'Encounter';
-  useShortcut({
+  useBattleShortcut({
     id: 'combat.talk',
     keys: 't',
     label: 'Talk',
@@ -170,14 +167,14 @@ function EncounterActions() {
     enabled: !commands.pursuit,
     run: talk,
   });
-  useShortcut({
+  useBattleShortcut({
     id: 'combat.wait',
     keys: 'w',
     label: commands.pursuit ? 'Keep running' : 'Wait a round',
     group,
     run: wait,
   });
-  useShortcut({
+  useBattleShortcut({
     id: 'combat.flee',
     keys: 'shift+f',
     label: 'Flee',
@@ -185,7 +182,7 @@ function EncounterActions() {
     enabled: !commands.pursuit,
     run: flee,
   });
-  useShortcut({ id: 'combat.fight', keys: 'f', label: 'Fight', group, run: fight });
+  useBattleShortcut({ id: 'combat.fight', keys: 'f', label: 'Fight', group, run: fight });
   useAction({
     id: 'combat.fight',
     label: 'Fight',
@@ -340,7 +337,7 @@ function BattleActions() {
     if (resolvable) void resolve();
   };
   const group = 'Battle';
-  useShortcut({
+  useBattleShortcut({
     id: 'combat.quick',
     keys: 'a',
     label: "Declare or choose your next character's action",
@@ -348,14 +345,14 @@ function BattleActions() {
     enabled: composing === null,
     run: attack,
   });
-  useShortcut({
+  useBattleShortcut({
     id: 'combat.all',
     keys: 'shift+a',
     label: 'Declare all',
     group,
     run: declareAll,
   });
-  useShortcut({
+  useBattleShortcut({
     id: 'combat.resolve',
     keys: 'mod+enter',
     label: resolveLabel,
@@ -473,7 +470,7 @@ function MemberKey({
   name: string;
   onOpen: (memberId: string) => void;
 }) {
-  useShortcut({
+  useBattleShortcut({
     id: `combat.member.${slot}`,
     keys: String(slot),
     label: `Choose ${name}'s action`,

@@ -319,6 +319,7 @@ describe('BattleBoard', () => {
       store.getState().tableId,
       'character-0002',
       expect.objectContaining({ target_group_id: 'group-0001' }),
+      expect.any(Number),
     );
   });
 
@@ -423,7 +424,12 @@ describe('BattleBoard', () => {
     const composer = screen.getByRole('region', { name: 'Declare for Wren' });
     await user.click(within(composer).getByRole('radio', { name: 'Hold' }));
     await user.click(within(composer).getByRole('button', { name: 'Hold this round' }));
-    expect(api.declare).toHaveBeenCalledWith(store.getState().tableId, 'character-0002', { action: 'hold' });
+    expect(api.declare).toHaveBeenCalledWith(
+      store.getState().tableId,
+      'character-0002',
+      { action: 'hold' },
+      expect.any(Number),
+    );
   });
 
   /** The battle fixture with Wren wielding a dagger, far behind the others. */
@@ -479,12 +485,17 @@ describe('BattleBoard', () => {
     expect(close).not.toHaveAttribute('aria-disabled');
     expect(close).toHaveAccessibleDescription('Closes in, then throws a dagger.');
     await user.click(close);
-    expect(api.declare).toHaveBeenCalledWith(store.getState().tableId, 'character-0002', {
-      action: 'attack',
-      weapon_id: 'dagger',
-      move: 'close',
-      target_group_id: 'group-0001',
-    });
+    expect(api.declare).toHaveBeenCalledWith(
+      store.getState().tableId,
+      'character-0002',
+      {
+        action: 'attack',
+        weapon_id: 'dagger',
+        move: 'close',
+        target_group_id: 'group-0001',
+      },
+      expect.any(Number),
+    );
   });
 
   it('marks a group the member can’t reach with Too far, and says why to a screen reader only', async () => {
@@ -620,12 +631,17 @@ describe('BattleBoard', () => {
     const cast = await within(composer).findByRole('button', { name: /^Cast magic missile at 3 targets/i });
     await waitFor(() => expect(cast).not.toHaveAttribute('aria-disabled'));
     await user.click(cast);
-    expect(api.declare).toHaveBeenCalledWith(store.getState().tableId, 'character-0002', {
-      action: 'cast',
-      spell_id: 'magic_missile',
-      spell_mode: 'missiles',
-      targets: [second, second, second],
-    });
+    expect(api.declare).toHaveBeenCalledWith(
+      store.getState().tableId,
+      'character-0002',
+      {
+        action: 'cast',
+        spell_id: 'magic_missile',
+        spell_mode: 'missiles',
+        targets: [second, second, second],
+      },
+      expect.any(Number),
+    );
   });
 
   it("aims as many pickers as the chosen usage's own count says, not the first usage's", async () => {
@@ -846,7 +862,12 @@ describe('BattleBoard', () => {
     const composer = screen.getByRole('region', { name: 'Declare for Wren' });
     await user.click(within(composer).getByRole('radio', { name: 'Hide' }));
     await user.click(within(composer).getByRole('button', { name: 'Hide in shadows' }));
-    expect(api.declare).toHaveBeenCalledWith(store.getState().tableId, 'character-0002', { action: 'hide' });
+    expect(api.declare).toHaveBeenCalledWith(
+      store.getState().tableId,
+      'character-0002',
+      { action: 'hide' },
+      expect.any(Number),
+    );
   });
 
   it("keeps the Hide tab for a member's own saved hide when the lists leave her out, and shows the refusal", async () => {
@@ -874,7 +895,12 @@ describe('BattleBoard', () => {
     const composer = screen.getByRole('region', { name: 'Declare for Wren' });
     expect(within(composer).getByRole('radio', { name: 'Hide' })).toBeChecked();
     await user.click(within(composer).getByRole('button', { name: 'Hide in shadows' }));
-    expect(api.declare).toHaveBeenCalledWith(store.getState().tableId, 'character-0002', { action: 'hide' });
+    expect(api.declare).toHaveBeenCalledWith(
+      store.getState().tableId,
+      'character-0002',
+      { action: 'hide' },
+      expect.any(Number),
+    );
   });
 
   it("offers Hide from the encounter's list when there is no preview, and to no one else", async () => {
@@ -1016,6 +1042,7 @@ describe('BattleBoard', () => {
       store.getState().tableId,
       'character-0002',
       expect.objectContaining({ action: 'attack', target_group_id: 'group-0001', back_stab: true }),
+      expect.any(Number),
     );
     await user.click(within(row('Wren')).getByRole('button', { name: 'Actions' }));
     const composer = screen.getByRole('region', { name: 'Declare for Wren' });
@@ -1690,9 +1717,14 @@ describe("the row's offer: last round's action, and suggestions as a setting", (
     const offer = await within(row('Wren')).findByRole('button', { name: 'Hold' });
     expect(within(row('Wren')).getAllByRole('button')).toHaveLength(2);
     await user.click(offer);
-    expect(api.declare).toHaveBeenCalledWith(store.getState().tableId, 'character-0002', {
-      action: 'hold',
-    });
+    expect(api.declare).toHaveBeenCalledWith(
+      store.getState().tableId,
+      'character-0002',
+      {
+        action: 'hold',
+      },
+      expect.any(Number),
+    );
   });
 
   it('offers the plain attack to a member who closed in and attacked last round and now reaches', async () => {

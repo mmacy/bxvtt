@@ -28,7 +28,8 @@ export function useWaitingForOthers(): string | null {
   if (others.length === 0 || view.acting.some(own)) return null;
   const byOwner = new Map<string, string[]>();
   for (const id of others) {
-    const owner = people.ownerOf(id)?.name ?? 'the referee';
+    // With the lens off, a companion waits for the referee who reads this.
+    const owner = people.ownerOf(id)?.name ?? (referee ? 'you' : 'the referee');
     byOwner.set(owner, [...(byOwner.get(owner) ?? []), memberName(id, ctx)]);
   }
   return `Waiting for ${joinList([...byOwner].map(([owner, members]) => `${owner} (${joinList(members)})`))}.`;
@@ -64,7 +65,7 @@ export function useStatusSentence(): string | null {
   if (preview && fresh) {
     const hint =
       selected !== null && people.isDeserting(selected)
-        ? deserterHint(preview, memberName(selected, ctx))
+        ? deserterHint(preview, memberName(selected, ctx), ctx)
         : moveHint(preview, ctx);
     if (hint) return hint;
   }

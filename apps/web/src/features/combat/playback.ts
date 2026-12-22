@@ -479,6 +479,11 @@ export function applyEvent(state: TrackState, event: AnyEvent, lookup: MonsterGr
       const m = member(str(event, 'character_id'));
       return m && event.code === DESERTING_CODE ? withMember(m.id, { deserting: true }) : state;
     }
+    case 'retainer_set': {
+      // A deserter whose orders the referee already gives has no change of control, and this event alone says it.
+      const m = member(str(event, 'character_id'));
+      return m && event.deserting === true ? withMember(m.id, { deserting: true }) : state;
+    }
     case 'monster_revived':
       return withGroup(groupOf(str(event, 'target_id')), (g) => ({ count: g.count + 1 }));
     case 'condition_gained':
@@ -865,6 +870,8 @@ export function buildBeats(events: readonly AnyEvent[], ctx: TextContext, option
     kept.push({ event, message: options.messages?.[i] });
   });
   const messageOf = new Map(kept.map((k) => [k.event, k.message]));
+  // Two events can say one thing, so what each beat says depends on everything the round says.
+  const entry = events.filter((event) => options.includeReferee || event.visibility !== 'referee');
   const beats: Beat[] = [];
   // The beat each event plays in. An event with no beat of its own applies at the beat of the event before it.
   const beatOf = new Map<AnyEvent, number>();
@@ -873,6 +880,7 @@ export function buildBeats(events: readonly AnyEvent[], ctx: TextContext, option
     const messages = slice.map((e) => messageOf.get(e) ?? '');
     const lines = describeEvents(slice, learned, {
       messages,
+      entry,
       collapseChecks: false,
       ...(counts === undefined ? {} : { groupCounts: counts }),
     });
@@ -910,9 +918,24 @@ export function buildBeats(events: readonly AnyEvent[], ctx: TextContext, option
   let at = 0;
   for (const event of events) {
     at = beatOf.get(event) ?? at;
-    if (options.includeReferee || event.visibility !== 'referee') applies[at]?.push(event);
+    if (!options.includeReferee && event.visibility === 'referee') continue;
+    // A desertion that another beat tells applies at that beat, so the badge never comes before the words.
+    applies[beatOf.has(event) ? at : (desertionBeat(event, beats) ?? at)]?.push(event);
   }
   return beats.map((beat, i) => ({ ...beat, applies: applies[i] ?? [] }));
+}
+
+/** The first beat that tells the desertion an event repeats: the change of orders, or the deserter's removal. */
+function desertionBeat(event: AnyEvent, beats: readonly Beat[]): number | null {
+  if (event.event_type !== 'retainer_set' && event.event_type !== 'control_changed') return null;
+  const found = beats.findIndex((beat) =>
+    beat.events.some(
+      (other) =>
+        (other.event_type === 'control_changed' || other.event_type === 'member_removed') &&
+        other.character_id === event.character_id,
+    ),
+  );
+  return found === -1 ? null : found;
 }
 
 function sameText(a: readonly EventLine[], b: readonly EventLine[]): boolean {

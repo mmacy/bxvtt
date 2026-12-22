@@ -1,10 +1,14 @@
-import type { DeclarationsState } from '@bxvtt/shared/protocol';
-import { screen, waitFor, within } from '@testing-library/react';
+import type { DeclarationsState, FeedEntry } from '@bxvtt/shared/protocol';
+import { act, screen, waitFor, within } from '@testing-library/react';
+import { BxvttProblemError } from '@bxvtt/shared/client';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Snapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
+import { ShortcutLayer, useCombatStage, type TableStore } from '@/app';
+import { ActionBar, Dialog } from '@/ui';
 import { BattleBoard, resolveNowText, roundStartNote, waitingNames } from './BattleBoard';
-import { BRENNA, HILD, MIREL, MIREL_HP, withCompany } from './company.fixtures';
+import { CombatActions } from './CombatActions';
+import { BRENNA, HILD, MIREL, MIREL_HP, WREN, withCompany } from './company.fixtures';
 import { resetJudgements } from './judge';
 import { acceptAll } from './judge.fixtures';
 import { resetCombatMemory } from './memory';
@@ -12,7 +16,10 @@ import { resetQuickActions } from './quick';
 import { resetRowOrder } from './rowOrder';
 import { resetCombatUi } from './state';
 
-function board(snapshot: Snapshot, preferences: { refereeLens?: boolean } = {}) {
+function board(
+  snapshot: Snapshot,
+  preferences: NonNullable<Parameters<typeof renderWithTable>[1]>['preferences'] = {},
+) {
   const api = createFakeApi();
   api.previewCandidates.mockImplementation(async (_tableId, candidates) => acceptAll(candidates));
   api.checkDeclaration.mockResolvedValue({ revision: 0, accepted: true, unavailable: false });
@@ -40,6 +47,66 @@ beforeEach(() => {
   resetJudgements();
   resetRowOrder();
 });
+
+/** The declarations after a round, for the next one: nobody has declared, and these are the round's. */
+function nextRound(
+  declarations: DeclarationsState,
+  previous: DeclarationsState['previous'],
+): DeclarationsState {
+  return {
+    ...declarations,
+    round: (declarations.round ?? 0) + 1,
+    declared: [],
+    declarations: {},
+    refusals: [],
+    previous,
+  };
+}
+
+/** Receives round 1 as the server sends it: the feed entry, then the game and the declarations. */
+function resolveRound(
+  store: TableStore,
+  snapshot: Snapshot,
+  events: Array<Record<string, unknown>>,
+  previous: DeclarationsState['previous'],
+): void {
+  const { game, declarations } = snapshot;
+  if (!game || !declarations) throw new Error('The fixture has no battle.');
+  const revision = game.revision + 1;
+  const entry = {
+    seq: (snapshot.feed.entries.at(-1)?.seq ?? 0) + 1,
+    created_at: '2026-12-21T05:20:00Z',
+    user_id: null,
+    visibility: 'everyone',
+    to: [],
+    kind: 'game',
+    command_type: 'resolve_battle_round',
+    revision,
+    session_id: game.session_id,
+    messages: [],
+    events: [
+      { event_type: 'battle_round', code: 'battle.round.started', round: 1 },
+      ...events,
+      {
+        event_type: 'damage_dealt',
+        code: 'combat.damage.dealt',
+        target_id: BRENNA,
+        attacker_id: 'monster-0001',
+        amount: 1,
+        rolls: [1],
+        keys: [],
+      },
+    ].map((event) => ({ visibility: 'player', ...event })),
+  } as unknown as FeedEntry;
+  act(() => {
+    store.getState().receive({ type: 'feed', entry });
+    store.getState().receive({ type: 'game', game: { ...game, revision } });
+    store.getState().receive({
+      type: 'declarations',
+      declarations: { ...nextRound(declarations, previous), revision },
+    });
+  });
+}
 
 describe('a companion whom the referee controls', () => {
   it("shows a player the wait for the referee, and none of the companion's hit points or actions", () => {
@@ -72,6 +139,7 @@ describe('a companion whom the referee controls', () => {
         store.getState().tableId,
         MIREL,
         expect.objectContaining({ action: 'hold' }),
+        expect.any(Number),
       ),
     );
   });
@@ -80,21 +148,199 @@ describe('a companion whom the referee controls', () => {
     board(withCompany('battle', 'referee'), { refereeLens: false });
     const mirel = row('Mirel');
     expect(mirel).not.toHaveTextContent(String(MIREL_HP.max));
+    expect(mirel).toHaveTextContent('Waiting for you');
+    expect(screen.getByRole('contentinfo')).toHaveTextContent('you (Mirel)');
     expect(within(mirel).getByRole('button', { name: /Actions/ })).toHaveAttribute('aria-disabled', 'true');
+  });
+});
+
+describe('a companion while a round plays back', () => {
+  const HIDES = { [MIREL]: { action: 'hide' as const } };
+
+  it.each([
+    [false, false],
+    [true, true],
+  ])('tells a referee with the lens %s what the companion declared: %s', async (refereeLens, told) => {
+    const snapshot = withCompany('battle', 'referee');
+    const { store } = board(snapshot, { refereeLens, motion: 'full', playbackSpeed: 'slow' });
+    resolveRound(store, snapshot, [], HIDES);
+    expect(await screen.findByText('Round 1 begins.')).toBeInTheDocument();
+    if (told) expect(row('Mirel')).toHaveTextContent('Declared: Hide in shadows');
+    else expect(row('Mirel')).not.toHaveTextContent(/Declared|Hide/);
+  });
+
+  it("keeps the companion's conditions in the party panel with the beat on the board", async () => {
+    const snapshot = withCompany('battle', 'player');
+    const { store, user } = board(snapshot, { motion: 'full', playbackSpeed: 'slow' });
+    const poisoned = {
+      event_type: 'condition_gained',
+      code: 'combat.condition.gained',
+      target_id: MIREL,
+      condition: 'paralysed',
+    };
+    resolveRound(store, snapshot, [poisoned], {});
+    await screen.findByText('Round 1 begins.');
+    expect(useCombatStage.getState().memberStates?.[MIREL]).toMatchObject({ conditions: [], dead: false });
+    await user.click(screen.getByRole('button', { name: 'Step forward' }));
+    expect(useCombatStage.getState().memberStates?.[MIREL]?.conditions).toEqual(['paralysed']);
+  });
+});
+
+describe('what the players see of a refused companion', () => {
+  function refused(role: 'player' | 'referee') {
+    const snapshot = withCompany('battle', role);
+    const declarations = snapshot.declarations as DeclarationsState;
+    declarations.declared = [...declarations.declared, MIREL];
+    if (role === 'referee') {
+      declarations.declarations[MIREL] = { action: 'hide', character_id: MIREL } as never;
+      declarations.refusals = [
+        { member_id: MIREL, code: 'battle.declaration.not_in_front_rank', params: { character: MIREL } },
+      ];
+    }
+    return snapshot;
+  }
+
+  it('is the same with the lens off, in the style of the row too', () => {
+    const { unmount } = board(refused('player'));
+    const seen = row('Mirel').className;
+    unmount();
+    const withLens = board(refused('referee'));
+    expect(row('Mirel')).toHaveTextContent("Won't work:");
+    expect(row('Mirel').className).toMatch(/memberRefused/);
+    withLens.unmount();
+    board(refused('referee'), { refereeLens: false });
+    expect(row('Mirel')).not.toHaveTextContent("Won't work:");
+    expect(row('Mirel').className).toMatch(/memberMine/);
+    expect(row('Mirel').className).not.toMatch(/memberRefused/);
+    expect(seen).not.toMatch(/memberRefused/);
+  });
+});
+
+describe('Declare all', () => {
+  const HOLD = { action: 'hold' as const };
+
+  /** Brenna and Wren's player, with three offers waiting: Brenna's, Wren's, and Hild's. */
+  async function offers() {
+    const snapshot = withCompany('battle', 'player');
+    const declarations = snapshot.declarations as DeclarationsState;
+    declarations.declared = [];
+    declarations.declarations = {};
+    declarations.refusals = [];
+    declarations.previous = { [BRENNA]: HOLD, [WREN]: HOLD, [HILD]: HOLD };
+    const shown = board(snapshot);
+    const all = await screen.findByRole('button', { name: 'Declare all 3' });
+    return { ...shown, declarations, all };
+  }
+  const declaredFor = (api: ReturnType<typeof createFakeApi>) => api.declare.mock.calls.map(([, id]) => id);
+
+  it('stops when the round resolves halfway, and declares nothing for the next one', async () => {
+    const { api, user, store, declarations, all } = await offers();
+    api.declare.mockImplementation(async () => {
+      const next = nextRound(declarations, {});
+      store.getState().receiveDeclarations(next);
+      return next;
+    });
+    await user.click(all);
+    await waitFor(() => expect(store.getState().pendingDeclaration).toBe(false));
+    expect(declaredFor(api)).toEqual([BRENNA]);
+    expect(api.declare.mock.calls[0]?.[3]).toBe(declarations.round);
+  });
+
+  it('stops without a word when the server says that the round has gone', async () => {
+    const { api, user, all } = await offers();
+    api.declare.mockRejectedValue(
+      new BxvttProblemError({
+        type: 'about:blank',
+        title: 'Conflict',
+        status: 409,
+        detail: '',
+        code: 'revision_conflict',
+      }),
+    );
+    await user.click(all);
+    await waitFor(() => expect(all).not.toHaveAttribute('aria-busy', 'true'));
+    expect(declaredFor(api)).toEqual([BRENNA]);
+    expect(screen.queryByText('The table changed')).not.toBeInTheDocument();
+  });
+
+  it('leaves out someone who has declared meanwhile', async () => {
+    const { api, user, store, declarations, all } = await offers();
+    api.declare.mockImplementation(async (_table, id) => {
+      const now = store.getState().declarations ?? declarations;
+      // The referee declares for Wren while Brenna's is on its way.
+      return { ...now, declared: [...new Set([...now.declared, id, WREN])] };
+    });
+    await user.click(all);
+    await waitFor(() => expect(declaredFor(api)).toEqual([BRENNA, HILD]));
+  });
+
+  it('goes on past an offer that the game refuses beside the others, and the row gives the reason', async () => {
+    const { api, user, store, declarations, all } = await offers();
+    api.declare.mockImplementation(async (_table, id) => {
+      const now = store.getState().declarations ?? declarations;
+      return {
+        ...now,
+        declared: [...now.declared, id],
+        declarations: { ...now.declarations, [id]: { ...HOLD, character_id: id } as never },
+        refusals:
+          id === BRENNA
+            ? now.refusals
+            : [
+                {
+                  member_id: WREN,
+                  code: 'battle.declaration.not_in_front_rank',
+                  params: { character: WREN },
+                },
+              ],
+      };
+    });
+    await user.click(all);
+    await waitFor(() => expect(declaredFor(api)).toEqual([BRENNA, WREN, HILD]));
+    await waitFor(() => expect(row('Wren')).toHaveTextContent("Won't work: Hold"));
+    expect(row('Wren')).toHaveTextContent(/front rank/);
+    expect(row('Hild')).toHaveTextContent('Declared: Hold');
+  });
+});
+
+describe('the keys of the battle behind a dialog', () => {
+  it('declare nothing until the dialog closes', async () => {
+    const snapshot = withCompany('battle', 'player');
+    const declarations = snapshot.declarations as DeclarationsState;
+    declarations.previous = { [WREN]: { action: 'hold' } };
+    const api = createFakeApi();
+    api.previewCandidates.mockImplementation(async (_tableId, candidates) => acceptAll(candidates));
+    api.checkDeclaration.mockResolvedValue({ revision: 0, accepted: true, unavailable: false });
+    api.declare.mockResolvedValue(declarations);
+    const screenWith = (open: boolean) => (
+      <>
+        <ShortcutLayer />
+        <ActionBar aria-label="Party actions">
+          <CombatActions />
+        </ActionBar>
+        <Dialog open={open} onOpenChange={() => {}} title="Wren">
+          A character sheet
+        </Dialog>
+      </>
+    );
+    const { user, rerender } = renderWithTable(screenWith(true), { snapshot, api });
+    await screen.findByRole('dialog', { name: 'Wren' });
+    await user.keyboard('a');
+    expect(api.declare).not.toHaveBeenCalled();
+    rerender(screenWith(false));
+    await screen.findByRole('button', { name: /^Declare for Wren/ });
+    await user.keyboard('a');
+    await waitFor(() => expect(api.declare).toHaveBeenCalled());
   });
 });
 
 describe("a companion's spells", () => {
   /** Mirel as a caster of a class, with one spell whose reverse has a name, and what the class's entry says. */
-  function caster(classId: string, tag: string) {
+  function caster(classId: string, tag: string, { listed = true }: { listed?: boolean } = {}) {
     const snapshot = withCompany('battle', 'referee');
     const view = snapshot.game?.view;
     const sheet = snapshot.game?.referee?.party.members.find((member) => member.id === MIREL);
     if (!view || !sheet) throw new Error('The fixture has no Mirel.');
     Object.assign(sheet, { class_id: classId, level: 2, memorized_spells: [{ spell_id: 'light_c' }] });
-    view.spell_names = { ...view.spell_names, light_c: 'Light' };
-    view.spell_levels = { ...view.spell_levels, light_c: 1 };
-    view.reversed_spell_names = { ...view.reversed_spell_names, light_c: 'Darkness' };
     const usage = (key: string, label: string) => ({
       key,
       label,
@@ -105,11 +351,16 @@ describe("a companion's spells", () => {
       eligibility: null,
       feature_target: null,
     });
-    view.spell_modes = { ...view.spell_modes, light_c: [usage('light', 'Light')] as never };
-    view.reversed_spell_modes = {
-      ...view.reversed_spell_modes,
-      light_c: [usage('darkness', 'Darkness')] as never,
-    };
+    // The player view names a spell only when someone whose sheet the players see has it.
+    if (listed) {
+      view.spell_names = { ...view.spell_names, light_c: 'Light' };
+      view.reversed_spell_names = { ...view.reversed_spell_names, light_c: 'Darkness' };
+      view.spell_modes = { ...view.spell_modes, light_c: [usage('light', 'Light')] as never };
+      view.reversed_spell_modes = {
+        ...view.reversed_spell_modes,
+        light_c: [usage('darkness', 'Darkness')] as never,
+      };
+    }
     const shown = board(snapshot);
     shown.api.rules.mockImplementation(
       async () =>
@@ -153,6 +404,22 @@ describe("a companion's spells", () => {
     ).toBeInTheDocument();
   });
 
+  it('offers a spell that nobody else has, and its reverse by name', async () => {
+    const { api, user } = caster('cleric', 'divine_magic', { listed: false });
+    const composer = await openCast(user);
+    await user.click(await composer.findByRole('checkbox', { name: 'Cast the reverse (Darkness)' }));
+    expect(composer.getByText(/darkness fills the room\./)).toBeInTheDocument();
+    await user.click(composer.getByRole('button', { name: 'Tamsin' }));
+    await user.click(composer.getByRole('button', { name: 'Cast Darkness at Tamsin' }));
+    await waitFor(() => expect(api.declare).toHaveBeenCalled());
+    expect(api.declare.mock.calls[0]?.[2]).toMatchObject({
+      spell_id: 'light_c',
+      spell_mode: 'darkness',
+      reversed: true,
+      targets: ['character-0004'],
+    });
+  });
+
   it('offers no reverse to a magic-user, who chose the form when they memorized the spell', async () => {
     const { api, user } = caster('magic_user', 'arcane_magic');
     const composer = await openCast(user);
@@ -172,6 +439,32 @@ describe('a retainer who deserts', () => {
         store.getState().tableId,
         HILD,
         expect.objectContaining({ move: 'retreat' }),
+        expect.any(Number),
+      ),
+    );
+  });
+
+  it('offers a hold when the game refuses the retreat, because they can’t move', async () => {
+    const snapshot = withCompany('battle', 'player', { deserting: true });
+    const api = createFakeApi();
+    api.previewCandidates.mockImplementation(async (_tableId, candidates) => acceptAll(candidates));
+    api.checkDeclaration.mockResolvedValue({
+      revision: 0,
+      accepted: false,
+      unavailable: false,
+      rejections: [{ code: 'battle.declaration.immobile', params: { character: HILD } }],
+    });
+    const { user } = renderWithTable(<BattleBoard />, { snapshot, api });
+    const hold = await within(row('Hild')).findByRole('button', { name: /^Hold/ });
+    await user.hover(hold);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent("Hild wants to flee but can't move.");
+    await user.click(hold);
+    await waitFor(() =>
+      expect(api.declare).toHaveBeenCalledWith(
+        expect.any(String),
+        HILD,
+        { action: 'hold' },
+        expect.any(Number),
       ),
     );
   });

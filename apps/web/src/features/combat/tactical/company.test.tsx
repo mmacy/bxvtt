@@ -92,6 +92,32 @@ describe("a companion's turn on the grid", () => {
   });
 });
 
+describe('a referee with the lens off, beside a companion on the grid', () => {
+  function waitingFor(role: 'player' | 'referee', acting: string[]) {
+    const snapshot = withCompany('tactical-round', role);
+    const grid = snapshot.game?.view.encounter?.tactical;
+    if (!grid) throw new Error('The fixture has no battle on the grid.');
+    grid.acting = acting;
+    screenOf(snapshot, MIREL, { refereeLens: false });
+  }
+
+  it('reads that the round waits for them', () => {
+    waitingFor('referee', [MIREL]);
+    expect(screen.getAllByText('Waiting for you (Mirel).')).not.toHaveLength(0);
+  });
+
+  it('is named to the players', () => {
+    waitingFor('player', [MIREL]);
+    expect(screen.getAllByText('Waiting for the referee (Mirel).')).not.toHaveLength(0);
+  });
+
+  it('gets no hint to declare once the companion has acted', () => {
+    waitingFor('referee', ['character-0003']);
+    expect(screen.getByRole('heading', { name: 'Mirel' })).toBeInTheDocument();
+    expect(screen.queryByText('Turn on the referee lens to declare for Mirel.')).not.toBeInTheDocument();
+  });
+});
+
 describe("a deserter's turn on the grid", () => {
   it('leaves out every choice but the moves', () => {
     screenOf(withCompany('tactical-round', 'player', { deserting: true }), HILD);
@@ -111,6 +137,25 @@ describe("a deserter's turn on the grid", () => {
     preview.move_rejection = { code: 'tactical.move.cannot_move', params: {} } as never;
     screenOf(snapshot, HILD);
     expect(screen.getByText("Hild wants to flee but can't move.")).toBeInTheDocument();
+  });
+});
+
+describe('a deserter in melee who declared no retreat', () => {
+  it("gives the game's reason, and doesn't say that they can't move", () => {
+    const snapshot = withCompany('tactical-round', 'player', { deserting: true });
+    const preview = snapshot.tactical?.turns[HILD];
+    if (!preview) throw new Error('The fixture has no turn for Hild.');
+    preview.moves = [];
+    preview.exits = [];
+    preview.move_rejection = {
+      code: 'tactical.move.in_melee',
+      params: { character: HILD, enemy: 'monster-0001' },
+    } as never;
+    screenOf(snapshot, HILD);
+    expect(
+      screen.getByText(/^Hild is in melee with .* and didn't declare a fighting withdrawal or a retreat\.$/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/can't move/)).not.toBeInTheDocument();
   });
 });
 
