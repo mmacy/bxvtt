@@ -444,9 +444,7 @@ export function describePeople(event: PeopleEvent, entry: Entry, ctx: TextContex
         text: `${whose} reputation as an employer ${worse ? 'gets worse' : 'improves'}.`,
         detail: worse ? `People for hire are now less likely to accept ${whose} offers.` : undefined,
         refereeDetail:
-          event.reputation === 0
-            ? undefined
-            : `${whose} hiring rolls now get ${signed(event.reputation).replace('-', '−')}.`,
+          event.reputation === 0 ? undefined : `${whose} hiring rolls now get ${signed(event.reputation)}.`,
         category: 'town',
         tone: worse ? 'bad' : 'good',
         icon: 'town',

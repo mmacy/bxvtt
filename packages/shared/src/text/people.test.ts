@@ -242,7 +242,7 @@ describe('hiring', () => {
     const [line] = lines([roll]);
     expect(line?.text).toBe('Hiring roll for Brenna: 9.');
     expect(line?.detail).toBe(
-      'Rolled 9, then 11 on 2d6, -2 = 9. Charisma +1, ill will -3. Brenna starts with +1 loyalty.',
+      'Rolled 9, then 11 on 2d6, −2 = 9. Charisma +1, ill will −3. Brenna starts with +1 loyalty.',
     );
     expect(describeRoll(roll, ctx)).toMatchObject({
       label: 'Hiring roll for Brenna',
@@ -317,6 +317,33 @@ describe('wages', () => {
         "The party pays the day's wages: 1 gp to Brenna and 1 sp to Odo.",
         'Dawn breaks.',
       ]);
+    });
+
+    it("leaves out the daylight's dusks and dawns too, for everyone, and keeps those of one day", () => {
+      const daylight = (name: 'dawn' | 'dusk') =>
+        event('light', `exploration.light.${name}`, { character_id: null, source: 'daylight' });
+      const outdoors = [
+        daylight('dusk'),
+        moment('dusk'),
+        ...meals,
+        wage(BRENNA, 100),
+        daylight('dawn'),
+        moment('dawn'),
+      ];
+      const read = (events: LooseEvent[], only?: 'player') =>
+        describeEvents(events, ctx, only === undefined ? {} : { only }).map((line) => line.text);
+      for (const only of [undefined, 'player'] as const) {
+        expect(read([...outdoors, ...outdoors, ...outdoors], only)).toEqual([
+          "Hild and Bree eat and drink 3 days' rations.",
+          'The party pays Brenna 3 gp for 3 days.',
+        ]);
+        expect(read(outdoors, only)).toEqual([
+          'Dusk falls, and the daylight fades.',
+          "Hild and Bree eat and drink the day's rations.",
+          'The party pays Brenna 1 gp for the day.',
+          'Dawn breaks, and the party can see by daylight.',
+        ]);
+      }
     });
 
     it('joins two days around one dawn', () => {

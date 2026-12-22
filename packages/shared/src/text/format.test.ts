@@ -105,7 +105,7 @@ describe('number and list formatters', () => {
   it('signs modifiers', () => {
     expect(signed(2)).toBe('+2');
     expect(signed(0)).toBe('+0');
-    expect(signed(-1)).toBe('-1');
+    expect(signed(-1)).toBe('−1');
   });
 
   it('formats distances, dice, and coins', () => {

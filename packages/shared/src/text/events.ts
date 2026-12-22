@@ -3626,9 +3626,10 @@ export function describeEvents(
   const list = kept.flatMap((index) => (events[index] === undefined ? [] : [events[index]]));
   const messages = kept.map((index) => options.messages?.[index]);
   const entry = options.entry ?? list;
-  const severalDawns =
-    entry.filter((event) => event.event_type === 'dawn_dusk' && event.code === 'session.time.dawn').length >
-    1;
+  // Players have only the daylight's dawns, in the open air, and the referee has both kinds.
+  const severalDawns = ['session.time.dawn', 'exploration.light.dawn'].some(
+    (code) => entry.filter((event) => event.code === code).length > 1,
+  );
   const messageOption = (index: number): { message?: string } => {
     const message = messages[index];
     return message === undefined ? {} : { message };
@@ -3683,9 +3684,9 @@ export function describeEvents(
       if (list.some((other) => other.event_type === 'monster_disintegrated' && other.monster_id === target))
         continue;
     }
+    // Over several days, the days' lines read as one run, and the clock shows the day.
+    if (dropRedundant && severalDawns && DUSKS_AND_DAWNS.has(event.code)) continue;
     if (dropRedundant && event.event_type === 'dawn_dusk') {
-      // Over several days, the referee reads the same merged lines as the players, and the clock shows the day.
-      if (severalDawns) continue;
       // The referee's dawn or dusk reads only when the players' light line for it isn't there (spec F-33, F-34).
       const lightCode =
         event.code === 'session.time.dawn' ? 'exploration.light.dawn' : 'exploration.light.dusk';
@@ -3879,9 +3880,12 @@ export function describeEvents(
         const described = describeDay(run, learned);
         const ordinary = described.ordinary;
         // A line of wages, which joins every day of its run, doesn't come between two days' rations, and neither does
-        // the referee's line for a dusk or a dawn.
+        // a line for a dusk or a dawn.
         let at = lines.length - 1;
-        while (['wage_paid', 'dawn_dusk'].includes(lines[at]?.eventType ?? '')) at -= 1;
+        for (let line = lines[at]; line !== undefined; line = lines[at]) {
+          if (line.eventType !== 'wage_paid' && !DUSKS_AND_DAWNS.has(line.code)) break;
+          at -= 1;
+        }
         const last = lines[at];
         if (
           ordinary !== null &&
@@ -4246,12 +4250,17 @@ function waitLine(entry: GameEntryLike, ctx: TextContext): EventLine {
   };
 }
 
-/**
- * Whether an event between two days' wages leaves them one run: a day's food, the referee's dusk or dawn, or an event
- * that has no line.
- */
+/** The codes of a dusk and a dawn: the referee's, and the daylight's in the open air, which everyone reads. */
+const DUSKS_AND_DAWNS: ReadonlySet<string> = new Set([
+  'session.time.dawn',
+  'session.time.dusk',
+  'exploration.light.dawn',
+  'exploration.light.dusk',
+]);
+
+/** Whether an event between two days' wages leaves them one run: a day's food, a dusk or a dawn, or an event that has no line. */
 function isDailyRoutine(event: GameEvent | LooseEvent): boolean {
-  if (event.event_type === 'provisions' || event.event_type === 'dawn_dusk' || isSilentEvent(event))
+  if (event.event_type === 'provisions' || DUSKS_AND_DAWNS.has(event.code) || isSilentEvent(event))
     return true;
   return event.event_type === 'healing_applied' && event.amount === 0 && event.source === 'natural';
 }

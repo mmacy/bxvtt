@@ -45,6 +45,7 @@ function RefusedBadge({ names }: { names: readonly string[] }) {
   const [fits, setFits] = useState(true);
   const [first = '', ...others] = names;
   const all = `Refused ${joinList(names)}`;
+  const short = others.length === 0 ? all : `Refused ${first} and ${others.length} more`;
   useLayoutEffect(() => {
     const element = slot.current;
     if (element === null) return;
@@ -66,10 +67,13 @@ function RefusedBadge({ names }: { names: readonly string[] }) {
       {fits ? (
         <Badge>{all}</Badge>
       ) : (
-        <BadgePopover buttonLabel={all} popoverLabel="Refused" content={all} className={styles.refusedShort}>
-          <span className={styles.refusedText}>
-            {others.length === 0 ? all : `Refused ${first} and ${others.length} more`}
-          </span>
+        <BadgePopover
+          buttonLabel={short}
+          popoverLabel="Refused"
+          content={all}
+          className={styles.refusedShort}
+        >
+          <span className={styles.refusedText}>{short}</span>
         </BadgePopover>
       )}
     </span>
