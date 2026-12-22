@@ -562,3 +562,46 @@ describe('Focus after a row goes', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Add to party for Tinks' })).toHaveFocus());
   });
 });
+
+describe('A full party', () => {
+  const FULL = 'The party is full.';
+  function fill(snapshot: Snapshot): Snapshot {
+    if (!snapshot.game) throw new Error('The fixture has no game.');
+    // The fixture predates the marching order.
+    const { view } = snapshot.game;
+    view.marching_order = view.party.map((member) => member.id);
+    snapshot.game.max_party_size = view.party.length;
+    return snapshot;
+  }
+
+  it('stops the referee from adding a character, with the reason, and leaves Decline', () => {
+    renderWithTable(<PartyPanel />, { snapshot: fill(refereeSnapshot()) });
+    for (const name of ['Add to party for Tinks', /^Add a character/]) {
+      const add = screen.getByRole('button', { name });
+      expect(add).toHaveAttribute('aria-disabled', 'true');
+      expect(add).toHaveAccessibleDescription(FULL);
+    }
+    expect(screen.getByRole('button', { name: 'Decline Tinks' })).toBeEnabled();
+  });
+
+  it('gives the battle as the reason during one', () => {
+    renderWithTable(<PartyPanel />, { snapshot: fill(refereeSnapshot('battle')) });
+    expect(screen.getByRole('button', { name: 'Add to party for Tinks' })).toHaveAccessibleDescription(
+      "You can't add a party member during a battle.",
+    );
+  });
+
+  it('stops a player from adding a character back in town', () => {
+    const snapshot = fill(seatlessPlayer());
+    snapshot.table.roster.push(leftEntry(snapshot, snapshot.user?.id ?? ''));
+    renderWithTable(<PartyPanel />, { snapshot });
+    const add = screen.getByRole('button', { name: 'Add back for Clarence' });
+    expect(add).toHaveAttribute('aria-disabled', 'true');
+    expect(add).toHaveAccessibleDescription(FULL);
+  });
+
+  it('still lets a player offer a character outside town, which adds nobody', () => {
+    renderWithTable(<PartyPanel />, { snapshot: fill(seatlessPlayer('exploring')) });
+    expect(screen.getByRole('button', { name: 'Offer a character' })).toBeEnabled();
+  });
+});

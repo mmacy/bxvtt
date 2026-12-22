@@ -316,7 +316,11 @@ describe('Dice in damage and healing', () => {
         code: 'validation_error',
         detail: 'The request failed validation. See `errors` for each field.',
         errors: [
-          { path: ['damage_member', 'amount_dice'], message: "Value error, invalid dice expression: 'abc'" },
+          {
+            path: ['damage_member', 'amount_dice'],
+            message: "Value error, invalid dice expression: 'abc'",
+            type: 'dice_invalid',
+          },
         ],
       }),
     );
@@ -325,17 +329,15 @@ describe('Dice in damage and healing', () => {
     await user.type(screen.getByRole('textbox', { name: 'Dice' }), 'abc');
     await user.click(screen.getByRole('button', { name: 'Deal damage' }));
     expect(
-      await screen.findByText(
-        "The game can't read these dice, or they roll too high. Write them as 2d6, 1d6+1, or 1d6x100.",
-      ),
+      await screen.findByText("The game can't roll these dice. Write them as 2d6, 1d6+1, or 1d6x100."),
     ).toBeVisible();
     expect(screen.getByRole('textbox', { name: 'Dice' })).toHaveAccessibleDescription(
-      "The game can't read these dice, or they roll too high. Write them as 2d6, 1d6+1, or 1d6x100.",
+      "The game can't roll these dice. Write them as 2d6, 1d6+1, or 1d6x100.",
     );
     expect(screen.queryByText(/Check what you entered/)).toBeNull();
     // The refusal arrives while focus is on the button, so it is announced.
     expect(screen.getByRole('alert')).toHaveTextContent(
-      "The game can't read these dice, or they roll too high. Write them as 2d6, 1d6+1, or 1d6x100.",
+      "The game can't roll these dice. Write them as 2d6, 1d6+1, or 1d6x100.",
     );
     // Switching to a fixed amount clears the refusal, and no hidden alert comes back.
     await user.click(screen.getByRole('radio', { name: 'Fixed' }));

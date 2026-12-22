@@ -3,10 +3,18 @@ import { describe, expect, it, vi } from 'vitest';
 import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
 import { RollDungeonDialog } from './RollDungeon';
 
+const SIZES = [
+  { size: 'small', level_count: 1, layout: { room_count: 13 } },
+  { size: 'medium', level_count: 2, layout: { room_count: 17 } },
+  { size: 'large', level_count: 3, layout: { room_count: 21 } },
+];
+
 /** The roll dialog, open, with an API whose roll never answers unless a test stubs it. */
 function renderDialog() {
   const api = createFakeApi();
-  api.rules.mockResolvedValue({ settings: [] });
+  api.rules.mockImplementation((path: string) =>
+    Promise.resolve(path === 'adventure-sizes' ? { items: SIZES } : { settings: [] }),
+  );
   api.rollDungeon.mockReturnValue(new Promise(() => undefined));
   const rendered = renderWithTable(
     <RollDungeonDialog tableId="table-1" open onOpenChange={vi.fn()} onAdded={vi.fn()} />,
@@ -76,5 +84,16 @@ describe('the roll form from the keyboard', () => {
     expect(roll).not.toHaveFocus();
     refuse(new Error('refused'));
     await waitFor(() => expect(roll).toHaveFocus());
+  });
+});
+
+describe('the size of a rolled dungeon', () => {
+  it('says how many levels and rooms the chosen size has, and follows the choice', async () => {
+    const { user, dialog } = renderDialog();
+    await user.click(within(dialog).getByRole('button', { name: 'Show more' }));
+    const sizes = within(dialog).getByRole('radiogroup', { name: 'Size' });
+    await waitFor(() => expect(sizes).toHaveAccessibleDescription('1 level, 13 rooms'));
+    await user.click(within(sizes).getByRole('radio', { name: 'Medium' }));
+    expect(sizes).toHaveAccessibleDescription('2 levels, 17 rooms each');
   });
 });
