@@ -720,6 +720,9 @@ test.describe('town', () => {
     const alice = await crew.person('Alice');
     const table = await townTable(ruth, sam, alice);
     const id = table.table.id;
+    // Under this seed, Bram Stott turns Flarg down after the first or the second search and takes the offer after the third.
+    for (let search = 0; search < 2; search += 1)
+      await send(sam.client, id, { command_type: 'seek_retainers' });
     for (const actor of [sam, alice]) await openTable(actor.page, table.path);
 
     // Alice isn't the caller, so she can't spend the party's day on a search.
@@ -732,11 +735,12 @@ test.describe('town', () => {
     await expect(sam.page.getByRole('button', { name: 'Look for retainers' })).toBeFocused();
 
     // A generous offer from Flarg, from the keyboard.
-    const applicant = (await sam.client.getGame(id)).view.town_applicants[0];
-    if (applicant === undefined) throw new Error('Nobody is for hire.');
+    const { view } = await sam.client.getGame(id);
+    const applicant = view.town_applicants.find((person) => person.name === 'Bram Stott');
+    if (applicant === undefined) throw new Error("Bram Stott isn't for hire.");
     const { name } = applicant;
     await people
-      .first()
+      .filter({ hasText: name })
       .getByRole('button', { name: `Make an offer to ${name}` })
       .press('Enter');
     const offer = sam.page.getByRole('dialog', { name: 'Make an offer' });
