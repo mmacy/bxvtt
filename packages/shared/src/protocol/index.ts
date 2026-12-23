@@ -7,6 +7,7 @@
 export * from './activities';
 export * from './adventures';
 export * from './annotations';
+export * from './authority';
 export * from './battle';
 export * from './characters';
 export * from './common';

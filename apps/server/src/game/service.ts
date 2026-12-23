@@ -24,6 +24,7 @@ import type {
   StartGameRequest,
 } from '@bxvtt/shared/protocol';
 import {
+  LASTING_COMMANDS,
   Arrival as ArrivalSchema,
   memberTest,
   REFEREE_VIEW_OMITTED_FIELDS,
@@ -234,12 +235,6 @@ function playerRemovalUnavailable(live: LiveGame, memberId: string): string | nu
   if (live.mode !== 'exploring') return `You can't remove a party member ${sessionModeWhen(live.mode)}.`;
   return null;
 }
-
-/**
- * The member commands that change whose orders someone follows, or end their service. They outlast an absence, so nobody
- * sends one in place of a player who is away.
- */
-const LASTING_COMMANDS: ReadonlySet<string> = new Set(['take_control', 'dismiss_retainer']);
 
 /** The commands that name a treasure cache in `feature_id`, or `pile` for dropped goods. */
 const TREASURE_COMMANDS: ReadonlySet<string> = new Set([
