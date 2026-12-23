@@ -301,7 +301,7 @@ describe('the adventures that belong to a person', () => {
     vi.spyOn(server.server.ctx.bxapi, 'request').mockRejectedValueOnce(full);
     const problem = await refused(alice.client.addPlayableAdventure(adventureFile('One too many')));
     expect(problem.code).toBe('bxapi_storage_full');
-    expect(problem.detail).toContain('Delete games and saves you don't need');
+    expect(problem.detail).toContain("Delete games and saves you don't need");
   });
 
   it('rolls a dungeon, and keeps and sends nothing of what the dice put in it', async () => {
