@@ -8,7 +8,6 @@ import { describeViolations, seriousViolations } from './support/a11y';
 import { expect, test } from './support/fixtures';
 
 const REEDS = 'The Lantern in the Reeds';
-const HEADLINE = 'Play a B/X adventure tonight.';
 
 /** Chooses a file in the file picker that **Add an adventure** opens. */
 async function addFile(page: Page, text: string, name = 'reeds.json'): Promise<void> {
@@ -26,7 +25,8 @@ test.describe('a new visitor', () => {
   }) => {
     const { page } = await crew.person('Visitor', { signedIn: false });
     await page.goto('/');
-    await expect(page.getByRole('heading', { level: 1, name: HEADLINE })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Adventures' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: 'The Drowned Bell' })).toBeVisible();
     await page.getByRole('link', { name: 'The Drowned Bell' }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'The Drowned Bell' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Why go' })).toBeVisible();
@@ -61,10 +61,10 @@ test.describe('a new visitor', () => {
     await page.goto('/');
     const field = page.getByRole('textbox', { name: 'Link' });
     await page.getByRole('button', { name: 'Open', exact: true }).click();
-    await expect(page.getByText('Paste an invite link or a return link.')).toBeVisible();
+    await expect(page.getByText('Paste an invite or return link.')).toBeVisible();
     await field.fill('https://example.com/');
     await field.press('Enter');
-    await expect(page.getByText("That isn't an invite link or a return link.")).toBeVisible();
+    await expect(page.getByText("That isn't an invite or return link.")).toBeVisible();
     await field.fill(`https://old.example/return#${secret}`);
     await field.press('Enter');
     await expect(page).toHaveURL(/\/return$/);
@@ -84,7 +84,6 @@ test.describe('adding an adventure', () => {
     const { page } = await crew.person('Visitor', { signedIn: false });
     await page.goto('/');
     await addFile(page, adventureFile({ a_field_of_my_own: 1 }));
-    await expect(page.getByText(`${REEDS} is in your adventures.`).first()).toBeVisible();
     await expect(page.getByRole('heading', { level: 1, name: REEDS })).toBeVisible();
     await expect(page.getByText(/^You added this on /)).toBeVisible();
     await expect(page.getByText('The game ignores 1 field in this file.')).toBeVisible();
@@ -101,7 +100,7 @@ test.describe('adding an adventure', () => {
     const confirm = page.getByRole('alertdialog', { name: `Remove ${REEDS}?` });
     await expect(confirm).toContainText('Games you already started from it go on, and their saves stay.');
     await confirm.getByRole('button', { name: 'Remove' }).click();
-    await expect(page.getByRole('heading', { level: 1, name: HEADLINE })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Adventures' })).toBeVisible();
     await expect(page.getByRole('link', { name: REEDS })).toHaveCount(0);
   });
 

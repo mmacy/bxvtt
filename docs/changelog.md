@@ -21,7 +21,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
-- **The home page (`@bxvtt/web`):** **Open a link** takes the place of **Join a table**. **Create a table** opens the form for a new table, and asks for your name if you haven't chosen one. The tables where you're the referee are under **Tables you referee**, and the ones where you play are under **Your games**.
+- **The home page (`@bxvtt/web`):** **Open a link** takes the place of **Join a table**. **Referee a table** opens the form for a new table, and asks for your name if you haven't chosen one. The tables where you're the referee are under **Tables you referee**, and the ones where you play are under **Your games**.
 - **Dungeon settings (`@bxvtt/server`):** `GET /api/rules/tables/dungeon-design` needs no token, because a visitor chooses a setting before they have a profile.
 - **Visitor addresses behind a proxy (`@bxvtt/server`):** If you run bxvtt behind your own proxy or a named Cloudflare Tunnel, set the new `BXVTT_TRUSTED_PROXY` to `cloudflare` or `x-forwarded-for`. The server uses a forwarded address for its limits on attempts only when this setting names the proxy. Without it, everyone behind the proxy shares one address. `npm run share` sets it for you.
 - **The limit of 20 signed-in browsers (`@bxvtt/server`):** Signing in at one more browser signs out the one you haven't used for the longest time. It signed out the one that signed in first.

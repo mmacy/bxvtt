@@ -38,7 +38,7 @@ Before exposing a server publicly, review the protections and limits in [Securit
 5. Open your table:
 
    - **If you already created a table in the Quickstart:** Select it under **Tables you referee** to open its lobby.
-   - **If you are creating a new table:** Select **Create a table**, enter a **Table name**, and paste the **Host key** printed in your terminal. Then select **Create table**. A person who joins with a link never needs the key. A person who starts a game with no referee, adds an adventure, or rolls a dungeon on the home page needs it once in each browser.
+   - **If you are creating a new table:** Select **Referee a table**, or **New table** if you already referee one. Enter a **Table name**, and paste the **Host key** printed in your terminal. Then select **Create table**. A person who joins with a link never needs the key. A person who starts a game with no referee, adds an adventure, or rolls a dungeon on the home page needs it once in each browser.
 
 6. In the lobby's **Invite players** panel, select **Copy**. Because you opened `http://127.0.0.1:8660`, the copied link uses your local address. Swap `http://127.0.0.1:8660` for your `https://*.trycloudflare.com` URL, keeping `/join/...` unchanged:
 

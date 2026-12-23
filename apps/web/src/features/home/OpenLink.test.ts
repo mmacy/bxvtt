@@ -18,9 +18,9 @@ describe('linkTarget', () => {
   });
 
   it('says what is wrong with anything else', () => {
-    expect(linkTarget('  ')).toEqual({ error: 'Paste an invite link or a return link.' });
+    expect(linkTarget('  ')).toEqual({ error: 'Paste an invite or return link.' });
     expect(linkTarget('https://example.com/')).toEqual({
-      error: "That isn't an invite link or a return link.",
+      error: "That isn't an invite or return link.",
     });
   });
 });

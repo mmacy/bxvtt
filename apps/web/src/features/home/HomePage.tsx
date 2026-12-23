@@ -4,7 +4,7 @@ import { SiteInfo, useIdentity, useMyCharacters } from '@/app';
 import { Shelf } from '@/features/adventures/Shelf';
 import { GameRows, NewestGame, useTables, type TablesState } from '@/features/games';
 import { DeleteCharacterButton, StoredCharacterCard } from '@/features/sheet';
-import { Banner, Button, Card, LinkButton, PageLayout, Skeleton } from '@/ui';
+import { Banner, Button, LinkButton, PageLayout, Skeleton } from '@/ui';
 import type { TableSummary } from '@bxvtt/shared/protocol';
 import { CreateTable } from './CreateTable';
 import { HealthBanner } from './HealthBanner';
@@ -14,21 +14,6 @@ import { ProfileMenu } from './ProfileMenu';
 import { RulesReference } from './RulesReference';
 import { TableRow } from './TableRow';
 import styles from './home.module.css';
-
-/** What bxvtt is, for a person with no game to go on with. */
-function Intro() {
-  return (
-    <section className={styles.intro} aria-labelledby="intro-title">
-      <h1 id="intro-title" className={styles.introTitle}>
-        Play a B/X adventure tonight.
-      </h1>
-      <p className={styles.introLead}>
-        Play alone or with friends. The game rolls every die, runs every monster, and applies the 1981 Basic
-        and Expert rules, so nobody has to referee.
-      </p>
-    </section>
-  );
-}
 
 /** The person's games that go on, and the refereed tables where they play. */
 function YourGames({ tables, error, reload }: TablesState) {
@@ -119,31 +104,24 @@ function YourCharacters() {
   );
 }
 
-/** The tables where the person is the referee, or what refereeing is for a person who has none, over **Create a table**. */
+/** The tables where the person is the referee, over **New table**. A person who has none sees **Referee a table** alone. */
 function Referee({ tables, onGone }: { tables: readonly TableSummary[]; onGone: () => void }) {
   const [creating, setCreating] = useState(false);
-  const button = (
+  const form = creating ? (
+    <CreateTable />
+  ) : (
     <Button variant="secondary" icon="plus" onClick={() => setCreating(true)}>
-      Create a table
+      {tables.length === 0 ? 'Referee a table' : 'New table'}
     </Button>
   );
-  if (tables.length === 0) {
-    if (creating) return <CreateTable />;
-    return (
-      <Card padding="lg" className={styles.form}>
-        <h2 className={styles.cardTitle}>Referee a table</h2>
-        <p className={styles.cardLead}>You run the adventure, and your players join with a link.</p>
-        {button}
-      </Card>
-    );
-  }
+  if (tables.length === 0) return form;
   return (
     <section className={styles.section} aria-labelledby="tables-title">
       <h2 id="tables-title" className={styles.cardTitle}>
         Tables you referee
       </h2>
       <TableRows tables={tables} onGone={onGone} />
-      {creating ? <CreateTable /> : button}
+      {form}
     </section>
   );
 }
@@ -187,7 +165,7 @@ function HomeNoticeBanner() {
 
 /**
  * `/`: the first page, for a new visitor and for a person who comes back. The person's games come first, then the
- * adventures. A person with no game to go on with reads what bxvtt is in their place.
+ * adventures. For a person with no game to go on with, the adventures are the page's title.
  */
 export function HomePage() {
   const status = useIdentity((s) => s.status);
@@ -214,12 +192,10 @@ export function HomePage() {
           <div className={styles.main}>
             {returning ? (
               <YourGames {...state} />
-            ) : tables === null ? (
-              <Skeleton shape="block" height={240} />
             ) : (
-              <Intro />
+              tables === null && <Skeleton shape="block" height={240} />
             )}
-            <Shelf playing={playing} />
+            <Shelf playing={playing} titlesPage={!returning && tables !== null} />
             {tables !== null && tables.finished.length > 0 && (
               <section className={styles.section} aria-labelledby="finished-title">
                 <h2 id="finished-title" className={styles.cardTitle}>
