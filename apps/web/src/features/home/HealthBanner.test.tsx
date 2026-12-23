@@ -60,9 +60,7 @@ describe('HealthBanner', () => {
       }),
     );
     expect(await screen.findByText('The game service is out of date')).toBeInTheDocument();
-    expect(
-      screen.getByText("Games can't run until it's updated. Ask the server host to update the game service."),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Games can't run until the server host updates it.")).toBeInTheDocument();
   });
 
   it('tells an anonymous reader that games can’t run for another cause, with the server’s general sentence', async () => {
@@ -99,6 +97,6 @@ describe('HealthBanner', () => {
         detail: 'Down.',
       }),
     );
-    expect(await screen.findByText("The game service isn't running")).toBeInTheDocument();
+    expect(await screen.findByText("Can't reach the game service")).toBeInTheDocument();
   });
 });

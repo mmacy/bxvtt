@@ -240,3 +240,22 @@ export function addressKey(address: string): string {
 export function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
+
+/**
+ * A number of things, such as "1 adventure" or "12 adventures".
+ *
+ * @param n - The number.
+ * @param noun - The thing, in the singular.
+ */
+export function countOf(n: number, noun: string): string {
+  return `${n} ${noun}${n === 1 ? '' : 's'}`;
+}
+
+/**
+ * How long to wait before asking again. A long wait reads in minutes.
+ *
+ * @param seconds - The whole seconds.
+ */
+export function waitFor(seconds: number): string {
+  return `Wait ${seconds < 120 ? countOf(seconds, 'second') : countOf(Math.ceil(seconds / 60), 'minute')}.`;
+}

@@ -301,7 +301,7 @@ describe('the adventures that belong to a person', () => {
     vi.spyOn(server.server.ctx.bxapi, 'request').mockRejectedValueOnce(full);
     const problem = await refused(alice.client.addPlayableAdventure(adventureFile('One too many')));
     expect(problem.code).toBe('bxapi_storage_full');
-    expect(problem.detail).toContain('Delete games and saves you no longer need');
+    expect(problem.detail).toContain('Delete games and saves you don't need');
   });
 
   it('rolls a dungeon, and keeps and sends nothing of what the dice put in it', async () => {
@@ -479,7 +479,7 @@ describe('the adventures that belong to a person', () => {
       ]) {
         expect(await refused(request)).toMatchObject({
           code: 'forbidden',
-          detail: 'You can keep 1 adventures of your own. Remove one first.',
+          detail: 'You can keep 1 adventure of your own. Remove one first.',
         });
       }
       expect((await dan.client.addPlayableAdventure(adventureFile('The First Kiln'))).added).toBe(false);

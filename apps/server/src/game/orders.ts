@@ -3,7 +3,7 @@ import { orderSeat, orderedBy } from '@bxvtt/shared/protocol';
 import type { Rejection } from '@bxvtt/shared/bxapi';
 import { ApiError } from '../errors';
 
-/** What a player asked a member to do, for the sentence that refuses it. */
+/** What a player asked a member to do. */
 export type OrderVerb = 'act' | 'declare';
 
 /**
@@ -26,7 +26,7 @@ export function memberName(view: PlayerView, memberId: string): string {
  * @param seats - The game's seats.
  * @param userId - The player.
  * @param memberId - The member who would act.
- * @param verb - What the member would do.
+ * @param playedBy - The refusal of a character that another person plays, by the person's ID and the character's name.
  * @throws ApiError `forbidden` when someone else gives the member's orders.
  */
 export function checkOrders(
@@ -34,18 +34,18 @@ export function checkOrders(
   seats: readonly Seat[],
   userId: string,
   memberId: string,
-  verb: OrderVerb,
+  playedBy: (playerId: string, character: string) => ApiError,
 ): void {
-  if (orderedBy(view, seats, memberId) === userId) return;
+  const playerId = orderedBy(view, seats, memberId);
+  if (playerId === userId) return;
   const name = memberName(view, memberId);
   const seat = orderSeat(view, memberId);
   // An ID that nobody in the party has reads as a member the player doesn't play.
   if (seat === null && name !== memberId) throw refereeOrders(name);
-  const player = seat === null ? name : memberName(view, seat);
-  throw new ApiError(
-    'forbidden',
-    `Only the player in ${player}'s seat or a referee can ${verb} for ${name}.`,
-  );
+  if (seat !== null && seat !== memberId)
+    throw new ApiError('forbidden', `${name} takes orders from ${memberName(view, seat)}.`);
+  if (playerId === null) throw new ApiError('forbidden', `Nobody plays ${name}.`);
+  throw playedBy(playerId, name);
 }
 
 /**

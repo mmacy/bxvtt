@@ -638,7 +638,7 @@ export class TacticalService {
 
   private checkMember(live: LiveGame, user: User, role: Role, memberId: string): string | null {
     if (!this.partyOnField(live).includes(memberId)) {
-      throw new ApiError('not_a_declarer', "That party member isn't on the battlefield and able to act.");
+      throw new ApiError('not_a_declarer', "That character can't act this round.");
     }
     return checkMayOrder(this.ctx, live, user, role, memberId, 'declare');
   }

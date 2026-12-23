@@ -14,7 +14,7 @@ import type {
   User,
 } from '@bxvtt/shared/protocol';
 import { CreateRejoinRequest, RejoinLookupRequest, RejoinStatusRequest } from '@bxvtt/shared/protocol';
-import { rateLimited } from './auth';
+import { tooFast } from './auth';
 import type { Context } from './context';
 import { str, strOrNull } from './db';
 import { ApiError, missing, notFound, parseBody } from './errors';
@@ -72,6 +72,11 @@ function stamp(ms: number): string {
   return new Date(Math.floor(ms / 1000) * 1000).toISOString().replace('.000Z', 'Z');
 }
 
+/** The refusal of an answer to a request that has ended. */
+function alreadyEnded(): ApiError {
+  return new ApiError('rejoin_not_pending', 'That request has ended.');
+}
+
 /**
  * Rejoin requests: a returning visitor with an invite code asks to be one of a table's offline members again, and a
  * referee approves. See the protocol's `rejoin.ts` for the flow. On approval the server gives the existing user a
@@ -106,8 +111,7 @@ export class RejoinService {
   /** Counts one invite code attempt for the address. */
   private takeInviteAttempt(request: FastifyRequest): void {
     const retry = this.ctx.limits.join.take(addressKey(request.clientIp));
-    if (retry > 0)
-      throw rateLimited('Too many invite code attempts from this IP address. Try again later.', retry);
+    if (retry > 0) throw tooFast('Too many tries at an invite link.', retry);
   }
 
   /**
@@ -223,8 +227,7 @@ export class RejoinService {
   create(request: FastifyRequest): RejoinTicket {
     const address = addressKey(request.clientIp);
     const retry = this.ctx.limits.rejoin.take(address);
-    if (retry > 0)
-      throw rateLimited('Too many rejoin requests from this IP address. Try again later.', retry);
+    if (retry > 0) throw tooFast('Too many rejoin requests.', retry);
     this.takeInviteAttempt(request);
     const body = parseBody(CreateRejoinRequest, request);
     const table = this.tableFor(body.invite_code);
@@ -283,7 +286,7 @@ export class RejoinService {
     if (fromAddress.length >= MAX_PENDING_PER_ADDRESS) {
       throw new ApiError(
         'rejoin_pending',
-        'Too many rejoin requests are already pending from this IP address. Wait for one to finish.',
+        'Too many rejoin requests are already pending. Wait for one to finish.',
         refereed ? {} : { no_referee: true },
       );
     }
@@ -320,8 +323,7 @@ export class RejoinService {
   /** Makes a profile with no name for a visitor who has none. */
   private makeProfile(address: string): { user: User; token: string } {
     const retry = this.ctx.limits.createUser.take(address);
-    if (retry > 0)
-      throw rateLimited('Too many accounts created from this IP address. Try again later.', retry);
+    if (retry > 0) throw tooFast('Too many new profiles.', retry);
     return this.ctx.users.create('');
   }
 
@@ -344,11 +346,7 @@ export class RejoinService {
    */
   status(request: FastifyRequest): RejoinStatus {
     const retry = this.ctx.limits.rejoinPolls.take(addressKey(request.clientIp));
-    if (retry > 0)
-      throw rateLimited(
-        'You are checking that rejoin request too often. Wait a moment and try again.',
-        retry,
-      );
+    if (retry > 0) throw tooFast('You are checking that rejoin request too often.', retry);
     const { requestId } = RequestParams.parse(request.params);
     const body = parseBody(RejoinStatusRequest, request);
     this.sweep();
@@ -390,11 +388,7 @@ export class RejoinService {
    */
   cancel(request: FastifyRequest): void {
     const retry = this.ctx.limits.rejoinPolls.take(addressKey(request.clientIp));
-    if (retry > 0)
-      throw rateLimited(
-        'You are checking that rejoin request too often. Wait a moment and try again.',
-        retry,
-      );
+    if (retry > 0) throw tooFast('You are checking that rejoin request too often.', retry);
     const { requestId } = RequestParams.parse(request.params);
     const body = parseBody(RejoinStatusRequest, request);
     const pending = this.owned(requestId, body.secret);
@@ -548,24 +542,13 @@ export class RejoinService {
     if (pending.userId === userId) {
       throw new ApiError(
         'forbidden',
-        this.ctx.tables.words(
-          tableId,
-          "You can't approve or decline your own rejoin request.",
-          'Someone else has to answer.',
-        ),
+        this.ctx.tables.words(tableId, 'Another referee has to answer.', 'Someone else has to answer.'),
       );
     }
     if (pending.state !== 'pending') {
-      throw this.alreadyEnded(tableId);
+      throw alreadyEnded();
     }
     return pending;
-  }
-
-  private alreadyEnded(tableId: string): ApiError {
-    return new ApiError(
-      'rejoin_not_pending',
-      this.ctx.tables.words(tableId, 'That rejoin request has already ended.', 'That request has ended.'),
-    );
   }
 
   /**
@@ -588,7 +571,7 @@ export class RejoinService {
       if (this.cancelIfOnline(pending)) {
         throw pending.cancelReason === 'member_returned'
           ? new ApiError('rejoin_member_online', `${name} is back in the game, so the request ended.`)
-          : this.alreadyEnded(tableId);
+          : alreadyEnded();
       }
       const { signIns, places, users, log } = this.ctx;
       const { userId, visitorId } = pending;
@@ -603,7 +586,7 @@ export class RejoinService {
       ) {
         this.endAsCancelled(pending, 'visitor');
         this.broadcast(tableId);
-        throw this.alreadyEnded(tableId);
+        throw alreadyEnded();
       }
       pending.state = 'approved';
       pending.approvedAt = Date.now();

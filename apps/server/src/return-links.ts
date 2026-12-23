@@ -7,7 +7,7 @@ import type { Context } from './context';
 import { str } from './db';
 import { ApiError, parseBody } from './errors';
 import { hashToken, now, secretsEqual } from './ids';
-import { addressKey } from './util';
+import { addressKey, countOf } from './util';
 
 /** How many characters of a hash find its row. The rest is compared in constant time. */
 const LOOKUP_LENGTH = 16;
@@ -116,11 +116,7 @@ export class ReturnLinks {
     const retry = this.ctx.limits.returnLinks.take(user.id);
     if (retry > 0) {
       const minutes = Math.ceil(retry / 60);
-      throw rateLimited(
-        `Too many sign-ins. Wait ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`,
-        retry,
-        'return_link_fast',
-      );
+      throw rateLimited(`Too many sign-ins. Wait ${countOf(minutes, 'minute')}.`, retry, 'return_link_fast');
     }
     return { user, token: this.ctx.signIns.add(user.id) };
   }
