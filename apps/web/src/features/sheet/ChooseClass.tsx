@@ -240,8 +240,6 @@ export function ClassBanner({ name, onChoose }: { name: string; onChoose: () => 
           Choose a class
         </Button>
       }
-    >
-      They&apos;ve gained experience, so they can start at level 1 in a class you choose.
-    </Banner>
+    />
   );
 }

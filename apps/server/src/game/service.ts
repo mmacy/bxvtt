@@ -783,7 +783,7 @@ export class GameService {
       this.ctx.tables.words(
         tableId,
         "The game service no longer has this table's game, so the table can't open. A referee can delete the table, and a player can leave it.",
-        "The game service no longer has this game, so it can't open. Restore a save to play on, or ask the server host to check the game service.",
+        'The game service no longer has this game. Ask the server host to check the game service.',
       ),
     );
   }
@@ -813,7 +813,7 @@ export class GameService {
     }
     return new ApiError(
       'game_unreadable',
-      "The game service has this game but can't read it, and the server's log says where it is. Restore a save to play on, or ask the server host to recover it.",
+      "The game service can't read this game. Ask the server host to recover it. The server's log says where it is.",
     );
   }
 

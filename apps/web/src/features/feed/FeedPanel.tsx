@@ -25,7 +25,6 @@ import {
   SearchInput,
   SegmentedControl,
   Spinner,
-  Tooltip,
   cx,
   usePageFits,
   type SegmentedOption,
@@ -313,36 +312,18 @@ export function FeedPanel() {
             title: 'No matching entries',
             description: `No loaded entries match “${query.trim()}”. Load older entries to search further back.`,
           }
-        : { title: `Nothing in the story matches “${query.trim()}”.` };
-    } else if (activeFilter === 'rolls' && whose === 'yours' && !alone) {
-      empty = {
-        title: 'None of your rolls yet',
-        description: lens
-          ? 'Rolls you make and rolls for the monsters show here.'
-          : 'Rolls you make and rolls for your characters show here.',
-      };
+        : { title: `Nothing matches “${query.trim()}”.` };
     } else if (activeFilter === 'rolls') {
-      empty = {
-        title: 'No rolls yet',
-        ...(alone ? {} : { description: 'Open the dice tray or type /roll 1d20.' }),
-      };
+      empty = { title: 'No rolls' };
     } else if (activeFilter === 'chat') {
-      empty = {
-        title: 'No messages yet',
-        ...(ctx.noReferee !== true ? { description: 'Chat messages and whispers appear here.' } : {}),
-      };
+      empty = { title: 'No messages' };
     } else if (activeFilter === 'hidden') {
-      empty = {
-        title: 'No referee-only entries yet',
-        description: 'Secret rolls and referee-only events appear here.',
-      };
+      empty = { title: 'No referee-only entries' };
     } else if (alone) {
-      empty = { title: 'No entries yet' };
+      empty = { title: 'No entries' };
     } else {
       empty = {
-        title: 'No entries yet',
-        description:
-          'Chat messages, dice rolls, and game events appear here. Send a message or roll a die to begin.',
+        title: 'No entries',
         action: { label: 'Roll a d20', text: '/roll 1d20 ' },
       };
     }
@@ -447,7 +428,6 @@ export function FeedPanel() {
                     <Button
                       size="sm"
                       icon="dice"
-                      tooltip="Start a d20 roll in the message box"
                       onClick={() => setInsert({ text: empty?.action?.text ?? '', nonce: Date.now() })}
                     >
                       {empty.action.label}
@@ -479,28 +459,24 @@ export function FeedPanel() {
             </div>
           )}
           {newCount > 0 && (
-            <Tooltip content="Jump to the newest entries">
-              <button
-                type="button"
-                className={styles.newPill}
-                onClick={() => list.current?.scrollToBottom('smooth')}
-              >
-                <Icon name="arrow-down" size={14} />
-                {newCount === 1 ? '1 new entry' : `${newCount} new entries`}
-              </button>
-            </Tooltip>
+            <button
+              type="button"
+              className={styles.newPill}
+              onClick={() => list.current?.scrollToBottom('smooth')}
+            >
+              <Icon name="arrow-down" size={14} />
+              {newCount === 1 ? '1 new entry' : `${newCount} new entries`}
+            </button>
           )}
           {!atBottom && newCount === 0 && empty === null && (
-            <Tooltip content="Jump to the newest entry">
-              <button
-                type="button"
-                className={cx(styles.newPill, styles.jump)}
-                onClick={() => list.current?.scrollToBottom('smooth')}
-              >
-                <Icon name="arrow-down" size={14} />
-                Newest
-              </button>
-            </Tooltip>
+            <button
+              type="button"
+              className={cx(styles.newPill, styles.jump)}
+              onClick={() => list.current?.scrollToBottom('smooth')}
+            >
+              <Icon name="arrow-down" size={14} />
+              Newest
+            </button>
           )}
         </div>
         <Composer onPosted={onPosted} insert={insert} />

@@ -40,7 +40,7 @@ export function invalidWalk(): ApiError {
  * @param seconds - The wait.
  */
 export function actingTooFast(seconds: number): string {
-  return `You're acting too quickly. Wait ${seconds} ${seconds === 1 ? 'second' : 'seconds'}, then try again.`;
+  return `You're acting too quickly. Wait ${seconds} ${seconds === 1 ? 'second' : 'seconds'}.`;
 }
 
 /** What one person is in the middle of. */

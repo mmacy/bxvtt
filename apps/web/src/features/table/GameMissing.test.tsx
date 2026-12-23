@@ -26,7 +26,9 @@ describe('the screen for a game that cannot be loaded', () => {
   it('offers a referee Return to lobby and Try again, and ends the game only after the referee confirms', async () => {
     const { api, user, store, table } = await renderFor('referee');
     expect(
-      screen.getByText(/Return to the lobby to start a new game or continue from a save/),
+      screen.getByText(
+        'The game service no longer has this game. Ask the server host to check the game service.',
+      ),
     ).toBeInTheDocument();
     const names = screen.getAllByRole('button').map((button) => button.textContent);
     expect(
@@ -48,7 +50,11 @@ describe('the screen for a game that cannot be loaded', () => {
 
   it('offers a player Try again and Leave table, and no Delete table', async () => {
     const { api, user, table } = await renderFor('player');
-    expect(screen.getByText(/Ask the host to check the game service/)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'The game service no longer has this game. Ask the server host to check the game service.',
+      ),
+    ).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Delete table' })).not.toBeInTheDocument();
     api.leaveTable.mockResolvedValue(undefined);
     await user.click(screen.getByRole('button', { name: 'Leave table' }));

@@ -44,7 +44,7 @@ export function JournalPanel() {
               value: 'notes',
               label: 'Notes',
               icon: 'edit',
-              tooltip: 'Edit the notes that everyone at the table shares',
+              tooltip: 'Edit notes',
             },
           ]}
           className={styles.sections}

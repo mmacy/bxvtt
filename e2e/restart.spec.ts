@@ -40,7 +40,7 @@ test('the table reconnects after the server restarts, with its state intact', as
   crew.allowIssues(SERVER_DOWN);
   const restarted = restartServer(4000);
   for (const page of [ruth.page, sam.page]) {
-    await expect(page.getByText(/Connection lost\. Reconnecting to the table\./)).toBeVisible({
+    await expect(page.getByText('Reconnecting', { exact: true })).toBeVisible({
       timeout: 15_000,
     });
   }
@@ -48,7 +48,7 @@ test('the table reconnects after the server restarts, with its state intact', as
   await restarted;
 
   for (const page of [ruth.page, sam.page]) {
-    await expect(page.getByText(/Connection lost/)).toHaveCount(0, { timeout: 30_000 });
+    await expect(page.getByText('Reconnecting', { exact: true })).toHaveCount(0, { timeout: 30_000 });
     await expect(page.getByText('The party is at 14, 22')).toBeAttached();
     await expect(page.getByRole('banner').getByText('Exploring', { exact: true })).toBeVisible();
   }
@@ -100,7 +100,7 @@ test('a waiting request to come back in ends with the restart, and the player ca
   crew.allowIssues(SERVER_DOWN);
   crew.allowIssues(/404|Not Found/);
   await restartServer(4000);
-  await expect(ruth.page.getByText(/Connection lost/)).toHaveCount(0, { timeout: 30_000 });
+  await expect(ruth.page.getByText('Reconnecting', { exact: true })).toHaveCount(0, { timeout: 30_000 });
   // The restart dropped the request: the referee's prompt is gone, and the player is told and can ask again.
   await expect(prompt).toHaveCount(0);
   await expect(waiting).toHaveCount(0, { timeout: 15_000 });

@@ -26,12 +26,7 @@ export function RuleLink({ entry, children, className, tone = 'quiet' }: RuleLin
   const openCompendium = useTableUi((s) => s.openCompendium);
   if (!enabled || entry === null) return <span className={className}>{children}</span>;
   return (
-    <LinkButton
-      tone={tone}
-      className={className}
-      tooltip="Open in the rules reference"
-      onClick={() => openCompendium(entry)}
-    >
+    <LinkButton tone={tone} className={className} onClick={() => openCompendium(entry)}>
       {children}
     </LinkButton>
   );

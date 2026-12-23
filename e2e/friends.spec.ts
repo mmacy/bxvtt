@@ -100,7 +100,11 @@ test('a person steps away, a friend stands in, and they hear of it when they com
       .first(),
   ).toBeVisible();
   await expect(ben.page.getByRole('button', { name: "I'm back" })).toHaveCount(0);
+  await expect(ben.page.getByRole('main')).toBeFocused();
   await expect(story.getByText('Ben is back.')).toBeVisible();
+  // The notice about Ben goes with their return, well before it would close on its own.
+  const notices = ana.page.getByRole('region', { name: 'Notifications' });
+  await expect(notices.getByText(/Ben is away/)).toHaveCount(0, { timeout: 2_000 });
 });
 
 test('a friend joins a running game with no character and adds one in town', async ({ crew }) => {
@@ -180,8 +184,9 @@ test('on a phone the people open as a sheet, and a character with no player can 
   if (second === undefined) throw new Error('The party is too small.');
   await ana.client.setSeat(tableId, second.id, cy.id);
   // Cy leaves, and their character stays in the party with no player.
-  await cy.client.leaveTable(tableId);
   await openGame(ana.page, tableId);
+  await expect(ana.page.getByRole('group', { name: '3 in the game' }).getByText(/^\+/)).toHaveCount(0);
+  await cy.client.leaveTable(tableId);
   const people = await openFriends(ana.page);
   await expect(people.getByRole('button', { name: 'Invite friends' })).toBeVisible();
   await expectAccessible(ana.page, 'friends-phone');
@@ -190,6 +195,7 @@ test('on a phone the people open as a sheet, and a character with no player can 
   await openGame(ben.page, tableId);
   await expect(ben.page.getByText('No player').first()).toBeVisible();
   await ben.page.getByRole('button', { name: `Play this character, ${second.name}` }).click();
+  await expect(ben.page.getByRole('button', { name: second.name, exact: true })).toBeFocused();
   await expect(
     ben.page.getByRole('region', { name: 'Story' }).getByText(`Ben plays ${second.name} now.`),
   ).toBeVisible();

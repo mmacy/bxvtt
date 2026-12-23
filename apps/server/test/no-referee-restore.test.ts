@@ -628,7 +628,7 @@ describe('a game that the game service has but cannot read', () => {
     await cass.client.leaveTable(game.id);
     const session = spoil(game.id);
     expect(await outcome(alice.client.sendCommand(game.id, { command_type: 'rest', kind: 'turn' }))).toBe(
-      "game_unreadable: The game service has this game but can't read it, and the server's log says where it is. Restore a save to play on, or ask the server host to recover it.",
+      "game_unreadable: The game service can't read this game. Ask the server host to recover it. The server's log says where it is.",
     );
     const tab = await Tab.open(server, bob, game.id);
     expect(tab.messages[0]).toMatchObject({

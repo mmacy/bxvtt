@@ -68,7 +68,7 @@ function DockTabShortcut({ tab, onSelect }: { tab: DockTabId; onSelect: (tab: Do
   useShortcut({
     id: `table.dock.${tab}`,
     keys: TAB_KEYS[tab],
-    label: `Show the ${TAB_LABELS[tab].toLowerCase()} tab`,
+    label: TAB_LABELS[tab],
     group: 'Panels',
     run: () => onSelect(tab),
   });
@@ -76,11 +76,11 @@ function DockTabShortcut({ tab, onSelect }: { tab: DockTabId; onSelect: (tab: Do
 }
 
 /** The key that folds the page column away and brings it back, where the window has room for the column. */
-function PageShortcut({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }) {
+function PageShortcut({ onToggle }: { onToggle: () => void }) {
   useShortcut({
     id: 'table.page',
     keys: TAB_KEYS.story,
-    label: collapsed ? 'Expand the room and story' : 'Collapse the room and story',
+    label: 'Room and story',
     group: 'Panels',
     run: onToggle,
   });
@@ -96,7 +96,7 @@ function RefereeShortcuts() {
   useShortcut({
     id: 'table.lens',
     keys: 'shift+l',
-    label: 'Toggle referee lens',
+    label: 'Referee lens',
     group: 'Referee',
     enabled: referee,
     run: () => setPreference('refereeLens', !lens),
@@ -112,7 +112,7 @@ function RefereeShortcuts() {
   });
   useAction({
     id: 'table.lens',
-    label: lens ? 'Turn off referee lens' : 'Turn on referee lens',
+    label: 'Referee lens',
     group: 'Referee',
     icon: lens ? 'eye-off' : 'eye',
     shortcut: 'shift+l',
@@ -141,13 +141,13 @@ function ShellShortcuts() {
   useShortcut({
     id: 'table.compendium',
     keys: 'b',
-    label: 'Open or close rules reference',
+    label: 'Rules reference',
     run: () => toggleCompendium(),
   });
   useShortcut({ id: 'table.save', keys: 'mod+s', label: 'Save game', allowInInputs: true, run: save });
   useAction({
     id: 'table.compendium',
-    label: 'Open rules reference',
+    label: 'Rules reference',
     icon: 'book',
     shortcut: 'b',
     run: () => openCompendium(),
@@ -440,7 +440,7 @@ function PlayLayout({
             icon: 'referee' as const,
             content: panel(
               'The referee tools',
-              <Suspense fallback={<LoadingScreen label="Opening the referee tools" compact />}>
+              <Suspense fallback={<LoadingScreen compact />}>
                 <RefereePanel />
               </Suspense>,
             ),
@@ -492,9 +492,7 @@ function PlayLayout({
       ).map((id) => (
         <DockTabShortcut key={id} tab={id} onSelect={selectTab} />
       ))}
-      {pageFits && (
-        <PageShortcut collapsed={pageCollapsed} onToggle={() => setPageCollapsed(!pageCollapsed)} />
-      )}
+      {pageFits && <PageShortcut onToggle={() => setPageCollapsed(!pageCollapsed)} />}
       <ShellShortcuts />
       <UnreadGameLens />
       <ShellOverlays />

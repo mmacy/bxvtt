@@ -93,7 +93,6 @@ describe('food left', () => {
     expect(foodBadge(supplies(), party)).toEqual({
       text: 'No food',
       tone: 'danger',
-      tooltip: 'No one in the party carries rations.',
     });
   });
 
@@ -126,13 +125,11 @@ describe('food left', () => {
     expect(foodBadge(three, party)).toEqual({
       text: '3 days',
       tone: 'neutral',
-      tooltip: "The party's rations last 3 days.",
     });
     const day = supplies({ rations: 3, food_days: 1, food_days_shared: 1 });
     expect(foodBadge(day, party)).toEqual({
       text: '1 day',
       tone: 'warning',
-      tooltip: "The party's rations last 1 day.",
     });
   });
 });
@@ -143,7 +140,6 @@ describe('food left with the hunger rule off', () => {
     expect(foodBadge(day, party, false, false)).toEqual({
       text: '1 day',
       tone: 'neutral',
-      tooltip: "The party's rations last 1 day.",
     });
   });
 
@@ -168,7 +164,6 @@ describe('food left with the hunger rule off', () => {
     expect(foodBadge(supplies(), party, false, false)).toEqual({
       text: 'No food',
       tone: 'neutral',
-      tooltip: 'No one in the party carries rations.',
     });
   });
 });
@@ -196,7 +191,6 @@ describe('water', () => {
     expect(waterBadge(none)).toEqual({
       text: 'No water',
       tone: 'danger',
-      tooltip: 'No one in the party carries a waterskin.',
     });
   });
 });
@@ -260,14 +254,17 @@ describe('the supply badges', () => {
   });
 
   it('opens the sentence in a popover from the party panel, where a tap opens no tooltip', async () => {
-    const { user } = render(
-      supplies({ waterskins: 0, water_short_ids: ['character-0001', 'character-0002'] }),
+    const { user } = render(supplies({ rations: 1, food_days: 0, food_short_first_ids: ['character-0002'] }));
+    await user.click(screen.getByRole('button', { name: 'Food left: Short' }));
+    expect(await screen.findByRole('dialog', { name: 'Food left' })).toHaveTextContent(
+      'Wren goes hungry tomorrow.',
     );
-    const badge = screen.getByRole('button', { name: 'Water: No water' });
-    await user.click(badge);
-    expect(await screen.findByRole('dialog', { name: 'Water' })).toHaveTextContent(
-      'No one in the party carries a waterskin.',
-    );
+  });
+
+  it('makes no button and no tab stop of a badge that says it all', () => {
+    render(supplies({ waterskins: 0, water_short_ids: ['character-0001', 'character-0002'] }));
+    expect(screen.queryByRole('button', { name: /^(Food left|Water): / })).toBeNull();
+    for (const badge of screen.getAllByText('No water')) expect(badge.closest('[tabindex]')).toBeNull();
   });
 
   it('leaves the water badge out when anyone carries a waterskin', () => {

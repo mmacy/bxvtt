@@ -112,7 +112,7 @@ export function Composer({ onPosted, insert }: ComposerProps) {
         const problem = describeProblem(caught);
         setError(
           problem.code === 'content_invalid' || problem.code === 'validation_error'
-            ? 'Invalid dice roll. Use one die type with an optional count and modifier, such as 2d6+1.'
+            ? "That isn't a dice roll. Use one kind of die, such as 2d6+1."
             : `${problem.title}. ${problem.detail}`,
         );
         return false;
@@ -387,7 +387,6 @@ export function Composer({ onPosted, insert }: ComposerProps) {
                     <IconButton
                       icon="whisper"
                       label="Whisper"
-                      tooltip={noReferee ? 'Whisper' : 'Whisper to one or more people at the table'}
                       pressed={whispering}
                       size="sm"
                       disabled={recipients.length === 0}
@@ -406,7 +405,7 @@ export function Composer({ onPosted, insert }: ComposerProps) {
                 disabledReason={
                   over
                     ? `Shorten your message to ${LIMITS.feedText.toLocaleString()} characters or fewer.`
-                    : 'Type a message to send it.'
+                    : 'Type a message.'
                 }
                 onClick={() => void send()}
               />

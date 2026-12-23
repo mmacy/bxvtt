@@ -184,7 +184,7 @@ export function Stage() {
         ) : inTown ? (
           <TownStage />
         ) : (
-          <Suspense fallback={<LoadingScreen label="Drawing the map" compact />}>
+          <Suspense fallback={<LoadingScreen compact />}>
             <MapStage />
           </Suspense>
         )}

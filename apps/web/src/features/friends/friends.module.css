@@ -59,6 +59,13 @@
   min-width: 0;
 }
 
+/* On a phone, the bar's gap before the people goes, so three of them fit and show who is away. */
+@media (max-width: 639px) {
+  .inGame {
+    margin-inline-start: calc(var(--space-3) * -1);
+  }
+}
+
 .trigger {
   position: absolute;
   inset: calc(var(--space-1) * -1);
