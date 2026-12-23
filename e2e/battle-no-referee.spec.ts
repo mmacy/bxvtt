@@ -96,6 +96,8 @@ test('one person alone fights without a grid, and the story keeps pace with the 
     if (await all.isVisible()) await declaring(page, () => all.click());
     else for (const name of names) await declareSuggested(page, name);
     game = await waitForGame(client, tableId, (next) => next.revision > revision, 'the round to resolve');
+    // The browser may hear of the round after this client does, and Escape skips only a round that plays.
+    await expect(board.getByRole('button', { name: 'Pause' })).toBeVisible();
     await page.keyboard.press('Escape');
   }
 

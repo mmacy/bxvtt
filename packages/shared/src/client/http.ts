@@ -956,9 +956,18 @@ export class BxvttClient {
    *
    * @param tableId - The table ID.
    * @param document - The adventure document.
+   * @param hostKey - The host key, when the server needs one.
+   * @throws BxvttProblemError `host_key_required` for a missing or wrong key.
    */
-  validateAdventure(tableId: string, document: AdventureDocument): Promise<AdventureValidation> {
-    return this.request('POST', `/api/tables/${enc(tableId)}/adventures/validate`, { body: document });
+  validateAdventure(
+    tableId: string,
+    document: AdventureDocument,
+    hostKey?: string,
+  ): Promise<AdventureValidation> {
+    return this.request('POST', `/api/tables/${enc(tableId)}/adventures/validate`, {
+      body: document,
+      headers: hostKeyHeader(hostKey),
+    });
   }
 
   /**
@@ -966,9 +975,14 @@ export class BxvttClient {
    *
    * @param tableId - The table ID.
    * @param document - The adventure document.
+   * @param hostKey - The host key, when the server needs one.
+   * @throws BxvttProblemError `host_key_required` for a missing or wrong key.
    */
-  uploadAdventure(tableId: string, document: AdventureDocument): Promise<AdventureListing> {
-    return this.request('POST', `/api/tables/${enc(tableId)}/adventures`, { body: document });
+  uploadAdventure(tableId: string, document: AdventureDocument, hostKey?: string): Promise<AdventureListing> {
+    return this.request('POST', `/api/tables/${enc(tableId)}/adventures`, {
+      body: document,
+      headers: hostKeyHeader(hostKey),
+    });
   }
 
   /**
@@ -989,10 +1003,15 @@ export class BxvttClient {
    * Adds a dungeon that {@link BxvttClient.rollDungeon} returned to the table. Referee only.
    *
    * @param tableId - The table ID.
-   * @param rolled - The document and stocking, as the roll returned them.
+   * @param rolled - The dungeon, as the roll returned it.
+   * @param hostKey - The host key, which a server that has one needs only for a dungeon whose seal it doesn't accept.
+   * @throws BxvttProblemError `host_key_required` for a missing or wrong key.
    */
-  addRolledDungeon(tableId: string, rolled: RolledDungeon): Promise<AdventureListing> {
-    return this.request('POST', `/api/tables/${enc(tableId)}/adventures/rolled`, { body: rolled });
+  addRolledDungeon(tableId: string, rolled: RolledDungeon, hostKey?: string): Promise<AdventureListing> {
+    return this.request('POST', `/api/tables/${enc(tableId)}/adventures/rolled`, {
+      body: rolled,
+      headers: hostKeyHeader(hostKey),
+    });
   }
 
   /**

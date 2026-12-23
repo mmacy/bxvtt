@@ -48,6 +48,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- **Adventure files and the memory of the server (`@bxvtt/server`, `@bxvtt/web`):** An adventure file of invalid values can make `bxapi` use gigabytes of memory ([osrlib-python#979](https://github.com/mmacy/osrlib-python/issues/979), still open). On a server with a host key, a referee now needs the key to upload an adventure, and the browser asks for it once. Rolling a dungeon at a table needs no key. The server also sends `bxapi` request bodies larger than 4 KB one at a time, so one person can't fill its memory with many requests at once. The container setup limits `bxapi` to 2 GB, and you can [change the limit](hosting/containers.md#change-the-memory-limit). Run `deploy/install.sh` from this release to get the limit on a server you already have.
 - **Battles at every table (`@bxvtt/web`):**
   - **Playback:** A round plays as soon as it arrives. **Start each round paused** in the menu of playback speeds brings the pause back.
   - **The story keeps pace:** A line of the round appears in the story when the board reaches it, so the story doesn't tell you a result early.

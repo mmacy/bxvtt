@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { isProblem } from '@bxvtt/shared/client';
 import { LIMITS } from '@bxvtt/shared/protocol';
 import type { TestServer, TestUser } from './helpers';
-import { BXAPI_URL, createCharacter, createTable, createUser, startServer } from './helpers';
+import { BXAPI_URL, createCharacter, createTable, createUser, recordBxapi, startServer } from './helpers';
 
 /** builtin-barrow's adventure document, renamed so a test can tell it from the built-in copy. */
 async function sampleDocument(name: string): Promise<Record<string, unknown>> {
@@ -77,6 +77,26 @@ describe('adventures, rules, and generators', () => {
         code: 'content_too_large',
         detail: 'The request body is too large.',
       });
+    }
+  });
+
+  it("refuses a body that isn't an adventure without sending it to bxapi", async () => {
+    const recorded = recordBxapi(server);
+    const post = async (route: string, body: unknown) => {
+      const response = await fetch(`${server.url}/api/tables/${tableId}/adventures${route}`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${referee.token}`, 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      return ((await response.json()) as { code: string }).code;
+    };
+    try {
+      for (const body of [[], 'adventure', null, {}, { kind: 4 }, { payload: {} }])
+        for (const route of ['', '/validate', '/rolled'])
+          expect(await post(route, body), `${route} ${JSON.stringify(body)}`).toBe('validation_error');
+      expect(recorded.calls.filter((call) => call.path.startsWith('/v1/adventures'))).toEqual([]);
+    } finally {
+      recorded.stop();
     }
   });
 

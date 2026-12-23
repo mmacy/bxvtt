@@ -4,6 +4,7 @@
  */
 import type { AdventureSize } from '@bxvtt/shared/bxapi';
 import type { AdventureListing, RolledDungeon, StockingLevel, StockingRoom } from '@bxvtt/shared/protocol';
+import { isProblem } from '@bxvtt/shared/client';
 import { count, wanderingCheckLine } from '@bxvtt/shared/text';
 import {
   useEffect,
@@ -26,6 +27,7 @@ import {
   useTableUi,
   type ProblemMessage,
 } from '@/app';
+import { useHostKey } from '@/features/adventures/useHostKey';
 import { LevelView, levelHeightForNames, type LevelSpec, type LevelViewHandle } from '@/map';
 import {
   Badge,
@@ -529,6 +531,8 @@ export function RollDungeonDialog({ tableId, open, onOpenChange, onAdded }: Roll
       target.focus();
   }, [busy]);
 
+  const { withHostKey, hostKeyDialog } = useHostKey();
+
   /** Closes or opens the dialog. Closing forgets the form and drops any request still on its way. */
   const changeOpen = (next: boolean) => {
     if (!next) {
@@ -561,6 +565,8 @@ export function RollDungeonDialog({ tableId, open, onOpenChange, onAdded }: Roll
     setProblem(null);
     try {
       const value = await request();
+      // The referee closed the dialog that asks for the host key.
+      if (value === null && attempt.current === mine) refocus.current = pressed;
       return attempt.current === mine ? value : null;
     } catch (error) {
       if (attempt.current === mine) {
@@ -593,7 +599,16 @@ export function RollDungeonDialog({ tableId, open, onOpenChange, onAdded }: Roll
 
   const add = async () => {
     if (rolled === null) return;
-    const listing = await attemptRequest('add', () => getApi().addRolledDungeon(tableId, rolled));
+    const send = (key?: string) => getApi().addRolledDungeon(tableId, rolled, key);
+    const listing = await attemptRequest('add', async () => {
+      try {
+        return await send();
+      } catch (error) {
+        // The server knows a dungeon that it rolled, but not after a restart.
+        if (!isProblem(error, 'host_key_required')) throw error;
+        return withHostKey('add_adventure', send);
+      }
+    });
     if (listing === null) return;
     changeOpen(false);
     onAdded(listing);
@@ -689,32 +704,35 @@ export function RollDungeonDialog({ tableId, open, onOpenChange, onAdded }: Roll
   );
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={changeOpen}
-      size={rolled === null ? 'md' : hasStockingMap(rolled) ? 'xl' : 'lg'}
-      dismissOnOutsideClick={false}
-      title={
-        rolled === null ? (
-          'Roll a dungeon'
+    <>
+      <Dialog
+        open={open}
+        onOpenChange={changeOpen}
+        size={rolled === null ? 'md' : hasStockingMap(rolled) ? 'xl' : 'lg'}
+        dismissOnOutsideClick={false}
+        title={
+          rolled === null ? (
+            'Roll a dungeon'
+          ) : (
+            <span ref={titleRef} tabIndex={-1}>
+              {rolledName(rolled)}
+            </span>
+          )
+        }
+        initialFocus={townRef}
+        footer={rolled === null ? formFooter : stockingFooter}
+      >
+        {rolled === null ? (
+          form
         ) : (
-          <span ref={titleRef} tabIndex={-1}>
-            {rolledName(rolled)}
-          </span>
-        )
-      }
-      initialFocus={townRef}
-      footer={rolled === null ? formFooter : stockingFooter}
-    >
-      {rolled === null ? (
-        form
-      ) : (
-        <div ref={stepRef}>
-          {problem !== null && <RollProblem problem={problem} />}
-          <StockingView rolled={rolled} levelIndex={levelIndex} onLevelChange={setLevelIndex} />
-        </div>
-      )}
-    </Dialog>
+          <div ref={stepRef}>
+            {problem !== null && <RollProblem problem={problem} />}
+            <StockingView rolled={rolled} levelIndex={levelIndex} onLevelChange={setLevelIndex} />
+          </div>
+        )}
+      </Dialog>
+      {hostKeyDialog}
+    </>
   );
 }
 
