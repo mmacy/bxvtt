@@ -15,7 +15,7 @@ import {
   useShortcut,
   useShownMode,
 } from '@/app';
-import { breakpoints, Button, cx, useMediaQuery } from '@/ui';
+import { breakpoints, Button, cx, useMediaQuery, usePageFits } from '@/ui';
 import {
   BackToBattle,
   BattleBoard,
@@ -28,7 +28,7 @@ import {
   useBattleMapShown,
   useBoardOpen,
 } from '@/features/combat';
-import { ScenePanel } from '@/features/explore';
+import { PlaceNewsAnnouncer, ScenePanel } from '@/features/explore';
 import { TownStage, useSquareOnArrival } from '@/features/town';
 import { ConnectionBanner } from './ConnectionBanner';
 import { EndScreen } from './EndScreen';
@@ -121,7 +121,8 @@ function AftermathSlot({ mode, phone }: { mode: string | null; phone: boolean })
  * The stage: the town in town, the map in a dungeon in every mode, with the scene, encounter, and battle overlays
  * over it, and the end screen after the game ends.
  *
- * Overlay slots: the scene panel sits in the top corner, and the encounter panel, the battle board, and the
+ * Overlay slots: a card over the stage goes in the top slot with the prompts, the scene panel sits in the top corner on
+ * a phone, where the screen has no page column, and the encounter panel, the battle board, and the
  * after-fight slot sit at the bottom center, above the action bar. Each slot positions its feature, and the
  * feature sizes itself.
  *
@@ -134,6 +135,8 @@ export function Stage() {
   const aftermath = useCombatStage((s) => s.aftermath);
   // Below the phone breakpoint the battle and the summary after it fill the stage instead of floating over the map.
   const phone = useMediaQuery(`(max-width: ${breakpoints.phone - 1}px)`);
+  // Where the page column fits, it has the room, and the stage has the map alone.
+  const pageFits = usePageFits();
   const mapShown = useBattleMapShown();
   const momentsShown = useMomentsShown();
   const top = useRef<HTMLDivElement>(null);
@@ -164,7 +167,7 @@ export function Stage() {
   const inTown = location?.kind !== 'dungeon';
   // On a town page the cards are part of the page, and everywhere else they lie over the stage.
   const cardsInPage = inTown && mode !== 'tactical' && !boardStays;
-  const sceneOnStage = !inTown && mode === 'exploring' && !(phone && aftermath !== null);
+  const sceneOnStage = !pageFits && !inTown && mode === 'exploring' && !(phone && aftermath !== null);
   return (
     <div className={styles.stageRoot}>
       <div className={styles.stageBase}>
@@ -197,7 +200,8 @@ export function Stage() {
           {!cardsInPage && <Moments place="map" holdJournal={holdJournal} />}
         </div>
         <MomentsNews holdJournal={holdJournal} />
-        {/* The scene panel stays mounted for the whole game, so it follows the party through the town and each fight
+        <PlaceNewsAnnouncer />
+        {/* The scene panel stays mounted for the whole game, and draws nothing beside the page column, so it follows the party through the town and each fight
             and knows an arrival from a page load. On a phone the fight's summary fills the stage, so the scene card
             shows after Close. */}
         <div
@@ -205,7 +209,7 @@ export function Stage() {
           style={lastStanding ? ({ '--stage-top-height': `${topHeight}px` } as CSSProperties) : undefined}
           hidden={!sceneOnStage}
         >
-          <ScenePanel onStage={sceneOnStage} underNotice={lastStanding} />
+          <ScenePanel docked={pageFits} onStage={sceneOnStage} underNotice={lastStanding} />
         </div>
         {mode === 'encounter' && (
           <div className={styles.overlayBottom}>

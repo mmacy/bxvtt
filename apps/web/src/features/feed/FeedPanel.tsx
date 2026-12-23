@@ -3,7 +3,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   useOrders,
   useIsReferee,
-  usePreferences,
+  useAlone,
+  useHere,
+  placeKey,
   useFeed,
   useMembers,
   useOlderFeed,
@@ -16,6 +18,7 @@ import {
 } from '@/app';
 import {
   Button,
+  DropdownMenu,
   EmptyState,
   Icon,
   IconButton,
@@ -23,9 +26,8 @@ import {
   SegmentedControl,
   Spinner,
   Tooltip,
-  breakpoints,
   cx,
-  useMediaQuery,
+  usePageFits,
   type SegmentedOption,
 } from '@/ui';
 import { isFightEntry } from '../combat/fight';
@@ -37,12 +39,12 @@ import {
   type FeedFilter,
   type FeedRow,
 } from './model/rows';
-import { currentGameStart, roomTextLookup } from './model/arrival';
+import { currentGameStart, isFirstEntry, roomKey, roomNameLookup, roomTextLookup } from './model/arrival';
 import { narrateEntry } from './model/narrate';
 import { rollLister, type RollsWhose } from './model/rolls';
-import { readLastSeen, writeLastSeen } from './model/storage';
+import { writeLastSeen } from './model/storage';
 import { announcementFor } from './announce';
-import { usePageVisible } from './usePageVisible';
+import { useStory } from './StoryState';
 import { useFeedSounds } from './sounds';
 import { searchText } from './search';
 import { FeedRowView } from './FeedRows';
@@ -56,30 +58,19 @@ const LOAD_OLDER_WITHIN = 600;
 /** How long after it was written a roll still tumbles when it arrives. */
 const FRESH_MS = 15_000;
 
-const FILTER_EMPTY: Record<FeedFilter, { title: string; description: string }> = {
-  all: { title: '', description: '' },
-  chat: { title: 'No messages yet', description: 'Chat messages and whispers appear here.' },
-  rolls: { title: 'No dice rolls yet', description: 'Open the dice tray or type /roll 1d20.' },
-  game: {
-    title: 'No game events yet',
-    description: 'Party actions and game events appear here during play.',
-  },
-  hidden: {
-    title: 'No referee-only entries yet',
-    description: 'Secret rolls and referee-only events appear here.',
-  },
-};
-
 const WHOSE_OPTIONS: SegmentedOption[] = [
   { value: 'everyone', label: 'Everyone' },
   { value: 'yours', label: 'Yours' },
 ];
 
 const getKey = (row: FeedRow) => row.key;
-const estimateClosed = (row: FeedRow) => estimateRowHeight(row);
 const renderRow = (row: FeedRow) => <FeedRowView row={row} />;
 
-/** The feed tab of the dock: chat, whispers, dice rolls, and the game log, with a message box. */
+/**
+ * The story: what the adventure says, what the game did, and what people write, with a message box when there is someone
+ * to write to. It sits under the room in the page column, and in the dock's drawer on a phone. Its state is in the
+ * {@link StoryProvider} above the layout.
+ */
 export function FeedPanel() {
   const tableId = useTableId();
   const store = useTableStoreApi();
@@ -91,50 +82,38 @@ export function FeedPanel() {
   const { loadOlder, hasOlder, loading } = useOlderFeed();
   const selfId = me?.id ?? null;
 
-  const [filter, setFilter] = useState<FeedFilter>('all');
-  const [whose, setWhose] = useState<RollsWhose>('everyone');
+  const alone = useAlone();
+  const pageFits = usePageFits();
+  const story = useStory();
+  const {
+    filter,
+    setFilter,
+    whose,
+    setWhose,
+    searchOpen,
+    setSearchOpen,
+    query,
+    setQuery,
+    atBottom,
+    setAtBottom,
+    shown,
+    opened,
+    wentToUnread,
+    unreadAfter,
+    setUnreadAfter,
+    seenSeq,
+    jumpToUnread,
+    readSeq,
+    game,
+  } = story;
   const referee = useIsReferee();
   const seats = useOrders();
-  const [searchOpen, setSearchOpen] = useState(false);
-  const [query, setQuery] = useState('');
-  const [atBottom, setAtBottom] = useState(true);
   const [insert, setInsert] = useState<{ text: string; nonce: number } | null>(null);
   const list = useRef<VirtualListHandle | null>(null);
   const searchRef = useRef<HTMLInputElement | null>(null);
-  const activeFilter: FeedFilter = filter === 'hidden' && !lens ? 'all' : filter;
-
-  // The newest entry when the panel opened. Rolls after it tumble, and the unread divider starts from the last
-  // entry the reader saw before.
-  const [opened] = useState(() => {
-    const last = store.getState().feed.at(-1)?.seq ?? 0;
-    const seen = readLastSeen(tableId);
-    const unread = store
-      .getState()
-      .feed.some((entry) => seen !== null && entry.seq > seen && entry.user_id !== selfId);
-    return { last, unreadAfter: unread ? seen : null };
-  });
-  const [unreadAfter, setUnreadAfter] = useState<number | null>(opened.unreadAfter);
+  const activeFilter: FeedFilter =
+    (filter === 'hidden' && !lens) || (filter === 'chat' && alone) ? 'all' : filter;
   const lastSeq = feed.at(-1)?.seq ?? 0;
-  // The dock keeps the feed mounted behind other tabs, so the feed counts as read only while someone can see it.
-  const compact = useMediaQuery(`(max-width: ${breakpoints.tablet - 1}px)`);
-  const tabShown = usePreferences((s) => s.dockTab === 'feed' && (compact || !s.dockCollapsed));
-  const pageVisible = usePageVisible();
-  const shown = tabShown && pageVisible;
-  // The newest entry the reader has had in view at the bottom of the list.
-  const [seenSeq, setSeenSeq] = useState(lastSeq);
-  if (shown && atBottom && seenSeq !== lastSeq) setSeenSeq(lastSeq);
-  // When the feed is hidden, its old divider goes, and entries that arrive meanwhile get a new one.
-  const [wasShown, setWasShown] = useState(shown);
-  const [jumpToUnread, setJumpToUnread] = useState(0);
-  if (shown !== wasShown) {
-    setWasShown(shown);
-    if (!shown && atBottom) setUnreadAfter(null);
-    if (shown && lastSeq > seenSeq) setJumpToUnread((n) => n + 1);
-  }
-  // A divider for entries that arrive while the reader is scrolled up or looking elsewhere.
-  if ((!atBottom || !shown) && unreadAfter === null && lastSeq > seenSeq) {
-    if (feed.some((entry) => entry.seq > seenSeq && entry.user_id !== selfId)) setUnreadAfter(seenSeq);
-  }
 
   useEffect(() => writeLastSeen(tableId, seenSeq), [tableId, seenSeq]);
 
@@ -164,9 +143,15 @@ export function FeedPanel() {
   const gameStart = useMemo(() => currentGameStart(feed), [feed]);
   const roomText = useMemo(() => roomTextLookup(playerView, gameStart), [playerView, gameStart]);
 
+  const roomNames = useMemo(() => roomNameLookup(playerView), [playerView]);
+  // The room at the head of the page column shows its own text, so the story leaves that one out.
+  const here = useHere();
+  const roomAbove =
+    pageFits && here?.area != null ? placeKey(here.dungeonId, here.levelNumber, here.area.id) : null;
+
   const textOf = useCallback(
-    (entry: FeedEntry) => searchText(entry, { ctx, lens, nameOf, roomText }),
-    [ctx, lens, nameOf, roomText],
+    (entry: FeedEntry) => searchText(entry, { ctx, lens, nameOf, roomText, game }),
+    [ctx, lens, nameOf, roomText, game],
   );
   // The engine rolls of each game entry, worked out once per entry while the reader stays the same.
   const rollsOf = useMemo(
@@ -209,8 +194,12 @@ export function FeedPanel() {
       rollsOf: showRolls ? rollsOf : null,
       nameOf,
       roomText,
+      roomNames,
+      roomAbove,
       memberOf,
       animate,
+      game,
+      readSeq,
     }),
     [
       selfId,
@@ -223,31 +212,39 @@ export function FeedPanel() {
       rollsOf,
       nameOf,
       roomText,
+      roomNames,
+      roomAbove,
       memberOf,
       animate,
+      game,
+      readSeq,
     ],
   );
 
-  // A search opens each room text it matches, so the list counts those texts in a row's height.
+  // A room's text shows on its first entry, and a search opens each one it matches, so the list counts those texts in a
+  // row's height.
   const searchNeedle = searchOpen ? foldText(query.trim()) : '';
+  const headed = game === null || game.named;
   const estimateSize = useMemo(() => {
-    if (searchNeedle === '') return estimateClosed;
     const openRoomTexts = (entry: GameEntry) =>
-      narrateEntry(entry, ctx, { lens }).items.flatMap((item) => {
-        const room = item.kind === 'line' ? item.line.place?.room : undefined;
-        const text = room ? roomText(room, entry.seq) : null;
-        return text !== null && foldText(text).includes(searchNeedle) ? [text] : [];
-      });
-    return (row: FeedRow) => estimateRowHeight(row, { openRoomTexts });
-  }, [searchNeedle, ctx, lens, roomText]);
+      entry.arrival === undefined && searchNeedle === ''
+        ? []
+        : narrateEntry(entry, ctx, { lens }).items.flatMap((item) => {
+            const room = item.kind === 'line' ? item.line.place?.room : undefined;
+            const text = room ? roomText(room, entry.seq) : null;
+            if (!room || text === null) return [];
+            const first = isFirstEntry(entry, room) && roomKey(room) !== roomAbove;
+            return first || (searchNeedle !== '' && foldText(text).includes(searchNeedle)) ? [text] : [];
+          });
+    return (row: FeedRow) => estimateRowHeight(row, { openRoomTexts, headed });
+  }, [searchNeedle, ctx, lens, roomText, roomAbove, headed]);
 
   // Start at the unread divider when there is one, and go back to it when the feed is shown again.
-  const startedAtUnread = useRef(false);
   useEffect(() => {
-    if (startedAtUnread.current || opened.unreadAfter === null) return;
-    startedAtUnread.current = true;
+    if (wentToUnread.current || opened.unreadAfter === null) return;
+    wentToUnread.current = true;
     list.current?.scrollToKey('unread');
-  }, [opened.unreadAfter]);
+  }, [opened.unreadAfter, wentToUnread]);
   useEffect(() => {
     if (jumpToUnread > 0) list.current?.scrollToKey('unread');
   }, [jumpToUnread]);
@@ -257,12 +254,12 @@ export function FeedPanel() {
       setAtBottom(state.atBottom);
       if (state.scrollTop < LOAD_OLDER_WITHIN && hasOlder && !loading) void loadOlder();
     },
-    [hasOlder, loading, loadOlder],
+    [hasOlder, loading, loadOlder, setAtBottom],
   );
 
-  // Announce entries from others to screen readers, without moving focus. Beside the map, the scene panel
-  // announces arrivals in the dungeon. In the compact layout the feed is a drawer over the map, so it reads them.
-  const mapShown = !compact;
+  // Announce entries from others to screen readers, without moving focus. Beside the map, the stage
+  // announces arrivals in the dungeon. On a phone the story is a drawer over the map, so it reads them.
+  const mapShown = pageFits;
   const [announcement, setAnnouncement] = useState('');
   const announced = useRef(lastSeq);
   useEffect(() => {
@@ -280,11 +277,12 @@ export function FeedPanel() {
           nameOf,
           mapShown,
           inFight: isFightEntry(feed, entry.seq),
+          game,
         }),
       )
       .filter((line): line is string => line !== null);
     if (lines.length > 0) setAnnouncement(lines.slice(-3).join(' '));
-  }, [feed, lastSeq, selfId, ctx, lens, nameOf, shown, mapShown]);
+  }, [feed, lastSeq, selfId, ctx, lens, nameOf, shown, mapShown, game]);
 
   useFeedSounds(feed, selfId);
 
@@ -292,41 +290,54 @@ export function FeedPanel() {
     ? 0
     : feed.filter((entry) => entry.seq > seenSeq && entry.user_id !== selfId).length;
 
-  const filterOptions: SegmentedOption[] = [
+  const filters: Array<{ value: FeedFilter; label: string }> = [
     { value: 'all', label: 'All' },
-    { value: 'chat', label: 'Chat' },
     { value: 'rolls', label: 'Rolls' },
-    { value: 'game', label: 'Game' },
-    ...(lens
-      ? [{ value: 'hidden', label: 'Hidden from players', icon: 'eye-off' as const, iconOnly: true }]
-      : []),
+    ...(alone ? [] : [{ value: 'chat' as const, label: 'Messages' }]),
+    ...(lens ? [{ value: 'hidden' as const, label: 'Hidden from players' }] : []),
   ];
+  const filterLabel = filters.find((option) => option.value === activeFilter)?.label ?? 'All';
 
   const onPosted = useCallback(() => {
     setUnreadAfter(null);
     requestAnimationFrame(() => list.current?.scrollToBottom());
-  }, []);
+  }, [setUnreadAfter]);
 
   const visibleEntries = rows.some((row) => row.type !== 'day' && row.type !== 'unread');
   const searching = searchOpen && query.trim() !== '';
-  let empty: { title: string; description: string; action?: { label: string; text: string } } | null = null;
+  let empty: { title: string; description?: string; action?: { label: string; text: string } } | null = null;
   if (!visibleEntries) {
     if (searching) {
-      empty = {
-        title: 'No matching entries',
-        description: hasOlder
-          ? `No loaded entries match “${query.trim()}”. Load older entries to search further back.`
-          : `No feed entries match “${query.trim()}”.`,
-      };
-    } else if (activeFilter === 'rolls' && whose === 'yours') {
+      empty = hasOlder
+        ? {
+            title: 'No matching entries',
+            description: `No loaded entries match “${query.trim()}”. Load older entries to search further back.`,
+          }
+        : { title: `Nothing in the story matches “${query.trim()}”.` };
+    } else if (activeFilter === 'rolls' && whose === 'yours' && !alone) {
       empty = {
         title: 'None of your rolls yet',
         description: lens
           ? 'Rolls you make and rolls for the monsters show here.'
           : 'Rolls you make and rolls for your characters show here.',
       };
-    } else if (activeFilter !== 'all') {
-      empty = FILTER_EMPTY[activeFilter];
+    } else if (activeFilter === 'rolls') {
+      empty = {
+        title: 'No rolls yet',
+        ...(alone ? {} : { description: 'Open the dice tray or type /roll 1d20.' }),
+      };
+    } else if (activeFilter === 'chat') {
+      empty = {
+        title: 'No messages yet',
+        ...(game === null ? { description: 'Chat messages and whispers appear here.' } : {}),
+      };
+    } else if (activeFilter === 'hidden') {
+      empty = {
+        title: 'No referee-only entries yet',
+        description: 'Secret rolls and referee-only events appear here.',
+      };
+    } else if (alone) {
+      empty = { title: 'No entries yet' };
     } else {
       empty = {
         title: 'No entries yet',
@@ -345,7 +356,7 @@ export function FeedPanel() {
         </Button>
       ) : visibleEntries ? (
         <p className={styles.beginning}>
-          <Icon name="flag" size={12} /> Start of feed
+          <Icon name="flag" size={12} /> Start of the story
         </p>
       ) : null}
     </div>
@@ -354,30 +365,41 @@ export function FeedPanel() {
   return (
     <FeedViewProvider value={view}>
       <div className={styles.panel}>
-        {/* The panel's heading, named as its tab, so the headings on the feed's arrival sheets sit under it. */}
-        <h2 className="visually-hidden">Feed</h2>
         <div className={styles.toolbar}>
-          <SegmentedControl
-            aria-label="Filter feed"
-            size="sm"
-            options={filterOptions}
-            value={activeFilter}
-            onValueChange={(value) => setFilter(value as FeedFilter)}
-            className={styles.filters}
+          <h2 className={styles.heading}>Story</h2>
+          <DropdownMenu
+            align="end"
+            items={filters.map((option) => ({
+              type: 'radio' as const,
+              id: option.value,
+              label: option.label,
+              checked: option.value === activeFilter,
+              onSelect: () => setFilter(option.value),
+            }))}
+            trigger={
+              <Button
+                size="sm"
+                variant="ghost"
+                iconEnd="chevron-down"
+                aria-label={`Filter the story: ${filterLabel}`}
+              >
+                {filterLabel}
+              </Button>
+            }
           />
           <IconButton
             icon="search"
-            label={searchOpen ? 'Close search' : 'Search feed'}
+            label={searchOpen ? 'Close search' : 'Search the story'}
             pressed={searchOpen}
             size="sm"
             onClick={() => {
-              setSearchOpen((open) => !open);
+              setSearchOpen(!searchOpen);
               if (!searchOpen) requestAnimationFrame(() => searchRef.current?.focus());
               else setQuery('');
             }}
           />
         </div>
-        {showRolls && (
+        {showRolls && !alone && (
           <div className={styles.whose}>
             <SegmentedControl
               aria-label="Whose rolls"
@@ -395,8 +417,8 @@ export function FeedPanel() {
               size="sm"
               value={query}
               onValueChange={setQuery}
-              aria-label="Search loaded entries"
-              placeholder="Search loaded entries"
+              aria-label="Search the story"
+              placeholder="Search the story"
               onKeyDown={(event) => {
                 if (event.key === 'Escape' && query === '') {
                   setSearchOpen(false);
@@ -446,7 +468,7 @@ export function FeedPanel() {
               onScrollStateChange={onScrollStateChange}
               header={header}
               tabIndex={0}
-              aria-label="Feed entries"
+              aria-label="Story"
               role="region"
               aria-busy={loading}
             />

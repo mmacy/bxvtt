@@ -4,7 +4,7 @@
  * Everything here is pure.
  */
 import type { FeedEntry, GameEntry, PlayerView, SystemEntry } from '@bxvtt/shared/protocol';
-import { levelLabel } from '@bxvtt/shared/text';
+import { levelLabel, roomName } from '@bxvtt/shared/text';
 
 /** A place on an arrival sheet, with the text the players read there. */
 export interface SheetPlace {
@@ -112,8 +112,31 @@ export function roomTextLookup(view: PlayerView | null, gameStart: number): Room
       }
     }
   }
-  return (room, seq) =>
-    seq > gameStart ? (texts.get(`${room.dungeonId}:${room.level}:${room.areaId}`) ?? null) : null;
+  return (room, seq) => (seq > gameStart ? (texts.get(roomKey(room)) ?? null) : null);
+}
+
+/** The key of a room, as `placeKey` in the app layer writes it. */
+export function roomKey(room: RoomRef): string {
+  return `${room.dungeonId}:${room.level}:${room.areaId}`;
+}
+
+/** Whether an entry is the party's first into a room, so the story sets the room's text out in full. */
+export function isFirstEntry(entry: GameEntry, room: RoomRef): boolean {
+  return entry.arrival?.area_id != null && entry.arrival.area_id === room.areaId;
+}
+
+/**
+ * Looks up the name of a room the party has entered, without its key number.
+ *
+ * @param view - The player view, or `null` outside a game.
+ */
+export function roomNameLookup(view: PlayerView | null): (room: RoomRef) => string | null {
+  const names = new Map<string, string>();
+  for (const level of view?.explored ?? []) {
+    for (const area of level.areas)
+      names.set(`${level.dungeon_id}:${level.level_number}:${area.id}`, roomName(area.name));
+  }
+  return (room) => names.get(roomKey(room)) ?? null;
 }
 
 /** Lines of about this many characters fit the feed's paper at the dock's default width. */

@@ -10,6 +10,7 @@ import {
   useShortcut,
   useTableUi,
   type ActionDefinition,
+  useAlone,
 } from '@/app';
 import { ActionBarDivider, ActionBarItem, ActionBarMenu, Button, type IconName, type MenuEntry } from '@/ui';
 import {
@@ -193,6 +194,8 @@ export function ExploreActions() {
   const legal = useLegalCommands();
   const canTravel = useCanTravelToTown();
   const openSheet = useTableUi((s) => s.openCharacterSheet);
+  const setDiceOpen = useTableUi((s) => s.setDiceOpen);
+  const alone = useAlone();
   const { pendingType, send } = useExploreSend();
   const [form, setForm] = useState<string | null>(null);
   const searchPermission = useCanSend('search');
@@ -248,8 +251,15 @@ export function ExploreActions() {
         });
       }
     }
+    // Alone, the story has no message box, so the dice are here.
+    if (alone) {
+      entries.push(
+        { type: 'separator' },
+        { label: 'Roll dice', icon: 'dice', onSelect: () => setDiceOpen(true) },
+      );
+    }
     return entries;
-  }, [ctx, legal, openSheet]);
+  }, [ctx, legal, openSheet, alone, setDiceOpen]);
 
   if (ctx === null || location?.kind !== 'dungeon') return null;
 

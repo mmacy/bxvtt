@@ -4,14 +4,17 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type Keyboard
 import {
   describeProblem,
   getApi,
+  useAlone,
   useIsReferee,
   useMembers,
+  useNoReferee,
   useTableId,
   useTableStoreApi,
+  useTableUi,
   useTableUser,
 } from '@/app';
 import { DropdownMenu, Icon, IconButton, Kbd, Tag, Textarea, cx, type MenuEntry } from '@/ui';
-import { matchSlashCommands, parseComposer, SLASH_COMMANDS, type Recipient } from './model/commands';
+import { matchSlashCommands, parseComposer, slashCommands, type Recipient } from './model/commands';
 import { EMPTY_TRAY, trayExpression, type TrayState } from './model/dice';
 import { readDraft, writeDraft } from './model/storage';
 import { DiceTray } from './DiceTray';
@@ -36,6 +39,8 @@ export function Composer({ onPosted, insert }: ComposerProps) {
   const me = useTableUser();
   const members = useMembers();
   const referee = useIsReferee();
+  const noReferee = useNoReferee();
+  const alone = useAlone();
   const stored = useMemo(() => readDraft(tableId), [tableId]);
   const [text, setText] = useState(stored.text);
   const [to, setTo] = useState<string[]>(stored.to);
@@ -48,7 +53,11 @@ export function Composer({ onPosted, insert }: ComposerProps) {
   const [tray, setTray] = useState<TrayState>(savedTray?.tray ?? EMPTY_TRAY);
   const [trayLabel, setTrayLabel] = useState(savedTray?.label ?? '');
   const [secret, setSecret] = useState(savedTray?.secret ?? false);
-  const [trayOpen, setTrayOpen] = useState(savedTray?.open ?? false);
+  const [ownTrayOpen, setTrayOpen] = useState(savedTray?.open ?? false);
+  // Alone there is no message box. **Roll dice** in the action bar's More menu opens the tray by itself.
+  const diceOpen = useTableUi((s) => s.diceOpen);
+  const setDiceOpen = useTableUi((s) => s.setDiceOpen);
+  const trayOpen = alone ? diceOpen : ownTrayOpen;
   const input = useRef<HTMLTextAreaElement | null>(null);
   const listId = useId();
   const errorId = useId();
@@ -62,6 +71,8 @@ export function Composer({ onPosted, insert }: ComposerProps) {
         .map((member) => ({ user_id: member.user_id, name: member.name, role: member.role })),
     [members, me?.id],
   );
+  // With two people in a game, every message is already private.
+  const whispers = !noReferee || recipients.length > 1;
   // A whisper can only go to someone still at the table.
   const targets = useMemo(
     () => to.filter((id) => recipients.some((r) => r.user_id === id)),
@@ -72,8 +83,8 @@ export function Composer({ onPosted, insert }: ComposerProps) {
 
   useEffect(() => writeDraft(tableId, { text, to: targets }), [tableId, text, targets]);
   useEffect(() => {
-    trays.set(tableId, { tray, label: trayLabel, secret, open: trayOpen });
-  }, [tableId, tray, trayLabel, secret, trayOpen]);
+    trays.set(tableId, { tray, label: trayLabel, secret, open: ownTrayOpen });
+  }, [tableId, tray, trayLabel, secret, ownTrayOpen]);
 
   const [insertNonce, setInsertNonce] = useState<number | null>(null);
   if (insert && insert.nonce !== insertNonce) {
@@ -85,7 +96,7 @@ export function Composer({ onPosted, insert }: ComposerProps) {
     if (insertNonce !== null) input.current?.focus();
   }, [insertNonce]);
 
-  const suggestions = dismissedSlash === text ? [] : matchSlashCommands(text, referee);
+  const suggestions = dismissedSlash === text ? [] : matchSlashCommands(text, referee, noReferee, whispers);
   const activeIndex = Math.min(active, Math.max(0, suggestions.length - 1));
 
   const post = useCallback(
@@ -114,7 +125,7 @@ export function Composer({ onPosted, insert }: ComposerProps) {
 
   const send = async () => {
     if (pending) return;
-    const intent = parseComposer(text, { recipients, selfId: me?.id ?? null, referee });
+    const intent = parseComposer(text, { recipients, selfId: me?.id ?? null, referee, noReferee });
     switch (intent.kind) {
       case 'empty':
         return;
@@ -243,8 +254,16 @@ export function Composer({ onPosted, insert }: ComposerProps) {
     .filter(Boolean)
     .join(' ');
   const whispering = targets.length > 0;
+  const messageLabel = noReferee ? 'Message your friends' : 'Message the table';
   const meColor = members.find((member) => member.user_id === me?.id)?.color;
 
+  const failure = error !== null && (
+    <p id={errorId} className={styles.error} role="alert">
+      <Icon name="error" size={14} />
+      {error}
+    </p>
+  );
+  if (alone && !trayOpen) return null;
   return (
     <div className={cx(styles.composer, whispering && styles.composerWhisper)}>
       {trayOpen && (
@@ -261,158 +280,164 @@ export function Composer({ onPosted, insert }: ComposerProps) {
           onRoll={() => void rollTray()}
           onClose={() => {
             setTrayOpen(false);
+            setDiceOpen(false);
             input.current?.focus();
           }}
           color={meColor}
         />
       )}
-      {helpOpen && (
-        <section className={styles.help} aria-label="Commands">
-          <div className={styles.trayHeader}>
-            <p className={styles.trayTitle}>Commands</p>
-            <IconButton
-              icon="close"
-              label="Close command list"
-              size="sm"
-              onClick={() => setHelpOpen(false)}
-            />
-          </div>
-          <dl className={styles.helpList}>
-            {SLASH_COMMANDS.filter((command) => referee || !command.refereeOnly).map((command) => (
-              <div key={command.usage} className={styles.helpItem}>
-                <dt>
-                  <code>{command.usage}</code>
-                </dt>
-                <dd>{command.description}</dd>
+      {!alone && (
+        <>
+          {helpOpen && (
+            <section className={styles.help} aria-label="Commands">
+              <div className={styles.trayHeader}>
+                <p className={styles.trayTitle}>Commands</p>
+                <IconButton
+                  icon="close"
+                  label="Close command list"
+                  size="sm"
+                  onClick={() => setHelpOpen(false)}
+                />
               </div>
-            ))}
-          </dl>
-          <p className={styles.helpKeys}>
-            <Kbd keys="Enter" /> sends. <Kbd keys={['Shift', 'Enter']} /> adds a new line. Use{' '}
-            <code>**bold**</code> or <code>*italic*</code> for emphasis.
-          </p>
-        </section>
-      )}
-      {whispering && (
-        <div className={styles.whisperBar}>
-          <Icon name="whisper" size={14} />
-          <span className={styles.whisperLabel}>Whisper to</span>
-          {targets.map((id, index) => (
-            <Tag
-              key={id}
-              removeLabel={`Stop whispering to ${targetNames[index]}`}
-              onRemove={() => toggle(id, false)}
-            >
-              {targetNames[index]}
-            </Tag>
-          ))}
-        </div>
-      )}
-      {suggestions.length > 0 && (
-        <ul id={listId} className={styles.suggestions} role="listbox" aria-label="Commands">
-          {suggestions.map((command, index) => (
-            <li
-              key={command.usage}
-              id={`${listId}-${index}`}
-              role="option"
-              aria-selected={index === activeIndex}
-              className={cx(styles.suggestion, index === activeIndex && styles.suggestionActive)}
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => complete(index)}
-            >
-              <code>{command.usage}</code>
-              <span>{command.description}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-      <div className={styles.inputRow}>
-        <Textarea
-          ref={input}
-          minRows={1}
-          autoGrow
-          maxRows={6}
-          value={text}
-          aria-label={whispering ? `Whisper to ${joinList(targetNames)}` : 'Message the table'}
-          aria-describedby={describedBy}
-          aria-invalid={over || undefined}
-          aria-controls={suggestions.length > 0 ? listId : undefined}
-          aria-activedescendant={suggestions.length > 0 ? `${listId}-${activeIndex}` : undefined}
-          aria-autocomplete="list"
-          placeholder={whispering ? `Whisper to ${joinList(targetNames)}` : 'Message the table'}
-          wrapperClassName={styles.textareaWrap}
-          onChange={(event) => {
-            setText(event.target.value);
-            setActive(0);
-            if (error) setError(null);
-          }}
-          onKeyDown={onKeyDown}
-        />
-        <div className={styles.tools}>
-          <IconButton
-            icon="dice"
-            label="Dice tray"
-            pressed={trayOpen}
-            size="sm"
-            onClick={() => setTrayOpen((open) => !open)}
-          />
-          <DropdownMenu
-            side="top"
-            align="end"
-            items={menu}
-            trigger={
-              <IconButton
-                icon="whisper"
-                label="Whisper"
-                tooltip="Whisper to one or more people at the table"
-                pressed={whispering}
-                size="sm"
-                disabled={recipients.length === 0}
-                disabledReason="No one else is at the table to whisper to."
-              />
-            }
-          />
-          <IconButton
-            icon="send"
-            label={whispering ? 'Send whisper' : 'Send'}
-            variant={trayOpen ? 'secondary' : 'primary'}
-            size="sm"
-            loading={pending}
-            disabled={length === 0 || over}
-            disabledReason={
-              over
-                ? `Shorten your message to ${LIMITS.feedText.toLocaleString()} characters or fewer.`
-                : 'Type a message to send it.'
-            }
-            onClick={() => void send()}
-          />
-        </div>
-      </div>
-      <div className={styles.footer}>
-        <p id={hintId} className={styles.hint}>
-          {helpOpen ? (
-            ''
-          ) : (
-            <>
-              <Kbd keys="Enter" /> sends, <Kbd keys={['Shift', 'Enter']} /> adds a line
-              <span className={styles.hintSlash}>
-                , <Kbd keys="/" /> shows commands
-              </span>
-            </>
+              <dl className={styles.helpList}>
+                {slashCommands(referee, noReferee, whispers).map((command) => (
+                  <div key={command.usage} className={styles.helpItem}>
+                    <dt>
+                      <code>{command.usage}</code>
+                    </dt>
+                    <dd>{command.description}</dd>
+                  </div>
+                ))}
+              </dl>
+              <p className={styles.helpKeys}>
+                <Kbd keys="Enter" /> sends. <Kbd keys={['Shift', 'Enter']} /> adds a new line. Use{' '}
+                <code>**bold**</code> or <code>*italic*</code> for emphasis.
+              </p>
+            </section>
           )}
-        </p>
-        {length >= COUNT_FROM && (
-          <p id={countId} className={cx(styles.count, over && styles.countOver)}>
-            {length.toLocaleString()} of {LIMITS.feedText.toLocaleString()} characters
-          </p>
-        )}
-      </div>
-      {error !== null && (
-        <p id={errorId} className={styles.error} role="alert">
-          <Icon name="error" size={14} />
-          {error}
-        </p>
+          {whispering && (
+            <div className={styles.whisperBar}>
+              <Icon name="whisper" size={14} />
+              <span className={styles.whisperLabel}>Whisper to</span>
+              {targets.map((id, index) => (
+                <Tag
+                  key={id}
+                  removeLabel={`Stop whispering to ${targetNames[index]}`}
+                  onRemove={() => toggle(id, false)}
+                >
+                  {targetNames[index]}
+                </Tag>
+              ))}
+            </div>
+          )}
+          {suggestions.length > 0 && (
+            <ul id={listId} className={styles.suggestions} role="listbox" aria-label="Commands">
+              {suggestions.map((command, index) => (
+                <li
+                  key={command.usage}
+                  id={`${listId}-${index}`}
+                  role="option"
+                  aria-selected={index === activeIndex}
+                  className={cx(styles.suggestion, index === activeIndex && styles.suggestionActive)}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => complete(index)}
+                >
+                  <code>{command.usage}</code>
+                  <span>{command.description}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className={styles.inputRow}>
+            <Textarea
+              ref={input}
+              minRows={1}
+              autoGrow
+              maxRows={6}
+              value={text}
+              aria-label={whispering ? `Whisper to ${joinList(targetNames)}` : messageLabel}
+              aria-describedby={describedBy}
+              aria-invalid={over || undefined}
+              aria-controls={suggestions.length > 0 ? listId : undefined}
+              aria-activedescendant={suggestions.length > 0 ? `${listId}-${activeIndex}` : undefined}
+              aria-autocomplete="list"
+              placeholder={whispering ? `Whisper to ${joinList(targetNames)}` : messageLabel}
+              wrapperClassName={styles.textareaWrap}
+              onChange={(event) => {
+                setText(event.target.value);
+                setActive(0);
+                if (error) setError(null);
+              }}
+              onKeyDown={onKeyDown}
+            />
+            <div className={styles.tools}>
+              <IconButton
+                icon="dice"
+                label="Dice tray"
+                pressed={trayOpen}
+                size="sm"
+                onClick={() => setTrayOpen((open) => !open)}
+              />
+              {whispers && (
+                <DropdownMenu
+                  side="top"
+                  align="end"
+                  items={menu}
+                  trigger={
+                    <IconButton
+                      icon="whisper"
+                      label="Whisper"
+                      tooltip={
+                        noReferee
+                          ? 'Whisper to one or more friends'
+                          : 'Whisper to one or more people at the table'
+                      }
+                      pressed={whispering}
+                      size="sm"
+                      disabled={recipients.length === 0}
+                      disabledReason="No one else is at the table to whisper to."
+                    />
+                  }
+                />
+              )}
+              <IconButton
+                icon="send"
+                label={whispering ? 'Send whisper' : 'Send'}
+                variant={trayOpen ? 'secondary' : 'primary'}
+                size="sm"
+                loading={pending}
+                disabled={length === 0 || over}
+                disabledReason={
+                  over
+                    ? `Shorten your message to ${LIMITS.feedText.toLocaleString()} characters or fewer.`
+                    : 'Type a message to send it.'
+                }
+                onClick={() => void send()}
+              />
+            </div>
+          </div>
+          <div className={styles.footer}>
+            <p id={hintId} className={styles.hint}>
+              {helpOpen ? (
+                ''
+              ) : (
+                <>
+                  <Kbd keys="Enter" /> sends, <Kbd keys={['Shift', 'Enter']} /> adds a line
+                  <span className={styles.hintSlash}>
+                    , <Kbd keys="/" /> shows commands
+                  </span>
+                </>
+              )}
+            </p>
+            {length >= COUNT_FROM && (
+              <p id={countId} className={cx(styles.count, over && styles.countOver)}>
+                {length.toLocaleString()} of {LIMITS.feedText.toLocaleString()} characters
+              </p>
+            )}
+          </div>
+        </>
       )}
+      {failure}
     </div>
   );
 }

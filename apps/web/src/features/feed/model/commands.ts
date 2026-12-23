@@ -32,6 +32,24 @@ export interface SlashCommand {
   refereeOnly?: boolean;
 }
 
+/** The help for `/w` at a game with no referee. */
+const WHISPER_TO_FRIEND = 'Whisper to a friend.';
+
+/**
+ * The commands that the composer lists for a reader.
+ *
+ * @param referee - Whether the reader is a referee.
+ * @param noReferee - Whether the table is a game with no referee.
+ * @param whispers - Whether whispering makes sense here. With two people in a game, every message is already private.
+ */
+export function slashCommands(referee: boolean, noReferee: boolean, whispers = true): SlashCommand[] {
+  return SLASH_COMMANDS.filter(
+    (command) => (referee || !command.refereeOnly) && (whispers || command.insert !== '/w '),
+  ).map((command) =>
+    noReferee && command.insert === '/w ' ? { ...command, description: WHISPER_TO_FRIEND } : command,
+  );
+}
+
 /** The commands the composer understands. */
 export const SLASH_COMMANDS: readonly SlashCommand[] = [
   { insert: '/roll ', usage: '/roll 2d6+1 for damage', description: 'Roll dice. /r is short for /roll.' },
@@ -51,12 +69,18 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
  *
  * @param text - The composer text.
  * @param referee - Whether the user is a referee.
+ * @param noReferee - Whether the table is a game with no referee.
+ * @param whispers - As for {@link slashCommands}.
  */
-export function matchSlashCommands(text: string, referee: boolean): SlashCommand[] {
+export function matchSlashCommands(
+  text: string,
+  referee: boolean,
+  noReferee = false,
+  whispers = true,
+): SlashCommand[] {
   if (!text.startsWith('/') || /\s/.test(text.trimEnd()) || text.includes('\n')) return [];
   const typed = text.trim().toLowerCase();
-  return SLASH_COMMANDS.filter((command) => {
-    if (command.refereeOnly && !referee) return false;
+  return slashCommands(referee, noReferee, whispers).filter((command) => {
     const word = command.insert.trim().split(' ')[0] ?? '';
     return word.startsWith(typed) || (typed === '/r' && word === '/roll');
   });
@@ -99,7 +123,12 @@ export function resolveWhisper(
  */
 export function parseComposer(
   text: string,
-  options: { recipients: readonly Recipient[]; selfId: string | null; referee: boolean },
+  options: {
+    recipients: readonly Recipient[];
+    selfId: string | null;
+    referee: boolean;
+    noReferee?: boolean;
+  },
 ): ComposerIntent {
   const trimmed = text.trim();
   if (trimmed === '') return { kind: 'empty' };
@@ -131,20 +160,30 @@ export function parseComposer(
     if (roll.secret && !options.referee) {
       return {
         kind: 'error',
-        message: 'Only referees can roll in secret. Remove "secret" to roll openly.',
+        message: options.noReferee
+          ? 'Every roll in this game is open. Remove "secret" to roll.'
+          : 'Only referees can roll in secret. Remove "secret" to roll openly.',
       };
     }
     return { kind: 'roll', text: trimmed, expression: roll.expression, secret: roll.secret };
   }
 
   if (command === '/w' || command === '/whisper') {
-    if (rest === '') return { kind: 'error', message: 'Enter a member name and message after /w.' };
+    if (rest === '') {
+      return {
+        kind: 'error',
+        message: options.noReferee
+          ? "Enter a friend's name and a message after /w."
+          : 'Enter a member name and message after /w.',
+      };
+    }
     const resolved = resolveWhisper(rest, options.recipients, options.selfId);
     if (resolved === null) {
       return {
         kind: 'error',
-        message:
-          'No one at the table has that name. Check the spelling or choose someone from the whisper menu.',
+        message: options.noReferee
+          ? 'No one in the game has that name. Check the spelling, or choose someone from the whisper menu.'
+          : 'No one at the table has that name. Check the spelling or choose someone from the whisper menu.',
       };
     }
     if (resolved.to.length === 0)

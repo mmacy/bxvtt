@@ -98,8 +98,10 @@ function RulesOn({ ruleset, group }: { ruleset: Ruleset; group: PlayRuleGroup })
  * A read-only summary of the table's settings in the game's terms, in the three groups of the settings dialog.
  * Every member can read it, and it has no control that changes a setting. During play, the rules of play are the
  * ones the game started with, from the game state, and the other two groups are the table's settings now.
+ *
+ * @param only - `play` for the rules of play alone, at a game with no referee, where nobody runs the table.
  */
-export function TableSettingsSummary() {
+export function TableSettingsSummary({ only }: { only?: 'play' }) {
   const table = useTableDetail();
   const game = useGame();
   const caller = useCaller();
@@ -117,39 +119,45 @@ export function TableSettingsSummary() {
 
   return (
     <div className={styles.summary}>
-      <section className={styles.summaryGroup} aria-label="Running the table">
-        <SectionLabel>Running the table</SectionLabel>
-        <dl className={styles.summaryList}>
-          <Row label="Who moves the party">
-            {settings.party_control === 'caller' ? 'The caller' : 'Anyone with a character'}
-          </Row>
-          <Row label="Caller">{caller.isMe ? 'You' : (caller.member?.name ?? 'No caller')}</Row>
-          <Row label="Resolve rounds automatically">
-            {settings.auto_resolve ? 'On' : 'Off'}
-            <RuleHint hint={autoResolveHint(play)} />
-          </Row>
-          <Row label="Save automatically">{settings.autosave ? 'On' : 'Off'}</Row>
-        </dl>
-      </section>
-      <section className={styles.summaryGroup} aria-label="Creating characters">
-        <SectionLabel>Creating characters</SectionLabel>
-        <dl className={styles.summaryList}>
-          <Row label="Ability scores">
-            {settings.ruleset.ability_score_method === '4d6_drop_lowest'
-              ? 'Roll 4d6, drop the lowest'
-              : 'Roll 3d6'}
-          </Row>
-          <Row label="Ability score rerolls">{rerollsText(settings.ability_score_rerolls)}</Row>
-          <Row label="First-level hit points">{hitPointsText(settings.ruleset)}</Row>
-          <Row label="Sub-par characters">
-            {settings.sub_par_restart ? 'Can start over' : 'Keep the character'}
-          </Row>
-        </dl>
-      </section>
+      {only === undefined && (
+        <>
+          <section className={styles.summaryGroup} aria-label="Running the table">
+            <SectionLabel>Running the table</SectionLabel>
+            <dl className={styles.summaryList}>
+              <Row label="Who moves the party">
+                {settings.party_control === 'caller' ? 'The caller' : 'Anyone with a character'}
+              </Row>
+              <Row label="Caller">{caller.isMe ? 'You' : (caller.member?.name ?? 'No caller')}</Row>
+              <Row label="Resolve rounds automatically">
+                {settings.auto_resolve ? 'On' : 'Off'}
+                <RuleHint hint={autoResolveHint(play)} />
+              </Row>
+              <Row label="Save automatically">{settings.autosave ? 'On' : 'Off'}</Row>
+            </dl>
+          </section>
+          <section className={styles.summaryGroup} aria-label="Creating characters">
+            <SectionLabel>Creating characters</SectionLabel>
+            <dl className={styles.summaryList}>
+              <Row label="Ability scores">
+                {settings.ruleset.ability_score_method === '4d6_drop_lowest'
+                  ? 'Roll 4d6, drop the lowest'
+                  : 'Roll 3d6'}
+              </Row>
+              <Row label="Ability score rerolls">{rerollsText(settings.ability_score_rerolls)}</Row>
+              <Row label="First-level hit points">{hitPointsText(settings.ruleset)}</Row>
+              <Row label="Sub-par characters">
+                {settings.sub_par_restart ? 'Can start over' : 'Keep the character'}
+              </Row>
+            </dl>
+          </section>
+        </>
+      )}
       <section className={styles.summaryGroup} aria-label="Rules of play">
         <div className={styles.summaryHead}>
           <SectionLabel>Rules of play</SectionLabel>
-          {gameRuleset !== null && <p className={styles.note}>The rules this game started with.</p>}
+          {gameRuleset !== null && only === undefined && (
+            <p className={styles.note}>The rules this game started with.</p>
+          )}
         </div>
         <dl className={styles.summaryList}>
           <Row label="Encumbrance">{option('encumbrance')}</Row>

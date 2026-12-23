@@ -67,6 +67,8 @@ export function Avatar({
 }
 
 export interface AvatarStackProps {
+  /** The group's accessible name. Defaults to how many people are at the table. */
+  label?: string;
   users: Array<Pick<AvatarProps, 'name' | 'color' | 'presence' | 'referee'> & { id: string }>;
   /** Most avatars to show before "+N". Defaults to 5. */
   max?: number;
@@ -104,7 +106,14 @@ export function avatarsThatFit(total: number, max: number, width: number, size: 
 }
 
 /** The people at the table, with a count for the rest. */
-export function AvatarStack({ users, max = 5, size = 'sm', fit = false, className }: AvatarStackProps) {
+export function AvatarStack({
+  users,
+  label,
+  max = 5,
+  size = 'sm',
+  fit = false,
+  className,
+}: AvatarStackProps) {
   const stack = useRef<HTMLSpanElement>(null);
   const [room, setRoom] = useState<number | null>(null);
   useLayoutEffect(() => {
@@ -128,7 +137,7 @@ export function AvatarStack({ users, max = 5, size = 'sm', fit = false, classNam
       className={cx(styles.stack, fit && styles.fit, className)}
       style={fit ? { flexBasis: wanted, minWidth: STACK_WIDTH[size] } : undefined}
       role="group"
-      aria-label={`${users.length} at the table`}
+      aria-label={label ?? `${users.length} at the table`}
     >
       {shown.map((user) => (
         <Avatar key={user.id} {...user} size={size} className={styles.stacked} />

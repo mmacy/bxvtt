@@ -3,10 +3,10 @@ import {
   useEffect,
   useId,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
-  type RefObject,
 } from 'react';
 import {
   PersonToken,
@@ -19,8 +19,8 @@ import {
   useTableUser,
   useTextContext,
 } from '@/app';
-import { Button, Card, IconButton, StageLiveRegion, TokenPortrait, cx } from '@/ui';
-import { useSound } from '@/features/feed';
+import { Button, Card, IconButton, StageLiveRegion, TokenPortrait, cx, useScrolls } from '@/ui';
+import { useSound, useStory } from '@/features/feed';
 import { JournalHandout } from '@/features/journal';
 import { LevelGainRows, useRecordPartyLevels, type LevelGain } from '@/features/sheet';
 import { useMoments, type JournalMoment, type PersonMoment } from './momentsStore';
@@ -30,7 +30,7 @@ import styles from './moments.module.css';
 const FIGHT_MODES: ReadonlySet<string> = new Set(['encounter', 'battle', 'tactical']);
 
 /** Reads new feed entries into the moments store as they arrive. */
-function useTrackMoments(): void {
+function useTrackMoments(storyShown: boolean): void {
   const tableId = useTableId();
   const feed = useFeed();
   const ctx = useTextContext();
@@ -46,25 +46,12 @@ function useTrackMoments(): void {
     if (fighting) useMoments.getState().closePeople();
   }, [fighting]);
   useEffect(() => {
-    update({ tableId, feed, ctx, selfId, playing });
-  }, [update, tableId, feed, ctx, selfId, playing]);
-}
-
-/** Whether an element's content is taller than the element, so it scrolls and takes focus for keyboard scrolling. */
-function useScrolls(ref: RefObject<HTMLElement | null>): boolean {
-  const [scrolls, setScrolls] = useState(false);
-  useLayoutEffect(() => {
-    const element = ref.current;
-    if (element === null) return;
-    const measure = () => setScrolls(element.scrollHeight > element.clientHeight + 1);
-    measure();
-    if (typeof ResizeObserver !== 'function') return;
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-    for (const child of Array.from(element.children)) observer.observe(child);
-    return () => observer.disconnect();
-  });
-  return scrolls;
+    update({ tableId, feed, ctx, selfId, playing, storyShown });
+  }, [update, tableId, feed, ctx, selfId, playing, storyShown]);
+  // The story shows every entry that the card has, so the card goes once the reader has the story in view.
+  useEffect(() => {
+    if (storyShown) useMoments.getState().closeJournals();
+  }, [storyShown]);
 }
 
 /** The longest a closing card stays on screen if its fade never reports its end, in ms. */
@@ -356,7 +343,7 @@ const sayJournal = (entry: JournalMoment) => `Journal entry. ${entry.text}`;
  * @param holdJournal - Whether the journal note waits, as {@link Moments} takes it, so its news waits too.
  */
 export function MomentsNews({ holdJournal = false }: { holdJournal?: boolean }) {
-  useTrackMoments();
+  useTrackMoments(useStory().visible);
   useRecordPartyLevels();
   const sound = useSound();
   // The chime plays once for each batch of levels: when the card opens, and when a level gained later joins it.
@@ -369,8 +356,10 @@ export function MomentsNews({ holdJournal = false }: { holdJournal?: boolean }) 
     useMoments((s) => s.people),
     sayPerson,
   );
+  const carded = useMoments((s) => s.journals);
+  const told = useMoments((s) => s.told);
   const journals = useNews(
-    useMoments((s) => s.journals),
+    useMemo(() => [...told, ...carded], [told, carded]),
     sayJournal,
     { hold: holdJournal },
   );

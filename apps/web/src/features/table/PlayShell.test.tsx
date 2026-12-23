@@ -59,9 +59,9 @@ describe('PlayShell', () => {
     });
     act(() => useRefereePerson.getState().show('character-0001'));
     expect(screen.getByRole('tab', { name: /Referee/ })).toHaveAttribute('aria-selected', 'true');
-    act(() => usePreferences.setState({ refereeLens: false, dockTab: 'feed' }));
+    act(() => usePreferences.setState({ refereeLens: false, dockTab: 'journal' }));
     act(() => useRefereePerson.getState().show('character-0001'));
-    expect(screen.getByRole('tab', { name: /Feed/ })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: /Journal/ })).toHaveAttribute('aria-selected', 'true');
   });
 
   it('offers "Delete table" in the table menu to a referee and not to a player', async () => {

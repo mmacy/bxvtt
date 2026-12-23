@@ -34,14 +34,63 @@ export function startedAdventureName(entry: SystemEntry): string | null {
   return entry.code === 'game_started' ? param(entry, 'adventure_name') : null;
 }
 
+/** How the story speaks of the people in a game with no referee. */
+export interface GameVoice {
+  /** Whether entries name the person behind them. They don't while one person has the game to themselves. */
+  named: boolean;
+}
+
+/** The sentence for a restored save. A game's own save and one that someone named read differently. */
+function restoredSentence(entry: SystemEntry, lead: string): string {
+  const label = param(entry, 'label');
+  if (label === null) return `${lead} a save.`;
+  return AUTOSAVE_PREFIX.test(label)
+    ? `${lead} an autosave: ${lowerFirst(label.replace(AUTOSAVE_PREFIX, ''))}.`
+    : `${lead} the save “${label}”.`;
+}
+
 /**
- * The sentence for a system notice, such as "Ruth saved the game: Before the crypt."
+ * The sentence for a notice at a game with no referee, where it differs from the one at a table with a referee, or
+ * `null` where it doesn't. An empty sentence means the notice says nothing.
+ */
+function gameSentence(entry: SystemEntry, nameOf: NameOf, { named }: GameVoice): string | null {
+  const actor = nameOf(entry.user_id);
+  const subject = nameOf(param(entry, 'user_id'));
+  switch (entry.code) {
+    case 'member_joined':
+      return `${subject} joined the game.`;
+    case 'member_left':
+      return `${subject} left the game.`;
+    case 'member_rejoined':
+      return `${actor} let ${subject} in from another browser.`;
+    case 'member_removed':
+      return `${actor} removed ${subject} from the game.`;
+    case 'game_started':
+      return named ? `${actor} began the adventure.` : '';
+    case 'save_restored':
+      return named ? null : restoredSentence(entry, 'Play continues from');
+    default:
+      return null;
+  }
+}
+
+/**
+ * The sentence for a system notice, such as "Ruth restored the save “Before the crypt”."
  *
  * @param entry - The notice.
  * @param nameOf - Names a user by ID.
  * @param ctx - The text context, to name a party member.
+ * @param game - How a game with no referee speaks of its people, or `null` at a table with a referee.
+ * @returns The sentence, or an empty string for a notice that says nothing here.
  */
-export function systemSentence(entry: SystemEntry, nameOf: NameOf, ctx: TextContext): string {
+export function systemSentence(
+  entry: SystemEntry,
+  nameOf: NameOf,
+  ctx: TextContext,
+  game: GameVoice | null = null,
+): string {
+  const own = game === null ? null : gameSentence(entry, nameOf, game);
+  if (own !== null) return own;
   const actor = nameOf(entry.user_id);
   const subject = nameOf(param(entry, 'user_id'));
   switch (entry.code) {
@@ -62,23 +111,11 @@ export function systemSentence(entry: SystemEntry, nameOf: NameOf, ctx: TextCont
       return `${actor} started the game.`;
     case 'game_ended':
       return `${actor} ended the game and returned the table to the lobby.`;
-    case 'save_created': {
-      const label = param(entry, 'label');
-      if (entry.params.autosave === true) {
-        return label
-          ? `Autosaved: ${lowerFirst(label.replace(AUTOSAVE_PREFIX, ''))}.`
-          : 'Autosaved the game.';
-      }
-      // A label someone typed is a name, so it is quoted rather than run into the sentence.
-      return label ? `${actor} saved the game as “${label}”.` : `${actor} saved the game.`;
-    }
-    case 'save_restored': {
-      const label = param(entry, 'label');
-      if (label === null) return `${actor} restored a save.`;
-      return AUTOSAVE_PREFIX.test(label)
-        ? `${actor} restored an autosave: ${lowerFirst(label.replace(AUTOSAVE_PREFIX, ''))}.`
-        : `${actor} restored the save “${label}”.`;
-    }
+    case 'save_created':
+      // Saves have no line in the story. The person who saves reads a notice, and the saves dialog lists them.
+      return '';
+    case 'save_restored':
+      return restoredSentence(entry, `${actor} restored`);
     case 'seat_changed': {
       const member = memberName(param(entry, 'member_id'), ctx);
       const userId = param(entry, 'user_id');

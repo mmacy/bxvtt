@@ -1,9 +1,10 @@
 import type { GameEntry, Member } from '@bxvtt/shared/protocol';
 import type { TextContext } from '@bxvtt/shared/text';
 import { createContext, useContext, type ReactNode } from 'react';
-import type { RoomTextOf } from './model/arrival';
+import type { RoomRef, RoomTextOf } from './model/arrival';
 import type { MarkupNode } from './model/markup';
 import type { EngineRoll } from './model/rolls';
+import type { GameVoice } from './model/text';
 import styles from './feed.module.css';
 
 /** What every feed row needs to know about the reader and the table. */
@@ -24,9 +25,17 @@ export interface FeedView {
   nameOf: (userId: string | null | undefined) => string;
   /** The text the players read in the room of a room's line, for its detail. */
   roomText: RoomTextOf;
+  /** The name of a room the party has entered, for the heading over its text. */
+  roomNames: (room: RoomRef) => string | null;
+  /** The key of the room whose text the page column shows above the story, or `null`. */
+  roomAbove: string | null;
   memberOf: (userId: string | null | undefined) => Member | null;
   /** Whether a roll arrived while the reader watched, so it should tumble. */
   animate: (seq: number) => boolean;
+  /** How a game with no referee speaks of its people, or `null` at a table with a referee. */
+  game: GameVoice | null;
+  /** The newest entry at the reader's last input. A later one wears the brass rule. */
+  readSeq: number;
 }
 
 const FeedViewContext = createContext<FeedView | null>(null);

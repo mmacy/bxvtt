@@ -15,7 +15,10 @@ import {
   scopedStorage,
   useAdventureDocument,
   useCombatStage,
+  useActionLine,
+  useAlone,
   useFeed,
+  useNoReferee,
   useIsReferee,
   useMapBus,
   useMembers,
@@ -59,8 +62,8 @@ import {
   type Rect,
   type ViewInset,
 } from '@/map';
-import { Button, Icon, IconButton, StageLiveRegion, cx, type MenuEntry } from '@/ui';
-import { lightEntries } from './actions';
+import { Button, Icon, StageLiveRegion, cx, usePageFits, type MenuEntry } from '@/ui';
+import { lightEntries, partyEdge } from './actions';
 import { useShownClock } from '../table/clock';
 import { Darkness } from './Darkness';
 import { mapMenuEntries } from './contextMenu';
@@ -85,8 +88,7 @@ import {
   LevelSwitcher,
   LightIndicator,
   MinimapCard,
-  MoreMapOptions,
-  ThemeSwitcher,
+  MapOptions,
   levelLightMark,
 } from './MapChrome';
 import { partyLight, shortTimeLeft } from './party';
@@ -94,7 +96,6 @@ import { NewPinDialog, PinDetailDialog } from './PinDialogs';
 import { PinsPanel, type PinsPanelProps } from './PinsPanel';
 import { PointMenu } from './PointMenu';
 import { Projected } from './Projected';
-import { isStageCompact } from './sceneSize';
 import { STROKE_WIDTH, useMapAnnotations } from './useMapAnnotations';
 import { useExploreSend } from './useExploreSend';
 import { useMoveParty } from './useMoveParty';
@@ -174,17 +175,20 @@ export function MapStage() {
   const clusterRef = useRef<HTMLDivElement>(null);
   const moreRef = useRef<HTMLButtonElement>(null);
   const [pinsOpen, setPinsOpen] = useState(false);
-  const compact = useStageCompact(rootRef, view !== null);
+  // On a phone the scene panel covers the top of the map, so the map's bar sits at the bottom.
+  const compact = !usePageFits();
+  const noReferee = useNoReferee();
+  const alone = useAlone();
+  const setHint = useActionLine((s) => s.setHint);
   const [minimapPref, setMinimapPref] = useState<boolean | null>(() => {
     const stored = chromePrefs.read(MINIMAP_KEY);
     return typeof stored === 'boolean' ? stored : null;
   });
-  // On a compact stage the minimap is its "Show minimap" button, whatever this browser stored. Pressing the button
-  // opens it for as long as the stage stays compact, and nothing is stored. On a wider stage the browser's choice
-  // holds, and the minimap starts open until the user makes one.
+  // The small map is closed until the reader opens it. On a phone it opens for as long as the map shows, and nothing is
+  // stored.
   const [minimapSession, setMinimapSession] = useState(false);
   if (!compact && minimapSession) setMinimapSession(false);
-  const minimapOpen = compact ? minimapSession : (minimapPref ?? true);
+  const minimapOpen = compact ? minimapSession : (minimapPref ?? false);
   const setMinimapOpen = (open: boolean) => {
     if (compact) {
       setMinimapSession(open);
@@ -300,7 +304,13 @@ export function MapStage() {
   }, [pickId]);
 
   // The tool: a pick from another feature wins over the rail.
-  const tool: MapTool = pick ? (pick.kind === 'cell' ? 'pick-cell' : 'pick-edge') : busTool;
+  const tool: MapTool = pick
+    ? pick.kind === 'cell'
+      ? 'pick-cell'
+      : 'pick-edge'
+    : alone
+      ? 'select'
+      : busTool;
 
   // Pings.
   const colorOf = useMemo(() => {
@@ -365,19 +375,24 @@ export function MapStage() {
         doors: doors,
         referee: refereeMenu,
         tools: {
-          ping,
+          // Alone there is nobody to ping, and nobody to measure for.
+          ...(alone
+            ? {}
+            : {
+                ping,
+                measureFrom: (cell: { x: number; y: number }) => {
+                  mapRef.current?.startMeasure(cell);
+                  setMeasuring(true);
+                  mapRef.current?.focus();
+                },
+              }),
           pin: (point) => setNewPin(point),
-          measureFrom: (cell) => {
-            mapRef.current?.startMeasure(cell);
-            setMeasuring(true);
-            mapRef.current?.focus();
-          },
           move,
         },
       });
       setMenu({ at, items });
     },
-    [map, actions, doors, refereeMenu, ping, move],
+    [map, actions, doors, refereeMenu, ping, move, alone],
   );
   // Keys on the focused map: move, turn, and the context menu. They run before the map's own pan keys.
   const openPartyMenu = useCallback(() => {
@@ -541,6 +556,19 @@ export function MapStage() {
     const direction = directionTo(x, y);
     if (direction && canMove) move(direction);
   };
+  /** Says in the line beside the actions what a click on the square under the pointer does. */
+  const hintAt = (target: MapTarget | null) => {
+    if (!noReferee) return;
+    const direction = target?.kind === 'cell' ? target.direction : null;
+    const steps =
+      direction !== null &&
+      canMove &&
+      tool === 'select' &&
+      view !== null &&
+      partyEdge(view, direction)?.kind !== 'door';
+    setHint(steps ? `Step ${direction}.` : null);
+  };
+  useEffect(() => () => setHint(null), [setHint]);
   // Light and darkness on the party's level.
   const light = useMemo(() => (view ? partyLight(view) : { lights: [], darkness: false }), [view]);
   // The dark closes in around the party on the player's map unless daylight lights the level.
@@ -636,8 +664,8 @@ export function MapStage() {
     [applyInset],
   );
 
-  // The pins list of a compact stage opens from "More map options" and rises from just above that button, over the
-  // camera controls. While a normal scene panel is open the list stops below it and scrolls inside its own box.
+  // On a phone the pins list opens from the **Map** menu and rises from just above its button, over the camera controls.
+  // While a normal scene panel is open the list stops below it and scrolls inside its own box.
   const [pinsFit, setPinsFit] = useState<{ bottom: number; room: number } | null>(null);
   useLayoutEffect(() => {
     const root = rootRef.current;
@@ -698,7 +726,6 @@ export function MapStage() {
       ? "Dungeon map. Shift+F10 opens actions at the party's square. With the pin, ping, ruler, or picker tools, the arrow keys move a cursor and Enter confirms."
       : 'Dungeon map. With the pin, ping, ruler, or picker tools, the arrow keys move a cursor and Enter confirms.';
 
-  // The pins list opens from the toolbar's button on a wide stage and from "More map options" on a compact one.
   const pinsProps: Omit<PinsPanelProps, 'open' | 'onOpenChange' | 'button' | 'returnFocusTo' | 'placement'> =
     {
       pins: annotations.pins,
@@ -748,6 +775,7 @@ export function MapStage() {
     <div
       ref={rootRef}
       className={cx(styles.stage, combat && styles.stageCombat)}
+      data-compact={compact || undefined}
       data-theme-map={theme}
       style={{ background: themeData.rock.color }}
     >
@@ -778,6 +806,7 @@ export function MapStage() {
         moveKeysHelp={MOVE_KEYS_HELP}
         ariaLabel={ariaLabel}
         className={styles.map}
+        onHover={hintAt}
         onCellClick={(target, info) => {
           if (onParty(target.x, target.y)) {
             openMenu(target, info.screen, info.world);
@@ -857,7 +886,8 @@ export function MapStage() {
             <span className={cx(styles.bump, styles[`bump-${bump.direction}`])} />
           </div>
         )}
-        {party && message && (
+        {/* A game with no referee says it in the line beside the actions instead. */}
+        {party && message && !noReferee && (
           <div
             key={message.id}
             className={styles.messageAnchor}
@@ -882,7 +912,9 @@ export function MapStage() {
       <div className={styles.focusRing} aria-hidden="true" />
 
       {/* Screen readers hear the same lines the map shows beside the party, and the facing a turn key left. */}
-      <StageLiveRegion className={styles.srOnly}>{facingNote ?? message?.text ?? ''}</StageLiveRegion>
+      <StageLiveRegion className={styles.srOnly}>
+        {facingNote ?? (noReferee ? '' : (message?.text ?? ''))}
+      </StageLiveRegion>
       {/* And what other people do on the map: pings, pins, and drawings. */}
       <StageLiveRegion className={styles.srOnly}>{announcement}</StageLiveRegion>
 
@@ -917,14 +949,6 @@ export function MapStage() {
           {levels.length === 1 && levels[0] && (
             <LevelChip label={qualifiedLevelLabel(levelNames, levels[0])} light={lightMark(levels[0])} />
           )}
-          {!compact && (
-            <>
-              <span className={styles.groupDivider} aria-hidden="true" />
-              <ThemeSwitcher theme={theme} onChange={(next) => setPreference('mapTheme', next)} />
-              <span className={styles.groupDivider} aria-hidden="true" />
-              <PinsPanel {...pinsProps} />
-            </>
-          )}
           {/* On a daylit level the chip shows only a light that burns. */}
           {partyShown && !(partyDaylit && partyLightNow.lights.length === 0) && (
             <>
@@ -937,7 +961,29 @@ export function MapStage() {
               />
             </>
           )}
+          <span className={styles.groupDivider} aria-hidden="true" />
+          <MapOptions
+            ref={moreRef}
+            theme={theme}
+            onThemeChange={(next) => setPreference('mapTheme', next)}
+            onOpenPins={() => setPinsOpen(true)}
+            smallMap={bottomFree ? minimapOpen : null}
+            onSmallMapChange={setMinimapOpen}
+            onFit={() => {
+              setFollow(false);
+              mapRef.current?.fitToExplored();
+            }}
+          />
         </div>
+        {!compact && (
+          <PinsPanel
+            {...pinsProps}
+            button={false}
+            open={pinsOpen}
+            onOpenChange={setPinsOpen}
+            returnFocusTo={moreRef}
+          />
+        )}
         {!compact && isReferee && map && <LayerBadge layer={map.layer} />}
         {!compact && banners}
       </div>
@@ -971,36 +1017,10 @@ export function MapStage() {
             onFollowChange={setFollow}
             partyShown={partyShown}
             partyReason={partyOffLevelReason(offLevel && partyLevel !== null)}
-          >
-            {compact && (
-              <MoreMapOptions
-                ref={moreRef}
-                theme={theme}
-                onThemeChange={(next) => setPreference('mapTheme', next)}
-                onOpenPins={() => setPinsOpen(true)}
-              />
-            )}
-          </CameraControls>
-          {bottomFree && (
+          />
+          {bottomFree && minimapOpen && (
             <div ref={minimapRef} inert={covered.minimap}>
-              {minimapOpen ? (
-                <MinimapCard
-                  map={map}
-                  target={mapRef}
-                  theme={theme}
-                  facing={party?.facing ?? null}
-                  onHide={() => setMinimapOpen(false)}
-                />
-              ) : (
-                <IconButton
-                  icon="map"
-                  label="Show minimap"
-                  variant="secondary"
-                  tooltipSide="left"
-                  className={styles.minimapShow}
-                  onClick={() => setMinimapOpen(true)}
-                />
-              )}
+              <MinimapCard map={map} target={mapRef} theme={theme} facing={party?.facing ?? null} />
             </div>
           )}
         </div>
@@ -1079,31 +1099,6 @@ function coveredBy(panel: Rect, stage: HTMLElement, element: HTMLElement | null)
 function tokenPx(element: HTMLElement, name: string): number {
   const value = Number.parseFloat(getComputedStyle(element).getPropertyValue(name));
   return Number.isFinite(value) ? value : 0;
-}
-
-/**
- * Whether the map's stage is compact: narrower than `breakpoints.stageCompact`, which the CSS states as
- * `@container stage (width < 800px)`. A stage with no width (the adventure module's pane covers it) keeps the
- * answer it had.
- *
- * @param ref - The stage's element.
- * @param mounted - Whether the element is in the page, so the hook measures it once it is.
- */
-function useStageCompact(ref: RefObject<HTMLElement | null>, mounted: boolean): boolean {
-  const [compact, setCompact] = useState(false);
-  useLayoutEffect(() => {
-    const element = ref.current;
-    if (element === null) return;
-    const measure = () => {
-      const width = element.getBoundingClientRect().width;
-      if (width > 0) setCompact(isStageCompact(width));
-    };
-    measure();
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
-    observer?.observe(element);
-    return () => observer?.disconnect();
-  }, [ref, mounted]);
-  return compact;
 }
 
 /** The party's arrow keys, in the order the shortcuts list shows them. */

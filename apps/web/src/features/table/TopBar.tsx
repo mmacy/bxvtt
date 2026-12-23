@@ -8,7 +8,9 @@ import {
   useIsReferee,
   useLensSwitch,
   useShownMode,
+  useAlone,
   useMembers,
+  useNoReferee,
   usePlayerView,
   usePreferences,
   useTableDetail,
@@ -55,6 +57,8 @@ export function ShellTopBar() {
   const moment = useCombatStage((s) => s.moment);
   const clock = useShownClock();
   const members = useMembers();
+  const noReferee = useNoReferee();
+  const alone = useAlone();
   const referee = useIsReferee();
   const lens = useLensSwitch();
   const setPreference = usePreferences((s) => s.set);
@@ -122,22 +126,26 @@ export function ShellTopBar() {
           ) : undefined
         }
         presence={
-          <AvatarStack
-            max={6}
-            fit
-            users={members.map((m) => ({
-              id: m.user_id,
-              name: m.name,
-              color: m.color,
-              presence: m.online ? 'online' : 'offline',
-              referee: m.role === 'referee',
-            }))}
-          />
+          // Alone there is nobody else to show.
+          alone ? undefined : (
+            <AvatarStack
+              label={noReferee ? `${members.length} in the game` : undefined}
+              max={6}
+              fit
+              users={members.map((m) => ({
+                id: m.user_id,
+                name: m.name,
+                color: m.color,
+                presence: m.online ? 'online' : 'offline',
+                referee: m.role === 'referee',
+              }))}
+            />
+          )
         }
         menu={
           <DropdownMenu
             align="end"
-            trigger={<IconButton icon="menu" label="Table menu" />}
+            trigger={<IconButton icon="menu" label={noReferee ? 'Game menu' : 'Table menu'} />}
             items={menu.items}
           />
         }

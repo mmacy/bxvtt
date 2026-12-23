@@ -14,6 +14,7 @@ import {
   getApi,
   useApiAction,
   useIsReferee,
+  useNoReferee,
   useTableDefaults,
   useTableDetail,
   useTableStoreApi,
@@ -272,7 +273,21 @@ export function TableSettingsDialog() {
   const tab = useTableUi((s) => s.settingsTab);
   const setTab = useTableUi((s) => s.setSettingsTab);
   const referee = useIsReferee();
+  const noReferee = useNoReferee();
   const [problem, setProblem] = useState<LoadProblem | null>(null);
+  if (noReferee) {
+    return (
+      <Dialog
+        open={open}
+        onOpenChange={(next) => setOpen(next)}
+        title="Game rules"
+        description="This game plays by the rules it began with."
+        size="md"
+      >
+        {open && <TableSettingsSummary only="play" />}
+      </Dialog>
+    );
+  }
   if (!referee) {
     return (
       <Dialog

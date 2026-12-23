@@ -1,11 +1,13 @@
-import { Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   getApi,
   useAction,
   useAdventureBook,
   useApiAction,
   ShownModeProvider,
-  useFeed,
+  useAlone,
+  useNoReferee,
+  useWatchPlace,
   useHeldMode,
   useIsReferee,
   useLensSwitch,
@@ -17,23 +19,24 @@ import {
   useTableId,
   useTableStore,
   useTableUi,
-  useTableUser,
   type DockTabId,
 } from '@/app';
-import { Dock, ErrorBoundary, TableLayout, toast, type DockTab } from '@/ui';
+import { Badge, Dock, ErrorBoundary, TableLayout, Tooltip, toast, usePageFits, type DockTab } from '@/ui';
 import { BattleTab, useCompactBattle, usePhoneBattleView } from '@/features/combat';
-import { FeedPanel } from '@/features/feed';
-import { JournalPanel, useUnreadJournal } from '@/features/journal';
+import { RoomBlock } from '@/features/explore';
+import { FeedPanel, StoryProvider, useStory } from '@/features/feed';
+import { JournalPanel, PartyQuests, useUnreadJournal } from '@/features/journal';
 import { TableSettingsDialog } from '@/features/lobby';
 import { SavesDialog } from '@/features/referee';
 import { BookSlot, PlayAdventureBook, usePlayPane } from '@/features/referee/book';
 import { CharacterSheet, PartyPanel } from '@/features/sheet';
 import { LoadingScreen } from './LoadingScreen';
-import { MapToolRail } from './MapToolRail';
+import { FriendTools, MapToolRail } from './MapToolRail';
 import { SeatsDialog } from './SeatsDialog';
 import { ShellActionBar } from './ShellActionBar';
 import { Stage } from './Stage';
 import { ShellTopBar } from './TopBar';
+import styles from './table.module.css';
 
 // The compendium loads in the background once the play screen shows, apart from the play screen's own code.
 const Compendium = lazy(() =>
@@ -44,29 +47,15 @@ const RefereePanel = lazy(() =>
   import('@/features/referee/RefereePanel').then((module) => ({ default: module.RefereePanel })),
 );
 
-/** How many feed entries arrived from others since the user last looked at the feed tab. */
-function useUnreadFeed(active: boolean): number {
-  const feed = useFeed();
-  const me = useTableUser();
-  const lastSeq = feed.at(-1)?.seq ?? 0;
-  const [seenSeq, setSeenSeq] = useState(lastSeq);
-  // Marking the feed read while the user looks at it adjusts state during render, as React recommends.
-  if (active && seenSeq !== lastSeq) setSeenSeq(lastSeq);
-  return useMemo(
-    () => (active ? 0 : feed.filter((entry) => entry.seq > seenSeq && entry.user_id !== me?.id).length),
-    [active, feed, seenSeq, me?.id],
-  );
-}
-
 const TAB_KEYS: Record<DockTabId, string> = {
   party: 'alt+1',
-  feed: 'alt+2',
+  story: 'alt+2',
   journal: 'alt+3',
   referee: 'alt+4',
 };
 const TAB_LABELS: Record<DockTabId, string> = {
   party: 'Party',
-  feed: 'Feed',
+  story: 'Story',
   journal: 'Journal',
   referee: 'Referee',
 };
@@ -82,31 +71,24 @@ function DockTabShortcut({ tab, onSelect }: { tab: DockTabId; onSelect: (tab: Do
   return null;
 }
 
-/** The shortcuts and palette actions that the shell owns. */
-function ShellShortcuts() {
-  const tableId = useTableId();
+/** The key that folds the page column away and brings it back, where the window has room for the column. */
+function PageShortcut({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }) {
+  useShortcut({
+    id: 'table.page',
+    keys: TAB_KEYS.story,
+    label: collapsed ? 'Expand the room and story' : 'Collapse the room and story',
+    group: 'Panels',
+    run: onToggle,
+  });
+  return null;
+}
+
+/** The referee's shortcuts and palette actions, which a game with no referee has no use for. */
+function RefereeShortcuts() {
   const referee = useIsReferee();
   const lens = useLensSwitch();
   const setPreference = usePreferences((s) => s.set);
-  const openCompendium = useTableUi((s) => s.openCompendium);
-  const toggleCompendium = useTableUi((s) => s.toggleCompendium);
-  const setSavesOpen = useTableUi((s) => s.setSavesOpen);
-  const setSettingsOpen = useTableUi((s) => s.setSettingsOpen);
   const setSeatsOpen = useTableUi((s) => s.setSeatsOpen);
-  const { run } = useApiAction();
-  const save = () =>
-    void run(() => getApi().createSave(tableId), {
-      success: 'Game saved',
-      errorTitle: "Couldn't save the game",
-    });
-
-  useShortcut({
-    id: 'table.compendium',
-    keys: 'b',
-    label: 'Open or close rules reference',
-    run: () => toggleCompendium(),
-  });
-  useShortcut({ id: 'table.save', keys: 'mod+s', label: 'Save game', allowInInputs: true, run: save });
   useShortcut({
     id: 'table.lens',
     keys: 'shift+l',
@@ -114,21 +96,6 @@ function ShellShortcuts() {
     group: 'Referee',
     enabled: referee,
     run: () => setPreference('refereeLens', !lens),
-  });
-  useAction({
-    id: 'table.compendium',
-    label: 'Open rules reference',
-    icon: 'book',
-    shortcut: 'b',
-    run: () => openCompendium(),
-  });
-  useAction({ id: 'table.save', label: 'Save game', icon: 'save', shortcut: 'mod+s', run: save });
-  useAction({ id: 'table.saves', label: 'Saves', icon: 'download', run: () => setSavesOpen(true) });
-  useAction({
-    id: 'table.settings',
-    label: 'Table settings',
-    icon: 'settings',
-    run: () => setSettingsOpen(true),
   });
   useAction({
     id: 'table.seats',
@@ -150,6 +117,46 @@ function ShellShortcuts() {
     run: () => setPreference('refereeLens', !lens),
   });
   return null;
+}
+
+/** The shortcuts and palette actions that the shell owns. */
+function ShellShortcuts() {
+  const tableId = useTableId();
+  const noReferee = useNoReferee();
+  const openCompendium = useTableUi((s) => s.openCompendium);
+  const toggleCompendium = useTableUi((s) => s.toggleCompendium);
+  const setSavesOpen = useTableUi((s) => s.setSavesOpen);
+  const setSettingsOpen = useTableUi((s) => s.setSettingsOpen);
+  const { run } = useApiAction();
+  const save = () =>
+    void run(() => getApi().createSave(tableId), {
+      success: 'Game saved',
+      errorTitle: "Couldn't save the game",
+    });
+
+  useShortcut({
+    id: 'table.compendium',
+    keys: 'b',
+    label: 'Open or close rules reference',
+    run: () => toggleCompendium(),
+  });
+  useShortcut({ id: 'table.save', keys: 'mod+s', label: 'Save game', allowInInputs: true, run: save });
+  useAction({
+    id: 'table.compendium',
+    label: 'Open rules reference',
+    icon: 'book',
+    shortcut: 'b',
+    run: () => openCompendium(),
+  });
+  useAction({ id: 'table.save', label: 'Save game', icon: 'save', shortcut: 'mod+s', run: save });
+  useAction({ id: 'table.saves', label: 'Saves', icon: 'download', run: () => setSavesOpen(true) });
+  useAction({
+    id: 'table.settings',
+    label: noReferee ? 'Game rules' : 'Table settings',
+    icon: 'settings',
+    run: () => setSettingsOpen(true),
+  });
+  return noReferee ? null : <RefereeShortcuts />;
 }
 
 /**
@@ -192,6 +199,7 @@ function ShellOverlays() {
   const setSavesOpen = useTableUi((s) => s.setSavesOpen);
   // The adventure module loads only for a referee with the lens on, and closes when the lens turns off.
   const lens = useRefereeLens();
+  const noReferee = useNoReferee();
   return (
     <>
       <CharacterSheet memberId={sheetMemberId} tab={sheetTab ?? undefined} onClose={closeSheet} />
@@ -205,7 +213,7 @@ function ShellOverlays() {
       )}
       <SavesDialog open={savesOpen} onOpenChange={setSavesOpen} />
       <TableSettingsDialog />
-      <SeatsDialog />
+      {!noReferee && <SeatsDialog />}
     </>
   );
 }
@@ -218,30 +226,106 @@ function panel(area: string, content: ReactNode) {
   );
 }
 
+/** How much of the story is new, under the button that expands the page column. */
+function PageNote() {
+  const { entries, messages } = useStory().unread;
+  if (entries + messages === 0) return null;
+  const text = [
+    ...(entries > 0 ? [`${entries} new ${entries === 1 ? 'entry' : 'entries'}`] : []),
+    ...(messages > 0 ? [`${messages} new ${messages === 1 ? 'message' : 'messages'}`] : []),
+  ].join(', ');
+  return (
+    <Tooltip content={text} describe={false} side="right">
+      <span className={styles.pageNote} role="img" aria-label={text} tabIndex={0}>
+        <Badge tone="accent">{entries + messages}</Badge>
+      </span>
+    </Tooltip>
+  );
+}
+
+const DOCK_TABS: readonly DockTabId[] = ['party', 'story', 'journal', 'referee'];
+
 /**
- * The play screen: the top bar, the map tool rail in a dungeon, the stage for the mode, the dock with the party,
- * feed, journal, and referee tabs, and the action bar. Each feature fills its slot.
+ * The play screen: the top bar, the page column with the room and the story, the map's tools, the stage for the mode,
+ * the dock with the party, the journal, and the referee's tools, and the action bar. Each feature fills its slot.
+ *
+ * To add to it: a block about the place, such as an encounter's, goes in the page column under the room
+ * ({@link PlayPage}). A battle's board goes on the stage, and a card over the stage in its top slot (`Stage.tsx`).
  */
 export function PlayShell() {
+  const lens = useRefereeLens();
+  const pageFits = usePageFits();
   const mode = useHeldMode();
+  const compact = useCompactBattle();
+  const pageCollapsed = usePreferences((s) => s.pageCollapsed);
+  const storedTab = usePreferences((s) => s.dockTab);
+  const [dockDrawerOpen, setDockDrawerOpen] = useState(false);
+  // Where the dock is a drawer, a battle on the grid uses the battle sheet over the board, so the drawer has no
+  // Battle tab, and the tool rail, whose tools act on the map, is gone.
+  const battleSheet = mode === 'tactical' && compact;
+  // The story has a tab only on a phone, where the screen has no page column.
+  const known: DockTabId =
+    (storedTab === 'referee' && !lens) || (storedTab === 'story' && pageFits) ? 'party' : storedTab;
+  const tab: DockTabId = battleSheet && known === 'party' ? (pageFits ? 'journal' : 'story') : known;
+  return (
+    <ShownModeProvider mode={mode}>
+      <StoryProvider visible={pageFits ? !pageCollapsed : dockDrawerOpen && tab === 'story'}>
+        <PlayLayout
+          mode={mode}
+          tab={tab}
+          battleSheet={battleSheet}
+          compact={compact}
+          dockDrawerOpen={dockDrawerOpen}
+          onDockDrawerOpenChange={setDockDrawerOpen}
+        />
+      </StoryProvider>
+    </ShownModeProvider>
+  );
+}
+
+/** The page column: the place the party is in, then the story. */
+function PlayPage() {
+  return (
+    <div className={styles.page}>
+      {panel('The room', <RoomBlock />)}
+      <div className={styles.pageStory}>{panel('The story', <FeedPanel />)}</div>
+    </div>
+  );
+}
+
+interface PlayLayoutProps {
+  mode: string | null;
+  tab: DockTabId;
+  battleSheet: boolean;
+  /** Whether the dock is a drawer. */
+  compact: boolean;
+  dockDrawerOpen: boolean;
+  onDockDrawerOpenChange: (open: boolean) => void;
+}
+
+function PlayLayout({
+  mode,
+  tab,
+  battleSheet,
+  compact,
+  dockDrawerOpen,
+  onDockDrawerOpenChange: setDockDrawerOpen,
+}: PlayLayoutProps) {
   const location = usePartyLocation();
   const lens = useRefereeLens();
   const dockWidth = usePreferences((s) => s.dockWidth);
   const dockCollapsed = usePreferences((s) => s.dockCollapsed);
   const bookWidth = usePreferences((s) => s.bookWidth);
   const bookCovered = usePreferences((s) => s.bookCovered);
-  const storedTab = usePreferences((s) => s.dockTab);
+  const pageCollapsed = usePreferences((s) => s.pageCollapsed);
   const setPreference = usePreferences((s) => s.set);
+  const pageFits = usePageFits();
+  const noReferee = useNoReferee();
+  const alone = useAlone();
+  const { unread } = useStory();
   const pane = usePlayPane();
   const closeBook = useAdventureBook((s) => s.close);
   const tactical = mode === 'tactical';
-  // Where the dock is a drawer, a battle on the grid uses the battle sheet over the board, so the drawer has no
-  // Battle tab, and the tool rail, whose tools act on the map, is gone.
-  const compact = useCompactBattle();
-  const battleSheet = tactical && compact;
-  const tab: DockTabId =
-    storedTab === 'referee' && !lens ? 'party' : battleSheet && storedTab === 'party' ? 'feed' : storedTab;
-  const unread = useUnreadFeed(tab === 'feed' && !dockCollapsed);
   // The journal's count says what the journal has that the reader hasn't opened there.
   const journal = useUnreadJournal();
   const unreadJournal = journal.viewing ? 0 : journal.unread.length;
@@ -258,7 +342,6 @@ export function PlayShell() {
     wasTactical.current = tactical;
   }, [tactical, setPreference]);
   // A request to open a retainer or a companion in the referee panel shows the panel, which answers it.
-  const [dockDrawerOpen, setDockDrawerOpen] = useState(false);
   const personRequest = useRefereePerson((s) => s.request);
   const [seenPersonRequest, setSeenPersonRequest] = useState(personRequest);
   if (personRequest !== seenPersonRequest) {
@@ -270,13 +353,27 @@ export function PlayShell() {
     setPreference('dockTab', 'referee');
     setPreference('dockCollapsed', false);
   }, [personRequest, lens, setPreference]);
+  useWatchPlace();
   const selectTab = (next: string) => {
-    if (next === 'party' || next === 'feed' || next === 'journal' || next === 'referee') {
-      setPreference('dockTab', next);
-      if (dockCollapsed) setPreference('dockCollapsed', false);
-    }
+    const chosen = DOCK_TABS.find((id) => id === next);
+    if (chosen === undefined) return;
+    setPreference('dockTab', chosen);
+    if (dockCollapsed) setPreference('dockCollapsed', false);
   };
+  // The dice tray opens in the story, so a request for it brings the story into view.
+  const diceOpen = useTableUi((s) => s.diceOpen);
+  const [sawDice, setSawDice] = useState(diceOpen);
+  if (diceOpen !== sawDice) {
+    setSawDice(diceOpen);
+    if (diceOpen && !pageFits) setDockDrawerOpen(true);
+  }
+  useEffect(() => {
+    if (!diceOpen) return;
+    if (pageFits) setPreference('pageCollapsed', false);
+    else setPreference('dockTab', 'story');
+  }, [diceOpen, pageFits, setPreference]);
 
+  const dockName = noReferee ? 'Panels' : 'Table panels';
   const tabs: DockTab[] = [
     ...(battleSheet
       ? []
@@ -292,18 +389,26 @@ export function PlayShell() {
                 value: 'party',
                 label: 'Party',
                 icon: 'users' as const,
-                content: panel('The party panel', <PartyPanel />),
+                content: panel(
+                  'The party panel',
+                  <>
+                    <PartyPanel />
+                    <PartyQuests />
+                  </>,
+                ),
               },
         ]),
-    {
-      value: 'feed',
-      label: 'Feed',
-      icon: 'feed',
-      count: unread > 0 ? unread : undefined,
-      content: panel('The feed', <FeedPanel />),
-      // The feed keeps its scroll position and its loaded history across a tab switch.
-      keepMounted: true,
-    },
+    ...(pageFits
+      ? []
+      : [
+          {
+            value: 'story',
+            label: 'Story',
+            icon: 'feed' as const,
+            count: unread.entries + unread.messages > 0 ? unread.entries + unread.messages : undefined,
+            content: panel('The story', <FeedPanel />),
+          },
+        ]),
     {
       value: 'journal',
       label: 'Journal',
@@ -329,16 +434,27 @@ export function PlayShell() {
   ];
 
   return (
-    <ShownModeProvider mode={mode}>
+    <>
       <TableLayout
         topBar={<ShellTopBar />}
+        page={<PlayPage />}
+        pageCollapsed={pageCollapsed}
+        onPageCollapsedChange={(collapsed) => setPreference('pageCollapsed', collapsed)}
+        pageNote={<PageNote />}
         // The phone battle view covers the stage, and the map tools have nothing to act on.
         toolRail={
-          phoneBattle || battleSheet ? undefined : <MapToolRail mapTools={inDungeon && !ended && !tactical} />
+          phoneBattle || battleSheet ? undefined : noReferee ? (
+            // Alone there is nobody to ping, draw for, or measure for, so the map takes the rail's width.
+            !alone && inDungeon && !ended && !tactical ? (
+              <FriendTools />
+            ) : undefined
+          ) : (
+            <MapToolRail mapTools={inDungeon && !ended && !tactical} />
+          )
         }
         stage={panel('The stage', <Stage />)}
-        dock={<Dock aria-label="Table panels" tabs={tabs} value={tab} onValueChange={selectTab} />}
-        dockLabel="Table panels"
+        dock={<Dock aria-label={dockName} tabs={tabs} value={tab} onValueChange={selectTab} />}
+        dockLabel={dockName}
         // In town, the square's cards and the Leave town card hold every action, so the bar would show only the
         // caller, which the Leave town card and the inn page already state when it matters.
         actionBar={ended || mode === 'town' ? undefined : <ShellActionBar />}
@@ -356,14 +472,21 @@ export function PlayShell() {
         onBookCoveredChange={(covered) => setPreference('bookCovered', covered)}
         onBookClose={closeBook}
       />
-      {(
-        [...(battleSheet ? [] : ['party']), 'feed', 'journal', ...(lens ? ['referee'] : [])] as DockTabId[]
+      {DOCK_TABS.filter(
+        (id) =>
+          !(id === 'party' && battleSheet) && !(id === 'story' && pageFits) && !(id === 'referee' && !lens),
       ).map((id) => (
         <DockTabShortcut key={id} tab={id} onSelect={selectTab} />
       ))}
+      {pageFits && (
+        <PageShortcut
+          collapsed={pageCollapsed}
+          onToggle={() => setPreference('pageCollapsed', !pageCollapsed)}
+        />
+      )}
       <ShellShortcuts />
       <UnreadGameLens />
       <ShellOverlays />
-    </ShownModeProvider>
+    </>
   );
 }

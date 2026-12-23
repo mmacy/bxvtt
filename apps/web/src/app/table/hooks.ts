@@ -140,6 +140,19 @@ export function useMember(userId: string | null | undefined): Member | null {
   return useMemo(() => members?.find((m) => m.user_id === userId) ?? null, [members, userId]);
 }
 
+/** Whether the table is a game with no referee, where nobody ever holds the referee's role or data. */
+export function useNoReferee(): boolean {
+  return useTableStore((s) => s.table?.kind === 'no_referee');
+}
+
+/**
+ * Whether one person has a game with no referee to themselves, so the screen leaves out what only friends need. It
+ * counts the people in the game, not the people present. A table with a referee is never alone.
+ */
+export function useAlone(): boolean {
+  return useTableStore((s) => s.table?.kind === 'no_referee' && s.table.members.length < 2);
+}
+
 // Game ---------------------------------------------------------------------------------------------------------
 
 /** The whole game state, or `null` in the lobby. Prefer a narrower hook below. */

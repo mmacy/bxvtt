@@ -73,6 +73,7 @@ export type {
 } from './commands';
 export { usePlayerTextContext, useTextContext } from './text';
 export {
+  TOWN_PLACE,
   cachesNotEmptied,
   cachesToTake,
   featuresToUse,
@@ -80,7 +81,7 @@ export {
   rolledTreasureNumbers,
   treasureRowText,
 } from './here';
-export type { Cell, Here, HereFeature } from './here';
+export type { Cell, Here, HereFeature, PlaceNews, PlaceText } from './here';
 export {
   chosenUsage,
   memberMissileCount,
@@ -197,5 +198,8 @@ export { END_GRACE_MS, END_STALL_MS, ShownModeProvider, useHeldMode, useShownMod
 export type { CombatStageState, PlaybackMemberState, PlaybackMoment } from './combatStage';
 export { lazyPart, type LazyPart } from './lazyPart';
 export { placeKey } from './places';
+export { useReaderInput } from './readerInput';
+export { usePlaceNews, useWatchPlace } from './placeNews';
+export { useActionLine } from './actionLine';
 export { arrivalPlaces, useArrival, useGameEntryAt } from './arrival';
 export type { ArrivalSheetPlace } from './arrival';

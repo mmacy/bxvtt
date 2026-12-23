@@ -114,6 +114,8 @@ export interface TableLayoutProps {
   pageCollapsed?: boolean;
   defaultPageCollapsed?: boolean;
   onPageCollapsedChange?: (collapsed: boolean) => void;
+  /** What shows under the button that expands a collapsed page, such as how much is new in it. */
+  pageNote?: ReactNode;
   /** Vertical tools at the stage's left edge. Use ToolRail. Without them, the stage takes their width. */
   toolRail?: ReactNode;
   /** The map or scene. It fills the center and should handle its own overflow. */
@@ -169,6 +171,7 @@ export function TableLayout({
   pageCollapsed,
   defaultPageCollapsed = false,
   onPageCollapsedChange,
+  pageNote,
   toolRail,
   stage,
   dock,
@@ -331,6 +334,7 @@ export function TableLayout({
                 data-page-expand=""
                 onClick={() => foldPage(false)}
               />
+              {pageNote}
             </div>
           )}
           <div className={styles.pageContent} hidden={pageFolded}>

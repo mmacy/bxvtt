@@ -2125,7 +2125,12 @@ function describeKnown(
           icon: 'rest',
         };
       }
-      return { text: `The party rests for ${length}.`, category: 'exploration', tone: 'good', icon: 'rest' };
+      // The button said how long, so the line says when the rest ended. A game without a time of day has no such moment.
+      const until =
+        ctx.entryRounds != null && ctx.startHour != null
+          ? `until ${formatGameClock(ctx.entryRounds, { startHour: ctx.startHour })}`
+          : `for ${length}`;
+      return { text: `The party rests ${until}.`, category: 'exploration', tone: 'good', icon: 'rest' };
     }
     case 'fatigue':
       return event.code === 'exploration.fatigue.gained'
