@@ -1,5 +1,5 @@
 /** What the play screen of a game with no referee shows about the friends in it. */
-import type { FeedEntry, GameEntry, GameState } from '@bxvtt/shared/protocol';
+import type { DeclarationsState, FeedEntry, GameEntry, GameState, SystemEntry } from '@bxvtt/shared/protocol';
 import { emptyContext } from '@bxvtt/shared/text';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -10,6 +10,7 @@ import { createFakeApi, renderWithTable, type RenderWithTableOptions } from '@/a
 import { actedFirstText, friendActText } from '@/app/friendActs';
 import { useMapFeedback } from '@/features/explore';
 import { PlayShell } from '@/features/table';
+import { toast } from '@/ui';
 import { awayFor, whileAwayText } from './words';
 
 // These outlive a page, as they do while a person plays.
@@ -91,6 +92,43 @@ describe('the line beside the actions', () => {
     act(() => useMapFeedback.getState().clear(useMapFeedback.getState().message?.id ?? 0));
     act(() => store.setState({ feed: [opened, entry(6, me)] }));
     expect(line).toHaveAttribute('data-empty');
+  });
+
+  it('says what a friend tried when the game refused it, and which character they gave', () => {
+    const { snapshot, me, ruth } = game();
+    const { container, store } = play(snapshot);
+    const notice = (
+      seq: number,
+      user: string,
+      fields: Pick<SystemEntry, 'code' | 'params'>,
+    ): SystemEntry => ({
+      seq,
+      created_at: AT,
+      user_id: user,
+      visibility: 'everyone',
+      to: [],
+      kind: 'system',
+      ...fields,
+    });
+    const refused = (seq: number, user: string) =>
+      notice(seq, user, {
+        code: 'action_refused',
+        params: { command_type: 'open_door', rejection: 'exploration.door.stuck' },
+      });
+    const moved = entry(5, ruth);
+    act(() => store.setState({ feed: [moved, refused(6, ruth)] }));
+    expect(statusLine(container)).toHaveTextContent('Ruth tried to open a door.');
+    // The viewer's own refusal changed nothing, and has its reason where they tried.
+    act(() => store.setState({ feed: [moved, refused(6, me)] }));
+    expect(statusLine(container)).toHaveTextContent('Ruth moved the party.');
+    const gave = notice(7, ruth, {
+      code: 'seat_changed',
+      params: { member_id: OSRIC, user_id: me },
+    });
+    act(() => store.setState({ feed: [moved, gave] }));
+    expect(statusLine(container)).toHaveTextContent(/Ruth gave Osric .*to Sam\.$/);
+    act(() => store.setState({ feed: [moved, { ...gave, user_id: me }] }));
+    expect(statusLine(container)).toHaveAttribute('data-empty');
   });
 
   it("shows a refusal over a friend's walk, with the walk's Stop beside it", async () => {
@@ -326,6 +364,29 @@ describe('a person who is away', () => {
     expect(notices()).toHaveTextContent('While you were away, Ruth gave orders for Wren.');
   });
 
+  it('hears of an order in a round that is not over, once', () => {
+    const { snapshot, me, ruth } = game();
+    const { store } = play(snapshot, { data: { status: 'open', away: [] } });
+    const notices = () => screen.getByRole('region', { name: 'Notifications' });
+    const declared = {
+      active: true,
+      declared_by: { 'character-0002': ruth },
+      declared_for: { 'character-0002': me },
+    } as unknown as DeclarationsState;
+    act(() => store.setState({ feed: [entry(3, ruth)] }));
+    act(() => store.setState({ away: [{ user_id: me, since: AT, stepped_away: false }] }));
+    act(() => store.setState({ declarations: declared }));
+    expect(notices()).not.toHaveTextContent('While you were away');
+    act(() => store.setState({ away: [] }));
+    expect(notices()).toHaveTextContent('While you were away, Ruth gave orders for Wren.');
+    // The next absence in the same round has nothing new.
+    const info = vi.spyOn(toast, 'info');
+    act(() => store.setState({ away: [{ user_id: me, since: AT, stepped_away: false }] }));
+    act(() => store.setState({ away: [] }));
+    expect(info).not.toHaveBeenCalled();
+    info.mockRestore();
+  });
+
   it('hears what left a pack', () => {
     const gave = entry(4, 'ruth', {
       command_type: 'give_items',
@@ -350,10 +411,10 @@ describe('a person who is away', () => {
         },
       ] as unknown as GameEntry['events'],
     });
-    expect(whileAwayText([gave], 'sam', () => 'Ruth', emptyContext())).toBe(
+    expect(whileAwayText([gave], [], 'sam', () => 'Ruth', emptyContext())).toBe(
       'While you were away, Ruth gave orders for Wren. Wren gave away 3 gold pieces.',
     );
-    expect(whileAwayText([gave], 'ruth', () => 'Ruth', emptyContext())).toBeNull();
+    expect(whileAwayText([gave], [], 'ruth', () => 'Ruth', emptyContext())).toBeNull();
   });
 
   it('has been away for a time in whole minutes and hours', () => {

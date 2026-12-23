@@ -63,6 +63,18 @@ export const Member = z.object({
 export type Member = z.infer<typeof Member>;
 
 /**
+ * A profile whose place in a `no_referee` game moved to another profile of the same person. What `user_id` wrote in the game
+ * stays under that ID, and shows the name of the member `member_user_id`.
+ */
+export const EarlierProfile = z.object({
+  user_id: UserId,
+  /** The profile that the person has in the game now. Someone who isn't in the table's `members` has left the game. */
+  member_user_id: UserId,
+});
+/** A profile whose place in a `no_referee` game moved to another profile of the same person. */
+export type EarlierProfile = z.infer<typeof EarlierProfile>;
+
+/**
  * One character on the table's roster, with the user who owns it. In the lobby the roster order is the marching
  * order. During a game, an entry with a `member_id` is in the game, and one without waits for a referee to add it.
  */
@@ -289,6 +301,11 @@ export const TableDetail = z.object({
   phase: TablePhase,
   settings: TableSettings,
   members: z.array(Member),
+  /**
+   * The earlier profiles of people who came back to a `no_referee` game through a friend. The feed, pins, and notes still
+   * name an earlier profile as their author. Missing when the game has none.
+   */
+  earlier_profiles: z.array(EarlierProfile).optional(),
   roster: z.array(RosterEntry),
   game: GameSummary.nullable(),
   /**

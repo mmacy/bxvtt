@@ -5,7 +5,7 @@
 import type { Annotation, FeedEntry, GameEvent } from '@bxvtt/shared/protocol';
 import { describeEvent, emptyContext } from '@bxvtt/shared/text';
 import { useState } from 'react';
-import { useFeed, useMembers, usePings, useTableUser } from '@/app';
+import { useAuthors, useFeed, usePings, useTableUser } from '@/app';
 import { pingText, type LevelNames, type LevelPlace } from './levelNames';
 
 /** A dawn or dusk to announce: its feed line, and whether it is day after it. */
@@ -74,7 +74,7 @@ export function useMapAnnouncements({
   daytime,
 }: AnnouncementInput): string {
   const me = useTableUser();
-  const members = useMembers();
+  const authorOf = useAuthors();
   const pings = usePings();
   const feed = useFeed();
   const latestSeq = feed.at(-1)?.seq ?? 0;
@@ -87,7 +87,7 @@ export function useMapAnnouncements({
   const [seenPings, setSeenPings] = useState(pings);
   const [pendingDaylight, setPendingDaylight] = useState<DaylightChange | null>(null);
 
-  const name = (userId: string) => members.find((member) => member.user_id === userId)?.name ?? 'Someone';
+  const name = (userId: string) => authorOf(userId)?.name ?? 'Someone';
   const say = (next: string) => setText((current) => (current === next ? `${next}${NO_BREAK_SPACE}` : next));
 
   // Changes are checked during render, as React recommends for state that follows the store.

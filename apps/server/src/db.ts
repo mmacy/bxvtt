@@ -9,7 +9,7 @@ import { standardRuleset } from './rulesets';
  * The version of the table layout. The server upgrades a database of an older version at startup with the
  * steps in {@link MIGRATIONS}, and refuses one of a newer version.
  */
-export const SCHEMA_VERSION = 24;
+export const SCHEMA_VERSION = 25;
 
 /** The table of monster target handles, which layout version 2 added and version 7 dropped. */
 const TARGET_HANDLES = `
@@ -395,6 +395,24 @@ ALTER TABLE table_sessions ADD COLUMN unreadable INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE saves ADD COLUMN door_marks_json TEXT;
 `;
 
+/**
+ * The earlier profiles of people who came back to a game with no referee through a friend, which layout version 25 added.
+ * What `user_id` wrote in the game is the member `member_user_id`'s, so it has the member's name. A profile that is deleted
+ * takes its rows with it. A place that moved before version 25 gets its row from `moved_places`.
+ */
+const EARLIER_PROFILES = `
+CREATE TABLE earlier_profiles (
+  table_id TEXT NOT NULL REFERENCES tables(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  member_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  PRIMARY KEY (table_id, user_id)
+);
+CREATE INDEX earlier_profiles_by_user ON earlier_profiles(user_id);
+CREATE INDEX earlier_profiles_by_member ON earlier_profiles(member_user_id);
+INSERT INTO earlier_profiles (table_id, user_id, member_user_id)
+  SELECT table_id, user_id, holder_user_id FROM moved_places WHERE holder_user_id IS NOT NULL;
+`;
+
 /** The SQL that upgrades a database from the version before each key to that version. */
 const MIGRATIONS: Record<number, string> = {
   2: TARGET_HANDLES,
@@ -425,6 +443,7 @@ const MIGRATIONS: Record<number, string> = {
   22: RETURN_LINKS,
   23: MOVED_PLACES,
   24: RESTORED_GAMES,
+  25: EARLIER_PROFILES,
 };
 
 const SCHEMA = `
@@ -569,7 +588,7 @@ CREATE TABLE samples (
   uploaded_at TEXT NOT NULL,
   PRIMARY KEY (file_name, content_hash)
 );
-${RETIRED_TOKENS}${BXAPI_GARBAGE}${STARTING_ROLLS}${VERSION_8}${PREVIOUS_DECLARATIONS}${SEAT_CHARACTERS}${SAVE_START_HOUR}${ROLLED_DUNGEONS}${TACTICAL_DECLARATIONS}${TABLE_DEFAULTS}${PLAYER_CHARACTER_SEATS}${TABLE_KIND}${PERSONAL_ADVENTURES}${READY_MADE_PARTIES}${STAND_INS}${GAME_HISTORY}${SIGN_INS}${RETURN_LINKS}${MOVED_PLACES}${RESTORED_GAMES}`;
+${RETIRED_TOKENS}${BXAPI_GARBAGE}${STARTING_ROLLS}${VERSION_8}${PREVIOUS_DECLARATIONS}${SEAT_CHARACTERS}${SAVE_START_HOUR}${ROLLED_DUNGEONS}${TACTICAL_DECLARATIONS}${TABLE_DEFAULTS}${PLAYER_CHARACTER_SEATS}${TABLE_KIND}${PERSONAL_ADVENTURES}${READY_MADE_PARTIES}${STAND_INS}${GAME_HISTORY}${SIGN_INS}${RETURN_LINKS}${MOVED_PLACES}${RESTORED_GAMES}${EARLIER_PROFILES}`;
 
 /** A row as `node:sqlite` returns it. */
 export type Row = Record<string, SQLInputValue>;

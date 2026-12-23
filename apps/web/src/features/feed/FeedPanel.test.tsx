@@ -348,6 +348,42 @@ describe('FeedPanel', () => {
     expect(live?.textContent).toBe('');
   });
 
+  it('names a person who came back through a friend on what they wrote before, and nobody who left', () => {
+    const snapshot = fixtureSnapshot('exploring', 'player');
+    const gone = 'usr_gonegonegonegonegonegone';
+    const before = 'usr_beforebeforebeforebefo';
+    snapshot.table = { ...snapshot.table, earlier_profiles: [{ user_id: before, member_user_id: RUTH }] };
+    snapshot.feed.entries = [chat(80, before, 'Mind the step.'), chat(81, gone, 'Farewell.')];
+    renderWithTable(<Story />, { snapshot });
+    const story = screen.getByRole('region', { name: 'Story' });
+    expect(within(story).getByText('Mind the step.').closest('article')).toHaveTextContent('Ruth');
+    expect(within(story).getByText('Farewell.').closest('article')).toHaveTextContent('A former member');
+  });
+
+  it('puts the divider where a person was when they went away', () => {
+    const { store } = renderWithTable(<Story />);
+    const away = [{ user_id: SAM, since: '2026-11-22T05:30:00Z', stepped_away: true }];
+    const left: FeedEntry = {
+      ...chat(80, SAM, ''),
+      kind: 'system',
+      code: 'member_away',
+      params: { user_id: SAM },
+    } as unknown as FeedEntry;
+    act(() => {
+      store.setState((state) => ({ away, feed: [...state.feed, left] }));
+    });
+    act(() => {
+      store.setState((state) => ({ feed: [...state.feed, chat(81, RUTH, 'The bell tolls again.')] }));
+    });
+    expect(screen.queryByRole('separator', { name: 'New entries' })).not.toBeInTheDocument();
+    act(() => store.setState({ away: [] }));
+    const divider = screen.getByRole('separator', { name: 'New entries' });
+    expect(
+      divider.compareDocumentPosition(screen.getByText('The bell tolls again.')) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
   it('announces entries from others while the feed is shown', () => {
     const { store, container } = renderWithTable(<Story />);
     act(() => {

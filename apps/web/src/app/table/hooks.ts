@@ -41,6 +41,7 @@ import {
 } from '../permissions';
 import { usePreferences } from '../preferences';
 import { useCommandCatalog } from '../rules';
+import { authorIn } from './authors';
 import { useTableStore, useTableStoreApi } from './context';
 import { levelKey, type TableNotice, type TablePing } from './store';
 import type { TableConnectionStatus } from './store';
@@ -161,13 +162,19 @@ export function useAway(): ReadonlySet<string> {
 }
 
 /**
- * A member by user ID, for showing who did something.
+ * A member by user ID, for showing who did something. It also finds a person by the profile they had before they came back
+ * through a friend.
  *
  * @param userId - The user ID, or `null`.
  */
 export function useMember(userId: string | null | undefined): Member | null {
-  const members = useTableStore((s) => s.table?.members);
-  return useMemo(() => members?.find((m) => m.user_id === userId) ?? null, [members, userId]);
+  return useTableStore((s) => authorIn(s.table, userId));
+}
+
+/** Finds the member who did something, as {@link useMember} does, for a list of things that people did. */
+export function useAuthors(): (userId: string | null | undefined) => Member | null {
+  const table = useTableStore((s) => s.table);
+  return useCallback((userId) => authorIn(table, userId), [table]);
 }
 
 /** The open question about restoring a save, in a game with no referee, or `null`. */

@@ -343,12 +343,15 @@
     gap: var(--space-5);
   }
 
-  .nameRow {
-    flex-direction: column;
+  /* The way in comes before what the game is about, so a phone shows it without a scroll. */
+  .inviteLede,
+  .inviteParty {
+    order: 1;
   }
 
-  .nameRow > :first-child {
-    flex: none;
+  .inviteJoin {
+    padding-top: 0;
+    border-top: 0;
   }
 }
 

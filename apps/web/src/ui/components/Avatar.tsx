@@ -119,7 +119,8 @@ export function AvatarStack({
   useLayoutEffect(() => {
     const element = stack.current;
     if (!fit || element === null) return undefined;
-    // The stack asks for the width of everyone and the row shrinks it, so its width is the room it has.
+    // The stack asks for the width of everyone and the row shrinks it, so its width is the room it has. It asks with
+    // `width`, because a parent that fits its content leaves `flex-basis` out of the sum.
     const measure = () => setRoom(element.clientWidth);
     measure();
     const observer = new ResizeObserver(measure);
@@ -130,12 +131,15 @@ export function AvatarStack({
   const wanted = stackWidth(most + (users.length > most ? 1 : 0), size);
   const count = fit && room !== null && room > 0 ? avatarsThatFit(users.length, max, room, size) : most;
   const shown = users.slice(0, count);
-  const rest = users.length - shown.length;
+  const left = users.slice(count);
+  const rest = left.length;
+  // Nobody opens a list to learn that someone is away.
+  const away = left.filter((user) => user.presence === 'away').length;
   return (
     <span
       ref={stack}
       className={cx(styles.stack, fit && styles.fit, className)}
-      style={fit ? { flexBasis: wanted, minWidth: STACK_WIDTH[size] } : undefined}
+      style={fit ? { width: wanted, minWidth: STACK_WIDTH[size] } : undefined}
       role="group"
       aria-label={label ?? `${users.length} at the table`}
     >
@@ -145,14 +149,14 @@ export function AvatarStack({
       {rest > 0 && (
         <span
           className={cx(styles.avatar, styles[size], styles.more, styles.stacked)}
-          aria-label={count === 0 ? `${rest} people` : `${rest} more`}
-          title={users
-            .slice(count)
-            .map((user) => user.name)
+          aria-label={`${count === 0 ? `${rest} people` : `${rest} more`}${away === 0 ? '' : `, ${away} away`}`}
+          title={left
+            .map((user) => (user.presence === 'away' ? `${user.name} (${presenceLabel.away})` : user.name))
             .join(', ')}
           role="img"
         >
           <span className={styles.initials}>{count === 0 ? rest : `+${rest}`}</span>
+          {away > 0 && <span className={cx(styles.presence, styles.away)} aria-hidden="true" />}
         </span>
       )}
     </span>

@@ -675,8 +675,10 @@ export class TableStore {
     const table = this.detail(tableId, role);
     if (table.kind === 'refereed') return table;
     const next = this.nextGame(tableId, userId);
+    const earlier = this.ctx.places.earlierProfiles(tableId);
     return {
       ...table,
+      ...(earlier.length === 0 ? {} : { earlier_profiles: earlier }),
       ...(personName(this.ctx, userId) === null
         ? {}
         : { invite_code: str(this.row(tableId) ?? {}, 'invite_code') }),

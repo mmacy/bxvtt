@@ -385,6 +385,47 @@ describe('a place that a friend moved', () => {
     await visitor.client.me();
   });
 
+  it('keeps the name of the person on what they wrote, through each move and back', async () => {
+    const game = await begin();
+    const earlier = async (user: TestUser) =>
+      new Map(
+        ((await user.client.getTable(game.id)).earlier_profiles ?? []).map((each) => [
+          each.user_id,
+          each.member_user_id,
+        ]),
+      );
+    expect(await alice.client.getTable(game.id)).not.toHaveProperty('earlier_profiles');
+    const first = await letIn(game);
+    expect(await earlier(alice)).toEqual(new Map([[ben.id, first.id]]));
+    const second = await letIn(game, first.id);
+    for (const user of [alice, second])
+      expect(await earlier(user)).toEqual(
+        new Map([
+          [ben.id, second.id],
+          [first.id, second.id],
+        ]),
+      );
+    // Every one of them is called Ben, so what they wrote in between is Ben's too.
+    await ben.client.takePlaceBack(game.id);
+    expect(await earlier(alice)).toEqual(
+      new Map([
+        [first.id, ben.id],
+        [second.id, ben.id],
+      ]),
+    );
+  });
+
+  it("never puts the person's name on what someone else wrote", async () => {
+    const game = await begin();
+    const mallory = await createUser(server, 'Mallory');
+    await letIn(game, ben.id, mallory.client);
+    expect((await alice.client.getTable(game.id)).earlier_profiles).toEqual([
+      { user_id: ben.id, member_user_id: mallory.id },
+    ]);
+    await ben.client.takePlaceBack(game.id);
+    expect(await alice.client.getTable(game.id)).not.toHaveProperty('earlier_profiles');
+  });
+
   it('comes back when its owner joins with the invite link', async () => {
     const game = await begin();
     const visitor = await letIn(game);
@@ -504,7 +545,10 @@ describe('a place that a friend moved', () => {
     await owner.client.takePlaceBack(game.id);
     const next = await letIn(game, owner.id);
     await owner.client.deleteMe();
-    expect(memberIds(await next.client.getTable(game.id))).toContain(next.id);
+    const table = await next.client.getTable(game.id);
+    expect(memberIds(table)).toContain(next.id);
+    // A deleted profile leaves no name behind.
+    expect(table.earlier_profiles?.map((each) => each.user_id) ?? []).not.toContain(owner.id);
   });
 });
 

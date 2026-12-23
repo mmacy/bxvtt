@@ -10,8 +10,12 @@ import { standardRuleset } from './rulesets';
 import { SignIns } from './sign-ins';
 import { SYSTEM_CLOCK } from './util';
 
+/** Takes a new database back to layout version 24, before people who came back kept their names on what they wrote. */
+const UNDO_VERSION_25 = 'DROP TABLE earlier_profiles;';
+
 /** Takes a new database back to layout version 23, before games had numbers, and unreadable sessions and doors had marks. */
-const UNDO_VERSION_24 = `ALTER TABLE tables DROP COLUMN game_number;
+const UNDO_VERSION_24 = `${UNDO_VERSION_25}
+  ALTER TABLE tables DROP COLUMN game_number;
   ALTER TABLE table_sessions DROP COLUMN unreadable;
   ALTER TABLE saves DROP COLUMN door_marks_json;`;
 
@@ -564,6 +568,29 @@ describe('the database layout', () => {
       { id: 'usr_2', token_hash: 'usr_2' },
     ]);
     back.close();
+  });
+
+  it('names the people whose places moved in a version 24 database', () => {
+    new Database(dir).close();
+    const older = new DatabaseSync(join(dir, 'bxvtt.db'));
+    older.exec(`${UNDO_VERSION_25}
+      INSERT INTO users (id, name, color, token_hash, created_at) VALUES
+        ('usr_1', 'Rhea', '#e69f00', 'h1', 'now'), ('usr_2', 'Rhea', '#e69f00', 'h2', 'now'),
+        ('usr_3', 'Ada', '#e69f00', 'h3', 'now');
+      INSERT INTO tables (id, name, invite_code, created_by, created_at, party_control, auto_resolve, autosave)
+        VALUES ('tbl_1', 'Table', 'A', 'usr_1', 'now', 'anyone', 1, 1);
+      INSERT INTO moved_places (place_id, table_id, user_id, holder_user_id, joined_at, characters_json, moved_at)
+        VALUES ('p1', 'tbl_1', 'usr_1', 'usr_2', 'now', '[]', 'now'), ('p2', 'tbl_1', 'usr_3', NULL, 'now', '[]', 'now');
+      PRAGMA user_version = 24;`);
+    older.close();
+    const db = new Database(dir);
+    expect(db.all('SELECT * FROM earlier_profiles')).toEqual([
+      { table_id: 'tbl_1', user_id: 'usr_1', member_user_id: 'usr_2' },
+    ]);
+    // A profile that someone deletes leaves no name on what it wrote.
+    db.run("DELETE FROM users WHERE id = 'usr_2'");
+    expect(db.all('SELECT * FROM earlier_profiles')).toEqual([]);
+    db.close();
   });
 
   it('starts the games of a version 23 database at number 0', () => {

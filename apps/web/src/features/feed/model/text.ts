@@ -65,7 +65,7 @@ function gameSentence(entry: SystemEntry, nameOf: NameOf, ctx: TextContext, alon
       const member = memberName(param(entry, 'member_id'), ctx);
       // Nobody gives a character to someone who takes one with no player, or whose retainer became a player character.
       return entry.user_id === null || entry.user_id === userId
-        ? `${subject} plays ${member} now.`
+        ? `${subject} plays ${member}.`
         : `${actor} gave ${member} to ${inside}.`;
     }
     default:

@@ -96,7 +96,7 @@
   gap: var(--space-1);
 }
 
-/* A stack that shows only the avatars its row has room for. The inline flex-basis is the width of everyone. */
+/* A stack that shows only the avatars its row has room for. The inline width is the width of everyone. */
 .fit {
   flex-grow: 0;
   flex-shrink: 1;

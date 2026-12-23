@@ -5,8 +5,9 @@ import {
   useIsReferee,
   useAlone,
   useHere,
+  useNoReferee,
   placeKey,
-  useMembers,
+  useAuthors,
   useOlderFeed,
   usePlayerView,
   useRefereeLens,
@@ -76,8 +77,9 @@ export function FeedPanel() {
   const store = useTableStoreApi();
   const { entries: feed, settled, partial } = useStoryFeed();
   const me = useTableUser();
-  const members = useMembers();
+  const memberOf = useAuthors();
   const lens = useRefereeLens();
+  const noReferee = useNoReferee();
   const ctx = useTextContext();
   const { loadOlder, hasOlder, loading } = useOlderFeed();
   const selfId = me?.id ?? null;
@@ -116,17 +118,12 @@ export function FeedPanel() {
 
   useEffect(() => writeLastSeen(tableId, seenSeq), [tableId, seenSeq]);
 
-  const memberMap = useMemo(() => new Map(members.map((member) => [member.user_id, member])), [members]);
   const nameOf = useCallback(
     (userId: string | null | undefined) => {
       if (userId === null || userId === undefined) return 'Someone';
-      return memberMap.get(userId)?.name ?? 'A former member';
+      return memberOf(userId)?.name ?? 'A former member';
     },
-    [memberMap],
-  );
-  const memberOf = useCallback(
-    (userId: string | null | undefined) => (userId ? (memberMap.get(userId) ?? null) : null),
-    [memberMap],
+    [memberOf],
   );
   const animate = useCallback(
     (seq: number) => {
@@ -177,11 +174,25 @@ export function FeedPanel() {
       textOf,
       unreadAfter,
       now: new Date(),
+      noReferee,
       whose,
       rollsOf,
     });
     return rowCache.reuse(built);
-  }, [rowCache, feed, selfId, lens, activeFilter, searchOpen, query, textOf, unreadAfter, whose, rollsOf]);
+  }, [
+    rowCache,
+    feed,
+    selfId,
+    lens,
+    noReferee,
+    activeFilter,
+    searchOpen,
+    query,
+    textOf,
+    unreadAfter,
+    whose,
+    rollsOf,
+  ]);
 
   const view: FeedView = useMemo(
     () => ({

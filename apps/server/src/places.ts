@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { LIMITS } from '@bxvtt/shared/protocol';
-import type { MovedPlace, User } from '@bxvtt/shared/protocol';
+import type { EarlierProfile, MovedPlace, User } from '@bxvtt/shared/protocol';
 import type { Context } from './context';
 import type { Row } from './db';
 import { json, num, str, strOrNull } from './db';
@@ -172,6 +172,7 @@ export class Places {
       );
       const characters = playedBy(db, tableId, this.sessionOf(tableId), memberId);
       this.transfer(tableId, memberId, visitorId);
+      this.keepName(tableId, memberId, visitorId);
       db.run(
         'UPDATE moved_places SET holder_user_id = ? WHERE table_id = ? AND holder_user_id = ?',
         visitorId,
@@ -396,6 +397,7 @@ export class Places {
       givePlayedCharacters(db, tableId, this.sessionOf(tableId), each.characters, userId, since);
       this.listAgain(tableId, each.characters, userId);
     }
+    this.nameAgain(tableId, userId, [holderId, ...ended.map((each) => each.userId)]);
     // Whoever had the place in between may have started this game, and they are gone from it now.
     for (const startedBy of [holderId, ...ended.map((each) => each.userId)])
       db.run('UPDATE tables SET created_by = ? WHERE id = ? AND created_by = ?', userId, tableId, startedBy);
@@ -411,6 +413,70 @@ export class Places {
       tableId,
       claim.placeId,
     );
+  }
+
+  /**
+   * Gives what a profile wrote in a game the name of the profile that has its place now, along with what it had from
+   * profiles before it.
+   */
+  private keepName(tableId: string, fromId: string, toId: string): void {
+    const { db } = this;
+    db.run(
+      'UPDATE earlier_profiles SET member_user_id = ? WHERE table_id = ? AND member_user_id = ?',
+      toId,
+      tableId,
+      fromId,
+    );
+    db.run(
+      `INSERT INTO earlier_profiles (table_id, user_id, member_user_id) VALUES (?, ?, ?)
+        ON CONFLICT (table_id, user_id) DO UPDATE SET member_user_id = excluded.member_user_id`,
+      tableId,
+      fromId,
+      toId,
+    );
+    db.run('DELETE FROM earlier_profiles WHERE table_id = ? AND user_id = ?', tableId, toId);
+  }
+
+  /**
+   * Names the entries of a person who took a place back. What the person wrote is under their own profile again. What a
+   * profile wrote that had the place in between is theirs only when it had the same name, as their own second browser does.
+   * Someone else's entries never get the person's name.
+   */
+  private nameAgain(tableId: string, userId: string, had: readonly (string | null)[]): void {
+    const { db } = this;
+    const left = db.get(
+      'SELECT member_user_id FROM earlier_profiles WHERE table_id = ? AND user_id = ?',
+      tableId,
+      userId,
+    );
+    const between = new Set([...had, left === undefined ? null : str(left, 'member_user_id')]);
+    for (const profileId of between) {
+      if (profileId === null || profileId === userId) continue;
+      this.keepName(tableId, profileId, userId);
+      db.run(
+        `DELETE FROM earlier_profiles WHERE table_id = ? AND user_id = ?
+           AND (SELECT trim(name) FROM users WHERE id = ?) <> (SELECT trim(name) FROM users WHERE id = ?)`,
+        tableId,
+        profileId,
+        profileId,
+        userId,
+      );
+    }
+    db.run('DELETE FROM earlier_profiles WHERE table_id = ? AND user_id = ?', tableId, userId);
+  }
+
+  /**
+   * The earlier profiles of the people in a game, so that what they wrote shows their name.
+   *
+   * @param tableId - The game's table ID.
+   */
+  earlierProfiles(tableId: string): EarlierProfile[] {
+    return this.db
+      .all(
+        'SELECT user_id, member_user_id FROM earlier_profiles WHERE table_id = ? ORDER BY user_id',
+        tableId,
+      )
+      .map((row) => ({ user_id: str(row, 'user_id'), member_user_id: str(row, 'member_user_id') }));
   }
 
   /** Puts characters back on the roster of a game that hasn't started, when someone took them off while the place was away. */
@@ -437,7 +503,8 @@ export class Places {
 
   /**
    * Gives everything that a member has in a game to someone who isn't a member. `tables.created_by` stays, because the
-   * starter's powers don't move. So does what the member wrote: a whisper is still for the person it was sent to.
+   * starter's powers don't move. So does the author of what the member wrote: a whisper is still for the profile it was sent
+   * to. {@link keepName} gives it the person's name.
    */
   private transfer(tableId: string, fromId: string, toId: string): void {
     const { db } = this;

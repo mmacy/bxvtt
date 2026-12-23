@@ -13,10 +13,15 @@ import {
 } from '@/app';
 import { joinList } from '@bxvtt/shared/text';
 import { toast } from '@/ui';
-import { whileAwayText } from './words';
+import { standingFor, whileAwayText } from './words';
 
 function toldKey(tableId: string, userId: string): string {
   return `bxvtt.away.${userId}.${tableId}`;
+}
+
+/** Where the browser keeps the friends' declarations that a person has seen or heard of, so that a reload says none again. */
+function declaredKey(tableId: string, userId: string): string {
+  return `bxvtt.away.declared.${userId}.${tableId}`;
 }
 
 /**
@@ -33,6 +38,9 @@ export function AwayNews() {
   const ctx = useTextContext();
   const connected = useTableStore((s) => s.status === 'open');
   const away = useAwayPeople();
+  const declarations = useTableStore((s) => s.declarations);
+  const tactical = useTableStore((s) => s.tactical);
+  const revision = useTableStore((s) => s.game?.revision ?? 0);
   const meAway = away.some((person) => person.user_id === me);
 
   // Friends who become away while this page is open.
@@ -78,9 +86,16 @@ export function AwayNews() {
     const last = feed.at(-1)?.seq ?? 0;
     const key = toldKey(tableId, me);
     const told = readStored(key);
+    const standing = standingFor([declarations, tactical], me).map((order) => ({
+      ...order,
+      id: `${revision} ${order.memberId} ${order.by}`,
+    }));
+    const heardOf = readStored(declaredKey(tableId, me));
+    const known: readonly unknown[] = Array.isArray(heardOf) ? heardOf : [];
     if (absent.current && typeof told === 'number') {
       const text = whileAwayText(
         feed.filter((entry) => entry.seq > told),
+        standing.filter((order) => !known.includes(order.id)),
         me,
         (id) => members.find((member) => member.user_id === id)?.name ?? 'someone',
         ctx,
@@ -89,6 +104,8 @@ export function AwayNews() {
     }
     absent.current = false;
     if (told !== last) writeStored(key, last);
-  }, [noReferee, me, connected, meAway, feed, members, ctx, tableId]);
+    const ids = standing.map((order) => order.id);
+    if (ids.join() !== known.join()) writeStored(declaredKey(tableId, me), ids);
+  }, [noReferee, me, connected, meAway, feed, members, ctx, tableId, declarations, tactical, revision]);
   return null;
 }

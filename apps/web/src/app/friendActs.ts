@@ -71,7 +71,8 @@ function actOf(entry: GameEntry, ctx: TextContext): string | null {
  * @param ctx - The text context.
  */
 export function friendActText(entry: GameEntry, name: string, ctx: TextContext): string | null {
-  const act = actOf(entry, ctx);
+  // The story's line says where the stairs took the party.
+  const act = entry.command_type === 'use_stairs' ? null : actOf(entry, ctx);
   return act === null ? null : `${name} ${act}.`;
 }
 
