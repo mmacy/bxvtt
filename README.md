@@ -94,7 +94,7 @@ Set environment variables before starting the server, such as `BXVTT_PORT=9000 n
 | `BXVTT_DATA_DIR` | `.data` | Directory where bxvtt stores `bxvtt.db`. |
 | `BXAPI_URL` | `http://127.0.0.1:8640` | Base URL of `bxapi` (`npm run dev` defaults to `http://127.0.0.1:8651`). |
 | `BXAPI_KEY` | unset | `bxapi` bearer key with the `referee` role. Leave unset when `bxapi` runs in anonymous mode. |
-| `BXVTT_HOST_KEY` | unset | Secret required to create new tables (`npm run share` generates one automatically). |
+| `BXVTT_HOST_KEY` | unset | Secret required to create new tables and to add adventures for games with no referee (`npm run share` generates one automatically). |
 | `BXVTT_PUBLIC_ORIGINS` | unset | Comma-separated public origins permitted to open WebSocket connections (`npm run share` sets this automatically). |
 
 See [Environment variables and limits](docs/reference/environment-variables.md) for every server, client, and test variable.

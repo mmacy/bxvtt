@@ -1,9 +1,12 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { createHash } from 'node:crypto';
+import type { Readable } from 'node:stream';
+import { finished } from 'node:stream/promises';
 import { z } from 'zod';
 import type {
   AddedAdventure,
   AdventureInfo,
+  InvitedAdventure,
   PlayableAdventure,
   PlayableSource,
   RefusedAdventureReason,
@@ -15,6 +18,7 @@ import type { Context } from './context';
 import type { Row } from './db';
 import { json, num, str } from './db';
 import { ApiError, notFound, parseBody } from './errors';
+import { hostKeyHeader, requireHostKey } from './host-key';
 import { now } from './ids';
 import { KeyedMutex } from './util';
 
@@ -95,6 +99,26 @@ function refusedFile(reason: RefusedAdventureReason, count = 0): ApiError {
     `This adventure can't be played. It has ${count} ${count === 1 ? 'problem' : 'problems'}. Ask its author for a corrected copy.`,
     { reason, problem_count: count },
   );
+}
+
+/**
+ * Counts the texts of an adventure file that the server doesn't store: a name that is empty or longer than a table's name
+ * may be, and a description, a hook, or the town's name or description that is longer than {@link LIMITS.adventureText}. bxapi
+ * judges a value that isn't text, and everything else.
+ *
+ * @param payload - The file's `payload`.
+ */
+function unfitTexts({ name, description, hooks, town }: Record<string, unknown>): number {
+  const tooLong = (text: unknown) => typeof text === 'string' && text.length > LIMITS.adventureText;
+  const badName = typeof name === 'string' && (name.trim() === '' || name.trim().length > LIMITS.tableName);
+  const place = typeof town === 'object' && town !== null ? (town as Record<string, unknown>) : {};
+  const texts = [
+    description,
+    ...(Array.isArray(hooks) ? (hooks as unknown[]) : []),
+    place.name,
+    place.description,
+  ];
+  return (badName ? 1 : 0) + texts.filter(tooLong).length;
 }
 
 /** Converts what went wrong when bxapi stored a file that a person added. */
@@ -229,6 +253,24 @@ export class PersonalAdventures {
   }
 
   /**
+   * What a person with the invite code of a game with no referee may read about its adventure.
+   *
+   * @param tableId - The game's table ID.
+   * @param adventureId - The game's adventure.
+   * @returns The fields, or `null` when the server no longer has the adventure or can't read it now.
+   */
+  async invited(tableId: string, adventureId: string): Promise<InvitedAdventure | null> {
+    const own = this.ofGame(tableId);
+    const found =
+      own !== null
+        ? playable(own, adventureId, 'added')
+        : (await this.included().catch(() => [])).find((each) => each.id === adventureId);
+    if (found === undefined) return null;
+    const { name, description, hooks, party, town } = found;
+    return { name, description, hooks, party, town };
+  }
+
+  /**
    * Adds an adventure from a file.
    *
    * @param user - The person.
@@ -237,7 +279,8 @@ export class PersonalAdventures {
    * @throws ApiError `content_invalid` with `reason` and `problem_count` for a file that can't be played.
    */
   add(user: User, file: unknown): Promise<AddedAdventure> {
-    if (!AdventureFile.safeParse(file).success) throw refusedFile('not_adventure');
+    const envelope = AdventureFile.safeParse(file);
+    if (!envelope.success) throw refusedFile('not_adventure');
     return this.additions.run(user.id, async () => {
       const document = JSON.stringify(file);
       const known = this.ctx.db.get(
@@ -247,6 +290,8 @@ export class PersonalAdventures {
         hashOf(document),
       );
       if (known !== undefined) return { adventure: fromRow(known), added: false };
+      const unfit = unfitTexts(envelope.data.payload);
+      if (unfit > 0) throw refusedFile('problems', unfit);
       this.requireRoom(user.id);
       let stored: StoredAdventure;
       try {
@@ -421,6 +466,16 @@ export class PersonalAdventures {
   }
 }
 
+/** The longest that the server reads on through a file it already refused. */
+const REFUSED_UPLOAD_MS = 10_000;
+
+/** Reads the rest of a request's body and drops it, until it ends, the connection closes, or the time is up. */
+async function restOf(body: Readable): Promise<void> {
+  body.resume();
+  // A sender who goes away, or who takes too long, gets the same answer.
+  await finished(body, { signal: AbortSignal.timeout(REFUSED_UPLOAD_MS) }).catch(() => undefined);
+}
+
 /** The SHA-256 hash of a document. */
 function hashOf(document: string): string {
   return createHash('sha256').update(document).digest('hex');
@@ -435,6 +490,14 @@ function hashOf(document: string): string {
  */
 export function registerPersonalAdventureRoutes(app: FastifyInstance, ctx: Context): void {
   const personal = ctx.personalAdventures;
+  // A stored adventure is the largest thing a person can add to the host's storage.
+  const requireKey = async (request: FastifyRequest): Promise<void> =>
+    requireHostKey(
+      ctx,
+      request,
+      hostKeyHeader(request),
+      'Enter the host key from the server host to start a game.',
+    );
   const adventureId = (request: FastifyRequest) => AdventureParams.parse(request.params).adventureId;
 
   app.get('/api/adventures', async (request) => ({ items: await personal.list(request.user?.id ?? null) }));
@@ -446,9 +509,14 @@ export function registerPersonalAdventureRoutes(app: FastifyInstance, ctx: Conte
   app.post(
     '/api/adventures',
     {
+      // After the server reads the file. An answer in the middle of an upload can close the connection, and the browser
+      // then never reads the refusal.
+      preHandler: requireKey,
       bodyLimit: LIMITS.adventureBodyBytes,
       // What this throws goes on to the server's error handler.
-      errorHandler: (error) => {
+      errorHandler: async (error, request) => {
+        // Answering in the middle of an upload can close the connection before the browser reads the refusal.
+        if (!request.raw.readableEnded) await restOf(request.raw);
         throw bodyError(error);
       },
     },
@@ -458,7 +526,7 @@ export function registerPersonalAdventureRoutes(app: FastifyInstance, ctx: Conte
     },
   );
 
-  app.post('/api/adventures/roll', async (request, reply) => {
+  app.post('/api/adventures/roll', { preHandler: requireKey }, async (request, reply) => {
     const choices = parseBody(RollPlayableRequest, request);
     return reply.status(201).send(await personal.roll(ctx.auth.user(request), choices, request.id));
   });

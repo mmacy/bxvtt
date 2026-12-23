@@ -106,7 +106,7 @@ export function TableSettingsSummary() {
   if (table === null) return null;
   const { settings } = table;
   // A game keeps the rules it started with, which can differ from the table's rules for the next game.
-  const gameRuleset = table.phase === 'playing' ? (game?.ruleset ?? null) : null;
+  const gameRuleset = table.phase !== 'lobby' ? (game?.ruleset ?? null) : null;
   const play = gameRuleset ?? settings.ruleset;
   const option = (key: 'encumbrance' | 'xp_award_timing' | 'combat_mode' | 'tactical_side_turns') => {
     const rule = RULES_FOR_PLAY.find((candidate) => candidate.kind === 'select' && candidate.key === key);

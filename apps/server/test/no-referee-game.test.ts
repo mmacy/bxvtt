@@ -238,7 +238,9 @@ describe('a game with no referee', () => {
     expect(await alice.client.getTable(table.id)).toMatchObject(secret);
 
     // A handler that serializes its own response is checked too.
-    vi.spyOn(ctx.tables, 'detail').mockImplementation(() => JSON.stringify(secret) as unknown as TableDetail);
+    vi.spyOn(ctx.tables, 'detailFor').mockImplementation(
+      () => JSON.stringify(secret) as unknown as TableDetail,
+    );
     alice.received.length = 0;
     expect((await refused(alice.client.getTable(game.id))).code).toBe('internal_error');
     expect(alice.received.join()).not.toContain('altar');

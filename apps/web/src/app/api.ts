@@ -113,6 +113,10 @@ const FIXED: Record<string, ProblemText> = {
       'A referee approved your rejoin request in another browser, which signed this browser out. Keep playing in that browser, or open the table invite link here and choose "I\'ve played at this table before".',
   },
   referee_required: { title: 'Only a referee can do that', detail: 'Ask the referee at your table.' },
+  name_required: {
+    title: 'Choose your name first',
+    detail: 'Other players at the table see this name. You can change it anytime.',
+  },
   host_key_required: {
     title: 'Host key required to create a table',
     detail: 'Enter the host key from the server host.',

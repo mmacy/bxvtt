@@ -7,8 +7,15 @@ import { USER_COLORS } from '@bxvtt/shared/protocol';
 import { Database, SCHEMA_VERSION } from './db';
 import { standardRuleset } from './rulesets';
 
-/** Takes out what layout version 19 added. */
-const UNDO_VERSION_19 = `
+/** Takes out what layout version 20 added. */
+const UNDO_VERSION_20 = `
+  ALTER TABLE members DROP COLUMN last_played_at;
+  ALTER TABLE tables DROP COLUMN last_connected_at;
+  ALTER TABLE tables DROP COLUMN next_table_id;
+`;
+
+/** Takes a new database back to layout version 18, before anyone stood in for another. */
+const UNDO_VERSION_19 = `${UNDO_VERSION_20}
   ALTER TABLE declarations DROP COLUMN for_user_id;
   ALTER TABLE tactical_declarations DROP COLUMN for_user_id;
 `;
@@ -476,6 +483,30 @@ describe('the database layout', () => {
       user_id: 'usr_1',
       for_user_id: null,
     });
+    db.close();
+  });
+
+  it('counts a version 19 database as connected to at its upgrade, and forgets a next game that is deleted', () => {
+    new Database(dir).close();
+    const raw = new DatabaseSync(join(dir, 'bxvtt.db'));
+    raw.exec(`${UNDO_VERSION_20}
+      INSERT INTO users (id, name, color, token_hash, created_at) VALUES ('usr_1', 'Rhea', '#e69f00', 'h', 'now');
+      INSERT INTO tables (id, name, invite_code, created_by, created_at, party_control, auto_resolve, autosave,
+        refereed, adventure_id)
+        VALUES ('tbl_1', 'Barrow', 'code', 'usr_1', '2026-01-01T00:00:00Z', 'anyone', 1, 1, 0, 'builtin-barrow'),
+          ('tbl_2', 'Barrow', 'code2', 'usr_1', '2026-01-01T00:00:00Z', 'anyone', 1, 1, 0, 'builtin-barrow');
+      INSERT INTO members (table_id, user_id, role, joined_at) VALUES ('tbl_1', 'usr_1', 'player', 'now');
+      PRAGMA user_version = 19;`);
+    raw.close();
+    const db = new Database(dir);
+    expect(db.get('PRAGMA user_version')).toEqual({ user_version: SCHEMA_VERSION });
+    expect(db.get('SELECT last_played_at FROM members')).toEqual({ last_played_at: null });
+    expect(
+      db.get("SELECT count(*) AS n FROM tables WHERE last_connected_at > strftime('%Y', 'now', '-1 day')"),
+    ).toEqual({ n: 2 });
+    db.run("UPDATE tables SET next_table_id = 'tbl_2' WHERE id = 'tbl_1'");
+    db.run("DELETE FROM tables WHERE id = 'tbl_2'");
+    expect(db.get('SELECT id, next_table_id FROM tables')).toEqual({ id: 'tbl_1', next_table_id: null });
     db.close();
   });
 

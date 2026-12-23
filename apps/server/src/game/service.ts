@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import type { CommandOutcome, RefereeView, SessionCommands, SessionInfo } from '@bxvtt/shared/bxapi';
 import type {
   AddMemberRequest,
@@ -87,6 +88,7 @@ import {
 import { firstArrival, nextArrival, startsStretch, stillArriving } from './arrivals';
 import type { LabelBook } from './labels';
 import { dungeonNames, entryNames, itemNames, learnLabels, levelNames, newLabelBook } from './labels';
+import { gameProgress, lastStanding } from './progress';
 
 /** What the server holds in memory about a table's game, at one revision. */
 export interface LiveGame {
@@ -403,7 +405,8 @@ export class GameService {
     learnLabels(live.labels, live.view);
     this.live.set(tableId, live);
     this.recordStartHour(tableId, sessionId, view);
-    if (this.reconcileRoster(tableId, sessionId, view)) this.ctx.tables.broadcastTable(tableId);
+    const progressed = !this.ctx.tables.isRefereed(tableId) && this.recordState(live);
+    if (this.reconcileRoster(tableId, sessionId, view) || progressed) this.ctx.tables.broadcastTable(tableId);
     return live;
   }
 
@@ -578,6 +581,30 @@ export class GameService {
       sessionId,
       record: { ...rest, sessions, ...(startHour === undefined ? {} : { start_hour: startHour }) },
     });
+  }
+
+  /**
+   * Records where the game stands in the table's game record: its mode, whether it ended, and in a game with no referee,
+   * what a list of the person's games shows of it.
+   *
+   * @param live - The game.
+   * @returns Whether that changed what the table's description says, so the caller sends it with `broadcastTable`.
+   */
+  private recordState(live: LiveGame): boolean {
+    const { tableId, sessionId, mode, ended, view } = live;
+    const game = this.ctx.tables.game(tableId);
+    if (game === null || game.sessionId !== sessionId) return false;
+    const { record } = game;
+    const progress = this.ctx.tables.isRefereed(tableId)
+      ? undefined
+      : gameProgress(mode, view, record.progress, now());
+    const next = { ...record, mode, ended, ...(progress === undefined ? {} : { progress }) };
+    if (!isDeepStrictEqual(next, record)) this.ctx.tables.setGame(tableId, { sessionId, record: next });
+    return (
+      record.mode !== mode ||
+      record.ended !== ended ||
+      record.progress?.finished?.at !== progress?.finished?.at
+    );
   }
 
   /**
@@ -759,6 +786,7 @@ export class GameService {
       // The game's rules go to every member. Nothing else of the referee view does.
       ruleset: live.ruleset,
       max_party_size: this.ctx.engine.maxPartySize,
+      ...(this.ctx.tables.isRefereed(live.tableId) ? {} : { last_standing: lastStanding(live.view) }),
     };
   }
 
@@ -961,6 +989,7 @@ export class GameService {
         }
       });
       const live = await this.load(tableId, session.id);
+      this.ctx.tables.notePlayed(tableId, user.id);
       this.ctx.log.info({ table: tableId, session: session.id }, 'game started');
       this.ctx.feed.system(tableId, user.id, 'game_started', {
         session_id: session.id,
@@ -1042,6 +1071,7 @@ export class GameService {
       this.ctx.db.run('DELETE FROM tactical_declarations WHERE table_id = ?', tableId);
     });
     const live = await this.load(tableId, session.id);
+    this.ctx.tables.notePlayed(tableId, null);
     // The session the restore replaced is unreachable now. Its saves are documents of their own, so they stay.
     await this.ctx.janitor.retireSessionsLocked(tableId);
     this.ctx.hub.broadcast(tableId, {
@@ -1803,14 +1833,8 @@ export class GameService {
     // goes out asks again until then.
     await this.refreshLegal(live);
     const rosterChanged = this.reconcileRoster(live.tableId, live.sessionId, live.view, previous);
-    const game = this.ctx.tables.game(live.tableId);
-    if (game !== null && (game.record.mode !== live.mode || game.record.ended !== live.ended)) {
-      this.ctx.tables.setGame(live.tableId, {
-        sessionId: game.sessionId,
-        record: { ...game.record, mode: live.mode, ended: live.ended },
-      });
-      this.ctx.tables.broadcastTable(live.tableId);
-    }
+    this.ctx.tables.notePlayed(live.tableId, meta.userId);
+    if (this.recordState(live)) this.ctx.tables.broadcastTable(live.tableId);
     // What the referee does with a member whom only the referee orders reaches the players as a referee command does:
     // through its events alone. The command's type can say what the players don't see, as `prepare_spells` does for a
     // companion who poses as a fighter. The temple's patient doesn't act, and the purchase is the party's.
@@ -1962,9 +1986,11 @@ export class GameService {
    * way.
    *
    * @param tableId - The table ID.
+   * @param stillWanted - Asked once the lock is held, and the table stays when it answers `true`.
    */
-  async deleteTable(tableId: string): Promise<void> {
+  async deleteTable(tableId: string, stillWanted: () => boolean = () => false): Promise<void> {
     await this.locked(tableId, async () => {
+      if (stillWanted()) return;
       this.live.delete(tableId);
       this.battle.forgetTable(tableId);
       this.tactical.forgetTable(tableId);

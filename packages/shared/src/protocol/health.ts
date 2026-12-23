@@ -10,8 +10,8 @@ export const Health = z.object({
   status: z.enum(['ok', 'degraded']),
   version: z.string(),
   /**
-   * Whether creating a table needs the host key, so the home page can show the key field before a first attempt
-   * fails. Optional in the type so that older fixtures still compile. This server always sends it.
+   * Whether creating a table, and adding or rolling an adventure of one's own, needs the host key, so the home page
+   * can show the key field before a first attempt fails. Optional in the type so that older fixtures still compile. This server always sends it.
    */
   host_key_required: z.boolean().optional(),
   uptime_seconds: z.number(),

@@ -81,12 +81,13 @@ export class BxapiJanitor {
   }
 
   /**
-   * Cleans up everything it can: the sessions every table no longer plays, and the deletions that failed before.
-   * The server runs it at startup and every hour.
+   * Cleans up everything it can: the games with no referee that nobody used for a day, the sessions every table no longer
+   * plays, and the deletions that failed before. The server runs it at startup and every hour.
    *
-   * @returns How many resources it deleted.
+   * @returns How many bxapi resources it deleted.
    */
   async sweep(): Promise<number> {
+    await this.ctx.tables.removeUnused();
     let deleted = await this.ctx.personalAdventures.purge();
     const stale = this.ctx.db.all(
       `SELECT DISTINCT ts.table_id FROM table_sessions ts JOIN tables t ON t.id = ts.table_id

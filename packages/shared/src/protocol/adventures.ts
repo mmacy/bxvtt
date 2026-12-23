@@ -261,6 +261,23 @@ export const PlayableAdventure = z.strictObject({
 /** An adventure that a person can start a game with no referee from. */
 export type PlayableAdventure = z.infer<typeof PlayableAdventure>;
 
+/** What the page of an invite code says about a game's adventure: the parts that a player may read before play. */
+export const InvitedAdventure = PlayableAdventure.pick({
+  name: true,
+  description: true,
+  hooks: true,
+  party: true,
+  town: true,
+});
+/** What the page of an invite code says about a game's adventure. */
+export type InvitedAdventure = z.infer<typeof InvitedAdventure>;
+
+/**
+ * The header that carries the server's host key on `POST /api/adventures` and `POST /api/adventures/roll`, whose bodies
+ * have no place for it. The key is percent-encoded, as `encodeURIComponent` does it, because a header holds only ASCII.
+ */
+export const HOST_KEY_HEADER = 'x-host-key';
+
 /**
  * Response of `GET /api/adventures`: the person's own adventures, newest first, and then the server's. Without a user
  * token, only the server's.

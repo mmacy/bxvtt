@@ -83,7 +83,7 @@ function nestingDepth(value: unknown): number {
  */
 export async function createServer(config: Config): Promise<Server> {
   const app = Fastify({
-    logger: { level: config.logLevel, redact: ['req.headers.authorization'] },
+    logger: { level: config.logLevel, redact: ['req.headers.authorization', 'req.headers["x-host-key"]'] },
     bodyLimit: LIMITS.jsonBodyBytes,
     logController: new LogController({ disableRequestLogging: true }),
     requestIdHeader: false,
@@ -157,7 +157,10 @@ export async function createServer(config: Config): Promise<Server> {
   ctx.tables = new TableStore(ctx);
   ctx.hub = new Hub(
     (tableId, userId) => ctx.tables.roleOf(tableId, userId),
-    (tableId) => ctx.away.announce(tableId),
+    (tableId) => {
+      ctx.tables.noteConnected(tableId);
+      ctx.away.announce(tableId);
+    },
     (tableId, message) => {
       if (ctx.tables.isRefereed(tableId)) return true;
       try {
