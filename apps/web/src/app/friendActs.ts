@@ -3,7 +3,13 @@
  * refusal of an act that came after a friend's.
  */
 import type { ActedFirst, FeedEntry, GameEntry, TableDetail } from '@bxvtt/shared/protocol';
-import { dungeonName, extendContextWithEntryNames, memberName, type TextContext } from '@bxvtt/shared/text';
+import {
+  dungeonName,
+  extendContextWithEntryNames,
+  memberName,
+  nameInSentence,
+  type TextContext,
+} from '@bxvtt/shared/text';
 
 /** The commands that say the same thing each time. */
 const FIXED_ACTS: Readonly<Record<string, string>> = {
@@ -42,7 +48,7 @@ function actOf(entry: GameEntry, ctx: TextContext): string | null {
     case 'enter_dungeon':
       for (const event of entry.events)
         if (event.event_type === 'location_entered' && event.location_kind === 'dungeon')
-          return `set out for ${event.display_name?.trim() || dungeonName(event.location_id, ctx)}`;
+          return `set out for ${nameInSentence(event.display_name?.trim() || dungeonName(event.location_id, ctx))}`;
       return null;
     case 'declare_tactical_round':
       for (const event of entry.events)

@@ -58,6 +58,14 @@ export function AwayNews() {
     }
   }, [noReferee, connected, feed, members, me, away]);
 
+  // The notice goes when the friend is back, because their characters follow their own orders again.
+  const wereAway = useRef<readonly string[]>([]);
+  useEffect(() => {
+    const now = away.map((person) => person.user_id);
+    for (const id of wereAway.current) if (!now.includes(id)) toast.dismiss(`away-${id}`);
+    wereAway.current = now;
+  }, [away]);
+
   // What friends did for this person. A round that waited long for a person who is here is no news of an absence, so only
   // the entries from an absence count: the page was closed, the connection was lost, or the server marked them away.
   const absent = useRef(true);

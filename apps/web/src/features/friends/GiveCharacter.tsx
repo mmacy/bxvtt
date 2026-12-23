@@ -14,7 +14,13 @@ import {
   type CompanyEntry,
 } from '@/app';
 import { Button, DropdownMenu, Icon, IconButton, LinkButton, type MenuEntry } from '@/ui';
+import { focusWhenSettled, memberRowButton } from '../sheet/focusAfter';
 import styles from './friends.module.css';
+
+/** Moves focus to the character's row, because the control that gave or took them goes. */
+function focusRow(memberId: string): void {
+  focusWhenSettled(() => memberRowButton(memberId));
+}
 
 /** Gives a player character to a person in the game, whose orders they follow from then on. */
 function useGive(): {
@@ -27,6 +33,8 @@ function useGive(): {
     give: (character, to) =>
       void run(() => getApi().setSeat(tableId, character.id, to.user_id), {
         errorTitle: `Couldn't give ${character.name} to ${to.name}`,
+      }).then(({ ok }) => {
+        if (ok) focusRow(character.id);
       }),
     busy: pending,
   };
@@ -52,7 +60,13 @@ function useTake(person: CompanyEntry): { take: () => void; busy: boolean } | nu
   const { run, pending } = useApiAction();
   if (!noReferee || alone || away || me === null || !playable(person) || person.orderedBy !== null)
     return null;
-  return { take: () => void run(() => getApi().setSeat(tableId, person.id, me)), busy: pending };
+  return {
+    take: () =>
+      void run(() => getApi().setSeat(tableId, person.id, me)).then(({ ok }) => {
+        if (ok) focusRow(person.id);
+      }),
+    busy: pending,
+  };
 }
 
 /** Under a character that nobody plays, in the party panel: the link that makes the viewer their player. */

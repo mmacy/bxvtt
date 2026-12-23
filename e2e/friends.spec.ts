@@ -6,7 +6,7 @@ import type { Page } from '@playwright/test';
 import { describeViolations, seriousViolations } from './support/a11y';
 import { expect, test, type Actor } from './support/fixtures';
 import { gameInThePriory, openGame, startGameWithNoReferee } from './support/game';
-import { send } from './support/table';
+import { createCharacter, enterDungeon, send } from './support/table';
 
 const PHONE = { width: 390, height: 844 };
 
@@ -193,4 +193,112 @@ test('on a phone the people open as a sheet, and a character with no player can 
   await expect(
     ben.page.getByRole('region', { name: 'Story' }).getByText(`Ben plays ${second.name} now.`),
   ).toBeVisible();
+});
+
+/** Every word this file's screens have about people, which someone with the game to themselves must never see. */
+const ABOUT_PEOPLE = [
+  /\bfriends?\b/i,
+  /\bAway\b/i,
+  /\bNo (player|character)\b/i,
+  /has no character/,
+  /have no character/,
+  /You can add a character/,
+  /^(You|Yours|Someone|Stop)$/im,
+  /Step away|I'm back|stepped away/,
+  /Give (a character|to)/,
+  /Play this character/,
+  /Remove from game/,
+  /walking the party/,
+  /acted first|moved the party/,
+  /gave orders|give orders/,
+  /, for /,
+  /\bAna\b/,
+];
+
+/** All the text on the page, and the names of its controls. */
+function everyWord(page: Page): Promise<string> {
+  return page.evaluate(() =>
+    [
+      document.body.innerText,
+      ...[...document.querySelectorAll('[aria-label]')].map((element) => element.getAttribute('aria-label')),
+    ].join('\n'),
+  );
+}
+
+test('a person alone sees nothing about people, in town, on a sheet, or in the dungeon', async ({ crew }) => {
+  const ana = await crew.person('Ana');
+  const { page } = ana;
+  const { tableId, game } = await startGameWithNoReferee({ starter: ana });
+  const [first] = game.view.party;
+  if (first === undefined) throw new Error('The party is empty.');
+  await openGame(page, tableId);
+  const expectNobody = async (where: string) => {
+    const words = await everyWord(page);
+    expect(words, where).toContain(first.name);
+    for (const pattern of ABOUT_PEOPLE) expect(words, `${where}: ${String(pattern)}`).not.toMatch(pattern);
+  };
+  const sheet = async (where: string) => {
+    await page.getByRole('button', { name: first.name, exact: true }).click();
+    await expect(page.getByRole('dialog', { name: first.name })).toBeVisible();
+    await expectNobody(`${where}, a sheet`);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  };
+  await expectNobody('in town');
+  await sheet('in town');
+  await enterDungeon(ana.client, tableId, 'priory');
+  await expect(page.getByRole('application').first()).toBeVisible();
+  await send(ana.client, tableId, { command_type: 'move_party', direction: 'north' });
+  await expectNobody('in the dungeon');
+  await sheet('in the dungeon');
+  await page.setViewportSize(PHONE);
+  await page.getByRole('button', { name: /^Open (table )?panels$/ }).click();
+  await page.getByRole('tab', { name: /^Party/ }).click();
+  await expect(page.getByRole('button', { name: first.name, exact: true })).toBeVisible();
+  await expectNobody('on a phone');
+});
+
+test("a friend's walk shows where it goes, and anyone stops it", async ({ crew }) => {
+  crew.allowIssues(/409/);
+  const ana = await crew.person('Ana');
+  const ben = await crew.person('Ben');
+  const { tableId } = await together(ana, ben);
+  const { view } = await ben.client.getGame(tableId);
+  const { dungeon_id, level_number } = view.location;
+  if (dungeon_id == null || level_number == null) throw new Error('The party is in no dungeon.');
+  const walk = { id: crypto.randomUUID(), dungeon_id, level_number, to: { kind: 'way_out' as const } };
+  const step = () =>
+    ben.client.sendCommand(tableId, { command_type: 'move_party', direction: 'north' }, undefined, walk);
+  expect((await step()).accepted).toBe(true);
+  await expect(line(ana.page)).toContainText('Ben is walking the party to the way back to town.');
+
+  await line(ana.page).getByRole('button', { name: 'Stop' }).focus();
+  await ana.page.keyboard.press('Enter');
+  await expect(line(ana.page).getByRole('button', { name: 'Stop' })).toHaveCount(0);
+  await expect(line(ana.page)).toContainText('Ben moved the party.');
+  await expect(step()).rejects.toThrow();
+});
+
+test('a friend with no character brings one they made, or makes one', async ({ crew }) => {
+  const ana = await crew.person('Ana');
+  const ben = await crew.person('Ben');
+  const { tableId, inviteCode } = await startGameWithNoReferee({ starter: ana });
+  await ben.client.joinTable(inviteCode);
+  const made = await createCharacter(ben.client, { name: 'Odo', classId: 'fighter' });
+  const { page } = ben;
+  await openGame(page, tableId);
+  await page.getByRole('button', { name: 'Add a character' }).click();
+  const ways = page.getByRole('dialog', { name: 'Add a character' });
+  await ways.getByRole('button', { name: 'Make a character' }).click();
+  const wizard = page.getByRole('dialog');
+  await expect(wizard).toContainText(/class/i);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Add a character' }).click();
+  await ways.getByRole('button', { name: 'Use your characters' }).click();
+  await page.getByRole('checkbox', { name: /Odo/ }).check();
+  await page.getByRole('dialog').getByRole('button', { name: /^Add/ }).click();
+  await expect(page.getByRole('button', { name: made.name, exact: true })).toBeFocused();
+  await expect(page.getByText('You have no character in the party.')).toHaveCount(0);
 });

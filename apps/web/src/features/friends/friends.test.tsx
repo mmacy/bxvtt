@@ -192,6 +192,20 @@ describe('what a friend did', () => {
     expect(say('open_door')).toBeNull();
     expect(say('evade')).toBe('Cy had the party flee.');
     expect(say('end_tactical_turn')).toBe("Cy ended the party's turn.");
+    expect(
+      say('enter_dungeon', {
+        events: [
+          {
+            event_type: 'location_entered',
+            code: 'x',
+            visibility: 'player',
+            location_kind: 'dungeon',
+            location_id: 'priory',
+            display_name: 'The priory',
+          },
+        ] as unknown as GameEntry['events'],
+      }),
+    ).toBe('Cy set out for the priory.');
     expect(say('cast_spell')).toBeNull();
   });
 
