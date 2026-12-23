@@ -148,20 +148,19 @@ export function LobbyPage({ banner }: { banner?: ReactNode }) {
   }, [referee, tableId, reload]);
 
   if (table === null) return null;
-  const refereeNames = members.filter((m) => m.role === 'referee').map((m) => m.name);
   const adventure = adventures?.find((a) => a.id === selected) ?? null;
   const online = members.filter((m) => m.online).length;
 
   const blocks = {
     main: (
       <div key="main" className={styles.main}>
-        <Panel title="Party" meta={`${table.roster.length} in marching order`}>
+        <Panel title="Party">
           <RosterPanel />
         </Panel>
         {/* Every member reads the settings early, and a referee sets them before the players create characters. */}
         <TableSettingsPanel />
         {referee && (
-          <Panel title="Adventure" meta="Only referees see this until the game starts">
+          <Panel title="Adventure" meta="Referees only">
             <AdventurePicker
               tableId={table.id}
               adventures={adventures}
@@ -183,9 +182,7 @@ export function LobbyPage({ banner }: { banner?: ReactNode }) {
           </Panel>
         ) : (
           <>
-            <Banner tone="neutral" icon="hourglass" title="Waiting for the referee to start">
-              You'll enter the game automatically as soon as the referee starts it.
-            </Banner>
+            <Banner tone="neutral" icon="hourglass" title="Waiting for the referee to start" />
             <LobbySaves />
           </>
         )}
@@ -223,7 +220,7 @@ export function LobbyPage({ banner }: { banner?: ReactNode }) {
       }
       nav={
         <RouterLink to="/" className={styles.navLink}>
-          Your tables
+          Home
         </RouterLink>
       }
       headerActions={
@@ -245,11 +242,6 @@ export function LobbyPage({ banner }: { banner?: ReactNode }) {
           <div>
             <p className={styles.kicker}>Lobby</p>
             <h1 className={styles.title}>{table.name}</h1>
-            <p className={styles.lead}>
-              {referee
-                ? 'Gather the party, choose an adventure, and start the game when everyone is ready.'
-                : `${refereeNames.length > 0 ? refereeNames.join(' and ') : 'The referee'} will start the game when everyone is ready. Add your characters to the party while you wait.`}
-            </p>
           </div>
           <div className={styles.headerMeta}>
             <Badge tone="success" icon="users">
@@ -257,7 +249,7 @@ export function LobbyPage({ banner }: { banner?: ReactNode }) {
             </Badge>
             {caller.member && (
               <Badge tone="neutral" icon="flag">
-                {caller.isMe ? 'You are the caller' : `${caller.member.name} is the caller`}
+                Caller: {caller.isMe ? 'you' : caller.member.name}
               </Badge>
             )}
           </div>

@@ -12,16 +12,12 @@ export function inviteLink(inviteCode: string, origin: string = window.location.
  * Copies a table's invite link and confirms with a toast.
  *
  * @param inviteCode - The table's invite code.
- * @param description - The toast's second line, or `null` for none.
  */
-export async function copyInviteLink(
-  inviteCode: string,
-  description: string | null = 'Share this link with players so they can join the table.',
-): Promise<void> {
+export async function copyInviteLink(inviteCode: string): Promise<void> {
   const link = inviteLink(inviteCode);
   try {
     await navigator.clipboard.writeText(link);
-    toast.success('Invite link copied', description === null ? undefined : { description });
+    toast.success('Invite link copied');
   } catch {
     toast.info('Copy the invite link', { description: link, duration: 15_000 });
   }
@@ -42,19 +38,18 @@ export function InvitePanel() {
   const regenerate = async () => {
     const result = await run(() => getApi().regenerateInviteCode(table.id), {
       success: 'Invite link replaced',
-      errorTitle: "Couldn't replace invite link",
+      errorTitle: "Couldn't replace the invite link",
     });
     if (result.ok) store.getState().receiveTable(result.value);
   };
 
   return (
     <div className={styles.invite}>
-      <p className={styles.note}>Anyone with this link can join the table as a player.</p>
+      <p className={styles.note}>Anyone with this link can join.</p>
       <CopyField
         value={link}
         label="Invite link"
         copyLabel="Copy"
-        tooltip="Copy the invite link to send to your players"
         onCopy={() => void copyInviteLink(inviteCode)}
       />
       {referee && (
@@ -66,7 +61,7 @@ export function InvitePanel() {
             open={confirming}
             onOpenChange={setConfirming}
             title="Replace invite link?"
-            description="Anyone with the current link will no longer be able to use it to join. Current table members keep their places."
+            description="The current link stops working."
             confirmLabel="Replace invite link"
             onConfirm={regenerate}
           />

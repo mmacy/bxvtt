@@ -328,21 +328,19 @@ function Book({
             <IconButton
               icon="arrow-left"
               label="Back"
-              tooltip="Back to the previous page"
               shortcut={['Alt', 'Left']}
               variant="ghost"
               disabled={!nav.canGoBack}
-              disabledReason="This is the first page you opened, so there's no page to go back to."
+              disabledReason="This is the first page you opened."
               onClick={back}
             />
             <IconButton
               icon="arrow-right"
               label="Forward"
-              tooltip="Forward to the page you came back from"
               shortcut={['Alt', 'Right']}
               variant="ghost"
               disabled={!nav.canGoForward}
-              disabledReason="You haven't gone back, so there's no page to go forward to."
+              disabledReason="You haven't gone back."
               onClick={forward}
             />
           </div>
@@ -351,7 +349,7 @@ function Book({
             size="lg"
             className={styles.searchInput}
             wrapperClassName={styles.search}
-            placeholder="Search spells, monsters, items"
+            placeholder="Search"
             aria-label="Search the rules"
             role="combobox"
             aria-expanded={expandedList}
@@ -377,7 +375,7 @@ function Book({
           }
           className={styles.tabs}
         >
-          <TabsList aria-label="Sections of the rules reference" className={styles.tabList}>
+          <TabsList aria-label="Sections" className={styles.tabList}>
             <TabsTrigger value="home" icon="book">
               Contents
             </TabsTrigger>

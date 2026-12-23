@@ -26,7 +26,7 @@ export function ErrorFallback({
     <div role="alert" className={cx(styles.fallback, styles[size], className)}>
       <Icon name="skull" size={size === 'compact' ? 24 : 32} className={styles.icon} />
       <p className={styles.title}>{area} stopped working</p>
-      <p className={styles.text}>Try again, or reload the page if the problem continues.</p>
+      <p className={styles.text}>Reload the page if it keeps happening.</p>
       <div className={styles.actions}>
         {onRetry && (
           <Button variant="secondary" size="sm" icon="refresh" onClick={onRetry}>

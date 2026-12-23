@@ -734,7 +734,7 @@ describe('settling up', () => {
     expect(within(settle).queryByRole('checkbox')).not.toBeInTheDocument();
     expect(within(settle).queryByText('Bonuses')).not.toBeInTheDocument();
     expect(within(settle).queryByRole('button')).not.toBeInTheDocument();
-    expect(settle).toHaveTextContent('The party has no caller, so only a referee can settle up');
+    expect(settle).toHaveTextContent('The party has no caller.');
   });
 });
 

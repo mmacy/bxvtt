@@ -27,8 +27,7 @@ export function SpoilerGate({ children }: { children: ReactNode; what?: 'section
   return (
     <Card padding="lg" className={styles.spoilerCard}>
       <Banner tone="warning" title="Magic item spoilers">
-        Magic item entries reveal full effects and curses that characters normally discover only through play.
-        Continue only if you don&rsquo;t mind spoilers.
+        These entries tell what each item does and which are cursed.
       </Banner>
       <div className={styles.spoilerActions}>
         <Button variant="primary" icon="eye" onClick={accept}>

@@ -72,7 +72,7 @@ export function tableMenuItems(
     },
     { label: 'Sound and motion', icon: 'sound', onSelect: actions.openSoundMotion },
     { type: 'separator' },
-    { label: 'Your tables', icon: 'home', onSelect: actions.goHome },
+    { label: 'Home', icon: 'home', onSelect: actions.goHome },
     play &&
       referee &&
       returnToLobby !== undefined && {
@@ -155,7 +155,7 @@ export function useTableMenu(
           save,
           openSaves: () => ui.setSavesOpen(true),
           // The Friends popover comes with the people in the top bar. Until then the item copies the invite link.
-          invite: inviteCode === undefined ? undefined : () => void copyInviteLink(inviteCode, null),
+          invite: inviteCode === undefined ? undefined : () => void copyInviteLink(inviteCode),
           openGameRules: () => ui.setSettingsOpen(true),
           openRules: () => ui.openCompendium(),
           openShortcuts: () => ui.setShortcutsOpen(true),

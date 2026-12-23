@@ -79,11 +79,11 @@ test.describe('encounters', () => {
     const annChoices = annPanel.getByRole('list', { name: 'Encounter actions' });
     await expect(annChoices.getByRole('button', { name: 'Fight' })).toBeDisabled();
     await expect(annChoices.getByRole('button', { name: 'Fight' })).toHaveAccessibleDescription(
-      'Only the caller can start a battle. Sam is the caller.',
+      'Sam is the caller.',
     );
-    const reason = 'Only the caller can act for the party. Sam is the caller.';
+    const reason = 'Sam is the caller.';
     await expect(annPanel.getByText(reason, { exact: true })).toHaveCount(1);
-    await expect(annChoices).not.toContainText('Only the caller');
+    await expect(annChoices).not.toContainText(reason);
     // Goblins aren't undead, so there is nothing to turn.
     await expect(annChoices.getByRole('button', { name: 'Turn undead' })).toHaveCount(0);
     await shot(ann.page, 'encounter-not-caller');

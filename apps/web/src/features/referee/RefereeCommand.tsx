@@ -107,8 +107,7 @@ export function useRefereeCommand(): {
             failure: {
               status: 'conflict',
               commandType,
-              message:
-                'The game state changed before your command arrived. Review the current state and try again.',
+              message: "The command didn't run.",
               id,
             },
           };
@@ -241,12 +240,10 @@ export function CommandOutcome({
             ))
           )}
           {more > 0 && (
-            <p className={styles.muted}>{more === 1 ? 'And 1 more event.' : `And ${more} more events.`}</p>
+            <p className={styles.muted}>{more === 1 ? '1 more event.' : `${more} more events.`}</p>
           )}
         </div>
-        {onDismiss && (
-          <IconButton icon="close" label="Dismiss the result" size="sm" variant="ghost" onClick={onDismiss} />
-        )}
+        {onDismiss && <IconButton icon="close" label="Close" size="sm" variant="ghost" onClick={onDismiss} />}
       </div>
     );
     if (outcome.refusals.length === 0) return confirmation;
@@ -265,7 +262,7 @@ export function CommandOutcome({
     outcome.status === 'refused'
       ? 'Action not allowed'
       : outcome.status === 'conflict'
-        ? 'Game state changed'
+        ? 'The game changed'
         : outcome.status === 'skipped'
           ? 'Command skipped'
           : "Couldn't send command";

@@ -244,9 +244,9 @@ test('after a total party kill, a referee command that changes the story asks fi
     .click();
   await ruth.page.getByRole('tab', { name: 'Quests, flags, gates, and triggers' }).click();
   await ruth.page.getByRole('button', { name: 'Complete quest' }).first().click();
-  const guard = ruth.page.getByRole('alertdialog', { name: 'The game is over' });
-  await expect(guard).toContainText('The party has fallen, so the game is over.');
-  await expect(guard).toContainText('Restore a save to continue playing.');
+  const guard = ruth.page.getByRole('alertdialog', { name: 'Run “Complete a quest” in a finished game?' });
+  await expect(guard).toContainText("It changes the game's record.");
+  await expect(guard).toContainText('Restore a save to play on.');
   await shot(ruth.page, 'story-guard');
   await guard.getByRole('button', { name: 'Cancel' }).click();
   await expect(guard).toHaveCount(0);

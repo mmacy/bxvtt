@@ -94,7 +94,7 @@ export function cartCost(cart: readonly CartLine[], equipment: readonly Equipmen
  */
 export function addBlock(cost: number, left: number | null): string | null {
   if (left === null || cost <= left) return null;
-  return `This costs ${cost} gp, and you have ${Math.max(left, 0)} gp left.`;
+  return "You don't have enough gold.";
 }
 
 /** The rules of thumb a kit follows for what to wear: the first body armour, shield, and weapon go on. */
@@ -122,7 +122,7 @@ function DetailsButton({ item, detail }: { item: EquipmentSummary; detail: Equip
       trigger={
         // The button's name already ends "show details", so the tooltip isn't its description too. The name comes
         // from the visible text, with hidden separators, so it always contains what a speech user reads on screen.
-        <Tooltip content="Show this item's details" describe={false}>
+        <Tooltip content="Show details" describe={false}>
           <button type="button" className={styles.shopNameButton}>
             <span className={styles.shopIcon}>
               <Icon name={itemIcon(item.id, item.item_type)} size={16} />
@@ -325,14 +325,7 @@ export function OutfitStep({
     );
   };
 
-  const noMatch = (
-    <EmptyState
-      size="compact"
-      icon="search"
-      title="No matching equipment"
-      description="Try a shorter search or choose All."
-    />
-  );
+  const noMatch = <EmptyState size="compact" icon="search" title="No matching equipment" />;
 
   const columns: DataColumn<EquipmentSummary>[] = [
     {
@@ -386,15 +379,8 @@ export function OutfitStep({
           <div className={styles.shopActions}>
             {leftBadge && <Badge tone={leftBadge.tone}>{leftBadge.text}</Badge>}
             {kit && (
-              <Button
-                size="sm"
-                variant="secondary"
-                icon="chest"
-                tooltip="Replace your cart with the items in this kit that your gold covers"
-                onClick={onKit}
-                loading={equipment === null}
-              >
-                Fill with the {kit.toLowerCase()} kit
+              <Button size="sm" variant="secondary" icon="chest" onClick={onKit} loading={equipment === null}>
+                {cart.length > 0 ? 'Replace' : 'Fill'} with the {kit.toLowerCase()} kit
               </Button>
             )}
           </div>
@@ -476,7 +462,7 @@ export function OutfitStep({
           )}
           {gold.status === 'loading' && (
             <span className={styles.checking}>
-              <Spinner size={14} label="" /> Loading your gold
+              <Spinner size={14} label="" /> Loading
             </span>
           )}
           {gold.status === 'unknown' && <span className={styles.muted}>{gold.message}</span>}

@@ -215,8 +215,7 @@ function Party({ table, banner }: { table: TableDetail; banner?: ReactNode }) {
             </Panel>
           )}
           <Panel
-            title="Party"
-            meta={empty ? undefined : `${roster.length} in marching order`}
+            title={empty ? 'Party' : 'Marching order'}
             actions={
               !empty && mayRollAgain(table, me) && rolling !== 'party' ? (
                 <Button
@@ -262,12 +261,8 @@ function Party({ table, banner }: { table: TableDetail; banner?: ReactNode }) {
                     icon="users"
                     buttonIcon="dice"
                     primary
+                    className={styles.choice}
                     loading={rolling === 'party'}
-                    note={
-                      spec !== null && usual !== null && spec.min_level > usual.level
-                        ? `This adventure is written for ${levelsText(spec)}.`
-                        : undefined
-                    }
                     control={
                       <Field label="Characters">
                         <NumberInput
@@ -280,15 +275,27 @@ function Party({ table, banner }: { table: TableDetail; banner?: ReactNode }) {
                     }
                     onClick={() => rolls.rollParty(size ?? usual?.size ?? 1)}
                   >
-                    {`The game rolls a party of level ${usual?.level ?? 1} characters and outfits it.`}
+                    {spec !== null && usual !== null && spec.min_level > usual.level
+                      ? `This adventure is written for ${levelsText(spec)}, but the game rolls level ${usual.level} characters.`
+                      : null}
                   </ChoiceCard>
                   {available.length > 0 && (
-                    <ChoiceCard title="Use your characters" icon="user" onClick={() => setChoosing(true)}>
-                      They join as you made them.
+                    <ChoiceCard
+                      title="Use your characters"
+                      icon="user"
+                      className={styles.choice}
+                      onClick={() => setChoosing(true)}
+                    >
+                      {null}
                     </ChoiceCard>
                   )}
-                  <ChoiceCard title={makeLabel} icon="edit" onClick={() => setMaking(true)}>
-                    You choose the class, the gear, and the name.
+                  <ChoiceCard
+                    title={makeLabel}
+                    icon="edit"
+                    className={styles.choice}
+                    onClick={() => setMaking(true)}
+                  >
+                    {null}
                   </ChoiceCard>
                 </section>
               ) : (

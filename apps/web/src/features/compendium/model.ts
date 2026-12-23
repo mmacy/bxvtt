@@ -13,7 +13,6 @@ export interface SectionInfo {
   /** The singular name, for a result group or a breadcrumb: "Spell". */
   singular: string;
   icon: IconName;
-  blurb: string;
 }
 
 export const SECTIONS: readonly SectionInfo[] = [
@@ -22,63 +21,54 @@ export const SECTIONS: readonly SectionInfo[] = [
     label: 'Classes',
     singular: 'Class',
     icon: 'shield',
-    blurb: 'Requirements, hit dice, and level tables.',
   },
   {
     id: 'spells',
     label: 'Spells',
     singular: 'Spell',
     icon: 'spell',
-    blurb: 'Cleric and magic-user spells by level.',
   },
   {
     id: 'monsters',
     label: 'Monsters',
     singular: 'Monster',
     icon: 'skull',
-    blurb: 'Stat blocks, abilities, and treasure.',
   },
   {
     id: 'equipment',
     label: 'Equipment',
     singular: 'Equipment',
     icon: 'weapon-sword',
-    blurb: 'Weapons, armour, gear, and ammunition.',
   },
   {
     id: 'magic-items',
     label: 'Magic items',
     singular: 'Magic item',
     icon: 'wand',
-    blurb: 'Potions, rings, wands, swords, and more.',
   },
   {
     id: 'languages',
     label: 'Languages',
     singular: 'Language',
     icon: 'message',
-    blurb: 'The tongues a character can speak.',
   },
   {
     id: 'tables',
     label: 'Tables',
     singular: 'Table',
     icon: 'scroll',
-    blurb: 'Abilities, combat, encounters, and treasure.',
   },
   {
     id: 'commands',
     label: 'Actions',
     singular: 'Action',
     icon: 'hand',
-    blurb: 'Player and party actions by game mode.',
   },
   {
     id: 'rules',
     label: 'Rules',
     singular: 'Rules',
     icon: 'book',
-    blurb: 'Declaring, turns, moving, and fighting on the grid.',
   },
 ];
 
@@ -88,28 +78,25 @@ export function sectionInfo(id: SectionId): SectionInfo {
 
 /** The names of the rule table sets, in book order. */
 export const TABLE_SETS = [
-  { id: 'abilities', label: 'Ability scores', blurb: 'Modifiers, languages, and experience by score.' },
+  { id: 'abilities', label: 'Ability scores' },
   {
     id: 'combat',
     label: 'Combat',
-    blurb: 'Attack matrix, saving throws, turning undead, reactions, and experience awards.',
   },
   {
     id: 'encounters',
     label: 'Encounters',
-    blurb: 'Wandering monsters by dungeon level and non-player adventurers.',
   },
   {
     id: 'treasure',
     label: 'Treasure',
-    blurb: 'Treasure types, gems, magic item types, room stocking, and unguarded treasure.',
   },
 ] as const;
 
 export type TableSetId = (typeof TABLE_SETS)[number]['id'];
 
-export function tableSetInfo(id: string): { id: string; label: string; blurb: string } {
-  return TABLE_SETS.find((set) => set.id === id) ?? { id, label: titleFromId(id), blurb: '' };
+export function tableSetInfo(id: string): { id: string; label: string } {
+  return TABLE_SETS.find((set) => set.id === id) ?? { id, label: titleFromId(id) };
 }
 
 /** A page of the book. */

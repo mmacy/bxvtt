@@ -150,7 +150,7 @@ export function RunningTableForm() {
 
       <HintedSwitch
         label="Resolve rounds automatically"
-        description="A battle round resolves as soon as every character who can act has declared, instead of waiting for the caller or referee."
+        description="A battle round resolves as soon as every character who can act has declared."
         hint={autoResolveHint(settings.ruleset)}
         checked={settings.auto_resolve}
         // The switches hold while a change is on its way.

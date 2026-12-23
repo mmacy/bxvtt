@@ -164,9 +164,7 @@ export function ClassStep({
           title={`Your class is fixed as ${withArticle(classInSentence(classLabel(classId)))}`}
         >
           <span id={LOCK_NOTE_ID}>
-            {maxHitPoints
-              ? 'You took the maximum hit points for these ability scores.'
-              : 'You rolled hit points for these ability scores.'}
+            {maxHitPoints ? 'You took the maximum hit points.' : 'You rolled hit points.'}
           </span>
         </Banner>
       )}

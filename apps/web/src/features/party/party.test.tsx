@@ -81,7 +81,7 @@ describe('who may do what', () => {
   const members = [person(ME, 'Ana'), person(BEN, 'Ben'), person('usr_cy', 'Cy')];
 
   it('lets a person begin only with a character in the party', () => {
-    expect(beginBlock([], ME)).toBe('The party has no characters yet.');
+    expect(beginBlock([], ME)).toBe('The party has no characters.');
     expect(beginBlock([entry('Wren', BEN)], ME)).toBe('You have no character in the party.');
     expect(beginBlock([entry('Wren')], ME)).toBeNull();
   });
@@ -90,10 +90,10 @@ describe('who may do what', () => {
     const table = { members, roster: [entry('Wren')] };
     expect(friendsWithoutCharacter(table, new Set([ME]), ME)).toBeNull();
     expect(friendsWithoutCharacter(table, new Set([ME, BEN]), ME)).toBe(
-      'Ben has no character yet and can add one in town.',
+      'Ben has no character, but can add one in town.',
     );
     expect(friendsWithoutCharacter(table, new Set([ME, BEN, 'usr_cy']), ME)).toBe(
-      'Ben and Cy have no characters yet and can add them in town.',
+      'Ben and Cy have no characters, but can add them in town.',
     );
   });
 
@@ -123,7 +123,7 @@ describe('who may do what', () => {
 
   it('names what each person has', () => {
     expect(characterLine([entry('Wren'), entry('Osric')], ME)).toBe('Wren and Osric');
-    expect(characterLine([entry('Wren')], BEN)).toBe('No character yet');
+    expect(characterLine([entry('Wren')], BEN)).toBe('No character');
   });
 });
 
@@ -132,9 +132,13 @@ describe('an empty party', () => {
     const { api, user, store } = open(game());
     api.rollParty.mockResolvedValue(game({ roster: [entry('Wren', ME, { ready_made: true })] }));
     // The adventure is written for higher levels than the party that the game rolls.
-    expect(await screen.findByText('This adventure is written for levels 3 to 5.')).toBeInTheDocument();
+    expect(
+      await screen.findByText(
+        'This adventure is written for levels 3 to 5, but the game rolls level 1 characters.',
+      ),
+    ).toBeInTheDocument();
     expect(screen.getByRole('spinbutton', { name: 'Characters' })).toHaveValue('3');
-    expect(begin()).toHaveAccessibleDescription('The party has no characters yet.');
+    expect(begin()).toHaveAccessibleDescription('The party has no characters.');
     await user.click(button('Increase Characters'));
     await user.click(button('Roll a party'));
     expect(api.rollParty).toHaveBeenCalledWith(store.getState().tableId, { size: 4 });
@@ -160,14 +164,14 @@ describe('an empty party', () => {
     await user.click(button('Roll a party'));
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent("You're rolling too quickly");
-    expect(alert).toHaveTextContent('Wait 5 seconds, then roll again.');
+    expect(alert).toHaveTextContent('Wait 5 seconds.');
     api.rollParty.mockResolvedValue(
       game({ roster: ['Wren', 'Osric', 'Edda'].map((name) => entry(name, ME, { ready_made: true })) }),
     );
     await user.click(within(alert).getByRole('button', { name: 'Roll a party' }));
     expect(api.rollParty).toHaveBeenLastCalledWith(store.getState().tableId, { size: 3 });
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
-    expect(screen.getByText('3 in marching order')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Marching order' })).toBeInTheDocument();
   });
 });
 
@@ -218,7 +222,9 @@ describe('the party', () => {
     store.getState().receiveTable(game({ roster: [...ordered, entry('Maud', BEN)] }));
     answer(game({ roster: ordered }));
     expect(await screen.findByText('Maud')).toBeInTheDocument();
-    expect(screen.getByText('4 in marching order')).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('list', { name: 'Party in marching order' })).getAllByRole('listitem'),
+    ).toHaveLength(4);
   });
 
   it('has the adventure’s name with no link for a friend who may not read it, and asks for nothing refused', async () => {
@@ -261,7 +267,7 @@ describe('the start', () => {
     await user.click(begin());
     expect(api.startGame).not.toHaveBeenCalled();
     const ask = await screen.findByRole('alertdialog');
-    expect(ask).toHaveTextContent('Ben has no character yet and can add one in town.');
+    expect(ask).toHaveTextContent('Ben has no character, but can add one in town.');
     await user.click(within(ask).getByRole('button', { name: 'Begin now' }));
     expect(api.startGame).toHaveBeenCalledOnce();
   });
@@ -305,6 +311,36 @@ describe('friends', () => {
     api.setRosterPlayer.mockResolvedValue(store.getState().table ?? game());
     await user.click(screen.getByRole('menuitem', { name: 'Play this character' }));
     expect(api.setRosterPlayer).toHaveBeenCalledWith(store.getState().tableId, 'ros_Edda', ME);
+  });
+
+  it('names the character and the friend when a gift fails', async () => {
+    const { api, user } = open(
+      game({ members: [person(ME, 'Ana'), person(BEN, 'Ben')], roster: [entry('Wren')] }),
+    );
+    api.setRosterPlayer.mockRejectedValue(
+      new BxvttProblemError({
+        type: 'about:blank',
+        title: 'Forbidden',
+        status: 403,
+        code: 'forbidden',
+        detail: 'Ben plays Wren.',
+        no_referee: true,
+      }),
+    );
+    await user.click(button('More actions for Wren'));
+    await user.click(screen.getByRole('menuitem', { name: 'Give to Ben' }));
+    expect((await screen.findAllByText("Couldn't give Wren to Ben")).length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Ben plays Wren.').length).toBeGreaterThan(0);
+  });
+
+  it('says that the invite link was replaced', async () => {
+    const { api, user } = open(game());
+    api.regenerateInviteCode.mockResolvedValue({ ...game(), invite_code: 'EEEEE-FFFFF-GGGGG-HHHHH' });
+    await user.click(button('Replace link'));
+    const ask = await screen.findByRole('alertdialog', { name: 'Replace the invite link?' });
+    expect(ask).toHaveAccessibleDescription('The current link stops working.');
+    await user.click(within(ask).getByRole('button', { name: 'Replace link' }));
+    expect((await screen.findAllByText('Invite link replaced')).length).toBeGreaterThan(0);
   });
 
   it('gives a person with no character their own choices, and only the starter removes someone', () => {

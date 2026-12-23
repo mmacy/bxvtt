@@ -10,7 +10,7 @@ export function LicenseEntry() {
     return license.error ? (
       <CatalogProblem title="Couldn't load the license" result={license} />
     ) : (
-      <PageSkeleton label="Loading the license" />
+      <PageSkeleton />
     );
   }
   return (

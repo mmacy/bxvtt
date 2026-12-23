@@ -290,19 +290,17 @@ describe('EncounterPanel', () => {
     expect(screen.queryByRole('option', { name: 'Mirel' })).not.toBeInTheDocument();
   });
 
-  it('names the caller once above the choices, and gives each choice its own reason, for a player who is not the caller', async () => {
+  it('names the caller once above the choices, and gives each choice the reason, for a player who is not the caller', async () => {
     const api = createFakeApi();
     stubRules(api);
     const snapshot = fixtureSnapshot('encounter', 'player');
     const ruth = snapshot.table?.members.find((m) => m.role === 'referee')?.user_id ?? null;
     if (snapshot.table) snapshot.table.settings.caller_user_id = ruth;
     renderWithTable(<EncounterPanel />, { snapshot, api });
-    expect(
-      screen.getByText('Only the caller can act for the party. Ruth is the caller.'),
-    ).toBeInTheDocument();
+    expect(screen.getByText('Ruth is the caller.', { ignore: '[hidden]' })).toBeInTheDocument();
     const fight = screen.getByRole('button', { name: 'Fight' });
     expect(fight).toHaveAttribute('aria-disabled', 'true');
-    expect(fight).toHaveAccessibleDescription('Only the caller can start a battle. Ruth is the caller.');
+    expect(fight).toHaveAccessibleDescription('Ruth is the caller.');
   });
 
   it('leaves out turn undead when bxapi says nobody in the party turns undead', async () => {
@@ -846,7 +844,7 @@ describe('resolveRoundReason', () => {
   const early = { allowed: false, reason: 'Only a referee can resolve the round sooner.' };
 
   it('passes on the permission reason when the user may not resolve the round', () => {
-    const denied = { allowed: false, reason: 'Only the caller can resolve the round. Sam is the caller.' };
+    const denied = { allowed: false, reason: 'Sam is the caller.' };
     expect(resolveRoundReason({ canResolve: denied, canResolveEarly: early, auto: false, waiting: [] })).toBe(
       denied.reason,
     );

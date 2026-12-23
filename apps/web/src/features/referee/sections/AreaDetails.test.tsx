@@ -550,7 +550,7 @@ describe('a stuck door in the area key', () => {
     expect(button).toHaveFocus();
     // The badge says what changed.
     await waitFor(() => expect(button).not.toHaveAttribute('aria-busy', 'true'));
-    expect(screen.queryByRole('button', { name: 'Dismiss the result' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Close' })).toBeNull();
   });
 
   it('says why a stuck door didn’t change', async () => {

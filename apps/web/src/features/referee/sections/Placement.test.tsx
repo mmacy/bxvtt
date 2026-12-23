@@ -78,7 +78,7 @@ describe('placing the party in an area', () => {
     const { user } = renderPanel([14, 22], KITCHEN);
     await placeInKitchen(user);
     const panel = await arrival();
-    expect(panel).toHaveTextContent('The party is in the kitchen. Its monsters appear when the party moves');
+    expect(panel).toHaveTextContent("The room's monsters appear when the party moves inside it");
     expect(
       within(panel)
         .getAllByRole('button')
@@ -106,7 +106,7 @@ describe('placing the party in an area', () => {
       });
       await placeInKitchen(user);
       await waitFor(() => expect(api.sendCommand).toHaveBeenCalled());
-      expect(await screen.findByRole('button', { name: 'Dismiss the result' })).toBeVisible();
+      expect(await screen.findByRole('button', { name: 'Close' })).toBeVisible();
       expect(screen.queryByRole('group', { name: 'Arrival actions' })).toBeNull();
     },
     15_000,
@@ -147,7 +147,7 @@ describe('placing the party in an area', () => {
     );
     await placeInKitchen(user);
     expect(await screen.findByText('Quest failed: The Red Thumbs.')).toBeVisible();
-    expect(screen.getByText('And 2 more events.')).toBeVisible();
+    expect(screen.getByText('2 more events.')).toBeVisible();
   }, 15_000);
 });
 

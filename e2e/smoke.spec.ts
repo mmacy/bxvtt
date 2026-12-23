@@ -45,7 +45,7 @@ async function createWithWizard(actor: Actor, choices: WizardChoices): Promise<v
   await wizard.getByRole('button', { name: 'Continue' }).click();
   await wizard.getByRole('button', { name: choices.className }).click();
   await wizard.getByRole('button', { name: 'Continue' }).click();
-  await wizard.getByRole('button', { name: choices.canTrade ? 'Skip this step' : 'Continue' }).click();
+  await wizard.getByRole('button', { name: choices.canTrade ? 'Skip' : 'Continue', exact: true }).click();
   await wizard.getByRole('radiogroup', { name: 'Alignment' }).getByRole('radio', { name: 'Lawful' }).click();
   if (choices.spell) await wizard.getByRole('button', { name: choices.spell }).click();
   await wizard.getByRole('button', { name: 'Continue' }).click();

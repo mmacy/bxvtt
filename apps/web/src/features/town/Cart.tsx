@@ -91,7 +91,6 @@ export function CartPanel({
           tone="warning"
           title={`${problem.memberName} can't buy that`}
           onDismiss={onDismissProblem}
-          dismissLabel="Dismiss"
           actions={
             giver !== null &&
             lacked !== null && (
