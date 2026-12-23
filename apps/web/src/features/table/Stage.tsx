@@ -29,7 +29,7 @@ import {
   useBoardOpen,
 } from '@/features/combat';
 import { PlaceNewsAnnouncer, ScenePanel } from '@/features/explore';
-import { TownStage, useSquareOnArrival } from '@/features/town';
+import { SetOutCard, TownStage, useFocusAcrossTown, useSquareOnArrival } from '@/features/town';
 import { ConnectionBanner } from './ConnectionBanner';
 import { EndScreen } from './EndScreen';
 import { LastStanding, useLastStanding } from './LastStanding';
@@ -131,6 +131,7 @@ function AftermathSlot({ mode, phone }: { mode: string | null; phone: boolean })
 export function Stage() {
   const mode = useShownMode();
   useSquareOnArrival();
+  useFocusAcrossTown();
   const location = usePartyLocation();
   const aftermath = useCombatStage((s) => s.aftermath);
   // Below the phone breakpoint the battle and the summary after it fill the stage instead of floating over the map.
@@ -196,6 +197,7 @@ export function Stage() {
         >
           <ConnectionBanner floating />
           <RejoinPrompt />
+          <SetOutCard className={styles.floatingBanner} />
           <PickPrompt />
           {lastStanding && <LastStanding />}
           {!cardsInPage && <Moments place="map" holdJournal={holdJournal} />}

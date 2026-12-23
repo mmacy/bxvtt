@@ -52,7 +52,7 @@ function namesOrCount(people: readonly Retainer[], counted: string): string {
 export function settleSummary(waiting: readonly Retainer[]): string {
   const creditors = waiting.filter((member) => member.retainer.owed_cp > 0);
   if (creditors.length === 0)
-    return `The party owes ${namesOrCount(waiting, `its ${waiting.length} retainers`)} nothing, so settling up is free.`;
+    return `The party owes ${namesOrCount(waiting, `its ${waiting.length} retainers`)} nothing.`;
   const who = namesOrCount(creditors, `${creditors.length} retainers`);
   const owed = formatCopper(totalOwed(creditors));
   return creditors.length === 1 ? `${who} is owed ${owed}.` : `${who} are owed ${owed} in all.`;

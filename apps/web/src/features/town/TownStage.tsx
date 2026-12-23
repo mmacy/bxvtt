@@ -1,9 +1,11 @@
 import { useEffect, useRef, type ReactNode } from 'react';
-import { usePlayerView } from '@/app';
-import { Button } from '@/ui';
+import { usePageCollapsed, usePlayerView } from '@/app';
+import { Button, usePageFits } from '@/ui';
 import { LastStanding } from '@/features/table/LastStanding';
 import { Moments } from '@/features/table/Moments';
-import { useDraftUpkeep, useTownServices } from './hooks';
+import { useMoments } from '@/features/table/momentsStore';
+import { useHomecoming } from './homecoming';
+import { useDraftUpkeep, useShareOpenPlace, useTownServices } from './hooks';
 import { Masthead } from './Masthead';
 import { Outfitter } from './Outfitter';
 import { RestAndPrepare } from './RestAndPrepare';
@@ -26,10 +28,16 @@ const PAGES: Record<Exclude<TownSection, 'square'>, ReactNode> = {
 
 /**
  * Moves focus after the stage changes between the square and a page. Opening a page focuses its heading.
- * Returning to the square focuses the **Visit** button that opened the page, or the **Town services** heading when
+ * Returning to the square focuses the button that opened the page, or the **Town services** heading when
  * no card did. Coming back from selling treasure focuses the settle panel's heading.
  */
-function moveFocus(stage: HTMLElement, section: TownSection, card: number | null, settling: boolean) {
+function moveFocus(
+  stage: HTMLElement,
+  section: TownSection,
+  from: TownSection,
+  card: number | null,
+  settling: boolean,
+) {
   if (section !== 'square') {
     const settleHeading = settling ? stage.querySelector<HTMLElement>('[data-town-settle] h2') : null;
     if (settleHeading !== null) settleHeading.tabIndex = -1;
@@ -40,7 +48,10 @@ function moveFocus(stage: HTMLElement, section: TownSection, card: number | null
     heading?.focus();
     return;
   }
-  const button = card === null ? null : stage.querySelector<HTMLElement>(`[data-town-card="${card}"]`);
+  const button =
+    card === null
+      ? null
+      : stage.querySelector<HTMLElement>(`[data-town-card="${card}"][data-town-use="${from}"]`);
   if (button !== null) {
     button.focus();
     return;
@@ -52,8 +63,9 @@ function moveFocus(stage: HTMLElement, section: TownSection, card: number | null
 }
 
 /**
- * The stage while the party is in town: the town's name and description over a drawn village, then the square or
- * one page of the town. The square's cards open the pages, and a page's **Town square** button returns. Only the
+ * The stage while the party is in town: a drawn village, then the square or
+ * one page of the town. The page column beside the stage has the town's name and description, and the stage shows them
+ * where the column isn't on screen. The square's cards open the pages, and a page's **Town square** button returns. Only the
  * services that are legal for the viewer open.
  */
 export function TownStage() {
@@ -85,7 +97,8 @@ export function TownStage() {
   useEffect(() => {
     const requested = asked.current !== stored;
     asked.current = stored;
-    if (shown.current === section) return;
+    const from = shown.current;
+    if (from === section) return;
     shown.current = section;
     const stage = stageRef.current;
     // A page that closes or reopens because its service changed, not because the viewer asked, takes focus only
@@ -93,10 +106,22 @@ export function TownStage() {
     const active = document.activeElement;
     const lost = active === null || active === document.body || (stage?.contains(active) ?? false);
     if (stage !== null && (requested || lost))
-      moveFocus(stage, section, returnCard.current, backToSettle.current);
+      moveFocus(stage, section, from, returnCard.current, backToSettle.current);
     returnCard.current = null;
     backToSettle.current = false;
   }, [section, stored]);
+
+  useShareOpenPlace(section);
+  const pageFits = usePageFits();
+  const pageCollapsed = usePageCollapsed();
+  const pageShown = pageFits && !pageCollapsed;
+  const { homecoming, open: returnOpen, close: closeReturn } = useHomecoming();
+  // The return card has the levels of its own return, so the level card never shows them, here or in the dungeon later.
+  const returnSeq = homecoming?.seq ?? null;
+  useEffect(() => {
+    if (returnSeq === null) return;
+    return () => useMoments.getState().closeLevels(returnSeq);
+  }, [returnSeq]);
 
   if (view === null) return null;
 
@@ -104,7 +129,7 @@ export function TownStage() {
     <div ref={stageRef} className={styles.stage}>
       <TownShortcuts />
       <Masthead
-        townName={view.town_name}
+        townName={pageShown ? null : view.town_name}
         townDescription={view.town_description}
         adventureName={view.adventure_name}
         compact={section !== 'square'}
@@ -112,9 +137,9 @@ export function TownStage() {
       />
       {section === 'square' ? (
         <div className={styles.content}>
-          <Moments place="page" />
+          <Moments place="page" levelsExcept={returnSeq} />
           <LastStanding />
-          <Square />
+          <Square homecoming={returnOpen ? homecoming : null} onCloseReturn={closeReturn} />
         </div>
       ) : (
         <>
@@ -139,7 +164,7 @@ export function TownStage() {
             </Button>
           </div>
           <div className={styles.content} data-town-page="">
-            <Moments place="page" />
+            <Moments place="page" levelsExcept={returnSeq} />
             <LastStanding />
             {PAGES[section]}
           </div>

@@ -1,5 +1,5 @@
 /**
- * Which part of the town the table is looking at, and whether the leave dialog is open. `TownStage` renders
+ * Which part of the town the table is looking at, and whether the **Set out** dialog is open. `TownStage` renders
  * both, and the square's cards and the town's shortcuts change them, so the components share this small store.
  */
 import { create } from 'zustand';
@@ -36,9 +36,6 @@ export interface TownUiState {
   /** Whether the "set out" dialog is open. */
   leaveOpen: boolean;
   setLeaveOpen: (open: boolean) => void;
-  /** The dungeon whose **Set out** button opened the dialog, or `null` when the dialog picks the first one. */
-  leaveDungeonId: string | null;
-  setLeaveDungeonId: (dungeonId: string | null) => void;
   /** The member the viewer is shopping for, or `null` until they choose. */
   buyerId: string | null;
   setBuyerId: (memberId: string | null) => void;
@@ -61,8 +58,7 @@ export interface TownUiState {
 
 /** The outcome of a rest: the lines that describe what happened, or the reason it was refused. */
 export interface RestReport {
-  kind: string;
-  /** What changed: the game time that passed and any hit points recovered. */
+  /** The hit points that members recovered. */
   changes: string[];
   lines: string[];
   error: string | null;
@@ -76,7 +72,6 @@ const INITIAL = {
   sellingToSettle: false,
   settleDraft: [],
   leaveOpen: false,
-  leaveDungeonId: null,
   buyerId: null,
   outfitterSearch: '',
   restReport: null,
@@ -101,7 +96,6 @@ export const useTownUi = create<TownUiState>()((set) => ({
     }),
   clearBonuses: () => set({ settleDraft: [] }),
   setLeaveOpen: (leaveOpen) => set({ leaveOpen }),
-  setLeaveDungeonId: (leaveDungeonId) => set({ leaveDungeonId }),
   setBuyerId: (buyerId) => set({ buyerId }),
   setOutfitterSearch: (outfitterSearch) => set({ outfitterSearch }),
   setRestReport: (restReport) => set({ restReport }),

@@ -3,6 +3,7 @@ import { useActionLine, useCaller, useNoReferee, useShownMode, useTableSettings 
 import { ActionBar, Avatar, StatusLine, Tooltip } from '@/ui';
 import { CombatActions, TacticalActions } from '@/features/combat';
 import { ExploreActions, messageDuration, useMapFeedback } from '@/features/explore';
+import { TownActions } from '@/features/town';
 import styles from './table.module.css';
 
 /**
@@ -84,8 +85,7 @@ function ActionLine() {
 
 /**
  * The action bar under the stage, filled by the feature for the mode the screen shows, which stays `battle` while
- * the last round of a battle plays back. The play screen hides the bar in town, where the square's cards and the
- * town's shortcuts do its work.
+ * the last round of a battle plays back.
  */
 export function ShellActionBar() {
   const mode = useShownMode();
@@ -93,6 +93,7 @@ export function ShellActionBar() {
   const bar = (
     <ActionBar aria-label="Party actions" status={noReferee ? undefined : <CallerStatus />}>
       {mode === 'exploring' && <ExploreActions />}
+      {mode === 'town' && <TownActions />}
       {(mode === 'encounter' || mode === 'battle') && <CombatActions />}
       {mode === 'tactical' && <TacticalActions />}
     </ActionBar>

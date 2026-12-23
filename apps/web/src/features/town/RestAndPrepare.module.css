@@ -75,12 +75,6 @@
   background: var(--color-success-subtle);
 }
 
-.reportTitle {
-  margin: 0 0 var(--space-2);
-  color: var(--color-text-strong);
-  font-size: var(--text-md);
-}
-
 .reportLine {
   margin: 0;
   font-size: var(--text-sm);
