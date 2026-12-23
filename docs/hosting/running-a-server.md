@@ -101,6 +101,19 @@ bxvtt runs an automatic cleanup job at startup and every hour to delete `bxapi` 
 
 If storage reaches 100%, `bxapi` rejects writes and bxvtt returns HTTP 507 `bxapi_storage_full`. Free space by deleting finished tables or unneeded manual saves inside bxvtt, or restart `bxapi` with a higher `BXAPI_MAX_CLIENT_BYTES` (or `BXAPI_MAX_CLIENT_BYTES=0` to disable the cap).
 
+## Limit the memory bxapi uses
+
+An adventure file made of invalid values can make `bxapi` use gigabytes of memory before it refuses the file, about 2.4 GB for each megabyte of the file. bxvtt accepts files up to 8 MB, so one file can use all the memory of the computer. The problem is known and open in [osrlib-python#979](https://github.com/mmacy/osrlib-python/issues/979), and no version of `bxapi` fixes it.
+
+- **Set `BXVTT_HOST_KEY`:** Only people who have the key can then add an adventure, at a table or for a game with no referee. `npm run share` sets a key by itself.
+- **Limit the memory of `bxapi`:** The [container setup](containers.md#change-the-memory-limit) limits it to 2 GB and restarts it when it reaches the limit. On Linux with systemd, you can start `bxapi` from its checkout with the same limit:
+
+  ```sh
+  BXAPI_ALLOW_ANONYMOUS=true systemd-run --user --scope -p MemoryMax=2G -p MemorySwapMax=0 uv run bxapi
+  ```
+
+  When `bxapi` reaches the limit, the kernel stops it. Start it again with the same command.
+
 ## Update bxapi and bxvtt
 
 1. Back up `bxvtt.db` and `bxapi.db`.
@@ -176,7 +189,7 @@ Check these causes in order:
 
 ### Host key rejected (`That host key isn't right`)
 
-Copy the exact key printed by `npm run share` (or your `BXVTT_HOST_KEY` value) without leading or trailing spaces. After 10 failed host-key attempts from one IP address within 10 minutes, the server blocks table creation from that address for 10 minutes even if you enter the valid key.
+Copy the exact key printed by `npm run share` (or your `BXVTT_HOST_KEY` value) without leading or trailing spaces. After 10 failed host-key attempts from one IP address within 10 minutes, the server blocks everything that needs the key, such as creating a table, from that address for 10 minutes even if you enter the valid key.
 
 ### `npm run share` cannot find `cloudflared`
 

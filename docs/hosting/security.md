@@ -25,7 +25,7 @@ bxvtt is designed for groups of friends playing together without passwords, emai
 - **Rejoin requests require referee confirmation:** When a returning player lacks their previous browser token (such as after a quick tunnel URL changes), they present the invite code to view only the table's name and offline members' names and colors, then request to rejoin as a specific offline member. The browser polls with a one-time 256-bit secret. Approval by a referee does nothing until the requesting browser's next poll claims it within 30 seconds; only then does the server issue a new token and retire the tokens of all the member's other browsers (retained as `token_retired` for 90 days). The member's return links keep working. Referees cannot approve rejoin requests for their personal account.
 - **In a game with no referee, a friend can let someone back in:** Any member can approve a visitor who has the invite link and asks to come back as someone who isn't connected. Nobody can check who the visitor is, and a member can approve their own request from a second browser. An approval therefore gives the visitor that person's place in that one game, and never their profile, other games, characters, or sign-ins. The person whose place it was takes it back with one request that nobody has to approve.
 - **Referees hold full table authority:** A referee receives the complete adventure document, referee state, secret rolls, and referee notes, and can promote or remove members, reassign seats, run any referee command, or delete the table. Promote only people you trust.
-- **`BXVTT_HOST_KEY` gates new tables and personal adventures only:** When set, creating a table, starting a finished game again, and adding or rolling an adventure for games with no referee each require the matching host key in constant time (`npm run share` generates a 144-bit random host key automatically). Joining an existing table with an invite code requires no host key.
+- **`BXVTT_HOST_KEY` gates new tables and adventure files only:** When set, creating a table, starting a finished game again, adding or rolling an adventure for games with no referee, and checking or adding an adventure file at a table each require the matching host key, which the server compares in constant time. A referee whom another referee promoted needs the key too. A referee can roll a dungeon at a table and add it unread without the key, because `bxapi` writes that document. Joining an existing table with an invite code requires no host key. `npm run share` generates a 144-bit random host key automatically.
 - **`bxapi` stays private on loopback:** The browser never communicates with `bxapi`. Only the bxvtt server calls `bxapi`, authorizing every command against the user's table role and seat before forwarding it.
 
 ## Server guarantees and verification tests
@@ -96,6 +96,9 @@ The server uses the header only when the connection comes from loopback (`127.0.
 
 ## What bxvtt does not protect against
 
+- **Adventure files that use up the memory of the server:** An adventure file made of invalid values can make `bxapi` use gigabytes of memory before it refuses the file, about 2.4 GB for each megabyte. This is a known problem, open in [osrlib-python#979](https://github.com/mmacy/osrlib-python/issues/979). bxvtt can't recognize such a file, and the 8 MiB size limit doesn't prevent the problem. A save can do the same, but nobody can send one to bxvtt, which restores only saves that `bxapi` wrote. Two settings limit the damage:
+    - **The host key:** With `BXVTT_HOST_KEY` set, only people who have the key can send an adventure file. Without it, anyone who can open the server can.
+    - **A memory limit for `bxapi`:** The [container setup](containers.md#change-the-memory-limit) limits `bxapi` to 2 GB. At the limit, `bxapi` stops and starts again, and games stop until it's back. Without containers, [set a limit yourself](running-a-server.md#limit-the-memory-bxapi-uses).
 - **Compromised browser tokens:** Anyone who copies `bxvtt.identity` from a shared computer or unencrypted backup can act as that user. Signing out from the profile menu makes the server stop accepting that browser's token, so sign out before you leave a shared computer. Remove compromised members from the table (or replace all of their tokens through an approved rejoin request).
 - **Leaked return links:** Anyone who gets a return link, for example from a chat, a shared computer's browser history, or a copied note, can sign in as its maker. The server can't detect it. The maker can turn the links off and sign out every other browser in one step, but so can the person who has the link, and whoever acts first keeps the profile.
 - **Malicious or careless referees:** Referees see all hidden state, can alter the session, and verify returning players during rejoin approval.
@@ -110,14 +113,15 @@ The server uses the header only when the connection comes from loopback (`127.0.
 ## Host hardening checklist
 
 1. Build production bundles with `npm run build`.
-2. Require a strong host key (`export BXVTT_HOST_KEY="$(openssl rand -base64 24)"`, or let `npm run share` generate one).
+2. Require a strong host key (`export BXVTT_HOST_KEY="$(openssl rand -base64 24)"`, or let `npm run share` generate one). Give it only to people you trust to add adventure files.
 3. Keep `BXVTT_HOST=127.0.0.1` and never expose the bxvtt port directly via router port forwarding.
-4. Keep `bxapi` bound to `127.0.0.1` and never publish `bxapi` through a tunnel. If `bxapi` uses API keys, store `BXAPI_KEY` outside version-controlled files.
-5. Set `BXVTT_PUBLIC_ORIGINS` strictly to your tunnel's HTTPS origin (`npm run share` sets this automatically).
-6. On a named Cloudflare tunnel, enable **Always Use HTTPS** and consider gating access with **Cloudflare Access**.
-7. Share invite links over private channels; rotate the link (**Replace invite link**) if exposed, and remove former members.
-8. Back up `.data/bxvtt.db` and `bxapi.db` together into a `0700`-restricted directory.
-9. Run `npm audit` and update dependencies regularly before hosting public sessions.
-10. Monitor JSON server logs for unexpected `401`, `403`, or `429` spikes (request logs record method, query-stripped path, status, user ID, and client IP, never tokens, invite codes, return link secrets, or bodies).
+4. [Limit the memory of `bxapi`](running-a-server.md#limit-the-memory-bxapi-uses). The container setup does this for you.
+5. Keep `bxapi` bound to `127.0.0.1` and never publish `bxapi` through a tunnel. If `bxapi` uses API keys, store `BXAPI_KEY` outside version-controlled files.
+6. Set `BXVTT_PUBLIC_ORIGINS` strictly to your tunnel's HTTPS origin (`npm run share` sets this automatically).
+7. On a named Cloudflare tunnel, enable **Always Use HTTPS** and consider gating access with **Cloudflare Access**.
+8. Share invite links over private channels; rotate the link (**Replace invite link**) if exposed, and remove former members.
+9. Back up `.data/bxvtt.db` and `bxapi.db` together into a `0700`-restricted directory.
+10. Run `npm audit` and update dependencies regularly before hosting public sessions.
+11. Monitor JSON server logs for unexpected `401`, `403`, or `429` spikes (request logs record method, query-stripped path, status, user ID, and client IP, never tokens, invite codes, return link secrets, or bodies).
 
 The [container setup](containers.md) differs in two ways. bxvtt listens on every address of the server, so the firewall rule in its install steps limits port 8660 to your local network. bxapi listens on the server's loopback address and requires a key, which the install script generates.

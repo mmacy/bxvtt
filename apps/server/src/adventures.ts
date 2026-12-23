@@ -35,6 +35,7 @@ import type { Context } from './context';
 import type { Row } from './db';
 import { json, num, str, strOrNull } from './db';
 import { ApiError, notFound, parseBody } from './errors';
+import { hostKeyHeader, requireHostKey } from './host-key';
 import { now } from './ids';
 import { finishUpload, JsonBody, sendJsonBody } from './web';
 import { countOf } from './util';
@@ -1251,6 +1252,18 @@ export function registerAdventureRoutes(app: FastifyInstance, ctx: Context): voi
     },
   };
 
+  /**
+   * Returns the referee whose own file a request sends on to bxapi. The person needs the host key too, because a
+   * referee can make anyone at the table a referee, and a file of invalid values can take gigabytes of bxapi's memory
+   * (osrlib-python issue 979).
+   */
+  const requireFileSender = (request: FastifyRequest, tableId: string): User => {
+    const user = ctx.auth.user(request);
+    ctx.tables.requireReferee(tableId, user);
+    requireHostKey(ctx, request, hostKeyHeader(request), 'add_adventure');
+    return user;
+  };
+
   app.get('/api/tables/:tableId/adventures', async (request) => {
     const { tableId } = TableParams.parse(request.params);
     const role = ctx.tables.requireMember(tableId, ctx.auth.user(request));
@@ -1265,14 +1278,13 @@ export function registerAdventureRoutes(app: FastifyInstance, ctx: Context): voi
 
   app.post('/api/tables/:tableId/adventures/validate', fileRoute, async (request) => {
     const { tableId } = TableParams.parse(request.params);
-    ctx.tables.requireReferee(tableId, ctx.auth.user(request));
-    return ctx.adventures.validate(parseBody(z.record(z.string(), z.unknown()), request));
+    requireFileSender(request, tableId);
+    return ctx.adventures.validate(parseBody(AdventureDocument, request));
   });
 
   app.post('/api/tables/:tableId/adventures', fileRoute, async (request, reply) => {
     const { tableId } = TableParams.parse(request.params);
-    const user = ctx.auth.user(request);
-    ctx.tables.requireReferee(tableId, user);
+    const user = requireFileSender(request, tableId);
     const listing = await ctx.adventures.upload(tableId, user, parseBody(AdventureDocument, request));
     // The name of an adventure the referee hasn't played is the referee's to share.
     ctx.feed.refereeNotice(tableId, user.id, 'adventure_uploaded', {
@@ -1304,8 +1316,7 @@ export function registerAdventureRoutes(app: FastifyInstance, ctx: Context): voi
 
   app.post('/api/tables/:tableId/adventures/rolled', fileRoute, async (request, reply) => {
     const { tableId } = TableParams.parse(request.params);
-    const user = ctx.auth.user(request);
-    ctx.tables.requireReferee(tableId, user);
+    const user = requireFileSender(request, tableId);
     const listing = await ctx.adventures.addRolled(tableId, user, parseBody(RolledDungeon, request));
     ctx.feed.refereeNotice(tableId, user.id, 'adventure_uploaded', {
       adventure_id: listing.id,

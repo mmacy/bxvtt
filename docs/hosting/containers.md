@@ -40,7 +40,7 @@ On a Linux server, you can run bxvtt and its bxapi as two rootless Podman contai
 
    Don't forward port 8660 on your router. Anyone on the path can read the host key and every browser token, because bxvtt serves plain HTTP on this port. To let players join over the internet, see [Play over the internet](#play-over-the-internet).
 
-4. Show the host key, which you enter in the browser to create a table:
+4. Show the host key, which you enter in the browser to create a table or add an adventure:
 
    ```sh
    podman secret inspect --showsecret --format '{{.SecretData}}' bxvtt-host-key
@@ -83,7 +83,7 @@ The keys are Podman secrets. Podman stores them in a file that only your user ca
 
 | Secret | Contents |
 | --- | --- |
-| `bxvtt-host-key` | The host key that a user enters to create a table. |
+| `bxvtt-host-key` | The host key that a user enters to create a table or add an adventure. |
 | `bxvtt-bxapi-key` | The key bxvtt sends to bxapi. |
 | `bxvtt-bxapi-keys` | bxapi's list of keys, which contains the same key for the client `bxvtt` with the referee role. |
 
@@ -93,6 +93,36 @@ To replace the host key, remove the secret and run the install script again, whi
 podman secret rm bxvtt-host-key
 bxvtt/deploy/install.sh
 ```
+
+## Change the memory limit
+
+The bxapi container can use at most 2 GB of memory and no swap. When it reaches the limit, the kernel stops bxapi, and systemd starts it again and restarts bxvtt. Browsers reconnect without a reload. The limit protects the rest of the server from an adventure file that makes bxapi use gigabytes of memory (see [Security and trust model](security.md#what-bxvtt-does-not-protect-against)).
+
+On a server with less than 4 GB of memory, lower the limit. If bxapi reaches the limit in normal play, raise it. A bxapi that had answered automated tests for 14 hours used about 500 MB, so don't set the limit below 1 GB.
+
+1. Create a drop-in file with the new limit. Replace `3G` with yours:
+
+   ```sh
+   mkdir -p ~/.config/systemd/user/bxvtt-bxapi.service.d
+   printf '[Service]\nMemoryMax=3G\n' > ~/.config/systemd/user/bxvtt-bxapi.service.d/memory.conf
+   ```
+
+   Don't change the limit in `bxvtt-bxapi.container`, because the install script replaces that file.
+
+2. Load the file and restart bxapi, which also restarts bxvtt:
+
+   ```sh
+   systemctl --user daemon-reload
+   systemctl --user restart bxvtt-bxapi
+   ```
+
+3. Check the limit, in bytes, and how much memory bxapi uses:
+
+   ```sh
+   systemctl --user show bxvtt-bxapi -p MemoryMax -p MemorySwapMax -p MemoryCurrent
+   ```
+
+To see whether bxapi reached the limit, run `journalctl --user -u bxvtt-bxapi` and look for `OOM killer` or `status=137`.
 
 ## Data and backups
 
@@ -149,7 +179,7 @@ curl -s http://127.0.0.1:8660/api/health
 
 ## Use the images without Podman
 
-The images run under Docker or any other OCI runtime. The bxvtt image listens on port 8660 and stores its database in `/data`. The bxapi image listens on port 8640 and stores its database in `/data`. Put both containers on one network, set `BXAPI_URL` on bxvtt to bxapi's address on that network, and pass the keys as described in [Run and maintain a server](running-a-server.md). Publish bxvtt's port only, never bxapi's. Without Podman's auto-update, you pull new images and restart the containers yourself.
+The images run under Docker or any other OCI runtime. The bxvtt image listens on port 8660 and stores its database in `/data`. The bxapi image listens on port 8640 and stores its database in `/data`. Put both containers on one network, set `BXAPI_URL` on bxvtt to bxapi's address on that network, and pass the keys as described in [Run and maintain a server](running-a-server.md). Publish bxvtt's port only, never bxapi's. Limit the memory of the bxapi container and let it restart. With Docker, pass `--memory 2g --memory-swap 2g --restart on-failure` to `docker run`. The two equal values leave the container no swap. Without Podman's auto-update, you pull new images and restart the containers yourself.
 
 ## Play over the internet
 

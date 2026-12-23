@@ -237,8 +237,8 @@ A user with an empty `name` can create a game with no referee and play it alone.
 | `POST /adventures` | `addPlayableAdventure(doc, hostKey?)` | User (`X-Host-Key` required when configured) | `AddedAdventure`: `201` for a new adventure, and `200` with `added: false` when the user already has one from the same file |
 | `POST /adventures/roll` | `rollPlayableAdventure(body, hostKey?)` | User (`X-Host-Key` required when configured) | `201` `PlayableAdventure` |
 | `DELETE /adventures/{id}` | `removePlayableAdventure(id)` | Owner | `204`. One of the server's adventures gets `403 adventure_read_only`. |
-| `POST /tables/{t}/adventures/validate` | `validateAdventure(tableId, doc)` | Referee | `AdventureValidation`. A valid file has `referee_text`. A refused file can have `problems` and `problems_more` (see [Checking an adventure file](#checking-an-adventure-file)). |
-| `POST /tables/{t}/adventures` | `uploadAdventure(tableId, doc)` | Referee | `AdventureListing`, with `referee_text` |
+| `POST /tables/{t}/adventures/validate` | `validateAdventure(tableId, doc, hostKey?)` | Referee (`X-Host-Key` required when configured) | `AdventureValidation`. A valid file has `referee_text`. A refused file can have `problems` and `problems_more` (see [Checking an adventure file](#checking-an-adventure-file)). |
+| `POST /tables/{t}/adventures` | `uploadAdventure(tableId, doc, hostKey?)` | Referee (`X-Host-Key` required when configured) | `AdventureListing`, with `referee_text` |
 | `GET /tables/{t}/adventures/{id}/document` | `getAdventureBook(tableId, id)` | Referee | `bxapi` `Adventure`, compressed, with a weak `ETag`. See [Reading an adventure before a game](#reading-an-adventure-before-a-game). |
 | `DELETE /tables/{t}/adventures/{id}` | `deleteAdventure(tableId, id)` | Referee | `204` |
 | `POST /tables/{t}/game` | `startGame(tableId, body)` | Referee, or any member with a character on the roster of a game with no referee | `GameState`. The game plays by the table's `settings.ruleset`, and the body takes no `ruleset`. `GameState.ruleset` holds the ruleset the game plays by, and `GameState.max_party_size` the most members a party can have. In a game with no referee, `GameState.last_standing` states [who is left](../architecture.md#from-gathering-to-finished) when no player character stands. |
@@ -346,7 +346,9 @@ A level whose `wandering.table` is `null` rolls its wandering monster checks on 
 
 ### Checking an adventure file
 
-`POST /api/tables/{t}/adventures/validate` checks an adventure document with `bxapi` and stores nothing. Only a referee of the table can call it, and a player gets `403 referee_required`.
+`POST /api/tables/{t}/adventures/validate` checks an adventure document with `bxapi` and stores nothing. Only a referee of the table can call it, and a player gets `403 referee_required`. A body that isn't a JSON object with a `kind` gets `422 validation_error`, and the server doesn't send it to `bxapi`.
+
+On a server with a host key, this route, `POST /api/tables/{t}/adventures`, and `POST /api/tables/{t}/adventures/rolled` need the key in the `X-Host-Key` header, percent-encoded as `encodeURIComponent` does it. A missing or wrong key gets `403 host_key_required` with `add_adventure` in `act`. `POST /api/tables/{t}/adventures/roll` needs no key, because `bxapi` writes the document.
 
 When `bxapi` accepts the file, the response has `valid: true`, the adventure's `AdventureInfo` in `adventure`, and `referee_text`, the same counts a referee's listing has, which the server counts from the `payload` of the file you sent. `POST /api/tables/{t}/adventures` returns the same counts in its listing, counted from the file it stored.
 

@@ -11,6 +11,7 @@ import {
   createTable,
   createUser,
   received,
+  recordBxapi,
   startServer,
   waitFor,
 } from './helpers';
@@ -684,6 +685,49 @@ describe('the host key', () => {
       const again = await eve.client.startAgain(game.id, { host_key: 'schlüssel 1' });
       // Somebody with the key did it already.
       expect((await fay.client.startAgain(game.id)).id).toBe(again.id);
+    } finally {
+      await guarded.close();
+    }
+  });
+
+  it('guards an adventure file at a table, from a promoted referee too', async () => {
+    const guarded = await startServer({ hostKey: 'right' });
+    try {
+      const host = await createUser(guarded, 'Hana');
+      const friend = await createUser(guarded, 'Finn');
+      const table = await host.client.createTable({ name: 'Keyed', host_key: 'right' });
+      await friend.client.joinTable(table.invite_code ?? '');
+      const file = JSON.parse(millFile) as { kind: string };
+      expect((await refused(friend.client.validateAdventure(table.id, file, 'right'))).code).toBe(
+        'referee_required',
+      );
+      await host.client.setMemberRole(table.id, friend.id, 'referee');
+
+      const rolled = await friend.client.rollDungeon(table.id, { town: 'Hollin', unread: false });
+      const recorded = recordBxapi(guarded);
+      for (const [key, reason] of [
+        [undefined, 'key_missing'],
+        ['wrong', 'key_wrong'],
+      ] as const)
+        for (const request of [
+          friend.client.validateAdventure(table.id, file, key),
+          friend.client.uploadAdventure(table.id, file, key),
+          friend.client.addRolledDungeon(table.id, rolled, key),
+        ])
+          expect(await refused(request)).toMatchObject({
+            code: 'host_key_required',
+            act: 'add_adventure',
+            reason,
+          });
+      expect(recorded.calls.filter((call) => call.path.startsWith('/v1/adventures'))).toEqual([]);
+      recorded.stop();
+
+      expect((await friend.client.validateAdventure(table.id, file, 'right')).valid).toBe(true);
+      expect((await friend.client.uploadAdventure(table.id, file, 'right')).source).toBe('uploaded');
+      expect((await friend.client.addRolledDungeon(table.id, rolled, 'right')).source).toBe('rolled');
+      // bxapi writes the document of a dungeon that nobody read, so it needs no key.
+      const unread = await friend.client.rollDungeon(table.id, { town: 'Hollin', unread: true });
+      expect(unread.unread).toBe(true);
     } finally {
       await guarded.close();
     }

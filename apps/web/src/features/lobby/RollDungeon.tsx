@@ -26,6 +26,7 @@ import {
   useTableUi,
   type ProblemMessage,
 } from '@/app';
+import { useHostKey } from '@/features/adventures/useHostKey';
 import { LevelView, levelHeightForNames, type LevelSpec, type LevelViewHandle } from '@/map';
 import {
   Badge,
@@ -529,6 +530,8 @@ export function RollDungeonDialog({ tableId, open, onOpenChange, onAdded }: Roll
       target.focus();
   }, [busy]);
 
+  const { withHostKey, hostKeyDialog } = useHostKey();
+
   /** Closes or opens the dialog. Closing forgets the form and drops any request still on its way. */
   const changeOpen = (next: boolean) => {
     if (!next) {
@@ -593,7 +596,9 @@ export function RollDungeonDialog({ tableId, open, onOpenChange, onAdded }: Roll
 
   const add = async () => {
     if (rolled === null) return;
-    const listing = await attemptRequest('add', () => getApi().addRolledDungeon(tableId, rolled));
+    const listing = await attemptRequest('add', () =>
+      withHostKey('add_adventure', (key) => getApi().addRolledDungeon(tableId, rolled, key)),
+    );
     if (listing === null) return;
     changeOpen(false);
     onAdded(listing);
@@ -689,32 +694,35 @@ export function RollDungeonDialog({ tableId, open, onOpenChange, onAdded }: Roll
   );
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={changeOpen}
-      size={rolled === null ? 'md' : hasStockingMap(rolled) ? 'xl' : 'lg'}
-      dismissOnOutsideClick={false}
-      title={
-        rolled === null ? (
-          'Roll a dungeon'
+    <>
+      <Dialog
+        open={open}
+        onOpenChange={changeOpen}
+        size={rolled === null ? 'md' : hasStockingMap(rolled) ? 'xl' : 'lg'}
+        dismissOnOutsideClick={false}
+        title={
+          rolled === null ? (
+            'Roll a dungeon'
+          ) : (
+            <span ref={titleRef} tabIndex={-1}>
+              {rolledName(rolled)}
+            </span>
+          )
+        }
+        initialFocus={townRef}
+        footer={rolled === null ? formFooter : stockingFooter}
+      >
+        {rolled === null ? (
+          form
         ) : (
-          <span ref={titleRef} tabIndex={-1}>
-            {rolledName(rolled)}
-          </span>
-        )
-      }
-      initialFocus={townRef}
-      footer={rolled === null ? formFooter : stockingFooter}
-    >
-      {rolled === null ? (
-        form
-      ) : (
-        <div ref={stepRef}>
-          {problem !== null && <RollProblem problem={problem} />}
-          <StockingView rolled={rolled} levelIndex={levelIndex} onLevelChange={setLevelIndex} />
-        </div>
-      )}
-    </Dialog>
+          <div ref={stepRef}>
+            {problem !== null && <RollProblem problem={problem} />}
+            <StockingView rolled={rolled} levelIndex={levelIndex} onLevelChange={setLevelIndex} />
+          </div>
+        )}
+      </Dialog>
+      {hostKeyDialog}
+    </>
   );
 }
 

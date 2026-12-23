@@ -9,6 +9,7 @@ import { LIMITS } from '@bxvtt/shared/protocol';
 import { refereeTextLine } from '@bxvtt/shared/text';
 import { Suspense, useId, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { describeProblem, getApi, useAdventureBook, useApiAction } from '@/app';
+import { useHostKey } from '@/features/adventures/useHostKey';
 import { ADVENTURE_MODULE_ICON, LobbyAdventureBook, listingHasBook } from '@/features/referee/book';
 import {
   Accordion,
@@ -165,6 +166,7 @@ export function AdventurePicker({
   const [toRead, setToRead] = useState<AdventureListing | null>(null);
   const [reading, setReading] = useState<RolledDungeon | null>(null);
   const { run, pending } = useApiAction();
+  const { withHostKey, hostKeyDialog } = useHostKey();
 
   const onFile = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -204,8 +206,11 @@ export function AdventurePicker({
     }
     const adventure = document as { kind: string } & Record<string, unknown>;
     try {
-      const verdict = await getApi().validateAdventure(tableId, adventure);
-      if (verdict.valid)
+      const verdict = await withHostKey('add_adventure', (key) =>
+        getApi().validateAdventure(tableId, adventure, key),
+      );
+      if (verdict === null) setUpload({ kind: 'idle' });
+      else if (verdict.valid)
         setUpload({
           kind: 'valid',
           fileName,
@@ -248,10 +253,11 @@ export function AdventurePicker({
 
   const confirmUpload = async () => {
     if (upload.kind !== 'valid') return;
-    const result = await run(() => getApi().uploadAdventure(tableId, upload.document), {
-      errorTitle: "Couldn't add the adventure",
-    });
-    if (result.ok) {
+    const result = await run(
+      () => withHostKey('add_adventure', (key) => getApi().uploadAdventure(tableId, upload.document, key)),
+      { errorTitle: "Couldn't add the adventure" },
+    );
+    if (result.ok && result.value !== null) {
       setUpload({ kind: 'idle' });
       await onChanged();
       onSelect(result.value.id);
@@ -575,6 +581,7 @@ export function AdventurePicker({
         onAdded={(listing) => void added(listing)}
       />
       <StockingDialog rolled={reading} onClose={() => setReading(null)} />
+      {hostKeyDialog}
     </div>
   );
 }
