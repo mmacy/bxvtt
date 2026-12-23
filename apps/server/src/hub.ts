@@ -36,10 +36,12 @@ export class Hub {
   /**
    * @param roleOf - Looks up a user's current role at a table, or `null` when they aren't a member.
    * @param onPresence - Called after the set of connected users of a table changes.
+   * @param maySend - Checks each message before the server serializes it, and answers whether it may go out.
    */
   constructor(
     private readonly roleOf: (tableId: string, userId: string) => Role | null,
     private readonly onPresence: (tableId: string) => void,
+    private readonly maySend: (tableId: string, message: ServerMessage) => boolean,
   ) {}
 
   /**
@@ -64,8 +66,10 @@ export class Hub {
    *
    * @param connection - The connection.
    * @param first - The first message, usually the snapshot.
+   * @throws Error when the message may not go out. The connection then still holds its messages.
    */
   activate(connection: Connection, first: ServerMessage): void {
+    if (!this.maySend(connection.tableId, first)) throw new Error('The first message may not go out.');
     const pending = connection.pending ?? [];
     connection.pending = null;
     this.write(connection, JSON.stringify(first));
@@ -124,7 +128,7 @@ export class Hub {
       let data = cache.get(key);
       if (data === undefined) {
         const message = build({ userId: connection.userId, role });
-        data = message === null ? null : JSON.stringify(message);
+        data = message === null || !this.maySend(tableId, message) ? null : JSON.stringify(message);
         cache.set(key, data);
       }
       if (data === null) continue;

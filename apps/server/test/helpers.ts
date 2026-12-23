@@ -65,6 +65,8 @@ export async function startServer(
     adventuresDir,
     logLevel: process.env.BXVTT_TEST_LOG ?? 'silent',
     allowCharacterSeeds: true,
+    allowGameSeeds: true,
+    throwOnRefereeData: true,
     ...overrides,
     rateLimits: {
       createUser: generous,
@@ -125,6 +127,8 @@ export interface TestUser {
   token: string;
   /** Every HTTP response body the user received, as text. */
   received: string[];
+  /** Each request that the server answered with a 2xx status, as `GET /api/tables`, without the query. */
+  succeeded: string[];
 }
 
 /**
@@ -135,15 +139,17 @@ export interface TestUser {
  */
 export async function createUser(server: TestServer, name: string): Promise<TestUser> {
   const received: string[] = [];
+  const succeeded: string[] = [];
   const recordingFetch: typeof fetch = async (input, init) => {
     const response = await fetch(input, init);
     const text = await response.clone().text();
     received.push(text);
+    if (response.ok) succeeded.push(`${init?.method ?? 'GET'} ${new URL(response.url).pathname}`);
     return response;
   };
   const client = new BxvttClient({ baseUrl: server.url, fetch: recordingFetch });
   const created = await client.createUser(name);
-  return { client, id: created.user.id, name, token: created.token, received };
+  return { client, id: created.user.id, name, token: created.token, received, succeeded };
 }
 
 /** A WebSocket connection that records every message it receives. */

@@ -27,7 +27,7 @@ The bxvtt server treats every incoming request as untrusted:
 
 - Every API route except `GET /api/health`, `GET /api/rules/license`, `POST /api/users`, and the unauthenticated rejoin endpoints requires a bearer token, and non-members receive HTTP 404 on table routes.
 - Invite codes contain 100 bits of entropy, and IP-based token buckets rate-limit user creation, invite attempts, rejoin requests, and host-key checks.
-- Only referees receive a table's invite code. The server builds each table description for the recipient's current role, so a player's responses and WebSocket messages leave out `invite_code`. A player still knows the code they joined with, so this keeps from players only a code that a referee replaced after they joined.
+- At a refereed table, only referees receive the invite code. The server builds each table description for the recipient's current role, so a player's responses and WebSocket messages leave out `invite_code`. A player still knows the code they joined with, so this keeps from players only a code that a referee replaced after they joined. In a [game with no referee](#games-with-no-referee), every member receives the code.
 - Setting `BXVTT_HOST_KEY` restricts `POST /api/tables` to callers who supply that key (`npm run share` sets one automatically), while players join existing tables with an invite code alone.
 - WebSocket handshakes validate `Origin`, enforce a 10-second authentication window, cap frame sizes, and pair with a strict Content Security Policy on client pages.
 
@@ -37,7 +37,8 @@ See [Security and trust model](hosting/security.md) for the complete guarantee m
 
 - **User:** A person at one or more tables, represented by a display name, color, and 256-bit bearer token stored in browser `localStorage` (hashed with SHA-256 on the server).
 - **Table:** One group's shared space, with a name, invite code, member list, lobby roster, saved games, and at most one active `bxapi` session.
-- **Referee and player:** A member's role at a table. Creating a table makes you its referee; referees can promote other members and can also control characters, enabling solo play.
+- **Kind of table:** `refereed` or `no_referee`, chosen when someone creates the table and never changed. A `no_referee` table is a game that nobody referees. See [Games with no referee](#games-with-no-referee).
+- **Referee and player:** A member's role at a table. Creating a refereed table makes you its referee; referees can promote other members and can also control characters, enabling solo play.
 - **Roster:** In the lobby before a game starts, the ordered list of stored `bxapi` characters (`chr_` IDs) and their owners that will form the party.
 - **Seat:** During an active game, the assignment linking a player character (`character-0001`) to the user who plays them. Referees can reassign seats at any time and control every character in an empty seat. Retainers and companions have no seat.
 - **Retainer and companion:** A retainer is a person whom a player character hires in town. A companion is a person whom the adventure or the referee adds to the party. The user in one player character's seat gives a retainer's orders, and a player or the referee gives a companion's. [Who gives a member's orders](#who-gives-a-members-orders) states the rule.
@@ -154,6 +155,31 @@ A player's `take_treasure`, `inspect_treasure`, or `remove_treasure_trap` must n
 A player names a monster or NPC adventurer by the ID that the player view lists in `view.encounter.groups[].members`, in `targets` or `target_id`, and a group by its ID in a declaration's `target_group_id`. The server doesn't check a target itself. `bxapi` refuses an ID that the player view doesn't list with the same rejection whether the creature exists or not (`magic.cast.unknown_target`, `items.use.unknown_target`, or `battle.declaration.unknown_group`), and a rejection names only what the command named. So the server forwards commands and declarations as they are, and sends a player `bxapi`'s rejections and preview refusals unchanged. A referee's command gets the same refusal. Players read names such as `Goblin 2`, which `creatureNames` in `@bxvtt/shared/text` builds from the player view and numbers by ID, so a number doesn't change when a group splits.
 
 On a referee's browser, the **Referee lens** (`Shift+L`) switches rendering to the player projection locally so a referee who also plays a character can avoid spoilers.
+
+## Games with no referee
+
+`POST /api/tables` with `kind: "no_referee"` and an `adventure_id` creates a game that nobody referees. The adventure is one of the server's own, a `bxapi` built-in or a sample, and the game has the adventure's name and plays only that adventure. The person who creates it is a player. The host key applies as it does to a refereed table, and the game counts toward its creator's limit on tables while they are a member.
+
+Nobody in such a game ever receives referee data. `bxapi` answers the server as it answers a referee, so the server alone keeps that data back, in two layers.
+
+The first layer is the role. Every member's role is `player`, so each check for a referee refuses the member, and each projection is the player's:
+
+- **The column:** `tables.refereed` is 0 for the game. A database trigger refuses any change to it.
+- **The members:** two more triggers refuse to insert or update a member with the role `referee` in the game.
+- **`roleOf`:** answers `player` for every member of the game, whatever the member's row says.
+- **The responses:** creating a table, starting a game, and restoring a save each answer with the copy for the caller's role.
+
+The second layer catches a mistake in the first. `assertNoRefereeData` in `apps/server/src/referee-data.ts` checks the fields of every WebSocket message that the hub sends to the game, and of every response from a route under `/api/tables/{table_id}`. When it finds referee data, the server logs an error. It sends no message in place of the one it kept back, and it answers the request with `500 internal_error`. The check reads field names and values such as an event's `visibility`. It doesn't read text, so it can't find a room's secret inside a sentence. It doesn't cover the routes outside `/api/tables/{table_id}`, such as `/api/characters` and `/api/join`, because none of them sends a game's state or an adventure document. The test described below asks each of them for an answer during a game.
+
+The server also closes three other ways to learn what comes:
+
+- **Seeds:** a start refuses `seed` unless `BXVTT_ALLOW_GAME_SEEDS` is `true`, because someone who chooses the seed can play the same game twice.
+- **`engine_detail`:** a refusal leaves out `bxapi`'s own message, which can name rooms in the adventure.
+- **The feed:** the server stores no referee's copy of an entry.
+
+Some settings have one value in the game, whatever its creator's default settings say: `party_control` is `anyone`, `auto_resolve` and `autosave` are on, `caller_user_id` is `null`, and the ruleset's `companion_control` is `player`. The creator's other default settings apply.
+
+`apps/server/test/no-referee-privacy.test.ts` tests the guarantee. Two members play an adventure that has a marker in every field written for the referee, and the test searches every response and message they receive. The test also lists every route of the server and every kind of message, so a new one fails the test until someone adds it to the list. Every route that a member may use has to answer a member during the test, so the search covers what each one sends.
 
 ## The game clock and its start hour
 

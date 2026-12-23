@@ -7,8 +7,17 @@ import { USER_COLORS } from '@bxvtt/shared/protocol';
 import { Database, SCHEMA_VERSION } from './db';
 import { standardRuleset } from './rulesets';
 
-/** Takes out what layout version 15 added. */
-const UNDO_VERSION_15 = `
+/** Takes out what layout version 16 added. */
+const UNDO_VERSION_16 = `
+  DROP TRIGGER tables_keep_kind;
+  DROP TRIGGER members_insert_no_referee;
+  DROP TRIGGER members_update_no_referee;
+  ALTER TABLE tables DROP COLUMN refereed;
+  ALTER TABLE tables DROP COLUMN adventure_id;
+`;
+
+/** Takes a new database back to layout version 14, before the seats of player characters. */
+const UNDO_VERSION_15 = `${UNDO_VERSION_16}
   ALTER TABLE seats DROP COLUMN player_character;
 `;
 
@@ -363,6 +372,62 @@ describe('the database layout', () => {
       user_id: 'usr_1',
       player_character: 1,
     });
+    db.close();
+  });
+
+  it('makes every table of a version 15 database refereed, and keeps its members and settings', () => {
+    new Database(dir).close();
+    const raw = new DatabaseSync(join(dir, 'bxvtt.db'));
+    raw.exec(`${UNDO_VERSION_16}
+      INSERT INTO users (id, name, color, token_hash, created_at) VALUES ('usr_1', 'Rhea', '#e69f00', 'h', 'now');
+      INSERT INTO tables (id, name, invite_code, created_by, created_at, party_control, auto_resolve, autosave)
+        VALUES ('tbl_1', 'Table', 'code', 'usr_1', 'now', 'caller', 0, 1);
+      INSERT INTO members (table_id, user_id, role, joined_at) VALUES ('tbl_1', 'usr_1', 'referee', 'now');
+      PRAGMA user_version = 15;`);
+    raw.close();
+    const db = new Database(dir);
+    expect(db.get('PRAGMA user_version')).toEqual({ user_version: SCHEMA_VERSION });
+    expect(db.get('SELECT name, party_control, auto_resolve, refereed, adventure_id FROM tables')).toEqual({
+      name: 'Table',
+      party_control: 'caller',
+      auto_resolve: 0,
+      refereed: 1,
+      adventure_id: null,
+    });
+    expect(db.get('SELECT user_id, role FROM members')).toEqual({ user_id: 'usr_1', role: 'referee' });
+    db.close();
+  });
+
+  it('keeps the kind of a table, and refuses a referee in a game that has none', () => {
+    const db = new Database(':memory:');
+    db.run(
+      "INSERT INTO users (id, name, color, token_hash, created_at) VALUES ('usr_1', 'Rhea', '#e69f00', 'h', 'now')",
+    );
+    for (const refereed of [0, 1]) {
+      const id = `tbl_${refereed}`;
+      db.run(
+        `INSERT INTO tables (id, name, invite_code, created_by, created_at, party_control, auto_resolve, autosave, refereed)
+         VALUES (?, 'Table', ?, 'usr_1', 'now', 'anyone', 1, 1, ?)`,
+        id,
+        id,
+        refereed,
+      );
+      const change = () => db.run('UPDATE tables SET refereed = ? WHERE id = ?', 1 - refereed, id);
+      expect(change).toThrow(/keeps its kind/);
+    }
+    const join = (table: string, role: string) =>
+      db.run(
+        "INSERT INTO members (table_id, user_id, role, joined_at) VALUES (?, 'usr_1', ?, 'now')",
+        table,
+        role,
+      );
+    const promote = (table: string) =>
+      db.run("UPDATE members SET role = 'referee' WHERE table_id = ?", table);
+    expect(() => join('tbl_0', 'referee')).toThrow(/no referee/);
+    join('tbl_0', 'player');
+    expect(() => promote('tbl_0')).toThrow(/no referee/);
+    join('tbl_1', 'player');
+    expect(promote('tbl_1')).toBe(1);
     db.close();
   });
 

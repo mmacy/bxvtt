@@ -9,7 +9,7 @@ import { standardRuleset } from './rulesets';
  * The version of the table layout. The server upgrades a database of an older version at startup with the
  * steps in {@link MIGRATIONS}, and refuses one of a newer version.
  */
-export const SCHEMA_VERSION = 15;
+export const SCHEMA_VERSION = 16;
 
 /** The table of monster target handles, which layout version 2 added and version 7 dropped. */
 const TARGET_HANDLES = `
@@ -225,6 +225,31 @@ const PLAYER_CHARACTER_SEATS = `
 ALTER TABLE seats ADD COLUMN player_character INTEGER NOT NULL DEFAULT 1;
 `;
 
+/**
+ * The kind of each table, which layout version 16 added. `refereed` is 1 for a table with a referee, as every table
+ * from before is, and 0 for a game that has none. `adventure_id` is the adventure of a game with no referee, as an ID
+ * from the adventure list, and NULL at a refereed table. The triggers keep a table's kind for good and refuse the
+ * referee role in a game that has no referee, whatever code asks for it.
+ */
+const TABLE_KIND = `
+ALTER TABLE tables ADD COLUMN refereed INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE tables ADD COLUMN adventure_id TEXT;
+CREATE TRIGGER tables_keep_kind BEFORE UPDATE OF refereed ON tables
+BEGIN
+  SELECT RAISE(ABORT, 'a table keeps its kind');
+END;
+CREATE TRIGGER members_insert_no_referee BEFORE INSERT ON members
+WHEN NEW.role = 'referee' AND (SELECT refereed FROM tables WHERE id = NEW.table_id) = 0
+BEGIN
+  SELECT RAISE(ABORT, 'this game has no referee');
+END;
+CREATE TRIGGER members_update_no_referee BEFORE UPDATE ON members
+WHEN NEW.role = 'referee' AND (SELECT refereed FROM tables WHERE id = NEW.table_id) = 0
+BEGIN
+  SELECT RAISE(ABORT, 'this game has no referee');
+END;
+`;
+
 /** The SQL that upgrades a database from the version before each key to that version. */
 const MIGRATIONS: Record<number, string> = {
   2: TARGET_HANDLES,
@@ -246,6 +271,7 @@ const MIGRATIONS: Record<number, string> = {
   13: TACTICAL_DECLARATIONS,
   14: TABLE_DEFAULTS,
   15: PLAYER_CHARACTER_SEATS,
+  16: TABLE_KIND,
 };
 
 const SCHEMA = `
@@ -390,7 +416,7 @@ CREATE TABLE samples (
   uploaded_at TEXT NOT NULL,
   PRIMARY KEY (file_name, content_hash)
 );
-${RETIRED_TOKENS}${BXAPI_GARBAGE}${STARTING_ROLLS}${VERSION_8}${PREVIOUS_DECLARATIONS}${SEAT_CHARACTERS}${SAVE_START_HOUR}${ROLLED_DUNGEONS}${TACTICAL_DECLARATIONS}${TABLE_DEFAULTS}${PLAYER_CHARACTER_SEATS}`;
+${RETIRED_TOKENS}${BXAPI_GARBAGE}${STARTING_ROLLS}${VERSION_8}${PREVIOUS_DECLARATIONS}${SEAT_CHARACTERS}${SAVE_START_HOUR}${ROLLED_DUNGEONS}${TACTICAL_DECLARATIONS}${TABLE_DEFAULTS}${PLAYER_CHARACTER_SEATS}${TABLE_KIND}`;
 
 /** A row as `node:sqlite` returns it. */
 export type Row = Record<string, SQLInputValue>;

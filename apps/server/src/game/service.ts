@@ -16,7 +16,6 @@ import type {
   RemoveMemberRequest,
   Role,
   Ruleset,
-  StartGameRequest,
   User,
 } from '@bxvtt/shared/protocol';
 import {
@@ -28,6 +27,7 @@ import {
   redactForPlayers,
   type IsMember,
   orderSeat,
+  StartGameRequest,
   turnsEndedTogether,
 } from '@bxvtt/shared/protocol';
 import { clockStartHour, commandInfo, sessionModeWhen } from '@bxvtt/shared/text';
@@ -44,7 +44,7 @@ import {
 } from '../bxapi';
 import type { Context } from '../context';
 import { num, str, strOrNull } from '../db';
-import { ApiError, notFound } from '../errors';
+import { ApiError, notFound, parseWith } from '../errors';
 import { checkHealth } from '../health';
 import { now } from '../ids';
 import type { GameRecord } from '../tables';
@@ -790,12 +790,20 @@ export class GameService {
    * Starts a game from the roster.
    *
    * @param tableId - The table ID.
-   * @param user - The referee.
+   * @param user - The person who starts it. The answer is the game state for their role.
    * @param request - The adventure and options.
    */
   async start(tableId: string, user: User, request: StartGameRequest): Promise<GameState> {
     return this.locked(tableId, async () => {
       this.ctx.tables.requireLobby(tableId);
+      const refereed = this.ctx.tables.isRefereed(tableId);
+      if (!refereed) {
+        // A person who chooses the seed can play the same game twice and know what comes.
+        if (!this.ctx.config.allowGameSeeds) parseWith(StartGameRequest.omit({ seed: true }), request);
+        // The game took its adventure and its name when it was created.
+        const own = strOrNull(this.ctx.tables.row(tableId) ?? {}, 'adventure_id');
+        if (request.adventure_id !== own) notFound('adventure', request.adventure_id);
+      }
       await this.requireEngine();
       const roster = this.ctx.tables.roster(tableId);
       if (roster.length === 0)
@@ -817,7 +825,9 @@ export class GameService {
           ? REFUSED_DOCUMENT.serverAdventure
           : REFUSED_DOCUMENT.uploadedAdventure;
       // A session start also fails for a character that the game service now refuses. That message passes through.
-      const aboutAdventure = (detail: string) => !pointsAtParty(detail);
+      // In a game with no referee it passes only when it starts with the character or the party, because a message
+      // that only quotes one of the words can describe a room that the party hasn't found.
+      const aboutAdventure = (detail: string) => !pointsAtParty(detail, refereed);
       let session: SessionInfo;
       try {
         session = await this.ctx.bxapi.post<SessionInfo>('/v1/sessions', body(adventure.bxapiId));
@@ -881,7 +891,7 @@ export class GameService {
         );
         const settings = this.ctx.tables.settings(tableId);
         const firstOwner = seats.find((seat) => seat.user_id !== null)?.user_id ?? null;
-        if (settings.caller_user_id === null && firstOwner !== null) {
+        if (refereed && settings.caller_user_id === null && firstOwner !== null) {
           this.ctx.db.run('UPDATE tables SET caller_user_id = ? WHERE id = ?', firstOwner, tableId);
         }
       });
@@ -902,7 +912,7 @@ export class GameService {
       await this.pushStateLocked(tableId);
       await this.battle.pushLocked(tableId);
       await this.tactical.pushLocked(tableId);
-      return this.project(live, 'referee');
+      return this.project(live, this.ctx.tables.roleOf(tableId, user.id) ?? 'player');
     });
   }
 

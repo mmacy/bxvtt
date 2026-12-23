@@ -296,16 +296,17 @@ export class BxvttClient {
   }
 
   /**
-   * Creates a table with the user as its referee.
+   * Creates a table with the user as its referee, or a game with no referee.
    *
-   * @param body - The name, and the host key when the server needs one.
+   * @param body - The name, or the kind `no_referee` and the adventure, and the host key when the server needs one.
    */
   createTable(body: CreateTableRequest): Promise<RefereeTableDetail> {
     return this.request('POST', '/api/tables', { body });
   }
 
   /**
-   * Reads a table. The response holds `invite_code` only when the user is a referee of the table.
+   * Reads a table. The response holds `invite_code` for a referee of the table, and for every member of a
+   * game with no referee.
    *
    * @param tableId - The table ID.
    */

@@ -345,10 +345,11 @@ export function engineDetail(detail: string): string {
  * adventure starts `adventure validation failed`, `adventure refers to`, or `adventure bundles`.
  *
  * @param detail - bxapi's `detail`.
+ * @param quoted - Whether a message that quotes `'character'` or `'party'` in its first line counts too.
  */
-export function pointsAtParty(detail: string): boolean {
+export function pointsAtParty(detail: string, quoted = true): boolean {
   const first = detail.trimStart().split('\n', 1)[0] ?? '';
-  return /^(character|party)\b/i.test(first) || /'character'|'party'/.test(first);
+  return /^(character|party)\b/i.test(first) || (quoted && /'character'|'party'/.test(first));
 }
 
 /** Options for {@link toDocumentError} and {@link callBxapiWithDocument}. */

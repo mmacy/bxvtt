@@ -1,0 +1,408 @@
+/**
+ * The adventure that `no-referee-privacy.test.ts` plays. Every field that an author writes for the referee holds a
+ * marker of its own, which starts with {@link MARKER}, so a leak names its field. The rest is what the players read.
+ */
+import openapi from '../../../packages/shared/src/bxapi/openapi.json' with { type: 'json' };
+
+/** What every marker in the adventure starts with. No other text at the table contains it. */
+export const MARKER = 'zq-';
+
+let markers = 0;
+/** A marker for one field, such as `zq-AreaSpec-referee_notes-7`. */
+function secret(field: string): string {
+  markers += 1;
+  return `${MARKER}${field}-${markers}`;
+}
+
+/**
+ * The text fields of an adventure that only the referee reads, by schema: notes, narration instructions, what a trap
+ * or a creature really is, and the IDs and names that bxapi's player view leaves out. The fixture has a marker in each.
+ */
+export const FOR_THE_REFEREE: Record<string, string> = {
+  RefereeSection: 'title text',
+  RosterEntry: 'id name referee_notes',
+  TownSpec: 'referee_notes',
+  DungeonSpec: 'referee_notes',
+  LevelSpec: 'referee_notes guidance',
+  AreaSpec: 'referee_notes',
+  FeatureSpec: 'referee_notes',
+  TriggerSpec: 'id name',
+  NarrativeBlock: 'fired guidance',
+  TrapEffect: 'manual',
+  MonsterTemplate: 'id name intro',
+  CharacterSpec: 'id',
+  RetainerCandidate: 'id',
+  SetFlag: 'key value',
+  IncrementFlag: 'key',
+  FlagSetPattern: 'key value',
+  FlagEqualsCondition: 'key value',
+  FlagAtLeastCondition: 'key',
+  TimeElapsedPattern: 'since_flag',
+  WanderingTable: 'id label',
+  WanderingRow: 'name',
+};
+
+/**
+ * Every other field of an adventure that can hold text: what the players read, IDs that the player view names, dice,
+ * and values that name something in the rules.
+ */
+export const NOT_FOR_THE_REFEREE: Record<string, string> = {
+  Adventure: 'name description hooks',
+  TownSpec: 'name description services travel_turns healing_prices',
+  DungeonSpec: 'id name description',
+  MonsterTemplate:
+    'display_name display_name_plural family_id appears_as page player_intro categories overrides_applied',
+  WeaponTemplate: 'id name display_name display_name_plural damage overrides_applied',
+  ArmourTemplate: 'id name display_name display_name_plural overrides_applied',
+  GearTemplate: 'id name display_name display_name_plural params overrides_applied',
+  AmmunitionTemplate: 'id name display_name display_name_plural fired_by overrides_applied',
+  SpellTemplate: 'id name spell_list duration range intro conjured_monster_ids overrides_applied',
+  QuestSpec: 'id name',
+  CharacterSpec: 'name class_id scores item_ids appears_as',
+  DescriptionVariant: 'text',
+  TownRetainers: 'applicants_dice',
+  LevelSpec: 'edges name description',
+  AcAlternate: 'condition',
+  MovementMode: 'descriptor',
+  MonsterSaves: 'save_as',
+  MoraleAlternate: 'condition',
+  XpNote: 'role',
+  TreasureRef: 'letters parenthetical special',
+  MonsterAbility: 'tag name prose params',
+  Defenses: 'energy',
+  CombatFacet: 'damage',
+  DurationSpec: 'dice',
+  ReversedForm: 'name prose duration range',
+  SpellMode: 'key display_name prose',
+  AreaEnteredPattern: 'dungeon_id area_id',
+  LevelEnteredPattern: 'dungeon_id',
+  DungeonEnteredPattern: 'dungeon_id',
+  FeatureUsedPattern: 'dungeon_id feature_id',
+  ItemAcquiredPattern: 'item_id',
+  MonsterDefeatedPattern: 'template_id',
+  EncounterStartedPattern: 'template_id',
+  ParleyAnsweredPattern: 'template_id',
+  StanceChangedPattern: 'template_id',
+  EncounterEndedPattern: 'template_id',
+  MemberJoinedPattern: 'character_ref',
+  MemberLeftPattern: 'character_ref',
+  MemberDiedPattern: 'character_ref',
+  HasItemCondition: 'item_id',
+  EffectActiveCondition: 'kind',
+  GrantItem: 'source character_id item_id spell_ids',
+  GrantCoins: 'source character_id coins_dice',
+  AwardXP: 'source character_id',
+  SetFlag: 'source',
+  SpawnMonsters: 'source template_id count_dice',
+  SpawnNpcParty: 'source count_dice',
+  SetDoorState: 'source dungeon_id',
+  PlaceParty: 'source',
+  AdvanceTime: 'source n_dice',
+  EndEncounter: 'source',
+  RemoveItem: 'source character_id item_id',
+  RemoveCoins: 'source character_id',
+  SetTrapState: 'source dungeon_id area_id feature_id',
+  SetHiddenState: 'source dungeon_id feature_id',
+  IncrementFlag: 'source',
+  ResolveArea: 'source dungeon_id area_id',
+  DamageMember: 'source character_id amount_dice',
+  HealMember: 'source character_id amount_dice',
+  GrantValuable: 'source character_id name phrase',
+  CheckLoyalty: 'source member_id',
+  JoinParty: 'source character_ref',
+  LeaveParty: 'source character_ref',
+  NarrativeBlock: 'refusal success offer progress completion failure journal speaker',
+  ObjectiveSpec: 'id name',
+  RetainerCandidate: 'name class_id item_ids',
+  AreaSpec: 'id name description',
+  FeatureSpec: 'id description description_emptied item_ids magic_item_ids',
+  TransitionSpec: 'to_dungeon_id',
+  MonsterAttack: 'name damage effects',
+  NumberAppearingValue: 'dice',
+  TargetingSpec: 'count_dice hd_budget_dice shape dimensions',
+  SpellEffect: 'kind cures_effect_kinds params',
+  PartyLocation: 'dungeon_id',
+  DoorSpec: 'key_item_id',
+  AreaTreasureSpec: 'letters',
+  MagicItemSpec: 'template_id spell_ids',
+  ValuableSpec: 'id name phrase',
+  FeatureUseSpec: 'label',
+  WanderingTable: 'dice overrides_applied',
+  ModifierSpec: 'kind dice element save_categories',
+  KeyedMonster: 'template_id count_dice',
+  TrapEffect: 'damage_dice volley_dice condition_duration_dice',
+  WanderingRow: 'count_dice',
+  MonsterEncounterEntry: 'monster_ids variant_dice',
+};
+
+/** A JSON schema, as far as this module reads one. */
+interface Schema {
+  $ref?: string;
+  type?: string;
+  enum?: unknown[];
+  const?: unknown;
+  properties?: Record<string, Schema>;
+  items?: Schema;
+  anyOf?: Schema[];
+}
+
+const schemas = openapi.components.schemas as unknown as Record<string, Schema>;
+
+/** The names of the schemas that a schema refers to anywhere inside it. */
+function schemasIn(value: unknown): string[] {
+  if (Array.isArray(value)) return value.flatMap(schemasIn);
+  if (typeof value !== 'object' || value === null) return [];
+  return Object.entries(value).flatMap(([key, child]) => {
+    if (key === '$ref' && typeof child === 'string') return [child.split('/').at(-1) ?? ''];
+    return key === 'discriminator' ? [] : schemasIn(child);
+  });
+}
+
+/** Whether a field can hold text that its author chose, itself, in a list, or in a map's keys. */
+function holdsText(schema: Schema): boolean {
+  if (schema.enum !== undefined || schema.const !== undefined) return false;
+  if (schema.type === 'string' || schema.type === 'object') return true;
+  if (schema.type === 'array') return holdsText(schema.items ?? {});
+  return (schema.anyOf ?? []).some(holdsText);
+}
+
+/** Every field of an adventure that can hold text, as `AreaSpec.referee_notes`, from bxapi's adventure schema. */
+export function textFieldsOfAdventures(): string[] {
+  const fields: string[] = [];
+  const seen = new Set(['Adventure']);
+  for (const name of seen) {
+    const schema = schemas[name] ?? {};
+    for (const found of schemasIn(schema)) seen.add(found);
+    for (const [field, value] of Object.entries(schema.properties ?? {}))
+      if (holdsText(value)) fields.push(`${name}.${field}`);
+  }
+  return fields;
+}
+
+/** The fields that a list of this module names, as `AreaSpec.referee_notes`. */
+export function fieldsIn(list: Record<string, string>): string[] {
+  return Object.entries(list).flatMap(([schema, fields]) =>
+    fields.split(' ').map((field) => `${schema}.${field}`),
+  );
+}
+
+/** A narrative block whose referee fields hold markers. */
+function narrative(lines: Record<string, string> = {}): Record<string, string> {
+  return { ...lines, fired: secret('NarrativeBlock-fired'), guidance: secret('NarrativeBlock-guidance') };
+}
+
+const DISGUISED = secret('MonsterTemplate-id');
+const openEdge = { kind: 'open', door: null };
+const pondFlag = secret('SetFlag-key');
+const pondValue = secret('SetFlag-value');
+const bellFlag = secret('IncrementFlag-key');
+const flagIs = {
+  condition_type: 'flag_equals',
+  key: secret('FlagEqualsCondition-key'),
+  value: secret('FlagEqualsCondition-value'),
+};
+
+/**
+ * The adventure's document: a mill with a trap in its yard, a trap that only the referee can work out, a lever that
+ * fires a trigger, and a goblin that isn't one. Two people for hire live in the town.
+ *
+ * @param goblin - bxapi's goblin, which the disguised creature copies.
+ */
+export function markedAdventure(goblin: Record<string, unknown>): string {
+  const payload = {
+    name: 'The Mill on the Weir',
+    description: 'The mill has stood silent since the spring.',
+    hooks: ['The miller owes the town a year of flour.'],
+    referee_sections: [
+      { kind: 'background', title: secret('RefereeSection-title'), text: secret('RefereeSection-text') },
+    ],
+    roster: [
+      {
+        id: secret('RosterEntry-id'),
+        name: secret('RosterEntry-name'),
+        referee_notes: secret('RosterEntry-referee_notes'),
+      },
+    ],
+    town: {
+      name: 'Weirford',
+      description: 'A village beside a millpond.',
+      description_when: [{ condition: flagIs, text: 'A village beside a dry pond.' }],
+      referee_notes: secret('TownSpec-referee_notes'),
+      travel_turns: { mill: 1 },
+      retainers: {
+        // As many applicants as there are candidates.
+        applicants_dice: '1d2+1',
+        search_fee_gp: 1,
+        candidates: ['Hild', 'Bree'].map((name) => ({
+          id: secret('RetainerCandidate-id'),
+          name,
+          class_id: 'fighter',
+          item_ids: ['leather', 'sword'],
+        })),
+      },
+    },
+    dungeons: [
+      {
+        id: 'mill',
+        name: 'The mill',
+        description: 'A mill of grey stone.',
+        referee_notes: secret('DungeonSpec-referee_notes'),
+        levels: [
+          {
+            number: 1,
+            width: 5,
+            height: 1,
+            name: 'The mill floor',
+            description: 'Flour lies thick on the boards.',
+            referee_notes: secret('LevelSpec-referee_notes'),
+            guidance: secret('LevelSpec-guidance'),
+            light: 'daylight',
+            entrance: [0, 0],
+            edges: {
+              '1,0:west': openEdge,
+              '2,0:west': openEdge,
+              '3,0:west': openEdge,
+              '4,0:west': openEdge,
+            },
+            wandering: {
+              chance_in_six: 0,
+              table: {
+                id: secret('WanderingTable-id'),
+                label: secret('WanderingTable-label'),
+                min_level: 1,
+                dice: '1d6',
+                rows: [
+                  {
+                    roll: 1,
+                    roll_max: 6,
+                    name: secret('WanderingRow-name'),
+                    entry: { kind: 'monster', monster_ids: ['giant_rat'] },
+                    count_fixed: 1,
+                    requires: {
+                      condition_type: 'flag_at_least',
+                      key: secret('FlagAtLeastCondition-key'),
+                      value: 1,
+                    },
+                  },
+                ],
+              },
+            },
+            areas: [
+              {
+                id: 'yard',
+                name: 'Yard',
+                description: 'Loose stones cover the yard.',
+                referee_notes: secret('AreaSpec-referee_notes'),
+                cells: [[1, 0]],
+                trap: {
+                  kind: 'room',
+                  trigger: 'enter',
+                  affects: 'triggerer',
+                  chance_in_six: 6,
+                  effect: { damage_dice: '1d2' },
+                },
+              },
+              {
+                id: 'wheel_room',
+                name: 'Wheel room',
+                description: 'The wheel stands still.',
+                referee_notes: secret('AreaSpec-referee_notes'),
+                cells: [[2, 0]],
+                trap: {
+                  kind: 'room',
+                  trigger: 'enter',
+                  chance_in_six: 6,
+                  effect: { manual: secret('TrapEffect-manual') },
+                },
+                features: [
+                  {
+                    id: 'lever',
+                    kind: 'custom',
+                    description: 'An iron lever stands beside the gate.',
+                    referee_notes: secret('FeatureSpec-referee_notes'),
+                    use: { label: 'Pull the lever', turns: 0 },
+                  },
+                ],
+              },
+              {
+                id: 'store',
+                name: 'Store',
+                description: 'Sacks lean on the walls.',
+                referee_notes: secret('AreaSpec-referee_notes'),
+                cells: [[3, 0]],
+                encounter: {
+                  monsters: [{ template_id: DISGUISED, count_fixed: 1, hit_points: [1] }],
+                  aware: true,
+                  party_aware: true,
+                  stance: 'hostile',
+                  stance_fixed: true,
+                  distance_feet: 20,
+                },
+              },
+            ],
+          },
+        ],
+      },
+    ],
+    monsters: [
+      {
+        ...goblin,
+        id: DISGUISED,
+        name: secret('MonsterTemplate-name'),
+        // The players learn the family when the disguise falls.
+        family_id: 'hollow_goblin',
+        appears_as: 'goblin',
+        intro: secret('MonsterTemplate-intro'),
+      },
+    ],
+    triggers: [
+      {
+        id: secret('TriggerSpec-id'),
+        name: secret('TriggerSpec-name'),
+        when: { pattern_type: 'feature_used', dungeon_id: 'mill', level_number: 1, feature_id: 'lever' },
+        consequences: [
+          { command_type: 'set_flag', key: pondFlag, value: pondValue },
+          { command_type: 'increment_flag', key: bellFlag },
+        ],
+        narrative: narrative({ journal: 'The sluice gate grinds open.' }),
+      },
+      {
+        id: secret('TriggerSpec-id'),
+        name: secret('TriggerSpec-name'),
+        when: {
+          pattern_type: 'flag_set',
+          key: secret('FlagSetPattern-key'),
+          value: secret('FlagSetPattern-value'),
+        },
+        consequences: [],
+        narrative: narrative(),
+      },
+      {
+        id: secret('TriggerSpec-id'),
+        name: secret('TriggerSpec-name'),
+        when: { pattern_type: 'time_elapsed', turns: 1, since_flag: secret('TimeElapsedPattern-since_flag') },
+        consequences: [],
+        narrative: narrative(),
+      },
+    ],
+    quests: [
+      {
+        id: 'sluice',
+        name: 'Open the sluice',
+        objectives: [
+          {
+            id: 'gate',
+            name: 'Open the gate',
+            when: { pattern: { pattern_type: 'flag_set', key: pondFlag, value: pondValue } },
+            narrative: narrative({ progress: 'The gate is open.' }),
+          },
+        ],
+        narrative: narrative({ completion: 'The mill turns again.' }),
+      },
+    ],
+    characters: [
+      { id: secret('CharacterSpec-id'), name: 'Osk', class_id: 'thief', level: 1, appears_as: 'fighter' },
+    ],
+  };
+  return JSON.stringify({ kind: 'adventure', schema_version: 5, engine_version: '2.35.0', payload });
+}
