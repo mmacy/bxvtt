@@ -502,6 +502,9 @@ describe('continueBlock', () => {
     expect(continueBlock({ ...facts, eligible: [], newScores: 'none' })).toEqual({
       reason: "These ability scores don't qualify for any class. Ask the referee to allow another reroll.",
     });
+    expect(continueBlock({ ...facts, eligible: [], newScores: 'none', inGame: true })).toEqual({
+      reason: "These ability scores don't qualify for any class. Start a new character.",
+    });
     expect(continueBlock({ ...facts, eligible: [], newScores: 'start_again' })).toEqual({
       reason: "These ability scores don't qualify for any class. Start again.",
     });

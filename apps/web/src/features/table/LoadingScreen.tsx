@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useOpensGame } from '@/app';
 import { Spinner } from '@/ui';
 import styles from './table.module.css';
 
@@ -23,4 +24,9 @@ export function LoadingScreen({ label = 'Loading', compact = false }: { label?: 
       <p>{label}</p>
     </div>
   );
+}
+
+/** The loading screen of the table page, before the server says what kind of table it is. */
+export function OpeningScreen() {
+  return <LoadingScreen label={useOpensGame() ? 'Opening the game' : 'Opening the table'} />;
 }
