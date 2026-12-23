@@ -89,13 +89,13 @@ describe('users and authentication', () => {
     );
   });
 
-  it('requires a bearer token on every route except health, user creation, and the visitor rejoin routes', async () => {
+  it('requires a bearer token on every route except those a visitor may call', async () => {
     const anonymous = new BxvttClient({ baseUrl: server.url });
     expect((await anonymous.health()).bxapi.reachable).toBe(true);
     for (const call of [
       () => anonymous.me(),
       () => anonymous.listTables(),
-      () => anonymous.rules('classes'),
+      () => anonymous.listRulesets(),
       () => anonymous.listCharacters(),
       () => anonymous.listRejoinRequests('tbl_aaaaaaaaaaaaaaaaaaaaaa'),
       () => anonymous.approveRejoin('tbl_aaaaaaaaaaaaaaaaaaaaaa', 'rjn_x'),

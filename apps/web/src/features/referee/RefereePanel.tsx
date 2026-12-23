@@ -48,7 +48,7 @@ export type RefereeSection = 'now' | 'actions' | 'story' | 'key' | 'tables' | 'c
 const SECTIONS: ReadonlyArray<{
   value: RefereeSection;
   label: string;
-  /** The section's name, which is the tab's tooltip and the heading under the tabs. */
+  /** The section's name, which is the heading under the tabs, and the tab's name where it shows its icon alone. */
   title: string;
   icon: IconName;
 }> = [
@@ -66,7 +66,7 @@ const SECTIONS: ReadonlyArray<{
   },
   {
     value: 'story',
-    label: 'Story',
+    label: 'Quests',
     title: 'Quests, flags, gates, and triggers',
     icon: 'flag',
   },
@@ -347,7 +347,6 @@ export function RefereePanel() {
                       icon={s.icon}
                       iconOnly={!showLabels}
                       mark={s.value === 'now' && partyMoved ? 'party moved' : undefined}
-                      tooltip={showLabels ? s.title : undefined}
                       className={showLabels ? undefined : styles.iconTab}
                     >
                       {showLabels ? s.label : s.title}

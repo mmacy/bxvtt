@@ -68,7 +68,7 @@ The journal's opening lists every dungeon the party has entered, after the town,
 
 ## Look up rules in the compendium
 
-Open the B/X rules compendium at any time with the book icon at the bottom of the tool rail, **Rules reference** in the header or table menu, any linked item or spell name on a character sheet, or the `B` key.
+Open the B/X rules compendium at any time with the book icon at the bottom of the tool rail, **Rules reference** in the header or table menu, any linked item or spell name on a character sheet, or the `B` key. **Rules reference** is also on the home page, where you can read it without a profile.
 
 ![The rules compendium open to the Sleep spell entry](../images/compendium.webp)
 

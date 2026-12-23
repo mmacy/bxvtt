@@ -498,7 +498,7 @@ export function useSendCommand(): {
           return {
             status: 'skipped',
             reason: 'throttled',
-            message: 'Wait a moment before sending another action.',
+            message: "You're acting too quickly.",
           };
         return transmit(store, lane, commandKey(command), command, display, ctxRef, walk);
       }

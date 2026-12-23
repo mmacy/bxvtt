@@ -6,7 +6,7 @@ import styles from './sections.module.css';
 
 /**
  * A referee sentence with each flag key and value in a `Literal`. With `onFlag`, each key is a link that opens the
- * flag's row in the Story tab.
+ * flag's row in the Quests tab.
  */
 export function RichText({ parts, onFlag }: { parts: Rich; onFlag?: (key: string) => void }) {
   return (

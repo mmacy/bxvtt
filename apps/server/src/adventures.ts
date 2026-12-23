@@ -1009,10 +1009,7 @@ export class AdventureCatalog {
   async readRolled(tableId: string, adventureId: string): Promise<RolledDungeonType> {
     const row = this.row(tableId, adventureId);
     if (num(row, 'unread') === 1) {
-      throw new ApiError(
-        'adventure_unread',
-        'Nobody has read this dungeon. Confirm that you want to read it.',
-      );
+      throw new ApiError('adventure_unread', 'Nobody has read this dungeon.');
     }
     return this.rolledOf(row);
   }

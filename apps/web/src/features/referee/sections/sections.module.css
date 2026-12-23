@@ -806,7 +806,7 @@
   gap: var(--space-1);
 }
 
-/* The Story tab: a search that stays in view over four collapsible sections. */
+/* The Quests tab: a search that stays in view over four collapsible sections. */
 .story {
   /* The search's height: its top padding, the field, and its bottom padding. */
   --story-search-height: calc(var(--space-3) + var(--control-md) + var(--space-2));
@@ -935,7 +935,7 @@
   display: none;
 }
 
-/* A link inside the Story tab brings a section heading or an item header to the top, just below the search. */
+/* A link inside the Quests tab brings a section heading or an item header to the top, just below the search. */
 .story h3 {
   scroll-margin-top: calc(var(--story-search-height) + var(--space-2));
 }

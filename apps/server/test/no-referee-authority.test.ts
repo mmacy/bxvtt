@@ -412,8 +412,8 @@ const DURING: Row[] = [
       return user.client.renameSave(id, save.id, 'Rested');
     },
     'ok',
-    'Alice made this save, so only Alice can rename or delete it.',
-    'Alice made this save, so only Alice can rename or delete it.',
+    'Only Alice can rename or delete this save.',
+    'Only Alice can rename or delete this save.',
     none,
   ],
   [
@@ -423,8 +423,8 @@ const DURING: Row[] = [
       return user.client.deleteSave(id, save.id);
     },
     'ok',
-    'Alice made this save, so only Alice can rename or delete it.',
-    'Alice made this save, so only Alice can rename or delete it.',
+    'Only Alice can rename or delete this save.',
+    'Only Alice can rename or delete this save.',
     none,
   ],
   [
@@ -755,7 +755,7 @@ describe('the saves of a game with no referee', () => {
     const save = await bob.client.createSave(id, 'In town');
     await alice.client.createSave(id, 'Later');
     expect(await refusal(cass.client.createSave(id, 'Too many'))).toBe(
-      'This game already has 2 saves besides the automatic ones, which is the limit. Delete an older one first.',
+      'This game can keep 2 saves besides autosaves. Delete one first.',
     );
     await bob.client.leaveTable(id);
     await cass.client.renameSave(id, save.id, "Bob's");

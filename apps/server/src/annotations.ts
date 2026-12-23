@@ -99,7 +99,7 @@ export function registerAnnotationRoutes(app: FastifyInstance, ctx: Context): vo
       throw new ApiError('referee_required', 'Only a referee can place a referee-only pin.');
     }
     const retry = ctx.limits.userPosts.take(user.id);
-    if (retry > 0) throw tooFast('You are adding map marks too quickly.', retry);
+    if (retry > 0) throw tooFast("You're adding map marks too quickly.", retry);
     if (role !== 'referee') {
       await ctx.game.current(tableId);
       if (!ctx.game.levelKnown(tableId, level)) {
@@ -111,15 +111,9 @@ export function registerAnnotationRoutes(app: FastifyInstance, ctx: Context): vo
       'n',
     );
     if (total >= ctx.config.quotas.annotationsPerTable) {
-      throw new ApiError(
-        'content_too_large',
-        ctx.tables.words(
-          tableId,
-          'This table has reached the limit for map annotations. Erase some marks first.',
-          'The map has as many marks as it can take. Erase some first.',
-        ),
-        { reason: 'marks_full' },
-      );
+      throw new ApiError('content_too_large', 'The map has as many marks as it can take. Erase some first.', {
+        reason: 'marks_full',
+      });
     }
     const count = num(
       ctx.db.get(
@@ -133,7 +127,8 @@ export function registerAnnotationRoutes(app: FastifyInstance, ctx: Context): vo
     if (count >= LIMITS.annotationsPerLevel) {
       throw new ApiError(
         'content_too_large',
-        'This level has reached the limit for map annotations. Erase some marks first.',
+        'This level has as many marks as it can take. Erase some first.',
+        { reason: 'marks_full' },
       );
     }
     const base = {
@@ -192,14 +187,7 @@ export function registerAnnotationRoutes(app: FastifyInstance, ctx: Context): vo
       notFound('annotation', annotationId);
     }
     if (role !== 'referee' && str(row, 'author_id') !== user.id) {
-      throw new ApiError(
-        'forbidden',
-        ctx.tables.words(
-          tableId,
-          'You can erase only your own map marks. A referee can erase any mark.',
-          'You can erase only your own map marks.',
-        ),
-      );
+      throw new ApiError('forbidden', 'You can erase only your own map marks.');
     }
     ctx.db.run('DELETE FROM annotations WHERE id = ?', annotationId);
     await broadcastLevel(ctx, tableId, {

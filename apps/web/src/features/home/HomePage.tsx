@@ -187,7 +187,7 @@ export function HomePage() {
     <PageLayout
       headerActions={
         <>
-          {status === 'ready' && <RulesReference away />}
+          <RulesReference away />
           <ProfileMenu />
         </>
       }

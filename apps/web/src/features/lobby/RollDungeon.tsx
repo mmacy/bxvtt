@@ -472,7 +472,7 @@ export interface StockingViewProps {
 /** The banner of a roll or an add that failed. */
 function RollProblem({ problem }: { problem: ProblemMessage }) {
   return (
-    <Banner tone="warning" title="The dungeon couldn't be rolled">
+    <Banner tone="warning" title="Couldn't roll the dungeon">
       <p className={styles.bannerLine}>{problem.detail}</p>
       {problem.engineDetail !== undefined && <FullMessage message={problem.engineDetail} />}
     </Banner>

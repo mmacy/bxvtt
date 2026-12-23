@@ -491,7 +491,7 @@ export function BookView({
           )}
         </div>
         <p role="status" className="visually-hidden">
-          {results ? countText(answer, deferredQuery) : ''}
+          {results ? countText(answer) : ''}
         </p>
       </div>
       <div className={styles.body}>
@@ -509,7 +509,6 @@ export function BookView({
           <div className={styles.scroll} data-testid="adventure-module-results">
             <Results
               answer={answer}
-              query={deferredQuery}
               terms={queryTerms(deferredQuery)}
               active={activeIndex}
               onHover={setActive}

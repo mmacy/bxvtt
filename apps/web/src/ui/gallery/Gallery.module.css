@@ -248,18 +248,6 @@
   list-style: none;
 }
 
-.choices {
-  display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1fr);
-  gap: var(--space-4);
-}
-
-@media (max-width: 720px) {
-  .choices {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
 .narrow {
   width: 100%;
   max-width: 340px;

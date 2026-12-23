@@ -242,7 +242,7 @@ describe('startChecks', () => {
     const small = { ...table, roster: table.roster.slice(0, 2) };
     const { blockers, warnings } = startChecks(small, bell);
     expect(blockers).toEqual([]);
-    expect(warnings[0]).toBe('The Drowned Bell is written for at least 3 characters, but the party has 2.');
+    expect(warnings[0]).toBe('Written for 3 to 6 characters.');
     const high = { ...small, roster: small.roster.map((entry) => ({ ...entry, level: 9 })) };
     expect(startChecks(high, bell).warnings[1]).toBe('Written for level 1.');
   });

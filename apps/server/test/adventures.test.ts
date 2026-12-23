@@ -269,7 +269,6 @@ describe('adventures, rules, and generators', () => {
     await expect(player.client.rules('encounter-table/level_3')).rejects.toSatisfy((error) =>
       isProblem(error, 'not_found'),
     );
-    expect((await fetch(`${server.url}/api/rules/encounter-table?level_number=3`)).status).toBe(401);
   });
 
   it('passes each rules path only the query parameters that it takes', async () => {
@@ -304,9 +303,6 @@ describe('adventures, rules, and generators', () => {
     const body = (text: string) => text.slice(text.indexOf('\nDESIGNATION OF PRODUCT IDENTITY\n'));
     const file = await readFile(new URL('../../../LICENSE-OGL.md', import.meta.url), 'utf8');
     expect(body(file).trimEnd()).toBe(body(license.text).trimEnd());
-    // Every other rules route still needs a token.
-    expect((await fetch(`${server.url}/api/rules/classes`)).status).toBe(401);
-    expect((await fetch(`${server.url}/api/rules/license/x`)).status).toBe(401);
   });
 
   it('serves the settings of a rolled dungeon without a token', async () => {
@@ -314,7 +310,80 @@ describe('adventures, rules, and generators', () => {
     expect(response.status).toBe(200);
     const { settings } = (await response.json()) as { settings: { id: string; name: string }[] };
     expect(settings.length).toBeGreaterThan(1);
-    expect((await fetch(`${server.url}/api/rules/tables/combat`)).status).toBe(401);
+  });
+
+  it('opens the rules reference to a visitor, with what a signed-in user reads', async () => {
+    const paths = [
+      ...['classes', 'monsters', 'spells', 'equipment', 'magic-items', 'languages', 'tables', 'commands'].map(
+        (name) => `rules/${name}?limit=2`,
+      ),
+      'rules/spells/confusion',
+      'rules/tables/combat',
+      'rules/encounter-table?level_number=3',
+      'rules/adventure-sizes',
+      ...['classes', 'equipment', 'monsters', 'spells', 'magic-items'].map((name) => `catalogs/${name}`),
+    ];
+    for (const path of paths) {
+      const visitor = await fetch(`${server.url}/api/${path}`);
+      const signedIn = await fetch(`${server.url}/api/${path}`, {
+        headers: { Authorization: `Bearer ${player.token}` },
+      });
+      expect(visitor.status, path).toBe(200);
+      expect(await visitor.text(), path).toBe(await signedIn.text());
+    }
+    // A path outside the rulebook is refused as it is for a signed-in user, and nothing reaches the game service.
+    const fetchRules = vi.spyOn(server.server.ctx.rules, 'fetch');
+    try {
+      for (const path of [
+        'rules/sessions',
+        'rules/encounter-table/x',
+        'rules/classes/..%2Fmeta',
+        'catalogs/users',
+      ])
+        expect((await fetch(`${server.url}/api/${path}`)).status, path).toBe(404);
+      expect(fetchRules).not.toHaveBeenCalled();
+    } finally {
+      fetchRules.mockRestore();
+    }
+  });
+
+  it('still refuses a token it does not know, and a visitor on a route outside the reference', async () => {
+    for (const path of ['rules/classes', 'catalogs/spells'])
+      expect(
+        (await fetch(`${server.url}/api/${path}`, { headers: { Authorization: 'Bearer bxt_wrong' } })).status,
+        path,
+      ).toBe(401);
+    for (const path of ['users/me', 'tables', 'characters', 'rulesets'])
+      expect((await fetch(`${server.url}/api/${path}`)).status, path).toBe(401);
+    const roll = await fetch(`${server.url}/api/dice/roll`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ expression: '1d6' }),
+    });
+    expect(roll.status).toBe(401);
+  });
+
+  it('limits how much of the reference one address reads without a token', async () => {
+    const strict = await startServer({ rateLimits: { visitorReads: { capacity: 2, windowMs: 60_000 } } });
+    try {
+      const read = (path: string, address: string, token?: string) =>
+        fetch(`${strict.url}/api/${path}`, {
+          headers: {
+            'CF-Connecting-IP': address,
+            ...(token === undefined ? {} : { Authorization: `Bearer ${token}` }),
+          },
+        });
+      expect((await read('rules/classes', '203.0.113.7')).status).toBe(200);
+      expect((await read('catalogs/classes', '203.0.113.7')).status).toBe(200);
+      const refused = await read('rules/classes', '203.0.113.7');
+      expect(refused.status).toBe(429);
+      expect(await refused.json()).toMatchObject({ code: 'rate_limited', retry_after: expect.any(Number) });
+      expect((await read('rules/classes', '203.0.113.8')).status).toBe(200);
+      const user = await createUser(strict, 'Reader');
+      expect((await read('rules/classes', '203.0.113.7', user.token)).status).toBe(200);
+    } finally {
+      await strict.close();
+    }
   });
 
   it('runs the generators for referees only', async () => {

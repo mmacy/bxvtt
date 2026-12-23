@@ -15,6 +15,20 @@ export function levelsText(
 }
 
 /**
+ * The number of characters that an adventure suits, such as "3 to 6 characters" or "3 or more characters".
+ *
+ * @param min - The fewest, or `null` when the adventure states none.
+ * @param max - The most, or `null` when the adventure states none.
+ */
+export function sizeText(min: number | null, max: number | null): string {
+  if (min !== null && max !== null)
+    return min === max ? count(min, 'character', 'characters') : `${min} to ${max} characters`;
+  if (min !== null) return `${min} or more characters`;
+  if (max !== null) return `up to ${count(max, 'character', 'characters')}`;
+  return 'characters';
+}
+
+/**
  * The party that an adventure suits, such as "For 3 to 6 characters of level 1".
  *
  * @param info - The adventure. Only its party recommendation counts.
@@ -22,12 +36,5 @@ export function levelsText(
  */
 export function partyRecommendation({ party }: Pick<AdventureInfo, 'party'>): string | null {
   if (party === null) return null;
-  const min = party.min_size ?? null;
-  const max = party.max_size ?? null;
-  let size = 'characters';
-  if (min !== null && max !== null)
-    size = min === max ? count(min, 'character', 'characters') : `${min} to ${max} characters`;
-  else if (min !== null) size = `${min} or more characters`;
-  else if (max !== null) size = `up to ${count(max, 'character', 'characters')}`;
-  return `For ${size} of ${levelsText(party)}`;
+  return `For ${sizeText(party.min_size ?? null, party.max_size ?? null)} of ${levelsText(party)}`;
 }

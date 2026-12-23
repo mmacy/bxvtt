@@ -13,9 +13,9 @@ export interface RulesReferenceProps {
 }
 
 /**
- * The page header's "Rules reference" button, with the compendium it opens and the `B` shortcut. The lobby and
- * the home page render it, so the rules reference works wherever a signed-in user can be. The play screen has its
- * own in the tool rail and the table menu.
+ * The page header's "Rules reference" button, with the compendium it opens and the `B` shortcut. The first
+ * page, an adventure's page, the party step, and the lobby render it, and a visitor with no profile can open it too. The
+ * play screen has its own in the tool rail and the table menu.
  */
 export function RulesReference({ away = false }: RulesReferenceProps) {
   const open = useTableUi((s) => s.compendiumOpen);

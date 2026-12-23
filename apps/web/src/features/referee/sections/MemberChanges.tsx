@@ -17,7 +17,7 @@ import {
   useCommandSpecs,
   type FieldSpecs,
 } from '../schema/useFieldSpecs';
-import { AmountModeSwitch, DICE_PLACEHOLDERS, DiceField, EMPTY_DICE, type AmountMode } from './DiceAmounts';
+import { AmountModeSwitch, DiceField, EMPTY_DICE, type AmountMode } from './DiceAmounts';
 import { LabelledChoice, ModeSwitch } from './formParts';
 import { useCommandReason } from '../useCommandReason';
 import styles from './sections.module.css';
@@ -166,7 +166,6 @@ function HitPointsForm({ specs }: { specs: Readonly<Record<string, FieldSpecs>> 
                 setDamageDice(next);
                 if (refusal !== null) clear();
               }}
-              placeholder={DICE_PLACEHOLDERS.hitPoints}
               error={errors.amount}
               refusal={refusal}
             />
@@ -222,7 +221,6 @@ function HitPointsForm({ specs }: { specs: Readonly<Record<string, FieldSpecs>> 
                 setHealDice(next);
                 if (refusal !== null) clear();
               }}
-              placeholder={DICE_PLACEHOLDERS.hitPoints}
               error={errors.amount}
               refusal={refusal}
             />
@@ -413,7 +411,7 @@ function ConditionsForm({ specs }: { specs: Readonly<Record<string, FieldSpecs>>
               value={condition ?? ''}
               placeholder="Choose a condition"
               disabled={chosen === undefined || noneToClear !== null}
-              disabledReason={noneToClear ?? 'Choose a member first.'}
+              disabledReason={noneToClear ?? 'Choose a member.'}
               onValueChange={chooseCondition}
             />
           </Field>

@@ -734,7 +734,7 @@ function bellWithWanderingTables(): AdventureDocument {
   return document as unknown as AdventureDocument;
 }
 
-/** The panel of one section of the Story tab, such as "Flags". */
+/** The panel of one section of the Quests tab, such as "Flags". */
 function storySection(story: Locator, name: string): Locator {
   return story
     .locator('section')
@@ -1130,7 +1130,7 @@ test.describe('the story', () => {
     await flags.getByRole('button', { name: 'Set flag' }).click();
     await expect(flags.getByRole('button', { name: /^priory\.prior/ })).toContainText('No match');
 
-    // The referee log names the flag by its key and the trigger by the Story tab's title.
+    // The referee log names the flag by its key and the trigger by the Quests tab's title.
     const log = await openRefereeSection(ruth.page, 'log');
     await expect(log.getByText('The flag priory.prior is now "laid_to_rest".')).toBeVisible();
     // What can set and checks the flag shows under the line.
@@ -1630,7 +1630,6 @@ test.describe('referee rulings with dice, valuables, morale, and traps', () => {
     await choose(ruth.page, form.getByRole('combobox', { name: 'Member' }), /^Flarg/);
     await form.getByRole('radio', { name: 'Roll' }).click();
     const dice = form.getByRole('textbox', { name: 'Dice' });
-    await expect(dice).toHaveAttribute('placeholder', '2d6');
 
     // bxapi refuses an expression it can't read, and the dice field says so without sending a hit.
     await dice.fill('abc');
@@ -1673,7 +1672,6 @@ test.describe('referee rulings with dice, valuables, morale, and traps', () => {
     await coins.getByRole('radio', { name: 'Roll' }).click();
     await choose(ruth.page, coins.getByRole('combobox', { name: 'Receiver' }), 'Flarg');
     const dice = coins.getByRole('textbox', { name: 'Dice' });
-    await expect(dice).toHaveAttribute('placeholder', '1d6x100');
     await expect(coins.getByRole('combobox', { name: 'Coin' })).toContainText('Gold');
     await dice.fill('1d6x100');
     await coins.getByRole('button', { name: 'Grant coins' }).click();
@@ -1687,7 +1685,6 @@ test.describe('referee rulings with dice, valuables, morale, and traps', () => {
     await time.getByText('Custom amount').click();
     await time.getByRole('radio', { name: 'Roll' }).click();
     const span = time.getByRole('textbox', { name: 'Dice' });
-    await expect(span).toHaveAttribute('placeholder', '1d4');
     await span.fill('1d4');
     await choose(ruth.page, time.getByRole('combobox', { name: 'Unit' }), /^Turns/);
     await time.getByRole('button', { name: 'Advance', exact: true }).click();

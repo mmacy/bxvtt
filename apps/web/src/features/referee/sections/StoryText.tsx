@@ -1,5 +1,5 @@
 /**
- * The author's text on the Story tab: what only the referee reads under a small label, and what the players read
+ * The author's text on the Quests tab: what only the referee reads under a small label, and what the players read
  * on parchment, one slip for each beat of a quest, gate, or trigger. Both draw the marks that Now and the Key use.
  */
 import { PlayerTextSlip, RefereeNotesBlock } from './TextMarks';

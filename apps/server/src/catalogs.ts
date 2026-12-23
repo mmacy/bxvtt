@@ -4,6 +4,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { FullCatalogName } from '@bxvtt/shared/protocol';
 import { FullCatalogNameSchema } from '@bxvtt/shared/protocol';
+import { limitVisitorRead } from './auth';
 import { BxapiProblem, toApiError } from './bxapi';
 import type { Context } from './context';
 import { notFound } from './errors';
@@ -123,7 +124,7 @@ function acceptsGzip(request: FastifyRequest): boolean {
 const CatalogParams = z.object({ catalog: z.string() });
 
 /**
- * Registers `GET /api/catalogs/{catalog}`, which returns every full entry of one rules catalog.
+ * Registers `GET /api/catalogs/{catalog}`, which returns every full entry of one rules catalog. It needs no token.
  *
  * @param app - The Fastify instance.
  * @param ctx - The server's services.
@@ -132,7 +133,7 @@ export function registerCatalogRoutes(app: FastifyInstance, ctx: Context): void 
   const catalogs = new FullCatalogCache(ctx.rules);
 
   app.get('/api/catalogs/:catalog', async (request, reply) => {
-    ctx.auth.user(request);
+    limitVisitorRead(ctx, request);
     const { catalog } = CatalogParams.parse(request.params);
     const name = FullCatalogNameSchema.safeParse(catalog);
     if (!name.success) notFound('catalog', catalog);

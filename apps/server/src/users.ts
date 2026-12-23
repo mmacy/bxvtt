@@ -276,10 +276,7 @@ export async function deleteUser(ctx: Context, userId: string): Promise<void> {
     const names = new Intl.ListFormat('en', { type: 'conjunction' }).format(
       blocked.map((id) => tables.detail(id, 'referee').name),
     );
-    throw new ApiError(
-      'last_referee',
-      `You are the only referee of ${names}. Make another member a referee there or delete the table.`,
-    );
+    throw new ApiError('last_referee', `You're the only referee of ${names}.`);
   }
   const resume = ctx.signIns.pause(userId);
   let characterIds: string[];

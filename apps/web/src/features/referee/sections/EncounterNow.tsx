@@ -7,7 +7,6 @@ import {
   conditionLabel,
   formatDurationRounds,
   formatFeet,
-  stanceDescription,
   stanceLabel,
   type TextContext,
 } from '@bxvtt/shared/text';
@@ -167,7 +166,6 @@ export function EncounterNow({
         {encounter.evading && <Badge tone="warning">Party evading</Badge>}
         {encounter.pursuit && <Badge tone="warning">Pursuit</Badge>}
       </div>
-      {encounter.stance && <p className={styles.secondaryLine}>{stanceDescription(encounter.stance)}</p>}
       {encounter.groups.map((group) => {
         const alive = group.monster_ids.filter(
           (id) => (monsters.get(id)?.current_hp ?? npcs.get(id)?.current_hp ?? 1) > 0,
