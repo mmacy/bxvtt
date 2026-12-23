@@ -1,7 +1,14 @@
 /** Settling up: what the party owes each retainer, the bonuses, and the receipt after the party pays. */
 import { formatCopper, formatCopperSum } from '@bxvtt/shared/text';
 import { useLayoutEffect, useRef, useState } from 'react';
-import { PersonToken, underTitle, usePartyMember, usePlayerView, useSendCommand } from '@/app';
+import {
+  PersonToken,
+  underTitle,
+  usePartyMember,
+  usePlayerView,
+  useSendCommand,
+  useUnsaidReason,
+} from '@/app';
 import { Badge, Banner, Button, Checkbox, Icon, IconButton, Panel, cx } from '@/ui';
 import { useFirstReason, usePartyAccess, useTownServices } from './hooks';
 import { readInventory } from './inventory';
@@ -142,6 +149,7 @@ function SettleRow({
 function SettleForm({ settlement }: { settlement: Settlement }) {
   const view = usePlayerView();
   const access = usePartyAccess('settle_retainers');
+  const unsaid = useUnsaidReason(access.explanation);
   const sale = usePartyAccess('sell_treasure');
   const services = useTownServices();
   const ticked = useTownUi((s) => s.settleDraft);
@@ -198,9 +206,9 @@ function SettleForm({ settlement }: { settlement: Settlement }) {
           {settlement.error}
         </Banner>
       )}
-      {!access.allowed && (
+      {unsaid !== null && (
         <Banner tone="info" announce="none" className={styles.settleBanner}>
-          {access.explanation}
+          {unsaid}
         </Banner>
       )}
       <div className={styles.settleFoot}>

@@ -60,6 +60,8 @@ export interface RowOptions {
   now: Date;
   /** The time zone to show days in. Tests set it. */
   timeZone?: string;
+  /** Whether the story is of a game with no referee. */
+  noReferee?: boolean;
   /** Whose rolls the Rolls filter lists. Defaults to everyone's. */
   whose?: RollsWhose;
   /**
@@ -107,15 +109,15 @@ function isDelay(entry: GameEntry): boolean {
 
 /**
  * Which commands share a heading: party movement together, each battle round alone, the end of one member's turn (or
- * the party's) together, and otherwise one command type.
+ * the party's) together, and otherwise one command type. With no referee, adding a member and removing one have a heading each.
  */
-function commandGroup(entry: GameEntry): string {
+function commandGroup(entry: GameEntry, noReferee: boolean): string {
   if (isRound(entry)) return 'round';
   if (entry.command_type === 'end_tactical_turn') {
     return `end_tactical_turn:${entry.actor_id ?? 'party'}:${isDelay(entry) ? 'delay' : 'end'}`;
   }
   if (entry.command_type !== null && MOVEMENT_COMMANDS.has(entry.command_type)) return 'movement';
-  return entry.command_type ?? 'referee';
+  return entry.command_type ?? (noReferee ? partyChangeLabel(entry) : null) ?? 'referee';
 }
 
 /** The member whose order an entry is, when someone gave it in place of the member's player, or `null`. */
@@ -300,7 +302,7 @@ export function buildRows(entries: readonly FeedEntry[], options: RowOptions): F
         query === '' && options.filter !== 'hidden' && options.filter !== 'rolls'
           ? movementSteps(entry, options.lens)
           : null;
-      const group = commandGroup(entry);
+      const group = commandGroup(entry, options.noReferee === true);
       const before = rows.at(-1);
       const last = before?.type === 'command' ? before.entries.at(-1) : undefined;
       // One sender's commands of one kind, close together, share one heading. Each battle round has its own.
@@ -419,6 +421,7 @@ function isCompanionCommand(entry: GameEntry): boolean {
  * @param lens - Whether the reader is a referee with the lens on. Without it, a referee reads what a player reads.
  */
 export function commandLabel(entry: GameEntry, ctx: TextContext, lens: boolean): string | null {
+  if (ctx.noReferee === true && entry.command_type === null) return partyChangeLabel(entry);
   if (entry.command_type === null || (!lens && isCompanionCommand(entry))) return null;
   if (isRound(entry)) return 'Battle round';
   if (entry.command_type === 'end_tactical_turn') {
@@ -433,6 +436,16 @@ export function commandLabel(entry: GameEntry, ctx: TextContext, lens: boolean):
     if (used?.event_type === 'feature_used' && used.label.trim() !== '') return used.label;
   }
   return commandInfo(entry.command_type).label;
+}
+
+/**
+ * What a person did when they changed who is in the party of a game with no referee. bxapi counts adding and removing a
+ * member as a referee's commands, so the entry names neither, and its events say which it was.
+ */
+function partyChangeLabel(entry: GameEntry): string | null {
+  const is = (type: string) => entry.events.some((event) => event.event_type === type);
+  if (is('member_added')) return 'Add a character';
+  return is('member_removed') ? 'Remove from party' : null;
 }
 
 /** Whether a game entry came from a referee command, or from what the referee did with a companion they control. */

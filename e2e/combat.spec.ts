@@ -73,8 +73,8 @@ test.describe('encounters', () => {
       await expect(panelChoices.getByRole('button', { name: label, exact: true })).toBeVisible();
       await expect(bar.getByRole('button', { name: new RegExp(`^${label}\\b`) })).toHaveCount(0);
     }
-    // Only the caller and the referee act for the party. Ann sees why her buttons are off, in one sentence above
-    // the choices, and each choice keeps its own explanation (R-306). Each button says why on hover and focus.
+    // Only the caller and the referee act for the party. Ann sees why her buttons are off in the row above the
+    // actions alone, and each choice says why on hover and focus (R-306).
     const annPanel = encounterPanel(ann.page);
     const annChoices = annPanel.getByRole('list', { name: 'Encounter actions' });
     await expect(annChoices.getByRole('button', { name: 'Fight' })).toBeDisabled();
@@ -82,7 +82,8 @@ test.describe('encounters', () => {
       'Sam is the caller.',
     );
     const reason = 'Sam is the caller.';
-    await expect(annPanel.getByText(reason, { exact: true })).toHaveCount(1);
+    await expect(annPanel.getByText(reason, { exact: true }).filter({ visible: true })).toHaveCount(0);
+    await expect(ann.page.getByText(reason, { exact: true }).filter({ visible: true })).toHaveCount(1);
     await expect(annChoices).not.toContainText(reason);
     // Goblins aren't undead, so there is nothing to turn.
     await expect(annChoices.getByRole('button', { name: 'Turn undead' })).toHaveCount(0);

@@ -722,7 +722,7 @@ describe('settling up', () => {
     expect(screen.getByRole('checkbox', { name: BONUS })).toBeChecked();
   });
 
-  it('shows someone who may not settle what is owed, and who can', () => {
+  it('shows someone who may not settle what is owed, and leaves who can to the row above the actions', () => {
     const snapshot = owing();
     snapshot.table.settings.caller_user_id = null;
     setup(snapshot);
@@ -730,7 +730,7 @@ describe('settling up', () => {
     expect(within(settle).queryByRole('checkbox')).not.toBeInTheDocument();
     expect(within(settle).queryByText('Bonuses')).not.toBeInTheDocument();
     expect(within(settle).queryByRole('button')).not.toBeInTheDocument();
-    expect(settle).toHaveTextContent('The party has no caller.');
+    expect(settle).not.toHaveTextContent('caller');
   });
 });
 

@@ -29,9 +29,9 @@ function WhereBadge({ game }: { game: Invited }) {
 
 /**
  * The name, for a person who has none yet, and the button that joins the game. A person who has one joins with a single
- * press.
+ * press. `focusName` puts the keyboard in the name when the form opens.
  */
-function JoinForm({ code }: { code: string }) {
+function JoinForm({ code, focusName }: { code: string; focusName: boolean }) {
   const navigate = useNavigate();
   const user = useIdentity((s) => s.user);
   const [name, setName] = useState('');
@@ -82,6 +82,7 @@ function JoinForm({ code }: { code: string }) {
           <div className={styles.nameRow}>
             <TextInput
               value={name}
+              autoFocus={focusName}
               autoComplete="nickname"
               maxLength={LIMITS.userName}
               onChange={(event) => {
@@ -105,8 +106,11 @@ function JoinForm({ code }: { code: string }) {
  */
 export function InvitedGame({ code, lookup, game }: { code: string; lookup: RejoinLookup; game: Invited }) {
   const [asking, setAsking] = useState(false);
+  // A person who asked to come back and stopped is at the buttons under the form, so the form leaves their focus alone.
+  const [asked, setAsked] = useState(false);
+  if (asking && !asked) setAsked(true);
   const partyId = useId();
-  const people = withNames(game.people);
+  const people = withNames(game.people.map((person) => person.name));
   const description = game.adventure?.description.trim() ?? '';
   return (
     <>
@@ -121,14 +125,8 @@ export function InvitedGame({ code, lookup, game }: { code: string; lookup: Rejo
           <div className={styles.inviteHead}>
             <p className={styles.invitePeople}>
               <span className={styles.inviteAvatars}>
-                {game.people.slice(0, AVATARS).map((name, index) => (
-                  <Avatar
-                    key={index}
-                    name={name}
-                    color={lookup.members.find((member) => member.name === name)?.color}
-                    size="sm"
-                    decorative
-                  />
+                {game.people.slice(0, AVATARS).map(({ name, color }, index) => (
+                  <Avatar key={index} name={name} color={color} size="sm" decorative />
                 ))}
               </span>
               {people}
@@ -147,6 +145,8 @@ export function InvitedGame({ code, lookup, game }: { code: string; lookup: Rejo
                     <TokenPortrait
                       name={member.name}
                       characterClass={tokenClass(member.class_id)}
+                      // A character's color in the game is their player's, and a visitor isn't told who plays whom.
+                      color="var(--color-border-strong)"
                       size={32}
                       decorative
                     />
@@ -159,7 +159,7 @@ export function InvitedGame({ code, lookup, game }: { code: string; lookup: Rejo
             </section>
           )}
           <div className={styles.inviteJoin}>
-            {!asking && <JoinForm code={code} />}
+            {!asking && <JoinForm code={code} focusName={!asked} />}
             {lookup.members.length > 0 && (
               <Rejoin inviteCode={code} members={lookup.members} game onActiveChange={setAsking} />
             )}

@@ -374,7 +374,9 @@ A move takes the table's lock, so it waits for a command or a restore that is ru
 
 A move also ends the old profile's [notices](#what-people-see-of-each-other), such as a walk or an open place in town, because they belong to the browser that opened them. The server refuses an order that the old profile sent before the move and that was still waiting for the lock.
 
-What the member wrote doesn't move. Chat, pins, and notes show their author as a former member, and a whisper stays readable only to the profile it was sent to.
+What the member wrote stays under the earlier profile's user ID, so a whisper stays readable only to the profile it was sent to. `TableDetail.earlier_profiles` lists each earlier profile whose place is with someone else, with the profile's own name and color and the member who has the place. The web client shows that name on chat, notices, pins, and notes from before the move, so nobody's words get another person's name. The member who has the place can also erase the drawings and pins that the earlier profile made.
+
+Both rights end when the place does. After **Take it back**, what the profile in between wrote shows a former member, because the server can't tell whether it was the same person. The same happens to the earlier profile's entries when the member who has the place leaves. The list comes from `moved_places`, so deleting a profile takes its name out of it. The list leaves out a profile that nothing in the game names.
 
 `apps/server/test/no-referee-comeback.test.ts` tests moves, taking a place back, and approving one's own request.
 

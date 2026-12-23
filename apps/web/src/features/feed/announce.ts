@@ -1,10 +1,10 @@
-import type { FeedEntry, GameEntry } from '@bxvtt/shared/protocol';
+import type { FeedEntry, GameEntry, SystemEntry } from '@bxvtt/shared/protocol';
 import type { TextContext } from '@bxvtt/shared/text';
 import { rollSentence } from './model/dice';
 import { markupText, parseMarkup } from './model/markup';
 import { narrateEntry } from './model/narrate';
 import { isEntryVisible } from './model/rows';
-import { startedAdventureName, systemSentence } from './model/text';
+import { startedAdventureName, systemSentence, type NameOf } from './model/text';
 import { changedPerson } from './partyChange';
 
 const MAX_LENGTH = 280;
@@ -102,6 +102,19 @@ export function storyLine(entry: GameEntry, ctx: TextContext): string | null {
     item.kind === 'line' ? [item.line] : [],
   );
   return (lines.find((line) => line.weight !== 'minor') ?? lines[0])?.text ?? null;
+}
+
+/**
+ * The story's line for a party's decision that the game refused, or for a character that changed players, for the line
+ * beside the actions. `null` for any other notice.
+ *
+ * @param entry - The notice.
+ * @param nameOf - Names a person by ID.
+ * @param ctx - The text context.
+ */
+export function friendNoticeLine(entry: SystemEntry, nameOf: NameOf, ctx: TextContext): string | null {
+  if (entry.code !== 'action_refused' && entry.code !== 'seat_changed') return null;
+  return systemSentence(entry, nameOf, ctx) || null;
 }
 
 /** The text of a message as a sentence with no marks, or `null` for an entry that isn't a message. */

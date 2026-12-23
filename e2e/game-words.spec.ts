@@ -80,6 +80,17 @@ async function readTheGame(starter: Actor, friends: Actor[]) {
   await readPanels(page, 'in town', first.name);
   await readSheet(page, 'in town', first.name);
   await readSheet(page, 'in town', second.name);
+  if (friend !== undefined) {
+    // A friend brings a character in and takes them out again, which bxapi counts as a referee's commands.
+    const added = await friend.client.rollGameMember(tableId, { seed: 3 });
+    const newest = added.game.view.party.at(-1);
+    if (newest === undefined) throw new Error('Nobody joined.');
+    const story = page.getByRole('region', { name: 'Story' });
+    await expect(story.getByRole('article', { name: /Add a character/ })).toBeVisible();
+    await friend.client.removeGameMember(tableId, newest.id, null);
+    await expect(story.getByRole('article', { name: /Remove from party/ })).toBeVisible();
+    await read(page, 'in town, after a friend adds and removes a character', newest.name);
+  }
   const visits = page.getByRole('button', { name: /^Visit/ });
   for (let place = 0; place < (await visits.count()); place += 1) {
     await visits.nth(place).click();

@@ -677,6 +677,23 @@ describe('notices in a game with no referee', () => {
     expect(say('game_started', {})).toBe('Ruth began the adventure.');
   });
 
+  it('heads a character who joins or leaves the party with what the person did', () => {
+    const change = (type: string): GameEntry => ({
+      ...base('usr_bea'),
+      kind: 'game',
+      command_type: null,
+      revision: 3,
+      session_id: 'session',
+      messages: [],
+      events: [
+        { event_type: type, code: 'x', visibility: 'player', character_id: 'character-0005' },
+      ] as unknown as GameEntry['events'],
+    });
+    expect(commandLabel(change('member_added'), game, false)).toBe('Add a character');
+    expect(commandLabel(change('member_removed'), game, false)).toBe('Remove from party');
+    expect(commandLabel(change('member_added'), ctx, false)).toBeNull();
+  });
+
   it('names the friend who restored a save', () => {
     expect(say('save_restored', {})).toBe('Ruth restored a save.');
     expect(say('save_restored', { label: 'Autosave: Entered the priory' })).toBe(

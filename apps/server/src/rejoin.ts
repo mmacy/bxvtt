@@ -180,7 +180,10 @@ export class RejoinService {
       !tables.isUnreadable(tableId, game.sessionId);
     return {
       adventure: adventureId === null ? null : await personalAdventures.invited(tableId, adventureId),
-      people: tables.people(tableId).flatMap(({ name }) => (name.trim() === '' ? [] : [name])),
+      people: tables
+        .people(tableId)
+        .filter(({ name }) => name.trim() !== '')
+        .map(({ name, color }) => ({ name, color })),
       party: tables
         .party(tableId)
         .filter((member) => !member.dead)

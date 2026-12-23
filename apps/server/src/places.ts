@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { LIMITS } from '@bxvtt/shared/protocol';
-import type { MovedPlace, User } from '@bxvtt/shared/protocol';
+import type { EarlierProfile, MovedPlace, User, UserColor } from '@bxvtt/shared/protocol';
 import type { Context } from './context';
 import type { Row } from './db';
 import { json, num, str, strOrNull } from './db';
@@ -413,6 +413,56 @@ export class Places {
     );
   }
 
+  /**
+   * The profiles whose places in a game are with someone else now, so that what they wrote keeps their name. A profile is in
+   * the list only while its place is with the member it moved to. Once the place comes back, what that member wrote has no
+   * name, because nobody can tell whether it was the same person.
+   *
+   * It leaves out a profile that nothing the whole game can read names. Starting again passes the claims on to a game that
+   * such a profile was never in.
+   *
+   * @param tableId - The game's table ID.
+   */
+  earlierProfiles(tableId: string): EarlierProfile[] {
+    return this.db
+      .all(
+        `SELECT p.user_id, p.holder_user_id, u.name, u.color FROM moved_places p JOIN users u ON u.id = p.user_id
+          WHERE p.table_id = ? AND p.holder_user_id IS NOT NULL
+            AND (EXISTS (SELECT 1 FROM feed f WHERE f.table_id = p.table_id AND f.visibility = 'everyone'
+                   AND (f.user_id = p.user_id OR instr(f.data_json, p.user_id) > 0))
+              OR EXISTS (SELECT 1 FROM annotations a WHERE a.table_id = p.table_id AND a.visibility = 'everyone'
+                   AND a.author_id = p.user_id)
+              OR EXISTS (SELECT 1 FROM notes n WHERE n.table_id = p.table_id AND n.updated_by = p.user_id))
+          ORDER BY p.id`,
+        tableId,
+      )
+      .map((row) => ({
+        user_id: str(row, 'user_id'),
+        member_user_id: str(row, 'holder_user_id'),
+        name: str(row, 'name'),
+        color: str(row, 'color') as UserColor,
+      }));
+  }
+
+  /**
+   * Whether a person made something in a table: they are its author, or they have the place of the profile that is.
+   *
+   * @param tableId - The table ID.
+   * @param userId - The person, who is a member.
+   * @param authorId - The author.
+   */
+  isAuthor(tableId: string, userId: string, authorId: string): boolean {
+    return (
+      authorId === userId ||
+      this.db.get(
+        'SELECT 1 FROM moved_places WHERE table_id = ? AND user_id = ? AND holder_user_id = ?',
+        tableId,
+        authorId,
+        userId,
+      ) !== undefined
+    );
+  }
+
   /** Puts characters back on the roster of a game that hasn't started, when someone took them off while the place was away. */
   private listAgain(tableId: string, characters: readonly PlayedCharacter[], userId: string): void {
     const { db, ctx } = this;
@@ -437,7 +487,8 @@ export class Places {
 
   /**
    * Gives everything that a member has in a game to someone who isn't a member. `tables.created_by` stays, because the
-   * starter's powers don't move. So does what the member wrote: a whisper is still for the person it was sent to.
+   * starter's powers don't move. So does the author of what the member wrote: a whisper is still for the profile it was sent
+   * to. {@link Places.earlierProfiles} gives it a name.
    */
   private transfer(tableId: string, fromId: string, toId: string): void {
     const { db } = this;

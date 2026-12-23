@@ -764,7 +764,7 @@ test.describe('town', () => {
 
     // Alice sees what the party owes and who can pay it.
     await alice.page.getByRole('button', { name: 'View retainers' }).click();
-    await expect(alice.page.getByText('Sam is the caller.').filter({ visible: true })).toBeVisible();
+    await expect(alice.page.getByText('Sam is the caller.').filter({ visible: true })).toHaveCount(1);
     await expect(alice.page.getByRole('button', { name: /^Pay / })).toHaveCount(0);
 
     await sam.page.getByRole('button', { name: /^Pay \d+ gp/ }).click();

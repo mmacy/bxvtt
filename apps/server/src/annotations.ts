@@ -74,8 +74,8 @@ async function broadcastLevel(ctx: Context, tableId: string, level: LevelRef): P
 
 /**
  * Registers the annotation routes under `/api/tables/{table_id}/annotations`: freehand strokes and pins on a
- * dungeon level. Any member may draw and pin. The author or a referee may erase one, and a referee may clear a
- * level.
+ * dungeon level. Any member may draw and pin. The author or a referee may erase one, and so may a person who came back to a
+ * game through a friend and has the author's place. A referee may clear a level.
  *
  * @param app - The Fastify instance.
  * @param ctx - The server's services.
@@ -186,7 +186,7 @@ export function registerAnnotationRoutes(app: FastifyInstance, ctx: Context): vo
     if (row === undefined || (role !== 'referee' && str(row, 'visibility') !== 'everyone')) {
       notFound('annotation', annotationId);
     }
-    if (role !== 'referee' && str(row, 'author_id') !== user.id) {
+    if (role !== 'referee' && !ctx.places.isAuthor(tableId, user.id, str(row, 'author_id'))) {
       throw new ApiError('forbidden', 'You can erase only your own map marks.');
     }
     ctx.db.run('DELETE FROM annotations WHERE id = ?', annotationId);

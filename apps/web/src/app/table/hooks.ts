@@ -41,6 +41,7 @@ import {
 } from '../permissions';
 import { usePreferences } from '../preferences';
 import { useCommandCatalog } from '../rules';
+import { authorIn } from './authors';
 import { useTableStore, useTableStoreApi } from './context';
 import { levelKey, type TableNotice, type TablePing } from './store';
 import type { TableConnectionStatus } from './store';
@@ -161,13 +162,20 @@ export function useAway(): ReadonlySet<string> {
 }
 
 /**
- * A member by user ID, for showing who did something.
+ * A member by user ID, for showing who did something. It also finds a person by the profile they had before they came back
+ * through a friend.
  *
  * @param userId - The user ID, or `null`.
  */
 export function useMember(userId: string | null | undefined): Member | null {
-  const members = useTableStore((s) => s.table?.members);
-  return useMemo(() => members?.find((m) => m.user_id === userId) ?? null, [members, userId]);
+  const table = useTableStore((s) => s.table);
+  return useMemo(() => authorIn(table, userId), [table, userId]);
+}
+
+/** Finds the member who did something, as {@link useMember} does, for a list of things that people did. */
+export function useAuthors(): (userId: string | null | undefined) => Member | null {
+  const table = useTableStore((s) => s.table);
+  return useCallback((userId) => authorIn(table, userId), [table]);
 }
 
 /** The open question about restoring a save, in a game with no referee, or `null`. */
@@ -395,6 +403,20 @@ export function useCanControlMember(memberId: string): Permission {
 export function useCanActForParty(): Permission {
   const ctx = usePermissionContext();
   return useMemo(() => canActForParty(ctx), [ctx]);
+}
+
+/**
+ * Leaves out a reason that the row above the actions has on screen already, for a sentence beside controls that the user may
+ * not use. At a table with a referee where only the caller acts for the party, that row says who the caller is.
+ *
+ * @param reason - Why the user may not act, or `null`.
+ * @returns The reason, or `null` when there is none or the row has it.
+ */
+export function useUnsaidReason(reason: string | null): string | null {
+  const ctx = usePermissionContext();
+  const said =
+    ctx.noReferee !== true && ctx.settings?.party_control === 'caller' ? canActForParty(ctx).reason : null;
+  return reason === '' || reason === said ? null : reason;
 }
 
 /** Whether the user may save a declaration for a member this round. */

@@ -5,7 +5,7 @@ import {
   describeProblem,
   getApi,
   useAlone,
-  useMembers,
+  useAuthors,
   usePartyNotes,
   usePreferences,
   useRefereeLens,
@@ -41,7 +41,7 @@ export function PartyNotes() {
   const tableId = useTableId();
   const store = useTableStoreApi();
   const server = usePartyNotes() ?? EMPTY;
-  const members = useMembers();
+  const authorOf = useAuthors();
   const me = useTableUser();
   const lens = useRefereeLens();
   const alone = useAlone();
@@ -104,12 +104,11 @@ export function PartyNotes() {
     [save],
   );
 
-  const nameOf = (userId: string | null) =>
-    userId === null
-      ? null
-      : userId === me?.id
-        ? 'You'
-        : (members.find((m) => m.user_id === userId)?.name ?? 'A former member');
+  const nameOf = (userId: string | null) => {
+    if (userId === null) return null;
+    const author = authorOf(userId);
+    return author !== null && author.user_id === me?.id ? 'You' : (author?.name ?? 'A former member');
+  };
   const editor = nameOf(state.base.updated_by);
   const theirName = state.theirs ? (nameOf(state.theirs.updated_by) ?? 'Someone') : 'Someone';
   const over = state.draft.length > LIMITS.notesText;

@@ -4,8 +4,10 @@
  * hidden story still counts what arrives.
  */
 import { createContext, useContext, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import type { FeedEntry } from '@bxvtt/shared/protocol';
 import {
   useAlone,
+  useAwayPeople,
   useReaderInput,
   useRefereeLens,
   useStoryFeed,
@@ -98,6 +100,11 @@ function useUnnamed(): boolean {
   );
 }
 
+/** Whether an entry tells a person who was away something: what someone else did or wrote, and not their own return. */
+function isNewsFor(entry: FeedEntry, selfId: string | null): boolean {
+  return entry.user_id !== selfId && !(entry.kind === 'system' && entry.params.user_id === selfId);
+}
+
 /** Holds the story's state around the play screen. `visible` is whether the screen has the story in view. */
 export function StoryProvider({ visible, children }: { visible: boolean; children: ReactNode }) {
   const tableId = useTableId();
@@ -140,6 +147,21 @@ export function StoryProvider({ visible, children }: { visible: boolean; childre
   // A divider for entries that arrive while the reader is scrolled up or looking elsewhere.
   if ((!atBottom || !shown) && unreadAfter === null && lastSeq > seenSeq) {
     if (feed.some((entry) => entry.seq > seenSeq && entry.user_id !== selfId)) setUnreadAfter(seenSeq);
+  }
+
+  // A person who was away had the story in front of them with nobody reading it, so on their return the divider goes where
+  // they left: after the notice that they are away.
+  const away = useAwayPeople().some((person) => person.user_id === selfId);
+  const [wasAway, setWasAway] = useState(away);
+  if (away !== wasAway) {
+    setWasAway(away);
+    if (!away) {
+      const left = feed.findLast(
+        (entry) => entry.kind === 'system' && entry.code === 'member_away' && entry.params.user_id === selfId,
+      );
+      if (left !== undefined && feed.some((entry) => entry.seq > left.seq && isNewsFor(entry, selfId)))
+        setUnreadAfter(left.seq);
+    }
   }
 
   const [readSeq, setReadSeq] = useState(lastSeq);

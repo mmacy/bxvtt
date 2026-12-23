@@ -25,16 +25,18 @@ test.beforeAll(async () => {
 
 test.afterAll(() => server?.stop());
 
-/** A battle that waits for Ben alone: Ana has declared for everyone else. */
+/** A battle that waits for Ben alone: Ana has declared for everyone else. Ben plays `bens`, and `more` when `count` is above 1. */
 async function battleThatWaitsForBen(
   crew: Crew,
-): Promise<{ ana: Actor; ben: Actor; tableId: string; bens: MemberView }> {
+  count = 1,
+): Promise<{ ana: Actor; ben: Actor; tableId: string; bens: MemberView; more: MemberView[] }> {
   const ana = await crew.person('Ana', { origin: server.origin });
   const ben = await crew.person('Ben', { origin: server.origin });
   const { tableId, game } = await gameInThePriory({ starter: ana, friends: [ben], seed: SEED });
-  const [, bens] = game.view.party;
+  const [bens, ...more] = game.view.party.slice(1, 1 + count);
   if (bens === undefined) throw new Error('The party has one member.');
-  await ana.client.setSeat(tableId, bens.id, ben.id);
+  const played = [bens, ...more].map((member) => member.id);
+  for (const id of played) await ana.client.setSeat(tableId, id, ben.id);
   let now = await ana.client.getGame(tableId);
   for (let step = 0; step < 3 && now.mode === 'exploring'; step += 1)
     now = await send(ana.client, tableId, { command_type: 'move_party', direction: 'north' });
@@ -45,8 +47,8 @@ async function battleThatWaitsForBen(
   }
   const { view } = await ana.client.getGame(tableId);
   for (const id of view.encounter?.declarers ?? [])
-    if (id !== bens.id) await ana.client.declare(tableId, id, { action: 'hold' });
-  return { ana, ben, tableId, bens };
+    if (!played.includes(id)) await ana.client.declare(tableId, id, { action: 'hold' });
+  return { ana, ben, tableId, bens, more };
 }
 
 /** The buttons in a member's row of the battle board, which only someone who may declare for them has. */
@@ -83,6 +85,21 @@ test('a person who does nothing while a battle waits is away, and reads who gave
   ).toBeVisible();
   await expect(story(ana).getByText('Ben is back.')).toBeVisible();
   await expect(orders(ana, bens)).toHaveCount(0);
+});
+
+test('a person back from idling in a round that is not over reads who gave orders', async ({ crew }) => {
+  // Ben plays two characters, so the round stays open after Ana declares for one of them.
+  const { ana, ben, tableId, bens, more } = await battleThatWaitsForBen(crew, 2);
+  const people = [ana, ben];
+  await ben.page.mouse.move(400, 5);
+  await server.pass(2 * MINUTE + 25 * SECOND, people, [ana]);
+  const names = [bens, ...more].map((member) => member.name).join(' and ');
+  await expect(story(ana).getByText(`Ben is away. Anyone can give orders for ${names}.`)).toBeVisible();
+  await ana.client.declare(tableId, bens.id, { action: 'hold' });
+  await ben.page.mouse.move(420, 8);
+  await expect(
+    ben.page.getByText(`While you were away, Ana gave orders for ${bens.name}.`).first(),
+  ).toBeVisible();
 });
 
 test('a friend declares for someone who is here once the round has waited 5 minutes', async ({ crew }) => {

@@ -3,7 +3,7 @@ import type { Arrival } from '@bxvtt/shared/protocol';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import bell from '../../../../../../adventures/the-drowned-bell.json';
-import type { TableStore } from '@/app';
+import { battleRound, type TableStore } from '@/app';
 import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
 import type { FakeApi } from '@/app/testing/renderWithTable';
 import { renderWithTable } from '@/app/testing/renderWithTable';
@@ -23,7 +23,7 @@ const FIRST_HOOK = HOOKS[0] ?? '';
 
 /** The Drowned Bell, changed by `edit`, with Now drawn for a referee in town or in the dungeon. */
 function renderNow(
-  where: 'town' | 'exploring',
+  where: 'town' | 'exploring' | 'battle',
   options: {
     edit?: (adventure: Adventure) => void;
     journal?: JournalEntry[];
@@ -349,6 +349,13 @@ describe('adding a hook to the journal', () => {
     expect(screen.getByRole('dialog', { name: 'Add a journal entry' })).toBeInTheDocument();
     expect(screen.queryByText('In journal')).toBeNull();
   });
+});
+
+it('gives a battle the round that the board says', async () => {
+  const { store } = renderNow('battle');
+  const round = battleRound(store.getState().game?.view.encounter);
+  expect(round).not.toBeNull();
+  expect(await screen.findByText(`Battle, round ${String(round)}`)).toBeInTheDocument();
 });
 
 describe('"In journal" from the referee state', () => {

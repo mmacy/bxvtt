@@ -197,7 +197,7 @@ test('on a phone the people open as a sheet, and a character with no player can 
   await ben.page.getByRole('button', { name: `Play this character, ${second.name}` }).click();
   await expect(ben.page.getByRole('button', { name: second.name, exact: true })).toBeFocused();
   await expect(
-    ben.page.getByRole('region', { name: 'Story' }).getByText(`Ben plays ${second.name} now.`),
+    ben.page.getByRole('region', { name: 'Story' }).getByText(`Ben plays ${second.name}.`),
   ).toBeVisible();
 });
 

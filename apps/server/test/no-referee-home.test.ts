@@ -383,7 +383,7 @@ describe('the invite page', () => {
           party: null,
           town: { name: 'Weirford', description: 'A village beside a millpond.' },
         },
-        people: ['Alice', 'Bob'],
+        people: [alice, bob].map(({ name }) => ({ name, color: expect.any(String) as string })),
         party: [
           { name: 'Wren', class_id: 'fighter', class_name: 'Fighter' },
           { name: 'Odo', class_id: 'fighter', class_name: 'Fighter' },

@@ -24,7 +24,7 @@ const lookup: RejoinLookup = {
       party: null,
       town: { name: 'Weirford', description: '' },
     },
-    people: ['Ana', 'Cy', 'Dee', 'Eli'],
+    people: ['Ana', 'Cy', 'Dee', 'Eli'].map((name) => ({ name, color: '#e76742' as const })),
     party: [{ name: 'Wren', class_id: 'fighter', class_name: 'Fighter' }],
     phase: 'playing',
     mode: 'exploring',
@@ -89,6 +89,7 @@ describe('the invite to a game with no referee', () => {
     ).toBeInTheDocument();
     expect(screen.getByText('With Ana, Cy, and 2 more')).toBeInTheDocument();
     expect(screen.getByText('Exploring')).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Your name' })).toHaveFocus();
     expect(within(screen.getByRole('region', { name: 'Party' })).getByText('Fighter')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Join' }));
     expect(screen.getByRole('alert')).toHaveTextContent('Enter your name.');

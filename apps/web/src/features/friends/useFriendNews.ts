@@ -1,11 +1,11 @@
-import type { FeedEntry, GameEntry, Member } from '@bxvtt/shared/protocol';
+import type { FeedEntry, GameEntry, Member, SystemEntry } from '@bxvtt/shared/protocol';
 import {
   friendActText,
   useActivities,
   useAlone,
+  useAuthors,
   useBoardBehind,
   useGameMode,
-  useMembers,
   useNoReferee,
   usePlayerView,
   useStoryFeed,
@@ -13,7 +13,7 @@ import {
   useTableUser,
   useTextContext,
 } from '@/app';
-import { messageText, storyLine, useStory } from '@/features/feed';
+import { friendNoticeLine, messageText, storyLine, useStory } from '@/features/feed';
 import { townPlaceText, walkText } from './words';
 
 /** What a friend is doing or just did, for the line beside the actions. */
@@ -29,14 +29,27 @@ export interface FriendNews {
 /** The notices after which an earlier act belongs to a different game. */
 const NEW_GAME: ReadonlySet<string> = new Set(['game_started', 'save_restored', 'game_ended']);
 
+/** What a friend did that the line tells: an act, a decision that the game refused, or a character that changed players. */
+type FriendAct = GameEntry | SystemEntry;
+
+/** Whether a notice tells of something that a person did for the party. */
+function isAct(entry: SystemEntry): boolean {
+  return entry.code === 'action_refused' || (entry.code === 'seat_changed' && entry.user_id !== null);
+}
+
 /**
  * The newest act for the party, when a friend made it. The viewer's own act, and a thing that nobody did, end the news of
- * an earlier one. A battle's round is the board's to tell.
+ * an earlier one. The viewer's own refusal changed nothing, so it doesn't. A battle's round is the board's to tell.
  */
-export function latestFriendAct(feed: readonly FeedEntry[], me: string | null): GameEntry | null {
+export function latestFriendAct(feed: readonly FeedEntry[], me: string | null): FriendAct | null {
   for (let index = feed.length - 1; index >= 0; index -= 1) {
     const entry = feed[index];
     if (entry?.kind === 'system' && NEW_GAME.has(entry.code)) return null;
+    if (entry?.kind === 'system' && isAct(entry)) {
+      if (entry.user_id !== me) return entry;
+      if (entry.code === 'action_refused') continue;
+      return null;
+    }
     if (entry?.kind !== 'game' || entry.visibility === 'referees') continue;
     if (entry.user_id === null || entry.user_id === me || entry.command_type === 'resolve_battle_round')
       return null;
@@ -63,7 +76,7 @@ function unseenMessage(feed: readonly FeedEntry[], me: string | null, seen: numb
 export function useFriendNews(): FriendNews | null {
   const noReferee = useNoReferee();
   const alone = useAlone();
-  const members = useMembers();
+  const authorOf = useAuthors();
   const me = useTableUser()?.id ?? null;
   const activities = useActivities();
   const { entries: feed } = useStoryFeed();
@@ -74,8 +87,10 @@ export function useFriendNews(): FriendNews | null {
   const stopWalk = useTableStore((s) => s.stopWalk);
   const { shown, atBottom, seenSeq } = useStory();
   if (!noReferee || alone || view === null) return null;
-  const personOf = (id: string | null) =>
-    id === me ? undefined : members.find((member) => member.user_id === id);
+  const personOf = (id: string | null) => {
+    const member = authorOf(id);
+    return member === null || member.user_id === me ? undefined : member;
+  };
 
   for (const { user_id, activity } of activities) {
     const person = personOf(user_id);
@@ -103,6 +118,10 @@ export function useFriendNews(): FriendNews | null {
   if (act === null || behind) return null;
   const person = personOf(act.user_id);
   if (person === undefined) return null;
+  if (act.kind === 'system') {
+    const notice = friendNoticeLine(act, (id) => authorOf(id)?.name ?? 'A former member', ctx);
+    return notice === null ? null : { person, text: notice };
+  }
   const own = friendActText(act, person.name, ctx);
   if (own !== null) return { person, text: own };
   const line = storyLine(act, ctx);
