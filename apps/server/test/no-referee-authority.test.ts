@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { BxvttProblemError } from '@bxvtt/shared/client';
 import type { Command, GameState, StoredCharacter } from '@bxvtt/shared/protocol';
 import type { TestServer, TestUser } from './helpers';
@@ -38,6 +38,8 @@ async function outcome(request: Promise<unknown>): Promise<{ code: string; detai
 const refusal = async (request: Promise<unknown>): Promise<string> => (await outcome(request)).detail;
 
 let server: TestServer;
+/** The adventure that every game here plays, as a file. */
+let adventureFile: string;
 /** Starts the game, and plays Wren. */
 let alice: TestUser;
 /** Plays Odo. */
@@ -67,6 +69,14 @@ const gather = async (): Promise<Game> => {
   return { id: table.id, invite: table.invite_code, wren: roster[0]?.id ?? '', odo: roster[1]?.id ?? '' };
 };
 
+/** Reads a path under the table's routes that the client has no method for. */
+const ask = async (user: TestUser, path: string): Promise<void> => {
+  const response = await fetch(`${server.url}/api/tables/${path}`, {
+    headers: { authorization: `Bearer ${user.token}` },
+  });
+  if (!response.ok) throw new BxvttProblemError((await response.json()) as never);
+};
+
 const start = (user: TestUser, id: string, seed = SEED) =>
   user.client.startGame(id, { adventure_id: ADVENTURE_ID, seed });
 
@@ -94,15 +104,18 @@ const force = async (id: string, command: Command): Promise<void> => {
 };
 
 /** Takes the party to the goblin and opens the battle. */
-const fight = async (): Promise<Game> => {
-  const game = await begin();
+const fight = async (mode: 'battle' | 'tactical' = 'battle'): Promise<Game> => {
+  const game = await gather();
+  if (mode === 'tactical')
+    await alice.client.updateTable(game.id, { settings: { ruleset: { combat_mode: 'tactical' } } });
+  await start(alice, game.id);
   await must(alice, game.id, { command_type: 'enter_dungeon', dungeon_id: 'mill' });
   await must(alice, game.id, { command_type: 'move_party', direction: 'east' });
   const beside = await must(alice, game.id, { command_type: 'move_party', direction: 'east' });
   const feature_id = viewHere(beside)?.features[0]?.id;
   await must(alice, game.id, { command_type: 'use_feature', feature_id });
   await must(alice, game.id, { command_type: 'move_party', direction: 'east' });
-  expect((await must(alice, game.id, { command_type: 'engage_battle' })).mode).toBe('battle');
+  expect((await must(alice, game.id, { command_type: 'engage_battle' })).mode).toBe(mode);
   return game;
 };
 
@@ -113,9 +126,10 @@ beforeAll(async () => {
     string,
     unknown
   >;
+  adventureFile = markedAdventure(goblin);
   server = await startServer(
     { quotas: { tablesPerUser: 10_000, savesPerTable: 2 } },
-    { 'mill.json': markedAdventure(goblin) },
+    { 'mill.json': adventureFile },
   );
   alice = await createUser(server, 'Alice');
   bob = await createUser(server, 'Bob');
@@ -277,6 +291,14 @@ const DURING: Row[] = [
   ],
   ['gives Wren to Cass', (user, { id }) => user.client.setSeat(id, WREN, cass.id), 'ok', ALICE, ALICE, none],
   [
+    'gives Wren to someone outside the game',
+    (user, { id }) => user.client.setSeat(id, WREN, dan.id),
+    'validation_error',
+    ALICE,
+    ALICE,
+    none,
+  ],
+  [
     'leaves Wren with no player',
     (user, { id }) => user.client.setSeat(id, WREN, null),
     'validation_error',
@@ -376,6 +398,49 @@ const DURING: Row[] = [
     none,
   ],
   [
+    "downloads a save's document",
+    async (user, { id }) => {
+      const save = await alice.client.createSave(id, 'In town');
+      return ask(user, `${id}/saves/${save.id}/document`);
+    },
+    'referee_required',
+    'referee_required',
+    'referee_required',
+    none,
+  ],
+  [
+    "reads the referee's view",
+    (user, { id }) => user.client.getRefereeState(id),
+    'referee_required',
+    'referee_required',
+    'referee_required',
+    none,
+  ],
+  [
+    "reads the referee's events",
+    (user, { id }) => user.client.listEvents(id, { visibility: 'referee' }),
+    'referee_required',
+    'referee_required',
+    'referee_required',
+    none,
+  ],
+  [
+    "reads the adventure's document from the list",
+    (user, { id }) => user.client.getAdventureBook(id, ADVENTURE_ID),
+    'referee_required',
+    'referee_required',
+    'referee_required',
+    none,
+  ],
+  [
+    "brings another person's character",
+    (user, { id }) => user.client.addGameMember(id, (user === bob ? wren : odo).id),
+    none,
+    none,
+    none,
+    none,
+  ],
+  [
     "reads the adventure's key",
     (user, { id }) => user.client.getAdventureDocument(id),
     'referee_required',
@@ -407,6 +472,22 @@ const hold = { action: 'hold' } as const;
 const IN_BATTLE: Row[] = [
   ["declares Wren's action", (user, { id }) => user.client.declare(id, WREN, hold), 'ok', ALICE, ALICE, none],
   [
+    "clears Wren's action",
+    (user, { id }) => user.client.clearDeclaration(id, WREN),
+    'ok',
+    ALICE,
+    ALICE,
+    none,
+  ],
+  [
+    'checks an action for Wren',
+    (user, { id }) => user.client.checkDeclaration(id, WREN, hold),
+    'ok',
+    ALICE,
+    ALICE,
+    none,
+  ],
+  [
     'resolves the round too soon',
     (user, { id }) => user.client.resolveRound(id),
     'declarations_incomplete',
@@ -424,13 +505,34 @@ const IN_BATTLE: Row[] = [
   ],
 ];
 
+const ON_A_GRID: Row[] = [
+  [
+    'declares for Wren',
+    (user, { id }) => user.client.declareTactical(id, WREN, {}),
+    'ok',
+    ALICE,
+    ALICE,
+    none,
+  ],
+  [
+    'clears what Wren declared',
+    (user, { id }) => user.client.clearTacticalDeclaration(id, WREN),
+    'ok',
+    ALICE,
+    ALICE,
+    none,
+  ],
+  ['opens the round', (user, { id }) => user.client.openTacticalRound(id), 'ok', 'ok', NO_LIVING, none],
+];
+
 describe('who may do what in a game with no referee', () => {
   const people = () => [alice, bob, cass, dan];
 
   for (const [when, rows, open] of [
     ['before the start', BEFORE, gather],
     ['during the game', DURING, begin],
-    ['in a battle', IN_BATTLE, fight],
+    ['in a battle', IN_BATTLE, () => fight()],
+    ['in a battle on a grid', ON_A_GRID, () => fight('tactical')],
   ] as const) {
     it.each(rows)(
       `${when}: a person %s`,
@@ -619,6 +721,208 @@ describe('the saves of a game with no referee', () => {
     await must(alice, id, { command_type: 'enter_dungeon', dungeon_id: 'mill' });
     const automatic = (await cass.client.listSaves(id)).items.find((each) => each.created_by === null);
     await cass.client.deleteSave(id, automatic?.id ?? '');
+  });
+});
+
+/** The codes that requests sent at the same time get, in alphabetical order. */
+const together = async (requests: Promise<unknown>[]): Promise<string[]> =>
+  (await Promise.all(requests.map(outcome))).map(({ code }) => code).sort();
+
+/** Runs something once, after the game service has made the next session and before the game has started. */
+const duringStart = (work: () => Promise<unknown> | undefined): void => {
+  const { bxapi } = server.server.ctx;
+  const post = bxapi.post.bind(bxapi);
+  const spy = vi.spyOn(bxapi, 'post').mockImplementation(async (path, ...rest) => {
+    const answer = await post(path, ...rest);
+    if (path === '/v1/sessions') {
+      spy.mockRestore();
+      await work();
+    }
+    return answer as never;
+  });
+};
+
+const starterOf = async (user: TestUser, id: string) => (await user.client.getTable(id)).created_by;
+
+describe('two people at once', () => {
+  it('start one game, take a character once, and act for the party once', async () => {
+    const game = await gather();
+    expect(await together([start(alice, game.id), start(bob, game.id)])).toEqual(['game_active', 'ok']);
+    const { db } = server.server.ctx;
+    expect(db.all('SELECT session_id FROM table_sessions WHERE table_id = ?', game.id)).toHaveLength(1);
+
+    const { revision } = await alice.client.getGame(game.id);
+    const rest = { command_type: 'rest', kind: 'night' } as never;
+    expect(
+      await together([alice, bob].map((user) => user.client.sendCommand(game.id, rest, revision))),
+    ).toEqual(['ok', 'revision_conflict']);
+
+    await bob.client.leaveTable(game.id);
+    expect(await together([alice, cass].map((user) => user.client.setSeat(game.id, ODO, user.id)))).toEqual([
+      'forbidden',
+      'ok',
+    ]);
+  });
+
+  it('start a game while a person leaves it or deletes their profile', async () => {
+    const game = await gather();
+    duringStart(() => bob.client.leaveTable(game.id));
+    expect((await start(alice, game.id)).seats.map((seat) => seat.user_id)).toEqual([alice.id, null]);
+
+    const second = await gather();
+    const eve = await createUser(server, 'Eve');
+    await eve.client.joinTable(second.invite);
+    const ines = await createCharacter(eve, 'Ines', 'fighter', 33, second.id);
+    await eve.client.addToRoster(second.id, ines.id);
+    duringStart(() => eve.client.deleteMe());
+    const { seats } = await start(alice, second.id);
+    expect(seats.map((seat) => [seat.name, seat.user_id])).toEqual([
+      ['Wren', alice.id],
+      ['Odo', bob.id],
+      ['Ines', null],
+    ]);
+    await must(cass, second.id, unequip('character-0003'));
+
+    // The person who starts it leaves while the start waits its turn.
+    const third = await gather();
+    const { game: service } = server.server.ctx;
+    let release = (): void => undefined;
+    const held = service.locked(third.id, () => new Promise<void>((resolve) => (release = resolve)));
+    const waiting = vi.spyOn(service, 'start');
+    const starting = outcome(start(bob, third.id));
+    await waitFor(() => waiting.mock.calls.length > 0);
+    await bob.client.leaveTable(third.id);
+    release();
+    await held;
+    expect((await starting).code).toBe('not_found');
+    waiting.mockRestore();
+    expect((await alice.client.getTable(third.id)).phase).toBe('lobby');
+  });
+
+  it('start a game while a person deletes a character in it, which then stays', async () => {
+    const game = await gather();
+    const nell = await createCharacter(bob, 'Nell', 'fighter', 27);
+    await bob.client.addToRoster(game.id, nell.id);
+    let deletion: Promise<{ code: string }> | undefined;
+    duringStart(async () => {
+      deletion = outcome(bob.client.deleteCharacter(nell.id));
+      // Long enough for the deletion to finish if nothing holds it back.
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    });
+    await start(alice, game.id);
+    expect((await deletion)?.code).toBe('game_active');
+    expect((await cass.client.getCharacter(nell.id)).name).toBe('Nell');
+  });
+
+  it('leave a game, and the last one takes it with them', async () => {
+    const game = await gather();
+    await cass.client.leaveTable(game.id);
+    expect(await together([alice, bob].map((user) => user.client.leaveTable(game.id)))).toEqual(['ok', 'ok']);
+    expect(server.server.ctx.db.get('SELECT id FROM tables WHERE id = ?', game.id)).toBeUndefined();
+  });
+});
+
+describe('the place of the person who started the game', () => {
+  it('goes to the longest-standing member, and a person who joins again is the newest', async () => {
+    const { id, invite } = await gather();
+    await alice.client.leaveTable(id);
+    expect(await starterOf(cass, id)).toBe(bob.id);
+    await alice.client.joinTable(invite);
+    expect(await starterOf(cass, id)).toBe(bob.id);
+    expect(await refusal(alice.client.removeMember(id, cass.id))).toBe(STARTER_ONLY);
+    await bob.client.leaveTable(id);
+    expect(await starterOf(alice, id)).toBe(cass.id);
+    await cass.client.leaveTable(id);
+    // Alice still plays Wren, whom nobody took before the start.
+    await alice.client.removeFromRoster(id, (await alice.client.getTable(id)).roster[1]?.id ?? '');
+    expect((await start(alice, id)).seats.map((seat) => seat.user_id)).toEqual([alice.id]);
+    await alice.client.deleteTable(id);
+  });
+
+  it('passes on when the starter deletes their profile, and stays when another person goes', async () => {
+    const eve = await createUser(server, 'Eve');
+    const table = await eve.client.createTable({ kind: 'no_referee', adventure_id: ADVENTURE_ID });
+    const alone = await eve.client.createTable({ kind: 'no_referee', adventure_id: ADVENTURE_ID });
+    for (const user of [bob, cass]) await user.client.joinTable(table.invite_code);
+    await cass.client.leaveTable(table.id);
+    expect(await starterOf(bob, table.id)).toBe(eve.id);
+    await cass.client.joinTable(table.invite_code);
+    await eve.client.deleteMe();
+    expect(await starterOf(cass, table.id)).toBe(bob.id);
+    expect(server.server.ctx.db.get('SELECT id FROM tables WHERE id = ?', alone.id)).toBeUndefined();
+    await bob.client.removeMember(table.id, cass.id);
+    await bob.client.deleteTable(table.id);
+  });
+});
+
+describe('the sheets that a member may read', () => {
+  it('are those on the roster of a game they are in, for as long as they are there', async () => {
+    const game = await gather();
+    const spare = await createCharacter(alice, 'Spare', 'fighter', 29);
+    const reads = async (user: TestUser, character: StoredCharacter) =>
+      (await outcome(user.client.getCharacter(character.id))).code;
+    expect(await reads(bob, spare)).toBe('not_found');
+    // A character in another game of Alice's.
+    const other = await alice.client.createTable({ kind: 'no_referee', adventure_id: ADVENTURE_ID });
+    const { roster } = await alice.client.addToRoster(other.id, spare.id);
+    expect(await reads(bob, spare)).toBe('not_found');
+    await bob.client.joinTable(other.invite_code);
+    expect(await reads(bob, spare)).toBe('ok');
+    // Reading a sheet doesn't let Bob use the character.
+    expect((await outcome(bob.client.addToRoster(game.id, spare.id))).code).toBe('not_found');
+    expect((await outcome(bob.client.deleteCharacter(spare.id))).code).toBe('not_found');
+    await alice.client.removeFromRoster(other.id, roster[0]?.id ?? '');
+    expect(await reads(bob, spare)).toBe('not_found');
+    await alice.client.addToRoster(other.id, spare.id);
+    await bob.client.leaveTable(other.id);
+    expect(await reads(bob, spare)).toBe('not_found');
+  });
+});
+
+describe('a character that changes hands', () => {
+  it('has no player when its player leaves the game and joins it again', async () => {
+    const { id, invite, odo: entry } = await begin();
+    await bob.client.leaveTable(id);
+    await bob.client.joinTable(invite);
+    expect((await cass.client.getGame(id)).seats.map((seat) => seat.user_id)).toEqual([alice.id, null]);
+    // The roster entry still names Bob, and the refusal doesn't say that Bob plays Odo.
+    expect(await refusal(cass.client.removeFromRoster(id, entry))).toBe(
+      'Odo is in a party. Leave them behind in town first.',
+    );
+    await cass.client.setSeat(id, ODO, cass.id);
+    expect(await refusal(bob.client.setSeat(id, ODO, bob.id))).toBe('Cass plays Odo.');
+  });
+
+  it('goes back to the person who made it when they bring it into the game again', async () => {
+    const { id } = await begin();
+    await alice.client.setSeat(id, WREN, cass.id);
+    expect((await outcome(alice.client.addGameMember(id, wren.id))).code).toBe('duplicate_character');
+    await cass.client.removeGameMember(id, WREN, null);
+    const { game } = await alice.client.addGameMember(id, wren.id);
+    expect(game.seats.map((seat) => [seat.name, seat.user_id])).toEqual([
+      ['Odo', bob.id],
+      ['Wren', alice.id],
+    ]);
+  });
+});
+
+describe("a game of the creator's own adventure", () => {
+  it('starts and plays for the others after its creator deletes their profile', async () => {
+    const eve = await createUser(server, 'Eve');
+    const { adventure } = await eve.client.addPlayableAdventure(JSON.parse(adventureFile));
+    const table = await eve.client.createTable({ kind: 'no_referee', adventure_id: adventure.id });
+    for (const user of [bob, cass]) await user.client.joinTable(table.invite_code);
+    const { roster } = await bob.client.addToRoster(table.id, odo.id);
+    await bob.client.setRosterPlayer(table.id, roster[0]?.id ?? '', cass.id);
+    await eve.client.deleteMe();
+    const { seats } = await cass.client.startGame(table.id, { adventure_id: adventure.id, seed: SEED });
+    expect(seats.map((seat) => seat.user_id)).toEqual([cass.id]);
+    expect((await outcome(cass.client.getAdventureBook(table.id, adventure.id))).code).toBe(
+      'referee_required',
+    );
+    await cass.client.setSeat(table.id, WREN, bob.id);
+    await must(bob, table.id, { command_type: 'enter_dungeon', dungeon_id: 'mill' });
+    await bob.client.deleteTable(table.id);
   });
 });
 

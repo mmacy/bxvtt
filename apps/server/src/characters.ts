@@ -269,9 +269,10 @@ export function registerCharacterRoutes(app: FastifyInstance, ctx: Context): voi
       .all('SELECT DISTINCT table_id FROM roster WHERE character_id = ? ORDER BY table_id', characterId)
       .map((row) => str(row, 'table_id'));
     // A game that is running holds a copy of the character, and the table's roster says which entry it is. While a
-    // game adds or removes a member, the roster entry must not go, so those tables' locks are held until it's gone.
+    // game adds or removes a member, the roster entry must not go, so those tables' locks are held until it's gone. A
+    // game with no referee may be starting now with the character, so its lock is always held.
     await underLocks(
-      tableIds.filter((tableId) => ctx.tables.game(tableId) !== null),
+      tableIds.filter((tableId) => ctx.tables.game(tableId) !== null || !ctx.tables.isRefereed(tableId)),
       async () => {
         for (const tableId of tableIds) {
           const inParty = ctx.tables

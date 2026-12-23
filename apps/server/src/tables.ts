@@ -26,7 +26,7 @@ import {
 } from '@bxvtt/shared/protocol';
 import type { Context } from './context';
 import { checkMayHandOver, checkMayManage, personName } from './game/authority';
-import { clearOwnerFromSaves } from './game/seats';
+import { clearOwnerFromSaves, readSeats } from './game/seats';
 import type { Row } from './db';
 import { json, num, str, strOrNull } from './db';
 import type { NewTableSettings } from './rulesets';
@@ -306,6 +306,26 @@ export class TableStore {
         // A character in the party hasn't left, and a mark can only mean something while a game runs.
         left_game: num(row, 'left_game') === 1 && strOrNull(row, 'member_id') === null,
       }));
+  }
+
+  /**
+   * Who plays a character on the roster of a game with no referee. The seat says it for a character in the party, and
+   * the roster entry says it for any other. The two can differ, because a person who leaves a running game and joins it
+   * again is still in the roster entry and no longer in the seat.
+   *
+   * @param tableId - The game's table ID.
+   * @param ownerId - The roster entry's `owner_user_id`.
+   * @param memberId - The party member that the character is, or `null` while it isn't in the party.
+   * @returns The member of the game who plays it, or `null` when nobody does.
+   */
+  playerOf(tableId: string, ownerId: string, memberId: string | null): string | null {
+    const game = memberId === null ? null : this.game(tableId);
+    const playerId =
+      game === null
+        ? ownerId
+        : (readSeats(this.db, tableId, game.sessionId).find((seat) => seat.member_id === memberId)?.user_id ??
+          null);
+    return playerId === null || this.roleOf(tableId, playerId) === null ? null : playerId;
   }
 
   /**
@@ -969,23 +989,24 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
     return rosterWork(tableId, user, async () => {
       const entry = ctx.db.get('SELECT * FROM roster WHERE table_id = ? AND id = ?', tableId, entryId);
       if (entry === undefined) notFound('roster entry', entryId);
+      const listed = tables.roster(tableId).find((candidate) => candidate.id === entryId);
       const ownerId = str(entry, 'owner_user_id');
-      // In a game with no referee, anyone removes a character whose player left.
-      const unplayed = !tables.isRefereed(tableId) && tables.roleOf(tableId, ownerId) === null;
-      if (role !== 'referee' && ownerId !== user.id && !unplayed) {
-        const name = personName(ctx, ownerId) ?? 'Someone else';
-        const character = tables.roster(tableId).find((each) => each.id === entryId)?.name ?? '';
+      const playerId = tables.isRefereed(tableId)
+        ? ownerId
+        : tables.playerOf(tableId, ownerId, listed?.member_id ?? null);
+      // In a game with no referee, anyone removes a character that nobody plays.
+      if (role !== 'referee' && playerId !== user.id && playerId !== null) {
+        const name = personName(ctx, playerId) ?? 'Someone else';
         throw new ApiError(
           'forbidden',
           tables.words(
             tableId,
             "Only that character's owner or a referee can remove them from the roster.",
-            `${name} plays ${character}, so only ${name} can take them out of the party.`,
+            `${name} plays ${listed?.name ?? ''}, so only ${name} can take them out of the party.`,
           ),
         );
       }
       // During a game, only a character that waits for the referee leaves the roster. One in the party stays.
-      const listed = tables.roster(tableId).find((candidate) => candidate.id === entryId);
       if (listed?.member_id !== null && listed?.member_id !== undefined) {
         throw new ApiError(
           'game_active',
