@@ -2,7 +2,7 @@
  * Quick actions: the referee commands a referee reaches for during play, each as a small form with pickers.
  * Where a purpose-built form adds nothing, the action reuses the schema-driven `CommandForm`.
  */
-import { directionLabel, formatDuration, formatFeet, type TimeUnitName } from '@bxvtt/shared/text';
+import { directionLabel, formatFeet, type TimeUnitName } from '@bxvtt/shared/text';
 import { Fragment, useMemo, useState, type ReactNode } from 'react';
 import { useLegalCommands, useParty, useRefereePerson, type GameCommand } from '@/app';
 import {
@@ -212,7 +212,6 @@ function CountField({
   return (
     <Field
       label={`How many ${what}`}
-      hint={mode === 'dice' ? 'Rolls and logs the count when spawned.' : undefined}
       error={error ?? refusal}
       announceError={error === undefined && refusal !== null}
       aside={
@@ -252,7 +251,7 @@ function DistanceField({
   return (
     <Field
       label="Distance in feet"
-      hint={`The ${what} start this far away, or closer when the room or the party's line of sight is shorter.`}
+      hint={`The ${what} start closer when the room or the party's line of sight is shorter.`}
       error={error}
     >
       <div className={styles.rowActions}>
@@ -422,8 +421,8 @@ function SpawnNpcPartyForm() {
           forget();
         }}
         options={[
-          { value: 'basic', label: 'Basic', description: 'Low-level adventurers' },
-          { value: 'expert', label: 'Expert', description: 'Higher-level adventurers' },
+          { value: 'basic', label: 'Basic' },
+          { value: 'expert', label: 'Expert' },
         ]}
       />
       <CountField
@@ -595,8 +594,8 @@ function PlacePartyForm({ data }: { data: RefereeData }) {
       </div>
       {where !== 'town' && (
         <p className={styles.secondaryLine}>
-          The room's monsters and trap wait until the party moves inside the room, but its triggers fire and
-          its quests start, finish, or fail as if the party walked in.
+          The room's triggers fire and its quests start, finish, or fail as if the party walked in. Its
+          monsters and trap wait until the party moves inside the room.
         </p>
       )}
       <CommandOutcome outcome={outcome} onDismiss={clear} />
@@ -635,7 +634,6 @@ function AdvanceTimeForm() {
             size="sm"
             variant="secondary"
             disabled={busy}
-            tooltip={`Advance the clock by ${formatDuration(step.n, step.unit)}`}
             onClick={() => run({ command_type: 'advance_time', n: step.n, unit: step.unit })}
           >
             {step.label}
@@ -689,14 +687,7 @@ function RollDiceForm() {
     <div className={styles.form}>
       <div className={styles.rowActions} role="group" aria-label="Roll one die">
         {DIE_SIDES.map((sides) => (
-          <Button
-            key={sides}
-            size="sm"
-            variant="ghost"
-            disabled={busy}
-            tooltip={`Roll one ${sides}-sided die`}
-            onClick={() => roll1(`1d${sides}`)}
-          >
+          <Button key={sides} size="sm" variant="ghost" disabled={busy} onClick={() => roll1(`1d${sides}`)}>
             d{sides}
           </Button>
         ))}

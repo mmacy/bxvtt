@@ -265,7 +265,6 @@ function ObjectiveRow({
               size="sm"
               variant="secondary"
               {...buttons.state('reveal_objective')}
-              tooltip="Show this objective to the players"
               onClick={() => void send('reveal_objective')}
             >
               Reveal
@@ -452,10 +451,7 @@ function QuestBody({
       {quest.rewards.length > 0 && status !== 'failed' && (
         <div className={styles.rewards}>
           <h5 className={styles.minorHead}>Rewards</h5>
-          <p className={styles.secondaryLine}>
-            Completing a quest doesn't grant rewards automatically. Grant each reward below when the party
-            earns it.
-          </p>
+          <p className={styles.secondaryLine}>Completing the quest doesn't give its rewards.</p>
           <ul className={styles.rewardList}>
             {quest.rewards.map((reward, index) => (
               <RewardRow
@@ -472,8 +468,8 @@ function QuestBody({
       )}
       {ready && (
         <p className={styles.readyLine}>
-          {quest.completion === 'any' ? 'An objective is done.' : 'Every objective is done.'} Mark the quest
-          complete{quest.concludes_adventure ? ' to end the adventure' : ''}, then grant its rewards.
+          {quest.completion === 'any' ? 'An objective is done.' : 'Every objective is done.'} Complete the
+          quest{quest.concludes_adventure ? ' to end the adventure' : ''}.
         </p>
       )}
       <div className={styles.rowActions}>
@@ -551,8 +547,7 @@ const Quests = memo(function Quests({
   expanded: string[];
   onExpandedChange: (value: string[]) => void;
 }) {
-  if (adventure.quests.length === 0)
-    return <p className={styles.secondaryLine}>This adventure has no quests.</p>;
+  if (adventure.quests.length === 0) return <p className={styles.secondaryLine}>No quests.</p>;
   if (shown.length === 0) return <p className={styles.secondaryLine}>No matching quests.</p>;
   return (
     <Accordion
@@ -807,9 +802,7 @@ const Flags = memo(function Flags({
   return (
     <div className={styles.form}>
       {entries.length === 0 ? (
-        <p className={styles.secondaryLine}>
-          No flags yet. Adventure triggers and gates can depend on the flags you set.
-        </p>
+        <p className={styles.secondaryLine}>No flags.</p>
       ) : shown.length === 0 ? (
         <p className={styles.secondaryLine}>No matching flags.</p>
       ) : (
@@ -950,7 +943,7 @@ const Gates = memo(function Gates({
   expanded: string[];
   onExpandedChange: (value: string[]) => void;
 }) {
-  if (gates.length === 0) return <p className={styles.secondaryLine}>This adventure has no gates.</p>;
+  if (gates.length === 0) return <p className={styles.secondaryLine}>No gates.</p>;
   if (shown.length === 0) return <p className={styles.secondaryLine}>No matching gates.</p>;
   return (
     <Accordion
@@ -1018,7 +1011,6 @@ function TriggerBody({
               size="sm"
               variant="ghost"
               loading={busy}
-              tooltip="Record it as fired without running what it does"
               onClick={() =>
                 run({
                   command_type: 'mark_trigger_fired',
@@ -1100,7 +1092,7 @@ const Triggers = memo(function Triggers({
   const titles = useMemo(() => triggerTitles(adventure.triggers), [adventure]);
   const extra = fired.filter((id) => !adventure.triggers.some((t) => t.id === id));
   if (adventure.triggers.length === 0 && extra.length === 0) {
-    return <p className={styles.secondaryLine}>This adventure has no triggers.</p>;
+    return <p className={styles.secondaryLine}>No triggers.</p>;
   }
   return (
     <>
@@ -1395,7 +1387,7 @@ function StoryBody({ data, adventure }: { data: RefereeData; adventure: Adventur
             <SearchInput
               value={query}
               onValueChange={setQuery}
-              placeholder="Search names, flags, and text"
+              placeholder="Search"
               aria-label="Search quests, flags, gates, and triggers"
             />
           </div>

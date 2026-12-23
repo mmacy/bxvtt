@@ -181,7 +181,7 @@ describe('RefereePanel', () => {
     await user.click(screen.getByRole('tab', { name: 'Quick actions' }));
     await user.click(screen.getByRole('button', { name: /Add a journal entry/ }));
     await user.click(await screen.findByRole('button', { name: 'Add entry' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Fix 1 highlighted field before sending.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Fix 1 highlighted field.');
     expect(api.sendCommand).not.toHaveBeenCalled();
   });
 

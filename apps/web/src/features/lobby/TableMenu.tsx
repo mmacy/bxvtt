@@ -72,7 +72,7 @@ export function tableMenuItems(
     },
     { label: 'Sound and motion', icon: 'sound', onSelect: actions.openSoundMotion },
     { type: 'separator' },
-    { label: 'Your tables', icon: 'home', onSelect: actions.goHome },
+    { label: 'Home', icon: 'home', onSelect: actions.goHome },
     play &&
       referee &&
       returnToLobby !== undefined && {

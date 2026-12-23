@@ -110,7 +110,7 @@ export function CommandForm(props: CommandFormProps) {
           </Button>
         }
       >
-        {schema.error?.detail ?? 'Try again in a moment.'}
+        {schema.error?.detail}
       </Banner>
     );
   }
@@ -252,9 +252,7 @@ export function SchemaForm({
         {children}
         {showErrors && errorCount > 0 && (
           <p className={styles.formError} role="alert">
-            {errorCount === 1
-              ? 'Fix 1 highlighted field before sending.'
-              : `Fix ${errorCount} highlighted fields before sending.`}
+            {errorCount === 1 ? 'Fix 1 highlighted field.' : `Fix ${errorCount} highlighted fields.`}
           </p>
         )}
         <div className={styles.actions}>

@@ -476,7 +476,7 @@ describe('oneReasonPerAbility', () => {
 describe('characterNameProblem', () => {
   it('words the name problems for a character, where "character" would read as the adventurer', () => {
     expect(characterNameProblem('  ')).toBe('Enter a name.');
-    expect(characterNameProblem('Wren\tVale')).toBe('Remove tabs and other invisible marks from the name.');
+    expect(characterNameProblem('Wren\tVale')).toBe('Remove tabs and other invisible marks.');
     expect(characterNameProblem('Wren Vale')).toBeNull();
   });
 });
@@ -488,6 +488,7 @@ describe('continueBlock', () => {
     eligible: ['fighter'],
     revealing: false,
     newScores: 'roll_again',
+    refereed: true,
     classId: 'fighter',
     adjust: { kind: 'untraded' },
     goldRolled: true,
@@ -497,26 +498,26 @@ describe('continueBlock', () => {
 
   it('says why each step blocks, and waits without a reason for the server or the dice', () => {
     expect(continueBlock({ ...facts, eligible: [] })).toEqual({
-      reason: "These ability scores don't qualify for any class. Roll again.",
+      reason: 'These scores qualify for no class.',
     });
     expect(continueBlock({ ...facts, eligible: [], newScores: 'none' })).toEqual({
-      reason: "These ability scores don't qualify for any class. Ask the referee to allow another reroll.",
+      reason: 'These scores qualify for no class. Ask the referee for another reroll.',
     });
     expect(continueBlock({ ...facts, eligible: [], newScores: 'start_again' })).toEqual({
-      reason: "These ability scores don't qualify for any class. Start again.",
+      reason: 'These scores qualify for no class.',
     });
     expect(continueBlock({ ...facts, eligible: [], revealing: true })).toEqual({ reason: null });
     expect(continueBlock({ ...facts, step: 'class', classId: null })).toEqual({
-      reason: 'Choose a class first.',
+      reason: 'Choose a class.',
     });
     expect(continueBlock({ ...facts, step: 'adjust', adjust: { kind: 'invalid' } })).toEqual({
-      reason: 'Change the trade, or reset your scores.',
+      reason: "This trade isn't allowed.",
     });
     expect(continueBlock({ ...facts, step: 'adjust', adjust: { kind: 'unspent', points: 1 } })).toEqual({
-      reason: 'Spend your points on a prime requisite, or reset your scores.',
+      reason: 'You have points to spend.',
     });
     expect(continueBlock({ ...facts, step: 'adjust', adjust: { kind: 'short', points: 1 } })).toEqual({
-      reason: 'Lower a score to pay for what you raised, or reset your scores.',
+      reason: "You haven't paid for what you raised.",
     });
     expect(continueBlock({ ...facts, step: 'adjust', adjust: { kind: 'checking' } })).toEqual({
       reason: null,
@@ -524,7 +525,7 @@ describe('continueBlock', () => {
     const unknown = { status: 'unknown', message: 'Roll your starting gold first.' } as const;
     expect(continueBlock({ ...facts, step: 'outfit', gold: unknown })).toEqual({ reason: unknown.message });
     expect(continueBlock({ ...facts, step: 'outfit', cart: 'invalid' })).toEqual({
-      reason: 'Change your cart as the note under it says.',
+      reason: 'Check your cart.',
     });
     expect(continueBlock({ ...facts, step: 'outfit', cart: 'checking' })).toEqual({ reason: null });
   });

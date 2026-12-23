@@ -118,12 +118,7 @@ export function RosterPanel() {
   return (
     <div className={styles.roster}>
       {roster.length === 0 ? (
-        <EmptyState
-          icon="users"
-          size="compact"
-          title="The party is empty"
-          description="Add an existing character or create a new one. Their order here sets the marching order."
-        />
+        <EmptyState icon="users" size="compact" title="The party has no characters" />
       ) : (
         <ol className={styles.rosterList} aria-label="Party in marching order">
           {roster.map((entry, index) => {
@@ -206,11 +201,7 @@ export function RosterPanel() {
           })}
         </ol>
       )}
-      {referee && roster.length > 1 && (
-        <p className={styles.note}>
-          Drag cards or use the arrows to set the marching order. Rank 1 leads the party.
-        </p>
-      )}
+      {referee && roster.length > 1 && <p className={styles.note}>Drag a card to change its rank.</p>}
       <p role="status" className="visually-hidden">
         {joined && <span key={joined.count}>{joined.text}</span>}
       </p>
@@ -288,9 +279,7 @@ function MyCharacters({ onJoined }: { onJoined: (name: string) => void }) {
       )}
       {items !== null && available.length === 0 && (
         <p className={styles.note}>
-          {items.length === 0
-            ? "You haven't created any characters yet."
-            : 'All of your characters are already in the party.'}
+          {items.length === 0 ? 'You have no characters.' : 'All your characters are in the party.'}
         </p>
       )}
       {available.length > 0 && (

@@ -112,7 +112,7 @@ describe('a level’s section in the Key', () => {
 describe('the Key tab’s find', () => {
   it('is labelled Find, with a clear button named Clear', async () => {
     const { user, field, view } = await renderKey(bellWith());
-    expect(field).toHaveAttribute('placeholder', 'Find rooms, notes, and monsters');
+    expect(field).toHaveAttribute('placeholder', 'Find in the key');
     await user.type(field, 'chapel');
     expect(view.getByRole('button', { name: 'Clear' })).toBeInTheDocument();
   });

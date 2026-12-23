@@ -103,12 +103,8 @@ export function useTableExitFor(
           open={open === 'leave'}
           onOpenChange={close}
           size="sm"
-          title="Make another referee before you leave"
-          description={
-            table.phase === 'playing'
-              ? `You're the only referee at ${table.name}, and every table needs one. Return to the lobby, make another member a referee under People at the table, and then leave. To end the table for everyone, delete it instead.`
-              : `You're the only referee at ${table.name}, and every table needs one. Make another member a referee under People at the table, and then leave. To end the table for everyone, delete it instead.`
-          }
+          title="Every table needs a referee"
+          description="Make another member a referee before you leave, or delete the table."
           footer={
             <>
               <DialogClose>
@@ -127,8 +123,8 @@ export function useTableExitFor(
           title={kind === 'deletes' ? 'Leave and delete table?' : 'Leave table?'}
           description={
             kind === 'deletes'
-              ? `You're the last member, so leaving also deletes ${table.name} with ${GONE}. You can't recover them. You keep your characters.`
-              : `You leave ${table.name} and its party. To come back, you need the table's invite link from the referee.`
+              ? `You're the last member, so leaving deletes ${table.name} with ${GONE}. You keep your characters.`
+              : 'To come back, you need the invite link from the referee.'
           }
           confirmLabel={kind === 'deletes' ? 'Leave and delete table' : 'Leave table'}
           tone="danger"
@@ -141,7 +137,7 @@ export function useTableExitFor(
   return { items, dialogs, open: setOpen };
 }
 
-const GONE = 'its saved games, its chat, its notes, and the adventures uploaded to it';
+const GONE = 'its saves, chat, notes, and adventures';
 
 /** Props for {@link DeleteTableDialog}. */
 export interface DeleteTableDialogProps {
@@ -160,7 +156,7 @@ export function DeleteTableDialog({ name, open, onOpenChange, onConfirm }: Delet
       open={open}
       onOpenChange={onOpenChange}
       title="Delete table?"
-      description={`This permanently deletes ${name} for everyone, including saved games, chat, notes, and uploaded adventures. Players keep their characters.`}
+      description={`This deletes ${name} for everyone, with ${GONE}. Players keep their characters.`}
       confirmLabel="Delete table"
       tone="danger"
       onConfirm={onConfirm}

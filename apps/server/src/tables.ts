@@ -267,7 +267,7 @@ export class TableStore {
   noGame(tableId: string): ApiError {
     return new ApiError(
       'no_game',
-      this.words(tableId, 'No game is in progress at this table.', "The adventure hasn't begun yet."),
+      this.words(tableId, 'No game is in progress at this table.', "The adventure hasn't begun."),
     );
   }
 

@@ -227,7 +227,7 @@ function RulesSection({ title, hint, children }: { title: string; hint?: string;
 }
 
 /** Why the presets are missing, once `GET /api/rulesets` failed. */
-const PRESETS_FAILED = "Couldn't load the presets. Reload the page to try again.";
+const PRESETS_FAILED = "Couldn't load the presets. Reload the page.";
 
 /** The starting ruleset with an ID, once the presets load. */
 function presetOf(starting: StartingRulesetsState, id: StartingRulesetId): StartingRuleset | undefined {

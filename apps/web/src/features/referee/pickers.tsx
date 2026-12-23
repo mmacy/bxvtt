@@ -144,7 +144,7 @@ export function CatalogItemPicker({
       options={options}
       value={value ?? null}
       onChange={onChange}
-      placeholder={loading ? 'Loading items…' : 'Search items'}
+      placeholder={loading ? 'Loading' : 'Search items'}
       emptyText="No matching items"
     />
   );
@@ -374,7 +374,7 @@ export function MonsterPicker({
       options={options}
       value={value ?? null}
       onChange={onChange}
-      placeholder={catalog.loading && !full ? 'Loading monsters…' : 'Search monsters'}
+      placeholder={catalog.loading && !full ? 'Loading' : 'Search monsters'}
       emptyText="No matching monsters"
     />
   );

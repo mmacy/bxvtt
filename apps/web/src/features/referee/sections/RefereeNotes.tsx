@@ -5,16 +5,8 @@
 import { LIMITS, type Notes } from '@bxvtt/shared/protocol';
 import { isProblem } from '@bxvtt/shared/client';
 import { useEffect, useRef, useState } from 'react';
-import {
-  describeProblem,
-  formatShortcut,
-  getApi,
-  useMember,
-  useRefereeNotes,
-  useTableId,
-  useTableUser,
-} from '@/app';
-import { Banner, Button, Kbd, Skeleton, Textarea } from '@/ui';
+import { describeProblem, getApi, useMember, useRefereeNotes, useTableId, useTableUser } from '@/app';
+import { Banner, Button, Skeleton, Textarea } from '@/ui';
 import styles from './sections.module.css';
 
 /** How long after the last keystroke the notes save. */
@@ -117,13 +109,12 @@ export function RefereeNotes() {
         ? 'Unsaved changes'
         : notes.updated_at
           ? `Saved ${relativeTime(notes.updated_at)}${author && author.user_id !== me?.id ? ` by ${author.name}` : ''}`
-          : 'Nothing saved yet';
+          : 'Nothing saved';
 
   return (
     <div className={styles.section}>
       <p className={styles.secondaryLine}>
-        Only referees can see these notes. Changes save automatically and persist between games. Press{' '}
-        <Kbd keys={formatShortcut('mod+enter')} /> to save now.
+        Only referees see these notes. They stay with the table between games.
       </p>
       {conflict && (
         <Banner
@@ -134,10 +125,7 @@ export function RefereeNotes() {
               : `${author?.name ?? 'Another referee'} updated these notes while you were editing`
           }
         >
-          <p className={styles.bannerText}>
-            Your edits are still in the box below. Keep yours to overwrite theirs, or take theirs after
-            copying anything you want to keep.
-          </p>
+          <p className={styles.bannerText}>The version you don't keep is lost.</p>
           <div className={styles.rowActions}>
             <Button size="sm" variant="secondary" onClick={keepMine}>
               Keep mine
@@ -151,7 +139,7 @@ export function RefereeNotes() {
               aria-expanded={showTheirs}
               onClick={() => setShowTheirs(!showTheirs)}
             >
-              {showTheirs ? 'Hide theirs' : 'See both'}
+              {showTheirs ? 'Close theirs' : 'See both'}
             </Button>
           </div>
         </Banner>
@@ -169,7 +157,6 @@ export function RefereeNotes() {
         rows={16}
         maxLength={LIMITS.notesText}
         value={value}
-        placeholder="Gashnak trades stolen cargo to the ferryman on new moons. Party plans to rest at the chapel next."
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => {
           if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && draft !== null && !conflict) {

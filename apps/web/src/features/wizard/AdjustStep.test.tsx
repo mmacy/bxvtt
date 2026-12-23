@@ -105,7 +105,7 @@ describe('AdjustStep lead and controls', () => {
     renderStep();
     expect(lower('Dexterity')).toHaveAttribute('aria-disabled', 'true');
     expect(lower('Dexterity')).toHaveAccessibleDescription("Dexterity can't be lowered.");
-    expect(raise('Strength')).toHaveAccessibleDescription('Lower a score first to gain a point.');
+    expect(raise('Strength')).toHaveAccessibleDescription('Lower a score to gain a point.');
     expect(raise('Wisdom')).toHaveAccessibleDescription(
       "Wisdom isn't a prime requisite, so it can't be raised.",
     );
@@ -398,13 +398,13 @@ describe('the ability trade step in the wizard', () => {
     const api = tradeApi();
     const { user } = openAdjustStep(api);
     await screen.findByText('Lowering a score by 2 raises a prime requisite by 1.');
-    expect(within(FOOTER()).getByRole('button', { name: 'Skip this step' })).toBeEnabled();
+    expect(within(FOOTER()).getByRole('button', { name: 'Skip' })).toBeEnabled();
 
     await user.click(lower('Intelligence'));
     expect(screen.getByText('1 point to spend')).toBeInTheDocument();
     const next = within(FOOTER()).getByRole('button', { name: 'Continue' });
     expect(next).toHaveAttribute('aria-disabled', 'true');
-    expect(next).toHaveAccessibleDescription('Spend your points on a prime requisite, or reset your scores.');
+    expect(next).toHaveAccessibleDescription('You have points to spend.');
 
     await user.click(raise('Strength'));
     await screen.findByText('Trade complete', {}, SLOW);
@@ -423,10 +423,10 @@ describe('the ability trade step in the wizard', () => {
     await user.click(raise('Intelligence'));
     expect(screen.getByText('1 point short')).toBeInTheDocument();
     expect(within(FOOTER()).getByRole('button', { name: 'Continue' })).toHaveAccessibleDescription(
-      'Lower a score to pay for what you raised, or reset your scores.',
+      "You haven't paid for what you raised.",
     );
     await user.click(screen.getByRole('button', { name: 'Reset scores' }));
-    expect(within(FOOTER()).getByRole('button', { name: 'Skip this step' })).toBeEnabled();
+    expect(within(FOOTER()).getByRole('button', { name: 'Skip' })).toBeEnabled();
   });
 
   it('reads Continue and lets the player go on when no trade is possible', async () => {
@@ -437,13 +437,6 @@ describe('the ability trade step in the wizard', () => {
     await screen.findByText('Strength is already as high as a trade can take it.');
     await user.click(within(FOOTER()).getByRole('button', { name: 'Continue' }));
     expect(await screen.findByRole('heading', { name: 'Alignment and languages' })).toBeInTheDocument();
-  });
-
-  it('describes the step in game terms', async () => {
-    openAdjustStep(tradeApi());
-    expect(
-      await screen.findByText('Trade points into a prime requisite, or keep your rolled scores.'),
-    ).toBeInTheDocument();
   });
 
   it('lets the player skip while the limits fail to load, and reads them again on Try again', async () => {
@@ -457,7 +450,7 @@ describe('the ability trade step in the wizard', () => {
     const { user } = openAdjustStep(api);
     const banner = await screen.findByRole('alert');
     expect(banner).toHaveTextContent("Couldn't check which scores you can trade");
-    expect(within(FOOTER()).getByRole('button', { name: 'Skip this step' })).toBeEnabled();
+    expect(within(FOOTER()).getByRole('button', { name: 'Skip' })).toBeEnabled();
     fail = false;
     await user.click(within(banner).getByRole('button', { name: 'Try again' }));
     expect(
@@ -528,7 +521,7 @@ describe('the ability trade step in the wizard', () => {
     const api = tradeApi();
     openAdjustStep(api, FIGHTER.scores as Scores, { lowered: { int: 1 }, raised: {} });
     await screen.findByText('Lowering a score by 2 raises a prime requisite by 1.');
-    expect(await within(FOOTER()).findByRole('button', { name: 'Skip this step' })).toBeEnabled();
+    expect(await within(FOOTER()).findByRole('button', { name: 'Skip' })).toBeEnabled();
     expect(screen.queryByRole('button', { name: 'Reset scores' })).toBeNull();
     expect(screen.getByRole('group', { name: /^Intelligence after the trade 14/ })).toBeInTheDocument();
   });
@@ -560,7 +553,7 @@ describe('the ability trade step in the wizard', () => {
     await waitFor(() => expect(api.checkCharacter).toHaveBeenCalled(), SLOW);
     await waitFor(() =>
       expect(within(FOOTER()).getByRole('button', { name: 'Continue' })).toHaveAccessibleDescription(
-        'Try again to check the trade, or reset your scores.',
+        "This trade isn't allowed.",
       ),
     );
     expect(screen.queryByText('Not allowed')).toBeNull();
@@ -610,7 +603,7 @@ describe('the ability trade step in the wizard', () => {
     await waitFor(() => expect(api.checkCharacter).toHaveBeenCalledTimes(1), SLOW);
     await waitFor(() =>
       expect(within(FOOTER()).getByRole('button', { name: 'Continue' })).toHaveAccessibleDescription(
-        'Try again to check the trade, or reset your scores.',
+        "Couldn't check the trade.",
       ),
     );
     up = true;

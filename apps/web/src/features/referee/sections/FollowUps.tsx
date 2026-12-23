@@ -220,7 +220,7 @@ export function SpawnKeyedButton({
             open={asking}
             onOpenChange={setAsking}
             title={`Clear ${areaInSentence(clearRoom.area.name)} of monsters?`}
-            description="The monsters leave for good, and the party won't meet them here."
+            description="The monsters leave for good."
             confirmLabel="Clear room"
             tone="danger"
             onConfirm={async () => {
@@ -237,7 +237,7 @@ export function SpawnKeyedButton({
       {spawn && !resolved && (
         <span className={styles.secondary}>
           {available
-            ? `Up to ${SPAWN_FEET} feet away. The room keeps its own monsters until you clear it.`
+            ? `Up to ${SPAWN_FEET} feet away. The room keeps its monsters until you clear it.`
             : reason}
         </span>
       )}
@@ -408,8 +408,7 @@ export function ArrivalFollowUps({
     return (
       <div className={styles.arrival} role="group" aria-label="Arrival actions">
         <p className={styles.prose}>
-          The party is in {areaInSentence(area.name)}. Its monsters appear when the party moves inside the
-          room, or when you spawn them.
+          The room's monsters appear when the party moves inside it, or when you spawn them.
         </p>
         <SpawnKeyedButton encounter={encounter} adventure={adventure} />
       </div>
@@ -457,12 +456,10 @@ export function ArrivalFollowUps({
     if (entersArea(quest.failure, dungeonId, levelNumber, area.id))
       steps.push({ key: `f:${quest.id}`, fails: quest });
   }
-  const nothing = !hasMonsters && triggers.length === 0 && steps.length === 0;
   return (
     <div ref={group} tabIndex={-1} className={styles.arrival} role="group" aria-label="Arrival actions">
       <p className={styles.prose}>
         The party was already in {areaInSentence(area.name)}, so nothing happened on arrival.
-        {!nothing && ' Run any of these now:'}
       </p>
       {hasMonsters && <SpawnKeyedButton encounter={encounter} adventure={adventure} />}
       {triggers.map((t) => (

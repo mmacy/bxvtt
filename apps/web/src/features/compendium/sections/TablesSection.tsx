@@ -23,7 +23,6 @@ export function TablesSection() {
                   {set.label}
                 </button>
               </h3>
-              <p className={styles.tableSetBlurb}>{set.blurb}</p>
               <ul className={styles.tableLinks}>
                 {TABLE_ANCHORS.filter((anchor) => anchor.set === set.id).map((anchor) => (
                   <li key={anchor.anchor}>

@@ -357,11 +357,6 @@ export function RollStep({
     return (
       <div className={styles.stepBody}>
         {/* The step description above gives the dice, and the footer holds Roll ability scores at every width. */}
-        <p className={styles.lead}>
-          {method === '4d6_drop_lowest'
-            ? 'Each score stays where it falls, and you choose from the classes you qualify for.'
-            : 'Under B/X rules, you keep each score where it falls and choose from the classes you qualify for.'}
-        </p>
         {everything && <RollEverything state={everything} onClick={onRollEverything} />}
         <AbilityRow
           scores={null}
@@ -400,7 +395,7 @@ export function RollStep({
       {revealed && (
         <section className={styles.qualifies} aria-labelledby="wizard-qualifies">
           <h3 id="wizard-qualifies" className={styles.subTitle}>
-            {eligible.size === 0 ? 'No classes available with this roll' : 'Classes this roll qualifies for'}
+            {eligible.size === 0 ? 'No class available' : 'Classes'}
           </h3>
           <ul className={styles.classBadges}>
             {(classes ?? []).map((summary) => {
@@ -448,7 +443,7 @@ export function RollStep({
             icon="refresh"
             loading={rolling}
             disabled={offer.left === 0 || everything?.running === true}
-            disabledReason={offer.left === 0 ? "You've used all the rerolls your table allows." : undefined}
+            disabledReason={offer.left === 0 ? "You've used all your rerolls." : undefined}
             aria-describedby={offer.left !== null && offer.left > 0 ? REROLLS_LEFT_ID : undefined}
             onClick={onRoll}
           >

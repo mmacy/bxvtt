@@ -5,8 +5,8 @@ import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
 import { AdventurePicker } from './AdventurePicker';
 
-const SENTENCE_ONE = 'cellar.json has a problem. Fix the file, or ask its author for a corrected copy.';
-const SENTENCE_MANY = 'cellar.json has problems. Fix the file, or ask its author for a corrected copy.';
+const SENTENCE_ONE = 'cellar.json has a problem.';
+const SENTENCE_MANY = 'cellar.json has problems.';
 const ENGINE =
   "The document isn't a valid adventure. dungeons.0.levels.0.name: Input should be a valid string";
 
@@ -169,9 +169,7 @@ describe('the banner for a refused file', () => {
     const engine =
       "adventure validation failed:\ncellar level 1: area 'stair' references unknown monster 'no_such'";
     const { banner } = await check({ ...refusal(0), engine_detail: engine, problems_more: 0 });
-    expect(
-      within(banner).getByText('Fix cellar.json, or ask its author for a corrected copy.'),
-    ).toBeVisible();
+    expect(banner).not.toHaveTextContent('cellar.json');
     expect(within(banner).queryByRole('list', { name: 'Problems' })).not.toBeInTheDocument();
     expect(within(banner).getByRole('button', { name: 'Full message' })).toHaveAttribute(
       'aria-expanded',
@@ -191,11 +189,7 @@ describe('the banner for a file made for a newer game service', () => {
         'This adventure file was made for a newer version of the game service. Ask the server host to update the game service.',
       engine_detail: engine,
     });
-    expect(
-      within(banner).getByText(
-        'cellar.json was made for a newer version of the game service. Ask the server host to update the game service.',
-      ),
-    ).toBeVisible();
+    expect(within(banner).getByText('Ask the server host to update it.')).toBeVisible();
     expect(banner).not.toHaveTextContent('schema_version');
     const full = within(banner).getByRole('button', { name: 'Full message' });
     expect(full).toHaveAttribute('aria-expanded', 'false');
@@ -255,8 +249,7 @@ describe('choosing a file', () => {
     await user.upload(input, new File(['{"kind": "adventure", "payl'], 'cellar.json'));
     const banner = await screen.findByRole('alert');
     expect(Array.from(banner.querySelectorAll('p')).map((line) => line.textContent)).toEqual([
-      'This file is damaged or incomplete',
-      'Get a new copy and try again.',
+      'This file is damaged',
     ]);
     expect(api.validateAdventure).not.toHaveBeenCalled();
   });

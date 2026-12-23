@@ -56,7 +56,7 @@ export function startChecks(table: TableDetail, adventure: AdventureListing | nu
     .map((m) => m.name);
   if (without.length > 0) {
     warnings.push(
-      `${joinList(without)} ${without.length === 1 ? "hasn't" : "haven't"} added a character yet. You can seat them later.`,
+      `${joinList(without)} ${without.length === 1 ? 'has no character' : 'have no characters'}. You can seat them later.`,
     );
   }
   return { blockers, warnings };
@@ -68,7 +68,7 @@ export interface StartGamePanelProps {
 }
 
 /**
- * The referee's start button, with the checks that keep it off and the warnings worth a look. The game plays by
+ * The referee's start button, with the checks that keep it off and the warnings. The game plays by
  * the table's stored rules, so the summary names them and the request sends none.
  */
 export function StartGamePanel({ table, adventure }: StartGamePanelProps) {
@@ -118,7 +118,7 @@ export function StartGamePanel({ table, adventure }: StartGamePanelProps) {
         </ul>
       )}
       {warnings.length > 0 && (
-        <ul className={styles.checks} aria-label="Worth a look">
+        <ul className={styles.checks} aria-label="Warnings">
           {warnings.map((text) => (
             <li key={text} className={styles.check}>
               <Icon name="warning" size={16} className={styles.warnIcon} />

@@ -25,7 +25,7 @@ export function TablesEntry({ id, anchor }: { id: string; anchor?: string }) {
   useAnchorScroll(anchor?.startsWith(WANDERING_ANCHOR) ? 'wandering' : anchor, result.data !== null);
   const anchors = TABLE_ANCHORS.filter((entry) => entry.set === id);
   return (
-    <EntryPage kicker="Tables" title={info.label} lede={info.blurb || undefined}>
+    <EntryPage kicker="Tables" title={info.label}>
       {anchors.length > 0 && (
         <nav aria-label="Tables on this page" className={styles.jumpBar}>
           <SectionLabel level="none" tone="paper">

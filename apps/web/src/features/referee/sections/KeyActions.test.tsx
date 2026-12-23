@@ -83,9 +83,7 @@ describe('Clear room in the area key', () => {
     expect(await screen.findByText('Unresolved')).toBeVisible();
     await user.click(screen.getByRole('button', { name: 'Clear room' }));
     const dialog = await screen.findByRole('alertdialog', { name: /^Clear the guardroom of monsters\?$/ });
-    expect(
-      within(dialog).getByText("The monsters leave for good, and the party won't meet them here."),
-    ).toBeVisible();
+    expect(within(dialog).getByText('The monsters leave for good.')).toBeVisible();
     expect(api.sendCommand).not.toHaveBeenCalled();
     await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(api.sendCommand).not.toHaveBeenCalled();

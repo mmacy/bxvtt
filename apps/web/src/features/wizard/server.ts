@@ -93,11 +93,30 @@ export interface ExplainOptions {
   name?: string;
 }
 
+/**
+ * A problem as running text, for a place that shows no title of its own.
+ *
+ * @param problem - The problem.
+ */
+export function problemText(problem: WizardProblem): string {
+  return [`${problem.title}.`, ...problem.sentences].join(' ');
+}
+
+/**
+ * What the outfit step says about a refusal under its own title: the sentences, with the problem's title when it has
+ * none or when they need it, as "Roll new ones." does.
+ *
+ * @param problem - The problem.
+ */
+export function cartSentences(problem: WizardProblem): string[] {
+  return problem.sentences.length > 0 && problem.step !== 'roll' ? problem.sentences : [problemText(problem)];
+}
+
 /** The refusal for an ability roll that already made a character, or that a later character closed. */
 export const ROLL_USED_PROBLEM: WizardProblem = {
   step: 'roll',
   title: 'You already made a character from these ability scores',
-  sentences: ['Each roll of ability scores makes one character. Roll new ability scores to make another.'],
+  sentences: [],
 };
 
 /** Codes that say an ability can't move in that direction at all. */
@@ -181,27 +200,25 @@ export function explainInvalid(
       return {
         step: 'class',
         title: STEP_TITLES.class,
-        sentences: ['Choose one of the available classes.'],
+        sentences: [],
       };
     case 'purchases':
       return {
         step: 'outfit',
         title: STEP_TITLES.outfit,
-        sentences: [`You can't buy ${phrase(id, ctx)} here. Remove it from your cart.`],
+        sentences: [`You can't buy ${phrase(id, ctx)} here.`],
       };
     case 'equip_item_ids':
       return {
         step: 'outfit',
         title: STEP_TITLES.outfit,
-        sentences: [
-          `You chose to equip ${phrase(id, ctx)}, which isn't in your cart. Add it to your cart first.`,
-        ],
+        sentences: [`You can't equip ${phrase(id, ctx)}, which isn't in your cart.`],
       };
     default:
       return {
         step: 'review',
         title: stepTitle('review', name),
-        sentences: ['One of your choices is not valid for this character. Review each step and try again.'],
+        sentences: ["One of your choices isn't valid. Review each step."],
       };
   }
 }
@@ -219,19 +236,19 @@ export function explainCreationError(error: unknown, options: ExplainOptions = {
   if (isProblem(error, 'not_found')) {
     return {
       step: 'roll',
-      title: 'Your ability roll expired',
-      sentences: ['Roll new ability scores to continue.'],
+      title: "Couldn't find your ability scores",
+      sentences: ['Roll new ones.'],
     };
   }
   if (isProblem(error, 'ability_roll_locked')) {
     const classId = error.problem.class_id;
     return {
       step: 'class',
-      title: 'Your class is fixed for these ability scores',
+      title: 'Your class is fixed',
       sentences: [
         classId === undefined
-          ? 'You already rolled hit points for these ability scores, which fixed your class.'
-          : `You already rolled hit points as ${withArticle(classInSentence(classLabel(classId)))}, which fixed your class.`,
+          ? 'You already rolled hit points.'
+          : `You already rolled hit points as ${withArticle(classInSentence(classLabel(classId)))}.`,
       ],
     };
   }
@@ -239,14 +256,14 @@ export function explainCreationError(error: unknown, options: ExplainOptions = {
     return {
       step: 'hp_gold',
       title: 'Roll your hit points first',
-      sentences: ['You roll your starting gold after your hit points.'],
+      sentences: [],
     };
   }
   if (isProblem(error, 'gold_not_rolled')) {
     return {
       step: 'hp_gold',
       title: 'Roll your starting gold first',
-      sentences: ['Roll your starting gold so you know how much you can spend, then choose your equipment.'],
+      sentences: [],
     };
   }
   const message = describeProblem(error);
