@@ -104,8 +104,11 @@ export function PartyNotes() {
     [save],
   );
 
-  const nameOf = (userId: string | null) =>
-    userId === null ? null : userId === me?.id ? 'You' : (authorOf(userId)?.name ?? 'A former member');
+  const nameOf = (userId: string | null) => {
+    if (userId === null) return null;
+    const author = authorOf(userId);
+    return author !== null && author.user_id === me?.id ? 'You' : (author?.name ?? 'A former member');
+  };
   const editor = nameOf(state.base.updated_by);
   const theirName = state.theirs ? (nameOf(state.theirs.updated_by) ?? 'Someone') : 'Someone';
   const over = state.draft.length > LIMITS.notesText;

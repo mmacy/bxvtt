@@ -5,6 +5,7 @@
 import type { Page } from '@playwright/test';
 import { expect, test, type Actor, type Crew } from './support/fixtures';
 import { gameInThePriory, openGame, startGameWithNoReferee } from './support/game';
+import { openMapMenu } from './support/map';
 import { gameInTheSaltHouse } from './support/salt-house';
 import { enterDungeon, send } from './support/table';
 
@@ -34,6 +35,14 @@ test('a person who came back through a friend keeps their name on what they did'
   await ana.client.setSeat(tableId, game.view.party[1]?.id ?? '', ben.id);
   await send(ben.client, tableId, { command_type: 'move_party', direction: 'north' });
   await ben.client.postFeed(tableId, { text: 'Mind the third step.' });
+  await ben.client.createAnnotation(tableId, {
+    kind: 'pin',
+    dungeon_id: 'priory',
+    level_number: 1,
+    x: 13.5,
+    y: 23.5,
+    text: 'Loose step',
+  });
   await openGame(ana.page, tableId);
   const back = await comeBack(crew, inviteCode, 'Ben', ana);
   await expect(story(ana.page).getByText('Ana let Ben back in.')).toBeVisible();
@@ -43,6 +52,27 @@ test('a person who came back through a friend keeps their name on what they did'
     await expect(story(page).getByRole('article', { name: /^Ben Move the party/ })).toBeVisible();
     await expect(page.getByText(/former member/i)).toHaveCount(0);
   }
+  // The pin is still Ben's to remove, and nobody else's.
+  for (const { page } of [ana, back]) {
+    await (await openMapMenu(page)).getByRole('menuitem', { name: 'Pins' }).click();
+    const pins = page.getByRole('region', { name: 'Pins on this level' });
+    await expect(pins).toContainText('Ben');
+    await pins.getByRole('button', { name: 'Open pin 1' }).click();
+    const pin = page.getByRole('dialog', { name: 'Pin 1' });
+    await expect(pin).toContainText('Placed by Ben.');
+    const remove = pin.getByRole('button', { name: 'Remove pin' });
+    if (page === ana.page) {
+      await expect(remove).toHaveCount(0);
+      await pin.getByRole('button', { name: 'Close' }).first().click();
+    } else await remove.click();
+    await expect(pin).toHaveCount(0);
+  }
+  await expect
+    .poll(
+      async () =>
+        (await ana.client.getAnnotations(tableId, { dungeon_id: 'priory', level_number: 1 })).items.length,
+    )
+    .toBe(0);
   // Someone who left for good has no name there.
   await back.client.setToken(await tokenOf(back.page));
   await back.client.leaveTable(tableId);

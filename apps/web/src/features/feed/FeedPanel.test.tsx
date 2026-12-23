@@ -348,15 +348,18 @@ describe('FeedPanel', () => {
     expect(live?.textContent).toBe('');
   });
 
-  it('names a person who came back through a friend on what they wrote before, and nobody who left', () => {
+  it('keeps the name on what a person wrote before they came back through a friend, and names nobody who left', () => {
     const snapshot = fixtureSnapshot('exploring', 'player');
     const gone = 'usr_gonegonegonegonegonegone';
     const before = 'usr_beforebeforebeforebefo';
-    snapshot.table = { ...snapshot.table, earlier_profiles: [{ user_id: before, member_user_id: RUTH }] };
+    snapshot.table = {
+      ...snapshot.table,
+      earlier_profiles: [{ user_id: before, member_user_id: RUTH, name: 'Ada', color: '#56b4e9' }],
+    };
     snapshot.feed.entries = [chat(80, before, 'Mind the step.'), chat(81, gone, 'Farewell.')];
     renderWithTable(<Story />, { snapshot });
     const story = screen.getByRole('region', { name: 'Story' });
-    expect(within(story).getByText('Mind the step.').closest('article')).toHaveTextContent('Ruth');
+    expect(within(story).getByText('Mind the step.').closest('article')).toHaveTextContent('Ada');
     expect(within(story).getByText('Farewell.').closest('article')).toHaveTextContent('A former member');
   });
 

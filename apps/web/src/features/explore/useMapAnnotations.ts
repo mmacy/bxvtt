@@ -10,6 +10,7 @@ import {
   getApi,
   useAnnotations,
   useApiAction,
+  useAuthors,
   useIsReferee,
   useRefereeLens,
   useTableStoreApi,
@@ -65,7 +66,7 @@ export interface MapAnnotations {
   erase: (ids: readonly string[]) => string[];
   addPin: (x: number, y: number, text: string, refereesOnly: boolean) => Promise<boolean>;
   removePin: (id: string) => Promise<boolean>;
-  /** Whether the user may erase an annotation: its author or a referee. */
+  /** Whether the user may erase an annotation: its author, also from before they came back through a friend, or a referee. */
   mayErase: (authorId: string) => boolean;
 }
 
@@ -131,7 +132,11 @@ export function useMapAnnotations(level: LevelRef | null): MapAnnotations {
     });
   }, [pinRecords]);
 
-  const mayErase = useCallback((authorId: string) => referee || authorId === me?.id, [referee, me?.id]);
+  const authorOf = useAuthors();
+  const mayErase = useCallback(
+    (authorId: string) => referee || (me !== null && authorOf(authorId)?.user_id === me.id),
+    [referee, authorOf, me],
+  );
 
   const receive = useCallback(
     (added: Annotation) => {

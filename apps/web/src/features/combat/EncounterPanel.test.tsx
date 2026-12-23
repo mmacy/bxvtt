@@ -378,14 +378,14 @@ describe('EncounterPanel', () => {
     expect(screen.queryByRole('option', { name: 'Mirel' })).not.toBeInTheDocument();
   });
 
-  it('names the caller once above the choices, and gives each choice the reason, for a player who is not the caller', async () => {
+  it('gives each choice the reason for a player who is not the caller, and leaves the sentence to the row above the actions', async () => {
     const api = createFakeApi();
     stubRules(api);
     const snapshot = fixtureSnapshot('encounter', 'player');
     const ruth = snapshot.table?.members.find((m) => m.role === 'referee')?.user_id ?? null;
     if (snapshot.table) snapshot.table.settings.caller_user_id = ruth;
     renderWithTable(<EncounterPanel />, { snapshot, api });
-    expect(screen.getByText('Ruth is the caller.', { ignore: '[hidden]' })).toBeInTheDocument();
+    expect(screen.queryByText('Ruth is the caller.', { ignore: '[hidden]' })).not.toBeInTheDocument();
     const fight = screen.getByRole('button', { name: 'Fight' });
     expect(fight).toHaveAttribute('aria-disabled', 'true');
     expect(fight).toHaveAccessibleDescription('Ruth is the caller.');

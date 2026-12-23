@@ -23,6 +23,7 @@ import {
   useTableId,
   useTableStoreApi,
   useTextContext,
+  useUnsaidReason,
   toParamMap,
 } from '@/app';
 import {
@@ -642,9 +643,9 @@ function PartyOptions({
   /** Whether the buttons are a size larger, for a thumb, and leave out their keys. */
   large: boolean;
 }) {
-  // One sentence above the choices says who chooses for the party, instead of the same refusal beside every
-  // choice. Each button still gives its own reason on hover and focus.
-  const partyReason = commands.partyPermission.reason;
+  // One sentence says why the person can't choose for the party, instead of the same refusal beside every choice. It's
+  // here only when the row above the actions doesn't have it. Each button gives its own reason on hover and focus.
+  const partyReason = useUnsaidReason(commands.partyPermission.reason);
   const fleeing = fleeReasons(encounter, ctx);
   // Flee opens the menu while any way to flee works, and says why when none does.
   const cannotFlee = noWayToFlee(fleeing);

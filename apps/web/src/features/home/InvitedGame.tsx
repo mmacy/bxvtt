@@ -145,6 +145,8 @@ export function InvitedGame({ code, lookup, game }: { code: string; lookup: Rejo
                     <TokenPortrait
                       name={member.name}
                       characterClass={tokenClass(member.class_id)}
+                      // A character's color in the game is their player's, and a visitor isn't told who plays whom.
+                      color="var(--color-border-strong)"
                       size={32}
                       decorative
                     />

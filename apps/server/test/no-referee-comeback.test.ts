@@ -129,6 +129,9 @@ const cancelled = async (visitor: Visitor): Promise<RejoinCancelReason | null | 
   return status.cancel_reason;
 };
 
+/** The earlier profiles that a member hears of. */
+const earlier = async (user: TestUser, id: string) => (await user.client.getTable(id)).earlier_profiles;
+
 /** The members in one order, because these games' members all joined at the same moment. */
 const inOrder = (ids: string[]) => ids.slice().sort();
 const memberIds = (table: TableDetail) => inOrder(table.members.map((member) => member.user_id));
@@ -385,45 +388,100 @@ describe('a place that a friend moved', () => {
     await visitor.client.me();
   });
 
-  it('keeps the name of the person on what they wrote, through each move and back', async () => {
+  it('keeps the name of each profile that had it, while someone has it through a friend', async () => {
     const game = await begin();
-    const earlier = async (user: TestUser) =>
-      new Map(
-        ((await user.client.getTable(game.id)).earlier_profiles ?? []).map((each) => [
-          each.user_id,
-          each.member_user_id,
-        ]),
-      );
-    expect(await alice.client.getTable(game.id)).not.toHaveProperty('earlier_profiles');
-    const first = await letIn(game);
-    expect(await earlier(alice)).toEqual(new Map([[ben.id, first.id]]));
-    const second = await letIn(game, first.id);
-    for (const user of [alice, second])
-      expect(await earlier(user)).toEqual(
-        new Map([
-          [ben.id, second.id],
-          [first.id, second.id],
-        ]),
-      );
-    // Every one of them is called Ben, so what they wrote in between is Ben's too.
-    await ben.client.takePlaceBack(game.id);
-    expect(await earlier(alice)).toEqual(
-      new Map([
-        [first.id, ben.id],
-        [second.id, ben.id],
-      ]),
-    );
-  });
-
-  it("never puts the person's name on what someone else wrote", async () => {
-    const game = await begin();
+    expect(await earlier(alice, game.id)).toBeUndefined();
     const mallory = await createUser(server, 'Mallory');
     await letIn(game, ben.id, mallory.client);
-    expect((await alice.client.getTable(game.id)).earlier_profiles).toEqual([
-      { user_id: ben.id, member_user_id: mallory.id },
-    ]);
+    // What Ben wrote is Ben's, whatever the person in his place is called.
+    const bens = { user_id: ben.id, member_user_id: mallory.id, name: 'Ben' };
+    expect(await earlier(alice, game.id)).toMatchObject([bens]);
+    const third = await letIn(game, mallory.id);
+    for (const user of [alice, third])
+      expect(await earlier(user, game.id)).toMatchObject([
+        { ...bens, member_user_id: third.id },
+        { user_id: mallory.id, member_user_id: third.id, name: 'Mallory' },
+      ]);
+    // Taking it back ends the later moves.
+    await mallory.client.takePlaceBack(game.id);
+    expect(await earlier(alice, game.id)).toMatchObject([bens]);
     await ben.client.takePlaceBack(game.id);
-    expect(await alice.client.getTable(game.id)).not.toHaveProperty('earlier_profiles');
+    expect(await earlier(alice, game.id)).toBeUndefined();
+  });
+
+  it("gives nobody else's words the name of the person who took it back, also when both are called Ben", async () => {
+    const game = await begin();
+    // A browser with no name takes the name of the person it comes back as.
+    const visitor = await letIn(game);
+    expect((await visitor.client.me()).name).toBe('Ben');
+    await visitor.client.postFeed(game.id, { text: 'I never said this.' });
+    await ben.client.takePlaceBack(game.id);
+    expect(await earlier(alice, game.id)).toBeUndefined();
+  });
+
+  it('names nobody once the person who has it leaves, and gives them nothing when they join again', async () => {
+    const game = await begin();
+    const visitor = await letIn(game);
+    await visitor.client.leaveTable(game.id);
+    expect(await earlier(alice, game.id)).toBeUndefined();
+    await visitor.client.joinTable(game.invite);
+    expect(await earlier(alice, game.id)).toBeUndefined();
+  });
+
+  it('brings the person their drawings and pins, and nobody else', async () => {
+    const game = await begin();
+    await must(alice, game.id, { command_type: 'enter_dungeon', dungeon_id: 'mill' });
+    const pin = { kind: 'pin', dungeon_id: 'mill', level_number: 1, x: 1, y: 1, text: 'Here' } as const;
+    const marks: string[] = [];
+    for (let count = 0; count < 4; count += 1)
+      marks.push((await ben.client.createAnnotation(game.id, pin)).id);
+    const [first = '', second = '', third = '', fourth = ''] = marks;
+    const theirs = (await cass.client.createAnnotation(game.id, pin)).id;
+    const erase = (user: TestUser, id: string) => outcome(user.client.deleteAnnotation(game.id, id));
+    const visitor = await letIn(game);
+    expect(await erase(visitor, first)).toBe('ok');
+    for (const user of [alice, cass]) expect(await erase(user, second)).toMatch(/^forbidden:/);
+    expect(await erase(visitor, theirs)).toMatch(/^forbidden:/);
+    expect(await erase(ben, second)).toMatch(NOT_IN);
+    // Through a second move, and no longer once the place is gone.
+    const next = await letIn(game, visitor.id);
+    expect(await erase(next, second)).toBe('ok');
+    const drawn = (await next.client.createAnnotation(game.id, pin)).id;
+    await next.client.leaveTable(game.id);
+    await next.client.joinTable(game.invite);
+    expect(await erase(next, third)).toMatch(/^forbidden:/);
+    await ben.client.takePlaceBack(game.id);
+    expect(await erase(ben, third)).toBe('ok');
+    expect(await erase(ben, drawn)).toMatch(/^forbidden:/);
+    expect(await erase(next, fourth)).toMatch(/^forbidden:/);
+  });
+
+  it('leaves a whisper with the profile it was sent to', async () => {
+    const game = await begin();
+    const secret = 'Alice has the key.';
+    await cass.client.postFeed(game.id, { text: secret, to: [ben.id] });
+    const visitor = await letIn(game);
+    const theirs = await Tab.open(server, visitor, game.id);
+    const read = async (user: TestUser) =>
+      JSON.stringify(await user.client.getFeed(game.id, { limit: 100 })).includes(secret);
+    expect(await read(visitor)).toBe(false);
+    expect(await read(alice)).toBe(false);
+    expect(JSON.stringify(theirs.messages)).not.toContain(secret);
+    expect(await read(cass)).toBe(true);
+    await ben.client.takePlaceBack(game.id);
+    expect(await read(ben)).toBe(true);
+  });
+
+  it('tells the people of the next game nothing of a profile that was never in it', async () => {
+    const game = await begin();
+    const visitor = await letIn(game);
+    const next = await alice.client.createTable({ kind: 'no_referee', adventure_id: MILL });
+    await visitor.client.joinTable(next.invite_code ?? '');
+    server.server.ctx.places.carryOver(game.id, next.id);
+    expect(server.server.ctx.places.claim(next.id, ben.id)?.holderId).toBe(visitor.id);
+    const table = await alice.client.getTable(next.id);
+    expect(table).not.toHaveProperty('earlier_profiles');
+    expect(JSON.stringify(table)).not.toContain(ben.id);
   });
 
   it('comes back when its owner joins with the invite link', async () => {

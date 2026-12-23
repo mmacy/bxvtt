@@ -384,6 +384,19 @@ describe('a person who is away', () => {
     act(() => store.setState({ away: [{ user_id: me, since: AT, stepped_away: false }] }));
     act(() => store.setState({ away: [] }));
     expect(info).not.toHaveBeenCalled();
+    // Nor has the end of that round, but an order in the next round has.
+    const ended = entry(4, ruth, {
+      command_type: 'resolve_battle_round',
+      stood_in: [{ member_id: 'character-0002', user_id: ruth, for_user_id: me }],
+    });
+    act(() => store.setState({ away: [{ user_id: me, since: AT, stepped_away: false }] }));
+    act(() => store.setState((state) => ({ declarations: null, feed: [...state.feed, ended] })));
+    act(() => store.setState({ away: [] }));
+    expect(info).not.toHaveBeenCalled();
+    act(() => store.setState({ away: [{ user_id: me, since: AT, stepped_away: false }] }));
+    act(() => store.setState({ declarations: declared }));
+    act(() => store.setState({ away: [] }));
+    expect(info).toHaveBeenCalledTimes(1);
     info.mockRestore();
   });
 

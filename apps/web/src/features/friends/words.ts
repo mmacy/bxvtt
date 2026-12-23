@@ -149,6 +149,39 @@ export interface StandIn {
   by: string;
 }
 
+/** The key of a stand-in in the round that was open when the person last looked. */
+export function standInKey({ memberId, by }: StandIn): string {
+  return `${memberId} ${by}`;
+}
+
+/**
+ * Leaves out the orders of one round that a person has seen or heard of. When that round ended in the meantime, its orders
+ * are in its entry, and the standing ones belong to a later round. A restored save starts the round over.
+ *
+ * @param entries - The feed entries that arrived since the person last looked.
+ * @param standing - The declarations that friends made for the person's characters in the open round.
+ * @param heard - The {@link standInKey} of each one that stood when the person last looked.
+ */
+export function unheardOrders(
+  entries: readonly FeedEntry[],
+  standing: readonly StandIn[],
+  heard: readonly unknown[],
+): { entries: readonly FeedEntry[]; standing: readonly StandIn[] } {
+  const end = entries.find(
+    (entry) =>
+      (entry.kind === 'system' && entry.code === 'save_restored') ||
+      (entry.kind === 'game' &&
+        (entry.command_type === 'resolve_battle_round' || entry.command_type === 'declare_tactical_round')),
+  );
+  if (end === undefined)
+    return { entries, standing: standing.filter((order) => !heard.includes(standInKey(order))) };
+  if (end.kind !== 'game' || end.stood_in === undefined) return { entries, standing };
+  const stood_in = end.stood_in.filter(
+    (stand) => !heard.includes(standInKey({ memberId: stand.member_id, by: stand.user_id })),
+  );
+  return { entries: entries.map((entry) => (entry === end ? { ...end, stood_in } : entry)), standing };
+}
+
 /** The declarations of a round that isn't over, as either kind of battle has them. */
 type Declared = Pick<DeclarationsState, 'active' | 'declared_by' | 'declared_for'>;
 

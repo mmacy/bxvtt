@@ -63,15 +63,17 @@ export const Member = z.object({
 export type Member = z.infer<typeof Member>;
 
 /**
- * A profile whose place in a `no_referee` game moved to another profile of the same person. What `user_id` wrote in the game
- * stays under that ID, and shows the name of the member `member_user_id`.
+ * A profile whose place in a `no_referee` game a friend moved to another profile. What the profile wrote in the game stays
+ * under its `user_id` and keeps its name.
  */
 export const EarlierProfile = z.object({
   user_id: UserId,
-  /** The profile that the person has in the game now. Someone who isn't in the table's `members` has left the game. */
+  /** The member who has the place now, and may erase the profile's drawings and pins. */
   member_user_id: UserId,
+  name: z.string(),
+  color: UserColor,
 });
-/** A profile whose place in a `no_referee` game moved to another profile of the same person. */
+/** A profile whose place in a `no_referee` game a friend moved to another profile. */
 export type EarlierProfile = z.infer<typeof EarlierProfile>;
 
 /**
@@ -302,8 +304,8 @@ export const TableDetail = z.object({
   settings: TableSettings,
   members: z.array(Member),
   /**
-   * The earlier profiles of people who came back to a `no_referee` game through a friend. The feed, pins, and notes still
-   * name an earlier profile as their author. Missing when the game has none.
+   * The earlier profiles of people who came back to a `no_referee` game through a friend. The feed, drawings, pins, and notes
+   * still name an earlier profile as their author. Missing when the game has none.
    */
   earlier_profiles: z.array(EarlierProfile).optional(),
   roster: z.array(RosterEntry),

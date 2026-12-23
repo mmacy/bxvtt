@@ -1,7 +1,15 @@
 /** The treasure buyers: every gem and piece of jewellery in the party, with its value, to sell in one go. */
 import { describeEvents, formatCoins, formatGold, joinList } from '@bxvtt/shared/text';
 import { useMemo, useState } from 'react';
-import { PersonToken, shortClassLine, useFocusRescue, useParty, useSendCommand, useTextContext } from '@/app';
+import {
+  PersonToken,
+  shortClassLine,
+  useFocusRescue,
+  useParty,
+  useSendCommand,
+  useTextContext,
+  useUnsaidReason,
+} from '@/app';
 import { Badge, Banner, Button, Checkbox, CoinPurse, EmptyState, Icon, Panel } from '@/ui';
 import { usePartyAccess, usePlaceTitle } from './hooks';
 import { readInventory, totalValue, type Valuable } from './inventory';
@@ -32,6 +40,7 @@ export function Treasure() {
   const party = useParty();
   const ctx = useTextContext();
   const access = usePartyAccess('sell_treasure');
+  const unsaid = useUnsaidReason(access.explanation);
   const { send, pending } = useSendCommand();
   // When Lighten purse frees the last member, the notice goes and focus moves to the place's heading.
   const rescue = useFocusRescue();
@@ -89,7 +98,7 @@ export function Treasure() {
     <div ref={rescue} className={styles.treasure}>
       <PlaceHeader icon="gem" title={title} />
 
-      {!access.allowed && <Banner tone="info">{access.explanation}</Banner>}
+      {unsaid !== null && <Banner tone="info">{unsaid}</Banner>}
 
       {outcome !== null && (
         <Banner
