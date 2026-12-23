@@ -6,6 +6,7 @@
 import { SCREENS_DIR } from './support/env';
 import { expect, test } from './support/fixtures';
 import {
+  doorRow,
   clickSquare,
   dungeonMap,
   dungeonTable,
@@ -93,7 +94,7 @@ test.describe('the map with the keyboard', () => {
       .poll(async () => JSON.stringify((await ruth.client.getRefereeState(table.id)).dungeon_state.doors))
       .toMatch(/"priory:1:(12,14:south|12,15:north)":\{"open":true/);
     await openScene(sam.page);
-    await expect(scenePanel(sam.page).getByText('A door to the north is open.')).toBeVisible();
+    await expect(doorRow(scenePanel(sam.page), 'north', 'open')).toBeVisible();
     await ruth.page.screenshot({ path: `${SCREENS_DIR}/map-keyboard-door.png` });
   });
 
@@ -274,7 +275,7 @@ test.describe('map chrome', () => {
     await sam.page.screenshot({ path: `${SCREENS_DIR}/scene-folded.png` });
     await pickFromMenu(things, 'Door to the north', 'Open door');
     await openScene(sam.page);
-    await expect(scene.getByText('A door to the north is open.')).toBeVisible();
+    await expect(doorRow(scene, 'north', 'open')).toBeVisible();
   });
 
   test('the room heads the page column, and the story below it has the texts of the dungeon and the level', async ({
@@ -298,6 +299,6 @@ test.describe('map chrome', () => {
     await placeParty(ruth.client, table.id, { dungeon: 'priory', level: 1, x: 12, y: 15, facing: 'north' });
     await expect(room.getByRole('heading', { name: 'The Undercroft' })).toBeVisible();
     await pickFromMenu(room.getByRole('button', { name: 'Door' }), 'Open door');
-    await expect(room.getByText('A door to the north is open.')).toBeVisible();
+    await expect(doorRow(room, 'north', 'open')).toBeVisible();
   });
 });

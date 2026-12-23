@@ -1354,6 +1354,15 @@ function describeKnown(
         : ctx.noReferee === true
           ? " The game doesn't play out this spell."
           : ' The referee adjudicates the effect.';
+      // The temple heals the member it casts on, and "at" reads as an attack.
+      if (event.caster_id === 'town-cleric' && at !== '')
+        return {
+          text: `${caster} casts ${spell.toLowerCase()} on ${nameList(event.target_ids, ctx)}.${manual}`,
+          category: 'magic',
+          tone: 'info',
+          icon: 'spell',
+          ids: [event.caster_id, ...event.target_ids],
+        };
       const mode = spellModeName(
         event.spell_id,
         event.reversed === true,

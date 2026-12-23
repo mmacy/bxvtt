@@ -55,8 +55,6 @@ describe('a referee with the lens off', () => {
       </>,
       { snapshot: fixtureSnapshot(stage, 'referee'), preferences: { refereeLens: false } },
     );
-    // The inn's page has the town's other actions.
-    if (stage === 'town') await screen.findByText('Other town actions');
     await screen.findByRole('toolbar', { name: 'Party actions' });
     expect(screen.queryByRole('tab', { name: /^Referee/ })).not.toBeInTheDocument();
     expect(refereeControls()).toEqual([]);

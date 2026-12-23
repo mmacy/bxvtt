@@ -4,7 +4,8 @@
  */
 import type { Page } from '@playwright/test';
 import { expect, test } from './support/fixtures';
-import { openGame } from './support/game';
+import { adventureFile } from './support/adventure';
+import { force, openGame, startGameWithNoReferee } from './support/game';
 import { homeFromTheBarrow, PLACES } from './support/homecoming';
 import { partyActions, scenePanel } from './support/map';
 
@@ -44,7 +45,7 @@ test('a person alone comes home hurt, heals, sells, buys, rests, readies a spell
   });
 
   await test.step('the temple heals Clarence', async () => {
-    await main(page).getByRole('button', { name: 'Temple', exact: true }).click();
+    await main(page).getByRole('button', { name: PLACES.temple, exact: true }).click();
     await expect(main(page).getByRole('heading', { name: PLACES.temple, level: 2 })).toBeFocused();
     await expect(page.getByRole('group', { name: 'Patient' }).getByRole('button').first()).toHaveAttribute(
       'aria-pressed',
@@ -110,7 +111,7 @@ test('a party that is sick and can’t pay the temple rests, readies a spell, an
   await openGame(page, tableId);
   await expect(main(page).getByText('Clarence and 3 others are diseased. Clarence is hurt.')).toHaveCount(1);
 
-  await main(page).getByRole('button', { name: 'Temple', exact: true }).click();
+  await main(page).getByRole('button', { name: PLACES.temple, exact: true }).click();
   const cure = page.getByRole('button', { name: 'Buy cure disease for Clarence' });
   await expect(cure).toBeDisabled();
   await expect(cure).toHaveAccessibleDescription(/^The party has [\d,]+ gp\.$/);
@@ -118,7 +119,7 @@ test('a party that is sick and can’t pay the temple rests, readies a spell, an
   await page.getByRole('button', { name: 'Sell everything' }).click();
   await expect(main(page).getByRole('checkbox')).toHaveCount(0);
   await page.getByRole('button', { name: 'Back to the town square' }).click();
-  await main(page).getByRole('button', { name: 'Temple', exact: true }).click();
+  await main(page).getByRole('button', { name: PLACES.temple, exact: true }).click();
   await expect(cure).toBeDisabled();
   await expect(main(page).getByRole('button', { name: 'Sell treasure' })).toHaveCount(0);
 
@@ -181,3 +182,55 @@ for (const width of [1440, 1100, 770, 390]) {
     ).toBeLessThanOrEqual(0);
   });
 }
+
+test('the store opens on the first member who lives, and shows one result at a time', async ({ crew }) => {
+  const wren = await crew.person('Wren');
+  const { page } = wren;
+  const started = await homeFromTheBarrow('hurt', wren);
+  const [first, second] = started.game.view.party;
+  if (first === undefined || second === undefined) throw new Error('The party has fewer than two members.');
+  await force(wren, started, [{ command_type: 'damage_member', character_id: first.id, amount: 100 }]);
+  await openGame(page, started.tableId);
+  await page.getByRole('button', { name: `Buy at ${PLACES.shop}` }).click();
+  const shoppers = page.getByRole('group', { name: 'Shopping for' });
+  const chip = (name: string) => shoppers.getByRole('button', { name: new RegExp(`^${name}`) });
+  await expect(chip(first.name)).toHaveAttribute('aria-disabled', 'true');
+  await expect(chip(second.name)).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Add Rope (50’) to the cart' }).click();
+  await page.getByRole('button', { name: `Buy for ${second.name}` }).click();
+  await expect(main(page).getByText(new RegExp(`^${second.name} buys `))).toHaveCount(1);
+});
+
+test('a service with no name has the kind of place as its title and the words in the text face', async ({
+  crew,
+}) => {
+  const wren = await crew.person('Wren');
+  const { page } = wren;
+  const smith =
+    'The smith keeps blades, shields, and lamp oil behind a half door. She sells to anyone who pays in silver.';
+  const well = 'Children fish for coins in the old well.';
+  const { adventure } = await wren.client.addPlayableAdventure(
+    JSON.parse(
+      adventureFile({
+        party: { min_level: 1, max_level: 1, min_size: 3, max_size: 4 },
+        town: {
+          name: 'Sallow End',
+          description: 'Nine houses on stilts, and one of them is an inn.',
+          services: [smith, well, 'The Heron: beds and supper'],
+        },
+      }),
+    ),
+  );
+  const { tableId } = await startGameWithNoReferee({ starter: wren, adventure: adventure.id });
+  await openGame(page, tableId);
+  // A line about nothing the party can use is part of the town's description, and makes no card.
+  await expect(page.locator('[data-room]').getByText(well)).toBeVisible();
+  await expect(main(page).getByText(well)).toHaveCount(0);
+  await expect(main(page).getByRole('heading', { name: well })).toHaveCount(0);
+  await expect(main(page).getByRole('heading', { name: 'The Heron' })).toBeVisible();
+  await expect(main(page).getByRole('heading', { name: /smith/ })).toHaveCount(0);
+  await expect(main(page).getByText(smith)).toHaveCount(1);
+  await page.getByRole('button', { name: 'Visit the outfitter' }).click();
+  await expect(main(page).getByRole('heading', { name: 'Outfitter', level: 2 })).toBeFocused();
+  await expect(main(page).getByText(smith)).toBeVisible();
+});

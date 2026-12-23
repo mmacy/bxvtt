@@ -270,14 +270,7 @@ export function addMemberUnavailable(mode: string): string {
  * @param game - The game state.
  */
 export function partyFullReason(game: GameState): string | null {
-  if (!partyIsFull(game)) return null;
-  const { party, companions = [] } = game.view;
-  const someoneDead =
-    party.some((member) => member.conditions.includes('dead')) ||
-    companions.some((companion) => companion.dead || companion.conditions.includes('dead'));
-  return someoneDead
-    ? 'The party is full. A dead member still counts until someone removes them.'
-    : 'The party is full.';
+  return partyIsFull(game) ? 'The party is full.' : null;
 }
 
 /** The referee commands that add a member at once. */

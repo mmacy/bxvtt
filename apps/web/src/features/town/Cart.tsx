@@ -244,14 +244,13 @@ export function PurchaseCard({ report, onDismiss }: { report: PurchaseReport; on
   return (
     <section className={styles.report} aria-label={`${report.memberName}'s purchase`}>
       <header className={styles.reportHead}>
-        <h3 className={styles.reportTitle}>{`${report.memberName} bought`}</h3>
+        <ul className={styles.reportLines}>
+          {report.lines.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
         <IconButton icon="close" size="sm" label="Close" onClick={onDismiss} />
       </header>
-      <ul className={styles.reportLines}>
-        {report.lines.map((line) => (
-          <li key={line}>{line}</li>
-        ))}
-      </ul>
       <div className={styles.purseChange}>
         <span className={styles.purseWas}>{formatCoins(report.purseBefore)}</span>
         <span aria-hidden="true">→</span>

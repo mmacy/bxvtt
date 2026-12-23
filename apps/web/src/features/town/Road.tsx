@@ -117,6 +117,7 @@ export function LeaveDialog() {
     <Dialog
       open={open}
       onOpenChange={close}
+      initialFocus={setOutButton}
       title={
         chosen ? `Set out for ${chosen.name ? nameInSentence(chosen.name) : 'the dungeon'}?` : 'Set out?'
       }

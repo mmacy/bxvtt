@@ -38,10 +38,10 @@ export function TownShortcuts() {
 
   const dialogOpen = useDialogOpen();
   const on = !leaveOpen;
-  usePlaceShortcut('outfitter', 'outfitter', 'o', 'Go to the outfitter', services.outfitter && on);
-  usePlaceShortcut('temple', 'temple', 't', 'Go to the temple', services.temple && on);
-  usePlaceShortcut('treasure', 'treasure', 'm', 'Go to the treasure buyers', services.treasure && on);
-  usePlaceShortcut('rest', 'rest', 'shift+r', 'Go to the inn', services.rest && on);
+  usePlaceShortcut('outfitter', 'outfitter', 'o', 'Visit the store', services.outfitter && on);
+  usePlaceShortcut('temple', 'temple', 't', 'Visit the temple', services.temple && on);
+  usePlaceShortcut('treasure', 'treasure', 'm', 'Visit the moneychanger', services.treasure && on);
+  usePlaceShortcut('rest', 'rest', 'shift+r', 'Visit the inn', services.rest && on);
   usePlaceShortcut('retainers', 'retainers', 'h', 'Hire and pay retainers', services.retainers && on);
   useAction({
     id: 'town.retainers',

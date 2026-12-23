@@ -1,21 +1,19 @@
-/** Rest, spell preparation through the character sheet, and a generic form for any other town command. */
+/** Rest, and spell preparation through the character sheet. */
 import type { MemberView } from '@bxvtt/shared/bxapi';
-import { describeEvents, restKindLabel } from '@bxvtt/shared/text';
+import { restKindLabel } from '@bxvtt/shared/text';
 import { useCallback, useMemo } from 'react';
 import {
   PersonToken,
   levelClassLine,
   useCommandSchema,
-  useLegalCommands,
   useParty,
   useSendCommand,
   useTableUi,
   useTextContext,
 } from '@/app';
-import { Accordion, Banner, Button, Icon, Panel, type IconName } from '@/ui';
-import { commandInfo, count } from '@bxvtt/shared/text';
-import { CommandForm } from './CommandForm';
-import { usePartyAccess, usePlaceTitle } from './hooks';
+import { outcomeText } from '@/features/explore';
+import { Banner, Button, Icon, Panel, type IconName } from '@/ui';
+import { usePartyAccess, usePlace, useTellOutcome } from './hooks';
 import { PlaceHeader } from './parts';
 import { readFields } from './schemaForm';
 import { useTownUi } from './townUi';
@@ -31,37 +29,33 @@ const REST_PURPOSE: Record<string, string> = {
 /** What came of a rest or a preparation. `message` is the reason it failed, or `null` when a notice already says it. */
 export type StepResult = { ok: true } | { ok: false; message: string | null };
 
+/** What came of a rest. `outcome` is what the rest did, for a screen that doesn't show the story. */
+type RestResult = { ok: true; outcome: string | null } | { ok: false; message: string | null };
+
 /**
- * Sends `rest` and records what happened for the rest page.
+ * Sends `rest` and records why it was refused for the rest page.
  *
  * @returns `rest(kind)`, which says what came of it, and whether a command is in flight.
  */
-export function useRest(): { rest: (kind: string) => Promise<StepResult>; pending: boolean } {
+export function useRest(): { rest: (kind: string) => Promise<RestResult>; pending: boolean } {
   const { send, pending } = useSendCommand();
   const ctx = useTextContext();
-  const setReport = useTownUi((s) => s.setRestReport);
+  const setError = useTownUi((s) => s.setRestError);
   const rest = useCallback(
-    async (kind: string): Promise<StepResult> => {
+    async (kind: string): Promise<RestResult> => {
       const result = await send({ command_type: 'rest', kind }, { display: 'inline' });
       if (result.status === 'accepted') {
-        const { view } = result.result.game;
-        // The clock after the rest, so the line says when it ended, as the story does.
-        const lines = describeEvents(
-          result.result.events,
-          { ...ctx, entryRounds: view.clock_rounds },
-          {
-            messages: result.result.messages,
-            only: 'player',
-          },
-        ).map((line) => line.text);
-        setReport({ lines, error: null });
-        return { ok: true };
+        setError(null);
+        const { events, messages, game } = result.result;
+        // The clock after the rest, so the text says when it ended, as the story does.
+        const after = { ...ctx, entryRounds: game.view.clock_rounds };
+        return { ok: true, outcome: outcomeText(events, messages, after, false) };
       }
       if (result.status === 'conflict') return { ok: false, message: null };
-      setReport({ lines: [], error: result.message });
+      setError(result.message);
       return { ok: false, message: result.message };
     },
-    [send, ctx, setReport],
+    [send, ctx, setError],
   );
   return { rest, pending };
 }
@@ -86,30 +80,6 @@ function spellLine(member: MemberView): string {
   return `${book}, ${memorized === 0 ? 'none' : memorized} memorized`;
 }
 
-/** Commands this page has a control for elsewhere in town. */
-const HANDLED = new Set([
-  'rest',
-  'enter_dungeon',
-  'purchase_equipment',
-  'sell_treasure',
-  'purchase_healing',
-  // The outfitter's cart and the character sheet's Inventory tab have the exchange.
-  'exchange_coins',
-  // Preparing, learning, and casting spells have proper controls on the character sheet.
-  'prepare_spells',
-  'learn_spell',
-  'cast_spell',
-  // The Retainers page looks for people, makes offers, pays, and dismisses.
-  'seek_retainers',
-  'offer_retainer',
-  'settle_retainers',
-  'dismiss_retainer',
-  // The character sheet promotes a retainer, chooses a class, and hands a companion over.
-  'promote_retainer',
-  'choose_class',
-  'take_control',
-]);
-
 /** The kinds of rest that the game offers. */
 export function useRestKinds(): readonly string[] {
   const schema = useCommandSchema('rest');
@@ -130,7 +100,12 @@ function RestPanel() {
   const access = usePartyAccess('rest');
   const kinds = useRestKinds();
   const { rest, pending } = useRest();
-  const report = useTownUi((s) => s.restReport);
+  const error = useTownUi((s) => s.restError);
+  const tell = useTellOutcome();
+  const run = async (kind: string) => {
+    const result = await rest(kind);
+    if (result.ok) tell(result.outcome);
+  };
   return (
     <Panel title="Rest">
       <div className={styles.restOptions}>
@@ -148,25 +123,15 @@ function RestPanel() {
               loading={pending}
               disabled={!access.allowed}
               disabledReason={access.explanation}
-              onClick={() => void rest(kind)}
+              aria-label={restActionLabel(kind)}
+              onClick={() => void run(kind)}
             >
-              {restActionLabel(kind)}
+              Rest
             </Button>
           </div>
         ))}
       </div>
-      {report !== null && report.error !== null && <Banner tone="warning">{report.error}</Banner>}
-      {report !== null && report.error === null && report.lines.length > 0 && (
-        <div className={styles.report} role="status" aria-label="Rest summary">
-          <ul className={styles.reportLines}>
-            {report.lines.map((line, index) => (
-              <li key={`${index}-${line}`} className={styles.reportLine}>
-                {line}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+      {error !== null && <Banner tone="warning">{error}</Banner>}
     </Panel>
   );
 }
@@ -206,39 +171,15 @@ function SheetPanel() {
   );
 }
 
-function OtherPanel() {
-  const commands = useLegalCommands();
-  // Referee commands live in the Referee tab, so the panel lists play commands only.
-  const others = commands.filter((command) => !HANDLED.has(command.command_type) && command.kind === 'play');
-  if (others.length === 0) return null;
-  return (
-    <Panel title="Other town actions" meta={count(others.length, 'action')}>
-      <Accordion
-        type="single"
-        items={others.map((command) => ({
-          value: command.command_type,
-          title: commandInfo(command.command_type).label,
-          content: <CommandForm commandType={command.command_type} />,
-        }))}
-      />
-    </Panel>
-  );
-}
-
-/** Rest, the character sheet links, and the commands that have no custom control. */
+/** Rest, and the way to each member's sheet. */
 export function RestAndPrepare() {
-  const title = usePlaceTitle('rest');
+  const place = usePlace('rest');
   return (
     <div className={styles.wrap}>
-      <PlaceHeader icon="rest" title={title} />
+      <PlaceHeader icon="rest" {...place} />
       <div className={styles.page}>
-        <div className={styles.column}>
-          <RestPanel />
-          <SheetPanel />
-        </div>
-        <div className={styles.column}>
-          <OtherPanel />
-        </div>
+        <RestPanel />
+        <SheetPanel />
       </div>
     </div>
   );

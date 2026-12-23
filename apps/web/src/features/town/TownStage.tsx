@@ -11,6 +11,7 @@ import { Outfitter } from './Outfitter';
 import { RestAndPrepare } from './RestAndPrepare';
 import { Retainers } from './Retainers';
 import { LeaveDialog } from './Road';
+import { townText } from './services';
 import { Square } from './Square';
 import { Temple } from './Temple';
 import { TownShortcuts } from './TownShortcuts';
@@ -130,8 +131,7 @@ export function TownStage() {
       <TownShortcuts />
       <Masthead
         townName={pageShown ? null : view.town_name}
-        townDescription={view.town_description}
-        adventureName={view.adventure_name}
+        townDescription={townText(view.town_description, view.town_services)}
         compact={section !== 'square'}
         daytime={view.daytime ?? null}
       />

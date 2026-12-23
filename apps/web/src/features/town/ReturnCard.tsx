@@ -29,7 +29,7 @@ function GainRow({ gain }: { gain: MemberGain }) {
           </button>
         )}
         <span className={styles.amount} aria-hidden="true">{`+${gain.gained}`}</span>
-        <span className="visually-hidden">{`${gain.name} gains ${gain.gained} experience points.`}</span>
+        <span className="visually-hidden">{`${gain.name} gains ${gain.gained} XP.`}</span>
       </div>
       {open && gain.level !== null && (
         <div id={detailId}>

@@ -10,6 +10,7 @@ import {
   useCombatStage,
   useNoReferee,
   usePermissionContext,
+  orderedMemberIds,
   useHere,
   usePlayerView,
   useTableId,
@@ -54,11 +55,12 @@ export function useActionContext(): ActionContext | null {
             can,
             permission,
             text,
+            own: orderedMemberIds(permissions),
             run: (command, options) => {
               void send(command, options);
             },
           },
-    [view, here, can, permission, send, text],
+    [view, here, can, permission, permissions, send, text],
   );
 }
 

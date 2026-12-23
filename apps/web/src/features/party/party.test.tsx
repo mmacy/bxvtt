@@ -140,6 +140,7 @@ describe('an empty party', () => {
     expect(api.rollParty).toHaveBeenCalledWith(store.getState().tableId, { size: 4 });
     expect(await screen.findByText('Wren joined the party.')).toBeInTheDocument();
     expect(begin()).toBeEnabled();
+    await waitFor(() => expect(begin()).toHaveFocus());
   });
 
   it('keeps the characters of a roll that failed, and the same request makes the rest', async () => {
@@ -298,8 +299,8 @@ describe('friends', () => {
       await user.click(button(`More actions for ${name}`));
       return screen.getAllByRole('menuitem').map((item) => item.textContent);
     };
-    expect(await actions('Osric')).toEqual(['Open sheet']);
-    await user.keyboard('{Escape}');
+    // The name opens a friend's character's sheet, and nothing else is this person's to do.
+    expect(screen.queryByRole('button', { name: 'More actions for Osric' })).toBeNull();
     expect(await actions('Wren')).toEqual(['Open sheet', 'Roll another', 'Give to Ben', 'Remove from party']);
     await user.keyboard('{Escape}');
     expect(screen.getByText('No player')).toBeInTheDocument();

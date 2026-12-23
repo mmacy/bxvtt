@@ -3,7 +3,7 @@
  * walk. The line beside the actions says it before the click.
  */
 import type { PlayerView } from '@bxvtt/shared/protocol';
-import { directionBetween, type Direction, type MapTarget } from '@/map';
+import { directionBetween, edgeCells, parseEdgeKey, type Direction, type MapTarget } from '@/map';
 import { partyEdge } from './actions';
 import {
   besideDoor,
@@ -54,6 +54,21 @@ function walkAim(view: PlayerView, goals: readonly Square[], options: RouteOptio
   return { kind: 'walk', key: last.to.join(','), place: placeAt(view, last.to), route };
 }
 
+/** The walk to the door that a square lies past, or `null` when no door on the party's map is beside the square. */
+function doorAim(view: PlayerView, square: Square, options: RouteOptions): Aim | null {
+  const level = partyLevel(view)?.level;
+  if (level === undefined) return null;
+  for (const [key, edge] of Object.entries(level.edges)) {
+    if (edge.kind !== 'door') continue;
+    const parsed = parseEdgeKey(key);
+    if (parsed === null || !edgeCells(parsed).some((side) => side.join() === square.join())) continue;
+    const before = besideDoor(view, parsed).filter((side) => side.join() !== square.join());
+    const aim = walkAim(view, before, options);
+    if (aim !== null) return aim;
+  }
+  return null;
+}
+
 /**
  * What a click on a target does, or `null` when it does nothing.
  *
@@ -78,6 +93,8 @@ export function aimAt(view: PlayerView, target: MapTarget, options: RouteOptions
   // The square past a door or a wall beside the party, which the party may never have seen.
   if (target.kind === 'cell' && !target.floor && target.direction !== null)
     return sideAim(view, target.direction);
+  // An unseen square past a door elsewhere on the map.
+  if (target.kind === 'cell' && !target.floor) return doorAim(view, [target.x, target.y], options);
   const square = squareOf(target);
   if (square === null || square.join() === here.at.join()) return null;
   const direction = directionBetween(here.at, square);
@@ -86,7 +103,7 @@ export function aimAt(view: PlayerView, target: MapTarget, options: RouteOptions
     if (side.kind !== 'wall') return side;
     return walkAim(view, [square], options) ?? side;
   }
-  return walkAim(view, [square], options);
+  return walkAim(view, [square], options) ?? doorAim(view, square, options);
 }
 
 /**

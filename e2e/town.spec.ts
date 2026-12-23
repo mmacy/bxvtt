@@ -167,14 +167,14 @@ test.describe('town', () => {
     // No cleric level to choose, for anyone.
     await expect(sam.page.getByText(/Cleric level/)).toHaveCount(0);
 
-    // The services Flarg can use come first. The rest say why the temple can't help him.
+    // The services keep one order, and the ones that can't help Flarg say why.
     const services = stage(sam.page).getByRole('button', { name: /^Buy / });
     await expect
       .poll(() => services.evaluateAll((buttons) => buttons.map((b) => b.getAttribute('aria-label'))))
       .toEqual([
         'Buy cure light wounds for Flarg',
-        'Buy cure serious wounds for Flarg',
         'Buy cure paralysis for Flarg',
+        'Buy cure serious wounds for Flarg',
         'Buy cure disease for Flarg',
         'Buy neutralize poison for Flarg',
         'Buy remove curse for Flarg',

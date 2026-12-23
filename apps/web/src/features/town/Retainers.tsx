@@ -3,21 +3,21 @@ import { useFocusRescue, usePlayerView } from '@/app';
 import { Banner } from '@/ui';
 import { Applicants } from './Applicants';
 import { Employers } from './Employers';
-import { usePlaceTitle } from './hooks';
+import { usePlace } from './hooks';
 import { PlaceHeader } from './parts';
 import { SettlePanel, useSettlement } from './SettlePanel';
 import styles from './Retainers.module.css';
 
 export function Retainers() {
   const view = usePlayerView();
-  const title = usePlaceTitle('retainers');
+  const place = usePlace('retainers');
   const settlement = useSettlement();
   // Someone else can settle up while the focus is in the panel. It then moves to the next panel's heading.
   const rescue = useFocusRescue();
   if (view === null) return null;
   return (
     <div className={styles.page}>
-      <PlaceHeader icon="users" title={title} dense />
+      <PlaceHeader icon="users" {...place} dense />
       <div ref={rescue} className={styles.settleSlot} data-town-settle="">
         <SettlePanel settlement={settlement} />
       </div>

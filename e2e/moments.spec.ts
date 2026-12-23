@@ -2,7 +2,6 @@
  * The top of the stage: a journal entry an adventure's trigger adds, and a level gained, show to everyone at the
  * table as they happen. Ruth is the referee and Sam is a player.
  */
-import { meetGoblinsUpTheCorridor } from './support/combat';
 import { SCREENS_DIR } from './support/env';
 import { expect, test } from './support/fixtures';
 import { SQUARE_PX, dungeonMap, explorationParty, squarePoint } from './support/map';
@@ -112,7 +111,13 @@ for (const mode of ['abstract', 'tactical'] as const) {
     const note = page.getByRole('region', { name: /^Journal entr(y|ies)$/ });
     await expect(note).toBeVisible();
 
-    await meetGoblinsUpTheCorridor({ ruth, tableId: id });
+    // The monsters come to the party, because a move puts the note away.
+    await send(ruth.client, id, {
+      command_type: 'spawn_monsters',
+      template_id: 'goblin',
+      count_fixed: 2,
+      distance_feet: 30,
+    });
     await send(sam.client, id, { command_type: 'engage_battle' });
     const battle =
       mode === 'tactical'

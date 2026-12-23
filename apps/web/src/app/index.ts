@@ -210,6 +210,7 @@ export {
   lightLine,
   lightTimeLeft,
   partyLevelDaylit,
+  effectsOnLiving,
   partyLightFrom,
   usePartyDaylit,
   usePartyLight,
