@@ -24,7 +24,7 @@ Open the **Table menu** in the top bar for **Save game** (`Ctrl+S`, or `Cmd+S` o
 
 A game you play alone or with friends has the same screen without the referee's parts. The title is the adventure's name, and the **Table menu** is the **Game menu**: **Save game**, **Saves**, **Invite friends**, **Game rules**, **Rules reference**, **Keyboard shortcuts**, **Sound and motion**, **About**, **Home**, and **Delete game**. **Invite friends** copies the link to the game. With friends, the menu also has **Leave game**. **Home** leaves the game as it is, so you can come back to it.
 
-The tool rail has only the tools you share with friends: **Measure**, **Ping**, **Draw**, and **Pin a note**. Select a tool again to put it away. When you play alone, there is no rail, no message box, and no name on the story's lines. Roll your own dice with **Roll dice** under **More** in the action bar.
+The tool rail has only the tools you share with friends: **Measure**, **Ping**, **Draw**, and **Erase**. Select a tool again to put it away. When you play alone, there is no rail, no message box, and no name on the story's lines. Roll your own dice with **Roll dice** under **More** in the action bar.
 
 ### Sound and motion
 

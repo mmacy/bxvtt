@@ -12,15 +12,7 @@ import { seriousViolations, describeViolations } from './support/a11y';
 import { REPO_ROOT } from './support/env';
 import { findRawText } from './support/feed-text';
 import { BELL_TEXT_MARKERS, SAMPLE_REFEREE_NOTES, findLeaks } from './support/privacy';
-import {
-  expect,
-  expectNoRawText,
-  readFeedLines,
-  test,
-  type Actor,
-  type Crew,
-  type PersonOptions,
-} from './support/fixtures';
+import { expect, test, type Actor, type Crew, type PersonOptions } from './support/fixtures';
 import {
   DOOR_PROMPT,
   PLACE_PROMPT,
@@ -1087,8 +1079,6 @@ test.describe('the story', () => {
   test('the referee finds a flag, sets it to the adventure’s value, and the trigger waiting on it fires', async ({
     crew,
   }) => {
-    // Ruth's story names flags by the IDs their author gave them, which only a referee reads, so this checks Sam's.
-    crew.skipFeedScan();
     const ruth = await crew.person('Ruth');
     const sam = await crew.person('Sam');
     const setup = await setupTable({
@@ -1152,7 +1142,6 @@ test.describe('the story', () => {
     for (const secret of ['priory.prior', 'Bell quiets', 'bell_quiets', 'Let the silence sit']) {
       expect(html, `a player's page must not contain ${secret}`).not.toContain(secret);
     }
-    expectNoRawText(await readFeedLines(sam.page), "Sam's story");
   });
 
   test('the referee follows a flag from a trigger, sets the flag a gate needs, and searches on a phone', async ({
@@ -1558,8 +1547,6 @@ test.describe('hit points, conditions, coins by value, rooms, hidden things, doo
   });
 
   test('the referee adds to a counted flag, and a trigger reads by its name', async ({ crew }) => {
-    // Ruth's story names flags by the IDs their author gave them, which only a referee reads, so this checks Sam's.
-    crew.skipFeedScan();
     const { ruth, sam, tableId } = await hiddenThingsTable(crew);
     const story = await openRefereeSection(ruth.page, 'story');
     const flags = storySection(story, 'Flags');
@@ -1603,7 +1590,6 @@ test.describe('hit points, conditions, coins by value, rooms, hidden things, doo
     for (const secret of ['crypt.skeletons', 'The last skeleton falls', 'last_skeleton']) {
       expect(html, `a player's page must not contain ${secret}`).not.toContain(secret);
     }
-    expectNoRawText(await readFeedLines(sam.page), "Sam's story");
   });
 
   test('the referee reveals a hidden way by its cell, and hides it again', async ({ crew }) => {

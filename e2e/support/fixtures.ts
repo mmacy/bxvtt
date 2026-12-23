@@ -252,6 +252,9 @@ async function newActor(browser: Browser, name: string, options: PersonOptions):
   return actor;
 }
 
+/** The referee's line about a flag that changed, such as "The flag bridge.portcullis is now “raised”." */
+const FLAG_LINE = /^The flag \S+ is now /;
+
 export const test = base.extend<{ crew: Crew }>({
   crew: async ({ browser }, use, testInfo) => {
     const actors: Actor[] = [];
@@ -279,7 +282,10 @@ export const test = base.extend<{ crew: Crew }>({
       if (passed && scanFeed) {
         for (const page of actor.context.pages()) {
           if (page.isClosed() || !/\/tables\//.test(page.url())) continue;
-          const lines = await readFeedLines(page).catch(() => []);
+          const read = await readFeedLines(page).catch(() => []);
+          // A flag has no name but the ID its author gave it, and only a referee reads the line about one.
+          const referee = (await page.getByRole('tab', { name: 'Referee' }).count()) > 0;
+          const lines = read.filter((line) => !(referee && FLAG_LINE.test(line)));
           for (const finding of findRawText(lines)) {
             failures.push(`${actor.name}'s feed shows a ${finding.kind} "${finding.match}": ${finding.line}`);
           }
