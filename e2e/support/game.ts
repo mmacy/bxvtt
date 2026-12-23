@@ -19,6 +19,8 @@ export interface GameSetup {
   partySeed?: number;
   /** The seed for the game's dice. */
   seed?: number;
+  /** Whether battles in dungeons are on a grid. */
+  grid?: boolean;
 }
 
 /** A started game with no referee. */
@@ -36,9 +38,12 @@ export async function startGameWithNoReferee({
   adventure = ADVENTURES.bell,
   partySeed = 41,
   seed = 7,
+  grid = false,
 }: GameSetup): Promise<StartedGame> {
   const table = await starter.client.createTable({ kind: 'no_referee', adventure_id: adventure });
   for (const friend of friends) await friend.client.joinTable(table.invite_code);
+  if (grid)
+    await starter.client.updateTable(table.id, { settings: { ruleset: { combat_mode: 'tactical' } } });
   await starter.client.rollParty(table.id, { seed: partySeed });
   const game = await starter.client.startGame(table.id, { adventure_id: adventure, seed });
   return { table, tableId: table.id, inviteCode: table.invite_code, game };

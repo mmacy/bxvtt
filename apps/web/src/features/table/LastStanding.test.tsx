@@ -135,3 +135,46 @@ describe('LastStanding', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Only Hild is left');
   });
 });
+
+describe('LastStanding in a game with no referee', () => {
+  /** Everyone but Hild is dead, and the server says who is left. */
+  function left(
+    last: NonNullable<Snapshot['game']>['last_standing'],
+    stage: 'town' | 'exploring' = 'exploring',
+  ) {
+    const snapshot = only('Hild', stage, 'player');
+    if (snapshot.table) snapshot.table.kind = 'no_referee';
+    if (snapshot.game) {
+      snapshot.game.last_standing = last;
+      snapshot.game.commands.push({
+        command_type: 'promote_retainer',
+        kind: 'play',
+        class: 'member',
+        member_field: 'member_id',
+      });
+      snapshot.game.view.promote_rejections = { [HILD]: [] };
+      const hild = snapshot.game.view.party.find((member) => member.id === HILD);
+      if (hild?.retainer) hild.retainer = { ...hild.retainer, deserting: last?.kind === 'deserters' };
+    }
+    return notice(snapshot);
+  }
+
+  it('plays on as the retainer who takes orders, through the dialog that makes them a player character', async () => {
+    const { user } = left({ kind: 'retainer', member_ids: [HILD], may_play_on: [HILD] });
+    expect(screen.getByRole('status')).toHaveTextContent('No player character is standing');
+    expect(buttons()).toEqual(['Play on as Hild', 'Restore a save']);
+    await user.click(screen.getByRole('button', { name: 'Play on as Hild' }));
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('says that a deserter is deserting, and offers no one to play', () => {
+    left({ kind: 'deserters', member_ids: [HILD], may_play_on: [] });
+    expect(screen.getByRole('status')).toHaveTextContent('Hild is deserting.');
+    expect(buttons()).toEqual(['Restore a save']);
+  });
+
+  it('draws nothing while a player character stands', () => {
+    left(null);
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+});

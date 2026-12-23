@@ -1753,7 +1753,7 @@ test.describe('each round starts paused (#87)', () => {
   test('a new round stops on its first beat with Play, K plays it, and turning the setting off lasts', async ({
     crew,
   }) => {
-    // A new browser starts each round paused.
+    // Everyone chose Start each round paused.
     const table = await combatTable(crew, { playbackSpeed: 'fastest', startPaused: true });
     const { sam, ann, tableId, memberId } = table;
     await walkIntoGuardroom(sam.client, tableId);

@@ -199,7 +199,7 @@ test('a battle on a grid goes from the lobby to the aftermath', async ({ crew })
     .getByRole('button', { name: /^Attack Goblin \d, Sword/ })
     .click();
   const confirm = sam.page.getByRole('alertdialog', { name: 'End the movement phase?' });
-  await expect(confirm).toContainText("Clarence hasn't moved.");
+  await expect(confirm).toContainText("Clarence won't get to move.");
   await confirm.getByRole('button', { name: 'Attack' }).click();
   await expect(confirm).toHaveCount(0);
   await expect(memberRow(sam.page, 'Tinks')).toHaveAccessibleName('Tinks, done');

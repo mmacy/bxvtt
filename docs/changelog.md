@@ -24,8 +24,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   - **The rules:** Anyone in the game can change its rules until the adventure begins.
   - **The start:** Anyone with a character in the party can select **Begin the adventure**. If a friend who is there has no character yet, the page asks you to confirm.
 
+- **Battles in a game with no referee (`@bxvtt/web`):** A battle needs nobody to run it.
+  - **Who declares:** The board says who the round waits for. Anyone can declare for a friend who is away or who has kept the round waiting for five minutes, and the row says who did.
+  - **Rounds on a grid:** A round in which nobody has anything to declare starts by itself. A guard against a gaze stays on from round to round, and **Guard against a gaze** under **More** in the turn panel changes it.
+  - **The last player character falls:** A notice says who still takes orders. After the fight, **Play on as** makes that retainer a player character.
+  - **The story:** Treasure and experience show as one line each, with everyone's part under **Shares**. What a trap did follows the adventure's own words. A quest's new step in the party panel has a **New** badge.
+
 ### Changed
 
+- **Battles at every table (`@bxvtt/web`):**
+  - **Playback:** A round plays as soon as it arrives. **Start each round paused** in the menu of playback speeds brings the pause back.
+  - **The story keeps pace:** A line of the round appears in the story when the board reaches it, so the story doesn't tell you a result early.
+  - **The board covers the map:** The battle board and the summary fill the stage, and no longer overlap the map's bar. The summary stays until you close it or the party moves.
+  - **Creatures on a grid:** A creature with no picture is a counter with its initials, in place of a picture of some other creature. The board no longer draws torches and fires that aren't in the adventure.
+  - **Ending a turn early:** The question says what each character loses, such as "Brenna won't get to move."
 - **The home page (`@bxvtt/web`):** **Open a link** takes the place of **Join a table**. **Referee a table** opens the form for a new table, and asks for your name if you haven't chosen one. The tables where you're the referee are under **Tables you referee**, and the ones where you play are under **Your games**.
 - **Shorter text (`@bxvtt/web`):** The character wizard, the rules reference, the lobby, and the referee's tools say less. A button whose label always shows has no tooltip, an unavailable button says who the caller is or who plays the character, and **Close** closes every banner and notice.
 - **Dungeon settings (`@bxvtt/server`):** `GET /api/rules/tables/dungeon-design` needs no token, because a visitor chooses a setting before they have a profile.
