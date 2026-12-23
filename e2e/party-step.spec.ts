@@ -104,9 +104,7 @@ test('a person makes one character and the game rolls the rest', async ({ crew }
   await expect(rows(page).first()).toContainText('Wren Underbough');
   // Wren isn't the game's to roll again.
   await expect(page.getByRole('button', { name: 'Roll the party again' })).toHaveCount(0);
-  await expect(
-    page.getByText('Written for 3 to 4 characters.'),
-  ).toBeVisible();
+  await expect(page.getByText('Written for 3 to 4 characters.')).toBeVisible();
 
   await page.getByRole('button', { name: 'Roll a character' }).click();
   await expect(rows(page)).toHaveCount(2);

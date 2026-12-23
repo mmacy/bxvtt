@@ -5,8 +5,6 @@ import { Badge } from '../components/Badge';
 import { Button } from '../components/Button';
 import { CopyField } from '../components/CopyField';
 import { Cover } from '../components/Cover';
-import { Field } from '../components/Field';
-import { NumberInput } from '../components/NumberInput';
 import { PlayerChip } from '../components/PlayerChip';
 import { toast } from '../components/toastStore';
 import { ActionBar, ActionBarItem } from '../layout/ActionBar';

@@ -388,9 +388,7 @@ describe('every refusal in a game with no referee', () => {
     expect([...detailOf('bxapi_storage_full')]).toEqual([
       "Server storage is full, so nobody can play or save. Delete games and saves you don't need, or ask the server host to raise the limit.",
     ]);
-    expect(detailOf('session_busy')).toContain(
-      'The game is busy with another action. Wait a moment.',
-    );
+    expect(detailOf('session_busy')).toContain('The game is busy with another action. Wait a moment.');
   }, 60_000);
 
   it('keeps the words of a table with a referee for that table', async () => {
