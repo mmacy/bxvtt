@@ -134,6 +134,8 @@ test("a person who chooses a name in the middle of a game has it on their charac
   await expect(invite).toHaveValue(/\/join\//);
   await ben.client.joinTable((await invite.inputValue()).split('/join/')[1] ?? '');
   await page.getByRole('button', { name: 'Begin the adventure' }).click();
+  // The party's page has a list of the same name.
+  await expect(page.getByRole('button', { name: 'Game menu' })).toBeVisible();
   const order = page.getByRole('list', { name: 'Marching order' });
   await expect(order.getByText('You', { exact: true })).toHaveCount(3);
   await expect(order.getByText('A', { exact: true })).toHaveCount(3);
