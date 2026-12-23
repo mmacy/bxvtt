@@ -498,7 +498,7 @@ describe('the outfitter', () => {
     await user.click(await screen.findByRole('button', { name: 'Add Leather to the cart' }));
     api.sendCommand.mockResolvedValue(refused(game, 'items.purchase.insufficient_funds', { cost_gp: 20 }));
     await user.click(screen.getByRole('button', { name: 'Buy for Brenna' }));
-    expect(await screen.findByText("That costs 20 gp, but you don't have enough gold.")).toBeInTheDocument();
+    expect(await screen.findByText("You don't have 20 gp.")).toBeInTheDocument();
     expect(useTownUi.getState().carts['character-0001']).toEqual({ leather: 1 });
   });
 

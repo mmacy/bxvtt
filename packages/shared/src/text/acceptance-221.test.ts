@@ -93,9 +93,7 @@ describe('wake and move refusals from the second check', () => {
   });
 
   it('says a held member is held', () => {
-    expect(refusal('exploration.move.cannot_move', { character: 'character-0001' })).toBe(
-      "Wren is held and can't move.",
-    );
+    expect(refusal('exploration.move.cannot_move', { character: 'character-0001' })).toBe('Wren is held.');
   });
 });
 

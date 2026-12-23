@@ -255,9 +255,9 @@ describe('hiring', () => {
   it('words a refused search by its command, and a purchase as before', () => {
     const refusal = { code: 'items.purchase.insufficient_funds', params: { cost_gp: 10 } };
     expect(describeRejection(refusal, ctx, { command: 'seek_retainers' })).toBe(
-      "Looking for retainers costs 10 gp, and the party doesn't have enough.",
+      "The party doesn't have 10 gp.",
     );
-    expect(describeRejection(refusal, ctx)).toBe("That costs 10 gp, but you don't have enough gold.");
+    expect(describeRejection(refusal, ctx)).toBe("You don't have 10 gp.");
   });
 });
 
@@ -338,10 +338,10 @@ describe('wages', () => {
           'The party pays Brenna 3 gp for 3 days.',
         ]);
         expect(read(outdoors, only)).toEqual([
-          'Dusk falls, and the daylight fades.',
+          'Dusk falls.',
           "Hild and Bree eat and drink the day's rations.",
           'The party pays Brenna 1 gp for the day.',
-          'Dawn breaks, and the party can see by daylight.',
+          'Dawn breaks.',
         ]);
       }
     });

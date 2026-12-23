@@ -2380,7 +2380,7 @@ describe('the marching width', () => {
     const { user } = renderWithTable(<PartyPanel />, { api, snapshot });
     await user.click(screen.getByRole('combobox', { name: 'Width' }));
     await user.click(await screen.findByRole('option', { name: '1 abreast' }));
-    expect(await screen.findByText('Choose a width from 1 to 4 abreast.')).toBeInTheDocument();
+    expect(await screen.findByText('The party can march at most 4 abreast.')).toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: 'Width' })).toHaveTextContent('2 abreast');
   });
 

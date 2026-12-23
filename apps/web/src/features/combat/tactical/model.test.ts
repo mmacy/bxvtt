@@ -86,7 +86,7 @@ describe('the move hint', () => {
     const turn = preview({
       move_rejection: { code: 'tactical.move.casting', params: { character: 'character-0001' } },
     });
-    expect(moveHint(turn, ctx)).toBe("Tinks is casting a spell this round, so they can't move.");
+    expect(moveHint(turn, ctx)).toBe('Tinks is casting a spell this round.');
   });
 
   it('shows no refusal of an action the person hasn’t tried, once the party’s turn has moved past movement', () => {

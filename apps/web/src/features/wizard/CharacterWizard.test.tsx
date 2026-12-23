@@ -1056,7 +1056,7 @@ describe('AdjustStep', () => {
       'true',
     );
     expect(screen.getByRole('button', { name: 'Lower Intelligence' })).toHaveAccessibleDescription(
-      "Intelligence is a prime requisite, so it can't be lowered.",
+      'Intelligence is a prime requisite.',
     );
     expect(screen.getByRole('button', { name: 'Lower Strength' })).toBeEnabled();
     // bxapi's answer to an elf that lowers Wisdom by 4 and raises Strength by 1, captured in adjust-trades.json.
