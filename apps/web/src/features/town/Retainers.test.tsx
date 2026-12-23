@@ -584,7 +584,7 @@ describe('settling up', () => {
     expect(within(settle).getByText('Short by').nextSibling).toHaveTextContent('5 cp');
     const pay = within(settle).getByRole('button', { name: 'Pay 20 gp and 5 cp' });
     expect(pay).toHaveAccessibleDescription(
-      'What you owe and the bonuses come to 20 gp and 5 cp, but the party has only 20 gp.',
+      'What the party owes and the bonuses come to 20 gp and 5 cp, but the party has only 20 gp.',
     );
     await user.click(pay);
     expect(api.sendCommand).not.toHaveBeenCalled();

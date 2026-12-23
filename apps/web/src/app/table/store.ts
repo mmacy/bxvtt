@@ -209,6 +209,16 @@ export function buildBaseTextContext(previous: TextContext, game: GameState | nu
   return contextFromPlayerView(game.view, previous);
 }
 
+/**
+ * The text context of a table: a game with no referee has its own words for the few sentences about what a referee does.
+ *
+ * @param previous - The context so far.
+ * @param table - The table.
+ */
+function contextForTable(previous: TextContext, table: TableDetail): TextContext {
+  return table.kind === 'no_referee' ? { ...previous, noReferee: true } : previous;
+}
+
 function exploredKeys(game: GameState | null): Set<string> {
   return new Set((game?.view.explored ?? []).map((level) => levelKey(level)));
 }
@@ -296,7 +306,7 @@ export function reduceServerMessage(
         feedHasOlder: catchingUp ? state.feedHasOlder : message.feed.has_more,
         annotations,
         notes: { party: message.notes.party, referee: message.notes.referee },
-        baseTextContext: buildBaseTextContext(state.baseTextContext, game),
+        baseTextContext: buildBaseTextContext(contextForTable(state.baseTextContext, message.table), game),
         serverTimeOffsetMs: serverOffset(message.server_time, now),
         removed: null,
         closeReason: null,

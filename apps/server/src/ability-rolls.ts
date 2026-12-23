@@ -181,7 +181,11 @@ export class AbilityRollStore {
     if (limit !== null && counted >= 1 + limit) {
       throw new ApiError(
         'ability_rerolls_used',
-        "You've used all your rerolls. Continue with the ability scores you rolled last, or ask the referee to allow another reroll.",
+        this.ctx.tables.words(
+          tableId,
+          "You've used all your rerolls. Continue with the ability scores you rolled last, or ask the referee to allow another reroll.",
+          "You've used all your rerolls. Continue with the ability scores you rolled last.",
+        ),
         { ability_score_rerolls: limit, roll_id: newest?.id ?? null },
       );
     }

@@ -170,6 +170,11 @@ export interface TextContext {
    * view. A refusal reads differently in a battle on the grid, where a few codes mean something other than the usual.
    */
   mode?: string;
+  /**
+   * Whether the game has no referee, from the table's kind. A few sentences say what the referee does, and they read
+   * differently in such a game. Absent at a refereed table.
+   */
+  noReferee?: boolean;
   /** The name of the base town, when known. */
   townName?: string;
   /**
@@ -1180,6 +1185,7 @@ export function cloneContext(ctx: TextContext): TextContext {
   if (ctx.notEating !== undefined) copy.notEating = [...ctx.notEating];
   if (ctx.featureActs !== undefined) copy.featureActs = { ...ctx.featureActs };
   if (ctx.mode !== undefined) copy.mode = ctx.mode;
+  if (ctx.noReferee !== undefined) copy.noReferee = ctx.noReferee;
   if (ctx.townName !== undefined) copy.townName = ctx.townName;
   if (ctx.triggers !== undefined) copy.triggers = { ...ctx.triggers };
   if (ctx.flags !== undefined) copy.flags = { ...ctx.flags };

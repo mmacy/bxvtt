@@ -12,6 +12,7 @@ import type {
 import type { Context } from './context';
 import { rateLimited } from './auth';
 import { ApiError } from './errors';
+import { CHANGED_BEFORE } from './game-words';
 import { checkHere, personName } from './game/authority';
 import type { LiveGame } from './game/service';
 import type { Connection } from './hub';
@@ -31,6 +32,15 @@ export function invalidWalk(): ApiError {
   return new ApiError('validation_error', 'The request body contains invalid values.', {
     errors: [{ path: ['walk'], message: 'Invalid input' }],
   });
+}
+
+/**
+ * What a person hears who starts walks or stops them faster than the server allows.
+ *
+ * @param seconds - The wait.
+ */
+export function actingTooFast(seconds: number): string {
+  return `You're acting too quickly. Wait ${seconds} ${seconds === 1 ? 'second' : 'seconds'}, then try again.`;
 }
 
 /** What one person is in the middle of. */
@@ -190,7 +200,7 @@ export class ActivityService {
     }
     if (this.games.get(tableId)?.now.get(user.id)?.walkId !== walk.id) {
       const wait = this.limit(tableId, user.id);
-      if (wait > 0) throw rateLimited('Too many attempts. Wait a moment.', wait);
+      if (wait > 0) throw rateLimited(actingTooFast(wait), wait, 'acting_fast');
     }
     this.set(live, user.id, { activity, walkId: walk.id, socket: null, signInId });
   }
@@ -282,9 +292,11 @@ export class ActivityService {
     const name = stoppedBy === undefined ? null : personName(this.ctx, stoppedBy);
     return new ApiError(
       'walk_stopped',
-      name === null
-        ? 'The game changed before your action went through. Look at what changed, then try again.'
-        : `${name} stopped the walk.`,
+      actedFirst !== undefined
+        ? CHANGED_BEFORE.named
+        : name === null
+          ? 'The walk stopped.'
+          : `${name} stopped the walk.`,
       {
         ...(stoppedBy === undefined ? {} : { stopped_by: stoppedBy }),
         ...(actedFirst === undefined ? {} : { acted_first: actedFirst }),

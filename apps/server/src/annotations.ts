@@ -114,7 +114,12 @@ export function registerAnnotationRoutes(app: FastifyInstance, ctx: Context): vo
     if (total >= ctx.config.quotas.annotationsPerTable) {
       throw new ApiError(
         'content_too_large',
-        'This table has reached the limit for map annotations. Erase some marks first.',
+        ctx.tables.words(
+          tableId,
+          'This table has reached the limit for map annotations. Erase some marks first.',
+          'The map has as many marks as it can take. Erase some first.',
+        ),
+        { reason: 'marks_full' },
       );
     }
     const count = num(
@@ -188,7 +193,14 @@ export function registerAnnotationRoutes(app: FastifyInstance, ctx: Context): vo
       notFound('annotation', annotationId);
     }
     if (role !== 'referee' && str(row, 'author_id') !== user.id) {
-      throw new ApiError('forbidden', 'You can erase only your own map marks. A referee can erase any mark.');
+      throw new ApiError(
+        'forbidden',
+        ctx.tables.words(
+          tableId,
+          'You can erase only your own map marks. A referee can erase any mark.',
+          'You can erase only your own map marks.',
+        ),
+      );
     }
     ctx.db.run('DELETE FROM annotations WHERE id = ?', annotationId);
     await broadcastLevel(ctx, tableId, {

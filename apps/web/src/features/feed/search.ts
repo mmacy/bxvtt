@@ -23,6 +23,8 @@ export function searchText(
     ctx: TextContext;
     lens: boolean;
     nameOf: (userId: string | null | undefined) => string;
+    /** Whether the reader plays a game with no referee alone. */
+    alone?: boolean;
     /** The room texts for room lines' details. Without it, the search leaves them out. */
     roomText?: RoomTextOf;
   },
@@ -36,7 +38,7 @@ export function searchText(
     case 'system': {
       // The start divider shows the adventure's name as its title, so the find matches it too.
       const title = startedAdventureName(entry);
-      const sentence = systemSentence(entry, options.nameOf, options.ctx);
+      const sentence = systemSentence(entry, options.nameOf, options.ctx, options.alone);
       return [title, sentence, startDescription(entry)].filter((part) => part !== null).join(' ');
     }
     case 'game': {

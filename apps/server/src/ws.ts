@@ -1,7 +1,8 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { RawData, WebSocket } from 'ws';
-import type { ServerMessage, User } from '@bxvtt/shared/protocol';
+import type { ServerMessage, ServerMessageOf, User } from '@bxvtt/shared/protocol';
 import { ClientMessage, LIMITS, WS_CLOSE_CODES, WS_PATH } from '@bxvtt/shared/protocol';
+import { actingTooFast } from './activities';
 import { levelAnnotations } from './annotations';
 import { signedOutElsewhere } from './auth';
 import type { Config } from './config';
@@ -186,7 +187,11 @@ export function registerWebSocket(app: FastifyInstance, ctx: Context): void {
     const send = (message: ServerMessage) => {
       if (socket.readyState === socket.OPEN) socket.send(JSON.stringify(message));
     };
-    const fail = (code: string, detail: string) => send({ type: 'error', code, detail });
+    const fail = (
+      code: string,
+      detail: string,
+      more: Omit<ServerMessageOf<'error'>, 'type' | 'code' | 'detail'> = {},
+    ) => send({ type: 'error', code, detail, ...more });
 
     const authenticate = async (token: string, tableId: string, feedAfter: number | undefined) => {
       let signedIn: ReturnType<typeof ctx.auth.authenticate>;
@@ -201,7 +206,11 @@ export function registerWebSocket(app: FastifyInstance, ctx: Context): void {
           socket.close(WS_CLOSE_CODES.auth_failed, 'token retired');
           return;
         }
-        fail('rate_limited', error instanceof Error ? error.message : 'Too many attempts.');
+        const limited = error instanceof ApiError && error.code === 'rate_limited' ? error.extras : {};
+        fail('rate_limited', error instanceof Error ? error.message : 'Too many attempts.', {
+          ...(limited.reason === 'unauthorized' ? { reason: limited.reason } : {}),
+          ...(typeof limited.retry_after === 'number' ? { retry_after: limited.retry_after } : {}),
+        });
         socket.close(WS_CLOSE_CODES.rate_limited, 'rate limited');
         return;
       }
@@ -218,7 +227,12 @@ export function registerWebSocket(app: FastifyInstance, ctx: Context): void {
         return;
       }
       if (ctx.hub.connectionsOf(tableId, found.id) >= ctx.config.quotas.connectionsPerUser) {
-        fail('rate_limited', 'You have too many open tabs connected to this table. Close one and try again.');
+        const detail = ctx.tables.words(
+          tableId,
+          'You have too many open tabs connected to this table. Close one and try again.',
+          'You have this game open in too many tabs. Close one and try again.',
+        );
+        fail('rate_limited', detail);
         socket.close(WS_CLOSE_CODES.rate_limited, 'too many connections');
         return;
       }
@@ -310,17 +324,28 @@ export function registerWebSocket(app: FastifyInstance, ctx: Context): void {
           ctx.away.reported(current.tableId, current.userId, socket, message.idle_ms);
           send({ type: 'heartbeat', server_time: now() });
           return;
-        case 'resync':
+        case 'resync': {
           // Each snapshot reads the game under the table's lock, so a client may ask only now and then.
-          if (resyncs.take('socket') > 0) {
-            fail('rate_limited', 'You are refreshing the table state too often. Wait a moment.');
+          const wait = resyncs.take('socket');
+          if (wait > 0) {
+            const detail = ctx.tables.words(
+              current.tableId,
+              'You are refreshing the table state too often. Wait a moment.',
+              'This page is reloading the game too often. Wait a moment.',
+            );
+            fail('rate_limited', detail, { refused: 'resync', retry_after: wait });
             return;
           }
           void deliverSnapshot(current, user, message.feed_after);
           return;
+        }
         case 'ping': {
-          if (pings.take('socket') > 0) {
-            fail('rate_limited', 'You are pinging the map too often. Wait a moment.');
+          const wait = pings.take('socket');
+          if (wait > 0) {
+            fail('rate_limited', 'You are pinging the map too often. Wait a moment.', {
+              refused: 'ping',
+              retry_after: wait,
+            });
             return;
           }
           const { type: _type, ...ping } = message;
@@ -331,14 +356,21 @@ export function registerWebSocket(app: FastifyInstance, ctx: Context): void {
           return;
         }
         case 'activity':
-        case 'stop_walk':
-          if (ctx.activities.limit(current.tableId, current.userId) > 0) {
-            fail('rate_limited', 'Too many attempts. Wait a moment.');
+        case 'stop_walk': {
+          const wait = ctx.activities.limit(current.tableId, current.userId);
+          if (wait > 0) {
+            const detail = ctx.tables.words(
+              current.tableId,
+              'Too many attempts. Wait a moment.',
+              actingTooFast(wait),
+            );
+            fail('rate_limited', detail, { refused: message.type, retry_after: wait });
             return;
           }
           if (message.type === 'activity') ctx.activities.report(current, message.activity);
           else ctx.activities.stop(current.tableId, current.userId, message.user_id);
           return;
+        }
       }
     });
 

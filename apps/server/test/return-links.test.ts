@@ -1,6 +1,7 @@
 import { request as httpRequest } from 'node:http';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { BxvttClient, isProblem } from '@bxvtt/shared/client';
+import type { Problem } from '@bxvtt/shared/protocol';
 import type { TestServer, TestUser } from './helpers';
 import { connect, createTable, createUser, startServer, waitFor } from './helpers';
 
@@ -340,6 +341,12 @@ describe('the limit on return link attempts', () => {
       const limited = await attempt('wrong', '203.0.113.1');
       expect(limited.status).toBe(429);
       expect(Number(limited.headers.get('retry-after'))).toBeGreaterThan(0);
+      // The wait doesn't make the link work, so the sentence is the one for a link that doesn't.
+      expect(await limited.json()).toMatchObject({
+        code: 'rate_limited',
+        reason: 'return_link_invalid',
+        detail: "That return link doesn't work. Copy a new one in a browser where you still play.",
+      });
       expect((await attempt('wrong', '203.0.113.1', 'lookup')).status).toBe(429);
       expect((await attempt('wrong', '203.0.113.2')).status).toBe(404);
       // Behind some tunnels everyone has one address, so a stranger's failures must not keep Ana out.
@@ -348,7 +355,15 @@ describe('the limit on return link attempts', () => {
       for (const address of ['203.0.113.1', '203.0.113.2', '203.0.113.3'])
         expect((await attempt(secret, address)).status).toBe(201);
       // One person's sign-ins have a limit too, from every address together.
-      expect((await attempt(secret, '203.0.113.4')).status).toBe(429);
+      const often = await attempt(secret, '203.0.113.4');
+      expect(often.status).toBe(429);
+      const { detail, reason, retry_after } = (await often.json()) as Problem;
+      const minutes = Math.ceil((retry_after ?? 0) / 60);
+      expect(reason).toBe('return_link_fast');
+      expect(minutes).toBeGreaterThan(1);
+      expect(detail).toBe(
+        `Too many sign-ins in a short while. Wait ${minutes} minutes, then open your return link again.`,
+      );
       // The person who is signed in isn't slowed down.
       expect((await ana.client.me()).id).toBe(ana.id);
     } finally {

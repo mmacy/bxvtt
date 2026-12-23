@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import type { User } from '@bxvtt/shared/protocol';
+import type { ProblemReason, User } from '@bxvtt/shared/protocol';
 import type { TrustedProxy } from './config';
 import { ApiError } from './errors';
 import { hashToken } from './ids';
@@ -169,7 +169,12 @@ export class Auth {
     const ended = token.length <= 200 ? this.endedProblem(hashToken(token)) : null;
     if (ended !== null) throw ended;
     if (blocked > 0)
-      throw rateLimited('Too many failed sign-in attempts from this IP address. Try again later.', blocked);
+      throw rateLimited(
+        // Waiting doesn't bring the sign-in back, so the sentence is the one for a sign-in that the server doesn't have.
+        'Your sign-in expired. Choose your name on the home page to continue.',
+        blocked,
+        'unauthorized',
+      );
     this.failedAuth.take(key);
     return null;
   }
@@ -229,12 +234,27 @@ export function signedOutElsewhere(limit?: number): ApiError {
  *
  * @param detail - What the client did too often.
  * @param retryAfter - The whole seconds until the client may try again.
+ * @param reason - Which limit it is, for a limit that a client words apart from the others.
  */
-export function rateLimited(detail: string, retryAfter: number): ApiError {
+export function rateLimited(detail: string, retryAfter: number, reason?: ProblemReason): ApiError {
   return new ApiError(
     'rate_limited',
     detail,
-    { retry_after: retryAfter },
+    { retry_after: retryAfter, ...(reason === undefined ? {} : { reason }) },
     { headers: { 'Retry-After': String(retryAfter) } },
+  );
+}
+
+/**
+ * The refusal of a person in a game with no referee who rolls characters faster than the server allows.
+ *
+ * @param retryAfter - The whole seconds until the person may roll again.
+ */
+export function rollingTooFast(retryAfter: number): ApiError {
+  const wait = `${retryAfter} ${retryAfter === 1 ? 'second' : 'seconds'}`;
+  return rateLimited(
+    `You're rolling too quickly. Wait ${wait}, then roll again.`,
+    retryAfter,
+    'rolling_fast',
   );
 }

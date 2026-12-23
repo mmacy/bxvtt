@@ -95,13 +95,11 @@ export class ReturnLinks {
     const userId = row === undefined ? null : str(row, 'user_id');
     const user = userId === null || this.ctx.signIns.isPaused(userId) ? null : this.ctx.users.get(userId);
     if (user === null) {
+      const detail = "That return link doesn't work. Copy a new one in a browser where you still play.";
       const retry = this.ctx.limits.returnLinks.take(addressKey(request.clientIp));
-      if (retry > 0)
-        throw rateLimited('Too many failed sign-in attempts from this IP address. Try again later.', retry);
-      throw new ApiError(
-        'return_link_invalid',
-        "That return link doesn't work. Copy a new one in a browser where you still play.",
-      );
+      // The wait changes nothing for the person, whose link will still not work after it.
+      if (retry > 0) throw rateLimited(detail, retry, 'return_link_invalid');
+      throw new ApiError('return_link_invalid', detail);
     }
     return user;
   }
@@ -116,8 +114,14 @@ export class ReturnLinks {
   signIn(request: FastifyRequest): CreateUserResponse {
     const user = this.open(request);
     const retry = this.ctx.limits.returnLinks.take(user.id);
-    if (retry > 0)
-      throw rateLimited('You are making changes too quickly. Wait a moment and try again.', retry);
+    if (retry > 0) {
+      const minutes = Math.ceil(retry / 60);
+      throw rateLimited(
+        `Too many sign-ins in a short while. Wait ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}, then open your return link again.`,
+        retry,
+        'return_link_fast',
+      );
+    }
     return { user, token: this.ctx.signIns.add(user.id) };
   }
 }

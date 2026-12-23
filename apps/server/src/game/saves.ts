@@ -316,13 +316,13 @@ export class SaveService {
       (maker === null || tables.roleOf(tableId, maker) === null)
     )
       return row;
-    const name = (maker === null ? null : personName(this.ctx, keeper ?? maker)) ?? 'Someone else';
+    const name = maker === null ? null : personName(this.ctx, keeper ?? maker);
     throw new ApiError(
       'forbidden',
       tables.words(
         tableId,
         'Only the member who created this save or a referee can rename or delete it.',
-        `${name} made this save, so only ${name} can rename or delete it.`,
+        `${name ?? 'Someone else'} made this save, so only ${name ?? 'someone else'} can rename or delete it.`,
       ),
     );
   }
@@ -348,9 +348,15 @@ export class SaveService {
    * @param tableId - The table ID.
    * @param user - The person who restores it.
    * @param saveId - The save ID.
+   * @param signInId - The sign-in of the browser that asked. It gets no notice of the restore when the person plays alone.
    * @throws ApiError `restore_not_saved` when the server couldn't save the current moment.
    */
-  async restoreLocked(tableId: string, user: User, saveId: string): Promise<GameState> {
+  async restoreLocked(
+    tableId: string,
+    user: User,
+    saveId: string,
+    signInId: string | null = null,
+  ): Promise<GameState> {
     const refereed = this.ctx.tables.isRefereed(tableId);
     await this.game.requireEngine();
     const save = this.row(tableId, saveId);
@@ -416,7 +422,15 @@ export class SaveService {
         ? {}
         : { door_marks: json<DoorMark[]>(save, 'door_marks_json') }),
     };
-    const live = await this.game.moveToRestoredLocked(tableId, session, saveId, user, record, parts);
+    const live = await this.game.moveToRestoredLocked(
+      tableId,
+      session,
+      saveId,
+      user,
+      record,
+      parts,
+      signInId,
+    );
     for (const characterId of gone) await this.ctx.characters.discardReadyMade(characterId);
     this.ctx.feed.system(tableId, user.id, 'save_restored', {
       save_id: saveId,
@@ -436,9 +450,8 @@ export class SaveService {
     try {
       const live = await this.game.current(tableId);
       if (live === null) return;
-      const label = `Autosave: Before restoring ${saveTitle(toEntry(save)) ?? 'a save'}`;
       try {
-        await this.createLocked(live, null, label.slice(0, LIMITS.saveLabel), true, str(save, 'id'));
+        await this.createLocked(live, null, 'Autosave: Before a restore', true, str(save, 'id'));
       } catch (error) {
         // A game that bxapi lost or can't read any more fails the same way, and reading it again tells them apart.
         await this.game.load(tableId, live.sessionId);
@@ -520,6 +533,7 @@ export function registerSaveRoutes(app: FastifyInstance, ctx: Context): void {
           await callBxapi(() => Promise.reject(error));
       }
       await saves.forget(tableId, saveId);
+      ctx.game.restores.saveDeleted(tableId, saveId, user);
     };
     // In a game with no referee, a restore of this save may be bringing back a character that only the save keeps.
     await (ctx.tables.isRefereed(tableId) ? remove() : ctx.game.locked(tableId, remove));
@@ -534,7 +548,7 @@ export function registerSaveRoutes(app: FastifyInstance, ctx: Context): void {
       return reply.status(201).send(await saves.restore(tableId, user, saveId));
     }
     ctx.tables.requireMember(tableId, user);
-    const answer = await ctx.game.restores.ask(tableId, user, saveId);
+    const answer = await ctx.game.restores.ask(tableId, user, saveId, request.signInId);
     return reply.status(answer.game === null ? 202 : 201).send(answer);
   });
 

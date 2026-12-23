@@ -63,7 +63,7 @@ async function refused(request: Promise<unknown>): Promise<BxvttProblemError['pr
 }
 
 /** The rules of a client that has no more members than these. */
-const PROBLEM_MEMBERS = ['code', 'detail', 'reason', 'request_id', 'status', 'title', 'type'];
+const PROBLEM_MEMBERS = ['code', 'detail', 'no_referee', 'reason', 'request_id', 'status', 'title', 'type'];
 
 describe('the adventures that belong to a person', () => {
   let server: TestServer;
@@ -216,16 +216,53 @@ describe('the adventures that belong to a person', () => {
     expect(Object.keys(one).sort()).toEqual(members);
     // Texts that the server doesn't store, and the longest that it does.
     const long = 'x'.repeat(10_001);
-    for (const [file, count] of [
-      [adventureFile('  '), 1],
-      [adventureFile('x'.repeat(81)), 1],
-      [adventureFile('Long', { description: long }), 1],
-      [adventureFile('Long', { hooks: ['Short.', long] }), 1],
-      [adventureFile('', { description: long, town: { name: 'Ashby', description: long } }), 3],
+    const town = { name: 'Ashby', description: long };
+    const many = Array.from({ length: 21 }, () => long);
+    const cause = "This adventure can't be added.";
+    for (const [file, reason, limit, detail] of [
+      [adventureFile('  '), 'name_empty', undefined, 'It has no name.'],
+      [adventureFile('x'.repeat(81)), 'name_too_long', 80, 'Its name is longer than 80 characters.'],
+      [
+        adventureFile('Long', { description: long }),
+        'description_too_long',
+        10_000,
+        'Its description is longer than 10,000 characters.',
+      ],
+      [
+        adventureFile('Long', { hooks: many.map(() => 'Short.') }),
+        'too_many_hooks',
+        20,
+        'It has more than 20 lines under Why go.',
+      ],
+      [
+        adventureFile('Long', { hooks: ['Short.', long] }),
+        'hook_too_long',
+        10_000,
+        'A line under Why go is longer than 10,000 characters.',
+      ],
+      [
+        adventureFile('Long', { town }),
+        'town_too_long',
+        10_000,
+        "Its town's name or description is longer than 10,000 characters.",
+      ],
+      // The first of several causes.
+      [adventureFile('', { description: long, town }), 'name_empty', undefined, 'It has no name.'],
+      [
+        adventureFile('Long', { hooks: many, town }),
+        'too_many_hooks',
+        20,
+        'It has more than 20 lines under Why go.',
+      ],
     ] as const) {
-      expect(await add(file)).toMatchObject({ reason: 'problems', problem_count: count });
+      const problem = await add(file);
+      expect(problem).toMatchObject({ code: 'content_invalid', reason, detail: `${cause} ${detail}` });
+      expect(problem.limit).toBe(limit);
     }
-    const longest = adventureFile('x'.repeat(80), { description: long.slice(1), hooks: [long.slice(1)] });
+    const longest = adventureFile('x'.repeat(80), {
+      description: long.slice(1),
+      hooks: many.slice(1).map((line) => line.slice(1)),
+    });
     const { adventure } = await alice.client.addPlayableAdventure(longest);
     await alice.client.removePlayableAdventure(adventure.id);
     const newer = await add({ ...adventureFile('Newer'), schema_version: 99 });
@@ -291,7 +328,6 @@ describe('the adventures that belong to a person', () => {
   it('says nothing of what the game service says when a roll fails', async () => {
     const { bxapi } = server.server.ctx;
     const detail = 'The Glazed Vault refers to kiln_wight.';
-    const members = PROBLEM_MEMBERS.filter((each) => each !== 'reason');
     const roll = () => refused(alice.client.rollPlayableAdventure({ town: 'Hollin' }));
     const before = await ownIds(alice);
     alice.received.length = 0;
@@ -312,13 +348,14 @@ describe('the adventures that belong to a person', () => {
       failures.push(await roll());
       vi.restoreAllMocks();
       for (const failure of failures) {
-        expect(failure.code).toBe('content_invalid');
-        expect(Object.keys(failure).sort()).toEqual(members);
+        expect(failure).toMatchObject({ code: 'content_invalid', reason: 'roll_refused' });
+        expect(Object.keys(failure).sort()).toEqual(PROBLEM_MEMBERS);
       }
     }
     // The service's own words for a setting it doesn't have stay out too.
     const unknown = await refused(alice.client.rollPlayableAdventure({ town: 'Hollin', setting: 'kiln' }));
-    expect(Object.keys(unknown).sort()).toEqual(members);
+    expect(unknown.reason).toBe('roll_refused');
+    expect(Object.keys(unknown).sort()).toEqual(PROBLEM_MEMBERS);
     expect(alice.received.join()).not.toMatch(/Glazed Vault|kiln_wight|must be None/);
     expect(await ownIds(alice)).toEqual(before);
   });

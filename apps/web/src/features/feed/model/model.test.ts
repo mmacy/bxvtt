@@ -627,6 +627,32 @@ describe('a notice about something the game refused', () => {
   });
 });
 
+describe('notices in a game with no referee', () => {
+  const game = { ...ctx, noReferee: true };
+  const nameOf = (id: string | null | undefined) => (id === 'usr_bea' ? 'Bea' : 'Ruth');
+  const say = (code: SystemEntry['code'], params: SystemEntry['params'], alone = false) =>
+    systemSentence(system(code, params), nameOf, game, alone);
+
+  it('never uses a word of a table with a referee', () => {
+    expect(say('member_joined', { user_id: 'usr_bea' })).toBe('Bea joined the game.');
+    expect(say('member_left', { user_id: 'usr_bea' })).toBe('Bea left the game.');
+    expect(say('member_removed', { user_id: 'usr_bea' })).toBe('Ruth removed Bea from the game.');
+    expect(say('member_rejoined', { user_id: 'usr_bea' })).toBe('Ruth let Bea in from another browser.');
+    expect(say('game_started', {})).toBe('Ruth began the adventure.');
+  });
+
+  it('names nobody to a person who plays alone', () => {
+    expect(say('game_started', {}, true)).toBe('');
+    expect(say('save_restored', {}, true)).toBe('Play continues from a save.');
+    expect(say('save_restored', { label: 'Before the crypt' }, true)).toBe(
+      'Play continues from the save “Before the crypt”.',
+    );
+    expect(say('save_restored', { label: 'Autosave: Entered the priory' }, true)).toBe(
+      'Play continues from an autosave: entered the priory.',
+    );
+  });
+});
+
 describe('save notices', () => {
   it('quotes a save label as a name', () => {
     const nameOf = () => 'Ruth';
