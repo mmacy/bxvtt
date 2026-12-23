@@ -74,7 +74,7 @@ describe('osrlib 2.17.0 through the routes', () => {
       { code: 'exploration.party.bad_columns', params: { columns: 9, max_columns: 3 } },
     ]);
     expect(describeRejection(wide.rejections[0] ?? { code: '' }, contextFromPlayerView(set.game.view))).toBe(
-      'Choose a width from 1 to 3 abreast.',
+      'The party can march at most 3 abreast.',
     );
     // A battle opens with every position stated, and the ranks follow at once. The marching width is closed now.
     await alice.client.sendCommand(tableId, { command_type: 'enter_dungeon', dungeon_id: 'barrow' });

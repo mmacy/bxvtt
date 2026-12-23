@@ -9,7 +9,7 @@ export interface CommandReason {
   /** Whether the command is legal now. */
   available: boolean;
   /**
-   * Why it isn't, such as "You can spawn an NPC party only while exploring. The party is in town now." It is
+   * Why it isn't, such as "You can spawn an NPC party only while exploring." It is
    * `null` while the command is available and while the catalog is still loading, so a control stays disabled
    * without a reason for that moment.
    */

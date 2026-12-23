@@ -88,7 +88,7 @@ const rej = (
 describe('rejections', () => {
   it('names the member and says what to do', () => {
     expect(rej('battle.declaration.not_in_front_rank', { character: 'character-0003' })).toBe(
-      "Wren isn't in the front rank, so they can't attack in melee.",
+      "Wren isn't in the front rank.",
     );
   });
 
@@ -96,11 +96,7 @@ describe('rejections', () => {
     ['exploration.move.blocked', { direction: 'north' }, 'A wall or a closed door blocks the way north.'],
     ['exploration.door.no_door', { direction: 'east' }, "There's no door to the east."],
     ['exploration.door.stuck', {}, 'The door is stuck.'],
-    [
-      'exploration.action.requires_light',
-      { character: 'character-0003' },
-      "It's too dark for Wren to do that. Light a torch or lantern first.",
-    ],
+    ['exploration.action.requires_light', { character: 'character-0003' }, "It's too dark for Wren."],
     ['items.equip.armour_forbidden', { class: 'magic_user' }, "Magic-users can't wear armour."],
     [
       'items.equip.weapon_not_allowed',
@@ -115,13 +111,9 @@ describe('rejections', () => {
     [
       'items.equip.two_handed_with_shield',
       { item: 'two_handed_sword' },
-      "A two-handed sword is a two-handed weapon, so you can't wield it with a shield. Unequip the shield first.",
+      "A two-handed sword is a two-handed weapon, so you can't wield it with a shield.",
     ],
-    [
-      'items.purchase.insufficient_funds',
-      { cost_gp: 1500 },
-      "That costs 1,500 gp, but you don't have enough gold.",
-    ],
+    ['items.purchase.insufficient_funds', { cost_gp: 1500 }, "You don't have 1,500 gp."],
     ['exploration.item.not_carried', { item: 'gp' }, "That character doesn't have enough gold pieces."],
     ['exploration.item.not_carried', { item: 'magic-item-0001' }, "That character doesn't have a potion."],
     [
@@ -143,7 +135,7 @@ describe('rejections', () => {
     [
       'magic.memorize.divine_reverses_at_cast',
       { spell: 'cure_light_wounds' },
-      "Cure Light Wounds is reversed when it's cast, not when it's memorized. Memorize it in its normal form.",
+      "Cure Light Wounds is reversed only when it's cast.",
     ],
     [
       'magic.cast.unknown_target',
@@ -252,7 +244,7 @@ describe('rejections', () => {
 
   it('names an unknown member as a party member, never as an ID', () => {
     expect(rej('battle.declaration.not_in_front_rank', { character: 'character-0099' }, emptyContext())).toBe(
-      "A party member isn't in the front rank, so they can't attack in melee.",
+      "A party member isn't in the front rank.",
     );
   });
 
@@ -275,7 +267,7 @@ describe('rejections', () => {
         item: 'cure_light_wounds',
         ...(reason === undefined ? {} : { reason }),
       });
-    expect(noEffect('dead')).toBe("Wren is dead, so cure light wounds won't help.");
+    expect(noEffect('dead')).toBe('Wren is dead.');
     expect(noEffect('not_paralysed')).toBe("Wren isn't paralysed.");
     expect(noEffect('full_hit_points')).toBe('Wren already has all their hit points.');
     expect(noEffect('a_new_reason')).toBe("Wren doesn't need cure light wounds right now.");
@@ -283,12 +275,10 @@ describe('rejections', () => {
   });
 
   it('names who holds the party in a web when it refuses to flee', () => {
-    expect(rej('encounter.evade.cannot_move', { character: 'character-0003' })).toBe(
-      "Wren is held and can't move.",
-    );
+    expect(rej('encounter.evade.cannot_move', { character: 'character-0003' })).toBe('Wren is held.');
     // osrlib 2.13.0 sends the reason with the member who is held.
     expect(rej('encounter.evade.cannot_move', { character: 'character-0003', reason: 'entangled' })).toBe(
-      "Wren is held and can't move.",
+      'Wren is held.',
     );
     expect(rej('encounter.evade.cannot_move', { reason: 'overloaded' })).toBe(
       'A party member is carrying too much to run.',
@@ -411,7 +401,7 @@ describe('events', () => {
   it.each([
     [
       { event_type: 'death', code: 'combat.death.died', visibility: 'player', target_id: 'character-0003' },
-      'Wren dies!',
+      'Wren dies.',
       'danger',
       'death',
     ],
@@ -735,7 +725,7 @@ describe('events', () => {
         visibility: 'player',
         reason: 'the party has fallen',
       },
-      'The party has fallen, and the game is over.',
+      'The party has fallen.',
       'danger',
       'system',
     ],
@@ -855,7 +845,7 @@ describe('events', () => {
       ],
       ctx,
     );
-    expect(lines.map((line) => line.text)).toEqual(['Brenna has 0 of 4 hit points.', 'Brenna dies!']);
+    expect(lines.map((line) => line.text)).toEqual(['Brenna has 0 of 4 hit points.', 'Brenna dies.']);
   });
 
   it('names the potion before and after it is identified', () => {
@@ -1057,7 +1047,7 @@ describe('commands', () => {
   it('gives a label and help text for a field, and labels for its options', () => {
     expect(commandFieldText('force_door', 'character_id')).toEqual({
       label: 'Who forces the door',
-      help: 'The member who tries. Strength sets the chance, so send the strongest member.',
+      help: 'The member who tries.',
     });
     expect(commandFieldText('rest', 'kind').label).toBe('How long');
     expect(commandFieldText('open_door', 'direction').label).toBe('Door');
@@ -1231,9 +1221,9 @@ describe('the event fields of osrlib 2.12, and the events stored before them', (
   });
 
   it('says when poison killed a creature, and a plain death for an older event', () => {
-    expect(line(death({ poison: true }))).toBe('Brenna dies of poison!');
-    expect(line(death({ poison: false }))).toBe('Brenna dies!');
-    expect(line(death())).toBe('Brenna dies!');
+    expect(line(death({ poison: true }))).toBe('Brenna dies of poison.');
+    expect(line(death({ poison: false }))).toBe('Brenna dies.');
+    expect(line(death())).toBe('Brenna dies.');
   });
 
   it('names the town and the dungeon from the event, and from the view for an older event', () => {
@@ -1488,11 +1478,9 @@ describe('the refusals, commands, and events of osrlib 2.16.0 and 2.17.0', () =>
     );
     // osrlib 2.18.0: a melee blow behind the front rank, and a staff's strike at a fallen creature.
     expect(unknown({ reason: 'out_of_reach', target: 'monster-0001' }, refCtx)).toBe(
-      "A goblin isn't in the front rank, so Brenna can't reach it in melee.",
+      "A goblin isn't in the front rank.",
     );
-    expect(unknown({ reason: 'out_of_reach' })).toBe(
-      "That creature isn't in the front rank, so Brenna can't reach it in melee.",
-    );
+    expect(unknown({ reason: 'out_of_reach' })).toBe("That creature isn't in the front rank.");
     expect(unknown({ reason: 'fallen', target: 'monster-0001' })).toBe(
       "Brenna can't use the staff's strike on a fallen creature.",
     );
@@ -1512,7 +1500,7 @@ describe('the refusals, commands, and events of osrlib 2.16.0 and 2.17.0', () =>
       'This spell can be centred only on its caster.',
     );
     expect(rej('exploration.party.bad_columns', { columns: 9, max_columns: 4 })).toBe(
-      'Choose a width from 1 to 4 abreast.',
+      'The party can march at most 4 abreast.',
     );
     expect(rej('exploration.party.bad_columns', {})).toBe("The party can't march that wide.");
     expect(rej('exploration.take.source_able', { character: 'character-0002' })).toBe(

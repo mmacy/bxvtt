@@ -160,9 +160,7 @@ describe('a deserter in melee who declared no retreat', () => {
       params: { character: HILD, enemy: 'monster-0001' },
     } as never;
     screenOf(snapshot, HILD);
-    expect(
-      screen.getByText(/^Hild is in melee with .* and can't move away this round\.$/),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/^Hild is in melee with .*\.$/)).toBeInTheDocument();
     expect(screen.queryByText(/wants to flee/)).not.toBeInTheDocument();
   });
 });

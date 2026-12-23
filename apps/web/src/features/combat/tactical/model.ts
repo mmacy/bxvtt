@@ -224,8 +224,8 @@ export function anyMoveEnds(preview: TacticalTurnPreview): boolean {
 }
 
 /**
- * The codes of a `move_rejection` whose refusal answers an action the person tried, such as "it's too late for Tinks
- * to do that". The move hint shows before the person has tried anything, so that text refers to nothing there.
+ * The codes of a `move_rejection` whose refusal answers an action the person tried, such as "The party's turn has
+ * moved past that." The move hint shows before the person has tried anything, so that text refers to nothing there.
  */
 const ANSWERS_AN_ACTION: ReadonlySet<string> = new Set(['tactical.phase.passed']);
 

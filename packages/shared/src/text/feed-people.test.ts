@@ -531,12 +531,8 @@ describe('the other side outside the feed (#237)', () => {
   it('names the groups in a refused back-stab, with the verb that agrees', () => {
     const params = { character: 'character-0002' };
     const refusal = { code: 'battle.declaration.back_stab_target_aware', params };
-    expect(describeRejection(refusal, goblins())).toBe(
-      "The goblins have noticed Osric, so a back-stab won't work.",
-    );
-    expect(describeRejection(refusal, warden())).toBe(
-      "The warden has noticed Osric, so a back-stab won't work.",
-    );
+    expect(describeRejection(refusal, goblins())).toBe('The goblins have noticed Osric.');
+    expect(describeRejection(refusal, warden())).toBe('The warden has noticed Osric.');
   });
 
   it('names only the groups still chasing the party when talk is refused', () => {
@@ -550,11 +546,11 @@ describe('the other side outside the feed (#237)', () => {
     };
     ctx.groups['group-0002'] = { label: 'Mag Corrie', labelPlural: 'Mag Corries', count: 1, pursuing: true };
     expect(describeRejection({ code: 'encounter.parley.mid_pursuit' }, ctx)).toBe(
-      "Mag Corrie is chasing the party, so there's no time to talk.",
+      'Mag Corrie is chasing the party.',
     );
     ctx.groups['group-0001'] = { label: 'goblin', labelPlural: 'goblins', count: 3, size: 3, pursuing: true };
     expect(describeRejection({ code: 'encounter.parley.mid_pursuit' }, ctx)).toBe(
-      "The goblins and Mag Corrie are chasing the party, so there's no time to talk.",
+      'The goblins and Mag Corrie are chasing the party.',
     );
   });
 

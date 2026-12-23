@@ -257,8 +257,6 @@ describe('names on feed entries', () => {
     const event = rested.events.find((candidate) => candidate.event_type === 'rested');
     expect(event?.code).toBe('exploration.rest.interrupted');
     if (event === undefined) return;
-    expect(describeEvent(event, emptyContext()).text).toBe(
-      "The party's rest is interrupted. It had planned to rest for a night.",
-    );
+    expect(describeEvent(event, emptyContext()).text).toBe("The party's rest is interrupted.");
   });
 });

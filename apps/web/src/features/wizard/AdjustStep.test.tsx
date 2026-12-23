@@ -106,12 +106,8 @@ describe('AdjustStep lead and controls', () => {
     expect(lower('Dexterity')).toHaveAttribute('aria-disabled', 'true');
     expect(lower('Dexterity')).toHaveAccessibleDescription("Dexterity can't be lowered.");
     expect(raise('Strength')).toHaveAccessibleDescription('Lower a score first to gain a point.');
-    expect(raise('Wisdom')).toHaveAccessibleDescription(
-      "Wisdom isn't a prime requisite, so it can't be raised.",
-    );
-    expect(lower('Strength')).toHaveAccessibleDescription(
-      "Strength is a prime requisite, so it can't be lowered.",
-    );
+    expect(raise('Wisdom')).toHaveAccessibleDescription("Wisdom isn't a prime requisite.");
+    expect(lower('Strength')).toHaveAccessibleDescription('Strength is a prime requisite.');
     lower('Dexterity').focus();
     expect(lower('Dexterity')).toHaveFocus();
   });

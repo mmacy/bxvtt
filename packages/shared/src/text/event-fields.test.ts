@@ -65,7 +65,7 @@ describe('hiding thieves', () => {
       event('hide_attempted', 'battle.hide.attempted', { character_id: 'character-0002' }),
       ctx,
     );
-    expect(line.text).toBe('Wren slips into the shadows to hide.');
+    expect(line.text).toBe('Wren tries to hide in shadows.');
     expect(line.detail).toBe('The referee rolls for the hide in secret.');
     expect(line.visibility).toBe('player');
     expect(line.actorIds).toEqual(['character-0002']);
@@ -102,12 +102,8 @@ describe('hiding thieves', () => {
   });
 
   it('labels the hide action', async () => {
-    const { battleActionLabel, battleActionDescription } = await import('./labels');
+    const { battleActionLabel } = await import('./labels');
     expect(battleActionLabel('hide')).toBe('Hide');
-    // The description sets up the back-stab and keeps the secret roll, without restating who may hide.
-    expect(battleActionDescription('hide')).toBe(
-      'Slip into the shadows to set up a back-stab. The referee rolls in secret.',
-    );
   });
 
   it('refuses a hide by the declaring member, by name', () => {
@@ -117,20 +113,20 @@ describe('hiding thieves', () => {
         { code: 'battle.declaration.hide_not_a_thief', params: { character: 'character-0001' } },
         ctx,
       ),
-    ).toBe("Brenna doesn't have thief skills, so they can't hide in shadows.");
+    ).toBe('Brenna has no thief skills.');
     expect(
       describeRejection(
         { code: 'battle.declaration.hide_in_front_rank', params: { character: 'character-0002' } },
         ctx,
       ),
-    ).toBe("Wren will be in the front rank this round and can't hide there.");
+    ).toBe('Wren will be in the front rank this round.');
   });
 
   it('points a refused back-stab at the Back-stab control, not at hiding', () => {
     // Hiding isn't always possible in a round, so the refusal names the control that fixes the declaration.
     const params = { character: 'character-0002' };
     expect(describeRejection({ code: 'battle.declaration.back_stab_target_aware', params }, ctx)).toBe(
-      "The goblins and Mag Corrie have noticed Wren, so a back-stab won't work.",
+      'The goblins and Mag Corrie have noticed Wren.',
     );
     // A custom class can have the ability, so the refusal doesn't say that only thieves can back-stab.
     expect(describeRejection({ code: 'battle.declaration.back_stab_no_ability', params }, ctx)).toBe(
@@ -216,7 +212,7 @@ describe('declarations that fizzle', () => {
       ctx,
     );
     expect(line.text).toBe("Tomas can't get a potion of healing to Brenna and keeps it.");
-    expect(line.detail).toBe("Brenna can't act right now and can't drink a potion of healing.");
+    expect(line.detail).toBe("Brenna can't act right now.");
     expect(line.actorIds).toEqual(['character-0003', 'character-0001']);
   });
 
@@ -232,7 +228,7 @@ describe('declarations that fizzle', () => {
       ctx,
     );
     expect(line.text).toBe("Wren can't hand a torch to Brenna and keeps it.");
-    expect(line.detail).toBe("Brenna can't act right now, so Wren can't hand them anything.");
+    expect(line.detail).toBe("Brenna can't act right now.");
   });
 
   it('reads without the member the item was for', () => {
@@ -648,7 +644,7 @@ describe('refusals of a battle declaration', () => {
       "Tomas's target has fallen or isn't here.",
     );
     expect(rej('battle.declaration.no_target', { character: 'character-0002', group: 'group-0001' })).toBe(
-      'No targets remain in the goblins for Wren to strike.',
+      'No targets remain in the goblins.',
     );
     expect(rej('exploration.item.not_carried', { character: 'character-0002', item: 'torch' })).toBe(
       "Wren doesn't have a torch.",
@@ -661,7 +657,7 @@ describe('refusals of a battle declaration', () => {
         character: 'character-0002',
         target: 'character-0001',
       }),
-    ).toBe('Wren is too far from Brenna to reach them.');
+    ).toBe('Wren is too far from Brenna.');
     expect(rej('battle.declaration.move_not_combinable', { character: 'character-0002' })).toBe(
       "Wren can't combine movement with that action.",
     );
@@ -674,7 +670,7 @@ describe('refusals of a battle declaration', () => {
     ).toBe("Wren's action needs 1 target, but you chose 2.");
     expect(
       rej('session.command.member_incapacitated', { character: 'character-0002', target: 'character-0001' }),
-    ).toBe("Brenna can't act right now, so Wren can't hand them anything.");
+    ).toBe("Brenna can't act right now.");
     expect(rej('session.command.member_incapacitated', { character: 'character-0001' })).toBe(
       "Brenna can't act right now.",
     );
