@@ -211,13 +211,7 @@ describe('foldLines', () => {
 });
 
 describe('a beat too long for the strip (#94)', () => {
-  const long = [
-    line('One.'),
-    line('Two.'),
-    line('Three.'),
-    line('Four.'),
-    line('Five.'),
-  ];
+  const long = [line('One.'), line('Two.'), line('Three.'), line('Four.'), line('Five.')];
 
   beforeEach(() => {
     box = 3 * LINE;
