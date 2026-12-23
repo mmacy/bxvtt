@@ -73,8 +73,9 @@ export function NewestGame({ game, onGone }: GameProps) {
           </p>
         )}
         <div className={styles.newestFoot}>
-          <Button asChild variant="primary" size="lg" icon="play">
+          <Button asChild variant="primary" size="lg">
             <RouterLink to={`/tables/${game.id}`} aria-label={`Continue ${game.name}`}>
+              <Icon name="play" size={18} />
               Continue
             </RouterLink>
           </Button>

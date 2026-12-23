@@ -50,7 +50,9 @@ test.describe('a new visitor', () => {
     await expect(page.getByRole('button', { name: 'New game' })).toBeVisible();
   });
 
-  test('sends a pasted return link to its page with the secret after the #', async ({ crew }) => {
+  test('opens a return link without its secret in a request, the address, or the history', async ({
+    crew,
+  }) => {
     const { page } = await crew.person('Visitor', { signedIn: false });
     const asked: string[] = [];
     page.on('request', (request) => asked.push(`${request.url()} ${request.postData() ?? ''}`));
@@ -65,8 +67,14 @@ test.describe('a new visitor', () => {
     await expect(page.getByText("That isn't an invite link or a return link.")).toBeVisible();
     await field.fill(`https://old.example/return#${secret}`);
     await field.press('Enter');
-    await expect(page).toHaveURL(new RegExp(`/return#${secret}$`));
+    await expect(page).toHaveURL(/\/return$/);
     await expect(page.getByRole('link', { name: 'Home' })).toBeVisible();
+    // A link that the browser itself opens has the secret after the #, and the page takes it out.
+    await page.goto(`/return#${secret}`);
+    await expect(page).toHaveURL(/\/return$/);
+    expect(
+      await page.evaluate(() => JSON.stringify([history.state, { ...localStorage }, { ...sessionStorage }])),
+    ).not.toContain(secret);
     expect(asked.filter((request) => request.includes(secret))).toEqual([]);
   });
 });

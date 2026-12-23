@@ -46,6 +46,7 @@ describe('gameBadge', () => {
     [{ phase: 'finished', mode: 'victory', result: 'won' }, 'Won'],
     [{ phase: 'finished', mode: 'game_over', result: 'lost' }, 'Lost'],
     [{ missing: true }, "Can't load"],
+    [{ unreadable: true }, "Can't load"],
   ])('says where the game stands: %o', (options, label) => {
     expect(gameBadge(gameSummary(options)).label).toBe(label);
   });

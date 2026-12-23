@@ -1,4 +1,5 @@
 import type { AdventureInfo } from '@bxvtt/shared/protocol';
+import { count } from '@bxvtt/shared/text';
 
 /**
  * The party that an adventure suits, such as "For 3 to 6 characters of level 1".
@@ -15,8 +16,9 @@ export function partyRecommendation({ party }: Pick<AdventureInfo, 'party'>): st
   const min = party.min_size ?? null;
   const max = party.max_size ?? null;
   let size = 'characters';
-  if (min !== null && max !== null) size = min === max ? `${min} characters` : `${min} to ${max} characters`;
+  if (min !== null && max !== null)
+    size = min === max ? count(min, 'character', 'characters') : `${min} to ${max} characters`;
   else if (min !== null) size = `${min} or more characters`;
-  else if (max !== null) size = `up to ${max} characters`;
+  else if (max !== null) size = `up to ${count(max, 'character', 'characters')}`;
   return `For ${size} of ${levels}`;
 }

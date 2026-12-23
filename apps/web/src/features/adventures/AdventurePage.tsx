@@ -2,7 +2,7 @@ import { isProblem } from '@bxvtt/shared/client';
 import type { PlayableAdventure } from '@bxvtt/shared/protocol';
 import { useEffect, useState } from 'react';
 import { Link as RouterLink, useNavigate, useParams } from 'react-router-dom';
-import { describeProblem, getApi, SiteInfo, underTitle, useApiAction, useIdentity } from '@/app';
+import { describeProblem, getApi, reportError, SiteInfo, underTitle, useIdentity } from '@/app';
 import { dateText, GameRows, useTables } from '@/features/games';
 import { ProfileMenu } from '@/features/home/ProfileMenu';
 import { RulesReference } from '@/features/home/RulesReference';
@@ -18,6 +18,7 @@ import {
   IconButton,
   PageLayout,
   Skeleton,
+  toast,
 } from '@/ui';
 import { ProblemBanner } from './ProblemBanner';
 import { useHostKey } from './useHostKey';
@@ -70,15 +71,25 @@ function sourceLine({ source, added_at: at }: PlayableAdventure): string {
   return source === 'added' ? `You added this on ${dateText(at)}.` : `You rolled this on ${dateText(at)}.`;
 }
 
+/** What a person reads when an adventure isn't in their list anymore, such as one they removed in another tab. */
+const GONE = "This adventure isn't in your adventures.";
+
 /** The menu of an adventure that the person added or rolled. */
 function AdventureMenu({ adventure }: { adventure: PlayableAdventure }) {
   const navigate = useNavigate();
-  const { run } = useApiAction();
   const [open, setOpen] = useState(false);
   const remove = async () => {
-    // strings-ui.md has no title for a removal that fails, so the problem's own title stands.
-    const result = await run(() => getApi().removePlayableAdventure(adventure.id));
-    if (result.ok) navigate('/');
+    try {
+      await getApi().removePlayableAdventure(adventure.id);
+    } catch (error) {
+      if (!isProblem(error, 'not_found')) {
+        // strings-ui.md has no title for a removal that fails, so the problem's own title stands.
+        reportError(error);
+        return;
+      }
+      toast.info(GONE);
+    }
+    navigate('/');
   };
   return (
     <>
@@ -125,6 +136,10 @@ function AdventureView({ adventure }: { adventure: PlayableAdventure }) {
       });
       if (table !== null) navigate(`/tables/${table.id}`);
     } catch (error) {
+      if (isProblem(error, 'not_found')) {
+        setProblem({ text: GONE });
+        return;
+      }
       const { title, detail } = describeProblem(error);
       // The server's sentence names the limit, so it stands without a general title.
       setProblem(isProblem(error, 'forbidden') ? { text: detail } : { title, text: detail });
@@ -157,8 +172,11 @@ function AdventureView({ adventure }: { adventure: PlayableAdventure }) {
             </Button>
           ) : (
             <>
-              <Button asChild variant="primary" size="lg" icon="play" block>
-                <RouterLink to={`/tables/${newest.id}`}>Continue</RouterLink>
+              <Button asChild variant="primary" size="lg" block>
+                <RouterLink to={`/tables/${newest.id}`}>
+                  <Icon name="play" size={18} />
+                  Continue
+                </RouterLink>
               </Button>
               <Button variant="secondary" size="lg" block loading={starting} onClick={() => void play()}>
                 New game
@@ -240,10 +258,10 @@ export function AdventurePage() {
       {loaded.kind === 'gone' && (
         <EmptyState
           icon="adventure"
-          title="This adventure isn't in your adventures."
+          title={GONE}
           titleAs="h1"
           action={
-            <Button asChild variant="primary" icon="home">
+            <Button asChild variant="primary">
               <RouterLink to="/">Home</RouterLink>
             </Button>
           }

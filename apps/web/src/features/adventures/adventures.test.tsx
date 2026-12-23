@@ -215,4 +215,23 @@ describe('Play', () => {
     ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Home' })).toHaveAttribute('href', '/');
   });
+
+  it('says so when the adventure left the list while its page was open', async () => {
+    api.getPlayableAdventure.mockResolvedValue({
+      ...reeds,
+      source: 'added',
+      added_at: '2026-12-01T10:00:00Z',
+    });
+    const gone = refusal({ code: 'not_found', status: 404 });
+    api.createTable.mockRejectedValue(gone);
+    api.removePlayableAdventure.mockRejectedValue(gone);
+    const user = renderAt(PAGE);
+    await user.click(await screen.findByRole('button', { name: 'Play' }));
+    expect(await screen.findByText("This adventure isn't in your adventures.")).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: `More actions for ${reeds.name}` }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Remove adventure' }));
+    await user.click(await screen.findByRole('button', { name: 'Remove' }));
+    // The first page shows, because the adventure is gone as the person asked.
+    expect(await screen.findByRole('heading', { name: 'Adventures' })).toBeInTheDocument();
+  });
 });

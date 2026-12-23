@@ -11,11 +11,10 @@ describe('linkTarget', () => {
     expect(linkTarget(` ${CODE} `)).toEqual({ to: `/join/${CODE}` });
   });
 
-  it("keeps a return link's secret after the #, out of the path", () => {
+  it("takes a return link's secret out of the address, whatever the address is", () => {
     const secret = `${RETURN_SECRET_PREFIX}${'a'.repeat(43)}`;
-    expect(linkTarget(returnLink('https://table.example', secret))).toEqual({
-      to: { pathname: '/return', hash: `#${secret}` },
-    });
+    for (const text of [returnLink('https://table.example', secret), `https://old.example/join/${secret}`])
+      expect(linkTarget(text)).toEqual({ to: '/return', secret });
   });
 
   it('says what is wrong with anything else', () => {

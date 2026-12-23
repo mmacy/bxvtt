@@ -1,23 +1,24 @@
 import { readPastedLink } from '@bxvtt/shared/client';
 import { useState, type FormEvent } from 'react';
-import { useNavigate, type To } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { Button, Card, Field, TextInput } from '@/ui';
+import { holdReturnSecret } from './returnSecret';
 import styles from './home.module.css';
 
 /**
- * Where a pasted link leads: the page that joins a game, or the page that signs this browser in. A return link's secret stays
- * after `#`, so no request has it.
+ * Where a pasted link leads: the page that joins a game, or the page that signs this browser in. A return link's secret
+ * comes apart from the path, so that the address never has it.
  *
  * @param text - What the person pasted.
- * @returns The page, or the sentence that says what is wrong with the text.
+ * @returns The page's path, with the secret of a return link, or the sentence that says what is wrong with the text.
  */
-export function linkTarget(text: string): { to: To } | { error: string } {
+export function linkTarget(text: string): { to: string; secret?: string } | { error: string } {
   const link = readPastedLink(text);
   switch (link.kind) {
     case 'invite':
       return { to: `/join/${encodeURIComponent(link.code)}` };
     case 'return':
-      return { to: { pathname: '/return', hash: `#${link.secret}` } };
+      return { to: '/return', secret: link.secret };
     case 'empty':
       return { error: 'Paste an invite link or a return link.' };
     case 'unknown':
@@ -33,8 +34,12 @@ export function OpenLink() {
   const submit = (event: FormEvent) => {
     event.preventDefault();
     const target = linkTarget(value);
-    if ('error' in target) setError(target.error);
-    else void navigate(target.to);
+    if ('error' in target) {
+      setError(target.error);
+      return;
+    }
+    if (target.secret !== undefined) holdReturnSecret(target.secret);
+    void navigate(target.to);
   };
   return (
     <Card padding="lg">

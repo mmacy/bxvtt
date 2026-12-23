@@ -52,7 +52,8 @@ export function sortTables(tables: readonly TableSummary[]): SortedTables {
 /** The badge that says where a game stands: what the party is doing, how it ended, or that it hasn't begun. */
 export function gameBadge(game: Game): { label: string; tone: BadgeTone } {
   const { game: state, phase } = game;
-  if (state?.missing === true) return { label: "Can't load", tone: 'danger' };
+  // The game service lost the game, or has it and can't read it.
+  if (state?.missing === true || state?.unreadable === true) return { label: "Can't load", tone: 'danger' };
   if (phase === 'finished') return { label: state?.result === 'won' ? 'Won' : 'Lost', tone: 'neutral' };
   if (phase === 'lobby' || state === null) return { label: 'Not started', tone: 'neutral' };
   return { label: sessionModeLabel(state.mode), tone: 'accent' };

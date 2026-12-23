@@ -15,6 +15,7 @@ export interface GameOptions {
   mode?: string;
   result?: 'won' | 'lost' | null;
   missing?: boolean;
+  unreadable?: boolean;
   people?: Game['card']['people'];
   party?: Game['card']['party'];
   played?: string | null;
@@ -30,6 +31,7 @@ export function gameSummary({
   mode = 'exploring',
   result = null,
   missing = false,
+  unreadable = false,
   people = [person('Ana')],
   party = [],
   played = '2026-12-01T10:00:00Z',
@@ -52,6 +54,7 @@ export function gameSummary({
           ended: phase === 'finished',
           started_at: created,
           missing,
+          unreadable,
           result,
           finished_at: phase === 'finished' ? played : null,
         }
