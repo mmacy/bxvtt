@@ -6,7 +6,6 @@ import {
   kindPhrase,
   useNoReferee,
   usePerson,
-  useNoReferee,
   usePlayerView,
   useTextContext,
   YoursBadge,
