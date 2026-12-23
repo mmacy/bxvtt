@@ -36,7 +36,7 @@ function firstControl(root: Element | undefined): HTMLElement | null {
  * is removed. The browser drops focus on the page body, and a keyboard or switch user has to find their place
  * again. Focus moves to the first control of the row that takes the removed row's place, or of the row before it
  * when the last row went, or to the section's heading when nothing is left in the list. A control that isn't in a
- * list row (a banner's Dismiss button, say) hands focus to the section's first control, or its heading when it
+ * list row (a banner's Close button, say) hands focus to the section's first control, or its heading when it
  * has none. A section that went away entirely hands focus to the next heading.
  *
  * @returns A ref callback for a container that stays on screen while the control goes, such as a card or a panel

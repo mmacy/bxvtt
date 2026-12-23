@@ -404,21 +404,19 @@ export function BookView({
           <IconButton
             icon="arrow-left"
             label="Back"
-            tooltip="Back to the previous page"
             shortcut={['Alt', 'Left']}
             variant="ghost"
             disabled={!history.canGoBack}
-            disabledReason="This is the first page you opened, so there's no page to go back to."
+            disabledReason="This is the first page you opened."
             onClick={back}
           />
           <IconButton
             icon="arrow-right"
             label="Forward"
-            tooltip="Forward to the page you came back from"
             shortcut={['Alt', 'Right']}
             variant="ghost"
             disabled={!history.canGoForward}
-            disabledReason="You haven't gone back, so there's no page to go forward to."
+            disabledReason="You haven't gone back."
             onClick={forward}
           />
           <SearchInput

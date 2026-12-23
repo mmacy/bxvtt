@@ -175,7 +175,7 @@ test.describe('table rules', () => {
     const dialog = await openWizard(sam.page);
 
     await dialog.getByRole('button', { name: 'Roll ability scores' }).click();
-    await expect(dialog.getByRole('region', { name: 'Classes this roll qualifies for' })).toBeVisible();
+    await expect(dialog.getByRole('region', { name: 'Classes', exact: true })).toBeVisible();
     const again = dialog.getByRole('button', { name: 'Roll again' });
     await expect(again).toBeEnabled();
     await expect(dialog.getByText('1 left', { exact: true })).toBeVisible();
@@ -187,9 +187,7 @@ test.describe('table rules', () => {
     await expect(again).toBeDisabled();
     await expect(dialog.getByText('1 left', { exact: true })).toHaveCount(0);
     await again.hover();
-    await expect(sam.page.getByRole('tooltip')).toContainText(
-      "You've used all the rerolls your table allows.",
-    );
+    await expect(sam.page.getByRole('tooltip')).toContainText("You've used all your rerolls.");
     expect((await sam.client.getTable(table.id)).settings.ability_score_rerolls).toBe(1);
 
     // The referee allows one more reroll, and the open wizard offers it at once.
@@ -244,7 +242,7 @@ test.describe('table rules', () => {
     const dialog = await openWizard(sam.page);
 
     await dialog.getByRole('button', { name: 'Roll ability scores' }).click();
-    await expect(dialog.getByRole('region', { name: 'Classes this roll qualifies for' })).toBeVisible();
+    await expect(dialog.getByRole('region', { name: 'Classes', exact: true })).toBeVisible();
     // The scores on screen are the ones bxapi rolled with four dice, dropping the lowest.
     const roll = await sam.client.getCurrentAbilityRoll(table.id);
     if (roll === null) throw new Error('Sam has no open roll after rolling.');
@@ -254,27 +252,27 @@ test.describe('table rules', () => {
 
     await next(dialog);
     await chooseClass(dialog, 'fighter');
-    await dialog.getByRole('button', { name: 'Skip this step' }).click();
+    await dialog.getByRole('button', { name: 'Skip', exact: true }).click();
     await chooseAlignment(dialog);
     await next(dialog);
 
     // Under the house rule, the hit die isn't rolled.
     await expect(dialog.getByRole('heading', { name: 'Hit points and gold', level: 3 })).toBeVisible();
     await expect(dialog.getByRole('button', { name: 'Roll hit points' })).toHaveCount(0);
-    await expect(dialog).toContainText('Taking the maximum fixes your class as a fighter');
+    await expect(dialog).toContainText('Taking the maximum fixes your class.');
     await dialog.getByRole('button', { name: 'Take the maximum' }).click();
     await expect(dialog.getByRole('group', { name: 'Maximum hit die' })).toBeVisible();
     const hp = dialog.getByText(/You start with (\d+) hit points?\./);
     const hitPoints = Number(/(\d+) hit point/.exec((await hp.textContent()) ?? '')?.[1]);
     await dialog.getByRole('button', { name: 'Roll starting gold' }).click();
-    await expect(dialog.getByText(/You start with \d+ gold pieces? to spend on equipment\./)).toBeVisible();
+    await expect(dialog.getByText(/You start with \d+ gold pieces?\./)).toBeVisible();
     await next(dialog);
     await dialog.getByRole('button', { name: 'Add Sword to the cart' }).click();
     await next(dialog);
-    // The review step says the table gave the maximum, and names no rolled face.
+    // The review step gives the total, and names no rolled face.
     const combat = dialog.getByRole('region', { name: 'Combat' });
-    await expect(combat).toContainText('Your table gives the maximum on 1d8');
-    await expect(combat).not.toContainText(/You rolled \d+ on 1d/);
+    await expect(combat).toContainText(`${hitPoints} hit points`);
+    await expect(combat).not.toContainText('rolled');
     await createFromReview(sam.page, dialog, 'Flarg');
 
     const stored = (await sam.client.listCharacters()).items.find((item) => item.name === 'Flarg');

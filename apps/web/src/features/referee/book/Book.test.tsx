@@ -318,7 +318,7 @@ describe('the adventure module while its adventure loads', () => {
     expect(within(dialog).getByRole('searchbox', { name: 'Find in the adventure module' })).toBeDisabled();
     expect(within(dialog).getByRole('button', { name: 'Back' })).toBeDisabled();
     expect(within(dialog).getByRole('button', { name: 'Forward' })).toBeDisabled();
-    expect(within(dialog).getByRole('status', { name: 'Loading the adventure module' })).toBeInTheDocument();
+    expect(within(dialog).getByRole('status', { name: 'Loading' })).toBeInTheDocument();
   });
 });
 

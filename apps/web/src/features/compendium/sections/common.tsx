@@ -23,7 +23,6 @@ export function SectionShell({
       <header className={styles.sectionHeader}>
         <h2 className={styles.sectionTitle}>{info.label}</h2>
         {count && <span className={styles.sectionCount}>{count}</span>}
-        <p className={styles.sectionBlurb}>{info.blurb}</p>
       </header>
       {toolbar && <div className={styles.toolbar}>{toolbar}</div>}
       {children}
@@ -42,19 +41,12 @@ export function CatalogGate<T>({
   children: (items: T[]) => ReactNode;
 }) {
   if (result.data !== null) {
-    if (result.data.length === 0)
-      return (
-        <EmptyState
-          icon="book"
-          title={`No ${label} available`}
-          description={`No ${label} entries were found in this catalog.`}
-        />
-      );
+    if (result.data.length === 0) return <EmptyState icon="book" title={`No ${label}`} />;
     return <>{children(result.data)}</>;
   }
   if (result.error !== null) return <CatalogProblem title={`Couldn't load ${label}`} result={result} />;
   return (
-    <div className={styles.loading} aria-busy="true" aria-label={`Loading ${label}`}>
+    <div className={styles.loading} aria-busy="true" aria-label="Loading">
       <Skeleton shape="block" height={36} />
       <Skeleton shape="text" lines={8} />
     </div>

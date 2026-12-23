@@ -64,7 +64,7 @@ export type TradeStatus =
   | { kind: 'unavailable'; check: CheckStatus };
 
 /** The reason on a raise control while the trade has no point to spend. bxapi has no code for it. */
-export const NO_POINT_REASON = 'Lower a score first to gain a point.';
+export const NO_POINT_REASON = 'Lower a score to gain a point.';
 
 /** What the rules read. */
 export interface TradeInput {
@@ -332,19 +332,18 @@ export function tradeStatusLabel(status: TradeStatus): string | null {
 export function tradeContinueBlock(status: TradeStatus): { reason: string | null } | null {
   switch (status.kind) {
     case 'unspent':
-      return { reason: 'Spend your points on a prime requisite, or reset your scores.' };
+      return { reason: 'You have points to spend.' };
     case 'short':
-      return { reason: 'Lower a score to pay for what you raised, or reset your scores.' };
+      return { reason: "You haven't paid for what you raised." };
     case 'invalid':
-      return { reason: 'Change the trade, or reset your scores.' };
+      return { reason: "This trade isn't allowed." };
     case 'checking':
       return { reason: null };
     case 'unavailable':
       // The limits failed to load, so only the check can pass the trade.
       if (status.check === 'ok') return null;
-      return status.check === 'invalid' || status.check === 'failed'
-        ? { reason: 'Try again to check the trade, or reset your scores.' }
-        : { reason: null };
+      if (status.check === 'invalid') return { reason: "This trade isn't allowed." };
+      return { reason: status.check === 'failed' ? "Couldn't check the trade." : null };
     default:
       return null;
   }
@@ -359,5 +358,5 @@ export function tradeContinueBlock(status: TradeStatus): { reason: string | null
  */
 export function tradeContinueLabel(limits: LimitsState, status: TradeStatus): string {
   const noTrade = limits.status === 'ready' && !limits.limits.can_trade;
-  return status.kind === 'untraded' && !noTrade ? 'Skip this step' : 'Continue';
+  return status.kind === 'untraded' && !noTrade ? 'Skip' : 'Continue';
 }

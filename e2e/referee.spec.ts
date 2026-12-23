@@ -427,7 +427,7 @@ test.describe('referee tools', () => {
     const place = await openQuickAction(ruth.page, 'Place the party');
     // Placing the party in an area says what it runs and what waits (R-527).
     await place.getByRole('radio', { name: 'Area' }).click();
-    await expect(place).toContainText('its triggers fire and its quests start, finish, or fail');
+    await expect(place).toContainText("The room's triggers fire and its quests start, finish, or fail");
     await place.getByRole('radio', { name: 'Cell' }).click();
     // A keyboard user presses the button, and the pick focuses the map with its cursor on the party's cell. Two
     // cells north is still the gatehouse stair.
@@ -529,11 +529,11 @@ test.describe('referee tools', () => {
     await expect(ruth.page.getByRole('tooltip')).toHaveText(reason);
     await expect(region.getByText(reason)).toBeVisible();
     await screenshot(ruth.page, 'referee-hover-help-reason');
-    // A control the label doesn't explain gets a tooltip.
+    // A button whose label always shows has no tooltip.
     const tables = await openRefereeSection(ruth.page, 'tables');
     const room = tables.getByRole('button', { name: 'Room', exact: true });
-    // The tooltip's text is the button's description, which is what a screen reader reads after the name.
-    await expect(room).toHaveAccessibleDescription("Roll a room's contents for a dungeon level");
+    await expect(room).toBeEnabled();
+    await expect(room).toHaveAccessibleDescription('');
   });
 
   test('the referee creates, renames, exports, and restores a save', async ({ crew }, testInfo) => {
@@ -982,7 +982,7 @@ test.describe('room text and notes', () => {
     // opens the room on its marks.
     const key = await openRefereeSection(ruth.page, 'key');
     const field = key.getByRole('searchbox', { name: 'Find in the adventure key' });
-    await expect(field).toHaveAttribute('placeholder', 'Find rooms, notes, and monsters');
+    await expect(field).toHaveAttribute('placeholder', 'Find in the key');
     await field.fill('EDOUARD pew');
     const rooms = key.getByRole('heading', { level: 3 }).filter({ has: ruth.page.getByRole('button') });
     await expect(rooms).toHaveCount(1);
@@ -1424,7 +1424,7 @@ test.describe('hit points, conditions, coins by value, rooms, hidden things, doo
     await screenshot(ruth.page, 'referee-clear-room');
     await guardroom.getByRole('button', { name: 'Clear room' }).click();
     const dialog = ruth.page.getByRole('alertdialog', { name: 'Clear the guardroom of monsters?' });
-    await expect(dialog).toContainText("The monsters leave for good, and the party won't meet them here.");
+    await expect(dialog).toContainText('The monsters leave for good.');
     await screenshot(ruth.page, 'referee-clear-room-confirm');
     await dialog.getByRole('button', { name: 'Cancel' }).click();
     await expect(guardroom.getByText('Unresolved', { exact: true })).toBeVisible();

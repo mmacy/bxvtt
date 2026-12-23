@@ -53,14 +53,12 @@ describe('canSendCommand', () => {
     const notCaller = context('exploring', 'player', { settings: { caller_user_id: ruth.userId } });
     expect(canSendCommand(notCaller, 'move_party')).toEqual({
       allowed: false,
-      reason: 'Only the caller can move the party. Ruth is the caller.',
+      reason: 'Ruth is the caller.',
     });
     const sam = context('exploring', 'player', { settings: { caller_user_id: null } });
     const denied = canSendCommand(sam, 'move_party');
     expect(denied.allowed).toBe(false);
-    expect(denied.reason).toBe(
-      'The party has no caller, so only a referee can move the party. A referee can change this in Table settings.',
-    );
+    expect(denied.reason).toBe('The party has no caller.');
     const anyone = context('exploring', 'player', {
       settings: { caller_user_id: null, party_control: 'anyone' },
     });
@@ -73,8 +71,7 @@ describe('canSendCommand', () => {
     const osric = canSendCommand(sam, 'light_source', memberId(sam, 'Osric'));
     expect(osric).toEqual({
       allowed: false,
-      reason:
-        'Only Ruth, who plays Osric, can have Osric light a torch or lantern. A referee can change this under Seats.',
+      reason: 'Ruth plays Osric.',
     });
   });
 
@@ -156,43 +153,33 @@ describe('battle checks', () => {
 describe('reasons', () => {
   it('says why when no game runs or the game has ended', () => {
     const sam = context('exploring', 'player');
-    expect(canSendCommand({ ...sam, game: null }, 'move_party').reason).toBe(
-      'No game is running. A referee starts one from the lobby.',
-    );
+    expect(canSendCommand({ ...sam, game: null }, 'move_party').reason).toBe('No game is running.');
     const ended = { ...sam, game: { ...(sam.game as GameState), ended: true, commands: [] } };
-    expect(canSendCommand(ended, 'move_party').reason).toBe(
-      'The game has ended. A referee can return the table to the lobby to start again.',
-    );
+    expect(canSendCommand(ended, 'move_party').reason).toBe('The game has ended.');
   });
 
   it('names the empty seat and the player without a character', () => {
     const sam = context('exploring', 'player');
     const game = sam.game as GameState;
     const emptied = { ...sam, game: { ...game, seats: game.seats.map((s) => ({ ...s, user_id: null })) } };
-    expect(canControlMember(emptied, memberId(sam, 'Osric')).reason).toBe(
-      'Nobody plays Osric, so only a referee can act for Osric. A referee can change this under Seats.',
-    );
-    expect(canSendCommand(emptied, 'light_source').reason).toBe(
-      'You need a character in the party to light a torch or lantern. A referee can change this under Seats.',
-    );
+    expect(canControlMember(emptied, memberId(sam, 'Osric')).reason).toBe('Nobody plays Osric.');
+    expect(canSendCommand(emptied, 'light_source').reason).toBe('You have no character in the party.');
   });
 
-  it('asks a seatless player for a character, and says who may resolve a round early', () => {
+  it('says that a seatless player has no character, and that not everyone has declared', () => {
     const ruth = context('exploring', 'referee');
     const game = ruth.game as GameState;
     const seatless = {
       ...context('exploring', 'player', { settings: { party_control: 'anyone', caller_user_id: null } }),
       game: { ...game, seats: game.seats.map((s) => ({ ...s, user_id: null })) },
     };
-    expect(canActForParty(seatless).reason).toBe(
-      'Only players with a character in the party can act for the party. A referee can change this under Seats.',
-    );
+    expect(canActForParty(seatless).reason).toBe('You have no character in the party.');
     expect(canResolveRound(context('battle', 'player'), { early: true }).reason).toBe(
-      'Wait until every character has declared an action. Only a referee can resolve the round sooner.',
+      'Not everyone has declared.',
     );
   });
 
-  it("says that a character who can't act has nothing to declare", () => {
+  it("says that a character can't act this round", () => {
     const ruth = context('battle', 'referee');
     const game = ruth.game as GameState;
     const encounter = game.view.encounter;
@@ -203,9 +190,7 @@ describe('reasons', () => {
       ...ruth,
       game: { ...game, view: { ...game.view, encounter: { ...encounter, declarers } } },
     };
-    expect(canDeclare(resting, brenna).reason).toBe(
-      "Brenna can't act this round, so there is no action to declare.",
-    );
+    expect(canDeclare(resting, brenna).reason).toBe("Brenna can't act this round.");
   });
 });
 
@@ -244,12 +229,10 @@ describe('members who take orders from another character, or from the referee', 
     expect(seatedMemberIds(ctx)).not.toContain(followerId);
   });
 
-  it("says whose seat gives another player's retainer their orders", () => {
+  it("says whose orders another player's retainer takes", () => {
     const sam = context('exploring', 'player');
     const { ctx, followerId } = withFollower({ ...sam, userId: 'usr_other' }, 'Brenna');
-    expect(canControlMember(ctx, followerId, 'cast a spell').reason).toBe(
-      "Only the player in Brenna's seat or a referee can act for Osric.",
-    );
+    expect(canControlMember(ctx, followerId).reason).toBe('Osric takes orders from Brenna.');
   });
 
   it('says when the referee controls a member, and lets a referee act', () => {

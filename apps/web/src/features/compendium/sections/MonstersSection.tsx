@@ -142,7 +142,7 @@ export function MonstersSection() {
         aria-label="Kind of creature"
         value={filter.category}
         disabled={!typesReady}
-        placeholder={catalogs.fullMonsters === null ? 'Loading kinds' : 'Any kind'}
+        placeholder={catalogs.fullMonsters === null ? 'Loading' : 'Any kind'}
         onValueChange={(category) => set({ category })}
         options={[
           { value: 'all', label: 'Any kind' },

@@ -438,7 +438,7 @@ describe('a ready-made character during a game', () => {
 
   it('waits for the start, and for town', async () => {
     const { id } = await gather();
-    expect(await outcome(bob.client.rollGameMember(id))).toBe("no_game: The adventure hasn't begun yet.");
+    expect(await outcome(bob.client.rollGameMember(id))).toBe("no_game: The adventure hasn't begun.");
     const game = await begin();
     const entered = await alice.client.sendCommand(game, {
       command_type: 'enter_dungeon',

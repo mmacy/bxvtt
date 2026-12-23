@@ -22,7 +22,6 @@ import {
   Literal,
   Skeleton,
   cx,
-  toast,
 } from '@/ui';
 import { partyRecommendation } from './partyLine';
 import { RefusedAdventure } from './RefusedAdventure';
@@ -52,7 +51,7 @@ type UploadState =
       /** The file's name, or nothing when the message is about the file without naming it. */
       fileName?: string | undefined;
       title: string;
-      detail: string;
+      detail?: string | undefined;
       engineDetail?: string | undefined;
       unknown?: UnknownFields | undefined;
     }
@@ -176,8 +175,7 @@ export function AdventurePicker({
       setUpload({
         kind: 'invalid',
         fileName,
-        title: 'That file is too large',
-        detail: 'Adventure files can be up to 8 MB.',
+        title: 'This file is larger than 8 MB',
       });
       return;
     }
@@ -188,8 +186,7 @@ export function AdventurePicker({
     } catch {
       setUpload({
         kind: 'invalid',
-        title: 'This file is damaged or incomplete',
-        detail: 'Get a new copy and try again.',
+        title: 'This file is damaged',
       });
       return;
     }
@@ -201,8 +198,7 @@ export function AdventurePicker({
       setUpload({
         kind: 'invalid',
         fileName,
-        title: "That file isn't an adventure document",
-        detail: 'Choose an adventure JSON file exported from osr-editor or osr-forge.',
+        title: "This file isn't an adventure",
       });
       return;
     }
@@ -253,7 +249,6 @@ export function AdventurePicker({
   const confirmUpload = async () => {
     if (upload.kind !== 'valid') return;
     const result = await run(() => getApi().uploadAdventure(tableId, upload.document), {
-      success: `${upload.info.name} is ready to play`,
       errorTitle: "Couldn't add the adventure",
     });
     if (result.ok) {
@@ -267,7 +262,6 @@ export function AdventurePicker({
   const added = async (listing: AdventureListing) => {
     // Focus goes back to the entry as the dialog closes, not after its closing animation and the list's refresh.
     requestAnimationFrame(() => rollEntry.current?.focus());
-    toast.success(`${listing.info.name} is ready to play`);
     await onChanged();
     onSelect(listing.id);
   };
@@ -297,7 +291,6 @@ export function AdventurePicker({
   const remove = async () => {
     if (toDelete === null) return;
     const result = await run(() => getApi().deleteAdventure(tableId, toDelete.id), {
-      success: `${toDelete.info.name} was deleted`,
       errorTitle: "Couldn't delete the adventure",
     });
     if (result.ok) await onChanged();
@@ -322,12 +315,7 @@ export function AdventurePicker({
         </div>
       )}
       {adventures !== null && adventures.length === 0 && (
-        <EmptyState
-          icon="map"
-          size="compact"
-          title="No adventures"
-          description="Upload an adventure document to play."
-        />
+        <EmptyState icon="map" size="compact" title="No adventures" />
       )}
       {adventures !== null && adventures.length > 0 && (
         <div className={styles.adventureList} role="radiogroup" aria-label="Adventure">
@@ -477,9 +465,11 @@ export function AdventurePicker({
       {upload.kind === 'invalid' && (
         <Banner tone="warning" title={upload.title} onDismiss={() => setUpload({ kind: 'idle' })}>
           {unknownBadge(upload.unknown)}
-          <p className={styles.bannerLine}>
-            {upload.fileName === undefined ? upload.detail : `${upload.fileName}: ${upload.detail}`}
-          </p>
+          {upload.detail !== undefined && (
+            <p className={styles.bannerLine}>
+              {upload.fileName === undefined ? upload.detail : `${upload.fileName}: ${upload.detail}`}
+            </p>
+          )}
           {upload.engineDetail !== undefined && <FullMessage message={upload.engineDetail} />}
           {upload.unknown !== undefined && <UnknownFieldsBlock unknown={upload.unknown} />}
         </Banner>
@@ -506,10 +496,7 @@ export function AdventurePicker({
           title="This file needs a newer game service"
           onDismiss={() => setUpload({ kind: 'idle' })}
         >
-          <p className={uploadStyles.sentence}>
-            {upload.fileName} was made for a newer version of the game service. Ask the server host to update
-            the game service.
-          </p>
+          <p className={uploadStyles.sentence}>Ask the server host to update it.</p>
           <FullMessage message={upload.engineDetail} />
         </Banner>
       )}
@@ -552,7 +539,7 @@ export function AdventurePicker({
         <Button ref={rollEntry} variant="ghost" icon="dice" onClick={() => setRollOpen(true)}>
           Roll a dungeon
         </Button>
-        <span className={styles.note}>Upload a JSON file from osr-editor or osr-forge (up to 8 MB).</span>
+        <span className={styles.note}>A JSON file from osr-editor or osr-forge, up to 8 MB.</span>
       </div>
 
       <ConfirmDialog
@@ -561,11 +548,7 @@ export function AdventurePicker({
           if (!open) setToDelete(null);
         }}
         title={`Delete ${toDelete?.info.name ?? 'this adventure'}?`}
-        description={
-          toDelete?.source === 'rolled'
-            ? "This removes the adventure and its stocking from your table's list. Existing saves from this adventure remain available."
-            : "This removes the adventure from your table's list. Existing saves from this adventure remain available."
-        }
+        description="Saves made from it stay."
         confirmLabel="Delete adventure"
         tone="danger"
         onConfirm={remove}

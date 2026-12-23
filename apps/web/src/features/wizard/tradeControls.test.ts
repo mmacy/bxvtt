@@ -254,7 +254,7 @@ describe('the trade lead, status, and Continue', () => {
   const statusCases: Array<
     [string, Adjustment, 'idle' | 'checking' | 'ok' | 'invalid', string | null, string]
   > = [
-    ['nothing traded', { lowered: {}, raised: {} }, 'idle', null, 'Skip this step'],
+    ['nothing traded', { lowered: {}, raised: {} }, 'idle', null, 'Skip'],
     ['a point to spend', { lowered: { int: 2 }, raised: {} }, 'invalid', '1 point to spend', 'Continue'],
     ['points to spend', { lowered: { int: 4 }, raised: {} }, 'invalid', '2 points to spend', 'Continue'],
     ['a point short', { lowered: {}, raised: { str: 1 } }, 'invalid', '1 point short', 'Continue'],
@@ -270,14 +270,14 @@ describe('the trade lead, status, and Continue', () => {
 
   it('says why Continue is disabled for an unfinished or refused trade', () => {
     expect(tradeContinueBlock(tradeStatus(ready, { lowered: { int: 2 }, raised: {} }, 'invalid'))).toEqual({
-      reason: 'Spend your points on a prime requisite, or reset your scores.',
+      reason: 'You have points to spend.',
     });
     expect(tradeContinueBlock(tradeStatus(ready, { lowered: {}, raised: { str: 1 } }, 'invalid'))).toEqual({
-      reason: 'Lower a score to pay for what you raised, or reset your scores.',
+      reason: "You haven't paid for what you raised.",
     });
     const balanced = { lowered: { int: 2 }, raised: { str: 1 } };
     expect(tradeContinueBlock(tradeStatus(ready, balanced, 'invalid'))).toEqual({
-      reason: 'Change the trade, or reset your scores.',
+      reason: "This trade isn't allowed.",
     });
     expect(tradeContinueBlock(tradeStatus(ready, balanced, 'checking'))).toEqual({ reason: null });
     expect(tradeContinueBlock(tradeStatus(ready, balanced, 'ok'))).toBeNull();
@@ -289,7 +289,7 @@ describe('the trade lead, status, and Continue', () => {
     const loading: LimitsState = { status: 'loading' };
     expect(tradeContinueLabel(none, tradeStatus(none, { lowered: {}, raised: {} }, 'idle'))).toBe('Continue');
     expect(tradeContinueLabel(loading, tradeStatus(loading, { lowered: {}, raised: {} }, 'idle'))).toBe(
-      'Skip this step',
+      'Skip',
     );
   });
 
@@ -407,7 +407,10 @@ describe('the trade while the limits load or fail', () => {
   it('shows no badge after the limits fail, and lets only the check pass the trade', () => {
     expect(tradeStatusLabel(tradeStatus(failed, trade, 'invalid'))).toBeNull();
     expect(tradeContinueBlock(tradeStatus(failed, trade, 'invalid'))).toEqual({
-      reason: 'Try again to check the trade, or reset your scores.',
+      reason: "This trade isn't allowed.",
+    });
+    expect(tradeContinueBlock(tradeStatus(failed, trade, 'failed'))).toEqual({
+      reason: "Couldn't check the trade.",
     });
     expect(tradeContinueBlock(tradeStatus(failed, trade, 'checking'))).toEqual({ reason: null });
     expect(tradeContinueBlock(tradeStatus(failed, trade, 'ok'))).toBeNull();

@@ -160,14 +160,16 @@ describe('after the game ends', () => {
     snapshot.game.mode = 'game_over';
     api.sendCommand.mockResolvedValue(commandResult(snapshot));
     const { user } = renderWithTable(<RefereePanel />, { snapshot, api });
-    expect(await screen.findByText('The party has fallen, so the game is over.')).toBeInTheDocument();
+    expect(await screen.findByText('The party has fallen.')).toBeInTheDocument();
     await user.click(screen.getByRole('tab', { name: 'Quests, flags, gates, and triggers' }));
     await user.click((await screen.findAllByRole('button', { name: 'Complete quest' }))[0] as HTMLElement);
-    expect(await screen.findByRole('alertdialog', { name: 'The game is over' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('alertdialog', { name: 'Run “Complete a quest” in a finished game?' }),
+    ).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(api.sendCommand).not.toHaveBeenCalled();
     await user.click((await screen.findAllByRole('button', { name: 'Complete quest' }))[0] as HTMLElement);
-    await user.click(await screen.findByRole('button', { name: 'Run anyway' }));
+    await user.click(await screen.findByRole('button', { name: 'Run' }));
     await waitFor(() => expect(api.sendCommand).toHaveBeenCalledTimes(1));
   }, 15_000);
 });

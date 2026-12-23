@@ -48,13 +48,7 @@ import { applyKit, classMagic, describeKit, kitLabel, type Random } from '@bxvtt
 import { OutfitStep, cartCost, type GoldState } from './OutfitStep';
 import { ReviewStep } from './ReviewStep';
 import { rollEverything } from './rollEverything';
-import {
-  NO_REROLLS_IN_GAME,
-  RollStep,
-  offersNewScores,
-  rerollOffer,
-  type AbilityScoreMethod,
-} from './RollStep';
+import { RollStep, offersNewScores, rerollOffer, type AbilityScoreMethod } from './RollStep';
 import {
   ROLL_USED_PROBLEM,
   checkChoices,
@@ -63,6 +57,8 @@ import {
   explainInvalid,
   fetchRoll,
   type WizardProblem,
+  cartSentences,
+  problemText,
 } from './server';
 import { StartingRollsStep } from './StartingRollsStep';
 import { extraLanguageCount, headlineModifier, readScores, spellSlotsAt } from './tables';
@@ -105,29 +101,11 @@ const STEP_LABELS: Record<StepId, string> = {
   review: 'Review',
 };
 
-/**
- * What each step asks of the player. The roll, alignment and languages, and hit point steps say it by the table's
- * rules or the class instead.
- */
-const STEP_DESCRIPTIONS: Record<StepId, string> = {
-  roll: 'Roll 3d6 in order for each ability score.',
-  class: 'Choose from the classes your ability scores qualify for.',
-  adjust: 'Trade points into a prime requisite, or keep your rolled scores.',
-  identity: 'Choose an alignment and languages.',
-  hp_gold: 'Roll your hit points, then your starting gold.',
-  outfit: 'Spend your starting gold on weapons, armour, and gear.',
-  review: 'Name your character, then create it.',
+/** What the roll step says under its title, by the table's method. The other steps have a title alone. */
+const ROLL_DESCRIPTIONS: Record<AbilityScoreMethod, string> = {
+  '3d6': 'Roll 3d6 in order.',
+  '4d6_drop_lowest': 'Roll 4d6 in order and keep the highest three.',
 };
-
-/** The step description of the roll step under 4d6 drop lowest. */
-const ROLL_4D6_DESCRIPTION = 'Roll 4d6 in order for each ability score, and keep the highest three.';
-
-/** The step description of the alignment and languages step for an arcane caster, by the size of the spell book. */
-const IDENTITY_SPELL_DESCRIPTION = 'Choose an alignment, languages, and your first spell.';
-const IDENTITY_SPELLS_DESCRIPTION = 'Choose an alignment, languages, and your first spells.';
-
-/** The step description of the hit points and gold step under maximum hit points. */
-const HP_MAX_DESCRIPTION = 'Take the maximum hit points, then roll your starting gold.';
 
 /** The steps that show the rolled hit points or gold, so the wizard reads the dice from the server for them. */
 const DICE_STEPS: readonly StepId[] = ['hp_gold', 'outfit', 'review'];
@@ -145,19 +123,13 @@ function withRoll(draft: WizardDraft, roll: AbilityRoll): WizardDraft {
   return { ...emptyDraft(), name: draft.name, alignment: draft.alignment, roll, step: 'roll' };
 }
 
-/**
- * The refusal for a stored roll from before ability rolls belonged to a table.
- *
- * @param inGame - Whether the table is a game with no referee.
- */
-function rollBeforeTables(inGame: boolean): WizardProblem {
-  return {
-    step: 'roll',
-    tone: 'info',
-    title: 'Your earlier ability scores no longer count',
-    sentences: [`This ${inGame ? 'game' : 'table'} now sets the rules for new characters.`],
-  };
-}
+/** The refusal for a stored roll from before ability rolls belonged to a table. */
+const ROLL_BEFORE_TABLES: WizardProblem = {
+  step: 'roll',
+  tone: 'info',
+  title: 'Your earlier ability scores no longer count',
+  sentences: [],
+};
 
 /**
  * The draft the wizard opens with at a table, and the news about it. A stored roll the table can't continue,
@@ -165,22 +137,20 @@ function rollBeforeTables(inGame: boolean): WizardProblem {
  *
  * @param userId - The user.
  * @param tableId - The table.
- * @param inGame - Whether the table is a game with no referee.
  */
 function openingDraft(
   userId: string | null,
   tableId: string,
-  inGame: boolean,
 ): { draft: WizardDraft | null; problem: WizardProblem | null } {
   const stored = loadDraft(userId, tableId);
   if (stored?.roll && !rollBelongsTo(stored.roll, tableId)) {
-    return { draft: withoutRoll(stored), problem: rollBeforeTables(inGame) };
+    return { draft: withoutRoll(stored), problem: ROLL_BEFORE_TABLES };
   }
   return { draft: stored, problem: null };
 }
 
 /** What the name field says when the server refuses a name the wizard let through. */
-const NAME_REFUSED = "This name won't work. Try another.";
+const NAME_REFUSED = "This name won't work.";
 
 /**
  * Why the character's name can't be used, worded for the name field, or `null` when it can. The shared check's
@@ -193,7 +163,7 @@ export function characterNameProblem(name: string): string | null {
     case 'empty':
       return 'Enter a name.';
     case 'invisible':
-      return 'Remove tabs and other invisible marks from the name.';
+      return 'Remove tabs and other invisible marks.';
     case 'too_long':
       return displayStringProblem(name, 100);
     case null:
@@ -253,18 +223,14 @@ export function continueBlock(facts: ContinueFacts): { reason: string | null } |
       if (facts.eligible.length === 0)
         return {
           reason:
-            facts.newScores === 'start_again'
-              ? "These ability scores don't qualify for any class. Start again."
-              : facts.newScores === 'roll_again'
-                ? "These ability scores don't qualify for any class. Roll again."
-                : facts.inGame
-                  ? "These ability scores don't qualify for any class. Start a new character."
-                  : "These ability scores don't qualify for any class. Ask the referee to allow another reroll.",
+            facts.newScores === 'none' && !facts.inGame
+              ? 'These scores qualify for no class. Ask the referee for another reroll.'
+              : 'These scores qualify for no class.',
         };
       return null;
     case 'class':
       if (facts.classId === null || !facts.eligible.includes(facts.classId))
-        return { reason: 'Choose a class first.' };
+        return { reason: 'Choose a class.' };
       return null;
     case 'adjust':
       return tradeContinueBlock(facts.adjust);
@@ -274,7 +240,7 @@ export function continueBlock(facts: ContinueFacts): { reason: string | null } |
       if (facts.gold.status === 'loading') return wait;
       if (facts.gold.status === 'unknown') return { reason: facts.gold.message };
       if (facts.cart === 'checking') return wait;
-      if (facts.cart === 'invalid') return { reason: 'Change your cart as the note under it says.' };
+      if (facts.cart === 'invalid') return { reason: 'Check your cart.' };
       return null;
     default:
       return null;
@@ -293,7 +259,7 @@ function WizardDialog({ onClose, onCreated, random }: Omit<CharacterWizardProps,
   const table = useTableDetail();
   const tableId = table?.id ?? '';
   const inGame = table?.kind === 'no_referee';
-  const [opening] = useState(() => openingDraft(userId, tableId, inGame));
+  const [opening] = useState(() => openingDraft(userId, tableId));
   const [draft, setDraft] = useState<WizardDraft>(() => opening.draft ?? emptyDraft());
   const [freshRollId, setFreshRollId] = useState<string | null>(null);
   const [revealedRollId, setRevealedRollId] = useState<string | null>(null);
@@ -471,13 +437,12 @@ function WizardDialog({ onClose, onCreated, random }: Omit<CharacterWizardProps,
           ? {
               step: 'roll',
               title: "You've used all your rerolls",
-              sentences: [
+              sentences:
                 roll !== null
-                  ? 'These are the ability scores you rolled last.'
+                  ? ['These are the ability scores you rolled last.']
                   : inGame
-                    ? NO_REROLLS_IN_GAME
-                    : 'Ask the referee to allow another reroll.',
-              ],
+                    ? []
+                    : ['Ask the referee for another reroll.'],
             }
           : {
               step: 'roll',
@@ -485,8 +450,8 @@ function WizardDialog({ onClose, onCreated, random }: Omit<CharacterWizardProps,
               title: 'You rolled newer ability scores',
               sentences: [
                 roll !== null
-                  ? 'Only your newest ability scores count, so they replace the ones you had here.'
-                  : 'Only your newest ability scores count. Continue in the window where you rolled them.',
+                  ? 'They replace the scores you had here.'
+                  : 'Continue in the window where you rolled them.',
               ],
             },
       );
@@ -587,7 +552,7 @@ function WizardDialog({ onClose, onCreated, random }: Omit<CharacterWizardProps,
             setProblem(explained);
             return;
           }
-          setRecorded({ rollId: statusFor, failure: `${explained.title}. ${explained.sentences.join(' ')}` });
+          setRecorded({ rollId: statusFor, failure: problemText(explained) });
         },
       );
     return () => {
@@ -653,7 +618,7 @@ function WizardDialog({ onClose, onCreated, random }: Omit<CharacterWizardProps,
           if (cancelled) return;
           if (handleRollRefusal(error)) return;
           const explained = explainCreationError(error);
-          setDiceFailure({ key: diceJson, message: `${explained.title}. ${explained.sentences.join(' ')}` });
+          setDiceFailure({ key: diceJson, message: problemText(explained) });
           // A choice that stops the roll, such as a missing first spell, is fixed on its own step.
           if (explained.step !== null && explained.step !== 'review') {
             setProblem(explained);
@@ -755,7 +720,7 @@ function WizardDialog({ onClose, onCreated, random }: Omit<CharacterWizardProps,
     : status !== null && !status.gold_rolled
       ? {
           status: 'unknown',
-          message: 'Roll your starting gold on the hit points and gold step before you shop.',
+          message: 'Roll your starting gold on the hit points and gold step.',
         }
       : diceError !== null
         ? { status: 'unknown', message: diceError }
@@ -790,22 +755,22 @@ function WizardDialog({ onClose, onCreated, random }: Omit<CharacterWizardProps,
                   .reverse()
                   .find((id) => (JSON.parse(cartJson) as CharacterRequest).equip_item_ids?.includes(id));
           if (!cancelled && refused?.code.startsWith('items.equip.') && item && autoEquipped.includes(item)) {
-            const sentence = result.problem ? explainInvalid(result.problem).sentences.join(' ') : '';
+            const sentence = result.problem ? cartSentences(explainInvalid(result.problem)).join(' ') : '';
             setAutoEquipped((ids) => ids.filter((id) => id !== item));
             setDraft((d) => ({ ...d, equip: d.equip.filter((id) => id !== item) }));
             const noun = resolveItemNoun(item, emptyContext()).one;
-            setKitNote(`${sentence} Moved the ${noun} to your pack.`);
+            setKitNote(`${sentence} The ${noun} is in your pack.`);
             return;
           }
           settle(
             !result.valid && result.problem
-              ? { status: 'invalid', sentences: explainInvalid(result.problem).sentences }
+              ? { status: 'invalid', sentences: cartSentences(explainInvalid(result.problem)) }
               : { status: 'ok' },
           );
         },
         (error: unknown) => {
           if (handleRollRefusal(error)) return;
-          settle({ status: 'invalid', sentences: explainCreationError(error).sentences });
+          settle({ status: 'invalid', sentences: cartSentences(explainCreationError(error)) });
         },
       );
     }, CHECK_DELAY_MS);
@@ -1136,16 +1101,6 @@ function WizardDialog({ onClose, onCreated, random }: Omit<CharacterWizardProps,
     table?.settings.ruleset.ability_score_method ??
     '3d6';
   const maxHitPoints = (status?.rules ?? draft.roll?.rules)?.max_hp_at_first_level === true;
-  const stepDescription = (step: StepId): string =>
-    step === 'roll' && method === '4d6_drop_lowest'
-      ? ROLL_4D6_DESCRIPTION
-      : step === 'hp_gold' && maxHitPoints
-        ? HP_MAX_DESCRIPTION
-        : step === 'identity' && magic?.kind === 'arcane'
-          ? bookSize > 1
-            ? IDENTITY_SPELLS_DESCRIPTION
-            : IDENTITY_SPELL_DESCRIPTION
-          : STEP_DESCRIPTIONS[step];
 
   let body;
   if (!scores && draft.step !== 'roll') {
@@ -1171,21 +1126,15 @@ function WizardDialog({ onClose, onCreated, random }: Omit<CharacterWizardProps,
           <h3 ref={stepHeading} tabIndex={-1} className={styles.stepTitle}>
             {STEP_LABELS[step]}
           </h3>
-          <p className={styles.stepDescription}>{stepDescription(step)}</p>
+          {step === 'roll' && <p className={styles.stepDescription}>{ROLL_DESCRIPTIONS[method]}</p>}
         </div>
         {problem && (problem.step === null || problem.step === step) && (
-          <Banner
-            tone={problem.tone ?? 'warning'}
-            title={problem.title}
-            onDismiss={() => setProblem(null)}
-            dismissLabel="Dismiss"
-          >
+          <Banner tone={problem.tone ?? 'warning'} title={problem.title} onDismiss={() => setProblem(null)}>
             {problem.sentences.join(' ')}
           </Banner>
         )}
         {step === 'roll' && (
           <RollStep
-            inGame={inGame}
             roll={draft.roll}
             method={method}
             animate={draft.roll !== null && draft.roll.id === freshRollId}
@@ -1291,7 +1240,6 @@ function WizardDialog({ onClose, onCreated, random }: Omit<CharacterWizardProps,
         )}
         {step === 'review' && adjusted && (
           <ReviewStep
-            inGame={inGame}
             draft={draft}
             scores={adjusted}
             detail={detail}
@@ -1405,8 +1353,8 @@ function WizardDialog({ onClose, onCreated, random }: Omit<CharacterWizardProps,
         description={
           // Discarding a sub-par roll uses no reroll, so it reads as the unlimited case does.
           draft.roll?.rerolls_left === null || offer?.kind === 'sub_par'
-            ? 'This clears your ability scores and every choice so you can roll a new character.'
-            : 'This clears your ability scores and every choice. Rolling new scores uses one of your rerolls.'
+            ? 'This clears your ability scores and every choice.'
+            : 'Rolling new scores uses one of your rerolls.'
         }
         confirmLabel="Start over"
         tone="danger"
