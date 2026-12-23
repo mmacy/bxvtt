@@ -1145,3 +1145,70 @@ describe('a battle on a grid', () => {
     expect(commands.map((row) => row.entries.length)).toEqual([1, 1, 2]);
   });
 });
+
+describe('the blocks of the story in a game with no referee', () => {
+  const party: TextContext = {
+    ...emptyContext(),
+    noReferee: true,
+    members: { 'character-0001': { name: 'Brenna' }, 'character-0002': { name: 'Wren' } },
+  };
+  const none = { pp: 0, gp: 0, ep: 0, sp: 0, cp: 0 };
+  const took = (id: string, gp: number) => ({
+    event_type: 'item_acquired',
+    code: 'item.acquired',
+    visibility: 'player',
+    origin: 'treasure',
+    character_id: id,
+    item_ids: [],
+    item_quantities: {},
+    coins_gp_value: gp,
+    coins: { ...none, gp },
+  });
+  const items = (command: string, events: Record<string, unknown>[], context = party) =>
+    narrateEntry(game(SAM, command, events), context, { lens: false }).items;
+
+  it('sums the treasure of the whole party, with each share folded under it', () => {
+    const [item, ...rest] = items('take_treasure', [took('character-0001', 41), took('character-0002', 40)]);
+    expect(rest).toEqual([]);
+    if (item?.kind !== 'shares') throw new Error('No shares.');
+    expect(item.line.text).toMatch(/^The party takes .*81 gold pieces/);
+    expect(item.shares.map((line) => line.text)).toEqual([
+      expect.stringMatching(/^Brenna .*41 gold pieces/),
+      expect.stringMatching(/^Wren .*40 gold pieces/),
+    ]);
+  });
+
+  it('leaves one share as its own line, and leaves every share a line at a table with a referee', () => {
+    expect(items('take_treasure', [took('character-0001', 41)]).map((item) => item.kind)).toEqual(['line']);
+    const refereed = items('take_treasure', [took('character-0001', 41), took('character-0002', 40)], {
+      ...party,
+      noReferee: false,
+    });
+    expect(refereed.some((item) => item.kind === 'shares')).toBe(false);
+  });
+
+  it("puts the adventure's words before what the trap did, in one block", () => {
+    const [moved, block] = items('move_party', [
+      step('north'),
+      {
+        event_type: 'trap',
+        code: 'exploration.trap.sprung',
+        visibility: 'player',
+        character_id: 'character-0001',
+      },
+      { event_type: 'death', code: 'combat.death', visibility: 'player', target_id: 'character-0001' },
+      {
+        event_type: 'journal_entry_added',
+        code: 'adventure.journal',
+        visibility: 'player',
+        text: 'The floor gives way.',
+        speaker: null,
+      },
+    ]);
+    expect(moved?.kind).toBe('line');
+    if (block?.kind !== 'trap') throw new Error('No trap block.');
+    expect(block.lines[0]?.journal?.text).toBe('The floor gives way.');
+    expect(block.lines[1]?.text).toBe('A trap springs on Brenna.');
+    expect(block.lines).toHaveLength(3);
+  });
+});

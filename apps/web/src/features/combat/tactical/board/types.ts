@@ -56,6 +56,8 @@ export interface Sprite {
   flash: OffscreenCanvas;
   /** The first row of the picture that the figure reaches. */
   top: number;
+  /** Whether the picture is a counter with letters, which never turns to face the other way. */
+  counter?: boolean;
 }
 
 export interface BoardToken {

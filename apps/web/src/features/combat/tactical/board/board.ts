@@ -222,7 +222,6 @@ export class Board {
   private scenery: Scenery | null = null;
   private signature: string | null = null;
   private unseen: readonly Square[] = [];
-  private fires = new Map<number, { x: number; y: number; row: number; index: number }[]>();
   private placed = new Map<string, Placed>();
   private highlights: BoardHighlights = {};
   private bodies: readonly BoardBody[] = [];
@@ -378,12 +377,6 @@ export class Board {
     this.plan = planScenery(this.field);
     this.signature = signature;
     this.scenery = buildScenery(this.plan);
-    this.fires = new Map();
-    this.scenery.fires.forEach((fire, index) => {
-      const row = this.fires.get(fire.row) ?? [];
-      row.push({ ...fire, index });
-      this.fires.set(fire.row, row);
-    });
     if (sizeChanged && !this.follow) this.framed = true;
     // The first battlefield shows whole until the screen frames something or the user moves the camera.
     if (first && !this.followed) this.framed = true;
@@ -1265,10 +1258,8 @@ export class Board {
     const { height } = field;
     const [, oy] = field.origin;
     const { floor, left, top, rows } = scenery;
-    const beat = Math.floor(now / 125);
     scene.drawImage(floor, left, top);
     drawUnseenShade(scene, field.origin, this.unseen);
-    this.#drawFires(scene, -1, beat, view);
     this.#drawFloorMarks(scene, field, now);
 
     const firstRow = Math.max(0, Math.floor(view.top / TILE_H) - 1);
@@ -1283,43 +1274,15 @@ export class Board {
     for (let row = firstRow; row <= lastRow; row++) {
       const strip = rows[row];
       if (strip) scene.drawImage(strip.canvas, left, strip.top);
-      this.#drawFires(scene, row, beat, view);
       const tokens = standing.get(row);
       if (!tokens) continue;
       tokens.sort((a, b) => a.pos[0] - b.pos[0]);
       for (const token of tokens) this.#drawToken(scene, field, token, now);
     }
-    this.#drawFires(scene, height, beat, view);
     // Hit points go on top of every figure, so a figure in the next row doesn't cover them.
     for (const token of this.placed.values()) this.#drawHitPoints(scene, field, token);
     for (const token of this.placed.values()) this.#drawUnseenMark(scene, field, token);
     this.#drawSparks(scene, now);
-  }
-
-  #drawFires(
-    scene: Ctx,
-    row: number,
-    beat: number,
-    view: { left: number; top: number; width: number; height: number },
-  ): void {
-    const fires = this.fires.get(row);
-    if (!fires) return;
-    const pictures = flames();
-    for (const fire of fires) {
-      if (fire.x < view.left - 40 || fire.x > view.left + view.width + 40) continue;
-      if (fire.y < view.top - 40 || fire.y > view.top + view.height + 40) continue;
-      const flicker = this.ambient ? (Math.imul(beat + fire.index * 7, 2654435761) >>> 16) % 6 : 0;
-      const reach = 19 + flicker * 0.7;
-      const glow = scene.createRadialGradient(fire.x, fire.y - 3, 0, fire.x, fire.y - 3, reach);
-      glow.addColorStop(0, 'rgba(255, 176, 84, 0.34)');
-      glow.addColorStop(0.5, 'rgba(255, 140, 60, 0.12)');
-      glow.addColorStop(1, 'rgba(255, 120, 40, 0)');
-      scene.globalCompositeOperation = 'lighter';
-      scene.fillStyle = glow;
-      scene.fillRect(fire.x - reach, fire.y - 3 - reach, reach * 2, reach * 2);
-      scene.globalCompositeOperation = 'source-over';
-      scene.drawImage(at(pictures, flicker % pictures.length), fire.x - 2, fire.y - 7);
-    }
   }
 
   #drawFloorMarks(scene: Ctx, field: SceneField, now: number): void {
@@ -1548,7 +1511,7 @@ export class Board {
         scene.rotate(Math.PI / 2);
         scene.drawImage(picture, -box.w / 2, -box.h / 2, box.w, box.h);
       } else {
-        if (token.flip) {
+        if (token.flip && token.sprite.counter !== true) {
           scene.translate(box.x + box.w, box.y);
           scene.scale(-1, 1);
         } else scene.translate(box.x, box.y);

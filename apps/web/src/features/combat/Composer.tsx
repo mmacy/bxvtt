@@ -21,6 +21,7 @@ import {
   useDeclarations,
   useFullEquipmentCatalog,
   useMonsterCatalog,
+  useNoReferee,
   useRevision,
   useSendDeclaration,
   useRulesEntry,
@@ -350,6 +351,7 @@ export function Composer({
   const member = useClassParts(declarer);
   const { view, ctx } = useSpellScene(declarer.id, useTextContext());
   const { declare, pending } = useSendDeclaration();
+  const noReferee = useNoReferee();
   // bxapi's map says who can turn and why not, and a member whose class never turns gets no tab (spec 217, C-26).
   const turning = turningRejections(encounter, member.id);
   const lists = stealthLists(encounter, currentProjection(useDeclarations(), useRevision()));
@@ -643,7 +645,7 @@ export function Composer({
         {tab === 'hide' && (
           <div className={styles.choiceRow}>
             <p className={styles.choiceHint}>
-              {member.name} slips into the shadows to set up a back-stab. The referee rolls in secret.
+              {noReferee ? 'The game rolls in secret.' : 'The referee rolls in secret.'}
             </p>
             {current?.action === 'hide' && refusal && <span className={styles.tileRefusal}>{refusal}</span>}
             <Button
@@ -661,7 +663,6 @@ export function Composer({
         )}
         {tab === 'hold' && (
           <div className={styles.choiceRow}>
-            <p className={styles.choiceHint}>{member.name} stays put and does nothing this round.</p>
             {current?.action === 'hold' && refusal && <span className={styles.tileRefusal}>{refusal}</span>}
             <Button
               size="sm"
@@ -1309,9 +1310,7 @@ function SpellTargets({
   const mode = chosenUsage(modes, modeKey);
   if (entry.loading) return <Skeleton lines={2} />;
   if (!spell || !mode)
-    return (
-      <p className={styles.choiceHint}>This spell&apos;s details didn&apos;t load. Try again in a moment.</p>
-    );
+    return <p className={styles.choiceHint}>This spell&apos;s details didn&apos;t load.</p>;
 
   const targeting = mode.targeting ?? null;
   const name = capitalize(spellFormName(spellId, reversed, ctx));
@@ -1687,7 +1686,6 @@ function MoveChoices({
               icon="footprints"
               title={`Close in on ${theGroup(viewLabels(group))}`}
               meta={formatFeet(distance, 'short')}
-              note="Move toward them without attacking."
               disabledReason={verdict.disabledReason}
               position={verdict.position}
               refusal={refusal}
@@ -1701,7 +1699,7 @@ function MoveChoices({
         <Tile
           icon="shield"
           title="Fighting withdrawal"
-          note="Back away, facing the enemy, without attacking."
+          note="Back away facing the enemy."
           disabledReason={stuck}
           refusal={refusal}
           label="Fighting withdrawal"
@@ -1712,7 +1710,7 @@ function MoveChoices({
         <Tile
           icon="footprints"
           title="Retreat"
-          note="Turn and run without attacking."
+          note="Turn and run."
           disabledReason={stuck}
           refusal={refusal}
           label="Retreat"

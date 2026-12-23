@@ -28,9 +28,11 @@ import {
 import {
   battleRound,
   describeProblem,
+  formatShortcut,
   kindPhrase,
   PersonToken,
   useCaller,
+  useAway,
   useCanDeclare,
   useCanResolveRound,
   useDeclarations,
@@ -39,6 +41,8 @@ import {
   useFullEquipmentCatalog,
   useIsReferee,
   useIsYours,
+  useMember,
+  useNoReferee,
   useParty,
   usePlayerView,
   usePreferences,
@@ -94,6 +98,7 @@ import {
   type ItemKind,
   type MemberGear,
 } from './model';
+import { opensWithFreeRound, useOpening } from './opening';
 import { useBattlePeople, useCombatPeople, type BattlePerson, type CombatPeople } from './people';
 import { useViewportWidth } from './phoneView';
 import { PlaybackStrip, stripHasContent } from './PlaybackStrip';
@@ -112,8 +117,9 @@ import { RangeTrack } from './RangeTrack';
 import { useRowOrder } from './rowOrder';
 import { MonsterRoster, RefereeActions } from './RefereeTools';
 import { useCombatUi } from './state';
-import { usePlayback, usePublishPlayback } from './usePlayback';
-import { useOrderGiver, useWaitingFor, waitingNames } from './waiting';
+import { usePlayback, usePlaybackStory, usePublishPlayback } from './usePlayback';
+import { FightLastStanding } from './FightLastStanding';
+import { useOrderGiver, useRoundWaitLine, useWaitingFor, waitingNames } from './waiting';
 import { useRecordSnapshots } from './useSnapshots';
 import styles from './combat.module.css';
 
@@ -128,7 +134,9 @@ const BATTLE_EVENTS = new Set([
 /** A resolved round, or anything else that happens in the fight, such as the monsters' free round. */
 function isRound(entry: GameEntry): boolean {
   return (
-    entry.command_type === 'resolve_battle_round' || entry.events.some((e) => BATTLE_EVENTS.has(e.event_type))
+    entry.command_type === 'resolve_battle_round' ||
+    entry.events.some((e) => BATTLE_EVENTS.has(e.event_type)) ||
+    opensWithFreeRound(entry.events)
   );
 }
 
@@ -167,7 +175,8 @@ export function useBattleQuickActions(enabled: boolean): QuickAnswer {
         member === null ||
         !encounter.declarers.includes(member.id) ||
         declared.includes(member.id) ||
-        !people.isMine(member.id)
+        // A deserter's only control is the offer, so someone who stands in for their player has it too.
+        !(people.isMine(member.id) || (person.deserting && people.standsIn(member.id)))
       )
         continue;
       if (person.deserting) {
@@ -223,9 +232,7 @@ export const QUICK_ICONS: Record<QuickAction['kind'], IconName> = {
 export function quickTooltip(quick: QuickAction, name: string): string {
   if (quick.source === 'previous') return `Declare last round's action again for ${name}`;
   if (quick.note) return quick.note;
-  return quick.body
-    ? `Declare this for ${name}, and change it any time before the round resolves`
-    : `Open ${name}'s spells to choose one to declare`;
+  return quick.body ? `Declare this for ${name}` : `Open ${name}'s spells to choose one to declare`;
 }
 
 /** The icon of an offer's button: the repeat icon for last round's action, and the action's icon otherwise. */
@@ -412,8 +419,10 @@ export function BattleBoard() {
       (!waitForDeclarations || entry.revision <= (declaredHigh ?? 0)),
     [revision, waitForDeclarations, declaredHigh],
   );
+  const afterSeq = useOpening();
   const playback = usePlayback({
     accept,
+    ...(afterSeq === undefined ? {} : { afterSeq }),
     history: true,
     historyFrom: battleStart,
     pauseNew: startPaused,
@@ -440,8 +449,10 @@ export function BattleBoard() {
   );
   // The shell holds its end screen, the top bar shows the playing round, and the party panel follows the beats.
   usePublishPlayback(playback, party);
+  // The story has each line of a round once its beat plays.
+  usePlaybackStory(playback, isRound);
 
-  // While a round plays back, and while the last round of a battle that has ended plays, the board never gets
+  // A collapsed board: while a round plays back, and while the last round of a battle that has ended plays, it never gets
   // shorter than it was at rest before the round, so its top edge doesn't move when the result arrives, between
   // beats, or when the rows lose their controls and the footer goes in the last round. The render that brings the
   // result has already changed the board, so the height comes from the last render at rest. Collapse, Expand, and
@@ -450,7 +461,6 @@ export function BattleBoard() {
   const board = useRef<HTMLDivElement>(null);
   const restHeight = useRef<number | null>(null);
   const held = useRef<{ height: number; key: string } | null>(null);
-  const endHeight = useRef<number | null>(null);
   // The revision the battle ended at. Someone may act before this viewer's playback ends, and the summary is of
   // the battle, not of that command.
   const endRevision = useRef<number | null>(null);
@@ -461,13 +471,12 @@ export function BattleBoard() {
   useLayoutEffect(() => {
     const node = board.current;
     if (!node) return;
-    // On a phone the board fills the stage in every state, so there is no height to hold, and one from before a resize
-    // would make it taller than the stage (#136).
-    if (phone) {
+    // An open board fills the stage in every state, so there is no height to hold, and one from before a resize would
+    // make it taller than the stage (#136).
+    if (phone || !collapsed) {
       node.style.minHeight = '';
       held.current = null;
       restHeight.current = null;
-      endHeight.current = null;
       return;
     }
     if (!playback.playing && !ended) {
@@ -487,12 +496,10 @@ export function BattleBoard() {
     );
     held.current = { height, key: holdKey };
     node.style.minHeight = `${height}px`;
-    if (ended) endHeight.current = height;
   });
   useLayoutEffect(() => {
     // A pursuit can turn back into a battle while the board is still up, and that battle ends on its own.
     if (!ended) {
-      endHeight.current = null;
       endRevision.current = null;
       return;
     }
@@ -513,7 +520,7 @@ export function BattleBoard() {
           store,
           afterSeq,
           document.activeElement?.closest<HTMLElement>('[data-battle-board]') ?? null,
-          { played: true, fromHeight: endHeight.current, endRevision: endRevision.current },
+          { played: true, endRevision: endRevision.current },
         );
     };
   }, [store]);
@@ -550,7 +557,9 @@ export function BattleBoard() {
   // A row's controls go while a round plays back for the first time. When the control a keyboard user was on goes with them, focus
   // moves to the playback strip's first control that works, Play or Pause, rather than to the page.
   const focusInList = useRef(false);
-  const roundShown = playback.fresh && playback.current?.digest.round != null;
+  // The monsters' free round at the start of a battle has no number, and the board shows it as it shows any round.
+  const opens = playback.fresh && opensWithFreeRound(playback.current?.events ?? []);
+  const roundShown = playback.fresh && (opens || playback.current?.digest.round != null);
   useLayoutEffect(() => {
     if (!roundShown || !focusInList.current) return;
     const active = document.activeElement;
@@ -564,10 +573,7 @@ export function BattleBoard() {
   // A played round's rows read the scene from the round's start: its group counts, its fallen, and each member's
   // gear, so no row says that a monster fell or a flask is gone before the beat that shows it (spec 218, N-13).
   // It's the same round the rows lock to below (`lockedRound`), worked out before the board's early return.
-  const roundStart =
-    playback.fresh && playback.playing && playback.current?.digest.round != null
-      ? (playback.current.before ?? null)
-      : null;
+  const roundStart = roundShown && playback.playing ? (playback.current?.before ?? null) : null;
   // The people come from there too, because a retainer who deserts leaves the party in the entry that ends the fight.
   const heldParty = roundStart ?? (liveEncounter === null ? lastBattle : null);
   const people = useCombatPeople(heldParty);
@@ -602,11 +608,12 @@ export function BattleBoard() {
     const remembered = rememberedDeclarations[`${tableId}:${memberId}`];
     return remembered?.round === lockedRound ? remembered.declaration : null;
   };
-  const round = playingRound ?? battleRound(encounter) ?? 1;
+  // The monsters' free round is over in the view, which then counts it, so the heading names it by that count.
+  const round =
+    playingRound ?? (opens && encounter.battle_round ? encounter.battle_round : battleRound(encounter)) ?? 1;
   const declarers = declarations?.declarers ?? encounter.declarers;
   const declared = declarations?.declared ?? [];
   const mine = declarers.filter((id) => people.isMine(id));
-  const waiting = declarers.filter((id) => !declared.includes(id));
   const track = playback.track ?? liveTrack;
   // A phone has no collapsed board: Map takes its place.
   const folded = collapsed && !phone;
@@ -620,11 +627,12 @@ export function BattleBoard() {
   return (
     <div
       ref={board}
-      // At 640 px and wider the expanded board takes its full height for the whole battle and scrolls as one, so
+      // At 640 px and wider the expanded board fills the stage for the whole battle and scrolls as one, so
       // opening a composer or a footer line never changes its size (spec 217, K-16, #118).
       className={cx(styles.board, phone && styles.boardFull, !phone && !collapsed && styles.boardFixed)}
       aria-label={`Battle, round ${round}`}
       role="region"
+      tabIndex={-1}
       data-battle-board=""
     >
       <header className={cx(styles.boardHead, styles.headKeepClose)}>
@@ -717,6 +725,8 @@ export function BattleBoard() {
         </div>
       )}
 
+      <FightLastStanding />
+
       {!folded && (
         <>
           {/* While a round plays back, the rows and the footer show that round, with no controls for the next
@@ -749,7 +759,7 @@ export function BattleBoard() {
                   attackKind={projection?.attack_kinds?.[member.id] ?? null}
                   shown={playback.track?.members[member.id] ?? null}
                   playing={playback.track !== null}
-                  playedRound={lockedRound !== null}
+                  playedRound={lockedRound !== null || opens}
                   played={playedDeclaration(member.id)}
                   playedScene={playedScene}
                   ended={holding}
@@ -769,10 +779,9 @@ export function BattleBoard() {
         </>
       )}
 
-      {!holding && !folded && (
+      {!holding && !folded && !opens && (
         <RoundFooter
           phone={phone}
-          round={battleRound(encounter) ?? 1}
           declarers={declarers}
           declared={declared}
           mine={mine}
@@ -781,7 +790,6 @@ export function BattleBoard() {
           unchecked={declarations?.preview_unavailable === true}
           failed={declarations?.resolve_failed ?? null}
           ctx={ctx}
-          waiting={<WaitingSummary waiting={waiting} people={people} />}
           playing={playback.playing}
           playingRound={lockedRound}
           quicks={quicks}
@@ -942,6 +950,11 @@ function MemberRow({
   const declaration = lensOff ? undefined : declarations?.declarations[member.id];
   const refusals = lensOff ? NO_REFUSALS : given;
   const owner = people.ownerOf(member.id);
+  // Someone who declared in place of the member's own player has the credit.
+  const stoodIn = useMember(
+    declarations?.declared_for?.[member.id] === undefined ? null : declarations.declared_by[member.id],
+  );
+  const declaredLabel = stoodIn === null ? 'Declared' : `Declared by ${stoodIn.name}`;
   const giver = useOrderGiver(people)(member.id);
   const mine = people.isMine(member.id);
   const deserting = shown ? shown.deserting === true : member.deserting;
@@ -953,7 +966,7 @@ function MemberRow({
   const down = shown ? shown.down : dead || (hp !== null && hp <= 0);
   const confused = !down && conditions.includes(CONFUSED);
   // While a round plays back, the row shows the beat on screen, so it offers nothing to declare yet.
-  const quick = mine && canAct && !declaration && !playing ? offered : null;
+  const quick = (mine || deserting) && canAct && !declaration && !playing ? offered : null;
   const [error, setError] = useState<string | null>(null);
   const reasonId = useId();
   const showReason = refusals.length > 0 && !composing;
@@ -1029,7 +1042,7 @@ function MemberRow({
       <span className={styles.statusDeclared}>
         <Icon name="check" size={14} />
         <span>
-          <span className={styles.declaredLabel}>Declared: </span>
+          <span className={styles.declaredLabel}>{declaredLabel}: </span>
           {describeDeclaration(declaration, ctx, gear, attackKind, scene)}
         </span>
       </span>
@@ -1049,9 +1062,9 @@ function MemberRow({
     status = composing ? (
       <span className={styles.statusChoosing}>Choosing…</span>
     ) : quick?.reason ? (
-      <span className={styles.statusMuted}>Not declared yet. {quick.reason}</span>
+      <span className={styles.statusMuted}>Not declared. {quick.reason}</span>
     ) : (
-      <span className={styles.statusChoosing}>Not declared yet</span>
+      <span className={styles.statusChoosing}>Not declared</span>
     );
   } else {
     status = (
@@ -1164,6 +1177,7 @@ function MemberRow({
         <div className={styles.memberActions}>
           {canAct && !declaration && !composing && quick && (
             <Button
+              className={styles.offer}
               size={controlSize}
               variant="secondary"
               icon={offerIcon(quick)}
@@ -1242,11 +1256,6 @@ function MemberRow({
   );
 }
 
-/** What happens to the people who haven't declared when a referee resolves the round without them. */
-function undeclaredDo(deserter: boolean): string {
-  return deserter ? "holds, or flees if they're deserting" : 'holds';
-}
-
 /**
  * What the confirm of **Resolve now** says about the people who haven't declared: who holds and who flees.
  *
@@ -1261,9 +1270,12 @@ export function resolveNowText(holding: readonly string[], fleeing: readonly str
   return `${undeclared(holding, 'hold')}${others}`;
 }
 
+/** What the footer says when bxapi refused the round as a whole, after everyone declared. */
+const ONE_REFUSED = "One action won't work. Change it.";
+
 /**
  * What starts the round, for the board's footer: everyone declaring with automatic resolution, and otherwise the
- * caller or a referee. A referee also learns what "Resolve now" does.
+ * caller or a referee. A game with no referee has its own line, from `useRoundWaitLine`.
  */
 export function roundStartNote(facts: {
   auto: boolean;
@@ -1275,41 +1287,25 @@ export function roundStartNote(facts: {
   refused: readonly string[] | boolean;
   /** Whether this user may resolve the round once everyone has declared. */
   canResolve: boolean;
-  /** Whether this user may resolve the round now, before everyone has declared. */
-  early: boolean;
   /** The caller's name, or `null` when the user is the caller or the table has none. */
   caller: string | null;
-  /** Whether a deserter hasn't declared, who flees when the round resolves without them. */
-  deserter?: boolean;
   /** Whether the server tried to resolve the round and failed, so it waits for someone to try again. */
   failed?: boolean;
 }): string | null {
-  const { everyone, refused, canResolve, early, caller, deserter = false, failed = false } = facts;
+  const { everyone, refused, canResolve, caller, failed = false } = facts;
   const auto = facts.auto && !failed;
   const resolver = caller ? `${caller} (the caller) or the referee` : 'the caller or the referee';
-  let note: string;
-  const names = Array.isArray(refused) ? refused : [];
-  const blocked = blockedNote(names);
-  if (blocked !== null) note = blocked;
-  else if (everyone && refused === true)
-    note = "Everyone has declared, but one action won't work. Change it to go on.";
-  else if (auto)
-    note = everyone
-      ? 'Everyone has declared, so the round resolves now.'
-      : 'The round resolves by itself as soon as everyone has declared.';
+  const blocked = blockedNote(Array.isArray(refused) ? refused : []);
+  if (blocked !== null) return blocked;
+  if (everyone && refused === true) return ONE_REFUSED;
+  if (auto) return everyone ? null : 'The round resolves when everyone has declared.';
   // The banner of the failure says what to do, beside Resolve now.
-  else if (failed && canResolve) return null;
-  else if (everyone)
-    note = canResolve
-      ? "Everyone has declared. Resolve the round when you're ready."
-      : `Everyone has declared. Waiting for ${resolver} to resolve the round.`;
-  else
-    note = canResolve
-      ? 'When everyone has declared, you resolve the round.'
-      : `When everyone has declared, ${resolver} resolves the round.`;
-  return early && names.length === 0
-    ? `${note} Resolve now starts it at once, and anyone who hasn't declared ${undeclaredDo(deserter)}.`
-    : note;
+  if (failed && canResolve) return null;
+  if (everyone)
+    return canResolve ? 'Everyone has declared.' : `Waiting for ${resolver} to resolve the round.`;
+  return canResolve
+    ? 'When everyone has declared, you resolve the round.'
+    : `When everyone has declared, ${resolver} resolves the round.`;
 }
 
 /**
@@ -1327,7 +1323,7 @@ function ResolveFailedBanner({ failure }: { failure: ResolveFailure }) {
       ? {
           title: undefined,
           detail:
-            "The round didn't resolve, because the game server returned an unexpected response. Change someone's action or try again. If it keeps happening, contact the server host.",
+            "The round didn't resolve. Change an action or try again. If it keeps happening, tell the server host.",
         }
       : describeProblem(
           new BxvttProblemError({
@@ -1348,7 +1344,6 @@ function ResolveFailedBanner({ failure }: { failure: ResolveFailure }) {
 }
 
 function RoundFooter({
-  round,
   declarers,
   declared,
   mine,
@@ -1357,7 +1352,6 @@ function RoundFooter({
   unchecked,
   failed,
   ctx,
-  waiting,
   playing,
   playingRound = null,
   phone = false,
@@ -1367,8 +1361,6 @@ function RoundFooter({
 }: {
   /** Whether the board is the phone battle view, where the action bar already holds the note and Resolve round. */
   phone?: boolean;
-  /** The round being declared. */
-  round: number;
   declarers: string[];
   declared: string[];
   mine: string[];
@@ -1380,7 +1372,6 @@ function RoundFooter({
   /** Why the server couldn't resolve the round by itself, or `null`. */
   failed: ResolveFailure | null;
   ctx: TextContext;
-  waiting: React.ReactNode;
   /** Whether a resolved round is playing back, which dims the footer. */
   playing: boolean;
   /**
@@ -1397,7 +1388,8 @@ function RoundFooter({
   const settings = useTableSettings();
   const canResolve = useCanResolveRound();
   const canResolveEarly = useCanResolveRound({ early: true });
-  const { resolve, pending } = useSendDeclaration();
+  const { resolve, holdForAway, pending } = useSendDeclaration();
+  const away = useAway();
   const all = useDeclareAll();
   const [confirming, setConfirming] = useState(false);
   const caller = useCaller();
@@ -1410,19 +1402,33 @@ function RoundFooter({
     mine.filter((id) => !declared.includes(id)),
   );
   const flees = (id: string) => people.isDeserting(id) && !immobile.includes(id);
-  const deserter = missing.some((id) => people.isDeserting(id));
-  const early = !everyone && canResolveEarly.allowed && declarers.length > 0;
-  const note = roundStartNote({
-    auto,
-    everyone,
-    refused: refused.length > 0 ? refused.map((id) => memberName(id, ctx)) : general.length > 0,
-    canResolve: canResolve.allowed,
-    early,
-    caller: caller.isMe ? null : (caller.member?.name ?? null),
-    deserter,
-    failed: failed !== null,
-  });
+  const noReferee = useNoReferee();
+  const waitLine = useRoundWaitLine(missing, people);
+  // The wait line beside the button names whom it is for. A deserter has Flee in their row, and never holds.
+  const holds =
+    noReferee &&
+    missing.some(
+      (id) => !people.isDeserting(id) && people.standsIn(id) && away.has(people.ownerOf(id)?.user_id ?? ''),
+    );
+  // With no referee, nobody resolves a round by hand, but for a round that failed or that bxapi refused.
+  const early = !noReferee && !everyone && canResolveEarly.allowed && declarers.length > 0;
   const refusedNames = refused.map((id) => memberName(id, ctx));
+  const note = noReferee
+    ? (blockedNote(refusedNames) ?? (everyone && general.length > 0 ? ONE_REFUSED : waitLine))
+    : roundStartNote({
+        auto,
+        everyone,
+        refused: refusedNames.length > 0 ? refusedNames : general.length > 0,
+        canResolve: canResolve.allowed,
+        caller: caller.isMe ? null : (caller.member?.name ?? null),
+        failed: failed !== null,
+      });
+  // One press declares for everyone, so it's the board's main button once each has last round's action to repeat.
+  const undeclared = mine.filter((id) => !declared.includes(id));
+  const repeats =
+    noReferee &&
+    undeclared.length > 0 &&
+    undeclared.every((id) => quicks.actions?.[id]?.source === 'previous');
   // The round can't resolve while a declared action won't work. A hold for the members who haven't declared
   // never replaces one.
   const blocked = blockedReason(refusedNames);
@@ -1445,12 +1451,12 @@ function RoundFooter({
     );
 
   return (
-    <footer className={styles.boardFoot}>
+    <footer className={cx(styles.boardFoot, noReferee && !playing && styles.footStuck)}>
       {/* The content dims, and the footer's background stays opaque over the rows that scroll under it. */}
       <div className={cx(styles.footContent, playing && styles.dimmedForPlayback)}>
         {general.length > 0 && (
           <Banner tone="danger" title="The round can't resolve" className={styles.footBanner}>
-            {general.join(' ')} Change an action and try again.
+            {general.join(' ')}
           </Banner>
         )}
         {failed !== null && <ResolveFailedBanner failure={failed} />}
@@ -1461,10 +1467,7 @@ function RoundFooter({
             {unchecked && !phone && (
               <p role="status" className={cx(styles.progressNote, styles.uncheckedNote)}>
                 <Icon name="info" size={14} />
-                <span>
-                  Actions can't be checked right now. If one won't work, you'll find out when the round
-                  resolves.
-                </span>
+                <span>Actions can&apos;t be checked right now.</span>
               </p>
             )}
             {/* The count and the note share one polite live region, so a new count or a blocked round is
@@ -1475,11 +1478,11 @@ function RoundFooter({
                   <span className={styles.progressCount}>
                     {declared.length} of {declarers.length}
                   </span>{' '}
-                  declared for round {round}
+                  declared
                 </span>
-                {!phone && waiting}
+                {!phone && !noReferee && <WaitingSummary waiting={missing} people={people} />}
               </div>
-              {!phone && note !== null && <span className={styles.progressNote}>{note}</span>}
+              {(!phone || noReferee) && note !== null && <span className={styles.progressNote}>{note}</span>}
             </div>
           </div>
           <div className={styles.footActions}>
@@ -1488,15 +1491,28 @@ function RoundFooter({
             {offers.length > 1 && !playing && (
               <Button
                 size={phone ? 'md' : 'sm'}
-                variant="secondary"
+                variant={repeats && offers.length === undeclared.length ? 'primary' : 'secondary'}
                 icon="check"
                 loading={all.busy || quicks.pending}
                 tooltip={declareAllTooltip(offers, ctx)}
+                // With no referee the action bar leaves the button to the board, so the key shows here.
+                shortcut={noReferee && !phone ? formatShortcut('shift+a') : undefined}
                 onClick={() => {
                   if (!quicks.pending) void all.declareAll(offers);
                 }}
               >
                 Declare all {offers.length}
+              </Button>
+            )}
+            {holds && !playing && (
+              <Button
+                size={phone ? 'md' : 'sm'}
+                variant="secondary"
+                icon="pause"
+                loading={pending}
+                onClick={() => void holdForAway()}
+              >
+                Have them hold
               </Button>
             )}
             {/* On a phone the referee keeps Resolve now here, because the action bar doesn't offer it. */}
@@ -1505,7 +1521,6 @@ function RoundFooter({
                 size={phone ? 'md' : 'sm'}
                 variant="ghost"
                 icon="flag"
-                tooltip={`Resolve the round at once, and anyone who hasn't declared ${undeclaredDo(deserter)}`}
                 disabled={blocked !== null}
                 disabledReason={blocked}
                 onClick={() => setConfirming(true)}
@@ -1514,11 +1529,18 @@ function RoundFooter({
               </Button>
             )}
             {/* On a phone the action bar offers Resolve round when the table resolves by hand, so the footer shows it
-                only when the bar doesn't. */}
+                only when the bar doesn't. With no referee the board has every control of the round. */}
             {everyone &&
               (canResolve.allowed || canResolveEarly.allowed) &&
               (!auto || general.length > 0 || blocked !== null) &&
-              !(phone && canResolve.allowed && !auto && general.length === 0 && blocked === null) && (
+              !(
+                phone &&
+                !noReferee &&
+                canResolve.allowed &&
+                !auto &&
+                general.length === 0 &&
+                blocked === null
+              ) && (
                 <Button
                   size={phone ? 'md' : 'sm'}
                   variant="primary"
@@ -1528,7 +1550,7 @@ function RoundFooter({
                   disabledReason={resolveBlocked}
                   onClick={() => void resolve()}
                 >
-                  {failed === null ? 'Resolve round' : 'Resolve now'}
+                  {failed === null || noReferee ? 'Resolve round' : 'Resolve now'}
                 </Button>
               )}
           </div>

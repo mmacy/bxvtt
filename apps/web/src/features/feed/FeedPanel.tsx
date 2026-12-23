@@ -6,11 +6,12 @@ import {
   useAlone,
   useHere,
   placeKey,
-  useFeed,
   useMembers,
   useOlderFeed,
   usePlayerView,
   useRefereeLens,
+  useStoryFeed,
+  useStoryHold,
   useTableId,
   useTableStoreApi,
   useTableUser,
@@ -73,7 +74,7 @@ const renderRow = (row: FeedRow) => <FeedRowView row={row} />;
 export function FeedPanel() {
   const tableId = useTableId();
   const store = useTableStoreApi();
-  const feed = useFeed();
+  const { entries: feed, settled, partial } = useStoryFeed();
   const me = useTableUser();
   const members = useMembers();
   const lens = useRefereeLens();
@@ -112,7 +113,6 @@ export function FeedPanel() {
   const searchRef = useRef<HTMLInputElement | null>(null);
   const activeFilter: FeedFilter =
     (filter === 'hidden' && !lens) || (filter === 'chat' && alone) ? 'all' : filter;
-  const lastSeq = feed.at(-1)?.seq ?? 0;
 
   useEffect(() => writeLastSeen(tableId, seenSeq), [tableId, seenSeq]);
 
@@ -260,10 +260,18 @@ export function FeedPanel() {
   // announces arrivals in the dungeon. On a phone the story is a drawer over the map, so it reads them.
   const mapShown = pageFits;
   const [announcement, setAnnouncement] = useState('');
-  const announced = useRef(lastSeq);
+  const announced = useRef<{ upTo: number; after: ReadonlySet<number> }>({ upTo: settled, after: new Set() });
   useEffect(() => {
-    const fresh = feed.filter((entry) => entry.seq > announced.current);
-    announced.current = Math.max(announced.current, lastSeq);
+    const { upTo, after } = announced.current;
+    // An entry that the board still plays waits until it is whole. What people write meanwhile is read at once.
+    const whole = feed.filter((entry) => entry.seq > upTo && !after.has(entry.seq) && entry.seq !== partial);
+    announced.current = {
+      upTo: Math.max(upTo, settled),
+      after: new Set([...after, ...whole.map((entry) => entry.seq)].filter((seq) => seq > settled)),
+    };
+    // The board's strip has read these out, beat by beat.
+    const { spoken } = useStoryHold.getState();
+    const fresh = whole.filter((entry) => !spoken.has(entry.seq));
     // A hidden feed stays quiet. The dock's tab shows the count of new entries instead.
     if (!shown) return;
     const lines = fresh
@@ -281,7 +289,7 @@ export function FeedPanel() {
       )
       .filter((line): line is string => line !== null);
     if (lines.length > 0) setAnnouncement(lines.slice(-3).join(' '));
-  }, [feed, lastSeq, selfId, ctx, lens, nameOf, unnamed, shown, mapShown]);
+  }, [feed, settled, partial, selfId, ctx, lens, nameOf, unnamed, shown, mapShown]);
 
   useFeedSounds(feed, selfId);
 

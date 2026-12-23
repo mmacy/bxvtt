@@ -2,7 +2,7 @@ import type { FeedEntry, GameState } from '@bxvtt/shared/protocol';
 import { act, waitFor } from '@testing-library/react';
 import { useEffect, useMemo, useRef } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { useCombatStage, useGame } from '@/app';
+import { storyFeed, useCombatStage, useGame, useStoryHold } from '@/app';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { renderWithTable } from '@/app/testing/renderWithTable';
 import type { Board } from './board';
@@ -219,6 +219,39 @@ describe('tactical playback', () => {
     await waitFor(() => expect(seen.current?.playback.playing).toBe(false));
     expect(held()).toBe(false);
     expect(useCombatStage.getState().playing).toBe(false);
+  });
+
+  it('gives the story each event once the board has shown it', async () => {
+    const { board, finish, current } = gatedBoard();
+    const { game, send, receive, store } = mount(board);
+    const next = advance(game);
+    const [first, second] = [
+      moved('monster-0001', [
+        [16, 18],
+        [16, 19],
+      ]),
+      moved('monster-0002', [
+        [17, 18],
+        [17, 19],
+      ]),
+    ];
+    const entry = entryAt(next, [first, second]);
+    /** How many of the entry's events the story has, or `null` while it has none of the entry. */
+    const told = () => {
+      const { entries } = storyFeed(store.getState().feed, useStoryHold.getState().hold);
+      const shown = entries.find((candidate) => candidate.seq === entry.seq);
+      return shown?.kind === 'game' ? shown.events.length : null;
+    };
+    send(entry);
+    receive(next);
+    expect(told()).toBeNull();
+    await waitFor(() => expect(current()).toBe('walk'));
+    finish();
+    await waitFor(() => expect(told()).toBe(1));
+    finish();
+    await waitFor(() => expect(told()).toBe(2));
+    await waitFor(() => expect(seen.current?.playback.playing).toBe(false));
+    expect(useStoryHold.getState().hold?.done).toBe(entry.seq);
   });
 
   it('plays an entry that arrives after its game state, as the sender gets it', async () => {

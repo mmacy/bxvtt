@@ -3,12 +3,12 @@ import {
   friendActText,
   useActivities,
   useAlone,
-  useCombatStage,
-  useFeed,
+  useBoardBehind,
   useGameMode,
   useMembers,
   useNoReferee,
   usePlayerView,
+  useStoryFeed,
   useTableStore,
   useTableUser,
   useTextContext,
@@ -66,10 +66,10 @@ export function useFriendNews(): FriendNews | null {
   const members = useMembers();
   const me = useTableUser()?.id ?? null;
   const activities = useActivities();
-  const feed = useFeed();
+  const { entries: feed } = useStoryFeed();
   const view = usePlayerView();
   const mode = useGameMode();
-  const playing = useCombatStage((s) => s.playing);
+  const behind = useBoardBehind();
   const ctx = useTextContext();
   const stopWalk = useTableStore((s) => s.stopWalk);
   const { shown, atBottom, seenSeq } = useStory();
@@ -100,7 +100,7 @@ export function useFriendNews(): FriendNews | null {
     }
 
   // The board hasn't shown what this act did yet.
-  if (act === null || playing) return null;
+  if (act === null || behind) return null;
   const person = personOf(act.user_id);
   if (person === undefined) return null;
   const own = friendActText(act, person.name, ctx);

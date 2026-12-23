@@ -31,11 +31,12 @@ import {
   spellFormName,
   type ConfusedTurn,
 } from '@bxvtt/shared/text';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import {
   useCombatStage,
   useFeed,
   useGame,
+  useHoldStory,
   usePreferences,
   useReduceMotion,
   useRefereeLens,
@@ -46,6 +47,7 @@ import {
 import { sheetOfCompanion, type ActingMember } from '../model';
 import { useCombatUi } from '../state';
 import type { Board } from './board';
+import { wholeBeats, type AnyEvent } from '../playback';
 import { stageEvents, type StageHelpers } from './stage';
 import { monsterActed } from './account';
 import { trackTurn, useFrame, type GameMoment } from './frame';
@@ -57,6 +59,7 @@ import {
   openingToPlay,
   sceneBefore,
   viewerEvents,
+  viewerPlaces,
 } from './playbackOpening';
 
 /** What the board shows at one moment: the view, the party's sheets, and what the referee sees. */
@@ -192,6 +195,14 @@ export function useTacticalPlayback({ latest, boardRef, hitDiceOf }: PlaybackInp
       : sceneBefore(latest, opening.events, opening.entry.hit_points_before),
   );
   const [playing, setPlaying] = useState(false);
+  // How far the board has played, for the story, which has each line once the board has shown it. The entries that were
+  // in the feed when the screen mounted are told, but for the opening.
+  const [told, setTold] = useState<{ done: number; partial: { seq: number; events: number } | null }>(() => ({
+    done: opening === null ? (feed.at(-1)?.seq ?? 0) : opening.entry.seq - 1,
+    partial: null,
+  }));
+  const plays = useCallback((entry: GameEntry) => entry.session_id === sessionId, [sessionId]);
+  useHoldStory(useMemo(() => ({ plays, ...told }), [plays, told]));
   // The scene the board showed last, which it keeps drawing once the battle has ended.
   const [lastScene, setLastScene] = useState<Scene | null>(null);
   // The newest revision that an entry has joined the queue for.
@@ -280,6 +291,15 @@ export function useTacticalPlayback({ latest, boardRef, hitDiceOf }: PlaybackInp
     async (entry: GameEntry, board: Board): Promise<void> => {
       const { lens: seeAll, partyIds: ids } = live.current;
       const events = viewerEvents(entry, seeAll, ids.all, ids.hidden);
+      const places = viewerPlaces(entry, seeAll, ids.all, ids.hidden);
+      const onShown = (count: number) => {
+        const next = places[wholeBeats(events as AnyEvent[], count)] ?? entry.events.length;
+        setTold((now) =>
+          now.partial?.seq === entry.seq && now.partial.events >= next
+            ? now
+            : { ...now, partial: { seq: entry.seq, events: next } },
+        );
+      };
       const onEvent = (event: GameEvent) => {
         // The monsters keep acting through their hits and deaths, until a party member's turn begins.
         if (monsterActed(event)) setMonstersActing(true);
@@ -297,7 +317,7 @@ export function useTacticalPlayback({ latest, boardRef, hitDiceOf }: PlaybackInp
         board,
         events,
         helpers(),
-        { onEvent, onConfusedTurn },
+        { onEvent, onConfusedTurn, onShown },
         confusedTurns(events, entry.confused_turns),
       );
     },
@@ -313,8 +333,9 @@ export function useTacticalPlayback({ latest, boardRef, hitDiceOf }: PlaybackInp
         current.current = item;
         holdPanel(item);
         const board = boardRef.current;
-        if (board === null) continue;
-        await playEntry(item.entry, board);
+        if (board !== null) await playEntry(item.entry, board);
+        const { seq } = item.entry;
+        setTold((now) => (seq <= now.done ? now : { done: seq, partial: null }));
       }
     } finally {
       current.current = null;

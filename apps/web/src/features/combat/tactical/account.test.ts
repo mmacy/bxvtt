@@ -31,6 +31,11 @@ const turn = {
   code: 'tactical.turn.started',
   combatant_id: 'monster-0001',
 } as GameEvent;
+const moved = {
+  event_type: 'combatant_moved',
+  code: 'tactical.moved',
+  combatant_id: 'monster-0001',
+} as GameEvent;
 function damage(target: string, amount: number): GameEvent {
   return { event_type: 'damage_dealt', target_id: target, attacker_id: 'monster-0001', amount } as GameEvent;
 }
@@ -48,8 +53,24 @@ describe('monstersAccount', () => {
     ).toEqual([]);
   });
 
-  it('says no one in the party was hurt when the monsters acted and nothing happened to the party', () => {
-    expect(account([turn], ctx)).toEqual(['No one in the party was hurt.']);
+  it('says no one in the party was hurt when the monsters moved and nothing happened to the party', () => {
+    expect(account([turn, moved], ctx)).toEqual(['No one in the party was hurt.']);
+  });
+
+  it('says that monsters who neither moved nor attacked did nothing', () => {
+    expect(account([turn], ctx)).toEqual(['The goblins did nothing.']);
+  });
+
+  it('says that a blow which can harm no one had no effect', () => {
+    const absorbed = {
+      event_type: 'damage_absorbed',
+      target_id: 'character-0001',
+      attacker_id: 'monster-0001',
+    } as GameEvent;
+    expect(account([turn, attack(true), absorbed], ctx)[0]).toBe('Goblin 1 attacked and had no effect.');
+    expect(account([turn, attack(true), absorbed, attack(true), absorbed], ctx)[0]).toBe(
+      'The goblins attacked twice and had no effect.',
+    );
   });
 
   it('names the one attacker, and counts attacks and hits by the groups that attacked', () => {
@@ -229,7 +250,10 @@ describe('monstersAccount', () => {
     });
 
     it('still says the monsters harmed nobody when they only moved', () => {
-      expect(account([started(true, false), turn], ctx)).toEqual([surprise, 'No one in the party was hurt.']);
+      expect(account([started(true, false), turn, moved], ctx)).toEqual([
+        surprise,
+        'No one in the party was hurt.',
+      ]);
     });
 
     it('says nothing of surprise when both sides were surprised or the party was not', () => {

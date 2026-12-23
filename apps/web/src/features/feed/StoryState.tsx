@@ -6,9 +6,9 @@
 import { createContext, useContext, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import {
   useAlone,
-  useFeed,
   useReaderInput,
   useRefereeLens,
+  useStoryFeed,
   useTableId,
   useTableStoreApi,
   useTableUser,
@@ -54,7 +54,10 @@ export interface Story {
   seenSeq: number;
   /** Goes up each time the story shows again with entries the reader hasn't seen. */
   jumpToUnread: number;
-  /** The newest entry at the reader's last input. Every later one wears the brass rule. */
+  /**
+   * The newest entry at the reader's last input. Every later one wears the brass rule. An input while the board plays a
+   * round leaves the round's rule on.
+   */
   readSeq: number;
   unread: UnreadStory;
   /** Whether the story names nobody, because one person has always had a game with no referee to themselves. */
@@ -77,7 +80,7 @@ export function useStory(): Story {
 function useUnnamed(): boolean {
   const alone = useAlone();
   const selfId = useTableUser()?.id ?? null;
-  const feed = useFeed();
+  const { entries: feed } = useStoryFeed();
   return useMemo(
     () =>
       alone &&
@@ -94,7 +97,8 @@ function useUnnamed(): boolean {
 export function StoryProvider({ visible, children }: { visible: boolean; children: ReactNode }) {
   const tableId = useTableId();
   const store = useTableStoreApi();
-  const feed = useFeed();
+  // While the board plays a round, the story has only what the board has shown.
+  const { entries: feed, settled: lastSeq, partial } = useStoryFeed();
   const lens = useRefereeLens();
   const alone = useAlone();
   const selfId = useTableUser()?.id ?? null;
@@ -118,7 +122,6 @@ export function StoryProvider({ visible, children }: { visible: boolean; childre
     return { last: loaded.at(-1)?.seq ?? 0, unreadAfter: unread ? seen : null };
   });
   const [unreadAfter, setUnreadAfter] = useState<number | null>(opened.unreadAfter);
-  const lastSeq = feed.at(-1)?.seq ?? 0;
   const [seenSeq, setSeenSeq] = useState(lastSeq);
   if (shown && atBottom && seenSeq !== lastSeq) setSeenSeq(lastSeq);
   // When the story is hidden, its old divider goes, and entries that arrive meanwhile get a new one.
@@ -141,10 +144,13 @@ export function StoryProvider({ visible, children }: { visible: boolean; childre
     setHadFeed(true);
     setReadSeq(lastSeq);
   }
-  useReaderInput(() => {
-    // A hidden story keeps its marks for when the reader comes to it.
-    if (shown) setReadSeq(lastSeq);
-  });
+  useReaderInput(
+    (seen = lastSeq) => {
+      // A hidden story keeps its marks for when the reader comes to it.
+      if (shown) setReadSeq(seen);
+    },
+    () => lastSeq,
+  );
 
   const unread = useMemo<UnreadStory>(() => {
     if (shown) return { entries: 0, messages: 0 };
@@ -152,13 +158,13 @@ export function StoryProvider({ visible, children }: { visible: boolean; childre
     let messages = 0;
     for (const entry of feed) {
       // Alone, every entry is the reader's own, so what the game did counts.
-      if (entry.seq <= seenSeq || (!alone && entry.user_id === selfId)) continue;
+      if (entry.seq <= seenSeq || entry.seq === partial || (!alone && entry.user_id === selfId)) continue;
       if (!isEntryVisible(entry, selfId, lens)) continue;
       if (entry.kind === 'chat' || entry.kind === 'roll') messages += 1;
       else if (!alone || entry.kind !== 'game' || movementSteps(entry, lens) === null) entries += 1;
     }
     return { entries, messages };
-  }, [shown, feed, seenSeq, selfId, lens, alone]);
+  }, [shown, feed, partial, seenSeq, selfId, lens, alone]);
 
   const story = useMemo<Story>(
     () => ({

@@ -1,7 +1,7 @@
 export { Board } from './board';
 export { TacticalBoard } from './TacticalBoard';
 export type { TacticalBoardProps } from './TacticalBoard';
-export { spriteFor, monsterShape, partyShape, SHAPES } from './sprites';
+export { spriteFor, monsterShapeOf, partyShape, SHAPES } from './sprites';
 export type { ShapeName, SpriteWho } from './sprites';
 export type {
   BoardBody,

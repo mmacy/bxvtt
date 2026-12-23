@@ -20,14 +20,12 @@ import {
   type GameEvent,
   type HitPointsBefore,
 } from '@bxvtt/shared/protocol';
-import { scopedStorage } from '@/app';
+import { playedOpening } from '@/app';
 import { monsterActed } from './account';
 import { asFacing } from './tokens';
 import type { Scene } from './usePlayback';
 
-/** Where this tab records the opening entry it played, which lasts as long as the tab. */
-const storage = scopedStorage('tactical', 'session');
-const PLAYED_KEY = 'openingPlayed';
+export { markOpeningPlayed, playedOpening } from '@/app';
 
 /**
  * The events of an entry that the person sees: every event for a referee with the lens on, and the players' copy
@@ -53,34 +51,25 @@ export function viewerEvents(
   ).events;
 }
 
+/** The place in the entry of each event that {@link viewerEvents} keeps, with the same arguments. */
+export function viewerPlaces(
+  entry: GameEntry,
+  seeAll: boolean,
+  partyIds: readonly string[],
+  hiddenIds: readonly string[] = [],
+): number[] {
+  if (seeAll) return entry.events.map((_, index) => index);
+  const [isMember, isHidden] = [memberTest(partyIds), memberTest(hiddenIds)];
+  return entry.events.flatMap((event, index) =>
+    event.visibility === 'referee' || redactForPlayers([event], [], isMember, isHidden).events.length === 0
+      ? []
+      : [index],
+  );
+}
+
 /** Whether a game entry's events open a battle in which the monsters have already acted. */
 export function opensWithMonstersActing(events: readonly GameEvent[]): boolean {
   return events.some((event) => event.event_type === 'battle_started') && events.some(monsterActed);
-}
-
-function playedKey(entry: GameEntry): string {
-  return `${entry.session_id}:${entry.seq}`;
-}
-
-/** The most openings the tab remembers, newest last. A tab never comes back to more battles than this. */
-const PLAYED_LIMIT = 50;
-
-/** The openings this tab has played, by game session and entry. */
-function playedKeys(): string[] {
-  const stored = storage.read(PLAYED_KEY);
-  return Array.isArray(stored) ? stored.filter((key): key is string => typeof key === 'string') : [];
-}
-
-/** Whether this tab has already played an entry that opened a battle. */
-export function playedOpening(entry: GameEntry): boolean {
-  return playedKeys().includes(playedKey(entry));
-}
-
-/** Records that this tab has played an entry that opened a battle, so a reload doesn't play it again. */
-export function markOpeningPlayed(entry: GameEntry): void {
-  const key = playedKey(entry);
-  const keys = playedKeys().filter((played) => played !== key);
-  storage.write(PLAYED_KEY, [...keys, key].slice(-PLAYED_LIMIT));
 }
 
 /**
@@ -91,19 +80,21 @@ export function markOpeningPlayed(entry: GameEntry): void {
  * @param sessionId - The game's session.
  * @param revision - The game's revision.
  * @param see - The events of an entry that the person sees.
+ * @param opens - Whether those events open a battle in which the monsters have already acted.
  */
 export function openingToPlay(
   feed: readonly FeedEntry[],
   sessionId: string | null,
   revision: number | null,
   see: (entry: GameEntry) => readonly GameEvent[],
+  opens: (events: readonly GameEvent[]) => boolean = opensWithMonstersActing,
 ): GameEntry | null {
   if (sessionId === null || revision === null) return null;
   const entry = feed.findLast(
     (candidate): candidate is GameEntry => candidate.kind === 'game' && candidate.session_id === sessionId,
   );
   if (entry?.kind !== 'game' || entry.revision !== revision) return null;
-  if (!opensWithMonstersActing(see(entry)) || playedOpening(entry)) return null;
+  if (!opens(see(entry)) || playedOpening(entry)) return null;
   return entry;
 }
 

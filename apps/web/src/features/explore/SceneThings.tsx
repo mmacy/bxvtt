@@ -47,7 +47,7 @@ import {
   transitionDescription,
   type ActionContext,
 } from './actions';
-import { useActionContext, useSessionDoors } from './hooks';
+import { useSummaryPicksUp, useActionContext, useSessionDoors } from './hooks';
 import { doorLoreKey } from './levels';
 import { useMoveParty } from './useMoveParty';
 import styles from './explore.module.css';
@@ -329,6 +329,8 @@ export interface Things {
   openTraps: ReturnType<typeof openTrapsHere>;
   /** The treasures here that the party hasn't emptied. */
   openCaches: HereFeature[];
+  /** The dropped goods here, or `null` for none, and while the summary of a fight offers them. */
+  pile: Here['pile'];
   /** How many rows the list has. */
   rows: number;
 }
@@ -337,6 +339,7 @@ export interface Things {
 export function useThings(): Things | null {
   const ctx = useActionContext();
   const noReferee = useNoReferee();
+  const inSummary = useSummaryPicksUp();
   const here = ctx?.here ?? null;
   if (ctx === null || here === null) return null;
   const { view } = ctx;
@@ -351,6 +354,7 @@ export function useThings(): Things | null {
         transition.side === 'south' ||
         transition.side === 'west'),
   );
+  const pile = inSummary ? null : here.pile;
   const doors = doorsHere(view);
   // With no referee, the badge at the room's name says all there is to say of the room's own trap.
   const openTraps = openTrapsHere(view).filter((side) => !noReferee || side.trap !== here.roomTrap);
@@ -363,12 +367,13 @@ export function useThings(): Things | null {
     doors,
     openTraps,
     openCaches: cachesNotEmptied(here),
+    pile,
     rows:
       stairs.length +
       (townExit ? 1 : 0) +
       passages.length +
       here.caches.length +
-      (here.pile === null ? 0 : 1) +
+      (pile === null ? 0 : 1) +
       doors.length +
       openTraps.length +
       here.features.length,
@@ -383,7 +388,7 @@ export function useThings(): Things | null {
  *   off. `null` while the party explores.
  */
 export function ThingsList({ things, blocked = null }: { things: Things; blocked?: string | null }) {
-  const { here, ctx, stairs, townExit, passages, doors, openTraps, openCaches } = things;
+  const { here, ctx, stairs, townExit, passages, doors, openTraps, openCaches, pile } = things;
   const { caches } = here;
   const moveParty = useMoveParty();
   const doorLore = useSessionDoors();
@@ -391,7 +396,9 @@ export function ThingsList({ things, blocked = null }: { things: Things; blocked
   const takeLegal = useLegalCommand('take_treasure') !== null;
   const takePermission = useCanSend('take_treasure');
   // Taking is an act of the party's own, so a row that can't be worked has no button for it.
-  const take: TakeState = { legal: takeLegal && blocked === null, permission: takePermission };
+  // The summary of a fight has the button for a treasure too.
+  const inSummary = useSummaryPicksUp();
+  const take: TakeState = { legal: takeLegal && blocked === null && !inSummary, permission: takePermission };
   // The More menu offers something only for a treasure in reach.
   const menus = openCaches.filter((cache) => cache.inReach && cacheMoreEntries(ctx, cache).length > 0).length;
   const key = levelKey(here.dungeonId, here.levelNumber);
@@ -469,7 +476,7 @@ export function ThingsList({ things, blocked = null }: { things: Things; blocked
           ctx={ctx}
         />
       ))}
-      {here.pile && <PileRow here={here} take={take} ctx={ctx} />}
+      {pile && <PileRow here={here} take={take} ctx={ctx} />}
       {doors.map((door) => {
         const name = directionLabel(door.direction).toLowerCase();
         const lore = doorLore[doorLoreKey(key, x, y, door.direction)];

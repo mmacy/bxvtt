@@ -29,8 +29,8 @@ export interface PersonOptions {
    */
   playbackSpeed?: 'slowest' | 'slow' | 'normal' | 'fast' | 'fastest';
   /**
-   * Whether each battle round starts paused on its first beat, as it does by default in a new browser. Defaults to
-   * `false`, so rounds play by themselves; a spec about the paused start passes `true`.
+   * Whether each battle round starts paused on its first beat. Defaults to `false`, as in a new browser, so rounds
+   * play by themselves. A spec about the paused start passes `true`.
    */
   startPaused?: boolean;
   /**

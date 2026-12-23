@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SHAPES, monsterShape, monsterShapeOf, partyShape } from './sprites';
+import { SHAPES, monsterShapeOf, partyShape } from './sprites';
 
 describe('the figure of a party member', () => {
   it('comes from the class', () => {
@@ -17,29 +17,29 @@ describe('the figure of a party member', () => {
 
 describe('the figure of a monster', () => {
   it('comes from the words of its family id', () => {
-    expect(monsterShape('red_dragon')).toBe('dragon');
-    expect(monsterShape('skeleton')).toBe('skeleton');
-    expect(monsterShape('zombie')).toBe('undead');
-    expect(monsterShape('wraith')).toBe('ghost');
-    expect(monsterShape('gelatinous_cube')).toBe('blob');
-    expect(monsterShape('ogre')).toBe('brute');
-    expect(monsterShape('giant_snake')).toBe('serpent');
-    expect(monsterShape('giant_bat')).toBe('winged');
-    expect(monsterShape('giant_spider')).toBe('insect');
-    expect(monsterShape('goblin')).toBe('humanoid');
+    expect(monsterShapeOf('red_dragon')).toBe('dragon');
+    expect(monsterShapeOf('skeleton')).toBe('skeleton');
+    expect(monsterShapeOf('zombie')).toBe('undead');
+    expect(monsterShapeOf('wraith')).toBe('ghost');
+    expect(monsterShapeOf('gelatinous_cube')).toBe('blob');
+    expect(monsterShapeOf('ogre')).toBe('brute');
+    expect(monsterShapeOf('giant_snake')).toBe('serpent');
+    expect(monsterShapeOf('giant_bat')).toBe('winged');
+    expect(monsterShapeOf('giant_spider')).toBe('insect');
+    expect(monsterShapeOf('goblin')).toBe('humanoid');
   });
 
   it('draws a giant as a brute only by its full name', () => {
-    expect(monsterShape('hill_giant')).toBe('brute');
-    expect(monsterShape('storm_giant')).toBe('brute');
-    expect(monsterShape('giant')).toBe('beast');
+    expect(monsterShapeOf('hill_giant')).toBe('brute');
+    expect(monsterShapeOf('storm_giant')).toBe('brute');
+    expect(monsterShapeOf('giant')).toBeUndefined();
   });
 
   it('matches whole words of the id, so "ant" is not found in "giant" or "elephant"', () => {
-    expect(monsterShape('giant_ant')).toBe('insect');
-    expect(monsterShape('giant')).not.toBe('insect');
-    expect(monsterShape('elephant')).toBe('beast');
-    expect(monsterShape('bandit')).toBe('thief');
+    expect(monsterShapeOf('giant_ant')).toBe('insect');
+    expect(monsterShapeOf('giant')).not.toBe('insect');
+    expect(monsterShapeOf('elephant')).toBe('beast');
+    expect(monsterShapeOf('bandit')).toBe('thief');
   });
 
   it('uses the first row that matches', () => {
@@ -49,20 +49,18 @@ describe('the figure of a monster', () => {
   });
 
   it('draws people a party might meet with the figures of the classes', () => {
-    expect(monsterShape('acolyte')).toBe('cleric');
-    expect(monsterShape('medium')).toBe('magic_user');
-    expect(monsterShape('veteran')).toBe('fighter');
-    expect(monsterShape('dwarf')).toBe('dwarf');
-    expect(monsterShape('gnome')).toBe('halfling');
+    expect(monsterShapeOf('acolyte')).toBe('cleric');
+    expect(monsterShapeOf('medium')).toBe('magic_user');
+    expect(monsterShapeOf('veteran')).toBe('fighter');
+    expect(monsterShapeOf('dwarf')).toBe('dwarf');
+    expect(monsterShapeOf('gnome')).toBe('halfling');
   });
 
-  it('draws an unknown person as a humanoid and an unknown creature as a beast', () => {
-    expect(monsterShape('wolf')).toBe('beast');
-    expect(monsterShape('mystery_thing')).toBe('beast');
-    expect(monsterShape('mystery_thing', ['person'])).toBe('humanoid');
-    expect(monsterShape('mystery_thing', ['animal'])).toBe('beast');
-    // A word in the id wins over a category.
-    expect(monsterShape('red_dragon', ['person'])).toBe('dragon');
+  it('draws a four-legged animal as a beast, and has no figure for a creature it knows nothing about', () => {
+    expect(monsterShapeOf('wolf')).toBe('beast');
+    expect(monsterShapeOf('small_herd_animal_1')).toBe('beast');
+    for (const id of ['mystery_thing', 'killer_whale', 'centaur', ''])
+      expect(monsterShapeOf(id)).toBeUndefined();
   });
 
   it('has a grid for every shape that a monster can take', () => {
@@ -79,7 +77,7 @@ describe('the figure of a monster', () => {
       'goblin',
       'wolf',
     ]) {
-      expect(SHAPES).toContain(monsterShape(family));
+      expect(SHAPES).toContain(monsterShapeOf(family));
     }
   });
 });

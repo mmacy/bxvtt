@@ -620,6 +620,8 @@ export function useSendDeclaration(): {
     options?: SendOptions,
   ) => Promise<DeclarationResult>;
   clear: (memberId: string, options?: SendOptions) => Promise<DeclarationResult>;
+  /** Has the characters whose player is away hold, in a game with no referee. One who deserts flees. */
+  holdForAway: (options?: SendOptions) => Promise<DeclarationResult>;
   resolve: (options?: SendOptions & { fillWithHold?: boolean }) => Promise<ResolveResult>;
   pending: boolean;
 } {
@@ -674,6 +676,14 @@ export function useSendDeclaration(): {
     [save],
   );
 
+  const holdForAway = useCallback(
+    (options: SendOptions = {}) => {
+      const round = store.getState().declarations?.round ?? undefined;
+      return save((tableId) => getApi().holdForAway(tableId, round), options);
+    },
+    [save, store],
+  );
+
   const resolve = useCallback(
     async (options: SendOptions & { fillWithHold?: boolean } = {}): Promise<ResolveResult> => {
       const display = options.display ?? 'toast';
@@ -696,7 +706,7 @@ export function useSendDeclaration(): {
     [run, store, ctxRef],
   );
 
-  return { declare, clear, resolve, pending };
+  return { declare, clear, holdForAway, resolve, pending };
 }
 
 /**

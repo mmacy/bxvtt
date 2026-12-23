@@ -1,4 +1,4 @@
-/* The battle board, the aftermath, and on a phone the encounter panel: overlays at the bottom center of the stage. */
+/* The battle board, the aftermath, and on a phone the encounter panel: overlays on the stage. */
 
 .board {
   overflow-y: auto;
@@ -30,10 +30,11 @@
   min-height: var(--control-sm);
 }
 
-/* The expanded board on a wide screen keeps its full height all battle and scrolls as one, so one scroll reaches every
-   row. The padding keeps a control that takes focus clear of the header and the footer, which stay in view. */
+/* The expanded board on a wide screen fills the stage all battle and scrolls as one, so one scroll reaches every row. The padding keeps a control that takes focus clear of the header and the footer, which stay in view. */
 .boardFixed {
-  height: var(--board-max-height);
+  width: 100%;
+  height: 100%;
+  max-height: none;
   scroll-padding-block: calc(var(--control-sm) + var(--space-5)) var(--space-24);
 }
 
@@ -56,6 +57,16 @@
   bottom: calc(-1 * var(--space-3));
   z-index: 2;
   min-height: calc(var(--space-2) + var(--border-hair) + var(--space-6) + var(--space-5) + var(--space-3));
+  margin-bottom: calc(-1 * var(--space-3));
+  padding-bottom: var(--space-3);
+  background: var(--color-surface-2);
+}
+
+/* With no referee the phone's action bar leaves declaring to the footer, so the footer stays in sight. */
+.boardFull > .footStuck {
+  position: sticky;
+  bottom: calc(-1 * var(--space-3));
+  z-index: 2;
   margin-bottom: calc(-1 * var(--space-3));
   padding-bottom: var(--space-3);
   background: var(--color-surface-2);
@@ -266,13 +277,6 @@
   color: var(--color-text-muted);
 }
 
-.stripDetail {
-  margin: 0;
-  font-family: var(--font-numeric);
-  font-size: var(--text-sm);
-  color: var(--color-text-subtle);
-}
-
 /* The controls wrap among themselves on a phone, so Skip never leaves the card. */
 .stripControls {
   display: flex;
@@ -302,12 +306,10 @@
 }
 
 /*
- * The battle board's strip has one height while a round plays or is paused, so nothing moves between two beats. The
- * height fits the tallest beat the strip shows (a first line over two lines, two more lines, "And {n} more.", and the
- * dice) at the text's width. A beat with longer lines folds the lines that don't fit into "And {n} more."
- * (`BeatText`). When the board is narrower than 720 px, the controls take a line of their own under the text, so the
- * text keeps a usable width: beside the controls, it would be 86 px wide at 640 px. On a phone the controls are larger
- * and wrap onto two rows, and the text wraps more.
+ * The battle board's strip has one height while a round plays or is paused, so nothing moves between two beats: a
+ * sentence over two lines, with the controls on a line of their own under it. A beat with longer lines folds the lines
+ * that don't fit into "And {n} more." (`BeatText`). On a phone the text wraps more, and the controls are larger and wrap
+ * onto two rows.
  *
  * At rest, Replay stands beside the result. From 640 px the strip keeps its height then, and on a phone it is as tall
  * as the result. Before the first result there is no strip. The board's own size never changes with it, because
@@ -315,22 +317,32 @@
  */
 .stripSlot {
   --strip-line: calc(var(--text-sm) * var(--leading-normal));
-  --strip-lines: 5;
-  --strip-controls: 0px;
+  --strip-lines: 2;
+  --strip-controls: calc(var(--control-sm) + var(--space-1));
   flex: none;
   height: calc(
-    var(--strip-lines) * var(--strip-line) + 4 * var(--space-0-5) + 2 * var(--space-2) + 2 *
-      var(--border-hair) + var(--strip-controls)
+    var(--strip-lines) * var(--strip-line) + var(--space-0-5) + 2 * var(--space-2) + 2 * var(--border-hair) +
+      var(--strip-controls)
   );
 }
 
 .stripSlot > .strip {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: var(--space-1) var(--space-3);
   align-items: center;
   height: 100%;
   min-height: 0;
+}
+
+.stripRest > .strip {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.stripSlot:not(.stripRest) .stripControls {
+  grid-column: 1 / -1;
 }
 
 .stripSlot .stripBody {
@@ -340,24 +352,23 @@
   overflow: hidden;
 }
 
-@container (max-width: 720px) {
+/* On a narrow board a long first line wraps onto two, so the strip has a third for the count. */
+@container (max-width: 560px) {
   .stripSlot {
-    --strip-controls: calc(var(--control-sm) + var(--space-2));
+    --strip-lines: 3;
   }
+}
 
-  .stripSlot:not(.stripRest) > .strip {
-    grid-template-columns: auto minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr) auto;
-  }
-
-  .stripSlot:not(.stripRest) .stripControls {
-    grid-column: 1 / -1;
+/* Beside the map tools at a narrow width, a chip can take two lines, so the result takes the height it needs. */
+@container (max-width: 360px) {
+  .stripRest {
+    height: auto;
   }
 }
 
 @media (max-width: 639px) {
   .stripSlot {
-    --strip-lines: 7;
+    --strip-lines: 4;
     --strip-controls: calc(2 * var(--control-md) + var(--space-1) + var(--space-2));
   }
 
@@ -591,7 +602,8 @@
 
 .memberStatus {
   display: grid;
-  flex: 1 1 180px;
+  /* It gives way to the buttons, so an offer shows whole wherever the row has the room. */
+  flex: 1 1 100px;
   gap: var(--space-0-5);
   min-width: 0;
   font-size: var(--text-sm);
@@ -665,16 +677,25 @@
   margin-left: auto;
 }
 
-/* The one-click offer shrinks inside the row, and the kit truncates its label and shows it whole as a tooltip.
-   Actions and the other controls keep their full width. */
+/* The one-click offer shrinks inside the row, and its label wraps, so the whole action always reads. Actions and the
+   other controls keep their full width. */
 .memberActions > * {
   flex: none;
 }
 
-.memberActions > :first-child {
+.memberActions > :first-child:not(:last-child) {
   flex: 0 1 auto;
   min-width: 0;
   max-width: 100%;
+}
+
+.memberActions > .offer {
+  height: auto;
+  min-height: var(--button-height);
+  padding-block: var(--space-1);
+  line-height: var(--leading-tight);
+  text-align: start;
+  white-space: normal;
 }
 
 .compactSelect {
@@ -1330,14 +1351,9 @@
   margin-inline-end: auto;
 }
 
-/* The aftermath takes the battle board's place, at the board's width. */
+/* The aftermath takes the battle board's place. */
 .aftermath {
   animation: beat-in var(--duration-slow) var(--ease-out) both;
-}
-
-/* Its height changes smoothly from the board's. With reduced motion, the change is immediate. */
-.aftermathResize {
-  transition: min-height var(--duration-slow) var(--ease-out);
 }
 
 /* The title's live region, which lays out as if it weren't there. */
@@ -1477,6 +1493,22 @@
   margin-left: auto;
 }
 
+/*
+ * A row's controls go under its status when they don't fit beside it, so no offer is cut short. From 560 px the
+ * controls share one line there, and from 720 px every row is one line.
+ */
+@container (min-width: 560px) {
+  .memberActions {
+    flex-wrap: nowrap;
+  }
+}
+
+@container (min-width: 720px) {
+  .memberMain {
+    flex-wrap: nowrap;
+  }
+}
+
 /* The action bar. */
 .barNote {
   font-size: var(--text-sm);
@@ -1485,16 +1517,6 @@
 
 /* At phone width the referee's Monsters and Collapse leave too little room for the decorative icon and the round
    heading side by side, so the icon gives way and the heading stays on the first line. */
-/*
- * Over the map, a row never wraps its controls under its status.
- */
-@media (min-width: 640px) {
-  .memberMain,
-  .memberActions {
-    flex-wrap: nowrap;
-  }
-}
-
 @media (max-width: 640px) {
   .boardTitle > svg:first-child {
     display: none;

@@ -7,6 +7,7 @@ import {
   useCompany,
   useDeclarations,
   useEncounter,
+  useNoReferee,
   useParty,
   useSendDeclaration,
   useShownMode,
@@ -32,7 +33,7 @@ import { useCombatUi } from './state';
 import { useEncounterCommands } from './useEncounterCommands';
 import styles from './combat.module.css';
 import { useBattleShortcut } from './useBattleShortcut';
-import { useWaitingFor, waitingSentence } from './waiting';
+import { useRoundWaitLine, useWaitingFor, waitingSentence } from './waiting';
 
 /**
  * The action bar in `encounter` and `battle` modes: the few primary actions, each with a shortcut. While the last
@@ -50,16 +51,10 @@ export function CombatActions() {
 function EndedBattleActions() {
   const playing = useCombatUi((s) => s.playing);
   const skip = useCombatUi((s) => s.skip);
-  if (!playing || !skip) return null;
-  return (
-    <ActionButton
-      label="Skip playback"
-      tooltip="Skip to the end of the round"
-      keys="escape"
-      icon="skip-forward"
-      onClick={skip}
-    />
-  );
+  const onBoard = useBoardOpen();
+  const noReferee = useNoReferee();
+  if (!playing || !skip || (noReferee && onBoard)) return null;
+  return <ActionButton label="Skip playback" keys="escape" icon="skip-forward" onClick={skip} />;
 }
 
 function ActionButton({
@@ -136,10 +131,10 @@ export function resolveRoundReason(facts: {
   if (!canResolve.allowed) return canResolve.reason;
   if (refused.length > 0) return blockedReason(refused);
   if (roundRefused) return ROUND_REFUSED_REASON;
-  if (auto) return 'The round resolves by itself once everyone has declared.';
+  if (auto) return 'The round resolves when everyone has declared.';
   if (waiting.length === 0) return null;
   if (!canResolveEarly.allowed) return canResolveEarly.reason;
-  return 'Not everyone has declared yet. Choose Resolve now on the battle board to go ahead.';
+  return 'Not everyone has declared.';
 }
 
 /**
@@ -264,11 +259,16 @@ function BattleActions() {
   const everyone = declarers.length > 0 && declarers.every((id) => declared.includes(id));
   const waiting = declarers.filter((id) => !declared.includes(id));
   const waitingFor = useWaitingFor(waiting, people);
+  const noReferee = useNoReferee();
+  const waitLine = useRoundWaitLine(waiting, people);
   const boardOpen = useBoardOpen();
+  // With no referee, the open board has every control of the round, and the bar keeps only their keys. The strip on the
+  // board has Skip at every width, but a phone's map covers it.
+  const onBoard = noReferee && boardOpen;
   // After the server failed to resolve the round, it waits for someone to, as at a table that resolves by hand.
   const failed = declarations?.resolve_failed != null;
   const auto = (settings?.auto_resolve ?? true) && !failed;
-  const resolveLabel = failed ? 'Resolve now' : 'Resolve round';
+  const resolveLabel = failed && !noReferee ? 'Resolve now' : 'Resolve round';
   const showResolve = canResolve.allowed && !auto;
   const refused = blockingMembers(declarations?.refusals ?? [], declarers).map((id) => memberName(id, ctx));
   const roundRefused = (declarations?.refusals ?? []).some((refusal) => refusal.member_id === null);
@@ -342,6 +342,13 @@ function BattleActions() {
     disabledReason: resolveReason,
   });
 
+  // With automatic resolution, a round that everyone has declared for plays, so there is nothing to say.
+  const barNote = noReferee
+    ? (blockedNote(refused) ?? waitLine)
+    : (waitingSentence(waitingFor) ??
+      blockedNote(refused) ??
+      (auto ? null : 'The caller or the referee resolves the round.'));
+
   return (
     <>
       {mine.slice(0, 9).map((id, index) => (
@@ -353,7 +360,7 @@ function BattleActions() {
           onOpen={openComposer}
         />
       ))}
-      {composing === null && nextMember && quick && (
+      {!onBoard && composing === null && nextMember && quick && (
         <ActionButton
           label={
             quick.body
@@ -370,7 +377,7 @@ function BattleActions() {
           tooltip={quickTooltip(quick, nextMember.name)}
         />
       )}
-      {composing === null && nextMember && !quick && !playing && (
+      {!onBoard && composing === null && nextMember && !quick && !playing && (
         <ActionButton
           label={`Actions for ${nextMember.name}`}
           shortLabel="Actions"
@@ -380,7 +387,7 @@ function BattleActions() {
           tooltip={`Choose ${nextMember.name}'s action for this round`}
         />
       )}
-      {offers.length > 1 && !fresh && (
+      {!onBoard && offers.length > 1 && !fresh && (
         <ActionButton
           label={`Declare all ${offers.length}`}
           keepLabel
@@ -391,16 +398,10 @@ function BattleActions() {
           tooltip={declareAllTooltip(offers, ctx)}
         />
       )}
-      {playing && skip && (
-        <ActionButton
-          label="Skip playback"
-          tooltip="Skip to the end of the round"
-          keys="escape"
-          icon="skip-forward"
-          onClick={skip}
-        />
+      {!onBoard && playing && skip && (
+        <ActionButton label="Skip playback" keys="escape" icon="skip-forward" onClick={skip} />
       )}
-      {showResolve && (
+      {!onBoard && showResolve && (
         <>
           <ActionBarDivider />
           <ActionButton
@@ -415,14 +416,8 @@ function BattleActions() {
         </>
       )}
       {/* The open board's footer says the same. */}
-      {!showResolve && !boardOpen && next === null && declarers.length > 0 && (
-        <span className={styles.barNote}>
-          {waitingSentence(waitingFor) ??
-            blockedNote(refused) ??
-            (auto
-              ? 'Everyone has declared. The round resolves now.'
-              : 'Everyone has declared. The caller or the referee resolves the round.')}
-        </span>
+      {!showResolve && !boardOpen && next === null && declarers.length > 0 && barNote !== null && (
+        <span className={styles.barNote}>{barNote}</span>
       )}
     </>
   );

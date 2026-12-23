@@ -11,6 +11,7 @@ import { Badge, SectionLabel, Spinner } from '@/ui';
 import { useRefereeLens, useTextContext } from '@/app';
 import { MonstersAccount } from './AccountPanel';
 import type { BattlePerson } from '../people';
+import { useNothingToDeclare } from './autoRound';
 import { DeclareStep } from './DeclareStep';
 import { useFrame } from './frame';
 import { usePartyInPhases, useUndirectedTurn } from './frameHooks';
@@ -65,6 +66,7 @@ export function BattleHeading({ withRound = true }: { withRound?: boolean }) {
   const ctx = useTextContext();
   const monstersActing = useTacticalUi((s) => s.monstersActing);
   const confusedTurn = useFrame((s) => s.confusedTurn);
+  const nothing = useNothingToDeclare();
   if (view === null || state === null) return null;
   const round = roundToShow(view);
   const heading = monstersActing
@@ -73,7 +75,7 @@ export function BattleHeading({ withRound = true }: { withRound?: boolean }) {
       ? confusedTurnLine(confusedTurn, ctx).text.replace(/\.$/, '')
       : !withRound
         ? null
-        : view.round_open
+        : view.round_open || nothing
           ? `Round ${round}`
           : `Declare round ${round}`;
   if (heading === null && !updating && !lens) return null;
@@ -93,6 +95,7 @@ export function BattleBody() {
   const fighters = useShownFighters();
   const mine = useMyCombatants();
   const undirected = useUndirectedTurn();
+  const nothing = useNothingToDeclare();
   const selected = useTacticalUi((s) => s.selected);
   const ctx = useTextContext();
   if (view === null || state === null) return null;
@@ -107,7 +110,7 @@ export function BattleBody() {
       {spectator && <p className={styles.hint}>You don&apos;t have a character in this battle.</p>}
       {view.round_open ? (
         !spectator && fighter && <TurnPanel fighter={fighter} />
-      ) : (
+      ) : nothing ? null : (
         <>
           {member !== undefined && memberStatus(view, member.id) === 'entering' && (
             <p className={styles.hint}>
@@ -118,7 +121,7 @@ export function BattleBody() {
         </>
       )}
       {/* The declare step lists everyone itself, unless its choices didn't load. */}
-      {(view.round_open || state.unavailable) && <MembersList fighters={fighters} />}
+      {(view.round_open || nothing || state.unavailable) && <MembersList fighters={fighters} />}
     </>
   );
 }
