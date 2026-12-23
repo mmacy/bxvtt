@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { BattleDeclaration, CompanionView, EncounterView, MemberView } from '../bxapi';
-import { MemberId, UserId } from './common';
+import { GameNumber, MemberId, UserId } from './common';
 import { GameState } from './game';
 
 export type { BattleDeclaration };
@@ -61,6 +61,8 @@ export const SaveDeclarationRequest = z.strictObject({
    * declared for the next. Without it, the declaration is for the round that is open.
    */
   round: z.number().int().optional(),
+  /** The game that the order is for (see {@link GameNumber}). */
+  game_number: GameNumber.optional(),
 });
 /** Body of `PUT /api/tables/{table_id}/game/declarations/{member_id}`. */
 export type SaveDeclarationRequest = z.infer<typeof SaveDeclarationRequest>;
@@ -373,6 +375,8 @@ export type DeclarationCheck = z.infer<typeof DeclarationCheck>;
  */
 export const ResolveRoundRequest = z.strictObject({
   fill_with_hold: z.boolean().optional(),
+  /** The game that the order is for (see {@link GameNumber}). */
+  game_number: GameNumber.optional(),
 });
 /** Body of `POST /api/tables/{table_id}/game/declarations/resolve`. */
 export type ResolveRoundRequest = z.infer<typeof ResolveRoundRequest>;
@@ -385,6 +389,8 @@ export type ResolveRoundRequest = z.infer<typeof ResolveRoundRequest>;
  */
 export const HoldForAwayRequest = z.strictObject({
   round: z.number().int().min(0).optional(),
+  /** The game that the order is for (see {@link GameNumber}). */
+  game_number: GameNumber.optional(),
 });
 /** Body of `POST /api/tables/{table_id}/game/declarations/hold-for-away`. */
 export type HoldForAwayRequest = z.infer<typeof HoldForAwayRequest>;

@@ -254,7 +254,8 @@ export function markedAdventure(goblin: Record<string, unknown>): string {
           {
             number: 1,
             width: 5,
-            height: 1,
+            // The cells of the second row are behind doors that don't open.
+            height: 2,
             name: 'The mill floor',
             description: 'Flour lies thick on the boards.',
             referee_notes: secret('LevelSpec-referee_notes'),
@@ -266,6 +267,8 @@ export function markedAdventure(goblin: Record<string, unknown>): string {
               '2,0:west': openEdge,
               '3,0:west': openEdge,
               '4,0:west': openEdge,
+              '0,1:north': { kind: 'door', door: { kind: 'normal', stuck: true } },
+              '4,1:north': { kind: 'door', door: { kind: 'normal', locked: true } },
             },
             wandering: {
               chance_in_six: 0,

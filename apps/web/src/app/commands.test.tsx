@@ -288,6 +288,22 @@ describe('useSendCommand while a command is on its way', () => {
     expect(notifications()).toMatch(/Couldn't .* because the goblins appeared/);
   });
 
+  it('drops a waiting action when someone restores a save that looks the same', async () => {
+    const { api, store, user } = renderWithTable(<Controls />);
+    const game = store.getState().game as GameState;
+    const move = deferred<CommandResult>();
+    api.sendCommand.mockReturnValueOnce(move.promise);
+    await user.click(screen.getByRole('button', { name: 'Hold east' }));
+    await user.click(screen.getByRole('button', { name: 'Rest' }));
+    const restored = { ...game, session_id: 'ses_restored', revision: 0, game_number: 1 };
+    await act(async () => move.resolve({ ...outcome(game, true), game: restored, revision: 0 }));
+    await waitFor(() =>
+      expect(screen.getByRole('list', { name: 'log' })).toHaveTextContent('rest: skipped stale'),
+    );
+    expect(sentTypes(api)).toEqual(['move_party']);
+    expect(notifications()).toMatch(/because the situation changed/);
+  });
+
   it('drops a waiting action that names a direction once the party has moved', async () => {
     const { api, store, user } = renderWithTable(<Controls />);
     const game = store.getState().game as GameState;

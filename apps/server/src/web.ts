@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize, sep } from 'node:path';
+import { finished } from 'node:stream/promises';
 import { promisify } from 'node:util';
 import { brotliCompress, constants as zlibConstants, gzip } from 'node:zlib';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -364,4 +365,21 @@ export function wantsSpaFallback(request: FastifyRequest): boolean {
   if (/\.[A-Za-z0-9]+$/.test(path)) return false;
   const accept = request.headers.accept ?? '';
   return accept.includes('text/html') || accept.includes('*/*') || accept === '';
+}
+
+/** The longest that the server reads on through a file it already refused. */
+const REFUSED_UPLOAD_MS = 10_000;
+
+/**
+ * Reads the rest of a refused request's body and drops it, until it ends, the connection closes, or 10 seconds pass.
+ * A route for large files calls it before it answers with an error. An answer in the middle of an upload can close the
+ * connection before the browser reads the refusal.
+ *
+ * @param request - The refused request.
+ */
+export async function finishUpload(request: FastifyRequest): Promise<void> {
+  if (request.raw.readableEnded) return;
+  request.raw.resume();
+  // A sender who goes away, or who takes too long, gets the same answer.
+  await finished(request.raw, { signal: AbortSignal.timeout(REFUSED_UPLOAD_MS) }).catch(() => undefined);
 }

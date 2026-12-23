@@ -1,4 +1,4 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { createHash } from 'node:crypto';
 import { readdir, readFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
@@ -36,7 +36,7 @@ import type { Row } from './db';
 import { json, num, str, strOrNull } from './db';
 import { ApiError, notFound, parseBody } from './errors';
 import { now } from './ids';
-import { JsonBody, sendJsonBody } from './web';
+import { finishUpload, JsonBody, sendJsonBody } from './web';
 import { buildStocking, defaultDungeonName, settingName } from './stocking';
 import { placeInSentence } from '@bxvtt/shared/text';
 
@@ -1240,6 +1240,16 @@ export class AdventureCatalog {
  * @param ctx - The server's services.
  */
 export function registerAdventureRoutes(app: FastifyInstance, ctx: Context): void {
+  /** The options of a route that takes a whole adventure file. */
+  const fileRoute = {
+    bodyLimit: LIMITS.adventureBodyBytes,
+    // What this throws goes on to the server's error handler.
+    errorHandler: async (error: Error, request: FastifyRequest): Promise<never> => {
+      await finishUpload(request);
+      throw error;
+    },
+  };
+
   app.get('/api/tables/:tableId/adventures', async (request) => {
     const { tableId } = TableParams.parse(request.params);
     const role = ctx.tables.requireMember(tableId, ctx.auth.user(request));
@@ -1252,32 +1262,24 @@ export function registerAdventureRoutes(app: FastifyInstance, ctx: Context): voi
     };
   });
 
-  app.post(
-    '/api/tables/:tableId/adventures/validate',
-    { bodyLimit: LIMITS.adventureBodyBytes },
-    async (request) => {
-      const { tableId } = TableParams.parse(request.params);
-      ctx.tables.requireReferee(tableId, ctx.auth.user(request));
-      return ctx.adventures.validate(parseBody(z.record(z.string(), z.unknown()), request));
-    },
-  );
+  app.post('/api/tables/:tableId/adventures/validate', fileRoute, async (request) => {
+    const { tableId } = TableParams.parse(request.params);
+    ctx.tables.requireReferee(tableId, ctx.auth.user(request));
+    return ctx.adventures.validate(parseBody(z.record(z.string(), z.unknown()), request));
+  });
 
-  app.post(
-    '/api/tables/:tableId/adventures',
-    { bodyLimit: LIMITS.adventureBodyBytes },
-    async (request, reply) => {
-      const { tableId } = TableParams.parse(request.params);
-      const user = ctx.auth.user(request);
-      ctx.tables.requireReferee(tableId, user);
-      const listing = await ctx.adventures.upload(tableId, user, parseBody(AdventureDocument, request));
-      // The name of an adventure the referee hasn't played is the referee's to share.
-      ctx.feed.refereeNotice(tableId, user.id, 'adventure_uploaded', {
-        adventure_id: listing.id,
-        name: listing.info.name,
-      });
-      return reply.status(201).send(listing);
-    },
-  );
+  app.post('/api/tables/:tableId/adventures', fileRoute, async (request, reply) => {
+    const { tableId } = TableParams.parse(request.params);
+    const user = ctx.auth.user(request);
+    ctx.tables.requireReferee(tableId, user);
+    const listing = await ctx.adventures.upload(tableId, user, parseBody(AdventureDocument, request));
+    // The name of an adventure the referee hasn't played is the referee's to share.
+    ctx.feed.refereeNotice(tableId, user.id, 'adventure_uploaded', {
+      adventure_id: listing.id,
+      name: listing.info.name,
+    });
+    return reply.status(201).send(listing);
+  });
 
   app.post('/api/tables/:tableId/adventures/roll', async (request, reply) => {
     const { tableId } = TableParams.parse(request.params);
@@ -1299,22 +1301,18 @@ export function registerAdventureRoutes(app: FastifyInstance, ctx: Context): voi
     return reply.status(201).send(result.listing);
   });
 
-  app.post(
-    '/api/tables/:tableId/adventures/rolled',
-    { bodyLimit: LIMITS.adventureBodyBytes },
-    async (request, reply) => {
-      const { tableId } = TableParams.parse(request.params);
-      const user = ctx.auth.user(request);
-      ctx.tables.requireReferee(tableId, user);
-      const listing = await ctx.adventures.addRolled(tableId, user, parseBody(RolledDungeon, request));
-      ctx.feed.refereeNotice(tableId, user.id, 'adventure_uploaded', {
-        adventure_id: listing.id,
-        name: listing.info.name,
-        source: 'rolled',
-      });
-      return reply.status(201).send(listing);
-    },
-  );
+  app.post('/api/tables/:tableId/adventures/rolled', fileRoute, async (request, reply) => {
+    const { tableId } = TableParams.parse(request.params);
+    const user = ctx.auth.user(request);
+    ctx.tables.requireReferee(tableId, user);
+    const listing = await ctx.adventures.addRolled(tableId, user, parseBody(RolledDungeon, request));
+    ctx.feed.refereeNotice(tableId, user.id, 'adventure_uploaded', {
+      adventure_id: listing.id,
+      name: listing.info.name,
+      source: 'rolled',
+    });
+    return reply.status(201).send(listing);
+  });
 
   app.get('/api/tables/:tableId/adventures/:adventureId/stocking', async (request) => {
     const { tableId, adventureId } = AdventureParams.parse(request.params);

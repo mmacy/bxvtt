@@ -192,6 +192,17 @@ describe('newerGame', () => {
     const reseated = { ...game, seats: [] };
     expect(newerGame(game, reseated)).toBe(reseated);
   });
+
+  it('keeps a restored game when a late answer brings the game before it', () => {
+    const game = fixtureSnapshot('town', 'player').game as GameState;
+    const before = { ...withRevision(game, 12), game_number: 3 };
+    const restored = { ...withRevision(game, 0, 'ses_restored'), game_number: 4 };
+    expect(newerGame(before, restored)).toBe(restored);
+    expect(newerGame(restored, before)).toBe(restored);
+    // A game that starts from the lobby has the number of the one before it.
+    const next = { ...restored, session_id: 'ses_next' };
+    expect(newerGame(restored, next)).toBe(next);
+  });
 });
 
 describe('pruneAnnotations', () => {

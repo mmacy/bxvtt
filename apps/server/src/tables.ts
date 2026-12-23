@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { classLabel } from '@bxvtt/shared/text';
 import type {
   CreationRules,
+  DoorMark,
   GameCard,
   GameSummary,
   Member,
@@ -84,6 +85,11 @@ export interface GameRecord {
    * without it, which takes a finished game back into play. Absent at a refereed table.
    */
   progress?: GameProgress;
+  /**
+   * The doors that wouldn't open, carried through a save and a restore. Absent while there are none, and at a refereed
+   * table.
+   */
+  door_marks?: readonly DoorMark[];
 }
 
 /** What {@link TableStore.create} stores of a game with no referee besides what every table has. */
@@ -578,6 +584,15 @@ export class TableStore {
   }
 
   /**
+   * The number of the game that a table plays, as `GameState.game_number` has it.
+   *
+   * @param tableId - The table ID.
+   */
+  gameNumber(tableId: string): number {
+    return num(this.row(tableId) ?? { game_number: 0 }, 'game_number');
+  }
+
+  /**
    * Moves a table to a session, or back to its lobby.
    *
    * @param tableId - The table ID.
@@ -595,6 +610,15 @@ export class TableStore {
       JSON.stringify(game.record),
       tableId,
     );
+  }
+
+  /**
+   * Gives a table's game a new number, because a restore replaced it.
+   *
+   * @param tableId - The table ID.
+   */
+  renumberGame(tableId: string): void {
+    this.db.run('UPDATE tables SET game_number = game_number + 1 WHERE id = ?', tableId);
   }
 
   /**
@@ -744,6 +768,43 @@ export class TableStore {
     });
   }
 
+  /**
+   * Whether bxapi has a table's session but couldn't read it the last time the server asked.
+   *
+   * @param tableId - The table ID.
+   * @param sessionId - The session ID.
+   */
+  isUnreadable(tableId: string, sessionId: string): boolean {
+    return (
+      this.db.get(
+        'SELECT 1 FROM table_sessions WHERE table_id = ? AND session_id = ? AND unreadable = 1',
+        tableId,
+        sessionId,
+      ) !== undefined
+    );
+  }
+
+  /**
+   * Records whether bxapi can read a table's session.
+   *
+   * @param tableId - The table ID.
+   * @param sessionId - The session ID.
+   * @param unreadable - Whether bxapi failed to read it.
+   * @returns Whether that changed.
+   */
+  markUnreadable(tableId: string, sessionId: string, unreadable: boolean): boolean {
+    const mark = unreadable ? 1 : 0;
+    return (
+      this.db.run(
+        'UPDATE table_sessions SET unreadable = ? WHERE table_id = ? AND session_id = ? AND unreadable <> ?',
+        mark,
+        tableId,
+        sessionId,
+        mark,
+      ) > 0
+    );
+  }
+
   private gameSummary(row: Row): GameSummary | null {
     const sessionId = strOrNull(row, 'session_id');
     if (sessionId === null) return null;
@@ -760,6 +821,7 @@ export class TableStore {
         ? {
             result: record.progress?.finished?.result ?? null,
             finished_at: record.progress?.finished?.at ?? null,
+            unreadable: this.isUnreadable(str(row, 'id'), sessionId),
           }
         : {}),
     };

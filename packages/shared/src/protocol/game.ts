@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { CommandOutcome, EventPage, PlayerView, RefereeView, Rejection } from '../bxapi';
 import { WalkStep } from './activities';
-import { CharacterId, MemberId, TableId, UserId, displayString } from './common';
+import { CharacterId, GameNumber, MemberId, TableId, UserId, displayString } from './common';
 import { Arrival } from './feed';
 import type { Ruleset } from './rulesets';
 
@@ -195,6 +195,20 @@ export const LastStanding = z.strictObject({
 export type LastStanding = z.infer<typeof LastStanding>;
 
 /**
+ * A door that didn't open when the party tried it, in a `no_referee` game. The mark says what bxapi's refusal said, so
+ * a door with no mark can be stuck or locked too.
+ */
+export const DoorMark = z.object({
+  dungeon_id: z.string(),
+  level_number: z.number().int(),
+  /** The door's key in the `edges` of that level in the player view's `explored`, such as `4,7:north`. */
+  edge: z.string(),
+  mark: z.enum(['stuck', 'locked']),
+});
+/** A door that didn't open when the party tried it. */
+export type DoorMark = z.infer<typeof DoorMark>;
+
+/**
  * The state of a table's game for one user. The `game` WebSocket message carries the same object, so a client
  * replaces its copy with each one. Every copy has the player `view`, which states what the party perceives,
  * including item names (`item_names` and `item_names_plural`), the emptied caches (`MapFeatureView.emptied`), and
@@ -210,6 +224,11 @@ export const GameState = z.object({
   mode: z.string(),
   ended: z.boolean(),
   revision: z.number().int(),
+  /**
+   * Which of the table's games this is (see {@link GameNumber}). `BxvttClient` sends it back with every order. Optional in
+   * the type so that older fixtures still compile. This server always sends it.
+   */
+  game_number: GameNumber.optional(),
   /** bxapi's player view at `revision`. */
   view: z.custom<PlayerView>(),
   /** The commands that are legal now and that this user's role may send. */
@@ -269,6 +288,11 @@ export const GameState = z.object({
    * `no_referee` game.
    */
   last_standing: LastStanding.nullable().optional(),
+  /**
+   * The doors that wouldn't open for the party. A mark stays until the door opens, and a `locked` mark until somebody
+   * unlocks the door. A restored save has the marks it was made with. Only in a `no_referee` game.
+   */
+  door_marks: z.array(DoorMark).optional(),
 });
 /** The state of a table's game for one user. */
 export type GameState = z.infer<typeof GameState>;
@@ -311,6 +335,8 @@ export type Command = z.infer<typeof Command>;
 export const CommandRequest = z.strictObject({
   command: Command,
   expected_revision: z.number().int().min(0).optional(),
+  /** The game that the order is for (see {@link GameNumber}). */
+  game_number: GameNumber.optional(),
   walk: WalkStep.optional(),
 });
 /** Body of `POST /api/tables/{table_id}/game/commands`. */
@@ -344,6 +370,8 @@ export type CommandResult = z.infer<typeof CommandResult>;
 export const AddMemberRequest = z.strictObject({
   character_id: CharacterId,
   expected_revision: z.number().int().min(0).optional(),
+  /** The game that the order is for (see {@link GameNumber}). */
+  game_number: GameNumber.optional(),
 });
 /** Body of `POST /api/tables/{table_id}/game/members`. */
 export type AddMemberRequest = z.infer<typeof AddMemberRequest>;
@@ -359,6 +387,8 @@ export type AddMemberRequest = z.infer<typeof AddMemberRequest>;
 export const RemoveMemberRequest = z.strictObject({
   give_to: MemberId.nullable().optional(),
   expected_revision: z.number().int().min(0).optional(),
+  /** The game that the order is for (see {@link GameNumber}). */
+  game_number: GameNumber.optional(),
 });
 /** Body of `POST /api/tables/{table_id}/game/members/{member_id}/remove`. */
 export type RemoveMemberRequest = z.infer<typeof RemoveMemberRequest>;
@@ -379,6 +409,8 @@ export type EventsQuery = z.infer<typeof EventsQuery>;
  */
 export const UpdateSeatRequest = z.strictObject({
   user_id: UserId.nullable(),
+  /** The game that the order is for (see {@link GameNumber}). */
+  game_number: GameNumber.optional(),
 });
 /** Body of `PUT /api/tables/{table_id}/game/seats/{member_id}`. */
 export type UpdateSeatRequest = z.infer<typeof UpdateSeatRequest>;
