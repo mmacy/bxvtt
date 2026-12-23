@@ -110,7 +110,7 @@ describe('useSendCommand', () => {
     );
     api.getGame.mockResolvedValue({ ...game, revision: game.revision + 2 });
     await user.click(screen.getByRole('button', { name: 'Search' }));
-    expect((await screen.findAllByText('The table changed')).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText('The table changed before you acted')).length).toBeGreaterThan(0);
     await waitFor(() => expect(store.getState().game?.revision).toBe(game.revision + 2));
     expect(screen.getByLabelText('status')).toHaveTextContent('conflict');
   });
@@ -134,7 +134,7 @@ describe('useSendCommand', () => {
     expect(
       (await screen.findAllByText('The battle moved on before your action arrived. Choose again.')).length,
     ).toBeGreaterThan(0);
-    expect(screen.queryByText('The table changed')).toBeNull();
+    expect(screen.queryByText('The table changed before you acted')).toBeNull();
   });
 
   it('sends once on a double click', async () => {

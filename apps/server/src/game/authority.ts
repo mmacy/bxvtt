@@ -91,7 +91,7 @@ export function checkMayOrder(
   if (role === 'referee') return null;
   if (ctx.tables.isRefereed(live.tableId)) {
     const seats = readSeats(ctx.db, live.tableId, live.sessionId);
-    checkOrders(live.view, seats, user.id, memberId, verb);
+    checkOrders(live.view, seats, user.id, memberId, (id, name) => playedBy(ctx, id, name));
     return null;
   }
   requireInParty(ctx, live, user, memberId);
@@ -187,7 +187,7 @@ export function checkMayDecideFor(
   if (role === 'referee') return;
   if (ctx.tables.isRefereed(live.tableId)) {
     const seats = readSeats(ctx.db, live.tableId, live.sessionId);
-    checkOrders(live.view, seats, user.id, memberId, 'act');
+    checkOrders(live.view, seats, user.id, memberId, (id, name) => playedBy(ctx, id, name));
     return;
   }
   requireInParty(ctx, live, user, memberId);
@@ -301,9 +301,14 @@ export function checkMayActForParty(ctx: Context, live: OrdersGame, user: User, 
   if (settings.caller_user_id === user.id) return;
   if (settings.party_control === 'anyone') {
     if (seats.some((seat) => seat.user_id === user.id)) return;
-    throw new ApiError('forbidden', 'Only a seated player, the caller, or a referee can act for the party.');
+    throw new ApiError('forbidden', 'You have no character in the party.');
   }
-  throw new ApiError('forbidden', 'Only the caller or a referee can act for the party.');
+  if (settings.caller_user_id === null) throw new ApiError('forbidden', 'The party has no caller.');
+  const caller = personName(ctx, settings.caller_user_id);
+  throw new ApiError(
+    'forbidden',
+    caller === null ? 'Only the caller can act for the party.' : `${caller} is the caller.`,
+  );
 }
 
 /**

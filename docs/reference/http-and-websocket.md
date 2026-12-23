@@ -352,7 +352,7 @@ When `bxapi` accepts the file, the response has `valid: true`, the adventure's `
 
 When `bxapi` refuses the file with `content_invalid`, the response has `valid: false`, and:
 
-- `detail` is "This adventure file isn't valid. Fix the file, or ask its author for a corrected copy."
+- `detail` is "This adventure file isn't valid."
 - `engine_detail` is `bxapi`'s `detail` as `bxapi` sent it, at most 1,000 characters.
 - `problems` lists each problem when the file's `payload` doesn't fit the engine's `Adventure` schema. Each entry has `place`, where the problem is in the author's words, such as `The Cellar, level 1 “The Oil Store”, room “Oil store”, referee notes`, and `message`, `bxapi`'s message for it without osrlib's `Value error, ` prefix. `place` is `null`, never empty, for a problem with the adventure as a whole, such as duplicate roster IDs. The server builds `place` from each entry's `loc` in `bxapi`'s `errors` and the names in the file:
   - A field reads as its name in plain words, such as `referee notes`, and `guidance` reads `narration notes`.
@@ -361,9 +361,9 @@ When `bxapi` refuses the file with `content_invalid`, the response has `valid: f
   - A name or key from the file loses its format characters (such as a right-to-left override or a zero-width space), has its line breaks and control characters turned into spaces, and is cut to 80 characters. The server reads only the file's own members, so a key named `constructor` prints as written. The browser shows `place` inside a `<bdi>` element.
 - `problems_more` counts the problems that the list leaves out. `bxapi` lists at most 20 problems, each message at most 256 characters, and states the total in `error_count`, so `problems_more` is `error_count` minus the length of `problems`.
 
-Any other `content_invalid` refusal, such as a monster ID that the catalog doesn't have or an envelope of another kind, has no `problems` or `problems_more`, and `engine_detail` alone describes it. A `version_unsupported` refusal, for a file made for a newer version of the game service, has the `detail` "This adventure file was made for a newer version of the game service. Ask the server host to update the game service." and `bxapi`'s message in `engine_detail`. Both kinds of refusal can have `unknown_fields` and `unknown_field_count`, as a valid file can.
+Any other `content_invalid` refusal, such as a monster ID that the catalog doesn't have or an envelope of another kind, has no `problems` or `problems_more`, and `engine_detail` alone describes it. A `version_unsupported` refusal, for a file made for a newer version of the game service, has the `detail` "This adventure file was made for a newer version of the game service. Ask the server host to update it." and `bxapi`'s message in `engine_detail`. Both kinds of refusal can have `unknown_fields` and `unknown_field_count`, as a valid file can.
 
-`POST /api/tables/{t}/adventures/rolled` refuses a rolled dungeon that `bxapi` won't load with `content_invalid` and the `detail` "The game service can't load this rolled dungeon. Roll another, or ask the server host to check that the game service is up to date.", because no one wrote the dungeon as a file.
+`POST /api/tables/{t}/adventures/rolled` refuses a rolled dungeon that `bxapi` won't load with `content_invalid` and the `detail` "The game service can't load this dungeon. Roll another, or ask the server host to update the game service.", because no one wrote the dungeon as a file.
 
 ## WebSocket protocol (`/ws`)
 
@@ -541,7 +541,7 @@ Three routes make complete, outfitted, first-level characters for a [game with n
 - **`membersOrderedBy(view, seats, userId)`** returns the members whose orders a player gives, in the order of `view.party`.
 - **`marchingMembers(view)`** returns the whole party in marching order. Each entry has a `member` from `view.party` or a `companion` from `view.companions`, because a companion whom the referee controls isn't in `party`.
 
-A player who orders someone else's member gets `403 forbidden` with a sentence, such as "Only the player in Wren's seat or a referee can act for Hild." or "The referee controls Mirel." The server sends nothing to `bxapi`. The other commands follow the class in `GameState.commands`:
+A player who orders someone else's member gets `403 forbidden` with a sentence, such as "Hild takes orders from Wren." or "The referee controls Mirel." The server sends nothing to `bxapi`. The other commands follow the class in `GameState.commands`:
 
 - **`seek_retainers` and `settle_retainers`** are `party` commands.
 - **`offer_retainer`** is a `member` command of the hiring character.

@@ -12,7 +12,7 @@ type HealthState =
   | { kind: 'misconfigured'; outdated: boolean; detail: string };
 
 /** What an anonymous reader learns about a game service that is out of date, without its versions. */
-const OUTDATED_PUBLIC = "Games can't run until it's updated. Ask the server host to update the game service.";
+const OUTDATED_PUBLIC = "Games can't run until the server host updates it.";
 
 /**
  * What the health says. A signed-in user's health has `meta` and the server's sentence for the cause, which names
@@ -61,9 +61,8 @@ export function HealthBanner() {
 
   if (state.kind === 'no-bxapi') {
     return (
-      <Banner tone="danger" title="The game service isn't running" actions={retry}>
-        The server is running, but it can&apos;t reach the game service. Ask the server host to start the game
-        service, then check again.
+      <Banner tone="danger" title="Can't reach the game service" actions={retry}>
+        Ask the server host to check that it&apos;s running.
       </Banner>
     );
   }

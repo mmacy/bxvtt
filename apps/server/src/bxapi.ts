@@ -262,7 +262,7 @@ export function toApiError(error: unknown, options: { passNotFound?: boolean } =
   if (error instanceof BxapiUnreachable) {
     return new ApiError(
       'bxapi_unavailable',
-      "The server can't reach the game service. Ask the server host to check that it is running, then try again.",
+      "The server can't reach the game service. Ask the server host to check that it's running.",
     );
   }
   if (error instanceof BxapiProblem) {
@@ -285,7 +285,7 @@ export function toApiError(error: unknown, options: { passNotFound?: boolean } =
       // Waiting doesn't free storage, so this isn't a busy bxapi.
       return new ApiError(
         'bxapi_storage_full',
-        "Server storage is full, so new characters, games, actions, and saves can't be stored. Delete unused tables or saves, or ask the server host to raise the storage limit.",
+        'Server storage is full, so nobody can play or save. A referee can delete tables and saves, or ask the server host to raise the limit.',
         {
           ...(typeof extras.used_bytes === 'number' ? { used_bytes: extras.used_bytes } : {}),
           ...(typeof extras.max_bytes === 'number' || extras.max_bytes === null
@@ -299,11 +299,11 @@ export function toApiError(error: unknown, options: { passNotFound?: boolean } =
       return new ApiError('session_busy', BUSY.table);
     }
     if (code === 'rate_limited' || code === 'database_busy') {
-      return new ApiError('bxapi_unavailable', 'The server is busy right now. Try again in a moment.');
+      return new ApiError('bxapi_unavailable', 'The server is busy. Try again in a moment.');
     }
     return new ApiError(
       'bxapi_error',
-      'The server encountered an unexpected error while processing that action. Try again, or ask the server host to check the logs.',
+      'Something went wrong on the server. Ask the server host to check its log.',
     );
   }
   return error;
@@ -318,7 +318,7 @@ export const ENGINE_DETAIL_MAX_CHARS = 1000;
  */
 export const REFUSED_DOCUMENT = {
   /** An adventure file that a referee checks or uploads. */
-  adventureFile: "This adventure file isn't valid. Fix the file, or ask its author for a corrected copy.",
+  adventureFile: "This adventure file isn't valid.",
   /** An adventure file made for a newer version of the game service than the server runs. */
   newerAdventureFile:
     'This adventure file was made for a newer version of the game service. Ask the server host to update it.',
@@ -326,15 +326,15 @@ export const REFUSED_DOCUMENT = {
   rolledForPerson: "The game rolled a dungeon it can't play.",
   /** A dungeon that a referee rolled and read, which no one wrote as a file. */
   rolledDungeon:
-    "The game service can't load this rolled dungeon. Roll another, or ask the server host to check that the game service is up to date.",
+    "The game service can't load this dungeon. Roll another, or ask the server host to update the game service.",
   /** A game that starts from an adventure a referee uploaded. */
   uploadedAdventure:
-    "The game service can't load this adventure, so the game can't start. Ask the adventure's author for a copy that works with this server, or choose another adventure.",
+    "The game service can't load this adventure. Choose another, or ask its author for a copy that works here.",
   /** A game that starts from an adventure that came with the server. */
   serverAdventure:
-    "The game service can't load this adventure, so the game can't start. Ask the server host to update bxvtt, or choose another adventure.",
+    "The game service can't load this adventure. Choose another, or ask the server host to update bxvtt.",
   /** A save that a referee restores. */
-  save: "The game service can't load this save. Restore another save, or ask the server host to check that the game service is up to date.",
+  save: "The game service can't load this save. Restore another, or ask the server host to update the game service.",
 } as const;
 
 /**

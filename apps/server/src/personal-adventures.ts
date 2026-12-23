@@ -18,7 +18,7 @@ import { json, num, str } from './db';
 import { ApiError, notFound, parseBody } from './errors';
 import { hostKeyHeader, requireHostKey } from './host-key';
 import { now } from './ids';
-import { KeyedMutex } from './util';
+import { KeyedMutex, countOf } from './util';
 import { finishUpload } from './web';
 
 /** What bxapi answers for a stored adventure: its info, and the fields of the document that the game ignores. */
@@ -95,7 +95,7 @@ function refusedFile(reason: 'not_adventure' | 'problems', count = 0): ApiError 
     return new ApiError('content_invalid', "This file isn't an adventure.", { reason });
   return new ApiError(
     'content_invalid',
-    `This adventure can't be played. It has ${count} ${count === 1 ? 'problem' : 'problems'}. To see ${count === 1 ? 'it' : 'them'}, add the file at a table you referee.`,
+    `This adventure can't be played. It has ${countOf(count, 'problem')}. To see ${count === 1 ? 'it' : 'them'}, add the file at a table you referee.`,
     { reason, problem_count: count },
   );
 }
@@ -457,7 +457,8 @@ export class PersonalAdventures {
     );
     const count = num(row ?? { n: 0 }, 'n');
     if (count >= this.ctx.config.quotas.adventuresPerUser) {
-      throw new ApiError('forbidden', `You can keep ${count} adventures of your own. Remove one first.`);
+      const most = countOf(this.ctx.config.quotas.adventuresPerUser, 'adventure');
+      throw new ApiError('forbidden', `You can keep ${most} of your own. Remove one first.`);
     }
   }
 

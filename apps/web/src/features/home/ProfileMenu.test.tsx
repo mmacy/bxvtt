@@ -280,3 +280,18 @@ describe('ProfileMenu', () => {
     });
   });
 });
+
+it('has its label as the tooltip where the button shows the avatar alone', async () => {
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: query === '(max-width: 480px)',
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  }));
+  try {
+    renderMenu(createFakeApi());
+    await user().hover(screen.getByRole('button', { name: 'Sam, your profile' }));
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Profile');
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

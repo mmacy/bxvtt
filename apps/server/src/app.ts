@@ -249,7 +249,7 @@ export async function createServer(config: Config): Promise<Server> {
     return refuse(
       new ApiError(
         'internal_error',
-        'Something went wrong on the server. Ask the server host to check the server logs.',
+        'Something went wrong on the server. Ask the server host to check its log.',
       ),
     );
   });
