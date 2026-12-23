@@ -415,7 +415,7 @@ Three routes make complete, outfitted, first-level characters for a [game with n
 - **Progress:** the two roster routes send every member a `table` message after each character. When a character fails, the response is the error, and the characters made before it stay.
 - **Refusals:** the roster routes answer `409 game_active` once the game has started. A roster with too few of its 20 places left gets `403 forbidden` before the server makes any character. So does an `entry_id` whose character another person plays. An `entry_id` that isn't a ready-made character gets `404 not_found`. The game route answers `403 forbidden` outside town, and a character that doesn't join the game is deleted.
 - **Limits:** each character counts toward the caller's 60 character checks and starting rolls a minute, and `429 rate_limited` answers a request beyond it. Ready-made characters don't count toward the caller's 200 characters and aren't in `GET /api/characters`.
-- **`seed`:** makes the dice and the server's choices repeatable for the same party. The server refuses it with `403 forbidden` when it allows no seeds for characters.
+- **`seed`:** makes the dice and the server's choices repeatable for the same party. The server refuses it with `403 forbidden` unless `BXVTT_ALLOW_GAME_SEEDS` is `true`.
 
 ### Ordering retainers and companions
 

@@ -316,7 +316,7 @@ export const SetRosterPlayerRequest = z.strictObject({
 /** Body of `PUT /api/tables/{table_id}/roster/{entry_id}/player`. */
 export type SetRosterPlayerRequest = z.infer<typeof SetRosterPlayerRequest>;
 
-/** A seed for tests, which only a server that allows character seeds accepts. */
+/** A seed for tests, which only a server that allows seeds in games with no referee accepts. */
 const Seed = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional();
 
 /**

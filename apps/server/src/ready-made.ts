@@ -141,6 +141,9 @@ export class ReadyMadeParties {
    * Replaces ready-made characters on the roster of a game that hasn't started, each with a new one in its place. The
    * old character goes only when the new one is there, so a failure never makes the party smaller.
    *
+   * Joining a game doesn't wait for the table's lock, so a person who left can come back while this runs and play their
+   * characters again. The server therefore checks who plays each character again just before it replaces the character.
+   *
    * @param tableId - The game's table ID.
    * @param user - The person who asks, who plays the new characters.
    * @param request - The roster entry to replace, or none for every ready-made character that the person or nobody
@@ -158,21 +161,29 @@ export class ReadyMadeParties {
         const playerId = tables.playerOf(tableId, entry.owner_user_id, null);
         return playerId === user.id ? null : playerId;
       };
+      const requireFree = (entry: RosterEntry): void => {
+        const playerId = otherPlayer(entry);
+        if (playerId !== null) throw onlyPlayerRemoves(this.ctx, playerId, entry.name);
+      };
       let replaced = readyMade.filter((entry) => otherPlayer(entry) === null);
       if (request.entry_id !== undefined) {
         const named = readyMade.find((entry) => entry.id === request.entry_id);
         if (named === undefined) notFound('roster entry', request.entry_id);
-        const playerId = otherPlayer(named);
-        if (playerId !== null) throw onlyPlayerRemoves(this.ctx, playerId, named.name);
+        requireFree(named);
         replaced = [named];
       }
       await this.ctx.game.requireEngine();
       const dice = diceFor(request.seed);
       const leaving = new Set(replaced.map((entry) => entry.id));
       for (const entry of replaced) {
+        if (request.entry_id === undefined && otherPlayer(entry) !== null) {
+          leaving.delete(entry.id);
+          continue;
+        }
         // The new classes complement the characters that stay, and not the ones that are about to go.
         const staying = tables.roster(tableId).filter((each) => !leaving.has(each.id));
         await this.make(tableId, user, this.companyOf(tableId, staying), dice, requestId, (character) => {
+          requireFree(entry);
           db.run(
             'UPDATE roster SET character_id = ?, owner_user_id = ? WHERE id = ?',
             character.id,
@@ -454,7 +465,7 @@ export function registerReadyMadeRoutes(app: FastifyInstance, ctx: Context): voi
     const user = ctx.auth.user(request);
     requireGame(tableId, user);
     const body = parseBody(RollPartyRequest, request);
-    checkSeed(ctx, body.seed);
+    checkSeed(ctx.config.allowGameSeeds, body.seed);
     return readyMade.fill(tableId, user, body, request.id);
   });
 
@@ -463,7 +474,7 @@ export function registerReadyMadeRoutes(app: FastifyInstance, ctx: Context): voi
     const user = ctx.auth.user(request);
     requireGame(tableId, user);
     const body = parseBody(RollAgainRequest, request);
-    checkSeed(ctx, body.seed);
+    checkSeed(ctx.config.allowGameSeeds, body.seed);
     return readyMade.rollAgain(tableId, user, body, request.id);
   });
 
@@ -472,7 +483,7 @@ export function registerReadyMadeRoutes(app: FastifyInstance, ctx: Context): voi
     const user = ctx.auth.user(request);
     requireGame(tableId, user);
     const body = parseBody(RollMemberRequest, request);
-    checkSeed(ctx, body.seed);
+    checkSeed(ctx.config.allowGameSeeds, body.seed);
     return readyMade.join(tableId, user, body, request.id);
   });
 }

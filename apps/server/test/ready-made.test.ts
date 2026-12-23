@@ -172,6 +172,23 @@ describe('a ready-made party', () => {
     expect((await alice.client.getTable(id)).roster).toHaveLength(3);
   });
 
+  it('has one size when two people fill it at once, and when it starts meanwhile', async () => {
+    const { id } = await gather();
+    await alice.client.rollParty(id, { size: 1, seed: SEED });
+    const [first, second, start] = await Promise.all([
+      outcome(alice.client.rollParty(id, { size: 3 })),
+      outcome(bob.client.rollParty(id, { size: 4 })),
+      outcome(alice.client.startGame(id, { adventure_id: BARROW, seed: 1 })),
+    ]);
+    expect(start).toBe('ok');
+    const { roster } = await alice.client.getTable(id);
+    // Each fill came before the start and counted, or came after it and changed nothing.
+    const size = second === 'ok' ? 4 : first === 'ok' ? 3 : 1;
+    expect(roster).toHaveLength(size);
+    expect((await alice.client.getGame(id)).view.party).toHaveLength(size);
+    for (const each of [first, second]) expect(each).toMatch(/^(ok$|game_active:)/);
+  });
+
   it('can have every size, and stops at the last place on the roster', async () => {
     const { id } = await gather();
     for (let size = 1; size <= 20; size += 1) {
@@ -314,6 +331,38 @@ describe('rolling again', () => {
     );
   });
 
+  it('keeps a character whose player comes back to the game meanwhile', async () => {
+    const table = await gather();
+    const { id } = table;
+    const given = (await bob.client.rollParty(id, { size: 1, seed: SEED })).roster[0];
+    if (given === undefined) throw new Error('The party is empty.');
+    await bob.client.leaveTable(id);
+    const { bxapi } = server.server.ctx;
+    const request = bxapi.request.bind(bxapi);
+    let made = '';
+    vi.spyOn(bxapi, 'request').mockImplementation(async (method, path, options) => {
+      const answer = await request(method, path, options);
+      if (method === 'POST' && path === '/v1/characters') {
+        made = (answer as StoredCharacter).id;
+        await bob.client.joinTable(table.invite_code);
+      }
+      return answer as never;
+    });
+    expect(await outcome(alice.client.rollPartyAgain(id, { seed: SEED + 100 }))).toBe(
+      `forbidden: Bob plays ${given.name}, so only Bob can take them out of the party.`,
+    );
+    vi.restoreAllMocks();
+    expect((await alice.client.getTable(id)).roster).toEqual([given]);
+    expect([await stored(given.character_id), await stored(made)]).toEqual([true, false]);
+    expect(server.server.ctx.db.all('SELECT id FROM characters WHERE table_id = ?', id)).toHaveLength(1);
+
+    // Once the starter has taken Bob out of the game, nobody plays that character, and anyone may roll it again.
+    await alice.client.removeMember(id, bob.id);
+    const after = (await alice.client.rollPartyAgain(id, { seed: SEED + 200 })).roster;
+    expect(after).toMatchObject([{ id: given.id, owner_user_id: alice.id }]);
+    expect(await stored(given.character_id)).toBe(false);
+  });
+
   it('never makes the party smaller when it fails halfway', async () => {
     const { id } = await gather();
     const { roster } = await alice.client.rollParty(id, { size: 3, seed: SEED });
@@ -445,12 +494,15 @@ describe('who a ready-made character belongs to', () => {
 });
 
 describe('a seed', () => {
-  it('is refused where the server allows none', async () => {
-    const strict = await startServer({ allowCharacterSeeds: false });
+  it('is refused where the server allows none in a game, even when it allows them in the wizard', async () => {
+    const strict = await startServer({ allowCharacterSeeds: true, allowGameSeeds: false });
     const eve = await createUser(strict, 'Eve');
     const { id } = await eve.client.createTable({ kind: 'no_referee', adventure_id: BARROW });
     expect(await outcome(eve.client.rollParty(id, { seed: 1 }))).toMatch(/^forbidden:/);
     expect((await eve.client.rollParty(id, { size: 1 })).roster).toHaveLength(1);
+    expect(await outcome(eve.client.rollPartyAgain(id, { seed: 1 }))).toMatch(/^forbidden:/);
+    await eve.client.startGame(id, { adventure_id: BARROW });
+    expect(await outcome(eve.client.rollGameMember(id, { seed: 1 }))).toMatch(/^forbidden:/);
     await strict.close();
   });
 });

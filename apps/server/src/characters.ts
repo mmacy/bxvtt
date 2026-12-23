@@ -166,13 +166,13 @@ export class CharacterStore {
 }
 
 /**
- * Checks a request's `seed`, which only a server that allows character seeds accepts.
+ * Checks a request's `seed`, which only a server that allows seeds accepts.
  *
- * @param ctx - The server's services.
+ * @param allowed - Whether the server's configuration allows it.
  * @param seed - The seed from the request.
  */
-export function checkSeed(ctx: Context, seed: number | undefined): void {
-  if (seed !== undefined && !ctx.config.allowCharacterSeeds) {
+export function checkSeed(allowed: boolean, seed: number | undefined): void {
+  if (seed !== undefined && !allowed) {
     throw new ApiError('forbidden', 'Custom dice seeds for character creation are disabled on this server.');
   }
 }
@@ -194,7 +194,7 @@ export function registerCharacterRoutes(app: FastifyInstance, ctx: Context): voi
     const { tableId } = TableRollParams.parse(request.params);
     ctx.tables.requireMember(tableId, user);
     const body = parseBody(AbilityRollRequest, request);
-    checkSeed(ctx, body.seed);
+    checkSeed(ctx.config.allowCharacterSeeds, body.seed);
     await ctx.game.requireEngine();
     return reply.status(201).send(await abilityRolls.roll(tableId, user, body, request.id));
   });

@@ -175,7 +175,7 @@ An adventure's author chooses the IDs of its items, spells, dungeons, and levels
 
 The server also closes three other ways to learn what comes:
 
-- **Seeds:** a start refuses `seed` unless `BXVTT_ALLOW_GAME_SEEDS` is `true`, because someone who chooses the seed can play the same game twice.
+- **Seeds:** a start and a roll of [ready-made characters](#ready-made-parties) refuse `seed` unless `BXVTT_ALLOW_GAME_SEEDS` is `true`, because someone who chooses the seed can play the same game twice.
 - **`engine_detail`:** a refusal leaves out `bxapi`'s own message, which can name rooms in the adventure.
 - **The feed:** the server stores no referee's copy of an entry.
 
