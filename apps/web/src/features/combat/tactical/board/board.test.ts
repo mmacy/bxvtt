@@ -174,6 +174,14 @@ describe('the keyboard cursor', () => {
     });
   });
 
+  it('chooses once while Enter is held', () => {
+    const { canvas, clicks } = setup();
+    canvas.focus();
+    press(canvas, 'Enter');
+    press(canvas, 'Enter', { repeat: true });
+    expect(clicks).toHaveLength(1);
+  });
+
   it('chooses a figure when the cursor is on it', () => {
     const { canvas, clicks } = setup();
     canvas.focus();
