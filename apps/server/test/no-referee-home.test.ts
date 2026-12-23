@@ -261,8 +261,9 @@ describe('a game with no player character left', () => {
     });
   });
 
-  it('offers no retainer in a fight', async () => {
-    const id = await begin(5);
+  /** Hires a retainer, takes the party to a fight, and leaves the retainer alone in it. */
+  const aloneInFight = async (seed: number, mode: 'encounter' | 'battle') => {
+    const id = await begin(seed);
     const { id: retainer } = await hire(id);
     await must(id, { command_type: 'enter_dungeon', dungeon_id: 'mill' });
     await force(id, {
@@ -271,12 +272,35 @@ describe('a game with no player character left', () => {
       count_fixed: 1,
       distance_feet: 40,
     });
+    if (mode === 'battle') await must(id, { command_type: 'engage_battle' });
     for (const member of [WREN, ODO]) await kill(id, member);
-    expect(await alice.client.getGame(id)).toMatchObject({
-      mode: 'encounter',
+    return { id, retainer };
+  };
+
+  it.each(['encounter', 'battle'] as const)('offers no retainer in a fight (%s)', async (mode) => {
+    const { id, retainer } = await aloneInFight(5, mode);
+    const game = await alice.client.getGame(id);
+    expect(game).toMatchObject({
+      mode,
       last_standing: { kind: 'retainer', member_ids: [retainer], may_play_on: [] },
     });
+    // The game service says nothing about any member in a fight, so nobody knows yet whether the retainer can take over.
+    expect(game.view.promote_rejections).toEqual({});
+    expect((await alice.client.getTable(id)).phase).toBe('playing');
   });
+
+  it.each(['encounter', 'battle'] as const)(
+    'is lost at once in a fight with only a deserter (%s)',
+    async (mode) => {
+      const { id, retainer } = await aloneInFight(2, mode);
+      expect(await alice.client.getGame(id)).toMatchObject({
+        mode,
+        ended: false,
+        last_standing: { kind: 'deserters', member_ids: [retainer], may_play_on: [] },
+      });
+      expect(await listed(alice, id)).toMatchObject({ phase: 'finished', game: { mode, result: 'lost' } });
+    },
+  );
 
   it('goes on with a companion', async () => {
     const id = await begin();

@@ -185,7 +185,8 @@ export const LastStanding = z.strictObject({
   /**
    * The retainers whom `promote_retainer` makes player characters now, as the game service says. It accepts that only in
    * town and while exploring, and only for a retainer whose employer is dead, so a retainer whose employer is turned to
-   * stone isn't here.
+   * stone isn't here. In a fight it states nothing about any retainer, so an empty list there doesn't say whether one can
+   * take over when the fight ends.
    */
   may_play_on: z.array(MemberId),
 });

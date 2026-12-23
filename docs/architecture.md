@@ -247,7 +247,7 @@ The game is won in the mode `victory` and lost in the mode `game_over`. It's als
 
 | `kind` | Who stands | The game |
 | --- | --- | --- |
-| `retainer` | A retainer who isn't deserting | Goes on. `may_play_on` lists the retainers whom `promote_retainer` makes player characters now, as `bxapi` states in `promote_rejections`. It's empty in a fight, and leaves out a retainer whose employer is turned to stone. |
+| `retainer` | A retainer who isn't deserting | Goes on. `may_play_on` lists the retainers whom `promote_retainer` makes player characters now, as `bxapi` states in `promote_rejections`. It leaves out a retainer whose employer is turned to stone. In a fight `bxapi` states nothing about any retainer, so the list is empty and nobody can tell from it who can take over afterward. |
 | `companion` | A companion, and no loyal retainer | Goes on. A companion can't be promoted. In town, a person can add a character. |
 | `deserters` | Only deserting retainers | Finished, and lost. |
 
