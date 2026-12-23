@@ -1,6 +1,6 @@
 /**
- * Creates and starts games with no referee through the API. No screen starts one yet, so the specs about playing with
- * no referee begin here.
+ * Creates and starts games with no referee through the API, so a spec about the play screen can choose the seeds and
+ * skip the home page.
  */
 import type { GameState, RefereeTableDetail } from '@bxvtt/shared/protocol';
 import { expect, type Page } from '@playwright/test';

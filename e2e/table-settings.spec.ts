@@ -124,6 +124,7 @@ test.describe('table settings files and defaults', () => {
 
     // The home page says a new table starts from the default, and the new table does.
     await ruth.page.goto('/');
+    await ruth.page.getByRole('button', { name: 'Create a table' }).click();
     await expect(ruth.page.getByText('The table starts with your default settings.')).toBeVisible();
     await ruth.page.getByRole('textbox', { name: 'Table name' }).fill('From the default');
     await ruth.page.getByRole('button', { name: 'Create table' }).click();
@@ -145,6 +146,7 @@ test.describe('table settings files and defaults', () => {
 
     // Clearing the default asks first, and the note goes away.
     await ruth.page.goto('/');
+    await ruth.page.getByRole('button', { name: 'Create a table' }).click();
     await ruth.page.getByRole('button', { name: 'Clear default' }).click();
     const confirm = ruth.page.getByRole('alertdialog', { name: 'Clear your default settings?' });
     await expect(confirm).toContainText(

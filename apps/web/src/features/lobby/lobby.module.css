@@ -136,17 +136,6 @@
   color: var(--color-text-subtle);
 }
 
-/* The line under the size control. Without its text it takes no space, though it stays for a screen reader to watch. */
-.sizeLine {
-  margin: 0;
-  font-size: var(--text-sm);
-  color: var(--color-text-subtle);
-}
-
-.sizeLine:empty {
-  position: absolute;
-}
-
 .subTitle {
   margin: 0;
   font-size: var(--text-sm);
@@ -348,10 +337,6 @@
   color: var(--color-text-muted);
   font-size: var(--text-sm);
   line-height: var(--leading-snug);
-}
-
-.moreLink {
-  justify-self: start;
 }
 
 .stocking {

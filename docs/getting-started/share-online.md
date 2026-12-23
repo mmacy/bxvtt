@@ -30,15 +30,15 @@ Before exposing a server publicly, review the protections and limits in [Securit
      bxvtt is shared at https://example-words-here.trycloudflare.com
      Host key (needed to create a table): 3f9Xk2LmQ0aVb7TnR4sYw8Hd
      Run your own table at http://127.0.0.1:8660, so your sign-in survives the next session.
-     Players open the shared address and paste your invite link into "Join a table". They need no key.
+     Players open the shared address and paste your invite link into "Open a link". They need no key.
      Press Ctrl+C to stop sharing.
    ```
 
 4. Open [http://127.0.0.1:8660](http://127.0.0.1:8660) in your browser. Always use `http://127.0.0.1:8660` as the host rather than the `trycloudflare.com` URL: your browser ties your sign-in token to the exact web address (origin) you open, and a quick tunnel generates a different `trycloudflare.com` URL each time you run `npm run share`. Using `127.0.0.1` preserves your referee identity across every session.
 5. Open your table:
 
-   - **If you already created a table in the Quickstart:** Select it under **Your tables** to open its lobby.
-   - **If you are creating a new table:** Under **Create a table**, enter a **Table name** and paste the **Host key** printed in your terminal, then select **Create table**. Only creating a new table requires the host key; players never need it.
+   - **If you already created a table in the Quickstart:** Select it under **Tables you referee** to open its lobby.
+   - **If you are creating a new table:** Select **Create a table**, enter a **Table name**, and paste the **Host key** printed in your terminal. Then select **Create table**. A person who joins with a link never needs the key. A person who starts a game with no referee, adds an adventure, or rolls a dungeon on the home page needs it once in each browser.
 
 6. In the lobby's **Invite players** panel, select **Copy**. Because you opened `http://127.0.0.1:8660`, the copied link uses your local address. Swap `http://127.0.0.1:8660` for your `https://*.trycloudflare.com` URL, keeping `/join/...` unchanged:
 
@@ -63,7 +63,7 @@ BXVTT_HOST_KEY="paste-your-saved-key" npm run share
 Each run of `npm run share` produces a new `https://*.trycloudflare.com` URL. Because browsers store tokens per web address (origin), returning players arrive at the new URL without their previous sign-in token. bxvtt includes a built-in rejoin handshake so returning players reclaim their existing member identity, characters, and seats without creating duplicate profiles:
 
 1. Start `bxapi`, then run `npm run share` and note the new `https://*.trycloudflare.com` URL.
-2. Open [http://127.0.0.1:8660](http://127.0.0.1:8660) in your browser and select your table under **Your tables**.
+2. Open [http://127.0.0.1:8660](http://127.0.0.1:8660) in your browser and select your table under **Tables you referee**.
 3. Send your players the full join link on the new tunnel URL: `https://<new-tunnel>.trycloudflare.com/join/<code>` (replacing `http://127.0.0.1:8660` in the copied invite link). Tell returning players to open that `/join/<code>` link directly rather than picking a new name on the root page.
 4. When a returning player opens that `/join/<code>` page, they see **I've played at this table before** listing the table's offline members. The player selects their name and keeps the waiting screen open.
 5. At the top of your lobby or play screen, a banner appears: **Someone asked to rejoin as** followed by the player's name. Confirm with the player over voice or chat that the request is theirs, then select **Approve**.

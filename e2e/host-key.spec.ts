@@ -1,6 +1,6 @@
 /**
- * A server with `BXVTT_HOST_KEY` set: the home page shows the host key field before the first attempt, and
- * creating a table needs the key. The spec starts a second bxvtt server of its own, with its own data directory,
+ * A server with `BXVTT_HOST_KEY` set: **Create a table** shows the host key field before the first attempt,
+ * and creating a table, starting a game, and adding or rolling an adventure need the key. The spec starts a second bxvtt server of its own, with its own data directory,
  * on `E2E_HOST_KEY_PORT` (8689 by default), and stops it when the spec ends.
  *
  * That server serves a built client, because Vite proxies only to the suite's own server. In production mode the
@@ -84,12 +84,8 @@ test.describe('host key', () => {
     const hana = await crew.person('Hana', { signedIn: false });
     const { page } = hana;
     await page.goto(`${ORIGIN}/`);
+    await page.getByRole('button', { name: 'Create a table' }).click();
     await page.getByRole('textbox', { name: 'Your name' }).fill('Hana');
-    await page
-      .getByRole('form', { name: 'Choose your name' })
-      .getByRole('button', { name: 'Continue' })
-      .click();
-    await expect(page.getByRole('heading', { name: 'Your tables', level: 1 })).toBeVisible();
 
     // The field is there before the first attempt.
     const key = page.getByLabel('Host key');
@@ -119,12 +115,35 @@ test.describe('host key', () => {
     await expect(page.getByRole('heading', { name: 'Hana runs the bell', level: 1 })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Replace invite link' })).toBeVisible();
   });
+
+  test('Play asks for the host key once in each browser', async ({ crew }) => {
+    crew.allowIssues(/403|Forbidden/);
+    const { page } = await crew.person('Ivo', { signedIn: false });
+    await page.goto(`${ORIGIN}/`);
+    await page.getByRole('link', { name: 'The Drowned Bell' }).click();
+    await page.getByRole('button', { name: 'Play' }).click();
+    const ask = page.getByRole('dialog', { name: 'Starting a game here needs the host key' });
+    await expect(ask.getByText('Enter the host key from the server host to start a game.')).toBeVisible();
+    await ask.getByLabel('Host key').fill('lantern-of-somewhere-else');
+    await ask.getByRole('button', { name: 'Play' }).click();
+    await expect(ask.getByText("That host key isn't right. Check it with the server host.")).toBeVisible();
+    await ask.getByLabel('Host key').fill(HOST_KEY);
+    await ask.getByRole('button', { name: 'Play' }).click();
+    await expect(page).toHaveURL(/\/tables\/tbl_/);
+
+    // The browser has the key now, so a dungeon rolls without a question.
+    await page.goto(`${ORIGIN}/`);
+    await page.getByRole('button', { name: 'Roll a dungeon' }).click();
+    await page.getByRole('textbox', { name: /^Town/ }).fill('Sallow End');
+    await page.getByRole('button', { name: 'Roll', exact: true }).click();
+    await expect(page.getByText(/^You rolled this on /)).toBeVisible();
+  });
 });
 
 test('a server without a host key shows no host key field', async ({ crew }) => {
   const ruth = await crew.person('Ruth');
   await ruth.page.goto('/');
-  await expect(ruth.page.getByRole('heading', { name: 'Your tables', level: 1 })).toBeVisible();
+  await ruth.page.getByRole('button', { name: 'Create a table' }).click();
   await expect(ruth.page.getByRole('textbox', { name: 'Table name' })).toBeVisible();
   await expect(ruth.page.getByLabel('Host key')).toHaveCount(0);
 });

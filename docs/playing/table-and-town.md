@@ -20,6 +20,12 @@ When the referee starts or restores a game, the play screen opens for everyone a
 
 Open the **Table menu** in the top bar for **Save game** (`Ctrl+S`, or `Cmd+S` on macOS), **Saves**, **Table settings** (referees also see **Copy invite link**), **Rules reference** (`B`), **Keyboard shortcuts** (`?`), **Command palette** (`Ctrl+K` or `Cmd+K`), **Sound and motion**, **Your tables**, and **Leave table**. Referees also see **Seats** (to assign who controls each character), **Return to lobby**, and **Delete table**. The lobby's **Table menu** has the same items in the same order, except **Save game**, **Seats**, and **Return to lobby**, which apply only while a game runs. See [Leave or delete a table](../refereeing/lobby-and-setup.md#leave-or-delete-a-table) for what leaving and deleting do.
 
+### The play screen of a game with no referee
+
+A game you play alone or with friends has the same screen without the referee's parts. The title is the adventure's name, and the **Table menu** is the **Game menu**: **Save game**, **Saves**, **Invite friends**, **Game rules**, **Rules reference**, **Keyboard shortcuts**, **Sound and motion**, **About**, **Home**, and **Delete game**. **Invite friends** copies the link to the game. With friends, the menu also has **Leave game**. **Home** leaves the game as it is, so you can come back to it.
+
+The tool rail has only the tools you share with friends: **Measure**, **Ping**, **Draw**, and **Pin a note**. Select a tool again to put it away. When you play alone, there is no rail, no message box, and no name on the story's lines. Roll your own dice with **Roll dice** under **More** in the action bar.
+
 ### Sound and motion
 
 Select **Sound and motion** in the **Table menu**, or in **Your profile** on the home page, the join page, or the lobby, to choose how this browser plays the table. Each change saves as you make it, and it applies only in the browser where you make it.

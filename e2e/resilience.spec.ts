@@ -118,7 +118,7 @@ test.describe('resilience', () => {
     await sam.page.getByRole('link', { name: /Test table/ }).click();
     await expect(modeBadge(sam.page, 'In town')).toBeVisible();
     await sam.page.goBack();
-    await expect(sam.page.getByRole('heading', { name: 'Your tables', level: 1 })).toBeVisible();
+    await expect(sam.page.getByRole('heading', { name: 'Your games', level: 1 })).toBeVisible();
     await sam.page.goForward();
     await expect(sam.page).toHaveURL(new RegExp(`${path}$`));
     await expect(modeBadge(sam.page, 'In town')).toBeVisible();

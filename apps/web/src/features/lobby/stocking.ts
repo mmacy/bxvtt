@@ -89,16 +89,6 @@ export function hasSpecialRoom(level: StockingLevel): boolean {
 }
 
 /**
- * A setting's name before any parenthesis, such as "Settlement" for "Settlement (e.g. stronghold, city)".
- *
- * @param name - The name from the dungeon setting table.
- */
-export function settingLabel(name: string): string {
-  const cut = name.indexOf(' (');
-  return (cut < 0 ? name : name.slice(0, cut)).trim();
-}
-
-/**
  * The `LevelSpec` of one level of a rolled dungeon, from its document, for the map beside the stocking. Returns
  * `null` when the document has no such level, and then the stocking shows without the map.
  *

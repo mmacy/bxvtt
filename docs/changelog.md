@@ -12,8 +12,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- **A home page for play with no referee (`@bxvtt/web`):** The home page lists adventures that you can play alone or with friends. A visitor reads them without choosing a name.
+  - **An adventure's page:** It has the description, the reasons to go, the party that the adventure suits, and the town. **Play** starts a game. A server with a host key asks for the key once in each browser.
+  - **Your games:** Each unfinished game shows where the party is, the time in the game, the party with its dead, and who plays with you. The game you played last comes first, and **Finished games** says which ones you won.
+  - **Your own adventures:** **Add an adventure** takes a file, and says why when the game can't use it. **Roll a dungeon** makes one with dice and doesn't tell you what's in it.
+
 ### Changed
 
+- **The home page (`@bxvtt/web`):** **Open a link** takes the place of **Join a table**. **Create a table** opens the form for a new table, and asks for your name if you haven't chosen one. The tables where you're the referee are under **Tables you referee**, and the ones where you play are under **Your games**.
+- **Dungeon settings (`@bxvtt/server`):** `GET /api/rules/tables/dungeon-design` needs no token, because a visitor chooses a setting before they have a profile.
 - **The room and the story have a column of their own (`@bxvtt/web`):** While you play, the room the party stands in and the story of the game share a column at the left of the screen. The room's text and list no longer cover the map. The story replaces the **Feed** tab. Collapse the column to give the map more space. On a phone, the room stays in the panel over the map, and the story is a tab.
 - **How the story reads (`@bxvtt/web`):** The adventure's own words are in the book's type, and what the game reports is in plain type. Lines that differ only in the member are one line. A brass rule marks what your last action brought. Saves no longer have a line. The filters are **All**, **Rolls**, and **Messages**, in a menu.
 - **Marks on what changed (`@bxvtt/web`):** When a room, or something in it, reads differently from the last time your browser showed it, it has a **Changed** badge. A thing that wasn't there before has a **New** badge.

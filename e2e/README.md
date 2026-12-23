@@ -31,7 +31,7 @@ Failed tests save Playwright traces, screenshots, and accessibility snapshots un
 
 ## Start a game with no referee
 
-No screen starts a game with no referee yet, so a spec starts one through the API with `e2e/support/game.ts`. `startGameWithNoReferee({ starter, friends })` creates the game, brings the friends in, rolls the party, and starts it in town. `gameInThePriory` also takes the party into the dungeon of *The Drowned Bell*. `openGame(page, tableId)` opens the play screen.
+A spec about the play screen starts a game with no referee through the API, with `e2e/support/game.ts`, and leaves the home page to its own specs. `startGameWithNoReferee({ starter, friends })` creates the game, brings the friends in, rolls the party, and starts it in town. `gameInThePriory` also takes the party into the dungeon of *The Drowned Bell*. `openGame(page, tableId)` opens the play screen.
 
 ## Server lifecycle and environment variables
 

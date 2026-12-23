@@ -2,14 +2,8 @@
  * Rolling a dungeon in the lobby: the form, the stocking step that shows what the dice put in each room, and the
  * same stocking read-only from an adventure's card.
  */
-import type { AdventureSize, DungeonDesignTables } from '@bxvtt/shared/bxapi';
-import type {
-  AdventureListing,
-  DungeonSize,
-  RolledDungeon,
-  StockingLevel,
-  StockingRoom,
-} from '@bxvtt/shared/protocol';
+import type { AdventureSize } from '@bxvtt/shared/bxapi';
+import type { AdventureListing, RolledDungeon, StockingLevel, StockingRoom } from '@bxvtt/shared/protocol';
 import { count, wanderingCheckLine } from '@bxvtt/shared/text';
 import {
   useEffect,
@@ -28,7 +22,6 @@ import {
   useAdventureSizes,
   usePreferences,
   useReduceMotion,
-  useRulesEntry,
   useStandardEncounterTable,
   useTableUi,
   type ProblemMessage,
@@ -42,22 +35,20 @@ import {
   cx,
   DataTable,
   Dialog,
-  Field,
   FullMessage,
   Icon,
   IconButton,
-  LinkButton,
-  NumberInput,
   SegmentedControl,
-  Select,
+  LinkButton,
   Tabs,
   TabsContent,
   TabsList,
   TabsTrigger,
-  TextInput,
   useMediaQuery,
   type DataColumn,
 } from '@/ui';
+import { RollFields } from './RollFields';
+import { rollBody, START, type RollValues } from './rollValues';
 import {
   CONTENTS_LABEL,
   CONTENTS_TONE,
@@ -65,38 +56,16 @@ import {
   hasStockingMap,
   levelSpecOf,
   roomNotes,
-  settingLabel,
   stockingCounts,
   stockingMap,
 } from './stocking';
 import styles from './lobby.module.css';
 import wanderingStyles from './stockingWandering.module.css';
 
-/** The value of the setting control that lets the dice choose. */
-const ROLL_SETTING = 'roll';
-
-const SIZES: Array<{ value: DungeonSize; label: string }> = [
-  { value: 'small', label: 'Small' },
-  { value: 'medium', label: 'Medium' },
-  { value: 'large', label: 'Large' },
-];
-
 /** What a size holds: `1 level, 13 rooms`, or `2 levels, 17 rooms each`. */
 function sizeText({ level_count: levels, layout: { room_count: rooms } }: AdventureSize): string {
   return `${count(levels, 'level', 'levels')}, ${count(rooms, 'room', 'rooms')}${levels > 1 ? ' each' : ''}`;
 }
-
-/** The form's values, which stay while the dialog is open. */
-interface RollValues {
-  town: string;
-  name: string;
-  size: DungeonSize;
-  level: number;
-  setting: string;
-  more: boolean;
-}
-
-const START: RollValues = { town: '', name: '', size: 'small', level: 1, setting: ROLL_SETTING, more: false };
 
 /** The name of a rolled dungeon, from its document. */
 export function rolledName(rolled: RolledDungeon): string {
@@ -539,12 +508,9 @@ export function RollDungeonDialog({ tableId, open, onOpenChange, onAdded }: Roll
   const townRef = useRef<HTMLInputElement>(null);
   const titleRef = useRef<HTMLSpanElement>(null);
   const stepRef = useRef<HTMLDivElement>(null);
-  const sizeRef = useRef<HTMLFieldSetElement>(null);
   // The button whose request bxapi refused, which takes focus back once the request settles.
   const refocus = useRef<HTMLElement | null>(null);
-  const design = useRulesEntry<DungeonDesignTables>(open ? 'tables/dungeon-design' : null);
   const sizes = useAdventureSizes(open);
-  const sizeLineId = useId();
 
   // The stocking step takes focus on its title, and each new roll starts at the top.
   useEffect(() => {
@@ -552,12 +518,6 @@ export function RollDungeonDialog({ tableId, open, onOpenChange, onAdded }: Roll
     titleRef.current?.focus();
     stepRef.current?.parentElement?.scrollTo({ top: 0 });
   }, [rolled]);
-
-  // Show more unmounts its own link, so focus moves to the first field it shows.
-  const more = values.more;
-  useEffect(() => {
-    if (more) sizeRef.current?.querySelector<HTMLElement>('[data-state="on"]')?.focus();
-  }, [more]);
 
   // After a refusal, focus goes back to the button that was pressed, which the request had disabled, when it fell
   // to the page or the dialog. Focus the referee moved elsewhere meanwhile stays where they put it.
@@ -590,17 +550,6 @@ export function RollDungeonDialog({ tableId, open, onOpenChange, onAdded }: Roll
   };
   const townMissing = values.town.trim() === '';
   const size = sizes.data?.items.find((candidate) => candidate.size === values.size);
-  const body = () => {
-    const current = latest.current;
-    return {
-      name: current.name.trim(),
-      town: current.town.trim(),
-      size: current.size,
-      top_level: current.level,
-      setting: current.setting === ROLL_SETTING ? null : current.setting,
-    };
-  };
-
   /** Runs one request, unless the dialog closed or another request started meanwhile. */
   const attemptRequest = async <T,>(
     kind: Exclude<Busy, null>,
@@ -627,7 +576,7 @@ export function RollDungeonDialog({ tableId, open, onOpenChange, onAdded }: Roll
 
   const roll = async (kind: 'roll' | 'again') => {
     const result = await attemptRequest(kind, () =>
-      getApi().rollDungeon(tableId, { ...body(), unread: false }),
+      getApi().rollDungeon(tableId, { ...rollBody(latest.current), unread: false }),
     );
     if (result === null) return;
     setLevelIndex(0);
@@ -636,7 +585,7 @@ export function RollDungeonDialog({ tableId, open, onOpenChange, onAdded }: Roll
 
   const rollUnread = async () => {
     const listing = await attemptRequest('unread', () =>
-      getApi().rollDungeon(tableId, { ...body(), unread: true }),
+      getApi().rollDungeon(tableId, { ...rollBody(latest.current), unread: true }),
     );
     if (listing === null) return;
     changeOpen(false);
@@ -659,7 +608,6 @@ export function RollDungeonDialog({ tableId, open, onOpenChange, onAdded }: Roll
 
   const working = busy !== null;
   const needTown = townMissing ? 'The town needs a name.' : undefined;
-  const settings = design.data?.settings ?? [];
 
   const stockingFooter = (
     <div className={styles.stockingFooter}>
@@ -737,76 +685,13 @@ export function RollDungeonDialog({ tableId, open, onOpenChange, onAdded }: Roll
   const form = (
     <div className={styles.rollForm}>
       {problem !== null && <RollProblem problem={problem} />}
-      <Field label="Town" required>
-        <TextInput
-          ref={townRef}
-          value={values.town}
-          maxLength={200}
-          autoComplete="off"
-          onChange={(event) => set('town', event.target.value)}
-          onKeyDown={onEnter}
-        />
-      </Field>
-      <Field label="Name" hint="Leave it empty to name the dungeon after its setting.">
-        <TextInput
-          value={values.name}
-          maxLength={200}
-          autoComplete="off"
-          onChange={(event) => set('name', event.target.value)}
-          onKeyDown={onEnter}
-        />
-      </Field>
-      {values.more ? (
-        <>
-          <fieldset ref={sizeRef} className={styles.fieldset}>
-            <legend className={styles.legend}>Size</legend>
-            <SegmentedControl
-              aria-label="Size"
-              value={values.size}
-              aria-describedby={size === undefined ? undefined : sizeLineId}
-              onValueChange={(value) => {
-                const chosen = SIZES.find((candidate) => candidate.value === value);
-                if (chosen) set('size', chosen.value);
-              }}
-              options={SIZES.map(({ value, label }) => ({ value, label }))}
-            />
-            {/* The region is there before its text, so a screen reader reads the line after each choice. */}
-            <p id={sizeLineId} className={styles.sizeLine} aria-live="polite">
-              {size === undefined ? null : sizeText(size)}
-            </p>
-          </fieldset>
-          <Field label="Dungeon level" hint="The level the party enters first.">
-            {/* Enter in the field rolls, as Enter in Town does. The field commits the typed level first. */}
-            <div
-              onKeyDown={(event) => {
-                // Only Enter in the field itself, not on its step buttons.
-                if (event.target instanceof HTMLInputElement) onEnter(event);
-              }}
-            >
-              <NumberInput
-                value={values.level}
-                min={1}
-                max={100}
-                onChange={(value) => set('level', value === null ? 1 : Math.min(100, Math.max(1, value)))}
-              />
-            </div>
-          </Field>
-          <Field label="Setting">
-            <Select
-              value={values.setting}
-              onValueChange={(value) => set('setting', value)}
-              options={[
-                { value: ROLL_SETTING, label: 'Random' },
-                ...settings.map((setting) => ({ value: setting.id, label: settingLabel(setting.name) })),
-              ]}
-            />
-          </Field>
-        </>
-      ) : (
-        <LinkButton tone="quiet" className={styles.moreLink} onClick={() => set('more', true)}>
-          Show more
-        </LinkButton>
-      )}
+      <RollFields
+        values={values}
+        onChange={set}
+        onEnter={onEnter}
+        townRef={townRef}
+        sizeLine={size === undefined ? null : sizeText(size)}
+      />
     </div>
   );
 

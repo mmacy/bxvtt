@@ -1,0 +1,287 @@
+import { isProblem } from '@bxvtt/shared/client';
+import type { PlayableAdventure } from '@bxvtt/shared/protocol';
+import { useEffect, useState } from 'react';
+import { Link as RouterLink, useNavigate, useParams } from 'react-router-dom';
+import { describeProblem, getApi, reportError, SiteInfo, underTitle, useIdentity } from '@/app';
+import { dateText, GameRows, useTables } from '@/features/games';
+import { ProfileMenu } from '@/features/home/ProfileMenu';
+import { RulesReference } from '@/features/home/RulesReference';
+import { partyRecommendation } from '@/features/lobby/partyLine';
+import {
+  Banner,
+  Button,
+  ConfirmDialog,
+  Cover,
+  DropdownMenu,
+  EmptyState,
+  Icon,
+  IconButton,
+  PageLayout,
+  Skeleton,
+  toast,
+} from '@/ui';
+import { ProblemBanner } from './ProblemBanner';
+import { useHostKey } from './useHostKey';
+import type { AdventureProblem } from './addProblems';
+import styles from './adventures.module.css';
+
+/** An adventure as its page knows it: on its way, here, not among the person's adventures, or not loaded. */
+type Loaded =
+  | { kind: 'loading' }
+  | { kind: 'here'; adventure: PlayableAdventure }
+  | { kind: 'gone' }
+  | { kind: 'failed'; text: string };
+
+function useAdventure(id: string): { loaded: Loaded; retry: () => void } {
+  const unknown = useIdentity((s) => s.status === 'unknown');
+  const token = useIdentity((s) => s.token);
+  const [state, setState] = useState<{ id: string; loaded: Loaded } | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (unknown) return;
+    let cancelled = false;
+    getApi()
+      .getPlayableAdventure(id)
+      .then(
+        (adventure) => !cancelled && setState({ id, loaded: { kind: 'here', adventure } }),
+        (error: unknown) => {
+          if (cancelled) return;
+          const loaded: Loaded = isProblem(error, 'not_found')
+            ? { kind: 'gone' }
+            : { kind: 'failed', text: underTitle(describeProblem(error)) };
+          setState({ id, loaded });
+        },
+      );
+    return () => {
+      cancelled = true;
+    };
+  }, [id, unknown, token, attempt]);
+  return {
+    loaded: state?.id === id ? state.loaded : { kind: 'loading' },
+    retry: () => {
+      setState(null);
+      setAttempt((n) => n + 1);
+    },
+  };
+}
+
+/** Where the adventure comes from, in one line. */
+function sourceLine({ source, added_at: at }: PlayableAdventure): string {
+  if (source === 'included' || at === null) return 'Included with bxvtt.';
+  return source === 'added' ? `You added this on ${dateText(at)}.` : `You rolled this on ${dateText(at)}.`;
+}
+
+/** What a person reads when an adventure isn't in their list anymore, such as one they removed in another tab. */
+const GONE = "This adventure isn't in your adventures.";
+
+/** The menu of an adventure that the person added or rolled. */
+function AdventureMenu({ adventure }: { adventure: PlayableAdventure }) {
+  const navigate = useNavigate();
+  const [open, setOpen] = useState(false);
+  const remove = async () => {
+    try {
+      await getApi().removePlayableAdventure(adventure.id);
+    } catch (error) {
+      if (!isProblem(error, 'not_found')) {
+        // strings-ui.md has no title for a removal that fails, so the problem's own title stands.
+        reportError(error);
+        return;
+      }
+      toast.info(GONE);
+    }
+    navigate('/');
+  };
+  return (
+    <>
+      <DropdownMenu
+        align="end"
+        trigger={<IconButton icon="more" label={`More actions for ${adventure.name}`} variant="ghost" />}
+        items={[{ label: 'Remove adventure', icon: 'trash', danger: true, onSelect: () => setOpen(true) }]}
+      />
+      <ConfirmDialog
+        open={open}
+        onOpenChange={setOpen}
+        title={`Remove ${adventure.name}?`}
+        description="Games you already started from it go on, and their saves stay."
+        confirmLabel="Remove"
+        tone="danger"
+        onConfirm={remove}
+      />
+    </>
+  );
+}
+
+function AdventureView({ adventure }: { adventure: PlayableAdventure }) {
+  const navigate = useNavigate();
+  const ensure = useIdentity((s) => s.ensure);
+  const { tables, reload } = useTables();
+  const { withHostKey, hostKeyDialog } = useHostKey();
+  const [starting, setStarting] = useState(false);
+  const [problem, setProblem] = useState<AdventureProblem | null>(null);
+  const games = (tables?.games ?? []).filter((game) => game.card.adventure_id === adventure.id);
+  const newest = games[0];
+  const { ignored_fields: ignored, town } = adventure;
+
+  const play = async () => {
+    setProblem(null);
+    setStarting(true);
+    try {
+      const table = await withHostKey('start_game', async (key) => {
+        await ensure();
+        return getApi().createTable({
+          kind: 'no_referee',
+          adventure_id: adventure.id,
+          ...(key === undefined ? {} : { host_key: key }),
+        });
+      });
+      if (table !== null) navigate(`/tables/${table.id}`);
+    } catch (error) {
+      if (isProblem(error, 'not_found')) {
+        setProblem({ text: GONE });
+        return;
+      }
+      const { title, detail } = describeProblem(error);
+      // The server's sentence names the limit, so it stands without a general title.
+      setProblem(isProblem(error, 'forbidden') ? { text: detail } : { title, text: detail });
+    } finally {
+      setStarting(false);
+    }
+  };
+
+  return (
+    <div className={styles.page}>
+      <aside className={styles.side} aria-label={adventure.name}>
+        <Cover
+          name={adventure.name}
+          line={partyRecommendation(adventure) ?? undefined}
+          size="lg"
+          headingLevel={1}
+        />
+        {problem !== null && <ProblemBanner problem={problem} onDismiss={() => setProblem(null)} />}
+        <div className={styles.actions}>
+          {newest === undefined ? (
+            <Button
+              variant="primary"
+              size="lg"
+              icon="play"
+              block
+              loading={starting}
+              onClick={() => void play()}
+            >
+              Play
+            </Button>
+          ) : (
+            <>
+              <Button asChild variant="primary" size="lg" block>
+                <RouterLink to={`/tables/${newest.id}`}>
+                  <Icon name="play" size={18} />
+                  Continue
+                </RouterLink>
+              </Button>
+              <Button variant="secondary" size="lg" block loading={starting} onClick={() => void play()}>
+                New game
+              </Button>
+            </>
+          )}
+        </div>
+        <div className={styles.source}>
+          <div>
+            <p>{sourceLine(adventure)}</p>
+            {ignored > 0 && (
+              <p>{`The game ignores ${ignored} ${ignored === 1 ? 'field' : 'fields'} in this file.`}</p>
+            )}
+          </div>
+          {adventure.source !== 'included' && <AdventureMenu adventure={adventure} />}
+        </div>
+      </aside>
+      <div className={styles.text}>
+        <RouterLink to="/" className={styles.back}>
+          <Icon name="arrow-left" size={14} />
+          Adventures
+        </RouterLink>
+        {adventure.description.trim() !== '' && <p className={styles.lede}>{adventure.description}</p>}
+        {adventure.hooks.length > 0 && (
+          <section className={styles.block} aria-labelledby="why-title">
+            <h2 id="why-title" className={styles.shelfTitle}>
+              Why go
+            </h2>
+            <ul className={styles.hooks}>
+              {adventure.hooks.map((hook, index) => (
+                <li key={index}>{hook}</li>
+              ))}
+            </ul>
+          </section>
+        )}
+        {town.name.trim() !== '' && (
+          <section className={styles.block} aria-labelledby="town-title">
+            <h2 id="town-title" className={styles.shelfTitle}>
+              {town.name}
+            </h2>
+            {town.description.trim() !== '' && <p>{town.description}</p>}
+          </section>
+        )}
+        {games.length > 0 && (
+          <section className={styles.block} aria-labelledby="games-title">
+            <h2 id="games-title" className={styles.shelfTitle}>
+              Your games
+            </h2>
+            <GameRows games={games} onGone={reload} />
+          </section>
+        )}
+      </div>
+      {hostKeyDialog}
+    </div>
+  );
+}
+
+/** `/adventures/:adventureId`: what a player may read about an adventure before play, and the button that starts it. */
+export function AdventurePage() {
+  const { adventureId = '' } = useParams();
+  const ready = useIdentity((s) => s.status === 'ready');
+  const { loaded, retry } = useAdventure(adventureId);
+  return (
+    <PageLayout
+      headerActions={
+        <>
+          {ready && <RulesReference away />}
+          <ProfileMenu />
+        </>
+      }
+      footer={<SiteInfo />}
+    >
+      {loaded.kind === 'loading' && (
+        <div className={styles.page}>
+          <Skeleton shape="block" width={300} height={400} />
+          <Skeleton shape="block" height={240} />
+        </div>
+      )}
+      {loaded.kind === 'gone' && (
+        <EmptyState
+          icon="adventure"
+          title={GONE}
+          titleAs="h1"
+          action={
+            <Button asChild variant="primary">
+              <RouterLink to="/">Home</RouterLink>
+            </Button>
+          }
+        />
+      )}
+      {loaded.kind === 'failed' && (
+        <Banner
+          tone="warning"
+          // strings-ui.md has no title for one adventure that doesn't load, so this is the list's.
+          title="Couldn't load the adventures"
+          actions={
+            <Button size="sm" variant="secondary" onClick={retry}>
+              Try again
+            </Button>
+          }
+        >
+          {loaded.text}
+        </Banner>
+      )}
+      {loaded.kind === 'here' && <AdventureView key={loaded.adventure.id} adventure={loaded.adventure} />}
+    </PageLayout>
+  );
+}

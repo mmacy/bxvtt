@@ -1,6 +1,8 @@
-export { HomePage, homeNoticeState, parseInvite } from './HomePage';
-export type { HomeNotice } from './HomePage';
+export { HomePage } from './HomePage';
+export { homeNoticeState } from './homeNotice';
+export type { HomeNotice } from './homeNotice';
 export { JoinPage } from './JoinPage';
+export { ReturnPage } from './ReturnPage';
 export { NotFoundPage } from './NotFoundPage';
 export { NameForm } from './NameForm';
 export type { NameFormProps } from './NameForm';
