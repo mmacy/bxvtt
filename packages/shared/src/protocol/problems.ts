@@ -162,7 +162,7 @@ export const PROBLEM_CODES = {
    * includes dead members until a referee removes them, so no one can be added. `detail` says which.
    */
   party_invalid: 422,
-  /** 429: too many requests from this address. The `Retry-After` header and the `retry_after` member give the seconds to wait. */
+  /** 429: too many requests from this address or person. The `Retry-After` header and the `retry_after` member give the seconds to wait. */
   rate_limited: 429,
   /** 500: a bug in bxvtt. The server logs the cause. */
   internal_error: 500,
@@ -209,6 +209,65 @@ const PROBLEM_CODE_LIST = Object.keys(PROBLEM_CODES) as [ProblemCode, ...Problem
 
 /** A stable problem code, as a zod schema. */
 export const ProblemCodeSchema = z.enum(PROBLEM_CODE_LIST);
+
+/**
+ * Why the server refused, where one code covers causes that a client words apart. A problem has a `reason` only for these
+ * causes and for a file that a person adds (`RefusedAdventureReason`). A client that doesn't know a reason goes by `code`.
+ */
+export const ProblemReason = z.enum([
+  /** `content_invalid`: the game service refuses the game's adventure, which a person added from a file. */
+  'adventure_added',
+  /** `content_invalid`: the game service refuses the game's adventure, which a person rolled. */
+  'adventure_rolled',
+  /** `content_invalid`: the game service refuses the game's adventure, which is included with bxvtt. The host fixes it. */
+  'adventure_included',
+  /** `content_invalid`: the game service refuses a dungeon that the game just rolled, so nothing was added. */
+  'roll_refused',
+  /** `host_key_required`: the request had no key. `act` has what needs it. */
+  'key_missing',
+  /** `host_key_required`: the request's key is wrong. `act` has what needs the right one. */
+  'key_wrong',
+  /** `forbidden`: only the person whose game it is may do it. `name` has the person's name, and `act` has what they may do. */
+  'starter_only',
+  /** `forbidden`: a living retainer or companion doesn't leave the party this way. `member_kind` has which, and `character` the name. */
+  'follower',
+  /** `forbidden` or `validation_error`: a request that no screen offers, so no sentence says more. */
+  'not_offered',
+  /** `validation_error`: the person who would get the character has left the game. `name` has their name, or `null`. */
+  'person_gone',
+  /** `validation_error`: this server doesn't accept a `seed` when a game with no referee begins. */
+  'seed_not_allowed',
+  /** `forbidden`: another person plays the character in a game. `name`, `character`, and `game` have the names. */
+  'played_in_game',
+  /** `forbidden`: the party has fewer places than the request asks for. `places` has how many are left. */
+  'party_room',
+  /** `content_too_large`: the map has as many marks as the server keeps. */
+  'marks_full',
+  /** `rate_limited`: the person rolls characters too quickly. */
+  'rolling_fast',
+  /** `rate_limited`: the person starts or stops walks too quickly. */
+  'acting_fast',
+  /** `rate_limited`: the return link doesn't work, and the address has sent many of those. A wait doesn't change that. */
+  'return_link_invalid',
+  /** `rate_limited`: the server doesn't have the sign-in, and the address has sent many of those. A wait doesn't change that. */
+  'unauthorized',
+  /** `rate_limited`: the return link works, and the person has opened it too often in a short while. */
+  'return_link_fast',
+]);
+/** Why the server refused, where one code covers causes that a client words apart. */
+export type ProblemReason = z.infer<typeof ProblemReason>;
+
+/** What a refused request would have done, for a refusal whose words depend on it. */
+export const ProblemAct = z.enum([
+  'create_table',
+  'start_game',
+  'add_adventure',
+  'roll_dungeon',
+  'remove_person',
+  'delete_game',
+]);
+/** What a refused request would have done. */
+export type ProblemAct = z.infer<typeof ProblemAct>;
 
 /** The numbers of a `dice_out_of_range` error: what the dice can roll, and what the field accepts. */
 export const DiceLimits = z.object({
@@ -269,8 +328,23 @@ export const Problem = z.looseObject({
   ability_score_rerolls: z.number().int().optional(),
   roll_id: z.string().nullable().optional(),
   engine_detail: z.string().optional(),
+  /** A {@link ProblemReason} or a `RefusedAdventureReason`. */
   reason: z.string().optional(),
   problem_count: z.number().int().optional(),
+  /**
+   * `true` when the request was about a game with no referee, so `detail` and a client's own words name no referee and no
+   * table. The server sends it only to someone who is in the game or holds its invite, and for the routes that only such
+   * games use.
+   */
+  no_referee: z.boolean().optional(),
+  act: ProblemAct.optional(),
+  /** The name of the person that the refusal is about, or `null` when the server has none. */
+  name: z.string().nullable().optional(),
+  character: z.string().optional(),
+  /** The name of the game that the refusal is about. */
+  game: z.string().optional(),
+  member_kind: z.enum(['retainer', 'companion']).optional(),
+  places: z.number().int().optional(),
 });
 /** An RFC 9457 problem document. */
 export type Problem = z.infer<typeof Problem>;

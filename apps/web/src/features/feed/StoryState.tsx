@@ -7,7 +7,6 @@ import { createContext, useContext, useMemo, useRef, useState, type ReactNode, t
 import {
   useAlone,
   useFeed,
-  useNoReferee,
   useReaderInput,
   useRefereeLens,
   useTableId,
@@ -18,7 +17,6 @@ import { movementSteps } from './model/narrate';
 import { isEntryVisible, type FeedFilter } from './model/rows';
 import type { RollsWhose } from './model/rolls';
 import { readLastSeen } from './model/storage';
-import type { GameVoice } from './model/text';
 import { usePageVisible } from './usePageVisible';
 
 /** What arrived while the story was hidden, by kind. */
@@ -59,8 +57,8 @@ export interface Story {
   /** The newest entry at the reader's last input. Every later one wears the brass rule. */
   readSeq: number;
   unread: UnreadStory;
-  /** How a game with no referee speaks of its people, or `null` at a table with a referee. */
-  game: GameVoice | null;
+  /** Whether the story names nobody, because one person has always had a game with no referee to themselves. */
+  unnamed: boolean;
 }
 
 const StoryContext = createContext<Story | null>(null);
@@ -73,25 +71,23 @@ export function useStory(): Story {
 }
 
 /**
- * How a game with no referee speaks of its people. It names nobody while one person has always had the game to
- * themselves, and it keeps names once a second person has been in it, whether they are still there or not.
+ * Whether the story names nobody: one person has always had a game with no referee to themselves. It keeps names once a
+ * second person has been in the game, whether they are still there or not.
  */
-function useGameVoice(): GameVoice | null {
-  const noReferee = useNoReferee();
+function useUnnamed(): boolean {
   const alone = useAlone();
   const selfId = useTableUser()?.id ?? null;
   const feed = useFeed();
-  const others = useMemo(
+  return useMemo(
     () =>
-      feed.some(
+      alone &&
+      !feed.some(
         (entry) =>
           (entry.user_id !== null && entry.user_id !== selfId) ||
           (entry.kind === 'system' && entry.code === 'member_joined' && entry.params.user_id !== selfId),
       ),
-    [feed, selfId],
+    [alone, feed, selfId],
   );
-  const named = !alone || others;
-  return useMemo(() => (noReferee ? { named } : null), [noReferee, named]);
 }
 
 /** Holds the story's state around the play screen. `visible` is whether the screen has the story in view. */
@@ -102,7 +98,7 @@ export function StoryProvider({ visible, children }: { visible: boolean; childre
   const lens = useRefereeLens();
   const alone = useAlone();
   const selfId = useTableUser()?.id ?? null;
-  const game = useGameVoice();
+  const unnamed = useUnnamed();
   const pageVisible = usePageVisible();
   const shown = visible && pageVisible;
 
@@ -186,7 +182,7 @@ export function StoryProvider({ visible, children }: { visible: boolean; childre
       jumpToUnread,
       readSeq,
       unread,
-      game,
+      unnamed,
     }),
     [
       filter,
@@ -202,7 +198,7 @@ export function StoryProvider({ visible, children }: { visible: boolean; childre
       jumpToUnread,
       readSeq,
       unread,
-      game,
+      unnamed,
     ],
   );
   return <StoryContext.Provider value={story}>{children}</StoryContext.Provider>;

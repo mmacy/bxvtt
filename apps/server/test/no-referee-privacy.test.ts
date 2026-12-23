@@ -347,6 +347,7 @@ describe('what the members of a game with no referee receive', () => {
     } as const;
     const wall = { command_type: 'move_party', direction: 'north' } as const;
     await alice.client.sendCommand(tableId, wall, undefined, walk);
+    await alice.client.sendCommand(tableId, { command_type: 'set_party_columns', columns: 9 });
     const next = { ...walk, id: randomUUID() };
     const east = { command_type: 'move_party', direction: 'east' } as const;
     const { revision } = await alice.client.sendCommand(tableId, east, undefined, next);
@@ -449,6 +450,11 @@ describe('what the members of a game with no referee receive', () => {
       party = offer.game.view.party.length;
     }
     expect(party).toBe(view.party.length + 1);
+    // A refusal names a member of the party, and has nothing else about them.
+    const retainer = (await bob.client.getGame(tableId)).view.party.find((each) => each.kind === 'retainer');
+    await expect(alice.client.removeGameMember(tableId, retainer?.id ?? '', null)).rejects.toMatchObject({
+      problem: { reason: 'follower', member_kind: 'retainer', character: retainer?.name },
+    });
 
     expect((await walkToTheStore(tableId)).mode).toBe('encounter');
     const save = await bob.client.createSave(tableId, 'Before the fight');
@@ -647,7 +653,7 @@ describe('what the members of a game with no referee receive', () => {
       expect(answer.status, route).toBeLessThan(500);
       answers[route] = answer.text.includes('"referee_required"')
         ? 'referee'
-        : answer.text.includes("That didn't work.")
+        : answer.text.includes('Only Alice can ')
           ? 'starter'
           : 'member';
     }

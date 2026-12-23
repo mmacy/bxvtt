@@ -24,14 +24,15 @@ import {
   RollPartyRequest,
 } from '@bxvtt/shared/protocol';
 import { sessionModeWhen } from '@bxvtt/shared/text';
-import { rateLimited } from './auth';
+import { rollingTooFast } from './auth';
 import { BxapiProblem, callBxapi } from './bxapi';
 import { checkSeed } from './characters';
 import type { Context } from './context';
 import { ApiError, notFound, parseBody } from './errors';
 import type { RecordedRules } from './rulesets';
 import { creationRulesOf } from './rulesets';
-import { onlyPlayerRemoves, ROSTER_PLACES } from './tables';
+import { playedBy } from './game/authority';
+import { ROSTER_PLACES } from './tables';
 
 /** The level of every ready-made character, because bxapi creates no other. */
 export const READY_MADE_LEVEL = 1;
@@ -163,7 +164,7 @@ export class ReadyMadeParties {
       };
       const requireFree = (entry: RosterEntry): void => {
         const playerId = otherPlayer(entry);
-        if (playerId !== null) throw onlyPlayerRemoves(this.ctx, playerId, entry.name);
+        if (playerId !== null) throw playedBy(this.ctx, playerId, entry.name);
       };
       let replaced = readyMade.filter((entry) => otherPlayer(entry) === null);
       if (request.entry_id !== undefined) {
@@ -293,7 +294,7 @@ export class ReadyMadeParties {
     // A person can leave while the server makes their party.
     this.ctx.tables.requireMember(tableId, user);
     const retry = this.ctx.limits.characterChecks.take(user.id);
-    if (retry > 0) throw rateLimited('You are rolling too quickly. Wait a moment and try again.', retry);
+    if (retry > 0) throw rollingTooFast(retry);
     const { ruleset, ability_score_rerolls, sub_par_restart } = this.ctx.tables.settings(tableId);
     const rules: RecordedRules = { ruleset, ability_score_rerolls, sub_par_restart };
     const character = await callBxapi(() => this.create(rules, company, dice, requestId));

@@ -4,6 +4,7 @@ import type { PlayerView, Role, User } from '@bxvtt/shared/protocol';
 import type { Context } from '../context';
 import { str } from '../db';
 import { ApiError, notFound } from '../errors';
+import { NOT_OFFERED } from '../game-words';
 import type { OrderVerb } from './orders';
 import { checkOrders, memberName } from './orders';
 import { readSeats } from './seats';
@@ -39,7 +40,7 @@ const MANAGERS: Readonly<Record<Management, 'member' | 'starter'>> = {
 };
 
 /** The refusal of someone who asks for a character that another person plays. */
-function playedBy(ctx: Context, userId: string, character: string): ApiError {
+export function playedBy(ctx: Context, userId: string, character: string): ApiError {
   const name = personName(ctx, userId);
   return new ApiError(
     'forbidden',
@@ -114,6 +115,12 @@ function requireInParty(ctx: Context, live: OrdersGame, user: User, memberId: st
   }
 }
 
+/** What a person who stepped away can't do until they come back. */
+const STEPPED_AWAY = {
+  orders: 'You stepped away, so you can give orders only for your own characters.',
+  restore: 'You stepped away, so you have no say in restoring a save.',
+} as const;
+
 /**
  * Checks that a person hasn't stepped away from a game with no referee, so they may give orders for a member who isn't
  * theirs. The other two ways to be away end when the person sends a request.
@@ -121,11 +128,16 @@ function requireInParty(ctx: Context, live: OrdersGame, user: User, memberId: st
  * @param ctx - The server's services.
  * @param tableId - The game's table ID.
  * @param user - The person.
+ * @param what - What the person would do.
  * @throws ApiError `forbidden` when the person stepped away.
  */
-export function checkHere(ctx: Context, tableId: string, user: User): void {
-  if (!ctx.away.steppedAway(tableId, user.id)) return;
-  throw new ApiError('forbidden', 'You stepped away, and your friends can give orders for your characters.');
+export function checkHere(
+  ctx: Context,
+  tableId: string,
+  user: User,
+  what: keyof typeof STEPPED_AWAY = 'orders',
+): void {
+  if (ctx.away.steppedAway(tableId, user.id)) throw new ApiError('forbidden', STEPPED_AWAY[what]);
 }
 
 /**
@@ -223,13 +235,17 @@ export function checkMayRemoveMember(
   const seats = readSeats(ctx.db, live.tableId, live.sessionId);
   if (dead || seats.some((seat) => seat.member_id === memberId)) return;
   // A player lets a living retainer go with `dismiss_retainer`.
+  if (ctx.tables.isRefereed(live.tableId))
+    throw new ApiError('forbidden', `Only a referee can ${commandInfo('remove_member').phrase}.`);
+  const name = memberName(live.view, memberId);
+  const kind =
+    live.view.party.find((member) => member.id === memberId)?.kind === 'retainer' ? 'retainer' : 'companion';
   throw new ApiError(
     'forbidden',
-    ctx.tables.words(
-      live.tableId,
-      `Only a referee can ${commandInfo('remove_member').phrase}.`,
-      leaveBehindFirst(memberName(live.view, memberId)),
-    ),
+    kind === 'retainer'
+      ? `${name} is a retainer. Dismiss them in town.`
+      : `${name} is a companion and can't be taken out of the party.`,
+    { reason: 'follower', member_kind: kind, character: name },
   );
 }
 
@@ -294,8 +310,18 @@ export function checkMayManage(ctx: Context, tableId: string, user: User, what: 
   if (MANAGERS[what] === 'member') return;
   const row = ctx.tables.row(tableId);
   if (row === undefined) notFound('table', tableId);
-  // The screens offer these to the starter alone, so no sentence says more.
-  if (str(row, 'created_by') !== user.id) throw new ApiError('forbidden', "That didn't work.");
+  const starter = str(row, 'created_by');
+  if (starter === user.id) return;
+  // The screens offer these to the starter alone, so only a screen that is out of date asks.
+  const name = personName(ctx, starter);
+  if (name === null) throw new ApiError('forbidden', NOT_OFFERED, { reason: 'not_offered' });
+  throw new ApiError(
+    'forbidden',
+    what === 'delete'
+      ? `Only ${name} can delete this game.`
+      : `Only ${name} can remove someone from this game.`,
+    { reason: 'starter_only', act: what === 'delete' ? 'delete_game' : 'remove_person', name },
+  );
 }
 
 /**
@@ -340,6 +366,14 @@ export function checkMayHandOver(
     ? toUserId !== null && ctx.tables.roleOf(tableId, toUserId) !== null
     : toUserId === user.id;
   if (allowed) return;
+  if (played && toUserId !== null) {
+    const name = personName(ctx, toUserId);
+    throw new ApiError('validation_error', `${name ?? 'That person'} is no longer in this game.`, {
+      reason: 'person_gone',
+      name,
+      errors: [{ path: ['user_id'], message: 'Not in this game.' }],
+    });
+  }
   throw new ApiError('validation_error', 'The request body contains invalid values.', {
     errors: [{ path: ['user_id'], message: 'Invalid input' }],
   });

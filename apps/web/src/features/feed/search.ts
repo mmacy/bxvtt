@@ -4,7 +4,7 @@ import { markupText, parseMarkup } from './model/markup';
 import { narrateEntry } from './model/narrate';
 import { commandLabel } from './model/rows';
 import { arrivalSheetText, startDescription, type RoomTextOf } from './model/arrival';
-import { startedAdventureName, systemSentence, type GameVoice } from './model/text';
+import { startedAdventureName, systemSentence } from './model/text';
 
 const cache = new WeakMap<
   FeedEntry,
@@ -23,14 +23,14 @@ export function searchText(
     ctx: TextContext;
     lens: boolean;
     nameOf: (userId: string | null | undefined) => string;
+    /** Whether the reader plays a game with no referee alone. */
+    alone?: boolean;
     /** The room texts for room lines' details. Without it, the search leaves them out. */
     roomText?: RoomTextOf;
-    /** How a game with no referee speaks of its people. */
-    game?: GameVoice | null;
   },
 ): string {
   // A search finds only what the entry shows, and an entry without a name shows none.
-  const author = options.game?.named === false ? '' : options.nameOf(entry.user_id);
+  const author = options.alone === true ? '' : options.nameOf(entry.user_id);
   switch (entry.kind) {
     case 'chat':
       return `${author} ${markupText(parseMarkup(entry.text))}`;
@@ -39,7 +39,7 @@ export function searchText(
     case 'system': {
       // The start divider shows the adventure's name as its title, so the find matches it too.
       const title = startedAdventureName(entry);
-      const sentence = systemSentence(entry, options.nameOf, options.ctx, options.game);
+      const sentence = systemSentence(entry, options.nameOf, options.ctx, options.alone);
       return [title, sentence, startDescription(entry)].filter((part) => part !== null).join(' ');
     }
     case 'game': {

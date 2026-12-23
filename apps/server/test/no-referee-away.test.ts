@@ -212,7 +212,7 @@ const unequip = (character_id: string) => ({ command_type: 'unequip_item', chara
 const equip = (character_id: string) => ({ command_type: 'equip_item', character_id, item_id: 'sword' });
 const hold = { action: 'hold' } as const;
 const REST = { command_type: 'rest', kind: 'night' };
-const STEPPED = 'You stepped away, and your friends can give orders for your characters.';
+const STEPPED = 'You stepped away, so you can give orders only for your own characters.';
 const NO_LIVING = 'You have no living character in the party.';
 
 /** Runs something while the table's lock is held, and lets the lock go afterwards. */

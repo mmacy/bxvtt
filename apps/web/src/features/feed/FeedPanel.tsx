@@ -104,7 +104,7 @@ export function FeedPanel() {
     seenSeq,
     jumpToUnread,
     readSeq,
-    game,
+    unnamed,
   } = story;
   const referee = useIsReferee();
   const seats = useOrders();
@@ -150,8 +150,8 @@ export function FeedPanel() {
     pageFits && here?.area != null ? placeKey(here.dungeonId, here.levelNumber, here.area.id) : null;
 
   const textOf = useCallback(
-    (entry: FeedEntry) => searchText(entry, { ctx, lens, nameOf, roomText, game }),
-    [ctx, lens, nameOf, roomText, game],
+    (entry: FeedEntry) => searchText(entry, { ctx, lens, nameOf, alone: unnamed, roomText }),
+    [ctx, lens, nameOf, unnamed, roomText],
   );
   // The engine rolls of each game entry, worked out once per entry while the reader stays the same.
   const rollsOf = useMemo(
@@ -193,12 +193,12 @@ export function FeedPanel() {
       hiddenOnly: activeFilter === 'hidden',
       rollsOf: showRolls ? rollsOf : null,
       nameOf,
+      alone: unnamed,
       roomText,
       roomNames,
       roomAbove,
       memberOf,
       animate,
-      game,
       readSeq,
     }),
     [
@@ -211,12 +211,12 @@ export function FeedPanel() {
       showRolls,
       rollsOf,
       nameOf,
+      unnamed,
       roomText,
       roomNames,
       roomAbove,
       memberOf,
       animate,
-      game,
       readSeq,
     ],
   );
@@ -224,7 +224,7 @@ export function FeedPanel() {
   // A room's text shows on its first entry, and a search opens each one it matches, so the list counts those texts in a
   // row's height.
   const searchNeedle = searchOpen ? foldText(query.trim()) : '';
-  const headed = game === null || game.named;
+  const headed = !unnamed;
   const estimateSize = useMemo(() => {
     const openRoomTexts = (entry: GameEntry) =>
       entry.arrival === undefined && searchNeedle === ''
@@ -275,14 +275,14 @@ export function FeedPanel() {
           lens,
           selfId,
           nameOf,
+          alone: unnamed,
           mapShown,
           inFight: isFightEntry(feed, entry.seq),
-          game,
         }),
       )
       .filter((line): line is string => line !== null);
     if (lines.length > 0) setAnnouncement(lines.slice(-3).join(' '));
-  }, [feed, lastSeq, selfId, ctx, lens, nameOf, shown, mapShown, game]);
+  }, [feed, lastSeq, selfId, ctx, lens, nameOf, unnamed, shown, mapShown]);
 
   useFeedSounds(feed, selfId);
 
@@ -329,7 +329,7 @@ export function FeedPanel() {
     } else if (activeFilter === 'chat') {
       empty = {
         title: 'No messages yet',
-        ...(game === null ? { description: 'Chat messages and whispers appear here.' } : {}),
+        ...(ctx.noReferee !== true ? { description: 'Chat messages and whispers appear here.' } : {}),
       };
     } else if (activeFilter === 'hidden') {
       empty = {

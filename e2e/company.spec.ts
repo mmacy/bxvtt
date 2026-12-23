@@ -166,8 +166,9 @@ test('on the grid, the referee takes the turn of the companion they control', as
   expect((await sam.client.openTacticalRound(id)).accepted).toBe(true);
   for (const { page } of [ruth, sam]) await openTable(page, path);
   for (const { page } of [ruth, sam])
+    // The story also has a line that starts with the name.
     await page
-      .getByRole('button', { name: /^Mirel/ })
+      .getByRole('button', { name: /^Mirel(?!, a fighter, joins)/ })
       .first()
       .click();
   await expect(sam.page.getByRole('button', { name: "End Mirel's turn" })).toHaveCount(0);

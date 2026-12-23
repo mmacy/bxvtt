@@ -4,7 +4,7 @@ import { rollSentence } from './model/dice';
 import { markupText, parseMarkup } from './model/markup';
 import { narrateEntry } from './model/narrate';
 import { isEntryVisible } from './model/rows';
-import { startedAdventureName, systemSentence, type GameVoice } from './model/text';
+import { startedAdventureName, systemSentence } from './model/text';
 import { changedPerson } from './partyChange';
 
 const MAX_LENGTH = 280;
@@ -36,12 +36,12 @@ export function announcementFor(
     lens: boolean;
     selfId: string | null;
     nameOf: (userId: string | null | undefined) => string;
+    /** Whether the reader plays a game with no referee alone. */
+    alone?: boolean;
     /** Whether the reader's map is on screen beside the feed. */
     mapShown: boolean;
     /** Whether the entry belongs to a fight, whose changes in the party the stage's card may never show. */
     inFight: boolean;
-    /** How a game with no referee speaks of its people. Leave it out at a table with a referee. */
-    game?: GameVoice | null;
   },
 ): string | null {
   if (!isEntryVisible(entry, options.selfId, options.lens)) return null;
@@ -56,8 +56,9 @@ export function announcementFor(
     case 'system': {
       // The start divider reads its title, the adventure's name, above the line.
       const title = startedAdventureName(entry);
-      const sentence = systemSentence(entry, options.nameOf, options.ctx, options.game);
-      if (title === null || sentence === '') return title ?? sentence;
+      const sentence = systemSentence(entry, options.nameOf, options.ctx, options.alone);
+      if (title === null) return sentence === '' ? null : sentence;
+      if (sentence === '') return title;
       return /[.!?]$/.test(title) ? `${title} ${sentence}` : `${title}. ${sentence}`;
     }
     case 'game': {

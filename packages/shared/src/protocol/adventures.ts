@@ -295,10 +295,21 @@ export const AddedAdventure = z.strictObject({ adventure: PlayableAdventure, add
 export type AddedAdventure = z.infer<typeof AddedAdventure>;
 
 /**
- * Why `POST /api/adventures` refused a file with `content_invalid`: the file isn't an adventure (`not_adventure`), or
- * it's one with problems (`problems`), which `problem_count` counts.
+ * Why `POST /api/adventures` refused a file with `content_invalid`: the file isn't an adventure (`not_adventure`), it's
+ * one with problems that the game service found (`problems`), which `problem_count` counts, or the server doesn't store
+ * one of its texts. Every reason about a text but `name_empty` comes with the server's `limit`: the most characters, or
+ * the most hooks. When several apply, the server sends the first in this order.
  */
-export const RefusedAdventureReason = z.enum(['not_adventure', 'problems']);
+export const RefusedAdventureReason = z.enum([
+  'not_adventure',
+  'problems',
+  'name_empty',
+  'name_too_long',
+  'description_too_long',
+  'too_many_hooks',
+  'hook_too_long',
+  'town_too_long',
+]);
 /** Why `POST /api/adventures` refused a file. */
 export type RefusedAdventureReason = z.infer<typeof RefusedAdventureReason>;
 

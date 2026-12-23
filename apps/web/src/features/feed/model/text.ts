@@ -34,12 +34,6 @@ export function startedAdventureName(entry: SystemEntry): string | null {
   return entry.code === 'game_started' ? param(entry, 'adventure_name') : null;
 }
 
-/** How the story speaks of the people in a game with no referee. */
-export interface GameVoice {
-  /** Whether entries name the person behind them. They don't while one person has the game to themselves. */
-  named: boolean;
-}
-
 /** The sentence for a restored save. A game's own save and one that someone named read differently. */
 function restoredSentence(entry: SystemEntry, lead: string): string {
   const label = param(entry, 'label');
@@ -49,11 +43,8 @@ function restoredSentence(entry: SystemEntry, lead: string): string {
     : `${lead} the save “${label}”.`;
 }
 
-/**
- * The sentence for a notice at a game with no referee, where it differs from the one at a table with a referee, or
- * `null` where it doesn't. An empty sentence means the notice says nothing.
- */
-function gameSentence(entry: SystemEntry, nameOf: NameOf, { named }: GameVoice): string | null {
+/** What a notice says in a game with no referee, or `null` where it says what it says at a table. */
+function gameSentence(entry: SystemEntry, nameOf: NameOf, ctx: TextContext, alone: boolean): string | null {
   const actor = nameOf(entry.user_id);
   const subject = nameOf(param(entry, 'user_id'));
   switch (entry.code) {
@@ -66,9 +57,19 @@ function gameSentence(entry: SystemEntry, nameOf: NameOf, { named }: GameVoice):
     case 'member_removed':
       return `${actor} removed ${subject} from the game.`;
     case 'game_started':
-      return named ? `${actor} began the adventure.` : '';
+      // Alone, the divider above has everything there is to say.
+      return alone ? '' : `${actor} began the adventure.`;
     case 'save_restored':
-      return named ? null : restoredSentence(entry, 'Play continues from');
+      return alone ? restoredSentence(entry, 'Play continues from') : null;
+    case 'seat_changed': {
+      const userId = param(entry, 'user_id');
+      if (userId === null) return null;
+      const member = memberName(param(entry, 'member_id'), ctx);
+      // Nobody gives a character to someone who takes one with no player, or whose retainer became a player character.
+      return entry.user_id === null || entry.user_id === userId
+        ? `${subject} plays ${member} now.`
+        : `${actor} gave ${member} to ${subject}.`;
+    }
     default:
       return null;
   }
@@ -79,18 +80,16 @@ function gameSentence(entry: SystemEntry, nameOf: NameOf, { named }: GameVoice):
  *
  * @param entry - The notice.
  * @param nameOf - Names a user by ID.
- * @param ctx - The text context, to name a party member.
- * @param game - How a game with no referee speaks of its people, or `null` at a table with a referee.
- * @returns The sentence, or an empty string for a notice that says nothing here.
+ * @param ctx - The text context, to name a party member. It also says whether the game has a referee, and one with none
+ *   has its own words.
+ * @param alone - Whether the reader plays a game with no referee alone, where no line names the person.
+ * @returns The sentence, or an empty string for a notice that has nothing to add in that game.
  */
-export function systemSentence(
-  entry: SystemEntry,
-  nameOf: NameOf,
-  ctx: TextContext,
-  game: GameVoice | null = null,
-): string {
-  const own = game === null ? null : gameSentence(entry, nameOf, game);
-  if (own !== null) return own;
+export function systemSentence(entry: SystemEntry, nameOf: NameOf, ctx: TextContext, alone = false): string {
+  if (ctx.noReferee === true) {
+    const sentence = gameSentence(entry, nameOf, ctx, alone);
+    if (sentence !== null) return sentence;
+  }
   const actor = nameOf(entry.user_id);
   const subject = nameOf(param(entry, 'user_id'));
   switch (entry.code) {

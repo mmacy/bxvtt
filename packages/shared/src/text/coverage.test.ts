@@ -28,6 +28,7 @@ import {
   COMMAND_PARAM,
   DECLARATION_CODES,
   GRID_PARAM,
+  NO_REFEREE_PARAM,
   REJECTION_KEY_SUFFIXES,
   OPTIONAL_PARAMS,
   REJECTION_TEMPLATES,
@@ -121,6 +122,7 @@ describe('rejection coverage', () => {
       ...(ADJUSTMENT_MERGED_PARAMS[code] ?? []),
       ...(OPTIONAL_PARAMS[code] ?? []),
       GRID_PARAM,
+      NO_REFEREE_PARAM,
       COMMAND_PARAM,
     ]);
     for (const templateKey of templateKeys(code)) {

@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { BxvttProblemError } from '@bxvtt/shared/client';
-import type { CharacterPreview, StoredCharacter, TableDetail } from '@bxvtt/shared/protocol';
+import type { CharacterPreview, Problem, StoredCharacter, TableDetail } from '@bxvtt/shared/protocol';
 import { BxapiProblem, BxapiUnreachable } from '../src/bxapi';
 import { readyMadeSize } from '../src/ready-made';
 import type { TestServer, TestUser } from './helpers';
@@ -18,6 +18,16 @@ async function outcome(request: Promise<unknown>): Promise<string> {
     if (error instanceof BxvttProblemError) return `${error.problem.code}: ${error.problem.detail ?? ''}`;
     throw error;
   }
+}
+
+/** The problem of a request that the server refuses. */
+async function problemFrom(request: Promise<unknown>): Promise<Problem> {
+  const error = await request.then(
+    () => null,
+    (thrown: unknown) => thrown,
+  );
+  if (error instanceof BxvttProblemError) return error.problem;
+  throw new Error('The server refused nothing.');
 }
 
 let server: TestServer;
@@ -162,8 +172,12 @@ describe('a ready-made party', () => {
     expect(game.seats.map((seat) => [seat.name, seat.user_id])).toEqual(
       filled.roster.map((entry) => [entry.name, alice.id]),
     );
-    expect(await outcome(alice.client.rollParty(table.id))).toBe('game_active: A game is in progress.');
-    expect(await outcome(alice.client.rollPartyAgain(table.id))).toBe('game_active: A game is in progress.');
+    expect(await outcome(alice.client.rollParty(table.id))).toBe(
+      'game_active: The adventure has already begun.',
+    );
+    expect(await outcome(alice.client.rollPartyAgain(table.id))).toBe(
+      'game_active: The adventure has already begun.',
+    );
   });
 
   it('makes one party of two requests at once', async () => {
@@ -196,7 +210,7 @@ describe('a ready-made party', () => {
     }
     const { roster } = await alice.client.getTable(id);
     expect(new Set(roster.map((entry) => entry.name)).size).toBe(20);
-    expect(await outcome(alice.client.rollParty(id, { count: 1 }))).toBe('forbidden: The roster is full.');
+    expect(await outcome(alice.client.rollParty(id, { count: 1 }))).toBe('forbidden: The party is full.');
   }, 60_000);
 
   it('fills the places beside the characters that people made', async () => {
@@ -285,10 +299,16 @@ describe('a ready-made party', () => {
     const slow = await startServer({ rateLimits: { characterChecks: { capacity: 2, windowMs: 60_000 } } });
     const eve = await createUser(slow, 'Eve');
     const { id } = await eve.client.createTable({ kind: 'no_referee', adventure_id: BARROW });
-    expect(await outcome(eve.client.rollParty(id, { size: 3 }))).toBe(
-      'rate_limited: You are rolling too quickly. Wait a moment and try again.',
-    );
+    const problem = await problemFrom(eve.client.rollParty(id, { size: 3 }));
+    expect(problem).toMatchObject({ code: 'rate_limited', reason: 'rolling_fast', retry_after: 30 });
+    expect(problem.detail).toBe("You're rolling too quickly. Wait 30 seconds, then roll again.");
     expect((await eve.client.getTable(id)).roster).toHaveLength(2);
+    // The rolls for a character that she makes herself have the same limit, and the same words.
+    const roll = await eve.client.rollAbilities(id);
+    expect(await problemFrom(eve.client.rollHitPoints(roll.id, { class_id: 'fighter' }))).toMatchObject({
+      reason: 'rolling_fast',
+      no_referee: true,
+    });
     await slow.close();
   });
 });
@@ -323,7 +343,7 @@ describe('rolling again', () => {
       after.roster.map((entry) => roster.some((old) => old.character_id === entry.character_id)),
     ).toEqual([true, true, false, false]);
     for (const old of mine) expect(await stored(old.character_id)).toBe(false);
-    const refusal = `forbidden: Bob plays ${given.name}, so only Bob can take them out of the party.`;
+    const refusal = `forbidden: Bob plays ${given.name}.`;
     expect(await outcome(alice.client.rollPartyAgain(id, { entry_id: given.id }))).toBe(refusal);
     // Wren isn't a ready-made character.
     expect(await outcome(alice.client.rollPartyAgain(id, { entry_id: roster[0]?.id }))).toMatch(
@@ -349,7 +369,7 @@ describe('rolling again', () => {
       return answer as never;
     });
     expect(await outcome(alice.client.rollPartyAgain(id, { seed: SEED + 100 }))).toBe(
-      `forbidden: Bob plays ${given.name}, so only Bob can take them out of the party.`,
+      `forbidden: Bob plays ${given.name}.`,
     );
     vi.restoreAllMocks();
     expect((await alice.client.getTable(id)).roster).toEqual([given]);
@@ -513,10 +533,18 @@ describe('a character that someone made and another person plays', () => {
     const wren = await createCharacter(alice, 'Wren', 'fighter', 21, id);
     const { roster } = await alice.client.addToRoster(id, wren.id);
     await alice.client.setRosterPlayer(id, roster[0]?.id ?? '', bob.id);
-    const refusal = 'forbidden: Bob plays Wren, so only Bob can take them out of the party.';
-    expect(await outcome(alice.client.deleteCharacter(wren.id))).toBe(refusal);
+    const game = (await alice.client.getTable(id)).name;
+    const refusal = {
+      code: 'forbidden',
+      detail: `You can't delete Wren while Bob plays them in ${game}.`,
+      reason: 'played_in_game',
+      name: 'Bob',
+      character: 'Wren',
+      game,
+    };
+    expect(await problemFrom(alice.client.deleteCharacter(wren.id))).toMatchObject(refusal);
     await bob.client.startGame(id, { adventure_id: BARROW, seed: 1 });
-    expect(await outcome(alice.client.deleteCharacter(wren.id))).toBe(refusal);
+    expect(await problemFrom(alice.client.deleteCharacter(wren.id))).toMatchObject(refusal);
     // Once Bob has left, nobody plays Wren, who is still in the party.
     await bob.client.leaveTable(id);
     expect(await outcome(alice.client.deleteCharacter(wren.id))).toBe(

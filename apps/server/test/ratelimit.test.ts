@@ -100,7 +100,9 @@ describe('per-address rate limits', () => {
     const me = (bearer: string) =>
       fromAddress(server, '/api/users/me', { headers: { Authorization: `Bearer ${bearer}` } }, '203.0.113.4');
     for (let i = 0; i < 3; i += 1) expect((await me(`bxt_guess${i}`)).status).toBe(401);
-    expect((await me('bxt_guess-again')).status).toBe(429);
+    const limited = await me('bxt_guess-again');
+    expect(limited.status).toBe(429);
+    expect(await limited.json()).toMatchObject({ code: 'rate_limited', reason: 'unauthorized' });
     expect((await me(token)).status).toBe(200);
   });
 

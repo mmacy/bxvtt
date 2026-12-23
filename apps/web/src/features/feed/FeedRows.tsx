@@ -92,20 +92,15 @@ function UnreadDivider() {
 function SessionDivider({ entry }: { entry: SystemEntry | null }) {
   const view = useFeedView();
   const fresh = useFresh(entry?.seq);
-  const { game } = view;
-  let title = game === null ? 'New session' : 'Play continues';
+  const noReferee = view.ctx.noReferee === true;
+  let title = noReferee ? 'Play continues' : 'New session';
   let icon: 'play' | 'undo' | 'flag' = 'play';
   if (entry?.code === 'game_started') {
     const name = entry.params.adventure_name;
     title =
-      typeof name === 'string' && name !== ''
-        ? name
-        : game === null
-          ? 'Game started'
-          : 'The adventure begins';
+      typeof name === 'string' && name !== '' ? name : noReferee ? 'The adventure begins' : 'Game started';
   } else if (entry?.code === 'save_restored') {
-    title =
-      game === null || game.named ? 'Save restored' : systemSentence(entry, view.nameOf, view.ctx, game);
+    title = view.alone ? systemSentence(entry, view.nameOf, view.ctx, true) : 'Save restored';
     icon = 'undo';
   } else if (entry?.code === 'game_ended') {
     title = 'Game ended';
@@ -113,7 +108,7 @@ function SessionDivider({ entry }: { entry: SystemEntry | null }) {
   }
   // The adventure's description shows once, under the line for the start of the game (F-03).
   const description = entry === null ? null : startDescription(entry);
-  const sentence = entry === null ? '' : systemSentence(entry, view.nameOf, view.ctx, game);
+  const sentence = entry === null ? '' : systemSentence(entry, view.nameOf, view.ctx, view.alone);
   return (
     <div className={cx(styles.session, fresh)}>
       <div className={styles.sessionRule} aria-hidden="true">
@@ -143,7 +138,7 @@ function SystemRow({ entry }: { entry: SystemEntry }) {
     <div className={cx(styles.system, fresh)}>
       <Icon name={systemIcon(entry.code)} size={14} className={styles.systemIcon} />
       <span className={styles.systemText}>
-        <Highlight text={systemSentence(entry, view.nameOf, view.ctx, view.game)} query={view.query} />
+        <Highlight text={systemSentence(entry, view.nameOf, view.ctx, view.alone)} query={view.query} />
       </span>
       <Time iso={entry.created_at} />
     </div>
@@ -188,7 +183,7 @@ const MessageGroup = memo(function MessageGroup({ entries }: { entries: MessageE
   const newest = entries.at(-1);
   const fresh = useFresh(newest?.user_id === view.selfId ? undefined : newest?.seq);
   if (first === undefined) return null;
-  const named = view.game === null || view.game.named;
+  const named = !view.alone;
   const name = view.nameOf(first.user_id);
   const color = member?.color;
   const whisper = first.visibility === 'users';
@@ -436,7 +431,7 @@ function ActorHeading({
   const view = useFeedView();
   const member = view.memberOf(userId);
   // At a game with no referee, an entry that nobody made has no name. Its label says what happened.
-  const name = userId === null ? (view.game === null ? 'The table' : null) : view.nameOf(userId);
+  const name = userId === null ? (view.ctx.noReferee === true ? null : 'The table') : view.nameOf(userId);
   return (
     <header className={styles.gameHeader}>
       {name !== null && (
@@ -590,7 +585,7 @@ const CommandBlock = memo(function CommandBlock({ row }: { row: Extract<FeedRow,
     [row, view.ctx, view.lens],
   );
   if (first === undefined || last === undefined) return null;
-  const named = view.game === null || view.game.named;
+  const named = !view.alone;
   const headingId = `feed-${first.seq}`;
   let label = commandLabel(first, view.ctx, view.lens);
   if (label === null && isRefereeCommand(first)) label = 'Referee action';

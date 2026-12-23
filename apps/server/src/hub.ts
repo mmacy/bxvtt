@@ -135,11 +135,13 @@ export class Hub {
    * @param tableId - The table.
    * @param build - Builds the message for one recipient, or returns `null` to skip them.
    * @param only - Send only to this user's connections.
+   * @param exceptSignInId - The sign-in of a browser that doesn't get it, or `null` for none.
    */
-  send(tableId: string, build: MessageBuilder, only?: string): void {
+  send(tableId: string, build: MessageBuilder, only?: string, exceptSignInId: string | null = null): void {
     const cache = new Map<string, string | null>();
     for (const connection of this.byTable.get(tableId) ?? []) {
       if (only !== undefined && connection.userId !== only) continue;
+      if (exceptSignInId !== null && connection.signInId === exceptSignInId) continue;
       const role = this.roleOf(tableId, connection.userId);
       if (role === null) continue;
       const key = `${role}:${connection.userId}`;
@@ -160,9 +162,10 @@ export class Hub {
    *
    * @param tableId - The table.
    * @param message - The message, which must hold nothing that only referees may see.
+   * @param exceptSignInId - The sign-in of a browser that doesn't get it, or `null` for none.
    */
-  broadcast(tableId: string, message: ServerMessage): void {
-    this.send(tableId, () => message);
+  broadcast(tableId: string, message: ServerMessage, exceptSignInId: string | null = null): void {
+    this.send(tableId, () => message, undefined, exceptSignInId);
   }
 
   /**
