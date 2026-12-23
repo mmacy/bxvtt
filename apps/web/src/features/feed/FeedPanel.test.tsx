@@ -291,6 +291,8 @@ describe('FeedPanel', () => {
       command_type: 'add_journal_entry',
       revision: 31,
       session_id: snapshot.game?.session_id ?? '',
+      clock_rounds: 0,
+      start_hour: 8,
       events: [
         {
           event_type: 'journal_entry_added',
@@ -309,6 +311,7 @@ describe('FeedPanel', () => {
     expect(Array.from(paper?.querySelectorAll('[data-variant] > p') ?? []).map((p) => p.textContent)).toEqual(
       ['Scratched on the wall of the Café:', 'IIII IIIIIIII I', 'The last stroke is fresh.'],
     );
+    expect(within(paper as HTMLElement).getByText('Day 1, 08:00')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Search the story' }));
     await user.type(screen.getByRole('searchbox', { name: 'Search the story' }), 'cafe');
     const listed = screen.getByText('The last stroke is fresh.').closest('[data-surface="paper"]');

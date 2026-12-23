@@ -9,13 +9,14 @@ import {
   usePlaceNews,
   usePlayerTextContext,
   usePlayerView,
+  useRevision,
   useShortcut,
   useShownMode,
 } from '@/app';
 import { Badge, PageFoldButton, Parchment, Prose, StageLiveRegion, useScrolls } from '@/ui';
 import { useDungeonNames } from './hooks';
 import { playerLevelNames, qualifiedLevelLabel } from './levelNames';
-import { ThingsList, treasureTrapBadge, useThings } from './SceneThings';
+import { ThingsList, treasureTrapBadge, useThings, type Things } from './SceneThings';
 import styles from './explore.module.css';
 
 /** The place the party is in, as the head of the page column and the announcements name it. */
@@ -49,12 +50,24 @@ function usePlaceNow(): PlaceNow | null {
 }
 
 /**
+ * Whether the screen still plays a fight that is over. The view is ahead of what the reader sees then: goods lie on the
+ * floor, a text may have changed, or the party has fled to another place, and each would give the end away.
+ */
+function useFightPlaysOut(): boolean {
+  const shown = useShownMode();
+  const now = useGameMode();
+  return (shown === 'battle' || shown === 'tactical') && now !== shown;
+}
+
+/**
  * Says that the text of the place, or of a thing in it, reads differently from the last time. The stage mounts it once,
- * so it speaks with the page column folded and on a phone too.
+ * so it speaks with the page column folded and on a phone too. What a fight's end changed waits until the end has played.
  */
 export function PlaceNewsAnnouncer() {
   const place = usePlaceNow();
   const news = usePlaceNews((s) => s.news);
+  const playsOut = useFightPlaysOut();
+  const [said, setSaid] = useState('');
   let text = '';
   if (place !== null && news !== null && news.place === place.key) {
     text = [
@@ -62,7 +75,8 @@ export function PlaceNewsAnnouncer() {
       ...(news.added.length > 0 ? [`Something new is in ${place.name}.`] : []),
     ].join(' ');
   }
-  return <StageLiveRegion className={styles.srOnly}>{text}</StageLiveRegion>;
+  if (!playsOut && text !== said) setSaid(text);
+  return <StageLiveRegion className={styles.srOnly}>{playsOut ? said : text}</StageLiveRegion>;
 }
 
 /** `I` and the palette's entry for the room, which show the page column and move focus to the room's name. */
@@ -88,15 +102,25 @@ function RoomShortcut({ run }: { run: () => void }) {
 /**
  * The room at the top of the page column, in every mode: its name, its text on paper, and the things here with a button
  * for each act. In town it has the town's name and text. During an encounter the things stay, with their buttons off,
- * and in a battle the text folds to three lines. The texts of a dungeon and a level are in the story.
+ * and in a battle the text folds to three lines. The texts of a dungeon and a level are in the story. While the last
+ * round of a fight plays, the block stays as it was before that round.
  *
  * The scene panel in the stage goes on announcing each new place, so this block has no live region of its own.
  */
 export function RoomBlock() {
-  const place = usePlaceNow();
-  const things = useThings();
+  const placeNow = usePlaceNow();
+  const thingsNow = useThings();
+  const revision = useRevision();
+  const playsOut = useFightPlaysOut();
+  const [kept, setKept] = useState<{
+    revision: number | null;
+    place: PlaceNow | null;
+    things: Things | null;
+  }>({ revision, place: placeNow, things: thingsNow });
+  if (!playsOut && kept.revision !== revision) setKept({ revision, place: placeNow, things: thingsNow });
+  const place = playsOut ? kept.place : placeNow;
+  const things = playsOut ? kept.things : thingsNow;
   const mode = useShownMode();
-  const now = useGameMode();
   const text = usePlayerTextContext();
   const news = usePlaceNews((s) => s.news);
   const titleId = useId();
@@ -125,7 +149,7 @@ export function RoomBlock() {
     return () => cancelAnimationFrame(frame);
   }, [focusTitle]);
   if (place === null) return null;
-  const marks = news !== null && news.place === place.key ? news : null;
+  const marks = !playsOut && news !== null && news.place === place.key ? news : null;
   const roomTrap = things?.here.roomTrap ? treasureTrapBadge(things.here.roomTrap) : null;
   const met = encounterAudience(text);
   const blocked =
@@ -133,8 +157,7 @@ export function RoomBlock() {
       ? `You can't do this while ${met.text} ${met.plural ? 'are' : 'is'} here.`
       : null;
   const fighting = mode === 'battle' || mode === 'tactical';
-  // The view is ahead of a round that still plays, so what a fight left behind waits for the fight's end on screen.
-  const listed = things !== null && things.rows > 0 && !(fighting && now !== mode);
+  const listed = things !== null && things.rows > 0;
   const hasText = place.text.trim() !== '';
   return (
     <section className={styles.room} aria-labelledby={titleId} data-room="">

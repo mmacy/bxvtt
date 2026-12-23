@@ -963,7 +963,8 @@
 }
 
 /*
- * On a phone the list rises from just above the **Map** menu's button, over the camera controls, and stops below an open scene panel. MapStage sets how far it rises and how much room it has.
+ * On a phone the list rises from just above the **Map** menu's button, over the camera controls, and stops below an open
+ * scene panel. MapStage sets how far it rises and how much room it has.
  */
 .pinsPanel[data-placement='above'] {
   position: absolute;

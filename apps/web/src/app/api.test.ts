@@ -259,8 +259,8 @@ describe('describeProblem in a game with no referee', () => {
     expect(read('walk_stopped', {}, 'The walk stopped.')).toEqual(['The walk stopped', '']);
     expect(read('revision_conflict')).toEqual(['The game changed before you acted', '']);
     expect(read('revision_conflict', { acted_first: { user_id: 'usr_x', seq: 4 } })).toEqual([
-      'The game changed',
-      'Look at what changed, then try again.',
+      'The game changed before you acted',
+      '',
     ]);
     expect(read('validation_error', { reason: 'person_gone', name: 'Cass' })).toEqual([
       'Cass is no longer in this game',

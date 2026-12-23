@@ -1,8 +1,8 @@
 /**
  * The map on a compact stage, the way a phone shows it at 390 px: the scene panel stops at half the map and measures
  * the map, not the window, the party stays in view beside it, the map bar holds the level and the light at the bottom
- * left, with the style, the pins, and the small map in its **Map** menu, and the controls under a tall panel can't take focus.
- * Ruth is the referee and Sam is the player and caller.
+ * left, with the style, the pins, and the small map in its **Map** menu, and the controls under a tall panel can't take
+ * focus. Ruth is the referee and Sam is the player and caller.
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';

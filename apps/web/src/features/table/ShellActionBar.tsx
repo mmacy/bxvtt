@@ -1,7 +1,8 @@
+import { useEffect, useLayoutEffect } from 'react';
 import { useActionLine, useCaller, useNoReferee, useShownMode, useTableSettings } from '@/app';
 import { ActionBar, Avatar, StatusLine, Tooltip } from '@/ui';
 import { CombatActions, TacticalActions } from '@/features/combat';
-import { ExploreActions, useMapFeedback } from '@/features/explore';
+import { ExploreActions, messageDuration, useMapFeedback } from '@/features/explore';
 import styles from './table.module.css';
 
 /**
@@ -50,12 +51,29 @@ function CallerStatus() {
 
 /**
  * The line beside the actions: what just happened, such as a refusal, or what the control under the pointer does. It
- * stays mounted while it is empty, so a screen reader hears the next refusal.
+ * stays mounted while it is empty, so a screen reader hears the next refusal. The newest of the two things that happened
+ * takes the line from the other.
  */
 function ActionLine() {
   const message = useMapFeedback((s) => s.message);
   const notice = useActionLine((s) => s.notice);
   const hint = useActionLine((s) => s.hint);
+  const setNotice = useActionLine((s) => s.setNotice);
+  const setOnScreen = useActionLine((s) => s.setOnScreen);
+  useLayoutEffect(() => {
+    setOnScreen(true);
+    return () => setOnScreen(false);
+  }, [setOnScreen]);
+  useEffect(() => {
+    if (message !== null) setNotice(null);
+  }, [message, setNotice]);
+  useEffect(() => {
+    if (notice === null) return;
+    const feedback = useMapFeedback.getState();
+    if (feedback.message !== null) feedback.clear(feedback.message.id);
+    const timer = setTimeout(() => setNotice(null), messageDuration(notice));
+    return () => clearTimeout(timer);
+  }, [notice, setNotice]);
   const said = message?.text ?? notice;
   return (
     <div className={styles.actionLine}>

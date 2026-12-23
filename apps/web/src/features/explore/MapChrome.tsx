@@ -170,6 +170,11 @@ export interface MapOptionsProps {
   onThemeChange: (theme: MapThemeName) => void;
   /** Opens the pins list, which the map draws beside its controls. */
   onOpenPins: () => void;
+  /**
+   * Pins a note to the party's square, and why it can't. Leave it out where the tool rail has the pin tool, as it does at
+   * a table with a referee.
+   */
+  addPin?: { run: () => void; unavailable: string | null };
   /** Whether the small map is open, or `null` while the bottom of the stage has no room for it. */
   smallMap: boolean | null;
   onSmallMapChange: (open: boolean) => void;
@@ -184,6 +189,7 @@ export function MapOptions({
   theme,
   onThemeChange,
   onOpenPins,
+  addPin,
   smallMap,
   onSmallMapChange,
   onFit,
@@ -199,6 +205,17 @@ export function MapOptions({
     })),
     { type: 'separator' },
     { label: 'Pins', icon: 'flag', onSelect: onOpenPins },
+    ...(addPin === undefined
+      ? []
+      : [
+          {
+            label: 'Add a pin',
+            icon: 'plus' as const,
+            disabled: addPin.unavailable !== null,
+            disabledReason: addPin.unavailable ?? undefined,
+            onSelect: addPin.run,
+          },
+        ]),
     ...(smallMap === null
       ? []
       : [

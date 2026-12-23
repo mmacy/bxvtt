@@ -2,6 +2,7 @@
 import { act, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { usePreferences } from '@/app';
+import { announceNotice } from '@/app/table/session';
 import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
 import { renderWithTable } from '@/app/testing/renderWithTable';
 import { useMapFeedback } from '@/features/explore';
@@ -64,6 +65,37 @@ describe('a game with no referee, for one person alone', () => {
     expect(container.querySelector('[data-status-line]')).toBe(line);
     expect(line).toHaveTextContent('A wall blocks the way west.');
     expect(screen.getAllByText('A wall blocks the way west.')).toHaveLength(1);
+  });
+
+  it('says once that the game changed first: in the line beside the actions, and as a notice where there is no line', async () => {
+    const { container, unmount } = renderWithTable(<PlayShell />, { snapshot: gameSnapshot(true) });
+    act(() => {
+      useMapFeedback.getState().say('A wall blocks the way west.');
+    });
+    // The server's notice and the refused act both say it.
+    act(() => announceNotice('table_changed', { noReferee: true }));
+    act(() => announceNotice('table_changed', { noReferee: true }));
+    const line = container.querySelector('[data-status-line]');
+    expect(line).toHaveTextContent('The game changed before you acted.');
+    expect(screen.getAllByText('The game changed before you acted.')).toHaveLength(1);
+    // Something newer takes the line.
+    act(() => useMapFeedback.getState().say('A wall blocks the way north.'));
+    expect(line).toHaveTextContent('A wall blocks the way north.');
+    unmount();
+    const town = fixtureSnapshot('town', 'player');
+    town.table = { ...town.table, kind: 'no_referee' };
+    renderWithTable(<PlayShell />, { snapshot: town });
+    act(() => announceNotice('table_changed', { noReferee: true }));
+    const notices = screen.getByRole('region', { name: 'Notifications' });
+    expect(within(notices).getAllByRole('listitem')).toHaveLength(1);
+    expect(within(notices).getByRole('listitem')).toHaveTextContent('The game changed before you acted.');
+  });
+
+  it('adds a pin at the party from the Map menu', async () => {
+    const { user } = renderWithTable(<PlayShell />, { snapshot: gameSnapshot(true) });
+    await user.click(await screen.findByRole('button', { name: 'Map' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Add a pin' }));
+    expect(await screen.findByRole('dialog')).toHaveTextContent(/pin/i);
   });
 
   it('brings the folded story back for the dice', async () => {

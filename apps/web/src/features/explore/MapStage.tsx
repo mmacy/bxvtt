@@ -967,6 +967,11 @@ export function MapStage() {
             theme={theme}
             onThemeChange={(next) => setPreference('mapTheme', next)}
             onOpenPins={() => setPinsOpen(true)}
+            addPin={
+              noReferee
+                ? { run: pinsProps.onAddAtParty, unavailable: partyShown ? null : pinsProps.partyReason }
+                : undefined
+            }
             smallMap={bottomFree ? minimapOpen : null}
             onSmallMapChange={setMinimapOpen}
             onFit={() => {

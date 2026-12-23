@@ -393,7 +393,8 @@ export function ThingsList({ things, blocked = null }: { things: Things; blocked
   const noReferee = useNoReferee();
   const takeLegal = useLegalCommand('take_treasure') !== null;
   const takePermission = useCanSend('take_treasure');
-  const take: TakeState = { legal: takeLegal, permission: takePermission };
+  // Taking is an act of the party's own, so a row that can't be worked has no button for it.
+  const take: TakeState = { legal: takeLegal && blocked === null, permission: takePermission };
   // The More menu offers something only for a treasure in reach.
   const menus = openCaches.filter((cache) => cache.inReach && cacheMoreEntries(ctx, cache).length > 0).length;
   const key = levelKey(here.dungeonId, here.levelNumber);

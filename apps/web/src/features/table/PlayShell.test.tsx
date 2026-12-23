@@ -1,5 +1,5 @@
 import type { FeedEntry } from '@bxvtt/shared/protocol';
-import { act, fireEvent, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { isValidElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -43,6 +43,52 @@ describe('PlayShell', () => {
     unmount();
     renderWithTable(<PlayShell />, { snapshot: fixtureSnapshot('battle', 'player') });
     expect(screen.getByRole('region', { name: /^Battle, round/ })).toBeInTheDocument();
+  });
+
+  it('reads a new room out from the stage while the page column has the room', async () => {
+    const snapshot = fixtureSnapshot('exploring', 'player');
+    const { store, container } = renderWithTable(<PlayShell />, { snapshot });
+    const game = structuredClone(snapshot.game);
+    if (game?.view.location.kind !== 'dungeon') throw new Error('The party is outside the dungeon.');
+    const room = game.view.explored[0]?.areas.find((area) => area.id === 'gatehouse_stair');
+    if (room === undefined) throw new Error('The fixture has no gatehouse stair.');
+    // Off every room, and back into the room for what the game says is the first time.
+    const walk = (position: [number, number], areaId: string | null, revision: number) => {
+      const next = structuredClone(game);
+      if (next.view.location.kind !== 'dungeon') return;
+      next.view.location.position = position;
+      next.revision = revision;
+      const arrival = { dungeon: null, level: null, area_id: areaId };
+      act(() => {
+        store.getState().receive({
+          type: 'feed',
+          entry: {
+            seq: (store.getState().feed.at(-1)?.seq ?? 0) + 1,
+            created_at: '2026-11-28T05:20:00Z',
+            user_id: snapshot.user.id,
+            visibility: 'everyone',
+            to: [],
+            kind: 'game',
+            command_type: 'move_party',
+            revision,
+            session_id: game.session_id,
+            messages: [],
+            events: [],
+            arrival,
+          },
+        });
+        store.getState().receive({ type: 'game', game: { ...next, arrival } });
+      });
+    };
+    const home = game.view.location.position as [number, number];
+    walk([30, 30], null, game.revision + 1);
+    walk(home, room.id, game.revision + 2);
+    const opening = room.description.trim().slice(0, 30);
+    const heard = () =>
+      [...container.querySelectorAll('[aria-live="polite"]')].filter(
+        (region) => region.closest('[hidden]') === null && region.textContent.includes(opening),
+      );
+    await waitFor(() => expect(heard()).toHaveLength(1));
   });
 
   it('hides referee tools when the referee turns the lens off', async () => {
@@ -309,6 +355,33 @@ describe('PlayShell at the end of a battle', () => {
     act(() => vi.advanceTimersByTime(0));
     expect(screen.queryByRole('region', { name: /^Battle, round/ })).not.toBeInTheDocument();
     expect(within(topBarMode()).getByText('Exploring')).toBeInTheDocument();
+  });
+
+  it('keeps the room as it was before the last round until that round has played', () => {
+    const { store, container } = endTheBattle();
+    act(() => useCombatStage.getState().setPlaying(true));
+    const room = container.querySelector('[data-room]');
+    const before = room?.textContent;
+    expect(before).not.toBe('');
+    const game = store.getState().game;
+    if (!game) throw new Error('The fixture has no game.');
+    // The party has fled to town, which the last round shows only at its end.
+    const town = fixtureSnapshot('town', 'player').game;
+    if (!town) throw new Error('The fixture has no game.');
+    act(() =>
+      store.setState({
+        game: {
+          ...game,
+          mode: 'exploring',
+          revision: game.revision + 1,
+          view: { ...town.view, encounter: null },
+        },
+      }),
+    );
+    expect(room?.textContent).toBe(before);
+    act(() => useCombatStage.getState().setPlaying(false));
+    act(() => vi.advanceTimersByTime(0));
+    expect(container.querySelector('[data-room]')).toHaveTextContent(town.view.town_name);
   });
 
   it('never keeps a viewer whose playback never starts in a battle that has ended', () => {

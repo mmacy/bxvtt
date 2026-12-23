@@ -192,7 +192,7 @@ export function ExploreActions() {
   const ctx = useActionContext();
   const doors = useSessionDoors();
   const legal = useLegalCommands();
-  const canTravel = useCanTravelToTown();
+  const atTheWayBack = useCanTravelToTown();
   const openSheet = useTableUi((s) => s.openCharacterSheet);
   const setDiceOpen = useTableUi((s) => s.setDiceOpen);
   const alone = useAlone();
@@ -262,6 +262,7 @@ export function ExploreActions() {
   }, [ctx, legal, openSheet, alone, setDiceOpen]);
 
   if (ctx === null || location?.kind !== 'dungeon') return null;
+  const canTravel = atTheWayBack && ctx.can('travel_to_town');
 
   const search = searchEntries(ctx);
   const { items: listen, reason: listenReason } = listenEntries(ctx, doorLore);
@@ -352,7 +353,7 @@ export function ExploreActions() {
           loading={pendingType === 'use_stairs'}
         />
       )}
-      {canTravel && ctx.can('travel_to_town') && (
+      {canTravel && (
         <DirectAction
           id="explore.town"
           label="Return to town"

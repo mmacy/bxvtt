@@ -31,12 +31,19 @@ function Time({ iso }: { iso: string }) {
   );
 }
 
+/** The game time after an entry's command, such as "Day 1, 08:30", or `undefined` for an entry that has none. */
+function clockReading(entry: GameEntry): string | undefined {
+  const rounds = entry.clock_rounds;
+  if (rounds === null || rounds === undefined) return undefined;
+  return formatClockReading(rounds, { startHour: entry.start_hour ?? null });
+}
+
 /** The game time after a game entry's command. Entries stored before the server recorded it have none. */
 function GameClock({ entry }: { entry: GameEntry }) {
+  const text = clockReading(entry);
   const rounds = entry.clock_rounds;
-  if (rounds === null || rounds === undefined) return null;
+  if (text === undefined || rounds === null || rounds === undefined) return null;
   const startHour = entry.start_hour ?? null;
-  const text = formatClockReading(rounds, { startHour });
   const tooltip = startHour === null ? formatElapsedIn(rounds) : formatGameClock(rounds, { startHour });
   return (
     <span className={styles.clock} title={`Game time: ${tooltip}`}>
@@ -277,7 +284,7 @@ function LineView({
         <JournalHandout
           text={journal.text}
           speaker={journal.speaker}
-          detail={line.detail}
+          detail={entry && clockReading(entry)}
           highlight={view.query}
           className={styles.handout}
         />

@@ -255,7 +255,7 @@ test.describe('town', () => {
     await expect(
       stage(alice.page)
         .getByRole('listitem')
-        .filter({ hasText: /The party rests (until|for a full day)/ })
+        .filter({ hasText: /The party rests until / })
         .first(),
     ).toBeVisible();
 

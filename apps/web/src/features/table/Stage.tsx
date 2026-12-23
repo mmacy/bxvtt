@@ -167,7 +167,8 @@ export function Stage() {
   const inTown = location?.kind !== 'dungeon';
   // On a town page the cards are part of the page, and everywhere else they lie over the stage.
   const cardsInPage = inTown && mode !== 'tactical' && !boardStays;
-  const sceneOnStage = !pageFits && !inTown && mode === 'exploring' && !(phone && aftermath !== null);
+  // Whether the place is news for the stage to read out. Beside the page column the panel draws nothing and only speaks.
+  const sceneOnStage = !inTown && mode === 'exploring' && !(phone && aftermath !== null);
   return (
     <div className={styles.stageRoot}>
       <div className={styles.stageBase}>
@@ -201,11 +202,15 @@ export function Stage() {
         </div>
         <MomentsNews holdJournal={holdJournal} />
         <PlaceNewsAnnouncer />
-        {/* The scene panel stays mounted for the whole game, and draws nothing beside the page column, so it follows the party through the town and each fight
-            and knows an arrival from a page load. On a phone the fight's summary fills the stage, so the scene card
-            shows after Close. */}
+        {/* The scene panel stays mounted for the whole game, so it follows the party through the town and each fight
+            and knows an arrival from a page load. Beside the page column it draws nothing and announces each new
+            place. On a phone the fight's summary fills the stage, so the scene card shows after Close. */}
         <div
-          className={sceneOnStage ? cx(styles.overlayCorner, lastStanding && styles.underNotice) : undefined}
+          className={
+            sceneOnStage && !pageFits
+              ? cx(styles.overlayCorner, lastStanding && styles.underNotice)
+              : undefined
+          }
           style={lastStanding ? ({ '--stage-top-height': `${topHeight}px` } as CSSProperties) : undefined}
           hidden={!sceneOnStage}
         >
