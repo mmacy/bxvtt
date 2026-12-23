@@ -114,10 +114,19 @@ test("a person who chooses a name in the middle of a game has it on their charac
   const ben = await crew.person('Ben');
   await ana.context.grantPermissions(['clipboard-read', 'clipboard-write']);
   const { page } = ana;
+  // The page connects before the person has a name.
+  const connected = new Promise<void>((resolve) => {
+    page.on('websocket', (socket) =>
+      socket.on('framereceived', ({ payload }) => {
+        if (String(payload).includes('"type":"snapshot"')) resolve();
+      }),
+    );
+  });
   await page.goto('/');
   await page.getByRole('link', { name: 'The Drowned Bell' }).click();
   await page.getByRole('button', { name: 'Play' }).click();
   await page.getByRole('button', { name: 'Roll a party' }).click();
+  await connected;
   await page.getByRole('button', { name: 'Copy link' }).click();
   await page.getByRole('textbox', { name: 'Your name' }).fill('Ana');
   await page.keyboard.press('Enter');
