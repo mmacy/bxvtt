@@ -167,6 +167,9 @@ test.describe('play screen shell', () => {
     // A badge with more to say is a tab stop whose tooltip opens on keyboard focus. "No food" says it all.
     const stop = (name: RegExp) => bar.locator('[tabindex="0"]', { has: page.getByText(name) });
     await stop(/^Light left: /).focus();
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Shift+Tab');
+    await expect(stop(/^Light left: /)).toBeFocused();
     await expect(page.getByRole('tooltip')).toContainText('Burning now: ');
     await page.keyboard.press('Escape');
     await expect(stop(/^Food left: /)).toHaveCount(0);
