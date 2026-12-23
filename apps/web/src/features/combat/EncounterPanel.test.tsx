@@ -1722,3 +1722,66 @@ describe('focus as an encounter begins', () => {
     expect(document.body).toHaveFocus();
   });
 });
+
+describe('focus as an encounter closes from a list that the panel opened', () => {
+  /** The panel while the encounter lasts, the room's title, and a control outside both. */
+  function Screen() {
+    const met = useGameMode() === 'encounter';
+    return (
+      <>
+        <button>Zoom in</button>
+        <h2 tabIndex={-1} data-scene-title="">
+          Gatehouse stair
+        </h2>
+        {met && <EncounterPanel />}
+      </>
+    );
+  }
+
+  /** Opens **Flee**, does `before`, and ends the encounter while the list is still in the page. */
+  async function runAway(before: () => void) {
+    const api = createFakeApi();
+    stubRules(api);
+    const snapshot = fixtureSnapshot('encounter', 'player');
+    const game = snapshot.game as GameState;
+    const { store } = renderWithTable(<Screen />, { snapshot, api });
+    fireEvent.click(screen.getByRole('button', { name: 'Flee' }));
+    const run = await screen.findByRole('option', { name: 'Run' });
+    act(() => run.focus());
+    act(before);
+    const seq = (snapshot.feed.entries.at(-1)?.seq ?? 0) + 1;
+    const ended = {
+      seq,
+      created_at: '2026-12-13T18:46:00Z',
+      user_id: null,
+      visibility: 'everyone',
+      to: [],
+      kind: 'game',
+      command_type: 'evade',
+      revision: game.revision + 1,
+      session_id: game.session_id,
+      events: [{ code: 'test', visibility: 'player', event_type: 'encounter_ended', outcome: 'evaded' }],
+      messages: [],
+    } as unknown as FeedEntry;
+    act(() => {
+      store.getState().receiveGame({ ...game, mode: 'exploring', revision: game.revision + 1 });
+      store.getState().receive({ type: 'feed', entry: ended });
+    });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+  }
+
+  it('moves to the room when the list still had it', async () => {
+    await runAway(() => {});
+    expect(screen.getByRole('heading', { name: 'Gatehouse stair' })).toHaveFocus();
+  });
+
+  it('moves to the room when the list had closed and the button had not taken it back', async () => {
+    await runAway(() => (document.activeElement as HTMLElement | null)?.blur());
+    expect(screen.getByRole('heading', { name: 'Gatehouse stair' })).toHaveFocus();
+  });
+
+  it('stays on a control outside the panel that the reader has moved to', async () => {
+    await runAway(() => screen.getByRole('button', { name: 'Zoom in' }).focus());
+    expect(screen.getByRole('button', { name: 'Zoom in' })).toHaveFocus();
+  });
+});

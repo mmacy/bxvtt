@@ -84,6 +84,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- **Focus after an encounter (`@bxvtt/web`):** When the party ran from an encounter, keyboard focus sometimes went to the top of the page. It goes back to the room.
 - **The result of a round (`@bxvtt/web`):** A narrow board shows the results that fit and counts the others. It used to show only the count.
 - **Distances on a narrow board (`@bxvtt/web`):** The labels on the range track's ruler no longer overlap.
 - **Focus in the outfitter (`@bxvtt/web`):** After you press **Add**, keyboard focus moves to the button that adds one more. It went back to the top of the page.
