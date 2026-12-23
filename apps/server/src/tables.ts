@@ -20,11 +20,13 @@ import {
   CreateTableRequest,
   JoinTableRequest,
   ReorderRosterRequest,
+  SetRosterPlayerRequest,
   UpdateMemberRequest,
   UpdateTableRequest,
 } from '@bxvtt/shared/protocol';
 import type { Context } from './context';
-import { clearOwnerFromSaves } from './game/seats';
+import { checkMayHandOver, checkMayManage, personName } from './game/authority';
+import { clearOwnerFromSaves, readSeats } from './game/seats';
 import type { Row } from './db';
 import { json, num, str, strOrNull } from './db';
 import type { NewTableSettings } from './rulesets';
@@ -115,6 +117,19 @@ const MemberParams = z.object({ tableId: z.string(), userId: z.string() });
 /** The path parameters of a roster route. */
 const RosterParams = z.object({ tableId: z.string(), entryId: z.string() });
 
+/** Whether a request changes something that no game with no referee lets anyone change. */
+function changesFixedSettings({ name, settings }: UpdateTableRequest): boolean {
+  const companions = settings?.ruleset?.companion_control;
+  return (
+    name !== undefined ||
+    settings?.party_control !== undefined ||
+    settings?.caller_user_id !== undefined ||
+    settings?.auto_resolve !== undefined ||
+    settings?.autosave !== undefined ||
+    (companions !== undefined && companions !== 'player')
+  );
+}
+
 /**
  * Stores tables, memberships, settings, and lobby rosters, and answers permission questions about them.
  */
@@ -147,6 +162,30 @@ export class TableStore {
   isRefereed(tableId: string): boolean {
     const row = this.db.get('SELECT refereed FROM tables WHERE id = ?', tableId);
     return row === undefined || num(row, 'refereed') === 1;
+  }
+
+  /**
+   * Picks the words for a sentence that a person reads. A game with no referee has no table, referee, caller, or lobby
+   * to name.
+   *
+   * @param tableId - The table ID.
+   * @param atTable - The sentence at a refereed table.
+   * @param inGame - The sentence in a game with no referee.
+   */
+  words(tableId: string, atTable: string, inGame: string): string {
+    return this.isRefereed(tableId) ? atTable : inGame;
+  }
+
+  /**
+   * The refusal of a request that needs a game in progress.
+   *
+   * @param tableId - The table ID.
+   */
+  noGame(tableId: string): ApiError {
+    return new ApiError(
+      'no_game',
+      this.words(tableId, 'No game is in progress at this table.', "The adventure hasn't begun yet."),
+    );
   }
 
   /**
@@ -267,6 +306,26 @@ export class TableStore {
         // A character in the party hasn't left, and a mark can only mean something while a game runs.
         left_game: num(row, 'left_game') === 1 && strOrNull(row, 'member_id') === null,
       }));
+  }
+
+  /**
+   * Who plays a character on the roster of a game with no referee. The seat says it for a character in the party, and
+   * the roster entry says it for any other. The two can differ, because a person who leaves a running game and joins it
+   * again is still in the roster entry and no longer in the seat.
+   *
+   * @param tableId - The game's table ID.
+   * @param ownerId - The roster entry's `owner_user_id`.
+   * @param memberId - The party member that the character is, or `null` while it isn't in the party.
+   * @returns The member of the game who plays it, or `null` when nobody does.
+   */
+  playerOf(tableId: string, ownerId: string, memberId: string | null): string | null {
+    const game = memberId === null ? null : this.game(tableId);
+    const playerId =
+      game === null
+        ? ownerId
+        : (readSeats(this.db, tableId, game.sessionId).find((seat) => seat.member_id === memberId)?.user_id ??
+          null);
+    return playerId === null || this.roleOf(tableId, playerId) === null ? null : playerId;
   }
 
   /**
@@ -513,13 +572,27 @@ export class TableStore {
    * ends the rejoin requests that named them or that only they could approve. The caller checks that the table
    * keeps a referee.
    *
+   * In a game with no referee, the member's characters stay in the party with no player. When the member started the
+   * game, the member who has been in it longest takes the starter's place.
+   *
    * @param tableId - The table ID.
    * @param userId - The member's user ID.
    */
   removeMember(tableId: string, userId: string): void {
     this.db.transaction(() => {
       this.db.run('DELETE FROM members WHERE table_id = ? AND user_id = ?', tableId, userId);
-      this.db.run('DELETE FROM roster WHERE table_id = ? AND owner_user_id = ?', tableId, userId);
+      if (this.isRefereed(tableId)) {
+        this.db.run('DELETE FROM roster WHERE table_id = ? AND owner_user_id = ?', tableId, userId);
+      } else {
+        // `joined_at` has whole seconds, and the row ID keeps the order within one.
+        this.db.run(
+          `UPDATE tables SET created_by = (SELECT user_id FROM members WHERE table_id = tables.id
+             ORDER BY joined_at, rowid LIMIT 1)
+           WHERE id = ? AND created_by = ? AND EXISTS (SELECT 1 FROM members WHERE table_id = tables.id)`,
+          tableId,
+          userId,
+        );
+      }
       this.db.run('UPDATE seats SET user_id = NULL WHERE table_id = ? AND user_id = ?', tableId, userId);
       clearOwnerFromSaves(this.db, userId, tableId);
       this.db.run(
@@ -596,7 +669,11 @@ export class TableStore {
     if (this.game(tableId) !== null) {
       throw new ApiError(
         'game_active',
-        'A game is in progress. End the game before changing the party roster.',
+        this.words(
+          tableId,
+          'A game is in progress. End the game before changing the party roster.',
+          'A game is in progress.',
+        ),
       );
     }
   }
@@ -676,8 +753,21 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
   app.patch('/api/tables/:tableId', async (request) => {
     const { tableId } = TableParams.parse(request.params);
     const user = ctx.auth.user(request);
-    tables.requireReferee(tableId, user);
+    checkMayManage(ctx, tableId, user, 'change_rules');
     const body = parseBody(UpdateTableRequest, request);
+    if (tables.isRefereed(tableId)) return updateTable(tableId, user, body);
+    if (changesFixedSettings(body)) tables.requireReferee(tableId, user);
+    // Under the table's lock, so the rules don't change while the game starts with them.
+    return ctx.game.locked(tableId, async () => {
+      tables.requireMember(tableId, user);
+      if (tables.game(tableId) !== null)
+        throw new ApiError('game_active', 'This game plays by the rules it began with.');
+      return updateTable(tableId, user, body);
+    });
+  });
+
+  /** Applies a change of a table's name and settings, and answers with the table. */
+  const updateTable = async (tableId: string, user: User, body: UpdateTableRequest): Promise<TableDetail> => {
     const before = tables.settings(tableId);
     if (body.name !== undefined) ctx.db.run('UPDATE tables SET name = ? WHERE id = ?', body.name, tableId);
     const settings = body.settings ?? {};
@@ -730,12 +820,12 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
     }
     if (after.auto_resolve && !before.auto_resolve) await ctx.game.battle.maybeAutoResolve(tableId, user);
     return tables.detailFor(tableId, user.id);
-  });
+  };
 
   app.delete('/api/tables/:tableId', async (request, reply) => {
     const { tableId } = TableParams.parse(request.params);
     const user = ctx.auth.user(request);
-    tables.requireReferee(tableId, user);
+    checkMayManage(ctx, tableId, user, 'delete');
     await ctx.game.deleteTable(tableId);
     request.log.info({ table: tableId, user: user.id }, 'table deleted');
     return reply.status(204).send();
@@ -744,7 +834,7 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
   app.post('/api/tables/:tableId/invite-code', async (request) => {
     const { tableId } = TableParams.parse(request.params);
     const user = ctx.auth.user(request);
-    tables.requireReferee(tableId, user);
+    checkMayManage(ctx, tableId, user, 'replace_invite');
     ctx.db.run('UPDATE tables SET invite_code = ? WHERE id = ?', newInviteCode(), tableId);
     tables.broadcastTable(tableId);
     return tables.detailFor(tableId, user.id);
@@ -820,7 +910,7 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
   app.delete('/api/tables/:tableId/members/:userId', async (request) => {
     const { tableId, userId } = MemberParams.parse(request.params);
     const user = ctx.auth.user(request);
-    tables.requireReferee(tableId, user);
+    checkMayManage(ctx, tableId, user, 'remove_person');
     if (userId === user.id) {
       throw new ApiError('forbidden', 'Use Leave table to leave the table yourself.');
     }
@@ -838,10 +928,18 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
   /**
    * Runs work on a table's roster. While a game runs, the work takes the table's lock, because the game service
    * reads a roster entry, calls bxapi, and then writes the seat, and a change to the roster between those steps
-   * would leave the roster and the party disagreeing.
+   * would leave the roster and the party disagreeing. In a game with no referee it always takes the lock, because any
+   * member may start the game while another changes the roster.
    */
-  const rosterWork = async <T>(tableId: string, work: () => T | Promise<T>): Promise<T> =>
-    tables.game(tableId) === null ? work() : ctx.game.locked(tableId, async () => work());
+  const rosterWork = async <T>(tableId: string, user: User, work: () => T | Promise<T>): Promise<T> => {
+    const refereed = tables.isRefereed(tableId);
+    if (refereed && tables.game(tableId) === null) return work();
+    return ctx.game.locked(tableId, async () => {
+      // The person may have left the game while the request waited.
+      if (!refereed) tables.requireMember(tableId, user);
+      return work();
+    });
+  };
 
   /** Takes one roster offer from a user's budget, which keeps an offer and a withdrawal from filling the feed. */
   const takeOffer = (userId: string): void => {
@@ -858,7 +956,7 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
     const user = ctx.auth.user(request);
     tables.requireMember(tableId, user);
     const body = parseBody(AddRosterEntryRequest, request);
-    return rosterWork(tableId, () => {
+    return rosterWork(tableId, user, () => {
       const character = ctx.characters.owned(body.character_id, user.id);
       if (character === null) notFound('character', body.character_id);
       const existing = ctx.db.get(
@@ -888,17 +986,27 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
     const { tableId, entryId } = RosterParams.parse(request.params);
     const user = ctx.auth.user(request);
     const role = tables.requireMember(tableId, user);
-    return rosterWork(tableId, async () => {
+    return rosterWork(tableId, user, async () => {
       const entry = ctx.db.get('SELECT * FROM roster WHERE table_id = ? AND id = ?', tableId, entryId);
       if (entry === undefined) notFound('roster entry', entryId);
-      if (role !== 'referee' && str(entry, 'owner_user_id') !== user.id) {
+      const listed = tables.roster(tableId).find((candidate) => candidate.id === entryId);
+      const ownerId = str(entry, 'owner_user_id');
+      const playerId = tables.isRefereed(tableId)
+        ? ownerId
+        : tables.playerOf(tableId, ownerId, listed?.member_id ?? null);
+      // In a game with no referee, anyone removes a character that nobody plays.
+      if (role !== 'referee' && playerId !== user.id && playerId !== null) {
+        const name = personName(ctx, playerId) ?? 'Someone else';
         throw new ApiError(
           'forbidden',
-          "Only that character's owner or a referee can remove them from the roster.",
+          tables.words(
+            tableId,
+            "Only that character's owner or a referee can remove them from the roster.",
+            `${name} plays ${listed?.name ?? ''}, so only ${name} can take them out of the party.`,
+          ),
         );
       }
       // During a game, only a character that waits for the referee leaves the roster. One in the party stays.
-      const listed = tables.roster(tableId).find((candidate) => candidate.id === entryId);
       if (listed?.member_id !== null && listed?.member_id !== undefined) {
         throw new ApiError(
           'game_active',
@@ -926,25 +1034,47 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
   app.put('/api/tables/:tableId/roster', async (request) => {
     const { tableId } = TableParams.parse(request.params);
     const user = ctx.auth.user(request);
-    tables.requireReferee(tableId, user);
+    checkMayManage(ctx, tableId, user, 'order_roster');
     tables.requireLobby(tableId);
     const body = parseBody(ReorderRosterRequest, request);
-    const current = tables.roster(tableId).map((entry) => entry.id);
-    const same =
-      body.entry_ids.length === current.length &&
-      new Set(body.entry_ids).size === current.length &&
-      body.entry_ids.every((id) => current.includes(id));
-    if (!same) {
-      throw new ApiError('validation_error', 'List every roster entry exactly once.', {
-        errors: [{ path: ['entry_ids'], message: 'must list every roster entry exactly once' }],
+    return rosterWork(tableId, user, () => {
+      tables.requireLobby(tableId);
+      const current = tables.roster(tableId).map((entry) => entry.id);
+      const same =
+        body.entry_ids.length === current.length &&
+        new Set(body.entry_ids).size === current.length &&
+        body.entry_ids.every((id) => current.includes(id));
+      if (!same) {
+        throw new ApiError('validation_error', 'List every roster entry exactly once.', {
+          errors: [{ path: ['entry_ids'], message: 'must list every roster entry exactly once' }],
+        });
+      }
+      ctx.db.transaction(() => {
+        body.entry_ids.forEach((id, position) => {
+          ctx.db.run('UPDATE roster SET position = ? WHERE id = ?', position, id);
+        });
       });
-    }
-    ctx.db.transaction(() => {
-      body.entry_ids.forEach((id, position) => {
-        ctx.db.run('UPDATE roster SET position = ? WHERE id = ?', position, id);
-      });
+      tables.broadcastTable(tableId);
+      return tables.detailFor(tableId, user.id);
     });
-    tables.broadcastTable(tableId);
-    return tables.detailFor(tableId, user.id);
+  });
+
+  app.put('/api/tables/:tableId/roster/:entryId/player', async (request) => {
+    const { tableId, entryId } = RosterParams.parse(request.params);
+    const user = ctx.auth.user(request);
+    // At a refereed table a character on the roster belongs to the person who offered it, and nobody else plays it.
+    tables.requireMember(tableId, user);
+    if (tables.isRefereed(tableId)) notFound('roster entry', entryId);
+    const body = parseBody(SetRosterPlayerRequest, request);
+    return rosterWork(tableId, user, () => {
+      tables.requireLobby(tableId);
+      const entry = tables.roster(tableId).find((candidate) => candidate.id === entryId);
+      if (entry === undefined) notFound('roster entry', entryId);
+      const character = { name: entry.name, playerId: entry.owner_user_id };
+      checkMayHandOver(ctx, tableId, user, character, body.user_id);
+      ctx.db.run('UPDATE roster SET owner_user_id = ? WHERE id = ?', body.user_id, entryId);
+      tables.broadcastTable(tableId);
+      return tables.detailFor(tableId, user.id);
+    });
   });
 }

@@ -16,6 +16,7 @@ import type {
   RemoveMemberRequest,
   Role,
   Ruleset,
+  Seat,
   User,
 } from '@bxvtt/shared/protocol';
 import {
@@ -30,7 +31,7 @@ import {
   StartGameRequest,
   turnsEndedTogether,
 } from '@bxvtt/shared/protocol';
-import { clockStartHour, commandInfo, sessionModeWhen } from '@bxvtt/shared/text';
+import { clockStartHour, sessionModeWhen } from '@bxvtt/shared/text';
 import {
   BxapiProblem,
   BxapiUnreachable,
@@ -59,7 +60,14 @@ import {
   PURCHASE_HEALING,
   memberOf,
 } from './classify';
-import { checkHelper, checkOrders, onlyRefereeOrders, unseenGoods } from './orders';
+import {
+  checkMayActForParty,
+  checkMayHandOver,
+  checkMayOrder,
+  checkMayRemoveMember,
+  leaveBehindFirst,
+} from './authority';
+import { checkHelper, onlyRefereeOrders, unseenGoods } from './orders';
 import { SaveService } from './saves';
 import {
   appendSeat,
@@ -305,7 +313,7 @@ export class GameService {
    */
   async require(tableId: string): Promise<LiveGame> {
     const live = await this.current(tableId);
-    if (live === null) throw new ApiError('no_game', 'No game is in progress at this table.');
+    if (live === null) throw this.ctx.tables.noGame(tableId);
     return live;
   }
 
@@ -631,7 +639,11 @@ export class GameService {
     }
     return new ApiError(
       'game_missing',
-      "The game service no longer has this table's game, so the table can't open. A referee can delete the table, and a player can leave it.",
+      this.ctx.tables.words(
+        tableId,
+        "The game service no longer has this table's game, so the table can't open. A referee can delete the table, and a player can leave it.",
+        "The game service no longer has this game, so it can't open. Restore a save to play on, or ask the server host to check the game service.",
+      ),
     );
   }
 
@@ -807,7 +819,20 @@ export class GameService {
       await this.requireEngine();
       const roster = this.ctx.tables.roster(tableId);
       if (roster.length === 0)
-        throw new ApiError('roster_empty', 'Add at least one character to the party roster before starting.');
+        throw new ApiError(
+          'roster_empty',
+          this.ctx.tables.words(
+            tableId,
+            'Add at least one character to the party roster before starting.',
+            'The party has no characters yet.',
+          ),
+        );
+      if (!refereed) {
+        // The person may have left while the request waited for the lock, and a character they left has no player.
+        this.ctx.tables.requireMember(tableId, user);
+        if (!roster.some((entry) => entry.owner_user_id === user.id))
+          throw new ApiError('forbidden', 'You have no character in the party.');
+      }
       let adventure = await this.ctx.adventures.resolve(tableId, request.adventure_id);
       // The game plays by the table's stored ruleset, which bxapi fixes for the session.
       const { ruleset } = this.ctx.tables.settings(tableId);
@@ -856,7 +881,15 @@ export class GameService {
         await this.discardSession(session.id);
         throw error;
       }
-      const { seats, matchedByOrder } = seatsFromRoster(roster, view);
+      const { seats: owned, matchedByOrder } = seatsFromRoster(roster, view);
+      // In a game with no referee, a person who left before the start has left their characters with no player.
+      const seats = refereed
+        ? owned
+        : owned.map((seat) =>
+            seat.user_id !== null && this.ctx.tables.roleOf(tableId, seat.user_id) === null
+              ? { ...seat, user_id: null }
+              : seat,
+          );
       if (!matchedByOrder) {
         this.ctx.log.warn(
           { table: tableId, session: session.id },
@@ -1109,13 +1142,9 @@ export class GameService {
   checkRevision(live: LiveGame, expected: number | undefined, userId: string): void {
     if (expected === undefined || expected === live.revision) return;
     this.notifyConflict(live.tableId, userId);
-    throw new ApiError(
-      'revision_conflict',
-      'The table updated before your action went through. Check the current state and try again.',
-      {
-        revision: live.revision,
-      },
-    );
+    throw new ApiError('revision_conflict', this.changedFirst(live.tableId), {
+      revision: live.revision,
+    });
   }
 
   /**
@@ -1147,6 +1176,8 @@ export class GameService {
   ): Promise<CommandResult> {
     return this.locked(tableId, async () => {
       const live = await this.require(tableId);
+      // The person may have left while the request waited for the lock.
+      if (!this.ctx.tables.isRefereed(tableId)) this.ctx.tables.requireMember(tableId, user);
       this.checkRevision(live, request.expected_revision, user.id);
       const owned = this.ctx.characters.owned(request.character_id, user.id);
       // A player names only their own character, so another's reads as one that doesn't exist.
@@ -1184,8 +1215,12 @@ export class GameService {
         throw error;
       }
       if (outcome.accepted) {
-        const ownerId = entry?.owner_user_id ?? user.id;
+        // In a game with no referee, whoever brings their character plays it, whoever played it before.
+        const refereed = this.ctx.tables.isRefereed(tableId);
+        const ownerId = refereed ? (entry?.owner_user_id ?? user.id) : user.id;
         if (entry === undefined) this.ctx.tables.addRosterEntry(tableId, request.character_id, user.id);
+        else if (!refereed)
+          this.ctx.db.run('UPDATE roster SET owner_user_id = ? WHERE id = ?', user.id, entry.id);
         const added = outcome.events.find((event) => event.event_type === 'member_added');
         if (added !== undefined) {
           appendSeat(this.ctx.db, tableId, live.sessionId, {
@@ -1264,14 +1299,53 @@ export class GameService {
    * @throws ApiError `forbidden` when the player may not.
    */
   private checkPlayerRemoval(live: LiveGame, user: User, memberId: string): void {
-    const seats = readSeats(this.ctx.db, live.tableId, live.sessionId);
-    checkOrders(live.view, seats, user.id, memberId, 'act');
-    if (!isDead(live, memberId) && !seats.some((seat) => seat.member_id === memberId)) {
-      // A player lets a living retainer go with `dismiss_retainer`.
-      throw new ApiError('forbidden', `Only a referee can ${commandInfo('remove_member').phrase}.`);
-    }
+    checkMayRemoveMember(this.ctx, live, user, memberId, isDead(live, memberId));
     const unavailable = playerRemovalUnavailable(live, memberId);
     if (unavailable !== null) throw new ApiError('forbidden', unavailable);
+  }
+
+  /**
+   * Gives a character of a game with no referee to another person in the game, or takes one that nobody plays. A
+   * retainer or a companion goes with the character whose orders they follow, because their orders come from its seat.
+   *
+   * @param tableId - The game's table ID.
+   * @param user - The person who gives or takes the character.
+   * @param memberId - The party member, a player character.
+   * @param toUserId - Who plays the character from now on.
+   * @returns Every seat after the change.
+   */
+  async handOver(tableId: string, user: User, memberId: string, toUserId: string | null): Promise<Seat[]> {
+    return this.locked(tableId, async () => {
+      const live = await this.require(tableId);
+      const seat = readSeats(this.ctx.db, tableId, live.sessionId).find(
+        (each) => each.member_id === memberId,
+      );
+      if (seat === undefined) notFound('seat', memberId);
+      checkMayHandOver(this.ctx, tableId, user, { name: seat.name, playerId: seat.user_id }, toUserId);
+      if (seat.user_id !== toUserId) {
+        this.ctx.db.run(
+          'UPDATE seats SET user_id = ? WHERE table_id = ? AND session_id = ? AND member_id = ?',
+          toUserId,
+          tableId,
+          live.sessionId,
+          memberId,
+        );
+        // The roster names the character's player too, for the next game with the same party.
+        this.ctx.db.run(
+          `UPDATE roster SET owner_user_id = ? WHERE table_id = ? AND character_id =
+             (SELECT character_id FROM seats WHERE table_id = ? AND session_id = ? AND member_id = ?)`,
+          toUserId,
+          tableId,
+          tableId,
+          live.sessionId,
+          memberId,
+        );
+        this.ctx.feed.system(tableId, user.id, 'seat_changed', { member_id: memberId, user_id: toUserId });
+        this.ctx.tables.broadcastTable(tableId);
+        await this.pushStateLocked(tableId);
+      }
+      return readSeats(this.ctx.db, tableId, live.sessionId);
+    });
   }
 
   /**
@@ -1293,6 +1367,7 @@ export class GameService {
     name: string,
     nameTable = false,
   ): Promise<string> {
+    if (!this.ctx.tables.isRefereed(tableId)) return leaveBehindFirst(name);
     const live = await this.require(tableId);
     const tableName = nameTable ? (this.ctx.tables.row(tableId)?.name ?? null) : null;
     const at = typeof tableName === 'string' && tableName.trim() !== '' ? tableName : null;
@@ -1325,6 +1400,8 @@ export class GameService {
    * - The temple's patient does nothing, so whoever acts for the party may pay for anyone's healing, and a player may
    *   pay for a member whose orders they give.
    *
+   * In a game with no referee, no member takes orders from a referee alone, so the limits on naming one don't apply.
+   *
    * @param live - The game.
    * @param user - The sender.
    * @param role - The sender's role.
@@ -1347,7 +1424,6 @@ export class GameService {
         command_type: command.command_type,
       });
     }
-    const seats = readSeats(this.ctx.db, live.tableId, live.sessionId);
     const memberId = memberOf(command, info.memberField);
     // A party command that may name a member is that member's command when it does.
     const named = info.class === 'party' && memberId !== undefined;
@@ -1359,10 +1435,11 @@ export class GameService {
       }
       if (info.commandType === PURCHASE_HEALING && this.controlsParty(live, user)) return;
       if (this.endsForParty(live, command, memberId, sessionPlays) && this.controlsParty(live, user)) return;
-      checkOrders(live.view, seats, user.id, memberId, 'act');
+      checkMayOrder(this.ctx, live, user, role, memberId, 'act');
       return;
     }
-    this.checkPartyControl(live, user, role);
+    checkMayActForParty(this.ctx, live, user, role);
+    if (!this.ctx.tables.isRefereed(live.tableId)) return;
     const helperId = memberOf(command, info.helperField);
     if (helperId !== undefined) checkHelper(live.view, helperId);
     if (info.commandType === END_TACTICAL_TURN) {
@@ -1382,7 +1459,7 @@ export class GameService {
     memberId: string,
     sessionPlays: readonly string[],
   ): boolean {
-    if (command.command_type !== END_TACTICAL_TURN) return false;
+    if (command.command_type !== END_TACTICAL_TURN || !this.ctx.tables.isRefereed(live.tableId)) return false;
     // bxapi reads values such as `1` and `"true"` as true, so anything but a missing or `false` delay is a delay.
     if (command.delay !== undefined && command.delay !== false) return false;
     return (
@@ -1393,40 +1470,15 @@ export class GameService {
     );
   }
 
-  /** Whether a player acts for the party, as {@link checkPartyControl} judges it. */
+  /** Whether a player acts for the party, as `checkMayActForParty` judges it. */
   private controlsParty(live: LiveGame, user: User): boolean {
     try {
-      this.checkPartyControl(live, user, 'player');
+      checkMayActForParty(this.ctx, live, user, 'player');
       return true;
     } catch (error) {
       if (error instanceof ApiError) return false;
       throw error;
     }
-  }
-
-  /**
-   * Checks that a user may act for the whole party: a referee, the caller, or any seated member when the table's
-   * `party_control` is `anyone`.
-   *
-   * @param live - The game.
-   * @param user - The user.
-   * @param role - The user's role.
-   */
-  checkPartyControl(live: LiveGame, user: User, role: Role): void {
-    if (role === 'referee') return;
-    const settings = this.ctx.tables.settings(live.tableId);
-    if (settings.caller_user_id === user.id) return;
-    if (settings.party_control === 'anyone') {
-      const seated = readSeats(this.ctx.db, live.tableId, live.sessionId).some(
-        (seat) => seat.user_id === user.id,
-      );
-      if (seated) return;
-      throw new ApiError(
-        'forbidden',
-        'Only a seated player, the caller, or a referee can act for the party.',
-      );
-    }
-    throw new ApiError('forbidden', 'Only the caller or a referee can act for the party.');
   }
 
   /**
@@ -1521,32 +1573,20 @@ export class GameService {
         switch (error.code) {
           case 'revision_conflict':
             await this.conflictLocked(live, userId);
-            throw new ApiError(
-              'revision_conflict',
-              'The table updated before your action went through. Check the current state and try again.',
-              {
-                revision: live.revision,
-              },
-            );
+            throw new ApiError('revision_conflict', this.changedFirst(live.tableId), {
+              revision: live.revision,
+            });
           case 'session_busy': {
             const info = await callBxapi(() =>
               this.ctx.bxapi.get<SessionInfo>(`/v1/sessions/${encodeURIComponent(live.sessionId)}`),
             );
             if (info.revision !== expected) {
               await this.conflictLocked(live, userId);
-              throw new ApiError(
-                'revision_conflict',
-                'The table updated before your action went through. Check the current state and try again.',
-                {
-                  revision: live.revision,
-                },
-              );
+              throw new ApiError('revision_conflict', this.changedFirst(live.tableId), {
+                revision: live.revision,
+              });
             }
-            if (last)
-              throw new ApiError(
-                'session_busy',
-                'This table is busy processing another action. Try again in a moment.',
-              );
+            if (last) throw new ApiError('session_busy', this.busy(live.tableId));
             await sleep(250 * attempt);
             continue;
           }
@@ -1554,11 +1594,7 @@ export class GameService {
           case 'rate_limited':
           case 'database_busy':
           case 'request_timeout':
-            if (last)
-              throw new ApiError(
-                'session_busy',
-                'This table is busy processing another action. Try again in a moment.',
-              );
+            if (last) throw new ApiError('session_busy', this.busy(live.tableId));
             await sleep(Math.min(2000, (error.retryAfter ?? 0.25 * attempt) * 1000));
             continue;
           case 'idempotency_key_interrupted': {
@@ -1567,7 +1603,11 @@ export class GameService {
             if (live.revision !== before || last) {
               throw new ApiError(
                 'session_busy',
-                'That action was interrupted before it finished. The table has refreshed with the latest state.',
+                this.ctx.tables.words(
+                  live.tableId,
+                  'That action was interrupted before it finished. The table has refreshed with the latest state.',
+                  'That action was interrupted before it finished. The screen shows the game as it is now.',
+                ),
                 {
                   revision: live.revision,
                 },
@@ -1598,6 +1638,24 @@ export class GameService {
     await this.battle.pushLocked(live.tableId);
     await this.tactical.pushLocked(live.tableId);
     if (userId !== null) this.notifyConflict(live.tableId, userId);
+  }
+
+  /** Why an action that lost a race wasn't applied. */
+  private changedFirst(tableId: string): string {
+    return this.ctx.tables.words(
+      tableId,
+      'The table updated before your action went through. Check the current state and try again.',
+      'The game changed before your action went through. Look at what changed, then try again.',
+    );
+  }
+
+  /** Why an action has to wait for another one. */
+  private busy(tableId: string): string {
+    return this.ctx.tables.words(
+      tableId,
+      'This table is busy processing another action. Try again in a moment.',
+      'The game is busy with another action. Try again in a moment.',
+    );
   }
 
   private notifyConflict(tableId: string, userId: string): void {
@@ -1699,9 +1757,11 @@ export class GameService {
     // through its events alone. The command's type can say what the players don't see, as `prepare_spells` does for a
     // companion who poses as a fighter. The temple's patient doesn't act, and the purchase is the party's.
     const actorId = meta.actorId ?? null;
+    // A game with no referee has no such member.
     const refereeActs =
       meta.class === 'referee' ||
       (actorId !== null &&
+        this.ctx.tables.isRefereed(live.tableId) &&
         meta.commandType !== PURCHASE_HEALING &&
         (onlyRefereeOrders(previous, actorId) || onlyRefereeOrders(live.view, actorId)));
     const hidden = refereeActs && forPlayers.events.length === 0;

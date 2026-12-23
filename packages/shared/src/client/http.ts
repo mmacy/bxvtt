@@ -319,7 +319,8 @@ export class BxvttClient {
   }
 
   /**
-   * Renames a table or changes its settings. Referee only.
+   * Renames a table or changes its settings. A referee may. In a game with no referee, any member changes the rules
+   * before the game starts, and nobody changes anything else.
    *
    * @param tableId - The table ID.
    * @param body - The new name, settings, or both.
@@ -329,7 +330,7 @@ export class BxvttClient {
   }
 
   /**
-   * Deletes a table and its games. Referee only.
+   * Deletes a table and its games. A referee may, or the person who started a game with no referee.
    *
    * @param tableId - The table ID.
    */
@@ -338,7 +339,8 @@ export class BxvttClient {
   }
 
   /**
-   * Replaces the invite code, so the old one stops working. Referee only.
+   * Replaces the invite code, so the old one stops working. A referee may, or any member of a game
+   * with no referee.
    *
    * @param tableId - The table ID.
    */
@@ -376,7 +378,8 @@ export class BxvttClient {
   }
 
   /**
-   * Removes a member from a table. Referee only.
+   * Removes a member from a table. A referee may, or the person who started a game with no referee, where the member's
+   * characters stay in the party with no player.
    *
    * @param tableId - The table ID.
    * @param userId - The member's user ID.
@@ -660,7 +663,8 @@ export class BxvttClient {
   }
 
   /**
-   * Reads a character the user owns, or one on the roster of a table the user referees.
+   * Reads a character the user owns, one on the roster of a table the user referees, or one on the roster of a game with
+   * no referee that the user is in.
    *
    * @param characterId - The character ID.
    */
@@ -918,7 +922,8 @@ export class BxvttClient {
   }
 
   /**
-   * Takes a character off the roster. Its owner or a referee may.
+   * Takes a character off the roster. Its owner or a referee may, or any member of a game with no referee when the owner
+   * has left.
    *
    * @param tableId - The table ID.
    * @param entryId - The roster entry ID.
@@ -928,7 +933,7 @@ export class BxvttClient {
   }
 
   /**
-   * Sets the roster's marching order. Referee only.
+   * Sets the roster's marching order. A referee may, or any member of a game with no referee before it starts.
    *
    * @param tableId - The table ID.
    * @param entryIds - Every roster entry ID, front first.
@@ -937,10 +942,24 @@ export class BxvttClient {
     return this.request('PUT', `/api/tables/${enc(tableId)}/roster`, { body: { entry_ids: entryIds } });
   }
 
+  /**
+   * Gives a character on the roster of a game with no referee to another member, or takes one whose player left. It works
+   * until the game starts. After that, use {@link BxvttClient.setSeat}.
+   *
+   * @param tableId - The table ID.
+   * @param entryId - The roster entry ID.
+   * @param userId - The user who plays the character from now on.
+   */
+  setRosterPlayer(tableId: string, entryId: string, userId: string): Promise<TableDetail> {
+    return this.request('PUT', `/api/tables/${enc(tableId)}/roster/${enc(entryId)}/player`, {
+      body: { user_id: userId },
+    });
+  }
+
   // Game.
 
   /**
-   * Starts a game from the roster. Referee only.
+   * Starts a game from the roster. A referee may, or a member with a character on the roster of a game with no referee.
    *
    * @param tableId - The table ID.
    * @param body - The adventure, and an optional name and seed. The game plays by the table's stored ruleset.
@@ -1067,7 +1086,8 @@ export class BxvttClient {
   }
 
   /**
-   * Gives a seat to a member, or empties it. Referee only.
+   * Gives a seat to a member, or empties it. A referee may. In a game with no referee, the user in the seat gives it to
+   * another member, and any member takes an empty one for themselves.
    *
    * @param tableId - The table ID.
    * @param memberId - The party member ID, such as `character-0001`.

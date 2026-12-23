@@ -52,7 +52,8 @@ export class CharacterStore {
   }
 
   /**
-   * Whether a user may read a character: they own it, or they referee a table whose roster holds it.
+   * Whether a user may read a character: they own it, or they referee a table whose roster holds it, or they're in a
+   * game with no referee whose roster holds it.
    *
    * @param characterId - The character ID.
    * @param user - The user.
@@ -60,8 +61,8 @@ export class CharacterStore {
   canRead(characterId: string, user: User): boolean {
     if (this.owned(characterId, user.id) !== null) return true;
     const row = this.ctx.db.get(
-      `SELECT 1 FROM roster r JOIN members m ON m.table_id = r.table_id
-       WHERE r.character_id = ? AND m.user_id = ? AND m.role = 'referee'`,
+      `SELECT 1 FROM roster r JOIN members m ON m.table_id = r.table_id JOIN tables t ON t.id = r.table_id
+       WHERE r.character_id = ? AND m.user_id = ? AND (m.role = 'referee' OR t.refereed = 0)`,
       characterId,
       user.id,
     );
@@ -268,9 +269,10 @@ export function registerCharacterRoutes(app: FastifyInstance, ctx: Context): voi
       .all('SELECT DISTINCT table_id FROM roster WHERE character_id = ? ORDER BY table_id', characterId)
       .map((row) => str(row, 'table_id'));
     // A game that is running holds a copy of the character, and the table's roster says which entry it is. While a
-    // game adds or removes a member, the roster entry must not go, so those tables' locks are held until it's gone.
+    // game adds or removes a member, the roster entry must not go, so those tables' locks are held until it's gone. A
+    // game with no referee may be starting now with the character, so its lock is always held.
     await underLocks(
-      tableIds.filter((tableId) => ctx.tables.game(tableId) !== null),
+      tableIds.filter((tableId) => ctx.tables.game(tableId) !== null || !ctx.tables.isRefereed(tableId)),
       async () => {
         for (const tableId of tableIds) {
           const inParty = ctx.tables
