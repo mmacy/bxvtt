@@ -330,6 +330,18 @@
   transform: translateX(-50%);
 }
 
+/* An encounter on a phone is as tall as its groups need, up to the stage's height. */
+.overlayMeeting {
+  top: var(--space-3);
+  grid-template-rows: minmax(0, 1fr);
+  align-items: end;
+  pointer-events: none;
+}
+
+.overlayMeeting > * {
+  pointer-events: auto;
+}
+
 .rejoin {
   width: 100%;
   box-shadow: var(--shadow-3);
@@ -377,6 +389,16 @@
 .pageStory {
   flex: 1 1 0;
   min-height: 0;
+}
+
+/* In an encounter the story gives up its height first, down to its newest lines, and then the room and the encounter
+   shrink and scroll. */
+.page:has(> [data-encounter-panel]) > .pageStory {
+  min-height: 26%;
+}
+
+.page:has(> [data-encounter-panel]) > [data-room] {
+  flex-shrink: 1;
 }
 
 .pageNote {

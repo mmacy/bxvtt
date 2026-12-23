@@ -154,8 +154,9 @@ export function stripHasContent(playback: PlaybackView, ctx: TextContext): boole
 
 /**
  * The beat playing now, with its die and the playback controls, or the last round's summary with a replay
- * control. Before anything has played, and when a round has nothing to say, it draws nothing. The text sits in a live region in every state, so a screen reader reads each beat as it appears and
- * the summary when the round ends. Pause and the step keys let a reader take the beats at their own pace.
+ * control. Before anything has played, and when a round has nothing to say, it draws nothing. The text sits in a live
+ * region, so a screen reader reads each beat as it appears, and the summary when the round ends unless it repeats
+ * the last beat. Pause and the step keys let a reader take the beats at their own pace.
  */
 export function PlaybackStrip({
   playback,
@@ -168,6 +169,10 @@ export function PlaybackStrip({
   const focus = useFocusHandoff();
   // The strip's text box, which a beat's lines must fit. State, so the lines measure once the box is attached.
   const [body, setBody] = useState<HTMLDivElement | null>(null);
+  // The beat that was on screen last.
+  const [readBeat, setReadBeat] = useState<string | null>(null);
+  const beatKey = beat !== null && current !== null ? `${current.seq}-${beatIndex}` : null;
+  if (beatKey !== null && beatKey !== readBeat) setReadBeat(beatKey);
   const group = 'Battle';
   useBattleShortcut({
     id: 'combat.playback.skip',
@@ -209,7 +214,7 @@ export function PlaybackStrip({
         <div className={styles.stripDie} aria-hidden="true">
           {beat.roll ? (
             <Die
-              key={`${current.seq}-${beatIndex}`}
+              key={beatKey}
               className={styles.stripRoll}
               sides={20}
               value={beat.roll.natural}
@@ -236,13 +241,20 @@ export function PlaybackStrip({
     const { chips, finalLine } = result;
     const round = last.digest.round;
     const title = summaryTitle ?? (round !== null ? `Round ${round} result` : 'Result');
+    // Without counts, the result is the last beat's line, which that beat has read out unless the round was skipped.
+    const read = chips.length === 0 && readBeat === `${last.seq}-${last.beats.length - 1}`;
     return (
       <div className={styles.strip}>
         <div className={styles.stripDie} aria-hidden="true">
           <Icon name={resultIcon(last.digest)} size={20} />
         </div>
         <StripText bodyRef={setBody}>
-          <div className={styles.stripLive} role="status" aria-live="polite" aria-atomic="true">
+          <div
+            className={styles.stripLive}
+            role={read ? undefined : 'status'}
+            aria-live={read ? 'off' : 'polite'}
+            aria-atomic="true"
+          >
             <SummaryText
               key={`${last.seq}-${chips.length}`}
               title={title}

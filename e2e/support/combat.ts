@@ -217,9 +217,19 @@ export async function stepParty(
   await expect(page.getByText(new RegExp(`The party is at ${to[0]}, ${to[1]}, facing`))).toBeAttached();
 }
 
-/** The encounter panel over the map. */
+/** The encounter, in the page column or on a phone over the map. */
 export function encounterPanel(page: Page): Locator {
   return page.getByRole('region', { name: 'Encounter' });
+}
+
+/** The groups that the party meets, in the encounter. */
+export function encounterGroups(page: Page): Locator {
+  return encounterPanel(page).getByRole('list', { name: 'Groups the party meets' });
+}
+
+/** The party's choices in the encounter, such as Talk. */
+export function encounterChoices(page: Page): Locator {
+  return encounterPanel(page).getByRole('list', { name: 'Encounter actions' });
 }
 
 /** The battle board over the map. */

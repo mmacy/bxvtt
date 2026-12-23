@@ -52,7 +52,7 @@ Feature components never call `fetch` or open sockets directly; they import hook
 
 `PlayShell` puts the parts of the play screen into the kit's `TableLayout`:
 
-- **Page column (`PlayPage` in `PlayShell.tsx`):** `RoomBlock` from `features/explore`, then `FeedPanel` from `features/feed`. A block that belongs to the place, such as an encounter, goes between the two.
+- **Page column (`PlayPage` in `PlayShell.tsx`):** `RoomBlock` from `features/explore`, then `FeedPanel` from `features/feed`. In an encounter, `EncounterPanel` from `features/combat` is the last block, so its choices stay at the foot and the story's newest lines are right above them. `holdPageOpen` in `src/app/pageFold.ts` keeps the column open while it needs the reader, and leaves the stored preference alone.
 - **Stage (`Stage.tsx`):** The scene for the game's mode, with the cards that show over it.
 - **Line beside the actions (`ActionLine` in `ShellActionBar.tsx`):** One sentence at a time, from `useActionLine` in `@/app`. The kit's `StatusLine` stays mounted and keeps its height while it's empty, so the buttons never move.
 

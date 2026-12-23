@@ -17,19 +17,43 @@ The referee chooses between them with **Battles in dungeons** in the table's rul
 
 ## Respond to an encounter
 
-The encounter panel displays the monster groups, their distance in feet, any surprise or pursuit status, and their initial reaction (**Attacking**, **Hostile**, **Uncertain**, **Indifferent**, or **Friendly**).
+The encounter is at the foot of the page column, under the story, and a folded column opens for it. In a window narrower than 640 pixels, it's a panel over the map instead. It shows each group of monsters with its distance in feet, any surprise, and one badge for the monsters' mood: **Attacking**, **Hostile**, **Uncertain**, **Indifferent**, or **Friendly**.
 
-The caller chooses how the party responds:
+Choose how the party responds. At a table with a referee, the caller chooses. In a game with no referee, anyone in the game can.
 
-- **Talk** (`T`): Attempt parley to shift the monsters' reaction. Selecting **Talk** in the panel lets you choose which character speaks; pressing `T` or clicking **Talk** on the action bar uses the member with the highest reaction bonus. If conversation settles the encounter peacefully, the referee concludes it from the referee panel.
-- **Wait** (`W`, or **Keep running** during pursuit): Spend a round holding position while the monsters act on their disposition.
-- **Flee** (`Shift+F`): Run before battle begins. Selecting **Flee** in the panel offers **Run**, **Scatter coins**, or **Drop food** to distract pursuing monsters. When an open door is on the party's square, the menu also has a group for each open door, headed **Through the north door** for a door on the north side. Its rows are **Close it**, **Wedge it shut**, and one row for each *hold portal* or *wizard lock* that a member who can act has memorized, named by the spell and the caster in parentheses. **Close it** shuts the door behind the party, and the story says "The party closes the door to the north behind it." The monsters can open a closed door. A door that is wedged, wizard locked, or held stops every pursuer. A way to flee that the game would refuse is unavailable and shows the reason in place of its description, such as "No living party member carries food.", and **Flee** is unavailable only when no way to flee works. While the party flees, the heading names the monsters that give chase, such as "The goblins give chase". A group that has stopped chasing, such as one held by a spell or one that fell too far behind, shows **Left behind** with its distance until the encounter ends. The heading, the cards, and the pursuit banner keep showing the round before until your playback of the chase round ends. The rows for a door are never unavailable in advance. When the game refuses one, such as a wedge when no one has an iron spike, it says why to the caller after the choice. Choosing **Flee** on the action bar (`Shift+F`) opens the same menu, and it is unavailable only when no way to flee works.
-- **Fight** (`F`, or **Turn and fight** during pursuit): Engage and start a battle round. At a table that fights on a grid, it opens the battle at the declare step for round 1. It is unavailable, with the game's reason, when the party can't engage, such as when no one in the party can act. The panel, the action bar, the shortcut, and the command palette all give the reason.
-- **Turn undead**: Available in the encounter panel when a character who can turn undead, such as a cleric, confronts undead. You can use it if you control any character the game lets turn undead now, not only the first one in the marching order. If you control two such characters, you choose who turns. When none of them can turn now, such as a cleric who is asleep, the option is unavailable and gives the game's reason.
+- **Talk** (`T`): Choose a speaker from the list. Each row shows the character's reaction modifier, and the highest is first. When you play with friends and no referee, your characters come first, and each friend's characters are under the friend's name. You also speak for the characters of a friend who is away. If the talk settles the encounter at a table with a referee, the referee ends it from the referee panel.
+- **Wait** (`W`): Let a round pass. The monsters act on their mood. During a chase, the button is **Keep running**.
+- **Flee** (`Shift+F`): Run before a battle begins. Choose **Run**, **Scatter every coin**, or **Drop food**.
+- **Fight** (`F`): Start a battle. At a table that fights on a grid, the battle opens at the declare step for round 1. During a chase, the button is **Turn and fight**.
+- **Turn undead**: Present a holy symbol to the undead. The button appears when the party faces undead and has a character who can turn them, such as a cleric. You can use it if you control any character whom the game lets turn undead now. If you control more than one, choose who turns.
 
-When an encounter ends with no battle, such as after a parley, an evasion, or the monsters leaving, the encounter panel closes and the map returns with the scene card. A battle that the referee ends before any round resolves counts as no battle and closes the same way. No summary appears and nothing plays back. The story's line says how the encounter ended, such as "The party and the goblins come to terms." or "The party gets away from the goblins.", and a screen reader hears the same sentence once. If focus was in the encounter panel, it moves to the scene card's title, or to the stage in town. The scene card lists anything the party can take. An encounter whose undead a cleric turned ends the same way, with "The undead are driven off."
+A button that the game would refuse is unavailable, and it gives the game's reason. **Flee** is unavailable only when no way to flee works, and inside its menu each refused way shows its own reason, such as "No living party member carries food."
 
-Individual players can also **Use an item**, **Ready an item**, **Give items**, or **Drop items** (`Drop bait` during pursuit) from the encounter panel before the caller commits the party. **Ready an item** lists the items in a member's pack that the member can take in hand, such as a short bow or a torch, and each row says what goes back in the pack, such as "Puts away the shield." A row the game refuses is unavailable with the reason, such as "Magic-users can't wield a sword." Readying takes the round, and then the monsters act. At a table where **Readying takes an action** is off, readying takes no time, and the monsters don't act. A **Wake** button appears while a member who a *sleep* spell put to sleep can be woken, and waking takes the round. With several sleepers or wakers, **Wake** opens a menu of each pair, such as "Tinks wakes Flarg". A sleep that only the referee can end shows no button.
+### Flee through a door
+
+When an open door is on the party's square, **Flee** also lists each open door, under a heading such as **Through the north door**. Choose what to do with the door:
+
+- **Close it**: The party shuts the door behind it, and the story says "The party closes the door to the north behind it." The monsters can open a closed door.
+- **Wedge it shut**: A wedged door stops every pursuer.
+- A memorized *hold portal* or *wizard lock*: The row has the spell's name, with the caster in parentheses. A held or locked door stops every pursuer.
+
+The rows for a door are never unavailable in advance. When the game refuses one, such as a wedge when no one has an iron spike, it gives the reason after you choose.
+
+### Run from a chase
+
+While monsters chase the party, the heading names them, such as "The goblins give chase", and a line says how far behind they are. A group that has stopped chasing, such as one held by a spell or one that fell too far behind, shows **Left behind** with its distance until the encounter ends. The heading, the groups, and the distance show the round before until your playback of the chase round ends.
+
+### Use items in an encounter
+
+Before the party commits, each player can **Use an item**, **Ready an item**, **Give items**, or **Drop items** from the action bar under the map. During a chase, **Drop items** is **Drop bait**.
+
+**Ready an item** lists the items in a character's pack that the character can take in hand, such as a short bow or a torch. Each row says what goes back in the pack, such as "Puts away the shield." A row the game refuses is unavailable with the reason, such as "Magic-users can't wield a sword." Readying takes the round, and then the monsters act. At a table where **Readying takes an action** is off, readying takes no time, and the monsters don't act.
+
+**Wake** appears on the action bar while a character who a *sleep* spell put to sleep can be woken. Waking takes the round. With several sleepers or wakers, **Wake** opens a menu of each pair, such as "Tinks wakes Flarg". A sleep that only the referee can end shows no button.
+
+### After an encounter with no battle
+
+When an encounter ends with no battle, such as after a parley, an escape, or the monsters leaving, it closes, and nothing plays back. A battle that the referee ends before any round resolves closes the same way. The story says how the encounter ended, such as "The party and the goblins come to terms.", "The party gets away from the goblins.", or "The undead are driven off.", and a screen reader hears the same sentence once. If focus was in the encounter, it moves to the room's name, or to the stage in town. The room lists anything the party can take.
 
 ## Fight a battle on a grid
 

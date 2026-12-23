@@ -142,6 +142,15 @@ export function useLongWaits(): readonly string[] {
 }
 
 /**
+ * The IDs of the members who are away, in a game with no referee, so the members who are here may give their
+ * characters' orders. It's empty at a table with a referee.
+ */
+export function useAway(): ReadonlySet<string> {
+  const away = useTableStore((s) => s.away);
+  return useMemo(() => new Set(away.map((person) => person.user_id)), [away]);
+}
+
+/**
  * A member by user ID, for showing who did something.
  *
  * @param userId - The user ID, or `null`.

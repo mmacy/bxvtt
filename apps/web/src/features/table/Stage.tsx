@@ -159,12 +159,13 @@ function AftermathSlot({
 }
 
 /**
- * The stage: the town in town, the map in a dungeon in every mode, with the scene, encounter, and battle overlays
- * over it, and the end screen after the game ends.
+ * The stage: the town in town, the map in a dungeon in every mode, with the battle's overlays over it, and on a phone
+ * the scene's and the encounter's, and the end screen after the game ends.
  *
  * Overlay slots: a card over the stage goes in the top slot with the prompts, the scene panel sits in the top corner on
- * a phone, where the screen has no page column, and the encounter panel sits at the bottom center, above the action bar.
- * The battle board and the after-fight slot fill the stage, and a collapsed board sits at the bottom center. Each slot positions its feature, and the
+ * a phone, where the screen has no page column, and a phone's encounter panel sits at the bottom center, above the action
+ * bar. The battle board and the after-fight slot fill the stage, and a collapsed board sits at the bottom center. Each slot
+ * positions its feature, and the
  * feature sizes itself.
  *
  * The stage follows the shown mode, which holds a fight on screen while the round that ended the game plays back.
@@ -267,8 +268,9 @@ export function Stage() {
         >
           <ScenePanel docked={pageFits} onStage={sceneOnStage} underNotice={lastStanding} />
         </div>
-        {mode === 'encounter' && (
-          <div className={styles.overlayBottom}>
+        {/* Where the page column fits, it has the encounter. */}
+        {mode === 'encounter' && !pageFits && (
+          <div className={cx(styles.overlayBottom, styles.overlayMeeting)}>
             <EncounterPanel />
           </div>
         )}
