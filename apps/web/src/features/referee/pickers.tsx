@@ -488,7 +488,7 @@ export function ObjectivePicker({
       options={options}
       value={value ?? undefined}
       disabled={!quest}
-      placeholder={quest ? 'Choose an objective' : 'Choose a quest first'}
+      placeholder={quest ? 'Choose an objective' : 'Choose a quest'}
       onValueChange={onChange}
     />
   );

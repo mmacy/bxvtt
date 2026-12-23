@@ -120,7 +120,7 @@ describe('a save the game service refuses', () => {
     const api = createFakeApi();
     api.listSaves.mockResolvedValue({ items: saves(snapshot.game?.session_id ?? '', snapshot.user.id) });
     const sentence =
-      "The game service can't load this save. Restore another save, or ask the server host to check that the game service is up to date.";
+      "The game service can't load this save. Restore another, or ask the server host to update the game service.";
     const engine = 'save document failed validation: party.0.hp';
     api.restoreSave.mockRejectedValue(
       new BxvttProblemError({

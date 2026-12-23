@@ -451,30 +451,25 @@ export function doorStateFromEdge(edge: {
 
 // Monster bearing -------------------------------------------------------------------------------------------
 
-const STANCES: Record<string, { label: string; description: string; predicate: [string, string] }> = {
+const STANCES: Record<string, { label: string; predicate: [string, string] }> = {
   attacks: {
     label: 'Attacking',
-    description: 'They attack at once.',
     predicate: ['attack', 'attacks'],
   },
   hostile: {
     label: 'Hostile',
-    description: 'They will attack soon unless the party acts.',
     predicate: ['are hostile', 'is hostile'],
   },
   uncertain: {
     label: 'Uncertain',
-    description: "They haven't decided what to do.",
     predicate: ['are unsure of the party', 'is unsure of the party'],
   },
   indifferent: {
     label: 'Indifferent',
-    description: 'They take no interest in the party.',
     predicate: ['take no interest in the party', 'takes no interest in the party'],
   },
   friendly: {
     label: 'Friendly',
-    description: 'They are friendly.',
     predicate: ['are friendly', 'is friendly'],
   },
 };
@@ -484,11 +479,6 @@ export const STANCE_VALUES = Object.keys(STANCES);
 /** Label for the monsters' bearing: `Hostile`. */
 export function stanceLabel(stance: string): string {
   return lookup(STANCES, stance)?.label ?? fallbackLabel(stance);
-}
-
-/** One sentence that describes what a bearing means for the party, for a panel that names the groups above it. */
-export function stanceDescription(stance: string): string {
-  return lookup(STANCES, stance)?.description ?? `${fallbackLabel(stance)}.`;
 }
 
 /**

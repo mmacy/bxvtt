@@ -10,24 +10,23 @@ export function resultId(index: number): string {
   return `${RESULTS_ID}-${index}`;
 }
 
-/** What the count line says: "12 results", "1 result", or that nothing matched. */
-export function countText(answer: FindAnswer, query: string): string {
-  if (answer.total === 0) return `No results for “${query.trim()}”`;
+/** What the count line says: "12 results", "1 result", or "No results". */
+export function countText(answer: FindAnswer): string {
+  if (answer.total === 0) return 'No results';
   return answer.total === 1 ? '1 result' : `${answer.total} results`;
 }
 
 interface ResultsProps {
   answer: FindAnswer;
-  query: string;
   terms: readonly string[];
   active: number;
   onHover: (index: number) => void;
   onChoose: (result: FindResult) => void;
 }
 
-export function Results({ answer, query, terms, active, onHover, onChoose }: ResultsProps) {
+export function Results({ answer, terms, active, onHover, onChoose }: ResultsProps) {
   if (answer.total === 0) {
-    return <p className={styles.none}>{countText(answer, query)}</p>;
+    return <p className={styles.none}>{countText(answer)}</p>;
   }
   return (
     <div className={styles.results}>

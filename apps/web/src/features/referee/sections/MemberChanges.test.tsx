@@ -288,7 +288,6 @@ describe('Dice in damage and healing', () => {
     await user.click(screen.getByRole('radio', { name: 'Roll' }));
     expect(screen.queryByRole('spinbutton', { name: 'Damage' })).toBeNull();
     const dice = screen.getByRole('textbox', { name: 'Dice' });
-    expect(dice).toHaveAttribute('placeholder', '2d6');
     await chooseMember(user, /^Brenna/);
     await user.type(dice, '1d6+1');
     await user.click(screen.getByRole('button', { name: 'Deal damage' }));

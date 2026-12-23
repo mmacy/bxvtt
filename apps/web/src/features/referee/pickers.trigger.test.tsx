@@ -8,7 +8,7 @@ import { TriggerPicker } from './pickers';
 const adventure = asAdventure(bell.payload as unknown as Record<string, unknown>) as Adventure;
 
 describe('the trigger picker', () => {
-  it('describes each trigger as Fired or Waiting, as the Story tab badges do', async () => {
+  it('describes each trigger as Fired or Waiting, as the Quests tab badges do', async () => {
     const { user } = renderWithTable(
       <TriggerPicker value={null} onChange={() => {}} adventure={adventure} fired={['landing']} />,
     );

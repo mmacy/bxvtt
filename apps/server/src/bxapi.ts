@@ -324,7 +324,7 @@ export function toApiError(error: unknown, options: { passNotFound?: boolean } =
       return new ApiError('session_busy', BUSY.table);
     }
     if (code === 'rate_limited' || code === 'database_busy') {
-      return new ApiError('bxapi_unavailable', 'The server is busy. Try again in a moment.');
+      return new ApiError('bxapi_unavailable', 'The server is busy. Wait a moment.');
     }
     return new ApiError(
       'bxapi_error',

@@ -12,6 +12,7 @@ import {
   TreasureGeneratorRequest,
   CharacterRequest,
 } from '@bxvtt/shared/protocol';
+import { limitVisitorRead } from './auth';
 import type { BxapiClient } from './bxapi';
 import { BxapiProblem, callBxapi, toApiError } from './bxapi';
 import type { Context } from './context';
@@ -209,8 +210,9 @@ export function registerRulesRoutes(app: FastifyInstance, ctx: Context): void {
     sendRules(request, reply, 'tables/dungeon-design'),
   );
 
+  // A visitor reads the rules reference too. Every path here is the rulebook's own text, the same for everyone.
   app.get('/api/rules/*', async (request, reply) => {
-    ctx.auth.user(request);
+    limitVisitorRead(ctx, request);
     const [rawPath = '', rawQuery = ''] = request.url.slice('/api/rules/'.length).split('?');
     const path = decodeURIComponent(rawPath);
     if (!RULES_PATH.test(path)) notFound('rules path', path);

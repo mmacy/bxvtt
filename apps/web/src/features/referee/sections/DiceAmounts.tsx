@@ -17,9 +17,6 @@ import styles from './sections.module.css';
 /** Whether a ruling's amount is a number the referee enters or dice that bxapi rolls. */
 export type AmountMode = 'fixed' | 'roll';
 
-/** An example expression for the field of each form: damage and healing, coins, and time. */
-export const DICE_PLACEHOLDERS = { hitPoints: '2d6', coins: '1d6x100', time: '1d4' } as const;
-
 /** What an empty dice field says. It is the sentence that every empty text field in these forms already shows. */
 export const EMPTY_DICE = 'Enter a value.';
 
@@ -48,13 +45,11 @@ export function AmountModeSwitch({
 export function DiceField({
   value,
   onChange,
-  placeholder,
   error,
   refusal,
 }: {
   value: string;
   onChange: (value: string) => void;
-  placeholder: string;
   /** What the form finds wrong before it sends the dice. */
   error?: string | null;
   /** What bxapi says is wrong with the dice. It arrives while focus is on the button, so it's announced. */
@@ -64,7 +59,6 @@ export function DiceField({
     <Field label="Dice" error={error ?? refusal} announceError={(error ?? null) === null && refusal !== null}>
       <TextInput
         value={value}
-        placeholder={placeholder}
         autoComplete="off"
         spellCheck={false}
         onChange={(event) => onChange(event.target.value)}
@@ -131,7 +125,6 @@ export function GrantCoinsRollForm({
           setDice(next);
           if (refusal !== null) clear();
         }}
-        placeholder={DICE_PLACEHOLDERS.coins}
         error={diceError}
         refusal={refusal}
       />
@@ -192,7 +185,6 @@ export function AdvanceTimeRollForm({ specs }: { specs: Readonly<Record<string, 
           setDice(next);
           if (refusal !== null) clear();
         }}
-        placeholder={DICE_PLACEHOLDERS.time}
         error={diceError}
         refusal={refusal}
       />

@@ -980,10 +980,7 @@ export class TableStore {
       return;
     }
     if (outcome === 'last_referee') {
-      throw new ApiError(
-        'last_referee',
-        "You are the table's only referee. Make another member a referee before you leave.",
-      );
+      throw new ApiError('last_referee', "You're the table's only referee.");
     }
     if (this.members(tableId).length === 1) this.ctx.places.returnAll(tableId);
     this.removeMember(tableId, userId);
@@ -1012,11 +1009,7 @@ export class TableStore {
     if (this.game(tableId) !== null) {
       throw new ApiError(
         'game_active',
-        this.words(
-          tableId,
-          'A game is in progress. End the game before changing the party roster.',
-          'The adventure has begun.',
-        ),
+        this.words(tableId, 'A game is in progress.', 'The adventure has begun.'),
       );
     }
   }
@@ -1101,7 +1094,7 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
       if (phase === 'playing')
         throw new ApiError(
           'game_active',
-          tables.words(tableId, 'A game is in progress at this table.', "The adventure isn't over."),
+          tables.words(tableId, 'A game is in progress.', "The adventure isn't over."),
         );
       if (phase === 'lobby') throw tables.noGame(tableId);
       const next = strOrNull(tables.row(tableId) ?? { next_table_id: null }, 'next_table_id');
@@ -1290,7 +1283,7 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
     const current = tables.roleOf(tableId, userId);
     if (current === null) notFound('member', userId);
     if (current === 'referee' && body.role === 'player' && tables.refereeCount(tableId) === 1) {
-      throw new ApiError('last_referee', 'Every table needs a referee. Make another member a referee first.');
+      throw new ApiError('last_referee', 'Every table needs a referee.');
     }
     if (current !== body.role) {
       ctx.db.run(
@@ -1348,7 +1341,7 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
   /** Takes one roster offer from a user's budget, which keeps an offer and a withdrawal from filling the feed. */
   const takeOffer = (userId: string): void => {
     const retry = ctx.limits.rosterOffers.take(userId);
-    if (retry > 0) throw tooFast('You are offering and withdrawing characters too quickly.', retry);
+    if (retry > 0) throw tooFast("You're offering and withdrawing characters too quickly.", retry);
   };
 
   app.post('/api/tables/:tableId/roster', async (request) => {

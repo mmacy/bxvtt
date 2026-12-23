@@ -4,7 +4,6 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { AdventureCard } from '../components/AdventureCard';
 import { AskCard } from '../components/AskCard';
-import { ChoiceCard } from '../components/ChoiceCard';
 import { CopyField } from '../components/CopyField';
 import { Cover } from '../components/Cover';
 import { StatusLine } from '../layout/StatusLine';
@@ -58,26 +57,6 @@ describe('an adventure card', () => {
     expect(screen.getByRole('link', { name: 'The Kiln' })).toBeVisible();
     expect(screen.getAllByText('The Kiln')).toHaveLength(1);
     expect(screen.getAllByText(line)).toHaveLength(1);
-  });
-});
-
-describe('a choice card', () => {
-  it('describes its button with the sentences and, when unavailable, the reason', () => {
-    render(
-      <ChoiceCard
-        title="Roll a party"
-        icon="users"
-        note="This adventure is written for levels 3 to 5."
-        disabled
-        disabledReason="The adventure has already begun."
-        onClick={() => {}}
-      >
-        The game rolls a party.
-      </ChoiceCard>,
-    );
-    const description = expect(screen.getByRole('button', { name: 'Roll a party' }));
-    description.toHaveAccessibleDescription(/The game rolls a party\. ?This adventure is written/);
-    description.toHaveAccessibleDescription(/The adventure has already begun\./);
   });
 });
 

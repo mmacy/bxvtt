@@ -102,7 +102,7 @@ type Kind = StoryTarget['kind'];
 
 const storage = scopedStorage('referee');
 
-/** What a part inside the Story tab needs to link to another part. */
+/** What a part inside the Quests tab needs to link to another part. */
 interface StoryLinks {
   go: (target: StoryTarget) => void;
   anchor: (target: StoryTarget) => string;
@@ -121,7 +121,7 @@ const DataContext = createContext<RefereeData | null>(null);
 
 function useStoryData(): RefereeData {
   const data = useContext(DataContext);
-  if (data === null) throw new Error('A Story tab part needs the Story tab around it.');
+  if (data === null) throw new Error('A Quests tab part needs the Quests tab around it.');
   return data;
 }
 

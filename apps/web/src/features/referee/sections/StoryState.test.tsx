@@ -83,7 +83,7 @@ afterEach(() => {
   window.localStorage.clear();
 });
 
-describe('the Story tab', () => {
+describe('the Quests tab', () => {
   it('lists every flag by its key with Show IDs off (issue 96)', async () => {
     const { panel } = await openStory();
     const flags = section(panel, 'Flags');
