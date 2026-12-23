@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { List, ListItem } from '../components/List';
 
-const REASON = 'Only Ruth, who plays Osric, can have Osric turn undead.';
+const REASON = 'Ruth plays Osric.';
 
 function Turners({ onValueChange }: { onValueChange: (value: string) => void }) {
   return (

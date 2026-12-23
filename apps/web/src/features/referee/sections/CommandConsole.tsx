@@ -64,9 +64,6 @@ export function CommandConsole() {
   }
   return (
     <div className={styles.section}>
-      <p className={styles.secondaryLine}>
-        All referee commands. Commands available in the current mode appear first.
-      </p>
       <SearchInput
         value={query}
         onValueChange={setQuery}

@@ -391,14 +391,12 @@ describe('CharacterSheet', () => {
       snapshot,
     });
     await user.click(await screen.findByRole('tab', { name: 'Inventory' }));
-    expect(screen.getByText(/^Only Ruth, who plays Osric, can act for Osric\./)).toBeInTheDocument();
+    expect(screen.getByText('Ruth plays Osric.', { ignore: '[hidden]' })).toBeInTheDocument();
     const buttons = screen.getAllByRole('button', { name: 'Unequip' });
     expect(buttons.length).toBeGreaterThan(0);
     for (const button of buttons) {
       expect(button).toHaveAttribute('aria-disabled', 'true');
-      expect(button).toHaveAccessibleDescription(
-        /^Only Ruth, who plays Osric, can have Osric take off an item\./,
-      );
+      expect(button).toHaveAccessibleDescription('Ruth plays Osric.');
     }
   });
 

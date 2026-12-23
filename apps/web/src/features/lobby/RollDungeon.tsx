@@ -486,8 +486,7 @@ export interface RollDungeonDialogProps {
 }
 
 /** What **Add unread** does, as its tooltip, or as a hint where the pointer can't hover. */
-const UNREAD_EXPLANATION =
-  'Adds the dungeon without showing you its rooms, so nobody at the table reads it before play.';
+const UNREAD_EXPLANATION = 'Adds the dungeon without showing you its rooms.';
 
 type Busy = 'roll' | 'unread' | 'again' | 'add' | null;
 

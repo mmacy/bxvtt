@@ -197,7 +197,8 @@ describe('the adventures that belong to a person', () => {
     const two = await add(adventureFile('Broken', { dungeons, hooks: [7] }));
     expect(two).toMatchObject({
       code: 'content_invalid',
-      detail: "This adventure can't be played. It has 2 problems. Ask its author for a corrected copy.",
+      detail:
+        "This adventure can't be played. It has 2 problems. To see them, add the file at a table you referee.",
       reason: 'problems',
       problem_count: 2,
     });
@@ -210,7 +211,8 @@ describe('the adventures that belong to a person', () => {
       }),
     );
     expect(one).toMatchObject({
-      detail: "This adventure can't be played. It has 1 problem. Ask its author for a corrected copy.",
+      detail:
+        "This adventure can't be played. It has 1 problem. To see it, add the file at a table you referee.",
       problem_count: 1,
     });
     expect(Object.keys(one).sort()).toEqual(members);
@@ -283,14 +285,14 @@ describe('the adventures that belong to a person', () => {
     };
     const damaged = {
       code: 'bad_request',
-      detail: 'This file is damaged or incomplete. Get a new copy and try again.',
+      detail: 'This file is damaged.',
     };
     expect(await post('{"kind": "adventure", "payl')).toMatchObject(damaged);
     expect(await post('')).toMatchObject(damaged);
     expect(await post(`${'['.repeat(80)}${']'.repeat(80)}`)).toMatchObject({ code: 'content_invalid' });
     expect(await post(JSON.stringify('x'.repeat(8 * 1024 * 1024)))).toMatchObject({
       code: 'content_too_large',
-      detail: "This file is larger than 8 MB, so it can't be added.",
+      detail: 'This file is larger than 8 MB.',
     });
   });
 
@@ -440,7 +442,7 @@ describe('the adventures that belong to a person', () => {
     const problem = await refused(alice.client.removePlayableAdventure('sample:kiln'));
     expect(problem).toMatchObject({
       code: 'adventure_read_only',
-      detail: 'You can remove only the adventures you added.',
+      detail: 'This adventure is included with bxvtt.',
     });
   });
 
@@ -477,7 +479,7 @@ describe('the adventures that belong to a person', () => {
       ]) {
         expect(await refused(request)).toMatchObject({
           code: 'forbidden',
-          detail: 'You already have 1 adventures of your own, which is the limit. Remove one first.',
+          detail: 'You can keep 1 adventures of your own. Remove one first.',
         });
       }
       expect((await dan.client.addPlayableAdventure(adventureFile('The First Kiln'))).added).toBe(false);

@@ -41,9 +41,9 @@ export interface IdentityStepProps {
 }
 
 const ALIGNMENT_NOTES: Record<Alignment, string> = {
-  lawful: 'Keeps their word, protects others, and stands for order and the common good.',
-  neutral: 'Looks out for themselves and their friends, and sides with neither law nor chaos.',
-  chaotic: 'Follows their own desires, trusts strength over law, and keeps faith only when it suits them.',
+  lawful: 'Keeps their word and puts the group first.',
+  neutral: 'Sides with neither law nor chaos.',
+  chaotic: 'Acts on whim and puts themselves first.',
 };
 
 function SpellCard({
@@ -208,9 +208,7 @@ export function IdentityStep(props: IdentityStepProps) {
               </Badge>
             </div>
             {showErrors && spells.length !== bookSize && (
-              <p className={styles.fieldError}>
-                Choose {bookSize === 1 ? 'a spell' : `${bookSize} spells`} for your spell book.
-              </p>
+              <p className={styles.fieldError}>Choose {bookSize === 1 ? 'a spell' : `${bookSize} spells`}.</p>
             )}
             {spellCatalog === null ? (
               <Skeleton lines={4} />

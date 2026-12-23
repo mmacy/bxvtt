@@ -95,7 +95,7 @@ function refusedFile(reason: 'not_adventure' | 'problems', count = 0): ApiError 
     return new ApiError('content_invalid', "This file isn't an adventure.", { reason });
   return new ApiError(
     'content_invalid',
-    `This adventure can't be played. It has ${count} ${count === 1 ? 'problem' : 'problems'}. Ask its author for a corrected copy.`,
+    `This adventure can't be played. It has ${count} ${count === 1 ? 'problem' : 'problems'}. To see ${count === 1 ? 'it' : 'them'}, add the file at a table you referee.`,
     { reason, problem_count: count },
   );
 }
@@ -182,7 +182,7 @@ function bodyError(error: unknown): unknown {
   if (code === 'FST_ERR_CTP_BODY_TOO_LARGE') {
     return new ApiError(
       'content_too_large',
-      `This file is larger than ${LIMITS.adventureBodyBytes / 1024 / 1024} MB, so it can't be added.`,
+      `This file is larger than ${LIMITS.adventureBodyBytes / 1024 / 1024} MB.`,
     );
   }
   if (
@@ -190,7 +190,7 @@ function bodyError(error: unknown): unknown {
     code === 'FST_ERR_CTP_EMPTY_JSON_BODY' ||
     error instanceof SyntaxError
   ) {
-    return new ApiError('bad_request', 'This file is damaged or incomplete. Get a new copy and try again.');
+    return new ApiError('bad_request', 'This file is damaged.');
   }
   return error;
 }
@@ -379,7 +379,7 @@ export class PersonalAdventures {
     );
     if (removed === 0) {
       if ((await this.included()).some((each) => each.id === adventureId)) {
-        throw new ApiError('adventure_read_only', 'You can remove only the adventures you added.');
+        throw new ApiError('adventure_read_only', 'This adventure is included with bxvtt.');
       }
       notFound('adventure', adventureId);
     }
@@ -457,10 +457,7 @@ export class PersonalAdventures {
     );
     const count = num(row ?? { n: 0 }, 'n');
     if (count >= this.ctx.config.quotas.adventuresPerUser) {
-      throw new ApiError(
-        'forbidden',
-        `You already have ${count} adventures of your own, which is the limit. Remove one first.`,
-      );
+      throw new ApiError('forbidden', `You can keep ${count} adventures of your own. Remove one first.`);
     }
   }
 

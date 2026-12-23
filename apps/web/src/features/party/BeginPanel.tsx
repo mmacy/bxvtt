@@ -161,7 +161,7 @@ export function BeginPanel({
       <ConfirmDialog
         open={asking !== null}
         onOpenChange={(open) => !open && begin.cancel()}
-        title="Begin the adventure"
+        title="Begin the adventure?"
         description={asking ?? ''}
         confirmLabel="Begin now"
         cancelLabel="Not yet"

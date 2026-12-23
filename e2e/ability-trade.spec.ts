@@ -42,14 +42,12 @@ test.describe('ability trade', () => {
     // A raise spends a point that a lowering bought, so Strength waits for one.
     const raiseStrength = control(dialog, 'Raise Strength');
     await expect(raiseStrength).toHaveAttribute('aria-disabled', 'true');
-    await expect(raiseStrength).toHaveAccessibleDescription('Lower a score first to gain a point.');
+    await expect(raiseStrength).toHaveAccessibleDescription('Lower a score to gain a point.');
 
     // Two steps off Intelligence buy both points Strength can take, so Wisdom stops there.
     await control(dialog, 'Lower Intelligence').click();
     await expect(dialog.getByText('1 point to spend')).toBeVisible();
-    await expect(footerButton(dialog, 'Continue')).toHaveAccessibleDescription(
-      'Spend your points on a prime requisite, or reset your scores.',
-    );
+    await expect(footerButton(dialog, 'Continue')).toHaveAccessibleDescription('You have points to spend.');
     await control(dialog, 'Lower Intelligence').click();
     await expect(dialog.getByText('2 points to spend')).toBeVisible();
     const lowerWisdom = control(dialog, 'Lower Wisdom');
@@ -76,7 +74,7 @@ test.describe('ability trade', () => {
     await expect(control(dialog, 'Raise Strength')).toHaveAccessibleDescription(
       "Strength can't go above 18 in a trade.",
     );
-    await expect(footerButton(dialog, 'Skip this step')).toHaveCount(0);
+    await expect(footerButton(dialog, 'Skip')).toHaveCount(0);
     await footerButton(dialog, 'Continue').click();
     await expect(dialog.getByRole('heading', { name: 'Alignment and languages', level: 3 })).toBeVisible();
   });

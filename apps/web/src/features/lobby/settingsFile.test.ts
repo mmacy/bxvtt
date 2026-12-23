@@ -25,17 +25,13 @@ describe('settingsFileName', () => {
 
 describe('the load confirmation', () => {
   it('counts the rules and the values the table will not use', () => {
-    expect(unknownRulesSentence(1)).toBe(
-      "The file has 1 setting that this version of bxvtt doesn't know, so the table won't use it.",
-    );
-    expect(unknownRulesSentence(3)).toBe(
-      "The file has 3 settings that this version of bxvtt doesn't know, so the table won't use them.",
-    );
+    expect(unknownRulesSentence(1)).toBe("This version of bxvtt doesn't know 1 setting in the file.");
+    expect(unknownRulesSentence(3)).toBe("This version of bxvtt doesn't know 3 settings in the file.");
     expect(invalidValuesSentence(1)).toBe(
-      "The file has 1 setting with a value that this version of bxvtt doesn't allow, so the table keeps its current value.",
+      "This version of bxvtt doesn't allow 1 value in the file, so the table keeps its own.",
     );
     expect(invalidValuesSentence(2)).toBe(
-      "The file has 2 settings with values that this version of bxvtt doesn't allow, so the table keeps their current values.",
+      "This version of bxvtt doesn't allow 2 values in the file, so the table keeps its own.",
     );
     expect(
       entriesMessage([

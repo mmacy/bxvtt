@@ -12,7 +12,7 @@ import {
   type TextContext,
 } from '@bxvtt/shared/text';
 import { useState } from 'react';
-import { Badge, Button, ConditionChip, HpBar, Icon, RadioGroup, SectionLabel, toast } from '@/ui';
+import { Badge, Button, ConditionChip, HpBar, Icon, RadioGroup, SectionLabel } from '@/ui';
 import type { Adventure, MonsterInstance } from '../model/adventure';
 import { templateLabel } from '../model/describe';
 import { CommandOutcome, useRefereeCommand } from '../RefereeCommand';
@@ -80,14 +80,14 @@ function MonsterLine({
 const ENDINGS = [
   {
     value: 'terms',
-    label: 'Came to terms (mark area resolved)',
-    description: "Ends peacefully. These monsters won't appear again when the party returns.",
+    label: 'Came to terms',
+    description: "These monsters won't appear here again.",
     command: { outcome: 'parley', resolve_area: true },
   },
   {
     value: 'parley',
-    label: 'Temporary truce',
-    description: 'The monsters let the party pass for now, but remain in this area.',
+    label: 'Truce',
+    description: 'The monsters remain in this area.',
     command: { outcome: 'parley', resolve_area: false },
   },
   {
@@ -119,12 +119,7 @@ export function EndEncounterForm() {
           loading={busy}
           disabled={!available}
           disabledReason={reason}
-          onClick={async () => {
-            // The encounter view closes with the encounter, so the confirmation goes to a toast as well.
-            if (await run({ command_type: 'end_encounter', ...chosen.command })) {
-              toast.success('Encounter ended', { description: chosen.label });
-            }
-          }}
+          onClick={() => void run({ command_type: 'end_encounter', ...chosen.command })}
         >
           End encounter
         </Button>

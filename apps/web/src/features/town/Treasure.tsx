@@ -96,7 +96,6 @@ export function Treasure() {
           tone={outcome.tone}
           title={outcome.tone === 'success' ? 'Treasure sold' : "Couldn't sell treasure"}
           onDismiss={() => setOutcome(null)}
-          dismissLabel="Dismiss"
         >
           {outcome.lines.map((line) => (
             <span key={line} className={styles.line}>

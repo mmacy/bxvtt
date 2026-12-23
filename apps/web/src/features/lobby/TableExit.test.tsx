@@ -46,7 +46,9 @@ describe('the lobby table menu', () => {
     await user.click(screen.getByRole('button', { name: 'Table menu' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Delete table' }));
     let dialog = screen.getByRole('alertdialog', { name: 'Delete table?' });
-    expect(dialog).toHaveTextContent(`This permanently deletes ${snapshot.table.name} for everyone`);
+    expect(dialog).toHaveTextContent(
+      `This deletes ${snapshot.table.name} for everyone, with its saves, chat, notes, and adventures.`,
+    );
     await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(api.deleteTable).not.toHaveBeenCalled();
 
@@ -65,7 +67,7 @@ describe('the lobby table menu', () => {
     });
     await user.click(screen.getByRole('button', { name: 'Table menu' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Leave table' }));
-    const dialog = screen.getByRole('dialog', { name: 'Make another referee before you leave' });
+    const dialog = screen.getByRole('dialog', { name: 'Every table needs a referee' });
     expect(within(dialog).queryByRole('button', { name: /^Leave/ })).not.toBeInTheDocument();
     // The dialog offers deleting the table instead.
     await user.click(within(dialog).getByRole('button', { name: 'Delete table' }));
@@ -87,7 +89,7 @@ describe('the lobby table menu', () => {
     await user.click(screen.getByRole('button', { name: 'Table menu' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Leave table' }));
     const dialog = screen.getByRole('alertdialog', { name: 'Leave and delete table?' });
-    expect(dialog).toHaveTextContent("You're the last member, so leaving also deletes");
+    expect(dialog).toHaveTextContent("You're the last member, so leaving deletes");
     await user.click(within(dialog).getByRole('button', { name: 'Leave and delete table' }));
     expect(api.leaveTable).toHaveBeenCalledWith(snapshot.table.id);
   });

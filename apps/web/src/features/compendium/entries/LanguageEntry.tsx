@@ -16,7 +16,7 @@ export function LanguageEntry({ id }: { id: string }) {
     return languages.error ? (
       <CatalogProblem title="Couldn't load the languages" result={languages} section="languages" />
     ) : (
-      <PageSkeleton label="Loading the language" />
+      <PageSkeleton />
     );
   }
   const name = language?.name ?? titleFromId(id);
@@ -30,7 +30,7 @@ export function LanguageEntry({ id }: { id: string }) {
       badges={
         language ? (
           <Badge tone={language.choosable ? 'accent' : 'neutral'} appearance="outline">
-            {language.choosable ? 'Can be an extra language' : 'Not an extra language'}
+            {language.choosable ? 'Extra language' : 'Not an extra language'}
           </Badge>
         ) : undefined
       }
@@ -39,7 +39,7 @@ export function LanguageEntry({ id }: { id: string }) {
         <dl className={styles.statGrid}>
           <Stat label="Spoken by classes" span="full">
             {classes.data === null ? (
-              'Loading…'
+              'Loading'
             ) : speakers.length === 0 ? (
               'None at 1st level'
             ) : (
@@ -55,7 +55,7 @@ export function LanguageEntry({ id }: { id: string }) {
           {language?.choosable && (
             <Stat label="Extra language" span="full">
               <span>
-                A character with a high enough Intelligence can choose it. See the{' '}
+                See the{' '}
                 <EntryLink kind="tables" id="abilities" anchor="intelligence">
                   Intelligence table
                 </EntryLink>

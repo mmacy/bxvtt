@@ -61,7 +61,7 @@ export function SetOutCard({ className }: { className?: string }) {
   const unbought = controllable.some((id) => cartCount(carts[id] ?? {}) > 0);
   return (
     <div className={className}>
-      <Banner tone="info" icon="footprints" onDismiss={() => setLeft(false)} dismissLabel="Close">
+      <Banner tone="info" icon="footprints" onDismiss={() => setLeft(false)}>
         {`${who.name} set out for ${name ? nameInSentence(name) : 'the dungeon'}.`}
         {unbought && ' Nothing in your cart was bought.'}
       </Banner>

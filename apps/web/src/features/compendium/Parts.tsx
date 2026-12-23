@@ -12,23 +12,17 @@ export function EntryLink({
   id,
   anchor,
   children,
-  tooltip,
   tone = 'inline',
 }: {
   kind: EntryKind;
   id: string;
   anchor?: string;
   children: ReactNode;
-  tooltip?: string;
   tone?: 'inline' | 'quiet';
 }) {
   const { go } = useNavigation();
   return (
-    <LinkButton
-      tone={tone}
-      tooltip={tooltip}
-      onClick={() => go({ page: 'entry', kind, id, ...(anchor ? { anchor } : {}) })}
-    >
+    <LinkButton tone={tone} onClick={() => go({ page: 'entry', kind, id, ...(anchor ? { anchor } : {}) })}>
       {children}
     </LinkButton>
   );

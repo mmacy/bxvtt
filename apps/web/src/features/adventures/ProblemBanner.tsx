@@ -5,13 +5,7 @@ import type { AdventureProblem } from './addProblems';
 export function ProblemBanner({ problem, onDismiss }: { problem: AdventureProblem; onDismiss?: () => void }) {
   return (
     <Banner tone="warning" title={problem.title} onDismiss={onDismiss} dismissLabel="Close">
-      {problem.text}
-      {problem.forAuthor && (
-        <>
-          <br />
-          To see each problem, add the file at a table you referee.
-        </>
-      )}
+      {problem.text === '' ? undefined : problem.text}
     </Banner>
   );
 }

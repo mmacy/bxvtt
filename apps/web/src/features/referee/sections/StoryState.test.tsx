@@ -215,7 +215,7 @@ describe('the Story tab', () => {
     expect(within(triggers).getByRole('button', { name: 'Fire trigger' })).toBeVisible();
     expect(within(triggers).getByText('Applies what the trigger does and marks it fired.')).toBeVisible();
     const mark = within(triggers).getByRole('button', { name: 'Mark fired' });
-    expect(mark).toHaveAccessibleDescription('Record it as fired without running what it does');
+    expect(mark).toHaveAccessibleDescription('');
     await user.click(mark);
     await waitFor(() =>
       expect(api.sendCommand).toHaveBeenCalledWith(

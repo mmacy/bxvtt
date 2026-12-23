@@ -6,9 +6,9 @@ import { sectionInfo, type SectionId } from './model';
 import { useNavigation } from './navigation';
 
 /** A parchment page that holds its place while an entry loads. */
-export function PageSkeleton({ label }: { label: string }) {
+export function PageSkeleton() {
   return (
-    <Parchment variant="plain" className={styles.page} aria-busy="true" aria-label={label}>
+    <Parchment variant="plain" className={styles.page} aria-busy="true" aria-label="Loading">
       <Skeleton shape="text" width="40%" height={28} />
       <div className={styles.skeletonGap} />
       <Skeleton shape="block" height={120} />
@@ -46,7 +46,7 @@ export function CatalogProblem({
         </>
       }
     >
-      {result.error?.detail ?? "Couldn't load this entry. Try again in a moment."}
+      {result.error?.detail}
     </Banner>
   );
 }
@@ -66,5 +66,5 @@ export function EntryFrame<T>({
   if (result.data !== null) return <>{children(result.data)}</>;
   if (result.error !== null)
     return <CatalogProblem title={`Couldn't load ${label}`} result={result} section={section} />;
-  return <PageSkeleton label={`Loading ${label}`} />;
+  return <PageSkeleton />;
 }

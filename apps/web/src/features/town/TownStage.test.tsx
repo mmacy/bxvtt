@@ -275,7 +275,7 @@ describe('the town square', () => {
     const settings = player.table.settings;
     player.table = { ...player.table, settings: { ...settings, caller_user_id: snapshot.user.id } };
     setup(player);
-    const reason = /^Only the caller can enter a dungeon\. Ruth is the caller\./;
+    const reason = 'Ruth is the caller.';
     const button = screen.getByRole('button', { name: 'Set out' });
     expect(button).toHaveAttribute('aria-disabled', 'true');
     expect(button).toHaveAccessibleDescription(reason);
@@ -690,11 +690,9 @@ describe('the temple', () => {
     await user.click(await screen.findByRole('button', { name: /^Osric/ }));
     const button = screen.getByRole('button', { name: 'Buy raise dead for Osric' });
     expect(button).toHaveAttribute('aria-disabled', 'true');
-    expect(button).toHaveAccessibleDescription(/Only Ruth, who plays Osric, can have Osric buy healing/);
+    expect(button).toHaveAccessibleDescription('Ruth plays Osric.');
     // Each button gives the reason, so no paragraph under the services repeats it.
-    expect(
-      screen.queryByText(/Only Ruth, who plays Osric, can have Osric buy healing/, { selector: 'p' }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText('Ruth plays Osric.', { selector: 'p' })).not.toBeInTheDocument();
   });
 });
 

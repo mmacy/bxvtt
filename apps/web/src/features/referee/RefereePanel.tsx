@@ -48,60 +48,52 @@ export type RefereeSection = 'now' | 'actions' | 'story' | 'key' | 'tables' | 'c
 const SECTIONS: ReadonlyArray<{
   value: RefereeSection;
   label: string;
+  /** The section's name, which is the tab's tooltip and the heading under the tabs. */
   title: string;
   icon: IconName;
-  /** What the tab shows, for the tooltip of the short label. The icon-only tab shows `title` instead. */
-  tooltip: string;
 }> = [
   {
     value: 'now',
     label: 'Now',
     title: 'Current location',
     icon: 'eye',
-    tooltip: 'Show the key for where the party is now',
   },
   {
     value: 'actions',
     label: 'Act',
     title: 'Quick actions',
     icon: 'hand',
-    tooltip: 'Show quick actions for monsters, the party, places, and dice',
   },
   {
     value: 'story',
     label: 'Story',
     title: 'Quests, flags, gates, and triggers',
     icon: 'flag',
-    tooltip: 'Show quests, flags, gates, and triggers',
   },
   {
     value: 'key',
     label: 'Key',
     title: 'Adventure key',
     icon: 'book',
-    tooltip: 'Show the whole adventure key',
   },
   {
     value: 'tables',
     label: 'Roll',
     title: 'Generators',
     icon: 'dice',
-    tooltip: 'Show the treasure, monster, room, and NPC generators',
   },
-  { value: 'log', label: 'Log', title: 'Referee log', icon: 'feed', tooltip: 'Show the referee log' },
+  { value: 'log', label: 'Log', title: 'Referee log', icon: 'feed' },
   {
     value: 'notes',
     label: 'Notes',
     title: 'Private notes',
     icon: 'edit',
-    tooltip: 'Show your private notes',
   },
   {
     value: 'commands',
     label: 'All',
     title: 'All commands',
     icon: 'command',
-    tooltip: 'Show a form for every referee command',
   },
 ];
 
@@ -220,7 +212,7 @@ function EndedBanner() {
           </Button>
         }
       >
-        Referee commands that alter the story require confirmation. Restore a save to continue playing.
+        Restore a save to play on.
       </Banner>
     </div>
   );
@@ -250,7 +242,7 @@ function SectionActions({ onOpen }: { onOpen: (section: RefereeSection) => void 
   });
   useAction({
     id: 'referee.story',
-    label: 'Referee: quests, flags, and triggers',
+    label: 'Referee: quests, flags, gates, and triggers',
     group: 'Referee',
     icon: 'flag',
     run: () => open('story'),
@@ -271,7 +263,7 @@ function SectionActions({ onOpen }: { onOpen: (section: RefereeSection) => void 
   });
   useAction({
     id: 'referee.log',
-    label: 'Referee: referee log',
+    label: 'Referee: log',
     group: 'Referee',
     icon: 'feed',
     run: () => open('log'),
@@ -327,12 +319,7 @@ export function RefereePanel() {
   if (!data.state) {
     return (
       <div className={styles.root}>
-        <EmptyState
-          icon="referee"
-          size="compact"
-          title="Referee tools"
-          description="Start a game to use the adventure key, quick actions, and referee log."
-        />
+        <EmptyState icon="referee" size="compact" title="No game is running" />
       </div>
     );
   }
@@ -360,7 +347,7 @@ export function RefereePanel() {
                       icon={s.icon}
                       iconOnly={!showLabels}
                       mark={s.value === 'now' && partyMoved ? 'party moved' : undefined}
-                      tooltip={showLabels ? s.tooltip : undefined}
+                      tooltip={showLabels ? s.title : undefined}
                       className={showLabels ? undefined : styles.iconTab}
                     >
                       {showLabels ? s.label : s.title}

@@ -69,7 +69,7 @@ export async function next(dialog: Locator): Promise<void> {
  */
 export async function rollFor(dialog: Locator, classId: WizardClass, maxRolls = 5): Promise<number> {
   await dialog.getByRole('button', { name: 'Roll ability scores' }).click();
-  const qualifies = dialog.getByRole('region', { name: 'Classes this roll qualifies for' });
+  const qualifies = dialog.getByRole('region', { name: 'Classes', exact: true });
   await expect(qualifies).toBeVisible();
   const label = classLabelText(classId);
   for (let rolls = 1; rolls <= maxRolls; rolls += 1) {
@@ -125,7 +125,7 @@ export async function rollHitPointsAndGold(dialog: Locator): Promise<{ hitPoints
   const hp = dialog.getByText(/You start with (\d+) hit points?\./);
   await expect(hp).toBeVisible();
   await dialog.getByRole('button', { name: 'Roll starting gold' }).click();
-  const gold = dialog.getByText(/You start with (\d+) gold pieces? to spend on equipment\./);
+  const gold = dialog.getByText(/You start with (\d+) gold pieces?\./);
   await expect(gold).toBeVisible();
   const rolled = {
     hitPoints: Number(/(\d+) hit point/.exec((await hp.textContent()) ?? '')?.[1]),
@@ -154,7 +154,7 @@ export async function reachOutfit(actor: Actor, tableId: string): Promise<Locato
   await rollFor(dialog, 'fighter');
   await next(dialog);
   await chooseClass(dialog, 'fighter');
-  await dialog.getByRole('button', { name: 'Skip this step' }).click();
+  await dialog.getByRole('button', { name: 'Skip', exact: true }).click();
   await chooseAlignment(dialog);
   await next(dialog);
   await rollHitPointsAndGold(dialog);
