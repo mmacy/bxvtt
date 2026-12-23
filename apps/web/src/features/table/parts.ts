@@ -11,6 +11,8 @@ export const TablePagePart = lazyPart(() => import('./TablePage').then((module) 
 export const LobbyPagePart = lazyPart(() => import('@/features/lobby').then((module) => module.LobbyPage));
 export const PartyPagePart = lazyPart(() => import('@/features/party').then((module) => module.PartyPage));
 export const PlayShellPart = lazyPart(() => import('./PlayShell').then((module) => module.PlayShell));
+/** The screen for a game with no referee that can't be loaded, which hardly anyone sees, so nothing preloads it. */
+export const GameLostPart = lazyPart(() => import('./GameLost').then((module) => module.GameLost));
 export const MapStagePart = lazyPart(() =>
   import('@/features/explore/MapStage').then((module) => module.MapStage),
 );

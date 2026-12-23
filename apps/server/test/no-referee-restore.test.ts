@@ -537,6 +537,16 @@ describe('a finished game', () => {
     expect(await labels(game.id)).toEqual(before);
     expect((await cass.client.getTable(game.id)).phase).toBe('playing');
   });
+
+  it('closes a question that was open when it ended', async () => {
+    const game = await begin();
+    await ask(alice, game);
+    for (const character_id of [WREN, ODO])
+      await force(game.id, { command_type: 'damage_member', character_id, amount: 1000 });
+    await pass(SECOND);
+    expect(await ended(game.tabs.bob)).toMatchObject({ reason: 'withdrawn', by_user_id: null });
+    expect(await mode(game.id)).toBe('game_over');
+  });
 });
 
 describe('a game that the game service lost', () => {

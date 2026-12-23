@@ -362,11 +362,12 @@ function PlayLayout({
   }, [tactical, setPreference]);
   // A request to open a retainer or a companion in the referee panel shows the panel, which answers it.
   const personRequest = useRefereePerson((s) => s.request);
-  const [seenPersonRequest, setSeenPersonRequest] = useState(personRequest);
-  if (personRequest !== seenPersonRequest) {
-    setSeenPersonRequest(personRequest);
+  const seenPersonRequest = useRef(personRequest);
+  useLayoutEffect(() => {
+    if (personRequest === seenPersonRequest.current) return;
+    seenPersonRequest.current = personRequest;
     if (personRequest !== null && lens && compact) setDockDrawerOpen(true);
-  }
+  }, [personRequest, lens, compact, setDockDrawerOpen]);
   useEffect(() => {
     if (personRequest === null || !lens) return;
     setPreference('dockTab', 'referee');
@@ -381,16 +382,29 @@ function PlayLayout({
   };
   // The dice tray opens in the story, so a request for it brings the story into view.
   const diceOpen = useTableUi((s) => s.diceOpen);
-  const [sawDice, setSawDice] = useState(diceOpen);
-  if (diceOpen !== sawDice) {
-    setSawDice(diceOpen);
+  const sawDice = useRef(diceOpen);
+  useLayoutEffect(() => {
+    if (diceOpen === sawDice.current) return;
+    sawDice.current = diceOpen;
     if (diceOpen && !pageFits) setDockDrawerOpen(true);
-  }
+  }, [diceOpen, pageFits, setDockDrawerOpen]);
   useEffect(() => {
     if (!diceOpen) return;
     if (pageFits) setPageCollapsed(false);
     else setPreference('dockTab', 'story');
   }, [diceOpen, pageFits, setPreference]);
+
+  // The end screen's **Read the journal** brings the journal into view, in the drawer where the dock is one.
+  const journalAsked = useTableUi((s) => s.journalAsked);
+  const journalShown = useRef(journalAsked);
+  useEffect(() => {
+    if (journalAsked === journalShown.current) return;
+    journalShown.current = journalAsked;
+    if (journalAsked === 0) return;
+    setPreference('dockTab', 'journal');
+    setPreference('dockCollapsed', false);
+    if (compact) setDockDrawerOpen(true);
+  }, [journalAsked, compact, setPreference, setDockDrawerOpen]);
 
   const dockName = noReferee ? 'Panels' : 'Table panels';
   const tabs: DockTab[] = [
@@ -433,7 +447,7 @@ function PlayLayout({
       label: 'Journal',
       icon: 'journal',
       count: unreadJournal > 0 ? unreadJournal : undefined,
-      content: panel('The journal', <JournalPanel />),
+      content: panel('The journal', <JournalPanel key={journalAsked} />),
     },
     ...(lens
       ? [

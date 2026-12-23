@@ -1,5 +1,5 @@
 import type { TableDetail } from '@bxvtt/shared/protocol';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import { getApi, SiteInfo, useApiAction, useIdentity, useTableStore, useTableStoreApi } from '@/app';
 import { Button, ConfirmDialog, EmptyState, PageLayout, Spinner, toast, Wordmark } from '@/ui';
@@ -8,8 +8,36 @@ import { leaveKind, useTableExitFor } from '@/features/lobby/TableExit';
 import { RETURN_TO_LOBBY_CONFIRM } from './returnToLobby';
 import styles from './table.module.css';
 
+/** The frame of the page for a game that can't be loaded, which has the header of the pages around the game. */
+export function CantLoadPage({ children }: { children: ReactNode }) {
+  return (
+    <PageLayout
+      width="narrow"
+      brand={
+        <RouterLink to="/" aria-label="bxvtt home" className={styles.brand}>
+          <Wordmark size="sm" />
+        </RouterLink>
+      }
+      nav={
+        <RouterLink to="/" className={styles.navLink}>
+          Home
+        </RouterLink>
+      }
+      headerActions={
+        <>
+          <RulesReference />
+          <ProfileMenu />
+        </>
+      }
+      footer={<SiteInfo />}
+    >
+      {children}
+    </PageLayout>
+  );
+}
+
 /**
- * The screen for a table whose game the game service no longer has (`game_missing`). The connection has stopped,
+ * The screen for a table with a referee whose game the game service no longer has (`game_missing`). The connection has stopped,
  * so the screen reads the table over HTTP and offers the member's way out. A referee can return the table to its
  * lobby, which ends the missing game and keeps the saves, and delete the table from the lobby's menu. A player can
  * leave. Everyone can try once more.
@@ -63,33 +91,13 @@ export function GameMissing({ tableId }: { tableId: string }) {
   // The lobby's snapshot needs no game, so the connection opens once the game has ended.
   const returnToLobby = async () => {
     const result = await run(() => getApi().endGame(tableId), {
-      success: 'Returned to lobby',
       errorTitle: "Couldn't end the game",
     });
     if (result.ok) store.getState().reconnect();
   };
 
   return (
-    <PageLayout
-      width="narrow"
-      brand={
-        <RouterLink to="/" aria-label="bxvtt home" className={styles.brand}>
-          <Wordmark size="sm" />
-        </RouterLink>
-      }
-      nav={
-        <RouterLink to="/" className={styles.navLink}>
-          Home
-        </RouterLink>
-      }
-      headerActions={
-        <>
-          <RulesReference />
-          <ProfileMenu />
-        </>
-      }
-      footer={<SiteInfo />}
-    >
+    <CantLoadPage>
       <div className={styles.centered}>
         {table === null ? (
           <Spinner size={32} label="Loading" />
@@ -128,6 +136,6 @@ export function GameMissing({ tableId }: { tableId: string }) {
           onConfirm={returnToLobby}
         />
       </div>
-    </PageLayout>
+    </CantLoadPage>
   );
 }

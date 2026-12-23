@@ -38,6 +38,16 @@ The line above the actions shows what a friend last did for the party, such as "
 
 **Step away.** When you have to leave for a while, open **Friends** and select **Step away** beside your name. Your friends can then give orders for your characters, and you can give orders only for your own. Select **I'm back** when you return. The game also marks you as away when you close the browser, or when you do nothing while your friends wait for you. An order that a friend gives in your place shows both names in the story, such as "Ana, for Garrick". When you come back, a notice names who gave orders for your characters and what your characters gave away.
 
+### Restore a save in a game with no referee
+
+1. Open the **Game menu** and select **Saves**.
+2. Select **Restore** beside a save.
+3. If nobody else is in the game right now, confirm with **Restore**. Otherwise, a card asks each friend who is there to **Agree** or **Keep playing**, and you can take the question back with **Cancel**.
+
+The save is restored when every friend who was asked agrees. One refusal, or no answer, leaves the game as it is. A friend who is away isn't asked. The game saves the current moment before a restore, so you can come back to it.
+
+If the game service has lost the game or can't read it, the page says so and has a **Restore a save** button. Friends agree there in the same way, but the game can't save the current moment first.
+
 ### Sound and motion
 
 Select **Sound and motion** in the **Table menu**, or in **Profile** on the home page, the join page, or the lobby, to choose how this browser plays the table. Each change saves as you make it, and it applies only in the browser where you make it.

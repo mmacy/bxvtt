@@ -5,11 +5,12 @@ import { keepHostKey, keyAccepted, needsHostKey, readHostKey } from './hostKey';
 import styles from './adventures.module.css';
 
 /** What a server with a host key asks for it before. */
-export type KeyedAct = 'start_game' | 'add_adventure' | 'roll_dungeon';
+export type KeyedAct = 'start_game' | 'start_again' | 'add_adventure' | 'roll_dungeon';
 
 /** The action's own button, which the dialog repeats. */
 const BUTTON: Record<KeyedAct, string> = {
   start_game: 'Play',
+  start_again: 'Start again',
   add_adventure: 'Add an adventure',
   roll_dungeon: 'Roll',
 };

@@ -17,6 +17,7 @@ import type {
   PersonActivity,
   PlayerView,
   RefereeState,
+  RestoreQuestion,
   Role,
   Seat,
   TableDetail,
@@ -167,6 +168,11 @@ export function useAway(): ReadonlySet<string> {
 export function useMember(userId: string | null | undefined): Member | null {
   const members = useTableStore((s) => s.table?.members);
   return useMemo(() => members?.find((m) => m.user_id === userId) ?? null, [members, userId]);
+}
+
+/** The open question about restoring a save, in a game with no referee, or `null`. */
+export function useRestoreQuestion(): RestoreQuestion | null {
+  return useTableStore((s) => s.restoreQuestion);
 }
 
 /** Whether the table is a game with no referee, where nobody ever holds the referee's role or data. */

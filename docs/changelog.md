@@ -33,6 +33,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   - **What a friend does:** The line above the actions shows what a friend last did for the party, and a friend's walk with **Stop**. When a friend acts just before you, the line names them.
   - **Stepping away:** **Step away** lets your friends give orders for your characters until you select **I'm back**. The story shows both names for such an order, and a notice tells you about the orders when you return.
   - **Who plays whom:** Give a character to a friend from the character's sheet, or select **Play this character** for one with no player. A friend who joins with no character adds one while the party is in town.
+- **The end of a game with no referee (`@bxvtt/web`):** After a loss, **Start again** plays the adventure again with the same people, and the newest saves are there to restore. After a victory, **Choose another adventure** opens the adventures, and **Read the journal** opens the journal. When only deserting retainers are left, the game is lost, and the screen names them.
+- **Restoring a save in a game with no referee (`@bxvtt/web`):** Anyone in the game can select **Restore** in **Saves**. When friends are there, a card asks them to **Agree** or **Keep playing**, and everyone goes to the save when they all agree.
+- **A game with no referee that can't be loaded (`@bxvtt/web`):** When the game service has lost the game or can't read it, the page says which, and **Restore a save** opens the saves.
 - **Refused requests (`@bxvtt/shared/client`):** The `onProblem` option of `BxvttClient` receives each problem that a request throws, with the token that the request sent.
 
 - **Battles in a game with no referee (`@bxvtt/web`):** A battle needs nobody to run it.
@@ -86,9 +89,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Sign out (`@bxvtt/web`):** The dialog offers a return link in place of the lists of tables that you could come back to. Signing out and deleting your profile also make the browser forget the host key.
 - **Invite links that don't work and tables you aren't in (`@bxvtt/web`, `@bxvtt/server`):** The messages no longer tell you to ask the referee, because a game might not have one.
 - **Shorter text for joining, coming back, and signing out (`@bxvtt/web`, `@bxvtt/server`):** The invite page, a rejoin request, the profile menu, and the dialogs for signing out and deleting your profile use fewer words. **I've played at this table before** is **I've played here before**, and **Stop waiting** is **Cancel**. Signing out and deleting your profile no longer show a notice.
+- **Shorter text for saves (`@bxvtt/web`, `@bxvtt/server`):** The dialogs for restoring a save and returning to the lobby use fewer words, and the button that restores a save is **Restore**. In a running game at a table with a referee, the dialog has only the **Save current game first** box. Deleting a save and starting a game no longer show a notice, and returning to the lobby shows one in place of two.
 
 ### Fixed
 
+- **A friend's question on a phone (`@bxvtt/web`):** In a game with no referee, the card for a friend who wants to come back lies over the room's card. The room's card covered it.
+- **Focus after an encounter (`@bxvtt/web`):** When the party ran from an encounter, keyboard focus sometimes went to the top of the page. It goes back to the room.
 - **The result of a round (`@bxvtt/web`):** A narrow board shows the results that fit and counts the others. It used to show only the count.
 - **Distances on a narrow board (`@bxvtt/web`):** The labels on the range track's ruler no longer overlap.
 - **Focus in the outfitter (`@bxvtt/web`):** After you press **Add**, keyboard focus moves to the button that adds one more. It went back to the top of the page.

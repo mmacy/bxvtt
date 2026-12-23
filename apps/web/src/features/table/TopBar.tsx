@@ -78,7 +78,6 @@ export function ShellTopBar() {
 
   const end = async () => {
     await run(() => getApi().endGame(table.id), {
-      success: 'Returned to lobby',
       errorTitle: "Couldn't end the game",
     });
   };

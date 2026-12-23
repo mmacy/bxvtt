@@ -76,7 +76,8 @@ export const RestoreQuestionEnd = z.strictObject({
   /**
    * - `restored`: the save, or another one, was restored. `by_user_id` is who asked for it.
    * - `refused`: `by_user_id` wants to keep playing.
-   * - `withdrawn`: the person who asked took the question back, or left the game.
+   * - `withdrawn`: the person who asked took the question back or left the game, and `by_user_id` is them. Or the game
+   *   finished, so nobody has to agree any more, and `by_user_id` is `null`.
    * - `lapsed`: the time ran out. `unanswered` lists who was here and didn't answer.
    * - `failed`: everyone agreed and the restore failed, or somebody deleted the save, so nothing changed. `problem` says
    *   why. After a deletion its code is `not_found`, and `by_user_id` is who deleted the save, or `null` when the server

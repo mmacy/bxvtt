@@ -5,6 +5,7 @@
  */
 export {
   describeProblem,
+  hasOwnScreen,
   displayStringIssue,
   displayStringProblem,
   getApi,
@@ -53,6 +54,7 @@ export {
   announceNotice,
   useTableSession,
 } from './table/session';
+export { gameCantLoad, personAt } from './table/restoring';
 export { createTableStore, dataFromSnapshot, levelKey, newerGame, reduceServerMessage } from './table/store';
 export type {
   RemovedReason,

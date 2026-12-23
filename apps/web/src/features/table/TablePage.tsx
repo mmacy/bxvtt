@@ -3,6 +3,7 @@ import type { TableDetail } from '@bxvtt/shared/protocol';
 import { Navigate, Link as RouterLink, useNavigate, useParams } from 'react-router-dom';
 import {
   TableProvider,
+  gameCantLoad,
   getApi,
   SiteInfo,
   useCombatStage,
@@ -21,7 +22,7 @@ import { MovedPlaceScreen, NotInGame, ProfileMenu, homeNoticeState, type HomeNot
 import { ConnectionBanner } from './ConnectionBanner';
 import { GameMissing } from './GameMissing';
 import { LoadingScreen } from './LoadingScreen';
-import { LobbyPagePart, PartyPagePart, PlayShellPart, preloadTableScreens } from './parts';
+import { GameLostPart, LobbyPagePart, PartyPagePart, PlayShellPart, preloadTableScreens } from './parts';
 import { RejoinPrompt } from './RejoinPrompt';
 import styles from './table.module.css';
 
@@ -240,6 +241,14 @@ function TableScreen() {
           )}
         </div>
       </Centered>
+    );
+  }
+  // The people in a game with no referee stay connected when the game service loses it or can't read it.
+  if (inGame && gameCantLoad(table)) {
+    return (
+      <Suspense fallback={<LoadingScreen />}>
+        <GameLostPart table={table} />
+      </Suspense>
     );
   }
   if (hasGame) {

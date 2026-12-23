@@ -5,7 +5,8 @@ import { describe, expect, it } from 'vitest';
 import { useTableUi } from '@/app';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
-import { exportFileName, saveCountText, SavesDialog, saveTitle } from './SavesDialog';
+import { saveTitle } from '@/features/saves';
+import { exportFileName, saveCountText, SavesDialog } from './SavesDialog';
 import { RefereeNotes } from './sections/RefereeNotes';
 
 function saves(sessionId: string, refereeId: string): SaveEntry[] {
@@ -105,7 +106,6 @@ describe('SavesDialog', () => {
     expect(await screen.findByRole('button', { name: 'Restore Entered the priory' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Restore Before the bell pit' }));
     const confirm = await screen.findByRole('alertdialog', { name: /Restore “Before the bell pit”/ });
-    expect(within(confirm).getByText(/continues from this save/)).toBeInTheDocument();
     expect(within(confirm).getByRole('checkbox', { name: /Save current game first/ })).toBeChecked();
     await user.click(within(confirm).getByRole('button', { name: 'Restore' }));
     const tableId = store.getState().tableId;

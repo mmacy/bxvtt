@@ -160,8 +160,11 @@ export interface ConfirmDialogProps {
   onOpenChange?: (open: boolean) => void;
   trigger?: ReactElement;
   title: ReactNode;
-  /** What happens if the user confirms, in one or two sentences. It renders inside a paragraph. */
-  description: ReactNode;
+  /**
+   * What happens if the user confirms, in one or two sentences. It renders inside a paragraph. Leave it out when the title
+   * says everything.
+   */
+  description?: ReactNode;
   /**
    * Content below the description, such as a checkbox that changes what the action does. It can hold block
    * elements, unlike `description`.
@@ -227,12 +230,17 @@ export function ConfirmDialog({
           data-centred-dialog=""
           onOpenAutoFocus={focus.onOpenAutoFocus}
           onCloseAutoFocus={focus.onCloseAutoFocus}
+          {...(description ? {} : { 'aria-describedby': undefined })}
         >
           <OpenMark />
           <header className={styles.header}>
             <div className={styles.headings}>
               <AlertDialog.Title className={styles.title}>{title}</AlertDialog.Title>
-              <AlertDialog.Description className={styles.description}>{description}</AlertDialog.Description>
+              {description && (
+                <AlertDialog.Description className={styles.description}>
+                  {description}
+                </AlertDialog.Description>
+              )}
             </div>
           </header>
           {children !== undefined && <div className={cx(styles.body, styles.confirmBody)}>{children}</div>}

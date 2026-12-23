@@ -42,7 +42,7 @@ import {
   useScrolls,
   type IconName,
 } from '@/ui';
-import { closeEncounter, openEncounter } from './encounterEnd';
+import { closeEncounter, openEncounter, usePanelFocus } from './encounterEnd';
 import { playbackStart, rememberPlayedTo, snapshotBefore } from './memory';
 import { turningRejections } from './model';
 import { PlaybackStrip } from './PlaybackStrip';
@@ -114,23 +114,20 @@ export function EncounterPanel({ docked = false }: { docked?: boolean }) {
 
   useRecordSnapshots(anyEncounter);
 
+  const { onFocus, lastFocused } = usePanelFocus();
+
   // An encounter that ends with no battle in a parley, an evasion, a departure, a turning, or an escape closes, and
   // the page goes back to the room. Every other end, such as a battle that turned into a chase or a victory with
   // no battle, shows its summary.
-  // A layout cleanup runs while the panel is still in the page, so it can tell whether focus was inside it.
   useLayoutEffect(() => {
     const afterSeq = store.getState().modeStartSeq;
     openEncounter();
     return () => {
       const { game } = store.getState();
       if (game?.mode !== 'exploring' && game?.mode !== 'town') return;
-      closeEncounter(
-        store,
-        afterSeq,
-        document.activeElement?.closest<HTMLElement>('[data-encounter-panel]') ?? null,
-      );
+      closeEncounter(store, afterSeq, lastFocused());
     };
-  }, [store]);
+  }, [store, lastFocused]);
 
   if (encounter === null) return null;
   // While a round plays back, the heading, the cards, and the banners show the encounter as it stood before that
@@ -145,6 +142,7 @@ export function EncounterPanel({ docked = false }: { docked?: boolean }) {
     <div
       className={docked ? styles.met : cx(styles.board, styles.metCard)}
       data-encounter-panel=""
+      onFocus={onFocus}
       role="region"
       aria-label="Encounter"
     >

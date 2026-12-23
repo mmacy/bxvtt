@@ -41,7 +41,7 @@ import { LastStanding, useLastStanding } from './LastStanding';
 import { LoadingScreen } from './LoadingScreen';
 import { MapStagePart } from './parts';
 import { Moments, MomentsNews, useMomentsShown } from './Moments';
-import { RejoinPrompt } from './RejoinPrompt';
+import { RejoinPrompt, useQuestionShown } from './RejoinPrompt';
 import styles from './table.module.css';
 
 // The map and its renderer load as a part of their own, when the party first enters a dungeon.
@@ -200,11 +200,13 @@ export function Stage() {
   const noReferee = useNoReferee();
   // A summary that fills the stage takes the notice in, so neither covers the other.
   const noticeInSummary = noReferee && lastStanding && aftermath !== null && (phone || !boardStays);
-  const noticeOnTop = lastStanding && !noticeInSummary;
-  // On a phone, the bar of a person who stepped away takes the top of the stage too.
+  // On a phone, the bar of a person who stepped away, or a question for this person, takes the top of the stage too, so the
+  // room's card can't cover it.
+  const asked = useQuestionShown();
   const steppedAway = hasSteppedAway(usePermissionContext());
-  const topTaken = noticeOnTop || steppedAway;
-  const topHeight = useHeight(top, topTaken);
+  const standingOnTop = lastStanding && !noticeInSummary;
+  const noticeOnTop = standingOnTop || steppedAway || asked;
+  const topHeight = useHeight(top, noticeOnTop);
   const boardOpen = useBoardOpen();
   // A referee picks a place on the map, so the board and the summary make way for it.
   const picking = useMapBus((s) => s.pick) !== null;
@@ -255,8 +257,8 @@ export function Stage() {
           className={cx(
             styles.overlayTop,
             !inTown && styles.overlayBelowChrome,
-            ((momentsShown && !cardsInPage) || topTaken) && styles.overlaySpan,
-            topTaken && styles.overlayNotice,
+            ((momentsShown && !cardsInPage) || noticeOnTop) && styles.overlaySpan,
+            noticeOnTop && styles.overlayNotice,
           )}
         >
           <ConnectionBanner floating />
@@ -264,7 +266,7 @@ export function Stage() {
           <RejoinPrompt />
           <SetOutCard className={styles.floatingBanner} />
           <PickPrompt />
-          {noticeOnTop && <LastStanding />}
+          {standingOnTop && <LastStanding />}
           {(mode === 'encounter' || mode === 'tactical') && <FightLastStanding />}
           {!cardsInPage && <Moments place="map" holdJournal={holdJournal} />}
         </div>
@@ -275,12 +277,14 @@ export function Stage() {
             place. On a phone the fight's summary fills the stage, so the scene card shows after Close. */}
         <div
           className={
-            sceneOnStage && !pageFits ? cx(styles.overlayCorner, topTaken && styles.underNotice) : undefined
+            sceneOnStage && !pageFits
+              ? cx(styles.overlayCorner, noticeOnTop && styles.underNotice)
+              : undefined
           }
-          style={topTaken ? ({ '--stage-top-height': `${topHeight}px` } as CSSProperties) : undefined}
+          style={noticeOnTop ? ({ '--stage-top-height': `${topHeight}px` } as CSSProperties) : undefined}
           hidden={!sceneOnStage}
         >
-          <ScenePanel docked={pageFits} onStage={sceneOnStage} underNotice={topTaken} />
+          <ScenePanel docked={pageFits} onStage={sceneOnStage} underNotice={noticeOnTop} />
         </div>
         {/* Where the page column fits, it has the encounter. */}
         {mode === 'encounter' && !pageFits && (

@@ -74,8 +74,8 @@ test('after a victory, the end screen tells the story and the referee restores a
     .getByRole('region', { name: 'Continue from a save' })
     .getByRole('button', { name: 'Restore On the Kingsway' })
     .click();
-  const confirm = ruth.page.getByRole('alertdialog', { name: 'Restore On the Kingsway?' });
-  await confirm.getByRole('button', { name: 'Restore save' }).click();
+  const confirm = ruth.page.getByRole('alertdialog', { name: 'Restore “On the Kingsway”?' });
+  await confirm.getByRole('button', { name: 'Restore', exact: true }).click();
   for (const actor of [ruth, sam]) {
     await expect(actor.page.getByRole('heading', { name: 'Victory' })).toHaveCount(0, { timeout: 20_000 });
     await expect(actor.page.getByRole('banner').getByText('Exploring', { exact: true })).toBeVisible();
@@ -136,8 +136,8 @@ test('after a total party kill, the end screen names the fallen and the referee 
     .getByRole('button', { name: `Restore ${met}` })
     .click();
   await ruth.page
-    .getByRole('alertdialog', { name: `Restore ${met}?` })
-    .getByRole('button', { name: 'Restore save' })
+    .getByRole('alertdialog', { name: `Restore “${met}”?` })
+    .getByRole('button', { name: 'Restore', exact: true })
     .click();
   // The saved game is the moment the goblins appeared, so every page is back at the encounter.
   for (const actor of [ruth, sam, ann]) {
@@ -190,7 +190,7 @@ test('the end screen names each save in its restore button and its confirmation 
   const region = ruth.page.getByRole('region', { name: 'Continue from a save' });
   await region.getByRole('button', { name: 'Restore Autosave: Entered Crookback Bridge' }).click();
   await expect(
-    ruth.page.getByRole('alertdialog', { name: 'Restore Autosave: Entered Crookback Bridge?' }),
+    ruth.page.getByRole('alertdialog', { name: 'Restore “Autosave: Entered Crookback Bridge”?' }),
   ).toBeVisible();
 });
 
@@ -213,7 +213,7 @@ test('a victory in the table’s second adventure counts only that game’s ques
   await openTable(ruth.page, setup.path);
   await ruth.page.getByRole('button', { name: 'Return to lobby' }).click();
   const back = ruth.page.getByRole('alertdialog', { name: 'Return to lobby?' });
-  await expect(back).toContainText('A new game starts the characters from their first sheets');
+  await expect(back).toContainText('A new game returns characters to the sheets they were made with.');
   await back.getByRole('button', { name: 'Return to lobby' }).click();
   // The Victory heading is gone while the dialog is still open, so wait for the lobby itself before the next game
   // starts. Starting it earlier gets `game_active`.
