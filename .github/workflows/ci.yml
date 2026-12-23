@@ -165,7 +165,7 @@ jobs:
           files=$(node e2e/shards.mjs ${{ matrix.shard }}/5)
           npx playwright test --project=chromium $files
         env:
-          E2E_WORKERS: 3
+          E2E_WORKERS: 2
       # The restart project depends on the chromium project, so the last shard runs the restart spec on its own after.
       - if: matrix.shard == 5
         run: npx playwright test --project=restart --no-deps
