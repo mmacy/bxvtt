@@ -519,12 +519,12 @@ describe('LobbyPage', () => {
     expect(screen.getAllByRole('heading', { name: 'Table settings' })).toHaveLength(1);
     await user.click(changeSettings());
     const dialog = await screen.findByRole('dialog', { name: 'Table settings' });
-    expect(dialog).toHaveAccessibleDescription('Changes save to this table as you make them.');
+    expect(dialog).toHaveAccessibleDescription('Changes save as you make them.');
     expect(within(dialog).getByRole('tab', { name: 'Creating characters' })).toHaveAttribute(
       'aria-selected',
       'true',
     );
-    expect(within(dialog).getByText('Changes apply to characters rolled after the change.')).toBeVisible();
+    expect(within(dialog).getByText('Changes apply to characters rolled from now on.')).toBeVisible();
     expect(await within(dialog).findByRole('combobox', { name: 'Preset' })).toHaveTextContent('Standard B/X');
     expect(within(dialog).getByRole('textbox', { name: 'Table name' })).toHaveValue(snapshot.table.name);
     await user.click(within(dialog).getByRole('tab', { name: 'Rules of play' }));
@@ -588,9 +588,7 @@ describe('LobbyPage', () => {
     expect(within(dialog).getByText('Custom')).toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: 'Use standard B/X' }));
     const confirm = await screen.findByRole('alertdialog', { name: 'Use standard B/X rules of play?' });
-    expect(confirm).toHaveAccessibleDescription(
-      'This sets every rule of play to standard B/X and discards the changes you made.',
-    );
+    expect(confirm).toHaveAccessibleDescription('This discards your changes to the rules of play.');
     api.updateTable.mockResolvedValueOnce({
       ...custom,
       settings: { ...custom.settings, ruleset: { ...custom.settings.ruleset, weapon_reload: false } },
@@ -818,13 +816,11 @@ describe('LobbyPage', () => {
     );
     const confirm = await screen.findByRole('alertdialog', { name: "Replace this table's settings?" });
     expect(confirm).toHaveAccessibleDescription(
-      "The settings in thursday.json replace this table's settings, except the table name and the caller.",
+      'The settings in thursday.json take their place, except the table name and the caller.',
     );
+    expect(confirm).toHaveTextContent("This version of bxvtt doesn't know 1 setting in the file.");
     expect(confirm).toHaveTextContent(
-      "The file has 1 setting that this version of bxvtt doesn't know, so the table won't use it.",
-    );
-    expect(confirm).toHaveTextContent(
-      "The file has 2 settings with values that this version of bxvtt doesn't allow, so the table keeps their current values.",
+      "This version of bxvtt doesn't allow 2 values in the file, so the table keeps its own.",
     );
     // In the lobby, there is no game to keep its rules.
     expect(confirm).not.toHaveTextContent('This game keeps its rules of play.');
@@ -950,11 +946,11 @@ describe('LobbyPage', () => {
     expect(api.setTableDefaults).toHaveBeenCalledWith(stored);
     const badge = await within(dialog).findByText('Your default');
     expect(within(dialog).queryByRole('button', { name: 'Save as my default' })).toBeNull();
-    // The badge's hint says how to undo it, outside the status region, which reads only the badge. Focus moves from
+    // The badge has the button's hint, outside the status region, which reads only the badge. Focus moves from
     // the button that went to Load from file.
     expect(within(dialog).getByRole('status')).toHaveTextContent(/^Your default$/);
     expect(badge.parentElement).toHaveAccessibleDescription(
-      'Tables you create later start with these settings. You can clear your default on the home page.',
+      'Tables you create later start with these settings.',
     );
     await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Load from file' })).toHaveFocus());
     await user.keyboard('{Escape}');
@@ -1052,7 +1048,7 @@ describe('LobbyPage', () => {
     it('offers to create a character when none is unfinished at this table', async () => {
       localStorage.setItem(draftKey(null, 'tbl_other'), unfinished);
       renderLobby();
-      expect(await screen.findByText("You haven't created any characters yet.")).toBeInTheDocument();
+      expect(await screen.findByText('You have no characters.')).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Create a character' })).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Resume character' })).toBeNull();
     });

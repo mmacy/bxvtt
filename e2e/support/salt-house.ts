@@ -76,12 +76,10 @@ function saltHouse(name: string): Record<string, unknown> {
                 {
                   kind: 'stairs_down',
                   position: [2, 2],
-                  to: {
-                    dungeon_id: 'salt_house',
-                    level_number: 2,
-                    position: [0, 0],
-                    facing: 'north',
-                  },
+                  to_dungeon_id: 'salt_house',
+                  to_level_number: 2,
+                  to_position: [0, 0],
+                  to_facing: 'north',
                 },
               ],
             },

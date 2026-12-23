@@ -187,7 +187,7 @@ function JournalDialog({
             }}
           />
         </Field>
-        <Field label="From" hint="Name the speaker or source to show above the entry, or leave this blank.">
+        <Field label="From" hint="Name the speaker or source, or leave it empty.">
           <TextInput
             value={speaker}
             onChange={(event) => {

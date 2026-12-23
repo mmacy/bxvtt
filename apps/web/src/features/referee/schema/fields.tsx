@@ -596,7 +596,7 @@ function NullableEditor(props: FieldEditorProps & { node: Extract<FieldNode, { k
           value={current}
           onValueChange={(next) => onChange(next === 'yes' ? true : next === 'no' ? false : undefined)}
           options={[
-            { value: 'unset', label: 'As is', tooltip: 'Leave this unchanged' },
+            { value: 'unset', label: 'As is' },
             { value: 'yes', label: 'Yes' },
             { value: 'no', label: 'No' },
           ]}
@@ -681,7 +681,6 @@ function AddOptional({ props, node }: { props: FieldEditorProps; node: FieldNode
         variant="ghost"
         size="sm"
         icon="plus"
-        tooltip={`Add ${text.label.toLowerCase()} to this command`}
         onClick={() => props.onChange(emptyValue(node))}
       >
         {text.label}
@@ -761,7 +760,7 @@ function ArrayEditor(props: FieldEditorProps & { node: Extract<FieldNode, { kind
   const singular = text.label.replace(/s$/, '').toLowerCase();
   return (
     <Group props={props} actions={<RemoveOptional props={props} />}>
-      {items.length === 0 && <p className={styles.muted}>None yet.</p>}
+      {items.length === 0 && <p className={styles.muted}>None.</p>}
       <ol className={styles.arrayList}>
         {items.map((item, index) => (
           <li key={index} className={styles.arrayItem}>
@@ -1314,7 +1313,6 @@ function CharacterEditor(props: FieldEditorProps) {
     <div className={styles.fields}>
       <Field
         label="Character"
-        hint="Choose one of your characters, or create one in the lobby."
         id={selectId}
         error={error > 0 && !isRecord(props.value) ? 'Choose a character.' : undefined}
       >
@@ -1323,11 +1321,7 @@ function CharacterEditor(props: FieldEditorProps) {
           options={options}
           value={chosen ?? undefined}
           placeholder={
-            mine.loading
-              ? 'Loading characters…'
-              : options.length === 0
-                ? 'No stored characters'
-                : 'Choose a character'
+            mine.loading ? 'Loading' : options.length === 0 ? 'No stored characters' : 'Choose a character'
           }
           onValueChange={setChosen}
         />
@@ -1348,7 +1342,7 @@ function CharacterEditor(props: FieldEditorProps) {
             aria-expanded={editing}
             onClick={() => setEditing(!editing)}
           >
-            {editing ? 'Hide sheet' : 'Edit sheet'}
+            {editing ? 'Close sheet' : 'Edit sheet'}
             {error > 0 ? ` (${error} to fix)` : ''}
           </Button>
           {editing && (

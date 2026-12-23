@@ -14,7 +14,7 @@ export function useTableSet<T extends RuleTable>(
   if (result.data !== null && guard(result.data)) return render(result.data);
   if (result.error !== null)
     return <CatalogProblem title="Couldn't load these tables" result={result} section="tables" />;
-  return <PageSkeleton label="Loading tables" />;
+  return <PageSkeleton />;
 }
 
 /** One printed table: a heading, an optional note, and a table that scrolls sideways when it is wide. */

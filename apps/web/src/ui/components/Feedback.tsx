@@ -176,7 +176,7 @@ export function Banner({
   children,
   actions,
   onDismiss,
-  dismissLabel = 'Dismiss',
+  dismissLabel = 'Close',
   icon,
   announce = tone === 'danger' || tone === 'warning' ? 'alert' : 'status',
   className,

@@ -562,7 +562,7 @@ describe('a refusal that names what it is about', () => {
     const added = (await alice.client.addPlayableAdventure(JSON.parse(millFile))).adventure.id;
     const rolled = (await alice.client.rollPlayableAdventure({ town: 'Hollin' })).id;
     for (const [adventure_id, reason, detail] of [
-      [added, 'adventure_added', "This adventure can't be played. Ask its author for a corrected copy."],
+      [added, 'adventure_added', "This adventure can't be played."],
       [rolled, 'adventure_rolled', "This dungeon can't be played. Roll a new one."],
       [
         MILL,
@@ -585,7 +585,7 @@ describe('a refusal that names what it is about', () => {
     expect(missing).toMatchObject({
       code: 'not_found',
       resource: 'adventure',
-      detail: "This adventure isn't in your adventures.",
+      detail: 'Adventure not found.',
     });
     const { id } = await begin();
     expect(await problemOf(bob.client.answerRestore(id, 'missing', 'agree'))).toMatchObject({

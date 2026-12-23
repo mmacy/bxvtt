@@ -4,13 +4,12 @@ import {
   alignmentLabel,
   classLabel,
   count,
-  joinList,
   languageLabel,
   saveLabel,
 } from '@bxvtt/shared/text';
 import type { StartingRolls } from '@bxvtt/shared/protocol';
 import type { Ref } from 'react';
-import { cartLabel, cartPhrase, classMagic, suggestName, type CartLine } from '@bxvtt/shared/creation';
+import { cartLabel, classMagic, suggestName, type CartLine } from '@bxvtt/shared/creation';
 import { useMyCharacters, type ClassDetail } from '@/app';
 import { Badge, Button, CoinPurse, Field, Parchment, StatBox, TextInput, formatModifier } from '@/ui';
 import type { WizardDraft } from './draft';
@@ -19,8 +18,6 @@ import { RuleLink } from '../sheet/RuleLink';
 import styles from './wizard.module.css';
 
 export interface ReviewStepProps {
-  /** Whether the character is for a game with no referee. */
-  inGame?: boolean;
   draft: WizardDraft;
   scores: Scores;
   detail: ClassDetail | null;
@@ -44,7 +41,6 @@ function cartNames(cart: CartLine[], equip: string[], equipment: EquipmentSummar
     return {
       key: line.itemId,
       name: cartLabel(line.itemId, line.quantity, item?.name),
-      phrase: cartPhrase(line.itemId, line.quantity, item?.name).toLowerCase(),
       quantity: line.quantity,
       equipped: equip.includes(line.itemId),
       kind: item?.item_type,
@@ -57,7 +53,6 @@ function cartNames(cart: CartLine[], equip: string[], equipment: EquipmentSummar
  * character before the server stores it.
  */
 export function ReviewStep({
-  inGame = false,
   draft,
   scores,
   detail,
@@ -78,17 +73,10 @@ export function ReviewStep({
   const title = detail?.level_titles[0] ?? null;
   const primes = detail?.prime_requisites ?? [];
   const xp = detail ? xpModifierFor(detail, scores) : 0;
-  const con = tables ? headlineModifier(tables, 'con', scores.con) : undefined;
   const languages = [...(detail?.languages ?? []), ...draft.languages];
   const gear = cartNames(draft.cart, draft.equip, equipment);
   // A class whose table gives no spell slots at first level, such as the cleric, casts nothing yet.
   const spellLevel = classMagic(detail) === null ? null : firstSpellLevel(detail);
-  const wearing = gear.filter((item) => item.equipped && item.kind === 'armour').map((item) => item.phrase);
-  const wielding = gear.filter((item) => item.equipped && item.kind !== 'armour').map((item) => item.phrase);
-  const outfit = [
-    ...(wearing.length > 0 ? [`wearing ${joinList(wearing)}`] : []),
-    ...(wielding.length > 0 ? [`wielding ${joinList(wielding)}`] : []),
-  ];
   const edit = (step: WizardDraft['step'], label: string) => (
     <button type="button" className={styles.editLink} onClick={() => onEdit(step)}>
       Change<span className="visually-hidden"> {label}</span>
@@ -161,22 +149,9 @@ export function ReviewStep({
       <div className={styles.reviewColumns}>
         <section className={styles.reviewSection} aria-label="Combat">
           <h4 className={styles.reviewHeading}>Hit points</h4>
-          {hp?.maximized ? (
+          {hp ? (
             <p className={styles.reviewText}>
-              <span className={styles.reviewNumber}>{count(hp.hit_points, 'hit point')}</span>.{' '}
-              {inGame ? 'This game' : 'Your table'} gives the maximum on{' '}
-              {detail ? `1d${detail.hit_die}` : 'the hit die'}
-              {detail && con !== undefined && con !== 0 ? `, ${formatModifier(con)} for Constitution` : ''}.
-            </p>
-          ) : hp ? (
-            <p className={styles.reviewText}>
-              <span className={styles.reviewNumber}>{count(hp.hit_points, 'hit point')}</span>. You rolled{' '}
-              {hp.rolls.at(-1)} on 1d{detail?.hit_die ?? '?'}
-              {con !== undefined && con !== 0 ? `, ${formatModifier(con)} for Constitution` : ''}
-              {hp.rolls.length > 1
-                ? `, after setting aside ${joinList(hp.rolls.slice(0, -1).map(String))}`
-                : ''}
-              .
+              <span className={styles.reviewNumber}>{count(hp.hit_points, 'hit point')}</span>
             </p>
           ) : (
             <p className={styles.reviewText}>Roll your hit points on the hit points and gold step.</p>
@@ -184,10 +159,7 @@ export function ReviewStep({
           <h4 className={styles.reviewHeading}>Starting gold</h4>
           <p className={styles.reviewText}>
             {gold ? (
-              <>
-                <span className={styles.reviewNumber}>{gold.total} gp</span>. You rolled{' '}
-                {joinList(gold.rolls.map(String))} on {gold.rolls.length}d6, times {gold.multiplier}.
-              </>
+              <span className={styles.reviewNumber}>{gold.total} gp</span>
             ) : (
               'Roll your starting gold on the hit points and gold step.'
             )}
@@ -207,11 +179,6 @@ export function ReviewStep({
                   </div>
                 ))}
               </dl>
-              <p className={styles.reviewNote}>
-                {outfit.length > 0
-                  ? `You set out ${outfit.join(' and ')}.`
-                  : 'You set out with nothing worn or wielded.'}
-              </p>
             </>
           )}
         </section>

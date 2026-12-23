@@ -303,7 +303,7 @@ describe('lightUnavailableReason', () => {
 
   it('gives the permission’s reason when a member holds a light the viewer may not use', () => {
     const { ctx } = context('player');
-    const reason = 'Only Ruth, who plays Brenna, can have Brenna light a torch or lantern.';
+    const reason = 'Ruth plays Brenna.';
     const seen: string[] = [];
     const text = lightUnavailableReason(ctx, (memberId) => {
       seen.push(memberId);

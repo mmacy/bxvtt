@@ -54,7 +54,7 @@ describe('tableMenuItems', () => {
       'Command palette',
       'Sound and motion',
       '-',
-      'Your tables',
+      'Home',
       'Return to lobby',
       'Leave table',
       'Delete table',
@@ -70,7 +70,7 @@ describe('tableMenuItems', () => {
       'Command palette',
       'Sound and motion',
       '-',
-      'Your tables',
+      'Home',
       'Leave table',
       'Delete table',
     ]);
@@ -89,7 +89,7 @@ describe('tableMenuItems', () => {
       'Command palette',
       'Sound and motion',
       '-',
-      'Your tables',
+      'Home',
       'Leave table',
     ]);
   });

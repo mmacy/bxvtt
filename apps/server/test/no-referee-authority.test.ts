@@ -246,9 +246,9 @@ const BEFORE: Row[] = [
   [
     'acts before the start',
     (user, { id }) => send(user, id, { command_type: 'seek_retainers' }),
-    "The adventure hasn't begun yet.",
-    "The adventure hasn't begun yet.",
-    "The adventure hasn't begun yet.",
+    "The adventure hasn't begun.",
+    "The adventure hasn't begun.",
+    "The adventure hasn't begun.",
     none,
   ],
   [
@@ -278,9 +278,9 @@ const BEFORE: Row[] = [
   [
     'rolls a character into a game that has not begun',
     (user, { id }) => user.client.rollGameMember(id),
-    "The adventure hasn't begun yet.",
-    "The adventure hasn't begun yet.",
-    "The adventure hasn't begun yet.",
+    "The adventure hasn't begun.",
+    "The adventure hasn't begun.",
+    "The adventure hasn't begun.",
     none,
   ],
   ['leaves', (user, { id }) => user.client.leaveTable(id), 'ok', 'ok', 'ok', none],
@@ -374,7 +374,7 @@ const DURING: Row[] = [
   [
     'takes Wren off the roster',
     (user, game) => user.client.removeFromRoster(game.id, game.wren),
-    'The adventure has already begun.',
+    'The adventure has begun.',
     'Alice plays Wren, so only Alice can take them out of the party.',
     'Alice plays Wren, so only Alice can take them out of the party.',
     none,
@@ -947,7 +947,7 @@ describe('a character that changes hands', () => {
     await bob.client.joinTable(invite);
     expect((await cass.client.getGame(id)).seats.map((seat) => seat.user_id)).toEqual([alice.id, null]);
     // The roster entry still names Bob, and the refusal doesn't say that Bob plays Odo.
-    expect(await refusal(cass.client.removeFromRoster(id, entry))).toBe('The adventure has already begun.');
+    expect(await refusal(cass.client.removeFromRoster(id, entry))).toBe('The adventure has begun.');
     await cass.client.setSeat(id, ODO, cass.id);
     expect(await refusal(bob.client.setSeat(id, ODO, bob.id))).toBe('Cass plays Odo.');
   });

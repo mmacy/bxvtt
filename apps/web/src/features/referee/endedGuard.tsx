@@ -27,9 +27,7 @@ export function useGameEnded(): 'fallen' | 'won' | null {
 }
 
 export function endedSentence(ended: 'fallen' | 'won'): string {
-  return ended === 'fallen'
-    ? 'The party has fallen, so the game is over.'
-    : 'The adventure is won, so the game is over.';
+  return ended === 'fallen' ? 'The party has fallen.' : 'The adventure is won.';
 }
 
 type Confirm = (commands: readonly GameCommand[]) => Promise<boolean>;
@@ -69,13 +67,13 @@ export function EndedGuardProvider({ children }: { children: ReactNode }) {
         onOpenChange={(open) => {
           if (!open && resolver.current) settle(false);
         }}
-        title="The game is over"
-        description={`${ended ? endedSentence(ended) : ''} Running “${asking ?? ''}” will alter the record of a finished game.`}
-        confirmLabel="Run anyway"
+        title={`Run “${asking ?? ''}” in a finished game?`}
+        description="It changes the game's record."
+        confirmLabel="Run"
         onConfirm={() => settle(true)}
       >
         <p className={styles.guardNote}>
-          Restore a save to continue playing.{' '}
+          Restore a save to play on.{' '}
           <LinkButton
             onClick={() => {
               settle(false);

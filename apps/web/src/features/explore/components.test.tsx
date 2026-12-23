@@ -711,7 +711,7 @@ describe('ScenePanel', () => {
     renderWithTable(<ScenePanel />, { snapshot });
     const take = screen.getByRole('button', { name: 'Take' });
     expect(take).toHaveAttribute('aria-disabled', 'true');
-    expect(take).toHaveAccessibleDescription(expect.stringContaining('Only the caller can'));
+    expect(take).toHaveAccessibleDescription(expect.stringContaining('Ruth is the caller.'));
     expect(screen.getByRole('button', { name: 'Pick up dropped goods' })).toHaveAttribute(
       'aria-disabled',
       'true',
@@ -2277,13 +2277,10 @@ describe('ExploreActions', () => {
     game.caller_user_id = caller.user_id;
     if (snapshot.table.settings) snapshot.table.settings.caller_user_id = caller.user_id;
     renderWithTable(<Bar />, { snapshot });
-    for (const [name, action] of [
-      ['Search', 'search'],
-      ['Rest', 'rest the party'],
-    ] as const) {
+    for (const name of ['Search', 'Rest']) {
       const button = screen.getByRole('button', { name });
       expect(button).toHaveAttribute('aria-disabled', 'true');
-      expect(button).toHaveAccessibleDescription(new RegExp(`^Only the caller can ${action}\\.`));
+      expect(button).toHaveAccessibleDescription(`${caller.name} is the caller.`);
     }
   });
 });

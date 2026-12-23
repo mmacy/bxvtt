@@ -76,8 +76,7 @@ function useRulesUpdate() {
     }
     const { problem } = result;
     toast.error("Couldn't change the rules", {
-      description:
-        problem.code === 'validation_error' ? 'Reload the page and try again.' : underTitle(problem),
+      description: problem.code === 'validation_error' ? 'Reload the page.' : underTitle(problem),
       id: `problem-${problem.code}`,
     });
     return false;
@@ -229,7 +228,7 @@ function RulesSection({ title, hint, children }: { title: string; hint?: string;
 }
 
 /** Why the presets are missing, once `GET /api/rulesets` failed. */
-const PRESETS_FAILED = "Couldn't load the presets. Reload the page to try again.";
+const PRESETS_FAILED = "Couldn't load the presets. Reload the page.";
 
 /** The starting ruleset with an ID, once the presets load. */
 function presetOf(starting: StartingRulesetsState, id: StartingRulesetId): StartingRuleset | undefined {
@@ -279,7 +278,7 @@ export function CreatingCharactersForm() {
         )}
       </Field>
 
-      <RulesSection title="Optional rules" hint="Optional rules from the SRD.">
+      <RulesSection title="Optional rules" hint="From the SRD.">
         <li className={styles.rule}>
           <Switch
             label="Sub-par characters"
@@ -302,7 +301,7 @@ export function CreatingCharactersForm() {
         </li>
       </RulesSection>
 
-      <RulesSection title="House rules" hint="Rules that aren't in the SRD.">
+      <RulesSection title="House rules" hint="Not in the SRD.">
         <li className={styles.rule}>
           <Switch
             label="4d6 drop lowest"
@@ -460,7 +459,7 @@ function PlayRuleSection({
   fields: ReadonlyArray<keyof Ruleset>;
   group: PlayRuleGroup;
   title: string;
-  hint: string;
+  hint?: string;
   saving: boolean;
   onSave: (patch: RulesChange) => Promise<boolean>;
 }) {
@@ -517,7 +516,7 @@ export function RulesOfPlayForm() {
         fields={fields}
         group="optional"
         title="Optional rules"
-        hint="Optional rules from the SRD."
+        hint="From the SRD."
         saving={saving}
         onSave={save}
       />
@@ -525,7 +524,6 @@ export function RulesOfPlayForm() {
         fields={fields}
         group="retainers"
         title="Retainers and companions"
-        hint="Rules for party members who aren't player characters."
         saving={saving}
         onSave={save}
       />
@@ -533,7 +531,7 @@ export function RulesOfPlayForm() {
         fields={fields}
         group="house"
         title="House rules"
-        hint="Rules that aren't in the SRD."
+        hint="Not in the SRD."
         saving={saving}
         onSave={save}
       />
@@ -545,7 +543,7 @@ export function RulesOfPlayForm() {
             if (!open) setConfirm(false);
           }}
           title="Use standard B/X rules of play?"
-          description="This sets every rule of play to standard B/X and discards the changes you made."
+          description="This discards your changes to the rules of play."
           confirmLabel="Use standard B/X"
           tone="danger"
           returnFocus={firstRule}

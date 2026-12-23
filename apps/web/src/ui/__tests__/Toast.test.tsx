@@ -137,12 +137,12 @@ describe('toast', () => {
     expect(assertive).toBeEmptyDOMElement();
   });
 
-  it('closes from the dismiss button', () => {
+  it('closes from its Close button', () => {
     render(<Toaster />);
     act(() => {
       toast.error("Wren can't attack in melee");
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Dismiss notification' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Close notification' }));
     act(() => vi.advanceTimersByTime(TOAST_EXIT_MS));
     expect(items()).toHaveLength(0);
     expect(liveRegion('assertive')).toBeEmptyDOMElement();

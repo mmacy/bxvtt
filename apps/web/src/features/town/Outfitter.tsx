@@ -112,7 +112,6 @@ export function Outfitter() {
                 tone="warning"
                 title={`${problem.memberName} can't buy that`}
                 onDismiss={() => clearProblem(problem.memberId)}
-                dismissLabel="Dismiss"
               >
                 {`${problem.message} Items remain in ${problem.memberName}'s cart.`}
               </Banner>

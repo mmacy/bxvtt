@@ -75,7 +75,7 @@ function Waiting({
           </Banner>
         </div>
       ) : (
-        <div className={styles.page} role="status" aria-label="Loading the adventure module">
+        <div className={styles.page} role="status" aria-label="Loading">
           <div className={styles.skeleton}>
             <Skeleton width="40%" height="var(--text-3xl)" />
             <Skeleton lines={4} />

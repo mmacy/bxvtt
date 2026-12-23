@@ -20,6 +20,7 @@ import {
   Field,
   IconButton,
   Panel,
+  PlayerChip,
   TextInput,
 } from '@/ui';
 import { characterLine } from './party';
@@ -53,7 +54,7 @@ function NameForLink({ table }: { table: TableDetail }) {
     try {
       await update({ name: trimmed });
       const named = await getApi().getTable(table.id);
-      if (named.invite_code !== undefined) await copyInviteLink(named.invite_code, null);
+      if (named.invite_code !== undefined) await copyInviteLink(named.invite_code);
       // The link takes the form's place.
       store.getState().receiveTable(named);
     } catch (problem) {
@@ -90,22 +91,22 @@ function Invite({ table }: { table: TableDetail }) {
   const rescue = useFocusRescue();
 
   const replace = async () => {
-    // strings-ui.md has no notice for a replaced link. The new link in the field is what the person sees.
     await request(() => getApi().regenerateInviteCode(table.id), {
-      errorTitle: "Couldn't replace invite link",
+      success: 'Invite link replaced',
+      errorTitle: "Couldn't replace the invite link",
     });
   };
 
   return (
     <div ref={rescue} data-invite="" className={styles.invite}>
-      <p className={styles.muted}>Anyone with this link can join, now or at any point in the game.</p>
+      <p className={styles.muted}>Anyone with this link can join.</p>
       {code !== undefined ? (
         <>
           <CopyField
             value={inviteLink(code)}
             label="Invite link"
             copyLabel="Copy link"
-            onCopy={() => void copyInviteLink(code, null)}
+            onCopy={() => void copyInviteLink(code)}
           />
           <Button size="sm" variant="ghost" icon="refresh" onClick={() => setReplacing(true)}>
             Replace link
@@ -114,7 +115,7 @@ function Invite({ table }: { table: TableDetail }) {
             open={replacing}
             onOpenChange={setReplacing}
             title="Replace the invite link?"
-            description="The current link stops working. Everyone already in the game stays in it."
+            description="The current link stops working."
             confirmLabel="Replace link"
             onConfirm={replace}
           />
@@ -143,7 +144,6 @@ export function FriendsPanel({ table }: { table: TableDetail }) {
 
   const remove = async (member: Member) => {
     const result = await request(() => getApi().removeMember(table.id, member.user_id), {
-      success: `You removed ${member.name}.`,
       errorTitle: `Couldn't remove ${member.name}`,
     });
     if (result.ok)
@@ -161,7 +161,9 @@ export function FriendsPanel({ table }: { table: TableDetail }) {
                 <div className={styles.grow}>
                   <p className={styles.personName}>
                     {member.name}
-                    {member.user_id === me && <span className={styles.muted}> (you)</span>}
+                    {member.user_id === me && (
+                      <PlayerChip name={member.name} color={member.color} label="You" />
+                    )}
                   </p>
                   <p className={styles.muted}>{characterLine(table.roster, member.user_id)}</p>
                 </div>
@@ -197,7 +199,7 @@ export function FriendsPanel({ table }: { table: TableDetail }) {
           open
           onOpenChange={(open) => !open && setRemoving(null)}
           title={`Remove ${removing.name} from the game?`}
-          description={`${removing.name}'s characters stay in the party, and anyone can play them. The invite link is replaced, so the old one stops working.`}
+          description={`${removing.name}'s characters stay in the party, and anyone can play them. The current invite link stops working.`}
           confirmLabel="Remove"
           tone="danger"
           returnFocus={afterRemoval}
