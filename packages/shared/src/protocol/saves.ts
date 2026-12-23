@@ -58,7 +58,8 @@ export const RestoreQuestion = z.strictObject({
   ends_at: Timestamp,
   /**
    * Who hasn't answered, of the people whom the question waits for. Someone who becomes away or leaves drops off the
-   * list, and someone who was asked is on it again once they are back. When it is empty, the server restores the save.
+   * list, and someone who was asked is on it again once they are back. Someone who is away only because a round or the
+   * party waited for them stays on it for the first 2 minutes. When it is empty, the server restores the save.
    */
   waiting: z.array(UserId),
   /** Who agreed. */
@@ -77,7 +78,7 @@ export const RestoreQuestionEnd = z.strictObject({
    * - `refused`: `by_user_id` wants to keep playing.
    * - `withdrawn`: the person who asked took the question back, or left the game.
    * - `lapsed`: the time ran out. `unanswered` lists who was here and didn't answer.
-   * - `failed`: everyone agreed and the restore failed, so nothing changed. `problem` says why.
+   * - `failed`: everyone agreed and the restore failed, or somebody deleted the save, so nothing changed. `problem` says why.
    */
   reason: z.enum(['restored', 'refused', 'withdrawn', 'lapsed', 'failed']),
   by_user_id: UserId.nullable(),

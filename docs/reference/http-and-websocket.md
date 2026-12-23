@@ -492,7 +492,7 @@ A `RestoreQuestion` has these members:
 - **`save`:** the `SaveEntry` the question is about.
 - **`user_id`:** the person who asked.
 - **`asked_at`** and **`ends_at`:** when the question opened, and when it ends if someone hasn't answered.
-- **`waiting`:** the IDs of the people present who still have to answer.
+- **`waiting`:** the IDs of the people who still have to answer. It can include a person who is in `presence.away` because a battle round or the party waited for them, until 2 minutes after the question opened.
 - **`agreed`:** the IDs of the people who agreed.
 
 Every member receives a `restore_question` frame when the question opens, when `waiting` or `agreed` changes, and when the question ends. The last frame has `question: null` and an `ended` object. `ended.id` and `ended.user_id` identify the question and the asker, and `ended.reason` is one of these:
@@ -502,8 +502,8 @@ Every member receives a `restore_question` frame when the question opens, when `
 | `restored` | The server restored the save. | `by_user_id` is the asker, or the person who restored a save at once while the question was open. |
 | `refused` | One person refused. | `by_user_id` is that person. |
 | `withdrawn` | The asker withdrew the question or is no longer in the game. | `by_user_id` is the asker. |
-| `lapsed` | Five minutes passed. | `unanswered` lists the people present who hadn't answered. |
-| `failed` | Everyone agreed, but the restore failed. | `problem` has the `code` and `detail`. |
+| `lapsed` | Five minutes passed. | `unanswered` lists the people who were still in `waiting`. |
+| `failed` | Everyone agreed, but the restore failed, or somebody deleted the save. | `problem` has the `code` and `detail`. |
 
 A question also ends when the server restarts, and no frame says so. The `snapshot` after the reconnect has `restore_question: null`.
 

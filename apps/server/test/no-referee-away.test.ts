@@ -857,3 +857,29 @@ describe.each(['battle', 'tactical'] as const)('a battle (%s) ends', (mode) => {
 });
 
 const endTurn = (id: string) => send(alice, id, { command_type: 'end_tactical_turn', character_id: ODO });
+
+describe('a restore in the middle of a battle', () => {
+  it.each(['battle', 'tactical'] as const)('starts the round afresh (%s)', async (mode) => {
+    const game = await fight(mode);
+    const { id, tabs: open } = game;
+    const save = await alice.client.createSave(id, 'In the fight');
+    if (mode === 'tactical') await alice.client.openTacticalRound(id);
+    else await alice.client.declare(id, WREN, hold);
+    // The round has waited so long for Bob that anyone may give his character's orders.
+    await pass(5 * MINUTE + 20 * SECOND);
+    expect(open.alice.presence?.long_waits).toContain(ODO);
+    await bob.client.setAway(id, true);
+    open.cass.drop();
+    await cass.client.leaveTable(id);
+    const { game: restored } = await alice.client.askToRestore(id, save.id);
+    expect(restored).toMatchObject({ mode, revision: 0 });
+    if (mode === 'tactical')
+      expect(await alice.client.getTactical(id)).toMatchObject({ round_open: false, declarations: {} });
+    else expect((await alice.client.getDeclarations(id))?.declarations).toEqual({});
+    await pass(SECOND);
+    expect(open.alice.presence?.long_waits).toEqual([]);
+    // Bob is still away, so Alice stands in for him, and the battle goes to its end.
+    expect(awayIds(open.alice)).toEqual([bob.id]);
+    expect((await playOut(alice, id, WREN)).mode).toBe('exploring');
+  });
+});

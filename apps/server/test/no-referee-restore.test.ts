@@ -2,10 +2,10 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { BxvttClient, isProblem } from '@bxvtt/shared/client';
+import { BxvttClient, BxvttProblemError, isProblem } from '@bxvtt/shared/client';
 import type { Command, RestoreQuestion, RestoreQuestionEnd, SaveEntry } from '@bxvtt/shared/protocol';
 import { LIMITS } from '@bxvtt/shared/protocol';
-import { BxapiProblem } from '../src/bxapi';
+import { BxapiProblem, BxapiUnreachable } from '../src/bxapi';
 import type { TestServer, TestUser } from './helpers';
 import { createCharacter, createTable, createUser, startServer, waitFor } from './helpers';
 import { clock, pass, Tab, tabs } from './tabs';
@@ -106,13 +106,14 @@ const force = async (id: string, command: Command): Promise<void> => {
   expect(result.rejections).toEqual([]);
 };
 
-/** Makes bxapi refuse every new save. */
-const refuseSaves = (): void => {
+const NO_SAVE = new BxapiProblem(500, { code: 'internal', detail: 'No.' } as never, null);
+
+/** Makes every new save fail in bxapi. */
+const refuseSaves = (error: Error = NO_SAVE): void => {
   const { bxapi } = server.server.ctx;
   const post = bxapi.post.bind(bxapi);
   vi.spyOn(bxapi, 'post').mockImplementation(async (path, body, options) => {
-    if (path.endsWith('/saves'))
-      throw new BxapiProblem(500, { code: 'internal', detail: 'No.' } as never, null);
+    if (path.endsWith('/saves')) throw error;
     return (await post(path, body, options)) as never;
   });
 };
@@ -272,6 +273,30 @@ describe('a question to the others', () => {
     expect(await mode(game.id)).toBe('town');
   });
 
+  it('gives an idle person the same two minutes when the party already waited for them', async () => {
+    const game = await begin();
+    game.tabs.alice.busy = game.tabs.bob.busy = false;
+    await pass(MINUTE + 50 * SECOND);
+    // Cass has no character, so the longest idle of the two who can act is away 10 seconds later.
+    await ask(cass, game);
+    await pass(30 * SECOND);
+    const { away } = game.tabs.cass.presence ?? {};
+    expect(away).toHaveLength(1);
+    expect(waiting(game.tabs.cass)).toEqual([alice.id, bob.id]);
+    expect(await mode(game.id)).toBe('exploring');
+    // `mode` was no order of Alice's, so both have now done nothing since the question opened.
+    await pass(MINUTE + 40 * SECOND);
+    expect(await ended(game.tabs.cass)).toMatchObject({ reason: 'restored', by_user_id: cass.id });
+  });
+
+  it('ends when somebody deletes the save', async () => {
+    const game = await begin();
+    await ask(alice, game);
+    await bob.client.deleteSave(game.id, game.save.id);
+    await pass(SECOND);
+    expect(await ended(game.tabs.alice)).toMatchObject({ reason: 'failed', problem: { code: 'not_found' } });
+  });
+
   it('goes on without a person who leaves, or whose browser goes', async () => {
     const game = await begin();
     await ask(alice, game);
@@ -390,6 +415,82 @@ describe('the save that the server makes first', () => {
     expect(kept).toHaveLength(LIMITS.autosaves + 1);
     // It still restores.
     expect((await alice.client.askToRestore(id, oldest.id)).game?.mode).toBe('exploring');
+    // The next autosave brings the count back to the limit.
+    await fill(1);
+    expect(await automatic(id)).toHaveLength(LIMITS.autosaves);
+  });
+
+  /** A game that only Alice is in, and everything about it that a restore changes. */
+  const alone = async () => {
+    const game = await begin();
+    await bob.client.leaveTable(game.id);
+    await cass.client.leaveTable(game.id);
+    const rows = () => {
+      const { db, tables } = server.server.ctx;
+      return {
+        session: tables.game(game.id)?.sessionId,
+        roster: db.all('SELECT * FROM roster WHERE table_id = ? ORDER BY id', game.id),
+        seats: db.all('SELECT * FROM seats WHERE table_id = ? ORDER BY member_id', game.id),
+        saves: db.all('SELECT id FROM saves WHERE table_id = ? ORDER BY id', game.id),
+      };
+    };
+    return { game, rows };
+  };
+
+  it.each([
+    ['has no storage left', new BxapiProblem(507, { code: 'storage_full', detail: 'Full.' } as never, null)],
+    ['never answers', new BxapiUnreachable("bxapi didn't answer.", true)],
+  ])('leaves the game as it was when bxapi %s', async (_when, error) => {
+    const { game, rows } = await alone();
+    const before = rows();
+    refuseSaves(error);
+    expect(await outcome(alice.client.askToRestore(game.id, game.save.id))).toMatch(/^restore_not_saved:/);
+    expect(rows()).toEqual(before);
+    expect(await mode(game.id)).toBe('exploring');
+  });
+
+  it('leaves the game as it was when the server cannot read all of the restored one', async () => {
+    const { game, rows } = await alone();
+    const before = rows();
+    const { bxapi } = server.server.ctx;
+    const get = bxapi.get.bind(bxapi);
+    vi.spyOn(bxapi, 'get').mockImplementation(async (path, options) => {
+      if (path.endsWith('/referee-view')) throw NO_SAVE;
+      return (await get(path, options)) as never;
+    });
+    expect(await outcome(alice.client.askToRestore(game.id, game.save.id))).toMatch(/^bxapi_error:/);
+    expect(rows()).toEqual(before);
+    expect(await mode(game.id)).toBe('exploring');
+  });
+});
+
+describe('an order that waits while the game is restored', () => {
+  it('is refused, and never reaches the restored game', async () => {
+    const game = await begin();
+    await bob.client.leaveTable(game.id);
+    await cass.client.leaveTable(game.id);
+    await alice.client.askToRestore(game.id, game.save.id);
+    // Both the game now and the one after the next restore are at revision 0.
+    const { ctx } = server.server;
+    let release = (): void => undefined;
+    const held = ctx.game.locked(game.id, () => new Promise<void>((resolve) => (release = resolve)));
+    const user = await alice.client.me();
+    const restore = ctx.game.restores.ask(game.id, user, game.save.id);
+    const command: Command = { command_type: 'enter_dungeon', dungeon_id: 'barrow' };
+    const order = outcome(
+      ctx.game
+        .command(game.id, user, 'player', { command, expected_revision: 0 }, 'req_order')
+        .catch((error) => {
+          throw new BxvttProblemError({ code: error.code, detail: error.message } as never);
+        }),
+    );
+    // The command looks its type up before it waits for the lock.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    release();
+    await held;
+    await restore;
+    expect(await order).toMatch(/^revision_conflict: The game changed/);
+    expect(await mode(game.id)).toBe('town');
   });
 });
 
@@ -496,6 +597,16 @@ describe('who plays whom after a restore', () => {
     expect(await players(id)).toEqual({ Wren: alice.id, Odo: alice.id });
   });
 
+  it('is nobody on the roster either, for a character someone took after the save', async () => {
+    const { id } = await pair();
+    await bob.client.leaveTable(id);
+    const save = await alice.client.createSave(id, 'Without Bob');
+    await alice.client.setSeat(id, ODO, alice.id);
+    await alice.client.askToRestore(id, save.id);
+    expect(await seats(id)).toEqual({ Wren: alice.id, Odo: null });
+    expect(await players(id)).toEqual({ Wren: alice.id, Odo: bob.id });
+  });
+
   it('leaves out a ready-made character who joined later, until that moment is restored', async () => {
     const { id, save } = await pair();
     await alice.client.askToRestore(id, save.id);
@@ -540,6 +651,25 @@ describe('who plays whom after a restore', () => {
     // The characters that only saves held go with the game.
     await alice.client.deleteTable(id);
     expect(server.server.ctx.db.all('SELECT id FROM characters WHERE table_id = ?', id)).toEqual([]);
+  });
+
+  it('deletes a ready-made character with the last save that has it', async () => {
+    const { id } = await pair();
+    await alice.client.askToRestore(id, (await alice.client.listSaves(id)).items.at(-1)?.id ?? '');
+    const rolled = (await alice.client.rollGameMember(id, { seed: 5 })).game.view.party.at(-1);
+    const entry = (await alice.client.getTable(id)).roster.find((each) => each.name === rolled?.name);
+    const kept = () =>
+      server.server.ctx.db.get('SELECT id FROM characters WHERE id = ?', entry?.character_id ?? '');
+    const save = await alice.client.createSave(id, 'With them');
+    const other = await alice.client.createSave(id, 'With them too');
+    // A save that goes leaves alone a character that is still in the game.
+    await alice.client.deleteSave(id, other.id);
+    expect(kept()).toBeDefined();
+    await alice.client.removeGameMember(id, rolled?.id ?? '', null);
+    await alice.client.removeFromRoster(id, entry?.id ?? '');
+    expect(kept()).toBeDefined();
+    await alice.client.deleteSave(id, save.id);
+    expect(kept()).toBeUndefined();
   });
 
   it('lets a person bring their own character again who joined after the save', async () => {

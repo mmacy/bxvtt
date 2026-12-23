@@ -251,30 +251,32 @@ The server keeps absences in memory. After a restart, nobody has stepped away, e
 
 Any member of a game with no referee may ask to restore a save. If nobody else is present, the server restores it at once. Otherwise the server opens a question to the others who are present, and play continues while they answer. `RestoreQuestions` in `apps/server/src/game/restores.ts` implements the questions, and each game has at most one open.
 
-The server restores the save when everyone it asked who is still present has agreed, and the asker or someone who agreed is present. A person who becomes away or leaves the game drops off the list, and one who comes back while the question is open is on it again. The game waits for each person who hasn't answered, so a person who does nothing for 2 minutes after the question opens becomes away.
+The server restores the save when everyone it asked who is still present has agreed, and the asker or someone who agreed is present. A person who becomes away or leaves the game drops off the list, and one who comes back while the question is open is on it again. The game waits for each person who hasn't answered, so a person who does nothing for 2 minutes after the question opens becomes away. If a battle round or the party was already waiting for an idle person, that wait can make them away sooner, and others can then give their orders, but the person keeps their say in the question for the full 2 minutes.
 
 A question ends without a restore in these cases:
 
 - One person refuses.
 - The asker withdraws it, leaves the game, or is removed.
 - Five minutes pass.
-- The restore fails. The question's `failed` end states why.
+- The restore fails, or somebody deletes the save. The question's `failed` end states why.
 - The server restarts, because it keeps questions in memory.
 
 `restoreNeedsAgreement` in `apps/server/src/game/authority.ts` holds the one exception: in a `finished` game, any member restores a save at once.
 
 The server restores in this order, under the table's lock:
 
-1. `bxapi` restores the save into a new session, and the server reads its player view.
-2. The server saves the current moment as an autosave, so the people can undo the restore. The limit on autosaves never removes the save being restored, or one that an open question is about, so a game can have one autosave more than the limit for a while.
+1. `bxapi` restores the save into a new session, and the server reads everything it needs from that session.
+2. The server saves the current moment as an autosave, so the people can undo the restore. The limit on autosaves never removes the save being restored, or one that an open question is about, so a game can have more autosaves than the limit until the server makes the next one.
 3. The seats recorded in the save decide who plays each character, and the roster follows them.
 4. The game moves to the new session.
 
 When step 1 or 2 fails, the server deletes the new session and the game stays as it was. The server skips step 2 for a finished game, and for a game that `bxapi` no longer has.
 
+The server refuses an order that was waiting for the lock during the restore, with `revision_conflict`. The sender chose it for the game that was replaced, and `expected_revision` can't show that, because every restored session starts at revision 0. `GameService.lockedOrder` makes this check.
+
 The roster follows the seats by these rules:
 
-- **A character in the restored party:** the person in the seat is the player on the roster. If the character left the roster after the save, it gets a new entry. An empty seat leaves the player on the roster unchanged.
+- **A character in the restored party:** the person in the seat is the player on the roster. If the character left the roster after the save, it gets a new entry. If the seat is empty, the roster entry goes to the person who made the character.
 - **A ready-made character that joined after the save:** it leaves the roster.
 - **A stored character that joined after the save:** it stays on the roster, outside the party. Its player is the person who made it, who can bring it into the party again.
 
@@ -300,7 +302,7 @@ The server makes the characters one at a time under the table's lock and sends t
 A ready-made character belongs to its game. Its row in `characters` has the game's ID in `table_id`, a column that database layout version 18 adds, with these effects:
 
 - It isn't in the list of the person who rolled it, doesn't count toward their limit on characters, and can't join another game.
-- The server deletes it, in `bxapi` too, when it is replaced, when it leaves the roster, and when the game is deleted. A character that one of the game's saves includes leaves only the roster, so that restoring the save can bring it back. The server deletes that character with the game.
+- The server deletes it, in `bxapi` too, when it is replaced, when it leaves the roster, and when the game is deleted. A character that one of the game's saves includes leaves only the roster, so that restoring the save can bring it back. The server deletes that character with the last save that includes it, or with the game.
 - It stays when the person who rolled it leaves the game or deletes their profile.
 
 ### From gathering to finished

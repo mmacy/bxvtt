@@ -130,6 +130,14 @@ export interface CommandMeta {
   stoodIn?: StoodIn[];
 }
 
+/** What the server reads of a session to hold it in memory. */
+export interface SessionParts {
+  info: SessionInfo;
+  view: PlayerView;
+  commands: SessionCommands;
+  refereeView: RefereeView;
+}
+
 /** The most attempts the server makes at one command when bxapi is busy or the connection drops. */
 const MAX_ATTEMPTS = 4;
 
@@ -289,6 +297,30 @@ export class GameService {
   }
 
   /**
+   * Runs a person's order as {@link GameService.locked} does. In a game with no referee, it refuses an order that waited
+   * while a restore moved the game to another session. The order was for the game that the restore replaced, and its
+   * revision can't tell, because every restored session starts at revision 0.
+   *
+   * @param tableId - The table ID.
+   * @param userId - The person, who hears about the conflict.
+   * @param fn - The work.
+   * @throws ApiError `revision_conflict` when the game was restored in the meantime.
+   */
+  lockedOrder<T>(tableId: string, userId: string, fn: () => Promise<T>): Promise<T> {
+    if (this.ctx.tables.isRefereed(tableId)) return this.locked(tableId, fn);
+    const sentTo = this.ctx.tables.game(tableId)?.sessionId;
+    return this.locked(tableId, async () => {
+      const now = this.ctx.tables.game(tableId)?.sessionId;
+      if (sentTo !== undefined && now !== undefined && now !== sentTo) {
+        const live = await this.require(tableId);
+        this.notifyConflict(tableId, userId);
+        throw new ApiError('revision_conflict', this.changedFirst(tableId), { revision: live.revision });
+      }
+      return fn();
+    });
+  }
+
+  /**
    * Returns the table's game, reading it from bxapi when the server hasn't yet.
    *
    * @param tableId - The table ID.
@@ -354,17 +386,9 @@ export class GameService {
    * @param sessionId - The session ID.
    */
   async load(tableId: string, sessionId: string): Promise<LiveGame> {
-    let info: SessionInfo;
-    let view: PlayerView;
-    let commands: SessionCommands;
-    let refereeView: RefereeView;
+    let parts: SessionParts;
     try {
-      [info, view, commands, refereeView] = await Promise.all([
-        this.readSession<SessionInfo>(sessionId, ''),
-        this.readSession<PlayerView>(sessionId, '/view'),
-        this.readSession<SessionCommands>(sessionId, '/commands'),
-        this.readSession<RefereeView>(sessionId, '/referee-view'),
-      ]);
+      parts = await this.readParts(sessionId);
     } catch (error) {
       if (isMissingSession(error)) throw this.sessionLost(tableId, sessionId);
       if (error instanceof BxapiProblem && error.code === 'session_unreadable') {
@@ -376,6 +400,27 @@ export class GameService {
       }
       throw toApiError(error);
     }
+    return this.hold(tableId, sessionId, parts);
+  }
+
+  /**
+   * Reads everything that the server holds of a session, and changes nothing.
+   *
+   * @param sessionId - The session ID.
+   */
+  async readParts(sessionId: string): Promise<SessionParts> {
+    const [info, view, commands, refereeView] = await Promise.all([
+      this.readSession<SessionInfo>(sessionId, ''),
+      this.readSession<PlayerView>(sessionId, '/view'),
+      this.readSession<SessionCommands>(sessionId, '/commands'),
+      this.readSession<RefereeView>(sessionId, '/referee-view'),
+    ]);
+    return { info, view, commands, refereeView };
+  }
+
+  /** Takes a session that the server just read into memory. */
+  private hold(tableId: string, sessionId: string, parts: SessionParts): LiveGame {
+    const { info, view, commands, refereeView } = parts;
     this.noteSessionFound(tableId, sessionId);
     const previous = this.live.get(tableId);
     const labels = previous?.sessionId === sessionId ? previous.labels : newLabelBook();
@@ -1047,6 +1092,7 @@ export class GameService {
    * @param restoredFrom - The save ID.
    * @param user - The person who restored it.
    * @param record - The adventure facts to record for the new session.
+   * @param parts - What the server read of the new session, so that nothing can fail between the old game and the new.
    */
   async moveToRestoredLocked(
     tableId: string,
@@ -1054,6 +1100,7 @@ export class GameService {
     restoredFrom: string,
     user: User,
     record: Omit<GameRecord, 'mode' | 'ended' | 'started_at'>,
+    parts: SessionParts,
   ): Promise<LiveGame> {
     this.ctx.db.transaction(() => {
       this.ctx.tables.setGame(tableId, {
@@ -1070,7 +1117,7 @@ export class GameService {
       this.ctx.db.run('DELETE FROM declarations WHERE table_id = ?', tableId);
       this.ctx.db.run('DELETE FROM tactical_declarations WHERE table_id = ?', tableId);
     });
-    const live = await this.load(tableId, session.id);
+    const live = this.hold(tableId, session.id, parts);
     this.ctx.tables.notePlayed(tableId, null);
     // The session the restore replaced is unreachable now. Its saves are documents of their own, so they stay.
     await this.ctx.janitor.retireSessionsLocked(tableId);
@@ -1128,7 +1175,7 @@ export class GameService {
     if (role !== 'referee' && info.class !== 'referee' && 'source' in command) {
       throw new ApiError('referee_required', "Only a referee can set a command's source.");
     }
-    return this.locked(tableId, async () => {
+    return this.lockedOrder(tableId, user.id, async () => {
       const live = await this.require(tableId);
       this.checkRevision(live, request.expected_revision, user.id);
       const sessionPlays =
@@ -1244,7 +1291,7 @@ export class GameService {
     requestId: string,
   ): Promise<CommandResult> {
     this.ctx.away.ordered(tableId, user.id);
-    return this.locked(tableId, async () => {
+    return this.lockedOrder(tableId, user.id, async () => {
       const live = await this.require(tableId);
       // The person may have left while the request waited for the lock.
       if (!this.ctx.tables.isRefereed(tableId)) this.ctx.tables.requireMember(tableId, user);
@@ -1341,7 +1388,7 @@ export class GameService {
     requestId: string,
   ): Promise<CommandResult> {
     this.ctx.away.ordered(tableId, user.id);
-    return this.locked(tableId, async () => {
+    return this.lockedOrder(tableId, user.id, async () => {
       const live = await this.require(tableId);
       this.checkRevision(live, request.expected_revision, user.id);
       if (role !== 'referee') this.checkPlayerRemoval(live, user, memberId);
@@ -1387,7 +1434,7 @@ export class GameService {
    */
   async handOver(tableId: string, user: User, memberId: string, toUserId: string | null): Promise<Seat[]> {
     this.ctx.away.ordered(tableId, user.id);
-    return this.locked(tableId, async () => {
+    return this.lockedOrder(tableId, user.id, async () => {
       const live = await this.require(tableId);
       const seat = readSeats(this.ctx.db, tableId, live.sessionId).find(
         (each) => each.member_id === memberId,

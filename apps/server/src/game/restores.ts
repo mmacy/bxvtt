@@ -211,10 +211,10 @@ export class RestoreQuestions {
     return `${name} wants to restore ${what}, saved at ${clock}.`;
   }
 
-  /** The people here who still have to answer. */
+  /** The people with a say who still have to answer. */
   private waiting(tableId: string, question: OpenQuestion): string[] {
     return this.ctx.away
-      .here(tableId)
+      .withSay(tableId, question.askedAt)
       .filter((id) => question.asked.has(id) && !question.agreed.has(id) && id !== question.askerId);
   }
 
@@ -282,11 +282,19 @@ export class RestoreQuestions {
     }
   }
 
-  /** Ends a question whose asker left or whose time ran out, and restores when nobody is left to answer. */
+  /** Ends a question whose asker left, whose save is gone, or whose time ran out, and restores when nobody is left to answer. */
   private check(tableId: string, question: OpenQuestion): void {
     if (this.ctx.tables.roleOf(tableId, question.askerId) === null) {
       this.end(tableId, 'withdrawn', { by: question.askerId });
       return;
+    }
+    if (!question.settling) {
+      try {
+        this.saves.row(tableId, question.save.id);
+      } catch (error) {
+        this.end(tableId, 'failed', { problem: problemOf(error) });
+        return;
+      }
     }
     if (!question.settling && this.time() - question.askedAt >= QUESTION_MS) {
       this.end(tableId, 'lapsed', { unanswered: this.waiting(tableId, question) });
@@ -326,15 +334,7 @@ export class RestoreQuestions {
     } catch (error) {
       if (!(error instanceof ApiError))
         this.ctx.log.error({ err: error, table: tableId }, 'a restore failed');
-      this.tellEnd(tableId, question, 'failed', {
-        problem:
-          error instanceof ApiError
-            ? { code: error.code, detail: error.message }
-            : {
-                code: 'internal_error',
-                detail: 'Something went wrong on the server. Ask the server host to check the server logs.',
-              },
-      });
+      this.tellEnd(tableId, question, 'failed', { problem: problemOf(error) });
     } finally {
       question.settling = false;
     }
@@ -346,6 +346,16 @@ interface EndDetails {
   by?: string | null;
   unanswered?: string[];
   problem?: RestoreQuestionEnd['problem'];
+}
+
+/** What everyone hears of an error that ended a question. */
+function problemOf(error: unknown): RestoreQuestionEnd['problem'] {
+  return error instanceof ApiError
+    ? { code: error.code, detail: error.message }
+    : {
+        code: 'internal_error',
+        detail: 'Something went wrong on the server. Ask the server host to check the server logs.',
+      };
 }
 
 /** The path parameters of an answer. */

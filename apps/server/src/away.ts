@@ -275,6 +275,23 @@ export class AwayService {
   }
 
   /**
+   * The people who have a say in a question that opened at some moment: everyone who is here, and until
+   * {@link IDLE_MS} after that moment, everyone who is away only because they did nothing while the game waited for them.
+   * Without the second part, a round that already waited for an idle person would take their say from them early.
+   *
+   * @param tableId - The game.
+   * @param since - When the question opened.
+   * @returns Their user IDs, in the order they joined.
+   */
+  withSay(tableId: string, since: number): string[] {
+    const here = new Set(this.here(tableId));
+    const early = this.now() - since < IDLE_MS;
+    return [...(this.games.get(tableId)?.people ?? [])].flatMap(([id, person]) =>
+      here.has(id) || (early && person.steppedAt === null && !this.gone(person)) ? [id] : [],
+    );
+  }
+
+  /**
    * Who is connected to a table and, in a game with no referee, who is away.
    *
    * @param tableId - The table.

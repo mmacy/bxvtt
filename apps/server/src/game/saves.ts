@@ -12,7 +12,7 @@ import { ApiError, notFound, parseBody } from '../errors';
 import type { GameRecord } from '../tables';
 import { personName } from './authority';
 import { copySeats, rosterFollowsSeats, snapshotSeats } from './seats';
-import type { GameService, LiveGame } from './service';
+import type { GameService, LiveGame, SessionParts } from './service';
 
 /** The path parameters of a save route. */
 const SaveParams = z.object({ tableId: z.string(), saveId: z.string() });
@@ -248,8 +248,24 @@ export class SaveService {
           continue;
         }
       }
-      this.ctx.db.run('DELETE FROM saves WHERE id = ?', id);
+      await this.forget(tableId, id);
     }
+  }
+
+  /**
+   * Forgets a save that bxapi deleted, and the ready-made characters that only this save kept.
+   *
+   * @param tableId - The table ID.
+   * @param saveId - The save ID.
+   */
+  async forget(tableId: string, saveId: string): Promise<void> {
+    const row = this.ctx.db.get(
+      'SELECT seats_json FROM saves WHERE id = ? AND table_id = ?',
+      saveId,
+      tableId,
+    );
+    this.ctx.db.run('DELETE FROM saves WHERE id = ?', saveId);
+    if (row !== undefined) await this.ctx.characters.discardUnsaved(tableId, strOrNull(row, 'seats_json'));
   }
 
   /**
@@ -348,11 +364,9 @@ export class SaveService {
         throw error;
       }
     }, REFUSED_DOCUMENT.save);
-    let view: PlayerView;
+    let parts: SessionParts;
     try {
-      view = await callBxapi(() =>
-        this.ctx.bxapi.get<PlayerView>(`/v1/sessions/${encodeURIComponent(session.id)}/view`),
-      );
+      parts = await callBxapi(() => this.game.readParts(session.id));
       if (!refereed) await this.saveMomentLocked(tableId, save);
     } catch (error) {
       await this.game.discardSession(session.id);
@@ -364,12 +378,9 @@ export class SaveService {
       tableId,
       { sessionId: str(save, 'session_id'), seatsJson: strOrNull(save, 'seats_json') },
       session.id,
-      view,
+      parts.view,
     );
-    if (!refereed) {
-      const gone = rosterFollowsSeats(this.ctx.db, tableId, seats);
-      for (const characterId of gone) await this.ctx.characters.discardReadyMade(characterId);
-    }
+    const gone = refereed ? [] : rosterFollowsSeats(this.ctx.db, tableId, seats);
     const lastRecord = previous?.record ??
       this.lastRecordFor(tableId) ?? {
         adventure_id: null,
@@ -384,14 +395,16 @@ export class SaveService {
     // The save records the adventure its game started on. A save from before the server recorded it has none, and
     // the restored game then shows no stocking.
     const startedOn = strOrNull(save, 'started_on');
-    const live = await this.game.moveToRestoredLocked(tableId, session, saveId, user, {
+    const record = {
       adventure_id: lastRecord.adventure_id,
       adventure_name: session.adventure_name,
       dungeon_names: lastRecord.dungeon_names,
       ...(earlier?.includes(savedFrom) === true ? { sessions: [...earlier, session.id] } : {}),
       ...(startedOn === null ? {} : { started_on: startedOn }),
       ...(num(save, 'started_unread') === 1 ? { started_unread: true } : {}),
-    });
+    };
+    const live = await this.game.moveToRestoredLocked(tableId, session, saveId, user, record, parts);
+    for (const characterId of gone) await this.ctx.characters.discardReadyMade(characterId);
     this.ctx.feed.system(tableId, user.id, 'save_restored', {
       save_id: saveId,
       label: strOrNull(save, 'label'),
@@ -484,13 +497,18 @@ export function registerSaveRoutes(app: FastifyInstance, ctx: Context): void {
     const { tableId, saveId } = SaveParams.parse(request.params);
     const user = ctx.auth.user(request);
     saves.checkOwner(tableId, saveId, user);
-    try {
-      await ctx.bxapi.request('DELETE', `/v1/saves/${encodeURIComponent(saveId)}`);
-    } catch (error) {
-      if (!(error instanceof BxapiProblem && error.code === 'not_found'))
-        await callBxapi(() => Promise.reject(error));
-    }
-    ctx.db.run('DELETE FROM saves WHERE id = ?', saveId);
+    const remove = async (): Promise<void> => {
+      saves.checkOwner(tableId, saveId, user);
+      try {
+        await ctx.bxapi.request('DELETE', `/v1/saves/${encodeURIComponent(saveId)}`);
+      } catch (error) {
+        if (!(error instanceof BxapiProblem && error.code === 'not_found'))
+          await callBxapi(() => Promise.reject(error));
+      }
+      await saves.forget(tableId, saveId);
+    };
+    // In a game with no referee, a restore of this save may be bringing back a character that only the save keeps.
+    await (ctx.tables.isRefereed(tableId) ? remove() : ctx.game.locked(tableId, remove));
     return reply.status(204).send();
   });
 

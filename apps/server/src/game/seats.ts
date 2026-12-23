@@ -398,8 +398,8 @@ export function copySeats(
  * Makes the roster of a game with no referee agree with the seats of a restored session. Call it after
  * {@link copySeats}, which marks the characters that had left the game.
  *
- * - The person in a character's seat is its player on the roster too. A seat that nobody is in changes nothing there,
- *   because the seat alone says who plays a character in the party.
+ * - The person in a character's seat is its player on the roster too. A character whose seat is empty goes back to the
+ *   person who made it, so that the roster doesn't name someone who took it after the save.
  * - A character in the party that lost its roster entry after the save gets one again, while the server still has it.
  * - A ready-made character that joined after the save never did in the restored game, so it leaves the roster.
  * - A person's own character that joined after the save waits on the roster again. It goes back to the person who made
@@ -434,13 +434,14 @@ export function rosterFollowsSeats(db: Database, tableId: string, seats: readonl
     );
     for (const seat of seats) {
       if (seat.character_id === null) continue;
-      if (seat.user_id !== null)
-        db.run(
-          'UPDATE roster SET owner_user_id = ? WHERE table_id = ? AND character_id = ?',
-          seat.user_id,
-          tableId,
-          seat.character_id,
-        );
+      db.run(
+        `UPDATE roster SET owner_user_id =
+             coalesce(?, (SELECT c.owner_user_id FROM characters c WHERE c.id = roster.character_id), owner_user_id)
+          WHERE table_id = ? AND character_id = ?`,
+        seat.user_id,
+        tableId,
+        seat.character_id,
+      );
       db.run(
         `INSERT INTO roster (id, table_id, character_id, owner_user_id, position, added_at)
          SELECT ?, ?, c.id, coalesce(?, c.owner_user_id),
