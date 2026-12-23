@@ -6,7 +6,8 @@ import { resetCatalogCache } from '@/app/rules';
 import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable, type FakeApi } from '@/app/testing/renderWithTable';
 import { BattleBoard } from './BattleBoard';
-import { EncounterPanel } from './EncounterPanel';
+import { ActionBar } from '@/ui';
+import { CombatActions } from './CombatActions';
 import { acceptAll } from './judge.fixtures';
 import { resetJudgements } from './judge';
 import { resetCombatMemory } from './memory';
@@ -102,6 +103,15 @@ function row(name: string): HTMLElement {
 async function openComposer(user: ReturnType<typeof renderWithTable>['user'], name: string) {
   await user.click(within(row(name)).getByRole('button', { name: /^(Actions|Change)$/ }));
   return screen.findByRole('region', { name: `Declare for ${name}` });
+}
+
+/** The action bar, which has the item actions of an encounter. */
+function ItemBar() {
+  return (
+    <ActionBar aria-label="Party actions">
+      <CombatActions />
+    </ActionBar>
+  );
 }
 
 describe('Ready an item in the battle composer, where readying is free', () => {
@@ -209,7 +219,7 @@ describe('the encounter popover, where readying is free', () => {
   it('says that readying takes no time', async () => {
     const api = createFakeApi();
     stubRules(api);
-    const { user } = renderWithTable(<EncounterPanel />, {
+    const { user } = renderWithTable(<ItemBar />, {
       snapshot: withReadying('encounter', true, { [WREN]: [bow] }),
       api,
     });

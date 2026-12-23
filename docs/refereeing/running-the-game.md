@@ -348,7 +348,7 @@ When players talk their way past monsters or an encounter ends without a fight t
    - **Broke off:** Ends a standoff or calls off pursuit without marking the room cleared.
 3. Select **End encounter**.
 
-The encounter panel closes for everyone, and the map and the scene card return. Unless the party fought a battle in the encounter, no summary appears. After a battle that you end with **Broke off**, the summary's title names both sides, such as **The party and the goblins part ways**.
+The encounter closes for everyone. Unless the party fought a battle in the encounter, no summary appears. After a battle that you end with **Broke off**, the summary's title names both sides, such as **The party and the goblins part ways**.
 
 ### Award quest rewards, treasure, or experience
 
