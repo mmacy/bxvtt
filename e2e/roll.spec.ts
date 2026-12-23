@@ -11,6 +11,7 @@ import type { RolledDungeon, StockingRoom } from '@bxvtt/shared/protocol';
 import { REPO_ROOT } from './support/env';
 import { expect, test } from './support/fixtures';
 import { openRefereeSection, screenshot } from './support/referee';
+import { scenePanel } from './support/map';
 import { createCharacter, placeParty } from './support/table';
 import { stockingLeaks as leaks } from '../apps/server/test/stocking-markers';
 
@@ -372,7 +373,7 @@ test.describe('roll a dungeon', () => {
       .check();
     await ruth.page.getByRole('button', { name: 'Start game' }).click();
 
-    await expect(ruth.page.getByRole('main').getByRole('heading', { name: 'Hollin', level: 2 })).toBeVisible({
+    await expect(scenePanel(ruth.page).getByRole('heading', { name: 'Hollin', level: 2 })).toBeVisible({
       timeout: 20_000,
     });
     const toast = ruth.page

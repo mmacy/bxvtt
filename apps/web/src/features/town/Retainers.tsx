@@ -17,12 +17,7 @@ export function Retainers() {
   if (view === null) return null;
   return (
     <div className={styles.page}>
-      <PlaceHeader
-        icon="users"
-        title={title}
-        lead="Hire retainers, settle up with them, and dismiss them."
-        dense
-      />
+      <PlaceHeader icon="users" title={title} dense />
       <div ref={rescue} className={styles.settleSlot} data-town-settle="">
         <SettlePanel settlement={settlement} />
       </div>

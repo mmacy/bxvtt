@@ -19,11 +19,13 @@ import type {
   MapPing,
   Notes,
   Presence,
+  PersonActivity,
   Role,
   ServerMessage,
   RejoinRequestSummary,
   ServerMessageOf,
   TableDetail,
+  TownPlaceActivity,
   User,
 } from '@bxvtt/shared/protocol';
 import { contextFromPlayerView, emptyContext, type TextContext } from '@bxvtt/shared/text';
@@ -54,6 +56,8 @@ export type TableConnectionStatus = ConnectionStatus;
 /** What the store sends to the server outside HTTP. The session supplies it; a test supplies a fake. */
 export interface TableTransport {
   sendPing: (ping: MapPing) => void;
+  /** Tells the others which place in town the person has open, or that they have none. */
+  sendActivity?: (activity: TownPlaceActivity | null) => void;
   resync: () => void;
   /** Opens the connection again after it stopped because the game couldn't be loaded. */
   reconnect?: () => void;
@@ -66,6 +70,8 @@ export interface TableData {
   closeReason: CloseReason | null;
   /** Set when the server removed this user from the table. */
   removed: RemovedReason | null;
+  /** The name of the person who took their place back from this user, with `removed` set to `taken_back`. */
+  removedBy: string | null;
   /**
    * Whether this client asked to leave or delete the table and is waiting for the answer. A `removed` message
    * that arrives meanwhile is the result of the user's own action, not news from someone else.
@@ -83,6 +89,8 @@ export interface TableData {
   away: readonly AwayPerson[];
   /** The party members for whom the round has waited so long that anyone here may declare for them. */
   longWaits: readonly string[];
+  /** What the other people in a game with no referee are in the middle of. Always empty at a table with a referee. */
+  activities: readonly PersonActivity[];
   /** The game for this user's role, or `null` in the lobby. */
   game: GameState | null;
   declarations: DeclarationsState | null;
@@ -146,6 +154,8 @@ export interface TableActions {
   removePing: (id: string) => void;
   /** Sends a map ping. */
   sendPing: (ping: MapPing) => void;
+  /** Tells the others in a game with no referee which place in town the person has open, or `null` for none. */
+  sendActivity: (activity: TownPlaceActivity | null) => void;
   /** Asks the server for a new snapshot. */
   resync: () => void;
   /** Tries the connection once more after it stopped because the game couldn't be loaded. */
@@ -167,6 +177,7 @@ export function initialTableData(tableId: string): TableData {
     status: 'idle',
     closeReason: null,
     removed: null,
+    removedBy: null,
     exitRequested: false,
     ready: false,
     user: null,
@@ -175,6 +186,7 @@ export function initialTableData(tableId: string): TableData {
     online: [],
     away: [],
     longWaits: [],
+    activities: [],
     game: null,
     declarations: null,
     tactical: null,
@@ -310,6 +322,7 @@ export function reduceServerMessage(
         rejoinRequests: message.rejoin_requests ?? [],
         table: message.table,
         ...presenceOf(message.presence),
+        activities: message.activities ?? [],
         game,
         declarations: message.declarations,
         tactical: message.tactical ?? null,
@@ -321,6 +334,7 @@ export function reduceServerMessage(
         baseTextContext: buildBaseTextContext(contextForTable(state.baseTextContext, message.table), game),
         serverTimeOffsetMs: serverOffset(message.server_time, now),
         removed: null,
+        removedBy: null,
         closeReason: null,
         connectionError: null,
       };
@@ -375,13 +389,14 @@ export function reduceServerMessage(
     case 'heartbeat':
       return { serverTimeOffsetMs: serverOffset(message.server_time, now) };
     case 'removed':
-      return { removed: message.reason };
+      return { removed: message.reason, removedBy: message.name ?? null };
     case 'error':
       return { connectionError: { code: message.code, detail: message.detail } };
     case 'rejoin_requests':
       return { rejoinRequests: message.requests };
-    // No screen shows any of these yet.
     case 'activities':
+      return { activities: message.activities };
+    // No screen shows either of these.
     case 'walk_stopped':
     case 'restore_question':
       return {};
@@ -453,6 +468,8 @@ export function createTableStore(
     removePing: (id) => set((state) => ({ pings: state.pings.filter((p) => p.id !== id) })),
 
     sendPing: (ping) => transport.sendPing(ping),
+
+    sendActivity: (activity) => transport.sendActivity?.(activity),
 
     resync: () => transport.resync(),
 

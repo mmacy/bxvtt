@@ -29,12 +29,40 @@ You can add adventures of your own:
 
 You can keep 20 adventures of your own. To remove one, open its page and select **Remove adventure** in its menu. Games you started from it go on.
 
+### Join a friend's game
+
+1. Open the invite link that your friend sent you. The page shows the adventure, who plays, and where the party is.
+2. Enter your name and select **Join**. If your browser already has your name, select **Join as** followed by your name.
+
+If you're already in the game and you lost your browser, a friend can let you back in:
+
+1. Open the game's invite link in the new browser and select **I'm already in**.
+2. Select **Come back as** followed by your name, and keep the page open.
+3. Tell a friend who is playing that it's you. When they select **Let** followed by your name and **in**, the game opens with your characters.
+
+This brings back one game. Your other games and characters stay in your old browser, and a return link from there brings them over. If someone else took your place this way, your old browser says so on the home page and at the game. Select **Take it back** to get your place back at once, or **That was me** if the move was yours.
+
+## Play from another browser
+
+A return link opens all your games, tables, and characters in another browser, and nobody has to approve it.
+
+1. Select your name at the top right and select **Return link**.
+2. Select **Copy link**, and open the link in the other browser.
+3. Select **Play as** followed by your name.
+
+Anyone who has the link can play as you, so send it to nobody. If the server's address changed since you copied the link, paste it under **Open a link** on the home page at the new address.
+
+You can end your links in two ways:
+
+- **Replace link:** Every link you copied before stops working. Your other browsers stay signed in.
+- **Sign out other browsers:** Every link you copied before stops working, and every browser except this one is signed out. Use it if someone else might have your link.
+
 ## Join a table
 
 How you join depends on what your referee sent you:
 
-- **Direct invite link:** Open the link (ending in `/join/...`), enter your display name under **You're invited to a table** (or **I'm new here**), and select **Join table**.
-- **Separate server URL and invite link or code (first-time players only):** Open the server URL. Under **Open a link**, paste the invite link or the 20-character code and select **Open**. Then enter your display name and select **Join table**.
+- **Direct invite link:** Open the link (ending in `/join/...`), enter your name under **You're invited to a table** (or **I'm new here**), and select **Join table**.
+- **Separate server URL and invite link or code (first-time players only):** Open the server URL. Under **Open a link**, paste the invite link or the 20-character code and select **Open**. Then enter your name and select **Join table**.
 
 Your browser saves a secret user token for that server's web address (origin). Keep using the same browser on the same device so bxvtt recognizes you automatically.
 
@@ -42,20 +70,22 @@ Your browser saves a secret user token for that server's web address (origin). K
 
 If your host uses `npm run share`, the public `trycloudflare.com` URL changes between sessions. Because your browser ties your sign-in token to the previous web address, the new URL will not recognize you automatically. The same happens if you switch computers, switch browsers, or clear site data.
 
+If you copied a return link, paste it under **Open a link** on the new address, and you're done. If you didn't, a referee can let you back in to a table.
+
 Do not start a game or create a table on the server's home page, or pick a name under **I'm new here**. Each of these creates a separate duplicate profile. Reclaim your existing member identity instead:
 
 1. Open the full `/join/...` invite link on the new server URL directly.
-2. Under **I've played at this table before**, select your previous name.
-3. Keep the **Waiting to rejoin as** page (followed by your name) open and let your referee know by voice or chat. Your request remains active for up to 5 minutes while the page stays open, and **Stop waiting** cancels it immediately.
+2. Under **I've played here before**, select your previous name.
+3. Keep the **Waiting to rejoin as** page (followed by your name) open and let your referee know by voice or chat. Your request remains active for up to 5 minutes while the page stays open, and **Cancel** ends it immediately.
 4. Once a referee selects **Approve**, your browser receives a new sign-in token and opens the table with all of your characters, seats, and permissions intact.
 
-Reclaiming your identity retires your previous browser's token. If you later open the older browser tab, bxvtt displays **You've signed in from another browser** so you know why that tab was disconnected.
+Reclaiming your identity retires your previous browser's token. If you later open the older browser tab, it says that a referee let you rejoin from another browser.
 
 ## Sign out or delete your profile
 
-Select your name at the top right of the home page, the join page, or the lobby to open **Your profile**. Below the name and color, **Sound and motion** opens the sound and motion settings (see [Sound and motion](table-and-town.md#sound-and-motion)), and two buttons remove you:
+Select your name at the top right of the home page, the join page, or the lobby to open **Profile**. Below the name and color, **Sound and motion** opens the sound and motion settings (see [Sound and motion](table-and-town.md#sound-and-motion)). **Return link** opens your return link (see [Play from another browser](#play-from-another-browser)). Two buttons remove you:
 
-- **Sign out:** This browser forgets you, and the server stops accepting its token. Your tables, characters, and seats stay as they are. Because bxvtt has no passwords, choosing your name again creates a new profile. To come back as yourself, open a table's invite link, choose **I've played at this table before**, and ask a referee there to let you in. A referee can come back this way only at a table with another referee, and a person who isn't at any table can't come back at all (choose **Delete profile** instead to remove your profile and characters from the server). The **Sign out of this browser?** dialog lists which of your tables you can come back to before you confirm.
+- **Sign out:** This browser forgets you and the host key, and the server stops accepting its token. Your games, tables, and characters stay as they are, and your other browsers stay signed in. To play here again, you need a return link, so the dialog has a **Copy link** button. Without a link, a referee or a friend can let you back in to a table or a game (see [Rejoin when the URL or browser changes](#rejoin-when-the-url-or-browser-changes)).
 - **Delete profile:** bxvtt deletes your profile and every character you made, and takes you out of every table as **Leave table** would. A table where you're the only member is deleted with its saved games. At other tables, your seats become empty and the referee controls those characters, and your chat messages stay under the name **A former member**. You can't undo a deletion. If you're the only referee of a table where other people play, first make another member a referee, or delete the table from its table menu.
 
 ## Create a character

@@ -526,7 +526,6 @@ describe('settling up', () => {
     const settle = panel('Settle up');
     expect(within(settle).getByText('Short by').nextSibling).toHaveTextContent('6 gp');
     expect(settle).toHaveTextContent('Unpaid retainers become less loyal.');
-    expect(settle).not.toHaveTextContent('A bonus can make a retainer more loyal.');
     expect(within(settle).queryByRole('checkbox')).not.toBeInTheDocument();
     api.sendCommand.mockResolvedValue(accepted(gameOf(snapshot)));
     await user.click(within(settle).getByRole('button', { name: 'Pay what you can' }));
@@ -680,9 +679,6 @@ describe('settling up', () => {
     setup(snapshot);
     const settle = panel('Settle up');
     expect(settle).not.toHaveTextContent('less loyal');
-    expect(settle).toHaveTextContent(
-      "If one leaves while still owed, their employer's reputation gets worse.",
-    );
   });
 
   it('tells a bonus from the pay on the receipt, and what went unpaid from what is still owed', async () => {

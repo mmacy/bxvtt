@@ -4,8 +4,12 @@
  */
 let held: string | null = null;
 
-/** Keeps the secret for the page at `/return`. */
-export function holdReturnSecret(secret: string): void {
+/**
+ * Keeps the secret for the page at `/return`.
+ *
+ * @param secret - The secret, or `null` to forget the one that is held.
+ */
+export function holdReturnSecret(secret: string | null): void {
   held = secret;
 }
 

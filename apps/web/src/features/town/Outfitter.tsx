@@ -1,7 +1,8 @@
 /** The outfitter: a catalog, item details, and a cart per party member, for buying a whole party's gear quickly. */
 import { count, formatCoins } from '@bxvtt/shared/text';
 import { useMemo, useRef, useState } from 'react';
-import { Badge, Banner, Button, EmptyState, Icon, Panel } from '@/ui';
+import { useNoReferee } from '@/app';
+import { Badge, Banner, Button, EmptyState, Panel } from '@/ui';
 import { CartPanel, PurchaseCard } from './Cart';
 import { Catalog } from './Catalog';
 import { cartCount } from './cartLines';
@@ -30,6 +31,7 @@ export function Outfitter() {
   const setSearch = useTownUi((s) => s.setOutfitterSearch);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const asideRef = useRef<HTMLElement>(null);
+  const noReferee = useNoReferee();
   const { buy, pending, reports, problems, dismiss, clearProblem } = usePurchase(items);
 
   const buyer = shoppers.find((member) => member.id === buyerId) ?? shoppers[0] ?? null;
@@ -43,6 +45,7 @@ export function Outfitter() {
   const carrying = useMemo(() => (buyer ? readInventory(buyer).items : []), [buyer]);
 
   if (shoppers.length === 0 || buyer === null) {
+    if (noReferee) return <EmptyState icon="user" title="You have no living character in the party." />;
     return (
       <EmptyState
         icon="user"
@@ -54,12 +57,7 @@ export function Outfitter() {
 
   return (
     <div className={styles.outfitter}>
-      <PlaceHeader
-        icon="chest"
-        dense
-        title={title}
-        lead="Buy weapons, armour, and adventuring gear for each character."
-      />
+      <PlaceHeader icon="chest" dense title={title} />
       <div className={styles.buyers}>
         <span className={styles.buyersLabel}>Shopping for</span>
         <MemberChooser
@@ -178,9 +176,6 @@ export function Outfitter() {
               </ul>
             )}
           </Panel>
-          <p className={styles.tip}>
-            <Icon name="info" size={14} /> Press <kbd>O</kbd> anywhere in town to open the outfitter.
-          </p>
         </aside>
       </div>
     </div>

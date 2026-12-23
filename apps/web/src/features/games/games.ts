@@ -49,26 +49,45 @@ export function sortTables(tables: readonly TableSummary[]): SortedTables {
   };
 }
 
+/**
+ * The badge for what the party of a game is doing, or that the game hasn't begun.
+ *
+ * @param mode - The game's mode, or `null` before the start.
+ */
+export function modeBadge(mode: string | null): { label: string; tone: BadgeTone } {
+  return mode === null
+    ? { label: 'Not started', tone: 'neutral' }
+    : { label: sessionModeLabel(mode), tone: 'accent' };
+}
+
 /** The badge that says where a game stands: what the party is doing, how it ended, or that it hasn't begun. */
 export function gameBadge(game: Game): { label: string; tone: BadgeTone } {
   const { game: state, phase } = game;
   // The game service lost the game, or has it and can't read it.
   if (state?.missing === true || state?.unreadable === true) return { label: "Can't load", tone: 'danger' };
   if (phase === 'finished') return { label: state?.result === 'won' ? 'Won' : 'Lost', tone: 'neutral' };
-  if (phase === 'lobby' || state === null) return { label: 'Not started', tone: 'neutral' };
-  return { label: sessionModeLabel(state.mode), tone: 'accent' };
+  return modeBadge(phase === 'lobby' || state === null ? null : state.mode);
 }
 
 /**
- * The other people in a game, such as "With Ben and Cy" or "With Ben, Cy, and 2 more". Three names fit, and past that the
- * line names two.
+ * The other people in a game, such as "With Ben and Cy".
  *
  * @param people - Everyone in the game.
  * @param userId - The person who reads the line.
  * @returns The line, or `null` for a person who plays alone.
  */
 export function withPeople(people: Game['card']['people'], userId: string | undefined): string | null {
-  const names = friendsIn(people, userId).map((person) => person.name);
+  return withNames(friendsIn(people, userId).map((person) => person.name));
+}
+
+/**
+ * People by name, such as "With Ben and Cy" or "With Ben, Cy, and 2 more". Three names fit, and past that the line names
+ * two.
+ *
+ * @param names - Their names.
+ * @returns The line, or `null` for no names.
+ */
+export function withNames(names: readonly string[]): string | null {
   const [first, second, third] = names;
   if (first === undefined) return null;
   if (second === undefined) return `With ${first}`;

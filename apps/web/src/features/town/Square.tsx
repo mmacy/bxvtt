@@ -1,31 +1,37 @@
-import { ActivityPanel, BusinessPanel, ChecklistPanel, ServicesPanel } from './Glance';
-import { RoadPanel } from './Road';
+import { useFocusRescue } from '@/app';
+import { ChecklistPanel, ServicesPanel } from './Glance';
+import type { Homecoming } from './homecoming';
+import { OverloadNotice } from './OverloadNotice';
+import { ReturnCard } from './ReturnCard';
 import { SettleBanner } from './SettleBanner';
 import { SpellBanner, hasSpellAdvice, useSpellAdvice } from './SpellAdvice';
 import styles from './TownStage.module.css';
 
 /**
- * The town square: the places in town and the ready checklist, then the road out, the party's business, and what
- * the table just did. In one column, the order reads shop, check readiness, leave.
+ * The town square, in one column: what the party's return brought, what keeps the party in town, the places in town, and
+ * the ready checklist.
+ *
+ * @param homecoming - The party's last return, while its card is open.
  */
-export function Square() {
+export function Square({
+  homecoming,
+  onCloseReturn,
+}: {
+  homecoming: Homecoming | null;
+  onCloseReturn: () => void;
+}) {
   // The banner states the spell advice, so the checklist below names it without repeating it.
   const spellBanner = hasSpellAdvice(useSpellAdvice());
+  // A card or a banner that goes with the focus in it hands the focus on.
+  const rescue = useFocusRescue();
   return (
-    <div className={styles.squareWrap}>
+    <div ref={rescue} className={styles.square}>
+      {homecoming !== null && <ReturnCard homecoming={homecoming} onClose={onCloseReturn} />}
+      <OverloadNotice />
       <SettleBanner />
       <SpellBanner />
-      <div className={styles.square}>
-        <div className={styles.column}>
-          <ServicesPanel />
-          <ChecklistPanel spellBanner={spellBanner} />
-        </div>
-        <div className={styles.column}>
-          <RoadPanel />
-          <BusinessPanel />
-          <ActivityPanel />
-        </div>
-      </div>
+      <ServicesPanel />
+      <ChecklistPanel spellBanner={spellBanner} />
     </div>
   );
 }

@@ -51,8 +51,8 @@ describe('who waits for the party to settle up', () => {
     // Someone who is owed nothing isn't named.
     expect(summary(owed, { unsettled: true })).toBe('Ysolde Fenn is owed 10 gp and 5 sp.');
     expect(summary(owed, owed, owed, owed)).toBe('4 retainers are owed 42 gp in all.');
-    expect(summary({ unsettled: true })).toBe('The party owes Ysolde Fenn nothing, so settling up is free.');
-    expect(summary({}, {}, {}, {})).toBe('The party owes its 4 retainers nothing, so settling up is free.');
+    expect(summary({ unsettled: true })).toBe('The party owes Ysolde Fenn nothing.');
+    expect(summary({}, {}, {}, {})).toBe('The party owes its 4 retainers nothing.');
   });
 });
 

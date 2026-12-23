@@ -1,5 +1,6 @@
 import { screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { useCameBack } from '@/app';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
 import { RejoinPrompt } from './RejoinPrompt';
@@ -30,8 +31,8 @@ describe('RejoinPrompt', () => {
     expect(screen.getByRole('region', { name: 'Rejoin requests' })).toHaveTextContent(
       'Someone asked to rejoin as Sam',
     );
-    expect(screen.getByText(/1 more rejoin request is waiting/)).toBeInTheDocument();
-    expect(screen.getByText(/confirm by voice or chat that it's really Sam/)).toBeInTheDocument();
+    expect(screen.getByText(/1 more request is waiting/)).toBeInTheDocument();
+    expect(screen.getByText("Approve only if Sam has told you it's them.")).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Approve' }));
     expect(api.approveRejoin).toHaveBeenCalledWith(store.getState().tableId, 'rjq_1');
     expect(screen.queryByRole('region', { name: 'Rejoin requests' })).not.toBeInTheDocument();
@@ -42,6 +43,51 @@ describe('RejoinPrompt', () => {
     const me = snapshot.user.id;
     renderWithTable(<RejoinPrompt />, { snapshot, data: { rejoinRequests: [request('rjq_1', me, 'Ruth')] } });
     expect(screen.getByText('Someone asked to rejoin as you')).toBeInTheDocument();
+    expect(screen.getByText('Another referee has to answer.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument();
   });
+
+  it('asks a friend in a game with no referee, and lets the person in', async () => {
+    const snapshot = gameLobby();
+    const api = createFakeApi();
+    api.approveRejoin.mockResolvedValue({ items: [] });
+    const { user, store } = renderWithTable(<RejoinPrompt />, {
+      snapshot,
+      api,
+      data: { rejoinRequests: [request('rjq_1', 'usr_sam', 'Sam'), request('rjq_2', 'usr_ann', 'Ann')] },
+    });
+    const card = screen.getByRole('region', { name: 'People asking to come back' });
+    expect(card).toHaveTextContent('Someone wants to come back as Sam.');
+    expect(card).toHaveTextContent("Let them in only if Sam has told you it's them.");
+    expect(card).toHaveTextContent('1 more person is asking.');
+    await user.click(screen.getByRole('button', { name: 'Let Sam in' }));
+    expect(api.approveRejoin).toHaveBeenCalledWith(store.getState().tableId, 'rjq_1');
+    expect(screen.queryByRole('region', { name: 'People asking to come back' })).toBeNull();
+  });
+
+  it('offers no answer to the person whom the request names', () => {
+    const snapshot = gameLobby();
+    renderWithTable(<RejoinPrompt />, {
+      snapshot,
+      data: { rejoinRequests: [request('rjq_1', snapshot.user.id, 'Ruth')] },
+    });
+    expect(screen.getByText(/^Someone else has to answer/)).toBeInTheDocument();
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('tells a friend who came back about their other games, until they close it', async () => {
+    const snapshot = gameLobby();
+    useCameBack.getState().note(snapshot.table.id);
+    const { user } = renderWithTable(<RejoinPrompt />, { snapshot });
+    expect(
+      screen.getByText(/^Your other games and characters are in your other browser/),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+    expect(screen.queryByText(/^Your other games and characters are in your other browser/)).toBeNull();
+  });
 });
+
+function gameLobby() {
+  const snapshot = fixtureSnapshot('lobby', 'player');
+  return { ...snapshot, table: { ...snapshot.table, kind: 'no_referee' as const } };
+}

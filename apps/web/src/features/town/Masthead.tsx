@@ -1,8 +1,10 @@
+import { cx } from '@/ui';
 import { TownScene } from './TownScene';
 import styles from './Masthead.module.css';
 
 export interface MastheadProps {
-  townName: string;
+  /** The town's name, or `null` where the page column beside the stage has the name and the description. */
+  townName: string | null;
   townDescription: string;
   adventureName: string;
   /** A slim version for the shop and temple pages, which need the room. */
@@ -11,7 +13,10 @@ export interface MastheadProps {
   daytime?: boolean | null;
 }
 
-/** The town's name and description over a drawn village, with the adventure it belongs to. The top bar shows the game clock. */
+/**
+ * A drawn village with the adventure's name over it, and the town's name and description where no page column beside the
+ * stage has them. The top bar shows the game clock.
+ */
 export function Masthead({
   townName,
   townDescription,
@@ -20,17 +25,17 @@ export function Masthead({
   daytime = null,
 }: MastheadProps) {
   return (
-    <header className={compact ? `${styles.masthead} ${styles.compact}` : styles.masthead}>
+    <header
+      className={cx(styles.masthead, compact && styles.compact, townName === null && styles.pictureOnly)}
+    >
       <TownScene className={styles.scene} daytime={daytime} />
       <div className={styles.shade} aria-hidden="true" />
       <div className={styles.content}>
-        <p className={styles.eyebrow}>
-          <span>Between delves</span>
-          <span className={styles.dot} aria-hidden="true" />
-          <span>{adventureName}</span>
-        </p>
-        <h2 className={styles.name}>{townName}</h2>
-        {!compact && townDescription !== '' && <p className={styles.description}>{townDescription}</p>}
+        <p className={styles.eyebrow}>{adventureName}</p>
+        {townName !== null && <h2 className={styles.name}>{townName}</h2>}
+        {townName !== null && !compact && townDescription !== '' && (
+          <p className={styles.description}>{townDescription}</p>
+        )}
       </div>
     </header>
   );

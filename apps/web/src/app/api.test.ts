@@ -325,11 +325,8 @@ describe('describeProblem in a game with no referee', () => {
     const wait = (reason: string, retry_after: number) => read('rate_limited', { reason, retry_after });
     expect(wait('rolling_fast', 12)).toEqual(["You're rolling too quickly", 'Wait 12 seconds.']);
     expect(wait('acting_fast', 1)).toEqual(["You're acting too quickly", 'Wait 1 second, then try again.']);
-    expect(wait('return_link_fast', 61)).toEqual([
-      'Too many sign-ins in a short while',
-      'Wait 2 minutes, then open your return link again.',
-    ]);
-    expect(wait('return_link_fast', 60)[1]).toBe('Wait 1 minute, then open your return link again.');
+    expect(wait('return_link_fast', 61)).toEqual(['Too many sign-ins', 'Wait 2 minutes.']);
+    expect(wait('return_link_fast', 60)[1]).toBe('Wait 1 minute.');
     // A wait doesn't change either of these, so each reads as it does without the limit.
     expect(wait('return_link_invalid', 60)).toEqual(read('return_link_invalid'));
     expect(wait('unauthorized', 60)).toEqual(read('unauthorized'));

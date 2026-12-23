@@ -59,7 +59,7 @@ test('a player receives no referee data through a whole game of The Drowned Bell
 
   await test.step('the caller sets out, and the referee pins a secret on the map', async () => {
     await sam.page
-      .getByRole('region', { name: 'Leave town' })
+      .getByRole('toolbar', { name: 'Party actions' })
       .getByRole('button', { name: /^Set out/ })
       .click();
     const setOut = sam.page.getByRole('dialog', { name: /^Set out for/ });
@@ -255,7 +255,7 @@ test('rejoin requests reach referees alone, and a visitor learns only what the j
   const prompt = ruth.page.getByRole('region', { name: 'Rejoin requests' });
   await prompt.getByRole('button', { name: 'Decline' }).click();
   await expect(
-    visitor.page.getByRole('alert').filter({ hasText: 'The referee declined your request to rejoin' }),
+    visitor.page.getByRole('alert').filter({ hasText: 'The referee declined your request' }),
   ).toBeVisible({
     timeout: 15_000,
   });

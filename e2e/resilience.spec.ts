@@ -74,16 +74,12 @@ test.describe('resilience', () => {
     await sam.client.addToRoster(tableId, flarg.id);
     await ruth.client.addToRoster(tableId, clarence.id);
     await ruth.client.startGame(tableId, { adventure_id: 'sample:the-drowned-bell', seed: 1981 });
-    await expect(
-      sam.page.getByRole('main').getByRole('heading', { name: 'Hollin Ferry', level: 2 }),
-    ).toBeVisible({
+    await expect(scenePanel(sam.page).getByRole('heading', { name: 'Hollin Ferry', level: 2 })).toBeVisible({
       timeout: 20_000,
     });
     await sam.page.getByRole('button', { name: "Visit Ostler's store" }).click();
     await reload(sam.page);
-    await expect(
-      sam.page.getByRole('main').getByRole('heading', { name: 'Hollin Ferry', level: 2 }),
-    ).toBeVisible();
+    await expect(scenePanel(sam.page).getByRole('heading', { name: 'Hollin Ferry', level: 2 })).toBeVisible();
     await expect(modeBadge(sam.page, 'In town')).toBeVisible();
 
     // Exploring.
@@ -122,9 +118,7 @@ test.describe('resilience', () => {
     await sam.page.goForward();
     await expect(sam.page).toHaveURL(new RegExp(`${path}$`));
     await expect(modeBadge(sam.page, 'In town')).toBeVisible();
-    await expect(
-      sam.page.getByRole('main').getByRole('heading', { name: 'Hollin Ferry', level: 2 }),
-    ).toBeVisible();
+    await expect(scenePanel(sam.page).getByRole('heading', { name: 'Hollin Ferry', level: 2 })).toBeVisible();
   });
 
   test('two tabs for one user stay in step and count as one person', async ({ crew }) => {
@@ -203,15 +197,15 @@ test.describe('resilience', () => {
 
     await ruth.client.removeMember(tableId, sam.id);
     await expect(sam.page.getByText('The referee removed you from this table')).toBeVisible();
-    await expect(sam.page.getByRole('link', { name: 'Go to your tables' })).toBeVisible();
+    await expect(sam.page.getByRole('link', { name: 'Home' })).toBeVisible();
     await expect(ruth.page.getByRole('img', { name: /^Sam/ })).toHaveCount(0);
     const seats = (await ruth.client.getGame(tableId)).seats;
     expect(seats.filter((seat) => seat.user_id === sam.id)).toEqual([]);
 
     // A reload doesn't bring Sam back in.
     await sam.page.reload();
-    await expect(sam.page.getByText("You aren't at this table")).toBeVisible();
-    await sam.page.getByRole('link', { name: 'Go to your tables' }).click();
+    await expect(sam.page.getByText("You aren't in this game")).toBeVisible();
+    await sam.page.getByRole('main').getByRole('link', { name: 'Home' }).click();
     await expect(sam.page.getByRole('link', { name: /Test table/ })).toHaveCount(0);
   });
 
@@ -278,7 +272,7 @@ test.describe('resilience', () => {
     await expect(sam.page.getByRole('heading', { name: heading, level: 1 })).toBeVisible();
 
     // The table list says so without opening the table.
-    await sam.page.getByRole('link', { name: 'Your tables' }).click();
+    await sam.page.getByRole('link', { name: 'Home', exact: true }).click();
     const row = sam.page.getByRole('link', { name: /Test table/ });
     await expect(row.getByText("Can't load")).toBeVisible();
     await expect(row.getByText('In town')).toHaveCount(0);

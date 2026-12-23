@@ -11,10 +11,9 @@ export function NotFoundPage() {
         <EmptyState
           icon="compass"
           title="Page not found"
-          description="Check the address, or go back to your tables."
           action={
             <Button asChild variant="primary" icon="home">
-              <RouterLink to="/">Go to your tables</RouterLink>
+              <RouterLink to="/">Home</RouterLink>
             </Button>
           }
         />

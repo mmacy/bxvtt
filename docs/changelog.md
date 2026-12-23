@@ -23,6 +23,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   - **Friends:** **Copy link** copies the invite link, and asks for your name first if you haven't chosen one. Each friend adds their own characters, and you can give them one of yours. The person who started the game can remove a friend from it.
   - **The rules:** Anyone in the game can change its rules until the adventure begins.
   - **The start:** Anyone with a character in the party can select **Begin the adventure**. If a friend who is there has no character yet, the page asks you to confirm.
+- **Invite links to a game with no referee (`@bxvtt/web`, `@bxvtt/server`):** The page shows the adventure, who plays, the party, and what the party is doing before you join. `InvitedGame.mode` has what the party is doing.
+- **Return links (`@bxvtt/web`):** **Return link** in the profile menu makes a link that opens your games in another browser. **Replace link** ends the links you copied before, and **Sign out other browsers** also signs out every other browser. The home page offers the link after your first game begins.
+- **Coming back through a friend (`@bxvtt/web`):** In a game with no referee, open the invite link in a new browser and select **I'm already in**. A friend who is playing lets you in. The browser that had your place says so, with **Take it back** and **That was me**.
+- **Refused requests (`@bxvtt/shared/client`):** The `onProblem` option of `BxvttClient` receives each problem that a request throws, with the token that the request sent.
 
 - **Battles in a game with no referee (`@bxvtt/web`):** A battle needs nobody to run it.
   - **Who declares:** The board says who the round waits for. Anyone can declare for a friend who is away or who has kept the round waiting for five minutes, and the row says who did.
@@ -38,6 +42,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   - **The board covers the map:** The battle board and the summary fill the stage, and no longer overlap the map's bar. The summary stays until you close it or the party moves.
   - **Creatures on a grid:** A creature with no picture is a counter with its initials, in place of a picture of some other creature. The board no longer draws torches and fires that aren't in the adventure.
   - **Ending a turn early:** The question says what each character loses, such as "Brenna won't get to move."
+- **The town (`@bxvtt/web`):** The town has one column beside the room and the story, and a bar with **Rest** and **Set out** under it.
+  - **Coming home:** A card on the town square shows the experience the trip brought, new levels, and the dead. The town's **Leave town**, **Quests and journal**, and **Recently in town** cards are gone, because the bar, the journal, and the story have what they had.
+  - **The temple:** The page opens on the first character that the temple can treat, and lists the party in marching order. **Sell treasure** beside a service that the party can't pay for opens the treasure buyers' page.
+  - **Spells:** **Rest and prepare** rests the party for a night and prepares its spells. **Prepare spells first** does the same as the party sets out.
+  - **Friends:** In a game with no referee, the **Set out** dialog names each friend who has a place in town open, and a friend who was in one sees who set out.
 - **The home page (`@bxvtt/web`):** **Open a link** takes the place of **Join a table**. **Referee a table** opens the form for a new table, and asks for your name if you haven't chosen one. The tables where you're the referee are under **Tables you referee**, and the ones where you play are under **Your games**.
 - **Shorter text (`@bxvtt/web`):** The character wizard, the rules reference, the lobby, and the referee's tools say less. A button whose label always shows has no tooltip, an unavailable button says who the caller is or who plays the character, and **Close** closes every banner and notice.
 - **Dungeon settings (`@bxvtt/server`):** `GET /api/rules/tables/dungeon-design` needs no token, because a visitor chooses a setting before they have a profile.
@@ -53,14 +62,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Shorter game text (`@bxvtt/shared`):** The feed, the refusals, and the descriptions of conditions, temple services, and commands use fewer words. A refusal gives only its cause, such as "Wren isn't in the front rank." `commandModesSentence` no longer takes the mode, and `doorStateDescription`, `battleActionDescription`, and `battleMoveDescription` are gone.
 - **Shorter text around the game (`@bxvtt/web`, `@bxvtt/server`):** An adventure's page, the dialogs for adding and rolling one, the party page, and the **Game rules** and **Table settings** dialogs use fewer words, and so do their refusals. On the party page, a notice says that the invite link was replaced, and a message about a character you couldn't give names the character and the friend.
 - **What a retainer's bonus costs (`@bxvtt/web`):** When the party can't afford the bonuses, the message gives the cost and what the party has, such as "That comes to 40 gp. The party has 12 gp."
-- **A browser signed out from another one (`@bxvtt/web`):** The browser says whether another browser signed it out or you signed in on too many browsers, and how to get back to your games.
+- **A browser signed out from another one (`@bxvtt/web`):** The browser says whether another browser signed it out or you signed in on too many browsers, and how to get back to your games. It says so after the first refused request. Before, it could show the old profile until you reloaded the page.
+- **Sign out (`@bxvtt/web`):** The dialog offers a return link in place of the lists of tables that you could come back to. Signing out and deleting your profile also make the browser forget the host key.
+- **Invite links that don't work and tables you aren't in (`@bxvtt/web`, `@bxvtt/server`):** The messages no longer tell you to ask the referee, because a game might not have one.
+- **Shorter text for joining, coming back, and signing out (`@bxvtt/web`, `@bxvtt/server`):** The invite page, a rejoin request, the profile menu, and the dialogs for signing out and deleting your profile use fewer words. **I've played at this table before** is **I've played here before**, and **Stop waiting** is **Cancel**. Signing out and deleting your profile no longer show a notice.
 
 ### Fixed
 
+- **Focus in the outfitter (`@bxvtt/web`):** After you press **Add**, keyboard focus moves to the button that adds one more. It went back to the top of the page.
 - **Actions cut off on a narrow screen (`@bxvtt/web`):** The first button of the party's actions is no longer cut off at some window widths.
 - **Hits that need no roll (`@bxvtt/web`):** In a battle on a grid, the board no longer shows **Miss** for a blow that lands without a roll, such as one on a sleeping creature. A blow that lands and can't harm its target shows **No effect**.
 - **The summary of a fight (`@bxvtt/web`):** The summary leaves out the journal entry that the adventure adds when the party first meets the creatures. It showed that entry over a beaten creature. The stage reads the entry to a screen reader when it arrives, also after the reader's own move and while the feed is hidden.
-- **Services in town (`@bxvtt/web`):** The square offers every service the party can use, whatever the town's text names. A town whose text named only a smith, or one shop with two trades, lost its outfitter.
+- **Services in town (`@bxvtt/web`):** The square offers every service the party can use, whatever the town's text names. A town whose text named only a smith, or one shop with two trades, lost its outfitter. A shop that sells gear and buys gems now has a **Buy** button and a **Sell** button.
 - **Taking from a member who can't act (`@bxvtt/web`):** **Take items from a member** offers the members whose goods can be taken, a dead member included, and lists what that member carries. It refused a dead member and listed the taker's own goods. A stack you select goes over whole. In town, an item that a curse holds to the member can't be chosen, and the form says why.
 - **Bundles of magic arrows (`@bxvtt/web`):** The forms and the character sheet hand over a bundle of magic arrows or bolts whole. They let you choose how many, and `bxapi` refused any number above one.
 - **Names in the Seats dialog (`@bxvtt/web`):** The menus no longer cover the characters' names.

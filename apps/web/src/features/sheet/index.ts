@@ -6,3 +6,4 @@ export type { DeleteCharacterButtonProps, StoredCharacterCardProps } from './Sto
 export { LevelGainRows, levelGainDetail, levelGains } from './LevelGain';
 export type { LevelGain } from './LevelGain';
 export { useRecordPartyLevels } from './newLevel';
+export { PrepareSpellsDialog } from './SpellsTab';
