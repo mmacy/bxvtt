@@ -193,6 +193,20 @@ describe('effectsBesideConditions', () => {
     expect(effectsBesideConditions([timed], ['asleep'])).toEqual([timed]);
   });
 
+  it("leaves out a trap's effect and a monster's disease beside the condition that each one gave", () => {
+    const effects = [
+      { kind: 'trap_diseased', remaining_rounds: null },
+      { kind: 'disease', remaining_rounds: null },
+    ];
+    expect(effectsBesideConditions(effects, ['diseased'])).toEqual([]);
+  });
+
+  it("names a trap's timed effect for its condition", () => {
+    const timedTrap = { kind: 'trap_paralysed', remaining_rounds: 30 };
+    expect(effectsBesideConditions([timedTrap], ['paralysed'])).toEqual([timedTrap]);
+    expect(effectLabel('trap_paralysed')).toBe('Paralysed');
+  });
+
   it('keeps an effect when the member shows no such condition', () => {
     expect(effectsBesideConditions([bare], [])).toEqual([bare]);
   });

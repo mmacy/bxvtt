@@ -18,6 +18,7 @@ const WARN = '#ffd75e';
 const RESULTS = new Set([
   'saving_throw_rolled',
   'damage_dealt',
+  'damage_absorbed',
   'hit_points_reported',
   'condition_gained',
   'death',
@@ -124,7 +125,8 @@ async function burst(board: Board, results: readonly GameEvent[], helpers: Stage
     if (result.event_type === 'damage_dealt') {
       wound(board, result.target_id, result.amount, reportAfter(results, index, result.target_id));
       hurt.add(result.target_id);
-    } else if (result.event_type === 'hit_points_reported') report(board, result);
+    } else if (result.event_type === 'damage_absorbed') board.floater(result.target_id, 'No effect', MUTED);
+    else if (result.event_type === 'hit_points_reported') report(board, result);
     else if (result.event_type === 'death') dead.add(result.target_id);
     else if (result.event_type === 'condition_gained' && !result.target_dead) {
       board.floater(result.target_id, helpers.conditionWord(result.condition), MAGIC);
@@ -187,16 +189,21 @@ export async function stageEvent(
       await board.pause(BEAT.blocked);
       break;
     case 'attack_rolled': {
-      const hit = event.code.endsWith('.hit');
+      // A blow at a helpless creature needs no roll, and its code is `combat.attack.auto_hit`.
+      const missed = event.code === 'combat.attack.missed';
       await board.strike(event.attacker_id, event.defender_id, Boolean(event.missile));
-      if (!hit) board.floater(event.defender_id, 'Miss', MUTED);
-      await board.pause(hit ? BEAT.hit : BEAT.miss);
+      if (missed) board.floater(event.defender_id, 'Miss', MUTED);
+      await board.pause(missed ? BEAT.miss : BEAT.hit);
       break;
     }
     case 'damage_dealt':
       wound(board, event.target_id, event.amount, after);
       await board.flinch(event.target_id);
       await board.pause(BEAT.hurt);
+      break;
+    case 'damage_absorbed':
+      board.floater(event.target_id, 'No effect', MUTED);
+      await board.pause(BEAT.miss);
       break;
     case 'hit_points_reported':
       report(board, event);

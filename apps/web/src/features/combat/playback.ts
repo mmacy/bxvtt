@@ -82,9 +82,17 @@ export interface TrackState {
    * a member away from them, and the track then stops drawing them until the next view.
    */
   rankAdvance?: Record<string, number | null>;
+  /**
+   * The conditions that a monster is known to have, by its ID, so a monster that dies leaves its group's counts. The
+   * view says which monsters are helpless, and the events name each creature that gains or loses a condition.
+   */
+  afflicted?: Record<string, string[]>;
   /** The labels of the groups that the last `encounter_started` opened, in the view's order, for a battle's start. */
   openingLabels?: Array<{ label: string; labelPlural: string; count: number }>;
 }
+
+/** The conditions that `EncounterMemberView.helpless` stands for. */
+const HELPLESS = ['asleep', 'paralysed', 'petrified'] as const;
 
 /**
  * Builds the battlefield from the view.
@@ -129,7 +137,15 @@ export function trackFromView(
     };
   }
   const groups: Record<string, TrackGroup> = {};
+  const afflicted: Record<string, string[]> = {};
   for (const group of encounter?.groups ?? []) {
+    // The view counts each condition and marks each helpless creature. With one kind of helplessness in the group,
+    // the two together say who has it.
+    const [helplessness, another] = HELPLESS.filter(
+      (condition) => (group.condition_counts[condition] ?? 0) > 0,
+    );
+    if (helplessness !== undefined && another === undefined)
+      for (const member of group.members ?? []) if (member.helpless) afflicted[member.id] = [helplessness];
     groups[group.id] = {
       id: group.id,
       label: group.label,
@@ -150,6 +166,7 @@ export function trackFromView(
     memberOrder: people.map(({ member, companion }) => (member ?? companion).id),
     groups,
     groupOrder: (encounter?.groups ?? []).map((g) => g.id),
+    afflicted,
     partyFrontRank: [...(encounter?.front_rank ?? [])],
     ranks: (encounter?.ranks ?? []).map((row) => [...row]),
     rankAdvance: advancesOf(members),
@@ -327,7 +344,11 @@ function split(state: TrackState, event: AnyEvent, fleeing: boolean): TrackState
     },
   };
   const order = state.groupOrder.includes(groupId) ? state.groupOrder : [...state.groupOrder, groupId];
-  return { ...state, groups, groupOrder: order };
+  const cleared = new Set([...moved, ...(source.memberIds ?? [])]);
+  const afflicted = Object.fromEntries(
+    Object.entries(state.afflicted ?? {}).filter(([id]) => !cleared.has(id)),
+  );
+  return { ...state, groups, groupOrder: order, afflicted };
 }
 
 /**
@@ -472,7 +493,19 @@ export function applyEvent(state: TrackState, event: AnyEvent, lookup: MonsterGr
       // The `party_ranks_changed` that follows says how the rows close up.
       if (m)
         return withMember(m.id, { down: true, hp: m.hp === null ? null : Math.min(m.hp, 0), advance: null });
-      return withGroup(groupOf(target), (g) => ({ count: Math.max(0, g.count - 1) }));
+      return withGroup(groupOf(target), (g) => {
+        const count = Math.max(0, g.count - 1);
+        const conditions = { ...g.conditions };
+        for (const condition of state.afflicted?.[target ?? ''] ?? [])
+          if (conditions[condition] !== undefined) conditions[condition] -= 1;
+        // A condition counts the living, so no count passes the group's size.
+        for (const [condition, had] of Object.entries(conditions)) {
+          const left = Math.min(had, count);
+          if (left <= 0) delete conditions[condition];
+          else conditions[condition] = left;
+        }
+        return { count, conditions };
+      });
     }
     case 'control_changed': {
       // A loyalty check that a retainer fails in the fight. The badge on their row waits for this beat.
@@ -505,13 +538,17 @@ export function applyEvent(state: TrackState, event: AnyEvent, lookup: MonsterGr
       // view, which shows that group no conditions, so a referee's event would add to a count no view states.
       if (condition === 'dead' || event.visibility === 'referee') return state;
       const groupId = groupOf(target);
-      return withGroup(groupId, (g) => {
+      const known = state.afflicted?.[target ?? ''] ?? [];
+      const at = known.indexOf(condition);
+      const now = gained ? [...known, condition] : known.filter((_, index) => index !== at);
+      const next = withGroup(groupId, (g) => {
         const count = Math.max(0, (g.conditions[condition] ?? 0) + (gained ? 1 : -1));
         const conditions = { ...g.conditions };
         if (count === 0) delete conditions[condition];
         else conditions[condition] = count;
         return { conditions };
       });
+      return target === null ? next : { ...next, afflicted: { ...next.afflicted, [target]: now } };
     }
     case 'monster_fled':
       // Some of a group turned or took fright and split off. Otherwise the whole group breaks and runs, and stays in

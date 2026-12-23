@@ -4,8 +4,8 @@
  * its target, and the sentence a screen reader hears, which names what lies on the cell in the hover tooltip's words.
  */
 import { describeTarget, doorSummary, type DescribeOptions, type TargetDescription } from './describe';
-import { DIRECTIONS, cellKey, directionBetween, step, type Direction } from './geometry';
-import type { CellTarget, EdgeTarget } from './hit';
+import { DIRECTIONS, cellKey, step, type Direction } from './geometry';
+import { stepDirection, type CellTarget, type EdgeTarget } from './hit';
 import type { MapParty, MapEdge } from './model';
 import type { MapTool, Measurement } from './overlays';
 import type { Scene } from './scene';
@@ -55,7 +55,6 @@ export function cycleSide(side: Direction, reverse = false): Direction {
 export function cursorCell(scene: Scene, cursor: KeyboardCursor): CellTarget {
   const { x, y } = cursor;
   const areaIndex = scene.areaAt(x, y);
-  const party = scene.map.party;
   return {
     kind: 'cell',
     x,
@@ -63,7 +62,7 @@ export function cursorCell(scene: Scene, cursor: KeyboardCursor): CellTarget {
     known: scene.isKnown(x, y),
     floor: scene.isFloor(x, y),
     areaId: areaIndex >= 0 ? (scene.map.areas[areaIndex]?.id ?? null) : null,
-    direction: party ? directionBetween([party.x, party.y], [x, y]) : null,
+    direction: stepDirection(scene, x, y),
   };
 }
 

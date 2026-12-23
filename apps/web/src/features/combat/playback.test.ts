@@ -1378,6 +1378,54 @@ describe('a group that comes into sight or goes out of it (osrlib 2.19.0)', () =
   });
 });
 
+describe('the conditions of a monster that dies', () => {
+  const lookup = () => 'group-0001';
+  const gained = (target_id: string, condition: string) =>
+    p({ event_type: 'condition_gained', code: 'effects.condition.gained', target_id, condition });
+  const death = (target_id: string) => p({ event_type: 'death', code: 'combat.death.died', target_id });
+
+  /** The battle with three wolves, `helpless` of them asleep in the view. */
+  function wolves(helpless: string[]) {
+    const { encounter, party } = battle();
+    const [group] = encounter?.groups ?? [];
+    if (!encounter || !group) throw new Error('The fixture needs a group.');
+    const members = ['monster-0001', 'monster-0002', 'monster-0003'].map((id) => ({
+      id,
+      status: 'alive' as const,
+      helpless: helpless.includes(id),
+    }));
+    const counts: Record<string, number> = helpless.length > 0 ? { asleep: helpless.length } : {};
+    return trackFromView(
+      { ...encounter, groups: [{ ...group, id: 'group-0001', count: 3, members, condition_counts: counts }] },
+      party,
+    );
+  }
+
+  it('leave the count with it when they came in the same round', () => {
+    const events = [
+      gained('monster-0001', 'asleep'),
+      gained('monster-0002', 'asleep'),
+      gained('monster-0003', 'asleep'),
+      gained('monster-0001', 'dead'),
+      death('monster-0001'),
+    ];
+    const state = events.reduce((at, event) => applyEvent(at, event, lookup), wolves([]));
+    expect(state.groups['group-0001']).toMatchObject({ count: 2, conditions: { asleep: 2 } });
+  });
+
+  it('leave the count with it when the view before the round marked it helpless', () => {
+    const start = wolves(['monster-0002', 'monster-0003']);
+    expect(applyEvent(start, death('monster-0002'), lookup).groups['group-0001']).toMatchObject({
+      count: 2,
+      conditions: { asleep: 1 },
+    });
+    expect(applyEvent(start, death('monster-0001'), lookup).groups['group-0001']).toMatchObject({
+      count: 2,
+      conditions: { asleep: 2 },
+    });
+  });
+});
+
 describe("a referee's condition event about a group nobody sees (osrlib 2.19.0)", () => {
   it('counts nothing on the board or in the round chips, because the view the board starts from shows none', () => {
     const { encounter, party } = battle();

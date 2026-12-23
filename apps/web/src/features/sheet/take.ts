@@ -3,7 +3,7 @@
  * member the goods come from and then by the member who would take them, and an empty list means bxapi accepts
  * that pair now. Nothing here decides who may take from whom.
  */
-import type { Rejection } from '@bxvtt/shared/bxapi';
+import type { MemberView, Rejection } from '@bxvtt/shared/bxapi';
 
 /**
  * The codes that state a fact about the member the goods come from, and so mean the member can't hand them over.
@@ -47,4 +47,35 @@ export function takeStanding(
     accepted,
     refusal,
   };
+}
+
+/**
+ * The members to offer as the one whose goods are taken, in marching order: those bxapi accepts for the taker, or
+ * for anyone when no taker is chosen. When it accepts none, everyone but the taker, so its refusal says why.
+ *
+ * @param party - `PlayerView.party`.
+ * @param rejections - `PlayerView.take_items_rejections`, which a view from a stored game lacks.
+ * @param takerId - The member who takes the goods, or `null` before one is chosen.
+ */
+export function takeSources(
+  party: readonly MemberView[],
+  rejections: Readonly<Record<string, Readonly<Record<string, readonly Rejection[]>>>> | undefined,
+  takerId: string | null,
+): MemberView[] {
+  const others = party.filter((member) => member.id !== takerId);
+  const accepted = others.filter((member) => {
+    const takers = rejections?.[member.id] ?? {};
+    return takerId === null
+      ? Object.values(takers).some((list) => list.length === 0)
+      : takers[takerId]?.length === 0;
+  });
+  return accepted.length > 0 ? accepted : others;
+}
+
+/**
+ * Why no one can take an item off a member while its curse holds them, or `null` for an item the curse doesn't hold.
+ * It shows under the item's name, and the taker is a choice on the same screen, so the line names neither.
+ */
+export function stuckReason(item: { stuck: boolean }): string | null {
+  return item.stuck ? 'No one can take it until the curse is lifted.' : null;
 }

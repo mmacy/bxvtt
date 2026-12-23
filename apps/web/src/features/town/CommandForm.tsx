@@ -11,7 +11,14 @@ import {
   joinList,
 } from '@bxvtt/shared/text';
 import { useMemo, useState } from 'react';
-import { useCommandSchema, useParty, useSendCommand, useSpellCatalog, useTextContext } from '@/app';
+import {
+  useCommandSchema,
+  useParty,
+  usePlayerView,
+  useSendCommand,
+  useSpellCatalog,
+  useTextContext,
+} from '@/app';
 import {
   Banner,
   Button,
@@ -26,6 +33,7 @@ import {
   Textarea,
 } from '@/ui';
 import { buildCommand, missingRequired, readFields, type FieldSpec, type FieldValue } from './schemaForm';
+import { takeSources } from '../sheet/take';
 import { readInventory } from './inventory';
 import { useShoppers } from './hooks';
 import styles from './CommandForm.module.css';
@@ -42,6 +50,7 @@ const COIN_NAMES: Record<(typeof COIN_ORDER)[number], string> = {
 export function CommandForm({ commandType }: { commandType: string }) {
   const schema = useCommandSchema(commandType);
   const party = useParty();
+  const takeRejections = usePlayerView()?.take_items_rejections;
   const shoppers = useShoppers();
   const spells = useSpellCatalog();
   const ctx = useTextContext();
@@ -51,7 +60,15 @@ export function CommandForm({ commandType }: { commandType: string }) {
 
   const fields = useMemo(() => (schema.data ? readFields(schema.data.json_schema) : []), [schema.data]);
   const info = commandInfo(commandType);
-  const set = (name: string, value: FieldValue) => setValues((previous) => ({ ...previous, [name]: value }));
+  // The member whose goods the form lists: the one they are taken from, or the acting member.
+  const goodsField = fields.some((field) => field.name === 'from_id') ? 'from_id' : 'character_id';
+  const set = (name: string, value: FieldValue) =>
+    setValues((previous) => {
+      const next = { ...previous, [name]: value };
+      // The items chosen were another member's.
+      if (name === goodsField) delete next.item_ids;
+      return next;
+    });
   // What the form shows: the player's choices, and for a field with one possible value, that value. A character
   // field starts on the only character the player can act for, and the marching order starts as the order on screen.
   const only = shoppers.length === 1 ? shoppers[0] : undefined;
@@ -77,10 +94,26 @@ export function CommandForm({ commandType }: { commandType: string }) {
     delete values.recipient_id;
 
   const actorId = typeof values.character_id === 'string' ? values.character_id : null;
-  const actor = party.find((member) => member.id === actorId) ?? null;
-  const actorItems = actor
-    ? readInventory(actor).items.filter((item) => item.itemType !== 'magic_item' || item.id)
-    : [];
+  const sources = takeSources(party, takeRejections, actorId);
+  if (typeof values.from_id === 'string' && !sources.some((member) => member.id === values.from_id)) {
+    delete values.from_id;
+    delete values.item_ids;
+  }
+  const owner = party.find((member) => member.id === values[goodsField]) ?? null;
+  const inventory = owner ? readInventory(owner) : null;
+  const ownedItems = inventory?.items.filter((item) => item.itemType !== 'magic_item' || item.id) ?? [];
+  // A member who takes another's goods can take the gems and jewellery too.
+  const goods =
+    goodsField === 'from_id'
+      ? [
+          ...ownedItems,
+          ...(inventory?.valuables ?? []).map((piece) => ({
+            id: piece.instanceId,
+            name: piece.name,
+            quantity: 1,
+          })),
+        ]
+      : ownedItems;
 
   const submit = async () => {
     setOutcome(null);
@@ -104,10 +137,14 @@ export function CommandForm({ commandType }: { commandType: string }) {
   const control = (field: FieldSpec) => {
     const text = commandFieldText(commandType, field.name);
     const value = values[field.name];
-    if (field.name === 'character_id' || field.name === 'recipient_id') {
+    if (field.name === 'character_id' || field.name === 'recipient_id' || field.name === 'from_id') {
       // A character can't hand something to themselves, so the recipient list leaves out the giver.
       const choices =
-        field.name === 'character_id' ? shoppers : party.filter((member) => member.id !== actorId);
+        field.name === 'character_id'
+          ? shoppers
+          : field.name === 'from_id'
+            ? sources
+            : party.filter((member) => member.id !== actorId);
       return (
         <Select
           value={
@@ -124,19 +161,19 @@ export function CommandForm({ commandType }: { commandType: string }) {
         <Select
           value={typeof value === 'string' ? value : undefined}
           onValueChange={(next) => set(field.name, next)}
-          disabled={actor === null}
-          placeholder={actor === null ? 'Choose a character first' : 'Choose an item'}
-          options={actorItems.map((item) => ({ value: item.id, label: item.name }))}
+          disabled={owner === null}
+          placeholder={owner === null ? 'Choose a character first' : 'Choose an item'}
+          options={ownedItems.map((item) => ({ value: item.id, label: item.name }))}
         />
       );
     }
     if (field.name === 'item_ids' && field.kind === 'list') {
       const chosen = Array.isArray(value) ? value : [];
-      return actor === null ? (
+      return owner === null ? (
         <p className={styles.note}>Choose a character first.</p>
       ) : (
         <ul className={styles.items}>
-          {actorItems.map((item) => {
+          {goods.map((item) => {
             const count = chosen.filter((id) => id === item.id).length;
             return (
               <li key={`${item.id}-${item.name}`} className={styles.itemRow}>
@@ -145,7 +182,7 @@ export function CommandForm({ commandType }: { commandType: string }) {
                   value={count}
                   min={0}
                   max={item.quantity}
-                  aria-label={`How many ${item.name} to hand over`}
+                  aria-label={`How many ${item.name} to ${goodsField === 'from_id' ? 'take' : 'hand over'}`}
                   onChange={(next) =>
                     set(field.name, [
                       ...chosen.filter((id) => id !== item.id),

@@ -39,6 +39,7 @@ import {
   encounterHadNoRound,
   fightEntries,
   fightEvents,
+  isMeetingEntry,
   summarizeFight,
   xpSentence,
 } from './fight';
@@ -499,7 +500,8 @@ const NO_LEVELS: readonly LevelGain[] = [];
 
 /**
  * What a fight's entries say beyond the fight itself: the journal entries its triggers added, leaving out the
- * reader's own, and the levels its awards brought.
+ * reader's own, and the levels its awards brought. A journal entry written as the party met the creatures describes
+ * them before the fight, so the summary leaves it out (see `isMeetingEntry`).
  *
  * @param feed - The feed, oldest first.
  * @param endSeq - The `seq` of the entry that ended the fight.
@@ -517,7 +519,7 @@ export function fightStory(
   for (const entry of fightEntries(feed, endSeq)) {
     const named = extendContextWithEntryNames(ctx, entry.names);
     levels.push(...levelGains(entry.events, named, String(entry.seq)));
-    if (isOwnJournalEntry(entry, selfId)) continue;
+    if (isOwnJournalEntry(entry, selfId) || isMeetingEntry(entry)) continue;
     entry.events.forEach((event, index) => {
       if (event.event_type !== 'journal_entry_added' || event.visibility === 'referee') return;
       const speaker = event.speaker?.trim() ?? '';

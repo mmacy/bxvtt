@@ -2,7 +2,8 @@
  * A small form for any legal command that has no control of its own, built from the command's JSON schema, so
  * nothing bxapi allows is out of reach. Field labels and help come from `commandFieldText`. A field that names a
  * party member offers the members, a field that names a cache offers the caches here, and a field that names an
- * item offers what the chosen member carries. bxapi checks the rest and explains a refusal.
+ * item offers what the chosen member carries, or what the member whose goods are taken carries. bxapi checks the
+ * rest and explains a refusal.
  */
 import type { MemberView, SpellSummary } from '@bxvtt/shared/bxapi';
 import {
@@ -14,6 +15,7 @@ import {
   resolveItemNoun,
   spellName,
   squareAxisLabels,
+  type TextContext,
 } from '@bxvtt/shared/text';
 import { useMemo, useState } from 'react';
 import {
@@ -42,6 +44,8 @@ import {
   type SelectGroup,
   type SelectOption,
 } from '@/ui';
+import { equippedEntries, readInventory } from '../sheet/model';
+import { stuckReason, takeSources } from '../sheet/take';
 import { cacheMenuName } from './actions';
 import { useActionContext } from './hooks';
 import { packItems } from './party';
@@ -151,7 +155,17 @@ function hasPath(values: Json, path: string): boolean {
   return rest.length === 0 ? true : hasPath(record(values[head]) ?? {}, rest.join('.'));
 }
 
-const MEMBER_FIELDS = new Set(['character_id', 'recipient_id', 'target_id', 'member_id', 'caster_id']);
+/** The field that names the member whose goods another member takes, in `take_items`. */
+const SOURCE_FIELD = 'from_id';
+
+const MEMBER_FIELDS = new Set([
+  'character_id',
+  'recipient_id',
+  'from_id',
+  'target_id',
+  'member_id',
+  'caster_id',
+]);
 
 /**
  * Turns a command's JSON schema into form fields. `command_type` and `source` never appear.
@@ -287,8 +301,31 @@ interface FieldInputProps {
   onChange: (value: unknown) => void;
   can: (commandType: string, memberId?: string) => boolean;
   actingField: string | null;
+  /** The field that names the member whose goods the form lists: the acting member, or `from_id` when they take. */
+  goodsField: string | null;
   /** The name of the object field that holds this field, whose text the command keeps apart. */
   parent?: string;
+}
+
+/** Everything a member carries, one row for each kind of item, worn and wielded items first. */
+function goodsOf(
+  member: MemberView,
+  ctx: TextContext,
+): Array<{ id: string; name: string; quantity: number; stuck: boolean }> {
+  const inventory = readInventory(member.inventory, ctx);
+  const goods = new Map<string, { id: string; name: string; quantity: number; stuck: boolean }>();
+  for (const entry of [...equippedEntries(inventory), ...inventory.pack, ...inventory.valuables]) {
+    const known = goods.get(entry.commandId);
+    if (known) known.quantity += entry.quantity;
+    else
+      goods.set(entry.commandId, {
+        id: entry.commandId,
+        name: entry.name,
+        quantity: entry.quantity,
+        stuck: entry.stuck,
+      });
+  }
+  return [...goods.values()];
 }
 
 function memberOptions(
@@ -306,6 +343,7 @@ function FieldInput({
   onChange,
   can,
   actingField,
+  goodsField,
   parent,
 }: FieldInputProps) {
   const view = usePlayerView();
@@ -314,14 +352,19 @@ function FieldInput({
   const text = commandFieldText(commandType, field.name, parent);
   const party = view?.party ?? [];
   const actingId = actingField ? getPath(values, actingField) : undefined;
-  const carrier = party.find((member) => member.id === actingId) ?? null;
+  const carrierId = goodsField ? getPath(values, goodsField) : undefined;
+  const carrier = party.find((member) => member.id === carrierId) ?? null;
 
   switch (field.kind) {
     case 'member': {
       // The acting member can't give to themselves, so the recipient list leaves them out. A target can be the
       // acting member, such as a potion they drink or a scroll they read on themselves, so it keeps them.
       const actingMemberId = typeof actingId === 'string' ? actingId : undefined;
-      const options = memberOptions(party, (member) =>
+      const from =
+        field.name === SOURCE_FIELD
+          ? takeSources(party, view?.take_items_rejections, actingMemberId ?? null)
+          : party;
+      const options = memberOptions(from, (member) =>
         field.acting
           ? can(commandType, member.id)
           : field.name !== 'recipient_id' || member.id !== actingMemberId,
@@ -426,7 +469,7 @@ function FieldInput({
       );
     case 'items': {
       const chosen = Array.isArray(value) ? (value as string[]) : [];
-      const items = carrier ? packItems(carrier) : [];
+      const items = carrier ? goodsOf(carrier, ctx) : [];
       return (
         <fieldset className={styles.formGroup}>
           <legend className={styles.formLegend}>{text.label}</legend>
@@ -439,9 +482,15 @@ function FieldInput({
               <Checkbox
                 key={item.id}
                 label={itemLabel(resolveItemNoun(item.id, ctx, { name: item.name }), item.quantity)}
+                description={stuckReason(item)}
+                disabled={item.stuck}
                 checked={chosen.includes(item.id)}
                 onCheckedChange={(checked) =>
-                  onChange(checked ? [...chosen, item.id] : chosen.filter((id) => id !== item.id))
+                  // The label states the whole stack, and the command names each unit.
+                  onChange([
+                    ...chosen.filter((id) => id !== item.id),
+                    ...(checked ? Array.from({ length: item.quantity }, () => item.id) : []),
+                  ])
                 }
               />
             ))
@@ -499,6 +548,7 @@ function FieldInput({
               onChange={(next) => onChange({ ...(record(value) ?? {}), [inner.name]: next })}
               can={can}
               actingField={actingField}
+              goodsField={goodsField}
               parent={field.name}
             />
           ))}
@@ -668,6 +718,20 @@ function CommandFormBody({ commandType, onDone }: { commandType: string; onDone:
     values.recipient_id === getPath(values, memberField)
   )
     delete values.recipient_id;
+  // The same holds for a member whose goods the acting member can't take.
+  const sourceId = values[SOURCE_FIELD];
+  if (typeof sourceId === 'string' && ctx !== null) {
+    const taker = memberField === null ? undefined : getPath(values, memberField);
+    const sources = takeSources(
+      ctx.view.party,
+      ctx.view.take_items_rejections,
+      typeof taker === 'string' ? taker : null,
+    );
+    if (!sources.some((member) => member.id === sourceId)) {
+      delete values[SOURCE_FIELD];
+      delete values.item_ids;
+    }
+  }
   const fields = useMemo(() => {
     const json = record(schema.data?.json_schema);
     return json ? fieldsFromSchema(json, memberField) : null;
@@ -681,6 +745,14 @@ function CommandFormBody({ commandType, onDone }: { commandType: string; onDone:
       </Banner>
     );
   }
+  const goodsField = fields.some((field) => field.name === SOURCE_FIELD) ? SOURCE_FIELD : memberField;
+  const change = (name: string, value: unknown) =>
+    setValues((current) => {
+      const next = { ...current, [name]: value };
+      // The items chosen were another member's.
+      if (name === goodsField) delete next.item_ids;
+      return next;
+    });
   const firstMissing = firstMissingField(fields, values);
   const submit = async () => {
     setError(null);
@@ -704,9 +776,10 @@ function CommandFormBody({ commandType, onDone }: { commandType: string; onDone:
           field={field}
           value={values[field.name]}
           values={values}
-          onChange={(value) => setValues((current) => ({ ...current, [field.name]: value }))}
+          onChange={(value) => change(field.name, value)}
           can={ctx.can}
           actingField={memberField}
+          goodsField={goodsField}
         />
       ))}
       {error && <Banner tone="warning">{error}</Banner>}

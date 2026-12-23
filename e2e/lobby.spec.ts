@@ -430,7 +430,7 @@ test.describe('first run and lobby', () => {
     await expect(
       valid.getByText(`Referee text: 2 sections, 1 NPC, 2 factions, notes on 1 of ${rooms.length} rooms.`),
     ).toBeVisible();
-    await ruth.page.getByRole('button', { name: 'Upload', exact: true }).click();
+    await ruth.page.getByRole('button', { name: 'Add adventure' }).click();
     const radio = ruth.page
       .getByRole('radiogroup', { name: 'Adventure' })
       .getByRole('radio', { name: /^The Toll, our copy/ });

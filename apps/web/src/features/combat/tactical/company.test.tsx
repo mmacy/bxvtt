@@ -149,7 +149,7 @@ describe("a deserter's turn on the grid", () => {
 });
 
 describe('a deserter in melee who declared no retreat', () => {
-  it("gives the game's reason, and doesn't say that they can't move", () => {
+  it("gives the game's reason, and doesn't say that they want to flee but can't move", () => {
     const snapshot = withCompany('tactical-round', 'player', { deserting: true });
     const preview = snapshot.tactical?.turns[HILD];
     if (!preview) throw new Error('The fixture has no turn for Hild.');
@@ -161,9 +161,9 @@ describe('a deserter in melee who declared no retreat', () => {
     } as never;
     screenOf(snapshot, HILD);
     expect(
-      screen.getByText(/^Hild is in melee with .* and didn't declare a fighting withdrawal or a retreat\.$/),
+      screen.getByText(/^Hild is in melee with .* and can't move away this round\.$/),
     ).toBeInTheDocument();
-    expect(screen.queryByText(/can't move/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/wants to flee/)).not.toBeInTheDocument();
   });
 });
 

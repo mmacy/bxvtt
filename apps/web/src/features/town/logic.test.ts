@@ -14,7 +14,7 @@ import { makeCaster } from './testKit';
 import { readInventory } from './inventory';
 import { neediestFirst, memberStatus } from './members';
 import { buildCommand, missingRequired, readFields } from './schemaForm';
-import { parseService, placeName, sectionOf, townCards, townListsService } from './services';
+import { parseService, placeName, sectionOf, townCards } from './services';
 
 function shopItem(id: string, name: string, cost: number, lotSize = 1): ShopItem {
   const detail = {
@@ -433,13 +433,6 @@ describe("the town's service lines", () => {
     expect(placeName('treasure', lines)).toBe('Widow Marl, moneychanger');
     expect(placeName('temple', ['Hob Tanner: weapons'])).toBeNull();
   });
-
-  it('hides a service the town does not list, unless the lines are unreadable', () => {
-    expect(townListsService('temple', [lines[0] ?? ''])).toBe(false);
-    expect(townListsService('outfitter', [lines[0] ?? ''])).toBe(true);
-    expect(townListsService('temple', [])).toBe(true);
-    expect(townListsService('temple', ['A quiet crossroads'])).toBe(true);
-  });
 });
 
 describe('spells to prepare', () => {
@@ -555,11 +548,11 @@ describe('summarizing a town action', () => {
 });
 
 describe('why a town service is unavailable', () => {
-  const town = 'Nobody in Hollin Ferry sells equipment.';
+  const town = 'Hollin Ferry has no temple that offers healing.';
 
   it('gives the permission reason when the command is not legal, even if the town offers the service', () => {
-    expect(serviceReason(false, true, 'You can buy equipment only in town.', town)).toBe(
-      'You can buy equipment only in town.',
+    expect(serviceReason(false, true, 'You can buy healing only in town.', town)).toBe(
+      'You can buy healing only in town.',
     );
   });
 
@@ -614,10 +607,9 @@ describe('the cards on the town square', () => {
     ]);
   });
 
-  it('matches a line about people for hire before any other place, and never lets it hide a shop', () => {
+  it('matches a line about people for hire before any other place', () => {
     const line = 'The notice board: hirelings and help wanted, by the market';
     expect(sectionOf(line)).toBe('retainers');
-    expect(townListsService('outfitter', [line])).toBe(true);
     const cards = townCards([line, "Ostler's store: gear"], {
       outfitter: true,
       temple: false,

@@ -62,6 +62,48 @@ const ITEMS = {
   },
 };
 
+const TAKE = {
+  command_type: 'take_items',
+  json_schema: {
+    required: ['character_id', 'from_id'],
+    properties: {
+      command_type: { const: 'take_items' },
+      character_id: { type: 'string' },
+      from_id: { type: 'string' },
+      item_ids: { type: 'array', items: { type: 'string' } },
+    },
+  },
+};
+
+/** A snapshot whose first member is dead with two torches, and whose others can take from them. */
+function deadFirst(name: 'exploring' | 'town') {
+  const snapshot = fixtureSnapshot(name, 'referee');
+  const game = snapshot.game;
+  const [dead, taker, other] = game?.view.party ?? [];
+  if (!game || !dead || !taker || !other) throw new Error('The fixture needs three members.');
+  dead.conditions = ['dead'];
+  dead.inventory = {
+    items: [
+      {
+        kind: 'mundane',
+        template: { id: 'torch', name: 'Torch', item_type: 'gear' },
+        quantity: 2,
+      },
+    ],
+  };
+  const refused = [{ code: 'exploration.take.source_able', params: { character: other.id } }];
+  game.view.take_items_rejections = {
+    [dead.id]: Object.fromEntries(game.view.party.slice(1).map((member) => [member.id, []])),
+    [other.id]: { [taker.id]: refused },
+  } as unknown as typeof game.view.take_items_rejections;
+  if (!game.commands.some((command) => command.command_type === 'take_items'))
+    game.commands = [
+      ...game.commands,
+      { command_type: 'take_items', kind: 'play', class: 'member', member_field: 'character_id' },
+    ];
+  return { snapshot, dead, taker, other };
+}
+
 beforeEach(() => useTownUi.getState().reset());
 
 describe('the town command form', () => {
@@ -80,6 +122,23 @@ describe('the town command form', () => {
       { command_type: 'reorder_party', order: snapshot.game?.view.party.map((member) => member.id) },
       expect.any(Number),
     );
+  });
+
+  it("offers a dead member to take from, and lists that member's goods", async () => {
+    const { snapshot, dead, taker } = deadFirst('town');
+    const { user } = renderWithTable(<CommandForm commandType="take_items" />, {
+      snapshot,
+      api: apiFor(TAKE),
+    });
+    const [acting, source] = await screen.findAllByRole('combobox');
+    await user.click(acting as HTMLElement);
+    await user.click(await screen.findByRole('option', { name: taker.name }));
+    await user.click(source as HTMLElement);
+    const options = within(await screen.findByRole('listbox')).getAllByRole('option');
+    expect(options.map((option) => option.textContent)).toEqual([dead.name]);
+    await user.click(options[0] as HTMLElement);
+    expect(await screen.findAllByRole('spinbutton', { name: /to take$/ })).toHaveLength(1);
+    expect(screen.getByRole('spinbutton', { name: 'How many Torch to take' })).toBeInTheDocument();
   });
 
   it('leaves the giver out of the recipients', async () => {

@@ -365,17 +365,31 @@ export function uniqueConditions(conditions: readonly string[]): string[] {
 }
 
 /**
+ * The condition that an effect's kind is named for, or `null` for any other effect. A trap's effect on a member is
+ * `trap_` and the condition it gives, such as `trap_diseased`, and a monster's disease is `disease`.
+ *
+ * @param kind - The effect's kind, from the player view.
+ */
+export function effectCondition(kind: string): string | null {
+  if (kind.startsWith('trap_')) return kind.slice('trap_'.length);
+  return kind === 'disease' ? 'diseased' : null;
+}
+
+/**
  * The effects that say something beyond a condition the member already shows. bxapi lists an effect named for the
  * condition with a referee's ruling. A ruling with no end leaves a bare `asleep` effect that says nothing the
  * condition's chip doesn't, so it is left out. A ruling with `rounds` leaves `remaining_rounds`, and that effect
- * stays, because it is the only place the view says how long the condition lasts.
+ * stays, because it is the only place the view says how long the condition lasts. An effect that a trap or a
+ * monster's disease left counts as named for its condition too (`effectCondition`).
  */
 export function effectsBesideConditions<E extends { kind: string; remaining_rounds?: number | null }>(
   effects: readonly E[],
   conditions: readonly string[],
 ): E[] {
   return effects.filter(
-    (effect) => !conditions.includes(effect.kind) || (effect.remaining_rounds ?? null) !== null,
+    (effect) =>
+      !conditions.includes(effectCondition(effect.kind) ?? effect.kind) ||
+      (effect.remaining_rounds ?? null) !== null,
   );
 }
 

@@ -177,6 +177,48 @@ describe('stageEvents', () => {
     ]);
   });
 
+  it('shows a blow that needs no roll as a hit', async () => {
+    const { board, calls } = recordingBoard({ 'monster-0001': [1, 1], 'character-0001': [1, 2] });
+    await stageEvents(
+      board,
+      [
+        event({
+          event_type: 'attack_rolled',
+          code: 'combat.attack.auto_hit',
+          attacker_id: 'character-0001',
+          defender_id: 'monster-0001',
+        }),
+        event({ event_type: 'damage_dealt', target_id: 'monster-0001', amount: 3 }),
+      ],
+      helpers,
+    );
+    expect(calls.filter((call) => call.startsWith('float'))).toEqual(['float monster-0001 -3']);
+  });
+
+  it("says that a blow which landed and can't harm the creature has no effect", async () => {
+    const { board, calls } = recordingBoard({ 'monster-0001': [1, 1], 'character-0001': [1, 2] });
+    await stageEvents(
+      board,
+      [
+        event({
+          event_type: 'attack_rolled',
+          code: 'combat.attack.hit',
+          attacker_id: 'character-0001',
+          defender_id: 'monster-0001',
+        }),
+        event({
+          event_type: 'damage_absorbed',
+          code: 'combat.damage.absorbed',
+          attacker_id: 'character-0001',
+          target_id: 'monster-0001',
+          keys: ['silver'],
+        }),
+      ],
+      helpers,
+    );
+    expect(calls).toEqual(['strike character-0001 monster-0001', 'float monster-0001 No effect']);
+  });
+
   it('words the floating labels in sentence case, with one word for a disrupted spell', async () => {
     const { board, calls } = recordingBoard({ 'character-0001': [1, 1], 'monster-0001': [1, 2] });
     await stageEvents(

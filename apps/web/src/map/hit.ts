@@ -17,8 +17,8 @@ export interface CellTarget {
   floor: boolean;
   areaId: string | null;
   /**
-   * The direction from the party's cell when the cell is its orthogonal neighbour, and `null`
-   * otherwise. Send it as a move: whether the move is legal is bxapi's decision.
+   * The direction from the party's cell when the cell is its orthogonal neighbour with no wall between them on this
+   * map, and `null` otherwise. Send it as a move: whether the move is legal is bxapi's decision.
    */
   direction: Direction | null;
 }
@@ -87,6 +87,18 @@ export function featureSlots(
   return features.slice(0, 3).map((feature, i) => ({ feature, cx: x + gap * (i + 1), cy: y + 0.78, r }));
 }
 
+/**
+ * The direction of a step from the party's cell to `(x, y)`, or `null` when the cell isn't next to the party or the
+ * map has a wall between them. A door doesn't count as a wall, because a step can open it.
+ */
+export function stepDirection(scene: Scene, x: number, y: number): Direction | null {
+  const party = scene.map.party;
+  if (!party) return null;
+  const direction = directionBetween([party.x, party.y], [x, y]);
+  if (direction === null || scene.edgeAt(party.x, party.y, direction)?.kind === 'wall') return null;
+  return direction;
+}
+
 export function hitTest(scene: Scene, world: Point, options: HitOptions): MapTarget | null {
   const mode = options.mode ?? 'default';
   const zoom = Math.max(1, options.zoom);
@@ -139,7 +151,7 @@ export function hitTest(scene: Scene, world: Point, options: HitOptions): MapTar
     known: scene.isKnown(cx, cy),
     floor: scene.isFloor(cx, cy),
     areaId: areaIndex >= 0 ? (scene.map.areas[areaIndex]?.id ?? null) : null,
-    direction: party ? directionBetween([party.x, party.y], [cx, cy]) : null,
+    direction: stepDirection(scene, cx, cy),
   };
 }
 

@@ -1,5 +1,6 @@
 import type { FeedEntry } from '@bxvtt/shared/protocol';
 import type { TextContext } from '@bxvtt/shared/text';
+import { isMeetingEntry } from '../combat/fight';
 import { rollSentence } from './model/dice';
 import { markupText, parseMarkup } from './model/markup';
 import { narrateEntry } from './model/narrate';
@@ -27,7 +28,8 @@ function clip(text: string): string {
  * text the players read there, so the feed leaves those lines to it. A reader whose map isn't showing hears them
  * from the feed. The town has no scene panel, so the feed always reads the party's arrival in town. A level gained
  * and a journal entry are read on the stage, by the level card, the journal note, or the fight's summary. So is a
- * change in the party outside a fight, by the party card.
+ * change in the party outside a fight, by the party card. A journal entry written as the party meets creatures reads
+ * here, because the fight's summary leaves it out.
  */
 export function announcementFor(
   entry: FeedEntry,
@@ -65,10 +67,15 @@ export function announcementFor(
           return person === null ? [] : [`${event.event_type} ${person}`];
         }),
       );
+      const meeting = isMeetingEntry(entry);
       const narration = narrateEntry(entry, options.ctx, { lens: options.lens });
       const lines = narration.items
         .flatMap((item) => (item.kind === 'line' ? [item.line] : []))
-        .filter((line) => line.weight !== 'minor' && !READ_ON_STAGE.has(line.eventType))
+        .filter((line) => line.weight !== 'minor')
+        .filter(
+          (line) =>
+            !READ_ON_STAGE.has(line.eventType) || (meeting && line.eventType === 'journal_entry_added'),
+        )
         .filter((line) => options.inFight || !onCard.has(`${line.eventType} ${line.actorIds[0] ?? ''}`))
         .filter((line) => !(options.mapShown && line.place !== undefined && line.place.kind !== 'town'));
       if (lines.length === 0) return null;

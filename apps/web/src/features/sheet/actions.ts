@@ -7,11 +7,13 @@ import {
   ROUNDS_PER_DAY,
   ROUNDS_PER_TURN,
   capitalizeFirst,
+  conditionLabel,
   count,
   prettifyId,
   type TextContext,
 } from '@bxvtt/shared/text';
 import { useCanSend, useLegalCommand, type Permission } from '@/app';
+import { effectCondition } from './model';
 
 /** A member command as the sheet offers it. */
 export interface MemberCommand {
@@ -60,7 +62,7 @@ const EFFECT_KINDS: Record<string, string> = {
 /**
  * A name for an effect kind, such as `light` or `protection_from_evil`. A spell's effect has the spell's ID as its
  * kind, and the player view names that spell, including a spell the adventure bundles, so a name in `ctx` comes
- * first.
+ * first. An effect named for a condition has the condition's name.
  *
  * @param kind - The effect's kind.
  * @param ctx - The table's text context, which holds the spell names the player view states.
@@ -68,6 +70,8 @@ const EFFECT_KINDS: Record<string, string> = {
 export function effectLabel(kind: string, ctx?: TextContext): string {
   const spell = ctx?.spells[kind];
   if (spell) return capitalizeFirst(spell);
+  const condition = effectCondition(kind);
+  if (condition !== null) return conditionLabel(condition);
   return EFFECT_KINDS[kind] ?? capitalizeFirst(prettifyId(kind).toLowerCase());
 }
 

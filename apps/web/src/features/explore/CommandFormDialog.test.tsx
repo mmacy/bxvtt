@@ -28,7 +28,81 @@ function apiFor(schema: { command_type: string }) {
   return api;
 }
 
+const TAKE = {
+  command_type: 'take_items',
+  json_schema: {
+    required: ['character_id', 'from_id'],
+    properties: {
+      command_type: { const: 'take_items' },
+      character_id: { type: 'string' },
+      from_id: { type: 'string' },
+      item_ids: { type: 'array', items: { type: 'string' } },
+    },
+  },
+};
+
+/** A snapshot whose first member is dead with two torches, and whose others can take from them. */
+function deadFirst(name: 'exploring' | 'town') {
+  const snapshot = fixtureSnapshot(name, 'referee');
+  const game = snapshot.game;
+  const [dead, taker, other] = game?.view.party ?? [];
+  if (!game || !dead || !taker || !other) throw new Error('The fixture needs three members.');
+  dead.conditions = ['dead'];
+  dead.inventory = {
+    items: [
+      {
+        kind: 'mundane',
+        template: { id: 'torch', name: 'Torch', item_type: 'gear' },
+        quantity: 2,
+      },
+    ],
+  };
+  const refused = [{ code: 'exploration.take.source_able', params: { character: other.id } }];
+  game.view.take_items_rejections = {
+    [dead.id]: Object.fromEntries(game.view.party.slice(1).map((member) => [member.id, []])),
+    [other.id]: { [taker.id]: refused },
+  } as unknown as typeof game.view.take_items_rejections;
+  if (!game.commands.some((command) => command.command_type === 'take_items'))
+    game.commands = [
+      ...game.commands,
+      { command_type: 'take_items', kind: 'play', class: 'member', member_field: 'character_id' },
+    ];
+  return { snapshot, dead, taker, other };
+}
+
 describe('the exploring command form', () => {
+  it("offers a dead member to take from, and lists that member's goods", async () => {
+    const { snapshot, dead, taker } = deadFirst('exploring');
+    const { api, user } = renderWithTable(<CommandFormDialog commandType="take_items" onClose={() => {}} />, {
+      snapshot,
+      api: apiFor(TAKE),
+    });
+    const dialog = await screen.findByRole('dialog');
+    const [acting, source] = await within(dialog).findAllByRole('combobox');
+    await user.click(acting as HTMLElement);
+    await user.click(await screen.findByRole('option', { name: taker.name }));
+    expect(within(dialog).queryAllByRole('checkbox')).toEqual([]);
+    await user.click(source as HTMLElement);
+    const options = within(await screen.findByRole('listbox')).getAllByRole('option');
+    expect(options.map((option) => option.textContent)).toEqual([dead.name]);
+    await user.click(options[0] as HTMLElement);
+    const boxes = await within(dialog).findAllByRole('checkbox');
+    expect(boxes).toHaveLength(1);
+    await user.click(within(dialog).getByRole('checkbox', { name: /2 torches/i }));
+    api.sendCommand.mockResolvedValue({ accepted: false, rejections: [], events: [], messages: [] } as never);
+    await user.click(within(dialog).getByRole('button', { name: 'Take' }));
+    expect(api.sendCommand).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({
+        command_type: 'take_items',
+        character_id: taker.id,
+        from_id: dead.id,
+        item_ids: ['torch', 'torch'],
+      }),
+      expect.any(Number),
+    );
+  });
+
   it('keeps the acting member among the targets, because a member can use an item on themselves', async () => {
     const snapshot = fixtureSnapshot('exploring', 'referee');
     const [first] = snapshot.game?.view.party ?? [];

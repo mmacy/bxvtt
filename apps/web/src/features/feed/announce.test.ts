@@ -86,6 +86,33 @@ describe('announcing arrivals', () => {
     );
   });
 
+  it("reads a journal entry written as the party meets creatures, which the fight's summary leaves out", () => {
+    const journal = {
+      event_type: 'journal_entry_added',
+      code: 'session.journal.entry_added',
+      visibility: 'player',
+      rounds: 60,
+      text: 'The heap of rags breathes.',
+      speaker: null,
+    };
+    const met = {
+      event_type: 'encounter_started',
+      code: 'encounter.started',
+      visibility: 'player',
+      monster_name: 'goblin',
+      monster_name_plural: 'goblins',
+      count: 1,
+      distance_feet: 20,
+      party_surprised: false,
+      monsters_surprised: false,
+      group_labels: ['goblin'],
+      group_labels_plural: ['goblins'],
+      group_counts: [1],
+    };
+    const entry = moved([journal, met]);
+    expect(announcementFor(entry, { ...options, inFight: true })).toContain('The heap of rags breathes.');
+  });
+
   it('leaves a level gained and a journal entry to the stage, which reads them as they show', () => {
     const journal = {
       event_type: 'journal_entry_added',

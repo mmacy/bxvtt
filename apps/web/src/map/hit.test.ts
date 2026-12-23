@@ -31,9 +31,16 @@ describe('hitTest', () => {
     });
   });
 
-  it('reports an unknown neighbour as a cell that isn’t floor, still with its direction', () => {
+  it('offers no step through a wall that the party knows, and still offers one where the map shows no wall', () => {
     const target = hitTest(playerScene, { x: 15.5, y: 15.5 }, { zoom });
-    expect(target).toMatchObject({ kind: 'cell', floor: false, known: false, direction: 'west' });
+    expect(target).toMatchObject({ kind: 'cell', floor: false, known: false, direction: null });
+    const unseen = new Scene({ ...playerMap, edges: playerMap.edges.filter((edge) => edge.kind !== 'wall') });
+    expect(hitTest(unseen, { x: 15.5, y: 15.5 }, { zoom })).toMatchObject({
+      kind: 'cell',
+      floor: false,
+      known: false,
+      direction: 'west',
+    });
   });
 
   it('hits the party token, and a pin before anything else', () => {

@@ -260,6 +260,25 @@ describe("a fight's story", () => {
     speaker: null,
   });
 
+  it('leaves out the journal entry from the first meeting, and keeps the one that the victory wrote', () => {
+    const feed = [
+      entry(
+        1,
+        [
+          journal('The heap of rags breathes and takes no notice.'),
+          { event_type: 'encounter_started', code: 'encounter.started', visibility: 'player' },
+        ],
+        { command_type: 'move_party' },
+      ),
+      entry(2, [
+        { event_type: 'encounter_ended', code: 'encounter.ended', visibility: 'player', outcome: 'victory' },
+        journal('The rags lie still.'),
+      ]),
+    ];
+    const story = fightStory(feed, 2, emptyContext(), RUTH);
+    expect(story.journals.map((j) => j.text)).toEqual(['The rags lie still.']);
+  });
+
   it("lists the fight's journal entries and levels, and none from before it began", () => {
     const feed = [
       entry(1, [journal('Before the fight.')], { command_type: 'move_party' }),
