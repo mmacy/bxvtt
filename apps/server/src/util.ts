@@ -1,6 +1,6 @@
 import { isIP } from 'node:net';
 import type { IncomingHttpHeaders } from 'node:http';
-import type { RateLimit } from './config';
+import type { RateLimit, TrustedProxy } from './config';
 
 /** Tells the time and repeats work, so a test can move time forward by hand. */
 export interface Clock {
@@ -166,20 +166,24 @@ function isLoopback(address: string): boolean {
 }
 
 /**
- * Finds the address of the person behind a request. When the direct peer is a loopback address, such as
- * `cloudflared` or the Vite proxy on the same machine, the server trusts `CF-Connecting-IP`, and then the last
- * entry of `X-Forwarded-For`. It ignores both headers from any other peer, so a client can't choose its own
- * address.
+ * Finds the address of the person behind a request. The server reads a forwarded address only from the proxy that the
+ * host named, and only when the direct peer is a loopback address, so a client can't choose its own address. A proxy
+ * passes on the headers it doesn't write itself, so the server reads no header that the named proxy doesn't write.
  *
  * @param peer - The socket's remote address.
  * @param headers - The request headers.
+ * @param proxy - The proxy that the host named, or `null` for none.
  * @returns The client's address.
  */
-export function clientAddress(peer: string | undefined, headers: IncomingHttpHeaders): string {
+export function clientAddress(
+  peer: string | undefined,
+  headers: IncomingHttpHeaders,
+  proxy: TrustedProxy | null,
+): string {
   const direct = peer ?? 'unknown';
-  if (!isLoopback(direct)) return direct;
+  if (proxy === null || !isLoopback(direct)) return direct;
   const cf = headers['cf-connecting-ip'];
-  if (typeof cf === 'string' && isIP(cf.trim()) !== 0) return cf.trim();
+  if (proxy === 'cloudflare' && typeof cf === 'string' && isIP(cf.trim()) !== 0) return cf.trim();
   const forwarded = headers['x-forwarded-for'];
   const value = Array.isArray(forwarded) ? forwarded.join(',') : forwarded;
   if (typeof value === 'string') {
@@ -187,6 +191,17 @@ export function clientAddress(peer: string | undefined, headers: IncomingHttpHea
     if (last !== undefined && isIP(last) !== 0) return last;
   }
   return direct;
+}
+
+/**
+ * Whether a proxy on this machine forwarded a request, going by the headers that proxies add.
+ *
+ * @param peer - The socket's remote address.
+ * @param headers - The request headers.
+ */
+export function isForwarded(peer: string | undefined, headers: IncomingHttpHeaders): boolean {
+  if (peer === undefined || !isLoopback(peer)) return false;
+  return headers['cf-connecting-ip'] !== undefined || headers['x-forwarded-for'] !== undefined;
 }
 
 /**

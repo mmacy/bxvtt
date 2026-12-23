@@ -1,10 +1,10 @@
-import { isProblem } from '@bxvtt/shared/client';
 import { Suspense, useEffect, useState, type ReactNode } from 'react';
 import { Navigate, Link as RouterLink, useParams } from 'react-router-dom';
 import {
   TableProvider,
   getApi,
   isRetiredToken,
+  isSignedOut,
   SiteInfo,
   useCombatStage,
   useIdentity,
@@ -66,7 +66,7 @@ function RetiredSignIn() {
 }
 
 const REMOVED_TEXT: Record<
-  Exclude<RemovedReason, 'table_deleted'>,
+  Extract<RemovedReason, 'left' | 'kicked'>,
   { title: string; description: string }
 > = {
   left: {
@@ -122,8 +122,8 @@ function AuthFailed({ wasOpen }: { wasOpen: boolean }) {
           if (cancelled) return;
           // The server says so with `token_retired`. A connection that was open and closed then is the same case.
           if (isRetiredToken(error)) forget('retired');
-          else if (isProblem(error, 'unauthorized') && wasOpen) setRetired(true);
-          else if (isProblem(error, 'unauthorized')) forget('forgotten');
+          else if (isSignedOut(error) && wasOpen) setRetired(true);
+          else if (isSignedOut(error)) forget('forgotten');
           setChecked(true);
         },
       );
@@ -162,6 +162,8 @@ function TableScreen() {
   if (removed === 'table_deleted') {
     return <Navigate to="/" replace state={homeNoticeState(tableDeletedNotice({ table, user }))} />;
   }
+  // The person's place moved to another browser, or its owner took it back.
+  if (removed === 'moved' || removed === 'taken_back') return <Navigate to="/" replace />;
   if (removed !== null) {
     const text = REMOVED_TEXT[removed];
     return (

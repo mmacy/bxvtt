@@ -29,6 +29,19 @@ import { User } from './users';
  * when it's declined, when it expires, or when the member comes online. The host of a table keeps their own
  * sign-in by opening the server at its stable local address, `http://127.0.0.1:<port>`, so the last referee is
  * never the one who needs this.
+ *
+ * A `no_referee` game has the same steps with these differences, because any member may approve and nobody can check who the
+ * visitor is:
+ *
+ * - The visitor has a profile of their own. A visitor who sends a token with `POST /api/rejoin` uses theirs. Anyone else gets a
+ *   new one, and its `token` and `user` are in the {@link RejoinTicket}.
+ * - Every member receives the `rejoin_requests` message, and any of them but the member asked for approves or declines.
+ * - The approval moves the member's place in this one game to the visitor's profile at once: their seats, roster entries,
+ *   saves, and declarations. The member's profile keeps its sign-ins, return links, other games, characters, and adventures.
+ *   The visitor's next poll answers `approved` with no token.
+ * - The member can undo it with nobody's approval. `GET /api/tables` lists the place in `moved`, and
+ *   `POST /api/tables/{table_id}/moved-place/take-back` takes it back.
+ * - The powers of the person who started the game don't move. Nobody has them until that person takes the place back.
  */
 
 /** Body of `POST /api/rejoin/lookup`. Needs no token. Counts as an invite code attempt. */
@@ -74,7 +87,10 @@ export const RejoinLookup = z.object({
 /** Response of `POST /api/rejoin/lookup`. */
 export type RejoinLookup = z.infer<typeof RejoinLookup>;
 
-/** Body of `POST /api/rejoin`: ask to rejoin a table as one of its offline members. Needs no token. */
+/**
+ * Body of `POST /api/rejoin`: ask to rejoin a table as one of its offline members. Needs no token. For a `no_referee` game,
+ * send the visitor's token when they have one.
+ */
 export const CreateRejoinRequest = z.strictObject({
   invite_code: z.string().min(1).max(64),
   user_id: UserId,
@@ -90,8 +106,15 @@ export const RejoinTicket = z.object({
   request_id: z.string(),
   secret: z.string(),
   expires_at: Timestamp,
-  /** How many referees who may approve the request are online now. With none, tell the visitor to wait. */
+  /** How many people who may approve the request are online now. With none, tell the visitor to wait. */
   approvers_online: z.number().int(),
+  /**
+   * The token of the profile that the server made for the visitor. Only for a `no_referee` game, and only when the request had
+   * no token. Store it as the browser's sign-in now, because nothing returns it later.
+   */
+  token: z.string().optional(),
+  /** The profile that `token` belongs to. It has no name until the visitor chooses one or a friend lets them in. */
+  user: User.optional(),
 });
 /** Response of `POST /api/rejoin`. */
 export type RejoinTicket = z.infer<typeof RejoinTicket>;
@@ -107,7 +130,8 @@ export type RejoinStatusRequest = z.infer<typeof RejoinStatusRequest>;
  * Where a rejoin request stands:
  *
  * - `pending`: a referee hasn't decided yet.
- * - `approved`: a referee approved. This answer carries the new `token` and the `user`, once.
+ * - `approved`: a referee approved. This answer carries the new `token` and the `user`, once. In a `no_referee` game, a friend
+ *   let the visitor in. Every later poll gives the same answer, with no `token`.
  * - `claimed`: approved, and the token was already handed out. A request is used once.
  * - `declined`: a referee declined.
  * - `expired`: nobody decided in time, or nobody claimed an approval in time.
@@ -124,7 +148,7 @@ export type RejoinState = z.infer<typeof RejoinState>;
  * - `member_returned`: the member came online at the table.
  * - `member_left`: the member is no longer at the table. It doesn't say whether they left or a referee removed
  *   them, or whether the table was deleted.
- * - `no_referee`: no referee other than the member is left to approve.
+ * - `no_referee`: nobody who could approve is left: no other referee, or no other member of a `no_referee` game.
  * - `visitor`: the visitor's browser stopped waiting, stopped polling, or asked again.
  */
 export const RejoinCancelReason = z.enum(['member_returned', 'member_left', 'no_referee', 'visitor']);
@@ -137,9 +161,12 @@ export const RejoinStatus = z.object({
   expires_at: Timestamp,
   /** The table to open once approved. */
   table_id: TableId,
-  /** The new token of the member, on the `approved` answer alone. Store it as the browser's sign-in. */
+  /**
+   * The new token of the member, on the `approved` answer alone. Store it as the browser's sign-in. `null` in a `no_referee`
+   * game, where the visitor plays on with their own token.
+   */
   token: z.string().nullable(),
-  /** The member, on the `approved` answer alone. */
+  /** The member, on the `approved` answer alone. In a `no_referee` game, the visitor's own profile, which can have a new name. */
   user: User.nullable(),
   /**
    * Why the request was cancelled, on the `cancelled` answer, and `null` otherwise. Optional in the type so that
@@ -150,7 +177,7 @@ export const RejoinStatus = z.object({
 /** Response of `POST /api/rejoin/{request_id}/status`. */
 export type RejoinStatus = z.infer<typeof RejoinStatus>;
 
-/** A pending rejoin request, as the table's referees see it. */
+/** A pending rejoin request, as the people who may answer it see it. */
 export const RejoinRequestSummary = z.object({
   id: z.string(),
   table_id: TableId,
@@ -162,10 +189,10 @@ export const RejoinRequestSummary = z.object({
   created_at: Timestamp,
   expires_at: Timestamp,
 });
-/** A pending rejoin request, as referees see it. */
+/** A pending rejoin request, as the people who may answer it see it. */
 export type RejoinRequestSummary = z.infer<typeof RejoinRequestSummary>;
 
-/** Response of the referee routes under `/api/tables/{table_id}/rejoin-requests`: the pending requests. */
+/** Response of the routes under `/api/tables/{table_id}/rejoin-requests`: the pending requests. */
 export const RejoinRequestList = z.object({ items: z.array(RejoinRequestSummary) });
 /** The pending rejoin requests of a table. */
 export type RejoinRequestList = z.infer<typeof RejoinRequestList>;

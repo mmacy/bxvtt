@@ -14,7 +14,7 @@ export {
   underTitle,
 } from './api';
 export type { DescribeOptions, DisplayStringIssue, ProblemMessage } from './api';
-export { isRetiredToken, useCurrentUser, useIdentity } from './identity';
+export { isRetiredToken, isSignedOut, useCurrentUser, useIdentity } from './identity';
 export type { IdentityState, IdentityStatus } from './identity';
 export { DEFAULT_PREFERENCES, PLAYBACK_SPEEDS, usePreferences, useReduceMotion } from './preferences';
 export { AppKitProvider } from './AppKitProvider';

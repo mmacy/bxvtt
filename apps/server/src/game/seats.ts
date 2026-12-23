@@ -263,24 +263,165 @@ export function snapshotSeats(db: Database, tableId: string, sessionId: string):
  * @param tableId - The table the user left, or `undefined` for every table, when the user is deleted.
  */
 export function clearOwnerFromSaves(db: Database, userId: string, tableId?: string): void {
+  rewriteSavedSeats(db, userId, tableId, (seat) =>
+    seat.user_id === userId ? { ...seat, user_id: null } : seat,
+  );
+}
+
+/**
+ * Gives a user's seats in a table's saves to another user, when the user's place in the game moves.
+ *
+ * @param db - The database.
+ * @param tableId - The table ID.
+ * @param fromId - The user who has the seats.
+ * @param toId - The user who gets them.
+ */
+export function moveOwnerInSaves(db: Database, tableId: string, fromId: string, toId: string): void {
+  rewriteSavedSeats(db, fromId, tableId, (seat) =>
+    seat.user_id === fromId ? { ...seat, user_id: toId } : seat,
+  );
+}
+
+/**
+ * Changes the seats that saves recorded.
+ *
+ * @param db - The database.
+ * @param mentions - Text that a save's record has when it needs the change, such as a user ID.
+ * @param tableId - The table, or `undefined` for every table.
+ * @param change - Changes one seat.
+ * @param since - Change only the saves made at this time or later.
+ */
+function rewriteSavedSeats(
+  db: Database,
+  mentions: string,
+  tableId: string | undefined,
+  change: (seat: SeatRecord) => SeatRecord,
+  since = '',
+): void {
   const rows =
     tableId === undefined
-      ? db.all('SELECT id, seats_json FROM saves WHERE seats_json LIKE ?', `%${userId}%`)
+      ? db.all(
+          'SELECT id, seats_json FROM saves WHERE created_at >= ? AND instr(seats_json, ?) > 0',
+          since,
+          mentions,
+        )
       : db.all(
-          'SELECT id, seats_json FROM saves WHERE table_id = ? AND seats_json LIKE ?',
+          'SELECT id, seats_json FROM saves WHERE table_id = ? AND created_at >= ? AND instr(seats_json, ?) > 0',
           tableId,
-          `%${userId}%`,
+          since,
+          mentions,
         );
   for (const row of rows) {
     const snapshot = parseSnapshot(strOrNull(row, 'seats_json'));
     if (snapshot === null) continue;
-    const seats = snapshot.seats.map((seat) => (seat.user_id === userId ? { ...seat, user_id: null } : seat));
+    const seats = snapshot.seats.map(change);
     db.run(
       'UPDATE saves SET seats_json = ? WHERE id = ?',
       JSON.stringify({ ...snapshot, seats }),
       str(row, 'id'),
     );
   }
+}
+
+/** A character that a person plays: the member it is in the game, or `null` before the start, and the stored character. */
+export interface PlayedCharacter {
+  member_id: string | null;
+  /** The stored character, or `null` for a member that none stands behind, such as a promoted retainer. */
+  character_id: string | null;
+  name: string;
+}
+
+/**
+ * The characters a person plays in a game: those in their seats, and those that the roster lists under them.
+ *
+ * @param db - The database.
+ * @param tableId - The game's table ID.
+ * @param sessionId - The session ID, or `null` before the start.
+ * @param userId - The person.
+ */
+export function playedBy(
+  db: Database,
+  tableId: string,
+  sessionId: string | null,
+  userId: string,
+): PlayedCharacter[] {
+  const records = sessionId === null ? [] : readSeatRecords(db, tableId, sessionId);
+  const seated = records.filter((seat) => seat.user_id === userId);
+  const inGame = new Set(records.map((seat) => seat.character_id));
+  // The seat says who plays a character in the party, so an entry counts only for a character that isn't in it.
+  const waiting = db
+    .all(
+      `SELECT r.character_id, c.name FROM roster r JOIN characters c ON c.id = r.character_id
+        WHERE r.table_id = ? AND r.owner_user_id = ?`,
+      tableId,
+      userId,
+    )
+    .filter((row) => !inGame.has(str(row, 'character_id')));
+  return [
+    ...seated.map(({ member_id, character_id, name }) => ({ member_id, character_id, name })),
+    ...waiting.map((row) => ({
+      member_id: null,
+      character_id: str(row, 'character_id'),
+      name: str(row, 'name'),
+    })),
+  ];
+}
+
+/**
+ * Gives characters of a game to a person, whoever plays them now: their seats, their roster entries, and their seats in
+ * the saves made since a time.
+ *
+ * @param db - The database.
+ * @param tableId - The game's table ID.
+ * @param sessionId - The session ID, or `null` before the start.
+ * @param characters - The characters.
+ * @param userId - The person.
+ * @param since - The time. An older save keeps who played then.
+ */
+export function givePlayedCharacters(
+  db: Database,
+  tableId: string,
+  sessionId: string | null,
+  characters: readonly PlayedCharacter[],
+  userId: string,
+  since: string,
+): void {
+  const theirs = (seat: SeatRecord) =>
+    characters.some((each) =>
+      seat.character_id === null
+        ? each.character_id === null && each.member_id === seat.member_id && each.name === seat.name
+        : each.character_id === seat.character_id,
+    );
+  const give = (seat: SeatRecord) => (theirs(seat) ? { ...seat, user_id: userId } : seat);
+  if (sessionId !== null) {
+    for (const seat of readSeatRecords(db, tableId, sessionId).filter(theirs)) {
+      db.run(
+        'UPDATE seats SET user_id = ? WHERE table_id = ? AND session_id = ? AND member_id = ?',
+        userId,
+        tableId,
+        sessionId,
+        seat.member_id,
+      );
+    }
+  }
+  for (const { character_id } of characters) {
+    if (character_id === null) continue;
+    db.run(
+      'UPDATE roster SET owner_user_id = ? WHERE table_id = ? AND character_id = ?',
+      userId,
+      tableId,
+      character_id,
+    );
+    // A ready-made character whose maker left the game has no owner who could put it back on the roster.
+    db.run(
+      `UPDATE characters SET owner_user_id = ? WHERE id = ? AND table_id = ? AND NOT EXISTS
+        (SELECT 1 FROM members m WHERE m.table_id = characters.table_id AND m.user_id = characters.owner_user_id)`,
+      userId,
+      character_id,
+      tableId,
+    );
+  }
+  rewriteSavedSeats(db, '', tableId, give, since);
 }
 
 /**
@@ -395,15 +536,24 @@ export function copySeats(
 }
 
 /**
+ * The person that a character `c` goes back to in a game: its owner, or whoever has the owner's place in the game now. The
+ * SQL has one parameter, the game's table ID.
+ */
+const MAKER = `coalesce(
+  (SELECT p.holder_user_id FROM moved_places p WHERE p.table_id = ? AND p.user_id = c.owner_user_id),
+  c.owner_user_id)`;
+
+/**
  * Makes the roster of a game with no referee agree with the seats of a restored session. Call it after
  * {@link copySeats}, which marks the characters that had left the game.
  *
  * - The person in a character's seat is its player on the roster too. A character whose seat is empty goes back to the
- *   person who made it, so that the roster doesn't name someone who took it after the save.
+ *   person who made it, or who has their place in the game now, so that the roster doesn't name someone who took it after the
+ *   save.
  * - A character in the party that lost its roster entry after the save gets one again, while the server still has it.
  * - A ready-made character that joined after the save never did in the restored game, so it leaves the roster.
  * - A person's own character that joined after the save waits on the roster again. It goes back to the person who made
- *   it, who alone can bring it into the party.
+ *   it, or who has their place in the game now, and who alone can bring it into the party.
  *
  * @param db - The database.
  * @param tableId - The game's table ID.
@@ -425,10 +575,11 @@ export function rosterFollowsSeats(db: Database, tableId: string, seats: readonl
       .map((row) => str(row, 'character_id'));
     db.run(
       `UPDATE roster SET owner_user_id = m.user_id
-         FROM characters c JOIN members m ON m.user_id = c.owner_user_id
-        WHERE roster.table_id = ? AND m.table_id = roster.table_id AND c.id = roster.character_id
+         FROM characters c, members m
+        WHERE m.user_id = ${MAKER} AND roster.table_id = ? AND m.table_id = roster.table_id AND c.id = roster.character_id
           AND roster.left_game = 0
           AND roster.character_id NOT IN (SELECT value FROM json_each(?) WHERE value IS NOT NULL)`,
+      tableId,
       tableId,
       inParty,
     );
@@ -436,21 +587,23 @@ export function rosterFollowsSeats(db: Database, tableId: string, seats: readonl
       if (seat.character_id === null) continue;
       db.run(
         `UPDATE roster SET owner_user_id =
-             coalesce(?, (SELECT c.owner_user_id FROM characters c WHERE c.id = roster.character_id), owner_user_id)
+             coalesce(?, (SELECT ${MAKER} FROM characters c WHERE c.id = roster.character_id), owner_user_id)
           WHERE table_id = ? AND character_id = ?`,
         seat.user_id,
+        tableId,
         tableId,
         seat.character_id,
       );
       db.run(
         `INSERT INTO roster (id, table_id, character_id, owner_user_id, position, added_at)
-         SELECT ?, ?, c.id, coalesce(?, c.owner_user_id),
+         SELECT ?, ?, c.id, coalesce(?, ${MAKER}),
              (SELECT coalesce(max(position), -1) + 1 FROM roster WHERE table_id = ?), ?
            FROM characters c
           WHERE c.id = ? AND NOT EXISTS (SELECT 1 FROM roster WHERE table_id = ? AND character_id = c.id)`,
         newId('ros'),
         tableId,
         seat.user_id,
+        tableId,
         tableId,
         now(),
         seat.character_id,

@@ -9,7 +9,7 @@ import { standardRuleset } from './rulesets';
  * The version of the table layout. The server upgrades a database of an older version at startup with the
  * steps in {@link MIGRATIONS}, and refuses one of a newer version.
  */
-export const SCHEMA_VERSION = 22;
+export const SCHEMA_VERSION = 23;
 
 /** The table of monster target handles, which layout version 2 added and version 7 dropped. */
 const TARGET_HANDLES = `
@@ -350,6 +350,36 @@ CREATE INDEX return_links_by_user ON return_links(user_id);
 CREATE INDEX return_links_by_lookup ON return_links(lookup);
 `;
 
+/**
+ * The places in games with no referee that moved to another profile, which layout version 23 added, with when each browser
+ * was last used and what ended a retired token.
+ *
+ * A row says that `user_id` had a place in the game until a friend let another profile in to it, and may take it back.
+ * `holder_user_id` has the place now, and is `NULL` once the holder left the game. The rows of one place share a
+ * `place_id`, and a lower `id` is an earlier holder. `characters_json` lists the characters the place had when it moved.
+ * `accepted_at` is set once `user_id` said that the other browser is theirs. A member of a game has no row for it.
+ *
+ * Every retired token of an older database was ended by a rejoin.
+ */
+const MOVED_PLACES = `
+CREATE TABLE moved_places (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  place_id TEXT NOT NULL,
+  table_id TEXT NOT NULL REFERENCES tables(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  holder_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  joined_at TEXT NOT NULL,
+  characters_json TEXT NOT NULL,
+  moved_at TEXT NOT NULL,
+  accepted_at TEXT,
+  UNIQUE (table_id, user_id)
+);
+CREATE INDEX moved_places_by_user ON moved_places(user_id);
+ALTER TABLE user_tokens ADD COLUMN last_used_at TEXT NOT NULL DEFAULT '';
+UPDATE user_tokens SET last_used_at = created_at;
+ALTER TABLE retired_tokens ADD COLUMN ended_by TEXT NOT NULL DEFAULT 'rejoin';
+`;
+
 /** The SQL that upgrades a database from the version before each key to that version. */
 const MIGRATIONS: Record<number, string> = {
   2: TARGET_HANDLES,
@@ -378,6 +408,7 @@ const MIGRATIONS: Record<number, string> = {
   20: GAME_HISTORY,
   21: SIGN_INS,
   22: RETURN_LINKS,
+  23: MOVED_PLACES,
 };
 
 const SCHEMA = `
@@ -522,7 +553,7 @@ CREATE TABLE samples (
   uploaded_at TEXT NOT NULL,
   PRIMARY KEY (file_name, content_hash)
 );
-${RETIRED_TOKENS}${BXAPI_GARBAGE}${STARTING_ROLLS}${VERSION_8}${PREVIOUS_DECLARATIONS}${SEAT_CHARACTERS}${SAVE_START_HOUR}${ROLLED_DUNGEONS}${TACTICAL_DECLARATIONS}${TABLE_DEFAULTS}${PLAYER_CHARACTER_SEATS}${TABLE_KIND}${PERSONAL_ADVENTURES}${READY_MADE_PARTIES}${STAND_INS}${GAME_HISTORY}${SIGN_INS}${RETURN_LINKS}`;
+${RETIRED_TOKENS}${BXAPI_GARBAGE}${STARTING_ROLLS}${VERSION_8}${PREVIOUS_DECLARATIONS}${SEAT_CHARACTERS}${SAVE_START_HOUR}${ROLLED_DUNGEONS}${TACTICAL_DECLARATIONS}${TABLE_DEFAULTS}${PLAYER_CHARACTER_SEATS}${TABLE_KIND}${PERSONAL_ADVENTURES}${READY_MADE_PARTIES}${STAND_INS}${GAME_HISTORY}${SIGN_INS}${RETURN_LINKS}${MOVED_PLACES}`;
 
 /** A row as `node:sqlite` returns it. */
 export type Row = Record<string, SQLInputValue>;

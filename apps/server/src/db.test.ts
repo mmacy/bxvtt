@@ -8,9 +8,19 @@ import { Database, SCHEMA_VERSION } from './db';
 import { hashToken } from './ids';
 import { standardRuleset } from './rulesets';
 import { SignIns } from './sign-ins';
+import { SYSTEM_CLOCK } from './util';
+
+/** Takes a new database back to layout version 22, before a place in a game could move. */
+const UNDO_VERSION_23 = `
+  DROP TABLE moved_places;
+  ALTER TABLE user_tokens DROP COLUMN last_used_at;
+  ALTER TABLE retired_tokens DROP COLUMN ended_by;
+`;
 
 /** Takes a new database back to layout version 21, before return links. */
-const UNDO_VERSION_22 = 'DROP TABLE return_links;';
+const UNDO_VERSION_22 = `${UNDO_VERSION_23}
+  DROP TABLE return_links;
+`;
 
 /** Takes a new database back to layout version 20, where a user has one token: the newest sign-in's. */
 const UNDO_VERSION_21 = `${UNDO_VERSION_22}
@@ -534,7 +544,7 @@ describe('the database layout', () => {
     older.close();
 
     const db = new Database(dir);
-    const signIns = new SignIns(db, 20);
+    const signIns = new SignIns(db, 20, SYSTEM_CLOCK);
     expect(signIns.find('bxt_rhea')?.userId).toBe('usr_1');
     expect(signIns.find('bxt_wine')?.userId).toBe('usr_2');
     const second = signIns.add('usr_1');
@@ -590,5 +600,29 @@ describe('the database layout', () => {
     raw.exec(`PRAGMA user_version = ${SCHEMA_VERSION + 1}`);
     raw.close();
     expect(() => new Database(dir)).toThrow(/layout version/);
+  });
+  it('signs out the browser that was unused longest, and writes the time of use sparingly', () => {
+    const db = new Database(':memory:');
+    db.run(
+      "INSERT INTO users (id, name, color, token_hash, created_at) VALUES ('usr_1', 'Rhea', '#e69f00', 'h', 'now')",
+    );
+    let time = Date.parse('2026-12-23T10:00:00Z');
+    const signIns = new SignIns(db, 2, { ...SYSTEM_CLOCK, now: () => time });
+    const lastUse = (token: string) =>
+      db.get('SELECT last_used_at FROM user_tokens WHERE token_hash = ?', hashToken(token))?.last_used_at;
+    const first = signIns.add('usr_1');
+    time += 60_000;
+    const second = signIns.add('usr_1');
+    signIns.find(first);
+    expect(lastUse(first)).toBe('2026-12-23T10:00:00Z');
+    time += 2 * 60 * 60_000;
+    signIns.find(first);
+    expect(lastUse(first)).toBe('2026-12-23T12:01:00Z');
+    const third = signIns.add('usr_1');
+    expect([first, second, third].map((token) => signIns.find(token) !== null)).toEqual([true, false, true]);
+    expect(signIns.endedBy(hashToken(second))).toBe('limit');
+    signIns.replaceAll('usr_1');
+    expect(signIns.endedBy(hashToken(first))).toBe('rejoin');
+    db.close();
   });
 });

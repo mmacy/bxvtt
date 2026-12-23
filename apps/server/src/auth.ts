@@ -1,11 +1,12 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { User } from '@bxvtt/shared/protocol';
+import type { TrustedProxy } from './config';
 import { ApiError } from './errors';
 import { hashToken } from './ids';
 import type { SignIns } from './sign-ins';
 import type { UserStore } from './users';
 import type { RateLimiter } from './util';
-import { addressKey, clientAddress, requestPath } from './util';
+import { addressKey, clientAddress, isForwarded, requestPath } from './util';
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -53,12 +54,14 @@ export class Auth {
    * @param signIns - The browsers where each user is signed in.
    * @param failedAuth - The limiter for failed attempts, by address.
    * @param userWrites - The limiter for requests that change something, by user.
+   * @param trustedProxy - The proxy whose forwarded addresses count, or `null` for none.
    */
   constructor(
     private readonly users: UserStore,
     private readonly signIns: SignIns,
     private readonly failedAuth: RateLimiter,
     private readonly userWrites: RateLimiter,
+    private readonly trustedProxy: TrustedProxy | null,
   ) {}
 
   /**
@@ -70,18 +73,22 @@ export class Auth {
     app.decorateRequest('user', null);
     app.decorateRequest('signInId', null);
     app.decorateRequest('clientIp', '');
+    let warned = this.trustedProxy !== null;
     app.addHook('onRequest', async (request) => {
-      request.clientIp = clientAddress(request.socket.remoteAddress, request.headers);
+      const peer = request.socket.remoteAddress;
+      request.clientIp = clientAddress(peer, request.headers, this.trustedProxy);
+      if (!warned && isForwarded(peer, request.headers)) {
+        warned = true;
+        request.log.warn(
+          'A proxy on this machine forwards requests, and BXVTT_TRUSTED_PROXY names none, so every visitor behind it shares one set of limits. Set it to cloudflare or x-forwarded-for.',
+        );
+      }
       const path = requestPath(request);
       if (!path.startsWith('/api/') && path !== '/api') return;
       const route = `${request.method} ${path}`;
       if (PUBLIC_ROUTES.has(route) || PUBLIC_PATTERNS.some((pattern) => pattern.test(route))) return;
-      const header = request.headers.authorization;
-      if (header === undefined && OPTIONAL_ROUTES.has(route)) return;
-      const match = typeof header === 'string' ? /^Bearer\s+(\S+)$/i.exec(header) : null;
-      const token = match?.[1];
-      const found = token === undefined ? null : this.authenticate(token, request.clientIp);
-      if (found === null) throw tokenNeeded();
+      if (request.headers.authorization === undefined && OPTIONAL_ROUTES.has(route)) return;
+      const found = this.signedIn(request);
       const { user } = found;
       request.user = user;
       request.signInId = found.signInId;
@@ -96,8 +103,49 @@ export class Auth {
     app.addHook('preHandler', async (request) => {
       const id = request.signInId;
       if (id === null || this.signIns.isActive(id)) return;
-      throw this.signIns.isRetired(id) ? tokenRetired() : tokenNeeded();
+      throw this.endedProblem(id) ?? tokenNeeded();
     });
+  }
+
+  /**
+   * Finds the user whose token a request's `Authorization` header has.
+   *
+   * @param request - The request.
+   * @returns The user and the ID of the browser's sign-in.
+   * @throws ApiError `unauthorized` with no token or an unknown one, and what {@link Auth.authenticate} throws.
+   */
+  private signedIn(request: FastifyRequest): { user: User; signInId: string } {
+    const header = request.headers.authorization;
+    const match = typeof header === 'string' ? /^Bearer\s+(\S+)$/i.exec(header) : null;
+    const token = match?.[1];
+    const found = token === undefined ? null : this.authenticate(token, request.clientIp);
+    if (found === null) throw tokenNeeded();
+    return found;
+  }
+
+  /**
+   * Returns the user of a request to a public route, for a route that treats a visitor with a profile differently.
+   *
+   * @param request - The request.
+   * @returns The user, or `null` for a request with no token.
+   * @throws ApiError `unauthorized`, `token_retired`, or `signed_out_elsewhere` for a token that doesn't work.
+   */
+  visitor(request: FastifyRequest): User | null {
+    return request.headers.authorization === undefined ? null : this.signedIn(request).user;
+  }
+
+  /** The problem for a sign-in that something other than its own browser ended, or `null` for any other ID. */
+  private endedProblem(id: string): ApiError | null {
+    switch (this.signIns.endedBy(id)) {
+      case 'rejoin':
+        return tokenRetired();
+      case 'signed_out':
+        return signedOutElsewhere();
+      case 'limit':
+        return signedOutElsewhere(this.signIns.limit);
+      case null:
+        return null;
+    }
   }
 
   /**
@@ -106,7 +154,8 @@ export class Auth {
    * @param token - The token.
    * @param address - The client's address.
    * @returns The user and the ID of the browser's sign-in, or `null` for an unknown token.
-   * @throws ApiError `rate_limited` when the address has failed too often.
+   * @throws ApiError `rate_limited` when the address has failed too often, and `token_retired` or `signed_out_elsewhere`
+   *   for a token that stopped working because of what happened in another browser.
    */
   authenticate(token: string, address: string): { user: User; signInId: string } | null {
     const key = addressKey(address);
@@ -114,7 +163,8 @@ export class Auth {
     const signIn = token.length <= 200 ? this.signIns.find(token) : null;
     const user = signIn === null ? null : this.users.get(signIn.userId);
     if (signIn !== null && user !== null) return { user, signInId: signIn.id };
-    if (token.length <= 200 && this.signIns.isRetired(hashToken(token))) throw tokenRetired();
+    const ended = token.length <= 200 ? this.endedProblem(hashToken(token)) : null;
+    if (ended !== null) throw ended;
     if (blocked > 0)
       throw rateLimited('Too many failed sign-in attempts from this IP address. Try again later.', blocked);
     this.failedAuth.take(key);
@@ -150,6 +200,23 @@ function tokenRetired(): ApiError {
     'token_retired',
     'A referee approved a rejoin request for this member in another browser, so this sign-in is no longer active.',
     {},
+    { headers: { 'WWW-Authenticate': 'Bearer' } },
+  );
+}
+
+/**
+ * Builds the problem for a token that stopped working because its user signed the browser out from another one, or signed
+ * in at one browser too many.
+ *
+ * @param limit - The most browsers where a user can be signed in, when that ended the sign-in.
+ */
+export function signedOutElsewhere(limit?: number): ApiError {
+  return new ApiError(
+    'signed_out_elsewhere',
+    limit === undefined
+      ? 'Another browser signed this one out. To play here again, copy a new return link in a browser where you still play.'
+      : `You can be signed in on ${limit} browsers at once, and this one had gone unused the longest. Open your return link to play here again.`,
+    limit === undefined ? {} : { limit },
     { headers: { 'WWW-Authenticate': 'Bearer' } },
   );
 }

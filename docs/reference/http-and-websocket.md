@@ -83,19 +83,22 @@ All paths below sit under `/api` (for example, `GET /api/health`), and `{t}` den
 | `DELETE /users/me/table-defaults` | `clearTableDefaults()` | User | `204` |
 | `POST /users/me/return-links` | `createReturnLink()` | User | `201 ReturnLink`: `{ secret }`, shown only here |
 | `DELETE /users/me/return-links` | `turnOffReturnLinks()` | User | `204` |
+| `POST /users/me/return-links/revoke` | `revokeReturnLinks()` | User | `RevokeReturnLinksResponse`: `{ signed_out }`, how many other browsers it signed out |
 | `POST /return-links/lookup` | `lookupReturnLink(secret)` | Return link secret (rate-limited) | `User`: the person whose link it is |
 | `POST /return-links/sign-in` | `signInWithReturnLink(secret)` | Return link secret (rate-limited) | `201 CreateUserResponse` (includes a new `token`) |
-| `POST /rejoin/lookup` | `lookupRejoin(code)` | Invite code (rate-limited) | `RejoinLookup`. For a game with no referee, `game` has what the invite page shows: the adventure's name, description, hooks, party, and town, the names of the people, the names and classes of the living party, and the phase. `members` is empty there. |
-| `POST /rejoin` | `requestRejoin(code, userId)` | Invite code (rate-limited) | `RejoinTicket` |
+| `POST /rejoin/lookup` | `lookupRejoin(code)` | Invite code (rate-limited) | `RejoinLookup`. For a game with no referee, `game` has what the invite page shows: the adventure's name, description, hooks, party, and town, the names of the people, the names and classes of the living party, and the phase. `members` leaves out people with no name there, and is empty when the game has only one member. |
+| `POST /rejoin` | `requestRejoin(code, userId)` | Invite code (rate-limited) | `RejoinTicket`. For a game with no referee, a request with a token asks as that user. Without one, the server creates a user, and the ticket has their `token` and `user`. |
 | `POST /rejoin/{request_id}/status` | `rejoinStatus(id, secret)` | Ticket secret | `RejoinStatus` |
 | `POST /rejoin/{request_id}/cancel` | `cancelRejoin(id, secret)` | Ticket secret (accepts JSON or `text/plain` beacon) | `204` |
-| `GET /tables/{t}/rejoin-requests` | `listRejoinRequests(tableId)` | Referee | `RejoinRequestList` |
-| `POST /tables/{t}/rejoin-requests/{id}/approve` | `approveRejoin(tableId, id)` | Referee (other than requested member) | `RejoinRequestList` |
-| `POST /tables/{t}/rejoin-requests/{id}/decline` | `declineRejoin(tableId, id)` | Referee (other than requested member) | `RejoinRequestList` |
+| `GET /tables/{t}/rejoin-requests` | `listRejoinRequests(tableId)` | Referee, or any member of a game with no referee | `RejoinRequestList` |
+| `POST /tables/{t}/rejoin-requests/{id}/approve` | `approveRejoin(tableId, id)` | Referee, or any member of a game with no referee (other than requested member) | `RejoinRequestList` |
+| `POST /tables/{t}/rejoin-requests/{id}/decline` | `declineRejoin(tableId, id)` | Referee, or any member of a game with no referee (other than requested member) | `RejoinRequestList` |
+| `POST /tables/{t}/moved-place/take-back` | `takePlaceBack(tableId)` | User whose place in the game moved | `TableDetail` |
+| `POST /tables/{t}/moved-place/accept` | `acceptMovedPlace(tableId)` | User whose place in the game moved | `204` |
 
 `POST /users/me/sign-out` makes the server stop accepting the request's token, and closes the WebSocket connections that authenticated with it with `auth_failed`. The user's other browsers stay signed in, and the user, their memberships, seats, and characters stay. Because bxvtt has no passwords, only a return link or an approved rejoin request signs the user in again at that browser. `signOut()` clears the SDK client's token before the request leaves, so later calls on that client send no token.
 
-`POST /users/me/sign-out-others` does the same for every other browser where the user is signed in, and the request's own token keeps working. The user's return links keep working too, so after a link leaked, call `DELETE /users/me/return-links` first. A user can be signed in at 20 browsers. Signing in at another ends the oldest sign-in, and that browser gets `401 unauthorized`.
+`POST /users/me/sign-out-others` does the same for every other browser where the user is signed in, and the request's own token keeps working. The user's return links keep working too, so after a link leaked, call `POST /users/me/return-links/revoke` instead. It turns the links off and signs out the other browsers in one step. A user can be signed in at 20 browsers. Signing in at another signs out the one unused longest. A browser that any of these signed out gets `401 signed_out_elsewhere`, and its open connection receives an `error` frame with the same code before the server closes it with `auth_failed`.
 
 A return link signs a user in from another browser. Anyone who has the link can sign in as that user. `returnLink` builds the link from the secret, and `readPastedLink` reads a pasted return link or invite link, whatever server address it has:
 
@@ -136,12 +139,31 @@ A `cancelled` answer has a `cancel_reason`, and every other answer has `null`:
 | --- | --- |
 | `member_returned` | The member came online at the table. |
 | `member_left` | The member left, a referee removed them, or the table was deleted. The reason doesn't say which. |
-| `no_referee` | No referee other than the member is left to approve. |
+| `no_referee` | No referee other than the member is left to approve. In a game with no referee, no other member is left. |
 | `visitor` | The visitor's browser cancelled, stopped polling, or asked again. |
 
 Each reason tells the visitor only what `POST /rejoin/lookup` already shows anyone with the invite code: which members are offline and could be approved.
 
 The battle declarations that a leaver saved for the current round stay. The leaver's characters stay in the battle in empty seats, which a referee controls, so a referee can replace or clear those declarations, and the round resolves with them.
+
+### Coming back to a game with no referee
+
+A person who lost their browser comes back to a game with no referee when another member approves. [Coming back through a friend](../architecture.md#coming-back-through-a-friend) in the architecture document states the rules. The endpoints are the same as at a refereed table, but the answers differ:
+
+1. The visitor's browser calls `lookupRejoin(code)` and then `requestRejoin(code, userId)`. When the client has no token, `requestRejoin` stores the one in the ticket, so the client then acts as the new user.
+2. Every member receives `rejoin_requests`. Any member except `userId` calls `approveRejoin` or `declineRejoin`.
+3. The next `rejoinStatus` answers `approved` with `token: null`. The visitor's own user is a member now, and the client opens the table with the token it already has.
+
+`POST /rejoin` answers `403 forbidden` when the visitor is already in the game, or when their own place in it moved to someone else and they ask for a different one. While one visitor's request for a member is pending, another visitor's gets `409 rejoin_pending`.
+
+The connections of the member's old browser receive `removed` with the reason `moved`. A later connection from it receives the same, and other requests about the table answer `404 not_found`. `moved` in the `TableList` has `{ table_id, name, moved_at }` for each move that the user hasn't answered. The client then calls one of these:
+
+- **`takePlaceBack(tableId)`** gives the user their place back. The visitor's connections receive `removed` with the reason `taken_back` and the user's `name`, and the feed gets a `place_taken_back` notice. `joinTable(code)` with the game's invite code has the same effect.
+- **`acceptMovedPlace(tableId)`** leaves the place where it is and takes it out of `moved`.
+
+Both answer `404 not_found` for a user who has no place to take back.
+
+Until the user calls one of them, `renameSave` and `deleteSave` answer `403 forbidden` to everyone for a save that the user made before the move. When a member starts a finished game again, `moved` lists the user's place in the new game too. The user takes each place back separately, and `startAgain(tableId)` on the old game also takes back the place in the new one.
 
 ### A game that can't be loaded
 
@@ -343,7 +365,7 @@ Clients send `auth` as their first frame within 10 seconds of connecting. `Table
 | Client to server | `resync` | Optional `feed_after`; requests a fresh `snapshot`. |
 | Client to server | `activity` | `activity`: the place in town that the person has open, or `null` to end their notice. See [What people see of each other](#what-people-see-of-each-other). |
 | Client to server | `stop_walk` | `user_id` of the walker. |
-| Server to client | `snapshot` | `user`, `role`, `table`, `presence`, `game`, `declarations`, `tactical`, `feed`, `annotations`, `notes`, `server_time`, `rejoin_requests` (referees only), and `activities` and `restore_question` (games with no referee only). |
+| Server to client | `snapshot` | `user`, `role`, `table`, `presence`, `game`, `declarations`, `tactical`, `feed`, `annotations`, `notes`, `server_time`, `rejoin_requests` (referees, and every member of a game with no referee), and `activities` and `restore_question` (games with no referee only). |
 | Server to client | `presence` | `presence.online` list of connected user IDs. A game with no referee also has `presence.away` and `presence.long_waits`. |
 | Server to client | `table` | Complete updated `TableDetail`, built for the recipient's current role (`invite_code` for referees only). |
 | Server to client | `game` | Complete role-projected `GameState`, or `null` in the lobby. |
@@ -353,14 +375,14 @@ Clients send `auth` as their first frame within 10 seconds of connecting. `Table
 | Server to client | `annotations` | Full annotation list for one dungeon level visible to the recipient. |
 | Server to client | `ping` | Map ping with `user_id` and `at` timestamp (delivered to players only on mapped levels). |
 | Server to client | `notes` | Updated `Notes` document (`party` or `referee`). |
-| Server to client | `rejoin_requests` | Pending rejoin requests for the table (referees only). |
+| Server to client | `rejoin_requests` | Pending rejoin requests for the table (referees, and every member of a game with no referee). |
 | Server to client | `activities` | `activities`: what the others in a game with no referee are doing. It replaces the client's list. |
 | Server to client | `walk_stopped` | `walk_id` of the recipient's walk, and `user_id` of the person who stopped it. |
 | Server to client | `restore_question` | `question`, the open `RestoreQuestion` or `null`, and `ended`, which states how the last one ended. Games with no referee only. See [Restoring by agreement](#restoring-by-agreement). |
 | Server to client | `notice` | `code` (`table_changed`, `game_restored`, `game_started`, or `game_ended`) and `detail`. |
 | Server to client | `heartbeat` | `server_time`. |
 | Server to client | `error` | `code` and `detail` when a client frame fails validation or rate limits, or before the server closes a socket whose snapshot it can't build (`bxapi_unavailable`, `bxapi_outdated`, or `game_missing`; see [A game that can't be loaded](#a-game-that-cant-be-loaded)). |
-| Server to client | `removed` | `reason` (`left`, `kicked`, or `table_deleted`), followed by socket closure. |
+| Server to client | `removed` | `reason` (`left`, `kicked`, `table_deleted`, or, in a game with no referee, `moved` or `taken_back`), followed by socket closure. `taken_back` comes with the `name` of the person who took the place back. |
 
 ### WebSocket close codes (`WS_CLOSE_CODES`)
 
@@ -370,7 +392,7 @@ Clients send `auth` as their first frame within 10 seconds of connecting. `Table
 | `1009` | `message_too_large` | Frame exceeded 16 KiB or used binary encoding. |
 | `1013` | `try_again_later` | Reconnects with backoff. |
 | `4001` | `auth_failed` | Stops reconnecting (invalid, retired, or signed-out token). |
-| `4003` | `removed` | Stops reconnecting (user left, was removed, or table was deleted). |
+| `4003` | `removed` | Stops reconnecting (user left, was removed, or no longer has the place, or table was deleted). |
 | `4008` | `rate_limited` | Exceeded connection quota or 40 frames per 2 seconds. |
 | `4010` | `resync` | Reconnects immediately (sent when a member's role changes, and when the server finds the table's game missing). |
 | `4012` | `game_missing` | Stops reconnecting (`bxapi` no longer has the table's game). `connect()` tries once more. |
@@ -380,7 +402,7 @@ Clients send `auth` as their first frame within 10 seconds of connecting. `Table
 Every HTTP error returns an RFC 9457 `application/problem+json` object containing `status`, `title`, `detail`, `code`, and `request_id` (matching the `X-Request-Id` response header), wrapped as `BxvttProblemError` in the SDK:
 
 - **400:** `bad_request`
-- **401:** `unauthorized`, `token_retired`
+- **401:** `unauthorized`, `token_retired`, `signed_out_elsewhere` (another browser signed this one out, or the limit of 20 browsers did, and then the problem has `limit`)
 - **403:** `forbidden`, `referee_required`, `name_required`, `host_key_required`, `referee_command`, `adventure_read_only`
 - **404:** `not_found`, `invite_invalid`, `return_link_invalid`
 - **405:** `method_not_allowed`

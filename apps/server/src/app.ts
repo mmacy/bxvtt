@@ -30,6 +30,7 @@ import { registerNotesRoutes } from './notes';
 import { assertNoRefereeData, registerRefereeDataCheck, withoutEngineDetail } from './referee-data';
 import { PersonalAdventures, registerPersonalAdventureRoutes } from './personal-adventures';
 import { ReadyMadeParties, registerReadyMadeRoutes } from './ready-made';
+import { Places, registerPlaceRoutes } from './places';
 import { registerRejoinRoutes, RejoinService } from './rejoin';
 import { registerReturnLinkRoutes, ReturnLinks } from './return-links';
 import { registerRulesRoutes, RulesCache } from './rules';
@@ -128,7 +129,7 @@ export async function createServer(config: Config): Promise<Server> {
 
   const db = new Database(config.dataDir);
   const bxapi = new BxapiClient(config.bxapiUrl, config.bxapiKey, config.bxapiTimeoutMs, app.log);
-  const signIns = new SignIns(db, config.quotas.signInsPerUser);
+  const signIns = new SignIns(db, config.quotas.signInsPerUser, config.clock);
   const users = new UserStore(db, signIns);
   const partial: Partial<Context> = {
     config,
@@ -143,6 +144,7 @@ export async function createServer(config: Config): Promise<Server> {
       signIns,
       new RateLimiter(config.rateLimits.failedAuth),
       new RateLimiter(config.rateLimits.userWrites),
+      config.trustedProxy,
     ),
     limits: {
       createUser: new RateLimiter(config.rateLimits.createUser),
@@ -191,6 +193,7 @@ export async function createServer(config: Config): Promise<Server> {
   ctx.game = new GameService(ctx);
   app.addHook('onClose', async () => ctx.game.restores.close());
   ctx.readyMade = new ReadyMadeParties(ctx);
+  ctx.places = new Places(ctx);
   ctx.rejoin = new RejoinService(ctx);
   ctx.returnLinks = new ReturnLinks(ctx);
   ctx.janitor = new BxapiJanitor(ctx);
@@ -284,6 +287,7 @@ export async function createServer(config: Config): Promise<Server> {
   registerAnnotationRoutes(app, ctx);
   registerNotesRoutes(app, ctx);
   registerRejoinRoutes(app, ctx);
+  registerPlaceRoutes(app, ctx);
   registerReturnLinkRoutes(app, ctx);
   registerAwayRoutes(app, ctx);
   registerWebSocket(app, ctx);
