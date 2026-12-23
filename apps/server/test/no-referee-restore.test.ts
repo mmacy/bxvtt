@@ -289,6 +289,30 @@ describe('a question to the others', () => {
     expect(await ended(game.tabs.cass)).toMatchObject({ reason: 'restored', by_user_id: cass.id });
   });
 
+  it('asks a person and not a browser, when one of their two browsers signs out', async () => {
+    const game = await begin();
+    const { secret } = await bob.client.createReturnLink();
+    const { token } = await new BxvttClient({ baseUrl: server.url }).signInWithReturnLink(secret);
+    const elsewhere: TestUser = { ...bob, token, client: new BxvttClient({ baseUrl: server.url, token }) };
+    const second = await Tab.open(server, elsewhere, game.id);
+    const question = await ask(alice, game);
+    expect(question.waiting).toEqual([bob.id, cass.id]);
+    // The second browser signs out. Bob is still here in the first, so the question still waits for him.
+    second.drop();
+    await elsewhere.client.signOut();
+    await cass.client.answerRestore(game.id, question.id, 'agree');
+    await pass(MINUTE);
+    expect(waiting(game.tabs.alice)).toEqual([bob.id]);
+    expect(await mode(game.id)).toBe('exploring');
+    const old = new BxvttClient({ baseUrl: server.url, token });
+    expect(await outcome(old.answerRestore(game.id, question.id, 'agree'))).toMatch(/^unauthorized:/);
+    // One answer is the person's, whichever browser it comes from.
+    const third = await new BxvttClient({ baseUrl: server.url }).signInWithReturnLink(secret);
+    const last = new BxvttClient({ baseUrl: server.url, token: third.token });
+    expect(await last.answerRestore(game.id, question.id, 'agree')).toEqual({ question: null });
+    expect(await mode(game.id)).toBe('town');
+  });
+
   it('ends when somebody deletes the save', async () => {
     const game = await begin();
     await ask(alice, game);
