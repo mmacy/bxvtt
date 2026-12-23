@@ -60,9 +60,9 @@ A person opens a return link in three steps:
 
 A link works in any number of browsers until its maker turns their links off, which ends all of them and leaves every signed-in browser alone. `POST /api/users/me/return-links/revoke` turns the links off and signs out the person's other browsers in one request, for someone whose link leaked. A rejoin approval doesn't end return links. A quick tunnel gets a new address at each start, so a copied link can stop opening while its secret still works. `readPastedLink` in `@bxvtt/shared/client` reads the secret from a pasted link whatever its address is, and tells a return link from an invite link.
 
-Deleting a user also deletes their sign-ins and return links. The server refuses both from the moment the deletion starts, and accepts them again if it fails. `sign-ins.ts` doesn't depend on return links.
+Deleting a user also deletes their sign-ins and return links. The server refuses both from the moment the deletion starts, and accepts them again if it fails. Until then a sign-in gets `session_busy`, because a browser that hears `unauthorized` forgets its token. `sign-ins.ts` doesn't depend on return links.
 
-In the browser, any request can be the first to learn that a sign-in ended. `BxvttClient` reports each problem to its `onProblem` option, and `apps/web/src/app/identity.ts` then forgets the user and keeps the reason, which the home page, the invite page, and the page of a table show.
+In the browser, any request can be the first to learn that a sign-in ended. `BxvttClient` reports each problem to its `onProblem` option, and `apps/web/src/app/identity.ts` then forgets the user when the server says that the sign-in ended, and keeps the reason, which the home page, the invite page, and the page of a table show.
 
 In a game with no referee, a person can also come back through a friend, without their old sign-in. See [Coming back through a friend](#coming-back-through-a-friend).
 
@@ -422,7 +422,7 @@ The game is won in the mode `victory` and lost in the mode `game_over`. It's als
 
 Home lists games without reading any of them from `bxapi`. With each accepted command, and whenever it loads a session, the server stores the place, the clock, the party, and the result in the game's record in `tables.game_json`. `GET /api/tables` builds each game's `card` from that record. `members.last_played_at` is when the person last acted in the game, or was connected to it and not away while someone acted. What a stand-in does for them doesn't count.
 
-Anyone who has the invite code can read `game` in the answer of `POST /api/rejoin/lookup`: the adventure's fields that a player may read before play, the names of the people, the names and classes of the living party, the phase, and what the party is doing. The server copies each field by name.
+Anyone who has the invite code can read `game` in the answer of `POST /api/rejoin/lookup`: the adventure's fields that a player may read before play, the names of the people, the names and classes of the living party, the phase, and what the party is doing until the game ends. The server copies each field by name.
 
 ### A person with no name
 

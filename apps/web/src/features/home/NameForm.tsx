@@ -12,18 +12,16 @@ export interface NameFormProps {
   description?: string;
   /** The submit button's label. */
   submitLabel: string;
-  /** Whether the form is on an invite link's page, which changes how it explains coming back in. */
-  onInvitePage?: boolean;
 }
 
 /**
- * The form where a person picks the display name the table sees. It makes a user for a visitor, and names the one that the
+ * The form on a table's invite page where a person picks the display name the table sees. It makes a user for a visitor, and names the one that the
  * browser already has.
  * After this browser was signed out, it says so and prefills the old name. After a referee let the user
  * back in from another browser, it explains how to come back in here instead, and leaves the name empty, so
  * nobody makes a second member with the same name by accident.
  */
-export function NameForm({ title, description, submitLabel, onInvitePage = false }: NameFormProps) {
+export function NameForm({ title, description, submitLabel }: NameFormProps) {
   const user = useIdentity((s) => s.user);
   const create = useIdentity((s) => s.create);
   const update = useIdentity((s) => s.update);
@@ -64,14 +62,12 @@ export function NameForm({ title, description, submitLabel, onInvitePage = false
         {title}
       </h2>
       {description && <p className={styles.formLead}>{description}</p>}
-      {notice !== 'retired' && <SignedOutNotice invite={onInvitePage} />}
+      {notice !== 'retired' && <SignedOutNotice invite />}
       {notice === 'retired' && (
         <Banner tone="info" title="You signed in from another browser">
           A referee approved a rejoin request for {lastName ?? 'you'} in another browser, which signed this
           browser out.{' '}
-          {onInvitePage
-            ? `To play as ${lastName ?? 'yourself'} here, select your name under "I've played at this table before" below, or enter a new name to join as a new member.`
-            : `To play as ${lastName ?? 'yourself'} here, open the table's invite link in this browser and select "I've played at this table before", or enter a new name to start fresh.`}
+          {`To play as ${lastName ?? 'yourself'} here, select your name under "I've played at this table before" below, or enter a new name to join as a new member.`}
         </Banner>
       )}
       <Field

@@ -125,7 +125,6 @@ function InvitedTable({ code, lookup }: { code: string; lookup: RejoinLookup | n
             title={status === 'anonymous' && returning ? "I'm new here" : "You're invited to a table"}
             description="Choose a display name to join the table."
             submitLabel="Join table"
-            onInvitePage
           />
         </Card>
       )}

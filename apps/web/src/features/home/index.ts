@@ -6,8 +6,6 @@ export { ReturnPage } from './ReturnPage';
 export { MovedPlaceScreen, NotInGame } from './MovedPlace';
 export type { MovedPlaceScreenProps } from './MovedPlace';
 export { NotFoundPage } from './NotFoundPage';
-export { NameForm } from './NameForm';
-export type { NameFormProps } from './NameForm';
 export { ProfileForm, ProfileMenu } from './ProfileMenu';
 export { HealthBanner } from './HealthBanner';
 export { RulesReference } from './RulesReference';

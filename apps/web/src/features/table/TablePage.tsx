@@ -14,16 +14,9 @@ import {
   type RemovedReason,
   type TableData,
 } from '@/app';
-import { Button, Card, EmptyState, PageLayout, Skeleton, Spinner } from '@/ui';
+import { Button, EmptyState, PageLayout, Skeleton, Spinner } from '@/ui';
 import { useTownUi } from '@/features/town/townUi';
-import {
-  MovedPlaceScreen,
-  NotInGame,
-  NameForm,
-  ProfileMenu,
-  homeNoticeState,
-  type HomeNotice,
-} from '@/features/home';
+import { MovedPlaceScreen, NotInGame, ProfileMenu, homeNoticeState, type HomeNotice } from '@/features/home';
 import { ConnectionBanner } from './ConnectionBanner';
 import { GameMissing } from './GameMissing';
 import { LoadingScreen } from './LoadingScreen';
@@ -94,6 +87,17 @@ const REMOVED_TEXT: Record<
  */
 export function tableDeletedNotice(state: Pick<TableData, 'table' | 'user'>): HomeNotice {
   const name = state.table?.name ?? 'The table';
+  if (state.table?.kind === 'no_referee') {
+    // Only the person who started the game can delete it.
+    const { created_by: starterId, members } = state.table;
+    const starter = members.find((member) => member.user_id === starterId)?.name;
+    const by =
+      starterId === state.user?.id ? `You deleted ${name} in another tab` : `${starter} deleted ${name}`;
+    return {
+      title: starter ? by : "That's no longer here",
+      detail: 'Its saves and messages are gone. You keep your characters.',
+    };
+  }
   const detail =
     "Its saved games and chat are gone. You keep your characters, and you can add them to another table's party.";
   const referees = (state.table?.members ?? []).filter((m) => m.role === 'referee');
@@ -324,13 +328,7 @@ export function TablePage() {
   if (status === 'anonymous' || token === null) {
     return (
       <Centered>
-        <Card padding="lg">
-          <NameForm
-            title="Choose your name first"
-            description="Choose a display name, then open the invite link from your referee to join this table."
-            submitLabel="Continue"
-          />
-        </Card>
+        <NotInGame />
       </Centered>
     );
   }
