@@ -1,6 +1,6 @@
 /**
- * The map's controls on a compact stage, narrower than `breakpoints.stageCompact`. jsdom has no layout, so each test
- * gives the stage's element the width it would have.
+ * The map's controls on a phone, narrower than `breakpoints.phone`. jsdom has no layout, so each test gives the window
+ * and the stage's element the width they would have.
  */
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -30,16 +30,30 @@ function stageSize(width: number, height: number) {
   );
 }
 
-describe('the map on a compact stage', () => {
+/** Makes the window as narrow as a phone, or as wide as a desktop. */
+function phone(narrow: boolean) {
+  window.matchMedia = (query: string) =>
+    ({
+      matches: narrow && query.includes('max-width'),
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }) as unknown as MediaQueryList;
+}
+
+describe('the map on a phone', () => {
+  const { matchMedia } = window;
   let rect: ReturnType<typeof stageSize>;
   beforeEach(() => {
+    phone(true);
     localStorage.clear();
   });
   afterEach(() => {
     rect?.mockRestore();
+    window.matchMedia = matchMedia;
   });
 
-  it('keeps the map style and the pins behind "More map options"', async () => {
+  it('keeps the map style and the pins behind the Map menu', async () => {
     rect = stageSize(338, 747);
     const snapshot = fixtureSnapshot('exploring', 'player');
     const { user } = renderWithTable(<MapStage />, { snapshot });
@@ -47,18 +61,17 @@ describe('the map on a compact stage', () => {
     expect(within(toolbar).queryByRole('radiogroup', { name: 'Map style' })).toBeNull();
     expect(within(toolbar).queryByRole('button', { name: /^Pins/ })).toBeNull();
 
-    await user.click(screen.getByRole('button', { name: 'More map options' }));
+    await user.click(screen.getByRole('button', { name: 'Map' }));
     const menu = screen.getByRole('menu');
-    expect(within(menu).getByText('Map style')).toBeInTheDocument();
     expect(
       within(menu)
         .getAllByRole('menuitemradio')
         .map((item) => item.textContent),
-    ).toEqual(['Blueprint map', 'Torchlit map', 'Parchment map']);
-    await user.click(within(menu).getByRole('menuitemradio', { name: 'Torchlit map' }));
-    expect(usePreferences.getState().mapTheme).toBe('torchlit');
+    ).toEqual(['Torchlit', 'Blueprint', 'Parchment']);
+    await user.click(within(menu).getByRole('menuitemradio', { name: 'Blueprint' }));
+    expect(usePreferences.getState().mapTheme).toBe('blueprint');
 
-    await user.click(screen.getByRole('button', { name: 'More map options' }));
+    await user.click(screen.getByRole('button', { name: 'Map' }));
     await user.click(screen.getByRole('menuitem', { name: 'Pins' }));
     const list = screen.getByRole('region', { name: 'Pins on this level' });
     // Choosing Pins moves focus into the list. Escape closes it and returns to the button that opened it.
@@ -67,19 +80,18 @@ describe('the map on a compact stage', () => {
     expect(screen.getByRole('button', { name: 'Add pin at party' })).toHaveFocus();
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('region', { name: 'Pins on this level' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'More map options' })).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Map' })).toHaveFocus();
   });
 
-  it('shows the minimap as its button whatever the browser stored, and stores nothing when it opens', async () => {
+  it('starts with the small map closed whatever the browser stored, and stores nothing when it opens', async () => {
     rect = stageSize(338, 747);
     localStorage.setItem(MINIMAP_KEY, JSON.stringify(true));
     const snapshot = fixtureSnapshot('exploring', 'player');
     const { user } = renderWithTable(<MapStage />, { snapshot });
-    expect(screen.queryByRole('button', { name: 'Collapse minimap' })).toBeNull();
-    await user.click(screen.getByRole('button', { name: 'Show minimap' }));
-    expect(screen.getByRole('button', { name: 'Collapse minimap' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Collapse minimap' }));
-    expect(screen.getByRole('button', { name: 'Show minimap' })).toBeInTheDocument();
+    expect(screen.queryByText('1 square is 10 feet')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Map' }));
+    await user.click(screen.getByRole('menuitemcheckbox', { name: 'Small map' }));
+    expect(screen.getByText('1 square is 10 feet')).toBeInTheDocument();
     expect(localStorage.getItem(MINIMAP_KEY)).toBe(JSON.stringify(true));
   });
 
@@ -89,6 +101,7 @@ describe('the map on a compact stage', () => {
       [338, ['Player view', 'toolbar']],
       [1007, ['toolbar', 'Player view']],
     ] as const) {
+      phone(width < 640);
       rect = stageSize(width, 747);
       const { unmount } = renderWithTable(<MapStage />, { snapshot, preferences: { refereeLens: false } });
       const bar = screen.getByRole('toolbar', { name: 'Map view options' }).parentElement;
@@ -113,12 +126,12 @@ describe('the map on a compact stage', () => {
     act(() => useMapFeedback.getState().setSceneRect({ x: 12, y: 12, width: 314, height: 723, tall: true }));
     expect(controls).toHaveAttribute('inert');
     expect(screen.getByRole('toolbar', { name: 'Map view options' }).parentElement).toHaveAttribute('inert');
-    expect(screen.getByRole('button', { name: 'Show minimap' }).parentElement).toHaveAttribute('inert');
     act(() => useMapFeedback.getState().setSceneRect(null));
     expect(controls).not.toHaveAttribute('inert');
   });
 
   it('leaves a control alone that the tall panel does not reach', () => {
+    phone(false);
     rect = stageSize(1007, 803);
     const snapshot = fixtureSnapshot('exploring', 'player');
     renderWithTable(<MapStage />, { snapshot });

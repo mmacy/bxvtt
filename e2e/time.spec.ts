@@ -13,7 +13,7 @@ import { expect, test } from './support/fixtures';
 import { dungeonMap } from './support/map';
 import { openFromTableMenu } from './support/referee';
 import { readState } from './support/server';
-import { enterDungeon, openTable, send, setupTable } from './support/table';
+import { enterDungeon, openTable, send, setupTable, openStory } from './support/table';
 
 /** The Drowned Bell with its first level open to the sky, a start at 17:00, and dusk at 18:00. */
 function bellUnderTheSky(): AdventureDocument {
@@ -83,9 +83,9 @@ test.describe('time of day', () => {
     await expect(bar.getByRole('img', { name: 'Day' })).toBeVisible();
 
     // The feed's time on the rest line and the saves dialog's time read the same as the clock.
-    await sam.page.getByRole('tab', { name: /^Feed/ }).click();
+    await openStory(sam.page);
     await expect(
-      sam.page.getByRole('region', { name: 'Feed entries' }).getByText('Day 1, 16:00').last(),
+      sam.page.getByRole('region', { name: 'Story' }).getByText('Day 1, 16:00').last(),
     ).toBeVisible();
     await sam.client.createSave(setup.table.id, 'After the first night');
     const saves = await openFromTableMenu(sam.page, 'Saves');
@@ -136,10 +136,8 @@ test.describe('time of day', () => {
     await expect(sam.page.getByRole('button', { name: /^Light:/ })).toHaveCount(0);
 
     await send(ruth.client, setup.table.id, { command_type: 'advance_time', n: 6, unit: 'turn' });
-    await sam.page.getByRole('tab', { name: /^Feed/ }).click();
-    await expect(
-      sam.page.getByRole('region', { name: 'Feed entries' }).getByText('Dusk falls.'),
-    ).toBeVisible();
+    await openStory(sam.page);
+    await expect(sam.page.getByRole('region', { name: 'Story' }).getByText('Dusk falls.')).toBeVisible();
     await expect(sam.page.getByRole('img', { name: 'Open sky, night' })).toBeVisible();
     await expect(dungeonMap(sam.page)).not.toHaveAttribute('data-daylight');
     // Dusk draws the darkness, and it settles fully opaque once it has faded in.

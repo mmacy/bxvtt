@@ -2,7 +2,15 @@ import type { TableDetail } from '@bxvtt/shared/protocol';
 import type { ReactNode } from 'react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { getApi, useApiAction, useIsReferee, useMembers, useTableDetail, useTableStoreApi } from '@/app';
+import {
+  getApi,
+  useApiAction,
+  useIsReferee,
+  useMembers,
+  useTableDetail,
+  useTableStoreApi,
+  useTableUser,
+} from '@/app';
 import { Button, ConfirmDialog, Dialog, DialogClose, type MenuEntry } from '@/ui';
 
 /** Which exit dialog is open. */
@@ -29,6 +37,8 @@ export interface TableExitTarget {
   table: Pick<TableDetail, 'id' | 'name' | 'phase'>;
   members: readonly { role: 'referee' | 'player' }[];
   referee: boolean;
+  /** For a game with no referee: whether this user started it, and so may delete it. */
+  game?: { starter: boolean };
 }
 
 /**
@@ -47,10 +57,19 @@ export function useTableExit(): {
   const members = useMembers();
   const referee = useIsReferee();
   const store = useTableStoreApi();
+  const selfId = useTableUser()?.id ?? null;
   // The server tells this client's connection that it was removed before the request answers. The flag tells the
   // table page that the removal is the user's own, so it shows no notice about it.
-  return useTableExitFor(table === null ? null : { table, members, referee }, (requested) =>
-    store.getState().setExitRequested(requested),
+  return useTableExitFor(
+    table === null
+      ? null
+      : {
+          table,
+          members,
+          referee,
+          ...(table.kind === 'no_referee' ? { game: { starter: table.created_by === selfId } } : {}),
+        },
+    (requested) => store.getState().setExitRequested(requested),
   );
 }
 
@@ -70,7 +89,8 @@ export function useTableExitFor(
   const { run } = useApiAction();
   const [open, setOpen] = useState<ExitDialog | null>(null);
   if (target === null) return { items: [], dialogs: null, open: () => undefined };
-  const { table, members, referee } = target;
+  const { table, members, referee, game } = target;
+  const close = (next: boolean) => !next && setOpen(null);
 
   const kind = leaveKind(members, referee);
   const items: MenuEntry[] = [
@@ -86,6 +106,70 @@ export function useTableExitFor(
     if (result.ok) navigate('/', { replace: true });
     else onExiting(false);
   };
+  if (game !== undefined) {
+    const alone = members.length < 2;
+    // With one person in the game, deleting it is the way to leave it.
+    return {
+      items: [
+        ...(alone
+          ? []
+          : [
+              {
+                label: 'Leave game',
+                icon: 'log-out' as const,
+                danger: true,
+                onSelect: () => setOpen('leave'),
+              },
+            ]),
+        ...(alone || game.starter
+          ? [
+              {
+                label: 'Delete game',
+                icon: 'trash' as const,
+                danger: true,
+                onSelect: () => setOpen('delete'),
+              },
+            ]
+          : []),
+      ],
+      dialogs: (
+        <>
+          <ConfirmDialog
+            open={open === 'leave'}
+            onOpenChange={close}
+            title="Leave this game?"
+            description="Your characters stay in the party, and anyone can play them. To come back, you need the invite link from a friend."
+            confirmLabel="Leave game"
+            tone="danger"
+            onConfirm={() =>
+              exit(() => getApi().leaveTable(table.id), 'You left the game', "Couldn't leave the game")
+            }
+          />
+          <ConfirmDialog
+            open={open === 'delete'}
+            onOpenChange={close}
+            title="Delete this game?"
+            description={
+              alone
+                ? `This deletes your game of ${table.name}, with its saves and notes. You can't undo this.`
+                : "This deletes the game for everyone, with its saves, messages, and notes. You can't undo this."
+            }
+            confirmLabel="Delete game"
+            tone="danger"
+            onConfirm={() =>
+              exit(
+                // Someone who didn't start the game deletes it by leaving, once nobody else is in it.
+                () => (game.starter ? getApi().deleteTable(table.id) : getApi().leaveTable(table.id)),
+                'Game deleted',
+                "Couldn't delete the game",
+              )
+            }
+          />
+        </>
+      ),
+      open: setOpen,
+    };
+  }
   const leave = () =>
     exit(
       () => getApi().leaveTable(table.id),
@@ -94,7 +178,6 @@ export function useTableExitFor(
     );
   const remove = () =>
     exit(() => getApi().deleteTable(table.id), `You deleted ${table.name}`, "Couldn't delete the table");
-  const close = (next: boolean) => !next && setOpen(null);
 
   const dialogs = (
     <>

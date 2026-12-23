@@ -1,7 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link as RouterLink, useNavigate, useParams } from 'react-router-dom';
 import type { RejoinLookup } from '@bxvtt/shared/protocol';
-import { describeProblem, getApi, isRetiredToken, SiteInfo, useIdentity, type ProblemMessage } from '@/app';
+import {
+  describeProblem,
+  getApi,
+  isRetiredToken,
+  OPENS_GAME,
+  SiteInfo,
+  useIdentity,
+  type ProblemMessage,
+} from '@/app';
 import { Banner, Button, Card, PageLayout, Spinner } from '@/ui';
 import { NameForm } from './NameForm';
 import { ProfileMenu } from './ProfileMenu';
@@ -51,7 +59,11 @@ export function JoinPage() {
     getApi()
       .joinTable(code)
       .then(
-        (table) => navigate(`/tables/${table.id}`, { replace: true }),
+        (table) =>
+          navigate(`/tables/${table.id}`, {
+            replace: true,
+            ...(table.kind === 'no_referee' ? { state: OPENS_GAME } : {}),
+          }),
         (error: unknown) => {
           // A referee let this user back in from another browser. The name form explains that, and offers to
           // come back in here.

@@ -13,14 +13,8 @@ const NO_LONGER_HERE = "That's no longer here. Reload the page to see the game a
 const STORAGE_FULL =
   "Server storage is full, so new characters, games, actions, and saves can't be stored. Delete games and saves you no longer need, or ask the server host to raise the storage limit.";
 
-/**
- * Why an act that lost a race wasn't applied, in a game with no referee: `named` when the refusal says whose act came
- * first, and `unnamed` when the server doesn't know or nobody else acted.
- */
-export const CHANGED_BEFORE = {
-  named: 'The game changed before your action went through. Look at what changed, then try again.',
-  unnamed: 'The game changed before you acted.',
-} as const;
+/** Why an act that lost a race wasn't applied, in a game with no referee. `acted_first` says whose act came first. */
+export const CHANGED_BEFORE = 'The game changed before you acted.';
 
 /** What bxapi's `session_busy` says at a table, and in a game with no referee. */
 export const BUSY = {

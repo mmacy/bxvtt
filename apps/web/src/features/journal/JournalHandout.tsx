@@ -7,7 +7,7 @@ export interface JournalHandoutProps {
   text: string;
   /** Who speaks the entry, or `null`. */
   speaker: string | null;
-  /** A note after the label, such as the time the feed says the entry was written. */
+  /** A note after the label, such as the game time at which the entry was written. */
   detail?: string;
   /** Words to mark in the speaker and the text, for a search. */
   highlight?: string;

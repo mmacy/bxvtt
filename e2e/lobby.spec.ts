@@ -342,9 +342,11 @@ test.describe('first run and lobby', () => {
     await start.click();
 
     for (const page of [ruth.page, sam.page]) {
-      await expect(page.getByRole('heading', { name: 'Wethercote', level: 2 })).toBeVisible({
-        timeout: 20_000,
-      });
+      await expect(page.getByRole('main').getByRole('heading', { name: 'Wethercote', level: 2 })).toBeVisible(
+        {
+          timeout: 20_000,
+        },
+      );
       await expect(page.getByRole('banner').getByText('In town')).toBeVisible();
       await expect(page.getByRole('button', { name: 'Start game' })).toHaveCount(0);
     }

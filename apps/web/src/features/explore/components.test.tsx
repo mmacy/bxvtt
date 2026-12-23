@@ -9,6 +9,7 @@ import {
   useGameMode,
   useMapBus,
   usePartyLocation,
+  usePreferences,
   type TableStore,
 } from '@/app';
 import { ActionBar } from '@/ui';
@@ -514,18 +515,19 @@ describe('MapStage', () => {
     expect(api.sendCommand).not.toHaveBeenCalled();
   });
 
-  it('keeps the map’s chrome: theme, camera controls, and the scale', async () => {
+  it('keeps the map’s chrome: the camera controls, and a Map menu with the styles, the pins, and the small map', async () => {
     const { snapshot } = exploring();
     const { user } = renderWithTable(<MapStage />, { snapshot });
     expect(screen.getByRole('group', { name: 'Map view' })).toBeInTheDocument();
-    // A stage with no width to measure is wide, so the minimap starts open, and the user's choice sticks.
+    // The small map starts closed, and the reader's choice sticks.
+    expect(screen.queryByText('1 square is 10 feet')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Map' }));
+    expect(screen.getByRole('menuitem', { name: /^Fit the map/ })).toBeInTheDocument();
+    await user.click(screen.getByRole('menuitemcheckbox', { name: 'Small map' }));
     expect(screen.getByText('1 square is 10 feet')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Collapse minimap' }));
-    expect(screen.getByRole('button', { name: 'Show minimap' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Show minimap' }));
-    expect(screen.getByRole('button', { name: 'Collapse minimap' })).toBeInTheDocument();
-    await user.click(screen.getByRole('radio', { name: 'Parchment map' }));
-    expect(screen.getByRole('radio', { name: 'Parchment map' })).toHaveAttribute('aria-checked', 'true');
+    await user.click(screen.getByRole('button', { name: 'Map' }));
+    await user.click(screen.getByRole('menuitemradio', { name: 'Parchment' }));
+    expect(usePreferences.getState().mapTheme).toBe('parchment');
   });
 
   it('says plainly when the party has no light, and offers the light actions', () => {
@@ -582,7 +584,8 @@ describe('MapStage for keyboard and screen reader users', () => {
       ],
     };
     const { user } = renderWithTable(<MapStage />, { snapshot });
-    await user.click(screen.getByRole('button', { name: 'Pins: 1 on this level' }));
+    await user.click(screen.getByRole('button', { name: 'Map' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Pins' }));
     const list = await screen.findByRole('list', { name: 'Pins on this level' });
     expect(within(list).getByText('Painted monks')).toBeInTheDocument();
     expect(within(list).getByRole('button', { name: 'Show pin 1 on the map' })).toBeInTheDocument();
@@ -612,7 +615,8 @@ describe('MapStage for keyboard and screen reader users', () => {
   it('tells a referee only referees will see a private pin', async () => {
     const { snapshot } = exploring('referee');
     const { user } = renderWithTable(<MapStage />, { snapshot });
-    await user.click(screen.getByRole('button', { name: /^Pins/ }));
+    await user.click(screen.getByRole('button', { name: 'Map' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Pins' }));
     await user.click(await screen.findByRole('button', { name: 'Add pin at party' }));
     const dialog = await screen.findByRole('dialog', { name: 'Add pin' });
     expect(within(dialog).getByText(/Everyone at the table can see/)).toBeInTheDocument();

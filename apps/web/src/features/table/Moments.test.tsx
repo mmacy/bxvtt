@@ -3,7 +3,7 @@ import { act, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useCombatStage, type TableStore } from '@/app';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
-import { renderWithTable } from '@/app/testing/renderWithTable';
+import { renderWithTable, type RenderWithTableOptions } from '@/app/testing/renderWithTable';
 import type * as FeedModule from '@/features/feed';
 import { PlayShell } from './PlayShell';
 
@@ -67,9 +67,17 @@ function raise(store: TableStore, memberId: string, level: number): void {
   act(() => store.setState({ game: { ...game, view: { ...game.view, party } } }));
 }
 
+/** The play screen with the room and the story folded away, where a journal entry gets a card over the stage. */
+function renderFolded(options: RenderWithTableOptions) {
+  return renderWithTable(<PlayShell />, {
+    ...options,
+    preferences: { ...options.preferences, pageCollapsed: true },
+  });
+}
+
 describe('the top of the stage', () => {
   it('shows a level gained and a journal entry that arrive after the page loads, until the viewer closes each', async () => {
-    const { store, user } = renderWithTable(<PlayShell />, {
+    const { store, user } = renderFolded({
       snapshot: fixtureSnapshot('exploring', 'player'),
     });
     expect(screen.queryByRole('region', { name: 'Level gained' })).not.toBeInTheDocument();
@@ -98,7 +106,7 @@ describe('the top of the stage', () => {
   });
 
   it('chimes once for each batch of levels, when the card opens and when a level joins it', () => {
-    const { store } = renderWithTable(<PlayShell />, { snapshot: fixtureSnapshot('exploring', 'player') });
+    const { store } = renderFolded({ snapshot: fixtureSnapshot('exploring', 'player') });
     arrive(store, 'award_xp', [wrenLevels]);
     expect(screen.getByRole('region', { name: 'Level gained' })).toBeInTheDocument();
     expect(playSound.mock.calls).toEqual([['level']]);
@@ -114,7 +122,7 @@ describe('the top of the stage', () => {
   });
 
   it('puts an open journal note away while the battle board is open, and shows it once the board collapses', async () => {
-    const { container, store } = renderWithTable(<PlayShell />, {
+    const { container, store } = renderFolded({
       snapshot: fixtureSnapshot('exploring', 'player'),
     });
     const read = () =>
@@ -135,7 +143,7 @@ describe('the top of the stage', () => {
   });
 
   it('keeps the journal note away under the summary of a fight, and reads what was added once it closes', async () => {
-    const { container, store } = renderWithTable(<PlayShell />, {
+    const { container, store } = renderFolded({
       snapshot: fixtureSnapshot('exploring', 'player'),
     });
     const read = (text: string) =>
@@ -157,7 +165,7 @@ describe('the top of the stage', () => {
   });
 
   it('puts the journal note away for the whole of a battle on the grid', () => {
-    const { store } = renderWithTable(<PlayShell />, { snapshot: fixtureSnapshot('exploring', 'player') });
+    const { store } = renderFolded({ snapshot: fixtureSnapshot('exploring', 'player') });
     arrive(store, 'move_party', [journal]);
     expect(screen.getByRole('region', { name: 'Journal entry' })).toBeInTheDocument();
     const { game, tactical } = fixtureSnapshot('tactical-round', 'player');
@@ -173,7 +181,7 @@ describe('the top of the stage', () => {
       table: { ...loaded.table, id: 'tbl_emptyfeedemptyfeedempt' },
       feed: { entries: [], has_more: false },
     };
-    const { store } = renderWithTable(<PlayShell />, { snapshot });
+    const { store } = renderFolded({ snapshot });
     expect(screen.getByRole('tab', { name: /^Journal/ })).not.toHaveAccessibleName(/new/);
 
     arrive(store, 'move_party', [journal]);
@@ -182,7 +190,7 @@ describe('the top of the stage', () => {
   });
 
   it("marks the player's own character with a new level until they open the sheet", async () => {
-    const { store, user } = renderWithTable(<PlayShell />, {
+    const { store, user } = renderFolded({
       snapshot: fixtureSnapshot('exploring', 'player'),
     });
     const party = screen.getByRole('list', { name: 'Marching order' });
@@ -200,7 +208,7 @@ describe('the top of the stage', () => {
   });
 
   it('waits to mark a new level until the fight has played back', () => {
-    const { store } = renderWithTable(<PlayShell />, { snapshot: fixtureSnapshot('exploring', 'player') });
+    const { store } = renderFolded({ snapshot: fixtureSnapshot('exploring', 'player') });
     const party = screen.getByRole('list', { name: 'Marching order' });
     act(() => useCombatStage.getState().setPlaying(true));
     raise(store, 'character-0002', 2);
@@ -210,7 +218,7 @@ describe('the top of the stage', () => {
   });
 
   it('marks a level regained after a level lost', async () => {
-    const { store, user } = renderWithTable(<PlayShell />, {
+    const { store, user } = renderFolded({
       snapshot: fixtureSnapshot('exploring', 'player'),
     });
     const party = screen.getByRole('list', { name: 'Marching order' });
@@ -224,5 +232,26 @@ describe('the top of the stage', () => {
     expect(within(party).queryByText('New level')).not.toBeInTheDocument();
     raise(store, 'character-0002', 3);
     expect(within(party).getByText('New level')).toBeInTheDocument();
+  });
+
+  it('shows no card for a journal entry while the story is in view, and reads it once', () => {
+    const { container, store } = renderWithTable(<PlayShell />, {
+      snapshot: fixtureSnapshot('exploring', 'player'),
+    });
+    arrive(store, 'add_journal_entry', [
+      {
+        event_type: 'journal_entry_added',
+        code: 'session.journal.entry_added',
+        visibility: 'player',
+        rounds: 0,
+        text: 'The bell tolls once.',
+        speaker: '',
+      },
+    ]);
+    expect(screen.queryByRole('region', { name: 'Journal entry' })).toBeNull();
+    const heard = [...container.querySelectorAll('[aria-live], [role="status"]')].filter((region) =>
+      region.textContent?.includes('The bell tolls once.'),
+    );
+    expect(heard).toHaveLength(1);
   });
 });

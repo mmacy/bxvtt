@@ -313,15 +313,6 @@ async function closeAftermath(page) {
   await sleep(600);
 }
 
-/** Opens the scene panel when it is folded. It stays open until the reader folds it. */
-async function openScene(page) {
-  const scene = page.getByRole('region', { name: 'Scene panel' });
-  await scene.waitFor();
-  const expand = scene.getByRole('button', { name: 'Expand' });
-  if (await expand.isVisible()) await expand.click();
-  await scene.getByRole('button', { name: 'Collapse' }).waitFor();
-}
-
 /**
  * Ends a page's playback of a battle's last round with Skip playback, so the page leaves the battle. A round of
  * playback starts paused, and the page stays in the battle until its playback ends.
@@ -605,9 +596,8 @@ async function playTheGame() {
   await expectMode(samPage, 'Exploring');
   await closeAftermath(samPage);
 
-  // Sam picks up what the goblins dropped, from the scene panel.
-  await openScene(samPage);
-  const scene = samPage.getByRole('region', { name: 'Scene panel' });
+  // Sam picks up what the goblins dropped, from the room's list.
+  const scene = samPage.locator('[data-room]');
   const pickUp = scene.getByRole('button', { name: 'Pick up dropped goods' });
   if ((await pickUp.count()) > 0) {
     await pickUp.click();
@@ -625,7 +615,6 @@ async function playTheGame() {
   await say(ruth, 'The corridor is wet underfoot. Somewhere below you, a bell tolls once.');
   await say(sam, '/roll 1d20 Tinks listens at the door');
   await sleep(600);
-  await samPage.getByRole('tab', { name: /Feed/ }).click();
   await sleep(1200);
   await samPage
     .getByRole('button', { name: 'Newest' })
@@ -683,8 +672,7 @@ async function playTheGame() {
 
   await closeAftermath(samPage);
 
-  // The map while exploring, with the scene panel open on the chest.
-  await openScene(samPage);
+  // The map while exploring, with the chest in the list of the room.
   await scene.getByText(/A heavy hasp holds the lid shut/).waitFor();
   await expectMode(samPage, 'Exploring');
   await sleep(600);

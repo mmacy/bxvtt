@@ -11,9 +11,14 @@ const MAX_LENGTH = 280;
 
 /**
  * The lines the stage reads instead of the feed: the level card or the fight's summary, the journal note or the summary,
- * and a confused member's turn, which the battle's board reads as the turn plays.
+ * a confused member's turn, which the battle's board reads as the turn plays, and how an encounter ended.
  */
-const READ_ON_STAGE: ReadonlySet<string> = new Set(['leveled_up', 'journal_entry_added', 'tactical_turn']);
+const READ_ON_STAGE: ReadonlySet<string> = new Set([
+  'leveled_up',
+  'journal_entry_added',
+  'tactical_turn',
+  'encounter_ended',
+]);
 
 function clip(text: string): string {
   return text.length <= MAX_LENGTH ? text : `${text.slice(0, MAX_LENGTH - 1).trimEnd()}…`;

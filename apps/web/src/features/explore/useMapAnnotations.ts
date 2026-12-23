@@ -14,6 +14,7 @@ import {
   useRefereeLens,
   useTableStoreApi,
   useTableUser,
+  useNoReferee,
 } from '@/app';
 import type { MapPin, MapStroke } from '@/map';
 import { toast } from '@/ui';
@@ -74,6 +75,7 @@ export interface MapAnnotations {
  * @param level - The level, or `null` when the map shows none.
  */
 export function useMapAnnotations(level: LevelRef | null): MapAnnotations {
+  const noReferee = useNoReferee();
   const annotations = useAnnotations(level);
   const store = useTableStoreApi();
   const me = useTableUser();
@@ -176,7 +178,7 @@ export function useMapAnnotations(level: LevelRef | null): MapAnnotations {
       if (kept.some((id) => records.has(id))) {
         toast.info('You can only erase your own drawings.', {
           id: 'explore-erase-others',
-          description: 'Referees can erase any drawing.',
+          ...(noReferee ? {} : { description: 'Referees can erase any drawing.' }),
         });
       }
       if (mine.length === 0) return kept;
@@ -196,7 +198,7 @@ export function useMapAnnotations(level: LevelRef | null): MapAnnotations {
       }
       return kept;
     },
-    [items, mayErase, run, store],
+    [items, mayErase, run, store, noReferee],
   );
 
   const addPin = useCallback(

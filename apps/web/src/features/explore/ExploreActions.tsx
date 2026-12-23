@@ -10,6 +10,7 @@ import {
   useShortcut,
   useTableUi,
   type ActionDefinition,
+  useAlone,
 } from '@/app';
 import { ActionBarDivider, ActionBarItem, ActionBarMenu, Button, type IconName, type MenuEntry } from '@/ui';
 import {
@@ -191,8 +192,10 @@ export function ExploreActions() {
   const ctx = useActionContext();
   const doors = useSessionDoors();
   const legal = useLegalCommands();
-  const canTravel = useCanTravelToTown();
+  const atTheWayBack = useCanTravelToTown();
   const openSheet = useTableUi((s) => s.openCharacterSheet);
+  const setDiceOpen = useTableUi((s) => s.setDiceOpen);
+  const alone = useAlone();
   const { pendingType, send } = useExploreSend();
   const [form, setForm] = useState<string | null>(null);
   const searchPermission = useCanSend('search');
@@ -248,10 +251,18 @@ export function ExploreActions() {
         });
       }
     }
+    // Alone, the story has no message box, so the dice are here.
+    if (alone) {
+      entries.push(
+        { type: 'separator' },
+        { label: 'Roll dice', icon: 'dice', onSelect: () => setDiceOpen(true) },
+      );
+    }
     return entries;
-  }, [ctx, legal, openSheet]);
+  }, [ctx, legal, openSheet, alone, setDiceOpen]);
 
   if (ctx === null || location?.kind !== 'dungeon') return null;
+  const canTravel = atTheWayBack && ctx.can('travel_to_town');
 
   const search = searchEntries(ctx);
   const { items: listen, reason: listenReason } = listenEntries(ctx, doorLore);
@@ -342,7 +353,7 @@ export function ExploreActions() {
           loading={pendingType === 'use_stairs'}
         />
       )}
-      {canTravel && ctx.can('travel_to_town') && (
+      {canTravel && (
         <DirectAction
           id="explore.town"
           label="Return to town"

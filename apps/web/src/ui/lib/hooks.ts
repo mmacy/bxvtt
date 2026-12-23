@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 
 function subscribeMedia(query: string) {
   return (onChange: () => void) => {
@@ -143,4 +143,21 @@ function focusOrigin(): HTMLElement | null {
   )
     return lastOutside;
   return active;
+}
+
+/** Whether an element's content is taller than the element, so it scrolls and takes focus for keyboard scrolling. */
+export function useScrolls(ref: RefObject<HTMLElement | null>): boolean {
+  const [scrolls, setScrolls] = useState(false);
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (element === null) return;
+    const measure = () => setScrolls(element.scrollHeight > element.clientHeight + 1);
+    measure();
+    if (typeof ResizeObserver !== 'function') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    for (const child of Array.from(element.children)) observer.observe(child);
+    return () => observer.disconnect();
+  });
+  return scrolls;
 }

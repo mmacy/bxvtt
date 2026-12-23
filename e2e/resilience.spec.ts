@@ -20,6 +20,7 @@ import {
   setupTable,
   waitForGame,
 } from './support/table';
+import { scenePanel } from './support/map';
 
 function modeBadge(page: Page, mode: string | RegExp) {
   return page.getByRole('banner').getByText(mode, { exact: typeof mode === 'string' });
@@ -73,12 +74,16 @@ test.describe('resilience', () => {
     await sam.client.addToRoster(tableId, flarg.id);
     await ruth.client.addToRoster(tableId, clarence.id);
     await ruth.client.startGame(tableId, { adventure_id: 'sample:the-drowned-bell', seed: 1981 });
-    await expect(sam.page.getByRole('heading', { name: 'Hollin Ferry', level: 2 })).toBeVisible({
+    await expect(
+      sam.page.getByRole('main').getByRole('heading', { name: 'Hollin Ferry', level: 2 }),
+    ).toBeVisible({
       timeout: 20_000,
     });
     await sam.page.getByRole('button', { name: "Visit Ostler's store" }).click();
     await reload(sam.page);
-    await expect(sam.page.getByRole('heading', { name: 'Hollin Ferry', level: 2 })).toBeVisible();
+    await expect(
+      sam.page.getByRole('main').getByRole('heading', { name: 'Hollin Ferry', level: 2 }),
+    ).toBeVisible();
     await expect(modeBadge(sam.page, 'In town')).toBeVisible();
 
     // Exploring.
@@ -86,7 +91,7 @@ test.describe('resilience', () => {
     await expect(modeBadge(sam.page, 'Exploring')).toBeVisible();
     await reload(sam.page);
     await expect(modeBadge(sam.page, 'Exploring')).toBeVisible();
-    await expect(sam.page.getByRole('region', { name: 'Scene panel' })).toContainText('Gatehouse stair');
+    await expect(scenePanel(sam.page)).toContainText('Gatehouse stair');
 
     // An encounter, then a battle with a declaration saved.
     await placeParty(ruth.client, tableId, { dungeon: 'priory', level: 1, x: 14, y: 21 });
@@ -117,7 +122,9 @@ test.describe('resilience', () => {
     await sam.page.goForward();
     await expect(sam.page).toHaveURL(new RegExp(`${path}$`));
     await expect(modeBadge(sam.page, 'In town')).toBeVisible();
-    await expect(sam.page.getByRole('heading', { name: 'Hollin Ferry', level: 2 })).toBeVisible();
+    await expect(
+      sam.page.getByRole('main').getByRole('heading', { name: 'Hollin Ferry', level: 2 }),
+    ).toBeVisible();
   });
 
   test('two tabs for one user stay in step and count as one person', async ({ crew }) => {
@@ -224,7 +231,7 @@ test.describe('resilience', () => {
     await expect(pat.page.getByRole('tab', { name: 'Referee', exact: true })).toHaveCount(0);
     await expect(pat.page.getByRole('switch', { name: 'Referee lens' })).toHaveCount(0);
     await expect(pat.page.getByText('Referee map')).toHaveCount(0);
-    await expect(pat.page.getByRole('region', { name: 'Scene panel' })).toContainText('Gatehouse stair');
+    await expect(scenePanel(pat.page)).toContainText('Gatehouse stair');
     // Nothing referee-only stays on screen from before.
     await expect(pat.page.getByText(/The Drain Folk kobolds are hungry/)).toHaveCount(0);
     await reload(pat.page);

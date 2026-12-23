@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { formatShortcut, useIsReferee, useTableDetail, useTableUi } from '@/app';
-import type { MenuEntry } from '@/ui';
+import { formatShortcut, SiteInfo, useIsReferee, useNoReferee, useTableDetail, useTableUi } from '@/app';
+import { Dialog, type MenuEntry } from '@/ui';
 import { SoundMotionDialog } from '@/features/home';
 import { copyInviteLink } from './InvitePanel';
 import { useTableExit } from './TableExit';
@@ -86,6 +86,47 @@ export function tableMenuItems(
   return items.filter((item): item is MenuEntry => item !== false && item !== undefined);
 }
 
+/** What each item of the game menu does, at a game with no referee. */
+export interface GameMenuActions {
+  save: () => void;
+  openSaves: () => void;
+  /** Invites friends, or `undefined` while the game has no invite code for this person. */
+  invite?: () => void;
+  openGameRules: () => void;
+  openRules: () => void;
+  openShortcuts: () => void;
+  openSoundMotion: () => void;
+  openAbout: () => void;
+  goHome: () => void;
+  /** "Leave game" or "Delete game", from `useTableExit`. */
+  exitItems: MenuEntry[];
+}
+
+/** The items of the game menu, at a game with no referee. Nothing in it belongs to one role, because there is none. */
+export function gameMenuItems(actions: GameMenuActions): MenuEntry[] {
+  const { invite } = actions;
+  return [
+    { label: 'Save game', icon: 'save', shortcut: formatShortcut('mod+s'), onSelect: actions.save },
+    { label: 'Saves', icon: 'download', onSelect: actions.openSaves },
+    { type: 'separator' },
+    ...(invite === undefined ? [] : [{ label: 'Invite friends', icon: 'link' as const, onSelect: invite }]),
+    { label: 'Game rules', icon: 'settings', onSelect: actions.openGameRules },
+    { type: 'separator' },
+    { label: 'Rules reference', icon: 'book', shortcut: formatShortcut('b'), onSelect: actions.openRules },
+    {
+      label: 'Keyboard shortcuts',
+      icon: 'command',
+      shortcut: formatShortcut('?'),
+      onSelect: actions.openShortcuts,
+    },
+    { label: 'Sound and motion', icon: 'sound', onSelect: actions.openSoundMotion },
+    { label: 'About', icon: 'info', onSelect: actions.openAbout },
+    { type: 'separator' },
+    { label: 'Home', icon: 'home', onSelect: actions.goHome },
+    ...actions.exitItems,
+  ];
+}
+
 /**
  * The table menu for the lobby or the play screen: its items, and the dialogs its items open that the page doesn't
  * already render. The lobby and the play screen render the saves, table settings, and seats dialogs themselves.
@@ -103,28 +144,51 @@ export function useTableMenu(
   const ui = useTableUi();
   const navigate = useNavigate();
   const exit = useTableExit();
+  const noReferee = useNoReferee();
   const [soundOpen, setSoundOpen] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
   const inviteCode = table?.invite_code;
-  const items = tableMenuItems(place, referee, {
-    save: play.save,
-    openSaves: () => ui.setSavesOpen(true),
-    openSettings: () => ui.setSettingsOpen(true),
-    openSeats: () => ui.setSeatsOpen(true),
-    copyInvite: inviteCode === undefined ? undefined : () => void copyInviteLink(inviteCode),
-    openRules: () => ui.openCompendium(),
-    openShortcuts: () => ui.setShortcutsOpen(true),
-    openPalette: () => ui.setPaletteOpen(true),
-    openSoundMotion: () => setSoundOpen(true),
-    goHome: () => navigate('/'),
-    returnToLobby: play.returnToLobby,
-    exitItems: exit.items,
-  });
+  const { save } = play;
+  const items =
+    noReferee && save !== undefined
+      ? gameMenuItems({
+          save,
+          openSaves: () => ui.setSavesOpen(true),
+          // The Friends popover comes with the people in the top bar. Until then the item copies the invite link.
+          invite: inviteCode === undefined ? undefined : () => void copyInviteLink(inviteCode, null),
+          openGameRules: () => ui.setSettingsOpen(true),
+          openRules: () => ui.openCompendium(),
+          openShortcuts: () => ui.setShortcutsOpen(true),
+          openSoundMotion: () => setSoundOpen(true),
+          openAbout: () => setAboutOpen(true),
+          goHome: () => navigate('/'),
+          exitItems: exit.items,
+        })
+      : tableMenuItems(place, referee, {
+          save: play.save,
+          openSaves: () => ui.setSavesOpen(true),
+          openSettings: () => ui.setSettingsOpen(true),
+          openSeats: () => ui.setSeatsOpen(true),
+          copyInvite: inviteCode === undefined ? undefined : () => void copyInviteLink(inviteCode),
+          openRules: () => ui.openCompendium(),
+          openShortcuts: () => ui.setShortcutsOpen(true),
+          openPalette: () => ui.setPaletteOpen(true),
+          openSoundMotion: () => setSoundOpen(true),
+          goHome: () => navigate('/'),
+          returnToLobby: play.returnToLobby,
+          exitItems: exit.items,
+        });
   return {
     items,
     dialogs: (
       <>
         {exit.dialogs}
         <SoundMotionDialog open={soundOpen} onOpenChange={setSoundOpen} />
+        {noReferee && (
+          <Dialog open={aboutOpen} onOpenChange={setAboutOpen} title="About" size="sm">
+            <SiteInfo layout="page" />
+          </Dialog>
+        )}
       </>
     ),
   };

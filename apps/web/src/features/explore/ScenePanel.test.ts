@@ -1,12 +1,7 @@
 import { emptyContext, extendContextWithCatalog } from '@bxvtt/shared/text';
 import { describe, expect, it } from 'vitest';
-import {
-  arrivalAnnouncement,
-  enteredText,
-  thingsHere,
-  treasureMoreLabel,
-  treasureTrapBadge,
-} from './ScenePanel';
+import { arrivalAnnouncement, enteredText, thingsHere } from './ScenePanel';
+import { treasureMoreLabel, treasureTrapBadge } from './SceneThings';
 
 describe('enteredText', () => {
   it('announces a new area in the feed’s words, with its article', () => {

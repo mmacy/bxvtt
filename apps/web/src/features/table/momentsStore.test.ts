@@ -233,6 +233,7 @@ describe('changes in the party', () => {
           ctx: emptyContext(),
           selfId: reader,
           playing: false,
+          storyShown: false,
         });
       read();
       for (const entry of entries) {

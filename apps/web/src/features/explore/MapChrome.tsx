@@ -1,9 +1,9 @@
 /**
- * The quiet controls around the map: the level switcher, the theme, the referee layer badge, the zoom and
- * camera buttons, the compass, the scale note, and the minimap.
+ * The quiet controls around the map: the level switcher, the **Map** menu, the referee layer badge, the zoom
+ * and camera buttons, the compass, the scale note, and the small map.
  */
 import { directionLabel } from '@bxvtt/shared/text';
-import { useLayoutEffect, useState, type ReactNode, type Ref, type RefObject } from 'react';
+import { useLayoutEffect, useState, type Ref, type RefObject } from 'react';
 import type { LevelLight, MapThemeName } from '@/app';
 import { Minimap, type Direction, type DungeonMapHandle, type LevelMap } from '@/map';
 import {
@@ -12,7 +12,6 @@ import {
   DropdownMenu,
   Icon,
   IconButton,
-  SegmentedControl,
   Tooltip,
   cx,
   type MenuMark,
@@ -22,15 +21,11 @@ import type { LevelOption } from './levels';
 import { qualifiedLevelLabel, switcherEntries, type LevelNames } from './levelNames';
 import styles from './explore.module.css';
 
-const THEME_OPTIONS = [
-  { value: 'blueprint', label: 'Blueprint map', icon: 'map' as const, iconOnly: true },
-  { value: 'torchlit', label: 'Torchlit map', icon: 'torch' as const, iconOnly: true },
-  { value: 'parchment', label: 'Parchment map', icon: 'scroll' as const, iconOnly: true },
+const THEMES: ReadonlyArray<{ value: MapThemeName; label: string }> = [
+  { value: 'torchlit', label: 'Torchlit' },
+  { value: 'blueprint', label: 'Blueprint' },
+  { value: 'parchment', label: 'Parchment' },
 ];
-
-function isTheme(value: string): value is MapThemeName {
-  return value === 'blueprint' || value === 'torchlit' || value === 'parchment';
-}
 
 /**
  * The icon for how a level is lit: the sun or the moon on an open-sky level, by the view's `daytime`, and the sun on a
@@ -170,23 +165,78 @@ export function LevelSwitcher({
   );
 }
 
-export interface ThemeSwitcherProps {
+export interface MapOptionsProps {
   theme: MapThemeName;
-  onChange: (theme: MapThemeName) => void;
+  onThemeChange: (theme: MapThemeName) => void;
+  /** Opens the pins list, which the map draws beside its controls. */
+  onOpenPins: () => void;
+  /**
+   * Pins a note to the party's square, and why it can't. Leave it out where the tool rail has the pin tool, as it does at
+   * a table with a referee.
+   */
+  addPin?: { run: () => void; unavailable: string | null };
+  /** Whether the small map is open, or `null` while the bottom of the stage has no room for it. */
+  smallMap: boolean | null;
+  onSmallMapChange: (open: boolean) => void;
+  /** Shows everything the viewer knows of the level. */
+  onFit: () => void;
+  /** The button, so the pins list can return focus to it. */
+  ref?: Ref<HTMLButtonElement>;
 }
 
-/** Switches the map's look. */
-export function ThemeSwitcher({ theme, onChange }: ThemeSwitcherProps) {
+/** The **Map** menu on the map's bar: the map's style, the pins, the small map, and the whole level at once. */
+export function MapOptions({
+  theme,
+  onThemeChange,
+  onOpenPins,
+  addPin,
+  smallMap,
+  onSmallMapChange,
+  onFit,
+  ref,
+}: MapOptionsProps) {
+  const items: MenuEntry[] = [
+    ...THEMES.map((option) => ({
+      type: 'radio' as const,
+      id: option.value,
+      label: option.label,
+      checked: option.value === theme,
+      onSelect: () => onThemeChange(option.value),
+    })),
+    { type: 'separator' },
+    { label: 'Pins', icon: 'flag', onSelect: onOpenPins },
+    ...(addPin === undefined
+      ? []
+      : [
+          {
+            label: 'Add a pin',
+            icon: 'plus' as const,
+            disabled: addPin.unavailable !== null,
+            disabledReason: addPin.unavailable ?? undefined,
+            onSelect: addPin.run,
+          },
+        ]),
+    ...(smallMap === null
+      ? []
+      : [
+          {
+            type: 'checkbox' as const,
+            label: 'Small map',
+            checked: smallMap,
+            onCheckedChange: onSmallMapChange,
+          },
+        ]),
+    { label: 'Fit the map', icon: 'maximize', shortcut: '0', onSelect: onFit },
+  ];
   return (
-    <SegmentedControl
-      size="sm"
-      aria-label="Map style"
-      options={THEME_OPTIONS}
-      value={theme}
-      onValueChange={(value) => {
-        if (isTheme(value)) onChange(value);
-      }}
-      className={styles.themeSwitch}
+    <DropdownMenu
+      align="end"
+      items={items}
+      trigger={
+        <Button ref={ref} size="sm" variant="ghost" iconEnd="chevron-down">
+          Map
+        </Button>
+      }
     />
   );
 }
@@ -203,11 +253,9 @@ export interface CameraControlsProps {
   ref?: Ref<HTMLDivElement>;
   /** Takes the controls out of the tab order and the accessibility tree, while a tall panel covers them. */
   inert?: boolean;
-  /** What follows the buttons after a divider, such as the compact map's "More map options". */
-  children?: ReactNode;
 }
 
-/** Zoom, fit, center on the party, and follow. */
+/** Zoom, center on the party, and follow. */
 export function CameraControls({
   map,
   follow,
@@ -216,7 +264,6 @@ export function CameraControls({
   partyReason,
   ref,
   inert,
-  children,
 }: CameraControlsProps) {
   return (
     <div ref={ref} inert={inert} className={styles.cameraControls} role="group" aria-label="Map view">
@@ -235,18 +282,6 @@ export function CameraControls({
         shortcut="−"
         tooltipSide="left"
         onClick={() => map.current?.zoomOut()}
-      />
-      <IconButton
-        icon="maximize"
-        label="Fit map"
-        tooltip="Fit map to the explored area"
-        size="sm"
-        shortcut="0"
-        tooltipSide="left"
-        onClick={() => {
-          onFollowChange(false);
-          map.current?.fitToExplored();
-        }}
       />
       <span className={styles.controlDivider} aria-hidden="true" />
       <IconButton
@@ -270,49 +305,7 @@ export function CameraControls({
         disabledReason={partyReason}
         onClick={() => onFollowChange(!follow)}
       />
-      {children !== undefined && (
-        <>
-          <span className={styles.controlDivider} aria-hidden="true" />
-          {children}
-        </>
-      )}
     </div>
-  );
-}
-
-export interface MoreMapOptionsProps {
-  theme: MapThemeName;
-  onThemeChange: (theme: MapThemeName) => void;
-  /** Opens the pins list, which the map draws above its controls. */
-  onOpenPins: () => void;
-  /** The button, so the pins list can return focus to it. */
-  ref?: Ref<HTMLButtonElement>;
-}
-
-/**
- * The compact map's menu of what the wide map keeps in its toolbar: the map's style and the pins list.
- */
-export function MoreMapOptions({ theme, onThemeChange, onOpenPins, ref }: MoreMapOptionsProps) {
-  const items: MenuEntry[] = [
-    { type: 'label', label: 'Map style' },
-    ...THEME_OPTIONS.map((option) => ({
-      type: 'radio' as const,
-      label: option.label,
-      checked: option.value === theme,
-      onSelect: () => {
-        if (isTheme(option.value)) onThemeChange(option.value);
-      },
-    })),
-    { type: 'separator' },
-    { label: 'Pins', icon: 'flag', onSelect: onOpenPins },
-  ];
-  return (
-    <DropdownMenu
-      side="left"
-      align="end"
-      items={items}
-      trigger={<IconButton ref={ref} icon="more" label="More map options" size="sm" tooltipSide="left" />}
-    />
   );
 }
 
@@ -347,11 +340,10 @@ export interface MinimapCardProps {
   target: RefObject<DungeonMapHandle | null>;
   theme: MapThemeName;
   facing: Direction | null;
-  onHide: () => void;
 }
 
-/** The minimap with the compass and the scale, and a button that folds it away. */
-export function MinimapCard({ map, target, theme, facing, onHide }: MinimapCardProps) {
+/** The small map with the compass and the scale. The **Map** menu opens and closes it. */
+export function MinimapCard({ map, target, theme, facing }: MinimapCardProps) {
   return (
     <div className={styles.minimapCard}>
       <div className={styles.minimapFrame}>
@@ -361,15 +353,8 @@ export function MinimapCard({ map, target, theme, facing, onHide }: MinimapCardP
           theme={theme}
           width={184}
           height={128}
-          ariaLabel="Minimap. Click or drag to move the map."
+          ariaLabel="Small map. Click or drag to move the map."
           className={styles.minimap}
-        />
-        <IconButton
-          icon="minimize"
-          label="Collapse minimap"
-          size="sm"
-          className={styles.minimapHide}
-          onClick={onHide}
         />
       </div>
       <div className={styles.minimapFooter}>
