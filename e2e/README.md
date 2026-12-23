@@ -31,7 +31,7 @@ Failed tests save Playwright traces, screenshots, and accessibility snapshots un
 
 ## Shards in CI
 
-CI runs the suite on five runners. `e2e/shards.mjs` gives each runner whole spec files, so that the runners finish at about the same time, and `e2e/shard-seconds.json` holds how long each file took. A new spec file needs no entry: it counts as a file of typical length. When one shard takes much longer than the others, write the times of a recent run and commit the file:
+CI runs the suite on five runners. `e2e/shards.mjs` gives each runner whole spec files, so that the runners finish at about the same time, and `e2e/shard-seconds.json` lists how long each file took. A new spec file needs no entry: it counts as a file of typical length. When one shard takes much longer than the others, write the times of a recent run and commit the file:
 
 ```sh
 gh run view <run ID> --log | node e2e/shards.mjs --measure
