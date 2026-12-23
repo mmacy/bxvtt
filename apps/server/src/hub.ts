@@ -1,5 +1,5 @@
 import type { WebSocket } from 'ws';
-import type { Presence, Role, ServerMessage } from '@bxvtt/shared/protocol';
+import type { Presence, Role, ServerMessage, ServerMessageOf } from '@bxvtt/shared/protocol';
 import { WS_CLOSE_CODES } from '@bxvtt/shared/protocol';
 
 /** The most bytes the server queues for one slow connection before it drops the connection. */
@@ -171,11 +171,18 @@ export class Hub {
    * @param tableId - The table.
    * @param userId - The user, or `null` for every user of the table.
    * @param reason - Why.
+   * @param name - The name of the person who has the place now, when it moved to another profile or back.
    */
-  removeUser(tableId: string, userId: string | null, reason: 'left' | 'kicked' | 'table_deleted'): void {
+  removeUser(
+    tableId: string,
+    userId: string | null,
+    reason: ServerMessageOf<'removed'>['reason'],
+    name?: string,
+  ): void {
+    const message: ServerMessage = { type: 'removed', reason, ...(name === undefined ? {} : { name }) };
     for (const connection of [...(this.byTable.get(tableId) ?? [])]) {
       if (userId !== null && connection.userId !== userId) continue;
-      this.write(connection, JSON.stringify({ type: 'removed', reason } satisfies ServerMessage));
+      this.write(connection, JSON.stringify(message));
       connection.socket.close(WS_CLOSE_CODES.removed, reason);
       this.remove(connection);
     }

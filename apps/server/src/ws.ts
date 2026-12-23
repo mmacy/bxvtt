@@ -3,6 +3,7 @@ import type { RawData, WebSocket } from 'ws';
 import type { ServerMessage, User } from '@bxvtt/shared/protocol';
 import { ClientMessage, LIMITS, WS_CLOSE_CODES, WS_PATH } from '@bxvtt/shared/protocol';
 import { levelAnnotations } from './annotations';
+import { signedOutElsewhere } from './auth';
 import type { Config } from './config';
 import type { Context } from './context';
 import { ApiError } from './errors';
@@ -103,7 +104,7 @@ export async function buildSnapshot(
         referee: role === 'referee' ? readNotes(ctx, tableId, 'referee') : null,
       },
       server_time: now(),
-      ...(role === 'referee' ? { rejoin_requests: ctx.rejoin.pending(tableId) } : {}),
+      ...(role === 'referee' || !refereed ? { rejoin_requests: ctx.rejoin.pending(tableId) } : {}),
       ...(refereed ? {} : { activities: ctx.activities.others(tableId, user.id) }),
       ...(refereed ? {} : { restore_question: ctx.game.restores.question(tableId) }),
     };
@@ -157,6 +158,7 @@ export function registerWebSocket(app: FastifyInstance, ctx: Context): void {
     });
     let user: User | null = null;
     let forgetConnection: (() => void) | null = null;
+    let signInId: string | null = null;
     const messages = new RateLimiter({ capacity: 40, windowMs: 2000 });
     const pings = new RateLimiter({ capacity: 5, windowMs: 2000 });
     const resyncs = new RateLimiter({ capacity: 3, windowMs: 10_000 });
@@ -191,8 +193,11 @@ export function registerWebSocket(app: FastifyInstance, ctx: Context): void {
       try {
         signedIn = ctx.auth.authenticate(token, request.clientIp);
       } catch (error) {
-        if (error instanceof ApiError && error.code === 'token_retired') {
-          fail('token_retired', error.message);
+        if (
+          error instanceof ApiError &&
+          (error.code === 'token_retired' || error.code === 'signed_out_elsewhere')
+        ) {
+          fail(error.code, error.message);
           socket.close(WS_CLOSE_CODES.auth_failed, 'token retired');
           return;
         }
@@ -201,6 +206,12 @@ export function registerWebSocket(app: FastifyInstance, ctx: Context): void {
         return;
       }
       const found = signedIn?.user ?? null;
+      // A browser that was closed or asleep when its place in the game moved learns it here.
+      if (found !== null && ctx.places.claim(tableId, found.id) !== null) {
+        send({ type: 'removed', reason: 'moved' });
+        socket.close(WS_CLOSE_CODES.removed, 'moved');
+        return;
+      }
       if (signedIn === null || found === null || ctx.tables.roleOf(tableId, found.id) === null) {
         fail('unauthorized', 'Invalid sign-in token, or you are not a member of this table.');
         socket.close(WS_CLOSE_CODES.auth_failed, 'auth failed');
@@ -212,12 +223,17 @@ export function registerWebSocket(app: FastifyInstance, ctx: Context): void {
         return;
       }
       user = found;
+      signInId = signedIn.signInId;
       // Before the hub tells the others, so they hear that the person is back.
       ctx.away.connected(tableId, found.id, socket);
       const added = ctx.hub.add(socket, tableId, found.id, signedIn.signInId);
       connection = added;
       // Signing this browser out closes the connection, as if the token were wrong.
-      forgetConnection = ctx.signIns.connected(signedIn.signInId, () => {
+      forgetConnection = ctx.signIns.connected(signedIn.signInId, (endedBy) => {
+        if (endedBy === 'signed_out' || endedBy === 'limit') {
+          const { code, message } = signedOutElsewhere(endedBy === 'limit' ? ctx.signIns.limit : undefined);
+          fail(code, message);
+        }
         socket.close(WS_CLOSE_CODES.auth_failed, 'signed out');
         ctx.hub.remove(added);
         // The browser may take its time to answer the close frame.
@@ -290,6 +306,7 @@ export function registerWebSocket(app: FastifyInstance, ctx: Context): void {
           fail('bad_request', 'The connection is already authenticated.');
           return;
         case 'heartbeat':
+          if (signInId !== null) ctx.signIns.used(signInId);
           ctx.away.reported(current.tableId, current.userId, socket, message.idle_ms);
           send({ type: 'heartbeat', server_time: now() });
           return;

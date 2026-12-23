@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import type { CreateUserResponse, ReturnLink, User } from '@bxvtt/shared/protocol';
+import type { CreateUserResponse, ReturnLink, RevokeReturnLinksResponse, User } from '@bxvtt/shared/protocol';
 import { RETURN_SECRET_PREFIX, ReturnLinkRequest } from '@bxvtt/shared/protocol';
 import { rateLimited } from './auth';
 import type { Context } from './context';
@@ -64,6 +64,19 @@ export class ReturnLinks {
   }
 
   /**
+   * Ends every link of a user and every sign-in but one, for a person whose link leaked. Nothing runs between the two, so
+   * nobody can sign in with a link, or make one, in between.
+   *
+   * @param userId - The user ID.
+   * @param keep - The ID of the sign-in that stays.
+   * @returns How many browsers it signed out.
+   */
+  revoke(userId: string, keep: string): number {
+    this.turnOff(userId);
+    return this.ctx.signIns.endOthers(userId, keep);
+  }
+
+  /**
    * Finds the user whose link a request's body has, counting a link that doesn't work against the address. A link that
    * works opens even from an address that is over the limit: many people can share one address, and one of them must not
    * keep the others out. The secret is too long to guess, so this tells a guesser nothing.
@@ -110,8 +123,9 @@ export class ReturnLinks {
 }
 
 /**
- * Registers the return link routes: `POST` and `DELETE /api/users/me/return-links` for the links' maker, and
- * `POST /api/return-links/lookup` and `POST /api/return-links/sign-in`, which need no token.
+ * Registers the return link routes: `POST` and `DELETE /api/users/me/return-links` and
+ * `POST /api/users/me/return-links/revoke` for the links' maker, and `POST /api/return-links/lookup` and
+ * `POST /api/return-links/sign-in`, which need no token.
  *
  * @param app - The Fastify instance.
  * @param ctx - The server's services.
@@ -125,6 +139,13 @@ export function registerReturnLinkRoutes(app: FastifyInstance, ctx: Context): vo
   app.delete('/api/users/me/return-links', async (request, reply) => {
     ctx.returnLinks.turnOff(ctx.auth.user(request).id);
     return reply.status(204).send();
+  });
+
+  app.post('/api/users/me/return-links/revoke', async (request) => {
+    const user = ctx.auth.user(request);
+    const signedOut = request.signInId === null ? 0 : ctx.returnLinks.revoke(user.id, request.signInId);
+    request.log.info({ user: user.id, signedOut }, 'return links off, and signed out of the other browsers');
+    return { signed_out: signedOut } satisfies RevokeReturnLinksResponse;
   });
 
   app.post('/api/return-links/lookup', async (request) => ctx.returnLinks.open(request));

@@ -67,6 +67,8 @@ export async function startServer(
     allowCharacterSeeds: true,
     allowGameSeeds: true,
     throwOnRefereeData: true,
+    // A test gives a request the address of its choice with the headers of `cloudflared`.
+    trustedProxy: 'cloudflare',
     ...overrides,
     rateLimits: {
       createUser: generous,

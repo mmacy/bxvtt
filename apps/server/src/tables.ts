@@ -11,6 +11,7 @@ import type {
   Role,
   RosterEntry,
   TableDetail,
+  TableList,
   TableKind,
   TablePhase,
   TableSettings,
@@ -43,6 +44,7 @@ import { requireHostKey } from './host-key';
 import { newId, newInviteCode, normalizeInviteCode, now } from './ids';
 import { READY_MADE_LEVEL, readyMadeSize } from './ready-made';
 import { rateLimited } from './auth';
+import { HEIR } from './places';
 import { addressKey } from './util';
 
 /** What the server remembers about a table's current game, in the `game_json` column. */
@@ -890,14 +892,8 @@ export class TableStore {
       if (this.isRefereed(tableId)) {
         this.db.run('DELETE FROM roster WHERE table_id = ? AND owner_user_id = ?', tableId, userId);
       } else {
-        // `joined_at` has whole seconds, and the row ID keeps the order within one.
-        this.db.run(
-          `UPDATE tables SET created_by = (SELECT user_id FROM members WHERE table_id = tables.id
-             ORDER BY joined_at, rowid LIMIT 1)
-           WHERE id = ? AND created_by = ? AND EXISTS (SELECT 1 FROM members WHERE table_id = tables.id)`,
-          tableId,
-          userId,
-        );
+        this.ctx.places.memberGone(tableId, userId);
+        this.passStarterOn(tableId);
       }
       this.db.run('UPDATE seats SET user_id = NULL WHERE table_id = ? AND user_id = ?', tableId, userId);
       clearOwnerFromSaves(this.db, userId, tableId);
@@ -914,9 +910,29 @@ export class TableStore {
   }
 
   /**
+   * Makes the member who has been in a game longest its starter, when the starter is gone for good. A starter whose place
+   * moved to another profile can take it back, so they stay the starter. When that member has someone else's place, the powers
+   * go to the person who can take the place back (see {@link HEIR}).
+   *
+   * @param tableId - The game's table ID.
+   */
+  passStarterOn(tableId: string): void {
+    // `joined_at` has whole seconds, and the row ID keeps the order within one.
+    this.db.run(
+      `UPDATE tables SET created_by = (SELECT ${HEIR} FROM members m WHERE m.table_id = tables.id
+         ORDER BY m.joined_at, m.rowid LIMIT 1)
+       WHERE id = ? AND EXISTS (SELECT 1 FROM members WHERE table_id = tables.id)
+         AND NOT EXISTS (SELECT 1 FROM members WHERE table_id = tables.id AND user_id = tables.created_by)
+         AND NOT EXISTS (SELECT 1 FROM moved_places WHERE table_id = tables.id AND user_id = tables.created_by)`,
+      tableId,
+    );
+  }
+
+  /**
    * What a member's leaving would do to a table.
    *
-   * - `delete_table`: the member is the last one, so leaving deletes the table.
+   * - `delete_table`: the member is the last one, so leaving deletes the table, unless it's a game that someone could still
+   *   take their place in back.
    * - `last_referee`: the member is the only referee and others remain, so the member can't leave.
    * - `leave`: the member leaves and the table goes on.
    *
@@ -924,7 +940,8 @@ export class TableStore {
    * @param userId - The member's user ID.
    */
   leaveOutcome(tableId: string, userId: string): 'leave' | 'delete_table' | 'last_referee' {
-    if (this.members(tableId).length === 1) return 'delete_table';
+    if (this.members(tableId).length === 1)
+      return this.ctx.places.isDisputable(tableId) ? 'leave' : 'delete_table';
     if (this.roleOf(tableId, userId) === 'referee' && this.refereeCount(tableId) === 1) return 'last_referee';
     return 'leave';
   }
@@ -942,7 +959,11 @@ export class TableStore {
   async leave(tableId: string, userId: string): Promise<void> {
     const outcome = this.leaveOutcome(tableId, userId);
     if (outcome === 'delete_table') {
-      await this.ctx.game.deleteTable(tableId);
+      // In a game, someone may join or take a place back while the deletion waits for the lock.
+      const isGame = !this.isRefereed(tableId);
+      const left = () => this.roleOf(tableId, userId) === null;
+      await this.ctx.game.deleteTable(tableId, () => isGame && (left() || this.members(tableId).length > 1));
+      if (isGame && !left()) await this.leave(tableId, userId);
       return;
     }
     if (outcome === 'last_referee') {
@@ -951,6 +972,7 @@ export class TableStore {
         "You are the table's only referee. Promote another member to referee before leaving.",
       );
     }
+    if (this.members(tableId).length === 1) this.ctx.places.returnAll(tableId);
     this.removeMember(tableId, userId);
     this.ctx.feed.system(tableId, userId, 'member_left', { user_id: userId });
     this.ctx.hub.removeUser(tableId, userId, 'left');
@@ -996,7 +1018,10 @@ export class TableStore {
 export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
   const { tables } = ctx;
 
-  app.get('/api/tables', async (request) => ({ items: tables.summaries(ctx.auth.user(request).id) }));
+  app.get('/api/tables', async (request) => {
+    const { id } = ctx.auth.user(request);
+    return { items: tables.summaries(id), moved: ctx.places.movedFrom(id) } satisfies TableList;
+  });
 
   app.post('/api/tables', async (request, reply) => {
     const user = ctx.auth.user(request);
@@ -1075,6 +1100,11 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
       const open = next !== null && tables.phase(next) !== 'finished';
       if (open && tables.roleOf(next, user.id) !== null)
         return reply.status(200).send(tables.detailFor(next, user.id));
+      // The person's place moved before someone else started again, so the new game has it in the other browser.
+      if (open && ctx.places.claim(next, user.id) !== null) {
+        await ctx.places.takeBack(next, user);
+        return reply.status(200).send(tables.detailFor(next, user.id));
+      }
       requireHostKey(ctx, request, body.host_key, KEY_FOR_A_GAME);
       const old = tables.row(tableId) ?? {};
       const adventureId = str(old, 'adventure_id');
@@ -1097,7 +1127,10 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
         readyMadeSize: num(old, 'ready_made_size'),
         others,
       });
-      if (!open) ctx.db.run('UPDATE tables SET next_table_id = ? WHERE id = ?', id, tableId);
+      if (!open) {
+        ctx.db.run('UPDATE tables SET next_table_id = ? WHERE id = ?', id, tableId);
+        ctx.places.carryOver(tableId, id);
+      }
       request.log.info({ table: id, after: tableId, user: user.id }, 'game started again');
       tables.broadcastTable(tableId);
       return reply.status(201).send(tables.detailFor(id, user.id));
@@ -1218,6 +1251,8 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
         "That invite code doesn't match any table. Check the code with your referee.",
       );
     const tableId = str(row, 'id');
+    // A person has one place in a game, and the one that moved to another browser is theirs.
+    if (ctx.places.claim(tableId, user.id) !== null) await ctx.places.takeBack(tableId, user);
     if (tables.roleOf(tableId, user.id) === null) {
       requireName(ctx, user);
       ctx.db.run(

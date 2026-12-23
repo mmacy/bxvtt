@@ -17,6 +17,7 @@ import type {
   RollMemberRequest,
   RollPartyRequest,
   ReturnLink,
+  RevokeReturnLinksResponse,
   RollPlayableRequest,
   CharacterCheck,
   CharacterCheckRequest,
@@ -321,7 +322,7 @@ export class BxvttClient {
   /**
    * Signs the user out of every other browser: the server stops accepting those browsers' tokens and closes their
    * connections. This client stays signed in. Return links keep working, so after a link leaked, call
-   * {@link BxvttClient.turnOffReturnLinks} first. Otherwise whoever has the link can sign in again.
+   * {@link BxvttClient.revokeReturnLinks} instead. Otherwise whoever has the link can sign in again.
    */
   async signOutOthers(): Promise<void> {
     await this.request('POST', '/api/users/me/sign-out-others');
@@ -348,6 +349,16 @@ export class BxvttClient {
   }
 
   /**
+   * Ends every return link of the user and signs them out of every other browser, for a link that leaked. Whoever has the link
+   * gets no moment between the two. This client stays signed in.
+   *
+   * @returns `signed_out`, how many browsers the server signed out.
+   */
+  revokeReturnLinks(): Promise<RevokeReturnLinksResponse> {
+    return this.request('POST', '/api/users/me/return-links/revoke');
+  }
+
+  /**
    * Reads whose return link a secret is, so a page can name the person before it signs them in. Needs no token.
    *
    * @param secret - The link's secret, from `readPastedLink` or the part of the address after `#`.
@@ -360,7 +371,7 @@ export class BxvttClient {
 
   /**
    * Signs in as the user whose return link it is, and stores the new token in this client. The user's other browsers stay
-   * signed in, up to 20 browsers in all: past that, the oldest sign-in ends. Needs no token, and replaces the one this
+   * signed in, up to 20 browsers in all: past that, the browser unused longest is signed out. Needs no token, and replaces the one this
    * client has.
    *
    * @param secret - The link's secret, from `readPastedLink` or the part of the address after `#`.
@@ -400,7 +411,7 @@ export class BxvttClient {
 
   // Tables.
 
-  /** Lists the user's tables. */
+  /** Lists the user's tables, and in `moved` the places in games that a friend moved to another profile. */
   listTables(): Promise<TableList> {
     return this.request('GET', '/api/tables');
   }
@@ -468,7 +479,8 @@ export class BxvttClient {
   }
 
   /**
-   * Joins a table as a player.
+   * Joins a table as a player. For a game with no referee where the user's place moved to another profile, it takes the place
+   * back, as {@link BxvttClient.takePlaceBack} does.
    *
    * @param inviteCode - The table's invite code.
    */
@@ -538,6 +550,9 @@ export class BxvttClient {
    * Asks to rejoin a table as one of its offline members. Needs no token. The table's referees hear about it, and
    * one of them approves or declines. Keep the ticket's `secret` and poll {@link BxvttClient.rejoinStatus}.
    *
+   * In a game with no referee, every other member hears about it and any of them answers. The visitor asks with the profile
+   * this client is signed in to. Without one, the server makes a profile, and this client stores its token.
+   *
    * ```ts
    * const ticket = await client.requestRejoin(inviteCode, member.user_id);
    * ```
@@ -547,15 +562,20 @@ export class BxvttClient {
    * @throws BxvttProblemError `rejoin_member_online`, `rejoin_pending`, `rejoin_no_approver`, `invite_invalid`,
    *   `not_found` for a user who isn't a member, or `rate_limited`.
    */
-  requestRejoin(inviteCode: string, userId: string): Promise<RejoinTicket> {
-    return this.request('POST', '/api/rejoin', { body: { invite_code: inviteCode, user_id: userId } });
+  async requestRejoin(inviteCode: string, userId: string): Promise<RejoinTicket> {
+    const ticket = await this.request<RejoinTicket>('POST', '/api/rejoin', {
+      body: { invite_code: inviteCode, user_id: userId },
+    });
+    if (ticket.token !== undefined) this.token = ticket.token;
+    return ticket;
   }
 
   /**
    * Reads where a rejoin request stands. Needs no token. Call it every few seconds while the status is `pending`
    * or `approved`: a request that goes 20 seconds without a poll counts as abandoned and ends as `cancelled`. The
    * `approved` answer is the claim: it carries the member's new token once, and only then does the member's old
-   * token stop working. This client stores the new token, so its next requests act as that member.
+   * token stop working. This client stores the new token, so its next requests act as that member. In a game with no referee
+   * the answer has no token, because the member's place is on the visitor's own profile now.
    *
    * ```ts
    * const status = await client.rejoinStatus(ticket.request_id, ticket.secret);
@@ -596,7 +616,7 @@ export class BxvttClient {
   }
 
   /**
-   * Lists the table's pending rejoin requests. Referee only. The `rejoin_requests` WebSocket message carries the
+   * Lists the table's pending rejoin requests. For a referee, and any member of a game with no referee. The `rejoin_requests` WebSocket message carries the
    * same list after each change.
    *
    * @param tableId - The table ID.
@@ -607,7 +627,8 @@ export class BxvttClient {
 
   /**
    * Approves a rejoin request: the member gets a new token, which the visitor receives, and the member's
-   * other tokens stop working. Referee only, and never for a request to rejoin as yourself.
+   * other tokens stop working. Referee only, and never for a request to rejoin as yourself. In a game with no referee any other
+   * member may, and the member's place in the game moves to the visitor's profile at once.
    *
    * @param tableId - The table ID.
    * @param requestId - The request ID.
@@ -618,7 +639,7 @@ export class BxvttClient {
   }
 
   /**
-   * Declines a rejoin request. Referee only.
+   * Declines a rejoin request. For a referee, and any other member of a game with no referee.
    *
    * @param tableId - The table ID.
    * @param requestId - The request ID.
@@ -626,6 +647,33 @@ export class BxvttClient {
    */
   declineRejoin(tableId: string, requestId: string): Promise<RejoinRequestList> {
     return this.request('POST', `/api/tables/${enc(tableId)}/rejoin-requests/${enc(requestId)}/decline`);
+  }
+
+  /**
+   * Takes the user's place in a game with no referee back from the profile that a friend moved it to. Nobody approves it. The
+   * other profile leaves the game, and everything that moved comes back. {@link BxvttClient.listTables} lists such places.
+   *
+   * ```ts
+   * const { moved = [] } = await client.listTables();
+   * for (const place of moved) await client.takePlaceBack(place.table_id);
+   * ```
+   *
+   * @param tableId - The table ID.
+   * @throws BxvttProblemError `not_found` when no place of the user's in the game moved.
+   */
+  takePlaceBack(tableId: string): Promise<TableDetail> {
+    return this.request('POST', `/api/tables/${enc(tableId)}/moved-place/take-back`);
+  }
+
+  /**
+   * Says that the browser which has the user's place in a game with no referee is the user's own. The place stays there, and
+   * {@link BxvttClient.listTables} stops listing it.
+   *
+   * @param tableId - The table ID.
+   * @throws BxvttProblemError `not_found` when no place of the user's in the game moved.
+   */
+  async acceptMovedPlace(tableId: string): Promise<void> {
+    await this.request('POST', `/api/tables/${enc(tableId)}/moved-place/accept`);
   }
 
   // Characters.

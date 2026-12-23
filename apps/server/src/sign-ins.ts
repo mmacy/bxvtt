@@ -1,9 +1,18 @@
 import type { Database } from './db';
 import { str } from './db';
 import { hashToken, newToken, now } from './ids';
+import type { Clock } from './util';
 
-/** How long the server remembers a retired token, in days. */
+/** How long the server remembers why a token stopped working, in days. */
 const RETIRED_TOKEN_DAYS = 90;
+/** How old the time of a sign-in's last use gets before the server writes a new one. */
+const USE_GAP_MS = 60 * 60_000;
+
+/**
+ * What ended a sign-in, when it wasn't its own browser: `rejoin` for a referee's approval of a rejoin request, `signed_out`
+ * for the user's request from another browser, and `limit` for one sign-in too many.
+ */
+export type EndedBy = 'rejoin' | 'signed_out' | 'limit';
 
 /** One browser's sign-in. */
 export interface SignIn {
@@ -18,45 +27,71 @@ export interface SignIn {
  */
 export class SignIns {
   /** What ends the open connections of each sign-in. */
-  private readonly connections = new Map<string, Set<() => void>>();
+  private readonly connections = new Map<string, Set<(endedBy: EndedBy | null) => void>>();
   private readonly paused = new Set<string>();
 
   /**
    * @param db - The database.
    * @param limit - The most browsers where one user is signed in.
+   * @param clock - The clock that says when a sign-in was last used.
    */
   constructor(
     private readonly db: Database,
-    private readonly limit: number,
+    readonly limit: number,
+    private readonly clock: Clock,
   ) {}
 
   /**
-   * Signs a user in at one more browser, and out of the one that signed in first when there are too many.
+   * Signs a user in at one more browser, and out of the one that was unused longest when there are too many. A browser
+   * with an open connection is in use.
    *
    * @param userId - The user ID.
    * @returns The browser's token, which the server never shows again.
    */
   add(userId: string): string {
     const token = newToken();
+    const added = hashToken(token);
     this.db.run(
-      'INSERT INTO user_tokens (token_hash, user_id, created_at) VALUES (?, ?, ?)',
-      hashToken(token),
+      'INSERT INTO user_tokens (token_hash, user_id, created_at, last_used_at) VALUES (?, ?, ?, ?)',
+      added,
       userId,
       now(),
+      now(this.clock.now()),
     );
-    const newestFirst = this.idsOf(userId);
-    for (const id of newestFirst.slice(this.limit)) this.end(id);
+    const others = this.idsOf(userId).filter((id) => id !== added);
+    const inUseFirst = [
+      ...others.filter((id) => this.connections.has(id)),
+      ...others.filter((id) => !this.connections.has(id)),
+    ];
+    for (const id of inUseFirst.slice(Math.max(0, this.limit - 1))) this.end(id, 'limit');
     return token;
   }
 
   /**
-   * Finds the sign-in a token belongs to.
+   * Notes that a browser uses its sign-in now. The server writes the time at most once in {@link USE_GAP_MS}.
+   *
+   * @param id - The sign-in's ID.
+   */
+  used(id: string): void {
+    const at = this.clock.now();
+    this.db.run(
+      'UPDATE user_tokens SET last_used_at = ? WHERE token_hash = ? AND last_used_at < ?',
+      now(at),
+      id,
+      now(at - USE_GAP_MS),
+    );
+  }
+
+  /**
+   * Finds the sign-in a token belongs to, and notes that it was used.
    *
    * @param token - The token.
    * @returns The sign-in, or `null` for an unknown token and for a user whose sign-ins are paused.
    */
   find(token: string): SignIn | null {
-    return this.byId(hashToken(token));
+    const found = this.byId(hashToken(token));
+    if (found !== null) this.used(found.id);
+    return found;
   }
 
   /**
@@ -79,10 +114,28 @@ export class SignIns {
    * Signs one browser out: its token stops working, and its connections close. The user stays signed in everywhere else.
    *
    * @param id - The sign-in's ID.
+   * @param endedBy - What ended it when it wasn't its own browser. The server remembers it for a while, so the browser
+   *   learns why its token stopped working.
    */
-  end(id: string): void {
+  end(id: string, endedBy: EndedBy | null = null): void {
+    if (endedBy !== null) this.remember('token_hash', id, endedBy);
     this.db.run('DELETE FROM user_tokens WHERE token_hash = ?', id);
-    for (const close of [...(this.connections.get(id) ?? [])]) close();
+    for (const close of [...(this.connections.get(id) ?? [])]) close(endedBy);
+  }
+
+  /** Records what is about to end some sign-ins, and forgets what ended others long ago. */
+  private remember(column: 'token_hash' | 'user_id', value: string, endedBy: EndedBy): void {
+    this.db.run(
+      "DELETE FROM retired_tokens WHERE retired_at < strftime('%Y-%m-%dT%H:%M:%SZ', 'now', ?)",
+      `-${RETIRED_TOKEN_DAYS} days`,
+    );
+    this.db.run(
+      `INSERT OR REPLACE INTO retired_tokens (token_hash, user_id, retired_at, ended_by)
+        SELECT token_hash, user_id, ?, ? FROM user_tokens WHERE ${column} = ?`,
+      now(),
+      endedBy,
+      value,
+    );
   }
 
   /**
@@ -90,16 +143,22 @@ export class SignIns {
    *
    * @param userId - The user ID.
    * @param keep - The ID of the sign-in that stays.
+   * @returns How many browsers it signed out.
    */
-  endOthers(userId: string, keep: string): void {
-    for (const id of this.idsOf(userId)) if (id !== keep) this.end(id);
+  endOthers(userId: string, keep: string): number {
+    const others = this.idsOf(userId).filter((id) => id !== keep);
+    for (const id of others) this.end(id, 'signed_out');
+    return others.length;
   }
 
-  /** The IDs of a user's sign-ins, newest first. Sign-ins of the same second are in the order the server added them. */
+  /**
+   * The IDs of a user's sign-ins, last used first. Those last used in the same second are in the order that the server
+   * added them, newest first.
+   */
   private idsOf(userId: string): string[] {
     return this.db
       .all(
-        'SELECT token_hash FROM user_tokens WHERE user_id = ? ORDER BY created_at DESC, rowid DESC',
+        'SELECT token_hash FROM user_tokens WHERE user_id = ? ORDER BY last_used_at DESC, rowid DESC',
         userId,
       )
       .map((row) => str(row, 'token_hash'));
@@ -109,11 +168,11 @@ export class SignIns {
    * Remembers how to close a connection that a sign-in opened, for {@link SignIns.end}.
    *
    * @param id - The sign-in's ID.
-   * @param close - Closes the connection.
+   * @param close - Closes the connection. It receives what ended the sign-in, or `null` when its own browser did.
    * @returns A function that forgets the connection. Call it once the connection has closed.
    */
-  connected(id: string, close: () => void): () => void {
-    const open = this.connections.get(id) ?? new Set();
+  connected(id: string, close: (endedBy: EndedBy | null) => void): () => void {
+    const open = this.connections.get(id) ?? new Set<(endedBy: EndedBy | null) => void>();
     open.add(close);
     this.connections.set(id, open);
     return () => {
@@ -131,28 +190,23 @@ export class SignIns {
    */
   replaceAll(userId: string): string {
     return this.db.transaction(() => {
-      this.db.run(
-        "DELETE FROM retired_tokens WHERE retired_at < strftime('%Y-%m-%dT%H:%M:%SZ', 'now', ?)",
-        `-${RETIRED_TOKEN_DAYS} days`,
-      );
-      this.db.run(
-        `INSERT OR REPLACE INTO retired_tokens (token_hash, user_id, retired_at)
-          SELECT token_hash, user_id, ? FROM user_tokens WHERE user_id = ?`,
-        now(),
-        userId,
-      );
+      this.remember('user_id', userId, 'rejoin');
       this.db.run('DELETE FROM user_tokens WHERE user_id = ?', userId);
       return this.add(userId);
     });
   }
 
   /**
-   * Whether a rejoin ended a sign-in. Its token never authenticates again.
+   * What ended a sign-in from outside its own browser. Its token never authenticates again.
    *
    * @param id - The sign-in's ID.
+   * @returns What ended it, or `null` for an ID that the server doesn't remember.
    */
-  isRetired(id: string): boolean {
-    return this.db.get('SELECT 1 FROM retired_tokens WHERE token_hash = ?', id) !== undefined;
+  endedBy(id: string): EndedBy | null {
+    const row = this.db.get('SELECT ended_by FROM retired_tokens WHERE token_hash = ?', id);
+    if (row === undefined) return null;
+    const endedBy = str(row, 'ended_by');
+    return endedBy === 'signed_out' || endedBy === 'limit' ? endedBy : 'rejoin';
   }
 
   /**

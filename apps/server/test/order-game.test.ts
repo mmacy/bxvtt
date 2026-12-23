@@ -125,3 +125,24 @@ describe.each([
     expect(await outcome(other.sendCommand(id, ENTER, revision))).toBe('ok');
   });
 });
+
+it('is refused from a person who is no longer in the game, with the right number too', async () => {
+  const bob = await createUser(server, 'Bob');
+  const { id, invite_code } = await alice.client.createTable({ kind: 'no_referee', adventure_id: BARROW });
+  await bob.client.joinTable(invite_code);
+  const wren = await createCharacter(alice, 'Wren', 'fighter', 21, id);
+  await alice.client.addToRoster(id, wren.id);
+  const { game_number } = await alice.client.startGame(id, { adventure_id: BARROW, seed: 1 });
+  const { game, tables } = server.server.ctx;
+  let release = (): void => undefined;
+  const held = game.locked(id, () => new Promise<void>((resolve) => (release = resolve)));
+  const body = { command: ENTER, game_number };
+  const order = outcome(bob.client.request('POST', `/api/tables/${id}/game/commands`, { body }));
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  // His place goes while the order waits, as when it moves to another profile.
+  tables.removeMember(id, bob.id);
+  release();
+  await held;
+  expect(await order).toBe('not_found');
+  expect((await alice.client.getGame(id)).mode).toBe('town');
+});

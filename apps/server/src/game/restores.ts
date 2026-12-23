@@ -168,6 +168,32 @@ export class RestoreQuestions {
   }
 
   /**
+   * Carries a person's say in the open question over to the profile that has their place in the game now. The person at that
+   * profile answers anew, because the server can't tell that they are the one who agreed.
+   *
+   * A question that the person asked ends as withdrawn. Otherwise the others could agree to a restore in the name of someone
+   * who never asked for it, such as a person who has just taken their place back.
+   *
+   * Call it after {@link AwayService.memberMoved}, which knows whether the person is here.
+   *
+   * @param tableId - The game's table ID.
+   * @param fromId - The profile that had the place.
+   * @param toId - The profile that has it now.
+   */
+  memberMoved(tableId: string, fromId: string, toId: string): void {
+    const question = this.open.get(tableId);
+    if (question === undefined) return;
+    if (question.askerId === fromId) {
+      this.end(tableId, 'withdrawn', { by: fromId });
+      return;
+    }
+    if (!question.asked.delete(fromId)) return;
+    question.agreed.delete(fromId);
+    question.asked.add(toId);
+    this.push(tableId, question);
+  }
+
+  /**
    * Forgets the question of a table that was deleted.
    *
    * @param tableId - The table ID.

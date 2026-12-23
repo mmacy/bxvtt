@@ -296,7 +296,8 @@ export class SaveService {
 
   /**
    * Checks that a user may change a save: its creator or a referee. In a game with no referee, any member may once the
-   * creator has left, and any member may change an autosave, which nobody made.
+   * creator has left, and any member may change an autosave, which nobody made. Nobody changes a save from before its
+   * creator's place moved to another profile, until the creator answers.
    *
    * @param tableId - The table ID.
    * @param saveId - The save ID.
@@ -306,10 +307,16 @@ export class SaveService {
     const role = this.ctx.tables.requireMember(tableId, user);
     const row = this.row(tableId, saveId);
     const maker = strOrNull(row, 'created_by');
-    if (role === 'referee' || maker === user.id) return row;
-    const { tables } = this.ctx;
-    if (!tables.isRefereed(tableId) && (maker === null || tables.roleOf(tableId, maker) === null)) return row;
-    const name = (maker === null ? null : personName(this.ctx, maker)) ?? 'Someone else';
+    const { tables, places } = this.ctx;
+    const keeper = maker === null ? null : places.keeperOf(tableId, maker, str(row, 'created_at'));
+    if (role === 'referee' || (maker === user.id && keeper === null)) return row;
+    if (
+      !tables.isRefereed(tableId) &&
+      keeper === null &&
+      (maker === null || tables.roleOf(tableId, maker) === null)
+    )
+      return row;
+    const name = (maker === null ? null : personName(this.ctx, keeper ?? maker)) ?? 'Someone else';
     throw new ApiError(
       'forbidden',
       tables.words(

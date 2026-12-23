@@ -221,6 +221,20 @@ export const GameCard = z.strictObject({
 /** What a `no_referee` game's card shows. */
 export type GameCard = z.infer<typeof GameCard>;
 
+/**
+ * A place in a `no_referee` game that a friend moved from the user to another profile. The user isn't in the game now. They
+ * take the place back with `POST /api/tables/{table_id}/moved-place/take-back`, or say that the other browser is theirs with
+ * `POST /api/tables/{table_id}/moved-place/accept`.
+ */
+export const MovedPlace = z.strictObject({
+  table_id: TableId,
+  /** The adventure's name. */
+  name: z.string(),
+  moved_at: Timestamp,
+});
+/** A place in a `no_referee` game that a friend moved from the user to another profile. */
+export type MovedPlace = z.infer<typeof MovedPlace>;
+
 /** A table in the list of the user's tables. */
 export const TableSummary = z.object({
   id: TableId,
@@ -305,7 +319,14 @@ export const RefereeTableDetail = TableDetail.extend({ invite_code: z.string() }
 export type RefereeTableDetail = z.infer<typeof RefereeTableDetail>;
 
 /** Response of `GET /api/tables`: the tables the user is a member of, most recently created first. */
-export const TableList = z.object({ items: z.array(TableSummary) });
+export const TableList = z.object({
+  items: z.array(TableSummary),
+  /**
+   * The user's places that moved, newest first, until the user takes each one back or accepts the move. Optional in the type
+   * so that older fixtures still compile. This server always sends it.
+   */
+  moved: z.array(MovedPlace).optional(),
+});
 /** Response of `GET /api/tables`. */
 export type TableList = z.infer<typeof TableList>;
 

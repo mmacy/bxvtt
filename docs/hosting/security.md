@@ -18,11 +18,12 @@ bxvtt is designed for groups of friends playing together without passwords, emai
     - **What the link contains:** A 256-bit secret after `#` in the address. Browsers don't send that part when they open a link, so the secret isn't in request URLs, server logs, or `Referer` headers. The page posts it to the server, which stores only a SHA-256 hash. The browser's history can contain the whole link.
     - **How long it works:** Until you turn your links off, which ends all of them. A link works more than once. You can have 10 at a time, and making another ends the oldest.
     - **What turning links off doesn't do:** It signs no browser out. If someone already opened your link, their browser stays signed in as you until you sign out your other browsers.
-    - **What to do about a leaked link:** Turn your links off, and then sign out every other browser with `POST /api/users/me/sign-out-others`. In the other order, the link can sign someone in again between the two steps. An approved rejoin request ends every sign-in of yours except the new one, but it doesn't end your return links, so turn those off too.
-- **You can be signed in at 20 browsers:** Signing in at another signs out the browser that signed in first, even if you use it every day.
+    - **What to do about a leaked link:** Send `POST /api/users/me/return-links/revoke`, which turns your links off and signs out every other browser in one step. An approved rejoin request ends every sign-in of yours except the new one, but it doesn't end your return links, so turn those off too.
+- **You can be signed in at 20 browsers:** Signing in at another signs out the one you haven't used for the longest time. A browser with a table open counts as in use.
 - **Invite codes grant player membership:** Each invite code contains 100 bits of entropy (20 Crockford Base32 characters formatted as `XXXXX-XXXXX-XXXXX-XXXXX`). At a table with a referee, only the referees receive its invite code: the server leaves `invite_code` out of every response and WebSocket message it sends to a player. Whenever a referee removes a member or selects **Replace invite link**, the server rotates the invite code so the old link stops working.
 - **What keeping the code from players protects:** A player who joined with the invite link already knows the code that was current then, and can pass it on until a referee replaces it. Keeping the code from players means a player never learns a code that a referee made after the player joined, so after **Replace invite link** only the referees hold the new link. It doesn't stop a player from sharing the link they joined with. To shut out a link that has spread, replace it. A member whom a referee makes a referee receives the current code at once, and a referee who becomes a player stops receiving it, although they still know the code they saw.
 - **Rejoin requests require referee confirmation:** When a returning player lacks their previous browser token (such as after a quick tunnel URL changes), they present the invite code to view only the table's name and offline members' names and colors, then request to rejoin as a specific offline member. The browser polls with a one-time 256-bit secret. Approval by a referee does nothing until the requesting browser's next poll claims it within 30 seconds; only then does the server issue a new token and retire the tokens of all the member's other browsers (retained as `token_retired` for 90 days). The member's return links keep working. Referees cannot approve rejoin requests for their personal account.
+- **In a game with no referee, a friend can let someone back in:** Any member can approve a visitor who has the invite link and asks to come back as someone who isn't connected. Nobody can check who the visitor is, and a member can approve their own request from a second browser. An approval therefore gives the visitor that person's place in that one game, and never their profile, other games, characters, or sign-ins. The person whose place it was takes it back with one request that nobody has to approve.
 - **Referees hold full table authority:** A referee receives the complete adventure document, referee state, secret rolls, and referee notes, and can promote or remove members, reassign seats, run any referee command, or delete the table. Promote only people you trust.
 - **`BXVTT_HOST_KEY` gates new tables and personal adventures only:** When set, creating a table, starting a finished game again, and adding or rolling an adventure for games with no referee each require the matching host key in constant time (`npm run share` generates a 144-bit random host key automatically). Joining an existing table with an invite code requires no host key.
 - **`bxapi` stays private on loopback:** The browser never communicates with `bxapi`. Only the bxvtt server calls `bxapi`, authorizing every command against the user's table role and seat before forwarding it.
@@ -59,7 +60,12 @@ All SQLite queries use bound parameters, static serving is confined to `apps/web
 
 ## Rate limits and quotas
 
-The server groups IPv6 addresses by `/64` prefix and trusts forwarding headers (`CF-Connecting-IP`, then the final `X-Forwarded-For` entry) only when the direct TCP peer is loopback (`127.0.0.1` or `::1`).
+The server groups IPv6 addresses by `/64` prefix. By default it counts by the address that connects to it and ignores forwarding headers. If a proxy or tunnel on the same machine passes visitors on, set [`BXVTT_TRUSTED_PROXY`](../reference/environment-variables.md) to say which header has the visitor's address:
+
+- **`cloudflare`:** `CF-Connecting-IP`, for `cloudflared`. `npm run share` sets this value.
+- **`x-forwarded-for`:** the last entry of `X-Forwarded-For`, for a proxy such as Caddy or nginx that adds the visitor's address to the header.
+
+The server uses the header only when the connection comes from loopback (`127.0.0.1` or `::1`). Set the value that matches your proxy, because a proxy passes on other headers as the visitor sent them. Without the setting, everyone behind a proxy shares one address and its limits, and the server logs a warning at the first forwarded request.
 
 | Limit or quota | Default |
 | --- | --- |
@@ -80,7 +86,7 @@ The server groups IPv6 addresses by `/64` prefix and trusts forwarding headers (
 | Manual saves per table | 100 (plus the newest 10 autosaves) |
 | Uploaded adventures per table | 20 |
 | Adventures of their own per user | 20 |
-| Browsers where one user is signed in | 20 (signing in at another signs out the oldest) |
+| Browsers where one user is signed in | 20 (signing in at another signs out the one unused longest) |
 | Return links per user | 10 (making another ends the oldest) |
 | Annotations per table / per dungeon level | 20,000 per table, 2,000 per level |
 | Concurrent WebSockets per user and table | 10 |
@@ -91,7 +97,7 @@ The server groups IPv6 addresses by `/64` prefix and trusts forwarding headers (
 ## What bxvtt does not protect against
 
 - **Compromised browser tokens:** Anyone who copies `bxvtt.identity` from a shared computer or unencrypted backup can act as that user. Signing out from the profile menu makes the server stop accepting that browser's token, so sign out before you leave a shared computer. Remove compromised members from the table (or replace all of their tokens through an approved rejoin request).
-- **Leaked return links:** Anyone who gets a return link, for example from a chat, a shared computer's browser history, or a copied note, can sign in as its maker. The server can't detect it. The maker can turn the links off and sign out every other browser, but so can the person who has the link, and whoever acts first keeps the profile.
+- **Leaked return links:** Anyone who gets a return link, for example from a chat, a shared computer's browser history, or a copied note, can sign in as its maker. The server can't detect it. The maker can turn the links off and sign out every other browser in one step, but so can the person who has the link, and whoever acts first keeps the profile.
 - **Malicious or careless referees:** Referees see all hidden state, can alter the session, and verify returning players during rejoin approval.
 - **Uncooperative play within legal permissions:** The caller moves the party and distributes treasure; any member can edit shared party notes or pass items to another character.
 - **Metadata side channels:** Players can observe `game.revision` incrementing after a silent referee command or gaps in `feed.seq` when others exchange whispers or secret rolls, though never the contents.

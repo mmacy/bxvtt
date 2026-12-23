@@ -82,10 +82,11 @@ If `sqlite3` is not installed, wait until the session is over, stop `bxvtt` firs
 
 1. Create a named tunnel in Cloudflare pointing a hostname such as `https://table.example.com` to `http://127.0.0.1:8660`, and enable **Always Use HTTPS** (plus Cloudflare Access if you want pre-authentication at the edge).
 2. Generate a permanent host key with `openssl rand -base64 24`.
-3. Start bxvtt on `127.0.0.1` with `BXVTT_HOST_KEY` and `BXVTT_PUBLIC_ORIGINS` set to your HTTPS origin:
+3. Start bxvtt on `127.0.0.1` with `BXVTT_HOST_KEY`, `BXVTT_PUBLIC_ORIGINS` set to your HTTPS origin, and `BXVTT_TRUSTED_PROXY=cloudflare`. The last one makes the server count its [limits on attempts](security.md) by each visitor's address. Without it, all visitors share one address, and one person's failed attempts block everyone:
 
    ```sh
-   BXVTT_HOST_KEY="your-secret-host-key" BXVTT_PUBLIC_ORIGINS="https://table.example.com" npm start
+   BXVTT_HOST_KEY="your-secret-host-key" BXVTT_PUBLIC_ORIGINS="https://table.example.com" \
+     BXVTT_TRUSTED_PROXY=cloudflare npm start
    ```
 
 4. Run your `cloudflared tunnel run <tunnel-name>` process alongside `bxapi` and `bxvtt`.
