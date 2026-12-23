@@ -41,6 +41,8 @@ export const tabs = new Set<Tab>();
 /** A person's browser tab, whose input the test decides. */
 export class Tab {
   readonly messages: ServerMessage[] = [];
+  /** Checks that run when a message arrives, for the waits in progress. */
+  private readonly checks = new Set<() => void>();
   private inputAt = clock.now();
 
   private constructor(
@@ -52,12 +54,13 @@ export class Tab {
   static async open(server: TestServer, user: TestUser, tableId: string, busy = true): Promise<Tab> {
     const socket = new WebSocket(server.wsUrl);
     const tab = new Tab(socket, busy);
-    socket.addEventListener('message', (event) =>
-      tab.messages.push(JSON.parse(String(event.data)) as ServerMessage),
-    );
+    socket.addEventListener('message', (event) => {
+      tab.messages.push(JSON.parse(String(event.data)) as ServerMessage);
+      for (const check of tab.checks) check();
+    });
     await new Promise((resolve) => socket.addEventListener('open', resolve));
     socket.send(JSON.stringify({ type: 'auth', token: user.token, table_id: tableId }));
-    await waitFor(() => tab.count('snapshot') > 0);
+    await tab.arrives('snapshot', 0);
     tabs.add(tab);
     return tab;
   }
@@ -66,12 +69,33 @@ export class Tab {
     return this.messages.filter((message) => message.type === type).length;
   }
 
+  /**
+   * Waits until more than `before` messages of a type have arrived, and goes on as soon as one does. Time moves by
+   * dozens of heartbeats in a test, so a poll would add its interval to each one.
+   */
+  private async arrives(type: ServerMessage['type'], before: number): Promise<void> {
+    if (this.count(type) > before) return;
+    await new Promise<void>((resolve, reject) => {
+      const check = (): void => {
+        if (this.count(type) <= before) return;
+        clearTimeout(timer);
+        this.checks.delete(check);
+        resolve();
+      };
+      const timer = setTimeout(() => {
+        this.checks.delete(check);
+        reject(new Error(`No ${type} message arrived in time.`));
+      }, 5000);
+      this.checks.add(check);
+    });
+  }
+
   /** Sends a heartbeat and waits for the answer, so the server has read what the tab said. */
   async beat(): Promise<void> {
     if (this.busy) this.inputAt = clock.now();
     const before = this.count('heartbeat');
     this.socket.send(JSON.stringify({ type: 'heartbeat', idle_ms: clock.now() - this.inputAt }));
-    await waitFor(() => this.count('heartbeat') > before);
+    await this.arrives('heartbeat', before);
   }
 
   /** The person moves the pointer, and the tab tells the server at once. */

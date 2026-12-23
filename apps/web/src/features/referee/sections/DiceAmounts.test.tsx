@@ -3,15 +3,15 @@ import { describe, expect, it } from 'vitest';
 import { BxvttProblemError } from '@bxvtt/shared/client';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { renderWithTable } from '@/app/testing/renderWithTable';
-import { RefereePanel } from '../RefereePanel';
 import { commandResult, refereeApi, withCommands } from '../testing/helpers';
+import { SectionAlone } from '../testing/SectionAlone';
+import { QuickActions } from './QuickActions';
 
 async function open(name: RegExp, ...commands: string[]) {
   const api = refereeApi();
   const snapshot = withCommands(fixtureSnapshot('exploring', 'referee'), ...commands);
   api.sendCommand.mockResolvedValue(commandResult(snapshot));
-  const rendered = renderWithTable(<RefereePanel />, { snapshot, api });
-  await rendered.user.click(screen.getByRole('tab', { name: 'Quick actions' }));
+  const rendered = renderWithTable(<SectionAlone section={QuickActions} />, { snapshot, api });
   await rendered.user.click(screen.getByRole('button', { name }));
   return { ...rendered, api };
 }

@@ -6,6 +6,8 @@ import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
 import { renderWithTable } from '@/app/testing/renderWithTable';
 import { RefereePanel } from '../RefereePanel';
 import { commandResult, refereeApi } from '../testing/helpers';
+import { SectionAlone } from '../testing/SectionAlone';
+import { QuickActions } from './QuickActions';
 
 type Cell = [number, number];
 
@@ -55,16 +57,20 @@ function standingAt([x, y]: Cell, change?: (snapshot: Snapshot) => void): Snapsh
   return snapshot;
 }
 
-/** Opens the referee panel with the party on `from`. A placement lands it on `to`, with the change a test needs. */
-function renderPanel(from: Cell, to: Cell, change?: (snapshot: Snapshot) => void) {
+/** Renders the quick actions with the party on `from`. A placement lands it on `to`, with the change a test needs. */
+function renderActions(
+  from: Cell,
+  to: Cell,
+  change?: (snapshot: Snapshot) => void,
+  ui = <SectionAlone section={QuickActions} />,
+) {
   const api = refereeApi();
   api.getAdventureDocument.mockResolvedValue(adventure() as unknown as Record<string, unknown>);
   api.sendCommand.mockResolvedValue(commandResult(standingAt(to, change)));
-  return { ...renderWithTable(<RefereePanel />, { snapshot: standingAt(from), api }), api };
+  return { ...renderWithTable(ui, { snapshot: standingAt(from), api }), api };
 }
 
 async function placeInKitchen(user: UserEvent) {
-  await user.click(screen.getByRole('tab', { name: 'Quick actions' }));
   await user.click(screen.getByRole('button', { name: /Place the party/ }));
   await user.click(await screen.findByRole('combobox', { name: 'Area' }));
   await user.click(await screen.findByRole('option', { name: /^Kitchen/ }));
@@ -75,7 +81,7 @@ const arrival = () => screen.findByRole('group', { name: 'Arrival actions' });
 
 describe('placing the party in an area', () => {
   it('offers only the monsters when the party came from elsewhere, so no trigger fires twice', async () => {
-    const { user } = renderPanel([14, 22], KITCHEN);
+    const { user } = renderActions([14, 22], KITCHEN);
     await placeInKitchen(user);
     const panel = await arrival();
     expect(panel).toHaveTextContent("The room's monsters appear when the party moves inside it");
@@ -87,7 +93,7 @@ describe('placing the party in an area', () => {
   }, 15_000);
 
   it('offers every follow-up when the party was already in the area, because nothing ran', async () => {
-    const { user } = renderPanel(KITCHEN_DOORWAY, KITCHEN);
+    const { user } = renderActions(KITCHEN_DOORWAY, KITCHEN);
     await placeInKitchen(user);
     const panel = await arrival();
     expect(panel).toHaveTextContent('The party was already in the kitchen, so nothing happened on arrival.');
@@ -101,7 +107,7 @@ describe('placing the party in an area', () => {
   ])(
     'shows no panel %s',
     async (_, met, to) => {
-      const { user, api } = renderPanel([14, 22], to, (snapshot) => {
+      const { user, api } = renderActions([14, 22], to, (snapshot) => {
         if (snapshot.game?.referee) snapshot.game.referee.dungeon_state.entry_checked_area = met;
       });
       await placeInKitchen(user);
@@ -113,8 +119,7 @@ describe('placing the party in an area', () => {
   );
 
   it('places the party on the level you choose when two levels have an area with the same ID', async () => {
-    const { user, api } = renderPanel([14, 22], KITCHEN);
-    await user.click(screen.getByRole('tab', { name: 'Quick actions' }));
+    const { user, api } = renderActions([14, 22], KITCHEN);
     await user.click(screen.getByRole('button', { name: /Place the party/ }));
     await user.click(await screen.findByRole('combobox', { name: 'Area' }));
     await user.keyboard('scullery');
@@ -125,7 +130,7 @@ describe('placing the party in an area', () => {
   }, 15_000);
 
   it('shows the line for a failed quest however long the result is', async () => {
-    const { user, api } = renderPanel([14, 22], KITCHEN);
+    const { user, api } = renderActions([14, 22], KITCHEN);
     const flags = [1, 2, 3, 4, 5, 6].map((n) => ({
       event_type: 'flag_set',
       code: 'session.flag.set',
@@ -153,7 +158,7 @@ describe('placing the party in an area', () => {
 
 describe('Place party here in the key', () => {
   it('offers only the monsters after the party arrives from elsewhere', async () => {
-    const { user } = renderPanel([14, 22], KITCHEN);
+    const { user } = renderActions([14, 22], KITCHEN, undefined, <RefereePanel />);
     await user.click(screen.getByRole('tab', { name: 'Adventure key' }));
     await user.click(await screen.findByRole('button', { name: /^6\s*Kitchen/ }));
     await user.click(await screen.findByRole('button', { name: 'Place party here' }));

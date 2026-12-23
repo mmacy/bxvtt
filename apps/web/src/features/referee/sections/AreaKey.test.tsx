@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import bell from '../../../../../../adventures/the-drowned-bell.json';
 import { useTableUi } from '@/app';
@@ -6,8 +6,9 @@ import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { renderWithTable } from '@/app/testing/renderWithTable';
 import { fromRefereeView } from '@/map/model';
 import type { Adventure, AreaSpec } from '../model/adventure';
-import { RefereePanel } from '../RefereePanel';
 import { refereeApi } from '../testing/helpers';
+import { SectionAlone } from '../testing/SectionAlone';
+import { AreaKey } from './AreaKey';
 
 /** The Drowned Bell, with changes to the areas of its first level. */
 function bellWith(edit: (areas: AreaSpec[]) => void = () => {}): Adventure {
@@ -32,9 +33,8 @@ async function renderKey(adventure: Adventure) {
   api.getAdventureDocument.mockResolvedValue(adventure as unknown as Record<string, unknown>);
   const snapshot = fixtureSnapshot('exploring', 'referee');
   if (snapshot.game) snapshot.game.session_id = `key-${(games += 1)}`;
-  const rendered = renderWithTable(<RefereePanel />, { snapshot, api });
-  await rendered.user.click(screen.getByRole('tab', { name: 'Adventure key' }));
-  const view = within(await screen.findByRole('tabpanel'));
+  const rendered = renderWithTable(<SectionAlone section={AreaKey} />, { snapshot, api });
+  const view = within(rendered.container);
   const field = await view.findByRole('searchbox', { name: 'Find in the adventure key' });
   return { ...rendered, view, field };
 }

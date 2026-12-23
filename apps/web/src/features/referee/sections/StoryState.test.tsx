@@ -3,10 +3,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import bell from '../../../../../../adventures/the-drowned-bell.json';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { renderWithTable } from '@/app/testing/renderWithTable';
-import { RefereePanel } from '../RefereePanel';
 import { commandResult, fakeProseLayout, refereeApi, withCommands } from '../testing/helpers';
-
-const STORY = 'Quests, flags, gates, and triggers';
+import { SectionAlone } from '../testing/SectionAlone';
+import { StoryState } from './StoryState';
 
 function snapshotWith(flags: Record<string, unknown> = {}) {
   const snapshot = withCommands(
@@ -30,9 +29,8 @@ async function openStory(flags: Record<string, unknown> = {}, document?: Record<
   if (document && snapshot.game)
     snapshot.game.session_id = `${snapshot.game.session_id}-own-document-${(documents += 1)}`;
   api.sendCommand.mockResolvedValue(commandResult(snapshot));
-  const rendered = renderWithTable(<RefereePanel />, { snapshot, api });
-  await rendered.user.click(screen.getByRole('tab', { name: STORY }));
-  const panel = await screen.findByRole('tabpanel', { name: STORY });
+  const rendered = renderWithTable(<SectionAlone section={StoryState} />, { snapshot, api });
+  const panel = rendered.container;
   await within(panel).findByRole('heading', { name: 'Triggers' });
   return { ...rendered, api, panel, snapshot };
 }

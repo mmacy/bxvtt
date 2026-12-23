@@ -801,6 +801,17 @@ describe('rate limits and quotas', () => {
     expect((await creator.client.listTables()).items.map((item) => item.id)).toContain(third.id);
   });
 
+  it('closes a socket that sends messages too fast', async () => {
+    const referee = await createUser(server, 'Flood');
+    const table = await referee.client.createTable({ name: 'Flood', host_key: 'correct-horse' });
+    const { socket, messages } = await openSocket(server);
+    const closed = closeCode(socket);
+    socket.send(JSON.stringify({ type: 'auth', token: referee.token, table_id: table.id }));
+    await waitFor(() => messages.some((message) => message.type === 'snapshot'));
+    for (let i = 0; i < 100; i += 1) socket.send(JSON.stringify({ type: 'heartbeat', idle_ms: 0 }));
+    expect(await closed).toBe(WS_CLOSE_CODES.rate_limited);
+  });
+
   it('limits WebSocket connections per user, sockets waiting to authenticate, and resyncs', async () => {
     const referee = await createUser(server, 'Sockets');
     const table = await referee.client.createTable({ name: 'Sockets', host_key: 'correct-horse' });
