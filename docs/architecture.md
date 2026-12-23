@@ -27,8 +27,8 @@ The bxvtt server treats every incoming request as untrusted:
 
 - Every API route except `GET /api/health`, `GET /api/rules/license`, `GET /api/adventures`, `GET /api/adventures/{id}`, `POST /api/users`, and the unauthenticated rejoin endpoints requires a bearer token, and non-members receive HTTP 404 on table routes.
 - Invite codes contain 100 bits of entropy, and IP-based token buckets rate-limit user creation, invite attempts, rejoin requests, and host-key checks.
-- At a refereed table, only referees receive the invite code. The server builds each table description for the recipient's current role, so a player's responses and WebSocket messages leave out `invite_code`. A player still knows the code they joined with, so this keeps from players only a code that a referee replaced after they joined. In a [game with no referee](#games-with-no-referee), every member receives the code.
-- Setting `BXVTT_HOST_KEY` restricts `POST /api/tables` to callers who supply that key (`npm run share` sets one automatically), while players join existing tables with an invite code alone.
+- At a refereed table, only referees receive the invite code. The server builds each table description for the recipient's current role, so a player's responses and WebSocket messages leave out `invite_code`. A player still knows the code they joined with, so this keeps from players only a code that a referee replaced after they joined. In a [game with no referee](#games-with-no-referee), every member who has a name receives the code.
+- Setting `BXVTT_HOST_KEY` restricts creating a table, starting a finished game again, and adding or rolling an adventure of one's own to callers who supply that key (`npm run share` sets one automatically), while players join existing tables with an invite code alone.
 - WebSocket handshakes validate `Origin`, enforce a 10-second authentication window, cap frame sizes, and pair with a strict Content Security Policy on client pages.
 
 See [Security and trust model](hosting/security.md) for the complete guarantee matrix and [Environment variables and limits](reference/environment-variables.md) for server settings.
@@ -269,6 +269,44 @@ A ready-made character belongs to its game. Its row in `characters` has the game
 - The server deletes it, in `bxapi` too, when it is replaced, when it leaves the roster, and when the game is deleted.
 - It stays when the person who rolled it leaves the game or deletes their profile.
 
+### From gathering to finished
+
+A game's `phase` moves in one direction, except that restoring a save takes a finished game back into play:
+
+- **`lobby`:** the people gather a party.
+- **`playing`:** someone started the game. It never returns to `lobby`.
+- **`finished`:** the party won or lost. `GameSummary.result` is `won` or `lost`, and `finished_at` is the date.
+
+A refereed table is never `finished`.
+
+The game is won in the mode `victory` and lost in the mode `game_over`. It's also lost when only deserting retainers stand, which `bxapi` doesn't treat as an end: the session stays in its mode and accepts commands. `lastStanding` in `apps/server/src/game/progress.ts` reads the party in the player view, and counts a member as standing who is neither dead nor turned to stone. When no player character stands, `GameState.last_standing` states who is left:
+
+| `kind` | Who stands | The game |
+| --- | --- | --- |
+| `retainer` | A retainer who isn't deserting | Goes on. `may_play_on` lists the retainers whom `promote_retainer` makes player characters now, as `bxapi` states in `promote_rejections`. It leaves out a retainer whose employer is turned to stone. In a fight `bxapi` states nothing about any retainer, so the list is empty and nobody can tell from it who can take over afterward. |
+| `companion` | A companion, and no loyal retainer | Goes on. A companion can't be promoted. In town, a person can add a character. |
+| `deserters` | Only deserting retainers | Finished, and lost. |
+
+### What a list and an invite show
+
+Home lists games without reading any of them from `bxapi`. With each accepted command, and whenever it loads a session, the server stores the place, the clock, the party, and the result in the game's record in `tables.game_json`. `GET /api/tables` builds each game's `card` from that record. `members.last_played_at` is when the person last acted in the game, or was connected to it and not away while someone acted. What a stand-in does for them doesn't count.
+
+Anyone who has the invite code can read `game` in the answer of `POST /api/rejoin/lookup`: the adventure's fields that a player may read before play, the names of the people, the names and classes of the living party, and the phase. The server copies each field by name.
+
+### A person with no name
+
+A person can create a profile with no name and play alone, and the profile's `name` is then `""`. The server refuses a request that would show them to someone else with `403 name_required`: joining a table, creating a refereed one, and replacing an invite code. Their copy of their own game leaves out `invite_code` until they choose a name.
+
+### Starting again
+
+`POST /api/tables/{table_id}/again` makes a new game after a finished one, with the same adventure, rules, people, and size of a ready-made party, and an empty roster. Someone who is away is in the new game too. Any member may send the request, and becomes the starter of the new game. The finished game stays as it is, and `tables.next_table_id` refers to the new one. Every member of both games then receives `next_game` in the finished game's `table` message, so an open end screen can offer the new game. A second request from someone in the new game answers with that game until it's finished too. Someone who left the new game, or was removed from it, gets a game with nobody else in it, and `next_table_id` stays as it is, so nobody can put people into one game after another.
+
+The request takes the finished game's lock. While it runs, nobody can delete that game, so an adventure that its owner removed keeps its document until the new game refers to it.
+
+### Games that nobody uses
+
+The server deletes a game that hasn't started, has no character on its roster, and has had nobody connected for a day. It checks at startup and every hour, and `tables.last_connected_at` is when someone was last connected.
+
 ### The test of the guarantee
 
 `apps/server/test/no-referee-privacy.test.ts` tests the guarantee. Two members play an adventure that has a marker in every field written for the referee, and the test searches every response and message they receive. The test also lists every route of the server and every kind of message, so a new one fails the test until someone adds it to the list. The list states whether any member, only the starter, or nobody may use each route. Every route open to a member has to answer one during the test, so the search covers what each one sends.
@@ -277,12 +315,12 @@ A ready-made character belongs to its game. Its row in `characters` has the game
 
 Each person has adventures of their own for games with no referee. They add one from a file or roll a dungeon, and keep it for every later game until they remove it. The routes are under `/api/adventures`, and `apps/server/src/personal-adventures.ts` implements them. A refereed table has no access to these adventures. Its uploads and rolled dungeons belong to the table.
 
-The `personal_adventures` table, which database layout version 17 adds, has a row for each adventure: its `bxapi` ID, its owner, whether it was added or rolled, a hash of the document, `bxapi`'s `AdventureInfo`, and the dates it was added and removed. `bxapi` stores the document. The hash identifies a file that a person adds twice, and the server then answers with the adventure they already have. A person can keep 20 adventures.
+The `personal_adventures` table, which database layout version 17 adds, has a row for each adventure: its `bxapi` ID, its owner, whether it was added or rolled, a hash of the document, `bxapi`'s `AdventureInfo`, and the dates it was added and removed. `bxapi` stores the document. The hash identifies a file that a person adds twice, and the server then answers with the adventure they already have. A person can keep 20 adventures. On a server with a host key, adding or rolling one needs the key.
 
 The person who adds an adventure might play it, so the server sends them only what a player may read before play:
 
 - **An adventure:** a `PlayableAdventure`, which the server builds by copying named fields from `AdventureInfo`. It never contains the dungeons, a count of levels or rooms, or any text for the referee.
-- **A refused file:** a reason and the number of problems. `bxapi`'s own message names rooms and creatures, so the server drops it. To read the full list, an author checks the file at a table they referee.
+- **A refused file:** a reason and the number of problems. `bxapi`'s own message names rooms and creatures, so the server drops it. To read the full list, an author checks the file at a table they referee. The server itself refuses a name that is empty or longer than 80 characters, and a description, a hook, or a town's name or description longer than 10,000 characters. It counts each as one problem.
 - **A rolled dungeon:** the same fields as any other adventure. `bxapi` answers a roll with the document and what the dice put in each room. The server sends the document back to `bxapi` to store and drops the rest, so nobody can read the dungeon's stocking later.
 
 A game refers to its adventure by ID and needs the document in `bxapi` until it starts, so removing an adventure only hides it while a game refers to it. The server deletes the row and the document when the last of those games is deleted. When a person deletes their profile, the server removes their adventures in the same way, so friends who are still in a game keep its adventure.

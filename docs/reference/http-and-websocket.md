@@ -1,7 +1,7 @@
 ---
 title: HTTP API, WebSocket, and SDK
 sidebar_label: HTTP, WebSocket, and SDK
-description: Reference for BxvttClient, TableConnection, all 79 HTTP endpoints, WebSocket messages, problem codes, what players see, monster targets, battle round previews, and rejoin flows.
+description: Reference for BxvttClient, TableConnection, the HTTP endpoints, WebSocket messages, problem codes, what players see, monster targets, battle round previews, and rejoin flows.
 sidebar_position: 1
 ---
 
@@ -65,14 +65,14 @@ try {
 
 ## HTTP endpoints
 
-All paths below sit under `/api` (for example, `GET /api/health`), and `{t}` denotes a table ID. Every route requires `Authorization: Bearer <token>` except `GET /api/health`, `GET /api/rules/license`, `POST /api/users`, and the four visitor rejoin endpoints (`POST /api/rejoin/lookup`, `POST /api/rejoin`, `POST /api/rejoin/{request_id}/status`, and `POST /api/rejoin/{request_id}/cancel`).
+All paths below sit under `/api` (for example, `GET /api/health`), and `{t}` denotes a table ID. Every route requires `Authorization: Bearer <token>` except `GET /api/health`, `GET /api/rules/license`, `GET /api/adventures`, `GET /api/adventures/{id}`, `POST /api/users`, and the four visitor rejoin endpoints (`POST /api/rejoin/lookup`, `POST /api/rejoin`, `POST /api/rejoin/{request_id}/status`, and `POST /api/rejoin/{request_id}/cancel`).
 
 ### Health, users, and rejoin
 
 | Method and path | `BxvttClient` method | Authorization | Response |
 | --- | --- | --- | --- |
 | `GET /health` | `health()` | Public (`bxapi` details require a user token) | `Health`. Anyone gets `status`, `version`, `host_key_required`, `bxapi.reachable`, and `bxapi.outdated` (bxapi answers, but it is older than 0.24.0 or runs an `osrlib` older than 2.36.0, so no game runs). A user token adds `bxapi.meta` and the cause in `bxapi.error`. |
-| `POST /users` | `createUser(name)` | Public (rate-limited) | `CreateUserResponse` (includes `token`) |
+| `POST /users` | `createUser(name?)` | Public (rate-limited) | `CreateUserResponse` (includes `token`). Without a `name`, the user's name is `""`. See [A person with no name](#a-person-with-no-name). |
 | `GET /users/me` | `me()` | User | `User` |
 | `PATCH /users/me` | `updateMe(body)` | User | `User` |
 | `DELETE /users/me` | `deleteMe()` | User (except sole referee of a table while others remain) | `204` |
@@ -80,7 +80,7 @@ All paths below sit under `/api` (for example, `GET /api/health`), and `{t}` den
 | `GET /users/me/table-defaults` | `getTableDefaults()` | User | `TableDefaultsResponse` |
 | `PUT /users/me/table-defaults` | `setTableDefaults(body)` | User | `TableDefaultsResponse` |
 | `DELETE /users/me/table-defaults` | `clearTableDefaults()` | User | `204` |
-| `POST /rejoin/lookup` | `lookupRejoin(code)` | Invite code (rate-limited) | `RejoinLookup` |
+| `POST /rejoin/lookup` | `lookupRejoin(code)` | Invite code (rate-limited) | `RejoinLookup`. For a game with no referee, `game` has what the invite page shows: the adventure's name, description, hooks, party, and town, the names of the people, the names and classes of the living party, and the phase. `members` is empty there. |
 | `POST /rejoin` | `requestRejoin(code, userId)` | Invite code (rate-limited) | `RejoinTicket` |
 | `POST /rejoin/{request_id}/status` | `rejoinStatus(id, secret)` | Ticket secret | `RejoinStatus` |
 | `POST /rejoin/{request_id}/cancel` | `cancelRejoin(id, secret)` | Ticket secret (accepts JSON or `text/plain` beacon) | `204` |
@@ -126,20 +126,22 @@ Both causes reach every member with the same code and `detail`, and neither name
 
 | Method and path | `BxvttClient` method | Authorization | Response |
 | --- | --- | --- | --- |
-| `GET /tables` | `listTables()` | User | `TableList` (includes `online_count`) |
+| `GET /tables` | `listTables()` | User | `TableList` (includes `online_count`). A game with no referee has a `card`: its adventure ID, its people, its party with the dead marked, the place, the clock, and when the user last played. |
 | `POST /tables` | `createTable(body)` | User (`host_key` required when configured) | `RefereeTableDetail` (a `TableDetail` with `invite_code`). A body with `kind: "no_referee"` and an `adventure_id` from `GET /adventures` in place of `name` creates a [game with no referee](../architecture.md#games-with-no-referee). The table starts with the user's default settings, if any. See [Table settings files and defaults](#table-settings-files-and-defaults). |
-| `GET /tables/{t}` | `getTable(tableId)` | Table member | `TableDetail`, with `invite_code` for a referee, and for every member of a game with no referee |
-| `PATCH /tables/{t}` | `updateTable(tableId, body)` | Referee | `TableDetail`. See [Table rules](#table-rules) for the ruleset settings. |
-| `DELETE /tables/{t}` | `deleteTable(tableId)` | Referee | `204` |
-| `POST /tables/{t}/invite-code` | `regenerateInviteCode(tableId)` | Referee | `RefereeTableDetail` |
+| `GET /tables/{t}` | `getTable(tableId)` | Table member | `TableDetail`, with `invite_code` for a referee, and for every member of a game with no referee who has a name |
+| `PATCH /tables/{t}` | `updateTable(tableId, body)` | Referee. In a game with no referee, any member before the start, and only `ruleset`, `ability_score_rerolls`, and `sub_par_restart`. | `TableDetail`. See [Table rules](#table-rules) for the ruleset settings. |
+| `DELETE /tables/{t}` | `deleteTable(tableId)` | Referee, or the starter of a game with no referee | `204` |
+| `POST /tables/{t}/again` | `startAgain(tableId, body?)` | Any member of a finished game with no referee (`host_key` required when configured) | `201` `TableDetail` of a new game with the same adventure, rules, and people. `200` with the game that someone already made this way, which needs no key. A user who left that game, or was removed from it, gets a new game with nobody else in it. |
+| `POST /tables/{t}/invite-code` | `regenerateInviteCode(tableId)` | Referee, or any member of a game with no referee | `RefereeTableDetail` |
 | `POST /join` | `joinTable(code)` | User (rate-limited) | `TableDetail` |
 | `PUT /tables/{t}/away` | `setAway(tableId, away)` | Member of a game with no referee, for themselves | `Presence`. `404 not_found` at a refereed table. See [People who are away](#people-who-are-away). |
 | `POST /tables/{t}/leave` | `leaveTable(tableId)` | Table member (except sole referee while others remain) | `204` |
 | `PATCH /tables/{t}/members/{user_id}` | `setMemberRole(tableId, userId, role)` | Referee | `TableDetail` |
-| `DELETE /tables/{t}/members/{user_id}` | `removeMember(tableId, userId)` | Referee | `TableDetail` |
+| `DELETE /tables/{t}/members/{user_id}` | `removeMember(tableId, userId)` | Referee, or the starter of a game with no referee | `TableDetail` |
 | `POST /tables/{t}/roster` | `addToRoster(tableId, characterId)` | Character owner, in the lobby or during a game | `TableDetail`. During a game, the entry waits for a referee to add it (`member_id` is `null`). Each offer writes a feed line, so a user has a budget of offers and withdrawals per minute, and `429 rate_limited` answers an offer beyond it. |
-| `PUT /tables/{t}/roster` | `reorderRoster(tableId, entryIds)` | Referee (in lobby) | `TableDetail` |
-| `DELETE /tables/{t}/roster/{entry_id}` | `removeFromRoster(tableId, entryId)` | Character owner or referee | `TableDetail`. During a game, an entry that is in the game stays (`409 game_active`). An entry that waits, or that left the game (`left_game`), can be deleted. Deleting a waiting entry writes a withdrawal or decline notice and counts against the offer budget. Deleting an entry that left writes no notice. |
+| `PUT /tables/{t}/roster` | `reorderRoster(tableId, entryIds)` | Referee, or any member of a game with no referee (in lobby) | `TableDetail` |
+| `PUT /tables/{t}/roster/{entry_id}/player` | `setRosterPlayer(tableId, entryId, userId)` | In a game with no referee before the start: the character's player, or any member for a character with no player, who takes it for themselves | `TableDetail` |
+| `DELETE /tables/{t}/roster/{entry_id}` | `removeFromRoster(tableId, entryId)` | Character owner or referee. In a game with no referee, the character's player, or any member when it has no player. | `TableDetail`. During a game, an entry that is in the game stays (`409 game_active`). An entry that waits, or that left the game (`left_game`), can be deleted. Deleting a waiting entry writes a withdrawal or decline notice and counts against the offer budget. Deleting an entry that left writes no notice. |
 | `POST /tables/{t}/roster/roll` | `rollParty(tableId, body?)` | Member of a game with no referee, before the start (rate-limited) | `TableDetail`. See [Ready-made parties](#ready-made-parties). |
 | `POST /tables/{t}/roster/roll-again` | `rollPartyAgain(tableId, body?)` | Member of a game with no referee, before the start (rate-limited) | `TableDetail`. See [Ready-made parties](#ready-made-parties). |
 | `GET /rulesets` | `listRulesets()` | User | `StartingRulesetList`: the `standard` and `creation_house_rules` starting rulesets |
@@ -154,10 +156,14 @@ Both causes reach every member with the same code and `detail`, and neither name
 | `POST /characters/check` | `checkCharacter(body)` | Roll owner (rate-limited) | `CharacterCheck` |
 | `POST /characters` | `createCharacter(body)` | Roll owner | `bxapi` `StoredCharacter`. The body needs `ability_roll_id`. |
 | `GET /characters` | `listCharacters()` | User | Stored character list |
-| `GET /characters/{id}` | `getCharacter(id)` | Owner, or referee of a table rostering the character | `bxapi` `StoredCharacter` |
+| `GET /characters/{id}` | `getCharacter(id)` | Owner, referee of a table rostering the character, or any member of a game with no referee rostering it | `bxapi` `StoredCharacter` |
 | `DELETE /characters/{id}` | `deleteCharacter(id)` | Owner | `204`. A character whose roster entry is in a running game's party stays (`409 game_active`). So does one that another person plays in a game with no referee (`403 forbidden`). An entry that only waits goes with the character. |
 
 Every route that answers with a `TableDetail` builds it for the caller's role after the change, and the `table` message that follows is built for each recipient's role. At a refereed table, only a referee's copy has `invite_code`, so a player's `POST /join` response leaves out the code they just used. A referee who makes themselves a player gets a response without the code. A member whom a referee promotes receives the code in their new snapshot without reloading, and `RefereeTableDetail.parse` from `@bxvtt/shared/protocol` checks that a response has it.
+
+### A person with no name
+
+A user with an empty `name` can create a game with no referee and play it alone. The server answers `403 name_required` to a request that would show them to someone else: `POST /join` for a table they aren't in, `POST /tables` for a refereed table, and `POST /tables/{t}/invite-code`. The `TableDetail` of their own game has no `invite_code`. After `PATCH /users/me` sets a name, the server sends each of their connections a `table` message with the code.
 
 ### Rules, adventures, sessions, saves, feed, and annotations
 
@@ -172,25 +178,25 @@ Every route that answers with a `TableDetail` builds it for the caller's role af
 | `GET /tables/{t}/adventures` | `listAdventures(tableId)` | Table member | `AdventureList`. A referee gets every adventure the table can play, and each one that isn't rolled has `referee_text`, the counts of its referee text (see [Reading an adventure before a game](#reading-an-adventure-before-a-game)). A player gets no adventure before a game starts, and the adventure being played after, with only its name and each dungeon's `id` and `name`: the description, hooks, party, and town fields are empty. |
 | `GET /adventures` | `listPlayableAdventures()` | Public, or User | `PlayableAdventureList`: the user's own adventures, newest first, and then the server's. Without a token, only the server's. See [A person's own adventures](#a-persons-own-adventures). |
 | `GET /adventures/{id}` | `getPlayableAdventure(id)` | Public for the server's adventures, or the adventure's owner | `PlayableAdventure` |
-| `POST /adventures` | `addPlayableAdventure(doc)` | User | `AddedAdventure`: `201` for a new adventure, and `200` with `added: false` when the user already has one from the same file |
-| `POST /adventures/roll` | `rollPlayableAdventure(body)` | User | `201` `PlayableAdventure` |
+| `POST /adventures` | `addPlayableAdventure(doc, hostKey?)` | User (`X-Host-Key` required when configured) | `AddedAdventure`: `201` for a new adventure, and `200` with `added: false` when the user already has one from the same file |
+| `POST /adventures/roll` | `rollPlayableAdventure(body, hostKey?)` | User (`X-Host-Key` required when configured) | `201` `PlayableAdventure` |
 | `DELETE /adventures/{id}` | `removePlayableAdventure(id)` | Owner | `204`. One of the server's adventures gets `403 adventure_read_only`. |
 | `POST /tables/{t}/adventures/validate` | `validateAdventure(tableId, doc)` | Referee | `AdventureValidation`. A valid file has `referee_text`. A refused file can have `problems` and `problems_more` (see [Checking an adventure file](#checking-an-adventure-file)). |
 | `POST /tables/{t}/adventures` | `uploadAdventure(tableId, doc)` | Referee | `AdventureListing`, with `referee_text` |
 | `GET /tables/{t}/adventures/{id}/document` | `getAdventureBook(tableId, id)` | Referee | `bxapi` `Adventure`, compressed, with a weak `ETag`. See [Reading an adventure before a game](#reading-an-adventure-before-a-game). |
 | `DELETE /tables/{t}/adventures/{id}` | `deleteAdventure(tableId, id)` | Referee | `204` |
-| `POST /tables/{t}/game` | `startGame(tableId, body)` | Referee | `GameState`. The game plays by the table's `settings.ruleset`, and the body takes no `ruleset`. `GameState.ruleset` holds the ruleset the game plays by, and `GameState.max_party_size` the most members a party can have. |
+| `POST /tables/{t}/game` | `startGame(tableId, body)` | Referee, or any member with a character on the roster of a game with no referee | `GameState`. The game plays by the table's `settings.ruleset`, and the body takes no `ruleset`. `GameState.ruleset` holds the ruleset the game plays by, and `GameState.max_party_size` the most members a party can have. In a game with no referee, `GameState.last_standing` states [who is left](../architecture.md#from-gathering-to-finished) when no player character stands. |
 | `GET /tables/{t}/game` | `getGame(tableId)` | Table member | `GameState` |
 | `DELETE /tables/{t}/game` | `endGame(tableId)` | Referee | `204` |
 | `POST /tables/{t}/game/commands` | `sendCommand(tableId, cmd, expectedRevision?)` | Command permission class | `CommandResult` |
 | `POST /tables/{t}/game/members` | `addGameMember(tableId, characterId, expectedRevision?)` | Referee, or a player for their own character in town | `CommandResult`. See [Adding a character to a running game](#adding-a-character-to-a-running-game). |
 | `POST /tables/{t}/game/members/roll` | `rollGameMember(tableId, body?)` | Member of a game with no referee, in town (rate-limited) | `CommandResult`. See [Ready-made parties](#ready-made-parties). |
-| `POST /tables/{t}/game/members/{member_id}/remove` | `removeGameMember(tableId, memberId, giveTo, expectedRevision?)` | Referee, or the player who gives the member's orders, with limits | `CommandResult`. See [Removing a member from a running game](#removing-a-member-from-a-running-game). |
+| `POST /tables/{t}/game/members/{member_id}/remove` | `removeGameMember(tableId, memberId, giveTo, expectedRevision?)` | Referee, or the player who gives the member's orders, with limits. In a game with no referee, also any member when the character has no player. | `CommandResult`. See [Removing a member from a running game](#removing-a-member-from-a-running-game). |
 | `GET /tables/{t}/game/events` | `listEvents(tableId, query?)` | Table member (`referee` visibility requires referee) | `bxapi` `EventPage` |
 | `GET /tables/{t}/game/referee` | `getRefereeState(tableId)` | Referee | `RefereeState` |
 | `GET /tables/{t}/game/adventure` | `getAdventureDocument(tableId)` | Referee | `bxapi` `Adventure`, compressed, with a weak `ETag` |
 | `GET /tables/{t}/game/rules/spells/{spell_id}` | `getSessionSpell(tableId, spellId)` | Table member | `bxapi` `SpellTemplate` from the session's catalog, with `ETag` |
-| `PUT /tables/{t}/game/seats/{member_id}` | `setSeat(tableId, memberId, userId)` | Referee | `SeatList` |
+| `PUT /tables/{t}/game/seats/{member_id}` | `setSeat(tableId, memberId, userId)` | Referee. In a game with no referee, the user in the seat, or any member who takes an empty seat for themselves. | `SeatList` |
 | `GET /tables/{t}/game/declarations` | `getDeclarations(tableId)` | Table member | `DeclarationsState` or `null` |
 | `PUT /tables/{t}/game/declarations/{member_id}` | `declare(tableId, memberId, decl, round?)` | The user who gives the member's orders, or a referee | `DeclarationsState` |
 | `DELETE /tables/{t}/game/declarations/{member_id}` | `clearDeclaration(tableId, memberId)` | The user who gives the member's orders, or a referee | `DeclarationsState` |
@@ -206,8 +212,8 @@ Every route that answers with a `TableDetail` builds it for the caller's role af
 | `POST /tables/{t}/game/tactical/area-preview` | `previewTacticalArea(tableId, action)` | The user who gives the member's orders, or a referee, for the action's member | `TacticalAreaResult` |
 | `GET /tables/{t}/saves` | `listSaves(tableId)` | Table member | `SaveList` |
 | `POST /tables/{t}/saves` | `createSave(tableId, label?)` | Table member | `SaveEntry` |
-| `PATCH /tables/{t}/saves/{save_id}` | `renameSave(tableId, saveId, label)` | Save creator or referee | `SaveEntry` |
-| `DELETE /tables/{t}/saves/{save_id}` | `deleteSave(tableId, saveId)` | Save creator or referee | `204` |
+| `PATCH /tables/{t}/saves/{save_id}` | `renameSave(tableId, saveId, label)` | Save creator or referee. In a game with no referee, any member for an autosave or a save whose creator left. | `SaveEntry` |
+| `DELETE /tables/{t}/saves/{save_id}` | `deleteSave(tableId, saveId)` | Save creator or referee. In a game with no referee, any member for an autosave or a save whose creator left. | `204` |
 | `POST /tables/{t}/saves/{save_id}/restore` | `restoreSave(tableId, saveId)` | Referee | `GameState` |
 | `GET /tables/{t}/saves/{save_id}/document` | `exportSave(tableId, saveId)` | Referee | `bxapi` save JSON document |
 | `GET /tables/{t}/feed` | `getFeed(tableId, query?)` | Table member | `FeedPage` |
@@ -249,6 +255,8 @@ A `PlayableAdventure` has only these fields:
 - **`added_at`:** when the user added or rolled the adventure, or `null` for one of the server's.
 - **`ignored_fields`:** how many fields of the user's file the game ignores.
 
+On a server with a host key, `POST /api/adventures` and `POST /api/adventures/roll` need it in the `X-Host-Key` header, percent-encoded as `encodeURIComponent` does it. A missing or wrong key gets `403 host_key_required`.
+
 `POST /api/adventures` takes the parsed JSON file as its body, up to 8 MiB. When it refuses a file, the response never says where a problem is:
 
 | Refusal | Problem |
@@ -256,7 +264,7 @@ A `PlayableAdventure` has only these fields:
 | The file isn't JSON, or is cut off | `400 bad_request` |
 | The file is too large | `413 content_too_large` |
 | The JSON isn't an adventure | `422 content_invalid` with `reason: "not_adventure"` |
-| The adventure has problems | `422 content_invalid` with `reason: "problems"` and `problem_count` |
+| The adventure has problems, or its name is empty or longer than 80 characters, or its description, a hook, or its town's name or description is longer than 10,000 characters | `422 content_invalid` with `reason: "problems"` and `problem_count` |
 | The file needs a newer version of the game service | `409 version_unsupported` |
 | The user has as many adventures as the server allows | `403 forbidden` |
 
@@ -334,7 +342,7 @@ Every HTTP error returns an RFC 9457 `application/problem+json` object containin
 
 - **400:** `bad_request`
 - **401:** `unauthorized`, `token_retired`
-- **403:** `forbidden`, `referee_required`, `host_key_required`, `referee_command`, `adventure_read_only`
+- **403:** `forbidden`, `referee_required`, `name_required`, `host_key_required`, `referee_command`, `adventure_read_only`
 - **404:** `not_found`, `invite_invalid`
 - **405:** `method_not_allowed`
 - **409:** `last_referee`, `game_active`, `no_game`, `duplicate_character`, `roster_empty`, `revision_conflict` (includes `revision`), `stale_version`, `not_in_battle`, `not_a_declarer`, `declarations_incomplete`, `use_declarations` (also for a direct `declare_tactical_round`), `ability_roll_used` (also for a roll that a later character or a sub-par restart closed), `ability_roll_locked` (includes `class_id`), `ability_rerolls_used` (includes `ability_score_rerolls` and `roll_id`), `ability_roll_superseded` (includes `roll_id`), `hit_points_not_rolled`, `gold_not_rolled`, `version_unsupported`, `session_busy`, `rejoin_member_online`, `rejoin_pending`, `rejoin_not_pending`, `rejoin_no_approver`

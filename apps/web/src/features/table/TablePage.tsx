@@ -153,7 +153,8 @@ function TableScreen() {
   const user = useTableStore((s) => s.user);
   const connectionError = useTableStore((s) => s.connectionError);
   const hasGame = useTableStore((s) => s.game !== null);
-  const playing = useTableStore((s) => s.table?.phase === 'playing');
+  // A finished game keeps its last screen.
+  const playing = useTableStore((s) => s.table !== null && s.table.phase !== 'lobby');
   const tableId = useTableStore((s) => s.tableId);
 
   // The user's own leave or delete navigates home when its request answers. The removal can arrive first.

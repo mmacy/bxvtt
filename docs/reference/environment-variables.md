@@ -18,7 +18,7 @@ Relative filesystem paths configured through environment variables resolve again
 | `BXVTT_DATA_DIR` | `.data` | Directory storing `bxvtt.db` (created with mode `0700`). |
 | `BXAPI_URL` | `http://127.0.0.1:8640` | Base URL of `bxapi` (`npm run dev` sets `http://127.0.0.1:8651` when unset). |
 | `BXAPI_KEY` | unset | `bxapi` bearer API key with the `referee` role. Leave unset when `bxapi` runs with `BXAPI_ALLOW_ANONYMOUS=true`. |
-| `BXVTT_HOST_KEY` | unset | Secret required in `host_key` on `POST /api/tables` (`npm run share` generates a 24-character base64url key when unset). |
+| `BXVTT_HOST_KEY` | unset | Secret required to create a table (`POST /api/tables`), to start a finished game again, and to add or roll an adventure of one's own (`npm run share` generates a 24-character base64url key when unset). |
 | `BXVTT_PUBLIC_ORIGINS` | unset | Comma-separated origins (such as `https://table.example.com`) permitted in WebSocket `Origin` headers (`npm run share` appends the quick-tunnel URL). |
 | `BXVTT_WEB_DIST` | `apps/web/dist` | Directory of the built web client; static serving activates when `index.html` exists there. |
 | `BXVTT_ADVENTURES_DIR` | `adventures` | Directory scanned for `*.json` sample adventures offered to every table. |
