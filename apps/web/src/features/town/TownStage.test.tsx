@@ -10,7 +10,6 @@ import { resetDungeonCache, useSquareOnArrival } from './hooks';
 import {
   addRetainer,
   accepted,
-  gameEntry,
   givePurse,
   giveValuables,
   makeCaster,
@@ -19,6 +18,8 @@ import {
   stubCatalog,
 } from './testKit';
 import { useTableUi } from '@/app';
+import { ActionBar } from '@/ui';
+import { TownActions } from './TownActions';
 import { TownStage } from './TownStage';
 import { useTownUi } from './townUi';
 
@@ -38,10 +39,22 @@ function event(fields: Record<string, unknown>): GameEvent {
   return { visibility: 'player', ...fields } as unknown as GameEvent;
 }
 
+/** The town's stage with the bar that the play screen shows under it. */
+function Town() {
+  return (
+    <>
+      <TownStage />
+      <ActionBar aria-label="Party actions">
+        <TownActions />
+      </ActionBar>
+    </>
+  );
+}
+
 function setup(snapshot: Snapshot = fixtureSnapshot('town', 'player')) {
   const api = createFakeApi();
   stubCatalog(api, ADVENTURES);
-  return { ...renderWithTable(<TownStage />, { snapshot, api }), api, snapshot };
+  return { ...renderWithTable(<Town />, { snapshot, api }), api, snapshot };
 }
 
 /** The Town services card: the panel that holds its title. */
@@ -89,14 +102,12 @@ describe('the town square', () => {
     expect(screen.queryByText(/^Day \d+, \d\d:\d\d$/)).not.toBeInTheDocument();
   });
 
-  it('shows the town, what it offers, and the road out, and no party purses', async () => {
+  it('shows the town and what it offers in one column, and nothing that another part of the screen has', () => {
     setup();
-    expect(screen.getByRole('heading', { level: 2, name: 'Hollin Ferry' })).toBeInTheDocument();
-    expect(screen.getByText(/huddle of reed-thatched houses/)).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: "Ostler's store" })).toBeInTheDocument();
-    expect(await screen.findByText("The priory on Corvane's Holm")).toBeInTheDocument();
-    expect(screen.getByText('Break the Red Thumbs')).toBeInTheDocument();
-    expect(screen.getByText('Now: Kill Gashnak One-Ear')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Set out' })).toBeInTheDocument();
+    for (const name of ['Quests and journal', 'Recently in town', 'Leave town'])
+      expect(screen.queryByRole('heading', { name })).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Party purses' })).not.toBeInTheDocument();
     expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
   });
@@ -129,7 +140,7 @@ describe('the town square', () => {
     ]);
     const card = servicesCard();
     expect(within(card).getByRole('heading', { name: 'Inn' })).toBeInTheDocument();
-    expect(within(card).getByText('A place to rest and prepare spells')).toBeInTheDocument();
+    expect(within(card).getByText('Rest')).toBeInTheDocument();
     expect(within(card).getByText('Gold for gems and jewellery')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Visit the inn' }));
     expect(screen.getByRole('heading', { level: 2, name: 'Inn' })).toHaveFocus();
@@ -148,21 +159,20 @@ describe('the town square', () => {
     ]);
   });
 
-  it('keeps the outfitter in a town whose one shop also buys gems', async () => {
+  it('gives a shop that also buys gems a button for each, and focus goes back to the one that was used', async () => {
     const snapshot = fixtureSnapshot('town', 'player');
     if (!snapshot.game) throw new Error('No game.');
     snapshot.game.view.town_services = [
       "Pell's counter: rope, lamp oil, and other gear for sale, and the owner buys gems",
     ];
     const { user } = setup(snapshot);
-    expect(visitNames()).toEqual([
-      "Visit Pell's counter",
-      'Visit the outfitter',
-      'Visit the temple',
-      'Visit the inn',
-    ]);
-    await user.click(screen.getByRole('button', { name: 'Visit the outfitter' }));
-    expect(screen.getByRole('heading', { level: 2, name: 'Outfitter' })).toHaveFocus();
+    expect(visitNames()).toEqual(['Visit the temple', 'Visit the inn']);
+    expect(screen.getByRole('button', { name: "Buy at Pell's counter" })).toHaveTextContent('Buy');
+    await user.click(screen.getByRole('button', { name: "Sell at Pell's counter" }));
+    expect(screen.getByRole('heading', { level: 2, name: "Pell's counter" })).toHaveFocus();
+    expect(useTownUi.getState().section).toBe('treasure');
+    await user.click(screen.getByRole('button', { name: 'Back to the town square' }));
+    expect(screen.getByRole('button', { name: "Sell at Pell's counter" })).toHaveFocus();
   });
 
   it("keeps the card of a place it can't open with the reason, and a place with no page has no button", () => {
@@ -265,11 +275,9 @@ describe('the town square', () => {
     player.table = { ...player.table, settings: { ...settings, caller_user_id: snapshot.user.id } };
     setup(player);
     const reason = 'Ruth is the caller.';
-    expect(await screen.findByText(reason)).toBeInTheDocument();
-    for (const button of screen.getAllByRole('button', { name: 'Set out' })) {
-      expect(button).toHaveAttribute('aria-disabled', 'true');
-      expect(button).toHaveAccessibleDescription(reason);
-    }
+    const button = screen.getByRole('button', { name: 'Set out' });
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    expect(button).toHaveAccessibleDescription(reason);
   });
 });
 
@@ -326,7 +334,10 @@ describe('leaving town', () => {
     const dialog = await screen.findByRole('dialog', { name: "Set out for the priory on Corvane's Holm?" });
     expect(within(dialog).getByText('Rations')).toBeInTheDocument();
     expect(within(dialog).getByText('Waterskin')).toBeInTheDocument();
-    expect(within(dialog).getByRole('button', { name: 'Go to the outfitter' })).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Go to the outfitter' }));
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { level: 2, name: "Ostler's store" })).toHaveFocus(),
+    );
   });
 
   it('with the hunger rule off, keeps the rations line and adds no waterskin line', async () => {
@@ -364,7 +375,7 @@ describe('leaving town', () => {
     expect(within(dialog).queryByText(/waterskin/)).toBeNull();
   });
 
-  it('confirms the dungeon whose Set out button was pressed, not the first one', async () => {
+  it('sets out for the dungeon that the reader picks in the dialog', async () => {
     const api = createFakeApi();
     stubCatalog(api, {
       items: [
@@ -380,16 +391,16 @@ describe('leaving town', () => {
         },
       ],
     });
-    const { user, store } = renderWithTable(<TownStage />, {
+    const { user, store } = renderWithTable(<Town />, {
       snapshot: fixtureSnapshot('town', 'player'),
       api,
     });
     const game = store.getState().game;
     if (!game) throw new Error('No game.');
     api.sendCommand.mockResolvedValue(accepted(game));
-    const buttons = await screen.findAllByRole('button', { name: 'Set out' });
-    await user.click(buttons[1] as HTMLElement);
-    const dialog = await screen.findByRole('dialog', { name: 'Set out for the barrow?' });
+    await user.click(screen.getByRole('button', { name: 'Set out' }));
+    await user.click(await screen.findByRole('radio', { name: 'The barrow' }));
+    const dialog = screen.getByRole('dialog', { name: 'Set out for the barrow?' });
     await user.click(within(dialog).getByRole('button', { name: 'Set out' }));
     await waitFor(() =>
       expect(api.sendCommand).toHaveBeenCalledWith(
@@ -592,6 +603,15 @@ describe('the outfitter', () => {
     expect(useTownUi.getState().carts['character-0004']).toEqual({ rope: 1 });
   });
 
+  it('keeps focus on the item as it goes into the cart and comes out again', async () => {
+    const { user } = setup();
+    await user.click(screen.getByRole('button', { name: VISIT.outfitter }));
+    await user.click(await screen.findByRole('button', { name: 'Add Sword to the cart' }));
+    expect(screen.getByRole('button', { name: 'Add one sword' })).toHaveFocus();
+    await user.click(screen.getByRole('button', { name: 'Remove one sword' }));
+    expect(screen.getByRole('button', { name: 'Add Sword to the cart' })).toHaveFocus();
+  });
+
   it("offers only the viewer's own members as buyers", async () => {
     const { user } = setup();
     await user.click(screen.getByRole('button', { name: VISIT.outfitter }));
@@ -624,7 +644,7 @@ describe('the temple', () => {
     osric.current_hp = 0;
   }
 
-  it('lists the members who need help first, and prices from the town', async () => {
+  it('lists the members in marching order, and prices from the town', async () => {
     const snapshot = fixtureSnapshot('town', 'referee');
     hurtParty(snapshot);
     const { user } = setup(snapshot);
@@ -634,7 +654,7 @@ describe('the temple', () => {
       within(group)
         .getAllByRole('button')
         .map((button) => button.textContent?.slice(0, 5)),
-    ).toEqual(['Osric', 'Wren ', 'Brenn', 'Tamsi']);
+    ).toEqual(['Brenn', 'Wren ', 'Osric', 'Tamsi']);
     expect(screen.getByText('20 gp')).toBeInTheDocument();
     expect(screen.getByText('1,000 gp')).toBeInTheDocument();
   });
@@ -660,6 +680,7 @@ describe('the temple', () => {
       ]),
     );
     expect(screen.getByText(/The whole party shares temple fees/)).toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: /^Wren/ }));
     await user.click(screen.getByRole('button', { name: 'Buy cure light wounds for Wren' }));
     await waitFor(() =>
       expect(api.sendCommand).toHaveBeenCalledWith(
@@ -732,8 +753,11 @@ describe('the treasure buyers', () => {
 });
 
 describe('rest and preparation', () => {
-  it('sends the chosen rest and shows what it did', async () => {
-    const { api, user, store } = setup();
+  it('sends the chosen rest and shows when it ended', async () => {
+    const snapshot = fixtureSnapshot('town', 'player');
+    if (!snapshot.game) throw new Error('No game.');
+    snapshot.game.view.hour = 8;
+    const { api, user, store } = setup(snapshot);
     const game = store.getState().game;
     if (!game) throw new Error('No game.');
     api.rules.mockImplementation(async () => {
@@ -741,7 +765,10 @@ describe('rest and preparation', () => {
     });
     await user.click(screen.getByRole('button', { name: VISIT.rest }));
     api.sendCommand.mockResolvedValue(
-      accepted(game, [event({ event_type: 'rested', code: 'exploration.rest.rested', kind: 'night' })]),
+      accepted(game, [event({ event_type: 'rested', code: 'exploration.rest.rested', kind: 'night' })], {
+        clock_rounds: 2880,
+        hour: 16,
+      }),
     );
     await user.click(screen.getByRole('button', { name: 'Rest for a night' }));
     await waitFor(() =>
@@ -751,15 +778,15 @@ describe('rest and preparation', () => {
         game.revision,
       ),
     );
-    expect(await screen.findByText('The party rests for a night.')).toBeInTheDocument();
+    expect(await screen.findByText('The party rests until Day 1, 16:00.')).toBeInTheDocument();
   });
 
   it('names each rest by what it is for, without a length that bxapi does not state', async () => {
     const { user } = setup();
     await user.click(screen.getByRole('button', { name: VISIT.rest }));
-    expect(await screen.findByText('Sleep, so casters can prepare spells.')).toBeInTheDocument();
+    expect(await screen.findByText('Casters can prepare spells.')).toBeInTheDocument();
     expect(
-      screen.getByText('Sleep, so casters can prepare spells, and recover hit points.'),
+      screen.getByText('Casters can prepare spells. The party recovers hit points.'),
     ).toBeInTheDocument();
     expect(screen.queryByText(/of game time$/)).not.toBeInTheDocument();
     expect(screen.queryByText(/six turns|10 minutes\./)).not.toBeInTheDocument();
@@ -978,7 +1005,7 @@ describe('spells to prepare', () => {
     const snapshot = fixtureSnapshot('town', 'player');
     makeCaster(snapshot, 'Tamsin', 'cleric');
     setup(snapshot);
-    await screen.findByRole('heading', { name: 'Hollin Ferry' });
+    await screen.findByRole('heading', { name: 'Ready for the dungeon?' });
     expect(screen.queryByText('Spells to prepare')).not.toBeInTheDocument();
     expect(screen.queryByText(/before preparing spells/)).not.toBeInTheDocument();
   });
@@ -998,11 +1025,11 @@ describe('the temple and what the party can pay', () => {
     await user.click(screen.getByRole('button', { name: VISIT.temple }));
     const dear = buy('raise dead');
     expect(dear).toHaveAttribute('aria-disabled', 'true');
-    expect(dear).toHaveAccessibleDescription('The party can pay 150 gp, and this costs 1,000 gp.');
+    expect(dear).toHaveAccessibleDescription('The party has 150 gp.');
     await user.click(dear);
     expect(api.sendCommand).not.toHaveBeenCalled();
     // The reason is the one place that says it, so no sentence repeats it under the service.
-    expect(screen.queryByText(/The party can pay 150 gp/, { selector: 'p' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/The party has 150 gp/, { selector: 'p' })).not.toBeInTheDocument();
     expect(buy('neutralize poison')).not.toHaveAttribute('aria-disabled');
     const free = buy('cure disease');
     expect(free).not.toHaveAttribute('aria-disabled');
@@ -1191,30 +1218,14 @@ describe('the temple and a dead member in a stored view', () => {
       }),
     );
     await user.click(screen.getByRole('button', { name: VISIT.temple }));
-    await user.click(await screen.findByRole('button', { name: 'Buy cure light wounds for Osric' }));
+    await user.click(await screen.findByRole('button', { name: /^Osric/ }));
+    await user.click(screen.getByRole('button', { name: 'Buy cure light wounds for Osric' }));
     expect(await screen.findByText("Couldn't treat Osric")).toBeInTheDocument();
     expect(api.sendCommand).toHaveBeenCalled();
   });
 });
 
-describe('recently in town', () => {
-  it('headlines a rest with the rest and opens the rest of the lines', async () => {
-    const snapshot = fixtureSnapshot('town', 'player');
-    snapshot.feed.entries.push(
-      gameEntry(901, 'rest', [
-        { event_type: 'fatigue', code: 'exploration.fatigue.recovered', visibility: 'player' },
-        { event_type: 'rested', code: 'exploration.rest.rested', kind: 'day', visibility: 'player' },
-      ]),
-    );
-    const { user } = setup(snapshot);
-    expect(await screen.findByText('The party rests for a full day.')).toBeInTheDocument();
-    const more = screen.getByRole('button', { name: '+1 more' });
-    expect(more).toHaveAttribute('aria-expanded', 'false');
-    await user.click(more);
-    expect(screen.getByRole('button', { name: 'Show less' })).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByText('The party recovers from fatigue.')).toBeInTheDocument();
-  });
-
+describe('the checklist for a screen reader', () => {
   it(`reads the spell line for a screen reader as "Spells to prepare: Tamsin needs a night's rest"`, async () => {
     const snapshot = fixtureSnapshot('town', 'player');
     makeCaster(snapshot, 'Tamsin', 'magic_user', { book: 1 });
@@ -1313,11 +1324,14 @@ describe('returning to town', () => {
     const { store } = renderWithTable(<Host />, { snapshot: fixtureSnapshot('town', 'player'), api });
     act(() => useTownUi.getState().setSection('outfitter', "Ostler's store", 0));
     expect(await screen.findByRole('button', { name: 'Back to the town square' })).toBeInTheDocument();
+    // Someone else sets out while the viewer has the dialog open.
+    act(() => useTownUi.getState().setLeaveOpen(true));
     const game = store.getState().game as GameState;
     act(() => store.getState().receiveGame({ ...game, mode: 'exploring', revision: game.revision + 1 }));
     expect(screen.getByText('The dungeon')).toBeInTheDocument();
     act(() => store.getState().receiveGame({ ...game, mode: 'town', revision: game.revision + 2 }));
     expect(useTownUi.getState()).toMatchObject({ section: 'square', placeName: null, originCard: null });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(await screen.findByText('Town services')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Back to the town square' })).toBeNull();
     expect(document.activeElement).toBe(document.body);

@@ -1,5 +1,6 @@
-import { Suspense, lazy, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {
+  holdPageOpen,
   setPageCollapsed,
   getApi,
   useAction,
@@ -24,7 +25,7 @@ import {
   type DockTabId,
 } from '@/app';
 import { Badge, Dock, ErrorBoundary, TableLayout, Tooltip, toast, usePageFits, type DockTab } from '@/ui';
-import { BattleTab, useCompactBattle, usePhoneBattleView } from '@/features/combat';
+import { BattleTab, EncounterPanel, useCompactBattle, usePhoneBattleView } from '@/features/combat';
 import { RoomBlock } from '@/features/explore';
 import { FeedPanel, StoryProvider, useStory } from '@/features/feed';
 import { JournalPanel, PartyQuests, useUnreadJournal } from '@/features/journal';
@@ -251,8 +252,8 @@ const DOCK_TABS: readonly DockTabId[] = ['party', 'story', 'journal', 'referee']
  * The play screen: the top bar, the page column with the room and the story, the map's tools, the stage for the mode,
  * the dock with the party, the journal, and the referee's tools, and the action bar. Each feature fills its slot.
  *
- * To add to it: a block about the place, such as an encounter's, goes in the page column under the room
- * ({@link PlayPage}). A battle's board goes on the stage, and a card over the stage in its top slot (`Stage.tsx`).
+ * To add to it: a block about the place, such as an encounter's, goes in the page column ({@link PlayPage}). A battle's
+ * board goes on the stage, and a card over the stage in its top slot (`Stage.tsx`).
  */
 export function PlayShell() {
   const lens = useRefereeLens();
@@ -291,12 +292,13 @@ export function PlayShell() {
   );
 }
 
-/** The page column: the place the party is in, then the story. */
-function PlayPage() {
+/** The page column: the place the party is in, then the story, and in an encounter whom the party meets. */
+function PlayPage({ mode }: { mode: string | null }) {
   return (
     <div className={styles.page}>
       {panel('The room', <RoomBlock />)}
       <div className={styles.pageStory}>{panel('The story', <FeedPanel />)}</div>
+      {mode === 'encounter' && panel('The encounter', <EncounterPanel docked />)}
     </div>
   );
 }
@@ -334,6 +336,10 @@ function PlayLayout({
   const pane = usePlayPane();
   const closeBook = useAdventureBook((s) => s.close);
   const tactical = mode === 'tactical';
+  // An encounter's choices are in the page column, so a folded column opens for as long as the encounter lasts. The
+  // adventure module's pane has no room beside the open column, so a referee who reads it keeps the column folded.
+  const meeting = mode === 'encounter' && !(lens && pane.form === 'pane');
+  useLayoutEffect(() => (meeting ? holdPageOpen() : undefined), [meeting]);
   // The journal's count says what the journal has that the reader hasn't opened there.
   const journal = useUnreadJournal();
   const unreadJournal = journal.viewing ? 0 : journal.unread.length;
@@ -445,7 +451,7 @@ function PlayLayout({
     <>
       <TableLayout
         topBar={<ShellTopBar />}
-        page={<PlayPage />}
+        page={<PlayPage mode={mode} />}
         pageCollapsed={pageCollapsed}
         onPageCollapsedChange={setPageCollapsed}
         pageNote={<PageNote />}
@@ -463,9 +469,7 @@ function PlayLayout({
         stage={panel('The stage', <Stage />)}
         dock={<Dock aria-label={dockName} tabs={tabs} value={tab} onValueChange={selectTab} />}
         dockLabel={dockName}
-        // In town, the square's cards and the Leave town card hold every action, so the bar would show only the
-        // caller, which the Leave town card and the inn page already state when it matters.
-        actionBar={ended || mode === 'town' ? undefined : <ShellActionBar />}
+        actionBar={ended ? undefined : <ShellActionBar />}
         dockWidth={dockWidth}
         onDockWidthChange={(width) => setPreference('dockWidth', width)}
         dockCollapsed={dockCollapsed}

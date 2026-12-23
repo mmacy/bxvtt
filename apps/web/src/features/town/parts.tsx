@@ -130,19 +130,17 @@ export function MemberChooser({
 }
 
 /**
- * The heading of a part of town: an emblem, the place's name in the display face, and one line about it. The
+ * The heading of a part of town: an emblem and the place's name in the display face. The
  * name takes focus from script, so `TownStage` can move focus to it when the page opens.
  */
 export function PlaceHeader({
   icon,
   title,
-  lead,
   dense = false,
 }: {
   icon: IconName;
   title: string;
-  lead: string;
-  /** A smaller heading without the lead line, for pages that need the room. */
+  /** A smaller heading, for pages that need the room. */
   dense?: boolean;
 }) {
   return (
@@ -150,12 +148,9 @@ export function PlaceHeader({
       <span className={styles.emblem}>
         <Icon name={icon} size={dense ? 20 : 24} />
       </span>
-      <div>
-        <h2 className={styles.placeTitle} tabIndex={-1}>
-          {title}
-        </h2>
-        {dense ? <span className="visually-hidden">{lead}</span> : <p className={styles.placeLead}>{lead}</p>}
-      </div>
+      <h2 className={styles.placeTitle} tabIndex={-1}>
+        {title}
+      </h2>
     </header>
   );
 }

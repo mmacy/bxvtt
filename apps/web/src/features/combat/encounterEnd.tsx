@@ -7,14 +7,15 @@
 import type { FeedEntry } from '@bxvtt/shared/protocol';
 import {
   PARTY_ESCAPES_CHASE,
+  describeEvent,
   encounterAudience,
   encounterOutcomeSentence,
   extendContextWithEntryNames,
   type TextContext,
 } from '@bxvtt/shared/text';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
-import { useFeed, useTextContext, type TableStore } from '@/app';
+import { useEncounter, useFeed, useShownMode, useTextContext, type TableStore } from '@/app';
 import { StageLiveRegion } from '@/ui';
 import { showAftermath, type AftermathOptions } from './Aftermath';
 import { CLOSED_QUIETLY, encounterHadBattle, entryHasBattle, isMeetingEntry } from './fight';
@@ -114,8 +115,6 @@ export function closeEncounter(
   }
   const endRevision = aftermath.endRevision ?? state.game?.revision;
   if (endRevision === undefined) return;
-  // The panel leaves the page now, so the stage is found while the panel is still in it.
-  const stage = focused?.closest('main') ?? null;
   whenEntryArrives(store, endRevision, (entry) => {
     const outcome = entry === null ? null : endedOutcome(entry);
     if (entry === null || entryHasBattle(entry) || outcome === null || !CLOSED_QUIETLY.has(outcome)) {
@@ -131,7 +130,7 @@ export function closeEncounter(
         (each) => each.closest('[hidden]') === null,
       );
       if (title !== undefined) title.focus();
-      else stage?.focus();
+      else document.querySelector<HTMLElement>('main')?.focus();
     });
   });
 }
@@ -159,24 +158,62 @@ export function EncounterEndAnnouncer() {
 }
 
 /**
- * Reads the journal entry that the adventure adds as the party meets creatures, once, when it arrives. The fight's
- * summary leaves that entry out, the journal note shows no entry of a fight that gets a summary, and the feed stays
- * quiet when it's hidden and about the reader's own moves, so the stage reads it to everyone. An entry that was there
- * when the page loaded stays quiet. Renders a visually hidden live region.
+ * Reads whom the party meets as an encounter begins, and the journal entry that the adventure adds there, once, when
+ * they arrive. The feed stays quiet when it's hidden and about the reader's own moves, so the stage reads both to
+ * everyone, the person who met the creatures too. The fight's summary leaves the journal entry out, and the journal note
+ * shows no entry of a fight that gets a summary. An entry that was there when the page loaded stays quiet. Renders a
+ * visually hidden live region. It also gives an encounter the focus that its start takes away.
  */
 export function MeetingAnnouncer() {
+  useEncounterFocus();
   const feed = useFeed();
+  const ctx = useTextContext();
   const lastSeq = feed.at(-1)?.seq ?? 0;
   const [read, setRead] = useState({ seq: lastSeq, text: '' });
   if (lastSeq > read.seq) {
     const texts = feed.flatMap((entry) =>
-      entry.kind === 'game' && entry.seq > read.seq && isMeetingEntry(entry)
-        ? entry.events.flatMap((event) =>
-            event.event_type === 'journal_entry_added' && event.visibility !== 'referee' ? [event.text] : [],
-          )
-        : [],
+      entry.kind === 'game' && entry.seq > read.seq ? meetingTexts(entry, ctx) : [],
     );
-    setRead({ seq: lastSeq, text: texts.length > 0 ? `Journal entry. ${texts.join(' ')}` : read.text });
+    setRead({ seq: lastSeq, text: texts.length > 0 ? texts.join(' ') : read.text });
   }
   return <StageLiveRegion className="visually-hidden">{read.text}</StageLiveRegion>;
+}
+
+/** What a game entry says about a meeting that it holds, or nothing. */
+function meetingTexts(entry: GameEntry, ctx: TextContext): string[] {
+  const started = entry.events.find((event) => event.event_type === 'encounter_started');
+  if (started === undefined) return [];
+  const journal = isMeetingEntry(entry)
+    ? entry.events.flatMap((event) =>
+        event.event_type === 'journal_entry_added' && event.visibility !== 'referee' ? [event.text] : [],
+      )
+    : [];
+  return [
+    describeEvent(started, extendContextWithEntryNames(ctx, entry.names)).text,
+    ...(journal.length > 0 ? [`Journal entry. ${journal.join(' ')}`] : []),
+  ];
+}
+
+/**
+ * Moves focus to the encounter's heading when an encounter begins, or turns into a chase, and takes away the control
+ * that had focus, such as a door's button or **Flee**. Focus on anything still in the page, such as the map, stays. A
+ * page that loads into an encounter leaves focus alone.
+ */
+function useEncounterFocus(): void {
+  const mode = useShownMode();
+  const chase = useEncounter()?.pursuit_gap_feet != null;
+  const now = mode !== 'encounter' ? null : chase ? 'chase' : 'meeting';
+  const before = useRef(now);
+  useEffect(() => {
+    const changed = before.current !== now;
+    before.current = now;
+    if (!changed || now === null) return;
+    // A menu or a dialog that closes gives focus back to its button a moment later, and the button may be gone.
+    const frame = requestAnimationFrame(() => {
+      const active = document.activeElement;
+      if (active !== null && active !== document.body) return;
+      document.querySelector<HTMLElement>('[data-encounter-title]')?.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [now]);
 }

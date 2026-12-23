@@ -24,7 +24,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   - **The rules:** Anyone in the game can change its rules until the adventure begins.
   - **The start:** Anyone with a character in the party can select **Begin the adventure**. If a friend who is there has no character yet, the page asks you to confirm.
 - **Walks (`@bxvtt/web`):** Click a square that the party knows a way to, and the party walks there. **Go to** (`G`) lists the rooms, the stairs, and the way back to town, and `Shift+R` walks to the dungeon entrance. The walk ends at a new door, at anything new, when someone else acts, and when you select **Stop** or press `Esc`. **Go to** takes the place of **Return to town** in the action bar, and the room's list still has that button. **Treasure** moves from `G` to `Shift+G`.
-- **A new door takes two inputs (`@bxvtt/web`):** A step or a click toward a closed door opens it, and the party stays in front. The next one goes through. To choose another action at a door, right-click it or use its row in the room's list.
 - **Marks on stuck and locked doors (`@bxvtt/web`):** In a game with no referee, a door that the game refuses to open has a **Stuck** or **Locked** badge that everyone sees and a reload keeps.
 - **Invite links to a game with no referee (`@bxvtt/web`, `@bxvtt/server`):** The page shows the adventure, who plays, the party, and what the party is doing before you join. `InvitedGame.mode` has what the party is doing.
 - **Return links (`@bxvtt/web`):** **Return link** in the profile menu makes a link that opens your games in another browser. **Replace link** ends the links you copied before, and **Sign out other browsers** also signs out every other browser. The home page offers the link after your first game begins.
@@ -33,12 +32,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
-- **Doors in a game with no referee (`@bxvtt/web`):** A step or click toward a closed door opens it and the party stays. The next one goes through.
+- **A closed door takes two inputs (`@bxvtt/web`):** A step or a click toward a closed door opens it, and the party stays in front. The next one goes through. To choose another action at a door, right-click it or use its row in the room's list.
 - **Shorter text while exploring (`@bxvtt/web`):** Refusals no longer list what to try next, the hint about moving one square at a time is gone, and tooltips on the map and the actions only name the control.
+- **The town (`@bxvtt/web`):** The town has one column beside the room and the story, and a bar with **Rest** and **Set out** under it.
+  - **Coming home:** A card on the town square shows the experience the trip brought, new levels, and the dead. The town's **Leave town**, **Quests and journal**, and **Recently in town** cards are gone, because the bar, the journal, and the story have what they had.
+  - **The temple:** The page opens on the first character that the temple can treat, and lists the party in marching order. **Sell treasure** beside a service that the party can't pay for opens the treasure buyers' page.
+  - **Spells:** **Rest and prepare** rests the party for a night and prepares its spells. **Prepare spells first** does the same as the party sets out.
+  - **Friends:** In a game with no referee, the **Set out** dialog names each friend who has a place in town open, and a friend who was in one sees who set out.
 - **The home page (`@bxvtt/web`):** **Open a link** takes the place of **Join a table**. **Referee a table** opens the form for a new table, and asks for your name if you haven't chosen one. The tables where you're the referee are under **Tables you referee**, and the ones where you play are under **Your games**.
 - **Shorter text (`@bxvtt/web`):** The character wizard, the rules reference, the lobby, and the referee's tools say less. A button whose label always shows has no tooltip, an unavailable button says who the caller is or who plays the character, and **Close** closes every banner and notice.
 - **Dungeon settings (`@bxvtt/server`):** `GET /api/rules/tables/dungeon-design` needs no token, because a visitor chooses a setting before they have a profile.
 - **The room and the story have a column of their own (`@bxvtt/web`):** While you play, the room the party stands in and the story of the game share a column at the left of the screen. The room's text and list no longer cover the map. The story replaces the **Feed** tab. Collapse the column to give the map more space. On a phone, the room stays in the panel over the map, and the story is a tab.
+- **Encounters are beside the map (`@bxvtt/web`):** When the party meets monsters, they appear with your choices in the column at the left of the screen, and nothing covers the map. On a phone, they stay in a panel over the map.
+  - **Shorter:** The choices are buttons with no text beside them. One badge shows the monsters' mood, and surprise is one line. **Turn undead** appears only when the party faces undead.
+  - **The action bar:** It has the item actions and **Wake**. **Talk**, **Wait**, **Flee**, and **Fight** are only with the monsters.
+  - **`T` opens the list of speakers:** It used to send the member with the highest reaction modifier at once.
+  - **With friends and no referee:** The list of speakers has your characters first, and each friend's under the friend's name.
+  - **Screen readers and the keyboard:** A screen reader reads whom the party meets to everyone, the person who moved the party too. Focus goes to the encounter when the control that had it is gone.
 - **How the story reads (`@bxvtt/web`):** The adventure's own words are in the book's type, and what the game reports is in plain type. Lines that differ only in the member are one line. A brass rule marks what your last action brought. Saves no longer have a line. The filters are **All**, **Rolls**, and **Messages**, in a menu.
 - **Marks on what changed (`@bxvtt/web`):** When a room, or something in it, reads differently from the last time your browser showed it, it has a **Changed** badge. A thing that wasn't there before has a **New** badge.
 - **A Map menu (`@bxvtt/web`):** The map's look, the pins, the small map, and **Fit the map** are in one **Map** menu. In a game with no referee, the menu also has **Add a pin**, which puts a note on the party's square. The small map starts closed. **Torchlit** is the look for a browser that hasn't chosen one. A player's map no longer has a **Player view** badge.
@@ -57,10 +67,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- **Focus in the outfitter (`@bxvtt/web`):** After you press **Add**, keyboard focus moves to the button that adds one more. It went back to the top of the page.
 - **Actions cut off on a narrow screen (`@bxvtt/web`):** The first button of the party's actions is no longer cut off at some window widths.
 - **Hits that need no roll (`@bxvtt/web`):** In a battle on a grid, the board no longer shows **Miss** for a blow that lands without a roll, such as one on a sleeping creature. A blow that lands and can't harm its target shows **No effect**.
 - **The summary of a fight (`@bxvtt/web`):** The summary leaves out the journal entry that the adventure adds when the party first meets the creatures. It showed that entry over a beaten creature. The stage reads the entry to a screen reader when it arrives, also after the reader's own move and while the feed is hidden.
-- **Services in town (`@bxvtt/web`):** The square offers every service the party can use, whatever the town's text names. A town whose text named only a smith, or one shop with two trades, lost its outfitter.
+- **Services in town (`@bxvtt/web`):** The square offers every service the party can use, whatever the town's text names. A town whose text named only a smith, or one shop with two trades, lost its outfitter. A shop that sells gear and buys gems now has a **Buy** button and a **Sell** button.
 - **Taking from a member who can't act (`@bxvtt/web`):** **Take items from a member** offers the members whose goods can be taken, a dead member included, and lists what that member carries. It refused a dead member and listed the taker's own goods. A stack you select goes over whole. In town, an item that a curse holds to the member can't be chosen, and the form says why.
 - **Bundles of magic arrows (`@bxvtt/web`):** The forms and the character sheet hand over a bundle of magic arrows or bolts whole. They let you choose how many, and `bxapi` refused any number above one.
 - **Names in the Seats dialog (`@bxvtt/web`):** The menus no longer cover the characters' names.

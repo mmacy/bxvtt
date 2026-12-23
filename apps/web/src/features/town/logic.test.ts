@@ -8,13 +8,13 @@ import { gaps, readinessChecklist } from './checklist';
 import { describeItem, lotSentence, type ShopItem } from './equipment';
 import { serviceReason } from './hooks';
 import { describeChanges } from './RestAndPrepare';
-import { summarizeEntry } from './Glance';
 import { spellAdvice, spellAdviceStatus, spellAdviceText } from './SpellAdvice';
 import { makeCaster } from './testKit';
 import { readInventory } from './inventory';
-import { neediestFirst, memberStatus } from './members';
+import { healthLines, memberStatus } from './members';
 import { buildCommand, missingRequired, readFields } from './schemaForm';
-import { parseService, placeName, sectionOf, townCards } from './services';
+import { spellPlan, spellPlanText } from './spellPlans';
+import { parseService, placeName, sectionsOf, townCards } from './services';
 
 function shopItem(id: string, name: string, cost: number, lotSize = 1): ShopItem {
   const detail = {
@@ -200,6 +200,7 @@ describe('the checklist wording', () => {
     };
     dead('Brenna');
     expect(details(party)).toEqual([
+      '',
       'Wren carries torches or a lantern.',
       'Wren carries a tinder box.',
       'Wren carries rations.',
@@ -207,6 +208,7 @@ describe('the checklist wording', () => {
     ]);
     dead('Wren');
     expect(gaps(readinessChecklist(party)).map((line) => line.key)).toEqual([
+      'health',
       'light',
       'tinder',
       'rations',
@@ -214,12 +216,19 @@ describe('the checklist wording', () => {
     ]);
   });
 
-  it('reads as a suggestion when nobody carries the item', () => {
-    expect(details(packWith(base, [], kit))).toEqual([
-      'Bring torches or a lantern to see underground.',
-      'You need a tinder box to light torches and lanterns.',
-      'Pack food for multi-day expeditions.',
-      'Bring rope for pits, ledges, and climbing.',
+  it('gives only the title of an item that nobody carries', () => {
+    expect(details(packWith(base, [], kit))).toEqual(['', '', '', '']);
+  });
+
+  it('starts with who is hurt or has a condition, and has no such line while nobody does', () => {
+    const party = packWith(base, ['Wren'], kit);
+    expect(readinessChecklist(party).map((line) => line.key)).not.toContain('health');
+    const [brenna, wren] = party;
+    if (!brenna || !wren) throw new Error('The fixture party changed.');
+    brenna.current_hp = brenna.max_hp - 1;
+    wren.conditions = ['diseased'];
+    expect(gaps(readinessChecklist(party)).map((line) => [line.key, line.title])).toEqual([
+      ['health', 'Wren is diseased. Brenna is hurt.'],
     ]);
   });
 });
@@ -257,34 +266,45 @@ describe('counted words', () => {
       `Wren recovered 1 hit point and has ${wren.max_hp} of ${wren.max_hp}.`,
     ]);
   });
+});
 
-  it('reads the game time a rest took as the time of day, or as the time since the start with no hour (162)', () => {
-    const before = structuredClone(fixtureSnapshot('town', 'player').game?.view) as PlayerView;
-    before.clock_rounds = 0;
-    const after = { ...structuredClone(before), clock_rounds: 2880 };
-    expect(describeChanges(before, { ...after, hour: 16 })[0]).toBe(
-      'Game time moved from Day 1, 08:00 to Day 1, 16:00.',
-    );
-    expect(describeChanges(before, { ...after, hour: null })[0]).toBe(
-      'Game time moved from the start to 8 hours in.',
-    );
-    expect(
-      describeChanges({ ...before, clock_rounds: 2880 }, { ...after, clock_rounds: 5760, hour: null })[0],
-    ).toBe('Game time moved from 8 hours in to 16 hours in.');
+describe('the sentences about health', () => {
+  const party = () => structuredClone(fixtureSnapshot('town', 'player').game?.view.party ?? []);
+
+  it('names one member, two members, or the first of several', () => {
+    const members = party();
+    const [brenna, wren, osric] = members;
+    if (!brenna || !wren || !osric) throw new Error('The fixture party changed.');
+    osric.conditions = ['diseased'];
+    expect(healthLines(members)).toEqual(['Osric is diseased.']);
+    wren.conditions = ['diseased'];
+    expect(healthLines(members)).toEqual(['Wren and Osric are diseased.']);
+    brenna.conditions = ['diseased'];
+    expect(healthLines(members)).toEqual(['Brenna and 2 others are diseased.']);
+  });
+
+  it('says who is dead, and leaves the dead out of every other sentence', () => {
+    const members = party();
+    const [brenna, wren] = members;
+    if (!brenna || !wren) throw new Error('The fixture party changed.');
+    brenna.conditions = ['dead', 'poisoned'];
+    brenna.current_hp = 0;
+    wren.conditions = ['lycanthropy_incubation'];
+    expect(healthLines(members)).toEqual(['Brenna is dead.', 'Wren is infected with lycanthropy.']);
   });
 });
 
 describe('members', () => {
-  it('puts the dead, then the afflicted, then the hurt before everyone else', () => {
+  it('tells the dead, the hurt, and those with a condition apart', () => {
     const party = structuredClone(fixtureSnapshot('town', 'player').game?.view.party ?? []);
-    const [brenna, wren, osric, tamsin] = party;
-    if (!brenna || !wren || !osric || !tamsin) throw new Error('The fixture party changed.');
+    const [, wren, osric, tamsin] = party;
+    if (!wren || !osric || !tamsin) throw new Error('The fixture party changed.');
     wren.current_hp = 1;
     osric.conditions = ['poisoned'];
     tamsin.conditions = ['dead'];
-    expect(neediestFirst(party).map((member) => member.name)).toEqual(['Tamsin', 'Osric', 'Wren', 'Brenna']);
     expect(memberStatus(wren)).toMatchObject({ hurt: true, dead: false });
     expect(memberStatus(osric).afflictions).toEqual(['Poisoned']);
+    expect(memberStatus(tamsin)).toMatchObject({ hurt: false, dead: true });
   });
 
   it('names a member’s class as the view states it, and from the catalog for an older view', () => {
@@ -429,9 +449,54 @@ describe("the town's service lines", () => {
   });
 
   it('matches each line to the part of town that does the job', () => {
-    expect(lines.map(sectionOf)).toEqual(['outfitter', 'temple', 'treasure', 'rest']);
+    expect(lines.map(sectionsOf)).toEqual([['outfitter'], ['temple'], ['treasure'], ['rest']]);
     expect(placeName('treasure', lines)).toBe('Widow Marl, moneychanger');
     expect(placeName('temple', ['Hob Tanner: weapons'])).toBeNull();
+  });
+
+  it('finds every kind of place that a line describes', () => {
+    const line = "Pell's counter: rope, lamp oil, and other gear for sale, and the owner buys gems";
+    expect(sectionsOf(line)).toEqual(['outfitter', 'treasure']);
+    expect(placeName('outfitter', [line])).toBe("Pell's counter");
+    expect(placeName('treasure', [line])).toBe("Pell's counter");
+  });
+
+  it('counts a word that fits many places only in a line that names no kind', () => {
+    expect(sectionsOf("Marl's shop: buys gems")).toEqual(['treasure']);
+    expect(sectionsOf('The Crooked House: food and rooms')).toEqual(['rest']);
+    expect(sectionsOf('The general store')).toEqual(['outfitter']);
+    expect(sectionsOf('Temple of the Forest: restores the sick to health and cures')).toEqual(['temple']);
+    expect(sectionsOf('Guild hall')).toEqual([]);
+  });
+});
+
+describe('what a caster prepares before setting out', () => {
+  const LEVELS = { sleep: 1, 'spell-1': 1, cure_light_wounds: 1, protection_from_evil: 1 };
+  function planFor(classId: string, options: Parameters<typeof makeCaster>[3]) {
+    const snapshot = fixtureSnapshot('town', 'player');
+    makeCaster(snapshot, 'Tamsin', classId, options);
+    const tamsin = snapshot.game?.view.party.find((member) => member.name === 'Tamsin');
+    if (!tamsin) throw new Error('No Tamsin.');
+    return spellPlan(tamsin, LEVELS);
+  }
+
+  it('fills every slot with the only spell, and one slot each when the spells match the slots', () => {
+    expect(planFor('magic_user', { book: 1 }).spells).toEqual(['sleep']);
+    expect(planFor('magic_user', { book: 1, slots: [2] }).spells).toEqual(['sleep', 'sleep']);
+    expect(planFor('magic_user', { book: 2, slots: [2] }).spells).toEqual(['sleep', 'spell-1']);
+  });
+
+  it('leaves a real choice to the player', () => {
+    expect(planFor('magic_user', { book: 2, slots: [1] }).spells).toBeNull();
+    expect(planFor('cleric', { level: 2 }).spells).toBeNull();
+  });
+
+  it('says what each caster does', () => {
+    expect(spellPlanText(planFor('magic_user', { book: 1, slots: [2] }), CTX)).toBe('Tamsin prepares Sleep.');
+    expect(spellPlanText(planFor('cleric', { level: 2 }), CTX)).toBe('Tamsin chooses spells after the rest.');
+    expect(spellPlanText(planFor('cleric', { level: 2, slept: true }), CTX)).toBe(
+      'Tamsin can prepare spells now.',
+    );
   });
 });
 
@@ -521,32 +586,6 @@ describe('spells to prepare', () => {
   });
 });
 
-describe('summarizing a town action', () => {
-  const line = (eventType: string, text: string, amount?: number) => ({ eventType, text, amount });
-  it('headlines the rest, and the hit points it healed, ahead of a burnt-out torch', () => {
-    const summary = summarizeEntry('rest', [
-      line('effect_expired', 'The torch that Brenna carries burns out.'),
-      line('healing_applied', 'Wren regains no hit points.', 0),
-      line('rested', 'The party rests for a full day.'),
-      line('healing_applied', 'Brenna regains 3 hit points.', 3),
-      line('provisions', 'Brenna eats the day’s food.'),
-    ]);
-    expect(summary.headline).toBe('The party rests for a full day. Brenna regains 3 hit points.');
-    expect(summary.rest).toEqual([
-      'The torch that Brenna carries burns out.',
-      'Wren regains no hit points.',
-      'Brenna eats the day’s food.',
-    ]);
-  });
-
-  it('falls back to the first line for a command it has no headline for', () => {
-    expect(summarizeEntry('equip_item', [line('x', 'One.'), line('y', 'Two.')])).toEqual({
-      headline: 'One.',
-      rest: ['Two.'],
-    });
-  });
-});
-
 describe('why a town service is unavailable', () => {
   const town = 'Hollin Ferry has no temple that offers healing.';
 
@@ -582,9 +621,7 @@ describe('the cards on the town square', () => {
         name: 'The Smoked Eel',
         offer: 'beds',
         section: 'rest',
-        visit: 'Visit The Smoked Eel',
-        button: false,
-        reason: null,
+        uses: [],
       },
     ]);
   });
@@ -598,7 +635,7 @@ describe('the cards on the town square', () => {
       retainers: true,
       reasons: { ...none, temple: 'Hollin Ferry has no temple that offers healing.' },
     });
-    expect(cards.map((card) => [card.name, card.button])).toEqual([
+    expect(cards.map((card) => [card.name, card.uses.length > 0])).toEqual([
       ['Guild hall', false],
       ["Ostler's store", true],
       ['Treasure buyers', true],
@@ -607,9 +644,19 @@ describe('the cards on the town square', () => {
     ]);
   });
 
+  it('gives a place that does two jobs a button for each, and one that does one job Visit', () => {
+    const all = { outfitter: true, temple: true, treasure: true, rest: true, retainers: true, reasons: none };
+    const [counter, inn] = townCards(["Pell's counter: gear, and buys gems", 'The Lamp: beds'], all);
+    expect(counter?.uses).toEqual([
+      { section: 'outfitter', label: 'Buy', name: "Buy at Pell's counter", reason: null },
+      { section: 'treasure', label: 'Sell', name: "Sell at Pell's counter", reason: null },
+    ]);
+    expect(inn?.uses).toEqual([{ section: 'rest', label: 'Visit', name: 'Visit The Lamp', reason: null }]);
+  });
+
   it('matches a line about people for hire before any other place', () => {
     const line = 'The notice board: hirelings and help wanted, by the market';
-    expect(sectionOf(line)).toBe('retainers');
+    expect(sectionsOf(line)).toEqual(['retainers']);
     const cards = townCards([line, "Ostler's store: gear"], {
       outfitter: true,
       temple: false,

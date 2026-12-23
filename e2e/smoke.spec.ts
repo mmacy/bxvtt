@@ -15,6 +15,7 @@ import {
   battleBoard,
   declarationRow,
   declaring,
+  encounterGroups,
   encounterPanel,
   openFeed,
   stepParty,
@@ -198,11 +199,9 @@ test('a referee and two players play The Toll at Crookback Bridge from table cre
       .click();
     await ruth.page.getByRole('button', { name: 'Start game' }).click();
     for (const page of everyone) {
-      await expect(page.getByRole('main').getByRole('heading', { name: 'Wethercote', level: 2 })).toBeVisible(
-        {
-          timeout: 30_000,
-        },
-      );
+      await expect(scenePanel(page).getByRole('heading', { name: 'Wethercote', level: 2 })).toBeVisible({
+        timeout: 30_000,
+      });
     }
     await shot(sam.page, 'town');
   });
@@ -236,11 +235,11 @@ test('a referee and two players play The Toll at Crookback Bridge from table cre
   await test.step('the party sets out for Crookback Bridge', async () => {
     await sam.page.getByRole('button', { name: 'Back to the town square' }).click();
     await sam.page
-      .getByRole('region', { name: 'Leave town' })
+      .getByRole('toolbar', { name: 'Party actions' })
       .getByRole('button', { name: 'Set out' })
       .click();
     const confirm = sam.page.getByRole('dialog', { name: 'Set out for Crookback Bridge?' });
-    await expect(confirm).toContainText('Your party carries light, a tinder box, rations, and rope.');
+    await expect(confirm.getByText('Ready for the dungeon?')).toHaveCount(0);
     await confirm.getByRole('button', { name: 'Set out' }).click();
     for (const page of everyone) {
       await expect(scenePanel(page).getByRole('heading', { name: 'The Kingsway' })).toBeVisible({
@@ -254,9 +253,8 @@ test('a referee and two players play The Toll at Crookback Bridge from table cre
     await stepParty(sam.page, 'east', [3, 6]);
     await stepParty(sam.page, 'east', [4, 6]);
     for (const page of everyone) {
-      await expect(
-        encounterPanel(page).getByRole('heading', { name: 'The party meets 3 bandits' }),
-      ).toBeVisible();
+      await expect(encounterPanel(page).getByRole('heading', { name: 'The party meets' })).toBeVisible();
+      await expect(encounterGroups(page)).toContainText('Bandits×3');
     }
     await shot(ann.page, 'toll-gate');
     await encounterPanel(sam.page).getByRole('button', { name: 'Talk' }).click();
@@ -305,11 +303,8 @@ test('a referee and two players play The Toll at Crookback Bridge from table cre
     await stepParty(sam.page, 'north', [12, 4]);
     // A single monster reads without a count (R-523).
     for (const page of everyone) {
-      await expect(
-        encounterPanel(page).getByRole('heading', {
-          name: 'The party meets an ink-stained clerk and a bandit',
-        }),
-      ).toBeVisible();
+      await expect(encounterGroups(page)).toContainText(/ink-stained clerk/i);
+      await expect(encounterGroups(page)).toContainText(/bandit/i);
     }
     await expect(encounterPanel(sam.page)).not.toContainText('×1');
     await shot(sam.page, 'counting-room');

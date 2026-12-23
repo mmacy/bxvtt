@@ -315,10 +315,6 @@
   max-width: 14rem;
 }
 
-.bonusHint {
-  padding: 0 var(--space-3) var(--space-2-5);
-}
-
 .note {
   display: flex;
   align-items: flex-start;

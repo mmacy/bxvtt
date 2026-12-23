@@ -50,6 +50,11 @@
   background: var(--color-surface-2);
 }
 
+.sell {
+  grid-column: 2 / -1;
+  justify-self: end;
+}
+
 .serviceName {
   margin: 0;
   color: var(--color-text-strong);

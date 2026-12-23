@@ -1,22 +1,23 @@
 /**
- * The "ready for the dungeon?" checklist. It reads what the party carries and suggests what a party usually
- * wants before it leaves. Nothing here is a rule: every line is advice, and the party can go without any of it.
+ * The "ready for the dungeon?" checklist. It reads who is hurt, who has spells to prepare, and what the party carries.
+ * Nothing here is a rule: the party can go without any of it.
  */
 import type { MemberView, SuppliesView } from '@bxvtt/shared/bxapi';
 import { count, joinList } from '@bxvtt/shared/text';
 import { countCarried, readInventory } from './inventory';
+import { healthLines } from './members';
 
-/** One line of advice. */
+/** One line of the checklist. */
 export interface Suggestion {
   /** A stable key for the line. */
-  key: 'spells' | 'light' | 'tinder' | 'rations' | 'water' | 'rope';
-  /** What to carry, such as "Light source". The leave dialog lists it when the line is not covered. */
+  key: 'health' | 'spells' | 'light' | 'tinder' | 'rations' | 'water' | 'rope';
+  /** What to check, such as "Light source". The **Set out** dialog lists it when the line is not covered. */
   title: string;
   /** Whether someone in the party carries it. */
   covered: boolean;
-  /** Who carries it, or why it matters when nobody does. Empty when there is nothing to add. */
+  /** Who carries it, or who goes without. Empty when there is nothing to add. */
   detail: string;
-  /** What a screen reader hears after the title, when "nobody has it yet" doesn't fit. */
+  /** What a screen reader hears after the title, when "missing" doesn't fit. Empty when the title says it all. */
   status?: string;
   /** Text to search the outfitter for when the line is not covered. */
   search: string;
@@ -59,7 +60,8 @@ export interface ChecklistSupplies {
 }
 
 /**
- * Builds the checklist from the party's packs. With the hunger rule on, the rations line also needs the party's
+ * Builds the checklist from the party's health and packs. The health line shows only while someone needs a temple. With
+ * the hunger rule on, the rations line also needs the party's
  * rations to last a day, and a waterskin line follows it, both read from the player view's `supplies`.
  *
  * @param party - The party in marching order.
@@ -75,6 +77,7 @@ export function readinessChecklist(
   const tinder = carriers(party, ['tinder_box']);
   const rations = carriers(party, RATION_IDS);
   const rope = carriers(party, ['rope']);
+  const health = healthLines(party).join(' ');
   const spells: Suggestion[] =
     spellsAdvice === undefined
       ? []
@@ -89,25 +92,22 @@ export function readinessChecklist(
           },
         ];
   return [
+    ...(health === ''
+      ? []
+      : [{ key: 'health' as const, title: health, covered: false, detail: '', status: '', search: '' }]),
     ...spells,
     {
       key: 'light',
       title: 'Light source',
       covered: light.length > 0,
-      detail:
-        light.length > 0
-          ? `${carry(light)} torches or a lantern.`
-          : 'Bring torches or a lantern to see underground.',
+      detail: light.length > 0 ? `${carry(light)} torches or a lantern.` : '',
       search: 'torch',
     },
     {
       key: 'tinder',
       title: 'Tinder box',
       covered: tinder.length > 0,
-      detail:
-        tinder.length > 0
-          ? `${carry(tinder)} a tinder box.`
-          : 'You need a tinder box to light torches and lanterns.',
+      detail: tinder.length > 0 ? `${carry(tinder)} a tinder box.` : '',
       search: 'tinder',
     },
     rationsLine(party, rations, food),
@@ -116,7 +116,7 @@ export function readinessChecklist(
       key: 'rope',
       title: 'Rope',
       covered: rope.length > 0,
-      detail: rope.length > 0 ? `${carry(rope)} rope.` : 'Bring rope for pits, ledges, and climbing.',
+      detail: rope.length > 0 ? `${carry(rope)} rope.` : '',
       search: 'rope',
     },
   ];
@@ -132,8 +132,7 @@ function rationsLine(
   food: ChecklistSupplies,
 ): Suggestion {
   const line = { key: 'rations', title: 'Rations', search: 'rations' } as const;
-  if (rations.length === 0)
-    return { ...line, covered: false, detail: 'Pack food for multi-day expeditions.' };
+  if (rations.length === 0) return { ...line, covered: false, detail: '' };
   const supplies = food.supplies;
   if (food.hunger && supplies !== null) {
     if (supplies.food_days === 0 && supplies.food_short_first_ids.length > 0) {
@@ -175,7 +174,7 @@ function waterLine(party: readonly MemberView[], food: ChecklistSupplies): Sugge
   return [{ ...line, covered: true, detail }];
 }
 
-/** The suggestions nobody in the party covers. */
+/** The lines that nothing covers. */
 export function gaps(checklist: readonly Suggestion[]): Suggestion[] {
   return checklist.filter((suggestion) => !suggestion.covered);
 }

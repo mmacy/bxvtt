@@ -131,6 +131,15 @@ export function usePresence(): ReadonlySet<string> {
 }
 
 /**
+ * The IDs of the members who are away, in a game with no referee, so the members who are here may give their
+ * characters' orders. It's empty at a table with a referee.
+ */
+export function useAway(): ReadonlySet<string> {
+  const away = useTableStore((s) => s.away);
+  return useMemo(() => new Set(away), [away]);
+}
+
+/**
  * A member by user ID, for showing who did something.
  *
  * @param userId - The user ID, or `null`.

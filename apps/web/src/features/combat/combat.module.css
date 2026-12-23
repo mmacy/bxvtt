@@ -1,4 +1,4 @@
-/* The encounter panel, the battle board, and the aftermath: overlays at the bottom center of the stage. */
+/* The battle board, the aftermath, and on a phone the encounter panel: overlays at the bottom center of the stage. */
 
 .board {
   overflow-y: auto;
@@ -108,7 +108,7 @@
   color: var(--color-text);
 }
 
-/* Every part shows in full, and the board scrolls. Only the encounter panel's box for the referee shrinks. */
+/* Every part shows in full, and the board scrolls. */
 .board > :not(.refereeBlock) {
   flex: none;
 }
@@ -1155,7 +1155,91 @@
   overflow-y: auto;
 }
 
-/* The encounter panel. */
+/* The encounter panel: at the foot of the page column, or a card over the stage on a phone. Its groups scroll, and its
+   heading and its choices stay. */
+.met {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  border-top: var(--border-hair) solid var(--color-border-strong);
+  background: var(--color-surface-2);
+  /* The strip inside answers to the panel's own width. */
+  container-type: inline-size;
+}
+
+.metHead {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4) var(--space-2);
+}
+
+.metTitle {
+  flex: 1;
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  color: var(--color-text-strong);
+}
+
+.metTitle:focus-visible,
+.heading:focus-visible {
+  border-radius: var(--radius-sm);
+  outline: var(--border-thick) solid var(--color-focus);
+  outline-offset: var(--space-0-5);
+}
+
+.metBody,
+.metFoot {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.met > .metBody {
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 var(--space-4) var(--space-2);
+  scrollbar-width: thin;
+}
+
+.metBody:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring-inset);
+}
+
+/* The card over the stage on a phone, no taller than the space it's given. */
+.metCard {
+  overflow: hidden;
+  max-height: 100%;
+}
+
+.metCard > .metBody {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.met > .metFoot {
+  flex: none;
+  padding: var(--space-1) var(--space-4) var(--space-3);
+}
+
+.metBody > .refereeBlock {
+  min-height: auto;
+  overflow-y: visible;
+}
+
+.met .groupCard {
+  flex-basis: 100%;
+  padding: 0;
+  background: none;
+}
+
 .groupCards {
   display: flex;
   flex-wrap: wrap;
@@ -1212,39 +1296,6 @@
   gap: var(--space-1);
 }
 
-.bearing {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-2);
-  border-left: var(--border-thick) solid var(--color-border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--color-surface-1);
-}
-
-.bearing-danger {
-  border-left-color: var(--color-danger);
-}
-
-.bearing-warning {
-  border-left-color: var(--color-warning);
-}
-
-.bearing-success {
-  border-left-color: var(--color-success);
-}
-
-.bearingLabel {
-  flex: none;
-}
-
-.bearingText {
-  flex: 1 1 260px;
-  font-size: var(--text-sm);
-  color: var(--color-text);
-}
-
 .optionsBlock {
   display: grid;
   gap: var(--space-2);
@@ -1256,41 +1307,23 @@
   color: var(--color-text-muted);
 }
 
-/* A column is never wider than the card, so on a phone the actions stack inside it instead of running past its edge. */
+/* Two choices beside each other, each a button as wide as its half. */
 .options {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
-  gap: var(--space-2) var(--space-4);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
   margin: 0;
   padding: 0;
   list-style: none;
-}
-
-.option {
-  display: grid;
-  grid-template-columns: 132px 1fr;
-  align-items: center;
-  gap: var(--space-2);
 }
 
 .option > button {
   justify-content: flex-start;
 }
 
-.optionText {
-  font-size: var(--text-sm);
-  line-height: var(--leading-snug);
-  color: var(--color-text-muted);
-}
-
-.optionDisabled {
-  color: var(--color-text-subtle);
-}
-
-.itemOptions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
+/* The menu's arrow sits at the end of the button, and so does the key of a choice with no menu. */
+.option > button > [data-button-label] {
+  margin-inline-end: auto;
 }
 
 /* The aftermath takes the battle board's place, at the board's width. */

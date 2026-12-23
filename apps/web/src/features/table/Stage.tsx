@@ -29,7 +29,7 @@ import {
   useBoardOpen,
 } from '@/features/combat';
 import { PlaceNewsAnnouncer, ScenePanel } from '@/features/explore';
-import { TownStage, useSquareOnArrival } from '@/features/town';
+import { SetOutCard, TownStage, useFocusAcrossTown, useSquareOnArrival } from '@/features/town';
 import { ConnectionBanner } from './ConnectionBanner';
 import { EndScreen } from './EndScreen';
 import { LastStanding, useLastStanding } from './LastStanding';
@@ -118,12 +118,12 @@ function AftermathSlot({ mode, phone }: { mode: string | null; phone: boolean })
 }
 
 /**
- * The stage: the town in town, the map in a dungeon in every mode, with the scene, encounter, and battle overlays
- * over it, and the end screen after the game ends.
+ * The stage: the town in town, the map in a dungeon in every mode, with the battle's overlays over it, and on a phone
+ * the scene's and the encounter's, and the end screen after the game ends.
  *
  * Overlay slots: a card over the stage goes in the top slot with the prompts, the scene panel sits in the top corner on
- * a phone, where the screen has no page column, and the encounter panel, the battle board, and the
- * after-fight slot sit at the bottom center, above the action bar. Each slot positions its feature, and the
+ * a phone, where the screen has no page column, and the battle board, the after-fight slot, and a phone's encounter
+ * panel sit at the bottom center, above the action bar. Each slot positions its feature, and the
  * feature sizes itself.
  *
  * The stage follows the shown mode, which holds a fight on screen while the round that ended the game plays back.
@@ -131,6 +131,7 @@ function AftermathSlot({ mode, phone }: { mode: string | null; phone: boolean })
 export function Stage() {
   const mode = useShownMode();
   useSquareOnArrival();
+  useFocusAcrossTown();
   const location = usePartyLocation();
   const aftermath = useCombatStage((s) => s.aftermath);
   // Below the phone breakpoint the battle and the summary after it fill the stage instead of floating over the map.
@@ -196,6 +197,7 @@ export function Stage() {
         >
           <ConnectionBanner floating />
           <RejoinPrompt />
+          <SetOutCard className={styles.floatingBanner} />
           <PickPrompt />
           {lastStanding && <LastStanding />}
           {!cardsInPage && <Moments place="map" holdJournal={holdJournal} />}
@@ -216,8 +218,9 @@ export function Stage() {
         >
           <ScenePanel docked={pageFits} onStage={sceneOnStage} underNotice={lastStanding} />
         </div>
-        {mode === 'encounter' && (
-          <div className={styles.overlayBottom}>
+        {/* Where the page column fits, it has the encounter. */}
+        {mode === 'encounter' && !pageFits && (
+          <div className={cx(styles.overlayBottom, styles.overlayMeeting)}>
             <EncounterPanel />
           </div>
         )}

@@ -1,6 +1,6 @@
 /**
  * The notice that the party can't move because a member carries too much, with the one-action fix. The full
- * variant sits on the Leave town card and the Treasure buyers tab. The short variant sits in the Leave dialog.
+ * variant sits on the town square and the Treasure buyers page. The short variant sits in the **Set out** dialog.
  */
 import type { MemberView } from '@bxvtt/shared/bxapi';
 import { joinList } from '@bxvtt/shared/text';
@@ -101,7 +101,7 @@ function OverloadRow({ member, canAct, noted, busy, blocked, onLighten }: Overlo
  * Names the living members who carry too much to move. It renders nothing when everyone can move.
  *
  * @param variant - `full` lists each member with the numbers and the **Lighten purse** button. `short` is one
- * sentence for the Leave dialog.
+ * sentence for the **Set out** dialog.
  */
 export function OverloadNotice({ variant = 'full' }: { variant?: 'full' | 'short' }) {
   const party = useParty();
@@ -115,7 +115,7 @@ export function OverloadNotice({ variant = 'full' }: { variant?: 'full' | 'short
     const verb = stuck.length === 1 ? 'carries' : 'carry';
     return (
       <Banner tone="warning" announce="none">
-        {`${joinList(stuck.map((member) => member.name))} ${verb} too much to move. The party can't move in the dungeon until they lighten their loads.`}
+        {`The party can't move in the dungeon while ${joinList(stuck.map((member) => member.name))} ${verb} this much.`}
       </Banner>
     );
   }

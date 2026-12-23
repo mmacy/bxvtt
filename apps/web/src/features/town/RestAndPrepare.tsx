@@ -1,13 +1,6 @@
 /** Rest, spell preparation through the character sheet, and a generic form for any other town command. */
 import type { MemberView, PlayerView } from '@bxvtt/shared/bxapi';
-import {
-  clockStartHour,
-  describeEvents,
-  formatElapsed,
-  formatGameClock,
-  restKindDescription,
-  restKindLabel,
-} from '@bxvtt/shared/text';
+import { describeEvents, restKindLabel } from '@bxvtt/shared/text';
 import { useCallback, useMemo } from 'react';
 import {
   PersonToken,
@@ -29,63 +22,57 @@ import { readFields } from './schemaForm';
 import { useTownUi } from './townUi';
 import styles from './RestAndPrepare.module.css';
 
-const REST_ICONS: Record<string, IconName> = { turn: 'hourglass', night: 'moon', day: 'sun' };
-/**
- * What each rest is for, in town. No bxapi field states a rest's length, so the panel doesn't either, and the
- * report after a rest shows the game time that passed.
- */
+export const REST_ICONS: Record<string, IconName> = { turn: 'hourglass', night: 'moon', day: 'sun' };
+/** What each rest is for, in town. No bxapi field states a rest's length, so the panel doesn't either. */
 const REST_PURPOSE: Record<string, string> = {
-  turn: 'A short break.',
-  night: 'Sleep, so casters can prepare spells.',
-  day: 'Sleep, so casters can prepare spells, and recover hit points.',
+  night: 'Casters can prepare spells.',
+  day: 'Casters can prepare spells. The party recovers hit points.',
 };
 
-/** The game time that passed and the hit points each member recovered, from the views before and after. */
+/** The hit points each member recovered, from the views before and after. */
 export function describeChanges(before: PlayerView | null, after: PlayerView): string[] {
-  const changes: string[] = [];
-  if (before !== null && after.clock_rounds > before.clock_rounds) {
-    const startHour = clockStartHour(after.hour, after.clock_rounds);
-    // With no start hour, a reading is the time since the start, such as `8 hours in`, or `the start` (162).
-    const at = (rounds: number) => {
-      if (startHour !== null) return formatGameClock(rounds, { startHour });
-      const elapsed = formatElapsed(rounds);
-      return elapsed === null ? 'the start' : `${elapsed} in`;
-    };
-    changes.push(`Game time moved from ${at(before.clock_rounds)} to ${at(after.clock_rounds)}.`);
-  }
-  for (const member of after.party) {
+  return after.party.flatMap((member) => {
     const was = before?.party.find((candidate) => candidate.id === member.id);
-    if (was !== undefined && member.current_hp > was.current_hp) {
-      changes.push(
-        `${member.name} recovered ${count(member.current_hp - was.current_hp, 'hit point')} and has ${member.current_hp} of ${member.max_hp}.`,
-      );
-    }
-  }
-  return changes;
+    if (was === undefined || member.current_hp <= was.current_hp) return [];
+    return [
+      `${member.name} recovered ${count(member.current_hp - was.current_hp, 'hit point')} and has ${member.current_hp} of ${member.max_hp}.`,
+    ];
+  });
 }
+
+/** What came of a rest or a preparation. `message` is the reason it failed, or `null` when a notice already says it. */
+export type StepResult = { ok: true } | { ok: false; message: string | null };
 
 /**
  * Sends `rest` and records what happened for the rest page.
  *
- * @returns `rest(kind)`, and whether a command is in flight.
+ * @returns `rest(kind)`, which says what came of it, and whether a command is in flight.
  */
-export function useRest(): { rest: (kind: string) => Promise<void>; pending: boolean } {
+export function useRest(): { rest: (kind: string) => Promise<StepResult>; pending: boolean } {
   const { send, pending } = useSendCommand();
   const ctx = useTextContext();
   const before = usePlayerView();
   const setReport = useTownUi((s) => s.setRestReport);
   const rest = useCallback(
-    async (kind: string) => {
+    async (kind: string): Promise<StepResult> => {
       const result = await send({ command_type: 'rest', kind }, { display: 'inline' });
       if (result.status === 'accepted') {
-        const lines = describeEvents(result.result.events, ctx, {
-          messages: result.result.messages,
-          only: 'player',
-        }).map((line) => line.text);
-        setReport({ kind, changes: describeChanges(before, result.result.game.view), lines, error: null });
-      } else if (result.status === 'refused' || result.status === 'error' || result.status === 'skipped') {
-        setReport({ kind, changes: [], lines: [], error: result.message });
+        const { view } = result.result.game;
+        // The clock after the rest, so the line says when it ended, as the story does.
+        const lines = describeEvents(
+          result.result.events,
+          { ...ctx, entryRounds: view.clock_rounds },
+          {
+            messages: result.result.messages,
+            only: 'player',
+          },
+        ).map((line) => line.text);
+        setReport({ changes: describeChanges(before, view), lines, error: null });
+        return { ok: true };
       }
+      if (result.status === 'conflict') return { ok: false, message: null };
+      setReport({ changes: [], lines: [], error: result.message });
+      return { ok: false, message: result.message };
     },
     [send, ctx, setReport, before],
   );
@@ -136,17 +123,27 @@ const HANDLED = new Set([
   'take_control',
 ]);
 
-function RestPanel() {
-  const access = usePartyAccess('rest');
+/** The kinds of rest that the game offers. */
+export function useRestKinds(): readonly string[] {
   const schema = useCommandSchema('rest');
-  const { rest, pending } = useRest();
-  const report = useTownUi((s) => s.restReport);
-  const kinds = useMemo(() => {
+  return useMemo(() => {
     const options = schema.data
       ? readFields(schema.data.json_schema).find((f) => f.name === 'kind')?.options
       : null;
     return options && options.length > 0 ? options : ['turn', 'night', 'day'];
   }, [schema.data]);
+}
+
+/** What the button of a kind of rest says, such as "Rest for a night". */
+export function restActionLabel(kind: string): string {
+  return `Rest for ${restKindLabel(kind).toLowerCase()}`;
+}
+
+function RestPanel() {
+  const access = usePartyAccess('rest');
+  const kinds = useRestKinds();
+  const { rest, pending } = useRest();
+  const report = useTownUi((s) => s.restReport);
   return (
     <Panel title="Rest">
       <div className={styles.restOptions}>
@@ -157,7 +154,7 @@ function RestPanel() {
             </span>
             <div className={styles.restText}>
               <h3 className={styles.restName}>{restKindLabel(kind)}</h3>
-              <p className={styles.restDetail}>{REST_PURPOSE[kind] ?? restKindDescription(kind)}</p>
+              {REST_PURPOSE[kind] !== undefined && <p className={styles.restDetail}>{REST_PURPOSE[kind]}</p>}
             </div>
             <Button
               variant="secondary"
@@ -166,26 +163,21 @@ function RestPanel() {
               disabledReason={access.explanation}
               onClick={() => void rest(kind)}
             >
-              {`Rest for ${restKindLabel(kind).toLowerCase()}`}
+              {restActionLabel(kind)}
             </Button>
           </div>
         ))}
       </div>
       {report !== null && report.error !== null && <Banner tone="warning">{report.error}</Banner>}
-      {report !== null && report.error === null && (
+      {report !== null && report.error === null && report.lines.length + report.changes.length > 0 && (
         <div className={styles.report} role="status" aria-label="Rest summary">
-          <h3 className={styles.reportTitle}>{`${restKindLabel(report.kind)} passed`}</h3>
-          {report.changes.length + report.lines.length === 0 ? (
-            <p className={styles.reportLine}>Nothing else changed.</p>
-          ) : (
-            <ul className={styles.reportLines}>
-              {[...report.changes, ...report.lines].map((line, index) => (
-                <li key={`${index}-${line}`} className={styles.reportLine}>
-                  {line}
-                </li>
-              ))}
-            </ul>
-          )}
+          <ul className={styles.reportLines}>
+            {[...report.lines, ...report.changes].map((line, index) => (
+              <li key={`${index}-${line}`} className={styles.reportLine}>
+                {line}
+              </li>
+            ))}
+          </ul>
         </div>
       )}
     </Panel>
@@ -251,7 +243,7 @@ export function RestAndPrepare() {
   const title = usePlaceTitle('rest');
   return (
     <div className={styles.wrap}>
-      <PlaceHeader icon="rest" title={title} lead="Rest, then prepare spells from each caster's sheet." />
+      <PlaceHeader icon="rest" title={title} />
       <div className={styles.page}>
         <div className={styles.column}>
           <RestPanel />
