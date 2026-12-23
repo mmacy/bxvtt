@@ -7,13 +7,6 @@
   color: var(--color-text-muted);
 }
 
-.player {
-  overflow: hidden;
-  max-width: 10ch;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .nobody {
   font-size: var(--text-xs);
   font-style: italic;

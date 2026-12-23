@@ -1,5 +1,14 @@
 import { Toolbar } from 'radix-ui';
-import { createContext, useContext, useId, useMemo, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useContext,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { createPortal } from 'react-dom';
 import { IconButton } from '../components/Button';
 import { Drawer } from '../components/Dialog';
@@ -48,10 +57,64 @@ export function useCloseDock(): () => void {
   return useContext(DockDrawerContext);
 }
 
+interface PageFold {
+  /** The page column's id, for `aria-controls`. */
+  id: string;
+  /** The button's accessible name. */
+  label: string;
+  collapse: () => void;
+}
+
+const PageFoldContext = createContext<PageFold | null>(null);
+
+/**
+ * The button that collapses the page column. Place it in the head of the content you pass as `page`, such as after the
+ * room's name. `TableLayout` draws the button that expands the column again. It draws nothing outside a `page`, so the
+ * same content works on a phone, where the screen shows it somewhere else.
+ */
+export function PageFoldButton({ className }: { className?: string }) {
+  const fold = useContext(PageFoldContext);
+  if (fold === null) return null;
+  return (
+    <IconButton
+      icon="page-close"
+      label={fold.label}
+      size="sm"
+      aria-expanded
+      aria-controls={fold.id}
+      data-page-fold=""
+      className={className}
+      onClick={fold.collapse}
+    />
+  );
+}
+
+/**
+ * Whether the window has room for the page column: `breakpoints.phone` wide or wider. Below that, `TableLayout` leaves
+ * out its `page`, so the screen shows the room and the story in the stage or the dock instead.
+ */
+export function usePageFits(): boolean {
+  return !useMediaQuery(`(max-width: ${breakpoints.phone - 1}px)`);
+}
+
 export interface TableLayoutProps {
   /** Content of the top bar. Use TableTopBar. */
   topBar: ReactNode;
-  /** Vertical tools on the left. Use ToolRail. */
+  /**
+   * The column on the left, `layout.sceneWidth` wide: the room, and the story under it. It fills the column's height
+   * and scrolls its own parts. Put a `PageFoldButton` in its head so a person can collapse the column. The layout
+   * leaves it out on a phone (see `usePageFits`).
+   */
+  page?: ReactNode;
+  /**
+   * The page column's landmark name. Its two buttons read "Collapse the" and "Expand the", then this name with a small
+   * first letter. Defaults to "Room and story".
+   */
+  pageLabel?: string;
+  pageCollapsed?: boolean;
+  defaultPageCollapsed?: boolean;
+  onPageCollapsedChange?: (collapsed: boolean) => void;
+  /** Vertical tools at the stage's left edge. Use ToolRail. Without them, the stage takes their width. */
   toolRail?: ReactNode;
   /** The map or scene. It fills the center and should handle its own overflow. */
   stage: ReactNode;
@@ -72,7 +135,7 @@ export interface TableLayoutProps {
   onDockDrawerOpenChange?: (open: boolean) => void;
   /**
    * The adventure module as a pane between the tool rail and the stage. Pass it only while the pane is open and
-   * `playBookRoom(...).fits` says the window has room for it. Below that the feature shows the module as a drawer
+   * `playBookRoom(...).fits` says the window has room for it, counting the page column's width. Below that the feature shows the module as a drawer
    * and passes nothing here. The pane has no header of its own: the module draws its own.
    */
   book?: ReactNode;
@@ -91,11 +154,20 @@ export interface TableLayoutProps {
 }
 
 /**
- * The play screen frame: top bar, tool rail, stage, resizable dock, and action bar. Below
+ * The play screen frame: top bar, page column, tool rail, stage, resizable dock, and action bar. Below
  * the tablet breakpoint the dock moves into a drawer that the top bar button opens.
+ *
+ * Beside an open page column, the dock is `layout.dockMin` wide and doesn't resize until the window is
+ * `breakpoints.wide`. From there it resizes as far as the stage's minimum width allows. The layout never changes the
+ * width that the person chose.
  */
 export function TableLayout({
   topBar,
+  page,
+  pageLabel = 'Room and story',
+  pageCollapsed,
+  defaultPageCollapsed = false,
+  onPageCollapsedChange,
   toolRail,
   stage,
   dock,
@@ -127,6 +199,15 @@ export function TableLayout({
     onDockCollapsedChange,
   );
   const [drawerOpen, setDrawerOpen] = useControllableState(dockDrawerOpen, false, onDockDrawerOpenChange);
+  const [pageFolded, setPageFolded] = useControllableState(
+    pageCollapsed,
+    defaultPageCollapsed,
+    onPageCollapsedChange,
+  );
+  const pageId = useId();
+  const pageRef = useRef<HTMLElement>(null);
+  // Whether one of the page's two buttons was pressed, so focus goes from the one that hides to the one that shows.
+  const foldPressed = useRef(false);
   const dockId = useId();
   const bookId = useId();
   const bookRef = useEscapeToClose(onBookClose);
@@ -139,25 +220,49 @@ export function TableLayout({
   // The width the pane has while the pointer is down, before it is stored.
   const [dragWidth, setDragWidth] = useState<number | null>(null);
   const [announcer, setAnnouncer] = useState<HTMLElement | null>(null);
-  // A table with no module to hold doesn't follow the window's width.
-  const windowWidth = useWindowSize((value) => (book === undefined ? breakpoints.wide : value));
+  const pageShown = usePageFits() && page !== undefined;
+  const pageOpen = pageShown && !pageFolded;
+  // A table with no module and no open page doesn't follow the window's width.
+  const windowWidth = useWindowSize((value) => (book === undefined && !pageOpen ? breakpoints.wide : value));
   const closeDrawer = useMemo(() => () => setDrawerOpen(false), [setDrawerOpen]);
   const hasDock = dock !== undefined;
   const dockVisible = hasDock && !compact && !collapsed;
-  const room = playBookRoom(windowWidth, Boolean(toolRail), dockVisible ? width : 0);
+  const pageWidth = pageShown ? (pageFolded ? layout.railWidth : layout.sceneWidth) : 0;
+  const dockFixed = pageOpen && windowWidth < breakpoints.wide;
+  // The widest dock that leaves the stage its minimum beside the page, the rail, and the dock's splitter.
+  const dockLimit = pageOpen
+    ? Math.min(
+        layout.dockMax,
+        windowWidth - pageWidth - (toolRail ? layout.railWidth : 0) - 1 - layout.stageMin,
+      )
+    : layout.dockMax;
+  const dockShownWidth = dockFixed ? layout.dockMin : pageOpen ? Math.min(width, dockLimit) : width;
+  const room = playBookRoom(windowWidth, Boolean(toolRail), dockVisible ? dockShownWidth : 0, pageWidth);
   const paneShown = book !== undefined && room.fits;
   const paneCovered = paneShown && covered;
   const paneWidth = dragWidth ?? bookPaneWidth(room, storedBookWidth, paneCovered);
   const paneCoversNow = paneShown && paneWidth >= room.space;
-  const dockParts = dockVisible ? `1px ${width}px` : '0 0';
+  const dockParts = dockVisible ? `1px ${dockShownWidth}px` : '0 0';
+  const pagePart = pageShown ? `${pageWidth}px ` : '';
   const columns = paneShown
-    ? `${toolRail ? 'var(--rail-width) ' : ''}${paneCoversNow ? 'minmax(0, 1fr)' : `${paneWidth}px`} 1px ${paneCoversNow ? '0' : 'minmax(0, 1fr)'} ${dockParts}`
-    : `${toolRail ? 'var(--rail-width) ' : ''}minmax(0, 1fr) ${dockParts}`;
-  const areas = paneShown
-    ? toolRail
-      ? `'top top top top top top' 'rail book bsplit stage split dock' 'rail book bsplit action split dock'`
-      : `'top top top top top' 'book bsplit stage split dock' 'book bsplit action split dock'`
-    : undefined;
+    ? `${pagePart}${toolRail ? 'var(--rail-width) ' : ''}${paneCoversNow ? 'minmax(0, 1fr)' : `${paneWidth}px`} 1px ${paneCoversNow ? '0' : 'minmax(0, 1fr)'} ${dockParts}`
+    : `${pagePart}${toolRail ? 'var(--rail-width) ' : ''}minmax(0, 1fr) ${dockParts}`;
+  const before = [
+    ...(pageShown ? ['page'] : []),
+    ...(toolRail ? ['rail'] : []),
+    ...(paneShown ? ['book', 'bsplit'] : []),
+  ];
+  // Without a page or a pane, the stylesheet names the areas.
+  const areas =
+    paneShown || pageShown
+      ? [
+          Array.from({ length: before.length + 3 }, () => 'top'),
+          [...before, 'stage', 'split', 'dock'],
+          [...before, 'action', 'split', 'dock'],
+        ]
+          .map((row) => `'${row.join(' ')}'`)
+          .join(' ')
+      : undefined;
   const endBookResize = (size: number) => {
     setDragWidth(null);
     if (size >= room.space) {
@@ -167,6 +272,24 @@ export function TableLayout({
       setBookWidth(size);
     }
   };
+
+  const pageName = pageLabel.charAt(0).toLowerCase() + pageLabel.slice(1);
+  const foldPage = (next: boolean) => {
+    foldPressed.current = true;
+    setPageFolded(next);
+  };
+  const fold: PageFold = {
+    id: pageId,
+    label: `Collapse the ${pageName}`,
+    collapse: () => foldPage(true),
+  };
+  useLayoutEffect(() => {
+    if (!foldPressed.current) return;
+    foldPressed.current = false;
+    pageRef.current
+      ?.querySelector<HTMLElement>(pageFolded ? '[data-page-expand]' : '[data-page-fold]')
+      ?.focus();
+  }, [pageFolded]);
 
   const toggleLabel = compact
     ? `Open ${dockLabel.toLowerCase()}`
@@ -194,6 +317,26 @@ export function TableLayout({
         <div className={styles.topContent}>{topBar}</div>
         {hasDock && <div className={styles.topEnd}>{toggle}</div>}
       </header>
+      {pageShown && (
+        <aside ref={pageRef} id={pageId} className={styles.page} aria-label={pageLabel}>
+          {pageFolded && (
+            <div className={styles.pageStrip}>
+              <IconButton
+                icon="page-open"
+                label={`Expand the ${pageName}`}
+                tooltipSide="right"
+                aria-expanded={false}
+                aria-controls={pageId}
+                data-page-expand=""
+                onClick={() => foldPage(false)}
+              />
+            </div>
+          )}
+          <div className={styles.pageContent} hidden={pageFolded}>
+            <PageFoldContext.Provider value={fold}>{page}</PageFoldContext.Provider>
+          </div>
+        </aside>
+      )}
       {toolRail && <div className={styles.rail}>{toolRail}</div>}
       {paneShown && (
         <>
@@ -232,18 +375,22 @@ export function TableLayout({
       )}
       {dockVisible && (
         <>
-          <Splitter
-            orientation="vertical"
-            size={width}
-            min={layout.dockMin}
-            max={layout.dockMax}
-            onSizeChange={setWidth}
-            paneSide="end"
-            label={`Resize ${dockLabel.toLowerCase()}`}
-            controls={dockId}
-            onToggle={() => setCollapsed(true)}
-            className={cx(styles.splitter, paneCoversNow && styles.dockTouching)}
-          />
+          {dockFixed ? (
+            <div className={cx(styles.splitter, styles.fixedSplit)} />
+          ) : (
+            <Splitter
+              orientation="vertical"
+              size={dockShownWidth}
+              min={layout.dockMin}
+              max={dockLimit}
+              onSizeChange={setWidth}
+              paneSide="end"
+              label={`Resize ${dockLabel.toLowerCase()}`}
+              controls={dockId}
+              onToggle={() => setCollapsed(true)}
+              className={cx(styles.splitter, paneCoversNow && styles.dockTouching)}
+            />
+          )}
           <aside id={dockId} className={styles.dock} aria-label={dockLabel}>
             {dock}
           </aside>

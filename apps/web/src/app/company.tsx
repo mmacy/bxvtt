@@ -39,7 +39,7 @@ import {
 } from '@bxvtt/shared/text';
 import { useMemo, type RefObject } from 'react';
 import { create } from 'zustand';
-import { Avatar, ConfirmDialog, TokenPortrait, cx, type TokenSize, type TokenState } from '@/ui';
+import { ConfirmDialog, PlayerChip, TokenPortrait, cx, type TokenSize, type TokenState } from '@/ui';
 import { memberClassName, tokenClass } from './display';
 import { usePlayerView, useRefereeState, useSeats } from './table/hooks';
 import { useTableStore } from './table/context';
@@ -257,10 +257,11 @@ export function OrdersMark({ id, person, className }: OrdersMarkProps) {
     );
   if (shown.orderedBy !== null)
     return (
-      <span className={cx(styles.orders, className)}>
-        <Avatar name={shown.orderedBy.name} color={shown.orderedBy.color} size="xs" decorative />
-        <span className={styles.player}>{shown.orderedBy.name}</span>
-      </span>
+      <PlayerChip
+        name={shown.orderedBy.name}
+        color={shown.orderedBy.color}
+        {...(className === undefined ? {} : { className })}
+      />
     );
   return (
     <span className={cx(styles.nobody, className)}>

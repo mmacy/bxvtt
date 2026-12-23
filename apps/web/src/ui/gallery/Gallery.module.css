@@ -238,6 +238,49 @@
   display: inline-flex;
 }
 
+/* Adventures and friends */
+.shelf {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.choices {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-4);
+}
+
+@media (max-width: 720px) {
+  .choices {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.narrow {
+  width: 100%;
+  max-width: 340px;
+}
+
+/* An action bar measures the element around it, as it does on the play screen. */
+.bar {
+  container-type: inline-size;
+  width: 100%;
+  border: var(--border-hair) solid var(--color-border);
+  background: var(--color-surface-1);
+}
+
+.barStage {
+  max-width: 680px;
+}
+
+.barPhone {
+  max-width: 390px;
+}
+
 /* Color */
 .swatches {
   display: grid;

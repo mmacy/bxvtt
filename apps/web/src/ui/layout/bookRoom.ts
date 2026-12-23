@@ -33,15 +33,17 @@ export function bookRoom(windowWidth: number, taken: number, rest: number): Book
 }
 
 /**
- * The room on the play screen: the window less the tool rail, the dock, and the two 1 px splitters. The stage keeps
- * at least `layout.stageMin`.
+ * The room on the play screen: the window less the page column, the tool rail, the dock, and the two 1 px splitters.
+ * The stage keeps at least `layout.stageMin`.
  *
  * @param windowWidth - The window's width in pixels.
  * @param rail - Whether the tool rail shows.
  * @param dock - The dock's width, or 0 when it isn't beside the stage.
+ * @param page - The page column's width: `layout.sceneWidth` when it is open, `layout.railWidth` when it is
+ *   collapsed, and 0 without one.
  */
-export function playBookRoom(windowWidth: number, rail: boolean, dock: number): BookRoom {
-  const taken = (rail ? layout.railWidth : 0) + 1 + (dock > 0 ? dock + 1 : 0);
+export function playBookRoom(windowWidth: number, rail: boolean, dock: number, page = 0): BookRoom {
+  const taken = page + (rail ? layout.railWidth : 0) + 1 + (dock > 0 ? dock + 1 : 0);
   return bookRoom(windowWidth, taken, layout.stageMin);
 }
 

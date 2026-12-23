@@ -203,3 +203,34 @@
 .journalTitle {
   font-size: var(--text-xl);
 }
+
+/* The page column */
+.room {
+  display: grid;
+  flex: none;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-bottom: var(--border-hair) solid var(--color-border);
+}
+
+.roomHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.roomHead h2 {
+  font-size: var(--text-2xl);
+}
+
+.story {
+  display: grid;
+  flex: 1;
+  align-content: start;
+  gap: var(--space-3);
+  min-height: 0;
+  padding: var(--space-3) var(--space-4);
+  color: var(--color-text-muted);
+  overflow-y: auto;
+}
