@@ -8,6 +8,8 @@ import {
   type RefObject,
 } from 'react';
 import {
+  hasSteppedAway,
+  usePermissionContext,
   formatShortcut,
   useCombatStage,
   useMapBus,
@@ -29,6 +31,7 @@ import {
   useBoardOpen,
 } from '@/features/combat';
 import { PlaceNewsAnnouncer, ScenePanel } from '@/features/explore';
+import { AwayBar } from '@/features/friends';
 import { TownStage, useSquareOnArrival } from '@/features/town';
 import { ConnectionBanner } from './ConnectionBanner';
 import { EndScreen } from './EndScreen';
@@ -142,7 +145,10 @@ export function Stage() {
   const top = useRef<HTMLDivElement>(null);
   // In town the notice is the first thing in the town's content instead, where it covers nothing.
   const lastStanding = useLastStanding() !== null && mode === 'exploring' && location?.kind === 'dungeon';
-  const topHeight = useHeight(top, lastStanding);
+  // On a phone, the bar of a person who stepped away takes the top of the stage too.
+  const steppedAway = hasSteppedAway(usePermissionContext());
+  const notice = lastStanding || steppedAway;
+  const topHeight = useHeight(top, notice);
   // The board of a battle on the grid stays under its summary until the summary closes.
   const ended = useTacticalUi((s) => s.ended);
   const setEnded = useTacticalUi((s) => s.setEnded);
@@ -190,11 +196,12 @@ export function Stage() {
           className={cx(
             styles.overlayTop,
             !inTown && styles.overlayBelowChrome,
-            ((momentsShown && !cardsInPage) || lastStanding) && styles.overlaySpan,
-            lastStanding && styles.overlayNotice,
+            ((momentsShown && !cardsInPage) || notice) && styles.overlaySpan,
+            notice && styles.overlayNotice,
           )}
         >
           <ConnectionBanner floating />
+          <AwayBar className={styles.floatingBanner} />
           <RejoinPrompt />
           <PickPrompt />
           {lastStanding && <LastStanding />}
@@ -207,14 +214,12 @@ export function Stage() {
             place. On a phone the fight's summary fills the stage, so the scene card shows after Close. */}
         <div
           className={
-            sceneOnStage && !pageFits
-              ? cx(styles.overlayCorner, lastStanding && styles.underNotice)
-              : undefined
+            sceneOnStage && !pageFits ? cx(styles.overlayCorner, notice && styles.underNotice) : undefined
           }
-          style={lastStanding ? ({ '--stage-top-height': `${topHeight}px` } as CSSProperties) : undefined}
+          style={notice ? ({ '--stage-top-height': `${topHeight}px` } as CSSProperties) : undefined}
           hidden={!sceneOnStage}
         >
-          <ScenePanel docked={pageFits} onStage={sceneOnStage} underNotice={lastStanding} />
+          <ScenePanel docked={pageFits} onStage={sceneOnStage} underNotice={notice} />
         </div>
         {mode === 'encounter' && (
           <div className={styles.overlayBottom}>

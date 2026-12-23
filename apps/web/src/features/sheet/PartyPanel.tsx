@@ -20,6 +20,8 @@ import {
 import {
   OrdersMark,
   useAlone,
+  useMySeats,
+  useNoReferee,
   PersonToken,
   kindPhrase,
   levelClassLine,
@@ -60,6 +62,7 @@ import {
   Tooltip,
   cx,
 } from '@/ui';
+import { FriendsWithoutCharacters, PlayThisMarker } from '@/features/friends';
 import { PartySupplies } from '@/features/table/Supplies';
 import { isOverloaded } from '../town/overload';
 import { effectsBesideConditions, uniqueConditions } from './model';
@@ -68,6 +71,7 @@ import { DeprivedPill } from './DeprivedPill';
 import { deprivedGroups } from './deprivation';
 import { MarchingWidth } from './MarchingWidth';
 import { AddCharacter } from './AddCharacter';
+import { AddOwnCharacter, NoCharacterCard, useNeedsCharacter } from './AddOwnCharacter';
 import { ChooseClassDialog, useClassChoice } from './ChooseClass';
 import { useNewLevels } from './newLevel';
 import { PromoteDialog, promoteLabel, usePromotions } from './Promote';
@@ -162,6 +166,8 @@ export function PartyPanel() {
     member.memorized_spells.length === 0 &&
     member.conditions.indexOf('dead') === -1 &&
     member.preparable_spells.length > 0;
+  const noReferee = useNoReferee();
+  const needsCharacter = useNeedsCharacter(useMySeats(), party);
   const promotions = usePromotions();
   const classChoice = useClassChoice();
   const newLevel = useNewLevels();
@@ -317,6 +323,8 @@ export function PartyPanel() {
         </section>
       )}
 
+      {noReferee && shownMode !== null && !ended && needsCharacter && <NoCharacterCard mode={shownMode} />}
+      {!ended && <FriendsWithoutCharacters />}
       <WaitingToJoin
         party={party}
         mode={shownMode}
@@ -504,13 +512,15 @@ export function PartyPanel() {
                     Overloaded
                   </LinkButton>
                 )}
+                <PlayThisMarker person={person} />
                 {member !== null && <WakeMarker member={member} waking={waking} />}
               </div>
             </li>
           );
         })}
       </ol>
-      {shownMode !== null && <AddCharacter mode={shownMode} />}
+      {!noReferee && shownMode !== null && <AddCharacter mode={shownMode} />}
+      {noReferee && shownMode === 'town' && !needsCharacter && <AddOwnCharacter />}
       {dialog?.kind === 'promote' && (
         <PromoteDialog
           key={dialog.memberId}
@@ -642,6 +652,7 @@ function PersonRow({
 }: PersonRowProps) {
   const ctx = useTextContext();
   const alone = useAlone();
+  const noReferee = useNoReferee();
   const { member, dead } = person;
   const shown = member ?? person.companion;
   const follower = person.kind !== 'player_character';
@@ -667,6 +678,7 @@ function PersonRow({
           newLevel,
           secretHp,
           alone,
+          noReferee,
           notes: [
             ...(light ? [lightRowText(light).toLowerCase()] : []),
             ...effects.map((e) => effectLabel(e.kind, ctx).toLowerCase()),

@@ -76,20 +76,31 @@ const NOTICE_TEXT: Record<string, { title: string; description: string; tone: 'i
 /** The title of each notice that a game with no referee shows. The server's sentence is under it. */
 const GAME_NOTICE_TITLE: Record<string, string> = { game_restored: 'Save restored' };
 
+/** How long the sentence that names a friend holds off the one that names nobody, which the server sends beside it. */
+const NAMED_MS = 2000;
+let namedAt = -Infinity;
+
 /**
  * Shows a notice. `table_changed` reuses one toast so a burst of conflicts shows one notice, and in a game with no referee
  * it goes in the line beside the actions while that line is on screen.
  *
  * @param code - The notice's code.
- * @param options - Whether the game has no referee, and the server's sentence, which such a game shows.
+ * @param options - Whether the game has no referee, and the server's sentence, which such a game shows. `actedFirst` is the
+ *   sentence that names the friend whose act came first, such as "Cy moved the party first."
  */
-export function announceNotice(code: string, options: { noReferee?: boolean; detail?: string } = {}): void {
+export function announceNotice(
+  code: string,
+  options: { noReferee?: boolean; detail?: string; actedFirst?: string | null } = {},
+): void {
   const id = `notice-${code}`;
   if (options.noReferee === true) {
     if (code === 'table_changed') {
+      const named = options.actedFirst ?? null;
+      if (named !== null) namedAt = Date.now();
+      else if (Date.now() - namedAt < NAMED_MS) return;
       const line = useActionLine.getState();
-      if (line.onScreen) line.setNotice(GAME_CHANGED);
-      else toast.info(GAME_CHANGED, { id });
+      if (line.onScreen) line.setNotice(named ?? GAME_CHANGED);
+      else toast.info(named ?? GAME_CHANGED, { id });
       return;
     }
     const title = GAME_NOTICE_TITLE[code];
@@ -111,6 +122,8 @@ function openSession(tableId: string, token: string): Entry {
   const store = createTableStore(tableId, {
     transport: {
       sendPing: (ping) => connection.sendPing(ping),
+      sendActivity: (activity) => connection.sendActivity(activity),
+      stopWalk: (userId) => connection.stopWalk(userId),
       resync: () => {
         const now = Date.now();
         if (now - lastResync < RESYNC_INTERVAL_MS) return;
@@ -134,6 +147,12 @@ function openSession(tableId: string, token: string): Entry {
         store.getState().removePing(id);
       }, PING_LIFETIME_MS);
       pingTimers.add(timer);
+    }
+    if (message.type === 'error' && message.refused === 'stop_walk') {
+      const seconds = message.retry_after ?? 1;
+      useActionLine
+        .getState()
+        .setNotice(`You're acting too quickly. Wait ${seconds === 1 ? '1 second' : `${seconds} seconds`}.`);
     }
     if (message.type === 'notice') {
       const noReferee = store.getState().table?.kind === 'no_referee';

@@ -148,7 +148,7 @@ export function systemSentence(entry: SystemEntry, nameOf: NameOf, ctx: TextCont
       const characters = param(entry, 'characters');
       return characters === null
         ? `${subject} is away.`
-        : `${subject} is away. Anyone here can give orders for ${characters}.`;
+        : `${subject} is away. Anyone can give orders for ${characters}.`;
     }
     case 'place_taken_back':
       return `${subject} took the place back from the other browser.`;

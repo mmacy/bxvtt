@@ -1,0 +1,194 @@
+/**
+ * Friends in a game with no referee: who plays whom, what a friend does, stepping away and standing in, a friend who joins
+ * a running game with no character, giving a character, removing a person, and two acts at once.
+ */
+import type { Page } from '@playwright/test';
+import { describeViolations, seriousViolations } from './support/a11y';
+import { expect, test, type Actor } from './support/fixtures';
+import { gameInThePriory, openGame, startGameWithNoReferee } from './support/game';
+import { send } from './support/table';
+
+const PHONE = { width: 390, height: 844 };
+
+/** The line beside the party's actions. */
+function line(page: Page) {
+  return page.locator('[data-status-line]');
+}
+
+/** Opens the list of the people in the game. */
+async function openFriends(page: Page) {
+  await page.getByRole('button', { name: 'Friends', exact: true }).click();
+  const list = page.getByRole('dialog', { name: 'Friends' });
+  await expect(list).toBeVisible();
+  return list;
+}
+
+/** A game in the priory where the first person starts and the second plays the party's second character. */
+async function together(ana: Actor, ben: Actor) {
+  const { tableId, game } = await gameInThePriory({ starter: ana, friends: [ben] });
+  const [first, second] = game.view.party;
+  if (first === undefined || second === undefined) throw new Error('The party is too small.');
+  await ana.client.setSeat(tableId, second.id, ben.id);
+  await openGame(ana.page, tableId);
+  await openGame(ben.page, tableId);
+  return { tableId, first, second, party: game.view.party };
+}
+
+async function expectAccessible(page: Page, label: string): Promise<void> {
+  expect(describeViolations(await seriousViolations(page, test.info(), label))).toEqual([]);
+}
+
+test('friends see who plays whom, what a friend does, and who acted first', async ({ crew }) => {
+  crew.allowIssues(/409/);
+  const ana = await crew.person('Ana');
+  const ben = await crew.person('Ben');
+  const { tableId, second } = await together(ana, ben);
+
+  const people = await openFriends(ana.page);
+  await expect(people.getByRole('listitem').filter({ hasText: 'Ben' })).toContainText(second.name);
+  await expectAccessible(ana.page, 'friends');
+  await ana.page.keyboard.press('Escape');
+
+  // Ben moves the party, and Ana reads it beside the actions.
+  await send(ben.client, tableId, { command_type: 'move_party', direction: 'north' });
+  await expect(line(ana.page)).toContainText('Ben moved the party.');
+  await expect(line(ben.page)).not.toContainText('Ben moved');
+
+  // Ben's next act reaches the server before Ana's, which was sent for the game as it was.
+  await ana.page.route('**/game/commands', async (route) => {
+    await send(ben.client, tableId, { command_type: 'move_party', direction: 'south' });
+    await route.continue();
+  });
+  await ana.page.getByRole('application').first().focus();
+  await ana.page.keyboard.press('ArrowUp');
+  await expect(line(ana.page)).toContainText('Ben moved the party first.');
+});
+
+test('a person steps away, a friend stands in, and they hear of it when they come back', async ({ crew }) => {
+  const ana = await crew.person('Ana');
+  const ben = await crew.person('Ben');
+  const { tableId, first, second } = await together(ana, ben);
+
+  const people = await openFriends(ben.page);
+  await people.getByRole('button', { name: 'Step away' }).click();
+  await expect(
+    ben.page.getByText('You stepped away, and your friends can give orders for your characters.'),
+  ).toBeVisible();
+  await expect(
+    ana.page.getByText(`Ben is away. Anyone can give orders for ${second.name}.`).first(),
+  ).toBeVisible();
+  await expect((await openFriends(ana.page)).getByRole('listitem').filter({ hasText: 'Ben' })).toContainText(
+    'Away',
+  );
+  await ana.page.keyboard.press('Escape');
+
+  // Ana gives an order for Ben's character.
+  await send(ana.client, tableId, {
+    command_type: 'give_items',
+    character_id: second.id,
+    recipient_id: first.id,
+    item_ids: [],
+    coins: { gp: 1 },
+  });
+  const story = ana.page.getByRole('region', { name: 'Story' });
+  await expect(story.getByText(`Ana, for ${second.name}`)).toBeVisible();
+
+  await ben.page.getByRole('button', { name: "I'm back" }).click();
+  await expect(
+    ben.page.getByText(`While you were away, Ana gave orders for ${second.name}. ${second.name} gave away`).first(),
+  ).toBeVisible();
+  await expect(ben.page.getByRole('button', { name: "I'm back" })).toHaveCount(0);
+  await expect(story.getByText('Ben is back.')).toBeVisible();
+});
+
+test('a friend joins a running game with no character and adds one in town', async ({ crew }) => {
+  const ana = await crew.person('Ana');
+  const ben = await crew.person('Ben');
+  const { tableId, inviteCode, game } = await startGameWithNoReferee({ starter: ana });
+  await openGame(ana.page, tableId);
+  // Alone, the screen shows nobody.
+  await expect(ana.page.getByRole('button', { name: 'Friends', exact: true })).toHaveCount(0);
+  await expect(ana.page.getByText('No player')).toHaveCount(0);
+
+  await ana.page.getByRole('button', { name: 'Game menu' }).click();
+  await ana.page.getByRole('menuitem', { name: 'Invite friends' }).click();
+  const invite = ana.page.getByRole('dialog', { name: 'Invite friends' });
+  await expect(invite.getByRole('textbox')).toHaveValue(new RegExp(`/join/${inviteCode}$`));
+  await ana.page.keyboard.press('Escape');
+
+  await ben.client.joinTable(inviteCode);
+  await openGame(ben.page, tableId);
+  await expect(ana.page.getByText('Ben has no character in the party.')).toBeVisible();
+  const panel = ben.page;
+  await expect(panel.getByText('You have no character in the party.')).toBeVisible();
+  await expectAccessible(ben.page, 'no-character');
+  await panel.getByRole('button', { name: 'Add a character' }).click();
+  await panel
+    .getByRole('dialog', { name: 'Add a character' })
+    .getByRole('button', { name: 'Roll a character' })
+    .click();
+  await expect(panel.getByText('You have no character in the party.')).toHaveCount(0);
+  await expect(ana.page.getByText('Ben has no character in the party.')).toHaveCount(0);
+  const now = await ben.client.getGame(tableId);
+  expect(now.view.party).toHaveLength(game.view.party.length + 1);
+  expect(now.seats.filter((seat) => seat.user_id === ben.id)).toHaveLength(1);
+});
+
+test('one person gives a character to another, and the starter removes a person', async ({ crew }) => {
+  const ana = await crew.person('Ana');
+  const ben = await crew.person('Ben');
+  const { tableId, game } = await gameInThePriory({ starter: ana, friends: [ben] });
+  const [, second] = game.view.party;
+  if (second === undefined) throw new Error('The party is too small.');
+  await openGame(ana.page, tableId);
+  await openGame(ben.page, tableId);
+  await expect(ben.page.getByText('You can add a character when the party is back in town.')).toBeVisible();
+
+  await ana.page.getByRole('button', { name: second.name, exact: true }).click();
+  await ana.page.getByRole('button', { name: `More actions for ${second.name}` }).click();
+  await ana.page.getByRole('menuitem', { name: 'Give to Ben' }).click();
+  await expect(ana.page.getByRole('button', { name: `More actions for ${second.name}` })).toHaveCount(0);
+  await ana.page.keyboard.press('Escape');
+  await expect(
+    ana.page.getByRole('region', { name: 'Story' }).getByText(`Ana gave ${second.name} to Ben.`),
+  ).toBeVisible();
+  await expect(ben.page.getByText('You can add a character when the party is back in town.')).toHaveCount(0);
+
+  // Ben may not remove anyone.
+  const bens = await openFriends(ben.page);
+  await expect(bens.getByRole('button', { name: /More actions/ })).toHaveCount(0);
+
+  const people = await openFriends(ana.page);
+  await people.getByRole('button', { name: 'More actions for Ben' }).click();
+  await ana.page.getByRole('menuitem', { name: 'Remove from game' }).click();
+  const question = ana.page.getByRole('alertdialog', { name: 'Remove Ben from the game?' });
+  await question.getByRole('button', { name: 'Remove' }).click();
+  await expect(question).toHaveCount(0);
+  await expect(ana.page.getByRole('button', { name: 'Friends', exact: true })).toHaveCount(0);
+});
+
+test('on a phone the people open as a sheet, and a character with no player can be taken', async ({
+  crew,
+}) => {
+  const ana = await crew.person('Ana', { viewport: PHONE });
+  const ben = await crew.person('Ben');
+  const cy = await crew.person('Cy');
+  const { tableId, game } = await gameInThePriory({ starter: ana, friends: [ben, cy] });
+  const [, second] = game.view.party;
+  if (second === undefined) throw new Error('The party is too small.');
+  await ana.client.setSeat(tableId, second.id, cy.id);
+  // Cy leaves, and their character stays in the party with no player.
+  await cy.client.leaveTable(tableId);
+  await openGame(ana.page, tableId);
+  const people = await openFriends(ana.page);
+  await expect(people.getByRole('button', { name: 'Invite friends' })).toBeVisible();
+  await expectAccessible(ana.page, 'friends-phone');
+  await ana.page.keyboard.press('Escape');
+
+  await openGame(ben.page, tableId);
+  await expect(ben.page.getByText('No player').first()).toBeVisible();
+  await ben.page.getByRole('button', { name: `Play this character, ${second.name}` }).click();
+  await expect(
+    ben.page.getByRole('region', { name: 'Story' }).getByText(`Ben plays ${second.name} now.`),
+  ).toBeVisible();
+});

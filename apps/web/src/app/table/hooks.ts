@@ -5,6 +5,7 @@
  * `null` when the user isn't a referee or the referee lens is off, so referee interface disappears with them.
  */
 import type {
+  AwayPerson,
   DeclarationsState,
   FeedEntry,
   GameState,
@@ -13,6 +14,7 @@ import type {
   LevelRef,
   Member,
   Notes,
+  PersonActivity,
   PlayerView,
   RefereeState,
   Role,
@@ -32,7 +34,7 @@ import {
   canDeclare,
   canResolveRound,
   canSendCommand,
-  orderedMemberIds,
+  orderableMemberIds,
   type Permission,
   type PermissionContext,
 } from '../permissions';
@@ -128,6 +130,24 @@ export function useMembers(): Array<Member & { online: boolean }> {
 export function usePresence(): ReadonlySet<string> {
   const online = useTableStore((s) => s.online);
   return useMemo(() => new Set(online), [online]);
+}
+
+/** The people who are away, in a game with no referee. */
+export function useAwayPeople(): readonly AwayPerson[] {
+  return useTableStore((s) => s.away);
+}
+
+/**
+ * What the other people in a game with no referee are in the middle of, such as a walk. It never has the user, and it's
+ * empty at a table with a referee.
+ */
+export function useActivities(): readonly PersonActivity[] {
+  return useTableStore((s) => s.activities);
+}
+
+/** The party members for whom the round has waited so long that anyone here may declare for them. */
+export function useLongWaits(): readonly string[] {
+  return useTableStore((s) => s.longWaits);
 }
 
 /**
@@ -322,12 +342,15 @@ export function usePermissionContext(): PermissionContext {
   const game = useTableStore((s) => s.game);
   const settings = useTableStore((s) => s.table?.settings ?? null);
   const members = useTableStore((s) => s.table?.members);
+  const noReferee = useNoReferee();
+  const away = useTableStore((s) => s.away);
+  const longWaits = useTableStore((s) => s.longWaits);
   const lens = useLensSwitch();
   // The catalog says in which modes a command works, for the reason on a command that isn't legal now.
   const catalog = useCommandCatalog().data;
   return useMemo(
-    () => ({ userId, role, game, settings, lens, members, catalog }),
-    [userId, role, game, settings, lens, members, catalog],
+    () => ({ userId, role, game, settings, lens, members, catalog, noReferee, away, longWaits }),
+    [userId, role, game, settings, lens, members, catalog, noReferee, away, longWaits],
   );
 }
 
@@ -374,13 +397,13 @@ export function useCanResolveRound(options: { early?: boolean } = {}): Permissio
 
 /**
  * The IDs of the members in `party` whom the user can act for: those whose orders they give, and every one for a
- * referee. A companion whom the referee controls isn't in `party`, so none of them is listed.
+ * referee. In a game with no referee, the members they stand in for come after their own. A companion whom the referee controls isn't in `party`, so none of them is listed.
  */
 export function useControllableMembers(): readonly string[] {
   const ctx = usePermissionContext();
   return useMemo(() => {
     if (ctx.role === 'referee') return ctx.game?.view.party.map((m) => m.id) ?? [];
-    return orderedMemberIds(ctx);
+    return orderableMemberIds(ctx);
   }, [ctx]);
 }
 

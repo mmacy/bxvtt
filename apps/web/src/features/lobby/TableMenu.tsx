@@ -90,8 +90,8 @@ export function tableMenuItems(
 export interface GameMenuActions {
   save: () => void;
   openSaves: () => void;
-  /** Invites friends, or `undefined` while the game has no invite code for this person. */
-  invite?: () => void;
+  /** Opens the invite link. */
+  invite: () => void;
   openGameRules: () => void;
   openRules: () => void;
   openShortcuts: () => void;
@@ -104,12 +104,11 @@ export interface GameMenuActions {
 
 /** The items of the game menu, at a game with no referee. Nothing in it belongs to one role, because there is none. */
 export function gameMenuItems(actions: GameMenuActions): MenuEntry[] {
-  const { invite } = actions;
   return [
     { label: 'Save game', icon: 'save', shortcut: formatShortcut('mod+s'), onSelect: actions.save },
     { label: 'Saves', icon: 'download', onSelect: actions.openSaves },
     { type: 'separator' },
-    ...(invite === undefined ? [] : [{ label: 'Invite friends', icon: 'link' as const, onSelect: invite }]),
+    { label: 'Invite friends', icon: 'link', onSelect: actions.invite },
     { label: 'Game rules', icon: 'settings', onSelect: actions.openGameRules },
     { type: 'separator' },
     { label: 'Rules reference', icon: 'book', shortcut: formatShortcut('b'), onSelect: actions.openRules },
@@ -154,8 +153,7 @@ export function useTableMenu(
       ? gameMenuItems({
           save,
           openSaves: () => ui.setSavesOpen(true),
-          // The Friends popover comes with the people in the top bar. Until then the item copies the invite link.
-          invite: inviteCode === undefined ? undefined : () => void copyInviteLink(inviteCode),
+          invite: () => ui.setInviteOpen(true),
           openGameRules: () => ui.setSettingsOpen(true),
           openRules: () => ui.openCompendium(),
           openShortcuts: () => ui.setShortcutsOpen(true),

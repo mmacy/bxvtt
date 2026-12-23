@@ -25,6 +25,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from '@/ui';
 import { describeProblem, getApi, hasOwnScreen, underTitle, type ProblemMessage } from './api';
+import { actedFirstText } from './friendActs';
 import { toParamMap } from './params';
 import { canSendCommand, partyFullReason, type Permission, type PermissionContext } from './permissions';
 import { useTableStore, useTableStoreApi } from './table/context';
@@ -140,9 +141,9 @@ async function refreshGame(store: TableStore): Promise<void> {
 /** A failed request, in every result type below. */
 export type ErrorResult = { status: 'error'; message: string; problem: ProblemMessage };
 
-function errorResult(error: unknown, display: RefusalDisplay): ErrorResult {
+function errorResult(error: unknown, display: RefusalDisplay, store: TableStore): ErrorResult {
   const problem = describeProblem(error);
-  if (display === 'toast' && !hasOwnScreen(problem) && !gameMovedOn(error))
+  if (display === 'toast' && !hasOwnScreen(problem) && !gameMovedOn(error, store))
     toast.error(problem.title, { description: problem.detail, id: `problem-${problem.code}` });
   return { status: 'error', message: `${problem.title}. ${problem.detail}`.trim(), problem };
 }
@@ -150,11 +151,24 @@ function errorResult(error: unknown, display: RefusalDisplay): ErrorResult {
 /**
  * Whether an act in a game with no referee came too late, which its own notice says. The server sends that notice beside
  * most of these refusals, so an error toast would say it twice.
+ *
+ * @param error - The failure.
+ * @param store - The open table, to name the friend who acted first.
  */
-function gameMovedOn(error: unknown): boolean {
+function gameMovedOn(error: unknown, store?: TableStore): boolean {
   if (!isProblem(error, 'revision_conflict') || error.problem.no_referee !== true) return false;
-  announceNotice('table_changed', { noReferee: true });
+  announceNotice('table_changed', {
+    noReferee: true,
+    actedFirst: store === undefined ? null : actedFirst(error, store),
+  });
   return true;
+}
+
+/** What names the friend whose act came before a refused one, or `null` when the server names nobody. */
+function actedFirst(error: unknown, store: TableStore): string | null {
+  if (!isProblem(error, 'revision_conflict') || error.problem.acted_first === undefined) return null;
+  const { table, feed, baseTextContext } = store.getState();
+  return actedFirstText(table, feed, error.problem.acted_first, baseTextContext);
 }
 
 /** Keeps the latest value in a ref, for callbacks that must not change identity. */
@@ -308,11 +322,13 @@ function transmit(
         // At a table with a referee, a battle on the grid answers in its own words, because the player chose from a
         // state that has moved on.
         if (game.mode === 'tactical' && !noReferee) toast.info(TACTICAL_CONFLICT, { id: 'command-conflict' });
-        else announceNotice('table_changed', { noReferee });
+        else if (!noReferee) announceNotice('table_changed');
         await refreshGame(store);
+        // The friend's act is in the feed by now, so the sentence can say what it was.
+        if (noReferee) announceNotice('table_changed', { noReferee, actedFirst: actedFirst(error, store) });
         return { status: 'conflict' };
       }
-      return errorResult(error, display);
+      return errorResult(error, display, store);
     } finally {
       lane.inFlight = null;
       store.setState({ pendingCommand: null });
@@ -593,7 +609,7 @@ export function useSendDeclaration(): {
       const outcome = await run(work);
       if (outcome === null)
         return { status: 'skipped', reason: 'busy', message: 'Wait for your previous declaration to save.' };
-      if (!outcome.ok) return errorResult(outcome.error, options.display ?? 'toast');
+      if (!outcome.ok) return errorResult(outcome.error, options.display ?? 'toast', store);
       store.getState().receiveDeclarations(outcome.value);
       return { status: 'saved', declarations: outcome.value };
     },
@@ -621,7 +637,7 @@ export function useSendDeclaration(): {
       const outcome = await run((tableId) => getApi().resolveRound(tableId, options.fillWithHold ?? false));
       if (outcome === null)
         return { status: 'skipped', reason: 'busy', message: 'The round is already resolving.' };
-      if (!outcome.ok) return errorResult(outcome.error, display);
+      if (!outcome.ok) return errorResult(outcome.error, display, store);
       const result = outcome.value;
       store.getState().receiveGame(result.game);
       store.getState().receiveDeclarations(result.declarations);

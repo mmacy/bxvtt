@@ -26,6 +26,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Invite links to a game with no referee (`@bxvtt/web`, `@bxvtt/server`):** The page shows the adventure, who plays, the party, and what the party is doing before you join. `InvitedGame.mode` has what the party is doing.
 - **Return links (`@bxvtt/web`):** **Return link** in the profile menu makes a link that opens your games in another browser. **Replace link** ends the links you copied before, and **Sign out other browsers** also signs out every other browser. The home page offers the link after your first game begins.
 - **Coming back through a friend (`@bxvtt/web`):** In a game with no referee, open the invite link in a new browser and select **I'm already in**. A friend who is playing lets you in. The browser that had your place says so, with **Take it back** and **That was me**.
+- **Friends on the play screen (`@bxvtt/web`):** In a game with no referee, the play screen shows who is in the game and what they do. When you play alone, it shows none of this.
+  - **The people:** Select the avatars in the top bar to open **Friends**, which lists who plays which characters and who is away. **Invite friends** in the **Game menu** opens the invite link instead of copying it. The person who started the game can remove a friend during play.
+  - **What a friend does:** The line above the actions shows what a friend last did for the party, and a friend's walk with **Stop**. When a friend acts just before you, the line names them.
+  - **Stepping away:** **Step away** lets your friends give orders for your characters until you select **I'm back**. The story shows both names for such an order, and a notice tells you about the orders when you return.
+  - **Who plays whom:** Give a character to a friend from the character's sheet, or select **Play this character** for one with no player. A friend who joins with no character adds one while the party is in town.
 - **Refused requests (`@bxvtt/shared/client`):** The `onProblem` option of `BxvttClient` receives each problem that a request throws, with the token that the request sent.
 
 ### Changed

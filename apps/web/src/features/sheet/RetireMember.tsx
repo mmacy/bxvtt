@@ -1,9 +1,12 @@
 import { joinList, sessionModeWhen } from '@bxvtt/shared/text';
 import { useRef, useState } from 'react';
 import {
+  mayDecideFor,
   useGameMode,
   useIsReferee,
+  useNoReferee,
   useParty,
+  usePermissionContext,
   usePlayerView,
   useTableDetail,
   useTableUi,
@@ -57,6 +60,8 @@ function leavingText(name: string, dead: boolean, retainers: readonly string[], 
  */
 export function RetireMember({ person }: { person: CompanyEntry }) {
   const referee = useIsReferee();
+  const noReferee = useNoReferee();
+  const permission = usePermissionContext();
   const mode = useGameMode();
   const party = useParty();
   const view = usePlayerView();
@@ -68,7 +73,9 @@ export function RetireMember({ person }: { person: CompanyEntry }) {
   const [refusal, setRefusal] = useState<string | null>(null);
   const keepOpen = useRef(false);
 
-  if (mode === null || (!referee && !person.yours)) return null;
+  // In a game with no referee, anyone takes out a member whom nobody plays.
+  const mayRemove = person.yours || (noReferee && mayDecideFor(permission, person.id).allowed);
+  if (mode === null || (!referee && !mayRemove)) return null;
 
   const { name, dead } = person;
   // bxapi takes a member's retainers out with them, the dead ones too, so none of them can take the belongings.

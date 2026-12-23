@@ -8,6 +8,7 @@
  */
 import type { CloseReason, ConnectionStatus } from '@bxvtt/shared/client';
 import type {
+  AwayPerson,
   DeclarationsState,
   TacticalState,
   FeedEntry,
@@ -17,11 +18,14 @@ import type {
   LevelRef,
   MapPing,
   Notes,
+  PersonActivity,
+  Presence,
   Role,
   ServerMessage,
   RejoinRequestSummary,
   ServerMessageOf,
   TableDetail,
+  TownPlaceActivity,
   User,
 } from '@bxvtt/shared/protocol';
 import { contextFromPlayerView, emptyContext, type TextContext } from '@bxvtt/shared/text';
@@ -52,6 +56,10 @@ export type TableConnectionStatus = ConnectionStatus;
 /** What the store sends to the server outside HTTP. The session supplies it; a test supplies a fake. */
 export interface TableTransport {
   sendPing: (ping: MapPing) => void;
+  /** Tells the others which place in town the person has open, or that they have none. */
+  sendActivity?: (activity: TownPlaceActivity | null) => void;
+  /** Stops the walk that a friend is taking the party on. */
+  stopWalk?: (userId: string) => void;
   resync: () => void;
   /** Opens the connection again after it stopped because the game couldn't be loaded. */
   reconnect?: () => void;
@@ -79,6 +87,12 @@ export interface TableData {
   table: TableDetail | null;
   /** The IDs of the connected users. */
   online: readonly string[];
+  /** The people who are away. Only a game with no referee has any. */
+  away: readonly AwayPerson[];
+  /** The party members for whom the round has waited so long that anyone here may declare for them. */
+  longWaits: readonly string[];
+  /** What the other people in a game with no referee are in the middle of. Always empty at a table with a referee. */
+  activities: readonly PersonActivity[];
   /** The game for this user's role, or `null` in the lobby. */
   game: GameState | null;
   declarations: DeclarationsState | null;
@@ -142,6 +156,10 @@ export interface TableActions {
   removePing: (id: string) => void;
   /** Sends a map ping. */
   sendPing: (ping: MapPing) => void;
+  /** Tells the others in a game with no referee which place in town the person has open, or `null` for none. */
+  sendActivity: (activity: TownPlaceActivity | null) => void;
+  /** Stops the walk that a friend is taking the party on. */
+  stopWalk: (userId: string) => void;
   /** Asks the server for a new snapshot. */
   resync: () => void;
   /** Tries the connection once more after it stopped because the game couldn't be loaded. */
@@ -170,6 +188,9 @@ export function initialTableData(tableId: string): TableData {
     role: null,
     table: null,
     online: [],
+    away: [],
+    longWaits: [],
+    activities: [],
     game: null,
     declarations: null,
     tactical: null,
@@ -257,6 +278,10 @@ function roleFromTable(table: TableDetail, userId: string | undefined, fallback:
   return table.members.find((member) => member.user_id === userId)?.role ?? fallback;
 }
 
+function presenceOf(presence: Presence): Pick<TableData, 'online' | 'away' | 'longWaits'> {
+  return { online: presence.online, away: presence.away ?? [], longWaits: presence.long_waits ?? [] };
+}
+
 let noticeCounter = 0;
 
 /**
@@ -300,7 +325,8 @@ export function reduceServerMessage(
         role: message.role,
         rejoinRequests: message.rejoin_requests ?? [],
         table: message.table,
-        online: message.presence.online,
+        ...presenceOf(message.presence),
+        activities: message.activities ?? [],
         game,
         declarations: message.declarations,
         tactical: message.tactical ?? null,
@@ -318,7 +344,7 @@ export function reduceServerMessage(
       };
     }
     case 'presence':
-      return { online: message.presence.online };
+      return presenceOf(message.presence);
     case 'table':
       return { table: message.table, role: roleFromTable(message.table, state.user?.id, state.role) };
     case 'game': {
@@ -369,11 +395,14 @@ export function reduceServerMessage(
     case 'removed':
       return { removed: message.reason, removedBy: message.name ?? null };
     case 'error':
+      // A refused **Stop** says nothing about the connection. The line beside the actions says it.
+      if (message.refused === 'stop_walk') return {};
       return { connectionError: { code: message.code, detail: message.detail } };
     case 'rejoin_requests':
       return { rejoinRequests: message.requests };
-    // No screen shows any of these yet.
     case 'activities':
+      return { activities: message.activities };
+    // No screen shows either of these.
     case 'walk_stopped':
     case 'restore_question':
       return {};
@@ -445,6 +474,10 @@ export function createTableStore(
     removePing: (id) => set((state) => ({ pings: state.pings.filter((p) => p.id !== id) })),
 
     sendPing: (ping) => transport.sendPing(ping),
+
+    sendActivity: (activity) => transport.sendActivity?.(activity),
+
+    stopWalk: (userId) => transport.stopWalk?.(userId),
 
     resync: () => transport.resync(),
 

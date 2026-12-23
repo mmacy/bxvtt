@@ -30,7 +30,11 @@ export {
   canDeclare,
   canResolveRound,
   canSendCommand,
+  canStandIn,
+  hasSteppedAway,
   isReferee,
+  mayDecideFor,
+  orderableMemberIds,
   orderedMemberIds,
   partyFullReason,
   seatedMemberIds,
@@ -204,5 +208,6 @@ export { placeKey } from './places';
 export { useReaderInput } from './readerInput';
 export { usePlaceNews, useWatchPlace } from './placeNews';
 export { useActionLine } from './actionLine';
+export { friendActText } from './friendActs';
 export { arrivalPlaces, useArrival, useGameEntryAt } from './arrival';
 export type { ArrivalSheetPlace } from './arrival';

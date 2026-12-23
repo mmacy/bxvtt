@@ -6,6 +6,9 @@ import {
   canDeclare,
   canResolveRound,
   canSendCommand,
+  canStandIn,
+  mayDecideFor,
+  orderableMemberIds,
   orderedMemberIds,
   partyFullReason,
   seatedMemberIds,
@@ -285,5 +288,53 @@ describe('a full party', () => {
     expect(canSendCommand({ ...ruth, lens: false }, 'join_party').reason).toMatch(
       /^Turn on the referee lens/,
     );
+  });
+});
+
+describe('a game with no referee', () => {
+  const [BRENNA, WREN, OSRIC, TAMSIN] = ['Brenna', 'Wren', 'Osric', 'Tamsin'].map((name) =>
+    memberId(context('exploring', 'player'), name),
+  ) as [string, string, string, string];
+
+  /** Sam plays Brenna and Wren, Ruth plays Osric, and nobody plays Tamsin. */
+  function shared(away: Array<'Sam' | 'Ruth'> = [], longWaits: string[] = []): PermissionContext {
+    const base = context('exploring', 'player');
+    const game = structuredClone(base.game) as GameState;
+    game.seats = game.seats.map((seat) => (seat.member_id === TAMSIN ? { ...seat, user_id: null } : seat));
+    return {
+      ...base,
+      game,
+      noReferee: true,
+      longWaits,
+      away: away.map((name) => ({
+        user_id: base.members?.find((member) => member.name === name)?.user_id ?? '',
+        since: '2026-12-23T12:00:00Z',
+        stepped_away: true,
+      })),
+    };
+  }
+
+  it('lets a person order their own characters and the ones that nobody plays', () => {
+    expect(orderableMemberIds(shared())).toEqual([BRENNA, WREN, TAMSIN]);
+    expect(canControlMember(shared(), OSRIC)).toEqual({ allowed: false, reason: 'Ruth plays Osric.' });
+  });
+
+  it('lets a friend stand in for a player who is away, but not decide what lasts', () => {
+    const ctx = shared(['Ruth']);
+    expect(orderableMemberIds(ctx)).toEqual([BRENNA, WREN, OSRIC, TAMSIN]);
+    expect(mayDecideFor(ctx, OSRIC)).toEqual({ allowed: false, reason: 'Ruth plays Osric.' });
+    expect(mayDecideFor(ctx, TAMSIN).allowed).toBe(true);
+  });
+
+  it('leaves a person who stepped away only their own characters', () => {
+    const ctx = shared(['Sam', 'Ruth']);
+    expect(orderableMemberIds(ctx)).toEqual([BRENNA, WREN]);
+    expect(canStandIn(ctx, OSRIC)).toBe(false);
+  });
+
+  it('opens only the round to others after a long wait', () => {
+    const ctx = shared([], [OSRIC]);
+    expect(canStandIn(ctx, OSRIC)).toBe(true);
+    expect(canControlMember(ctx, OSRIC).allowed).toBe(false);
   });
 });
