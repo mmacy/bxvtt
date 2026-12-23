@@ -7,7 +7,7 @@ import type { Page, WebSocketRoute } from '@playwright/test';
 import type { User } from '@bxvtt/shared/protocol';
 import { expect, sdkClient, test, type Actor, type Crew } from './support/fixtures';
 import { screenshot } from './support/referee';
-import { createCharacter, openTable } from './support/table';
+import { createCharacter, openTable, openStory } from './support/table';
 
 /** A started game of The Drowned Bell that Sam joined through the invite link. */
 interface RejoinTable {
@@ -56,7 +56,9 @@ async function joinedTable(crew: Crew): Promise<RejoinTable> {
   const flarg = await createCharacter(client, { name: 'Flarg', classId: 'fighter' }, table.id);
   await client.addToRoster(table.id, flarg.id);
   await ruth.client.startGame(table.id, { adventure_id: 'sample:the-drowned-bell', seed: 1981 });
-  await expect(sam.page.getByRole('heading', { name: 'Hollin Ferry', level: 2 })).toBeVisible({
+  await expect(
+    sam.page.getByRole('main').getByRole('heading', { name: 'Hollin Ferry', level: 2 }),
+  ).toBeVisible({
     timeout: 20_000,
   });
   await expectSeat(sam.page);
@@ -186,8 +188,8 @@ test.describe('rejoining a table', () => {
     expect(characters.items.map((character) => character.name)).toEqual(['Flarg']);
 
     // The feed says who let Sam back in.
-    await page.getByRole('tablist', { name: 'Table panels' }).getByRole('tab', { name: /^Feed/ }).click();
-    await expect(page.getByRole('region', { name: 'Feed entries' })).toContainText(
+    await openStory(page);
+    await expect(page.getByRole('region', { name: 'Story' })).toContainText(
       'Ruth let Sam back into the table.',
     );
     expect((await ruth.client.listRejoinRequests(tableId)).items).toEqual([]);

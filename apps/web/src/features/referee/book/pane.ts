@@ -5,6 +5,7 @@
  */
 import { useCallback } from 'react';
 import { useAdventureBook, usePreferences } from '@/app';
+import { layout } from '@/ui/tokens';
 import { playBookRoom, useWindowSize } from '@/ui/layout/bookRoom';
 
 export interface PlayPane {
@@ -18,14 +19,22 @@ export interface PlayPane {
   covered: boolean;
 }
 
+/** The width of the page column, open or collapsed. A window with room for the pane always has room for the column. */
+function pageWidth(collapsed: boolean): number {
+  return collapsed ? layout.railWidth : layout.sceneWidth;
+}
+
 /** The module's form on the play screen. */
 export function usePlayPane(): PlayPane {
   const open = useAdventureBook((s) => s.open && s.screen === 'play');
   const dockWidth = usePreferences((s) => s.dockWidth);
   const dockCollapsed = usePreferences((s) => s.dockCollapsed);
+  const pageCollapsed = usePreferences((s) => s.pageCollapsed);
   const stored = usePreferences((s) => s.bookCovered);
   // The play screen always shows its tool rail at a width that has room for a pane.
-  const fits = useWindowSize((width) => playBookRoom(width, true, dockCollapsed ? 0 : dockWidth).fits);
+  const fits = useWindowSize(
+    (width) => playBookRoom(width, true, dockCollapsed ? 0 : dockWidth, pageWidth(pageCollapsed)).fits,
+  );
   return { open, fits, form: open && fits ? 'pane' : 'drawer', covered: open && fits && stored };
 }
 
@@ -40,6 +49,7 @@ export function useShowMap(): () => void {
     const preferences = usePreferences.getState();
     if (!book.open || book.screen !== 'play' || !preferences.bookCovered) return;
     const dock = preferences.dockCollapsed ? 0 : preferences.dockWidth;
-    if (playBookRoom(window.innerWidth, true, dock).fits) preferences.set('bookCovered', false);
+    if (playBookRoom(window.innerWidth, true, dock, pageWidth(preferences.pageCollapsed)).fits)
+      preferences.set('bookCovered', false);
   }, []);
 }

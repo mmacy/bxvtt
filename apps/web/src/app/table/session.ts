@@ -8,6 +8,7 @@
 import { TableConnection } from '@bxvtt/shared/client';
 import { useEffect, useSyncExternalStore } from 'react';
 import { toast } from '@/ui';
+import { useActionLine } from '../actionLine';
 import { getApi } from '../api';
 import { createTableStore, type TableStore } from './store';
 
@@ -46,12 +47,8 @@ function subscribeSessions(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
-/** An action in a game with no referee that came after someone else's. */
-const GAME_CHANGED = {
-  title: 'The game changed',
-  description: 'Look at what changed, then try again.',
-  tone: 'info',
-} as const;
+/** What a game with no referee says of an act that came too late. */
+export const GAME_CHANGED = 'The game changed before you acted.';
 
 const NOTICE_TEXT: Record<string, { title: string; description: string; tone: 'info' | 'success' }> = {
   table_changed: {
@@ -80,19 +77,26 @@ const NOTICE_TEXT: Record<string, { title: string; description: string; tone: 'i
 const GAME_NOTICE_TITLE: Record<string, string> = { game_restored: 'Save restored' };
 
 /**
- * Shows the toast for a notice. `table_changed` reuses one toast so a burst of conflicts shows one notice.
+ * Shows a notice. `table_changed` reuses one toast so a burst of conflicts shows one notice, and in a game with no referee
+ * it goes in the line beside the actions while that line is on screen.
  *
  * @param code - The notice's code.
  * @param options - Whether the game has no referee, and the server's sentence, which such a game shows.
  */
 export function announceNotice(code: string, options: { noReferee?: boolean; detail?: string } = {}): void {
   const id = `notice-${code}`;
-  if (options.noReferee === true && code !== 'table_changed') {
+  if (options.noReferee === true) {
+    if (code === 'table_changed') {
+      const line = useActionLine.getState();
+      if (line.onScreen) line.setNotice(GAME_CHANGED);
+      else toast.info(GAME_CHANGED, { id });
+      return;
+    }
     const title = GAME_NOTICE_TITLE[code];
     if (title !== undefined) toast.info(title, { description: options.detail, id });
     return;
   }
-  const text = options.noReferee === true ? GAME_CHANGED : NOTICE_TEXT[code];
+  const text = NOTICE_TEXT[code];
   if (text === undefined) return;
   const show = text.tone === 'success' ? toast.success : toast.info;
   show(text.title, { description: text.description, id });

@@ -4,7 +4,7 @@
 import type { PinAnnotation } from '@bxvtt/shared/protocol';
 import { LIMITS } from '@bxvtt/shared/protocol';
 import { useState } from 'react';
-import { useMember } from '@/app';
+import { useAlone, useMember, useNoReferee } from '@/app';
 import { Button, Checkbox, Dialog, Field, Textarea } from '@/ui';
 import styles from './explore.module.css';
 
@@ -18,6 +18,8 @@ export interface NewPinDialogProps {
 
 /** Writes the note of a new pin. */
 export function NewPinDialog({ open, referee, onCancel, onSave }: NewPinDialogProps) {
+  const noReferee = useNoReferee();
+  const alone = useAlone();
   const [text, setText] = useState('');
   const [refereesOnly, setRefereesOnly] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -50,7 +52,11 @@ export function NewPinDialog({ open, referee, onCancel, onSave }: NewPinDialogPr
       description={
         refereesOnly
           ? 'Only referees can see this pin and its note. Players never receive it.'
-          : 'Everyone at the table can see this pin and its note on this level.'
+          : noReferee
+            ? alone
+              ? undefined
+              : 'Everyone can see this pin.'
+            : 'Everyone at the table can see this pin and its note on this level.'
       }
       size="sm"
       footer={

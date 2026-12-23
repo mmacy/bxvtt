@@ -338,7 +338,7 @@ const IN_GAME: Record<string, ProblemText> = {
     title: "The game can't be loaded",
     detail: 'The game service no longer has this game.',
   },
-  revision_conflict: { title: 'The game changed', detail: 'Look at what changed, then try again.' },
+  revision_conflict: { title: 'The game changed before you acted', detail: '' },
   declarations_incomplete: {
     title: 'Not everyone has declared',
     detail: 'The round resolves when every character who can act has declared.',
@@ -531,10 +531,6 @@ function textInGame(problem: Problem): ProblemText | null {
       return problem.acted_first === undefined
         ? wholeSentence(problem.detail)
         : (IN_GAME.revision_conflict ?? null);
-    case 'revision_conflict':
-      return problem.acted_first === undefined
-        ? { title: 'The game changed before you acted', detail: '' }
-        : null;
     case 'rejoin_member_online':
       return name == null
         ? UNKNOWN_PROBLEM

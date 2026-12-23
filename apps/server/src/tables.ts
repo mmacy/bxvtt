@@ -1459,8 +1459,7 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
         new Set(body.entry_ids).size === current.length &&
         body.entry_ids.every((id) => current.includes(id));
       // Someone added or removed a character before this order of the old party arrived.
-      if (!same && !tables.isRefereed(tableId))
-        throw new ApiError('revision_conflict', CHANGED_BEFORE.unnamed);
+      if (!same && !tables.isRefereed(tableId)) throw new ApiError('revision_conflict', CHANGED_BEFORE);
       if (!same) {
         throw new ApiError('validation_error', 'List every roster entry exactly once.', {
           errors: [{ path: ['entry_ids'], message: 'must list every roster entry exactly once' }],

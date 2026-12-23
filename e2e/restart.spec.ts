@@ -8,7 +8,7 @@ import { expect, test } from './support/fixtures';
 import { moveWithKey } from './support/party-actions';
 import { screenshot } from './support/referee';
 import { restartServer } from './support/server';
-import { enterDungeon, openTable, setupTable } from './support/table';
+import { enterDungeon, openTable, setupTable, openStory } from './support/table';
 
 /** Problems a page reports while the server is down. That is the point of these tests. */
 const SERVER_DOWN =
@@ -52,8 +52,8 @@ test('the table reconnects after the server restarts, with its state intact', as
     await expect(page.getByText('The party is at 14, 22')).toBeAttached();
     await expect(page.getByRole('banner').getByText('Exploring', { exact: true })).toBeVisible();
   }
-  await sam.page.getByRole('tablist', { name: 'Table panels' }).getByRole('tab', { name: /^Feed/ }).click();
-  await expect(sam.page.getByRole('region', { name: 'Feed entries' })).toContainText(
+  await openStory(sam.page);
+  await expect(sam.page.getByRole('region', { name: 'Story' })).toContainText(
     'Hold the torch higher, Clarence.',
   );
   await sam.page.getByRole('tablist', { name: 'Table panels' }).getByRole('tab', { name: 'Journal' }).click();

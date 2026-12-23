@@ -946,7 +946,13 @@ async function feedLineTexts(feed: Locator): Promise<string[]> {
 
 async function longNameBattle(crew: Crew, viewport: { width: number; height: number }) {
   const ruth = await crew.person('Ruth');
-  const sam = await crew.person('Sam', { viewport, playbackSpeed: 'normal', startPaused: true });
+  const sam = await crew.person('Sam', {
+    viewport,
+    playbackSpeed: 'normal',
+    startPaused: true,
+    // The board at its full width beside the dock.
+    pageCollapsed: true,
+  });
   const classes = ['fighter', 'fighter', 'cleric', 'fighter'] as const;
   const setup = await setupTable({
     name: 'Long names',
@@ -1417,7 +1423,11 @@ test.describe('the label row under the track (spec 217, D-1 and D-2)', () => {
     autoResolve = true,
   ) => {
     const ruth = await crew.person('Ruth', { playbackSpeed: 'fastest', startPaused: false });
-    const sam = await crew.person('Sam', { playbackSpeed: 'fastest', startPaused: false });
+    const sam = await crew.person('Sam', {
+      playbackSpeed: 'fastest',
+      startPaused: false,
+      pageCollapsed: true,
+    });
     const classes = [
       'fighter',
       'thief',

@@ -19,6 +19,7 @@ import {
 } from 'react';
 import {
   OrdersMark,
+  useAlone,
   PersonToken,
   kindPhrase,
   levelClassLine,
@@ -640,6 +641,7 @@ function PersonRow({
   onOpen,
 }: PersonRowProps) {
   const ctx = useTextContext();
+  const alone = useAlone();
   const { member, dead } = person;
   const shown = member ?? person.companion;
   const follower = person.kind !== 'player_character';
@@ -664,6 +666,7 @@ function PersonRow({
         {rowDescription(person, {
           newLevel,
           secretHp,
+          alone,
           notes: [
             ...(light ? [lightRowText(light).toLowerCase()] : []),
             ...effects.map((e) => effectLabel(e.kind, ctx).toLowerCase()),

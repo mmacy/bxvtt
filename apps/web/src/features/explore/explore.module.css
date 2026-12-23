@@ -35,9 +35,8 @@
 /* Floating chrome. The surfaces are small and translucent so the map stays the brightest thing on screen. */
 
 /*
- * The bar of map controls. On a wide stage it is the toolbar at the top right, which keeps clear of the scene panel.
- * On a compact stage, narrower than 800 px (breakpoints.stageCompact in tokens.ts), the scene panel covers the top,
- * so the bar moves to the bottom left, clear of the camera controls and the minimap button on the right.
+ * The bar of map controls, at the top right. On a phone the scene panel covers the top, so the bar moves to the bottom
+ * left, clear of the camera controls on the right.
  */
 .mapBar {
   position: absolute;
@@ -47,27 +46,21 @@
   display: grid;
   justify-items: end;
   gap: var(--space-2);
-  max-width: calc(100% - var(--scene-width) - 3 * var(--space-3));
+  max-width: calc(100% - 2 * var(--space-3));
   pointer-events: none;
 }
 
-@container stage (width < 800px) {
-  .mapBar {
-    top: auto;
-    right: auto;
-    bottom: var(--space-3);
-    left: var(--space-3);
-    justify-items: start;
-    max-width: calc(100% - 2 * var(--space-3) - 2 * var(--control-lg) - var(--space-2));
-  }
+.stage[data-compact] .mapBar {
+  top: auto;
+  right: auto;
+  bottom: var(--space-3);
+  left: var(--space-3);
+  justify-items: start;
+  max-width: calc(100% - 2 * var(--space-3) - 2 * var(--control-lg) - var(--space-2));
 }
 
 .mapBar > * {
   pointer-events: auto;
-}
-
-.themeSwitch {
-  box-shadow: none;
 }
 
 .levelName {
@@ -207,23 +200,12 @@
   position: relative;
 }
 
-.minimapHide {
-  position: absolute;
-  top: var(--space-1);
-  right: var(--space-1);
-  background: color-mix(in srgb, var(--color-surface-2) 80%, transparent);
-}
-
-.minimapShow {
-  box-shadow: var(--shadow-2);
-}
-
 .chromeSide {
   position: absolute;
-  top: 50%;
+  /* Below the map's bar, where the panel of a fight leaves the most room. */
+  top: calc(var(--space-3) + 76px);
   right: var(--space-3);
   z-index: var(--z-raised);
-  transform: translateY(-50%);
 }
 
 .cameraControls {
@@ -981,8 +963,8 @@
 }
 
 /*
- * On a compact stage the list isn't under a button. It rises from just above "More map options", over the camera
- * controls, and stops below an open scene panel. MapStage sets how far it rises and how much room it has.
+ * On a phone the list rises from just above the **Map** menu's button, over the camera controls, and stops below an open
+ * scene panel. MapStage sets how far it rises and how much room it has.
  */
 .pinsPanel[data-placement='above'] {
   position: absolute;
@@ -1076,4 +1058,60 @@
   display: flex;
   gap: var(--space-1);
   margin-inline-start: calc(-1 * var(--space-2));
+}
+
+/* The room at the top of the page column. The story under it keeps at least its own third of the column. */
+.room {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  min-height: 0;
+  max-height: 62%;
+  border-bottom: var(--border-hair) solid var(--color-border);
+}
+
+.roomHeader {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-3) var(--space-2) var(--space-4);
+}
+
+.roomTitle {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin: 0;
+  color: var(--color-text-strong);
+  font-family: var(--font-display);
+  font-variation-settings: var(--font-display-plain);
+  font-size: var(--text-2xl);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-snug);
+  overflow-wrap: anywhere;
+}
+
+.roomTitle:focus-visible {
+  border-radius: var(--radius-sm);
+  outline: var(--border-thick) solid var(--color-focus);
+  outline-offset: var(--space-0-5);
+}
+
+.roomFold {
+  flex: none;
+  margin-inline-start: auto;
+}
+
+.roomBody {
+  display: grid;
+  gap: var(--space-2);
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 var(--space-4) var(--space-3);
+  scrollbar-width: thin;
+}
+
+.roomBody:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring-inset);
 }

@@ -38,12 +38,15 @@ export async function expectSiteInfo(page: Page): Promise<void> {
     .filter({ hasText: /^(bxvtt|bxapi|osrlib)/ })
     .last();
   await expect(version).toBeVisible();
-  // The same place on every screen: the bottom left corner of the window.
+  // The same place on every screen: the bottom left corner of the window, or of what stands beside the page column.
+  const column = page.getByRole('complementary', { name: 'Room and story' });
+  const columnBox = (await column.count()) > 0 ? await column.boundingBox() : null;
+  const left = columnBox === null ? 0 : columnBox.x + columnBox.width;
   const size = page.viewportSize();
   const box = await link.boundingBox();
   const versionBox = await version.boundingBox();
   if (size === null || box === null || versionBox === null) throw new Error('The link has no box.');
-  expect(box.x, 'link distance from the left edge').toBeLessThan(60);
+  expect(box.x - left, 'link distance from the left edge').toBeLessThan(60);
   expect(
     size.height - (versionBox.y + versionBox.height),
     'version distance from the bottom edge',

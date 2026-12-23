@@ -6,33 +6,18 @@ import {
   roomName,
   type TextContext,
 } from '@bxvtt/shared/text';
-import {
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type CSSProperties,
-  type ReactNode,
-} from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import {
   arrivalPlaces,
-  cachesNotEmptied,
-  featuresToUse,
-  pileContentsSentence,
   placeKey,
-  rolledTreasureNumbers,
   scopedStorage,
-  treasureRowText,
   useAction,
   useArrival,
-  useCanSend,
   useCombatStage,
   useGameEntryAt,
   useHere,
-  useLegalCommand,
   useMapBus,
+  usePlaceNews,
   usePlayerTextContext,
   usePlayerView,
   useRefereeLens,
@@ -42,8 +27,6 @@ import {
   useTableUser,
   type ArrivalSheetPlace,
   type Here,
-  type HereFeature,
-  type Permission,
 } from '@/app';
 import {
   ArrivalSheet,
@@ -56,27 +39,14 @@ import {
   Prose,
   StageLiveRegion,
   cx,
-  type BadgeTone,
-  type IconName,
-  type MenuEntry,
 } from '@/ui';
 import {
-  cacheMoreEntries,
-  cacheSnippet,
   doorEntries,
-  doorsHere,
   featureUseEntries,
-  featureUseEntry,
-  guardedReason,
   joinGroups,
-  openTrapsHere,
-  stairsHere,
-  takeLabel,
   transitionAction,
-  transitionDescription,
   townEntries,
   treasureEntries,
-  type ActionContext,
 } from './actions';
 import { useMapFeedback, type SceneRect } from './feedback';
 import { useActionContext, useDungeonNames, useSessionDoors } from './hooks';
@@ -85,6 +55,7 @@ import { doorLoreKey } from './levels';
 import { levelKey } from '@/map';
 import { isStageCompact, sameStage, sceneMaxHeight, windowStage, type StageSize } from './sceneSize';
 import { useMoveParty } from './useMoveParty';
+import { ThingsList, treasureTrapBadge, useThings } from './SceneThings';
 import styles from './explore.module.css';
 
 const prefs = scopedStorage('explore');
@@ -194,253 +165,6 @@ function arrivalHasDungeonText(arrival: { dungeon: { description: string } | nul
   return arrival.dungeon !== null && arrival.dungeon.description.trim() !== '';
 }
 
-type KnownTrapState = 'found' | 'sprung' | 'removed';
-
-/**
- * The badge for a trap the party knows about: beside a treasure, beside a door, or beside the room's name in the
- * header for a room trap.
- */
-export function treasureTrapBadge(state: KnownTrapState): {
-  label: string;
-  tone: BadgeTone;
-  icon?: IconName;
-} {
-  switch (state) {
-    case 'found':
-      return { label: 'Trapped', tone: 'warning', icon: 'trap' };
-    case 'sprung':
-      return { label: 'Trap sprung', tone: 'neutral' };
-    case 'removed':
-      return { label: 'Trap disarmed', tone: 'neutral' };
-  }
-}
-
-/**
- * The accessible name of a treasure's More menu, which differs for each treasure when several lie here.
- *
- * @param cache - The treasure.
- * @param count - How many treasures here have a More menu.
- * @param numbers - The rolled treasures' numbers, from `rolledTreasureNumbers`.
- */
-export function treasureMoreLabel(
-  cache: Pick<HereFeature, 'id' | 'description'>,
-  count: number,
-  numbers: ReadonlyMap<string, number> = new Map(),
-): string {
-  if (count <= 1) return 'More for this treasure';
-  const snippet = cacheSnippet(cache);
-  return snippet === null ? `More for treasure ${numbers.get(cache.id) ?? 1}` : `More for ${snippet}`;
-}
-
-interface RowProps {
-  icon: IconName;
-  children: ReactNode;
-  action?: ReactNode;
-}
-
-function Row({ icon, children, action }: RowProps) {
-  return (
-    <li className={styles.sceneRow}>
-      <Icon name={icon} size={16} className={styles.sceneRowIcon} />
-      <div className={styles.sceneRowText}>{children}</div>
-      {action && <div className={styles.sceneRowAction}>{action}</div>}
-    </li>
-  );
-}
-
-const MENU_HELP = {
-  Door: 'Choose what to do with this door',
-} as const;
-
-/** One action as a button, or several as a menu. */
-function Actions({ entries, label }: { entries: MenuEntry[]; label: keyof typeof MENU_HELP }) {
-  const actionable = entries.filter((entry) => entry.type !== 'label' && entry.type !== 'separator');
-  if (actionable.length === 0) return null;
-  const [only] = actionable;
-  if (actionable.length === 1 && only && (only.type === undefined || only.type === 'item')) {
-    return (
-      <Button
-        size="sm"
-        variant="secondary"
-        disabled={only.disabled}
-        disabledReason={only.disabledReason}
-        onClick={() => only.onSelect?.()}
-      >
-        {only.label}
-      </Button>
-    );
-  }
-  return (
-    <DropdownMenu
-      align="end"
-      items={entries}
-      trigger={
-        <Button size="sm" variant="secondary" iconEnd="chevron-down" tooltip={MENU_HELP[label]}>
-          {label}
-        </Button>
-      }
-    />
-  );
-}
-
-/** Whether `take_treasure` is legal now, and whether the viewer may send it. */
-interface TakeState {
-  legal: boolean;
-  permission: Permission;
-}
-
-/**
- * The dropped goods on the party's cell: what lies there, from the pile's coins and contents, and the Pick up
- * button. Its visible label is short, and its accessible name says what it picks up.
- */
-function PileRow({ here, take, ctx }: { here: Here; take: TakeState; ctx: ActionContext }) {
-  const contentsId = useId();
-  const text = usePlayerTextContext();
-  const contents = here.pile === null ? '' : pileContentsSentence(here.pile, text);
-  const action = take.legal ? (
-    <Button
-      size="sm"
-      variant="secondary"
-      aria-label="Pick up dropped goods"
-      aria-describedby={contents === '' ? undefined : contentsId}
-      disabled={!take.permission.allowed}
-      disabledReason={take.permission.reason}
-      onClick={() => ctx.run({ command_type: 'take_treasure', feature_id: 'pile' })}
-    >
-      Pick up
-    </Button>
-  ) : undefined;
-  return (
-    <Row icon="coins" action={action}>
-      <span>Dropped goods lie here.</span>
-      {contents !== '' && (
-        <span id={contentsId} className={styles.sceneSub}>
-          {contents}
-        </span>
-      )}
-    </Row>
-  );
-}
-
-/**
- * One treasure where the party stands: its description, the trap the party knows about, and its actions. Take
- * is a button of its own, and the rest of the actions sit in the More menu. An emptied treasure stays on the list
- * with an "Emptied" badge and no actions. A treasure out of reach says to step closer while the party explores.
- */
-function TreasureRow({
-  cache,
-  list,
-  menus,
-  here,
-  take,
-  ctx,
-}: {
-  cache: HereFeature;
-  /** Every treasure on the list, for the rolled treasures' numbers. */
-  list: readonly HereFeature[];
-  /** How many treasures on the list have a More menu. */
-  menus: number;
-  here: Here;
-  take: TakeState;
-  ctx: ActionContext;
-}) {
-  const descriptionId = useId();
-  const text = treasureRowText(cache, list);
-  if (cache.emptied) {
-    return (
-      <Row icon="chest">
-        <span className={styles.sceneLine}>
-          <span className={styles.sceneMuted}>{text}</span>
-          <Badge tone="neutral">Emptied</Badge>
-        </span>
-      </Row>
-    );
-  }
-  const badge = cache.trapState ? treasureTrapBadge(cache.trapState) : null;
-  const guarded = guardedReason(ctx, cache);
-  const more = cache.inReach ? cacheMoreEntries(ctx, cache) : [];
-  const showTake = cache.inReach && take.legal;
-  const action =
-    showTake || more.length > 0 ? (
-      <div className={styles.sceneRowButtons}>
-        {showTake && (
-          <Button
-            size="sm"
-            variant="secondary"
-            aria-describedby={descriptionId}
-            disabled={guarded !== null || !take.permission.allowed}
-            disabledReason={guarded ?? take.permission.reason}
-            onClick={() => ctx.run({ command_type: 'take_treasure', feature_id: cache.id })}
-          >
-            {takeLabel(cache)}
-          </Button>
-        )}
-        {more.length > 0 && (
-          <DropdownMenu
-            align="end"
-            items={more}
-            trigger={
-              <IconButton
-                icon="more"
-                size="sm"
-                variant="ghost"
-                label={treasureMoreLabel(cache, menus, rolledTreasureNumbers(list))}
-              />
-            }
-          />
-        )}
-      </div>
-    ) : undefined;
-  return (
-    <Row icon="chest" action={action}>
-      <span className={styles.sceneLine}>
-        <span id={descriptionId}>{text}</span>
-        {cache.guarded && <Badge tone="danger">Guarded</Badge>}
-        {badge && (
-          <Badge tone={badge.tone} icon={badge.icon}>
-            {badge.label}
-          </Badge>
-        )}
-      </span>
-      {here.exploring && !cache.inReach && <span className={styles.sceneSub}>Step closer to reach it.</span>}
-    </Row>
-  );
-}
-
-/**
- * One feature where the party stands: its description, which the latest view states, and for a feature the party
- * can work, such as a lever, a button with the author's label. bxapi's reasons disable the button while it would
- * refuse the act. A feature the party can't reach from its square has no button, and says to step closer while the
- * party explores.
- */
-function FeatureRow({ feature, here, ctx }: { feature: HereFeature; here: Here; ctx: ActionContext }) {
-  const descriptionId = useId();
-  const usable = featuresToUse(here).some((candidate) => candidate.id === feature.id);
-  const entry = usable ? featureUseEntry(ctx, feature) : null;
-  const action = entry ? (
-    <Button
-      size="sm"
-      variant="secondary"
-      aria-describedby={feature.description.trim() === '' ? undefined : descriptionId}
-      disabled={entry.disabled}
-      disabledReason={entry.disabledReason}
-      onClick={() => entry.onSelect?.()}
-    >
-      {entry.label}
-    </Button>
-  ) : undefined;
-  const outOfReach = here.exploring && feature.useLabel !== '' && !usable;
-  return (
-    <Row
-      icon={feature.kind === 'construction_trick' ? 'search' : feature.useLabel !== '' ? 'hand' : 'eye'}
-      action={action}
-    >
-      <span id={descriptionId}>{feature.description}</span>
-      {outOfReach && <span className={styles.sceneSub}>Step closer to reach it.</span>}
-    </Row>
-  );
-}
-
 /** The browser-storage name of the hold on a table's scene panel for one user. */
 function heldStorageKey(tableId: string, userId: string): string {
   return `scene.held.${tableId}.${userId}`;
@@ -481,9 +205,15 @@ function SceneShortcut({ run }: { run: () => void }) {
 export function ScenePanel({
   onStage = true,
   underNotice = false,
+  docked = false,
 }: {
   onStage?: boolean;
   underNotice?: boolean;
+  /**
+   * Whether the page column shows the room, so the panel draws nothing over the map. It goes on following the party
+   * and announcing each new place.
+   */
+  docked?: boolean;
 }) {
   const here = useHere();
   const view = usePlayerView();
@@ -492,8 +222,6 @@ export function ScenePanel({
   // The announcement names places as the players know them, like everything else on the panel (ruling 94).
   const ctxText = usePlayerTextContext();
   const doorLore = useSessionDoors();
-  const takeLegal = useLegalCommand('take_treasure') !== null;
-  const takePermission = useCanSend('take_treasure');
   const lens = useRefereeLens();
   const me = useTableUser()?.id ?? null;
   const tableId = useTableId();
@@ -570,6 +298,8 @@ export function ScenePanel({
   const contentId = useId();
   const bodyId = useId();
 
+  // Beside the page column the panel only speaks, and it is measured afresh when a narrower window draws it.
+  const drawn = onStage && !docked;
   const area = here?.area ?? null;
   const areaId = area?.id ?? null;
   const place = here === null ? null : placeKey(here.dungeonId, here.levelNumber, areaId);
@@ -586,12 +316,13 @@ export function ScenePanel({
     arrival.level.description.trim() !== '' &&
     !arrivalHasDungeonText(arrival);
   const showSingleHeading = !(singleIsLevel && area === null);
-  const stairs = stairsHere(here);
-  // The way back to town shows while the player view says the party can take it, as the action bar's button does.
-  const townExit = here !== null && view !== null && view.can_travel_to_town;
-  const openCaches = here === null ? [] : cachesNotEmptied(here);
-  const doors = view === null ? [] : doorsHere(view);
-  const openTraps = view === null ? [] : openTrapsHere(view);
+  const things = useThings();
+  const changed = usePlaceNews((s) => s.news?.text === true && s.news.place === place);
+  const stairs = things?.stairs ?? [];
+  const townExit = things?.townExit === true;
+  const openCaches = things?.openCaches ?? [];
+  const doors = things?.doors ?? [];
+  const openTraps = things?.openTraps ?? [];
   // Something new to act on opens the panel on a first visit. A door or a passage alone doesn't, because the party
   // usually walks in through the door the list would show (lead decision 8).
   const somethingToActOn =
@@ -729,7 +460,7 @@ export function ScenePanel({
   // Off the stage, the map belongs to the fight. A press that picks a square while the pick has folded the panel
   // leaves the reader's own choice alone.
   useEffect(() => {
-    if (!onStage || pickFolds || held) return;
+    if (!drawn || pickFolds || held) return;
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target;
       if (target instanceof HTMLCanvasElement && target.getAttribute('aria-roledescription') === 'map')
@@ -737,7 +468,7 @@ export function ScenePanel({
     };
     document.addEventListener('pointerdown', onPointerDown, true);
     return () => document.removeEventListener('pointerdown', onPointerDown, true);
-  }, [onStage, pickFolds, held]);
+  }, [drawn, pickFolds, held]);
   // `I` opens the panel and moves focus to its title, so a screen reader starts reading at the place.
   const openAndFocus = () => {
     setOpen(true);
@@ -831,7 +562,7 @@ export function ScenePanel({
       window.removeEventListener('resize', later);
       observer?.disconnect();
     };
-  }, [expanded, place, hasBody, onStage]);
+  }, [expanded, place, hasBody, drawn]);
   // A new place's text starts at its top.
   useLayoutEffect(() => {
     bodyRef.current?.scrollTo?.({ top: 0 });
@@ -840,20 +571,10 @@ export function ScenePanel({
   // While the panel is open, the map keeps the party clear of it, puts the party's note under the party, and
   // takes the controls under a tall panel out of the tab order. It needs to know where the panel is.
   const setSceneRect = useMapFeedback((s) => s.setSceneRect);
-  const caches = here?.caches ?? [];
-  const passageCount = here?.transitions.filter((transition) => transition.kind === 'passage').length ?? 0;
-  const rows =
-    stairs.length +
-    (townExit ? 1 : 0) +
-    passageCount +
-    caches.length +
-    (here?.pile ? 1 : 0) +
-    doors.length +
-    openTraps.length +
-    (here?.features.length ?? 0);
+  const rows = things?.rows ?? 0;
   // Nothing to read and nothing in the list leaves the header alone, with nothing to fold (S-08).
   const foldable = hasBody || rows > 0;
-  const shown = onStage && expanded && foldable && here !== null && view !== null && ctx !== null;
+  const shown = drawn && expanded && foldable && things !== null;
   useEffect(() => {
     // A panel that is open but can't be measured reports no extent, which covers nothing.
     setSceneRect(shown ? { ...(rect ?? { x: 0, y: 0, width: 0, height: 0 }), tall } : null);
@@ -871,20 +592,11 @@ export function ScenePanel({
     }
   };
 
-  if (!onStage || here === null || view === null || ctx === null) return null;
+  if (!onStage || here === null || things === null || ctx === null) return null;
+  if (docked) return <StageLiveRegion className={styles.srOnly}>{announcement}</StageLiveRegion>;
   const key = levelKey(here.dungeonId, here.levelNumber);
   const [x, y] = here.position;
-  const take: TakeState = { legal: takeLegal, permission: takePermission };
-  // The More menu offers something only for a treasure in reach.
-  const menus = openCaches.filter((cache) => cache.inReach && cacheMoreEntries(ctx, cache).length > 0).length;
-  const passages = here.transitions.filter(
-    (transition): transition is typeof transition & { side: 'north' | 'east' | 'south' | 'west' } =>
-      transition.kind === 'passage' &&
-      (transition.side === 'north' ||
-        transition.side === 'east' ||
-        transition.side === 'south' ||
-        transition.side === 'west'),
-  );
+  const { passages } = things;
   const roomTrap = here.roomTrap ? treasureTrapBadge(here.roomTrap) : null;
   // In a room the title is the room's name. Off every room it is the level's label, with the dungeon after it when
   // the party knows two dungeons (S-05).
@@ -971,6 +683,11 @@ export function ScenePanel({
             </Badge>
           )}
         </div>
+        {changed && (
+          <Badge tone="accent" className={styles.sceneTitleBadge}>
+            Changed
+          </Badge>
+        )}
         {!expanded && quick.length > 0 && (
           <DropdownMenu
             align="end"
@@ -1058,137 +775,7 @@ export function ScenePanel({
               tabIndex={footerScrolls ? 0 : undefined}
               aria-labelledby={footerScrolls ? titleId : undefined}
             >
-              <ul className={styles.sceneList} aria-label="Things here">
-                {stairs.map((transition) => (
-                  <Row
-                    key={`${transition.kind}-${transition.position.join(',')}`}
-                    icon={transition.kind === 'stairs_up' ? 'arrow-up' : 'stairs'}
-                    action={
-                      ctx.can('use_stairs') ? (
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          onClick={() => ctx.run({ command_type: 'use_stairs' })}
-                        >
-                          {transitionAction(transition)}
-                        </Button>
-                      ) : undefined
-                    }
-                  >
-                    {transitionDescription(transition)}
-                  </Row>
-                ))}
-                {townExit && (
-                  <Row
-                    icon="town"
-                    action={
-                      ctx.can('travel_to_town') ? (
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          onClick={() => ctx.run({ command_type: 'travel_to_town' })}
-                        >
-                          Return to town
-                        </Button>
-                      ) : undefined
-                    }
-                  >
-                    The way back to town is here.
-                  </Row>
-                )}
-                {passages.map((passage) => (
-                  <Row
-                    key={`passage-${passage.side}`}
-                    icon="arrow-right"
-                    action={
-                      ctx.can('move_party') ? (
-                        <Button size="sm" variant="secondary" onClick={() => void moveParty(passage.side)}>
-                          Go through
-                        </Button>
-                      ) : undefined
-                    }
-                  >
-                    {`A passage leads through the ${directionLabel(passage.side).toLowerCase()} wall.`}
-                  </Row>
-                ))}
-                {caches.map((cache) => (
-                  <TreasureRow
-                    key={cache.id}
-                    cache={cache}
-                    list={caches}
-                    menus={menus}
-                    here={here}
-                    take={take}
-                    ctx={ctx}
-                  />
-                ))}
-                {here.pile && <PileRow here={here} take={take} ctx={ctx} />}
-                {doors.map((door) => {
-                  const name = directionLabel(door.direction).toLowerCase();
-                  const entries = doorEntries(
-                    ctx,
-                    door.direction,
-                    door,
-                    doorLore[doorLoreKey(key, x, y, door.direction)],
-                  );
-                  const known = entries.length > 1 && entries[1]?.type === 'label' ? entries[1].label : null;
-                  // The header's badge shows the room's trap, so the door's row shows the same state only once.
-                  const trap =
-                    door.trap !== null && door.trap !== here.roomTrap ? treasureTrapBadge(door.trap) : null;
-                  return (
-                    <Row
-                      key={door.direction}
-                      icon={door.open ? 'door-open' : 'door'}
-                      action={
-                        <Actions entries={entries.filter((entry) => entry.type !== 'label')} label="Door" />
-                      }
-                    >
-                      <span className={styles.sceneLine}>
-                        <span>
-                          A door to the {name} is{' '}
-                          {door.open
-                            ? door.wedged
-                              ? 'wedged open'
-                              : 'open'
-                            : door.wedged
-                              ? 'wedged shut'
-                              : 'closed'}
-                          .
-                        </span>
-                        {door.held && <Badge tone="magic">Held</Badge>}
-                        {door.wizardLocked && <Badge tone="magic">Wizard locked</Badge>}
-                        {trap && (
-                          <Badge tone={trap.tone} icon={trap.icon}>
-                            {trap.label}
-                          </Badge>
-                        )}
-                      </span>
-                      {known && <span className={styles.sceneSub}>{known}</span>}
-                    </Row>
-                  );
-                })}
-                {openTraps.map((side) => {
-                  // The header's badge shows the room's trap, so the row shows the same state only once.
-                  const trap = side.trap !== here.roomTrap ? treasureTrapBadge(side.trap) : null;
-                  return (
-                    <Row key={`trap-${side.direction}`} icon="trap">
-                      <span className={styles.sceneLine}>
-                        <span>
-                          A trap lies beyond the {directionLabel(side.direction).toLowerCase()} side.
-                        </span>
-                        {trap && (
-                          <Badge tone={trap.tone} icon={trap.icon}>
-                            {trap.label}
-                          </Badge>
-                        )}
-                      </span>
-                    </Row>
-                  );
-                })}
-                {here.features.map((feature) => (
-                  <FeatureRow key={feature.id} feature={feature} here={here} ctx={ctx} />
-                ))}
-              </ul>
+              <ThingsList things={things} />
             </div>
           )}
         </div>

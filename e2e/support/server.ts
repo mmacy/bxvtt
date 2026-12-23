@@ -29,6 +29,7 @@ export function serverEnv(dataDir: string): Record<string, string> {
     BXAPI_URL,
     BXVTT_RELAX_LIMITS: 'true',
     BXVTT_ALLOW_CHARACTER_SEEDS: 'true',
+    BXVTT_ALLOW_GAME_SEEDS: 'true',
     BXVTT_LOG_LEVEL: process.env.E2E_SERVER_LOG_LEVEL ?? 'warn',
   };
   if (PROD) {

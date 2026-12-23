@@ -595,7 +595,7 @@ describe('a refusal that names what it is about', () => {
     });
   });
 
-  it('says only that the game changed when nobody else acted', async () => {
+  it('says that the game changed, and names a friend who acted first apart from the sentence', async () => {
     const { id } = await begin();
     const { revision } = await alice.client.getGame(id);
     await alice.client.sendCommand(id, { command_type: 'enter_dungeon', dungeon_id: 'mill' });
@@ -605,7 +605,7 @@ describe('a refusal that names what it is about', () => {
     const crossed = await problemOf(bob.client.sendCommand(id, EAST, revision));
     expect(crossed).toMatchObject({
       acted_first: { user_id: alice.id },
-      detail: 'The game changed before your action went through. Look at what changed, then try again.',
+      detail: 'The game changed before you acted.',
     });
   });
 

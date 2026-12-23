@@ -13,6 +13,7 @@ import type { Actor } from './support/fixtures';
 import { combatTable, encounterPanel, stepParty, walkIntoGuardroom } from './support/combat';
 import { expect, expectNoRawText, readFeedLines, test } from './support/fixtures';
 import {
+  openMapMenu,
   clickSquare,
   dungeonMap,
   dungeonTable,
@@ -34,7 +35,7 @@ import {
 } from './support/map';
 import type { GameState } from '@bxvtt/shared/protocol';
 import { searchFor } from './support/party-actions';
-import { enterDungeon, openTable, placeParty, send, setupTable } from './support/table';
+import { enterDungeon, openTable, placeParty, send, setupTable, openStory } from './support/table';
 
 const PRIORY = 'priory';
 
@@ -171,12 +172,9 @@ async function secretsTable(crew: Parameters<typeof dungeonTable>[0], seed: numb
   return { ...setup, ruth, sam };
 }
 
-/** Opens the feed tab and returns its lines. */
+/** Brings the story into view and returns its lines. */
 async function feedLines(page: Page): Promise<string[]> {
-  // On a phone the table's panels sit behind a button.
-  const panels = page.getByRole('button', { name: 'Open table panels' });
-  if (await panels.isVisible()) await panels.click();
-  await page.getByRole('tab', { name: /^Feed/ }).click();
+  await openStory(page);
   return readFeedLines(page);
 }
 
@@ -633,9 +631,6 @@ test.describe('exploration', () => {
     await expect(partyActions(sam.page).getByRole('button', { name: /^Treasure/ })).toHaveCount(0);
 
     await stepParty(sam.page, 'west', [1, 7]);
-    // Sam's own step inside the room folds his panel, so he opens it again.
-    await expect(scene.getByRole('button', { name: 'Expand' })).toBeVisible();
-    await openScene(sam.page);
     await expect(satchel.getByText('Step closer to reach it.')).toHaveCount(0);
     await expect(satchel.getByRole('button', { name: 'Take', exact: true })).toBeVisible();
     await expect(partyActions(sam.page).getByRole('button', { name: /^Treasure/ })).toBeVisible();
@@ -683,7 +678,9 @@ test.describe('exploration', () => {
       scene.getByRole('list', { name: 'Things here' }).getByText('Trap sprung', { exact: true }),
     ).toHaveCount(0);
     await expect(scene.getByText(/trap in this room/i)).toHaveCount(0);
-    // It stays in the header when the panel folds.
+    // On a phone it stays in the panel's header when the panel folds.
+    await sam.page.setViewportSize({ width: 390, height: 844 });
+    await openScene(sam.page);
     await scene.getByRole('button', { name: 'Collapse' }).click();
     await expect(scene.getByRole('button', { name: 'Expand' })).toBeVisible();
     await expect(badge).toBeVisible();
@@ -724,10 +721,10 @@ test.describe('exploration', () => {
     expectNoRawText(lines, "Sam's feed after the pick-up");
   });
 
-  test('a scene panel the player expanded stays open through a press on the map, a step, and a new room', async ({
+  test('on a phone, a scene panel the player expanded stays open through a press on the map, a step, and a new room', async ({
     crew,
   }) => {
-    const setup = await dungeonTable(crew, { seed: 1981 });
+    const setup = await dungeonTable(crew, { seed: 1981, viewport: { width: 390, height: 844 } });
     const { sam } = setup;
     const scene = scenePanel(sam.page);
     await expectPartyAt(sam.page, 14, 23);
@@ -739,11 +736,12 @@ test.describe('exploration', () => {
     const collapse = scene.getByRole('button', { name: 'Collapse' });
     await expect(collapse).toBeVisible();
 
-    // A step with the keyboard, and then a press on the map that sends the party one square west.
+    // A step with the keyboard, a press on the map, and another step.
     await stepParty(sam.page, 'north', [14, 22]);
     await expect(collapse).toBeVisible();
-    await clickSquare(sam.page, -1, 0);
-    await expectPartyAt(sam.page, 13, 22);
+    await clickSquare(sam.page, 3, 4);
+    await expect(collapse).toBeVisible();
+    await stepParty(sam.page, 'west', [13, 22]);
     await expect(collapse).toBeVisible();
 
     // The referee puts the party in another room: the title and text change and the panel stays open.
@@ -1002,18 +1000,22 @@ test.describe('exploration', () => {
     await sam.page.waitForTimeout(400);
 
     // Each map style applies and survives a reload.
-    const styles = sam.page.getByRole('radiogroup', { name: 'Map style' });
-    for (const name of ['Torchlit map', 'Parchment map', 'Blueprint map']) {
+    const pick = async (name: string) =>
+      (await openMapMenu(sam.page)).getByRole('menuitemradio', { name }).click();
+    const expectChosen = async (name: string) => {
+      await expect((await openMapMenu(sam.page)).getByRole('menuitemradio', { name })).toBeChecked();
+      await sam.page.keyboard.press('Escape');
+    };
+    await expectChosen('Torchlit');
+    for (const name of ['Blueprint', 'Parchment', 'Torchlit']) {
       const before = await mapPatch(sam.page, 0, 0);
-      await styles.getByRole('radio', { name }).click();
-      await expect(styles.getByRole('radio', { name })).toBeChecked();
+      await pick(name);
+      await expectChosen(name);
       await expect.poll(async () => (await mapPatch(sam.page, 0, 0)).equals(before)).toBe(false);
     }
-    await styles.getByRole('radio', { name: 'Parchment map' }).click();
+    await pick('Parchment');
     await sam.page.reload();
-    await expect(
-      sam.page.getByRole('radiogroup', { name: 'Map style' }).getByRole('radio', { name: 'Parchment map' }),
-    ).toBeChecked();
+    await expectChosen('Parchment');
   });
 
   test('a reload in the middle of the dungeon brings back the map, the scene, and the light', async ({

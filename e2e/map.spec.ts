@@ -12,15 +12,17 @@ import {
   expectPartyAt,
   mapAnnouncement,
   mapOptions,
+  openMapMenu,
   openScene,
   pickFromMenu,
   scenePanel,
   showKeyboardCursor,
+  toggleSmallMap,
 } from './support/map';
 import { DOOR_PROMPT, PLACE_PROMPT, openQuickAction } from './support/referee';
-import { placeParty, waitForGame } from './support/table';
+import { openStory, placeParty, waitForGame } from './support/table';
 
-const MINIMAP = 'Minimap. Click or drag to move the map.';
+const SMALL_MAP = /^Small map/;
 
 test.describe('the map with the keyboard', () => {
   test('the referee picks a cell and a door on the map with the keyboard alone', async ({ crew }) => {
@@ -146,9 +148,9 @@ test.describe('pins', () => {
     const level = { dungeon_id: 'priory', level_number: 1 };
 
     // Sam opens the empty list and pins the party's square.
-    const samsPins = mapOptions(sam.page).getByRole('button', { name: /^Pins: / });
-    await expect(samsPins).toHaveAccessibleName('Pins: 0 on this level');
-    await samsPins.click();
+    const samsPins = async () =>
+      (await openMapMenu(sam.page)).getByRole('menuitem', { name: 'Pins' }).click();
+    await samsPins();
     const samsList = sam.page.getByRole('region', { name: 'Pins on this level' });
     await expect(samsList.getByText('No pins on this level yet.')).toBeVisible();
     await samsList.getByRole('button', { name: 'Add pin at party' }).click();
@@ -159,7 +161,6 @@ test.describe('pins', () => {
     await addPin.getByRole('textbox', { name: 'Note' }).fill('The statue hides a loose step');
     await addPin.getByRole('button', { name: 'Add pin' }).click();
     await expect(addPin).toHaveCount(0);
-    await expect(samsPins).toHaveAccessibleName('Pins: 1 on this level');
     const stored = (await sam.client.getAnnotations(table.id, level)).items.filter((a) => a.kind === 'pin');
     expect(stored).toHaveLength(1);
     expect(stored[0]).toMatchObject({ x: 14.5, y: 23.5, text: 'The statue hides a loose step' });
@@ -168,11 +169,17 @@ test.describe('pins', () => {
     await expect(
       mapAnnouncement(ruth.page, /^Sam added pin 1: The statue hides a loose step/),
     ).toBeAttached();
-    const ruthsPins = mapOptions(ruth.page).getByRole('button', { name: /^Pins: / });
-    await expect(ruthsPins).toHaveAccessibleName('Pins: 1 on this level');
+    const ruthsPins = async () =>
+      (await openMapMenu(ruth.page)).getByRole('menuitem', { name: 'Pins' }).click();
 
-    // With the keyboard: the toggle opens the list, Tab reaches each pin's buttons, and each item reads as text.
-    await ruthsPins.press('Enter');
+    // With the keyboard: the menu opens the list, Tab reaches each pin's buttons, and each item reads as text.
+    await mapOptions(ruth.page).getByRole('button', { name: 'Map', exact: true }).press('Enter');
+    for (const style of ['Torchlit', 'Blueprint', 'Parchment']) {
+      await expect(ruth.page.getByRole('menuitemradio', { name: style })).toBeFocused();
+      await ruth.page.keyboard.press('ArrowDown');
+    }
+    await expect(ruth.page.getByRole('menuitem', { name: 'Pins' })).toBeFocused();
+    await ruth.page.keyboard.press('Enter');
     const ruthsList = ruth.page.getByRole('region', { name: 'Pins on this level' });
     const item = ruthsList.getByRole('list', { name: 'Pins on this level' }).getByRole('listitem');
     await expect(item).toHaveCount(1);
@@ -191,12 +198,12 @@ test.describe('pins', () => {
     await expect(pin).toHaveCount(0);
 
     // "Show" pans to the pin and gives the map focus.
-    await ruthsPins.click();
+    await ruthsPins();
     await ruthsList.getByRole('button', { name: 'Show pin 1 on the map' }).click();
     await expect(dungeonMap(ruth.page)).toBeFocused();
 
     // A pin that only referees see: the dialog says so (D-405), and Sam's list never gets it.
-    await ruthsPins.click();
+    await ruthsPins();
     await ruthsList.getByRole('button', { name: 'Add pin at party' }).click();
     const refereePin = ruth.page.getByRole('dialog', { name: 'Add pin' });
     await refereePin.getByRole('textbox', { name: 'Note' }).fill('Kobold scouts watch this stair');
@@ -206,52 +213,41 @@ test.describe('pins', () => {
     );
     await refereePin.getByRole('button', { name: 'Add pin' }).click();
     await expect(refereePin).toHaveCount(0);
-    await expect(ruthsPins).toHaveAccessibleName('Pins: 2 on this level');
-    await ruthsPins.click();
+    await ruthsPins();
     await expect(ruthsList.getByRole('listitem').filter({ hasText: 'Kobold scouts' })).toContainText(
       'Referees only',
     );
     await sam.page.waitForTimeout(800);
-    await expect(samsPins).toHaveAccessibleName('Pins: 1 on this level');
-    await samsPins.click();
+    await samsPins();
+    await expect(samsList.getByRole('listitem')).toHaveCount(1);
     await expect(samsList).not.toContainText('Kobold scouts');
   });
 });
 
 test.describe('map chrome', () => {
-  test('the minimap folds and unfolds, and starts folded on a narrow screen', async ({ crew }) => {
-    const { sam, ruth } = await dungeonTable(crew, { seed: 1981 });
-    const minimap = sam.page.getByRole('application', { name: MINIMAP });
-    await expect(minimap).toBeVisible();
-    await sam.page.getByRole('button', { name: 'Collapse minimap' }).click();
-    await expect(minimap).toHaveCount(0);
-    const show = sam.page.getByRole('button', { name: 'Show minimap' });
-    await expect(show).toBeVisible();
+  test('the small map starts closed, opens from the Map menu, and stays open after a reload', async ({
+    crew,
+  }) => {
+    const { sam } = await dungeonTable(crew, { seed: 1981 });
+    const smallMap = sam.page.getByRole('application', { name: SMALL_MAP });
+    await expect(smallMap).toHaveCount(0);
+    await toggleSmallMap(sam.page);
+    await expect(smallMap).toBeVisible();
     // The browser remembers the choice.
     await sam.page.reload();
     await expect(dungeonMap(sam.page)).toBeVisible();
-    await expect(show).toBeVisible();
-    await show.click();
-    await expect(minimap).toBeVisible();
-    await expect(sam.page.getByRole('button', { name: 'Collapse minimap' })).toBeVisible();
-
-    // On a stage narrower than 800 pixels, here a 780 px window with the dock as a drawer, the minimap is its button
-    // whatever the browser stored, until the user unfolds it. A 1000 px window leaves a stage wide enough to open it.
-    await ruth.page.setViewportSize({ width: 780, height: 800 });
-    await ruth.page.reload();
-    await expect(dungeonMap(ruth.page)).toBeVisible();
-    await expect(ruth.page.getByRole('button', { name: 'Show minimap' })).toBeVisible();
-    await expect(ruth.page.getByRole('application', { name: MINIMAP })).toHaveCount(0);
-    await ruth.page.screenshot({ path: `${SCREENS_DIR}/map-narrow-minimap-folded.png` });
-    await ruth.page.getByRole('button', { name: 'Show minimap' }).click();
-    await expect(ruth.page.getByRole('application', { name: MINIMAP })).toBeVisible();
-    await ruth.page.screenshot({ path: `${SCREENS_DIR}/map-narrow-minimap-open.png` });
+    await expect(smallMap).toBeVisible();
+    await toggleSmallMap(sam.page);
+    await expect(smallMap).toHaveCount(0);
   });
 
-  test('the scene panel opens on a first visit, folds on a press on the map, and its menu offers what is there', async ({
+  test('on a phone the scene panel opens on a first visit, folds on a press on the map, and its menu offers what is there', async ({
     crew,
   }) => {
-    const { sam, ruth, table } = await dungeonTable(crew, { seed: 1981 });
+    const { sam, ruth, table } = await dungeonTable(crew, {
+      seed: 1981,
+      viewport: { width: 390, height: 844 },
+    });
     const scene = scenePanel(sam.page);
 
     // The party has just entered The Drowned Bell, so the panel shows the server's arrival: the dungeon's text, then
@@ -270,7 +266,7 @@ test.describe('map chrome', () => {
     );
 
     // A press on the map folds it: the user has turned to the map.
-    await clickSquare(sam.page, 4, 4);
+    await clickSquare(sam.page, 2, 3);
     await expect(scene.getByRole('button', { name: 'Expand' })).toBeVisible();
 
     // Off every room below the chapter house, the title is the level's name, the panel stays folded, and the folded
@@ -283,5 +279,29 @@ test.describe('map chrome', () => {
     await pickFromMenu(things, 'Door to the north', 'Open door');
     await openScene(sam.page);
     await expect(scene.getByText('A door to the north is open.')).toBeVisible();
+  });
+
+  test('the room heads the page column, and the story below it has the texts of the dungeon and the level', async ({
+    crew,
+  }) => {
+    const { sam, ruth, table } = await dungeonTable(crew, { seed: 1981 });
+    const story = await openStory(sam.page);
+    const arrival = story.locator('[data-adventure-words]');
+    await expect(
+      arrival.filter({ hasText: "Corvane's Holm is a low island of reeds and fallen walls" }),
+    ).toBeVisible();
+    await expect(arrival.getByRole('heading', { name: 'The Undercroft' })).toBeVisible();
+
+    const room = scenePanel(sam.page);
+    await placeParty(ruth.client, table.id, { dungeon: 'priory', level: 1, x: 12, y: 12, facing: 'north' });
+    await expect(room.getByRole('heading', { name: 'Chapter house' })).toBeVisible();
+    // A press on the map leaves the room where it is.
+    await clickSquare(sam.page, 4, 4);
+    await expect(room.getByRole('heading', { name: 'Chapter house' })).toBeVisible();
+
+    await placeParty(ruth.client, table.id, { dungeon: 'priory', level: 1, x: 12, y: 15, facing: 'north' });
+    await expect(room.getByRole('heading', { name: 'The Undercroft' })).toBeVisible();
+    await pickFromMenu(room.getByRole('button', { name: 'Door' }), 'Open door');
+    await expect(room.getByText('A door to the north is open.')).toBeVisible();
   });
 });

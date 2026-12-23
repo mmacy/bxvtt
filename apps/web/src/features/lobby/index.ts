@@ -16,5 +16,5 @@ export { levelsText, partyRecommendation } from './partyLine';
 export { RULES_FOR_PLAY, hasStandardPlayRules, matchCreationPreset } from './rules';
 export { StartGamePanel, sizeWarnings, startChecks } from './StartGamePanel';
 export { useTableExit } from './TableExit';
-export { tableMenuItems, useTableMenu } from './TableMenu';
-export type { TableMenuActions, TableMenuPlace } from './TableMenu';
+export { gameMenuItems, tableMenuItems, useTableMenu } from './TableMenu';
+export type { GameMenuActions, TableMenuActions, TableMenuPlace } from './TableMenu';

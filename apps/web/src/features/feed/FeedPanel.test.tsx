@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
 import { renderWithTable } from '@/app/testing/renderWithTable';
 import { FeedPanel } from './FeedPanel';
+import { StoryProvider } from './StoryState';
 
 const player = fixtureSnapshot('exploring', 'player');
 const SAM = player.user.id;
@@ -62,9 +63,11 @@ function arrivedSnapshot(recorded: Arrival | undefined): Snapshot {
 }
 
 function sheets() {
-  return within(screen.getByRole('region', { name: 'Feed entries' })).queryAllByRole('group', {
-    name: 'Players read',
-  });
+  return [
+    ...screen
+      .getByRole('region', { name: 'Story' })
+      .querySelectorAll<HTMLElement>('li [data-adventure-words]'),
+  ];
 }
 
 /** Makes the window as narrow as a phone, where the feed is a drawer over the map. */
@@ -84,10 +87,19 @@ function narrowWindow() {
   );
 }
 
+/** The story inside its provider, as the play screen has it. */
+function Story({ visible = true }: { visible?: boolean }) {
+  return (
+    <StoryProvider visible={visible}>
+      <FeedPanel />
+    </StoryProvider>
+  );
+}
+
 describe('FeedPanel', () => {
   it('reads an entry stored before the start hour as elapsed time, and a new one as the time of day', () => {
     // The fixture's entries were stored before the server recorded a start hour.
-    const { unmount } = renderWithTable(<FeedPanel />);
+    const { unmount } = renderWithTable(<Story />);
     const elapsed = screen.getAllByTitle('Game time: 30 minutes in');
     expect(elapsed.length).toBeGreaterThan(0);
     expect(elapsed[0]).toHaveTextContent('Game time 30 minutes in');
@@ -96,24 +108,24 @@ describe('FeedPanel', () => {
     snapshot.feed.entries = snapshot.feed.entries.map((entry) =>
       entry.kind === 'game' ? { ...entry, start_hour: 8 } : entry,
     );
-    renderWithTable(<FeedPanel />, { snapshot });
+    renderWithTable(<Story />, { snapshot });
     expect(screen.getAllByTitle('Game time: Day 1, 08:30').length).toBeGreaterThan(0);
     expect(screen.queryByTitle('Game time: 30 minutes in')).toBeNull();
   });
 
-  it('heads the panel for screen readers, so the arrival sheets’ headings sit under it', () => {
-    renderWithTable(<FeedPanel />);
-    expect(screen.getByRole('heading', { level: 2, name: 'Feed' })).toHaveClass('visually-hidden');
+  it('heads the panel, so the arrival sheets’ headings sit under it', () => {
+    renderWithTable(<Story />);
+    expect(screen.getByRole('heading', { level: 2, name: 'Story' })).toBeVisible();
   });
 
   it('narrates the game log from the snapshot', () => {
-    renderWithTable(<FeedPanel />);
+    renderWithTable(<Story />);
     expect(screen.getByText(/The party enters the gatehouse stair/)).toBeInTheDocument();
     expect(screen.getByText('The Drowned Bell')).toBeInTheDocument();
   });
 
   it('sends a message with Enter and adds a line with Shift+Enter', async () => {
-    const { api, user, store } = renderWithTable(<FeedPanel />);
+    const { api, user, store } = renderWithTable(<Story />);
     api.postFeed.mockResolvedValue(posted('Hello\nthere'));
     const box = screen.getByRole('textbox', { name: 'Message the table' });
     await user.type(box, 'Hello{Shift>}{Enter}{/Shift}there{Enter}');
@@ -123,7 +135,7 @@ describe('FeedPanel', () => {
   });
 
   it('whispers with /w', async () => {
-    const { api, user, store } = renderWithTable(<FeedPanel />);
+    const { api, user, store } = renderWithTable(<Story />);
     api.postFeed.mockResolvedValue(posted('Is it trapped?', { visibility: 'users', to: [RUTH] }));
     await user.type(
       screen.getByRole('textbox', { name: 'Message the table' }),
@@ -137,14 +149,14 @@ describe('FeedPanel', () => {
   });
 
   it('explains a roll it can’t read without sending it', async () => {
-    const { api, user } = renderWithTable(<FeedPanel />);
+    const { api, user } = renderWithTable(<Story />);
     await user.type(screen.getByRole('textbox', { name: 'Message the table' }), '/roll 2x6{Enter}');
     expect(api.postFeed).not.toHaveBeenCalled();
     expect(screen.getByText(/isn't a valid dice roll/).closest('[role="alert"]')).not.toBeNull();
   });
 
   it('lists the commands when you type a slash', async () => {
-    const { user } = renderWithTable(<FeedPanel />);
+    const { user } = renderWithTable(<Story />);
     await user.type(screen.getByRole('textbox', { name: 'Message the table' }), '/');
     const list = screen.getByRole('listbox', { name: 'Commands' });
     expect(
@@ -156,7 +168,7 @@ describe('FeedPanel', () => {
   });
 
   it('builds a roll in the dice tray', async () => {
-    const { api, user, store } = renderWithTable(<FeedPanel />);
+    const { api, user, store } = renderWithTable(<Story />);
     const roll: RollEntry = {
       seq: 100,
       created_at: new Date().toISOString(),
@@ -184,7 +196,7 @@ describe('FeedPanel', () => {
   });
 
   it('keeps Send and the dice tray’s buttons reachable and says why each is unavailable', async () => {
-    const { api, user } = renderWithTable(<FeedPanel />);
+    const { api, user } = renderWithTable(<Story />);
     const send = screen.getByRole('button', { name: 'Send' });
     expect(send).toHaveAttribute('aria-disabled', 'true');
     await user.click(send);
@@ -209,20 +221,20 @@ describe('FeedPanel', () => {
   });
 
   it('keeps the draft when the panel closes and opens again', async () => {
-    const first = renderWithTable(<FeedPanel />);
+    const first = renderWithTable(<Story />);
     await first.user.type(screen.getByRole('textbox', { name: 'Message the table' }), 'half a thought');
     first.unmount();
-    renderWithTable(<FeedPanel />);
+    renderWithTable(<Story />);
     expect(screen.getByRole('textbox', { name: 'Message the table' })).toHaveValue('half a thought');
   });
 
   it('shows referee events only to a referee with the lens on', () => {
     const referee = fixtureSnapshot('exploring', 'referee');
     const hidden = /^Trigger fired: /;
-    const lensOn = renderWithTable(<FeedPanel />, { snapshot: referee });
+    const lensOn = renderWithTable(<Story />, { snapshot: referee });
     expect(screen.getByText(hidden)).toBeInTheDocument();
     lensOn.unmount();
-    renderWithTable(<FeedPanel />, {
+    renderWithTable(<Story />, {
       snapshot: fixtureSnapshot('exploring', 'referee'),
       preferences: { refereeLens: false },
     });
@@ -260,7 +272,7 @@ describe('FeedPanel', () => {
       messages: ['Brenna misses.'],
     };
     snapshot.feed.entries.push(attack);
-    const { user } = renderWithTable(<FeedPanel />, { snapshot });
+    const { user } = renderWithTable(<Story />, { snapshot });
     const line = screen.getByRole('button', { name: /misses/ });
     expect(line).toHaveAttribute('aria-expanded', 'false');
     await user.click(line);
@@ -279,6 +291,8 @@ describe('FeedPanel', () => {
       command_type: 'add_journal_entry',
       revision: 31,
       session_id: snapshot.game?.session_id ?? '',
+      clock_rounds: 0,
+      start_hour: 8,
       events: [
         {
           event_type: 'journal_entry_added',
@@ -292,19 +306,20 @@ describe('FeedPanel', () => {
       messages: [],
     };
     snapshot.feed.entries.push(handout);
-    const { user } = renderWithTable(<FeedPanel />, { snapshot });
+    const { user } = renderWithTable(<Story />, { snapshot });
     const paper = screen.getByText('The last stroke is fresh.').closest('[data-surface="paper"]');
     expect(Array.from(paper?.querySelectorAll('[data-variant] > p') ?? []).map((p) => p.textContent)).toEqual(
       ['Scratched on the wall of the Café:', 'IIII IIIIIIII I', 'The last stroke is fresh.'],
     );
-    await user.click(screen.getByRole('button', { name: 'Search feed' }));
-    await user.type(screen.getByRole('searchbox', { name: 'Search loaded entries' }), 'cafe');
+    expect(within(paper as HTMLElement).getByText('Day 1, 08:00')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Search the story' }));
+    await user.type(screen.getByRole('searchbox', { name: 'Search the story' }), 'cafe');
     const listed = screen.getByText('The last stroke is fresh.').closest('[data-surface="paper"]');
     expect(Array.from(listed?.querySelectorAll('mark') ?? []).map((mark) => mark.textContent)).toEqual([
       'Café',
     ]);
     // The speaker in the label row is marked too, because the search matches it.
-    const search = screen.getByRole('searchbox', { name: 'Search loaded entries' });
+    const search = screen.getByRole('searchbox', { name: 'Search the story' });
     await user.clear(search);
     await user.type(search, 'halda');
     const spoken = screen.getByText('The last stroke is fresh.').closest('[data-surface="paper"]');
@@ -313,17 +328,18 @@ describe('FeedPanel', () => {
     ]);
   });
 
-  it('filters to chat', async () => {
+  it('filters to messages', async () => {
     const snapshot = fixtureSnapshot('exploring', 'player');
     snapshot.feed.entries.push(chat(60, RUTH, 'Roll for initiative, please.'));
-    const { user } = renderWithTable(<FeedPanel />, { snapshot });
-    await user.click(screen.getByRole('radio', { name: 'Chat' }));
+    const { user } = renderWithTable(<Story />, { snapshot });
+    await user.click(screen.getByRole('button', { name: 'Filter the story: All' }));
+    await user.click(await screen.findByRole('menuitemradio', { name: 'Messages' }));
     expect(screen.getByText('Roll for initiative, please.')).toBeInTheDocument();
     expect(screen.queryByText(/The party enters the gatehouse stair/)).not.toBeInTheDocument();
   });
 
   it('marks entries that arrive behind another tab as unread, and stays quiet', () => {
-    const { store, container } = renderWithTable(<FeedPanel />, { preferences: { dockTab: 'party' } });
+    const { store, container } = renderWithTable(<Story visible={false} />);
     act(() => {
       store.getState().receive({ type: 'feed', entry: chat(80, RUTH, 'The bell tolls again.') });
     });
@@ -333,7 +349,7 @@ describe('FeedPanel', () => {
   });
 
   it('announces entries from others while the feed is shown', () => {
-    const { store, container } = renderWithTable(<FeedPanel />, { preferences: { dockTab: 'feed' } });
+    const { store, container } = renderWithTable(<Story />);
     act(() => {
       store.getState().receive({ type: 'feed', entry: chat(81, RUTH, 'Roll for surprise.') });
     });
@@ -342,34 +358,36 @@ describe('FeedPanel', () => {
   });
 
   it("shows the dungeon's and the level's texts under the line for a first arrival, each under its name (F-04)", () => {
-    renderWithTable(<FeedPanel />, { snapshot: arrivedSnapshot(arrival(PRIORY, UNDERCROFT)) });
-    const [sheet, ...others] = sheets();
+    renderWithTable(<Story />, { snapshot: arrivedSnapshot(arrival(PRIORY, UNDERCROFT)) });
+    const [sheet, level, ...others] = sheets();
     expect(others).toHaveLength(0);
-    if (sheet === undefined) throw new Error('No arrival sheet.');
-    expect(
-      within(sheet)
-        .getAllByRole('heading', { level: 3 })
-        .map((heading) => heading.textContent),
-    ).toEqual(["The priory on Corvane's Holm", 'The Undercroft']);
+    if (sheet === undefined || level === undefined) throw new Error('No texts for the arrival.');
+    expect(within(sheet).getByRole('heading', { level: 3 })).toHaveTextContent(
+      "The priory on Corvane's Holm",
+    );
     expect(within(sheet).getByText(/^Grey water fills every hollow/)).toBeInTheDocument();
-    expect(within(sheet).getByText(/^Low vaults of grey stone/)).toBeInTheDocument();
+    expect(within(level).getByRole('heading', { level: 3 })).toHaveTextContent('The Undercroft');
+    expect(within(level).getByText(/^Low vaults of grey stone/)).toBeInTheDocument();
+    // The adventure's words have no paper. A journal entry keeps its own.
+    expect(sheet.closest('[data-surface="paper"]')).toBeNull();
     // The sheet sits with the line for entering the dungeon, which names the place.
     expect(sheet.closest('li')?.textContent).toMatch(/^The party enters the priory on Corvane's Holm/);
   });
 
-  it("prints a lone place's text with no heading, because the line above names the place", () => {
-    renderWithTable(<FeedPanel />, { snapshot: arrivedSnapshot(arrival('  ', UNDERCROFT, '')) });
+  it("heads a lone place's text with its name, and leaves out a place with no text", () => {
+    renderWithTable(<Story />, { snapshot: arrivedSnapshot(arrival('  ', UNDERCROFT, '')) });
     const [sheet] = sheets();
-    if (sheet === undefined) throw new Error('No arrival sheet.');
-    expect(within(sheet).queryAllByRole('heading')).toHaveLength(0);
+    if (sheet === undefined) throw new Error('No text for the arrival.');
+    expect(sheets()).toHaveLength(1);
+    expect(within(sheet).getByRole('heading', { level: 3 })).toHaveTextContent('Level 1');
     expect(within(sheet).getByText(UNDERCROFT)).toBeInTheDocument();
   });
 
   it('shows no sheet for a return, or for an arrival whose texts are empty or whitespace (F-05)', () => {
-    const blank = renderWithTable(<FeedPanel />, { snapshot: arrivedSnapshot(arrival('', ' \n\t')) });
+    const blank = renderWithTable(<Story />, { snapshot: arrivedSnapshot(arrival('', ' \n\t')) });
     expect(sheets()).toHaveLength(0);
     blank.unmount();
-    renderWithTable(<FeedPanel />, { snapshot: arrivedSnapshot(undefined) });
+    renderWithTable(<Story />, { snapshot: arrivedSnapshot(undefined) });
     expect(sheets()).toHaveLength(0);
   });
 
@@ -377,12 +395,12 @@ describe('FeedPanel', () => {
     const snapshot = arrivedSnapshot(arrival(PRIORY, UNDERCROFT));
     // The players are being shown another arrival now, which belongs to the scene panel, not to this row.
     if (snapshot.game) snapshot.game.arrival = arrival('Somewhere else entirely.', null);
-    const first = renderWithTable(<FeedPanel />, { snapshot });
+    const first = renderWithTable(<Story />, { snapshot });
     const before = sheets().map((sheet) => sheet.textContent);
-    expect(before).toHaveLength(1);
+    expect(before).toHaveLength(2);
     expect(screen.queryByText('Somewhere else entirely.')).toBeNull();
     first.unmount();
-    renderWithTable(<FeedPanel />, { snapshot: structuredClone(snapshot) });
+    renderWithTable(<Story />, { snapshot: structuredClone(snapshot) });
     expect(sheets().map((sheet) => sheet.textContent)).toEqual(before);
   });
 
@@ -393,9 +411,9 @@ describe('FeedPanel', () => {
         ? { ...entry, params: { ...entry.params, adventure_description: 'On still nights, a bell tolls.' } }
         : entry,
     );
-    const first = renderWithTable(<FeedPanel />, { snapshot: described });
+    const first = renderWithTable(<Story />, { snapshot: described });
     const text = screen.getByText('On still nights, a bell tolls.');
-    expect(text.closest('[data-surface="paper"]')?.parentElement).toBe(
+    expect(text.closest('[data-adventure-words]')?.parentElement?.parentElement).toBe(
       screen.getByText('The Drowned Bell').parentElement,
     );
     first.unmount();
@@ -405,14 +423,14 @@ describe('FeedPanel', () => {
         ? { ...entry, params: { ...entry.params, adventure_description: '  ' } }
         : entry,
     );
-    renderWithTable(<FeedPanel />, { snapshot: blank });
+    renderWithTable(<Story />, { snapshot: blank });
     const divider = screen.getByText('The Drowned Bell').parentElement;
     expect(divider?.textContent).toMatch(/Ruth started the game\./);
-    expect(divider?.querySelector('[data-surface="paper"]')).toBeNull();
+    expect(divider?.querySelector('[data-adventure-words]')).toBeNull();
   });
 
   it("opens a room's line to its level and its text, and keeps the level alone for a room with none (F-06, F-07)", async () => {
-    const { user, unmount } = renderWithTable(<FeedPanel />);
+    const { user, unmount } = renderWithTable(<Story />);
     const line = screen.getByRole('button', { name: /The party enters the gatehouse stair/ });
     expect(line).toHaveAttribute('aria-expanded', 'false');
     // A line with a room's text shows a scroll, not a die, which means dice.
@@ -432,7 +450,7 @@ describe('FeedPanel', () => {
     for (const level of bare.game?.view.explored ?? []) {
       for (const area of level.areas) area.description = '';
     }
-    const second = renderWithTable(<FeedPanel />, { snapshot: bare });
+    const second = renderWithTable(<Story />, { snapshot: bare });
     const plain = screen.getByRole('button', { name: /The party enters the gatehouse stair/ });
     expect(plain.querySelector('.lucide-chevron-down')).not.toBeNull();
     await second.user.click(plain);
@@ -442,13 +460,13 @@ describe('FeedPanel', () => {
   });
 
   it("finds and marks the text on a sheet and in a room's line, which it opens", async () => {
-    const { user } = renderWithTable(<FeedPanel />, {
+    const { user } = renderWithTable(<Story />, {
       snapshot: arrivedSnapshot(arrival(PRIORY, UNDERCROFT)),
     });
-    await user.click(screen.getByRole('button', { name: 'Search feed' }));
-    const search = screen.getByRole('searchbox', { name: 'Search loaded entries' });
+    await user.click(screen.getByRole('button', { name: 'Search the story' }));
+    const search = screen.getByRole('searchbox', { name: 'Search the story' });
     await user.type(search, 'furred');
-    const [sheet] = sheets();
+    const [, sheet] = sheets();
     expect(Array.from(sheet?.querySelectorAll('mark') ?? []).map((mark) => mark.textContent)).toEqual([
       'furred',
     ]);
@@ -495,7 +513,7 @@ describe('FeedPanel', () => {
       messages: [''],
       names: { members: {}, groups: {}, monsters: {}, items: {}, levels: { 'priory:2': 'The Crypts' } },
     };
-    const wide = renderWithTable(<FeedPanel />, { preferences: { dockTab: 'feed' } });
+    const wide = renderWithTable(<Story />);
     act(() => {
       wide.store.getState().receive({ type: 'feed', entry: arrived });
     });
@@ -504,7 +522,7 @@ describe('FeedPanel', () => {
     wide.unmount();
 
     narrowWindow();
-    const narrow = renderWithTable(<FeedPanel />, { preferences: { dockTab: 'feed' } });
+    const narrow = renderWithTable(<Story />);
     act(() => {
       narrow.store.getState().receive({ type: 'feed', entry: arrived });
     });
@@ -550,9 +568,9 @@ describe('the Rolls view’s Yours for a referee', () => {
   }
 
   async function yours(refereeLens: boolean) {
-    const view = renderWithTable(<FeedPanel />, { snapshot: goblinAttack(), preferences: { refereeLens } });
-    const filter = screen.getByRole('radiogroup', { name: 'Filter feed' });
-    await view.user.click(within(filter).getByRole('radio', { name: /^Rolls/ }));
+    const view = renderWithTable(<Story />, { snapshot: goblinAttack(), preferences: { refereeLens } });
+    await view.user.click(screen.getByRole('button', { name: 'Filter the story: All' }));
+    await view.user.click(await screen.findByRole('menuitemradio', { name: 'Rolls' }));
     await view.user.click(screen.getByRole('radio', { name: 'Yours' }));
     return view;
   }

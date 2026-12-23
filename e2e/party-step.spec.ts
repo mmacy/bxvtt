@@ -83,6 +83,11 @@ test('a new visitor presses Play, rolls a party, and begins alone', async ({ cre
 
   await begin(page).click();
   await expectTown(page, 'Hollin Ferry');
+  // The button that began the adventure went with its page, so the stage has focus.
+  await expect(page.getByRole('main')).toBeFocused();
+  await page.getByRole('button', { name: 'Set out' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Set out' }).click();
+  await expect(page.getByRole('heading', { name: 'Gatehouse stair' })).toBeVisible({ timeout: 30_000 });
 });
 
 test('a person makes one character and the game rolls the rest', async ({ crew }) => {

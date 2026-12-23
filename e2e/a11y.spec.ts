@@ -13,7 +13,7 @@ import {
 import { SCREENS_DIR } from './support/env';
 import { expect, test } from './support/fixtures';
 import { stagedTable, type Stage } from './support/states';
-import { createCharacter, openTable } from './support/table';
+import { createCharacter, openTable, openStory } from './support/table';
 import { reachOutfit } from './support/wizard';
 
 async function shoot(page: Page, label: string): Promise<void> {
@@ -174,7 +174,7 @@ test.describe('axe finds no serious or critical violations', () => {
       );
     };
 
-    await page.getByRole('tab', { name: /^Feed/ }).click();
+    await openStory(page);
     await check('feed');
     await page.getByRole('tab', { name: 'Journal' }).click();
     await check('journal');
@@ -341,19 +341,17 @@ test.describe('user colors', () => {
     const { ruth } = staged;
     const { USER_COLORS } = await import('@bxvtt/shared/protocol');
     await openTable(ruth.page, staged.path);
-    await ruth.page.getByRole('tab', { name: /^Feed/ }).click();
+    await openStory(ruth.page);
     const failing: string[] = [];
     for (const color of USER_COLORS) {
       await ruth.client.updateMe({ color });
       await ruth.client.postFeed(staged.tableId, { text: `Written in ${color}.` });
-      await expect(ruth.page.getByRole('region', { name: 'Feed entries' })).toContainText(
-        `Written in ${color}.`,
-      );
+      await expect(ruth.page.getByRole('region', { name: 'Story' })).toContainText(`Written in ${color}.`);
       const violations = await seriousViolations(
         ruth.page,
         testInfo,
         `color-${color.slice(1)}`,
-        '[aria-label="Feed entries"]',
+        '[aria-label="Story"]',
       );
       if (violations.some((violation) => violation.id === 'color-contrast')) failing.push(color);
     }
@@ -465,7 +463,7 @@ test.describe('reduced motion', () => {
     const { page } = staged.sam;
     await openTable(page, staged.path);
     await settle(page, 'exploring');
-    await page.getByRole('tab', { name: /^Feed/ }).click();
+    await openStory(page);
     await page.getByRole('textbox', { name: 'Message the table' }).fill('/roll 3d6');
     await page.keyboard.press('Enter');
     await page.getByRole('application', { name: /^Dungeon map/ }).focus();
@@ -519,7 +517,8 @@ test.describe('axe with the adventure module open', () => {
   }
 
   test('the pane beside the map, then covering it, in play', async ({ crew }, testInfo) => {
-    const staged = await stagedTable(crew, 'exploring');
+    // The pane fits beside the map at 1440 px with the page column folded.
+    const staged = await stagedTable(crew, 'exploring', { pageCollapsed: true });
     const { page } = staged.ruth;
     await openTable(page, staged.path);
     await settle(page, 'exploring');

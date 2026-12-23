@@ -1,8 +1,8 @@
 /**
  * The map on a compact stage, the way a phone shows it at 390 px: the scene panel stops at half the map and measures
  * the map, not the window, the party stays in view beside it, the map bar holds the level and the light at the bottom
- * left, the style and the pins are in "More map options", and the controls under a tall panel can't take focus.
- * Ruth is the referee and Sam is the player and caller.
+ * left, with the style, the pins, and the small map in its **Map** menu, and the controls under a tall panel can't take
+ * focus. Ruth is the referee and Sam is the player and caller.
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -11,7 +11,15 @@ import type { Locator, Page } from '@playwright/test';
 import { REPO_ROOT, SCREENS_DIR } from './support/env';
 import { stepParty } from './support/combat';
 import { expect, test } from './support/fixtures';
-import { dungeonMap, dungeonTable, explorationParty, mapOptions, scenePanel } from './support/map';
+import {
+  dungeonMap,
+  dungeonTable,
+  explorationParty,
+  mapOptions,
+  openMapMenu,
+  scenePanel,
+  toggleSmallMap,
+} from './support/map';
 import { enterDungeon, openTable, placeParty, setupTable } from './support/table';
 
 const PHONE = { width: 390, height: 844 };
@@ -110,28 +118,20 @@ test.describe('the map on a phone', () => {
     await sam.page.screenshot({ path: `${SCREENS_DIR}/compact-stage-390.png` });
   });
 
-  test('the style and the pins are behind "More map options", and the minimap starts as its button', async ({
+  test('the style, the pins, and the small map are in the Map menu, and the small map starts closed', async ({
     crew,
   }) => {
     const { sam } = await dungeonTable(crew, { seed: 1981, viewport: PHONE });
     const bar = mapOptions(sam.page);
     await expect(bar).toBeVisible();
-    await expect(bar.getByRole('radiogroup', { name: 'Map style' })).toHaveCount(0);
     await expect(bar.getByRole('button', { name: /^Pins/ })).toHaveCount(0);
 
-    const more = sam.page.getByRole('group', { name: 'Map view' }).getByRole('button', {
-      name: 'More map options',
-    });
+    const more = bar.getByRole('button', { name: 'Map', exact: true });
+    const menu = await openMapMenu(sam.page);
+    await expect(menu.getByRole('menuitemradio')).toHaveText(['Torchlit', 'Blueprint', 'Parchment']);
+    await menu.getByRole('menuitemradio', { name: 'Parchment' }).click();
     await more.click();
-    const menu = sam.page.getByRole('menu');
-    await expect(menu.getByRole('menuitemradio')).toHaveText([
-      'Blueprint map',
-      'Torchlit map',
-      'Parchment map',
-    ]);
-    await menu.getByRole('menuitemradio', { name: 'Parchment map' }).click();
-    await more.click();
-    await expect(sam.page.getByRole('menuitemradio', { name: 'Parchment map' })).toHaveAttribute(
+    await expect(sam.page.getByRole('menuitemradio', { name: 'Parchment' })).toHaveAttribute(
       'aria-checked',
       'true',
     );
@@ -152,13 +152,14 @@ test.describe('the map on a phone', () => {
     await expect(list).toHaveCount(0);
     await expect(more).toBeFocused();
 
-    // The minimap is its button, until the player opens it for as long as the stage stays this narrow.
-    await expect(sam.page.getByRole('button', { name: 'Collapse minimap' })).toHaveCount(0);
-    await sam.page.getByRole('button', { name: 'Show minimap' }).click();
-    await expect(sam.page.getByRole('button', { name: 'Collapse minimap' })).toBeVisible();
+    // The small map is closed until the player opens it, for as long as the map shows.
+    const smallMap = sam.page.getByRole('application', { name: /^Small map/ });
+    await expect(smallMap).toHaveCount(0);
+    await toggleSmallMap(sam.page);
+    await expect(smallMap).toBeVisible();
     await sam.page.reload();
     await expect(dungeonMap(sam.page)).toBeVisible();
-    await expect(sam.page.getByRole('button', { name: 'Show minimap' })).toBeVisible();
+    await expect(smallMap).toHaveCount(0);
   });
 
   test('a tall panel covers the map, and the controls it covers can’t take focus until it is short again', async ({
@@ -178,9 +179,8 @@ test.describe('the map on a phone', () => {
     expect((await box(scene)).height).toBeLessThanOrEqual(map.height - 2 * GAP + 1);
 
     // Each control under it is inert, so Tab skips it and a screen reader doesn't reach it.
-    await expect(sam.page.locator('[inert]')).toHaveCount(inertBefore + 3);
-    const covered =
-      /^(Zoom in|Zoom out|Fit map|Center on the party|Follow the party|More map options|Show minimap|Light: |The Undercroft)/;
+    await expect(sam.page.locator('[inert]')).toHaveCount(inertBefore + 2);
+    const covered = /^(Zoom in|Zoom out|Center on the party|Follow the party|Map$|Light: |The Undercroft)/;
     for (let press = 0; press < 14; press += 1) {
       await sam.page.keyboard.press('Tab');
       const name = await sam.page.evaluate(
@@ -277,16 +277,14 @@ test.describe('the map on a short phone', () => {
     await expect(scene.getByRole('button', { name: 'Show more' })).toBeVisible();
     await expectSquareBelowPanel(sam.page, scene);
 
-    const more = sam.page.getByRole('group', { name: 'Map view' }).getByRole('button', {
-      name: 'More map options',
-    });
+    const more = mapOptions(sam.page).getByRole('button', { name: 'Map', exact: true });
     await more.click();
     await sam.page.getByRole('menuitem', { name: 'Pins' }).click();
     const list = sam.page.getByRole('region', { name: 'Pins on this level' });
     await expect(list).toBeFocused();
 
     // The title and the button are on the screen, between the panel and the map's edge, and the list sits above
-    // "More map options" so that button stays in view.
+    // the **Map** menu's button so that button stays in view.
     const map = await box(dungeonMap(sam.page));
     const panel = await box(scene);
     await expect
@@ -328,14 +326,14 @@ test.describe('the map on a short phone', () => {
   });
 });
 
-test.describe('the map on a compact tablet stage', () => {
-  // A 1100 px window with the dock open leaves a 667 px stage, which is compact.
-  const TABLET = { width: 1100, height: 800 };
+test.describe('the map on a wide phone', () => {
+  // The widest window that still leaves out the page column and shows the panel over the map.
+  const WIDE_PHONE = { width: 639, height: 800 };
 
   test('zooming in keeps the party’s square clear of the panel, and a panned map stays where it is', async ({
     crew,
   }) => {
-    const { sam, ruth, table } = await dungeonTable(crew, { seed: 1981, viewport: TABLET });
+    const { sam, ruth, table } = await dungeonTable(crew, { seed: 1981, viewport: WIDE_PHONE });
     const scene = scenePanel(sam.page);
     await expect(scene).toBeVisible();
     const map = await box(dungeonMap(sam.page));
@@ -351,7 +349,7 @@ test.describe('the map on a compact tablet stage', () => {
       await sam.page.getByRole('button', { name: 'Zoom in' }).click();
       await expectSquareBelowPanel(sam.page, scene);
     }
-    await sam.page.screenshot({ path: `${SCREENS_DIR}/compact-stage-1100x800-zoomed.png` });
+    await sam.page.screenshot({ path: `${SCREENS_DIR}/compact-stage-639x800-zoomed.png` });
 
     // A player who pans stops the camera following, and a zoom afterwards doesn't start it again.
     const follow = sam.page.getByRole('button', { name: 'Follow the party' });
@@ -366,30 +364,29 @@ test.describe('the map on a compact tablet stage', () => {
 });
 
 test.describe('the map on a wide stage', () => {
-  test('keeps its toolbar at the top right, clear of a 380 px panel', async ({ crew }) => {
-    const { sam } = await dungeonTable(crew, { seed: 1981 });
-    const scene = scenePanel(sam.page);
-    await expect(scene.getByRole('heading', { name: "The priory on Corvane's Holm" })).toBeVisible();
-    const panel = await box(scene);
-    expect(panel.width).toBeCloseTo(380, 0);
-    const toolbar = await box(mapOptions(sam.page));
-    const map = await box(dungeonMap(sam.page));
-    expect(toolbar.x).toBeGreaterThan(panel.x + panel.width);
-    expect(toolbar.y).toBeLessThan(map.y + 2 * GAP + 1);
-    await expect(mapOptions(sam.page).getByRole('radiogroup', { name: 'Map style' })).toBeVisible();
-    await expect(sam.page.getByRole('button', { name: 'More map options' })).toHaveCount(0);
-  });
-
-  test('the panel opens at its final height, without sliding from the window’s size to the map’s', async ({
+  test('keeps its toolbar at the top right, with nothing over the map, because the room is in the page column', async ({
     crew,
   }) => {
+    const { sam } = await dungeonTable(crew, { seed: 1981 });
+    const scene = scenePanel(sam.page);
+    await expect(scene.getByRole('heading', { name: 'Gatehouse stair' })).toBeVisible();
+    const room = await box(scene);
+    const toolbar = await box(mapOptions(sam.page));
+    const map = await box(dungeonMap(sam.page));
+    expect(room.x + room.width).toBeLessThanOrEqual(map.x + 1);
+    expect(toolbar.x + toolbar.width).toBeGreaterThan(map.x + map.width / 2);
+    expect(toolbar.y).toBeLessThan(map.y + 2 * GAP + 1);
+    await expect(mapOptions(sam.page).getByRole('button', { name: 'Map', exact: true })).toBeVisible();
+  });
+
+  test('the room opens at its final height, without sliding as the page settles', async ({ crew }) => {
     const { sam } = await dungeonTable(crew, { seed: 1981, viewport: { width: 1440, height: 900 } });
     // Record the panel's height on every frame from the next load on.
     await sam.page.addInitScript(() => {
       const seen: number[] = [];
       Object.assign(window, { sceneHeights: seen });
       const sample = () => {
-        const panel = document.querySelector('section[aria-label="Scene panel"]');
+        const panel = document.querySelector('[data-room]');
         if (panel !== null) seen.push(Math.round(panel.getBoundingClientRect().height));
         requestAnimationFrame(sample);
       };
@@ -400,7 +397,7 @@ test.describe('the map on a wide stage', () => {
     await sam.page.waitForTimeout(1000);
     const seen = await sam.page.evaluate(() => Reflect.get(window, 'sceneHeights') as number[]);
     expect(seen.length).toBeGreaterThan(5);
-    // Every sample is the final height, give or take a pixel. The map's height gives 70% of 802 px, not 70% of 900.
+    // Every sample is the final height, give or take a pixel.
     const final = seen[seen.length - 1] ?? 0;
     for (const height of seen) expect(Math.abs(height - final)).toBeLessThanOrEqual(1);
   });

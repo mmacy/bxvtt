@@ -52,6 +52,14 @@ describe('clocks in the feed text', () => {
     );
   });
 
+  it('says when a rest ends, and how long it was where the game has no time of day', () => {
+    const rest = event({ event_type: 'rested', code: 'exploration.rest.completed', kind: 'night' });
+    expect(describeEvent(rest, { ...withStart(8), entryRounds: 2880 }).text).toBe(
+      'The party rests until Day 1, 16:00.',
+    );
+    expect(describeEvent(rest, withStart(null)).text).toBe('The party rests for a night.');
+  });
+
   it('words a journal entry and a clock moved forward by the time elapsed without an hour (162)', () => {
     const journal = event({ event_type: 'journal_entry_added', text: 'We rest.', rounds: 2880 });
     expect(describeEvent(journal, withStart(8)).detail).toBe('Written at Day 1, 16:00.');
