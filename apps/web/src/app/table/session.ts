@@ -81,7 +81,7 @@ export function announceNotice(code: string): void {
 const INPUT_EVENTS = ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart'] as const;
 
 function openSession(tableId: string, token: string): Entry {
-  const connection = new TableConnection({ token, tableId });
+  const connection = new TableConnection({ token, tableId, client: getApi() });
   let lastResync = 0;
   const store = createTableStore(tableId, {
     transport: {

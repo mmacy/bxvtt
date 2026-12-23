@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { CommandOutcome, EventPage, PlayerView, RefereeView, Rejection } from '../bxapi';
 import { WalkStep } from './activities';
-import { CharacterId, MemberId, TableId, UserId, displayString } from './common';
+import { CharacterId, GameNumber, MemberId, TableId, UserId, displayString } from './common';
 import { Arrival } from './feed';
 import type { Ruleset } from './rulesets';
 
@@ -210,6 +210,11 @@ export const GameState = z.object({
   mode: z.string(),
   ended: z.boolean(),
   revision: z.number().int(),
+  /**
+   * Which of the table's games this is (see {@link GameNumber}). `BxvttClient` sends it back with every order. Optional in
+   * the type so that older fixtures still compile. This server always sends it.
+   */
+  game_number: GameNumber.optional(),
   /** bxapi's player view at `revision`. */
   view: z.custom<PlayerView>(),
   /** The commands that are legal now and that this user's role may send. */
@@ -311,6 +316,8 @@ export type Command = z.infer<typeof Command>;
 export const CommandRequest = z.strictObject({
   command: Command,
   expected_revision: z.number().int().min(0).optional(),
+  /** The game that the order is for (see {@link GameNumber}). */
+  game_number: GameNumber.optional(),
   walk: WalkStep.optional(),
 });
 /** Body of `POST /api/tables/{table_id}/game/commands`. */
@@ -344,6 +351,8 @@ export type CommandResult = z.infer<typeof CommandResult>;
 export const AddMemberRequest = z.strictObject({
   character_id: CharacterId,
   expected_revision: z.number().int().min(0).optional(),
+  /** The game that the order is for (see {@link GameNumber}). */
+  game_number: GameNumber.optional(),
 });
 /** Body of `POST /api/tables/{table_id}/game/members`. */
 export type AddMemberRequest = z.infer<typeof AddMemberRequest>;
@@ -359,6 +368,8 @@ export type AddMemberRequest = z.infer<typeof AddMemberRequest>;
 export const RemoveMemberRequest = z.strictObject({
   give_to: MemberId.nullable().optional(),
   expected_revision: z.number().int().min(0).optional(),
+  /** The game that the order is for (see {@link GameNumber}). */
+  game_number: GameNumber.optional(),
 });
 /** Body of `POST /api/tables/{table_id}/game/members/{member_id}/remove`. */
 export type RemoveMemberRequest = z.infer<typeof RemoveMemberRequest>;
@@ -379,6 +390,8 @@ export type EventsQuery = z.infer<typeof EventsQuery>;
  */
 export const UpdateSeatRequest = z.strictObject({
   user_id: UserId.nullable(),
+  /** The game that the order is for (see {@link GameNumber}). */
+  game_number: GameNumber.optional(),
 });
 /** Body of `PUT /api/tables/{table_id}/game/seats/{member_id}`. */
 export type UpdateSeatRequest = z.infer<typeof UpdateSeatRequest>;

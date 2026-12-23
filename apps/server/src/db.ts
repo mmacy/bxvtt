@@ -9,7 +9,7 @@ import { standardRuleset } from './rulesets';
  * The version of the table layout. The server upgrades a database of an older version at startup with the
  * steps in {@link MIGRATIONS}, and refuses one of a newer version.
  */
-export const SCHEMA_VERSION = 22;
+export const SCHEMA_VERSION = 23;
 
 /** The table of monster target handles, which layout version 2 added and version 7 dropped. */
 const TARGET_HANDLES = `
@@ -350,6 +350,14 @@ CREATE INDEX return_links_by_user ON return_links(user_id);
 CREATE INDEX return_links_by_lookup ON return_links(lookup);
 `;
 
+/**
+ * What layout version 23 added: `tables.game_number`, which goes up by one with each restore of a save. An order
+ * names the game it was made for with it.
+ */
+const GAME_NUMBERS = `
+ALTER TABLE tables ADD COLUMN game_number INTEGER NOT NULL DEFAULT 0;
+`;
+
 /** The SQL that upgrades a database from the version before each key to that version. */
 const MIGRATIONS: Record<number, string> = {
   2: TARGET_HANDLES,
@@ -378,6 +386,7 @@ const MIGRATIONS: Record<number, string> = {
   20: GAME_HISTORY,
   21: SIGN_INS,
   22: RETURN_LINKS,
+  23: GAME_NUMBERS,
 };
 
 const SCHEMA = `
@@ -522,7 +531,7 @@ CREATE TABLE samples (
   uploaded_at TEXT NOT NULL,
   PRIMARY KEY (file_name, content_hash)
 );
-${RETIRED_TOKENS}${BXAPI_GARBAGE}${STARTING_ROLLS}${VERSION_8}${PREVIOUS_DECLARATIONS}${SEAT_CHARACTERS}${SAVE_START_HOUR}${ROLLED_DUNGEONS}${TACTICAL_DECLARATIONS}${TABLE_DEFAULTS}${PLAYER_CHARACTER_SEATS}${TABLE_KIND}${PERSONAL_ADVENTURES}${READY_MADE_PARTIES}${STAND_INS}${GAME_HISTORY}${SIGN_INS}${RETURN_LINKS}`;
+${RETIRED_TOKENS}${BXAPI_GARBAGE}${STARTING_ROLLS}${VERSION_8}${PREVIOUS_DECLARATIONS}${SEAT_CHARACTERS}${SAVE_START_HOUR}${ROLLED_DUNGEONS}${TACTICAL_DECLARATIONS}${TABLE_DEFAULTS}${PLAYER_CHARACTER_SEATS}${TABLE_KIND}${PERSONAL_ADVENTURES}${READY_MADE_PARTIES}${STAND_INS}${GAME_HISTORY}${SIGN_INS}${RETURN_LINKS}${GAME_NUMBERS}`;
 
 /** A row as `node:sqlite` returns it. */
 export type Row = Record<string, SQLInputValue>;

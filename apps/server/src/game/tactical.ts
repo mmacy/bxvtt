@@ -23,6 +23,7 @@ import type {
 } from '@bxvtt/shared/protocol';
 import {
   OpenTacticalRoundRequest,
+  OrderQuery,
   SaveTacticalDeclarationRequest,
   TacticalActionBody,
   TacticalDeclarationBody,
@@ -32,7 +33,7 @@ import {
 import { confusedTurns } from '@bxvtt/shared/text';
 import type { Context } from '../context';
 import { json, str, strOrNull } from '../db';
-import { ApiError, parseBody } from '../errors';
+import { ApiError, parseBody, parseQuery } from '../errors';
 import { now } from '../ids';
 import { OPEN_TACTICAL_ROUND } from './classify';
 import type { PreviewVisibility } from './companions';
@@ -652,6 +653,7 @@ export class TacticalService {
    * @param role - The user's role.
    * @param memberId - The member.
    * @param declaration - The declaration, parsed, so it holds only the fields bxapi defines.
+   * @param madeFor - The number of the game that the sender acted on, if they said.
    */
   async save(
     tableId: string,
@@ -659,9 +661,10 @@ export class TacticalService {
     role: Role,
     memberId: string,
     declaration: TacticalDeclarationBody,
+    madeFor: number | undefined,
   ): Promise<TacticalState> {
     this.ctx.away.ordered(tableId, user.id);
-    return this.game.lockedOrder(tableId, user.id, async () => {
+    return this.game.lockedOrder(tableId, user.id, madeFor, async () => {
       const live = await this.game.require(tableId);
       this.requireTactical(live);
       if (tacticalOf(live)?.round_open === true) {
@@ -681,10 +684,17 @@ export class TacticalService {
    * @param user - The user in the member's seat, or a referee.
    * @param role - The user's role.
    * @param memberId - The member.
+   * @param madeFor - The number of the game that the sender acted on, if they said.
    */
-  async clear(tableId: string, user: User, role: Role, memberId: string): Promise<TacticalState> {
+  async clear(
+    tableId: string,
+    user: User,
+    role: Role,
+    memberId: string,
+    madeFor: number | undefined,
+  ): Promise<TacticalState> {
     this.ctx.away.ordered(tableId, user.id);
-    return this.game.lockedOrder(tableId, user.id, async () => {
+    return this.game.lockedOrder(tableId, user.id, madeFor, async () => {
       const live = await this.game.require(tableId);
       this.requireTactical(live);
       this.checkMember(live, user, role, memberId);
@@ -709,6 +719,7 @@ export class TacticalService {
    * @param role - The sender's role.
    * @param requestId - The request ID, for bxapi's log.
    * @param expectedRevision - The revision the sender acted on, if it said.
+   * @param madeFor - The number of the game that the sender acted on, if they said.
    * @throws ApiError `revision_conflict` when the game has moved on.
    */
   async open(
@@ -717,9 +728,10 @@ export class TacticalService {
     role: Role,
     requestId: string,
     expectedRevision?: number,
+    madeFor?: number,
   ): Promise<OpenTacticalRoundResult> {
     this.ctx.away.ordered(tableId, user.id);
-    return this.game.lockedOrder(tableId, user.id, async () => {
+    return this.game.lockedOrder(tableId, user.id, madeFor, async () => {
       const live = await this.game.require(tableId);
       this.game.checkRevision(live, expectedRevision, user.id);
       this.requireTactical(live);
@@ -901,14 +913,14 @@ export function registerTacticalRoutes(app: FastifyInstance, ctx: Context): void
         },
       );
     }
-    return tactical.save(tableId, user, role, memberId, body.declaration);
+    return tactical.save(tableId, user, role, memberId, body.declaration, body.game_number);
   });
 
   app.delete('/api/tables/:tableId/game/tactical/declarations/:memberId', async (request) => {
     const { tableId, memberId } = DeclarationParams.parse(request.params);
     const user = ctx.auth.user(request);
     const role = ctx.tables.requireMember(tableId, user);
-    return tactical.clear(tableId, user, role, memberId);
+    return tactical.clear(tableId, user, role, memberId, parseQuery(OrderQuery, request).game_number);
   });
 
   app.post('/api/tables/:tableId/game/tactical/round', async (request) => {
@@ -916,7 +928,7 @@ export function registerTacticalRoutes(app: FastifyInstance, ctx: Context): void
     const user = ctx.auth.user(request);
     const role = ctx.tables.requireMember(tableId, user);
     const body = parseBody(OpenTacticalRoundRequest, request);
-    return tactical.open(tableId, user, role, request.id, body.expected_revision);
+    return tactical.open(tableId, user, role, request.id, body.expected_revision, body.game_number);
   });
 
   app.post('/api/tables/:tableId/game/tactical/area-preview', async (request) => {

@@ -1,5 +1,15 @@
 import { z } from 'zod';
-import { CharacterId, LIMITS, Role, TableId, Timestamp, UserColor, UserId, displayString } from './common';
+import {
+  CharacterId,
+  GameNumber,
+  LIMITS,
+  Role,
+  TableId,
+  Timestamp,
+  UserColor,
+  UserId,
+  displayString,
+} from './common';
 import type { Ruleset } from './rulesets';
 import { AbilityScoreRerolls, CreationRules, RulesetPatch } from './rulesets';
 
@@ -431,6 +441,8 @@ export type RollAgainRequest = z.infer<typeof RollAgainRequest>;
  */
 export const RollMemberRequest = z.strictObject({
   expected_revision: z.number().int().min(0).optional(),
+  /** The game that the order is for (see {@link GameNumber}). */
+  game_number: GameNumber.optional(),
   seed: Seed,
 });
 /** Body of `POST /api/tables/{table_id}/game/members/roll`. */

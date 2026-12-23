@@ -96,6 +96,8 @@ import { gameProgress, lastStanding } from './progress';
 export interface LiveGame {
   tableId: string;
   sessionId: string;
+  /** The number of the game at the table, for `GameState.game_number`. */
+  number: number;
   revision: number;
   mode: string;
   ended: boolean;
@@ -305,21 +307,32 @@ export class GameService {
   }
 
   /**
-   * Runs a person's order as {@link GameService.locked} does. In a game with no referee, it refuses an order that waited
-   * while a restore moved the game to another session. The order was for the game that the restore replaced, and its
-   * revision can't tell, because every restored session starts at revision 0.
+   * Runs a person's order as {@link GameService.locked} does, and refuses one that was made for another game than the
+   * table's. A restore of a save starts the revision at 0 again, so the revision alone can't tell the two games apart.
+   *
+   * An order with no number runs in whatever game a refereed table has. In a game with no referee, it is for the session
+   * that was on when it arrived, so the server refuses it when a restore ran while it waited.
    *
    * @param tableId - The table ID.
    * @param userId - The person, who hears about the conflict.
+   * @param madeFor - The number of the game that the order was made for, if it said.
    * @param fn - The work.
-   * @throws ApiError `revision_conflict` when the game was restored in the meantime.
+   * @throws ApiError `revision_conflict` when the table has another game.
    */
-  lockedOrder<T>(tableId: string, userId: string, fn: () => Promise<T>): Promise<T> {
-    if (this.ctx.tables.isRefereed(tableId)) return this.locked(tableId, fn);
-    const sentTo = this.ctx.tables.game(tableId)?.sessionId;
+  lockedOrder<T>(
+    tableId: string,
+    userId: string,
+    madeFor: number | undefined,
+    fn: () => Promise<T>,
+  ): Promise<T> {
+    const { tables } = this.ctx;
+    const arrivedIn = tables.isRefereed(tableId) ? undefined : tables.game(tableId)?.sessionId;
     return this.locked(tableId, async () => {
-      const now = this.ctx.tables.game(tableId)?.sessionId;
-      if (sentTo !== undefined && now !== undefined && now !== sentTo) {
+      const sessionId = tables.game(tableId)?.sessionId;
+      const replaced =
+        (madeFor !== undefined && madeFor !== tables.gameNumber(tableId)) ||
+        (arrivedIn !== undefined && arrivedIn !== sessionId);
+      if (sessionId !== undefined && replaced) {
         const live = await this.require(tableId);
         this.notifyConflict(tableId, userId);
         throw new ApiError('revision_conflict', this.changedFirst(tableId), { revision: live.revision });
@@ -394,6 +407,8 @@ export class GameService {
    * @param sessionId - The session ID.
    */
   async load(tableId: string, sessionId: string): Promise<LiveGame> {
+    // Before the read, so a table that moves to another game meanwhile never gives this one its number.
+    const number = this.ctx.tables.gameNumber(tableId);
     let parts: SessionParts;
     try {
       parts = await this.readParts(sessionId);
@@ -408,7 +423,7 @@ export class GameService {
       }
       throw toApiError(error);
     }
-    return this.hold(tableId, sessionId, parts);
+    return this.hold(tableId, sessionId, number, parts);
   }
 
   /**
@@ -427,7 +442,7 @@ export class GameService {
   }
 
   /** Takes a session that the server just read into memory. */
-  private hold(tableId: string, sessionId: string, parts: SessionParts): LiveGame {
+  private hold(tableId: string, sessionId: string, number: number, parts: SessionParts): LiveGame {
     const { info, view, commands, refereeView } = parts;
     this.noteSessionFound(tableId, sessionId);
     const previous = this.live.get(tableId);
@@ -435,6 +450,7 @@ export class GameService {
     const live: LiveGame = {
       tableId,
       sessionId,
+      number,
       revision: Math.max(info.revision, commands.revision),
       mode: view.mode,
       ended: info.ended,
@@ -827,6 +843,7 @@ export class GameService {
       mode: live.mode,
       ended: live.ended,
       revision: live.revision,
+      game_number: live.number,
       view: live.view,
       commands,
       seats: readSeats(this.ctx.db, live.tableId, live.sessionId),
@@ -1116,6 +1133,7 @@ export class GameService {
         sessionId: session.id,
         record: { ...record, mode: session.mode, ended: session.ended, started_at: now() },
       });
+      this.ctx.tables.renumberGame(tableId);
       this.ctx.db.run(
         'INSERT INTO table_sessions (table_id, session_id, restored_from, created_at) VALUES (?, ?, ?, ?)',
         tableId,
@@ -1126,7 +1144,7 @@ export class GameService {
       this.ctx.db.run('DELETE FROM declarations WHERE table_id = ?', tableId);
       this.ctx.db.run('DELETE FROM tactical_declarations WHERE table_id = ?', tableId);
     });
-    const live = this.hold(tableId, session.id, parts);
+    const live = this.hold(tableId, session.id, this.ctx.tables.gameNumber(tableId), parts);
     this.ctx.tables.notePlayed(tableId, null);
     // The session the restore replaced is unreachable now. Its saves are documents of their own, so they stay.
     await this.ctx.janitor.retireSessionsLocked(tableId);
@@ -1186,7 +1204,7 @@ export class GameService {
     if (role !== 'referee' && info.class !== 'referee' && 'source' in command) {
       throw new ApiError('referee_required', "Only a referee can set a command's source.");
     }
-    return this.lockedOrder(tableId, user.id, async () => {
+    return this.lockedOrder(tableId, user.id, request.game_number, async () => {
       const live = await this.require(tableId);
       this.checkRevision(live, request.expected_revision, user.id);
       const sessionPlays =
@@ -1316,7 +1334,7 @@ export class GameService {
     requestId: string,
   ): Promise<CommandResult> {
     this.ctx.away.ordered(tableId, user.id);
-    return this.lockedOrder(tableId, user.id, async () => {
+    return this.lockedOrder(tableId, user.id, request.game_number, async () => {
       const live = await this.require(tableId);
       // The person may have left while the request waited for the lock.
       if (!this.ctx.tables.isRefereed(tableId)) this.ctx.tables.requireMember(tableId, user);
@@ -1413,7 +1431,7 @@ export class GameService {
     requestId: string,
   ): Promise<CommandResult> {
     this.ctx.away.ordered(tableId, user.id);
-    return this.lockedOrder(tableId, user.id, async () => {
+    return this.lockedOrder(tableId, user.id, request.game_number, async () => {
       const live = await this.require(tableId);
       this.checkRevision(live, request.expected_revision, user.id);
       if (role !== 'referee') this.checkPlayerRemoval(live, user, memberId);
@@ -1455,11 +1473,18 @@ export class GameService {
    * @param user - The person who gives or takes the character.
    * @param memberId - The party member, a player character.
    * @param toUserId - Who plays the character from now on.
+   * @param madeFor - The number of the game that the person acted on, if they said.
    * @returns Every seat after the change.
    */
-  async handOver(tableId: string, user: User, memberId: string, toUserId: string | null): Promise<Seat[]> {
+  async handOver(
+    tableId: string,
+    user: User,
+    memberId: string,
+    toUserId: string | null,
+    madeFor: number | undefined,
+  ): Promise<Seat[]> {
     this.ctx.away.ordered(tableId, user.id);
-    return this.lockedOrder(tableId, user.id, async () => {
+    return this.lockedOrder(tableId, user.id, madeFor, async () => {
       const live = await this.require(tableId);
       const seat = readSeats(this.ctx.db, tableId, live.sessionId).find(
         (each) => each.member_id === memberId,

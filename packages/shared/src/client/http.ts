@@ -165,6 +165,8 @@ export class BxvttClient {
   private readonly baseUrl: string;
   private readonly fetchImpl: typeof fetch;
   private token: string | null;
+  /** The number of the game that this client last heard of, by table ID. */
+  private readonly gameNumbers = new Map<string, number>();
 
   /**
    * @param options - The server address, the user token, and an optional `fetch` implementation.
@@ -187,6 +189,34 @@ export class BxvttClient {
   /** The token the client sends, or `null`. */
   getToken(): string | null {
     return this.token;
+  }
+
+  /**
+   * Records the game that a table plays, so that the user's next orders name it. The client calls it with every game
+   * state in a response. A {@link TableConnection} that has this client as its `client` option calls it with every state
+   * that arrives on the WebSocket. Without one, the first order after a restore is refused with `revision_conflict`, and
+   * you must call {@link BxvttClient.getGame} before the next.
+   *
+   * @param game - The game state.
+   */
+  noteGame(game: Pick<GameState, 'table_id' | 'game_number'>): void {
+    if (game.game_number !== undefined) this.gameNumbers.set(game.table_id, game.game_number);
+  }
+
+  /** The part of an order that names the game it's for, or nothing before the client has heard of the game. */
+  private orderFor(tableId: string): { game_number?: number } {
+    const number = this.gameNumbers.get(tableId);
+    return number === undefined ? {} : { game_number: number };
+  }
+
+  /** Records the game state in a response. A response can arrive after a newer state, so an older game is ignored. */
+  private noteResponse(value: unknown): void {
+    for (const state of [value, (value as { game?: unknown } | null)?.game]) {
+      if (typeof state !== 'object' || state === null || !('table_id' in state) || !('game_number' in state))
+        continue;
+      const { table_id, game_number } = state as { table_id: string; game_number: number };
+      if (game_number > (this.gameNumbers.get(table_id) ?? -1)) this.noteGame({ table_id, game_number });
+    }
   }
 
   /**
@@ -227,6 +257,7 @@ export class BxvttClient {
         detail: 'The server returned an unreadable response. Reload the page or check the server address.',
       });
     }
+    this.noteResponse(parsed.value);
     return parsed.value as T;
   }
 
@@ -1126,7 +1157,7 @@ export class BxvttClient {
     walk?: WalkStep,
   ): Promise<CommandResult> {
     return this.request('POST', `/api/tables/${enc(tableId)}/game/commands`, {
-      body: { command, expected_revision: expectedRevision, walk },
+      body: { command, expected_revision: expectedRevision, walk, ...this.orderFor(tableId) },
     });
   }
 
@@ -1142,7 +1173,7 @@ export class BxvttClient {
    */
   addGameMember(tableId: string, characterId: string, expectedRevision?: number): Promise<CommandResult> {
     return this.request('POST', `/api/tables/${enc(tableId)}/game/members`, {
-      body: { character_id: characterId, expected_revision: expectedRevision },
+      body: { character_id: characterId, expected_revision: expectedRevision, ...this.orderFor(tableId) },
     });
   }
 
@@ -1154,7 +1185,9 @@ export class BxvttClient {
    * @param body - The revision of the state the user acted on.
    */
   rollGameMember(tableId: string, body: RollMemberRequest = {}): Promise<CommandResult> {
-    return this.request('POST', `/api/tables/${enc(tableId)}/game/members/roll`, { body });
+    return this.request('POST', `/api/tables/${enc(tableId)}/game/members/roll`, {
+      body: { ...this.orderFor(tableId), ...body },
+    });
   }
 
   /**
@@ -1174,7 +1207,7 @@ export class BxvttClient {
     expectedRevision?: number,
   ): Promise<CommandResult> {
     return this.request('POST', `/api/tables/${enc(tableId)}/game/members/${enc(memberId)}/remove`, {
-      body: { give_to: giveTo, expected_revision: expectedRevision },
+      body: { give_to: giveTo, expected_revision: expectedRevision, ...this.orderFor(tableId) },
     });
   }
 
@@ -1237,7 +1270,7 @@ export class BxvttClient {
    */
   setSeat(tableId: string, memberId: string, userId: string | null): Promise<SeatList> {
     return this.request('PUT', `/api/tables/${enc(tableId)}/game/seats/${enc(memberId)}`, {
-      body: { user_id: userId },
+      body: { user_id: userId, ...this.orderFor(tableId) },
     });
   }
 
@@ -1278,7 +1311,7 @@ export class BxvttClient {
     round?: number,
   ): Promise<DeclarationsState> {
     return this.request('PUT', `/api/tables/${enc(tableId)}/game/declarations/${enc(memberId)}`, {
-      body: { declaration, ...(round === undefined ? {} : { round }) },
+      body: { declaration, ...(round === undefined ? {} : { round }), ...this.orderFor(tableId) },
     });
   }
 
@@ -1289,7 +1322,9 @@ export class BxvttClient {
    * @param memberId - The party member ID.
    */
   clearDeclaration(tableId: string, memberId: string): Promise<DeclarationsState> {
-    return this.request('DELETE', `/api/tables/${enc(tableId)}/game/declarations/${enc(memberId)}`);
+    return this.request('DELETE', `/api/tables/${enc(tableId)}/game/declarations/${enc(memberId)}`, {
+      query: this.orderFor(tableId),
+    });
   }
 
   /**
@@ -1334,7 +1369,7 @@ export class BxvttClient {
    */
   resolveRound(tableId: string, fillWithHold = false): Promise<ResolveRoundResult> {
     return this.request('POST', `/api/tables/${enc(tableId)}/game/declarations/resolve`, {
-      body: { fill_with_hold: fillWithHold },
+      body: { fill_with_hold: fillWithHold, ...this.orderFor(tableId) },
     });
   }
 
@@ -1347,7 +1382,7 @@ export class BxvttClient {
    */
   holdForAway(tableId: string, round?: number): Promise<DeclarationsState> {
     return this.request('POST', `/api/tables/${enc(tableId)}/game/declarations/hold-for-away`, {
-      body: round === undefined ? {} : { round },
+      body: { ...(round === undefined ? {} : { round }), ...this.orderFor(tableId) },
     });
   }
 
@@ -1376,7 +1411,7 @@ export class BxvttClient {
     declaration: TacticalDeclarationBody,
   ): Promise<TacticalState> {
     return this.request('PUT', `/api/tables/${enc(tableId)}/game/tactical/declarations/${enc(memberId)}`, {
-      body: { declaration },
+      body: { declaration, ...this.orderFor(tableId) },
     });
   }
 
@@ -1387,7 +1422,9 @@ export class BxvttClient {
    * @param memberId - The party member ID.
    */
   clearTacticalDeclaration(tableId: string, memberId: string): Promise<TacticalState> {
-    return this.request('DELETE', `/api/tables/${enc(tableId)}/game/tactical/declarations/${enc(memberId)}`);
+    return this.request('DELETE', `/api/tables/${enc(tableId)}/game/tactical/declarations/${enc(memberId)}`, {
+      query: this.orderFor(tableId),
+    });
   }
 
   /**
@@ -1400,7 +1437,10 @@ export class BxvttClient {
    */
   openTacticalRound(tableId: string, expectedRevision?: number): Promise<OpenTacticalRoundResult> {
     return this.request('POST', `/api/tables/${enc(tableId)}/game/tactical/round`, {
-      body: expectedRevision === undefined ? {} : { expected_revision: expectedRevision },
+      body: {
+        ...(expectedRevision === undefined ? {} : { expected_revision: expectedRevision }),
+        ...this.orderFor(tableId),
+      },
     });
   }
 

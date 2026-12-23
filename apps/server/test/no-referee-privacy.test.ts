@@ -508,6 +508,13 @@ describe('what the members of a game with no referee receive', () => {
     await bob.client.setAway(tableId, false);
     expect(restored).toMatchObject({ mode: 'encounter', referee: null });
     expect(restored).not.toHaveProperty('started_unread');
+    // Every state has the number of its game, and an order for the game before the restores is refused.
+    expect([started.game_number, restored?.game_number]).toEqual([0, 2]);
+    const late = await request(alice, 'POST', `/api/tables/${tableId}/game/commands`, {
+      command: { command_type: 'engage_battle' },
+      game_number: started.game_number,
+    });
+    expect(late.text).toContain('"revision_conflict"');
 
     // Everything else that sends a frame.
     const level = { dungeon_id: 'mill', level_number: 1 };

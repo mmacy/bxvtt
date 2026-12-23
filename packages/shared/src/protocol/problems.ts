@@ -53,8 +53,8 @@ export const PROBLEM_CODES = {
   /** 409: the roster is empty, so a game can't start. */
   roster_empty: 409,
   /**
-   * 409: the game moved on since the client's `expected_revision`. Extra member: `revision`. The server pushes the new
-   * state. In a game with no referee, `acted_first` says whose command came first, when it was someone else's.
+   * 409: the game moved on since the client's `expected_revision`, or the table has another game than the order's
+   * `game_number`. Extra member: `revision`. The server pushes the new state. In a game with no referee, `acted_first` says whose command came first, when it was someone else's.
    */
   revision_conflict: 409,
   /**

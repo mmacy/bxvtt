@@ -9,8 +9,11 @@ import { hashToken } from './ids';
 import { standardRuleset } from './rulesets';
 import { SignIns } from './sign-ins';
 
+/** Takes a new database back to layout version 22, before games had numbers. */
+const UNDO_VERSION_23 = 'ALTER TABLE tables DROP COLUMN game_number;';
+
 /** Takes a new database back to layout version 21, before return links. */
-const UNDO_VERSION_22 = 'DROP TABLE return_links;';
+const UNDO_VERSION_22 = `${UNDO_VERSION_23} DROP TABLE return_links;`;
 
 /** Takes a new database back to layout version 20, where a user has one token: the newest sign-in's. */
 const UNDO_VERSION_21 = `${UNDO_VERSION_22}
@@ -549,6 +552,23 @@ describe('the database layout', () => {
       { id: 'usr_2', token_hash: 'usr_2' },
     ]);
     back.close();
+  });
+
+  it('starts the games of a version 22 database at number 0', () => {
+    new Database(dir).close();
+    const older = new DatabaseSync(join(dir, 'bxvtt.db'));
+    older.exec(`${UNDO_VERSION_23}
+      INSERT INTO users (id, name, color, token_hash, created_at) VALUES ('usr_1', 'Rhea', '#e69f00', 'h', 'now');
+      INSERT INTO tables (id, name, invite_code, created_by, created_at, party_control, auto_resolve, autosave, session_id)
+        VALUES ('tbl_1', 'Table', 'A', 'usr_1', 'now', 'anyone', 1, 1, 'ses_1');
+      PRAGMA user_version = 22;`);
+    older.close();
+    const db = new Database(dir);
+    expect(db.get('SELECT session_id, game_number FROM tables')).toEqual({
+      session_id: 'ses_1',
+      game_number: 0,
+    });
+    db.close();
   });
 
   it('keeps the kind of a table, and refuses a referee in a game that has none', () => {

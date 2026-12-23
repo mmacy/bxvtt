@@ -537,6 +537,19 @@ A `revision_conflict` has the same `acted_first` for the first command that some
 
 The feed gets an `action_refused` notice when the game refuses something that a person tried for the party. The entry's `user_id` is the person, and `params.command_type` is the command. `rejections` has the reasons, each with a `code` and `params`, and `names` has the names for their IDs, in the form of a `game` entry's `names`. To get the sentence, call `describeRecordedRejections` from `@bxvtt/shared/text`. The server adds no such notice while only one person is in the game.
 
+### An order names its game
+
+A restore starts the revision at 0 again, at a table with a referee too, so an old `expected_revision` can match the restored game by accident. `GameState.game_number` tells the two games apart: each restore gives the table a higher number. An order can send the number back as `game_number`. When the table has moved to another number, the server does nothing and answers `409 revision_conflict` with the `revision` of the game that is on, and the user receives the new state.
+
+| Orders | Where `game_number` goes |
+| --- | --- |
+| `POST …/game/commands`, `POST …/game/members`, `POST …/game/members/roll`, `POST …/game/members/{member_id}/remove`, `PUT …/game/seats/{member_id}` | Body |
+| `PUT …/game/declarations/{member_id}`, `POST …/game/declarations/resolve`, `POST …/game/declarations/hold-for-away` | Body |
+| `PUT …/game/tactical/declarations/{member_id}`, `POST …/game/tactical/round` | Body |
+| `DELETE …/game/declarations/{member_id}`, `DELETE …/game/tactical/declarations/{member_id}` | Query string |
+
+`game_number` is optional, and an order without it runs in the game that is on. `BxvttClient` adds it to every order by itself. It learns the number from each `GameState` in a response, and from the WebSocket when you pass it to the connection: `new TableConnection({ token, tableId, client })`. A client that reads the game only over HTTP isn't told about a restore, so its next order gets a `revision_conflict`. Call `getGame` again before you send another order. Until then, the client still sends the old number.
+
 ### Restoring by agreement
 
 In a game with no referee, `askToRestore` either restores the save or asks the others who are present. [Restoring by agreement](../architecture.md#restoring-by-agreement) in the architecture document states the rules. `RestoreAnswer` has two members, and one of them is always `null`:

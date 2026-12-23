@@ -576,6 +576,15 @@ export class TableStore {
   }
 
   /**
+   * The number of the game that a table plays, as `GameState.game_number` has it.
+   *
+   * @param tableId - The table ID.
+   */
+  gameNumber(tableId: string): number {
+    return num(this.row(tableId) ?? { game_number: 0 }, 'game_number');
+  }
+
+  /**
    * Moves a table to a session, or back to its lobby.
    *
    * @param tableId - The table ID.
@@ -593,6 +602,15 @@ export class TableStore {
       JSON.stringify(game.record),
       tableId,
     );
+  }
+
+  /**
+   * Gives a table's game a new number, because a restore replaced it.
+   *
+   * @param tableId - The table ID.
+   */
+  renumberGame(tableId: string): void {
+    this.db.run('UPDATE tables SET game_number = game_number + 1 WHERE id = ?', tableId);
   }
 
   /**
