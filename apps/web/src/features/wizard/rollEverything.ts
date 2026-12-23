@@ -7,6 +7,15 @@
  */
 import type { EquipmentSummary, SpellSummary } from '@bxvtt/shared/bxapi';
 import type { BxvttClient } from '@bxvtt/shared/client';
+import {
+  applyKit,
+  classMagic,
+  kitLabel,
+  pickOne,
+  pickSome,
+  type KitResult,
+  type Random,
+} from '@bxvtt/shared/creation';
 import type { AbilityRoll, StartingRolls } from '@bxvtt/shared/protocol';
 import type { ClassDetail } from '@/app';
 import {
@@ -17,10 +26,9 @@ import {
   type StepId,
   type WizardDraft,
 } from './draft';
-import { applyKit, kitLabel, type KitResult } from './kits';
 import { offersNewScores, rerollOffer } from './RollStep';
 import { checkProblem, type WizardProblem } from './server';
-import { classMagic, readScores, spellSlotsAt, xpModifierFor } from './tables';
+import { readScores, spellSlotsAt, xpModifierFor } from './tables';
 
 /**
  * The most rolls one run makes. A table with no reroll limit would otherwise roll until a class qualifies, which
@@ -33,9 +41,6 @@ export type RollEverythingApi = Pick<
   BxvttClient,
   'rollAbilities' | 'rollHitPoints' | 'rollStartingGold' | 'checkCharacter'
 >;
-
-/** A function that returns a number from 0 up to, and not including, 1, as `Math.random` does. */
-export type Random = () => number;
 
 /**
  * The adventuring classes that the roll may take. bxapi lists a class with no levels, the normal human, as one that
@@ -67,23 +72,6 @@ export function qualifyingClasses(
     const detail = details.get(id);
     return detail !== undefined && xpModifierFor(detail, scores) >= 0;
   });
-}
-
-/** One item of a list, chosen uniformly. The list must not be empty. */
-export function pickOne<T>(items: readonly T[], random: Random): T {
-  const index = Math.min(items.length - 1, Math.floor(random() * items.length));
-  return items[index] as T;
-}
-
-/** Up to `count` distinct items of a list, chosen uniformly. */
-export function pickSome<T>(items: readonly T[], count: number, random: Random): T[] {
-  const pool = [...items];
-  const chosen: T[] = [];
-  while (chosen.length < count && pool.length > 0) {
-    const index = Math.min(pool.length - 1, Math.floor(random() * pool.length));
-    chosen.push(...pool.splice(index, 1));
-  }
-  return chosen;
 }
 
 /**

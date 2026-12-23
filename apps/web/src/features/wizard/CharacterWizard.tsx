@@ -44,10 +44,10 @@ import {
   type WizardDraft,
 } from './draft';
 import { IdentityStep } from './IdentityStep';
-import { applyKit, describeKit, kitLabel } from './kits';
+import { applyKit, classMagic, describeKit, kitLabel, type Random } from '@bxvtt/shared/creation';
 import { OutfitStep, cartCost, type GoldState } from './OutfitStep';
 import { ReviewStep } from './ReviewStep';
-import { rollEverything, type Random } from './rollEverything';
+import { rollEverything } from './rollEverything';
 import { RollStep, offersNewScores, rerollOffer, type AbilityScoreMethod } from './RollStep';
 import {
   ROLL_USED_PROBLEM,
@@ -59,7 +59,7 @@ import {
   type WizardProblem,
 } from './server';
 import { StartingRollsStep } from './StartingRollsStep';
-import { classMagic, extraLanguageCount, headlineModifier, readScores, spellSlotsAt } from './tables';
+import { extraLanguageCount, headlineModifier, readScores, spellSlotsAt } from './tables';
 import {
   fitTrade,
   tradeContinueBlock,

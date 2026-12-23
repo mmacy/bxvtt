@@ -97,6 +97,13 @@ export const RosterEntry = z.object({
    * fixtures still compile.
    */
   left_game: z.boolean().optional(),
+  /**
+   * `true` for a character that the server made for this `no_referee` game (`POST /api/tables/{table_id}/roster/roll`).
+   * It belongs to the game: it isn't in anyone's list of characters, and it goes when it's replaced, when it leaves the
+   * roster, and when the game is deleted. Optional in the type so that older fixtures still compile. This server always
+   * sends it.
+   */
+  ready_made: z.boolean().optional(),
 });
 /** One character on the lobby roster. */
 export type RosterEntry = z.infer<typeof RosterEntry>;
@@ -108,6 +115,19 @@ export type RosterEntry = z.infer<typeof RosterEntry>;
 export const TableKind = z.enum(['refereed', 'no_referee']);
 /** The kind of a table. */
 export type TableKind = z.infer<typeof TableKind>;
+
+/**
+ * What a ready-made party of a `no_referee` game is unless a person asks for another size. The server works it out from
+ * the party that the adventure states, so a client shows it and doesn't work it out again.
+ */
+export const ReadyMadeParty = z.object({
+  /** How many characters it has. */
+  size: z.number().int(),
+  /** The level of each character. */
+  level: z.number().int(),
+});
+/** What a ready-made party of a `no_referee` game is by default. */
+export type ReadyMadeParty = z.infer<typeof ReadyMadeParty>;
 
 /** Whether the table is in its lobby or playing a game. */
 export const TablePhase = z.enum(['lobby', 'playing']);
@@ -172,6 +192,11 @@ export const TableDetail = z.object({
    * table. Optional in the type so that older fixtures still compile. This server always sends it.
    */
   adventure_id: z.string().nullable().optional(),
+  /**
+   * The ready-made party that `POST /api/tables/{table_id}/roster/roll` makes by default, or `null` at a `refereed`
+   * table. Optional in the type so that older fixtures still compile. This server always sends it.
+   */
+  ready_made_party: ReadyMadeParty.nullable().optional(),
   /**
    * The invite code, grouped as `XXXXX-XXXXX-XXXXX-XXXXX`. Every member of a `no_referee` game receives it. At a
    * `refereed` table the server sends it only to a referee and omits it for a player. A member who becomes a referee receives it in the next `table` message, and a referee who
@@ -290,3 +315,49 @@ export const SetRosterPlayerRequest = z.strictObject({
 });
 /** Body of `PUT /api/tables/{table_id}/roster/{entry_id}/player`. */
 export type SetRosterPlayerRequest = z.infer<typeof SetRosterPlayerRequest>;
+
+/** A seed for tests, which only a server that allows seeds in games with no referee accepts. */
+const Seed = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional();
+
+/**
+ * Body of `POST /api/tables/{table_id}/roster/roll`: make ready-made characters for a `no_referee` game that hasn't
+ * started, played by the caller. Send one of these, or neither:
+ *
+ * - `size` fills the party until it has this many characters, whoever made them. A party that has them already gains
+ *   none, so the same request again after a failure makes only the rest. Without it, the size is the table's
+ *   `ready_made_party.size`.
+ * - `count` makes this many more, whatever the size of the party.
+ */
+export const RollPartyRequest = z
+  .strictObject({
+    size: z.number().int().min(1).max(20).optional(),
+    count: z.number().int().min(1).max(20).optional(),
+    seed: Seed,
+  })
+  .refine((body) => body.size === undefined || body.count === undefined, 'Send size or count, not both.');
+/** Body of `POST /api/tables/{table_id}/roster/roll`. */
+export type RollPartyRequest = z.infer<typeof RollPartyRequest>;
+
+/**
+ * Body of `POST /api/tables/{table_id}/roster/roll-again`: replace ready-made characters of a `no_referee` game that
+ * hasn't started, each with a new one in the same place. `entry_id` names one roster entry. Without it, the server
+ * replaces every ready-made character that the caller or nobody plays.
+ */
+export const RollAgainRequest = z.strictObject({
+  entry_id: z.string().min(1).max(64).optional(),
+  seed: Seed,
+});
+/** Body of `POST /api/tables/{table_id}/roster/roll-again`. */
+export type RollAgainRequest = z.infer<typeof RollAgainRequest>;
+
+/**
+ * Body of `POST /api/tables/{table_id}/game/members/roll`: make one ready-made character and add it to a `no_referee`
+ * game in town, played by the caller. Pass the `revision` of the state the caller acted on as `expected_revision`, so a
+ * second click adds no second character.
+ */
+export const RollMemberRequest = z.strictObject({
+  expected_revision: z.number().int().min(0).optional(),
+  seed: Seed,
+});
+/** Body of `POST /api/tables/{table_id}/game/members/roll`. */
+export type RollMemberRequest = z.infer<typeof RollMemberRequest>;

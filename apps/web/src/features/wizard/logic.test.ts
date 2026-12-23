@@ -23,9 +23,8 @@ import {
   type WizardDraft,
 } from './draft';
 import { abilityDice, offersNewScores, rerollOffer } from './RollStep';
-import { applyKit, describeKit } from './kits';
+import { applyKit, describeKit, suggestName } from '@bxvtt/shared/creation';
 import { lotSentence, rowSummary } from './shop';
-import { suggestName } from './names';
 import { checkChoices, explainCreationError, explainInvalid, oneReasonPerAbility } from './server';
 import { extraLanguageCount, headlineModifier, xpModifierFor, type Scores } from './tables';
 

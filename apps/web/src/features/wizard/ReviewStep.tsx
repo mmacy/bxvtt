@@ -10,19 +10,11 @@ import {
 } from '@bxvtt/shared/text';
 import type { StartingRolls } from '@bxvtt/shared/protocol';
 import type { Ref } from 'react';
+import { cartLabel, cartPhrase, classMagic, suggestName, type CartLine } from '@bxvtt/shared/creation';
 import { useMyCharacters, type ClassDetail } from '@/app';
 import { Badge, Button, CoinPurse, Field, Parchment, StatBox, TextInput, formatModifier } from '@/ui';
 import type { WizardDraft } from './draft';
-import { cartLabel, cartPhrase, type CartLine } from './kits';
-import { suggestName } from './names';
-import {
-  ABILITIES,
-  classMagic,
-  firstSpellLevel,
-  headlineModifier,
-  xpModifierFor,
-  type Scores,
-} from './tables';
+import { ABILITIES, firstSpellLevel, headlineModifier, xpModifierFor, type Scores } from './tables';
 import { RuleLink } from '../sheet/RuleLink';
 import styles from './wizard.module.css';
 
