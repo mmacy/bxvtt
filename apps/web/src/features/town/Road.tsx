@@ -1,6 +1,6 @@
 /** Leaving town: the dialog that says who isn't ready, prepares spells, and sends the party on its way. */
 import { nameInSentence } from '@bxvtt/shared/text';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { useHungerRule, useParty, usePlayerView, useSendCommand, useTextContext } from '@/app';
 import { Banner, Button, Checkbox, Dialog, RadioGroup } from '@/ui';
 import { gaps, readinessChecklist } from './checklist';
@@ -11,6 +11,23 @@ import { spellPlanText } from './spellPlans';
 import { useTownUi } from './townUi';
 import { usePreparation } from './usePreparation';
 import styles from './Road.module.css';
+
+/**
+ * Runs a step after the dialog around it has closed and given focus back to the button that opened it, so the step can
+ * move focus on.
+ */
+function AfterClose({ step }: { step: RefObject<(() => void) | null> }) {
+  useEffect(
+    () => () => {
+      const run = step.current;
+      step.current = null;
+      // The dialog gives focus back in a timer that it sets just before this one.
+      if (run !== null) setTimeout(run);
+    },
+    [step],
+  );
+  return null;
+}
 
 /**
  * The dialog that confirms leaving. It names the dungeon, or lists several to choose from. Then it lists what the checklist
@@ -32,6 +49,7 @@ export function LeaveDialog() {
   const ctx = useTextContext();
   const friends = useFriendsInPlaces();
   const setOutButton = useRef<HTMLButtonElement>(null);
+  const afterClose = useRef<(() => void) | null>(null);
   const { prepare, preparing, dialog } = usePreparation(setOutButton);
 
   const list: Dungeon[] = dungeons ?? [];
@@ -150,7 +168,7 @@ export function LeaveDialog() {
                 variant="ghost"
                 size="sm"
                 onClick={() => {
-                  setSection('outfitter', null, null);
+                  afterClose.current = () => setSection('outfitter', null, null);
                   close(false);
                 }}
               >
@@ -203,6 +221,7 @@ export function LeaveDialog() {
           </Banner>
         )}
         {dialog}
+        <AfterClose step={afterClose} />
       </div>
     </Dialog>
   );

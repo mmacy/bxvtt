@@ -334,7 +334,10 @@ describe('leaving town', () => {
     const dialog = await screen.findByRole('dialog', { name: "Set out for the priory on Corvane's Holm?" });
     expect(within(dialog).getByText('Rations')).toBeInTheDocument();
     expect(within(dialog).getByText('Waterskin')).toBeInTheDocument();
-    expect(within(dialog).getByRole('button', { name: 'Go to the outfitter' })).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Go to the outfitter' }));
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { level: 2, name: "Ostler's store" })).toHaveFocus(),
+    );
   });
 
   it('with the hunger rule off, keeps the rations line and adds no waterskin line', async () => {

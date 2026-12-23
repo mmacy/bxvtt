@@ -77,9 +77,9 @@ test('a person alone comes home hurt, heals, sells, buys, rests, readies a spell
       await rest(page, name);
       await expect(clock).not.toHaveText(before);
     }
-    const now = ((await clock.textContent()) ?? '').split(', ')[1] ?? '';
-    await expect(story(page).getByText(new RegExp(`The party rests until ${now}`))).toBeVisible();
-    // The person's own night doesn't end by day under the word night.
+    const now = (await clock.textContent()) ?? '';
+    await expect(story(page).getByText(`The party rests until ${now}.`)).toBeVisible();
+    // The night's rest ended in the afternoon, so no line calls it a night.
     await expect(story(page).getByText('The party rests for a night.')).toHaveCount(0);
   });
 

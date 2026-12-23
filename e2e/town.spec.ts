@@ -266,11 +266,7 @@ test.describe('town', () => {
     await expect(clock(alice.page)).not.toHaveText(before ?? '');
     // A full day of rest heals Flarg's wounds a little.
     await expect(marchingRow(alice.page, 'Flarg')).toHaveAccessibleDescription(/, (8|9|10) of 10 hit points/);
-    await expect(
-      story(alice.page)
-        .getByText(/The party rests for a full day/)
-        .first(),
-    ).toBeVisible();
+    await expect(story(alice.page).getByText(/^The party rests until Day 2, /)).toBeVisible();
 
     // The inn's page returns to the square, and focus goes back to the card that opened it.
     await sam.page.getByRole('button', { name: 'Back to the town square' }).click();
