@@ -293,6 +293,17 @@ export function playRuleHint(key: keyof Ruleset, ruleset: Ruleset): string | nul
 }
 
 /**
+ * Whether the row above a rule already shows the hint that {@link playRuleHint} gives it, so the settings show the
+ * sentence once. The two rules that only a grid uses follow each other.
+ *
+ * @param key - The rule's key.
+ * @param ruleset - The table's ruleset.
+ */
+export function hintIsAbove(key: keyof Ruleset, ruleset: Ruleset): boolean {
+  return key === 'back_stab_engaged_foe' && playRuleHint(key, ruleset) !== null;
+}
+
+/**
  * Why "Resolve rounds automatically" doesn't apply, or `null` when it does. A battle on a grid has no round to
  * resolve at once, because each member takes a turn.
  *

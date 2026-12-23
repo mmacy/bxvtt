@@ -89,9 +89,7 @@ describe('replacing a character during a game', () => {
         bob.client.removeGameMember(tableId, memberId(state, 'Brenna'), null),
       ).rejects.toMatchObject({
         code: 'forbidden',
-        message: expect.stringContaining(
-          "Only the player in Brenna's seat or a referee can act for Brenna.",
-        ) as string,
+        message: expect.stringContaining('Alice plays Brenna.') as string,
       });
       // Another player's character reads as one that doesn't exist, on the roster or off it.
       const brennaEntry = await rosterEntry('Brenna');

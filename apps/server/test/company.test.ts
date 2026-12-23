@@ -202,7 +202,7 @@ describe('a party with retainers and a companion of the referee', () => {
       const problem = await refused(table.send(bob, unequip));
       expect(problem).toMatchObject({
         code: 'forbidden',
-        detail: "Only the player in Wren's seat or a referee can act for Hild.",
+        detail: 'Hild takes orders from Wren.',
       });
       await table.must(unequip, alice);
       expect(await refused(table.send(bob, { command_type: 'dismiss_retainer', member_id: HILD }))).toEqual(
@@ -236,7 +236,7 @@ describe('a party with retainers and a companion of the referee', () => {
             treasure_share_pct: 50,
           }),
         ),
-      ).toMatchObject({ detail: "Only the player in Wren's seat or a referee can act for Wren." });
+      ).toMatchObject({ detail: 'Alice plays Wren.' });
       expect((await refused(table.send(bob, { command_type: 'seek_retainers' }))).code).toBe('forbidden');
     });
 
@@ -250,7 +250,7 @@ describe('a party with retainers and a companion of the referee', () => {
             table.send(alice, { command_type: 'take_control', character_id: WREN, member_id: MIREL }),
           )
         ).detail,
-      ).toBe("Only the player in Odo's seat or a referee can act for Mirel.");
+      ).toBe('Mirel takes orders from Odo.');
       // The player who gives the orders now hands the companion on.
       const passed = await table.must(
         { command_type: 'take_control', character_id: WREN, member_id: MIREL },
@@ -293,7 +293,7 @@ describe('a party with retainers and a companion of the referee', () => {
       expect(met.view.encounter?.declarers).toEqual([WREN, ODO, HILD, BREE, MIREL]);
       const { tableId } = table;
       expect((await refused(bob.client.declare(tableId, HILD, { action: 'hold' } as never))).detail).toBe(
-        "Only the player in Wren's seat or a referee can declare for Hild.",
+        'Hild takes orders from Wren.',
       );
       expect((await refused(alice.client.declare(tableId, MIREL, { action: 'hold' } as never))).detail).toBe(
         'The referee controls Mirel.',
@@ -465,7 +465,7 @@ describe('a party with retainers and a companion of the referee', () => {
         retainer: { deserting: true },
       });
       expect((await refused(bob.client.declare(tableId, HILD, { action: 'hold' } as never))).detail).toBe(
-        "Only the player in Wren's seat or a referee can declare for Hild.",
+        'Hild takes orders from Wren.',
       );
       await alice.client.declare(tableId, HILD, { action: 'move', move: 'retreat' } as never);
       expect((await declarations(alice, tableId)).declared).toContain(HILD);
@@ -497,7 +497,7 @@ describe('a party with retainers and a companion of the referee', () => {
         'The referee controls Mirel.',
       );
       expect((await refused(bob.client.declareTactical(tableId, HILD, {}))).detail).toBe(
-        "Only the player in Wren's seat or a referee can declare for Hild.",
+        'Hild takes orders from Wren.',
       );
       const undeclared = await state(bob);
       expect(undeclared.declared).not.toContain(MIREL);

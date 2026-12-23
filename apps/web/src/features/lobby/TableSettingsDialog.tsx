@@ -353,7 +353,6 @@ export function TableSettingsDialog() {
             </TabsList>
             {!inGame && (
               <TabsContent value="table" className={styles.settingsTab}>
-                <p className={styles.note}>Changes apply at once.</p>
                 <RunningTableForm />
               </TabsContent>
             )}

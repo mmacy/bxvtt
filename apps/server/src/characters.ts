@@ -10,7 +10,7 @@ import {
   StartingRollRequest,
 } from '@bxvtt/shared/protocol';
 import { AbilityRollStore } from './ability-rolls';
-import { rateLimited, rollingTooFast } from './auth';
+import { rollingTooFast, tooFast } from './auth';
 import { callBxapi } from './bxapi';
 import { CharacterChecker } from './character-check';
 import { creationRulesOf } from './rulesets';
@@ -20,6 +20,7 @@ import { personName } from './game/authority';
 import type { Context } from './context';
 import type { Row } from './db';
 import { num, str } from './db';
+import { countOf } from './util';
 import { ApiError, notFound, parseBody, parseQuery } from './errors';
 
 /** The path parameters of a character route. */
@@ -262,7 +263,7 @@ export function registerCharacterRoutes(app: FastifyInstance, ctx: Context): voi
   /** Takes one bxapi preview from the user's limit for character checks and starting rolls. */
   const takePreview = (userId: string, detail: string) => {
     const retry = ctx.limits.characterChecks.take(userId);
-    if (retry > 0) throw rateLimited(detail, retry);
+    if (retry > 0) throw tooFast(detail, retry);
   };
 
   app.get('/api/ability-rolls/:rollId/starting-rolls', async (request) => {
@@ -280,7 +281,7 @@ export function registerCharacterRoutes(app: FastifyInstance, ctx: Context): voi
     // An engine older than osrlib 2.10.0 has no limits route.
     await ctx.game.requireEngine();
     // bxapi computes the limits on each call, so the call counts against the same limit as a check.
-    takePreview(user.id, 'You are checking character choices too quickly. Wait a moment and try again.');
+    takePreview(user.id, 'You are checking character choices too quickly.');
     return startingRolls.adjustmentLimits(record, classId);
   });
 
@@ -289,7 +290,7 @@ export function registerCharacterRoutes(app: FastifyInstance, ctx: Context): voi
     if (isRollOfGame(ctx, rollId, userId)) {
       const retry = ctx.limits.characterChecks.take(userId);
       if (retry > 0) throw rollingTooFast(retry);
-    } else takePreview(userId, 'You are rolling too quickly. Wait a moment and try again.');
+    } else takePreview(userId, 'You are rolling too quickly.');
   };
 
   app.post('/api/ability-rolls/:rollId/hit-points', async (request) => {
@@ -314,7 +315,7 @@ export function registerCharacterRoutes(app: FastifyInstance, ctx: Context): voi
     const user = ctx.auth.user(request);
     const body = parseBody(CharacterCheckRequest, request);
     abilityRolls.record(body.ability_roll_id, user.id);
-    takePreview(user.id, 'You are checking character choices too quickly. Wait a moment and try again.');
+    takePreview(user.id, 'You are checking character choices too quickly.');
     return checker.check(user, body, request.id);
   });
 
@@ -326,7 +327,7 @@ export function registerCharacterRoutes(app: FastifyInstance, ctx: Context): voi
     if (owned >= ctx.config.quotas.charactersPerUser) {
       throw new ApiError(
         'forbidden',
-        `You already have ${owned} characters, which is the limit per player. Delete a character you no longer play.`,
+        `You can keep ${countOf(ctx.config.quotas.charactersPerUser, 'character')}. Delete one first.`,
       );
     }
     // The creation keeps the class its hit points were rolled for. A refused purchase leaves the roll unused, so

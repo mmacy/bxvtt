@@ -68,8 +68,8 @@ export function GameMenu({ game, size = 'sm', onGone }: GameMenuProps) {
         title="Delete this game?"
         description={
           alone
-            ? `This deletes your game of ${game.name}, with its saves and notes. You can't undo this.`
-            : "This deletes the game for everyone, with its saves, messages, and notes. You can't undo this."
+            ? `This deletes your game of ${game.name}, with its saves and notes.`
+            : 'This deletes the game for everyone, with its saves, messages, and notes.'
         }
         confirmLabel="Delete game"
         tone="danger"
@@ -79,7 +79,7 @@ export function GameMenu({ game, size = 'sm', onGone }: GameMenuProps) {
         open={exit === 'leave'}
         onOpenChange={(next) => !next && setExit(null)}
         title="Leave this game?"
-        description="Your characters stay in the party, and anyone can play them. To come back, you need the invite link from a friend."
+        description="Your characters stay in the party, and anyone can play them."
         confirmLabel="Leave game"
         tone="danger"
         onConfirm={leave}

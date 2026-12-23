@@ -6,7 +6,7 @@ import { hashToken } from './ids';
 import type { SignIns } from './sign-ins';
 import type { UserStore } from './users';
 import type { RateLimiter } from './util';
-import { addressKey, clientAddress, isForwarded, requestPath } from './util';
+import { addressKey, clientAddress, isForwarded, requestPath, waitFor } from './util';
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -97,8 +97,7 @@ export class Auth {
       request.signInId = found.signInId;
       if (request.method !== 'GET' && request.method !== 'HEAD') {
         const retry = this.userWrites.take(user.id);
-        if (retry > 0)
-          throw rateLimited('You are making changes too quickly. Wait a moment and try again.', retry);
+        if (retry > 0) throw tooFast('You are making changes too quickly.', retry);
       }
     });
     // The check above runs before the body arrives, and a client can send the body as late as it likes. A sign-in that
@@ -256,15 +255,21 @@ export function rateLimited(detail: string, retryAfter: number, reason?: Problem
 }
 
 /**
+ * A refusal that says what the person did too often, and then how long to wait.
+ *
+ * @param cause - What they did, as a sentence.
+ * @param retryAfter - The whole seconds until the request can succeed.
+ * @param reason - The cause that the browser words by itself, if any.
+ */
+export function tooFast(cause: string, retryAfter: number, reason?: ProblemReason): ApiError {
+  return rateLimited(`${cause} ${waitFor(retryAfter)}`, retryAfter, reason);
+}
+
+/**
  * The refusal of a person in a game with no referee who rolls characters faster than the server allows.
  *
  * @param retryAfter - The whole seconds until the person may roll again.
  */
 export function rollingTooFast(retryAfter: number): ApiError {
-  const wait = `${retryAfter} ${retryAfter === 1 ? 'second' : 'seconds'}`;
-  return rateLimited(
-    `You're rolling too quickly. Wait ${wait}, then roll again.`,
-    retryAfter,
-    'rolling_fast',
-  );
+  return tooFast("You're rolling too quickly.", retryAfter, 'rolling_fast');
 }

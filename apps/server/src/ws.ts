@@ -207,7 +207,7 @@ export function registerWebSocket(app: FastifyInstance, ctx: Context): void {
           return;
         }
         const limited = error instanceof ApiError && error.code === 'rate_limited' ? error.extras : {};
-        fail('rate_limited', error instanceof Error ? error.message : 'Too many attempts.', {
+        fail('rate_limited', error instanceof Error ? error.message : 'Too many tries.', {
           ...(limited.reason === 'unauthorized' ? { reason: limited.reason } : {}),
           ...(typeof limited.retry_after === 'number' ? { retry_after: limited.retry_after } : {}),
         });
@@ -229,8 +229,8 @@ export function registerWebSocket(app: FastifyInstance, ctx: Context): void {
       if (ctx.hub.connectionsOf(tableId, found.id) >= ctx.config.quotas.connectionsPerUser) {
         const detail = ctx.tables.words(
           tableId,
-          'You have too many open tabs connected to this table. Close one and try again.',
-          'You have this game open in too many tabs. Close one and try again.',
+          'You have this table open in too many tabs. Close one.',
+          'You have this game open in too many tabs. Close one.',
         );
         fail('rate_limited', detail);
         socket.close(WS_CLOSE_CODES.rate_limited, 'too many connections');
@@ -267,7 +267,7 @@ export function registerWebSocket(app: FastifyInstance, ctx: Context): void {
         // comes back, so the browser learns those causes. Every other failure ends by itself.
         if (error instanceof ApiError && (error.code === 'bxapi_outdated' || error.code === 'game_missing'))
           fail(error.code, error.message);
-        else fail('bxapi_unavailable', "Couldn't load the game state right now. Reconnecting shortly.");
+        else fail('bxapi_unavailable', "Couldn't load the game. Reconnecting.");
         // Waiting never brings a missing game back, so the client stops and offers the way out.
         if (error instanceof ApiError && error.code === 'game_missing')
           socket.close(WS_CLOSE_CODES.game_missing, 'game missing');
@@ -330,7 +330,7 @@ export function registerWebSocket(app: FastifyInstance, ctx: Context): void {
           if (wait > 0) {
             const detail = ctx.tables.words(
               current.tableId,
-              'You are refreshing the table state too often. Wait a moment.',
+              'This page is reloading the table too often. Wait a moment.',
               'This page is reloading the game too often. Wait a moment.',
             );
             fail('rate_limited', detail, { refused: 'resync', retry_after: wait });
@@ -361,7 +361,7 @@ export function registerWebSocket(app: FastifyInstance, ctx: Context): void {
           if (wait > 0) {
             const detail = ctx.tables.words(
               current.tableId,
-              'Too many attempts. Wait a moment.',
+              'Too many tries. Wait a moment.',
               actingTooFast(wait),
             );
             fail('rate_limited', detail, { refused: message.type, retry_after: wait });

@@ -787,7 +787,7 @@ export class GameService {
       'game_missing',
       this.ctx.tables.words(
         tableId,
-        "The game service no longer has this table's game, so the table can't open. A referee can delete the table, and a player can leave it.",
+        "The game service no longer has this table's game.",
         'The game service no longer has this game. Ask the server host to check the game service.',
       ),
     );
@@ -1013,15 +1013,7 @@ export class GameService {
       }
       await this.requireEngine();
       const roster = this.ctx.tables.roster(tableId);
-      if (roster.length === 0)
-        throw new ApiError(
-          'roster_empty',
-          this.ctx.tables.words(
-            tableId,
-            'Add at least one character to the party roster before starting.',
-            'The party has no characters.',
-          ),
-        );
+      if (roster.length === 0) throw new ApiError('roster_empty', 'The party has no characters.');
       if (!refereed) {
         // The person may have left while the request waited for the lock, and a character they left has no player.
         this.ctx.tables.requireMember(tableId, user);
@@ -1176,7 +1168,7 @@ export class GameService {
       this.ctx.hub.broadcast(tableId, {
         type: 'notice',
         code: 'game_ended',
-        detail: 'The game has ended, and the table is back in the lobby.',
+        detail: 'The referee ended the game.',
       });
       this.ctx.tables.broadcastTable(tableId);
       await this.pushStateLocked(tableId);
@@ -1244,8 +1236,8 @@ export class GameService {
         code: 'game_restored',
         detail: this.ctx.tables.words(
           tableId,
-          'The referee restored a saved game.',
-          name === null ? 'Play continues from a save.' : `${name} restored a save.`,
+          'The referee restored a save.',
+          name === null ? 'Save restored' : `${name} restored a save.`,
         ),
       },
       // A person who plays alone sees the restore happen in the browser that asked for it.
@@ -1289,7 +1281,7 @@ export class GameService {
         'use_declarations',
         info.commandType === OPEN_TACTICAL_ROUND
           ? 'Declare for each party member, then open the round.'
-          : 'Submit declarations for each party member to resolve a battle round.',
+          : 'Declare actions for the round first.',
       );
     }
     // A referee command is refused below whatever it holds. Every command's `source` is the issuer note, and since
@@ -1926,11 +1918,7 @@ export class GameService {
    * @param tableId - The table ID.
    */
   private changedFirst(tableId: string): string {
-    return this.ctx.tables.words(
-      tableId,
-      'The table updated before your action went through. Check the current state and try again.',
-      CHANGED_BEFORE,
-    );
+    return this.ctx.tables.words(tableId, 'The table changed before you acted.', CHANGED_BEFORE);
   }
 
   /** Why an action has to wait for another one. */
@@ -1944,11 +1932,7 @@ export class GameService {
       () => ({
         type: 'notice',
         code: 'table_changed',
-        detail: this.ctx.tables.words(
-          tableId,
-          "Someone acted first, so your action wasn't applied.",
-          CHANGED_BEFORE,
-        ),
+        detail: this.changedFirst(tableId),
       }),
       userId,
     );

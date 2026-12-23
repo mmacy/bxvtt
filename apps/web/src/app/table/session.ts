@@ -50,31 +50,12 @@ function subscribeSessions(listener: () => void): () => void {
 /** What a game with no referee says of an act that came too late. */
 export const GAME_CHANGED = 'The game changed before you acted.';
 
-const NOTICE_TEXT: Record<string, { title: string; description: string; tone: 'info' | 'success' }> = {
-  table_changed: {
-    title: 'The table changed',
-    description: 'Someone acted just before you. Check the updated table and try again.',
-    tone: 'info',
-  },
-  game_restored: {
-    title: 'Saved game restored',
-    description: 'The referee restored a saved game.',
-    tone: 'info',
-  },
-  game_started: {
-    title: 'Game started',
-    description: 'The referee started the game.',
-    tone: 'success',
-  },
-  game_ended: {
-    title: 'Returned to lobby',
-    description: 'The referee ended the game. All saves are still available.',
-    tone: 'info',
-  },
+/** The notices that a table with a referee shows. */
+const NOTICE_TEXT: Record<string, string> = {
+  table_changed: 'The table changed before you acted',
+  game_restored: 'The referee restored a save',
+  game_ended: 'The referee ended the game',
 };
-
-/** The title of each notice that a game with no referee shows. The server's sentence is under it. */
-const GAME_NOTICE_TITLE: Record<string, string> = { game_restored: 'Save restored' };
 
 /**
  * Shows a notice. `table_changed` reuses one toast so a burst of conflicts shows one notice, and in a game with no referee
@@ -92,14 +73,12 @@ export function announceNotice(code: string, options: { noReferee?: boolean; det
       else toast.info(GAME_CHANGED, { id });
       return;
     }
-    const title = GAME_NOTICE_TITLE[code];
-    if (title !== undefined) toast.info(title, { description: options.detail, id });
+    // The server names who restored the save, except to someone who plays alone.
+    if (code === 'game_restored') toast.info(options.detail ?? 'Save restored', { id });
     return;
   }
   const text = NOTICE_TEXT[code];
-  if (text === undefined) return;
-  const show = text.tone === 'success' ? toast.success : toast.info;
-  show(text.title, { description: text.description, id });
+  if (text !== undefined) toast.info(text, { id });
 }
 
 /** The events that show that a person is using the page. */

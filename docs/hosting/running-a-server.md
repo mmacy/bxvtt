@@ -145,7 +145,7 @@ bxvtt reaches `bxapi`, but `bxapi` is older than 0.24.0 or runs an `osrlib` olde
 bxvtt refuses every game request and every ability roll until you update `bxapi`:
 
 - **Signed-in users** see a banner on the home page titled **The game service is out of date**, which states the version `bxapi` runs and the version bxvtt needs.
-- **Visitors without a profile** see the same title with "Games can't run until it's updated. Ask the server host to update the game service."
+- **Visitors without a profile** see the same title with "Games can't run until the server host updates it."
 - **Players at a table** see **The game service is out of date** when they open or play a game.
 
 To fix it, update `bxapi` and restart it:

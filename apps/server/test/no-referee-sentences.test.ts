@@ -345,7 +345,7 @@ describe('every refusal in a game with no referee', () => {
     expect(gone).toMatchObject({
       code: 'not_found',
       no_referee: true,
-      detail: "That's no longer here. Reload the page to see the game as it is now.",
+      detail: "That's no longer here. Reload the page.",
     });
     checkWords([online, gone]);
   });
@@ -386,7 +386,7 @@ describe('every refusal in a game with no referee', () => {
     const detailOf = (code: string) =>
       new Set(problems.filter((problem) => problem.code === code).map((problem) => problem.detail));
     expect([...detailOf('bxapi_storage_full')]).toEqual([
-      "Server storage is full, so new characters, games, actions, and saves can't be stored. Delete games and saves you no longer need, or ask the server host to raise the storage limit.",
+      "Server storage is full, so nobody can play or save. Delete games and saves you don't need, or ask the server host to raise the limit.",
     ]);
     expect(detailOf('session_busy')).toContain(
       'The game is busy with another action. Try again in a moment.',
@@ -406,7 +406,7 @@ describe('every refusal in a game with no referee', () => {
     const full = new BxapiProblem(507, { code: 'storage_full', detail: 'Full.', status: 507 }, null);
     vi.spyOn(bxapi, 'post').mockRejectedValue(full);
     const problem = await problemOf(ruth.client.rollAbilities(table.id));
-    expect(problem.detail).toContain('Delete unused tables or saves');
+    expect(problem.detail).toContain('A referee can delete tables and saves');
     expect(problem).not.toHaveProperty('no_referee');
   });
 
@@ -703,7 +703,7 @@ describe('what a connection to a game with no referee hears', () => {
     const ruths = await tab(ruth, table.id);
     for (let i = 0; i < 30; i += 1) ruths.connection.sendActivity(null);
     await waitFor(() => errorsOf(ruths).length > 0);
-    expect(errorsOf(ruths)[0]?.detail).toBe('Too many attempts. Wait a moment.');
+    expect(errorsOf(ruths)[0]?.detail).toBe('Too many tries. Wait a moment.');
   });
 
   it('tells a person who plays alone of a restore in every browser but the one that asked', async () => {
@@ -720,9 +720,7 @@ describe('what a connection to a game with no referee hears', () => {
     const notices = ({ messages }: TestConnection) =>
       messages.flatMap((message) => (message.type === 'notice' ? [message] : []));
     await waitFor(() => notices(there).length > 0);
-    expect(notices(there)).toEqual([
-      { type: 'notice', code: 'game_restored', detail: 'Play continues from a save.' },
-    ]);
+    expect(notices(there)).toEqual([{ type: 'notice', code: 'game_restored', detail: 'Save restored' }]);
     expect(notices(here)).toEqual([]);
   });
 });

@@ -67,7 +67,7 @@ function refusal(count: number, more = 0): Extract<AdventureValidation, { valid:
   return {
     valid: false,
     code: 'content_invalid',
-    detail: "This adventure file isn't valid. Fix the file, or ask its author for a corrected copy.",
+    detail: "This adventure file isn't valid.",
     engine_detail: ENGINE,
     problems: problems(count),
     problems_more: more,

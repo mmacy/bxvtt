@@ -420,7 +420,7 @@ function problemOf(error: unknown): RestoreQuestionEnd['problem'] {
     ? { code: error.code, detail: inGame(error).message }
     : {
         code: 'internal_error',
-        detail: 'Something went wrong on the server. Ask the server host to check the server logs.',
+        detail: 'Something went wrong on the server. Ask the server host to check its log.',
       };
 }
 

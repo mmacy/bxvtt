@@ -207,7 +207,7 @@ export function publicHealth(health: Health): Health {
           ? null
           : health.bxapi.reachable
             ? "The game service isn't set up correctly. Ask the server host to fix it."
-            : "The server can't reach the game service right now. Ask the server host to check it.",
+            : "The server can't reach the game service. Ask the server host to check that it's running.",
     },
   };
 }
