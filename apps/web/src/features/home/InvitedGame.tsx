@@ -6,7 +6,6 @@ import {
   describeProblem,
   displayStringProblem,
   getApi,
-  OPENS_GAME,
   tokenClass,
   useIdentity,
   type ProblemMessage,
@@ -56,7 +55,7 @@ function JoinForm({ code }: { code: string }) {
       if (user === null) await create(chosen);
       else if (!named) await update({ name: chosen });
       const table = await getApi().joinTable(code);
-      navigate(`/tables/${table.id}`, { replace: true, state: OPENS_GAME });
+      navigate(`/tables/${table.id}`, { replace: true });
     } catch (failure) {
       // The notice over the form says so, and the person joins under a new name.
       if (!noteSignedOut(failure, token)) setProblem(describeProblem(failure));

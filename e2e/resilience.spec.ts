@@ -30,7 +30,7 @@ function modeBadge(page: Page, mode: string | RegExp) {
 async function reload(page: Page): Promise<void> {
   await page.reload();
   await expect(page.getByRole('banner')).toBeVisible();
-  await expect(page.getByText(/Opening the table|Trying again/)).toHaveCount(0, { timeout: 20_000 });
+  await expect(page.getByText(/^(Loading|Reconnecting)$/)).toHaveCount(0, { timeout: 20_000 });
 }
 
 async function bellParty(crew: Crew, extra: Partial<Parameters<typeof setupTable>[0]> = {}) {
@@ -259,7 +259,7 @@ test.describe('resilience', () => {
     const heading = "The game at Test table can't be loaded";
     await expect(sam.page.getByRole('heading', { name: heading, level: 1 })).toBeVisible();
     await expect(ruth.page.getByRole('heading', { name: heading, level: 1 })).toBeVisible();
-    await expect(sam.page.getByText('Ask the host to check the game service.')).toBeVisible();
+    await expect(sam.page.getByText('Ask the server host to check the game service.')).toBeVisible();
     await expect(sam.page.getByRole('button', { name: 'Return to lobby' })).toHaveCount(0);
     // A referee keeps the table by returning to the lobby, and deletes it from the lobby's menu.
     await expect(ruth.page.getByRole('button', { name: 'Return to lobby' })).toBeVisible();

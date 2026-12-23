@@ -705,7 +705,10 @@ describe('Playing as a retainer', () => {
     expect(within(sheet).getByText("Hild can become Sam's character.")).toBeInTheDocument();
     await user.click(within(sheet).getByRole('button', { name: 'Promote Hild' }));
     const dialog = await screen.findByRole('dialog', { name: 'Promote Hild?' });
-    expect(within(dialog).getAllByRole('listitem')).toHaveLength(2);
+    const lines = within(dialog)
+      .getAllByRole('listitem')
+      .map((line) => line.textContent);
+    expect(lines).toEqual(['They get a full share of experience and treasure.']);
   });
 
   it('waits while a round plays back, in the panel and on the sheet', () => {

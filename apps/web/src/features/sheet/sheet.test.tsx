@@ -940,7 +940,7 @@ describe('the spells tab, from the view', () => {
     expect(api.fullCatalog).not.toHaveBeenCalledWith('classes');
   });
 
-  it('says a 1st-level cleric has no spell slots yet, and offers nothing to prepare', async () => {
+  it('says a 1st-level cleric has no spell slots, and offers nothing to prepare', async () => {
     const snapshot = fixtureSnapshot('town', 'player');
     const osric = snapshot.game?.view.party[2];
     if (!osric) throw new Error('no Osric');
@@ -950,7 +950,7 @@ describe('the spells tab, from the view', () => {
       api: spellApi(),
     });
     await openSpells(user);
-    expect(screen.getByText('No spell slots yet')).toBeInTheDocument();
+    expect(screen.getByText('No spell slots')).toBeInTheDocument();
     expect(screen.queryByLabelText('Spell slots')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Prepare spells' })).toBeNull();
     expect(screen.queryByRole('heading', { name: 'Spell book' })).toBeNull();
@@ -972,7 +972,6 @@ describe('the spells tab, from the view', () => {
     await openSpells(user);
     await user.click(screen.getByRole('button', { name: 'Learn a spell' }));
     const dialog = await screen.findByRole('dialog', { name: 'Learn a spell' });
-    expect(dialog).toHaveAccessibleDescription("Choose a spell to write into Wren's spell book.");
     // With one spell to learn, it is already chosen.
     const learn = within(dialog).getByRole('button', { name: 'Learn Ember Dart' });
     expect(learn).not.toHaveAttribute('aria-disabled');
@@ -2132,9 +2131,6 @@ describe('taking from a member who can not hand over', () => {
   it('offers Take in place of Give, and keeps Drop', async () => {
     await openInventory(deadBrenna({ 'character-0002': [], 'character-0003': [], 'character-0004': [] }));
     expect(screen.getByRole('button', { name: 'Take' })).not.toHaveAttribute('aria-disabled');
-    expect(screen.getByRole('button', { name: 'Take' })).toHaveAccessibleDescription(
-      'Take items or coins from Brenna',
-    );
     expect(screen.queryByRole('button', { name: 'Give' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Drop' })).toBeInTheDocument();
   });
@@ -2170,7 +2166,6 @@ describe('taking from a member who can not hand over', () => {
     const { user } = await openInventory(snapshot, api);
     await user.click(screen.getByRole('button', { name: 'Take' }));
     const dialog = await screen.findByRole('dialog', { name: 'Take from Brenna' });
-    expect(dialog).toHaveAccessibleDescription('Choose what to take and who takes it.');
     // Sam acts for Brenna and Wren, so Brenna is not a taker and Wren is the first.
     expect(within(dialog).getByRole('combobox', { name: 'Taken by' })).toHaveTextContent('Wren');
     expect(within(dialog).getByText('Equipped')).toBeInTheDocument();

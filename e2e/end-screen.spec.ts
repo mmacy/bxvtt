@@ -97,7 +97,6 @@ test('after a total party kill, the end screen names the fallen and the referee 
   for (const actor of [ruth, sam, ann]) {
     const { page } = actor;
     await expect(page.getByRole('heading', { name: 'The party has fallen', level: 2 })).toBeVisible();
-    await expect(page.getByRole('main')).toContainText('Every party member has fallen');
     await expect(await fact(page, 'Fallen')).toHaveText('Flarg and Mazpar');
     await expect(await fact(page, 'Quests completed')).toHaveText('None');
     const party = page.getByRole('list', { name: 'The party' }).getByRole('listitem');

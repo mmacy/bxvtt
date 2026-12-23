@@ -10,7 +10,6 @@ import {
   IconButton,
   Skeleton,
   TokenPortrait,
-  Tooltip,
   toast,
 } from '@/ui';
 import { RuleLinksContext } from './RuleLink';
@@ -67,11 +66,9 @@ export function StoredCharacterCard({
         decorative
       />
       <div className={styles.text}>
-        <Tooltip content="Open the character sheet">
-          <button type="button" className={styles.nameButton} onClick={() => setOpen(true)}>
-            <span className={styles.name}>{summary.name}</span>
-          </button>
-        </Tooltip>
+        <button type="button" className={styles.nameButton} onClick={() => setOpen(true)}>
+          <span className={styles.name}>{summary.name}</span>
+        </button>
         <p className={styles.meta}>
           <span>
             Level {summary.level} {classLabel(summary.class_id)}
@@ -144,7 +141,7 @@ function useDeleteCharacter(
   return {
     title: `Delete ${name}?`,
     description: inGame
-      ? `This permanently deletes ${name} and takes them out of every game that hasn't begun. A game that has begun keeps its copy.`
+      ? `${name} leaves every game that hasn't begun. A game that has begun keeps its copy.`
       : `This permanently deletes ${name} and removes them from all lobby parties. Saved games keep their copy.`,
     confirmLabel: 'Delete character',
     tone: 'danger' as const,
@@ -193,7 +190,6 @@ function StoredSheetDrawer({ characterId, name, color, inGame, onClose }: Drawer
       footer={
         owned ? (
           <div className={sheetStyles.storedFooter}>
-            <span className={sheetStyles.note}>Characters only change during an active game.</span>
             <Button variant="danger" icon="trash" size="sm" onClick={() => setConfirming(true)}>
               Delete character
             </Button>
