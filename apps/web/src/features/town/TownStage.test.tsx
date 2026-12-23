@@ -10,7 +10,6 @@ import { resetDungeonCache, useSquareOnArrival } from './hooks';
 import {
   addRetainer,
   accepted,
-  gameEntry,
   givePurse,
   giveValuables,
   makeCaster,
