@@ -101,7 +101,7 @@ describe('between rounds', () => {
     expect(others.length).toBeGreaterThan(0);
     for (const row of others) {
       expect(within(row).queryByText('Nothing to declare')).not.toBeInTheDocument();
-      expect(within(row).queryByText(/^Not decided yet$/)).not.toBeInTheDocument();
+      expect(within(row).queryByText(/^Not decided$/)).not.toBeInTheDocument();
     }
   });
 
@@ -323,7 +323,7 @@ describe('a failed or refused declare step', () => {
     const warning = vi.spyOn(toast, 'warning');
     const { user } = screenOf(fixtureSnapshot('tactical-declare', 'player'), api);
     await user.click(screen.getByRole('button', { name: /^Start round 1/ }));
-    await waitFor(() => expect(warning).toHaveBeenCalledWith("The round isn't over yet.", expect.anything()));
+    await waitFor(() => expect(warning).toHaveBeenCalledWith("The round isn't over.", expect.anything()));
   });
 
   it("hints the N key only on the selected member's Nothing this round button", () => {
@@ -435,7 +435,7 @@ describe('starting a round with someone undecided', () => {
     const { user, api } = declareOf('referee');
     await user.click(screen.getByRole('button', { name: /^Start round 1/ }));
     const dialog = await screen.findByRole('alertdialog', { name: 'Start round 1?' });
-    expect(within(dialog).getByText(/hasn't decided for .* yet\./)).toBeInTheDocument();
+    expect(within(dialog).getByText(/hasn't decided for .*\./)).toBeInTheDocument();
     expect(api.openTacticalRound).not.toHaveBeenCalled();
   });
 

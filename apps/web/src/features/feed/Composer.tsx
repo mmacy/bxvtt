@@ -292,12 +292,7 @@ export function Composer({ onPosted, insert }: ComposerProps) {
             <section className={styles.help} aria-label="Commands">
               <div className={styles.trayHeader}>
                 <p className={styles.trayTitle}>Commands</p>
-                <IconButton
-                  icon="close"
-                  label="Close command list"
-                  size="sm"
-                  onClick={() => setHelpOpen(false)}
-                />
+                <IconButton icon="close" label="Close" size="sm" onClick={() => setHelpOpen(false)} />
               </div>
               <dl className={styles.helpList}>
                 {slashCommands(referee, noReferee, whispers).map((command) => (

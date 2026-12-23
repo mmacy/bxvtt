@@ -384,7 +384,6 @@ function BattleActions() {
           keys="a"
           icon="chevron-down"
           onClick={attack}
-          tooltip={`Choose ${nextMember.name}'s action for this round`}
         />
       )}
       {!onBoard && offers.length > 1 && !fresh && (

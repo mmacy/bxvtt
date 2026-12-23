@@ -124,7 +124,7 @@ export function ItemDetailBody({ entry }: { entry: InventoryEntry }) {
   return (
     <div className={styles.detail}>
       {facts.length === 0 ? (
-        <p className={styles.detailProse}>No additional details are available.</p>
+        <p className={styles.detailProse}>No details</p>
       ) : (
         <dl className={styles.detailFacts}>
           {facts.map(([label, value]) => (

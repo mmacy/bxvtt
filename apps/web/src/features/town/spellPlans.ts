@@ -42,5 +42,5 @@ export function spellPlanText({ member, spells }: SpellPlan, ctx: TextContext): 
   // The strings have no line for a caster who has a choice and has slept, so the banner's sentence serves.
   return member.needs_sleep_to_prepare
     ? `${member.name} chooses spells after the rest.`
-    : `${member.name} can prepare spells now.`;
+    : `${member.name} can prepare spells.`;
 }

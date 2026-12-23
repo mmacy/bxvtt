@@ -53,7 +53,7 @@ export function DiceTray({
     <section className={styles.tray} aria-label="Dice tray">
       <div className={styles.trayHeader}>
         <p className={styles.trayTitle}>Roll dice</p>
-        <IconButton icon="close" label="Close dice tray" size="sm" onClick={onClose} />
+        <IconButton icon="close" label="Close" size="sm" onClick={onClose} />
       </div>
       <div className={styles.dice} role="group" aria-label="Add a die">
         {TRAY_DICE.map((sides) => {

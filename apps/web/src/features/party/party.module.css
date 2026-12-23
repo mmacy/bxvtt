@@ -74,19 +74,14 @@
 
 .choices {
   display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
-  gap: var(--space-4);
+  gap: var(--space-3);
 }
 
-/* Each choice's button is at the foot of its card, so the buttons line up. */
-.choices > .choice {
-  align-content: space-between;
-}
-
-/* The kit's card keeps a paragraph for a choice's sentence. A choice with no sentence leaves it empty, so it takes no room. */
-.choice > div:has(> p:only-child:empty) {
-  display: none;
+.fill {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
 }
 
 .rows,
@@ -220,12 +215,5 @@
 @container lobby (max-width: 860px) {
   .columns {
     grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-@container lobby (max-width: 640px) {
-  .choices {
-    grid-auto-flow: row;
-    grid-auto-columns: auto;
   }
 }

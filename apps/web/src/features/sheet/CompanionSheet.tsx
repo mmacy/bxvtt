@@ -152,7 +152,7 @@ function TrueSheet({ person, truth }: { person: ObservedCompanion; truth: Truth 
       <AbilityScores model={model} />
       <div className={styles.columns}>
         <div className={styles.column}>
-          <ReadOnlyInventory model={model} empty="No equipment." />
+          <ReadOnlyInventory model={model} />
         </div>
         <div className={styles.column}>
           <SavingThrows model={model} />

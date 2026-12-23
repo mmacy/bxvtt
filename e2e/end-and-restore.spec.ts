@@ -7,40 +7,10 @@ import type { Page } from '@playwright/test';
 import { describeViolations, seriousViolations } from './support/a11y';
 import { BXAPI_URL } from './support/env';
 import { expect, test, type Actor } from './support/fixtures';
-import { openGame, startGameWithNoReferee, type StartedGame } from './support/game';
+import { force, lose, openGame, startGameWithNoReferee, type StartedGame } from './support/game';
 import { HAS_BUILD, NO_BUILD, startOwnServer, type OwnServer } from './support/own-server';
 import { ADVENTURES, enterDungeon } from './support/table';
 import { startSpoilingProxy, type SpoilingProxy } from './support/unreadable';
-
-type BxapiCommand = { command_type: string } & Record<string, unknown>;
-
-/**
- * Has the game service do what only a referee can, as the game's own dice would in time, and lets the bxvtt server find
- * out from the next action, which it refuses because the game changed first.
- */
-async function force({ client }: Actor, { tableId, game }: StartedGame, commands: BxapiCommand[]) {
-  for (const command of commands) {
-    const response = await fetch(`${BXAPI_URL}/v1/sessions/${encodeURIComponent(game.session_id)}/commands`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(command),
-    });
-    expect(response.status, await response.text()).toBe(200);
-  }
-  await client.sendCommand(tableId, { command_type: 'rest', kind: 'turn' }).catch(() => undefined);
-}
-
-/** Kills the whole party. */
-const lose = (person: Actor, started: StartedGame) =>
-  force(
-    person,
-    started,
-    started.game.view.party.map(({ id }) => ({
-      command_type: 'damage_member',
-      character_id: id,
-      amount: 1000,
-    })),
-  );
 
 /** A game at Crookback Bridge with a save named "On the Kingsway". */
 async function atTheBridge(starter: Actor, friends: Actor[] = []): Promise<StartedGame> {

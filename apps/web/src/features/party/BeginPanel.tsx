@@ -163,8 +163,7 @@ export function BeginPanel({
         onOpenChange={(open) => !open && begin.cancel()}
         title="Begin the adventure?"
         description={asking ?? ''}
-        confirmLabel="Begin now"
-        cancelLabel="Not yet"
+        confirmLabel="Begin"
         onConfirm={begin.confirm}
       />
     </Card>

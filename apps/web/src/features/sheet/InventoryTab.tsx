@@ -462,7 +462,7 @@ export function InventoryTab({ member, model }: TabProps) {
           </span>
         </div>
         {inventory.pack.length === 0 ? (
-          <p className={styles.muted}>No gear.</p>
+          <p className={styles.muted}>No gear</p>
         ) : (
           <ul className={styles.items}>{inventory.pack.map((entry) => row(entry))}</ul>
         )}
@@ -672,7 +672,7 @@ export function TransferDialog({
                 ? mode === 'take'
                   ? `None of your characters can take from ${member.name}.`
                   : 'The party has no other members.'
-                : 'Nothing is chosen yet.'
+                : 'Nothing is chosen.'
             }
             onClick={() => void submit()}
           >

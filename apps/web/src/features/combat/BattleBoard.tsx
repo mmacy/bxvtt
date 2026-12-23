@@ -656,11 +656,6 @@ export function BattleBoard() {
             variant={refereeOpen ? 'secondary' : 'ghost'}
             icon="referee"
             aria-expanded={refereeOpen}
-            tooltip={
-              refereeOpen
-                ? 'Collapse the monster roster and referee tools'
-                : 'Show the monster roster and referee tools'
-            }
             onClick={() => setRefereeOpen(!refereeOpen)}
           >
             Monsters
@@ -1206,15 +1201,6 @@ function MemberRow({
               aria-describedby={showReason && declaration ? reasonId : undefined}
               disabled={lensOff}
               disabledReason={lensOff ? `Turn on the referee lens to declare for ${member.name}.` : undefined}
-              tooltip={
-                composing
-                  ? `Close ${member.name}'s actions`
-                  : declaration
-                    ? `Choose another action for ${member.name}`
-                    : mine
-                      ? `Choose ${member.name}'s action for this round`
-                      : undefined
-              }
               onClick={() => onCompose(!composing)}
             >
               {declaration && !compact
@@ -1264,7 +1250,7 @@ function MemberRow({
  */
 export function resolveNowText(holding: readonly string[], fleeing: readonly string[]): string {
   const undeclared = (names: readonly string[], verb: string) =>
-    `${joinList([...names])} ${names.length === 1 ? "hasn't" : "haven't"} declared yet and will ${verb} this round.`;
+    `${joinList([...names])} ${names.length === 1 ? "hasn't" : "haven't"} declared and will ${verb} this round.`;
   if (holding.length === 0) return undeclared(fleeing, 'flee');
   const others = fleeing.length === 0 ? '' : ` ${joinList([...fleeing])} will flee.`;
   return `${undeclared(holding, 'hold')}${others}`;

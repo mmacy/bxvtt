@@ -169,7 +169,7 @@ export function Quests() {
           Active quests
         </SectionLabel>
         {log.active.length === 0 ? (
-          <p className={styles.quiet}>No active quests.</p>
+          <p className={styles.quiet}>No active quests</p>
         ) : (
           log.active.map((quest) => <QuestItem key={quest.id} quest={quest} seen={seen} />)
         )}
@@ -195,11 +195,10 @@ export function Quests() {
         </section>
       )}
       {log.notOffered.length > 0 && (
-        <section aria-label="Quests not offered yet" className={styles.refereeSection}>
+        <section aria-label="Quests not offered" className={styles.refereeSection}>
           <SectionLabel level={2} count={log.notOffered.length}>
-            Not offered yet
+            Not offered
           </SectionLabel>
-          <p className={styles.quiet}>Only referees see these quests until the party takes them on.</p>
           {log.notOffered.map((quest) => (
             <QuestItem key={quest.id} quest={quest} seen={null} />
           ))}

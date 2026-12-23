@@ -181,7 +181,7 @@ export function PartyPanel() {
   if (company.length === 0) {
     return (
       <div className={styles.panel}>
-        <EmptyState icon="users" size="compact" title="No party yet" />
+        <EmptyState icon="users" size="compact" title="No party" />
       </div>
     );
   }
@@ -320,7 +320,7 @@ export function PartyPanel() {
           const { member } = person;
           const promotion = promotions.get(person.id);
           const handle = (
-            <Tooltip content={`Drag ${person.name} to a new place in the marching order`} describe={false}>
+            <Tooltip content={`Move ${person.name}`} describe={false}>
               <button
                 type="button"
                 className={styles.handle}
