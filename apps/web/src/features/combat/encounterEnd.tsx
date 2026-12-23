@@ -13,7 +13,7 @@ import {
   extendContextWithEntryNames,
   type TextContext,
 } from '@bxvtt/shared/text';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FocusEvent } from 'react';
 import { create } from 'zustand';
 import { useEncounter, useFeed, useShownMode, useTextContext, type TableStore } from '@/app';
 import { StageLiveRegion } from '@/ui';
@@ -99,8 +99,8 @@ function whenEntryArrives(
  * arrive after the game state and can hold a whole battle, as when the monsters' morale breaks as the battle begins.
  *
  * @param afterSeq - The feed `seq` the encounter began after, so the announcement reads this encounter's end.
- * @param focused - What has focus, while the panel is still in the page, when the panel or a list it opened had it, or
- *   `null`.
+ * @param focused - The element of the panel that has focus, or that had it last, or a parent of that element in the
+ *   panel. `null` when focus is elsewhere, so it stays there.
  * @param aftermath - What the summary needs from the battle board, when the board is what closed.
  */
 export function closeEncounter(
@@ -127,6 +127,9 @@ export function closeEncounter(
     // On a phone the scene panel shows once the stage renders the mode after the encounter. Elsewhere the room heads the
     // page column, beside the stage.
     requestAnimationFrame(() => {
+      // Someone who has moved to something else in the meantime, such as the map, keeps it.
+      const active = document.activeElement;
+      if (active !== null && active !== document.body && !focused.contains(active)) return;
       const title = [...document.querySelectorAll<HTMLElement>('[data-scene-title]')].find(
         (each) => each.closest('[hidden]') === null,
       );
@@ -134,6 +137,34 @@ export function closeEncounter(
       else document.querySelector<HTMLElement>('main')?.focus();
     });
   });
+}
+
+/**
+ * Follows focus in a panel and in the popovers that it opens. A popover's content is outside the panel in the page, and
+ * a popover that closes leaves focus on nothing until its button takes it back. An encounter can end in either moment,
+ * so `document.activeElement` alone can't tell whether the panel had focus.
+ *
+ * @returns `onFocus` for the panel's root, and `lastFocused`, which gives the element of the panel or its popovers that
+ *   had focus last, or `null` when something else has taken focus since.
+ */
+export function usePanelFocus(): {
+  onFocus: (event: FocusEvent<HTMLElement>) => void;
+  lastFocused: () => HTMLElement | null;
+} {
+  const last = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    // This runs before React calls `onFocus`, which React also calls for focus in a popover that the panel opened.
+    const forget = () => {
+      last.current = null;
+    };
+    document.addEventListener('focusin', forget, true);
+    return () => document.removeEventListener('focusin', forget, true);
+  }, []);
+  const onFocus = useCallback((event: FocusEvent<HTMLElement>) => {
+    last.current = event.target;
+  }, []);
+  const lastFocused = useCallback(() => last.current, []);
+  return { onFocus, lastFocused };
 }
 
 /**

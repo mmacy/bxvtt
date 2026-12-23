@@ -89,9 +89,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - **A friend's question on a phone (`@bxvtt/web`):** In a game with no referee, the card for a friend who wants to come back lies over the room's card. The room's card covered it.
+- **Focus after an encounter (`@bxvtt/web`):** When the party ran from an encounter, keyboard focus sometimes went to the top of the page. It goes back to the room.
 - **The result of a round (`@bxvtt/web`):** A narrow board shows the results that fit and counts the others. It used to show only the count.
 - **Distances on a narrow board (`@bxvtt/web`):** The labels on the range track's ruler no longer overlap.
-- **Focus after the party flees (`@bxvtt/web`):** When you choose how to flee and the party gets away at once, keyboard focus moves to the room. It sometimes went back to the top of the page.
 - **Focus in the outfitter (`@bxvtt/web`):** After you press **Add**, keyboard focus moves to the button that adds one more. It went back to the top of the page.
 - **Actions cut off on a narrow screen (`@bxvtt/web`):** The first button of the party's actions is no longer cut off at some window widths.
 - **Hits that need no roll (`@bxvtt/web`):** In a battle on a grid, the board no longer shows **Miss** for a blow that lands without a roll, such as one on a sleeping creature. A blow that lands and can't harm its target shows **No effect**.
