@@ -51,7 +51,7 @@ Each server maintains a separate SQLite database:
 
 | Process | Default file path | Environment variable | Stored data |
 | --- | --- | --- | --- |
-| `bxvtt` | `.data/bxvtt.db` (created with mode `0700`) | `BXVTT_DATA_DIR` | Users, token hashes, tables, roles, seats, chat feed, notes, map annotations, and pending battle declarations. |
+| `bxvtt` | `.data/bxvtt.db` (created with mode `0700`) | `BXVTT_DATA_DIR` | Users, hashes of tokens and return links, tables, roles, seats, chat feed, notes, map annotations, and pending battle declarations. |
 | `bxapi` | `bxapi.db` (in the directory where `bxapi` starts) | `BXAPI_DATABASE` | Characters, uploaded adventures, active sessions, and saved games. |
 
 Because rows in `bxvtt.db` reference session, save, character, and adventure IDs in `bxapi.db`, always back up and restore both databases as a matched pair.

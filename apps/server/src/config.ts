@@ -47,8 +47,9 @@ export interface Config {
   /** The clock that decides who is away from a game with no referee. A test passes one that it moves by hand. */
   clock: Clock;
   /**
-   * Rate limits. `createUser`, `join`, `failedAuth`, and `failedHostKey` count requests per network address (an
-   * IPv6 address counts by its /64 prefix). `userWrites` counts every request that changes something,
+   * Rate limits. `createUser`, `join`, `failedAuth`, `failedHostKey`, and `returnLinks` count requests per network
+   * address (an IPv6 address counts by its /64 prefix). `returnLinks` counts only links that don't work there, and
+   * counts each user's sign-ins with a link. `userWrites` counts every request that changes something,
    * `userPosts` counts feed posts and new annotations, `rosterOffers` counts the offers and withdrawals that write a
    * feed line during a game, and `characterChecks` counts character checks and
    * starting rolls (hit points and gold), per user.
@@ -64,6 +65,7 @@ export interface Config {
     characterChecks: RateLimit;
     rejoin: RateLimit;
     rejoinPolls: RateLimit;
+    returnLinks: RateLimit;
   };
   /** How long a rejoin request waits for a referee, in milliseconds. */
   rejoinTtlMs: number;
@@ -89,6 +91,10 @@ export interface Quotas {
   adventuresPerTable: number;
   /** Most adventures of their own one user may keep. */
   adventuresPerUser: number;
+  /** Most browsers where one user may be signed in. Signing in at another signs out the oldest. */
+  signInsPerUser: number;
+  /** Most return links one user may have. Making another ends the oldest. */
+  returnLinksPerUser: number;
   /** Most annotations a table may have on all levels together. */
   annotationsPerTable: number;
   /** Most open WebSocket connections one user may have to one table. */
@@ -106,6 +112,8 @@ export const DEFAULT_QUOTAS: Quotas = {
   savesPerTable: 100,
   adventuresPerTable: 20,
   adventuresPerUser: 20,
+  signInsPerUser: 20,
+  returnLinksPerUser: 10,
   annotationsPerTable: 20_000,
   connectionsPerUser: 10,
   pendingSocketsPerAddress: 20,
@@ -202,6 +210,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       characterChecks: { capacity: 60 * relax, windowMs: 60_000 },
       rejoin: { capacity: 5 * relax, windowMs: 10 * 60_000 },
       rejoinPolls: { capacity: 120 * relax, windowMs: 60_000 },
+      returnLinks: { capacity: 20 * relax, windowMs: 10 * 60_000 },
     },
     rejoinTtlMs: 5 * 60_000,
     rejoinAbandonMs: 20_000,

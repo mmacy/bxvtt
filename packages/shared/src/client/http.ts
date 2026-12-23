@@ -16,6 +16,7 @@ import type {
   RollAgainRequest,
   RollMemberRequest,
   RollPartyRequest,
+  ReturnLink,
   RollPlayableRequest,
   CharacterCheck,
   CharacterCheckRequest,
@@ -263,7 +264,7 @@ export class BxvttClient {
   /**
    * Deletes the user. The user leaves every table as {@link BxvttClient.leaveTable} would, which deletes a table
    * they are the last member of, and their characters are deleted. What they wrote in a table's feed stays, under
-   * a new, unassigned user ID. The token stops working, and the client forgets it.
+   * a new, unassigned user ID. The user's tokens and return links stop working, and the client forgets it.
    *
    * @throws BxvttProblemError `last_referee` when the user is the only referee of a table with other members.
    *   Nothing changes then.
@@ -274,15 +275,72 @@ export class BxvttClient {
   }
 
   /**
-   * Signs the user out: the server stops accepting the token, and the client forgets it at once, before the
-   * server answers. The user and their tables and characters stay. A referee's approval of a rejoin request is the
-   * only way to get a token for the user again. Does nothing when the client has no token.
+   * Signs this browser out: the server stops accepting the token, and the client forgets it at once, before the
+   * server answers. The user, their tables and characters, and their other browsers' sign-ins stay. To sign in again, the
+   * user needs a return link or a referee's approval of a rejoin request. Does nothing when the client has no token.
    */
   async signOut(): Promise<void> {
     const token = this.token;
     if (token === null) return;
     this.token = null;
     await this.request('POST', '/api/users/me/sign-out', { token });
+  }
+
+  /**
+   * Signs the user out of every other browser: the server stops accepting those browsers' tokens and closes their
+   * connections. This client stays signed in. Return links keep working, so after a link leaked, call
+   * {@link BxvttClient.turnOffReturnLinks} first. Otherwise whoever has the link can sign in again.
+   */
+  async signOutOthers(): Promise<void> {
+    await this.request('POST', '/api/users/me/sign-out-others');
+  }
+
+  // Return links.
+
+  /**
+   * Makes a return link, which signs the user in from another browser. The server shows the secret only here. A user has
+   * at most 10 links, and making another ends the oldest. Anyone who has the link can sign in as the user.
+   *
+   * ```ts
+   * const { secret } = await client.createReturnLink();
+   * const link = returnLink(location.origin, secret);
+   * ```
+   */
+  createReturnLink(): Promise<ReturnLink> {
+    return this.request('POST', '/api/users/me/return-links');
+  }
+
+  /** Ends every return link of the user. The browsers where the user is signed in stay signed in. */
+  async turnOffReturnLinks(): Promise<void> {
+    await this.request('DELETE', '/api/users/me/return-links');
+  }
+
+  /**
+   * Reads whose return link a secret is, so a page can name the person before it signs them in. Needs no token.
+   *
+   * @param secret - The link's secret, from `readPastedLink` or the part of the address after `#`.
+   * @throws BxvttProblemError `return_link_invalid` for a link that doesn't work, `rate_limited` after too many links
+   *   that don't work.
+   */
+  lookupReturnLink(secret: string): Promise<User> {
+    return this.request('POST', '/api/return-links/lookup', { body: { secret } });
+  }
+
+  /**
+   * Signs in as the user whose return link it is, and stores the new token in this client. The user's other browsers stay
+   * signed in, up to 20 browsers in all: past that, the oldest sign-in ends. Needs no token, and replaces the one this
+   * client has.
+   *
+   * @param secret - The link's secret, from `readPastedLink` or the part of the address after `#`.
+   * @throws BxvttProblemError `return_link_invalid` for a link that doesn't work, `rate_limited` after too many links
+   *   that don't work, or too many sign-ins of the user.
+   */
+  async signInWithReturnLink(secret: string): Promise<CreateUserResponse> {
+    const result = await this.request<CreateUserResponse>('POST', '/api/return-links/sign-in', {
+      body: { secret },
+    });
+    this.token = result.token;
+    return result;
   }
 
   /**
@@ -516,8 +574,8 @@ export class BxvttClient {
   }
 
   /**
-   * Approves a rejoin request: the member gets a new token, which the visitor receives, and the old token stops
-   * working. Referee only, and never for a request to rejoin as yourself.
+   * Approves a rejoin request: the member gets a new token, which the visitor receives, and the member's
+   * other tokens stop working. Referee only, and never for a request to rejoin as yourself.
    *
    * @param tableId - The table ID.
    * @param requestId - The request ID.

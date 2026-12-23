@@ -25,8 +25,8 @@ Because `bxapi` runs locally against a SQLite database, the bxvtt server runs al
 
 The bxvtt server treats every incoming request as untrusted:
 
-- Every API route except `GET /api/health`, `GET /api/rules/license`, `GET /api/adventures`, `GET /api/adventures/{id}`, `POST /api/users`, and the unauthenticated rejoin endpoints requires a bearer token, and non-members receive HTTP 404 on table routes.
-- Invite codes contain 100 bits of entropy, and IP-based token buckets rate-limit user creation, invite attempts, rejoin requests, and host-key checks.
+- Every API route except `GET /api/health`, `GET /api/rules/license`, `GET /api/adventures`, `GET /api/adventures/{id}`, `POST /api/users`, the unauthenticated rejoin endpoints, and the two endpoints that open a [return link](#sign-ins-and-return-links) requires a bearer token, and non-members receive HTTP 404 on table routes.
+- Invite codes contain 100 bits of entropy, and IP-based token buckets rate-limit user creation, invite attempts, rejoin requests, return link attempts, and host-key checks.
 - At a refereed table, only referees receive the invite code. The server builds each table description for the recipient's current role, so a player's responses and WebSocket messages leave out `invite_code`. A player still knows the code they joined with, so this keeps from players only a code that a referee replaced after they joined. In a [game with no referee](#games-with-no-referee), every member who has a name receives the code.
 - Setting `BXVTT_HOST_KEY` restricts creating a table, starting a finished game again, and adding or rolling an adventure of one's own to callers who supply that key (`npm run share` sets one automatically), while players join existing tables with an invite code alone.
 - WebSocket handshakes validate `Origin`, enforce a 10-second authentication window, cap frame sizes, and pair with a strict Content Security Policy on client pages.
@@ -35,7 +35,7 @@ See [Security and trust model](hosting/security.md) for the complete guarantee m
 
 ## Domain terms
 
-- **User:** A person at one or more tables, represented by a display name, color, and 256-bit bearer token stored in browser `localStorage` (hashed with SHA-256 on the server).
+- **User:** A person at one or more tables, represented by a display name and color. Each browser where the user is signed in has a 256-bit bearer token in `localStorage`, and the server stores the token's SHA-256 hash. See [Sign-ins and return links](#sign-ins-and-return-links).
 - **Table:** One group's shared space, with a name, invite code, member list, lobby roster, saved games, and at most one active `bxapi` session.
 - **Kind of table:** `refereed` or `no_referee`, chosen when someone creates the table and never changed. A `no_referee` table is a game that nobody referees. See [Games with no referee](#games-with-no-referee).
 - **Referee and player:** A member's role at a table. Creating a refereed table makes you its referee; referees can promote other members and can also control characters, enabling solo play.
@@ -44,6 +44,23 @@ See [Security and trust model](hosting/security.md) for the complete guarantee m
 - **Retainer and companion:** A retainer is a person whom a player character hires in town. A companion is a person whom the adventure or the referee adds to the party. The user in one player character's seat gives a retainer's orders, and a player or the referee gives a companion's. [Who gives a member's orders](#who-gives-a-members-orders) states the rule.
 - **Caller:** The player designated to speak for the party, issuing party-wide movement, door, search, rest, and encounter commands. In town the caller keeps the role. When a command takes the party out of town and the caller is a player who gives no living member's orders, the server gives the role to the player who gives the orders of the first living member in marching order, passing over a member whom a referee orders, or clears it when no player gives any. A caller whose character died keeps the role while they still order a living retainer. It reads the marching order and who is dead from the player view, and the feed's `caller_changed` notice for the change has no actor.
 - **Feed:** A table's single ordered stream of chat messages, whispers, dice rolls, narrated game events, and system notices, filtered per recipient.
+
+## Sign-ins and return links
+
+bxvtt has no passwords. A user is signed in at each browser that has one of their tokens, and can be signed in at several browsers at once.
+
+- **Sign-ins (`apps/server/src/sign-ins.ts`):** The `user_tokens` table has a row for each signed-in browser. Creating a user adds the first row, and opening a return link adds another. Signing out removes the row of the browser that asked, and closes the WebSocket connections that browser opened. `POST /api/users/me/sign-out-others` does the same for every browser except the one that asks. A user can be signed in at 20 browsers, and signing in at another signs out the oldest. The server checks a sign-in when a request's headers arrive and again after its body does, so a request that was already open when its sign-in ended changes nothing. When a visitor claims a rejoin request that a referee approved, the server replaces all of the user's rows with one for the visitor, and the other browsers get `401 token_retired`.
+- **Return links (`apps/server/src/return-links.ts`):** A return link signs its maker in from another browser, with nobody's approval. The link is the server's address followed by `/return#` and a 256-bit secret, which the server shows once. The `return_links` table stores a hash of each secret, for at most 10 links per user. Making another link ends the oldest. The limit on attempts counts failures by IP address, and a working link opens even from an address that is over the limit, because everyone behind some tunnels has the same address.
+
+A person opens a return link in three steps:
+
+1. The browser opens the address. It never sends the part after `#`, so the secret isn't in the request, the server's log, or a `Referer` header.
+2. The page posts the secret to `POST /api/return-links/lookup`, which returns the user whose link it is, so the page can name them before it signs anyone in.
+3. The page posts the secret to `POST /api/return-links/sign-in`, which adds a sign-in and returns its token.
+
+A link works in any number of browsers until its maker turns their links off, which ends all of them and leaves every signed-in browser alone. Someone whose link leaked turns the links off first and then signs out their other browsers. A rejoin approval doesn't end return links. A quick tunnel gets a new address at each start, so a copied link can stop opening while its secret still works. `readPastedLink` in `@bxvtt/shared/client` reads the secret from a pasted link whatever its address is, and tells a return link from an invite link.
+
+Deleting a user also deletes their sign-ins and return links. The server refuses both from the moment the deletion starts, and accepts them again if it fails. `sign-ins.ts` doesn't depend on return links.
 
 ## Command authorization
 
