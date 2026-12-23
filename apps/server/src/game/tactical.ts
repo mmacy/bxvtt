@@ -661,7 +661,7 @@ export class TacticalService {
     declaration: TacticalDeclarationBody,
   ): Promise<TacticalState> {
     this.ctx.away.ordered(tableId, user.id);
-    return this.game.locked(tableId, async () => {
+    return this.game.lockedOrder(tableId, user.id, async () => {
       const live = await this.game.require(tableId);
       this.requireTactical(live);
       if (tacticalOf(live)?.round_open === true) {
@@ -684,7 +684,7 @@ export class TacticalService {
    */
   async clear(tableId: string, user: User, role: Role, memberId: string): Promise<TacticalState> {
     this.ctx.away.ordered(tableId, user.id);
-    return this.game.locked(tableId, async () => {
+    return this.game.lockedOrder(tableId, user.id, async () => {
       const live = await this.game.require(tableId);
       this.requireTactical(live);
       this.checkMember(live, user, role, memberId);
@@ -719,7 +719,7 @@ export class TacticalService {
     expectedRevision?: number,
   ): Promise<OpenTacticalRoundResult> {
     this.ctx.away.ordered(tableId, user.id);
-    return this.game.locked(tableId, async () => {
+    return this.game.lockedOrder(tableId, user.id, async () => {
       const live = await this.game.require(tableId);
       this.game.checkRevision(live, expectedRevision, user.id);
       this.requireTactical(live);

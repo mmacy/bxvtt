@@ -543,7 +543,7 @@ export class BattleService {
     requestId: string,
   ): Promise<DeclarationsState> {
     this.ctx.away.ordered(tableId, user.id);
-    return this.game.locked(tableId, async () => {
+    return this.game.lockedOrder(tableId, user.id, async () => {
       const live = await this.requireBattle(tableId);
       this.checkRound(live, round);
       const forUserId = this.checkMember(live, user, role, memberId);
@@ -572,7 +572,7 @@ export class BattleService {
   ): Promise<DeclarationsState> {
     if (this.ctx.tables.isRefereed(tableId)) notFound('game', tableId);
     this.ctx.away.ordered(tableId, user.id);
-    return this.game.locked(tableId, async () => {
+    return this.game.lockedOrder(tableId, user.id, async () => {
       const role = this.ctx.tables.requireMember(tableId, user);
       const live = await this.requireBattle(tableId);
       this.checkRound(live, round);
@@ -652,7 +652,7 @@ export class BattleService {
    */
   async clear(tableId: string, user: User, role: Role, memberId: string): Promise<DeclarationsState> {
     this.ctx.away.ordered(tableId, user.id);
-    return this.game.locked(tableId, async () => {
+    return this.game.lockedOrder(tableId, user.id, async () => {
       const live = await this.requireBattle(tableId);
       this.checkMember(live, user, role, memberId);
       this.ctx.db.run(
@@ -837,7 +837,7 @@ export class BattleService {
       );
     }
     this.ctx.away.ordered(tableId, user.id);
-    return this.game.locked(tableId, async () => {
+    return this.game.lockedOrder(tableId, user.id, async () => {
       const live = await this.requireBattle(tableId);
       checkMayActForParty(this.ctx, live, user, role);
       const accepted = await this.resolveLocked(live, user.id, fillWithHold, requestId);

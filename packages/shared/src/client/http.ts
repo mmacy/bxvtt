@@ -69,6 +69,9 @@ import type {
   RejoinTicket,
   ResolveRoundResult,
   Role,
+  AnswerRestoreRequest,
+  RestoreAnswer,
+  RestoreQuestionResponse,
   SaveEntry,
   SaveList,
   SeatList,
@@ -1451,13 +1454,42 @@ export class BxvttClient {
   }
 
   /**
-   * Restores a save into a new session and moves the table to it. Referee only.
+   * Restores a save into a new session and moves the table to it. Referee only. In a game with no referee, use
+   * {@link askToRestore}.
    *
    * @param tableId - The table ID.
    * @param saveId - The save ID.
    */
   restoreSave(tableId: string, saveId: string): Promise<GameState> {
     return this.request('POST', `/api/tables/${enc(tableId)}/saves/${enc(saveId)}/restore`);
+  }
+
+  /**
+   * Restores a save of a game with no referee, or asks the others who are here to agree to it.
+   *
+   * @param tableId - The game's table ID.
+   * @param saveId - The save ID.
+   * @returns The restored `game`, or the open `question`.
+   */
+  askToRestore(tableId: string, saveId: string): Promise<RestoreAnswer> {
+    return this.request('POST', `/api/tables/${enc(tableId)}/saves/${enc(saveId)}/restore`);
+  }
+
+  /**
+   * Answers the open question about restoring a save, or takes it back.
+   *
+   * @param tableId - The game's table ID.
+   * @param questionId - The question's ID.
+   * @param answer - `agree` or `refuse`, or `withdraw` from the person who asked.
+   */
+  answerRestore(
+    tableId: string,
+    questionId: string,
+    answer: AnswerRestoreRequest['answer'],
+  ): Promise<RestoreQuestionResponse> {
+    return this.request('POST', `/api/tables/${enc(tableId)}/restore-question/${enc(questionId)}/answer`, {
+      body: { answer },
+    });
   }
 
   /**

@@ -116,6 +116,8 @@ export const PROBLEM_CODES = {
    * their own request. The host keeps their sign-in by opening the server at `http://127.0.0.1:<port>`.
    */
   rejoin_no_approver: 409,
+  /** 409: someone already asked to restore a save of this game, and the question is open. */
+  restore_pending: 409,
   /** 413: the request body or WebSocket message is too large. */
   content_too_large: 413,
   /** 415: the request body isn't JSON. */
@@ -150,6 +152,8 @@ export const PROBLEM_CODES = {
    * refuses the save's stored state. Trying again doesn't help. Restore a newer save, or start a new game.
    */
   save_unreadable: 502,
+  /** 503: a game with no referee couldn't save the current moment before a restore, so it restored nothing. Try again. */
+  restore_not_saved: 503,
   /** 503: bxvtt can't reach bxapi. Start bxapi and try again. */
   bxapi_unavailable: 503,
   /**
