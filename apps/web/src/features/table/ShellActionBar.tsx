@@ -53,9 +53,8 @@ function CallerStatus() {
 }
 
 /**
- * The line beside the actions: a friend's walk, what just happened, such as a refusal, what the control under the pointer
- * does, or what a friend just did. It
- * stays mounted while it is empty, so a screen reader hears the next refusal. The newest of the two things that happened
+ * The line beside the actions: what just happened, such as a refusal, a friend's walk, what the control under the pointer
+ * does, or what a friend just did. It stays mounted while it is empty, so a screen reader hears the next refusal. The newest of the two things that happened
  * takes the line from the other.
  */
 function ActionLine() {
@@ -79,27 +78,24 @@ function ActionLine() {
     return () => clearTimeout(timer);
   }, [notice, setNotice]);
   const said = message?.text ?? notice;
-  // A friend's walk comes before anything else, because **Stop** has to stay in reach. What a friend did gives way.
+  // What a friend did gives way to what the person did or points at. A friend's walk gives way only to what just happened,
+  // such as a refusal, and keeps **Stop** beside it.
   const news = useFriendNews();
   const { shown } = useStory();
-  if (news !== null && (news.stop !== undefined || (said === null && hint === null))) {
-    return (
-      <div className={styles.actionLine}>
-        <StatusLine
-          person={news.person}
-          label={news.label}
-          // The story reads out the same act while it is on screen.
-          announce={news.stop !== undefined || !shown ? 'status' : 'none'}
-          action={news.stop && { label: 'Stop', onClick: news.stop }}
-        >
-          {news.text}
-        </StatusLine>
-      </div>
-    );
-  }
+  const stop = news?.stop;
+  const friends = news !== null && said === null && (stop !== undefined || hint === null) ? news : null;
+  // The story reads out the same act while it is on screen.
+  const spoken = friends === null ? said !== null : stop !== undefined || !shown;
   return (
     <div className={styles.actionLine}>
-      <StatusLine announce={said === null ? 'none' : 'status'}>{said ?? hint}</StatusLine>
+      <StatusLine
+        person={friends?.person}
+        label={friends?.label}
+        announce={spoken ? 'status' : 'none'}
+        action={stop && { label: 'Stop', onClick: stop }}
+      >
+        {friends?.text ?? said ?? hint}
+      </StatusLine>
     </div>
   );
 }

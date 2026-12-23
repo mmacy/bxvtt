@@ -33,6 +33,10 @@ Failed tests save Playwright traces, screenshots, and accessibility snapshots un
 
 A spec about the play screen starts a game with no referee through the API, with `e2e/support/game.ts`, and leaves the home page to its own specs. `startGameWithNoReferee({ starter, friends })` creates the game, brings the friends in, rolls the party, and starts it in town. `gameInThePriory` also takes the party into the dungeon of *The Drowned Bell*. `openGame(page, tableId)` opens the play screen.
 
+## Let minutes go by
+
+A spec about time starts a server of its own with `startClockServer` from `e2e/support/own-server.ts`, and creates its people with `crew.person(name, { origin: server.origin })`. Call `page.clock.install()` before a page opens the game. `server.pass(ms, people, busy)` then moves the server's clock and each browser's clock together, and the people in `busy` keep using their pointer. `e2e/away.spec.ts` uses it for the 2 minutes after which a person is away and the 5 minutes that a round waits.
+
 ## Server lifecycle and environment variables
 
 Playwright starts and tears down dedicated server instances per run without touching any dev server you started manually:
@@ -46,11 +50,12 @@ Playwright starts and tears down dedicated server instances per run without touc
 | `E2E_SERVER_PORT` | `8690` | Port of the suite's bxvtt server. |
 | `E2E_WEB_PORT` | `5190` | Port of the suite's Vite dev server. |
 | `E2E_PROD` | unset | Set `1` (or `CI=true`) to test against `apps/server/dist` + `apps/web/dist`. |
-| `E2E_WEB_DIST` | `apps/web/dist` | Built client directory. In dev mode, `host-key.spec.ts` runs only when `E2E_WEB_DIST` is explicitly set (for example, `npm run build -w @bxvtt/web && E2E_WEB_DIST=apps/web/dist npx playwright test e2e/host-key.spec.ts`). |
+| `E2E_WEB_DIST` | `apps/web/dist` | Built client directory. In dev mode, `host-key.spec.ts` and `away.spec.ts` run only when `E2E_WEB_DIST` is explicitly set (for example, `npm run build -w @bxvtt/web && E2E_WEB_DIST=apps/web/dist npx playwright test e2e/host-key.spec.ts`). |
 | `E2E_SERVER_ENTRY` | `apps/server/dist/main.js` | Built server entrypoint in production mode. |
 | `E2E_WORKERS` | `3` | Concurrent Playwright worker count. |
 | `E2E_OUTPUT` | `./test-results` | Artifact output directory (set a unique path when running two E2E suites simultaneously). |
 | `E2E_HOST_KEY_PORT` | `8689` | Port of the secondary host-key server spawned by `e2e/host-key.spec.ts`. |
+| `E2E_CLOCK_PORT` | `8688` | Port of the secondary server that `e2e/away.spec.ts` starts, whose clock the spec moves. |
 | `E2E_KEEP_DATA` | unset | Set `1` to keep the server's temporary data directory, and the games it stored in `bxapi`, after teardown. |
 | `E2E_SERVER_LOG_LEVEL` | `warn` | Pino log level for the E2E server. |
 | `BXAPI_URL` | `http://127.0.0.1:8651` | Target `bxapi` base URL. |

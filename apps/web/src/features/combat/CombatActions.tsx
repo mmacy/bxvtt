@@ -1,11 +1,13 @@
-import { audienceClause, encounterAudience, memberName } from '@bxvtt/shared/text';
+import { memberName } from '@bxvtt/shared/text';
 import {
   formatShortcut,
+  setPageCollapsed,
   useAction,
   useCanResolveRound,
   useCompany,
   useDeclarations,
   useEncounter,
+  useParty,
   useSendDeclaration,
   useShownMode,
   useTableSettings,
@@ -21,12 +23,13 @@ import {
   useBattleQuickActions,
   useDeclareAll,
 } from './BattleBoard';
+import { EncounterItems } from './EncounterItems';
 import { engageReason, fleeReasons, noWayToFlee } from './EncounterPanel';
 import { blockedNote, blockedReason, blockingMembers, ROUND_REFUSED_REASON } from './model';
-import { useCombatPeople } from './people';
+import { takesOrders, useCombatPeople } from './people';
 import { useBoardOpen } from './phoneView';
 import { useCombatUi } from './state';
-import { NO_SPEAKER, useEncounterCommands } from './useEncounterCommands';
+import { useEncounterCommands } from './useEncounterCommands';
 import styles from './combat.module.css';
 import { useBattleShortcut } from './useBattleShortcut';
 import { useWaitingFor, waitingSentence } from './waiting';
@@ -139,30 +142,35 @@ export function resolveRoundReason(facts: {
   return 'Not everyone has declared yet. Choose Resolve now on the battle board to go ahead.';
 }
 
+/**
+ * The item actions of an encounter, and the keys of the party's choices, which are buttons in the encounter panel. A key
+ * whose choice has a list opens the list, in a folded page column too.
+ */
 function EncounterActions() {
   const commands = useEncounterCommands();
   const encounter = useEncounter();
+  const party = useParty();
   const ctx = useTextContext();
-  const speaker = commands.speakers[0] ?? null;
   const allowed = (type: string) => commands.legal(type) && commands.can(type).allowed && !commands.pending;
   // `canSendCommand` explains a command that isn't legal now too, from the command catalog. While a command is on
   // its way, the buttons wait without a reason.
   const reason = (type: string) => commands.can(type).reason;
-  const talkReason = reason('parley') ?? (speaker === null ? NO_SPEAKER : null);
+  const requestTalkMenu = useCombatUi((s) => s.requestTalkMenu);
   const talk = () => {
-    if (speaker && allowed('parley')) commands.talk(speaker.id);
+    if (commands.speakers.length === 0 || !allowed('parley')) return;
+    setPageCollapsed(false);
+    requestTalkMenu();
   };
   const wait = () => {
     if (allowed('wait')) commands.wait();
   };
-  // Flee from the action bar opens the panel's menu, so it is available when the panel's is: while any way to flee
-  // works, and the reason is the panel's.
   const fleeing = encounter ? fleeReasons(encounter, ctx) : null;
   const cannotFlee = fleeing !== null && noWayToFlee(fleeing);
-  const fleeReason = reason('evade') ?? (cannotFlee ? (fleeing?.none ?? null) : null);
   const requestFleeMenu = useCombatUi((s) => s.requestFleeMenu);
   const flee = () => {
-    if (allowed('evade') && !cannotFlee) requestFleeMenu();
+    if (!allowed('evade') || cannotFlee) return;
+    setPageCollapsed(false);
+    requestFleeMenu();
   };
   // A fight bxapi would refuse is unavailable with bxapi's reason, as Flee is.
   const fightReason = reason('engage_battle') ?? (encounter ? engageReason(encounter, ctx) : null);
@@ -181,7 +189,7 @@ function EncounterActions() {
   useBattleShortcut({
     id: 'combat.wait',
     keys: 'w',
-    label: commands.pursuit ? 'Keep running' : 'Wait a round',
+    label: commands.pursuit ? 'Keep running' : 'Wait',
     group,
     run: wait,
   });
@@ -206,7 +214,7 @@ function EncounterActions() {
   });
   useAction({
     id: 'combat.wait',
-    label: commands.pursuit ? 'Keep running' : 'Wait a round',
+    label: commands.pursuit ? 'Keep running' : 'Wait',
     group,
     icon: 'hourglass',
     shortcut: 'w',
@@ -215,63 +223,9 @@ function EncounterActions() {
     disabledReason: reason('wait'),
   });
 
+  if (encounter === null) return null;
   return (
-    <>
-      {!commands.pursuit && (
-        <ActionButton
-          label="Talk"
-          tooltip={speaker ? `Have ${speaker.name} talk to ${encounterAudience(ctx).text}` : undefined}
-          keys="t"
-          icon="message"
-          onClick={talk}
-          disabled={!allowed('parley') || speaker === null}
-          reason={talkReason}
-          loading={commands.pendingType === 'parley'}
-        />
-      )}
-      <ActionButton
-        label={commands.pursuit ? 'Keep running' : 'Wait'}
-        tooltip={
-          commands.pursuit
-            ? 'Run one more round of the chase'
-            : `Spend a round and see what ${audienceClause(ctx, 'do', 'does')}`
-        }
-        keys="w"
-        icon={commands.pursuit ? 'footprints' : 'hourglass'}
-        onClick={wait}
-        disabled={!allowed('wait')}
-        reason={reason('wait')}
-        loading={commands.pendingType === 'wait'}
-      />
-      {!commands.pursuit && (
-        <ActionButton
-          label="Flee"
-          tooltip="Run before battle begins"
-          keys="shift+f"
-          icon="footprints"
-          onClick={flee}
-          disabled={!allowed('evade') || cannotFlee}
-          reason={fleeReason}
-          loading={commands.pendingType === 'evade'}
-        />
-      )}
-      <ActionBarDivider />
-      <ActionButton
-        label={commands.pursuit ? 'Turn and fight' : 'Fight'}
-        tooltip={
-          commands.pursuit
-            ? 'Stop running and fight at the current distance'
-            : `Start a battle with ${encounterAudience(ctx).text}`
-        }
-        keys="f"
-        icon="battle"
-        primary
-        onClick={fight}
-        disabled={!allowed('engage_battle') || fightReason !== null}
-        reason={fightReason}
-        loading={commands.pendingType === 'engage_battle'}
-      />
-    </>
+    <EncounterItems encounter={encounter} party={party.filter(takesOrders)} commands={commands} ctx={ctx} />
   );
 }
 

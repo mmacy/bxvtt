@@ -2,7 +2,7 @@
 import type { FeedEntry, GameEntry, GameState } from '@bxvtt/shared/protocol';
 import { emptyContext } from '@bxvtt/shared/text';
 import { act, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useActionLine } from '@/app';
 import { announceNotice } from '@/app/table/session';
 import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
@@ -93,7 +93,7 @@ describe('the line beside the actions', () => {
     expect(line).toHaveAttribute('data-empty');
   });
 
-  it("keeps a friend's walk in view with its Stop, over a refusal", async () => {
+  it("shows a refusal over a friend's walk, with the walk's Stop beside it", async () => {
     const { snapshot, ruth } = game();
     const { container, store, user } = play(snapshot);
     const stopped: string[] = [];
@@ -109,6 +109,10 @@ describe('the line beside the actions', () => {
       }),
     );
     act(() => useMapFeedback.getState().say('A wall blocks the way west.'));
+    expect(statusLine(container)).toHaveTextContent('A wall blocks the way west.');
+    expect(within(statusLine(container)).getByRole('button', { name: 'Stop' })).toBeInTheDocument();
+    act(() => useMapFeedback.setState({ message: null }));
+    act(() => useActionLine.getState().setHint('Walk here.'));
     expect(statusLine(container)).toHaveTextContent('Ruth is walking the party to the way back to town.');
     await user.click(within(statusLine(container)).getByRole('button', { name: 'Stop' }));
     expect(stopped).toEqual([ruth]);
@@ -133,6 +137,28 @@ describe('the line beside the actions', () => {
     );
     act(() => announceNotice('table_changed', { noReferee: true }));
     expect(statusLine(container)).toHaveTextContent('Ruth moved the party first.');
+  });
+
+  it("holds the server's nameless notice for the sentence that names the friend", () => {
+    vi.useFakeTimers();
+    try {
+      vi.advanceTimersByTime(60_000);
+      const { snapshot } = game();
+      const { container } = play(snapshot);
+      act(() => announceNotice('table_changed', { noReferee: true, hold: true }));
+      expect(statusLine(container)).toHaveAttribute('data-empty');
+      act(() => announceNotice('table_changed', { noReferee: true, actedFirst: 'Ruth acted first.' }));
+      expect(statusLine(container)).toHaveTextContent('Ruth acted first.');
+      act(() => useActionLine.getState().setNotice(null));
+      act(() => vi.advanceTimersByTime(2000));
+      expect(statusLine(container)).toHaveAttribute('data-empty');
+      // A tab that sent nothing has only the server's notice.
+      act(() => announceNotice('table_changed', { noReferee: true, hold: true }));
+      act(() => vi.advanceTimersByTime(2000));
+      expect(statusLine(container)).not.toHaveAttribute('data-empty');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('shows a message only while the story is out of sight', () => {
@@ -264,7 +290,7 @@ describe('a person who is away', () => {
       code: 'member_away',
       params: { user_id: ruth, characters: 'Osric and Tamsin' },
     };
-    act(() => store.setState({ feed: [away] }));
+    act(() => store.setState({ feed: [away], away: [{ user_id: ruth, since: AT, stepped_away: false }] }));
     const notices = screen.getByRole('region', { name: 'Notifications' });
     expect(notices).toHaveTextContent('Ruth is away. Anyone can give orders for Osric and Tamsin.');
     act(() => store.setState({ feed: [away, entry(4, ruth)] }));

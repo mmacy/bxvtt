@@ -32,7 +32,8 @@ export function AwayNews() {
   const members = useMembers();
   const ctx = useTextContext();
   const connected = useTableStore((s) => s.status === 'open');
-  const meAway = useAwayPeople().some((person) => person.user_id === me);
+  const away = useAwayPeople();
+  const meAway = away.some((person) => person.user_id === me);
 
   // Friends who become away while this page is open.
   const heard = useRef<number | null>(null);
@@ -45,7 +46,8 @@ export function AwayNews() {
       if (entry.seq <= upTo || entry.kind !== 'system' || entry.code !== 'member_away') continue;
       const { user_id: id, characters } = entry.params;
       const name = members.find((member) => member.user_id === id)?.name;
-      if (id === me || name === undefined) continue;
+      // After a lost connection the entries come together, and the friend may be back.
+      if (id === me || name === undefined || !away.some((person) => person.user_id === id)) continue;
       const names = Array.isArray(characters) ? joinList(characters.map(String)) : characters;
       toast.info(
         names === undefined || names === null || names === ''
@@ -54,7 +56,7 @@ export function AwayNews() {
         { id: `away-${String(id)}` },
       );
     }
-  }, [noReferee, connected, feed, members, me]);
+  }, [noReferee, connected, feed, members, me, away]);
 
   // What friends did for this person. A round that waited long for a person who is here is no news of an absence, so only
   // the entries from an absence count: the page was closed, the connection was lost, or the server marked them away.
@@ -72,7 +74,7 @@ export function AwayNews() {
       const text = whileAwayText(
         feed.filter((entry) => entry.seq > told),
         me,
-        (id) => members.find((member) => member.user_id === id)?.name ?? 'Someone',
+        (id) => members.find((member) => member.user_id === id)?.name ?? 'someone',
         ctx,
       );
       if (text !== null) toast.info(text, { id: 'while-away' });

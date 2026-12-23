@@ -57,7 +57,7 @@ The rows for `A`, `Shift+A`, `1` to `9`, `Ctrl+Enter`, `K`, `,`, and `.` apply t
 
 | Keys | Action |
 | --- | --- |
-| `T`, `W`, `Shift+F`, `F` | In an encounter: **Talk**, **Wait**, **Flee**, or **Fight**. |
+| `T`, `W`, `Shift+F`, `F` | In an encounter: **Talk**, **Wait**, **Flee**, or **Fight**. `T` opens the list of speakers, and `Shift+F` the ways to flee. |
 | `A` | In battle: declare the action shown for your next undeclared character, or open their actions when none is shown. |
 | `Shift+A` | In battle: declare every action that your characters' rows offer. |
 | `1` to `9` | In battle: open the action composer for your first through ninth character. |

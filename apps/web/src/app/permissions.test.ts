@@ -337,4 +337,30 @@ describe('a game with no referee', () => {
     expect(canStandIn(ctx, OSRIC)).toBe(true);
     expect(canControlMember(ctx, OSRIC).allowed).toBe(false);
   });
+
+  it('opens every order on a grid after a long wait', () => {
+    const ctx = shared([], [OSRIC]);
+    const game = ctx.game as GameState;
+    const encounter = context('tactical-round', 'player').game?.view.encounter ?? null;
+    ctx.game = { ...game, view: { ...game.view, encounter } };
+    expect(orderableMemberIds(ctx)).toContain(OSRIC);
+  });
+
+  it('lets whoever acts for the party pay for healing, and leaves what lasts to the player', () => {
+    const ctx = shared(['Ruth']);
+    const game = ctx.game as GameState;
+    const member = (command_type: string, member_field: string) =>
+      ({ command_type, kind: 'play', class: 'member', member_field }) as const;
+    ctx.game = {
+      ...game,
+      commands: [member('purchase_healing', 'character_id'), member('dismiss_retainer', 'member_id')],
+    };
+    const present = { ...ctx, away: [] };
+    expect(canSendCommand(present, 'purchase_healing', OSRIC).allowed).toBe(true);
+    expect(canSendCommand(present, 'dismiss_retainer', OSRIC).allowed).toBe(false);
+    expect(canSendCommand(ctx, 'dismiss_retainer', OSRIC)).toEqual({
+      allowed: false,
+      reason: 'Ruth plays Osric.',
+    });
+  });
 });

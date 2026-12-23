@@ -76,9 +76,15 @@ const NOTICE_TEXT: Record<string, { title: string; description: string; tone: 'i
 /** The title of each notice that a game with no referee shows. The server's sentence is under it. */
 const GAME_NOTICE_TITLE: Record<string, string> = { game_restored: 'Save restored' };
 
-/** How long the sentence that names a friend holds off the one that names nobody, which the server sends beside it. */
+/** How long the sentence that names a friend holds off the one that names nobody. */
 const NAMED_MS = 2000;
 let namedAt = -Infinity;
+/**
+ * How long the server's notice that names nobody waits. The refusal of the same act arrives beside it and can name the
+ * friend, so only one of the two is ever shown and read aloud. A tab that sent nothing has the notice alone.
+ */
+const HOLD_MS = 1500;
+let held: ReturnType<typeof setTimeout> | undefined;
 
 /**
  * Shows a notice. `table_changed` reuses one toast so a burst of conflicts shows one notice, and in a game with no referee
@@ -86,16 +92,22 @@ let namedAt = -Infinity;
  *
  * @param code - The notice's code.
  * @param options - Whether the game has no referee, and the server's sentence, which such a game shows. `actedFirst` is the
- *   sentence that names the friend whose act came first, such as "Cy moved the party first."
+ *   sentence that names the friend whose act came first, such as "Cy moved the party first." `hold` waits for that sentence
+ *   before it shows the one that names nobody.
  */
 export function announceNotice(
   code: string,
-  options: { noReferee?: boolean; detail?: string; actedFirst?: string | null } = {},
+  options: { noReferee?: boolean; detail?: string; actedFirst?: string | null; hold?: boolean } = {},
 ): void {
   const id = `notice-${code}`;
   if (options.noReferee === true) {
     if (code === 'table_changed') {
       const named = options.actedFirst ?? null;
+      clearTimeout(held);
+      if (options.hold === true) {
+        held = setTimeout(() => announceNotice(code, { noReferee: true }), HOLD_MS);
+        return;
+      }
       if (named !== null) namedAt = Date.now();
       else if (Date.now() - namedAt < NAMED_MS) return;
       const line = useActionLine.getState();
@@ -156,7 +168,7 @@ function openSession(tableId: string, token: string): Entry {
     }
     if (message.type === 'notice') {
       const noReferee = store.getState().table?.kind === 'no_referee';
-      announceNotice(message.code, { noReferee, detail: message.detail });
+      announceNotice(message.code, { noReferee, detail: message.detail, hold: true });
     }
   });
   // A game with no referee tells who is away by how long ago each person did something.

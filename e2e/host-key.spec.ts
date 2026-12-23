@@ -8,70 +8,23 @@
  * only when `E2E_WEB_DIST` names a build, and skips otherwise. Build a private copy as `e2e/README.md` describes
  * and pass it with `E2E_WEB_DIST`.
  */
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
-import { OUTPUT_DIR, PROD, REPO_ROOT } from './support/env';
 import { expect, test } from './support/fixtures';
-import { serverCommand, serverEnv, spawnServer, stopProcess } from './support/server';
+import { HAS_BUILD, NO_BUILD, startOwnServer, type OwnServer } from './support/own-server';
 
 const PORT = Number(process.env.E2E_HOST_KEY_PORT ?? 8689);
 const ORIGIN = `http://127.0.0.1:${PORT}`;
 const HOST_KEY = 'lantern-of-hollin-ferry';
-const WEB_DIST = resolve(REPO_ROOT, process.env.E2E_WEB_DIST ?? 'apps/web/dist');
-const HAS_BUILD =
-  (PROD || process.env.E2E_WEB_DIST !== undefined) && existsSync(join(WEB_DIST, 'index.html'));
 
-let pid: number | null = null;
-let dataDir: string | null = null;
-
-/** Waits until the second server answers its health check, or throws with the log's path. */
-async function waitForSecondServer(logFile: string): Promise<void> {
-  const deadline = Date.now() + 60_000;
-  while (Date.now() < deadline) {
-    try {
-      const response = await fetch(`${ORIGIN}/api/health`);
-      if (response.ok) return;
-    } catch {
-      // Not listening yet.
-    }
-    await new Promise((resolveWait) => setTimeout(resolveWait, 250));
-  }
-  throw new Error(`The host key server on ${ORIGIN} did not start. See ${logFile}.`);
-}
+let server: OwnServer | null = null;
 
 test.describe('host key', () => {
-  test.skip(
-    !HAS_BUILD,
-    'The host key server serves a built client. In development mode, build one and pass it with E2E_WEB_DIST.',
-  );
+  test.skip(!HAS_BUILD, NO_BUILD);
 
   test.beforeAll(async () => {
-    let taken = false;
-    try {
-      await fetch(`${ORIGIN}/api/health`);
-      taken = true;
-    } catch {
-      // Nothing listens there, as it should be.
-    }
-    if (taken)
-      throw new Error(`Something already listens on port ${PORT}. Set E2E_HOST_KEY_PORT to a free port.`);
-    dataDir = mkdtempSync(join(tmpdir(), 'bxvtt-e2e-host-key-'));
-    const env = {
-      ...serverEnv(dataDir),
-      BXVTT_PORT: String(PORT),
-      BXVTT_WEB_DIST: WEB_DIST,
-      BXVTT_HOST_KEY: HOST_KEY,
-    };
-    const logFile = join(OUTPUT_DIR, `server-host-key-${new Date().toISOString().replace(/[:.]/g, '-')}.log`);
-    pid = spawnServer(serverCommand(), env, logFile);
-    await waitForSecondServer(logFile);
+    server = await startOwnServer('host-key', PORT, { BXVTT_HOST_KEY: HOST_KEY });
   });
 
-  test.afterAll(async () => {
-    if (pid !== null) await stopProcess(pid);
-    if (dataDir !== null) rmSync(dataDir, { recursive: true, force: true });
-  });
+  test.afterAll(() => server?.stop());
 
   test('the home page asks for the host key up front, and only the right key creates a table', async ({
     crew,

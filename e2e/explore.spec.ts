@@ -1408,7 +1408,7 @@ test.describe('fleeing through a door, waking a sleeper, and fighting', () => {
 
     await sam.page.keyboard.press('Shift+F');
     const menu = sam.page.getByRole('dialog', { name: 'Flee' });
-    await expect(menu.getByRole('option')).toHaveText([/^Run/, /^Scatter coins/, /^Drop food/]);
+    await expect(menu.getByRole('option')).toHaveText([/^Run/, /^Scatter every coin/, /^Drop food/]);
     await expect(menu.getByRole('group')).toHaveCount(0);
     await expect(menu.getByRole('option').first()).toBeFocused();
     await sam.page.keyboard.press('Enter');
@@ -1481,7 +1481,7 @@ test.describe('fleeing through a door, waking a sleeper, and fighting', () => {
       const door = menu.getByRole('group', { name: 'Through the north door' });
       await expect(menu.getByRole('option')).toHaveText([
         /^Run/,
-        /^Scatter coins/,
+        /^Scatter every coin/,
         /^Drop food/,
         'Close it',
         'Wedge it shut',
@@ -1625,7 +1625,7 @@ test.describe('fleeing through a door, waking a sleeper, and fighting', () => {
     expectNoRawText(lines, "Sam's feed after the waking");
   });
 
-  test('the encounter panel wakes a sleeper too, and Fight is off with the reason when no one can act', async ({
+  test('the action bar wakes a sleeper in an encounter, and Fight is off with the reason when no one can act', async ({
     crew,
   }) => {
     const table = await fleeTable(crew, { seed: 4, spell: 'sleep' });
@@ -1650,20 +1650,21 @@ test.describe('fleeing through a door, waking a sleeper, and fighting', () => {
     await expect(panel).toBeVisible();
 
     // Flarg is the only sleeper and Tinks the only waker Sam has, so the button sends at once. The referee picks a pair.
-    await expect(panel.getByRole('button', { name: 'Wake Flarg' })).toBeVisible();
-    await encounterPanel(ruth.page).getByRole('button', { name: 'Wake' }).click();
+    const bar = partyActions(sam.page);
+    await expect(bar.getByRole('button', { name: 'Wake Flarg' })).toBeVisible();
+    await partyActions(ruth.page).getByRole('button', { name: 'Wake' }).click();
     await expect(ruth.page.getByRole('menuitem')).toHaveText([
       'Tinks wakes Flarg',
       'Clarence wakes Flarg',
       'Mazpar wakes Flarg',
     ]);
     await ruth.page.keyboard.press('Escape');
-    await panel.getByRole('button', { name: 'Wake Flarg' }).click();
-    await expect(panel.getByRole('button', { name: /^Wake/ })).toHaveCount(0);
+    await bar.getByRole('button', { name: 'Wake Flarg' }).click();
+    await expect(bar.getByRole('button', { name: /^Wake/ })).toHaveCount(0);
     const lines = await feedLines(sam.page);
     expect(lines).toContain('Tinks shakes Flarg awake.');
 
-    // The referee makes everyone unable to act. bxapi refuses a fight, and both Fight buttons say why.
+    // The referee makes everyone unable to act. bxapi refuses a fight, and Fight says why.
     for (const member of ['character-0001', 'character-0002', 'character-0003', 'character-0004']) {
       await send(ruth.client, id, {
         command_type: 'set_member_condition',
@@ -1676,9 +1677,6 @@ test.describe('fleeing through a door, waking a sleeper, and fighting', () => {
       .getByRole('button', { name: 'Fight' });
     await expect(fight).toHaveAttribute('aria-disabled', 'true');
     await expect(fight).toHaveAccessibleDescription('No one in the party can act.');
-    const barFight = sam.page.getByRole('toolbar').getByRole('button', { name: /^Fight/ });
-    await expect(barFight).toHaveAttribute('aria-disabled', 'true');
-    await expect(barFight).toHaveAccessibleDescription('No one in the party can act.');
     await sam.page.keyboard.press('f');
     await sam.page.waitForTimeout(500);
     expect((await sam.client.getGame(id)).mode).toBe('encounter');
