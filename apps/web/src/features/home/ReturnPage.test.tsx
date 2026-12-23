@@ -78,9 +78,13 @@ describe('the page that a return link opens', () => {
     },
   );
 
-  it("warns that someone else's games are in this browser", async () => {
+  it('warns that someone else plays in this browser', async () => {
     open(`/return#${SECRET}`, jo);
-    expect(await screen.findByText(/^This browser is playing as Jo\. Jo's games stay/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(
+        'Jo plays in this browser now, and will need a return link to play here again.',
+      ),
+    ).toBeInTheDocument();
   });
 
   it('says nothing about a profile with no name that has nothing', async () => {

@@ -258,7 +258,7 @@ test('rejoin requests reach referees alone, and a visitor learns only what the j
   const prompt = ruth.page.getByRole('region', { name: 'Rejoin requests' });
   await prompt.getByRole('button', { name: 'Decline' }).click();
   await expect(
-    visitor.page.getByRole('alert').filter({ hasText: 'The referee declined your request to rejoin' }),
+    visitor.page.getByRole('alert').filter({ hasText: 'The referee declined your request' }),
   ).toBeVisible({
     timeout: 15_000,
   });

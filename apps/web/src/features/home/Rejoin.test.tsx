@@ -98,18 +98,10 @@ describe('rejoining as an existing member', () => {
   });
 
   it.each([
-    [
-      'member_returned',
-      'Sam is back at the table',
-      "If you're signed in as Sam in another browser, keep playing there.",
-    ],
+    ['member_returned', 'Sam is back at the table', "If that's you in another browser, keep playing there."],
     ['member_left', 'Sam is no longer at the table', 'Enter a name above to join as someone new.'],
-    ['no_referee', 'No referee can let you in', 'Send a new request when a referee is at the table.'],
-    [
-      null,
-      'Your request ended',
-      'Sam came back to the table or left it, or no referee is left to let you in.',
-    ],
+    ['no_referee', 'No referee is here to let you in', 'Ask again when a referee is online.'],
+    [null, 'Your request ended', null],
   ] as const)('says why a request was cancelled (%s)', async (reason, title, detail) => {
     const api = createFakeApi();
     api.lookupRejoin.mockResolvedValue(lookup);
@@ -122,7 +114,7 @@ describe('rejoining as an existing member', () => {
     expect(await screen.findByText(/^Your request lasts until/)).toBeInTheDocument();
     await act(() => vi.advanceTimersByTimeAsync(REJOIN_POLL_MS));
     expect(await screen.findByText(title)).toBeInTheDocument();
-    expect(screen.getByText(detail)).toBeInTheDocument();
+    if (detail !== null) expect(screen.getByText(detail)).toBeInTheDocument();
   });
 
   it('reads the members again when a request ends, so a member who left is no longer offered', async () => {

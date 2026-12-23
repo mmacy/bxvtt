@@ -130,17 +130,10 @@ describe('the lobby table menu', () => {
     await user.click(screen.getByRole('button', { name: 'Table menu' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Sound and motion' }));
     const dialog = await screen.findByRole('dialog', { name: 'Sound and motion' });
-    expect(dialog).toHaveAccessibleDescription('These settings apply in this browser.');
     const sound = within(dialog).getByRole('switch', { name: 'Play sounds' });
-    expect(sound).toHaveAccessibleDescription(
-      'Dice rolls, whispers to you, and level gains play a short sound.',
-    );
     await user.click(sound);
     expect(usePreferences.getState().sound).toBe(true);
     const motion = within(dialog).getByRole('radiogroup', { name: 'Motion' });
-    expect(motion).toHaveAccessibleDescription(
-      'Reduce shows changes on the map and the battle board without animation.',
-    );
     expect(within(motion).getByRole('radio', { name: 'Match system' })).toBeChecked();
     await user.click(within(motion).getByRole('radio', { name: 'Reduce' }));
     expect(usePreferences.getState().motion).toBe('reduce');

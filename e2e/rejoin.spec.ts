@@ -156,7 +156,7 @@ test.describe('rejoining a table', () => {
     await expect(offered).toHaveAccessibleName('Rejoin as Sam');
     await screenshot(page, 'rejoin-choose');
     await askToComeBack(page);
-    await expect(page.getByText(/A referee is online now\. Let them know it's you/)).toBeVisible();
+    await expect(page.getByText(/A referee is online now\. Tell them it's you/)).toBeVisible();
     await expect(page.getByText(/Your request lasts until .+\. Keep this page open\./)).toBeVisible();
     // While Sam waits, the page hides the "new here" path.
     await expect(page.getByRole('heading', { name: "I'm new here" })).toHaveCount(0);
@@ -204,13 +204,13 @@ test.describe('rejoining a table', () => {
     await openTable(sam.page, path);
     const before = await storedIdentity(sam.page);
 
-    // The dialog says what stays, and Sam confirms from the keyboard.
+    // The dialog says how to sign in again, and Sam confirms from the keyboard.
     await sam.page.getByRole('button', { name: 'Sam, your profile' }).focus();
     await sam.page.keyboard.press('Enter');
     await sam.page.getByRole('button', { name: 'Sign out' }).focus();
     await sam.page.keyboard.press('Enter');
     const confirm = sam.page.getByRole('alertdialog', { name: 'Sign out of this browser?' });
-    await expect(confirm).toContainText('Your games, tables, and characters stay as they are');
+    await expect(confirm).toContainText('To sign in again, you need a return link.');
     await expect(confirm.getByRole('button', { name: 'Copy link' })).toBeVisible();
     await screenshot(sam.page, 'sign-out-confirm');
     await confirm.getByRole('button', { name: 'Sign out' }).click();
@@ -360,7 +360,7 @@ test.describe('rejoining a table', () => {
     await candidates(page).getByRole('button', { name: 'Rejoin as Sam' }).click();
     const online = notice(page, 'That member is at the table now');
     await expect(online).toBeVisible();
-    await expect(online).toContainText("If that's you in another browser, keep playing in that browser");
+    await expect(online).toContainText("If that's you in another browser, keep playing there");
     await expect(requests(ruth.page)).toHaveCount(0);
     await screenshot(page, 'rejoin-member-online');
 
@@ -414,7 +414,7 @@ test.describe('rejoining a table', () => {
     await expect(requests(ruth.page)).toHaveCount(0);
     const back = notice(page, 'Sam is back at the table');
     await expect(back).toBeVisible({ timeout: 15_000 });
-    await expect(back).toContainText("If you're signed in as Sam in another browser, keep playing there.");
+    await expect(back).toContainText("If that's you in another browser, keep playing there.");
     await expectSeat(old.page);
   });
 

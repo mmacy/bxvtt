@@ -334,7 +334,7 @@ export function Rejoin({ inviteCode, members, game = false, onActiveChange }: Re
             {words.title}
           </Button>
         )}
-        {open && candidates.length > 0 && <>{list}</>}
+        {open && list}
       </div>
     );
   }
