@@ -108,7 +108,7 @@ test.describe('performance', () => {
     // The first load is cold: an empty browser cache. The later loads are warm, as a returning player has them.
     const coldStarted = Date.now();
     await page.goto(staged.path);
-    await expect(page.getByRole('button', { name: 'Search' })).toBeEnabled({ timeout: 30_000 });
+    await expect(page.getByRole('button', { name: 'Search', exact: true })).toBeEnabled({ timeout: 30_000 });
     await expect(scenePanel(page)).toBeVisible();
     const coldMs = Date.now() - coldStarted;
     const coldTransferKb = await page.evaluate(() =>
@@ -126,7 +126,9 @@ test.describe('performance', () => {
       const started = Date.now();
       await page.goto(staged.path);
       await expect(page.getByRole('application', { name: /^Dungeon map/ })).toBeVisible({ timeout: 30_000 });
-      await expect(page.getByRole('button', { name: 'Search' })).toBeEnabled({ timeout: 30_000 });
+      await expect(page.getByRole('button', { name: 'Search', exact: true })).toBeEnabled({
+        timeout: 30_000,
+      });
       await expect(scenePanel(page)).toBeVisible();
       samples.push(Date.now() - started);
       navigation = await page.evaluate(() => {
@@ -334,7 +336,7 @@ test.describe('performance', () => {
     await page.goto(staged.path);
     const map = page.getByRole('application', { name: /^Dungeon map/ });
     await expect(map).toBeVisible({ timeout: 30_000 });
-    await expect(page.getByRole('button', { name: 'Search' })).toBeEnabled();
+    await expect(page.getByRole('button', { name: 'Search', exact: true })).toBeEnabled();
     const openMs = Date.now() - opened;
 
     await watchLongTasks(page);
