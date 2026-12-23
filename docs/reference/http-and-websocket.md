@@ -648,7 +648,7 @@ Every member receives a `restore_question` frame when the question opens, when `
 | --- | --- | --- |
 | `restored` | The server restored the save. | `by_user_id` is the asker, or the person who restored a save at once while the question was open. |
 | `refused` | One person refused. | `by_user_id` is that person. |
-| `withdrawn` | The asker withdrew the question or is no longer in the game. | `by_user_id` is the asker. |
+| `withdrawn` | The asker withdrew the question or is no longer in the game, or the game finished. | `by_user_id` is the asker, or `null` when the game finished. |
 | `lapsed` | Five minutes passed. | `unanswered` lists the people who were still in `waiting`. |
 | `failed` | Everyone agreed, but the restore failed, or somebody deleted the save. | `problem` has the `code` and `detail`. After a deletion the code is `not_found`, and `by_user_id` is the person who deleted the save, or `null` when the server doesn't know. |
 

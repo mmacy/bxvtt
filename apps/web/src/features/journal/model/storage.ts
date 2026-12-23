@@ -50,3 +50,8 @@ export function writeChoices(
   choices.set(tableId, value);
   store.write('choices', value);
 }
+
+/** Chooses the section that the journal opens at, for a button elsewhere that leads to it. */
+export function chooseJournalSection(tableId: string, section: JournalSection): void {
+  writeChoices(tableId, { ...readChoices(tableId), section });
+}

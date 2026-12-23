@@ -23,6 +23,7 @@ import type {
   Role,
   ServerMessage,
   RejoinRequestSummary,
+  RestoreQuestion,
   ServerMessageOf,
   TableDetail,
   TownPlaceActivity,
@@ -94,6 +95,8 @@ export interface TableData {
   longWaits: readonly string[];
   /** What the other people in a game with no referee are in the middle of. Always empty at a table with a referee. */
   activities: readonly PersonActivity[];
+  /** The open question about restoring a save, in a game with no referee, or `null`. */
+  restoreQuestion: RestoreQuestion | null;
   /** The game for this user's role, or `null` in the lobby. */
   game: GameState | null;
   declarations: DeclarationsState | null;
@@ -196,6 +199,7 @@ export function initialTableData(tableId: string): TableData {
     away: [],
     longWaits: [],
     activities: [],
+    restoreQuestion: null,
     game: null,
     declarations: null,
     tactical: null,
@@ -333,6 +337,7 @@ export function reduceServerMessage(
         table: message.table,
         ...presenceOf(message.presence),
         activities: message.activities ?? [],
+        restoreQuestion: message.restore_question ?? null,
         game,
         declarations: message.declarations,
         tactical: message.tactical ?? null,
@@ -408,9 +413,9 @@ export function reduceServerMessage(
       return { activities: message.activities };
     case 'walk_stopped':
       return state.walk?.id === message.walk_id ? { walk: null } : {};
-    // No screen shows this yet.
+    // The session says how a question ended.
     case 'restore_question':
-      return {};
+      return { restoreQuestion: message.question };
   }
 }
 

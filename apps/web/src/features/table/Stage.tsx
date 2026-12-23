@@ -38,7 +38,7 @@ import { LastStanding, useLastStanding } from './LastStanding';
 import { LoadingScreen } from './LoadingScreen';
 import { MapStagePart } from './parts';
 import { Moments, MomentsNews, useMomentsShown } from './Moments';
-import { RejoinPrompt } from './RejoinPrompt';
+import { RejoinPrompt, useQuestionShown } from './RejoinPrompt';
 import styles from './table.module.css';
 
 // The map and its renderer load as a part of their own, when the party first enters a dungeon.
@@ -197,7 +197,10 @@ export function Stage() {
   const noReferee = useNoReferee();
   // A summary that fills the stage takes the notice in, so neither covers the other.
   const noticeInSummary = noReferee && lastStanding && aftermath !== null && (phone || !boardStays);
-  const noticeOnTop = lastStanding && !noticeInSummary;
+  // On a phone, a question for this person takes the top of the stage too, so the room's card can't cover it.
+  const asked = useQuestionShown();
+  const standingOnTop = lastStanding && !noticeInSummary;
+  const noticeOnTop = standingOnTop || asked;
   const topHeight = useHeight(top, noticeOnTop);
   const boardOpen = useBoardOpen();
   // A referee picks a place on the map, so the board and the summary make way for it.
@@ -257,7 +260,7 @@ export function Stage() {
           <RejoinPrompt />
           <SetOutCard className={styles.floatingBanner} />
           <PickPrompt />
-          {noticeOnTop && <LastStanding />}
+          {standingOnTop && <LastStanding />}
           {(mode === 'encounter' || mode === 'tactical') && <FightLastStanding />}
           {!cardsInPage && <Moments place="map" holdJournal={holdJournal} />}
         </div>

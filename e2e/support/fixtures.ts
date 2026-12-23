@@ -38,6 +38,8 @@ export interface PersonOptions {
    * fight through each row's one-click action has one in round 1. A spec about the default passes `false`.
    */
   suggestActions?: boolean;
+  /** The origin of a server of the spec's own, which serves the client too. Defaults to the suite's. */
+  origin?: string;
   /** Whether the page column with the room and the story starts folded, for a spec about a wide stage. */
   pageCollapsed?: boolean;
 }
@@ -82,8 +84,8 @@ export interface Crew {
 }
 
 /** Creates an SDK client that calls the suite's bxvtt server directly. */
-export function sdkClient(token: string | null = null): BxvttClient {
-  return new BxvttClient({ baseUrl: SERVER_URL, token });
+export function sdkClient(token: string | null = null, baseUrl = SERVER_URL): BxvttClient {
+  return new BxvttClient({ baseUrl, token });
 }
 
 function describeRequest(url: string): string {
@@ -177,7 +179,8 @@ export function expectNoRawText(lines: string[], where: string): void {
 
 async function newActor(browser: Browser, name: string, options: PersonOptions): Promise<Actor> {
   const signedIn = options.signedIn ?? true;
-  const client = sdkClient();
+  const client = sdkClient(null, options.origin);
+  const origin = options.origin ?? BASE_URL;
   let user: User | null = null;
   let token: string | null = null;
   if (signedIn) {
@@ -186,14 +189,14 @@ async function newActor(browser: Browser, name: string, options: PersonOptions):
     token = created.token;
   }
   const context = await browser.newContext({
-    baseURL: BASE_URL,
+    baseURL: origin,
     viewport: options.viewport ?? { width: 1440, height: 900 },
     reducedMotion: options.reducedMotion ?? 'no-preference',
     storageState: {
       cookies: [],
       origins: [
         {
-          origin: BASE_URL,
+          origin,
           localStorage: [
             {
               name: 'bxvtt.preferences',

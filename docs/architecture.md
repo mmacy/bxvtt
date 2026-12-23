@@ -305,6 +305,7 @@ A question ends without a restore in these cases:
 
 - One person refuses.
 - The asker withdraws it, leaves the game, or is removed.
+- The game finishes, because nobody's agreement is needed after that.
 - Five minutes pass.
 - The restore fails, or somebody deletes the save. The question's `failed` end states why.
 - The server restarts, because it keeps questions in memory.

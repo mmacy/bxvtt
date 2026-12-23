@@ -5,6 +5,6 @@
 export const RETURN_TO_LOBBY_CONFIRM = {
   title: 'Return to lobby?',
   description:
-    'This ends the game for everyone and keeps every save. A new game starts the characters from their first sheets. Continue from a save to keep their experience, treasure, and injuries.',
+    'This ends the game for everyone and keeps every save. A new game returns characters to the sheets they were made with.',
   confirmLabel: 'Return to lobby',
 } as const;

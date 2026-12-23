@@ -81,6 +81,11 @@ export interface TableUiState {
   diceOpen: boolean;
   setDiceOpen: (open: boolean) => void;
 
+  /** How many times the person asked to read the journal. The shell shows it each time the count goes up. */
+  journalAsked: number;
+  /** Brings the journal into view. */
+  readJournal: () => void;
+
   paletteOpen: boolean;
   setPaletteOpen: (open: boolean) => void;
 
@@ -92,6 +97,7 @@ const CLOSED = {
   sheetMemberId: null,
   sheetTab: null,
   diceOpen: false,
+  journalAsked: 0,
   compendiumOpen: false,
   compendiumEntry: null,
   savesOpen: false,
@@ -119,6 +125,7 @@ export const useTableUi = create<TableUiState>()((set) => ({
         : { compendiumOpen: true, compendiumEntry: null },
     ),
   setDiceOpen: (open) => set({ diceOpen: open }),
+  readJournal: () => set((state) => ({ journalAsked: state.journalAsked + 1 })),
   setCompendiumOpen: (open) =>
     set(open ? { compendiumOpen: true } : { compendiumOpen: false, compendiumEntry: null }),
   setSavesOpen: (open) => set({ savesOpen: open }),
