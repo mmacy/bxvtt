@@ -64,12 +64,10 @@ test('a person who does nothing while a battle waits is away, and reads who gave
   await expect(orders(ana, bens)).toHaveCount(0);
   await expect(ana.page.getByText('Away', { exact: true })).toHaveCount(0);
 
-  await server.pass(30 * SECOND, people, [ana]);
-  await expect(
-    ana.page
-      .getByRole('region', { name: 'Notifications' })
-      .getByText(`Ben is away. Anyone can give orders for ${bens.name}.`),
-  ).toBeVisible();
+  // The server marks Ben away at their first heartbeat after the 2 minutes, and a heartbeat comes every 20 seconds.
+  await server.pass(45 * SECOND, people, [ana]);
+  await expect(story(ana).getByText(`Ben is away. Anyone can give orders for ${bens.name}.`)).toBeVisible();
+  await expect(story(ana).getByText('Ben is back.')).toHaveCount(0);
   await expect(orders(ana, bens).first()).toBeVisible();
   // Ben didn't choose to step away, so nothing covers their screen, and any input brings them back.
   await expect(ben.page.getByRole('button', { name: "I'm back" })).toHaveCount(0);

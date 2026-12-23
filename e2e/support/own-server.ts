@@ -90,7 +90,8 @@ export interface ClockServer extends OwnServer {
   pass: (ms: number, people: readonly Actor[], busy: readonly Actor[]) => Promise<void>;
 }
 
-const STEP_MS = 10_000;
+/** With the 20 seconds between two heartbeats, less than the 30 seconds after which a silent person is away. */
+const STEP_MS = 5_000;
 
 /** Starts a server whose clock the spec moves. */
 export async function startClockServer(port: number): Promise<ClockServer> {
@@ -113,9 +114,10 @@ export async function startClockServer(port: number): Promise<ClockServer> {
     pass: async (ms, people, busy) => {
       for (let left = ms; left > 0; left -= STEP_MS) {
         const step = Math.min(left, STEP_MS);
+        // The pages go first. A heartbeat from a page that is behind the server would report an input as a newer one.
+        for (const { page } of people) await page.clock.fastForward(step);
         ahead += step;
         writeFileSync(file, String(ahead));
-        for (const { page } of people) await page.clock.fastForward(step);
         for (const { page } of busy) {
           // Two places, so the pointer moves each time.
           await page.mouse.move(700, 5);
