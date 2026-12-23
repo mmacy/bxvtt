@@ -293,7 +293,9 @@ A `PlayableAdventure` has only these fields:
 
 On a server with a host key, `POST /api/adventures` and `POST /api/adventures/roll` need it in the `X-Host-Key` header, percent-encoded as `encodeURIComponent` does it. A missing or wrong key gets `403 host_key_required`.
 
-`POST /api/adventures` takes the parsed JSON file as its body, up to 8 MiB. When it refuses a file, the response never says where a problem is:
+Every route that takes an adventure file accepts up to 8 MiB. When a file is larger, the server reads the rest of the upload, for at most 10 seconds, before it answers `413 content_too_large`. An earlier answer could close the connection before the client reads it.
+
+`POST /api/adventures` takes the parsed JSON file as its body. When it refuses a file, the response never says where a problem is:
 
 | Refusal | Problem |
 | --- | --- |

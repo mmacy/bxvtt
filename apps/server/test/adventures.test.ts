@@ -59,6 +59,22 @@ describe('adventures, rules, and generators', () => {
     await referee.client.endGame(tableId);
   });
 
+  it('tells a referee that a file is too large, on every route that takes one', async () => {
+    const body = JSON.stringify('x'.repeat(8 * 1024 * 1024));
+    for (const route of ['adventures', 'adventures/validate', 'adventures/rolled']) {
+      const response = await fetch(`${server.url}/api/tables/${tableId}/${route}`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${referee.token}`, 'content-type': 'application/json' },
+        body,
+      });
+      expect(await response.json(), route).toMatchObject({
+        status: 413,
+        code: 'content_too_large',
+        detail: 'The request body is too large.',
+      });
+    }
+  });
+
   it('validates, uploads, lists, and deletes an adventure that a referee uploaded', async () => {
     await expect(player.client.uploadAdventure(tableId, upload as { kind: string })).rejects.toSatisfy(
       (error) => isProblem(error, 'referee_required'),

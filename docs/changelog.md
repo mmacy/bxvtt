@@ -25,6 +25,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **One badge for one condition (`@bxvtt/web`):** A member with a disease from a trap or a monster has one badge, **Diseased**. When a trap's effect has a duration, its badge has the condition's name.
 - **Adding an adventure from a file (`@bxvtt/web`):** The button that adds a checked file is **Add adventure**. It was a second **Upload** button. A file that was cut short gets "This file is damaged or incomplete" and advice to get a new copy.
 - **Moving away from an enemy in melee (`@bxvtt/shared`):** The refusal in a battle on a grid says that the member is in melee and can't move away this round.
+- **A referee's adventure file that is too large (`@bxvtt/server`):** The referee sees that the file is too large. The connection could close before the browser read the refusal, and the screen then said that it couldn't reach the server.
 
 ## [0.24.0] - 2026-12-22
 
