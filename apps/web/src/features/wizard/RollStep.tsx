@@ -104,7 +104,12 @@ function RollEverything({ state, onClick }: { state: EverythingState; onClick: (
   );
 }
 
+/** What a person who has no rerolls left reads in a game with no referee, where nobody can allow another. */
+export const NO_REROLLS_IN_GAME = 'You have no rerolls left for this character.';
+
 export interface RollStepProps {
+  /** Whether the character is for a game with no referee. */
+  inGame?: boolean;
   roll: DraftRoll | null;
   /**
    * How the scores are rolled: the roll's recorded method, or before the first roll, the table's. It sets the
@@ -322,6 +327,7 @@ function AbilityRow({
  * server recorded them on the roll, decide whether the player can roll again.
  */
 export function RollStep({
+  inGame = false,
   roll,
   method,
   animate,
@@ -448,7 +454,13 @@ export function RollStep({
             icon="refresh"
             loading={rolling}
             disabled={offer.left === 0 || everything?.running === true}
-            disabledReason={offer.left === 0 ? "You've used all the rerolls your table allows." : undefined}
+            disabledReason={
+              offer.left !== 0
+                ? undefined
+                : inGame
+                  ? NO_REROLLS_IN_GAME
+                  : "You've used all the rerolls your table allows."
+            }
             aria-describedby={offer.left !== null && offer.left > 0 ? REROLLS_LEFT_ID : undefined}
             onClick={onRoll}
           >

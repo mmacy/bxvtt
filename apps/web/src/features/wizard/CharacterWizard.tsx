@@ -48,7 +48,13 @@ import { applyKit, classMagic, describeKit, kitLabel, type Random } from '@bxvtt
 import { OutfitStep, cartCost, type GoldState } from './OutfitStep';
 import { ReviewStep } from './ReviewStep';
 import { rollEverything } from './rollEverything';
-import { RollStep, offersNewScores, rerollOffer, type AbilityScoreMethod } from './RollStep';
+import {
+  NO_REROLLS_IN_GAME,
+  RollStep,
+  offersNewScores,
+  rerollOffer,
+  type AbilityScoreMethod,
+} from './RollStep';
 import {
   ROLL_USED_PROBLEM,
   checkChoices,
@@ -139,13 +145,19 @@ function withRoll(draft: WizardDraft, roll: AbilityRoll): WizardDraft {
   return { ...emptyDraft(), name: draft.name, alignment: draft.alignment, roll, step: 'roll' };
 }
 
-/** The refusal for a stored roll from before ability rolls belonged to a table. */
-const ROLL_BEFORE_TABLES: WizardProblem = {
-  step: 'roll',
-  tone: 'info',
-  title: 'Your earlier ability scores no longer count',
-  sentences: ['This table now sets the rules for new characters.'],
-};
+/**
+ * The refusal for a stored roll from before ability rolls belonged to a table.
+ *
+ * @param inGame - Whether the table is a game with no referee.
+ */
+function rollBeforeTables(inGame: boolean): WizardProblem {
+  return {
+    step: 'roll',
+    tone: 'info',
+    title: 'Your earlier ability scores no longer count',
+    sentences: [`This ${inGame ? 'game' : 'table'} now sets the rules for new characters.`],
+  };
+}
 
 /**
  * The draft the wizard opens with at a table, and the news about it. A stored roll the table can't continue,
@@ -153,14 +165,16 @@ const ROLL_BEFORE_TABLES: WizardProblem = {
  *
  * @param userId - The user.
  * @param tableId - The table.
+ * @param inGame - Whether the table is a game with no referee.
  */
 function openingDraft(
   userId: string | null,
   tableId: string,
+  inGame: boolean,
 ): { draft: WizardDraft | null; problem: WizardProblem | null } {
   const stored = loadDraft(userId, tableId);
   if (stored?.roll && !rollBelongsTo(stored.roll, tableId)) {
-    return { draft: withoutRoll(stored), problem: ROLL_BEFORE_TABLES };
+    return { draft: withoutRoll(stored), problem: rollBeforeTables(inGame) };
   }
   return { draft: stored, problem: null };
 }
@@ -207,6 +221,8 @@ function stepIndex(step: StepId): number {
 
 /** What the footer's Continue button reads to decide whether the player can go on. */
 export interface ContinueFacts {
+  /** Whether the character is for a game with no referee. */
+  inGame?: boolean;
   step: StepId;
   /** Whether the player has rolled ability scores. */
   rolled: boolean;
@@ -241,7 +257,9 @@ export function continueBlock(facts: ContinueFacts): { reason: string | null } |
               ? "These ability scores don't qualify for any class. Start again."
               : facts.newScores === 'roll_again'
                 ? "These ability scores don't qualify for any class. Roll again."
-                : "These ability scores don't qualify for any class. Ask the referee to allow another reroll.",
+                : facts.inGame
+                  ? "These ability scores don't qualify for any class. Start a new character."
+                  : "These ability scores don't qualify for any class. Ask the referee to allow another reroll.",
         };
       return null;
     case 'class':
@@ -274,7 +292,8 @@ function WizardDialog({ onClose, onCreated, random }: Omit<CharacterWizardProps,
   // Ability rolls belong to a table, so the wizard rolls at the open table, under its rules.
   const table = useTableDetail();
   const tableId = table?.id ?? '';
-  const [opening] = useState(() => openingDraft(userId, tableId));
+  const inGame = table?.kind === 'no_referee';
+  const [opening] = useState(() => openingDraft(userId, tableId, inGame));
   const [draft, setDraft] = useState<WizardDraft>(() => opening.draft ?? emptyDraft());
   const [freshRollId, setFreshRollId] = useState<string | null>(null);
   const [revealedRollId, setRevealedRollId] = useState<string | null>(null);
@@ -455,7 +474,9 @@ function WizardDialog({ onClose, onCreated, random }: Omit<CharacterWizardProps,
               sentences: [
                 roll !== null
                   ? 'These are the ability scores you rolled last.'
-                  : 'Ask the referee to allow another reroll.',
+                  : inGame
+                    ? NO_REROLLS_IN_GAME
+                    : 'Ask the referee to allow another reroll.',
               ],
             }
           : {
@@ -470,7 +491,7 @@ function WizardDialog({ onClose, onCreated, random }: Omit<CharacterWizardProps,
             },
       );
     },
-    [takeRoll],
+    [takeRoll, inGame],
   );
 
   /**
@@ -1073,6 +1094,7 @@ function WizardDialog({ onClose, onCreated, random }: Omit<CharacterWizardProps,
     (id) => adventuring?.some((summary) => summary.id === id) ?? true,
   );
   const block = continueBlock({
+    inGame,
     step: draft.step,
     rolled: draft.roll !== null,
     eligible,
@@ -1163,6 +1185,7 @@ function WizardDialog({ onClose, onCreated, random }: Omit<CharacterWizardProps,
         )}
         {step === 'roll' && (
           <RollStep
+            inGame={inGame}
             roll={draft.roll}
             method={method}
             animate={draft.roll !== null && draft.roll.id === freshRollId}
@@ -1268,6 +1291,7 @@ function WizardDialog({ onClose, onCreated, random }: Omit<CharacterWizardProps,
         )}
         {step === 'review' && adjusted && (
           <ReviewStep
+            inGame={inGame}
             draft={draft}
             scores={adjusted}
             detail={detail}

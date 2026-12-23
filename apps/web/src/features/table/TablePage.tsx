@@ -21,7 +21,7 @@ import { NameForm, ProfileMenu, homeNoticeState, type HomeNotice } from '@/featu
 import { ConnectionBanner } from './ConnectionBanner';
 import { GameMissing } from './GameMissing';
 import { LoadingScreen } from './LoadingScreen';
-import { LobbyPagePart, PlayShellPart, preloadTableScreens } from './parts';
+import { LobbyPagePart, PartyPagePart, PlayShellPart, preloadTableScreens } from './parts';
 import { RejoinPrompt } from './RejoinPrompt';
 import styles from './table.module.css';
 
@@ -223,9 +223,12 @@ function TableScreen() {
       </Centered>
     );
   }
+  // A game with no referee gathers its party on a page of its own.
+  const inGame = table?.kind === 'no_referee';
+  const Gathering = inGame ? PartyPagePart : LobbyPage;
   return (
-    <Suspense fallback={<LoadingScreen label="Opening the lobby" />}>
-      <LobbyPage
+    <Suspense fallback={<LoadingScreen label={inGame ? 'Opening the game' : 'Opening the lobby'} />}>
+      <Gathering
         banner={
           <>
             <ConnectionBanner />

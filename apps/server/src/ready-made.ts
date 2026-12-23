@@ -19,6 +19,7 @@ import type {
 } from '@bxvtt/shared/protocol';
 import {
   CharacterChoices,
+  LIMITS,
   RollAgainRequest,
   RollMemberRequest,
   RollPartyRequest,
@@ -32,7 +33,6 @@ import { ApiError, notFound, parseBody } from './errors';
 import type { RecordedRules } from './rulesets';
 import { creationRulesOf } from './rulesets';
 import { playedBy } from './game/authority';
-import { ROSTER_PLACES } from './tables';
 
 /** The level of every ready-made character, because bxapi creates no other. */
 export const READY_MADE_LEVEL = 1;
@@ -49,7 +49,7 @@ const USUAL_SIZE = 6;
  */
 export function readyMadeSize(party: { min_size?: number | null; max_size?: number | null } | null): number {
   const size = party?.min_size ?? Math.min(USUAL_SIZE, party?.max_size ?? USUAL_SIZE);
-  return Math.min(size, ROSTER_PLACES);
+  return Math.min(size, LIMITS.rosterPlaces);
 }
 
 /** The classes that a party has first when the scores allow a choice. The order is bxvtt's preference and no rule. */

@@ -1,7 +1,13 @@
+import { osrlibDefaultRuleset, readSettingsObject, type TableSettings } from '@bxvtt/shared/protocol';
 import { describe, expect, it } from 'vitest';
 import {
   entriesMessage,
+  gameDefaultFile,
+  gameRulesFile,
+  gameRulesPatch,
+  hasStandardGameRules,
   invalidValuesSentence,
+  isDefaultSettings,
   settingsFileName,
   unknownRulesSentence,
 } from './settingsFile';
@@ -37,5 +43,59 @@ describe('the load confirmation', () => {
         { key: 'encumbrance', value: 'heavy' },
       ]),
     ).toBe('lantern_light: true\nencumbrance: "heavy"');
+  });
+});
+
+describe('the rules of a game with no referee', () => {
+  const standard = { id: 'standard' as const, ruleset: osrlibDefaultRuleset() };
+  const settings: TableSettings = {
+    party_control: 'anyone',
+    caller_user_id: null,
+    auto_resolve: true,
+    autosave: true,
+    ability_score_rerolls: 0,
+    sub_par_restart: false,
+    ruleset: { ...standard.ruleset, companion_control: 'player' },
+  };
+
+  it('takes from a file only what such a game can change', () => {
+    expect(
+      gameRulesPatch({
+        party_control: 'caller',
+        auto_resolve: false,
+        autosave: false,
+        ability_score_rerolls: null,
+        ruleset: { companion_control: 'referee', individual_initiative: true },
+      }),
+    ).toEqual({ ability_score_rerolls: null, ruleset: { individual_initiative: true } });
+    expect(gameRulesPatch({ ruleset: { companion_control: 'referee' } })).toEqual({});
+  });
+
+  it('saves a file that any table reads, and that says nothing of how a table runs', () => {
+    const read = readSettingsObject(gameRulesFile(settings));
+    if (read.kind !== 'ok') throw new Error(read.kind);
+    expect(read).toMatchObject({ unknown: [], invalid: [] });
+    expect(read.patch.party_control).toBeUndefined();
+    expect(read.patch.ruleset).not.toHaveProperty('companion_control');
+    expect(settingsFileName('The Drowned Bell', true)).toBe('The Drowned Bell rules.json');
+  });
+
+  it('keeps the rest of the person’s default when the game’s rules become it', () => {
+    const first = gameDefaultFile(settings, null, standard);
+    expect(first.settings).toMatchObject({
+      party_control: 'caller',
+      ruleset: { companion_control: standard.ruleset.companion_control },
+    });
+    const kept = { ...first, settings: { ...first.settings, autosave: false } };
+    const next = gameDefaultFile({ ...settings, sub_par_restart: true }, kept, standard);
+    expect(next.settings).toMatchObject({ autosave: false, sub_par_restart: true });
+    expect(isDefaultSettings(first, settings, true)).toBe(true);
+    expect(isDefaultSettings(next, settings, true)).toBe(false);
+  });
+
+  it('is standard whoever controls companions, until a rule changes', () => {
+    expect(hasStandardGameRules(settings, [standard])).toBe(true);
+    expect(hasStandardGameRules({ ...settings, sub_par_restart: true }, [standard])).toBe(false);
+    expect(hasStandardGameRules({ ...settings, ability_score_rerolls: null }, [standard])).toBe(false);
   });
 });
