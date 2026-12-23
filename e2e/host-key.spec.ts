@@ -120,12 +120,12 @@ test.describe('host key', () => {
     await page.goto(`${ORIGIN}/`);
     await page.getByRole('link', { name: 'The Drowned Bell' }).click();
     await page.getByRole('button', { name: 'Play' }).click();
-    const ask = page.getByRole('dialog', { name: 'Starting a game here needs the host key' });
-    await expect(ask.getByText('Enter the host key from the server host to start a game.')).toBeVisible();
-    await ask.getByLabel('Host key').fill('lantern-of-somewhere-else');
+    const ask = page.getByRole('dialog', { name: 'Host key' });
+    await expect(ask.getByText('Ask the server host for this key.')).toBeVisible();
+    await ask.getByLabel('Host key', { exact: true }).fill('lantern-of-somewhere-else');
     await ask.getByRole('button', { name: 'Play' }).click();
     await expect(ask.getByText("That host key isn't right. Check it with the server host.")).toBeVisible();
-    await ask.getByLabel('Host key').fill(HOST_KEY);
+    await ask.getByLabel('Host key', { exact: true }).fill(HOST_KEY);
     await ask.getByRole('button', { name: 'Play' }).click();
     await expect(page).toHaveURL(/\/tables\/tbl_/);
 
@@ -134,7 +134,7 @@ test.describe('host key', () => {
     await page.getByRole('button', { name: 'Roll a dungeon' }).click();
     await page.getByRole('textbox', { name: /^Town/ }).fill('Sallow End');
     await page.getByRole('button', { name: 'Roll', exact: true }).click();
-    await expect(page.getByText(/^You rolled this on /)).toBeVisible();
+    await expect(page.getByText(/^Rolled \d+ \w+$/)).toBeVisible();
   });
 });
 

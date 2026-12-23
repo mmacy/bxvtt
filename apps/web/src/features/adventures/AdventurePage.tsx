@@ -18,7 +18,6 @@ import {
   IconButton,
   PageLayout,
   Skeleton,
-  toast,
 } from '@/ui';
 import { ProblemBanner } from './ProblemBanner';
 import { useHostKey } from './useHostKey';
@@ -65,14 +64,14 @@ function useAdventure(id: string): { loaded: Loaded; retry: () => void } {
   };
 }
 
-/** Where the adventure comes from, in one line. */
-function sourceLine({ source, added_at: at }: PlayableAdventure): string {
-  if (source === 'included' || at === null) return 'Included with bxvtt.';
-  return source === 'added' ? `You added this on ${dateText(at)}.` : `You rolled this on ${dateText(at)}.`;
+/** When the person added or rolled the adventure, or `null` for one that comes with bxvtt. */
+function sourceLine({ source, added_at: at }: PlayableAdventure): string | null {
+  if (source === 'included' || at === null) return null;
+  return source === 'added' ? `Added ${dateText(at)}` : `Rolled ${dateText(at)}`;
 }
 
 /** What a person reads when an adventure isn't in their list anymore, such as one they removed in another tab. */
-const GONE = "This adventure isn't in your adventures.";
+const GONE = 'Adventure not found';
 
 /** The menu of an adventure that the person added or rolled. */
 function AdventureMenu({ adventure }: { adventure: PlayableAdventure }) {
@@ -87,7 +86,6 @@ function AdventureMenu({ adventure }: { adventure: PlayableAdventure }) {
         reportError(error);
         return;
       }
-      toast.info(GONE);
     }
     navigate('/');
   };
@@ -102,7 +100,7 @@ function AdventureMenu({ adventure }: { adventure: PlayableAdventure }) {
         open={open}
         onOpenChange={setOpen}
         title={`Remove ${adventure.name}?`}
-        description="Games you already started from it go on, and their saves stay."
+        description="Games you started from it go on."
         confirmLabel="Remove"
         tone="danger"
         onConfirm={remove}
@@ -121,6 +119,7 @@ function AdventureView({ adventure }: { adventure: PlayableAdventure }) {
   const games = (tables?.games ?? []).filter((game) => game.card.adventure_id === adventure.id);
   const newest = games[0];
   const { ignored_fields: ignored, town } = adventure;
+  const source = sourceLine(adventure);
 
   const play = async () => {
     setProblem(null);
@@ -137,7 +136,7 @@ function AdventureView({ adventure }: { adventure: PlayableAdventure }) {
       if (table !== null) navigate(`/tables/${table.id}`, { state: OPENS_GAME });
     } catch (error) {
       if (isProblem(error, 'not_found')) {
-        setProblem({ text: GONE });
+        setProblem({ title: GONE, text: '' });
         return;
       }
       const { title, detail } = describeProblem(error);
@@ -184,15 +183,17 @@ function AdventureView({ adventure }: { adventure: PlayableAdventure }) {
             </>
           )}
         </div>
-        <div className={styles.source}>
-          <div>
-            <p>{sourceLine(adventure)}</p>
-            {ignored > 0 && (
-              <p>{`The game ignores ${ignored} ${ignored === 1 ? 'field' : 'fields'} in this file.`}</p>
-            )}
+        {(source !== null || ignored > 0) && (
+          <div className={styles.source}>
+            <div>
+              {source !== null && <p>{source}</p>}
+              {ignored > 0 && (
+                <p>{`The game ignores ${ignored} ${ignored === 1 ? 'field' : 'fields'} in this file.`}</p>
+              )}
+            </div>
+            {adventure.source !== 'included' && <AdventureMenu adventure={adventure} />}
           </div>
-          {adventure.source !== 'included' && <AdventureMenu adventure={adventure} />}
-        </div>
+        )}
       </aside>
       <div className={styles.text}>
         <RouterLink to="/" className={styles.back}>
@@ -270,8 +271,7 @@ export function AdventurePage() {
       {loaded.kind === 'failed' && (
         <Banner
           tone="warning"
-          // strings-ui.md has no title for one adventure that doesn't load, so this is the list's.
-          title="Couldn't load the adventures"
+          title="Couldn't load this adventure"
           actions={
             <Button size="sm" variant="secondary" onClick={retry}>
               Try again

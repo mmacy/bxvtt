@@ -248,10 +248,7 @@ describe('describeProblem in a game with no referee', () => {
   });
 
   it('puts a sentence that says everything in the title', () => {
-    expect(read('game_active', {}, 'The adventure has already begun.')).toEqual([
-      'The adventure has already begun',
-      '',
-    ]);
+    expect(read('game_active', {}, 'The adventure has begun.')).toEqual(['The adventure has begun', '']);
     expect(read('restore_pending', {}, "You've already asked to restore a save.")).toEqual([
       "You've already asked to restore a save",
       '',
@@ -270,8 +267,8 @@ describe('describeProblem in a game with no referee', () => {
       'That person is no longer in this game',
     );
     expect(read('not_found', { resource: 'question' })[0]).toBe('The question ended before you answered');
-    expect(read('not_found', { resource: 'adventure' }, "This adventure isn't in your adventures.")).toEqual([
-      "This adventure isn't in your adventures",
+    expect(read('not_found', { resource: 'adventure' }, 'Adventure not found.')).toEqual([
+      'Adventure not found',
       '',
     ]);
     // An adventure that a game had is as gone as anything else.
@@ -313,11 +310,11 @@ describe('describeProblem in a game with no referee', () => {
   it('tells a missing key from a wrong one, and what needs it', () => {
     const key = (reason: string, act: string) => read('host_key_required', { reason, act });
     expect(key('key_missing', 'add_adventure')).toEqual([
-      'Adding an adventure here needs the host key',
-      'Enter the host key from the server host.',
+      'Adding an adventure needs the host key',
+      'Ask the server host for it.',
     ]);
-    expect(key('key_missing', 'roll_dungeon')[0]).toBe('Rolling a dungeon here needs the host key');
-    expect(key('key_missing', 'start_game')[0]).toBe('Starting a game here needs the host key');
+    expect(key('key_missing', 'roll_dungeon')[0]).toBe('Rolling a dungeon needs the host key');
+    expect(key('key_missing', 'start_game')[0]).toBe('Starting a game needs the host key');
     expect(key('key_wrong', 'add_adventure')).toEqual([
       "That host key isn't right",
       'Check it with the server host.',
@@ -326,10 +323,7 @@ describe('describeProblem in a game with no referee', () => {
 
   it('words a wait from the seconds that the server sends', () => {
     const wait = (reason: string, retry_after: number) => read('rate_limited', { reason, retry_after });
-    expect(wait('rolling_fast', 12)).toEqual([
-      "You're rolling too quickly",
-      'Wait 12 seconds, then roll again.',
-    ]);
+    expect(wait('rolling_fast', 12)).toEqual(["You're rolling too quickly", 'Wait 12 seconds.']);
     expect(wait('acting_fast', 1)).toEqual(["You're acting too quickly", 'Wait 1 second, then try again.']);
     expect(wait('return_link_fast', 61)).toEqual(['Too many sign-ins', 'Wait 2 minutes.']);
     expect(wait('return_link_fast', 60)[1]).toBe('Wait 1 minute.');
@@ -352,10 +346,10 @@ describe('describeProblem in a game with no referee', () => {
     ]);
     expect(read('content_invalid', { reason: 'problems', problem_count: 4 })).toEqual([
       "This adventure can't be played",
-      'It has 4 problems. Ask its author for a corrected copy.',
+      'It has 4 problems. To see them, add the file at a table you referee.',
     ]);
     expect(read('content_invalid', { reason: 'problems', problem_count: 1 })[1]).toBe(
-      'It has 1 problem. Ask its author for a corrected copy.',
+      'It has 1 problem. To see it, add the file at a table you referee.',
     );
     expect(read('content_invalid', { reason: 'not_adventure' })).toEqual([
       "This file isn't an adventure",
@@ -363,11 +357,11 @@ describe('describeProblem in a game with no referee', () => {
     ]);
     expect(read('content_invalid', { reason: 'roll_refused' })).toEqual([
       "The game rolled a dungeon it can't play",
-      'Roll again, and tell the server host if it keeps happening.',
+      '',
     ]);
     expect(read('version_unsupported')).toEqual([
       'This adventure file was made for a newer version of the game service',
-      'Ask the server host to update the game service.',
+      'Ask the server host to update it.',
     ]);
     expect(read('content_invalid', { reason: 'adventure_included' })).toEqual([
       "The game service can't load this adventure",

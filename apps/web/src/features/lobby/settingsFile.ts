@@ -42,8 +42,8 @@ export function settingsFileName(tableName: string, inGame = false): string {
  */
 export function unknownRulesSentence(count: number): string {
   return count === 1
-    ? "The file has 1 setting that this version of bxvtt doesn't know, so the table won't use it."
-    : `The file has ${count} settings that this version of bxvtt doesn't know, so the table won't use them.`;
+    ? "This version of bxvtt doesn't know 1 setting in the file."
+    : `This version of bxvtt doesn't know ${count} settings in the file.`;
 }
 
 /**
@@ -53,8 +53,8 @@ export function unknownRulesSentence(count: number): string {
  */
 export function invalidValuesSentence(count: number): string {
   return count === 1
-    ? "The file has 1 setting with a value that this version of bxvtt doesn't allow, so the table keeps its current value."
-    : `The file has ${count} settings with values that this version of bxvtt doesn't allow, so the table keeps their current values.`;
+    ? "This version of bxvtt doesn't allow 1 value in the file, so the table keeps its own."
+    : `This version of bxvtt doesn't allow ${count} values in the file, so the table keeps its own.`;
 }
 
 /** The words of the settings dialog that differ between a table with a referee and a game with no referee. */
@@ -67,14 +67,16 @@ export interface SettingsWords {
   readOnly: string;
   notSettings: string;
   changeFailed: string;
-  /** Under **Save as my default**. */
+  /** Under **Save as my default**, and under the badge **Your default**. */
   defaultHint: string;
-  /** Under the badge **Your default**. */
-  isDefaultHint: string;
+  saveDefaultFailed: string;
+  replaceDefaultTitle: string;
   /** What replacing a default does. */
   replaceDefault: string;
   loadTitle: string;
   loadBody: (file: string) => string;
+  /** The button that loads the file. */
+  loadLabel: string;
   unusedKeys: string;
   unusedValues: string;
   /** About the keys in a file that this version doesn't have. The number is at least 1. */
@@ -86,17 +88,17 @@ export interface SettingsWords {
 /** The words at a table with a referee. */
 export const TABLE_WORDS: SettingsWords = {
   title: 'Table settings',
-  note: 'Changes save to this table as you make them.',
+  note: 'Changes save as you make them.',
   readOnly: 'Only a referee can change these settings.',
   notSettings: "It isn't a bxvtt table settings file.",
   changeFailed: "Couldn't change the table settings",
   defaultHint: 'Tables you create later start with these settings.',
-  isDefaultHint:
-    'Tables you create later start with these settings. You can clear your default on the home page.',
+  saveDefaultFailed: "Couldn't save your default settings",
+  replaceDefaultTitle: 'Replace your default settings?',
   replaceDefault: "Tables you create later start with this table's settings instead.",
   loadTitle: "Replace this table's settings?",
-  loadBody: (file) =>
-    `The settings in ${file} replace this table's settings, except the table name and the caller.`,
+  loadBody: (file) => `The settings in ${file} take their place, except the table name and the caller.`,
+  loadLabel: 'Load settings',
   unusedKeys: "Settings the table won't use",
   unusedValues: "Values the table won't use",
   unknownKeys: unknownRulesSentence,
@@ -106,25 +108,27 @@ export const TABLE_WORDS: SettingsWords = {
 /** The words in a game with no referee. */
 export const GAME_WORDS: SettingsWords = {
   title: 'Game rules',
-  note: 'Changes apply as you make them.',
+  note: 'Changes save as you make them.',
   readOnly: 'This game plays by the rules it began with.',
   notSettings: "It isn't a bxvtt rules file.",
   changeFailed: "Couldn't change the rules",
   defaultHint: 'Games you start later use these rules.',
-  isDefaultHint: 'Games you start later use these rules.',
+  saveDefaultFailed: "Couldn't save your default rules",
+  replaceDefaultTitle: 'Replace your default rules?',
   replaceDefault: "Games you start later use this game's rules instead.",
   loadTitle: "Replace this game's rules?",
-  loadBody: (file) => `The rules in ${file} replace this game's rules.`,
+  loadBody: (file) => `The rules in ${file} take their place.`,
+  loadLabel: 'Load rules',
   unusedKeys: "Rules the game won't use",
   unusedValues: "Values the game won't use",
   unknownKeys: (count) =>
     count === 1
-      ? "The file has 1 rule that this version of bxvtt doesn't know, so the game won't use it."
-      : `The file has ${count} rules that this version of bxvtt doesn't know, so the game won't use them.`,
+      ? "This version of bxvtt doesn't know 1 rule in the file."
+      : `This version of bxvtt doesn't know ${count} rules in the file.`,
   invalidValues: (count) =>
     count === 1
-      ? "The file has 1 rule with a value that this version of bxvtt doesn't allow, so the game keeps its current value."
-      : `The file has ${count} rules with values that this version of bxvtt doesn't allow, so the game keeps their current values.`,
+      ? "This version of bxvtt doesn't allow 1 value in the file, so the game keeps its own."
+      : `This version of bxvtt doesn't allow ${count} values in the file, so the game keeps its own.`,
 };
 
 /**

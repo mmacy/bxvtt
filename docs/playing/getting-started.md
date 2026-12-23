@@ -27,7 +27,7 @@ You can add adventures of your own:
 - **From a file:** Select **Add an adventure** and choose a `.json` adventure file of up to 8 MB. If the game can't use the file, the page says why.
 - **From the dice:** Select **Roll a dungeon**, name the town where the party starts, and select **Roll**. **Show more** has the size, the dungeon level, and the setting. The page doesn't say what the dice put in the dungeon.
 
-You can keep 20 adventures of your own. To remove one, open its page and select **Remove adventure** in its menu. Games that you already started from it go on.
+You can keep 20 adventures of your own. To remove one, open its page and select **Remove adventure** in its menu. Games you started from it go on.
 
 ### Join a friend's game
 

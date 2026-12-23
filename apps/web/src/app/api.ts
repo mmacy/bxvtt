@@ -328,8 +328,8 @@ const FIXED: Record<string, ProblemText> = {
 /** The text for the codes that read differently in a game with no referee. Any other code reads as it does in {@link FIXED}. */
 const IN_GAME: Record<string, ProblemText> = {
   host_key_required: {
-    title: 'Starting a game here needs the host key',
-    detail: 'Enter the host key from the server host.',
+    title: 'Starting a game needs the host key',
+    detail: 'Ask the server host for it.',
   },
   referee_required: UNKNOWN_PROBLEM,
   referee_command: UNKNOWN_PROBLEM,
@@ -384,9 +384,9 @@ const IN_GAME: Record<string, ProblemText> = {
 
 /** What needs the host's key, as the title of a refusal without it. */
 const KEY_NEEDED: Partial<Record<ProblemAct, string>> = {
-  start_game: 'Starting a game here needs the host key',
-  add_adventure: 'Adding an adventure here needs the host key',
-  roll_dungeon: 'Rolling a dungeon here needs the host key',
+  start_game: 'Starting a game needs the host key',
+  add_adventure: 'Adding an adventure needs the host key',
+  roll_dungeon: 'Rolling a dungeon needs the host key',
 };
 
 /** A number of things, such as "1 second" or "12 seconds". */
@@ -409,7 +409,7 @@ function textForReason(problem: Problem): ProblemText | null {
     return { title: 'Choose your name first', detail: 'Your players see this name.' };
   switch (problem.reason) {
     case 'adventure_added':
-      return { title: "This adventure can't be played", detail: 'Ask its author for a corrected copy.' };
+      return { title: "This adventure can't be played", detail: '' };
     case 'adventure_rolled':
       return { title: "This dungeon can't be played", detail: 'Roll a new one.' };
     case 'adventure_included':
@@ -418,10 +418,7 @@ function textForReason(problem: Problem): ProblemText | null {
         detail: 'Ask the server host to update bxvtt.',
       };
     case 'roll_refused':
-      return {
-        title: "The game rolled a dungeon it can't play",
-        detail: 'Roll again, and tell the server host if it keeps happening.',
-      };
+      return { title: "The game rolled a dungeon it can't play", detail: '' };
     // Only a person who adds a file of their own gets a count. A referee gets the list of problems.
     case 'not_adventure':
       return { title: "This file isn't an adventure", detail: '' };
@@ -431,7 +428,7 @@ function textForReason(problem: Problem): ProblemText | null {
         ? null
         : {
             title: "This adventure can't be played",
-            detail: `It has ${count(n, 'problem')}. Ask its author for a corrected copy.`,
+            detail: `It has ${count(n, 'problem')}. To see ${n === 1 ? 'it' : 'them'}, add the file at a table you referee.`,
           };
     }
     case 'name_empty':
@@ -448,7 +445,7 @@ function textForReason(problem: Problem): ProblemText | null {
       return refused(`Its town's name or description is longer than ${most} characters.`);
     case 'key_missing': {
       const title = problem.act === undefined ? undefined : KEY_NEEDED[problem.act];
-      return title === undefined ? null : { title, detail: 'Enter the host key from the server host.' };
+      return title === undefined ? null : { title, detail: 'Ask the server host for it.' };
     }
     case 'key_wrong':
       return problem.act === 'create_table'
@@ -491,7 +488,7 @@ function textForReason(problem: Problem): ProblemText | null {
         ? null
         : {
             title: "You're rolling too quickly",
-            detail: `Wait ${count(seconds, 'second')}, then roll again.`,
+            detail: `Wait ${count(seconds, 'second')}.`,
           };
     case 'acting_fast':
       return seconds === undefined
@@ -529,7 +526,7 @@ function textInGame(problem: Problem): ProblemText | null {
     case 'version_unsupported':
       return {
         title: 'This adventure file was made for a newer version of the game service',
-        detail: 'Ask the server host to update the game service.',
+        detail: 'Ask the server host to update it.',
       };
     case 'not_found':
       if (problem.resource === 'question')

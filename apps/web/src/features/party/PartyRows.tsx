@@ -1,4 +1,4 @@
-import type { RosterEntry } from '@bxvtt/shared/protocol';
+import type { Member, RosterEntry } from '@bxvtt/shared/protocol';
 import { useState, type ReactNode } from 'react';
 import { getApi, useMembers, useTableDetail, useTableUser } from '@/app';
 import { CreationRulesMark, useMarchingOrder, useTableRequest } from '@/features/lobby';
@@ -36,8 +36,12 @@ function PartyRow({
     request(() => getApi().removeFromRoster(table.id, entry.id), {
       errorTitle: `Couldn't remove ${entry.name} from the party`,
     });
-  // strings-ui.md has no title for a gift that fails, so the problem's own title stands.
-  const give = async (userId: string) => {
+  const give = (friend: Member) =>
+    request(() => getApi().setRosterPlayer(table.id, entry.id, friend.user_id), {
+      errorTitle: `Couldn't give ${entry.name} to ${friend.name}`,
+    });
+  // strings-ui.md has no title for taking a character that fails, so the problem's own title stands.
+  const take = async (userId: string) => {
     const result = await request(() => getApi().setRosterPlayer(table.id, entry.id, userId), {
       display: 'inline',
     });
@@ -48,7 +52,7 @@ function PartyRow({
 
   const items: MenuEntry[] = [{ label: 'Open sheet', icon: 'eye', onSelect: () => setSheetOpen(true) }];
   if (player === null && me !== null)
-    items.push({ label: 'Play this character', icon: 'user', onSelect: () => void give(me) });
+    items.push({ label: 'Play this character', icon: 'user', onSelect: () => void take(me) });
   if (mayChange(entry, members, me)) {
     if (entry.ready_made === true)
       items.push({
@@ -63,7 +67,7 @@ function PartyRow({
           items.push({
             label: `Give to ${friend.name}`,
             icon: 'user',
-            onSelect: () => void give(friend.user_id),
+            onSelect: () => void give(friend),
           });
     items.push(
       { type: 'separator' },

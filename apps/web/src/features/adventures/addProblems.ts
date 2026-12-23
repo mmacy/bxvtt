@@ -6,31 +6,27 @@ import { isProblem } from '@bxvtt/shared/client';
 import { LIMITS } from '@bxvtt/shared/protocol';
 import { describeProblem, underTitle } from '@/app';
 
-/** Why something about an adventure didn't work: a sentence, with a title over it when there is one. */
+/** Why something about an adventure didn't work: a sentence, a title, or both. */
 export interface AdventureProblem {
   title?: string;
+  /** The sentence, or `''` when the title says everything. */
   text: string;
-  /** Whether the adventure's author can see each problem at a table they referee. */
-  forAuthor?: boolean;
 }
 
 /** The refusal of a file that isn't whole, before or after the browser sends it. */
-export const DAMAGED: AdventureProblem = {
-  title: 'This file is damaged or incomplete',
-  text: 'Get a new copy and try again.',
-};
+export const DAMAGED: AdventureProblem = { text: 'This file is damaged.' };
 
 /** The refusal of a file that holds something else. */
 export const NOT_ADVENTURE: AdventureProblem = { text: "This file isn't an adventure." };
 
 /** The refusal of a file over the size limit. */
 export const TOO_LARGE: AdventureProblem = {
-  text: `This file is larger than ${LIMITS.adventureBodyBytes / 1024 / 1024} MB, so it can't be added.`,
+  text: `This file is larger than ${LIMITS.adventureBodyBytes / 1024 / 1024} MB.`,
 };
 
 /** The refusal of one adventure more than the server keeps for a person. */
 const LIMIT_REACHED: AdventureProblem = {
-  text: "You can't keep more adventures. Remove one to add another.",
+  text: "You can't keep more adventures. Remove one first.",
 };
 
 /**
@@ -47,14 +43,13 @@ export function addProblem(error: unknown, file: string): AdventureProblem {
     if (code === 'forbidden') return LIMIT_REACHED;
     if (code === 'version_unsupported')
       return {
-        text: `${file} was made for a newer version of the game service. Ask the server host to update the game service.`,
+        text: `${file} was made for a newer version of the game service. Ask the server host to update it.`,
       };
     if (code === 'content_invalid' && reason === 'not_adventure') return NOT_ADVENTURE;
     if (code === 'content_invalid' && reason === 'problems')
       return {
         title: "This adventure can't be played",
-        text: `It has ${count} ${count === 1 ? 'problem' : 'problems'}. Ask its author for a corrected copy.`,
-        forAuthor: true,
+        text: `It has ${count} ${count === 1 ? 'problem' : 'problems'}. To see ${count === 1 ? 'it' : 'them'}, add the file at a table you referee.`,
       };
     if (code === 'content_invalid') {
       const { title, detail } = describeProblem(error);
@@ -71,11 +66,8 @@ export function addProblem(error: unknown, file: string): AdventureProblem {
  */
 export function rollProblem(error: unknown): AdventureProblem {
   if (isProblem(error, 'forbidden')) return LIMIT_REACHED;
-  if (isProblem(error, 'content_invalid'))
-    return {
-      text: "The game rolled a dungeon it can't play. Roll again, and tell the server host if it keeps happening.",
-    };
-  return { title: "The dungeon couldn't be rolled", text: underTitle(describeProblem(error)) };
+  if (isProblem(error, 'content_invalid')) return { text: "The game rolled a dungeon it can't play." };
+  return { title: "Couldn't roll the dungeon", text: underTitle(describeProblem(error)) };
 }
 
 /** What a file holds, or why it can't be an adventure. */

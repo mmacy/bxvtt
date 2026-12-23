@@ -31,7 +31,6 @@ test.describe('a new visitor', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'The Drowned Bell' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Why go' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Hollin Ferry' })).toBeVisible();
-    await expect(page.getByText('Included with bxvtt.')).toBeVisible();
     await page.reload();
     await expect(page.getByRole('button', { name: 'Play' })).toBeVisible();
     expect(await identity(page)).toBeNull();
@@ -57,7 +56,7 @@ test.describe('adding an adventure', () => {
     await page.goto('/');
     await addFile(page, adventureFile({ a_field_of_my_own: 1 }));
     await expect(page.getByRole('heading', { level: 1, name: REEDS })).toBeVisible();
-    await expect(page.getByText(/^You added this on /)).toBeVisible();
+    await expect(page.getByText(/^Added \d+ \w+$/)).toBeVisible();
     await expect(page.getByText('The game ignores 1 field in this file.')).toBeVisible();
 
     await page.getByRole('link', { name: 'Adventures' }).click();
@@ -70,7 +69,7 @@ test.describe('adding an adventure', () => {
     await page.getByRole('button', { name: `More actions for ${REEDS}` }).click();
     await page.getByRole('menuitem', { name: 'Remove adventure' }).click();
     const confirm = page.getByRole('alertdialog', { name: `Remove ${REEDS}?` });
-    await expect(confirm).toContainText('Games you already started from it go on, and their saves stay.');
+    await expect(confirm).toContainText('Games you started from it go on.');
     await confirm.getByRole('button', { name: 'Remove' }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Adventures' })).toBeVisible();
     await expect(page.getByRole('link', { name: REEDS })).toHaveCount(0);
@@ -84,28 +83,28 @@ test.describe('adding an adventure', () => {
 
     // The browser finds the first three by itself, so nothing is sent and there is still no profile.
     await addFile(page, adventureFile().slice(0, 200));
-    await expect(page.getByText('This file is damaged or incomplete')).toBeVisible();
-    await expect(page.getByText('Get a new copy and try again.')).toBeVisible();
+    await expect(page.getByText('This file is damaged.')).toBeVisible();
     await page.getByRole('button', { name: 'Close' }).click();
-    await expect(page.getByText('This file is damaged or incomplete')).toHaveCount(0);
+    await expect(page.getByText('This file is damaged.')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Add an adventure' })).toBeFocused();
     await addFile(page, '["a list"]');
     await expect(page.getByText("This file isn't an adventure.")).toBeVisible();
     await addFile(page, `{"kind":"adventure","payload":"${'x'.repeat(8 * 1024 * 1024)}"}`);
-    await expect(page.getByText("This file is larger than 8 MB, so it can't be added.")).toBeVisible();
+    await expect(page.getByText('This file is larger than 8 MB.')).toBeVisible();
     expect(await identity(page)).toBeNull();
 
     await addFile(page, '{"kind":"character"}');
     await expect(page.getByText("This file isn't an adventure.")).toBeVisible();
     await addFile(page, adventureFile({ dungeons: [] }));
     await expect(page.getByText("This adventure can't be played")).toBeVisible();
-    await expect(page.getByText('It has 1 problem. Ask its author for a corrected copy.')).toBeVisible();
-    await expect(page.getByText('To see each problem, add the file at a table you referee.')).toBeVisible();
+    await expect(
+      page.getByText('It has 1 problem. To see it, add the file at a table you referee.'),
+    ).toBeVisible();
     const newer = JSON.stringify({ ...JSON.parse(adventureFile()), schema_version: 999 });
     await addFile(page, newer, 'tomorrow.json');
     await expect(
       page.getByText(
-        'tomorrow.json was made for a newer version of the game service. Ask the server host to update the game service.',
+        'tomorrow.json was made for a newer version of the game service. Ask the server host to update it.',
       ),
     ).toBeVisible();
   });
@@ -117,9 +116,7 @@ test.describe('adding an adventure', () => {
       await ana.client.addPlayableAdventure(JSON.parse(adventureFile({ name: `Reeds ${n}` })));
     await ana.page.goto('/');
     await addFile(ana.page, adventureFile());
-    await expect(
-      ana.page.getByText("You can't keep more adventures. Remove one to add another."),
-    ).toBeVisible();
+    await expect(ana.page.getByText("You can't keep more adventures. Remove one first.")).toBeVisible();
   });
 });
 
@@ -139,7 +136,7 @@ test('a visitor rolls a dungeon and learns nothing about its rooms', async ({ cr
   expect(await identity(page)).toBeNull();
   await dialog.getByRole('button', { name: 'Roll', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Under the Reeds' })).toBeVisible();
-  await expect(page.getByText(/^You rolled this on /)).toBeVisible();
+  await expect(page.getByText(/^Rolled \d+ \w+$/)).toBeVisible();
   await page.getByRole('link', { name: 'Adventures' }).click();
   await expect(page.getByText('Rolled', { exact: true })).toBeVisible();
 });

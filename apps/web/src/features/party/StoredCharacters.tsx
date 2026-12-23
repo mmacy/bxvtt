@@ -42,7 +42,6 @@ export function StoredCharacters({
       open
       onOpenChange={(open) => !open && onClose()}
       title="Use your characters"
-      description="They join as you made them."
       size="sm"
       footer={
         <Button variant="primary" loading={busy} disabled={picked.length === 0} onClick={() => void add()}>

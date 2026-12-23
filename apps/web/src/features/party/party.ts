@@ -61,7 +61,7 @@ export function characterLine(
 ): string {
   const names = roster.filter((entry) => entry.owner_user_id === userId).map((entry) => entry.name);
   // strings-ui.md also has "Making a character". The server doesn't say who has the wizard open, so it can't show.
-  return names.length === 0 ? 'No character yet' : joinList(names);
+  return names.length === 0 ? 'No character' : joinList(names);
 }
 
 /**
@@ -74,7 +74,7 @@ export function beginBlock(
   roster: readonly Pick<RosterEntry, 'owner_user_id'>[],
   userId: string | null,
 ): string | null {
-  if (roster.length === 0) return 'The party has no characters yet.';
+  if (roster.length === 0) return 'The party has no characters.';
   return roster.some((entry) => entry.owner_user_id === userId)
     ? null
     : 'You have no character in the party.';
@@ -98,8 +98,8 @@ export function friendsWithoutCharacter(
     .map((member) => member.name);
   if (names.length === 0) return null;
   return names.length === 1
-    ? `${names[0]} has no character yet and can add one in town.`
-    : `${joinList(names)} have no characters yet and can add them in town.`;
+    ? `${names[0]} has no character, but can add one in town.`
+    : `${joinList(names)} have no characters, but can add them in town.`;
 }
 
 /**
