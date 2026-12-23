@@ -42,7 +42,7 @@ export function InvitePanel() {
   const regenerate = async () => {
     const result = await run(() => getApi().regenerateInviteCode(table.id), {
       success: 'Invite link replaced',
-      errorTitle: "Couldn't replace invite link",
+      errorTitle: "Couldn't replace the invite link",
     });
     if (result.ok) store.getState().receiveTable(result.value);
   };

@@ -39,7 +39,7 @@ function sentenceInGame({ code, extras, message }: ApiError, ownAdventures: bool
   if (code === 'bxapi_storage_full') return STORAGE_FULL;
   if (code === 'not_found') {
     const { resource } = extras;
-    if (resource === 'adventure' && ownAdventures) return "This adventure isn't in your adventures.";
+    if (resource === 'adventure' && ownAdventures) return 'Adventure not found.';
     // The other sentences name a part of a table, such as a seat, a member, or a roster entry.
     if (resource !== undefined && resource !== 'question') return NO_LONGER_HERE;
   }

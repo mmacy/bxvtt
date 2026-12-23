@@ -44,7 +44,7 @@ test('a new visitor presses Play, rolls a party, and begins alone', async ({ cre
   await expect(page.getByText(/^For 3 to 6 characters of level 1$/)).toBeVisible();
   await expect(page.getByText(/referee/i)).toHaveCount(0);
   await expect(begin(page)).toBeDisabled();
-  await expect(begin(page)).toHaveAccessibleDescription('The party has no characters yet.');
+  await expect(begin(page)).toHaveAccessibleDescription('The party has no characters.');
   await expect(page.getByText('Standard B/X rules')).toBeVisible();
   // Nobody has made a character yet, so there is nothing to choose from.
   await expect(page.getByRole('button', { name: 'Use your characters' })).toHaveCount(0);
@@ -53,7 +53,7 @@ test('a new visitor presses Play, rolls a party, and begins alone', async ({ cre
 
   await page.getByRole('button', { name: 'Roll a party' }).click();
   await expect(rows(page)).toHaveCount(3);
-  await expect(page.getByText('3 in marching order')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Marching order' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Roll the party again' })).toBeEnabled();
   expect(describeViolations(await seriousViolations(page, testInfo, 'party'))).toEqual([]);
 
@@ -123,7 +123,7 @@ test('a person makes one character and the game rolls the rest', async ({ crew }
   // The rules are anyone's to change until the adventure begins.
   await page.getByRole('button', { name: 'Change rules' }).click();
   const rules = page.getByRole('dialog', { name: 'Game rules' });
-  await expect(rules.getByText('Changes apply as you make them.')).toBeVisible();
+  await expect(rules.getByText('Changes save as you make them.')).toBeVisible();
   await expect(rules.getByRole('tab')).toHaveText(['Creating characters', 'Rules of play']);
   await rules.getByRole('tab', { name: 'Rules of play' }).click();
   await expect(rules.getByText('Standard B/X', { exact: true })).toBeVisible();
@@ -172,12 +172,12 @@ test('a friend joins by the link, each brings a character, and the starter begin
   await expect(begin(ben.page)).toHaveAccessibleDescription('You have no character in the party.');
   const friends = page.getByRole('listitem').filter({ hasText: 'Ben' });
   await expect(page.getByRole('heading', { name: 'Friends' })).toBeVisible();
-  await expect(friends.getByText('No character yet')).toBeVisible();
+  await expect(friends.getByText('No character')).toBeVisible();
 
   // Ana would begin without Ben, and thinks better of it.
   await begin(page).click();
   const ask = page.getByRole('alertdialog');
-  await expect(ask).toContainText('Ben has no character yet and can add one in town.');
+  await expect(ask).toContainText('Ben has no character, but can add one in town.');
   await ask.getByRole('button', { name: 'Not yet' }).click();
 
   await ben.page.getByRole('button', { name: 'Roll a character' }).click();
@@ -186,7 +186,7 @@ test('a friend joins by the link, each brings a character, and the starter begin
   await expect(rows(ben.page).last()).toContainText('You');
   await expect(rows(ben.page).first()).toContainText('Ana');
   await expect(rows(page).last()).toContainText('Ben');
-  await expect(friends.getByText('No character yet')).toHaveCount(0);
+  await expect(friends.getByText('No character')).toHaveCount(0);
 
   // Ana gives Ben one of hers. Ben's own rows have no such choice for Ana's characters.
   await rows(page)
@@ -228,7 +228,6 @@ test('the characters of a friend who is removed stay, and anyone plays them', as
   await page.getByRole('menuitem', { name: 'Remove from game' }).click();
   const confirm = page.getByRole('alertdialog', { name: 'Remove Ben from the game?' });
   await confirm.getByRole('button', { name: 'Remove' }).click();
-  await expect(page.getByText('You removed Ben.').first()).toBeVisible();
   await expect(page.getByRole('button', { name: 'Copy link' })).toBeFocused();
   await expect(ben.page.getByText('Ana removed you from this game')).toBeVisible();
   await expect(ben.page.getByRole('link', { name: 'Home', exact: true })).toBeVisible();

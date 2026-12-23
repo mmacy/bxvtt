@@ -172,11 +172,9 @@ describe('a ready-made party', () => {
     expect(game.seats.map((seat) => [seat.name, seat.user_id])).toEqual(
       filled.roster.map((entry) => [entry.name, alice.id]),
     );
-    expect(await outcome(alice.client.rollParty(table.id))).toBe(
-      'game_active: The adventure has already begun.',
-    );
+    expect(await outcome(alice.client.rollParty(table.id))).toBe('game_active: The adventure has begun.');
     expect(await outcome(alice.client.rollPartyAgain(table.id))).toBe(
-      'game_active: The adventure has already begun.',
+      'game_active: The adventure has begun.',
     );
   });
 

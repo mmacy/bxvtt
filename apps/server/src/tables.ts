@@ -1015,7 +1015,7 @@ export class TableStore {
         this.words(
           tableId,
           'A game is in progress. End the game before changing the party roster.',
-          'The adventure has already begun.',
+          'The adventure has begun.',
         ),
       );
     }

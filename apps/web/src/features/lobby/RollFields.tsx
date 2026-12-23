@@ -48,7 +48,7 @@ export function RollFields({ values, onChange, onEnter, townRef, sizeLine }: Rol
           onKeyDown={onEnter}
         />
       </Field>
-      <Field label="Name" hint="Leave it empty to name the dungeon after its setting.">
+      <Field label="Name">
         <TextInput
           value={values.name}
           maxLength={ROLLED_NAME_MAX}

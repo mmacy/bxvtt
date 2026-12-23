@@ -1020,7 +1020,7 @@ export class GameService {
           this.ctx.tables.words(
             tableId,
             'Add at least one character to the party roster before starting.',
-            'The party has no characters yet.',
+            'The party has no characters.',
           ),
         );
       if (!refereed) {
