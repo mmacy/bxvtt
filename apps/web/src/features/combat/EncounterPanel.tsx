@@ -3,19 +3,17 @@ import {
   conditionLabel,
   audienceClause,
   describeRejection,
-  encounterAudience,
   formatFeet,
   joinList,
-  memberName,
   signed,
   spellName,
   stanceLabel,
   capitalizeFirst,
-  count,
   type TextContext,
 } from '@bxvtt/shared/text';
-import { useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {
+  formatShortcut,
   useEncounter,
   useParty,
   usePlayerView,
@@ -23,7 +21,6 @@ import {
   useSendCommand,
   useSpellDetail,
   useTableId,
-  useTableStore,
   useTableStoreApi,
   useTextContext,
   toParamMap,
@@ -33,44 +30,31 @@ import {
   breakpoints,
   Banner,
   Button,
-  Checkbox,
   ConditionChip,
   cx,
-  Field,
   Icon,
-  LinkButton,
   List,
   ListItem,
-  NumberInput,
   Popover,
   SectionLabel,
-  DropdownMenu,
-  Select,
-  Spinner,
   TokenPortrait,
   useMediaQuery,
+  useScrolls,
   type IconName,
 } from '@/ui';
-import { useWaking, type Waking } from '../sheet/wake';
 import { closeEncounter, openEncounter } from './encounterEnd';
-import { readiedSentence, readyingIsFree } from './FreeReady';
-import { snapshotBefore } from './memory';
-import {
-  memberGear,
-  putAwayNote,
-  readyOptions,
-  readyTitle,
-  turningRejections,
-  type CarriedItem,
-} from './model';
+import { playbackStart, rememberPlayedTo, snapshotBefore } from './memory';
+import { turningRejections } from './model';
 import { PlaybackStrip } from './PlaybackStrip';
 import type { AnyEvent } from './playback';
 import { MonsterRoster, RefereeActions } from './RefereeTools';
 import {
   NO_SPEAKER,
+  speakerGroups,
   useEncounterCommands,
   useEncounterOpening,
   type EncounterCommands,
+  type Speaker,
 } from './useEncounterCommands';
 import { takesOrders } from './people';
 import { useCombatUi } from './state';
@@ -78,22 +62,12 @@ import { ACCEPT_ALL, usePlayback } from './usePlayback';
 import { useRecordSnapshots } from './useSnapshots';
 import styles from './combat.module.css';
 import fleeStyles from './flee.module.css';
-import { useEncounterCreatures } from './text';
-import { countBadge, countedGroup, groupHeading, isAre, theGroup, viewLabels } from './names';
+import { countBadge, groupHeading, isAre, theGroup, viewLabels } from './names';
 
 /** The encounter as the panel records it, whatever it is. */
 function anyEncounter(encounter: EncounterView | null): EncounterView | null {
   return encounter;
 }
-
-/** What each bearing means for the party's choices, from the `wait` and `parley` command documentation. */
-const STANCE_IMPLICATIONS: Record<string, string> = {
-  attacks: 'Fight, or flee before battle begins.',
-  hostile: 'If you wait, they will attack once their patience runs out.',
-  uncertain: 'Wait to see what they do, or talk to roll their reaction again.',
-  indifferent: 'Talk if you want to test their reaction.',
-  friendly: 'They mean the party no harm.',
-};
 
 const STANCE_TONE: Record<string, 'danger' | 'warning' | 'neutral' | 'success'> = {
   attacks: 'danger',
@@ -108,10 +82,14 @@ function capitalize(text: string): string {
 }
 
 /**
- * The encounter overlay: who the party has met, how they bear themselves, any surprise or pursuit, and the
- * party's choices, each explained in a line.
+ * The encounter: who the party has met, how they bear themselves, any surprise or pursuit, and the party's choices.
+ *
+ * The groups scroll, and the heading and the choices stay in view.
+ *
+ * @param docked - Whether the panel is the last block of the page column. Without it, the panel is a card over the stage,
+ *   as on a phone.
  */
-export function EncounterPanel() {
+export function EncounterPanel({ docked = false }: { docked?: boolean }) {
   const encounter = useEncounter();
   const party = useParty();
   const tableId = useTableId();
@@ -122,20 +100,30 @@ export function EncounterPanel() {
   const commands = useEncounterCommands();
   // Entries since the encounter began on this client are news, so a result that arrives while the panel's code
   // loads still plays (#29). `usePlayback` reads `afterSeq` once, when the panel mounts.
-  const playback = usePlayback({ accept: ACCEPT_ALL, afterSeq: store.getState().modeStartSeq });
+  const playback = usePlayback({
+    accept: ACCEPT_ALL,
+    afterSeq: playbackStart(tableId, store.getState().modeStartSeq),
+  });
+  const played = playback.last?.seq;
+  useEffect(() => {
+    if (played !== undefined) rememberPlayedTo(tableId, played);
+  }, [tableId, played]);
+  const titleId = useId();
+  const body = useRef<HTMLDivElement>(null);
+  const scrolls = useScrolls(body);
 
   useRecordSnapshots(anyEncounter);
 
   // An encounter that ends with no battle in a parley, an evasion, a departure, a turning, or an escape closes, and
-  // the map and the scene panel return. Every other end, such as a battle that turned into a chase or a victory with
+  // the page goes back to the room. Every other end, such as a battle that turned into a chase or a victory with
   // no battle, shows its summary.
   // A layout cleanup runs while the panel is still in the page, so it can tell whether focus was inside it.
   useLayoutEffect(() => {
     const afterSeq = store.getState().modeStartSeq;
     openEncounter();
     return () => {
-      const mode = store.getState().game?.mode;
-      if (mode !== 'exploring' && mode !== 'town') return;
+      const { game } = store.getState();
+      if (game?.mode !== 'exploring' && game?.mode !== 'town') return;
       closeEncounter(
         store,
         afterSeq,
@@ -149,86 +137,94 @@ export function EncounterPanel() {
   // round, so nothing here runs ahead of the playback. The party's choices read the live view, so the table can act.
   const before = playback.current !== null ? snapshotBefore(tableId, playback.current.revision) : null;
   const shown = before?.encounter ?? encounter;
-  const present = shown.groups.filter((g) => !g.fled && g.count > 0);
   const gap = shown.pursuit_gap_feet;
   const chase = gap !== null && gap !== undefined;
   const stance = shown.stance;
-  const title = chase
-    ? chaseTitle(shown.groups)
-    : `The party meets ${joinList(present.map((g) => countedGroup(viewLabels(g))))}`;
 
   return (
-    <div className={styles.board} data-encounter-panel="" role="region" aria-label="Encounter">
-      <header className={styles.boardHead}>
-        <div className={styles.boardTitle}>
-          <Icon name={chase ? 'footprints' : 'eye'} size={18} />
-          <h2 className={styles.heading}>{title}</h2>
-          {lens && (
-            <Badge tone="referee" appearance="outline">
-              Referee lens
-            </Badge>
-          )}
-        </div>
+    <div
+      className={docked ? styles.met : cx(styles.board, styles.metCard)}
+      data-encounter-panel=""
+      role="region"
+      aria-label="Encounter"
+    >
+      <header className={docked ? styles.metHead : styles.boardHead}>
+        <h2
+          id={titleId}
+          className={docked ? styles.metTitle : styles.heading}
+          tabIndex={-1}
+          data-encounter-title=""
+        >
+          {chase ? chaseTitle(shown.groups) : 'The party meets'}
+        </h2>
+        {stance && !chase && <Badge tone={STANCE_TONE[stance] ?? 'neutral'}>{stanceLabel(stance)}</Badge>}
+        {lens && (
+          <Badge tone="referee" appearance="outline">
+            Referee lens
+          </Badge>
+        )}
       </header>
 
-      <ul className={styles.groupCards} aria-label="Groups the party meets">
-        {shown.groups.map((group) => (
-          <GroupCard key={group.id} group={group} behind={chase && leftBehind(group)} />
-        ))}
-      </ul>
+      <div
+        ref={body}
+        className={styles.metBody}
+        tabIndex={scrolls ? 0 : undefined}
+        role={scrolls ? 'group' : undefined}
+        aria-labelledby={scrolls ? titleId : undefined}
+      >
+        {chase && (
+          <Banner tone="warning" title={`The pursuers are ${formatFeet(gap)} behind`} icon="footprints" />
+        )}
+        {!chase && opening.monstersSurprised && opening.partySurprised && (
+          <Banner tone="info" title="Both sides are surprised" />
+        )}
+        {!chase && opening.monstersSurprised && !opening.partySurprised && (
+          <Banner
+            tone="success"
+            title={capitalizeFirst(audienceClause(ctx, 'are surprised', 'is surprised'))}
+          />
+        )}
+        {!chase && opening.partySurprised && !opening.monstersSurprised && (
+          <Banner
+            tone="warning"
+            title={capitalizeFirst(audienceClause(ctx, 'surprise the party', 'surprises the party'))}
+          />
+        )}
 
-      {stance && !chase && (
-        <div className={cx(styles.bearing, styles[`bearing-${STANCE_TONE[stance] ?? 'neutral'}`])}>
-          <SectionLabel level="none" className={styles.bearingLabel}>
-            Bearing
-          </SectionLabel>
-          <Badge tone={STANCE_TONE[stance] ?? 'neutral'}>{stanceLabel(stance)}</Badge>
-          <span className={styles.bearingText}>{STANCE_IMPLICATIONS[stance] ?? ''}</span>
-        </div>
-      )}
+        <ul className={styles.groupCards} aria-label="Groups the party meets">
+          {shown.groups.map((group) => (
+            <GroupCard key={group.id} group={group} behind={chase && leftBehind(group)} />
+          ))}
+        </ul>
 
-      {chase && (
-        <Banner tone="warning" title={`The pursuers are ${formatFeet(gap)} behind`} icon="footprints">
-          Each round of running is one round of the chase. Drop coins to tempt clever pursuers or food to
-          tempt hungry ones, or turn and fight.
-        </Banner>
-      )}
-      {!chase && opening.monstersSurprised && opening.partySurprised && (
-        <Banner tone="info" title="Both sides are caught off guard">
-          The party and {encounterAudience(ctx).text} surprise each other, so neither side gets a free round.
-        </Banner>
-      )}
-      {!chase && opening.monstersSurprised && !opening.partySurprised && (
-        <Banner tone="success" title={capitalizeFirst(audienceClause(ctx, 'are surprised', 'is surprised'))}>
-          Fight now to take a free round.
-        </Banner>
-      )}
-      {!chase && opening.partySurprised && !opening.monstersSurprised && (
-        <Banner tone="warning" title="The party is caught off guard">
-          {capitalizeFirst(audienceClause(ctx, 'surprise the party', 'surprises the party'))}.
-        </Banner>
-      )}
+        {lens && (
+          <details className={styles.refereeBlock}>
+            <summary className={styles.refereeSummary}>
+              <Icon name="referee" size={14} /> Monsters and referee tools
+            </summary>
+            <RefereeFacts events={opening.refereeEvents} />
+            <MonsterRoster encounter={shown} held={before?.referee} />
+            <RefereeActions />
+          </details>
+        )}
+      </div>
 
-      {/* bxapi refuses every command that names a deserter, so the choices list only the people who take orders. */}
-      <PartyOptions encounter={encounter} party={party.filter(takesOrders)} commands={commands} ctx={ctx} />
-
-      <PlaybackStrip
-        playback={playback}
-        ctx={ctx}
-        summaryTitle="Result"
-        quietText={(item) => quietRound(item.commandType, shown)}
-      />
-
-      {lens && (
-        <details className={styles.refereeBlock}>
-          <summary className={styles.refereeSummary}>
-            <Icon name="referee" size={14} /> Monsters and referee tools
-          </summary>
-          <RefereeFacts events={opening.refereeEvents} />
-          <MonsterRoster encounter={shown} held={before?.referee} />
-          <RefereeActions />
-        </details>
-      )}
+      <div className={styles.metFoot}>
+        <PlaybackStrip
+          playback={playback}
+          ctx={ctx}
+          summaryTitle="Result"
+          quietText={(item) => quietRound(item.commandType, shown)}
+        />
+        {/* bxapi refuses every command that names a deserter, so the choices list only the people who take orders. */}
+        <PartyOptions
+          encounter={encounter}
+          party={party.filter(takesOrders)}
+          commands={commands}
+          ctx={ctx}
+          large={!docked}
+        />
+      </div>
     </div>
   );
 }
@@ -237,8 +233,8 @@ export function EncounterPanel() {
 const QUIET_BEARING: Record<string, { one: string; many: string }> = {
   indifferent: { one: 'takes no interest in the party', many: 'take no interest in the party' },
   friendly: { one: 'seems friendly', many: 'seem friendly' },
-  uncertain: { one: "hasn't decided what to do yet", many: "haven't decided what to do yet" },
-  hostile: { one: 'glares but holds back for now', many: 'glare but hold back for now' },
+  uncertain: { one: "hasn't decided what to do", many: "haven't decided what to do" },
+  hostile: { one: 'glares but holds back', many: 'glare but hold back' },
 };
 
 /**
@@ -338,34 +334,31 @@ function GroupCard({ group, behind }: { group: EncounterGroupView; behind: boole
 interface OptionProps {
   icon: IconName;
   label: string;
-  description: ReactNode;
+  /** The keys that press the button. `CombatActions` registers them. */
+  keys?: string;
   disabledReason: string | null;
   primary?: boolean;
   loading?: boolean;
-  shortcut?: string;
   onClick?: () => void;
-  /** Whether `disabledReason` is the one the panel states above every choice, so the explanation stays. */
-  sharedReason?: boolean;
-  /** A party command, which only the caller or a referee may send, so the panel's sentence covers its refusal. */
-  party?: boolean;
-  /** How many times something else has asked this option's popover to open, such as the action bar. */
+  /** How many times the option's key has asked its popover to open. */
   openRequests?: number;
   /** A popover with more choices, instead of `onClick`. A `className` and a `width` fit it to its choices. */
   popover?: { title: string; content: (close: () => void) => ReactNode; className?: string; width?: string };
 }
 
+/** One of the party's choices: a button, and nothing beside it. */
 function Option({
   icon,
   label,
-  description,
+  keys,
   disabledReason,
   primary,
   loading,
   onClick,
   popover,
   openRequests,
-  sharedReason,
-}: OptionProps) {
+  large,
+}: OptionProps & { large: boolean }) {
   const [open, setOpen] = useState(false);
   // Another request to open adjusts the state while rendering, which React allows for state that follows a prop.
   const [handled, setHandled] = useState(openRequests);
@@ -375,13 +368,16 @@ function Option({
   }
   const button = (
     <Button
-      size="sm"
+      size={large ? 'md' : 'sm'}
+      block
       variant={primary ? 'primary' : 'secondary'}
       icon={icon}
       iconEnd={popover ? 'chevron-down' : undefined}
       disabled={disabledReason !== null}
       disabledReason={disabledReason}
       loading={loading}
+      shortcut={keys === undefined || large ? undefined : formatShortcut(keys)}
+      aria-keyshortcuts={keys}
       onClick={popover ? undefined : onClick}
     >
       {label}
@@ -404,9 +400,6 @@ function Option({
       ) : (
         button
       )}
-      <span className={cx(styles.optionText, disabledReason && styles.optionDisabled)}>
-        {disabledReason && !sharedReason ? disabledReason : description}
-      </span>
     </li>
   );
 }
@@ -546,19 +539,17 @@ function FleeList({
     <List aria-label="How to flee" onValueChange={choose}>
       {(
         [
-          ['none', 'Run', 'Drop nothing.'],
-          ['treasure', 'Scatter coins', 'Tempt clever pursuers with every coin.'],
-          ['food', 'Drop food', 'Tempt hungry pursuers with food.'],
+          ['none', 'Run'],
+          ['treasure', 'Scatter every coin'],
+          ['food', 'Drop food'],
         ] as const
-      ).map(([drop, label, hint]) => {
+      ).map(([drop, label]) => {
         const reason = fleeing[drop];
-        // A disabled item shows its reason in place of its description.
         return (
           <ListItem
             key={drop}
             value={drop}
             title={label}
-            {...(reason === null ? { description: hint } : {})}
             disabled={reason !== null}
             disabledReason={reason}
           />
@@ -598,16 +589,60 @@ function reasonFor(commands: EncounterCommands, type: string, memberId?: string)
   return permission.allowed ? null : permission.reason;
 }
 
+/**
+ * The list of who speaks for the party, each with their reaction modifier and the highest first. With friends in a game
+ * with no referee, the reader's own members come first, and each friend's members are under the friend's name.
+ */
+function SpeakerList({
+  speakers,
+  onChoose,
+}: {
+  speakers: readonly Speaker[];
+  onChoose: (memberId: string) => void;
+}) {
+  const row = ({ id, name, reaction }: Speaker) => (
+    <ListItem
+      key={id}
+      value={id}
+      title={name}
+      trailing={reaction !== null && <span className={styles.popoverMeta}>Reaction {signed(reaction)}</span>}
+    />
+  );
+  const groups = speakerGroups(speakers);
+  return (
+    <List aria-label="Choose a speaker" onValueChange={onChoose}>
+      {groups.length === 1 && groups[0]?.player === null
+        ? speakers.map(row)
+        : groups.map(({ player, speakers: members }) => {
+            const heading = player?.name ?? 'Your characters';
+            return (
+              <li key={player?.user_id ?? ''} role="presentation" className={fleeStyles.door}>
+                <div aria-hidden="true">
+                  <SectionLabel level="none">{heading}</SectionLabel>
+                </div>
+                <ul role="group" aria-label={heading} className={fleeStyles.doorRows}>
+                  {members.map(row)}
+                </ul>
+              </li>
+            );
+          })}
+    </List>
+  );
+}
+
 function PartyOptions({
   encounter,
   party,
   commands,
   ctx,
+  large,
 }: {
   encounter: EncounterView;
   party: readonly MemberView[];
   commands: EncounterCommands;
   ctx: TextContext;
+  /** Whether the buttons are a size larger, for a thumb, and leave out their keys. */
+  large: boolean;
 }) {
   // One sentence above the choices says who chooses for the party, instead of the same refusal beside every
   // choice. Each button still gives its own reason on hover and focus.
@@ -616,6 +651,7 @@ function PartyOptions({
   // Flee opens the menu while any way to flee works, and says why when none does.
   const cannotFlee = noWayToFlee(fleeing);
   const fleeRequests = useCombatUi((s) => s.fleeMenuRequests);
+  const talkRequests = useCombatUi((s) => s.talkMenuRequests);
   // Below 640 pixels, a Flee list that has door rows takes the page's width. With no open door it stays today's list.
   const phone = useMediaQuery(`(max-width: ${breakpoints.phone - 1}px)`);
   const view = usePlayerView();
@@ -635,38 +671,27 @@ function PartyOptions({
   const undead = encounter.groups.some((g) => !g.fled && g.count > 0 && g.categories.includes('undead'));
   const busy = (type: string) => commands.pendingType === type;
   const [speaker] = commands.speakers;
-  const onGrid = useTableStore((s) => s.game?.ruleset?.combat_mode === 'tactical');
+  const hostile = encounter.stance === 'hostile' || encounter.stance === 'attacks';
   const options: OptionProps[] = [];
 
   if (!commands.pursuit && commands.legal('parley')) {
     options.push({
       icon: 'message',
       label: 'Talk',
-      description: `Talk and see how ${audienceClause(ctx, 'react', 'reacts')}. ${speaker && speaker.reaction !== null ? `${speaker.name} has the best reaction bonus.` : ''}`,
+      keys: 't',
       disabledReason: reasonFor(commands, 'parley') ?? (speaker === undefined ? NO_SPEAKER : null),
-      party: true,
       loading: busy('parley'),
+      openRequests: talkRequests,
       popover: {
         title: 'Choose a speaker',
         content: (close) => (
-          <List
-            aria-label="Choose a speaker"
-            onValueChange={(id) => {
+          <SpeakerList
+            speakers={commands.speakers}
+            onChoose={(id) => {
               commands.talk(id);
               close();
             }}
-          >
-            {commands.speakers.map(({ id, name, reaction }) => (
-              <ListItem
-                key={id}
-                value={id}
-                title={name}
-                trailing={
-                  reaction !== null && <span className={styles.popoverMeta}>Reaction {signed(reaction)}</span>
-                }
-              />
-            ))}
-          </List>
+          />
         ),
       },
     });
@@ -675,11 +700,8 @@ function PartyOptions({
     options.push({
       icon: commands.pursuit ? 'footprints' : 'hourglass',
       label: commands.pursuit ? 'Keep running' : 'Wait',
-      description: commands.pursuit
-        ? 'Run one more round of the chase.'
-        : `Spend a round and see what ${audienceClause(ctx, 'do', 'does')}.`,
+      keys: 'w',
       disabledReason: reasonFor(commands, 'wait'),
-      party: true,
       loading: busy('wait'),
       onClick: commands.wait,
     });
@@ -688,9 +710,8 @@ function PartyOptions({
     options.push({
       icon: 'footprints',
       label: 'Flee',
-      description: 'Run before battle begins.',
+      keys: 'shift+f',
       disabledReason: reasonFor(commands, 'evade') ?? (cannotFlee ? fleeing.none : null),
-      party: true,
       loading: busy('evade'),
       openRequests: fleeRequests,
       popover: {
@@ -708,29 +729,23 @@ function PartyOptions({
     options.push({
       icon: 'battle',
       label: commands.pursuit ? 'Turn and fight' : 'Fight',
-      description: commands.pursuit
-        ? 'Stop running and fight at the current distance.'
-        : onGrid
-          ? 'Engage in battle. Each character moves and acts on the grid.'
-          : 'Engage in battle. Everyone declares an action before each round resolves.',
+      keys: 'f',
       disabledReason: reasonFor(commands, 'engage_battle') ?? engageReason(encounter, ctx),
-      party: true,
       loading: busy('engage_battle'),
-      primary: true,
+      // A calm group has no primary button, because the screen has no opinion of its own.
+      primary: hostile,
       onClick: commands.fight,
     });
   }
-  if (!commands.pursuit && commands.legal('turn_undead') && turners.length > 0) {
+  if (!commands.pursuit && commands.legal('turn_undead') && undead && turners.length > 0) {
     // The button works when a turner bxapi accepts is one the viewer can act for (spec 217, C-24 and C-25). With
     // none that bxapi accepts, it gives the first turner's reason, and with none the viewer can act for, why not.
     const ownTurner = ready[0];
     options.push({
       icon: 'class-cleric',
       label: 'Turn undead',
-      description: 'Present a holy symbol. Any undead left standing attack at once.',
-      disabledReason: !undead
-        ? 'The party faces no undead.'
-        : turnable.length === 0
+      disabledReason:
+        turnable.length === 0
           ? turnReason(turners[0]?.id ?? '')
           : ownTurner
             ? null
@@ -773,553 +788,10 @@ function PartyOptions({
       {partyReason && <p className={styles.partyReason}>{partyReason}</p>}
       <ul className={styles.options} aria-label="Encounter actions">
         {options.map((option) => (
-          <Option
-            key={option.label}
-            {...option}
-            sharedReason={
-              option.party === true && option.disabledReason !== null && !commands.partyPermission.allowed
-            }
-          />
+          <Option key={option.label} {...option} large={large} />
         ))}
       </ul>
-      <ItemOptions encounter={encounter} party={party} commands={commands} ctx={ctx} />
     </div>
-  );
-}
-
-// Items in an encounter ----------------------------------------------------------------------------------------
-
-function ItemOptions({
-  encounter,
-  party,
-  commands,
-  ctx,
-}: {
-  encounter: EncounterView;
-  party: readonly MemberView[];
-  commands: EncounterCommands;
-  ctx: TextContext;
-}) {
-  const waking = useWaking();
-  const able = party.filter((m) => encounter.declarers.includes(m.id));
-  const controllable = able.filter(
-    (m) => commands.can('give_items', m.id).allowed || commands.can('use_item', m.id).allowed,
-  );
-  // bxapi lists what each member can ready. The members the viewer can act for who have something to ready choose.
-  const readiers = able.filter(
-    (m) => readyOptions(encounter, m.id).length > 0 && commands.can('ready_item', m.id).allowed,
-  );
-  if (controllable.length === 0 && readiers.length === 0 && waking.pairs.length === 0) return null;
-  const hasItems = controllable.length > 0;
-  return (
-    <div className={styles.itemOptions}>
-      {hasItems && commands.legal('use_item') && (
-        <UseItemPopover members={controllable} encounter={encounter} ctx={ctx} />
-      )}
-      {readiers.length > 0 && commands.legal('ready_item') && (
-        <ReadyItemPopover members={readiers} encounter={encounter} ctx={ctx} />
-      )}
-      {hasItems && commands.legal('give_items') && able.length > 1 && (
-        <GivePopover members={controllable} all={able} ctx={ctx} />
-      )}
-      {hasItems && commands.legal('drop_items') && (
-        <DropPopover members={controllable} ctx={ctx} pursuit={commands.pursuit} />
-      )}
-      <WakeOption waking={waking} />
-    </div>
-  );
-}
-
-/**
- * Wakes a sleeping member from the encounter panel, where the party panel can be out of sight. One sleeper and one
- * member who can wake them send at once, and any other number open a menu of who wakes whom. It shows only while
- * bxapi accepts a waking.
- */
-function WakeOption({ waking }: { waking: Waking }) {
-  const [only] = waking.pairs;
-  if (only === undefined) return null;
-  const busy = waking.waking !== null;
-  const label = (
-    <>
-      {busy ? <Spinner size={12} label="" /> : <Icon name="hand" size={12} />}
-      Wake
-    </>
-  );
-  if (waking.pairs.length === 1)
-    return (
-      <LinkButton
-        tone="quiet"
-        aria-label={`Wake ${only.sleeper.name}`}
-        disabled={busy}
-        onClick={() => void waking.wake(only)}
-      >
-        {label}
-      </LinkButton>
-    );
-  return (
-    <DropdownMenu
-      trigger={
-        <LinkButton tone="quiet" disabled={busy}>
-          {label}
-        </LinkButton>
-      }
-      items={waking.pairs.map((pair) => ({
-        label: `${pair.waker.name} wakes ${pair.sleeper.name}`,
-        onSelect: () => void waking.wake(pair),
-      }))}
-    />
-  );
-}
-
-/** The gold pieces in a member's purse, from the inventory the player view reports. */
-function purseGold(member: MemberView | undefined): number {
-  const purse = (member?.inventory as { purse?: { gp?: number } } | null)?.purse;
-  return purse?.gp ?? 0;
-}
-
-/** Why the gold field stops at the purse, as the sheet's transfer dialog says it. */
-function goldReason(member: MemberView): string {
-  return `${member.name} carries only ${count(purseGold(member), 'gold piece')}.`;
-}
-
-function useMemberItems(member: MemberView | undefined, ctx: TextContext): CarriedItem[] {
-  return useMemo(() => (member ? memberGear(member, ctx).items : []), [member, ctx]);
-}
-
-function MemberSelect({
-  members,
-  value,
-  onChange,
-  label,
-}: {
-  members: readonly MemberView[];
-  value: string;
-  onChange: (id: string) => void;
-  label: string;
-}) {
-  return (
-    <Field label={label}>
-      <Select
-        size="sm"
-        value={value}
-        onValueChange={onChange}
-        options={members.map((m) => ({ value: m.id, label: m.name }))}
-      />
-    </Field>
-  );
-}
-
-function UseItemPopover({
-  members,
-  encounter,
-  ctx,
-}: {
-  members: MemberView[];
-  encounter: EncounterView;
-  ctx: TextContext;
-}) {
-  const creatures = useEncounterCreatures();
-  const { send, pending } = useSendCommand();
-  const [open, setOpen] = useState(false);
-  // Read against the list on every render, so a seat handed to someone else never leaves a stale member chosen.
-  const [chosenMember, setMemberId] = useState('');
-  const member = members.find((m) => m.id === chosenMember) ?? members[0];
-  const memberId = member?.id ?? '';
-  const items = useMemberItems(member, ctx).filter((i) => i.magic && i.kind !== 'magic');
-  const [itemId, setItemId] = useState('');
-  const item = items.find((i) => i.id === itemId) ?? items[0];
-  const [target, setTarget] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const party = useParty();
-  const drinkers = encounter.declarers.filter((id) =>
-    party.every((person) => person.id !== id || takesOrders(person)),
-  );
-  const targets =
-    item?.kind === 'potion'
-      ? drinkers.map((id) => ({
-          value: id,
-          label: id === memberId ? `${memberName(id, ctx)} drinks it` : `Give it to ${memberName(id, ctx)}`,
-        }))
-      : [
-          { value: '', label: 'No target' },
-          ...encounter.groups
-            .filter((g) => !g.fled && g.count > 0)
-            .map((g) => ({ value: g.id, label: `At ${theGroup(viewLabels(g))}` })),
-          ...creatures
-            .filter((creature) => creature.status === 'alive')
-            .map((creature) => ({ value: creature.id, label: `At ${creature.name}` })),
-          ...encounter.declarers.map((id) => ({ value: id, label: `On ${memberName(id, ctx)}` })),
-        ];
-  // The target is read against the item's own targets on every render, so a target chosen for another item, such
-  // as a monster group before switching to a potion, is never sent.
-  const fallback = item?.kind === 'potion' ? memberId : '';
-  const chosenTarget = targets.some((t) => t.value === target) ? target : fallback;
-  const use = async () => {
-    if (!item) return;
-    setError(null);
-    const result = await send(
-      {
-        command_type: 'use_item',
-        character_id: memberId,
-        item_id: item.id,
-        target_id: chosenTarget === '' ? null : chosenTarget,
-      },
-      { display: 'inline' },
-    );
-    if (result.status === 'accepted') setOpen(false);
-    else if (result.status === 'refused' || result.status === 'error') setError(result.message);
-  };
-  return (
-    <Popover
-      open={open}
-      onOpenChange={setOpen}
-      title="Use an item"
-      width="300px"
-      side="top"
-      trigger={
-        <Button size="sm" variant="ghost" icon="potion">
-          Use an item
-        </Button>
-      }
-    >
-      <div className={styles.popoverForm}>
-        <MemberSelect
-          members={members}
-          value={memberId}
-          onChange={(id) => {
-            setMemberId(id);
-            setItemId('');
-            setTarget('');
-          }}
-          label="Who"
-        />
-        {items.length === 0 ? (
-          <p className={styles.choiceHint}>
-            {member?.name ?? 'This member'} carries no potion, scroll, wand, staff, or rod.
-          </p>
-        ) : (
-          <>
-            <Field label="Item">
-              <Select
-                size="sm"
-                value={item?.id ?? ''}
-                onValueChange={setItemId}
-                options={items.map((i) => ({ value: i.id, label: capitalize(i.name) }))}
-              />
-            </Field>
-            <Field label={item?.kind === 'potion' ? 'Who drinks it' : 'Target'}>
-              <Select size="sm" value={chosenTarget} onValueChange={setTarget} options={targets} />
-            </Field>
-            <p className={styles.choiceHint}>
-              Using an item takes one round, and then {audienceClause(ctx, 'act', 'acts')}.
-            </p>
-            {error && <Banner tone="danger">{error}</Banner>}
-            <Button size="sm" variant="primary" loading={pending} onClick={() => void use()}>
-              Use {item?.name ?? 'the item'}
-            </Button>
-          </>
-        )}
-      </div>
-    </Popover>
-  );
-}
-
-/**
- * Readies a weapon or shield from a member's pack before a battle starts. The list shows the items bxapi lists in
- * `ready_items` for the chosen member, in pack order, with bxapi's reason on one it refuses and what readying puts
- * away. Choosing an item sends the command at once. A refusal shows in the popover, which stays open.
- */
-function ReadyItemPopover({
-  members,
-  encounter,
-  ctx,
-}: {
-  members: MemberView[];
-  encounter: EncounterView;
-  ctx: TextContext;
-}) {
-  const { send, pending } = useSendCommand();
-  const [open, setOpen] = useState(false);
-  // Read against the list on every render, so a seat handed to someone else never leaves a stale member chosen.
-  const [chosenMember, setMemberId] = useState('');
-  const member = members.find((m) => m.id === chosenMember) ?? members[0];
-  const memberId = member?.id ?? '';
-  const gear = useMemo(() => (member ? memberGear(member, ctx) : { wielded: [], items: [] }), [member, ctx]);
-  const [error, setError] = useState<string | null>(null);
-  // At a table where readying is free, the readying passes no round, so the popover announces what happened.
-  const free = readyingIsFree(encounter);
-  const [readied, setReadied] = useState('');
-  const ready = async (itemId: string) => {
-    if (pending) return;
-    setError(null);
-    const result = await send(
-      { command_type: 'ready_item', character_id: memberId, item_id: itemId },
-      { display: 'inline' },
-    );
-    if (result.status === 'accepted') {
-      setOpen(false);
-      if (free) setReadied(readiedSentence(result, ctx) ?? '');
-    } else if (result.status === 'refused' || result.status === 'error') setError(result.message);
-  };
-  return (
-    <>
-      <Popover
-        open={open}
-        onOpenChange={(next) => {
-          setOpen(next);
-          if (!next) setError(null);
-        }}
-        title="Ready an item"
-        width="300px"
-        side="top"
-        trigger={
-          <Button size="sm" variant="ghost" icon="weapon-dagger">
-            Ready an item
-          </Button>
-        }
-      >
-        <div className={styles.popoverForm}>
-          <MemberSelect
-            members={members}
-            value={memberId}
-            onChange={(id) => {
-              setMemberId(id);
-              setError(null);
-            }}
-            label="Who"
-          />
-          <List aria-label="Items to ready" onValueChange={(itemId) => void ready(itemId)}>
-            {readyOptions(encounter, memberId).map((option) => {
-              const [first] = option.rejections;
-              const reason = first
-                ? describeRejection({ code: first.code, params: toParamMap(first.params) }, ctx)
-                : null;
-              return (
-                <ListItem
-                  key={option.item_id}
-                  value={option.item_id}
-                  title={readyTitle(option.item_id, gear, ctx)}
-                  description={putAwayNote(option.puts_away, ctx, first?.code ?? null)}
-                  disabled={reason !== null}
-                  disabledReason={reason}
-                />
-              );
-            })}
-          </List>
-          <p className={styles.choiceHint}>
-            {free
-              ? 'Readying takes no time.'
-              : `Readying takes one round, and then ${audienceClause(ctx, 'act', 'acts')}.`}
-          </p>
-          {error && <Banner tone="danger">{error}</Banner>}
-        </div>
-      </Popover>
-      {free && (
-        <span className="visually-hidden" aria-live="polite">
-          {readied}
-        </span>
-      )}
-    </>
-  );
-}
-
-function GivePopover({ members, all, ctx }: { members: MemberView[]; all: MemberView[]; ctx: TextContext }) {
-  const { send, pending } = useSendCommand();
-  const [open, setOpen] = useState(false);
-  // The choices are read against the lists on every render, so a list that changes after the popover mounts, such
-  // as a seat handed to someone else, never leaves a stale giver or recipient selected.
-  const [chosenGiver, setGiverId] = useState('');
-  const giver = members.find((m) => m.id === chosenGiver) ?? members[0];
-  const giverId = giver?.id ?? '';
-  const items = useMemberItems(giver, ctx);
-  const recipients = all.filter((m) => m.id !== giverId);
-  const [recipientId, setRecipientId] = useState('');
-  const [chosenItem, setItemId] = useState('');
-  const itemId = items.some((i) => i.id === chosenItem) ? chosenItem : '';
-  const [gold, setGold] = useState<number | null>(0);
-  const [error, setError] = useState<string | null>(null);
-  const recipient = (recipients.find((m) => m.id === recipientId) ?? recipients[0])?.id ?? '';
-  const giveReason =
-    recipient === '' ? 'Choose who gets it.' : !itemId && !gold ? 'Nothing is chosen yet.' : null;
-  const give = async () => {
-    setError(null);
-    const result = await send(
-      {
-        command_type: 'give_items',
-        character_id: giverId,
-        recipient_id: recipient,
-        item_ids: itemId ? [itemId] : [],
-        coins: { pp: 0, gp: gold ?? 0, ep: 0, sp: 0, cp: 0 },
-      },
-      { display: 'inline' },
-    );
-    if (result.status === 'accepted') setOpen(false);
-    else if (result.status === 'refused' || result.status === 'error') setError(result.message);
-  };
-  return (
-    <Popover
-      open={open}
-      onOpenChange={setOpen}
-      title="Give items"
-      width="300px"
-      side="top"
-      trigger={
-        <Button size="sm" variant="ghost" icon="hand">
-          Give items
-        </Button>
-      }
-    >
-      <div className={styles.popoverForm}>
-        <MemberSelect
-          members={members}
-          value={giverId}
-          onChange={(id) => {
-            setGiverId(id);
-            setItemId('');
-            setRecipientId('');
-          }}
-          label="From"
-        />
-        <MemberSelect members={recipients} value={recipient} onChange={setRecipientId} label="To" />
-        <Field label="Item">
-          <Select
-            size="sm"
-            value={itemId || 'none'}
-            onValueChange={(value) => setItemId(value === 'none' ? '' : value)}
-            options={[
-              { value: 'none', label: 'No item' },
-              ...items.map((i) => ({ value: i.id, label: capitalize(i.name) })),
-            ]}
-          />
-        </Field>
-        <Field label="Gold pieces">
-          <NumberInput
-            value={gold}
-            onChange={setGold}
-            min={0}
-            max={purseGold(giver)}
-            maxReason={giver ? goldReason(giver) : undefined}
-            width={6}
-          />
-        </Field>
-        <p className={styles.choiceHint}>Giving items takes one round.</p>
-        {error && <Banner tone="danger">{error}</Banner>}
-        <Button
-          size="sm"
-          variant="primary"
-          loading={pending}
-          disabled={giveReason !== null}
-          disabledReason={giveReason}
-          onClick={() => void give()}
-        >
-          Give
-        </Button>
-      </div>
-    </Popover>
-  );
-}
-
-function DropPopover({
-  members,
-  ctx,
-  pursuit,
-}: {
-  members: MemberView[];
-  ctx: TextContext;
-  pursuit: boolean;
-}) {
-  const { send, pending } = useSendCommand();
-  const [open, setOpen] = useState(false);
-  // Read against the list on every render, so a seat handed to someone else never leaves a stale member chosen.
-  const [chosenMember, setMemberId] = useState('');
-  const member = members.find((m) => m.id === chosenMember) ?? members[0];
-  const memberId = member?.id ?? '';
-  const items = useMemberItems(member, ctx);
-  const [ticked, setChosen] = useState<string[]>([]);
-  // Read against the member's items on every render, so an item given away or a member who changed never sends an
-  // item the player can't see checked.
-  const chosen = ticked.filter((id) => items.some((item) => item.id === id));
-  const [gold, setGold] = useState<number | null>(0);
-  const [error, setError] = useState<string | null>(null);
-  const drop = async () => {
-    setError(null);
-    const result = await send(
-      {
-        command_type: 'drop_items',
-        character_id: memberId,
-        item_ids: chosen,
-        coins: { pp: 0, gp: gold ?? 0, ep: 0, sp: 0, cp: 0 },
-      },
-      { display: 'inline' },
-    );
-    if (result.status === 'accepted') {
-      setOpen(false);
-      setChosen([]);
-    } else if (result.status === 'refused' || result.status === 'error') setError(result.message);
-  };
-  return (
-    <Popover
-      open={open}
-      onOpenChange={setOpen}
-      title={pursuit ? 'Drop bait for pursuers' : 'Drop items'}
-      width="300px"
-      side="top"
-      trigger={
-        <Button size="sm" variant={pursuit ? 'secondary' : 'ghost'} icon="coins">
-          {pursuit ? 'Drop bait' : 'Drop items'}
-        </Button>
-      }
-    >
-      <div className={styles.popoverForm}>
-        <MemberSelect
-          members={members}
-          value={memberId}
-          onChange={(id) => {
-            setMemberId(id);
-            setChosen([]);
-          }}
-          label="Who"
-        />
-        <div className={styles.checkList}>
-          {items.map((item) => (
-            <Checkbox
-              key={item.id}
-              label={`${capitalize(item.name)}${item.quantity > 1 ? ` (one of ${item.quantity})` : ''}`}
-              checked={chosen.includes(item.id)}
-              onCheckedChange={(checked) =>
-                setChosen((list) => (checked ? [...list, item.id] : list.filter((id) => id !== item.id)))
-              }
-            />
-          ))}
-        </div>
-        <Field label="Gold pieces">
-          <NumberInput
-            value={gold}
-            onChange={setGold}
-            min={0}
-            max={purseGold(member)}
-            maxReason={member ? goldReason(member) : undefined}
-            width={6}
-          />
-        </Field>
-        <p className={styles.choiceHint}>
-          {pursuit
-            ? 'Items dropped during a chase are lost. Coins tempt clever pursuers, while food tempts hungry ones.'
-            : 'Dropped goods stay on the floor here. Dropping items takes one round.'}
-        </p>
-        {error && <Banner tone="danger">{error}</Banner>}
-        <Button
-          size="sm"
-          variant="primary"
-          loading={pending}
-          disabled={chosen.length === 0 && !gold}
-          disabledReason="Nothing is chosen yet."
-          onClick={() => void drop()}
-        >
-          Drop
-        </Button>
-      </div>
-    </Popover>
   );
 }
 

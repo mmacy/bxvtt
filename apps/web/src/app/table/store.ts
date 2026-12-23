@@ -17,6 +17,7 @@ import type {
   LevelRef,
   MapPing,
   Notes,
+  Presence,
   PersonActivity,
   Role,
   ServerMessage,
@@ -83,6 +84,8 @@ export interface TableData {
   table: TableDetail | null;
   /** The IDs of the connected users. */
   online: readonly string[];
+  /** The IDs of the members who are away, in a game with no referee. */
+  away: readonly string[];
   /** What the other people in a game with no referee are in the middle of. Always empty at a table with a referee. */
   activities: readonly PersonActivity[];
   /** The game for this user's role, or `null` in the lobby. */
@@ -178,6 +181,7 @@ export function initialTableData(tableId: string): TableData {
     role: null,
     table: null,
     online: [],
+    away: [],
     activities: [],
     game: null,
     declarations: null,
@@ -281,6 +285,11 @@ function modeStartSeq(
   return feed.at(-1)?.seq ?? 0;
 }
 
+/** Who is away, from a presence that a table with a referee sends without the list. */
+function awayIds(presence: Presence): readonly string[] {
+  return (presence.away ?? []).map((person) => person.user_id);
+}
+
 /**
  * Computes the change one server message makes to the table state. It never mutates `state`.
  *
@@ -310,6 +319,7 @@ export function reduceServerMessage(
         rejoinRequests: message.rejoin_requests ?? [],
         table: message.table,
         online: message.presence.online,
+        away: awayIds(message.presence),
         activities: message.activities ?? [],
         game,
         declarations: message.declarations,
@@ -328,7 +338,7 @@ export function reduceServerMessage(
       };
     }
     case 'presence':
-      return { online: message.presence.online };
+      return { online: message.presence.online, away: awayIds(message.presence) };
     case 'table':
       return { table: message.table, role: roleFromTable(message.table, state.user?.id, state.role) };
     case 'game': {

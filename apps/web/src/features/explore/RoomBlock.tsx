@@ -1,4 +1,4 @@
-import { encounterAudience, roomName } from '@bxvtt/shared/text';
+import { capitalizeFirst, encounterAudience, roomName } from '@bxvtt/shared/text';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   TOWN_PLACE,
@@ -154,7 +154,7 @@ export function RoomBlock() {
   const met = encounterAudience(text);
   const blocked =
     mode === 'encounter' || mode === 'battle' || mode === 'tactical'
-      ? `You can't do this while ${met.text} ${met.plural ? 'are' : 'is'} here.`
+      ? `${capitalizeFirst(met.text)} ${met.plural ? 'are' : 'is'} here.`
       : null;
   const fighting = mode === 'battle' || mode === 'tactical';
   const listed = things !== null && things.rows > 0;

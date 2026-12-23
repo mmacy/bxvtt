@@ -20,9 +20,11 @@ interface CombatUiState {
   /** The beat on screen and the round's number of beats, while a round plays back on the board, or `null`. */
   beatOf: { index: number; total: number } | null;
   setBeatOf: (beatOf: { index: number; total: number } | null) => void;
-  /** How many times the action bar has asked the encounter panel to open its Flee menu. */
+  /** How many times a key has asked the encounter panel to open its Flee menu, and its list of speakers. */
   fleeMenuRequests: number;
   requestFleeMenu: () => void;
+  talkMenuRequests: number;
+  requestTalkMenu: () => void;
   /** Whether a round is playing back, and how to skip it. */
   playing: boolean;
   skip: (() => void) | null;
@@ -50,6 +52,8 @@ export const useCombatUi = create<CombatUiState>()((set) => ({
     ),
   fleeMenuRequests: 0,
   requestFleeMenu: () => set((state) => ({ fleeMenuRequests: state.fleeMenuRequests + 1 })),
+  talkMenuRequests: 0,
+  requestTalkMenu: () => set((state) => ({ talkMenuRequests: state.talkMenuRequests + 1 })),
   playing: false,
   skip: null,
   fresh: false,
@@ -65,6 +69,7 @@ export function resetCombatUi(): void {
     mapShown: false,
     beatOf: null,
     fleeMenuRequests: 0,
+    talkMenuRequests: 0,
     playing: false,
     skip: null,
     fresh: false,
