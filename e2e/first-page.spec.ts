@@ -190,6 +190,8 @@ test('a person who comes back finds a game in each phase', async ({ crew }, test
   await client.sendCommand(won.id, { command_type: 'move_party', direction: 'east' });
   await client.createTable({ kind: 'no_referee', adventure_id: 'builtin-barrow' });
   await begin(adventure.id);
+  // The server notes when a game was played to the second, so the last one is played in a later second.
+  await page.waitForTimeout(1100);
   const bell = await begin('sample:the-drowned-bell', 'priory');
   await ben.client.joinTable(bell.invite_code);
 
