@@ -301,7 +301,7 @@ export async function createTable(
 }
 
 /**
- * Waits until a condition holds, checking every 20 ms.
+ * Waits until a condition holds, checking every 5 ms.
  *
  * @param condition - The condition.
  * @param timeoutMs - How long to wait.
@@ -310,7 +310,7 @@ export async function waitFor(condition: () => boolean, timeoutMs = 5000): Promi
   const deadline = Date.now() + timeoutMs;
   while (!condition()) {
     if (Date.now() > deadline) throw new Error('The condition did not hold in time.');
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await new Promise((resolve) => setTimeout(resolve, 5));
   }
 }
 

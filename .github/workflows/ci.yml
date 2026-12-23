@@ -40,9 +40,9 @@ jobs:
             echo "app=false" >> "$GITHUB_OUTPUT"
           fi
 
-  check:
+  static:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -54,6 +54,34 @@ jobs:
       - run: npm run typecheck:e2e
       - run: npm run lint
       - run: npm run format:check
+      - run: npm run build
+
+  # The web client's tests need no bxapi, so they run apart from the tests that wait on it. The two jobs name the same
+  # Vitest project, one to run it and one to leave it out, so a new project runs in `unit (server)`.
+  unit-web:
+    name: unit (web)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test -- --project web
+
+  unit-server:
+    name: unit (server)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
 
       # The server tests call a real bxapi, so start one from its repository.
       # .bxapi-version names the bxapi release this version of bxvtt is built and tested on. The release workflow
@@ -80,11 +108,11 @@ jobs:
           cat "$RUNNER_TEMP/bxapi.log"
           exit 1
 
-      - run: npm test
+      - run: npm test -- --project '!web'
       - run: node adventures/tools/check.mjs --no-maps
-      - run: npm run build
 
-  # The suite runs in four shards on separate runners. Each shard starts its own bxapi and bxvtt server.
+  # The suite runs in five shards on separate runners. Each shard starts its own bxapi and bxvtt server. e2e/shards.mjs
+  # splits the spec files by how long each one takes.
   e2e:
     needs: changes
     if: needs.changes.outputs.app == 'true'
@@ -93,8 +121,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
-    name: e2e (${{ matrix.shard }}/4)
+        shard: [1, 2, 3, 4, 5]
+    name: e2e (${{ matrix.shard }}/5)
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -132,12 +160,14 @@ jobs:
       # built client and its Content Security Policy.
       - run: npm run build
       - run: npx playwright install --with-deps chromium
-      # The restart project depends on the chromium project, and Playwright puts a project and its dependents in one
-      # shard. So the shards split the chromium project, and the last shard runs the restart spec on its own after.
-      - run: npx playwright test --project=chromium --shard=${{ matrix.shard }}/4
+      - name: Run the shard's spec files
+        run: |
+          files=$(node e2e/shards.mjs ${{ matrix.shard }}/5)
+          npx playwright test --project=chromium $files
         env:
           E2E_WORKERS: 2
-      - if: matrix.shard == 4
+      # The restart project depends on the chromium project, so the last shard runs the restart spec on its own after.
+      - if: matrix.shard == 5
         run: npx playwright test --project=restart --no-deps
         env:
           E2E_WORKERS: 1
@@ -154,3 +184,21 @@ jobs:
             test-results-restart/
             .data/e2e/*.log
           retention-days: 7
+
+  # Passes only when every other job has passed, so a merge has one check to wait for. The browser suite counts as
+  # passed when `changes` says that it doesn't apply.
+  check:
+    needs: [changes, static, unit-web, unit-server, e2e]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          RESULTS: ${{ needs.changes.result }} ${{ needs.static.result }} ${{ needs.unit-web.result }} ${{ needs.unit-server.result }}
+          E2E: ${{ needs.e2e.result }}
+          APP: ${{ needs.changes.outputs.app }}
+        run: |
+          echo "changes, static, unit (web), unit (server): $RESULTS"
+          echo "e2e: $E2E"
+          [ "$RESULTS" = 'success success success success' ]
+          [ "$E2E" = success ] || { [ "$E2E" = skipped ] && [ "$APP" = false ]; }

@@ -3,19 +3,20 @@ import { describe, expect, it } from 'vitest';
 import { useRefereePerson, useTableUi } from '@/app';
 import type { Snapshot } from '@/app/testing/fixtures';
 import { renderWithTable } from '@/app/testing/renderWithTable';
-import { RefereePanel } from '../RefereePanel';
 import { commandResult } from '../testing/helpers';
 import { BRENNA, HILD, MIREL, peopleApi, peopleSnapshot, WREN } from '../testing/people';
+import { SectionAlone } from '../testing/SectionAlone';
+import { QuickActions } from './QuickActions';
+import { RefereePanel } from '../RefereePanel';
 
 function renderPanel(snapshot: Snapshot = peopleSnapshot()) {
   const api = peopleApi();
   api.sendCommand.mockResolvedValue(commandResult(snapshot));
-  return renderWithTable(<RefereePanel />, { snapshot, api });
+  return renderWithTable(<SectionAlone section={QuickActions} />, { snapshot, api });
 }
 
 async function openItem(name: RegExp, snapshot?: Snapshot) {
   const rendered = renderPanel(snapshot);
-  await rendered.user.click(screen.getByRole('tab', { name: 'Quick actions' }));
   await rendered.user.click(await screen.findByRole('button', { name }));
   const sent = () => rendered.api.sendCommand.mock.calls.map((call) => call[1]);
   return { ...rendered, sent };
@@ -28,7 +29,7 @@ function fact(label: string): string | null | undefined {
 
 describe('A request to open a person', () => {
   it('turns to the Act tab, opens the person, moves focus to them, and ends the request', async () => {
-    renderPanel();
+    renderWithTable(<RefereePanel />, { snapshot: peopleSnapshot(), api: peopleApi() });
     expect(screen.getByRole('tab', { name: 'Quick actions' })).toHaveAttribute('aria-selected', 'false');
     act(() => useRefereePerson.getState().show(MIREL));
     const item = await screen.findByRole('button', { name: /^Mirel/ });
@@ -49,8 +50,7 @@ describe('A request to open a person', () => {
 
 describe('Retainers and companions', () => {
   it('lists them in marching order before the other actions, and after ending an encounter', async () => {
-    const { user, unmount } = renderPanel();
-    await user.click(screen.getByRole('tab', { name: 'Quick actions' }));
+    const { unmount } = renderPanel();
     const group = screen.getByRole('region', { name: 'Retainers and companions' });
     await screen.findByRole('button', { name: /^Add a companion/ });
     const names = [...group.querySelectorAll('h3 > button')].map((button) => button.textContent);
@@ -63,8 +63,7 @@ describe('Retainers and companions', () => {
     const regions = () => screen.getAllByRole('region').map((region) => region.getAttribute('aria-label'));
     expect(regions().slice(0, 2)).toEqual(['Retainers and companions', 'Party']);
     unmount();
-    const fight = renderPanel(peopleSnapshot({ stage: 'encounter' }));
-    await fight.user.click(screen.getByRole('tab', { name: 'Quick actions' }));
+    renderPanel(peopleSnapshot({ stage: 'encounter' }));
     expect(regions().slice(0, 2)).toEqual(['Monsters', 'Retainers and companions']);
   });
 });

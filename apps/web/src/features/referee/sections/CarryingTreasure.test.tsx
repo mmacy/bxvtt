@@ -4,9 +4,10 @@ import { screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
 import { renderWithTable } from '@/app/testing/renderWithTable';
-import { RefereePanel } from '../RefereePanel';
 import { commandResult, refereeApi } from '../testing/helpers';
 import { carriesTreasureRuleApplies } from './CarryingTreasure';
+import { SectionAlone } from '../testing/SectionAlone';
+import { QuickActions } from './QuickActions';
 
 type Mode = 'none' | 'basic' | 'detailed';
 
@@ -37,7 +38,6 @@ function snapshotUnder(mode: Mode | null, carrying: readonly string[] = []): Sna
 }
 
 async function openAction(user: ReturnType<typeof renderWithTable>['user']) {
-  await user.click(screen.getByRole('tab', { name: 'Quick actions' }));
   await user.click(screen.getByRole('button', { name: /Carrying treasure/ }));
 }
 
@@ -59,8 +59,10 @@ describe('carriesTreasureRuleApplies', () => {
 
 describe('the Carrying treasure quick action', () => {
   it.each<Mode | null>(['detailed', 'none', null])('is absent under %s encumbrance', async (mode) => {
-    const { user } = renderWithTable(<RefereePanel />, { snapshot: snapshotUnder(mode), api: refereeApi() });
-    await user.click(screen.getByRole('tab', { name: 'Quick actions' }));
+    renderWithTable(<SectionAlone section={QuickActions} />, {
+      snapshot: snapshotUnder(mode),
+      api: refereeApi(),
+    });
     expect(screen.queryByRole('button', { name: /Carrying treasure/ })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Give or take coins/ })).toBeInTheDocument();
   });
@@ -69,7 +71,7 @@ describe('the Carrying treasure quick action', () => {
     const api = refereeApi();
     const snapshot = snapshotUnder('basic', ['character-0003']);
     api.sendCommand.mockResolvedValue(commandResult(snapshot));
-    const { user, store } = renderWithTable(<RefereePanel />, { snapshot, api });
+    const { user, store } = renderWithTable(<SectionAlone section={QuickActions} />, { snapshot, api });
     await openAction(user);
     expect(
       await screen.findByText('Members who carry a significant amount of treasure move more slowly.'),
@@ -101,7 +103,7 @@ describe('the Carrying treasure quick action', () => {
         rejections: [{ code: 'session.command.unknown_member', params: { character: 'character-0001' } }],
       }),
     );
-    const { user } = renderWithTable(<RefereePanel />, { snapshot, api });
+    const { user } = renderWithTable(<SectionAlone section={QuickActions} />, { snapshot, api });
     await openAction(user);
     const flip = await screen.findByRole('switch', { name: 'Brenna carries treasure' });
     await user.click(flip);
@@ -126,7 +128,7 @@ describe('the Carrying treasure quick action', () => {
       }),
     );
     api.getGame.mockResolvedValue(snapshot.game as never);
-    const { user } = renderWithTable(<RefereePanel />, { snapshot, api });
+    const { user } = renderWithTable(<SectionAlone section={QuickActions} />, { snapshot, api });
     await openAction(user);
     await user.click(await screen.findByRole('switch', { name: 'Brenna carries treasure' }));
     await waitFor(() => expect(api.getGame).toHaveBeenCalled());

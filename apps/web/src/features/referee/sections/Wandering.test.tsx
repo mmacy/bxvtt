@@ -1,14 +1,16 @@
 import type { EncounterTable } from '@bxvtt/shared/bxapi';
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import bell from '../../../../../../adventures/the-drowned-bell.json';
 import { useTableUi } from '@/app';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { renderWithTable, type FakeApi } from '@/app/testing/renderWithTable';
 import type { Adventure, LevelSpec } from '../model/adventure';
-import { RefereePanel } from '../RefereePanel';
 import { refereeApi } from '../testing/helpers';
 import { groupRows } from './Wandering';
+import { SectionAlone } from '../testing/SectionAlone';
+import { AreaKey } from './AreaKey';
+import { HereNow } from './HereNow';
 
 type Row = EncounterTable['rows'][number];
 
@@ -77,7 +79,7 @@ interface Options {
 /** The panel loads an adventure once per game, so each render plays a game of its own. */
 let games = 0;
 
-async function renderRefereePanel(adventure: Adventure, options: Options = {}) {
+function renderTables(adventure: Adventure, options: Options = {}) {
   const api: FakeApi = refereeApi();
   api.getAdventureDocument.mockResolvedValue(adventure as unknown as Record<string, unknown>);
   const rules = api.rules.getMockImplementation();
@@ -97,11 +99,11 @@ async function renderRefereePanel(adventure: Adventure, options: Options = {}) {
   });
   const snapshot = fixtureSnapshot('exploring', 'referee');
   if (snapshot.game) snapshot.game.session_id = `wandering-${(games += 1)}`;
-  const rendered = renderWithTable(<RefereePanel />, { snapshot, api });
-  if (options.section === 'Key')
-    await rendered.user.click(screen.getByRole('tab', { name: 'Adventure key' }));
-  // The Key tab stays mounted behind Now, so a query scoped to the tab on screen finds one copy.
-  return { ...rendered, api, store: rendered.store, view: within(await screen.findByRole('tabpanel')) };
+  const rendered = renderWithTable(<SectionAlone section={options.section === 'Key' ? AreaKey : HereNow} />, {
+    snapshot,
+    api,
+  });
+  return { ...rendered, api, store: rendered.store, view: within(rendered.container) };
 }
 
 beforeEach(() => useTableUi.getState().reset());
@@ -118,7 +120,7 @@ describe('how a table is printed', () => {
         row(12, 'Wreckers looking for salvage', '1d4'),
       ],
     });
-    const { view } = await renderRefereePanel(adventureWith({ table: dice2d6 }));
+    const { view } = renderTables(adventureWith({ table: dice2d6 }));
     const grid = await view.findByRole('table', { name: 'Wandering monsters: The wrecked wing' });
     expect(within(grid).getByRole('columnheader', { name: '2d6' })).toBeVisible();
     expect(within(grid).getByRole('columnheader', { name: 'Encounter' })).toBeVisible();
@@ -140,7 +142,7 @@ describe('how a table is printed', () => {
         row(96, 'Rival adventurers', '1d4', 100),
       ],
     });
-    const { view } = await renderRefereePanel(adventureWith({ table: percentile }));
+    const { view } = renderTables(adventureWith({ table: percentile }));
     const grid = await view.findByRole('table', { name: /^Wandering monsters/ });
     expect(within(grid).getByRole('columnheader', { name: '1d100' })).toBeVisible();
     expect(within(grid).getByRole('row', { name: '1 to 30 Giant rats 2d6' })).toBeVisible();
@@ -158,7 +160,7 @@ describe('how a table is printed', () => {
         row(4, 'Red Thumb goblins', '1d4'),
       ],
     });
-    const { view } = await renderRefereePanel(adventureWith({ table: legacy as EncounterTable }));
+    const { view } = renderTables(adventureWith({ table: legacy as EncounterTable }));
     const grid = await view.findByRole('table', { name: /^Wandering monsters/ });
     expect(within(grid).getByRole('columnheader', { name: '1d20' })).toBeVisible();
     expect(within(grid).getByRole('row', { name: '1 to 3 Giant rats 1d6' })).toBeVisible();
@@ -172,8 +174,9 @@ describe('how a table is printed', () => {
     if (!exploration) throw new Error('The snapshot has no referee state.');
     exploration.wandering_counter = 1;
     exploration.noise_since_check = true;
-    renderWithTable(<RefereePanel />, { snapshot, api: refereeApi() });
-    const now = within(await screen.findByRole('tabpanel'));
+    const now = within(
+      renderWithTable(<SectionAlone section={HereNow} />, { snapshot, api: refereeApi() }).container,
+    );
     expect(await now.findByText('Wandering monsters: 1 in 6 every 2 turns')).toBeVisible();
     expect(now.getByText('1 of 2 turns since the last check.')).toBeVisible();
     expect(now.getByText('Made noise')).toBeVisible();
@@ -185,7 +188,7 @@ describe('the table label', () => {
     const adventure = adventureWith({
       table: table({ label: 'The wrecked wing', rows: [row(1, 'Rats', '1d6')] }),
     });
-    const { view } = await renderRefereePanel(adventure);
+    const { view } = renderTables(adventure);
     expect(await view.findByRole('table', { name: 'Wandering monsters: The wrecked wing' })).toBeVisible();
     expect(view.getByText('The wrecked wing')).toBeVisible();
   });
@@ -195,7 +198,7 @@ describe('the table label', () => {
       { table: table({ label: "The priory on Corvane's Holm", rows: [row(1, 'Rats', '1d6')] }) },
       UNNAMED,
     );
-    const { view } = await renderRefereePanel(adventure);
+    const { view } = renderTables(adventure);
     expect(await view.findByRole('table', { name: 'Wandering monsters: Level 1' })).toBeVisible();
     expect(view.queryByText("The priory on Corvane's Holm")).toBeNull();
   });
@@ -203,7 +206,7 @@ describe('the table label', () => {
 
 describe('a level with no table of its own', () => {
   it('links to the standard table for its number and prints the rows bxapi returns', async () => {
-    const { api, user, view } = await renderRefereePanel(adventureWith({ table: null }, UNNAMED), {
+    const { api, user, view } = renderTables(adventureWith({ table: null }, UNNAMED), {
       standard: STANDARD,
     });
     const link = await view.findByRole('button', { name: 'Standard table for dungeon level 1' });
@@ -219,7 +222,7 @@ describe('a level with no table of its own', () => {
   });
 
   it('keeps the check line and opens the wandering tables while the rows load, and when they fail', async () => {
-    const { user, view } = await renderRefereePanel(adventureWith({ table: null }), { standard: null });
+    const { user, view } = renderTables(adventureWith({ table: null }), { standard: null });
     expect(await view.findByText('Wandering monsters: 1 in 6 every 2 turns')).toBeVisible();
     const link = await view.findByRole('button', { name: 'Standard table for dungeon level 1' });
     await waitFor(() => expect(view.queryByRole('table', { name: /^Wandering monsters/ })).toBeNull());
@@ -231,7 +234,7 @@ describe('a level with no table of its own', () => {
 describe('a level with checks off', () => {
   it('shows one line and no table, even when the level has rows', async () => {
     const own = table({ rows: [row(1, 'Rats', '1d6')] });
-    const { view } = await renderRefereePanel(adventureWith({ enabled: false, table: own }));
+    const { view } = renderTables(adventureWith({ enabled: false, table: own }));
     expect(await view.findByText('No wandering monsters on this level.')).toBeVisible();
     expect(view.queryByRole('table', { name: /^Wandering monsters/ })).toBeNull();
     expect(view.queryByText(/in 6 every/)).toBeNull();
@@ -239,7 +242,7 @@ describe('a level with checks off', () => {
   });
 
   it('asks bxapi for no standard table', async () => {
-    const { api, view } = await renderRefereePanel(adventureWith({ enabled: false, table: null }), {
+    const { api, view } = renderTables(adventureWith({ enabled: false, table: null }), {
       standard: STANDARD,
     });
     expect(await view.findByText('No wandering monsters on this level.')).toBeVisible();
@@ -257,8 +260,7 @@ describe('a level with a chance of 0', () => {
     const api = refereeApi();
     const adventure = adventureWith({ chance_in_six: 0, table: table({ rows: [row(1, 'Rats', '1d6')] }) });
     api.getAdventureDocument.mockResolvedValue(adventure as unknown as Record<string, unknown>);
-    renderWithTable(<RefereePanel />, { snapshot, api });
-    const now = within(await screen.findByRole('tabpanel'));
+    const now = within(renderWithTable(<SectionAlone section={HereNow} />, { snapshot, api }).container);
     expect(await now.findByText('Wandering monsters: 0 in 6 every 2 turns')).toBeVisible();
     expect(now.getByText(/since the last check\./)).toBeVisible();
     expect(now.getByText('Made noise')).toBeVisible();
@@ -272,7 +274,7 @@ describe('the Key tab', () => {
     const adventure = structuredClone(bell.payload) as unknown as Adventure;
     for (const level of adventure.dungeons.flatMap((dungeon) => dungeon.levels))
       Object.assign(level, NO_TEXT);
-    const { user, view } = await renderRefereePanel(adventure, { section: 'Key' });
+    const { user, view } = renderTables(adventure, { section: 'Key' });
     const summaries = await view.findAllByText('Wandering monsters', { selector: 'summary' });
     expect(summaries).toHaveLength(3);
     const first = summaries[0] as HTMLElement;
@@ -282,7 +284,7 @@ describe('the Key tab', () => {
   });
 
   it('names both parts of a block that has notes and checks', async () => {
-    const { view } = await renderRefereePanel(structuredClone(bell.payload) as unknown as Adventure, {
+    const { view } = renderTables(structuredClone(bell.payload) as unknown as Adventure, {
       section: 'Key',
     });
     expect(await view.findAllByText('Level notes and wandering monsters')).not.toHaveLength(0);
@@ -290,7 +292,7 @@ describe('the Key tab', () => {
 
   it('holds the notes and then the line for checks off, under "Level notes"', async () => {
     const adventure = adventureWith({ enabled: false }, { referee_notes: 'Water laps at every door.' });
-    const { user, view } = await renderRefereePanel(adventure, { section: 'Key' });
+    const { user, view } = renderTables(adventure, { section: 'Key' });
     const summary = await view.findByText('Level notes', { selector: 'summary' });
     await user.click(summary);
     const block = summary.closest('details') as HTMLElement;
@@ -309,7 +311,7 @@ describe('the Key tab', () => {
     const second = adventure.dungeons[0]?.levels[1];
     if (!second) throw new Error('The sample has no second level.');
     Object.assign(second, { referee_notes: '  ', guidance: 'Speak of the dust.' });
-    const { user, view } = await renderRefereePanel(adventure, { section: 'Key' });
+    const { user, view } = renderTables(adventure, { section: 'Key' });
     const [first, other] = await view.findAllByText(/^Level notes/, { selector: 'summary' });
     await user.click(first as HTMLElement);
     const notes = (first as HTMLElement).closest('details') as HTMLElement;
@@ -330,7 +332,7 @@ describe('the Key tab', () => {
       Object.assign(level, NO_TEXT);
       level.wandering.enabled = false;
     }
-    const { view } = await renderRefereePanel(adventure, { section: 'Key' });
+    const { view } = renderTables(adventure, { section: 'Key' });
     await view.findByRole('heading', { name: 'The Undercroft' });
     expect(view.queryByText(/wandering monsters|level notes/i, { selector: 'summary' })).toBeNull();
     expect(view.queryByText('No wandering monsters on this level.')).toBeNull();
@@ -343,7 +345,7 @@ describe('the Key tab', () => {
       Object.assign(level, blank);
       level.wandering.enabled = level.number !== 1;
     }
-    const { view } = await renderRefereePanel(adventure, { section: 'Key' });
+    const { view } = renderTables(adventure, { section: 'Key' });
     // Levels 2 and 3 check and have no notes, and level 1 has neither.
     const summaries = await view.findAllByText('Wandering monsters', { selector: 'summary' });
     expect(summaries).toHaveLength(2);
@@ -356,7 +358,7 @@ describe('the Key tab', () => {
       { chance_in_six: 0, table: table({ rows: [row(1, 'Rats', '1d6')] }) },
       { referee_notes: 'Water laps at every door.' },
     );
-    const { user, view } = await renderRefereePanel(adventure, { section: 'Key' });
+    const { user, view } = renderTables(adventure, { section: 'Key' });
     const summaries = await view.findAllByText('Level notes and wandering monsters', { selector: 'summary' });
     await user.click(summaries[0] as HTMLElement);
     const block = (summaries[0] as HTMLElement).closest('details') as HTMLElement;
@@ -366,7 +368,7 @@ describe('the Key tab', () => {
 
   it('keeps the link to the standard table when the table fails to load', async () => {
     const adventure = adventureWith({ table: null }, NO_TEXT);
-    const { user, view } = await renderRefereePanel(adventure, { section: 'Key', standard: null });
+    const { user, view } = renderTables(adventure, { section: 'Key', standard: null });
     const summaries = await view.findAllByText('Wandering monsters', { selector: 'summary' });
     await user.click(summaries[0] as HTMLElement);
     const block = (summaries[0] as HTMLElement).closest('details') as HTMLElement;
@@ -385,7 +387,7 @@ describe('a level with no wandering settings', () => {
       Object.assign(level, NO_TEXT);
       delete (level as { wandering?: unknown }).wandering;
     }
-    const { view } = await renderRefereePanel(adventure);
+    const { view } = renderTables(adventure);
     await view.findByRole('heading', { name: 'The Undercroft' });
     expect(view.queryByText(/wandering monsters/i)).toBeNull();
     expect(view.queryByText(/Standard table/)).toBeNull();
@@ -410,7 +412,7 @@ describe('the standard table on Now', () => {
       level.name = '';
       level.wandering.table = null;
     }
-    const { api, store, view } = await renderRefereePanel(adventure, { standard: standardFor });
+    const { api, store, view } = renderTables(adventure, { standard: standardFor });
     expect(await view.findByRole('table', { name: 'Wandering monsters: Level 1' })).toBeVisible();
     expect(view.getByText('Monsters of level 1')).toBeVisible();
     act(() => {
@@ -433,7 +435,7 @@ describe('the standard table on Now', () => {
   });
 
   it('asks once more after a failed read, and prints the rows when that read works', async () => {
-    const { api, view } = await renderRefereePanel(adventureWith({ table: null }, UNNAMED), {
+    const { api, view } = renderTables(adventureWith({ table: null }, UNNAMED), {
       standard: STANDARD,
       failFirst: 1,
     });

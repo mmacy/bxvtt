@@ -7,6 +7,8 @@ import { renderWithTable } from '@/app/testing/renderWithTable';
 import { giveLoad } from '../town/testKit';
 import { RefereePanel } from './RefereePanel';
 import { commandResult, refereeApi } from './testing/helpers';
+import { QuickActions } from './sections/QuickActions';
+import { SectionAlone } from './testing/SectionAlone';
 
 describe('RefereePanel', () => {
   it('shows the key for where the party stands', async () => {
@@ -114,12 +116,32 @@ describe('RefereePanel', () => {
     );
   });
 
+  it('reveals a hidden objective from the story state', async () => {
+    const api = refereeApi();
+    const snapshot = fixtureSnapshot('exploring', 'referee');
+    api.sendCommand.mockResolvedValue(commandResult(snapshot));
+    const { user } = renderWithTable(<RefereePanel />, { snapshot, api });
+    await user.click(screen.getByRole('tab', { name: 'Quests, flags, gates, and triggers' }));
+    const objective = (await screen.findByText('Learn where the brothers hid the Hand')).closest('li');
+    if (!objective) throw new Error('no objective row');
+    expect(within(objective).getByText('Hidden')).toBeInTheDocument();
+    await user.click(within(objective).getByRole('button', { name: 'Reveal' }));
+    await waitFor(() =>
+      expect(api.sendCommand).toHaveBeenCalledWith(
+        expect.any(String),
+        { command_type: 'reveal_objective', quest_id: 'saints_hand', objective_id: 'learn_where' },
+        expect.any(Number),
+      ),
+    );
+  });
+});
+
+describe('the quick actions', () => {
   it('warns before a grant of coins that could leave the receiver unable to move', async () => {
     const api = refereeApi();
     const snapshot = fixtureSnapshot('exploring', 'referee');
     giveLoad(snapshot, 'Wren', { carried: 1500 });
-    const { user } = renderWithTable(<RefereePanel />, { snapshot, api });
-    await user.click(screen.getByRole('tab', { name: 'Quick actions' }));
+    const { user } = renderWithTable(<SectionAlone section={QuickActions} />, { snapshot, api });
     await user.click(screen.getByRole('button', { name: /Give or take coins/ }));
     await user.click(await screen.findByRole('combobox', { name: /Receiver/ }));
     await user.click(await screen.findByRole('option', { name: /^Wren/ }));
@@ -136,7 +158,6 @@ describe('RefereePanel', () => {
     expect(screen.getByRole('button', { name: 'Grant coins' })).toBeEnabled();
   });
 
-  // This test renders the full referee panel and drives a form, which can pass 5 seconds on a busy machine.
   it('shows bxapi’s refusal next to the form', async () => {
     const api = refereeApi();
     const snapshot = fixtureSnapshot('exploring', 'referee');
@@ -146,8 +167,7 @@ describe('RefereePanel', () => {
         rejections: [{ code: 'session.command.no_door', params: { x: 0, y: 0 } }],
       }),
     );
-    const { user } = renderWithTable(<RefereePanel />, { snapshot, api });
-    await user.click(screen.getByRole('tab', { name: 'Quick actions' }));
+    const { user } = renderWithTable(<SectionAlone section={QuickActions} />, { snapshot, api });
     await user.click(screen.getByRole('button', { name: /Change a door/ }));
     await user.click(await screen.findByRole('combobox', { name: /Dungeon/ }));
     await user.click(await screen.findByRole('option', { name: /Corvane/ }));
@@ -170,45 +190,24 @@ describe('RefereePanel', () => {
       expect.objectContaining({ command_type: 'set_door_state', x: 0, y: 0, direction: 'north', open: true }),
       expect.any(Number),
     );
-  }, 15_000);
+  });
 
   it('asks for missing fields before it sends anything', async () => {
     const api = refereeApi();
-    const { user } = renderWithTable(<RefereePanel />, {
+    const { user } = renderWithTable(<SectionAlone section={QuickActions} />, {
       snapshot: fixtureSnapshot('exploring', 'referee'),
       api,
     });
-    await user.click(screen.getByRole('tab', { name: 'Quick actions' }));
     await user.click(screen.getByRole('button', { name: /Add a journal entry/ }));
     await user.click(await screen.findByRole('button', { name: 'Add entry' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Fix 1 highlighted field.');
     expect(api.sendCommand).not.toHaveBeenCalled();
   });
 
-  it('reveals a hidden objective from the story state', async () => {
-    const api = refereeApi();
-    const snapshot = fixtureSnapshot('exploring', 'referee');
-    api.sendCommand.mockResolvedValue(commandResult(snapshot));
-    const { user } = renderWithTable(<RefereePanel />, { snapshot, api });
-    await user.click(screen.getByRole('tab', { name: 'Quests, flags, gates, and triggers' }));
-    const objective = (await screen.findByText('Learn where the brothers hid the Hand')).closest('li');
-    if (!objective) throw new Error('no objective row');
-    expect(within(objective).getByText('Hidden')).toBeInTheDocument();
-    await user.click(within(objective).getByRole('button', { name: 'Reveal' }));
-    await waitFor(() =>
-      expect(api.sendCommand).toHaveBeenCalledWith(
-        expect.any(String),
-        { command_type: 'reveal_objective', quest_id: 'saints_hand', objective_id: 'learn_where' },
-        expect.any(Number),
-      ),
-    );
-  });
-
   it('says why a command is unavailable in the current mode, from the command catalog', async () => {
     const api = refereeApi();
     const snapshot = fixtureSnapshot('town', 'referee');
-    const { user } = renderWithTable(<RefereePanel />, { snapshot, api });
-    await user.click(screen.getByRole('tab', { name: 'Quick actions' }));
+    const { user } = renderWithTable(<SectionAlone section={QuickActions} />, { snapshot, api });
     await user.click(screen.getByRole('button', { name: /Spawn an NPC party/ }));
     const spawn = await screen.findByRole('button', { name: 'Spawn party' });
     const sentence = 'You can spawn an NPC party only while exploring.';
@@ -221,11 +220,10 @@ describe('RefereePanel', () => {
 
   it('keeps a command form usable and says nothing about modes while the command is legal', async () => {
     const api = refereeApi();
-    const { user } = renderWithTable(<RefereePanel />, {
+    const { user } = renderWithTable(<SectionAlone section={QuickActions} />, {
       snapshot: fixtureSnapshot('exploring', 'referee'),
       api,
     });
-    await user.click(screen.getByRole('tab', { name: 'Quick actions' }));
     await user.click(screen.getByRole('button', { name: /Spawn an NPC party/ }));
     const spawn = await screen.findByRole('button', { name: 'Spawn party' });
     expect(spawn).not.toHaveAttribute('aria-disabled', 'true');
@@ -234,11 +232,10 @@ describe('RefereePanel', () => {
 
   it('disables Place party with the catalog reason while an encounter is open', async () => {
     const api = refereeApi();
-    const { user } = renderWithTable(<RefereePanel />, {
+    const { user } = renderWithTable(<SectionAlone section={QuickActions} />, {
       snapshot: fixtureSnapshot('encounter', 'referee'),
       api,
     });
-    await user.click(screen.getByRole('tab', { name: 'Quick actions' }));
     await user.click(screen.getByRole('button', { name: /Place the party/ }));
     const place = await screen.findByRole('button', { name: 'Place party' });
     await waitFor(() => expect(place).toHaveAttribute('aria-disabled', 'true'));
@@ -252,8 +249,10 @@ describe('RefereePanel', () => {
   it('disables Award XP for every living member when no one is alive', async () => {
     const snapshot = fixtureSnapshot('exploring', 'referee');
     for (const member of snapshot.game?.view.party ?? []) member.current_hp = 0;
-    const { user } = renderWithTable(<RefereePanel />, { snapshot, api: refereeApi() });
-    await user.click(screen.getByRole('tab', { name: 'Quick actions' }));
+    const { user } = renderWithTable(<SectionAlone section={QuickActions} />, {
+      snapshot,
+      api: refereeApi(),
+    });
     await user.click(screen.getByRole('button', { name: /Award experience/ }));
     const award = await screen.findByRole('button', { name: 'Award XP' });
     expect(award).toHaveAttribute('aria-disabled', 'true');
@@ -262,11 +261,10 @@ describe('RefereePanel', () => {
 
   it('keeps Spawn party off until the count and distance are filled in', async () => {
     const api = refereeApi();
-    const { user } = renderWithTable(<RefereePanel />, {
+    const { user } = renderWithTable(<SectionAlone section={QuickActions} />, {
       snapshot: fixtureSnapshot('exploring', 'referee'),
       api,
     });
-    await user.click(screen.getByRole('tab', { name: 'Quick actions' }));
     await user.click(screen.getByRole('button', { name: /Spawn an NPC party/ }));
     const spawn = await screen.findByRole('button', { name: 'Spawn party' });
     expect(spawn).not.toHaveAttribute('aria-disabled', 'true');

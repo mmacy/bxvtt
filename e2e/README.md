@@ -29,6 +29,14 @@ npx playwright test --project restart --no-deps
 
 Failed tests save Playwright traces, screenshots, and accessibility snapshots under `test-results/` (`npx playwright show-trace test-results/<test>/trace.zip`).
 
+## Shards in CI
+
+CI runs the suite on five runners. `e2e/shards.mjs` gives each runner whole spec files, so that the runners finish at about the same time, and `e2e/shard-seconds.json` holds how long each file took. A new spec file needs no entry: it counts as a file of typical length. When one shard takes much longer than the others, write the times of a recent run and commit the file:
+
+```sh
+gh run view <run ID> --log | node e2e/shards.mjs --measure
+```
+
 ## Start a game with no referee
 
 A spec about the play screen starts a game with no referee through the API, with `e2e/support/game.ts`, and leaves the home page to its own specs. `startGameWithNoReferee({ starter, friends })` creates the game, brings the friends in, rolls the party, and starts it in town. `gameInThePriory` also takes the party into the dungeon of *The Drowned Bell*. `openGame(page, tableId)` opens the play screen.

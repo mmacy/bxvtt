@@ -58,7 +58,10 @@ export interface Config {
    * server logs an error and sends nothing.
    */
   throwOnRefereeData: boolean;
-  /** The clock that decides who is away from a game with no referee. A test passes one that it moves by hand. */
+  /**
+   * The clock that decides who is away from a game with no referee, and that limits how fast a socket sends messages.
+   * A test passes one that it moves by hand.
+   */
   clock: Clock;
   /**
    * Rate limits. `createUser`, `join`, `failedAuth`, `failedHostKey`, and `returnLinks` count requests per network
