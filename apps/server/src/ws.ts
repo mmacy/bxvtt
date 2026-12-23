@@ -62,7 +62,12 @@ export async function buildSnapshot(
   return ctx.game.locked(tableId, async () => {
     const role = ctx.tables.roleOf(tableId, user.id);
     if (role === null) throw new ApiError('not_found', 'You are not a member of this table.');
-    const live = await ctx.game.current(tableId);
+    const refereed = ctx.tables.isRefereed(tableId);
+    const live = await ctx.game.current(tableId).catch((error: unknown) => {
+      // The people in a game that bxapi lost stay together here, to agree on a save to restore.
+      if (!refereed && error instanceof ApiError && error.code === 'game_missing') return null;
+      throw error;
+    });
     const game = live === null ? null : await ctx.game.project(live, role);
     const location = live?.view.location;
     return {
@@ -94,9 +99,8 @@ export async function buildSnapshot(
         referee: role === 'referee' ? readNotes(ctx, tableId, 'referee') : null,
       },
       server_time: now(),
-      ...(role === 'referee' || !ctx.tables.isRefereed(tableId)
-        ? { rejoin_requests: ctx.rejoin.pending(tableId) }
-        : {}),
+      ...(role === 'referee' || !refereed ? { rejoin_requests: ctx.rejoin.pending(tableId) } : {}),
+      ...(refereed ? {} : { restore_question: ctx.game.restores.question(tableId) }),
     };
   });
 }

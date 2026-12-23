@@ -253,6 +253,11 @@ const FIXED: Record<string, ProblemText> = {
     detail:
       'The game was updated after this save was made, so it no longer loads. Restore a newer save, or start a new game from the lobby.',
   },
+  restore_not_saved: {
+    title: "Couldn't restore the save",
+    detail: "The game couldn't save this moment first, so nothing changed. Try again.",
+  },
+  restore_pending: { title: "Couldn't restore the save", detail: 'Wait a moment and try again.' },
   bxapi_unavailable: {
     title: "Can't reach the game service",
     detail:
@@ -333,8 +338,14 @@ function describeKnownProblem(problem: Problem, options: DescribeOptions): Probl
     return { code, title: "You can't do that here", detail: problem.detail };
   }
   // The server names the character and says what to do: "Wren is in the party. Retire Wren first."
+  // For a second question about a restore, it says who asked the first: "Ana wants to restore “Camp”, saved at Day 1, 14:20."
   // The text here is the fallback for a problem that arrives with no detail.
-  if (code === 'game_active' || code === 'party_invalid' || code === 'duplicate_character') {
+  if (
+    code === 'game_active' ||
+    code === 'party_invalid' ||
+    code === 'duplicate_character' ||
+    code === 'restore_pending'
+  ) {
     const fixed = FIXED[code];
     const detail = problem.detail.trim() === '' ? fixed?.detail : problem.detail;
     return { code, title: fixed?.title ?? UNKNOWN_PROBLEM.title, detail: detail ?? UNKNOWN_PROBLEM.detail };

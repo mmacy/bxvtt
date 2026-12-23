@@ -2,6 +2,7 @@ import type { PlayerView, Seat } from '@bxvtt/shared/protocol';
 import { orderSeat } from '@bxvtt/shared/protocol';
 import type { Database } from '../db';
 import { num, str, strOrNull } from '../db';
+import { newId, now } from '../ids';
 
 /**
  * A seat with the stored character that became its member. `character_id` is `null` for a member that no stored
@@ -489,6 +490,7 @@ export function seatsFromRoster(
  * @param save - The save's session, and its record of the seats (`saves.seats_json`).
  * @param toSessionId - The new session.
  * @param view - The new session's player view.
+ * @returns The new session's seat records.
  */
 export function copySeats(
   db: Database,
@@ -496,7 +498,7 @@ export function copySeats(
   save: { sessionId: string; seatsJson: string | null },
   toSessionId: string,
   view: PlayerView,
-): void {
+): SeatRecord[] {
   const snapshot = parseSnapshot(save.seatsJson);
   const members = new Set(
     db.all('SELECT user_id FROM members WHERE table_id = ?', tableId).map((row) => str(row, 'user_id')),
@@ -521,6 +523,77 @@ export function copySeats(
       true,
     );
   }
+  return seats;
+}
+
+/**
+ * Makes the roster of a game with no referee agree with the seats of a restored session. Call it after
+ * {@link copySeats}, which marks the characters that had left the game.
+ *
+ * - The person in a character's seat is its player on the roster too. A character whose seat is empty goes back to the
+ *   person who made it, so that the roster doesn't name someone who took it after the save.
+ * - A character in the party that lost its roster entry after the save gets one again, while the server still has it.
+ * - A ready-made character that joined after the save never did in the restored game, so it leaves the roster.
+ * - A person's own character that joined after the save waits on the roster again. It goes back to the person who made
+ *   it, or who has their place in the game now, and who alone can bring it into the party.
+ *
+ * @param db - The database.
+ * @param tableId - The game's table ID.
+ * @param seats - The restored session's seat records.
+ * @returns The ready-made characters that left the roster.
+ */
+export function rosterFollowsSeats(db: Database, tableId: string, seats: readonly SeatRecord[]): string[] {
+  return db.transaction(() => {
+    const inParty = JSON.stringify(seats.map((seat) => seat.character_id));
+    const gone = db
+      .all(
+        `DELETE FROM roster WHERE table_id = ? AND left_game = 0
+           AND character_id NOT IN (SELECT value FROM json_each(?) WHERE value IS NOT NULL)
+           AND character_id IN (SELECT id FROM characters WHERE table_id = roster.table_id)
+         RETURNING character_id`,
+        tableId,
+        inParty,
+      )
+      .map((row) => str(row, 'character_id'));
+    db.run(
+      `UPDATE roster SET owner_user_id = m.user_id
+         FROM characters c JOIN members m ON m.user_id = coalesce(
+             (SELECT p.holder_user_id FROM moved_places p
+               WHERE p.table_id = roster.table_id AND p.user_id = c.owner_user_id),
+             c.owner_user_id)
+        WHERE roster.table_id = ? AND m.table_id = roster.table_id AND c.id = roster.character_id
+          AND roster.left_game = 0
+          AND roster.character_id NOT IN (SELECT value FROM json_each(?) WHERE value IS NOT NULL)`,
+      tableId,
+      inParty,
+    );
+    for (const seat of seats) {
+      if (seat.character_id === null) continue;
+      db.run(
+        `UPDATE roster SET owner_user_id =
+             coalesce(?, (SELECT c.owner_user_id FROM characters c WHERE c.id = roster.character_id), owner_user_id)
+          WHERE table_id = ? AND character_id = ?`,
+        seat.user_id,
+        tableId,
+        seat.character_id,
+      );
+      db.run(
+        `INSERT INTO roster (id, table_id, character_id, owner_user_id, position, added_at)
+         SELECT ?, ?, c.id, coalesce(?, c.owner_user_id),
+             (SELECT coalesce(max(position), -1) + 1 FROM roster WHERE table_id = ?), ?
+           FROM characters c
+          WHERE c.id = ? AND NOT EXISTS (SELECT 1 FROM roster WHERE table_id = ? AND character_id = c.id)`,
+        newId('ros'),
+        tableId,
+        seat.user_id,
+        tableId,
+        now(),
+        seat.character_id,
+        tableId,
+      );
+    }
+    return gone;
+  });
 }
 
 /**

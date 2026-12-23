@@ -571,7 +571,7 @@ export class RejoinService {
           ? new ApiError('rejoin_member_online', `${name} is back in the game, so the request ended.`)
           : this.alreadyEnded(tableId);
       }
-      const { signIns, places, users, feed, log } = this.ctx;
+      const { signIns, places, users, log } = this.ctx;
       const { userId, visitorId } = pending;
       // The visitor may have joined the game, or deleted their profile, since they asked. A profile that is being deleted
       // would take the place with it.
@@ -590,12 +590,11 @@ export class RejoinService {
       pending.approvedAt = Date.now();
       pending.approvedBy = user.id;
       try {
-        places.move(tableId, userId, visitorId);
+        places.move(tableId, userId, visitorId, user.id);
       } catch (error) {
         pending.state = 'pending';
         throw error;
       }
-      feed.system(tableId, user.id, 'member_rejoined', { user_id: visitorId, approved_by: user.id });
       log.info({ table: tableId, member: userId, visitor: visitorId, approver: user.id }, 'place moved');
       this.broadcast(tableId);
       return { items: this.pending(tableId) };

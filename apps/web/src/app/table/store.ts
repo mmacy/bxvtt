@@ -356,6 +356,9 @@ export function reduceServerMessage(
       return { connectionError: { code: message.code, detail: message.detail } };
     case 'rejoin_requests':
       return { rejoinRequests: message.requests };
+    case 'restore_question':
+      // No screen shows it yet.
+      return {};
   }
 }
 

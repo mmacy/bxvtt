@@ -219,7 +219,7 @@ export class ReadyMadeParties {
   ): Promise<CommandResult> {
     const { tables, game, characters } = this.ctx;
     this.ctx.away.ordered(tableId, user.id);
-    const character = await game.locked(tableId, async () => {
+    const character = await game.lockedOrder(tableId, user.id, async () => {
       tables.requireMember(tableId, user);
       const live = await game.require(tableId);
       game.checkRevision(live, request.expected_revision, user.id);

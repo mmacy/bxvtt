@@ -299,6 +299,19 @@ export function checkMayManage(ctx: Context, tableId: string, user: User, what: 
 }
 
 /**
+ * Whether the others who are here have to agree before a save of a game with no referee is restored. They don't once the
+ * game is finished, because a finished game has nothing to lose, so any person in it restores a save at once.
+ *
+ * This is the only place that knows the rule.
+ *
+ * @param ctx - The server's services.
+ * @param tableId - The game's table ID.
+ */
+export function restoreNeedsAgreement(ctx: Context, tableId: string): boolean {
+  return ctx.tables.phase(tableId) !== 'finished';
+}
+
+/**
  * Checks that a person may hand a character of a game with no referee to someone. The person who plays the character
  * gives it to another member of the game. When nobody plays it, any member takes it for themselves.
  *

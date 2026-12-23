@@ -68,6 +68,26 @@ export class Places {
   }
 
   /**
+   * Whether a person has the place in a game of the profile that owns a character, so that they may bring the character into
+   * the party while it's on the roster.
+   *
+   * @param tableId - The game's table ID.
+   * @param holderId - The person.
+   * @param characterId - The character.
+   */
+  hasPlaceOfOwner(tableId: string, holderId: string, characterId: string): boolean {
+    return (
+      this.db.get(
+        `SELECT 1 FROM moved_places p JOIN characters c ON c.owner_user_id = p.user_id
+          WHERE p.table_id = ? AND p.holder_user_id = ? AND c.id = ?`,
+        tableId,
+        holderId,
+        characterId,
+      ) !== undefined
+    );
+  }
+
+  /**
    * The places that a person hasn't said anything about since they moved, newest first.
    *
    * @param userId - The person.
@@ -115,8 +135,9 @@ export class Places {
    * @param tableId - The game's table ID.
    * @param memberId - The user ID of the member whose place it is.
    * @param visitorId - The user ID of the visitor.
+   * @param approverId - The user ID of the member who approved.
    */
-  move(tableId: string, memberId: string, visitorId: string): void {
+  move(tableId: string, memberId: string, visitorId: string, approverId: string): void {
     const { db } = this;
     db.transaction(() => {
       db.run(
@@ -156,7 +177,12 @@ export class Places {
         now(),
       );
     });
-    this.moved(tableId, memberId, visitorId, 'moved');
+    this.moved(tableId, memberId, visitorId, 'moved', () =>
+      this.ctx.feed.system(tableId, approverId, 'member_rejoined', {
+        user_id: visitorId,
+        approved_by: approverId,
+      }),
+    );
   }
 
   /**
@@ -171,8 +197,9 @@ export class Places {
       const claim = this.claim(tableId, user.id);
       // A profile that is being deleted takes nothing back, or the place would go with it.
       if (claim === null || this.ctx.signIns.isPaused(user.id)) notFound('table', tableId);
-      this.restore(claim);
-      this.ctx.feed.system(tableId, user.id, 'place_taken_back', { user_id: user.id });
+      this.restore(claim, () =>
+        this.ctx.feed.system(tableId, user.id, 'place_taken_back', { user_id: user.id }),
+      );
       this.ctx.log.info({ table: tableId, member: user.id, from: claim.holderId }, 'place taken back');
     });
   }
@@ -243,9 +270,9 @@ export class Places {
   }
 
   /** Gives a place back, and tells the people in the game and the one who had it. */
-  private restore(claim: Claim): void {
+  private restore(claim: Claim, writeLine?: () => void): void {
     this.db.transaction(() => this.giveBack(claim));
-    this.moved(claim.tableId, claim.holderId, claim.userId, 'taken_back');
+    this.moved(claim.tableId, claim.holderId, claim.userId, 'taken_back', writeLine);
   }
 
   /** Gives a place back to a person who had it, and ends the later claims to it. The caller holds a transaction. */
@@ -315,14 +342,25 @@ export class Places {
   }
 
   /** Tells the services and the people of a game that a place moved. */
-  private moved(tableId: string, fromId: string | null, toId: string, reason: 'moved' | 'taken_back'): void {
+  private moved(
+    tableId: string,
+    fromId: string | null,
+    toId: string,
+    reason: 'moved' | 'taken_back',
+    writeLine?: () => void,
+  ): void {
     const { away, hub, rejoin, tables, users, game } = this.ctx;
     if (fromId !== null) {
+      // These two before the line in the feed, because each looks at who is a member and who is here.
+      game.restores.memberMoved(tableId, fromId, toId);
       away.memberMoved(tableId, fromId, toId);
-      hub.removeUser(tableId, fromId, reason, users.get(toId)?.name);
     }
+    // Before the presence that follows says that the person is back.
+    writeLine?.();
+    if (fromId !== null) hub.removeUser(tableId, fromId, reason, users.get(toId)?.name);
     rejoin.membersChanged(tableId);
     tables.broadcastTable(tableId);
+    away.announce(tableId);
     game.broadcastState(tableId);
   }
 

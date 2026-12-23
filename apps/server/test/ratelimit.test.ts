@@ -115,13 +115,21 @@ describe('per-address rate limits', () => {
     expect((await create('203.0.113.60')).status).toBe(201);
     expect((await create('203.0.113.60')).status).toBe(429);
     expect((await create('203.0.113.61')).status).toBe(201);
-    expect(clientAddress('127.0.0.1', { 'cf-connecting-ip': '203.0.113.60' }, 'cloudflare')).toBe('203.0.113.60');
-    expect(clientAddress('::ffff:127.0.0.1', { 'x-forwarded-for': '10.0.0.1, 203.0.113.7' }, 'cloudflare')).toBe(
-      '203.0.113.7',
+    expect(clientAddress('127.0.0.1', { 'cf-connecting-ip': '203.0.113.60' }, 'cloudflare')).toBe(
+      '203.0.113.60',
     );
-    expect(clientAddress('198.51.100.20', { 'cf-connecting-ip': '203.0.113.60' }, 'cloudflare')).toBe('198.51.100.20');
-    expect(clientAddress('198.51.100.20', { 'x-forwarded-for': '203.0.113.7' }, 'cloudflare')).toBe('198.51.100.20');
-    expect(clientAddress('127.0.0.1', { 'x-forwarded-for': 'not-an-address' }, 'cloudflare')).toBe('127.0.0.1');
+    expect(
+      clientAddress('::ffff:127.0.0.1', { 'x-forwarded-for': '10.0.0.1, 203.0.113.7' }, 'cloudflare'),
+    ).toBe('203.0.113.7');
+    expect(clientAddress('198.51.100.20', { 'cf-connecting-ip': '203.0.113.60' }, 'cloudflare')).toBe(
+      '198.51.100.20',
+    );
+    expect(clientAddress('198.51.100.20', { 'x-forwarded-for': '203.0.113.7' }, 'cloudflare')).toBe(
+      '198.51.100.20',
+    );
+    expect(clientAddress('127.0.0.1', { 'x-forwarded-for': 'not-an-address' }, 'cloudflare')).toBe(
+      '127.0.0.1',
+    );
   });
 
   it('takes an address only from the header that the proxy the host named writes', () => {

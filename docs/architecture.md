@@ -220,7 +220,8 @@ Other requests follow these rules:
 - **Deleting a character:** the person who made a stored character can't delete it while another person plays it in the game.
 - **Sheets:** any member may read the stored character behind each roster entry with `GET /api/characters/{character_id}`.
 - **Saves:** any member saves. The user who made a save renames or deletes it, and any member may once that user has left. Any member may also rename or delete an autosave, because `created_by` is `null`.
-- **Referee routes:** every other route for a referee refuses the members with `referee_required`, including the one that restores a save.
+- **Restoring a save:** any member may ask, and the others who are present decide. See [Restoring by agreement](#restoring-by-agreement).
+- **Referee routes:** every other route for a referee refuses the members with `referee_required`, including the one that downloads a save's document.
 
 When a member leaves or is removed, their characters stay in the party with no player. If the member was the starter, the member who joined earliest becomes the starter. When the last member leaves, the server deletes the game and its saves. When a user deletes their profile, the characters they made leave the rosters, and a character that another user gave them returns to that user. The ready-made characters they rolled stay in the game.
 
@@ -263,6 +264,41 @@ The server keeps absences in memory. After a restart, nobody has stepped away, e
 
 `apps/server/test/no-referee-away.test.ts` tests each reason with a clock that the test moves, and plays battles to their end after each kind of absence.
 
+### Restoring by agreement
+
+Any member of a game with no referee may ask to restore a save. If nobody else is present, the server restores it at once. Otherwise the server opens a question to the others who are present, and play continues while they answer. `RestoreQuestions` in `apps/server/src/game/restores.ts` implements the questions, and each game has at most one open.
+
+The server restores the save when everyone it asked who is still present has agreed, and the asker or someone who agreed is present. A person who becomes away or leaves the game drops off the list, and one who comes back while the question is open is on it again. The game waits for each person who hasn't answered, so a person who does nothing for 2 minutes after the question opens becomes away. If a battle round or the party was already waiting for an idle person, that wait can make them away sooner, and others can then give their orders, but the person keeps their say in the question for the full 2 minutes.
+
+A question ends without a restore in these cases:
+
+- One person refuses.
+- The asker withdraws it, leaves the game, or is removed.
+- Five minutes pass.
+- The restore fails, or somebody deletes the save. The question's `failed` end states why.
+- The server restarts, because it keeps questions in memory.
+
+`restoreNeedsAgreement` in `apps/server/src/game/authority.ts` holds the one exception: in a `finished` game, any member restores a save at once.
+
+The server restores in this order, under the table's lock:
+
+1. `bxapi` restores the save into a new session, and the server reads everything it needs from that session.
+2. The server saves the current moment as an autosave, so the people can undo the restore. The limit on autosaves never removes the save being restored, or one that an open question is about, so a game can have more autosaves than the limit until the server makes the next one.
+3. The seats recorded in the save decide who plays each character, and the roster follows them.
+4. The game moves to the new session.
+
+When step 1 or 2 fails, the server deletes the new session and the game stays as it was. The server skips step 2 for a finished game, and for a game that `bxapi` no longer has.
+
+The server refuses an order that was waiting for the lock during the restore, with `revision_conflict`. The sender chose it for the game that was replaced, and `expected_revision` can't show that, because every restored session starts at revision 0. `GameService.lockedOrder` makes this check.
+
+The roster follows the seats by these rules:
+
+- **A character in the restored party:** the person in the seat is the player on the roster. If the character left the roster after the save, it gets a new entry. If the seat is empty, the roster entry goes to the person who made the character.
+- **A ready-made character that joined after the save:** it leaves the roster.
+- **A stored character that joined after the save:** it stays on the roster, outside the party. Its player is the person who made it, who can bring it into the party again.
+
+`apps/server/test/no-referee-restore.test.ts` tests each way a question ends, a failed autosave, and the roster after a restore.
+
 ### Ready-made parties
 
 One request fills the party of a game with no referee, so a person can start play without making a character by hand. `apps/server/src/ready-made.ts` makes each character with the steps of the wizard's **Roll everything**:
@@ -283,7 +319,7 @@ The server makes the characters one at a time under the table's lock and sends t
 A ready-made character belongs to its game. Its row in `characters` has the game's ID in `table_id`, a column that database layout version 18 adds, with these effects:
 
 - It isn't in the list of the person who rolled it, doesn't count toward their limit on characters, and can't join another game.
-- The server deletes it, in `bxapi` too, when it is replaced, when it leaves the roster, and when the game is deleted.
+- The server deletes it, in `bxapi` too, when it is replaced, when it leaves the roster, and when the game is deleted. A character that one of the game's saves includes leaves only the roster, so that restoring the save can bring it back. The server deletes that character with the last save that includes it, or with the game.
 - It stays when the person who rolled it leaves the game or deletes their profile.
 
 ### From gathering to finished
@@ -360,7 +396,7 @@ A game's start hour never changes, so the server can read it into a record that 
 
 - **HTTP (`/api`)** handles request-response mutations and queries, returning RFC 9457 `application/problem+json` documents with stable `code` strings on errors. Commands include `expected_revision` and an `Idempotency-Key` so concurrent clicks cannot apply against stale state; the losing request receives `409 revision_conflict` and a `table_changed` notice.
 - **WebSocket (`/ws`)** delivers live state pushes and lightweight signals. After opening a socket, the client authenticates with an `auth` frame (`token`, `table_id`, and optional `feed_after`) and receives a complete role-filtered `snapshot`. Subsequent state frames (`presence`, `table`, `game`, `declarations`, `tactical`, `annotations`, `notes`, and `rejoin_requests`) replace their respective slice wholesale, `feed` frames append one new `FeedEntry` by `seq`, and signal frames (`ping`, `notice`, `heartbeat`, `error`, and `removed`) report ephemeral events, allowing automatic recovery on reconnect or `resync`.
-- **A game the server can't load:** A snapshot of a table in play needs its `bxapi` session. When the server can't build one, it sends an `error` frame and closes the socket. The code says whether the cause ends by itself (`bxapi_unavailable`, `bxapi` is unreachable, and the client reconnects with backoff) or never does (`game_missing`, `bxapi` no longer has the session, and the client stops and offers the member a way to leave, delete, or try again). The server records the second case in the table's game summary (`missing`), so the table list shows it without opening the table, and the leave, delete, and end-game routes work without the session.
+- **A game the server can't load:** A snapshot of a table in play needs its `bxapi` session. When the server can't build one, it sends an `error` frame and closes the socket. The code says whether the cause ends by itself (`bxapi_unavailable`, `bxapi` is unreachable, and the client reconnects with backoff) or never does (`game_missing`, `bxapi` no longer has the session, and the client stops and offers the member a way to leave, delete, or try again). The server records the second case in the table's game summary (`missing`), so the table list shows it without opening the table, and the leave, delete, and end-game routes work without the session. In a game with no referee, a missing session closes no socket: the snapshot has `game: null`, so the members stay connected and can agree to restore a save.
 
 See [HTTP API, WebSocket, and SDK](reference/http-and-websocket.md) for the complete endpoint and message tables.
 

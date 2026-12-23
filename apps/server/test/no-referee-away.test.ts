@@ -1,7 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { BxvttClient, BxvttProblemError } from '@bxvtt/shared/client';
-import type { Command, GameEntry, GameState, Presence, ServerMessage } from '@bxvtt/shared/protocol';
-import type { Clock } from '../src/util';
+import type { Command, GameEntry, GameState } from '@bxvtt/shared/protocol';
 import type { TestServer, TestUser } from './helpers';
 import {
   BXAPI_URL,
@@ -13,6 +12,7 @@ import {
   waitFor,
 } from './helpers';
 import { markedAdventure } from './no-referee-adventure';
+import { clock, pass, Tab, tabs } from './tabs';
 
 const ADVENTURE_ID = 'sample:mill';
 const SEED = 715_202_612_239;
@@ -22,111 +22,6 @@ const WREN = 'character-0001';
 const ODO = 'character-0002';
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
-
-/** A clock that only the test moves. */
-class HandClock implements Clock {
-  private time = Date.now();
-  private readonly works = new Set<{ ms: number; next: number; work: () => void }>();
-
-  now = (): number => this.time;
-
-  every = (ms: number, work: () => void): (() => void) => {
-    const entry = { ms, next: this.time + ms, work };
-    this.works.add(entry);
-    return () => this.works.delete(entry);
-  };
-
-  /** Moves the time without running the repeated work. */
-  move(ms: number): void {
-    this.time += ms;
-  }
-
-  /** Runs the repeated work that is due, once each. */
-  run(): void {
-    for (const entry of this.works) {
-      if (entry.next > this.time) continue;
-      entry.next = this.time + entry.ms;
-      entry.work();
-    }
-  }
-}
-
-const clock = new HandClock();
-/** Every open tab, which answers the server while time moves. */
-const tabs = new Set<Tab>();
-
-/** A person's browser tab, whose input the test decides. */
-class Tab {
-  readonly messages: ServerMessage[] = [];
-  private inputAt = clock.now();
-
-  private constructor(
-    private readonly socket: WebSocket,
-    /** Whether the person keeps moving the pointer. */
-    public busy: boolean,
-  ) {}
-
-  static async open(server: TestServer, user: TestUser, tableId: string, busy = true): Promise<Tab> {
-    const socket = new WebSocket(server.wsUrl);
-    const tab = new Tab(socket, busy);
-    socket.addEventListener('message', (event) =>
-      tab.messages.push(JSON.parse(String(event.data)) as ServerMessage),
-    );
-    await new Promise((resolve) => socket.addEventListener('open', resolve));
-    socket.send(JSON.stringify({ type: 'auth', token: user.token, table_id: tableId }));
-    await waitFor(() => tab.count('snapshot') > 0);
-    tabs.add(tab);
-    return tab;
-  }
-
-  private count(type: ServerMessage['type']): number {
-    return this.messages.filter((message) => message.type === type).length;
-  }
-
-  /** Sends a heartbeat and waits for the answer, so the server has read what the tab said. */
-  async beat(): Promise<void> {
-    if (this.busy) this.inputAt = clock.now();
-    const before = this.count('heartbeat');
-    this.socket.send(JSON.stringify({ type: 'heartbeat', idle_ms: clock.now() - this.inputAt }));
-    await waitFor(() => this.count('heartbeat') > before);
-  }
-
-  /** The person moves the pointer, and the tab tells the server at once. */
-  async touch(): Promise<void> {
-    this.inputAt = clock.now();
-    await this.beat();
-  }
-
-  get presence(): Presence | undefined {
-    const last = this.messages.findLast(
-      (message) => message.type === 'presence' || message.type === 'snapshot',
-    );
-    return last !== undefined && 'presence' in last ? last.presence : undefined;
-  }
-
-  /** Closes the tab, and waits until the server has heard it. */
-  async close(server: TestServer, user: TestUser, tableId: string): Promise<void> {
-    tabs.delete(this);
-    const { hub } = server.server.ctx;
-    const open = hub.connectionsOf(tableId, user.id);
-    this.socket.close();
-    await waitFor(() => hub.connectionsOf(tableId, user.id) < open);
-  }
-
-  drop(): void {
-    tabs.delete(this);
-    this.socket.close();
-  }
-}
-
-/** Moves time on in steps that a heartbeat fits in, so nobody with an open tab seems gone. */
-async function pass(ms: number): Promise<void> {
-  for (let left = ms; left > 0; left -= 10 * SECOND) {
-    clock.move(Math.min(left, 10 * SECOND));
-    for (const tab of tabs) await tab.beat();
-    clock.run();
-  }
-}
 
 async function refusal(request: Promise<unknown>): Promise<string> {
   try {
@@ -962,3 +857,29 @@ describe.each(['battle', 'tactical'] as const)('a battle (%s) ends', (mode) => {
 });
 
 const endTurn = (id: string) => send(alice, id, { command_type: 'end_tactical_turn', character_id: ODO });
+
+describe('a restore in the middle of a battle', () => {
+  it.each(['battle', 'tactical'] as const)('starts the round afresh (%s)', async (mode) => {
+    const game = await fight(mode);
+    const { id, tabs: open } = game;
+    const save = await alice.client.createSave(id, 'In the fight');
+    if (mode === 'tactical') await alice.client.openTacticalRound(id);
+    else await alice.client.declare(id, WREN, hold);
+    // The round has waited so long for Bob that anyone may give his character's orders.
+    await pass(5 * MINUTE + 20 * SECOND);
+    expect(open.alice.presence?.long_waits).toContain(ODO);
+    await bob.client.setAway(id, true);
+    open.cass.drop();
+    await cass.client.leaveTable(id);
+    const { game: restored } = await alice.client.askToRestore(id, save.id);
+    expect(restored).toMatchObject({ mode, revision: 0 });
+    if (mode === 'tactical')
+      expect(await alice.client.getTactical(id)).toMatchObject({ round_open: false, declarations: {} });
+    else expect((await alice.client.getDeclarations(id))?.declarations).toEqual({});
+    await pass(SECOND);
+    expect(open.alice.presence?.long_waits).toEqual([]);
+    // Bob is still away, so Alice stands in for him, and the battle goes to its end.
+    expect(awayIds(open.alice)).toEqual([bob.id]);
+    expect((await playOut(alice, id, WREN)).mode).toBe('exploring');
+  });
+});
