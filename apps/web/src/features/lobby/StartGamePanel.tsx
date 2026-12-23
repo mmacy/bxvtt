@@ -3,7 +3,7 @@ import { joinList } from '@bxvtt/shared/text';
 import { useId, useState } from 'react';
 import { describeProblem, getApi, useTableStoreApi, type ProblemMessage } from '@/app';
 import { Banner, Button, FullMessage, Icon } from '@/ui';
-import { levelsText } from './partyLine';
+import { levelsText, sizeText } from './partyLine';
 import { hasStandardPlayRules } from './rules';
 import { useStartingRulesets } from './startingRulesets';
 import styles from './lobby.module.css';
@@ -19,23 +19,20 @@ export interface StartChecks {
 /**
  * What about a party is outside what its adventure is written for, one sentence each. An empty party has none.
  *
- * @param adventure - The adventure's name and the party that it recommends, or `null` when it recommends none.
+ * @param adventure - The adventure. Only its party recommendation counts.
  * @param roster - The party.
  */
 export function sizeWarnings(
-  { name, party }: Pick<AdventureInfo, 'name' | 'party'>,
+  { party }: Pick<AdventureInfo, 'party'>,
   roster: readonly Pick<RosterEntry, 'name' | 'level'>[],
 ): string[] {
   if (party === null || roster.length === 0) return [];
   const warnings: string[] = [];
   const min = party.min_size ?? null;
   const max = party.max_size ?? null;
-  if (min !== null && roster.length < min) {
-    warnings.push(`${name} is written for at least ${min} characters, but the party has ${roster.length}.`);
-  }
-  if (max !== null && roster.length > max) {
-    warnings.push(`${name} is written for at most ${max} characters, but the party has ${roster.length}.`);
-  }
+  const few = min !== null && roster.length < min;
+  const many = max !== null && roster.length > max;
+  if (few || many) warnings.push(`Written for ${sizeText(min, max)}.`);
   if (roster.some((entry) => entry.level < party.min_level || entry.level > party.max_level)) {
     warnings.push(`Written for ${levelsText(party)}.`);
   }

@@ -947,7 +947,7 @@ describe('spells to prepare', () => {
     // Sam plays Wren.
     makeCaster(snapshot, 'Wren', 'magic_user', { book: 1, slept: true });
     const { user } = setup(snapshot);
-    expect((await screen.findAllByText('Wren can prepare spells now.')).length).toBeGreaterThanOrEqual(1);
+    expect((await screen.findAllByText('Wren can prepare spells.')).length).toBeGreaterThanOrEqual(1);
     expect(screen.queryByRole('button', { name: 'Rest for a night' })).not.toBeInTheDocument();
     await user.click(screen.getAllByRole('button', { name: "Open Wren's spells" })[0] as HTMLElement);
     expect(useTableUi.getState().sheetMemberId).toBe('character-0002');
@@ -959,7 +959,7 @@ describe('spells to prepare', () => {
     // Ruth plays Tamsin, so Sam reads the reminder and gets no button for her spells.
     makeCaster(snapshot, 'Tamsin', 'magic_user', { book: 1, slept: true });
     setup(snapshot);
-    expect((await screen.findAllByText('Tamsin can prepare spells now.')).length).toBeGreaterThanOrEqual(1);
+    expect((await screen.findAllByText('Tamsin can prepare spells.')).length).toBeGreaterThanOrEqual(1);
     expect(screen.queryByRole('button', { name: "Open Tamsin's spells" })).not.toBeInTheDocument();
   });
 

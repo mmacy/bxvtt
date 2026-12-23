@@ -41,7 +41,7 @@ describe('the screen for a game that cannot be loaded', () => {
     api.endGame.mockResolvedValue(undefined);
     await user.click(screen.getByRole('button', { name: 'Return to lobby' }));
     const dialog = screen.getByRole('alertdialog', { name: 'Return to lobby?' });
-    expect(dialog).toHaveTextContent('keeps every save');
+    expect(dialog).toHaveTextContent('This ends the game for everyone.');
     await user.click(within(dialog).getByRole('button', { name: 'Return to lobby' }));
     expect(api.endGame).toHaveBeenCalledWith(table.id);
     // The lobby needs no game, so the connection opens again.

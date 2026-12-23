@@ -110,12 +110,15 @@ const MOVED_ON: ProblemText = {
   detail: '',
 };
 
+/** What a browser that is no longer signed in reads. */
+export const SIGNED_OUT: ProblemText = {
+  title: 'This browser is signed out',
+  detail: 'Open your return link.',
+};
+
 const FIXED: Record<string, ProblemText> = {
   bad_request: { title: "That didn't work", detail: 'Reload the page.' },
-  unauthorized: {
-    title: 'This browser is signed out',
-    detail: 'Open your return link.',
-  },
+  unauthorized: SIGNED_OUT,
   signed_out_elsewhere: {
     title: 'This browser is signed out',
     detail: 'Another browser signed this one out. To play here, copy a new return link there.',
@@ -185,7 +188,7 @@ const FIXED: Record<string, ProblemText> = {
     title: 'This file was made for a newer version of the game service',
     detail: 'Ask the server host to update it.',
   },
-  session_busy: { title: 'The table is busy', detail: 'Wait a moment and try again.' },
+  session_busy: { title: 'The table is busy', detail: 'Wait a moment.' },
   adventure_unread: { title: 'This dungeon is unread', detail: '' },
   adventure_read_only: { title: "Built-in adventures can't be deleted", detail: '' },
   content_too_large: { title: 'That file or message is too large', detail: '' },
@@ -214,7 +217,7 @@ const FIXED: Record<string, ProblemText> = {
     title: "Couldn't restore the save",
     detail: "The game couldn't save this moment first, so nothing changed.",
   },
-  restore_pending: { title: "Couldn't restore the save", detail: 'Wait a moment and try again.' },
+  restore_pending: { title: "Couldn't restore the save", detail: 'Wait a moment.' },
   bxapi_unavailable: {
     title: "Can't reach the game service",
     detail: "Ask the server host to check that it's running.",
@@ -276,7 +279,7 @@ const IN_GAME: Record<string, ProblemText> = {
     title: "You've used all your rerolls",
     detail: '',
   },
-  session_busy: { title: 'The game is busy', detail: 'Wait a moment and try again.' },
+  session_busy: { title: 'The game is busy', detail: 'Wait a moment.' },
   adventure_read_only: {
     title: "You can't remove this adventure",
     detail: "It's included with bxvtt.",

@@ -132,11 +132,7 @@ describe('an empty party', () => {
     const { api, user, store } = open(game());
     api.rollParty.mockResolvedValue(game({ roster: [entry('Wren', ME, { ready_made: true })] }));
     // The adventure is written for higher levels than the party that the game rolls.
-    expect(
-      await screen.findByText(
-        'This adventure is written for levels 3 to 5, but the game rolls level 1 characters.',
-      ),
-    ).toBeInTheDocument();
+    expect(await screen.findByText('The game rolls level 1 characters.')).toBeInTheDocument();
     expect(screen.getByRole('spinbutton', { name: 'Characters' })).toHaveValue('3');
     expect(begin()).toHaveAccessibleDescription('The party has no characters.');
     await user.click(button('Increase Characters'));
@@ -268,7 +264,7 @@ describe('the start', () => {
     expect(api.startGame).not.toHaveBeenCalled();
     const ask = await screen.findByRole('alertdialog');
     expect(ask).toHaveTextContent('Ben has no character, but can add one in town.');
-    await user.click(within(ask).getByRole('button', { name: 'Begin now' }));
+    await user.click(within(ask).getByRole('button', { name: 'Begin' }));
     expect(api.startGame).toHaveBeenCalledOnce();
   });
 });
@@ -364,9 +360,7 @@ describe('friends', () => {
         roster: Array.from({ length: 20 }, (_, n) => entry(`Hand ${n}`, BEN)),
       }),
     );
-    expect(
-      screen.getByText('The party is full. A friend can give you one of their characters.'),
-    ).toBeInTheDocument();
+    expect(screen.getByText('The party is full.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Roll a character' })).toBeNull();
   });
 });

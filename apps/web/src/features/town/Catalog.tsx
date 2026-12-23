@@ -193,7 +193,6 @@ export function Catalog({
         <SearchInput
           value={search}
           onValueChange={onSearch}
-          placeholder="Torch, rope, leather…"
           aria-label="Search equipment"
           wrapperClassName={styles.search}
         />

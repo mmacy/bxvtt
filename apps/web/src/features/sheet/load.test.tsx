@@ -117,16 +117,16 @@ describe('the Movement vital', () => {
     const snapshot = fixtureSnapshot('town', 'player');
     giveLoad(snapshot, 'Brenna', { carried: 2809, rate: 0 });
     await openSheet(snapshot, 'Brenna', 'sheet');
-    const vital = screen.getByRole('group', { name: /^Movement 0′\./ });
+    const vital = screen.getByRole('group', { name: /^Movement 0′/ });
     expect(within(vital).getByText('Overloaded')).toBeInTheDocument();
-    expect(vital).toHaveAccessibleName('Movement 0′. Carries too much to move.');
+    expect(vital).toHaveAccessibleName('Movement 0′, Overloaded');
     expect(within(vital).queryByText(/a round/)).not.toBeInTheDocument();
   });
 
   it('is unchanged for a member who can move', async () => {
     const snapshot = fixtureSnapshot('town', 'player');
     await openSheet(snapshot, 'Brenna', 'sheet');
-    const vital = screen.getByRole('group', { name: /^Movement 90′\./ });
+    const vital = screen.getByRole('group', { name: /^Movement 90′/ });
     expect(within(vital).getByText(/′ a round$/)).toBeInTheDocument();
     expect(within(vital).queryByText('Overloaded')).not.toBeInTheDocument();
   });

@@ -3,9 +3,10 @@ import { describe, expect, it } from 'vitest';
 import { BxvttProblemError } from '@bxvtt/shared/client';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { renderWithTable } from '@/app/testing/renderWithTable';
-import { RefereePanel } from '../RefereePanel';
 import { commandResult, refereeApi, withCommands } from '../testing/helpers';
 import schemas from '../testing/commandSchemas.json';
+import { SectionAlone } from '../testing/SectionAlone';
+import { QuickActions } from './QuickActions';
 
 const NEW_COMMANDS = ['damage_member', 'heal_member', 'set_member_condition', 'clear_member_condition'];
 
@@ -24,8 +25,7 @@ async function openAction(name: RegExp, options: { stage?: 'exploring' | 'battle
   const api = refereeApi();
   const snapshot = withCommands(fixtureSnapshot(options.stage ?? 'exploring', 'referee'), ...NEW_COMMANDS);
   api.sendCommand.mockResolvedValue(commandResult(snapshot));
-  const rendered = renderWithTable(<RefereePanel />, { snapshot, api });
-  await rendered.user.click(screen.getByRole('tab', { name: 'Quick actions' }));
+  const rendered = renderWithTable(<SectionAlone section={QuickActions} />, { snapshot, api });
   await rendered.user.click(screen.getByRole('button', { name }));
   return { ...rendered, api, snapshot };
 }
@@ -52,8 +52,7 @@ describe('Damage or heal a member', () => {
     if (!wren) throw new Error('The fixture has no Wren.');
     wren.current_hp = 0;
     wren.conditions = ['dead'];
-    const { user } = renderWithTable(<RefereePanel />, { snapshot, api });
-    await user.click(screen.getByRole('tab', { name: 'Quick actions' }));
+    const { user } = renderWithTable(<SectionAlone section={QuickActions} />, { snapshot, api });
     await user.click(screen.getByRole('button', { name: /Damage or heal a member/ }));
     await user.click(await screen.findByRole('combobox', { name: 'Member' }));
     expect(await screen.findByRole('option', { name: 'Brenna, 5 of 5 hit points' })).toBeVisible();
@@ -249,8 +248,7 @@ describe('Set or clear a condition', () => {
       },
     };
     api.sendCommand.mockResolvedValue(commandResult(snapshot));
-    const { user } = renderWithTable(<RefereePanel />, { snapshot, api });
-    await user.click(screen.getByRole('tab', { name: 'Quick actions' }));
+    const { user } = renderWithTable(<SectionAlone section={QuickActions} />, { snapshot, api });
     await user.click(screen.getByRole('button', { name: /Set or clear a condition/ }));
     await user.click(await screen.findByRole('radio', { name: 'Clear condition' }));
     // Before a member is chosen, the list waits for one.
@@ -382,8 +380,7 @@ describe('Dice in damage and healing', () => {
         ],
       }),
     );
-    const { user } = renderWithTable(<RefereePanel />, { snapshot, api });
-    await user.click(screen.getByRole('tab', { name: 'Quick actions' }));
+    const { user } = renderWithTable(<SectionAlone section={QuickActions} />, { snapshot, api });
     await user.click(screen.getByRole('button', { name: /Damage or heal a member/ }));
     await chooseMember(user, /^Osric/);
     await user.click(screen.getByRole('radio', { name: 'Heal' }));
@@ -413,8 +410,7 @@ describe('Take coins by value', () => {
     const api = refereeApi();
     const snapshot = withCommands(fixtureSnapshot('exploring', 'referee'), 'remove_coins');
     api.sendCommand.mockResolvedValue(commandResult(snapshot));
-    const rendered = renderWithTable(<RefereePanel />, { snapshot, api });
-    await rendered.user.click(screen.getByRole('tab', { name: 'Quick actions' }));
+    const rendered = renderWithTable(<SectionAlone section={QuickActions} />, { snapshot, api });
     await rendered.user.click(screen.getByRole('button', { name: /Give or take coins/ }));
     await rendered.user.click(await screen.findByRole('radio', { name: 'Take coins' }));
     await rendered.user.click(await screen.findByRole('combobox', { name: /Payer/ }));

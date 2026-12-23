@@ -23,7 +23,7 @@ export function ConnectionBanner({ floating = false }: { floating?: boolean }) {
       {limited && (
         <span className={styles.bannerRow}>
           <Spinner size={14} label="" />
-          {`${error.detail} Reconnecting automatically.`}
+          {error.detail}
         </span>
       )}
     </Banner>

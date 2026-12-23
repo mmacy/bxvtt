@@ -145,7 +145,7 @@ export class Auth {
    * the user, the sign-in hasn't ended yet, and a browser that hears `unauthorized` forgets its token for good.
    */
   private refusal(id: string): ApiError | null {
-    if (this.signIns.isOnHold(id)) return new ApiError('session_busy', 'Wait a moment and try again.');
+    if (this.signIns.isOnHold(id)) return new ApiError('session_busy', 'Wait a moment.');
     return this.endedProblem(id);
   }
 

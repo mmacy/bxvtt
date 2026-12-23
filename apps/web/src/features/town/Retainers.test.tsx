@@ -243,7 +243,7 @@ describe('looking for people', () => {
     expect(screen.getByRole('button', { name: 'Make an offer to Kestrel' })).toBeEnabled();
     const jorund = screen.getByRole('button', { name: 'Make an offer to Jorund' });
     expect(jorund).toHaveAttribute('aria-disabled', 'true');
-    expect(jorund).toHaveAccessibleDescription('None of your characters can hire Jorund now.');
+    expect(jorund).toHaveAccessibleDescription('None of your characters can hire Jorund.');
   });
 
   it('makes no offers while the party is full, unless the player has nobody to make them', () => {
@@ -258,7 +258,7 @@ describe('looking for people', () => {
     first.unmount();
     game.seats = game.seats.filter((seat) => seat.member_id !== BRENNA && seat.member_id !== WREN);
     setup(snapshot);
-    expect(offer()).toHaveAccessibleDescription('You need a character in the party to make an offer.');
+    expect(offer()).toHaveAccessibleDescription('You have no character in the party.');
   });
 
   it('names everyone who was refused when the names fit, and else counts them and opens the list', async () => {

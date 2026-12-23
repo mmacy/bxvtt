@@ -5,6 +5,7 @@
 import type { BxvttClient } from '@bxvtt/shared/client';
 import type { GameState, RefereeTableDetail } from '@bxvtt/shared/protocol';
 import { expect, type Page } from '@playwright/test';
+import { BXAPI_URL } from './env';
 import type { Actor } from './fixtures';
 import { ADVENTURES, enterDungeon, send, waitForGame } from './table';
 
@@ -118,3 +119,33 @@ export async function openGame(page: Page, tableId: string): Promise<void> {
   await page.goto(`/tables/${tableId}`);
   await expect(page.getByRole('button', { name: 'Game menu' })).toBeVisible({ timeout: 20_000 });
 }
+
+type BxapiCommand = { command_type: string } & Record<string, unknown>;
+
+/**
+ * Has the game service do what only a referee can, as the game's own dice would in time, and lets the bxvtt server find
+ * out from the next action, which it refuses because the game changed first.
+ */
+export async function force({ client }: Actor, { tableId, game }: StartedGame, commands: BxapiCommand[]) {
+  for (const command of commands) {
+    const response = await fetch(`${BXAPI_URL}/v1/sessions/${encodeURIComponent(game.session_id)}/commands`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(command),
+    });
+    expect(response.status, await response.text()).toBe(200);
+  }
+  await client.sendCommand(tableId, { command_type: 'rest', kind: 'turn' }).catch(() => undefined);
+}
+
+/** Kills the whole party. */
+export const lose = (person: Actor, started: StartedGame) =>
+  force(
+    person,
+    started,
+    started.game.view.party.map(({ id }) => ({
+      command_type: 'damage_member',
+      character_id: id,
+      amount: 1000,
+    })),
+  );

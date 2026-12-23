@@ -2,6 +2,7 @@ import { Suspense, useEffect, useState, type ReactNode } from 'react';
 import type { TableDetail } from '@bxvtt/shared/protocol';
 import { Navigate, Link as RouterLink, useNavigate, useParams } from 'react-router-dom';
 import {
+  SIGNED_OUT,
   TableProvider,
   gameCantLoad,
   getApi,
@@ -235,7 +236,7 @@ function TableScreen() {
           {status === 'reconnecting' && (
             <p className={styles.loadingHint}>
               {connectionError?.code === 'rate_limited'
-                ? `${connectionError.detail} Reconnecting automatically.`
+                ? connectionError.detail
                 : "The server or the game service isn't answering. Ask the server host to check them."}
             </p>
           )}
@@ -317,7 +318,11 @@ export function TablePage() {
   const status = useIdentity((s) => s.status);
   const token = useIdentity((s) => s.token);
   const notice = useIdentity((s) => s.notice);
-  const ended = useIdentity((s) => s.ended);
+  const reason = useIdentity((s) => s.ended);
+  // Another tab that signs out says no reason, and this page knows only that it had a user.
+  const [hadUser, setHadUser] = useState(token !== null);
+  if (token !== null && !hadUser) setHadUser(true);
+  const ended = reason ?? (hadUser ? SIGNED_OUT : null);
   if (status === 'unknown') {
     return (
       <Centered>

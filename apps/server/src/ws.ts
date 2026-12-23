@@ -160,7 +160,7 @@ export function registerWebSocket(app: FastifyInstance, ctx: Context): void {
     let user: User | null = null;
     let forgetConnection: (() => void) | null = null;
     let signInId: string | null = null;
-    const messages = new RateLimiter({ capacity: 40, windowMs: 2000 });
+    const messages = new RateLimiter({ capacity: 40, windowMs: 2000 }, ctx.config.clock.now);
     const pings = new RateLimiter({ capacity: 5, windowMs: 2000 });
     const resyncs = new RateLimiter({ capacity: 3, windowMs: 10_000 });
     const addressId = addressKey(request.clientIp);

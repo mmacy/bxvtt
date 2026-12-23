@@ -3,7 +3,6 @@ import { AdventureCard } from '../components/AdventureCard';
 import { AskCard } from '../components/AskCard';
 import { Badge } from '../components/Badge';
 import { Button } from '../components/Button';
-import { ChoiceCard } from '../components/ChoiceCard';
 import { CopyField } from '../components/CopyField';
 import { Cover } from '../components/Cover';
 import { Field } from '../components/Field';
@@ -100,46 +99,6 @@ function Shelf() {
           <AdventureCard name="The Vaults below Greywater" headingLevel={4} link={<a href="#adventures" />} />
         </li>
       </ul>
-    </Specimen>
-  );
-}
-
-function Choices() {
-  const [size, setSize] = useState<number | null>(3);
-  const [rolling, setRolling] = useState(false);
-  return (
-    <Specimen
-      title="Choice cards"
-      note="The button is the choice's title. Press the first one to see it busy."
-      wide
-    >
-      <div className={styles.choices}>
-        <ChoiceCard
-          title="Roll a party"
-          icon="users"
-          buttonIcon="dice"
-          primary
-          loading={rolling}
-          onClick={() => {
-            setRolling(true);
-            setTimeout(() => setRolling(false), 2000);
-          }}
-          note="The game rolls level 1 characters."
-          control={
-            <Field label="Characters">
-              <NumberInput value={size} onChange={setSize} min={1} max={8} />
-            </Field>
-          }
-        />
-        <ChoiceCard
-          title="Use your characters"
-          icon="user"
-          disabled
-          disabledReason="The adventure has begun."
-          onClick={() => {}}
-        />
-        <ChoiceCard title="Make a character" icon="edit" onClick={() => {}} />
-      </div>
     </Specimen>
   );
 }
@@ -290,7 +249,6 @@ export function AdventuresSection() {
     >
       <Covers />
       <Shelf />
-      <Choices />
       <Asking />
       <Grid min={320}>
         <Specimen title="Player chips" note="Who plays a character, on the character's row.">

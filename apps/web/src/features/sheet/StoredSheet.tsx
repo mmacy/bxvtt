@@ -49,9 +49,8 @@ function EntryList({ entries }: { entries: InventoryEntry[] }) {
  * A read-only inventory: what the character wears, wields, and carries.
  *
  * @param model - The sheet.
- * @param empty - What to say about a character with no equipment.
  */
-export function ReadOnlyInventory({ model, empty = 'No equipment' }: { model: SheetModel; empty?: string }) {
+export function ReadOnlyInventory({ model }: { model: SheetModel }) {
   const equipped = equippedEntries(model.inventory);
   const carried = [...model.inventory.pack, ...model.inventory.valuables];
   return (
@@ -60,7 +59,7 @@ export function ReadOnlyInventory({ model, empty = 'No equipment' }: { model: Sh
         Equipment
       </h3>
       {equipped.length + carried.length === 0 ? (
-        <p className={styles.muted}>{empty}</p>
+        <p className={styles.muted}>No equipment</p>
       ) : (
         <EntryList entries={[...equipped, ...carried]} />
       )}

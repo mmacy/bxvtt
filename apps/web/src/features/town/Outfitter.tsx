@@ -160,7 +160,7 @@ export function Outfitter() {
             defaultOpen={false}
           >
             {carrying.length === 0 ? (
-              <p className={styles.nothing}>No gear carried.</p>
+              <p className={styles.nothing}>No gear</p>
             ) : (
               <ul className={styles.carrying}>
                 {carrying.map((item) => (

@@ -653,7 +653,7 @@ export function useSendDeclaration(): {
     ): Promise<DeclarationResult> => {
       const outcome = await run(work);
       if (outcome === null)
-        return { status: 'skipped', reason: 'busy', message: 'Wait for your previous declaration to save.' };
+        return { status: 'skipped', reason: 'busy', message: 'Your last action is still on its way.' };
       if (!outcome.ok) return errorResult(outcome.error, options.display ?? 'toast', store);
       store.getState().receiveDeclarations(outcome.value);
       return { status: 'saved', declarations: outcome.value };

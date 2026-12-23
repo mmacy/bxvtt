@@ -2,7 +2,7 @@ import type { Member, TableDetail } from '@bxvtt/shared/protocol';
 import { useRef, useState } from 'react';
 import { useTableUser } from '@/app';
 import { Invite, RemovePersonDialog, removeItem } from '@/features/friends';
-import { Avatar, DropdownMenu, IconButton, Panel, PlayerChip } from '@/ui';
+import { Avatar, Badge, DropdownMenu, IconButton, Panel } from '@/ui';
 import { characterLine } from './party';
 import styles from './party.module.css';
 
@@ -27,9 +27,7 @@ export function FriendsPanel({ table }: { table: TableDetail }) {
                 <div className={styles.grow}>
                   <p className={styles.personName}>
                     {member.name}
-                    {member.user_id === me && (
-                      <PlayerChip name={member.name} color={member.color} label="You" />
-                    )}
+                    {member.user_id === me && <Badge>You</Badge>}
                   </p>
                   <p className={styles.muted}>{characterLine(table.roster, member.user_id)}</p>
                 </div>

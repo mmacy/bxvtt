@@ -389,7 +389,7 @@ describe('every refusal in a game with no referee', () => {
       "Server storage is full, so nobody can play or save. Delete games and saves you don't need, or ask the server host to raise the limit.",
     ]);
     expect(detailOf('session_busy')).toContain(
-      'The game is busy with another action. Try again in a moment.',
+      'The game is busy with another action. Wait a moment.',
     );
   }, 60_000);
 

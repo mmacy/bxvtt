@@ -748,10 +748,16 @@ export function MapStage() {
 
   // The map's description already says what the arrow keys do to the party and that Shift pans, so the name
   // leaves those sentences out and a screen reader reads each once.
-  const ariaLabel =
-    canMove || canTurn
-      ? "Dungeon map. Shift+F10 opens actions at the party's square. With the pin, ping, ruler, or picker tools, the arrow keys move a cursor and Enter confirms."
-      : 'Dungeon map. With the pin, ping, ruler, or picker tools, the arrow keys move a cursor and Enter confirms.';
+  // A person alone has no tools, and a game with friends has no pins and no picker.
+  const ariaLabel = [
+    'Dungeon map.',
+    ...(canMove || canTurn ? ["Shift+F10 opens actions at the party's square."] : []),
+    ...(alone
+      ? []
+      : [
+          `With the ${noReferee ? 'ping or ruler tool' : 'pin, ping, ruler, or picker tools'}, the arrow keys move a cursor and Enter confirms.`,
+        ]),
+  ].join(' ');
 
   const pinsProps: Omit<PinsPanelProps, 'open' | 'onOpenChange' | 'button' | 'returnFocusTo' | 'placement'> =
     {

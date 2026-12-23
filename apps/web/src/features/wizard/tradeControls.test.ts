@@ -392,7 +392,7 @@ describe('the trade while the limits load or fail', () => {
   const loading: LimitsState = { status: 'loading' };
   const failed: LimitsState = {
     status: 'failed',
-    detail: 'The server is busy. Try again in a moment.',
+    detail: 'The server is busy. Wait a moment.',
   };
 
   it('shows a trade as being checked while the limits load, never as a verdict', () => {

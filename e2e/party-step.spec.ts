@@ -105,14 +105,14 @@ test('a person makes one character and the game rolls the rest', async ({ crew }
   // Wren isn't the game's to roll again.
   await expect(page.getByRole('button', { name: 'Roll the party again' })).toHaveCount(0);
   await expect(
-    page.getByText(`${REEDS} is written for at least 3 characters, but the party has 1.`),
+    page.getByText('Written for 3 to 4 characters.'),
   ).toBeVisible();
 
   await page.getByRole('button', { name: 'Roll a character' }).click();
   await expect(rows(page)).toHaveCount(2);
   await page.getByRole('button', { name: 'Roll a character' }).click();
   await expect(rows(page)).toHaveCount(3);
-  await expect(page.getByText(/is written for at least/)).toHaveCount(0);
+  await expect(page.getByText('Written for 3 to 4 characters.')).toHaveCount(0);
 
   // Wren leaves, and joins again from the list of Ana's own characters.
   await page.getByRole('button', { name: 'More actions for Wren Underbough' }).click();
@@ -183,7 +183,7 @@ test('a friend joins by the link, each brings a character, and the starter begin
   await begin(page).click();
   const ask = page.getByRole('alertdialog');
   await expect(ask).toContainText('Ben has no character, but can add one in town.');
-  await ask.getByRole('button', { name: 'Not yet' }).click();
+  await ask.getByRole('button', { name: 'Cancel' }).click();
 
   await ben.page.getByRole('button', { name: 'Roll a character' }).click();
   await expect(rows(ben.page)).toHaveCount(4);

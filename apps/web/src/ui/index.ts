@@ -80,8 +80,6 @@ export { Cover } from './components/Cover';
 export type { CoverProps, CoverSize } from './components/Cover';
 export { AdventureCard } from './components/AdventureCard';
 export type { AdventureCardProps } from './components/AdventureCard';
-export { ChoiceCard } from './components/ChoiceCard';
-export type { ChoiceCardProps } from './components/ChoiceCard';
 export { PlayerChip } from './components/PlayerChip';
 export type { PlayerChipProps } from './components/PlayerChip';
 export { AskCard } from './components/AskCard';
