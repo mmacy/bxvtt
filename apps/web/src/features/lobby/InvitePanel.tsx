@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { getApi, useApiAction, useIsReferee, useTableDetail, useTableStoreApi } from '@/app';
-import { Button, ConfirmDialog, TextInput, toast } from '@/ui';
+import { Button, ConfirmDialog, CopyField, toast } from '@/ui';
 import styles from './lobby.module.css';
 
 /** The invite link of a table, on this page's origin. */
@@ -48,23 +48,13 @@ export function InvitePanel() {
   return (
     <div className={styles.invite}>
       <p className={styles.note}>Anyone with this link can join the table as a player.</p>
-      <div className={styles.inviteRow}>
-        <TextInput
-          value={link}
-          readOnly
-          aria-label="Invite link"
-          wrapperClassName={styles.grow}
-          onFocus={(event) => event.target.select()}
-        />
-        <Button
-          variant="secondary"
-          icon="copy"
-          tooltip="Copy the invite link to send to your players"
-          onClick={() => void copyInviteLink(inviteCode)}
-        >
-          Copy
-        </Button>
-      </div>
+      <CopyField
+        value={link}
+        label="Invite link"
+        copyLabel="Copy"
+        tooltip="Copy the invite link to send to your players"
+        onCopy={() => void copyInviteLink(inviteCode)}
+      />
       {referee && (
         <>
           <Button size="sm" variant="ghost" icon="refresh" onClick={() => setConfirming(true)}>

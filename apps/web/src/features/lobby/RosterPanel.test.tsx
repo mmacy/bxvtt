@@ -77,7 +77,7 @@ describe('the lobby after the wizard creates a character', () => {
     const { user, api } = renderRoster();
     await user.click(screen.getByRole('button', { name: 'Resume character' }));
     wizardCreates(character('chr_wren', 'Wren'));
-    expect(await screen.findByRole('status')).toHaveTextContent('Wren joined the party.');
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Wren joined the party.'));
     expect(api.addToRoster).toHaveBeenCalledWith(tableId, 'chr_wren');
     expect(screen.getByRole('button', { name: 'Create a character' })).toBeInTheDocument();
   });
@@ -102,7 +102,7 @@ describe('the lobby after the wizard creates a character', () => {
     const { user, api } = renderRoster();
     await user.click(screen.getByRole('button', { name: 'Resume character' }));
     wizardCreates(character('chr_wren', 'Wren'), { closeFirst: true });
-    expect(await screen.findByRole('status')).toHaveTextContent('Wren joined the party.');
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Wren joined the party.'));
     expect(api.addToRoster).toHaveBeenCalledWith(tableId, 'chr_wren');
     expect(screen.getByRole('button', { name: 'Create a character' })).toBeInTheDocument();
   });

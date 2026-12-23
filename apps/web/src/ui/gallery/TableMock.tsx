@@ -37,7 +37,7 @@ const tools = [
   { id: 'ping', icon: 'ping', label: 'Ping', shortcut: 'P' },
 ] as const;
 
-function PartyTab() {
+export function PartyTab() {
   const [selected, setSelected] = useState<string | null>('kael');
   return (
     <div className={styles.tabBody}>
@@ -164,7 +164,7 @@ function JournalTab() {
   );
 }
 
-function MapPlaceholder() {
+export function MapPlaceholder() {
   return (
     <div className={styles.map} role="img" aria-label="Map placeholder">
       <div className={styles.mapGrid} />
