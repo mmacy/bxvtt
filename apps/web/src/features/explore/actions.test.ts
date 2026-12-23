@@ -89,8 +89,8 @@ describe('doorEntries', () => {
     ]);
     const force = find(entries, 'Force door');
     expect(force?.type === 'submenu' && force.items.map(entryLabel)).toEqual([
-      'Brenna (1 in 6)',
       'Wren (2 in 6)',
+      'Brenna (1 in 6)',
     ]);
     select(entries, 'Pick lock: Wren');
     expect(run).toHaveBeenCalledWith(
@@ -288,6 +288,21 @@ describe('lightEntries', () => {
     expect(run).toHaveBeenCalledWith(
       { command_type: 'light_source', character_id: 'character-0001', item_id: 'torch', until_lit: true },
       expect.anything(),
+    );
+  });
+});
+
+describe('the order of the Light menu', () => {
+  it('has the viewer’s own characters before a friend’s', () => {
+    const { ctx } = context('referee');
+    const all = lightEntries(ctx).map(entryLabel);
+    expect(all.length).toBeGreaterThan(1);
+    const last = ctx.view.party.findLast((member) =>
+      all.some((label) => label.startsWith(`${member.name} lights`)),
+    );
+    if (last === undefined) throw new Error('Nobody has a light.');
+    expect(entryLabel(lightEntries({ ...ctx, own: [last.id] })[0] ?? { type: 'separator' })).toMatch(
+      new RegExp(`^${last.name} lights`),
     );
   });
 });

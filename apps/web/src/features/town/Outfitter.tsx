@@ -7,18 +7,16 @@ import { CartPanel, PurchaseCard } from './Cart';
 import { Catalog } from './Catalog';
 import { cartCount } from './cartLines';
 import { useShopItems } from './equipment';
-import { usePlaceTitle, useShoppers } from './hooks';
-import { ChecklistPanel } from './Glance';
+import { shopRefusal, usePlace, useShoppers } from './hooks';
 import { ItemDetails } from './ItemDetails';
 import { readInventory, readPurse } from './inventory';
-import { memberStatus } from './members';
 import { MemberChooser, PlaceHeader } from './parts';
 import { usePurchase } from './purchase';
 import { useTownUi } from './townUi';
 import styles from './Outfitter.module.css';
 
 export function Outfitter() {
-  const title = usePlaceTitle('outfitter');
+  const place = usePlace('outfitter');
   const shoppers = useShoppers();
   const { items, loading, error, retry } = useShopItems();
   const buyerId = useTownUi((s) => s.buyerId);
@@ -32,20 +30,21 @@ export function Outfitter() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const asideRef = useRef<HTMLElement>(null);
   const noReferee = useNoReferee();
-  const { buy, pending, reports, problems, dismiss, clearProblem } = usePurchase(items);
+  const { buy, pending, reports, problems, dismiss, clearProblem, keepProblem } = usePurchase(items);
 
-  const buyer = shoppers.find((member) => member.id === buyerId) ?? shoppers[0] ?? null;
+  const able = shoppers.filter((member) => shopRefusal(member) === null);
+  const buyer = able.find((member) => member.id === buyerId) ?? able[0] ?? null;
   const cart = buyer ? (carts[buyer.id] ?? {}) : {};
   const selected = items.find((item) => item.summary.id === selectedId) ?? null;
-  const others = shoppers.filter((member) => member.id !== buyer?.id);
-  // A dead member can't shop, so a copied cart skips them. bxapi still decides what any purchase may do.
-  const copyTargets = others.filter((member) => !memberStatus(member).dead);
-  const skipped = others.filter((member) => memberStatus(member).dead).map((member) => member.name);
-  const othersWithCarts = others.filter((member) => cartCount(carts[member.id] ?? {}) > 0);
+  // bxapi still decides what any purchase may do.
+  const copyTargets = able.filter((member) => member.id !== buyer?.id);
+  const skipped = shoppers.filter((member) => shopRefusal(member) !== null).map((member) => member.name);
+  const othersWithCarts = copyTargets.filter((member) => cartCount(carts[member.id] ?? {}) > 0);
   const carrying = useMemo(() => (buyer ? readInventory(buyer).items : []), [buyer]);
 
-  if (shoppers.length === 0 || buyer === null) {
-    if (noReferee) return <EmptyState icon="user" title="You have no living character in the party." />;
+  if (buyer === null) {
+    if (noReferee || shoppers.length > 0)
+      return <EmptyState icon="user" title="You have no living character in the party." />;
     return (
       <EmptyState
         icon="user"
@@ -57,14 +56,18 @@ export function Outfitter() {
 
   return (
     <div className={styles.outfitter}>
-      <PlaceHeader icon="chest" dense title={title} />
+      <PlaceHeader icon="chest" dense {...place} />
       <div className={styles.buyers}>
         <span className={styles.buyersLabel}>Shopping for</span>
         <MemberChooser
           label="Shopping for"
           members={shoppers}
           value={buyer.id}
-          onChange={setBuyerId}
+          onChange={(memberId) => {
+            keepProblem(memberId);
+            setBuyerId(memberId);
+          }}
+          disabledReason={shopRefusal}
           meta={purseText}
           description={(member) => {
             const n = cartCount(carts[member.id] ?? {});
@@ -152,7 +155,6 @@ export function Outfitter() {
               }
             />
           </Panel>
-          <ChecklistPanel onShop={setSearch} />
           <Panel
             title={`${buyer.name}'s pack`}
             meta={count(carrying.length, 'item')}

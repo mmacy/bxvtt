@@ -5,6 +5,7 @@
 import type { MemberView } from '@bxvtt/shared/bxapi';
 import type { PlayerView } from '@bxvtt/shared/protocol';
 import { ROUNDS_PER_TURN, formatDurationRounds } from '@bxvtt/shared/text';
+import { effectsOnLiving } from '@/app';
 
 /** A mundane item in a member's pack, as the player view serializes it. */
 export interface PackItem {
@@ -97,11 +98,11 @@ export interface BurningLight {
   remainingRounds: number | null;
 }
 
-/** The lights burning in the party, and whether magical darkness is on a member. */
+/** The lights burning on the party's living members, and whether magical darkness is on one. */
 export function partyLight(view: PlayerView): { lights: BurningLight[]; darkness: boolean } {
   const lights: BurningLight[] = [];
   let darkness = false;
-  for (const effect of view.effects) {
+  for (const effect of effectsOnLiving(view.effects, view.party)) {
     if (effect.kind === 'light' || effect.kind === 'continual_light') {
       // One entry for each member: the light that lasts longest, or one that never goes out.
       const existing = lights.find((light) => light.memberId === effect.character_id);

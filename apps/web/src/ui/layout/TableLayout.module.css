@@ -367,8 +367,30 @@
   position: absolute;
 }
 
-/* On a phone the line has no room beside the actions, so it goes above them. */
+/* On a phone the line has no room beside the actions, so it goes above them, and each button is as big as a thumb needs. */
 @container (max-width: 480px) {
+  .actionBar {
+    padding-block: var(--space-1);
+  }
+
+  .actionItems {
+    gap: var(--space-1);
+  }
+
+  .actionItems > button:not([data-overflowed]) {
+    flex: none;
+    min-width: var(--control-touch);
+    min-height: var(--control-touch);
+  }
+
+  .actionItems[data-density] > button > svg ~ svg {
+    display: none;
+  }
+
+  .actionItems[data-density] > .actionDivider {
+    display: none;
+  }
+
   .actionBar:has(> .actionStatus > [data-status-line]:not([data-empty])) {
     flex-wrap: wrap;
     row-gap: var(--space-1);

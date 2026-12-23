@@ -64,6 +64,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   - **The temple:** The page opens on the first character that the temple can treat, and lists the party in marching order. **Sell treasure** beside a service that the party can't pay for opens the treasure buyers' page.
   - **Spells:** **Rest and prepare** rests the party for a night and prepares its spells. **Prepare spells first** does the same as the party sets out.
   - **Friends:** In a game with no referee, the **Set out** dialog names each friend who has a place in town open, and a friend who was in one sees who set out.
+  - **One place for each action:** **Other town actions** is gone, because each action has its own button on a page, in the party panel, or on the character sheet. The outfitter's page no longer repeats the checklist, and the picture no longer repeats the adventure's name.
+- **The actions while exploring (`@bxvtt/web`):** The bar always has the same buttons, so they keep their places and their labels. The room's list has the buttons for treasure, dropped goods, and stairs. `U` still takes the stairs, and `Shift+G` moves keyboard focus to the treasure.
+  - **Go to:** The button is unavailable when the party knows no way to another place. It used to be missing.
+  - **Marching order and width:** Their controls are in the party panel. **More** no longer has them.
+  - **Who comes first:** **Force door** lists the best chance first, and **Light** lists your own characters first.
+  - **Doors in the room's list:** A row names the door, and a badge says whether it is open, closed, or wedged.
+- **Fatigue and exhaustion (`@bxvtt/web`):** A badge above the party says it when anyone is tired. A character's row has the badge only when others aren't tired. A dead character's row says only **Dead**.
+- **Notes from the journal (`@bxvtt/web`):** A note over the map closes when you next move the party. It stays open when someone else moves the party.
 - **The home page (`@bxvtt/web`):** **Open a link** takes the place of **Join a table**. **Referee a table** opens the form for a new table, and asks for your name if you haven't chosen one. The tables where you're the referee are under **Tables you referee**, and the ones where you play are under **Your games**.
 - **Shorter text (`@bxvtt/web`):** The character wizard, the rules reference, the lobby, and the referee's tools say less. A button whose label always shows has no tooltip, an unavailable button says who the caller is or who plays the character, and **Close** closes every banner and notice.
 - **Shorter text on the play screen (`@bxvtt/web`, `@bxvtt/server`, `@bxvtt/shared`):** The story, the character sheets, the journal, the **Saves** dialog, the end screen, and the messages about loading and reconnecting use fewer words. An empty list is a short title, such as **No rolls**. The badges for food and water have a tooltip only when it adds something. `sessionModeDescription` is gone.
@@ -73,7 +81,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Buttons in a banner (`@bxvtt/web`):** When a banner is too narrow for its text and its buttons side by side, the buttons go under the text.
 - **The last pass over the text of play (`@bxvtt/web`, `@bxvtt/shared`):** Hints that repeated a label are gone from the character sheet, the battle board, and the referee's actions in a fight.
   - **The empty party:** One panel has the number of characters, **Roll a party**, **Make a character**, and **Use your characters**.
-  - **The inn:** The page says once how many hit points a rest brought back.
+  - **The inn:** Each rest is one row with a **Rest** button. The story has the hit points that a rest brought back. When the story is out of sight, as it is on a phone, the line beside the actions says what the rest did. At a table with a referee, a notice says it.
   - **The map for a screen reader:** The map's name mentions only the tools that you have.
   - **Signing out:** When you sign out in one tab, a game open in another tab says that the browser is signed out. It used to say that you aren't in the game.
 - **The room and the story have a column of their own (`@bxvtt/web`):** While you play, the room the party stands in and the story of the game share a column at the left of the screen. The room's text and list no longer cover the map. The story replaces the **Feed** tab. Collapse the column to give the map more space. On a phone, the room stays in the panel over the map, and the story is a tab.
@@ -102,6 +110,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- **Playing with the keyboard (`@bxvtt/web`):** After you use a button in the bar while exploring, all four arrow keys go on moving the party. Three of them moved between the buttons. After **Roll a party**, focus is on **Begin the adventure**, and the **Set out** dialog opens with focus on **Set out**.
+- **What an action did (`@bxvtt/web`):** In a game with no referee, the line above the actions keeps the result of a search, a trap, or a torch that burns out until you act again. It went after a few seconds, which on a phone left the result only in the story.
+- **A dead character's torch (`@bxvtt/web`):** The map no longer shows light from a torch that a dead character carries. The game refused a search for lack of light while the map was lit.
+- **Shopping for a dead character (`@bxvtt/web`):** The outfitter opens on the first living character that you can shop for, and a dead one is unavailable. The page also shows only the result of the latest purchase.
+- **Services that a town describes in sentences (`@bxvtt/web`):** The card has the kind of place as its title and the adventure's words as text. The whole paragraph used to be the title.
+- **The town on a phone (`@bxvtt/web`):** The town's name and description are below its picture. They covered it.
+- **The actions on a phone (`@bxvtt/web`):** The buttons in the bar are large enough for a finger, and key names don't show on a touch screen.
+- **A click past a distant door (`@bxvtt/web`):** The party walks to the door. The click did nothing.
+- **The map's controls and focus ring (`@bxvtt/web`):** Where the room has its own column, the controls stay in one corner when an encounter starts. The ring around the map shows for the keyboard and not after a click.
 - **A friend's question on a phone (`@bxvtt/web`):** In a game with no referee, the card for a friend who wants to come back lies over the room's card. The room's card covered it.
 - **Focus after an encounter (`@bxvtt/web`):** When the party ran from an encounter, keyboard focus sometimes went to the top of the page. It goes back to the room.
 - **The result of a round (`@bxvtt/web`):** A narrow board shows the results that fit and counts the others. It used to show only the count.

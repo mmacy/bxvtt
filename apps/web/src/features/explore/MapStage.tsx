@@ -43,6 +43,7 @@ import {
   viewLevelLight,
   type FocusRequest,
   type GameCommand,
+  effectsOnLiving,
 } from '@/app';
 import {
   DungeonMap,
@@ -70,7 +71,7 @@ import { lightEntries } from './actions';
 import { useShownClock } from '../table/clock';
 import { Darkness } from './Darkness';
 import { mapMenuEntries } from './contextMenu';
-import { messageDuration, useMapFeedback, type SceneRect } from './feedback';
+import { useMapFeedback, type SceneRect } from './feedback';
 import { useActionContext, useLevelNames, useLoreTracker, useSessionDoors } from './hooks';
 import { offLevelText, qualifiedLevelLabel } from './levelNames';
 import {
@@ -250,7 +251,7 @@ export function MapStage() {
     isDaylit(
       viewLevelLight(view, map.dungeonId, map.levelNumber),
       shownDaytime ?? view.daytime,
-      view.effects,
+      effectsOnLiving(view.effects, view.party),
     );
   // The light chip follows the moment a battle's playback shows, as the darkness and the top bar do.
   const partyDaylit = usePartyDaylit(shownDaytime);
@@ -279,7 +280,9 @@ export function MapStage() {
   const combat = mode === 'encounter' || mode === 'battle' || mode === 'tactical';
   // The after-fight summary takes the bottom of the stage, so the minimap and the light chip step aside.
   const aftermath = useCombatStage((s) => s.aftermath !== null);
-  const bottomFree = !combat && !aftermath;
+  // Beside the page column an encounter is in the column, so the stage keeps its corner for the map's controls.
+  const pageFits = usePageFits();
+  const bottomFree = !aftermath && (!combat || (mode === 'encounter' && pageFits));
   useOverlayCamera(mapRef, rootRef, !bottomFree, map?.party ?? null, setFollow);
 
   // Movement. A click steps as a held key does, dropped while another action is on its way.
@@ -351,7 +354,7 @@ export function MapStage() {
       if (map === null) return;
       const now = Date.now();
       if (now - lastPing.current < PING_INTERVAL_MS) {
-        say('Wait a moment before pinging again.', 'info');
+        say("You're pinging too quickly.", 'info');
         return;
       }
       lastPing.current = now;
@@ -423,6 +426,22 @@ export function MapStage() {
   useEffect(() => {
     keyState.current = { canMove, canTurn, step, turn, openPartyMenu };
   });
+  // The focus ring is for the keyboard. A click on the map or on an act in the bar puts focus on the map too, and hides the ring until a key that isn't one
+  // of the party's arrow keys on the map brings it back.
+  useEffect(() => {
+    // The stage can mount after this does.
+    const onPointer = () => rootRef.current?.setAttribute('data-pointed', '');
+    const onKey = (event: KeyboardEvent) => {
+      if (event.target instanceof HTMLCanvasElement && partyKey(event) !== null) return;
+      rootRef.current?.removeAttribute('data-pointed');
+    };
+    document.addEventListener('pointerdown', onPointer, true);
+    document.addEventListener('keydown', onKey, true);
+    return () => {
+      document.removeEventListener('pointerdown', onPointer, true);
+      document.removeEventListener('keydown', onKey, true);
+    };
+  }, []);
   // The arrow keys read the facing and the mode from the store when each press sends, so a press that waited behind
   // a turn uses the facing the turn left.
   const partyKeys = useRef<PartyKeys | null>(null);
@@ -606,18 +625,12 @@ export function MapStage() {
   const sceneRect = useMapFeedback((s) => s.sceneRect);
   const sceneOpen = sceneRect !== null;
   const bump = useMapFeedback((s) => s.bump);
-  const clearMessage = useMapFeedback((s) => s.clear);
   // A new map message takes the live region back from the facing a turn left there.
   const [heardMessage, setHeardMessage] = useState(message);
   if (message !== heardMessage) {
     setHeardMessage(message);
     if (message !== null && facingNote !== null) setFacingNote(null);
   }
-  useEffect(() => {
-    if (message === null) return;
-    const timer = setTimeout(() => clearMessage(message.id), messageDuration(message.text));
-    return () => clearTimeout(timer);
-  }, [message, clearMessage]);
 
   const pinRecord = pinShown ? (annotations.pinRecords.get(pinShown) ?? null) : null;
   const pinLabel = annotations.pins.find((pin) => pin.id === pinShown)?.label ?? '';
@@ -638,6 +651,8 @@ export function MapStage() {
   const lightMenu = actions ? lightEntries(actions) : [];
   // The words come from the app layer, so the map's chip and the party panel say the same thing.
   const partyLightNow = usePartyLight();
+  // On a daylit level the bar shows only a light that burns.
+  const lightShown = partyShown && !(partyDaylit && partyLightNow.lights.length === 0);
   const lightText = useMemo(() => {
     if (partyLightNow.darkness) return { text: partyLightNow.text, short: 'Darkness', lit: false };
     if (!partyLightNow.lit) return { text: partyLightNow.text, short: 'No light', lit: false };
@@ -985,7 +1000,7 @@ export function MapStage() {
             <LevelChip label={qualifiedLevelLabel(levelNames, levels[0])} light={lightMark(levels[0])} />
           )}
           {/* On a daylit level the chip shows only a light that burns. */}
-          {partyShown && !(partyDaylit && partyLightNow.lights.length === 0) && (
+          {lightShown && (
             <>
               <span className={styles.groupDivider} aria-hidden="true" />
               <LightIndicator

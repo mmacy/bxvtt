@@ -439,7 +439,7 @@ function PlayLayout({
             label: 'Story',
             icon: 'feed' as const,
             count: unread.entries + unread.messages > 0 ? unread.entries + unread.messages : undefined,
-            content: panel('The story', <FeedPanel />),
+            content: panel('The story', <FeedPanel inTab />),
           },
         ]),
     {
@@ -503,13 +503,14 @@ function PlayLayout({
         onBookCoveredChange={(covered) => setPreference('bookCovered', covered)}
         onBookClose={closeBook}
       />
-      {DOCK_TABS.filter(
-        (id) =>
-          !(id === 'party' && battleSheet) && !(id === 'story' && pageFits) && !(id === 'referee' && !lens),
-      ).map((id) => (
-        <DockTabShortcut key={id} tab={id} onSelect={selectTab} />
-      ))}
-      {pageFits && <PageShortcut onToggle={() => setPageCollapsed(!pageCollapsed)} />}
+      {DOCK_TABS.filter((id) => !(id === 'party' && battleSheet) && !(id === 'referee' && !lens)).map((id) =>
+        // In the story's place, so the list of shortcuts has the keys in order.
+        id === 'story' && pageFits ? (
+          <PageShortcut key={id} onToggle={() => setPageCollapsed(!pageCollapsed)} />
+        ) : (
+          <DockTabShortcut key={id} tab={id} onSelect={selectTab} />
+        ),
+      )}
       <ShellShortcuts />
       <UnreadGameLens />
       <ShellOverlays />

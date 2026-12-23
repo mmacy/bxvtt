@@ -329,8 +329,13 @@
   pointer-events: none;
 }
 
-.stage:has(canvas[aria-roledescription='map']:focus-visible) .focusRing {
+.stage:not([data-pointed]):has(canvas[aria-roledescription='map']:focus-visible) .focusRing {
   box-shadow: inset 0 0 0 2px var(--color-focus);
+}
+
+/* The map draws its own ring too. */
+.stage[data-pointed] canvas[aria-roledescription='map']:focus-visible {
+  outline: none;
 }
 
 .menuAnchor {
@@ -700,6 +705,15 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
+}
+
+/* On a phone a long list of what's here leaves the text two lines, and the list scrolls. */
+.scene[data-compact='true'] .sceneBody[data-over] {
+  min-height: calc(2 * var(--space-6) + 2 * var(--space-3) + var(--space-3));
+}
+
+.scene[data-compact='true'] .sceneBody[data-over] ~ .sceneFooter {
+  flex-shrink: 1;
 }
 
 /* The body fades at an edge that has more text past it. */

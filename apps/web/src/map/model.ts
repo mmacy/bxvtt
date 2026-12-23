@@ -396,7 +396,11 @@ export function fromPlayerView(
   }
 
   const party = partyOn(view.location, dungeonId, levelNumber);
-  const lit = hasLight(view.effects.map((effect) => effect.kind));
+  // A dead member's torch stays among the effects until it goes out, and lights nothing for the party.
+  const dead = new Set(view.party.filter((member) => member.conditions.includes('dead')).map(({ id }) => id));
+  const lit = hasLight(
+    view.effects.filter((effect) => !dead.has(effect.character_id)).map((effect) => effect.kind),
+  );
   const bounds = boundsOf(cells) ?? { minX: 0, minY: 0, maxX: 1, maxY: 1 };
   let width = bounds.maxX;
   let height = bounds.maxY;

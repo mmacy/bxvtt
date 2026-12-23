@@ -21,7 +21,7 @@ import {
   stepParty,
 } from './support/combat';
 import { SCREENS_DIR } from './support/env';
-import { openScene, scenePanel } from './support/map';
+import { doorRow, openScene, scenePanel } from './support/map';
 
 /** The seed for each character's ability roll, chosen so each class qualifies with useful scores. */
 const ROLLS = { Flarg: 56, Clarence: 34, Mazpar: 27, Elfy: 9 } as const;
@@ -75,12 +75,10 @@ async function createWithWizard(actor: Actor, choices: WizardChoices): Promise<v
  */
 async function openDoor(page: Page, side: 'east' | 'south' | 'north' | 'west') {
   await openScene(page);
-  const row = scenePanel(page)
-    .getByRole('listitem')
-    .filter({ hasText: `A door to the ${side}` });
+  const row = doorRow(scenePanel(page), side);
   await row.getByRole('button', { name: 'Door' }).click();
   await page.getByRole('menuitem', { name: 'Open door' }).click();
-  await expect(row).toContainText(/is open\./);
+  await expect(doorRow(scenePanel(page), side, 'open')).toBeVisible();
   await expect(page.getByRole('banner').getByText('Exploring', { exact: true })).toBeVisible();
 }
 
@@ -355,8 +353,8 @@ test('a referee and two players play The Toll at Crookback Bridge from table cre
   });
 
   await test.step('the party climbs to the captain’s loft, where the captain attacks at once', async () => {
-    await sam.page
-      .getByRole('toolbar', { name: 'Party actions' })
+    await openScene(sam.page);
+    await scenePanel(sam.page)
       .getByRole('button', { name: /^Climb the stairs/ })
       .click();
     for (const page of everyone) {
@@ -415,8 +413,8 @@ test('a referee and two players play The Toll at Crookback Bridge from table cre
   });
 
   await test.step('the party walks to the east gatehouse, the portcullis rises, and the table wins', async () => {
-    await sam.page
-      .getByRole('toolbar', { name: 'Party actions' })
+    await openScene(sam.page);
+    await scenePanel(sam.page)
       .getByRole('button', { name: /^Go down the stairs/ })
       .click();
     await expect(sam.page.getByText(/The party is at 12, 4, facing/)).toBeAttached({ timeout: 30_000 });

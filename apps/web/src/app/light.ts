@@ -92,11 +92,23 @@ function lightNoun(effect: LightEffect): string {
   return SOURCE_NOUNS[effect.light_source] ?? 'light';
 }
 
+/**
+ * The effects that can light or darken the party. A dead member's torch stays in the view's `effects` until it goes out,
+ * but bxapi counts only the effects on living members, so an act that needs light is refused while it burns.
+ */
+export function effectsOnLiving<T extends { character_id: string }>(
+  effects: readonly T[],
+  party: readonly MemberView[],
+): T[] {
+  const dead = new Set(party.filter((member) => member.conditions.includes('dead')).map(({ id }) => id));
+  return effects.filter((effect) => !dead.has(effect.character_id));
+}
+
 /** Builds the party's light from the player view's effects, each named by its `light_source`. */
 export function partyLightFrom(effects: readonly LightEffect[], party: readonly MemberView[]): PartyLight {
   const burning = new Map<string, LightEffect>();
   let darkness = false;
-  for (const effect of effects) {
+  for (const effect of effectsOnLiving(effects, party)) {
     if (effect.kind === 'darkness' || effect.kind === 'continual_darkness') darkness = true;
     if (effect.kind !== 'light' && effect.kind !== 'continual_light') continue;
     const existing = burning.get(effect.character_id);
@@ -190,7 +202,11 @@ export function partyLevelDaylit(
   const location = view.location;
   if (location.kind !== 'dungeon' || location.dungeon_id == null || location.level_number == null)
     return false;
-  return isDaylit(viewLevelLight(view, location.dungeon_id, location.level_number), daytime, view.effects);
+  return isDaylit(
+    viewLevelLight(view, location.dungeon_id, location.level_number),
+    daytime,
+    effectsOnLiving(view.effects, view.party),
+  );
 }
 
 /**

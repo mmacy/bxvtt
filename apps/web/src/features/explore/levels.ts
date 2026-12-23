@@ -11,7 +11,14 @@
 import type { ExploredLevelView } from '@bxvtt/shared/bxapi';
 import type { FeedEntry, PlayerView, RefereeState } from '@bxvtt/shared/protocol';
 import { wanderingCheckLine, type TextContext } from '@bxvtt/shared/text';
-import { checksOff, itemStackPhrase, levelLabelOf, ownTableLabel, pileContents } from '@/app';
+import {
+  checksOff,
+  effectsOnLiving,
+  itemStackPhrase,
+  levelLabelOf,
+  ownTableLabel,
+  pileContents,
+} from '@/app';
 import {
   edgeKey,
   fromPlayerView,
@@ -170,7 +177,9 @@ export function viewExtras(level: ExploredLevelView | null): PlayerMapExtras {
 /** The light radius the party's carried light sources state, for the map's light hint. */
 export function partyLightRadiusFeet(view: PlayerView): number | undefined {
   const lit = new Set(
-    view.effects.filter((effect) => effect.kind === 'light').map((effect) => effect.character_id),
+    effectsOnLiving(view.effects, view.party)
+      .filter((effect) => effect.kind === 'light')
+      .map((effect) => effect.character_id),
   );
   let radius: number | undefined;
   for (const member of view.party) {

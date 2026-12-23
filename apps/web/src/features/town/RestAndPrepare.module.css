@@ -13,16 +13,8 @@
   align-items: start;
 }
 
-.column {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-  min-width: 0;
-}
-
 .restOptions,
-.members,
-.reportLines {
+.members {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-2);
@@ -65,20 +57,6 @@
   color: var(--color-text-muted);
   font-size: var(--text-sm);
   line-height: var(--leading-snug);
-}
-
-.report {
-  margin-top: var(--space-3);
-  padding: var(--space-3);
-  border: var(--border-hair) solid var(--color-success-strong);
-  border-radius: var(--radius-md);
-  background: var(--color-success-subtle);
-}
-
-.reportLine {
-  margin: 0;
-  font-size: var(--text-sm);
-  line-height: var(--leading-normal);
 }
 
 .member {

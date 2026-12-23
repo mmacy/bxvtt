@@ -11,7 +11,15 @@ import {
   type RefCallback,
   type RefObject,
 } from 'react';
-import { PersonToken, REFEREE_RING, YoursBadge, shortClassLine, tokenClass, useIsYours } from '@/app';
+import {
+  PersonToken,
+  REFEREE_RING,
+  YoursBadge,
+  shortClassLine,
+  tokenClass,
+  useAlone,
+  useIsYours,
+} from '@/app';
 import { Icon, TokenPortrait, Tooltip, cx, type IconName, type TokenSize } from '@/ui';
 import { memberStatus } from './members';
 import styles from './parts.module.css';
@@ -81,6 +89,8 @@ export function MemberChooser({
   className,
 }: MemberChooserProps) {
   const isYours = useIsYours();
+  // Everyone in the party is theirs, so the word says nothing.
+  const alone = useAlone();
   const baseId = useId();
   return (
     <div role="group" aria-label={label} className={cx(styles.chooser, className)}>
@@ -94,7 +104,7 @@ export function MemberChooser({
             type="button"
             className={cx(styles.choice, value === member.id && styles.chosen)}
             aria-pressed={value === member.id}
-            aria-label={`${member.name}, ${yours ? 'yours, ' : ''}${description ? description(member) : status.dead ? 'dead' : shortClassLine(member)}`}
+            aria-label={`${member.name}, ${yours && !alone ? 'yours, ' : ''}${description ? description(member) : status.dead ? 'dead' : shortClassLine(member)}`}
             aria-disabled={reason !== null || undefined}
             aria-describedby={reason === null ? undefined : reasonId}
             onClick={reveal ?? (() => onChange(member.id))}
@@ -130,16 +140,19 @@ export function MemberChooser({
 }
 
 /**
- * The heading of a part of town: an emblem and the place's name in the display face. The
- * name takes focus from script, so `TownStage` can move focus to it when the page opens.
+ * The heading of a part of town: an emblem and the place's name in the display face, over the author's sentences for a
+ * place that has them and no name. The name takes focus from script, so `TownStage` can move focus to it when the page opens.
  */
 export function PlaceHeader({
   icon,
   title,
+  text = null,
   dense = false,
 }: {
   icon: IconName;
   title: string;
+  /** The author's sentences about the place, from `usePlace`. */
+  text?: string | null;
   /** A smaller heading, for pages that need the room. */
   dense?: boolean;
 }) {
@@ -151,6 +164,7 @@ export function PlaceHeader({
       <h2 className={styles.placeTitle} tabIndex={-1}>
         {title}
       </h2>
+      {text !== null && <p className={styles.placeText}>{text}</p>}
     </header>
   );
 }

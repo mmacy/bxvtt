@@ -22,7 +22,7 @@ import { Badge, Banner, Button, CoinPurse, ConditionChip, EmptyState, HpBar, Pan
 import { readInventory, readPurse } from './inventory';
 import { memberStatus } from './members';
 import { MemberChooser, PlaceHeader } from './parts';
-import { usePlaceTitle, useTownServices } from './hooks';
+import { usePlace, useTownServices } from './hooks';
 import { useTownUi } from './townUi';
 import styles from './Temple.module.css';
 
@@ -50,8 +50,8 @@ interface ServiceRow {
 }
 
 /**
- * The rows for one patient: one per service, plus one per extra usage directly after its service, with the rows
- * the temple can perform first. Every answer comes from the view.
+ * The rows for one patient: one per service, plus one per extra usage directly after its service. The order never
+ * changes, so a purchase doesn't move the next button. Every answer comes from the view.
  */
 function serviceRows(view: PlayerView | null, memberId: string): ServiceRow[] {
   const prices = view?.town_healing_prices ?? {};
@@ -82,13 +82,12 @@ function serviceRows(view: PlayerView | null, memberId: string): ServiceRow[] {
       });
     }
   }
-  const open = (row: ServiceRow) => (row.rejections ?? []).length === 0;
-  return [...rows.filter(open), ...rows.filter((row) => !open(row))];
+  return rows;
 }
 
 export function Temple() {
   const view = usePlayerView();
-  const title = usePlaceTitle('temple');
+  const place = usePlace('temple');
   const party = useParty();
   const permissionContext = usePermissionContext();
   const ctx = useTextContext();
@@ -166,7 +165,7 @@ export function Temple() {
 
   return (
     <div className={styles.temple}>
-      <PlaceHeader icon="heart" title={title} />
+      <PlaceHeader icon="heart" {...place} />
       <div className={styles.patients}>
         <span className={styles.label}>Patient</span>
         <MemberChooser

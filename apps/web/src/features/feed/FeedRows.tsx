@@ -671,7 +671,7 @@ const CommandBlock = memo(function CommandBlock({ row }: { row: Extract<FeedRow,
           </span>
           <span className={styles.gameMeta}>
             <GameClock entry={last} />
-            <Time iso={last.created_at} />
+            {named && <Time iso={last.created_at} />}
           </span>
         </header>
       ) : (

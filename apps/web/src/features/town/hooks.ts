@@ -22,16 +22,11 @@ import {
 } from '@/app';
 import { toast } from '@/ui';
 import { useMapFeedback } from '@/features/explore';
+import { useStoryShown } from '@/features/feed';
 import { townPlaceText } from '@/features/friends/words';
 import { eventsOf, waitingToSettle } from './hiring';
-import {
-  GENERIC_PLACE,
-  parseService,
-  placeName,
-  sectionsOf,
-  serviceIndex,
-  type ServiceSection,
-} from './services';
+import { memberStatus } from './members';
+import { GENERIC_PLACE, parseService, sectionsOf, serviceIndex, type ServiceSection } from './services';
 import { useTownUi, type TownSection } from './townUi';
 
 /** A dungeon the party can set out for. */
@@ -157,6 +152,11 @@ export function useOfferRefusal(): (
   );
 }
 
+/** Why a member can't buy anything, or `null` when they can. No bxapi field says who can buy, so it's the member's state. */
+export function shopRefusal(member: MemberView): string | null {
+  return memberStatus(member).dead ? `${member.name} is dead.` : null;
+}
+
 /**
  * Whether the party can set out now, and why it can't: the viewer may not send the command, or bxapi would refuse it,
  * such as while the party hasn't settled up with its retainers.
@@ -266,18 +266,25 @@ export function useTownServices(): TownServices {
 /**
  * The heading of a service page: the name of the card that opened it, else the name the town's text gives the
  * place, else the place's plain name, such as "Inn". The stored card name counts only while the town's text still
- * names that place for this page, because the store outlives a table and a town.
+ * names that place for this page, because the store outlives a table and a town. A place that the text describes in
+ * sentences with no name has the plain name, and the sentences go under it.
  *
  * @param section - The page's section.
+ * @returns The heading, and the author's sentences, or `null` for a place with a name or with no text.
  */
-export function usePlaceTitle(section: ServiceSection): string {
+export function usePlace(section: ServiceSection): { title: string; text: string | null } {
   const view = usePlayerView();
   const opened = useTownUi((s) => (s.section === section ? s.placeName : null));
+  const card = useTownUi((s) => (s.section === section ? s.originCard : null));
   const lines = view?.town_services ?? [];
-  const named = lines.some(
-    (line) => sectionsOf(line).includes(section) && parseService(line).name === opened,
-  );
-  return (named ? opened : null) ?? placeName(section, lines) ?? GENERIC_PLACE[section].name;
+  const describes = lines.filter((line) => sectionsOf(line).includes(section));
+  if (opened !== null && describes.some((line) => parseService(line).name === opened))
+    return { title: opened, text: null };
+  const from = card === null ? undefined : lines[card];
+  const line = from !== undefined && describes.includes(from) ? from : describes[0];
+  if (line === undefined) return { title: GENERIC_PLACE[section].name, text: null };
+  const { name, offer } = parseService(line);
+  return name === '' ? { title: GENERIC_PLACE[section].name, text: offer } : { title: name, text: null };
 }
 
 /**
@@ -350,6 +357,24 @@ export function useTellReason(): (reason: string | null) => void {
       else toast.warning(reason, { id: 'town-refused' });
     },
     [noReferee, say],
+  );
+}
+
+/**
+ * Tells the viewer what a rest did while the story, which says it too, is out of sight, as it is on a phone: in the line
+ * beside the actions in a game with no referee, and in a toast at a table with one.
+ */
+export function useTellOutcome(): (outcome: string | null) => void {
+  const noReferee = useNoReferee();
+  const storyShown = useStoryShown();
+  const say = useMapFeedback((s) => s.say);
+  return useCallback(
+    (outcome) => {
+      if (outcome === null || storyShown) return;
+      if (noReferee) say(outcome, 'info');
+      else toast.info(outcome, { id: 'town-outcome' });
+    },
+    [noReferee, storyShown, say],
   );
 }
 

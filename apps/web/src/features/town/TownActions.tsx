@@ -1,5 +1,5 @@
 import { ActionBarItem, ActionBarMenu, Button } from '@/ui';
-import { usePartyAccess, useSetOut, useTellReason, useTownServices } from './hooks';
+import { usePartyAccess, useSetOut, useTellOutcome, useTellReason, useTownServices } from './hooks';
 import { REST_ICONS, restActionLabel, useRest, useRestKinds } from './RestAndPrepare';
 import { useTownUi } from './townUi';
 
@@ -13,10 +13,12 @@ export function TownActions() {
   const setLeaveOpen = useTownUi((s) => s.setLeaveOpen);
   const onRestPage = useTownUi((s) => s.section === 'rest');
   const tell = useTellReason();
+  const tellOutcome = useTellOutcome();
   const run = async (kind: string) => {
     const result = await rest(kind);
-    // The rest page shows a refusal itself, and the story says what a rest did.
-    if (!result.ok && !onRestPage) tell(result.message);
+    if (result.ok) tellOutcome(result.outcome);
+    // The rest page shows a refusal itself.
+    else if (!onRestPage) tell(result.message);
   };
   return (
     <>

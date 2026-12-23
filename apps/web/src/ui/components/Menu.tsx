@@ -554,6 +554,8 @@ export interface DropdownMenuProps {
   align?: 'start' | 'center' | 'end';
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
+  /** Runs as the menu goes, just before its trigger takes focus back. */
+  onClosed?: () => void;
 }
 
 /**
@@ -593,6 +595,7 @@ export function DropdownMenu({
   align = 'start',
   open,
   onOpenChange,
+  onClosed,
 }: DropdownMenuProps) {
   return (
     <DropdownPrimitive.Root open={open} onOpenChange={onOpenChange}>
@@ -607,6 +610,7 @@ export function DropdownMenu({
           sideOffset={4}
           collisionPadding={MENU_GUTTER}
           ref={focusChecked}
+          onCloseAutoFocus={onClosed}
         >
           {renderEntries(items, dropdownParts)}
         </DropdownPrimitive.Content>

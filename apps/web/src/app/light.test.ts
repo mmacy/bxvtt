@@ -30,6 +30,25 @@ describe('partyLightFrom', () => {
     expect(light.text).toBe(`${brenna.name}'s magical light, about 1 turn left`);
   });
 
+  it("leaves out a dead member's torch and darkness, as bxapi does for an act that needs light", () => {
+    if (!brenna) throw new Error('The fixture has no party.');
+    const fallen = party.map((member) =>
+      member.id === brenna.id ? { ...member, conditions: ['dead'] } : member,
+    );
+    const other = fallen.find((member) => member.id !== brenna.id);
+    if (!other) throw new Error('The fixture has one member.');
+    const torch = { kind: 'light', character_id: brenna.id, remaining_rounds: 359, light_source: 'torch' };
+    expect(partyLightFrom([torch], fallen)).toMatchObject({ lit: false, text: NO_LIGHT_TEXT, lights: [] });
+    const both = partyLightFrom(
+      [
+        { kind: 'light', character_id: other.id, remaining_rounds: 60, light_source: 'torch' },
+        { kind: 'darkness', character_id: brenna.id, remaining_rounds: 10 },
+      ],
+      fallen,
+    );
+    expect(both.lit).toBe(true);
+  });
+
   it('lets magical darkness win over any light', () => {
     if (!brenna) throw new Error('The fixture has no party.');
     const light = partyLightFrom(

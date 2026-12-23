@@ -96,6 +96,9 @@ export function moveTo<T>(ids: readonly T[], from: number, to: number): T[] {
 /** With more people than this, every row is compact and each one's place is a list to choose from. */
 const FULL_ROWS = 8;
 
+/** The effects behind the view's `exhausted` and `fatigued`. */
+const TIRED_KINDS = ['exhausted', 'fatigue'];
+
 /**
  * The party tab of the dock: everyone in the party at a glance, in marching order, companions included. Select a person
  * to open their sheet.
@@ -248,25 +251,35 @@ export function PartyPanel() {
   };
 
   const deprived = deprivedGroups(view?.deprivation ?? {}, company);
+  // bxapi's `fatigued` and `exhausted` are true when any member is, such as when the others joined later. The head's badge
+  // stands for a row's own only when every living member has the state.
+  const everyone = (kind: string) => {
+    const living = party.filter((member) => !member.conditions.includes('dead'));
+    return living.every((member) =>
+      view?.effects.some((effect) => effect.character_id === member.id && effect.kind === kind),
+    );
+  };
+  const partyStates = TIRED_KINDS.filter(everyone);
   // A living member the engine gives a rate of 0 can't move, and the party moves at its slowest member's rate.
   const cantMove = !ended && party.some(isOverloaded);
 
   return (
     <div className={styles.panel}>
       <PartySupplies />
-      {(view?.fatigued || view?.exhausted || deprived.length > 0 || cantMove) && (
+      {!ended && (view?.fatigued || view?.exhausted || deprived.length > 0 || cantMove) && (
         <section className={styles.partyState} aria-label="Party conditions">
           {(view?.fatigued || view?.exhausted || deprived.length > 0 || cantMove) && (
             <div className={styles.stateRow}>
-              {view?.exhausted ? (
+              {view?.exhausted && (
                 <Badge tone="danger" icon="warning">
                   Exhausted
                 </Badge>
-              ) : view?.fatigued ? (
+              )}
+              {view?.fatigued && (
                 <Badge tone="warning" icon="hourglass">
                   Fatigued
                 </Badge>
-              ) : null}
+              )}
               {cantMove && (
                 <Badge tone="danger" icon="warning">
                   Can&apos;t move
@@ -411,6 +424,7 @@ export function PartyPanel() {
                   effects={(view?.effects ?? []).filter(
                     (e) => e.character_id === person.id && e.kind !== 'light',
                   )}
+                  partyStates={partyStates}
                   onOpen={() => openSheet(person.id)}
                 />
                 {person.deserting && (
@@ -560,6 +574,8 @@ interface PersonRowProps {
   /** The light the person carries, when one burns. */
   light: MemberLight | null;
   effects: Array<{ kind: string; remaining_rounds: number | null }>;
+  /** The effects that every living member has, which the panel's head shows once. */
+  partyStates: readonly string[];
   /** Whether the viewer sees the person's "New level" badge. */
   newLevel: boolean;
   onOpen: () => void;
@@ -599,6 +615,7 @@ function PersonRow({
   secretHp,
   light,
   effects: listed,
+  partyStates,
   newLevel,
   onOpen,
 }: PersonRowProps) {
@@ -608,8 +625,11 @@ function PersonRow({
   const { member, dead } = person;
   const shown = member ?? person.companion;
   const follower = person.kind !== 'player_character';
-  const conditions = uniqueConditions(shown.conditions).filter((c) => c !== 'dead');
-  const effects = effectsBesideConditions(listed, conditions);
+  // The panel's head says once that the party is tired, and nothing but death matters on a dead character.
+  const conditions = dead ? [] : uniqueConditions(shown.conditions).filter((c) => !partyStates.includes(c));
+  const effects = dead
+    ? []
+    : effectsBesideConditions(listed, shown.conditions).filter((e) => !partyStates.includes(e.kind));
   const detailId = useId();
   const hp = member === null ? secretHp : { current: member.current_hp, max: member.max_hp };
   // The controls that move someone leave no room for the bar or the shield.

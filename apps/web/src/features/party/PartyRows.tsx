@@ -93,19 +93,22 @@ function PartyRow({
       actions={
         <>
           {buttons}
-          <DropdownMenu
-            align="end"
-            trigger={
-              <IconButton
-                icon="more"
-                label={`More actions for ${entry.name}`}
-                variant="ghost"
-                size="sm"
-                loading={typeof rolling === 'object' && rolling?.entry === entry.id}
-              />
-            }
-            items={items}
-          />
+          {/* The name opens the sheet, so a menu with that alone goes. */}
+          {items.length > 1 && (
+            <DropdownMenu
+              align="end"
+              trigger={
+                <IconButton
+                  icon="more"
+                  label={`More actions for ${entry.name}`}
+                  variant="ghost"
+                  size="sm"
+                  loading={typeof rolling === 'object' && rolling?.entry === entry.id}
+                />
+              }
+              items={items}
+            />
+          )}
         </>
       }
     />
