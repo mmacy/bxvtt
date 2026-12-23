@@ -46,16 +46,16 @@ describe('PlayShell', () => {
   });
 
   it('opens a folded page column for an encounter, and leaves the stored fold alone', () => {
-    usePreferences.getState().set('pageCollapsed', true);
-    const { unmount } = renderWithTable(<PlayShell />, { snapshot: fixtureSnapshot('encounter', 'player') });
-    expect(
-      within(screen.getByRole('region', { name: 'Encounter' })).getByRole('button', { name: 'Fight' }),
-    ).toBeInTheDocument();
+    const preferences = { pageCollapsed: true };
+    const { unmount } = renderWithTable(<PlayShell />, {
+      snapshot: fixtureSnapshot('encounter', 'player'),
+      preferences,
+    });
+    expect(screen.getByRole('button', { name: 'Collapse the room and story' })).toBeInTheDocument();
     expect(usePreferences.getState().pageCollapsed).toBe(true);
     unmount();
-    renderWithTable(<PlayShell />, { snapshot: fixtureSnapshot('exploring', 'player') });
+    renderWithTable(<PlayShell />, { snapshot: fixtureSnapshot('exploring', 'player'), preferences });
     expect(screen.getByRole('button', { name: 'Expand the room and story' })).toBeInTheDocument();
-    usePreferences.getState().set('pageCollapsed', false);
   });
 
   it('reads a new room out from the stage while the page column has the room', async () => {
