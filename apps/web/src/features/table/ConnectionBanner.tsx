@@ -1,4 +1,4 @@
-import { useConnectionError, useConnectionStatus } from '@/app';
+import { useConnectionError, useConnectionStatus, useTableDetail } from '@/app';
 import { Banner, Spinner } from '@/ui';
 import styles from './table.module.css';
 
@@ -11,6 +11,7 @@ import styles from './table.module.css';
 export function ConnectionBanner({ floating = false }: { floating?: boolean }) {
   const status = useConnectionStatus();
   const error = useConnectionError();
+  const inGame = useTableDetail()?.kind === 'no_referee';
   if (status !== 'reconnecting' && status !== 'connecting' && status !== 'authenticating') return null;
   // The server's rate limit details are written for a person, such as "Close a tab and try again."
   const limited = error?.code === 'rate_limited';
@@ -18,7 +19,13 @@ export function ConnectionBanner({ floating = false }: { floating?: boolean }) {
     <Banner
       tone="warning"
       icon="refresh"
-      title={limited ? 'The server paused this connection' : 'Connection lost. Reconnecting to the table.'}
+      title={
+        limited
+          ? 'The server paused this connection'
+          : inGame
+            ? 'Connection lost. Reconnecting.'
+            : 'Connection lost. Reconnecting to the table.'
+      }
     >
       <span className={styles.bannerRow}>
         <Spinner size={14} label="" />

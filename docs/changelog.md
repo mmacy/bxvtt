@@ -18,6 +18,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   - **An adventure's page:** It has the description, the reasons to go, the party that the adventure suits, and the town. **Play** starts a game. A server with a host key asks for the key once in each browser.
   - **Your games:** Each unfinished game shows where the party is, the time in the game, the party with its dead, and who plays with you. The game you played last comes first, and **Finished games** says which ones you won.
   - **Your own adventures:** **Add an adventure** takes a file, and says why when the game can't use it. **Roll a dungeon** makes one with dice and doesn't tell you what's in it.
+- **The party page of a game with no referee (`@bxvtt/web`):** **Play** opens a page where you gather the party and begin the adventure. A table with a referee keeps its lobby.
+  - **The party:** **Roll a party** makes as many characters as you ask for, with a class, gear, and a name each. You can also make a character yourself or use one you made before. You can replace a rolled character with **Roll another**, or the whole party with **Roll the party again**.
+  - **Friends:** **Copy link** copies the invite link, and asks for your name first if you haven't chosen one. Each friend adds their own characters, and you can give them one of yours. The person who started the game can remove a friend from it.
+  - **The rules:** Anyone in the game can change its rules until the adventure begins.
+  - **The start:** Anyone with a character in the party can select **Begin the adventure**. If a friend who is there has no character yet, the page asks you to confirm.
 - **Invite links to a game with no referee (`@bxvtt/web`, `@bxvtt/server`):** The page shows the adventure, who plays, the party, and what the party is doing before you join. `InvitedGame.mode` has what the party is doing.
 - **Return links (`@bxvtt/web`):** **Return link** in the profile menu makes a link that opens your games in another browser. **Replace link** ends the links you copied before, and **Sign out other browsers** also signs out every other browser. The home page offers the link after your first game begins.
 - **Coming back through a friend (`@bxvtt/web`):** In a game with no referee, open the invite link in a new browser and select **I'm already in**. A friend who is playing lets you in. The browser that had your place says so, with **Take it back** and **That was me**.
@@ -48,6 +53,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Adding an adventure from a file (`@bxvtt/web`):** The button that adds a checked file is **Add adventure**. It was a second **Upload** button. A file that was cut short gets "This file is damaged or incomplete" and advice to get a new copy.
 - **Moving away from an enemy in melee (`@bxvtt/shared`):** The refusal in a battle on a grid says that the member is in melee and can't move away this round.
 - **A referee's adventure file that is too large (`@bxvtt/server`):** The referee sees that the file is too large. The connection could close before the browser read the refusal, and the screen then said that it couldn't reach the server.
+- **The marching order in the lobby (`@bxvtt/web`):** When you move a character with the keyboard, focus stays on the button, so you can press it again. It returned to the top of the page. The lobby also keeps a change that someone else makes while your own is being saved.
 - **Actions that wait while a referee restores a save (`@bxvtt/web`):** The browser drops an action that was still waiting and says so. It could send the action to the restored game.
 
 ## [0.24.0] - 2026-12-22

@@ -25,6 +25,14 @@ export interface StoredCharacterCardProps {
   summary: { name: string; class_id: string; level: number };
   /** The player who owns the character, shown on roster cards. `yours` shows the **Yours** badge in the name's place. */
   owner?: { name: string; color: string; yours?: boolean } | null;
+  /**
+   * In a game with no referee, who plays the character: a `PlayerChip`, "No player", or `null` for a person alone. It
+   * goes in the place of the owner's name, and it gives the card the words of such a game.
+   */
+  player?: ReactNode;
+  /** Whether the character's sheet is open, for a card whose menu opens it too. Pass it with `onSheetOpen`. */
+  sheetOpen?: boolean;
+  onSheetOpen?: (open: boolean) => void;
   /** Controls the lobby puts on the card, such as reorder and remove buttons. */
   actions?: ReactNode;
   /**
@@ -39,10 +47,16 @@ export function StoredCharacterCard({
   characterId,
   summary,
   owner,
+  player,
+  sheetOpen,
+  onSheetOpen,
   actions,
   status,
 }: StoredCharacterCardProps) {
-  const [open, setOpen] = useState(false);
+  const [openHere, setOpenHere] = useState(false);
+  const open = sheetOpen ?? openHere;
+  const setOpen = onSheetOpen ?? setOpenHere;
+  const inGame = player !== undefined;
   return (
     <Card padding="sm" className={styles.card}>
       <TokenPortrait
@@ -61,9 +75,11 @@ export function StoredCharacterCard({
         <p className={styles.meta}>
           <span>
             Level {summary.level} {classLabel(summary.class_id)}
-            {owner ? <span className="visually-hidden-inline">,</span> : null}
+            {player || (owner && !inGame) ? <span className="visually-hidden-inline">,</span> : null}
           </span>
-          {owner?.yours ? (
+          {inGame ? (
+            player
+          ) : owner?.yours ? (
             <span className={styles.owner}>
               <YoursBadge />
             </span>
@@ -81,6 +97,7 @@ export function StoredCharacterCard({
         characterId={open ? characterId : null}
         name={summary.name}
         color={owner?.color}
+        inGame={inGame}
         onClose={() => setOpen(false)}
       />
     </Card>
@@ -91,6 +108,8 @@ interface DrawerProps {
   characterId: string | null;
   name: string;
   color?: string;
+  /** Whether the card is in a game with no referee. */
+  inGame: boolean;
   onClose: () => void;
 }
 
@@ -100,9 +119,15 @@ interface DrawerProps {
  * @param characterId - The `chr_` ID of a character the user owns.
  * @param name - The character's name, for the dialog and the toast.
  * @param onDeleted - Called after the character is gone.
+ * @param inGame - Whether the character is in a game with no referee.
  * @returns `remove` to run on confirm, and `dialogProps` to spread on a `ConfirmDialog`.
  */
-function useDeleteCharacter(characterId: string | null, name: string, onDeleted?: () => void) {
+function useDeleteCharacter(
+  characterId: string | null,
+  name: string,
+  onDeleted?: () => void,
+  inGame = false,
+) {
   const { refresh } = useMyCharacters();
   const { run } = useApiAction();
   const remove = async () => {
@@ -118,7 +143,9 @@ function useDeleteCharacter(characterId: string | null, name: string, onDeleted?
   };
   return {
     title: `Delete ${name}?`,
-    description: `This permanently deletes ${name} and removes them from all lobby parties. Saved games keep their copy.`,
+    description: inGame
+      ? `This permanently deletes ${name} and takes them out of every game that hasn't begun. A game that has begun keeps its copy.`
+      : `This permanently deletes ${name} and removes them from all lobby parties. Saved games keep their copy.`,
     confirmLabel: 'Delete character',
     tone: 'danger' as const,
     onConfirm: remove,
@@ -145,12 +172,12 @@ export function DeleteCharacterButton({ characterId, name }: DeleteCharacterButt
 }
 
 /** A stored character's sheet in a drawer, with delete for its owner. */
-function StoredSheetDrawer({ characterId, name, color, onClose }: DrawerProps) {
+function StoredSheetDrawer({ characterId, name, color, inGame, onClose }: DrawerProps) {
   const { data, loading, error } = useStoredCharacter(characterId);
   const mine = useMyCharacters();
   const [confirming, setConfirming] = useState(false);
   const owned = characterId !== null && (mine.items ?? []).some((c) => c.id === characterId);
-  const deleteDialog = useDeleteCharacter(characterId, name, onClose);
+  const deleteDialog = useDeleteCharacter(characterId, name, onClose, inGame);
 
   return (
     <Drawer
@@ -179,9 +206,9 @@ function StoredSheetDrawer({ characterId, name, color, onClose }: DrawerProps) {
         {error && (
           <Banner
             tone="warning"
-            title={error.code === 'not_found' ? "You can't open this sheet" : error.title}
+            title={error.code === 'not_found' && !inGame ? "You can't open this sheet" : error.title}
           >
-            {error.code === 'not_found'
+            {error.code === 'not_found' && !inGame
               ? "Only the character's owner or the table's referee can view this sheet."
               : error.detail}
           </Banner>

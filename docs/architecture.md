@@ -492,8 +492,8 @@ apps/web/src/
   ui/         design system: CSS tokens, typography, icons, accessible component kit, /kit gallery
   map/        HTML canvas dungeon renderer: tile cache, themes, lighting, annotations, ruler, keyboard cursor
   app/        router, API client, WebSocket store sync, permission hooks, command queue, shortcuts
-  features/   screen modules: home, games, adventures, lobby, table, wizard, sheet, town, explore,
-              combat, feed, journal, compendium, referee
+  features/   screen modules: home, games, adventures, lobby, party, table, wizard, sheet, town,
+              explore, combat, feed, journal, compendium, referee
               (combat/tactical: the battle on a grid, with its canvas board in board/)
 ```
 

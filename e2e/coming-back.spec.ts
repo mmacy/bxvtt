@@ -154,6 +154,9 @@ test('a friend declines, and the person can ask again', async ({ crew }) => {
   const ana = await crew.person('Ana');
   const ben = await crew.person('Ben');
   const game = await gameOf(ana, ben);
+  // On the play screen. The other tests answer the card on the party's page, before the start.
+  await ana.client.rollParty(game.id);
+  await ana.client.startGame(game.id, { adventure_id: 'sample:the-drowned-bell' });
   const { page } = await crew.person('Ben in a new browser', { signedIn: false });
   await page.goto(game.invite);
   await page.getByRole('button', { name: "I'm already in" }).click();
@@ -161,6 +164,7 @@ test('a friend declines, and the person can ask again', async ({ crew }) => {
   await expect(page.getByText(/^Nobody is playing right now/)).toBeVisible();
   // The request waits for a friend who opens the game later.
   await ana.page.goto(game.path);
+  await expect(ana.page.getByRole('heading', { name: 'Hollin Ferry' })).toBeVisible();
   await ana.page.getByRole('button', { name: 'Decline' }).click();
   await expect(page.getByText("Your friends didn't let you in as Ben")).toBeVisible();
   await expect(page.getByRole('button', { name: 'Come back as Ben' })).toBeVisible();

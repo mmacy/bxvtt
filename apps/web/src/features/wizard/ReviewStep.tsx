@@ -19,6 +19,8 @@ import { RuleLink } from '../sheet/RuleLink';
 import styles from './wizard.module.css';
 
 export interface ReviewStepProps {
+  /** Whether the character is for a game with no referee. */
+  inGame?: boolean;
   draft: WizardDraft;
   scores: Scores;
   detail: ClassDetail | null;
@@ -55,6 +57,7 @@ function cartNames(cart: CartLine[], equip: string[], equipment: EquipmentSummar
  * character before the server stores it.
  */
 export function ReviewStep({
+  inGame = false,
   draft,
   scores,
   detail,
@@ -160,8 +163,9 @@ export function ReviewStep({
           <h4 className={styles.reviewHeading}>Hit points</h4>
           {hp?.maximized ? (
             <p className={styles.reviewText}>
-              <span className={styles.reviewNumber}>{count(hp.hit_points, 'hit point')}</span>. Your table
-              gives the maximum on {detail ? `1d${detail.hit_die}` : 'the hit die'}
+              <span className={styles.reviewNumber}>{count(hp.hit_points, 'hit point')}</span>.{' '}
+              {inGame ? 'This game' : 'Your table'} gives the maximum on{' '}
+              {detail ? `1d${detail.hit_die}` : 'the hit die'}
               {detail && con !== undefined && con !== 0 ? `, ${formatModifier(con)} for Constitution` : ''}.
             </p>
           ) : hp ? (

@@ -8,6 +8,7 @@ import {
   describeProblem,
   getApi,
   isTransientFailure,
+  OPENS_GAME,
   useCameBack,
   useIdentity,
 } from '@/app';
@@ -178,7 +179,7 @@ export function Rejoin({ inviteCode, members, game = false, onActiveChange }: Re
           live.current = null;
           adopt(token, status.user);
           if (game) useCameBack.getState().note(status.table_id);
-          navigate(`/tables/${status.table_id}`, { replace: true });
+          navigate(`/tables/${status.table_id}`, { replace: true, ...(game ? { state: OPENS_GAME } : {}) });
           return;
         }
         if (status.status === 'pending') {

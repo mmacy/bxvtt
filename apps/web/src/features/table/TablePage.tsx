@@ -1,4 +1,5 @@
 import { Suspense, useEffect, useState, type ReactNode } from 'react';
+import type { TableDetail } from '@bxvtt/shared/protocol';
 import { Navigate, Link as RouterLink, useNavigate, useParams } from 'react-router-dom';
 import {
   TableProvider,
@@ -7,6 +8,7 @@ import {
   useCombatStage,
   useIdentity,
   useMapBus,
+  useOpensGame,
   useTableSession,
   useTableStore,
   useTableStoreApi,
@@ -20,7 +22,7 @@ import { MovedPlaceScreen, NotInGame, ProfileMenu, homeNoticeState, type HomeNot
 import { ConnectionBanner } from './ConnectionBanner';
 import { GameMissing } from './GameMissing';
 import { LoadingScreen } from './LoadingScreen';
-import { LobbyPagePart, PlayShellPart, preloadTableScreens } from './parts';
+import { LobbyPagePart, PartyPagePart, PlayShellPart, preloadTableScreens } from './parts';
 import { RejoinPrompt } from './RejoinPrompt';
 import styles from './table.module.css';
 
@@ -37,10 +39,10 @@ function Centered({ children }: { children: ReactNode }) {
   );
 }
 
-function HomeButton() {
+function HomeButton({ inGame = false }: { inGame?: boolean }) {
   return (
     <Button asChild variant="primary" icon="home">
-      <RouterLink to="/">Go to your tables</RouterLink>
+      <RouterLink to="/">{inGame ? 'Home' : 'Go to your tables'}</RouterLink>
     </Button>
   );
 }
@@ -77,6 +79,26 @@ const REMOVED_TEXT: Record<
     description: 'Ask the referee for a new invite link if you want to rejoin.',
   },
 };
+
+/**
+ * What a person reads after they left a game with no referee in another tab, or the person who started it removed them.
+ *
+ * @param reason - Why the server closed the connection.
+ * @param table - The game as this browser last had it.
+ */
+export function goneFromGame(
+  reason: 'left' | 'kicked',
+  table: Pick<TableDetail, 'members' | 'created_by'>,
+): { title: string; description?: string } {
+  if (reason === 'left')
+    return {
+      title: 'You left this game',
+      description: 'To come back, ask a friend who is still playing for the invite link.',
+    };
+  const starter = table.members.find((member) => member.user_id === table.created_by)?.name;
+  // Without a name, the row for a person who isn't in the game says it.
+  return { title: starter ? `${starter} removed you from this game` : "You aren't in this game" };
+}
 
 /**
  * What the home page tells a member whose table a referee deleted while they had it open. The server doesn't say
@@ -150,6 +172,9 @@ function TableScreen() {
   const tableId = useTableStore((s) => s.tableId);
   const store = useTableStoreApi();
   const navigate = useNavigate();
+  const opensGame = useOpensGame();
+  // Only a place in a game with no referee moves.
+  const inGame = table === null ? opensGame || removed === 'moved' : table.kind === 'no_referee';
 
   // The user's own leave or delete navigates home when its request answers. The removal can arrive first.
   if (removed !== null && exitRequested) return <Navigate to="/" replace />;
@@ -188,14 +213,14 @@ function TableScreen() {
     );
   }
   if (removed !== null && removed !== 'moved') {
-    const text = REMOVED_TEXT[removed];
+    const text = inGame && table !== null ? goneFromGame(removed, table) : REMOVED_TEXT[removed];
     return (
       <Centered>
         <EmptyState
           icon="log-out"
           title={text.title}
           description={text.description}
-          action={<HomeButton />}
+          action={<HomeButton inGame={inGame} />}
         />
       </Centered>
     );
@@ -216,13 +241,19 @@ function TableScreen() {
         <div className={styles.loading} role="status">
           <Spinner size={32} label="" />
           <p>
-            {status === 'reconnecting' ? 'Reconnecting to the table. Trying again.' : 'Opening the table'}
+            {status === 'reconnecting'
+              ? inGame
+                ? 'Reconnecting. Trying again.'
+                : 'Reconnecting to the table. Trying again.'
+              : inGame
+                ? 'Opening the game'
+                : 'Opening the table'}
           </p>
           {status === 'reconnecting' && (
             <p className={styles.loadingHint}>
               {connectionError?.code === 'rate_limited'
                 ? `${connectionError.detail} Reconnecting automatically.`
-                : 'If this continues, the server or the game service might be offline. Your seat at the table is safe.'}
+                : `If this continues, the server or the game service might be offline. ${inGame ? 'Your game' : 'Your seat at the table'} is safe.`}
             </p>
           )}
         </div>
@@ -231,7 +262,7 @@ function TableScreen() {
   }
   if (hasGame) {
     return (
-      <Suspense fallback={<LoadingScreen label="Opening the table" />}>
+      <Suspense fallback={<LoadingScreen label={inGame ? 'Opening the game' : 'Opening the table'} />}>
         <PlayShell />
       </Suspense>
     );
@@ -246,9 +277,11 @@ function TableScreen() {
       </Centered>
     );
   }
+  // A game with no referee gathers its party on a page of its own.
+  const Gathering = inGame ? PartyPagePart : LobbyPage;
   return (
-    <Suspense fallback={<LoadingScreen label="Opening the lobby" />}>
-      <LobbyPage
+    <Suspense fallback={<LoadingScreen label={inGame ? 'Opening the game' : 'Opening the lobby'} />}>
+      <Gathering
         banner={
           <>
             <ConnectionBanner />
@@ -263,6 +296,7 @@ function TableScreen() {
 /** Opens a table's live session and shows its lobby or its play screen. */
 function TableSessionView({ tableId, token }: { tableId: string; token: string }) {
   const store = useTableSession(tableId, token);
+  const opensGame = useOpensGame();
   useEffect(
     () => () => {
       useMapBus.getState().reset();
@@ -275,7 +309,7 @@ function TableSessionView({ tableId, token }: { tableId: string; token: string }
   if (store === null) {
     return (
       <Centered>
-        <Spinner size={32} label="Opening the table" />
+        <Spinner size={32} label={opensGame ? 'Opening the game' : 'Opening the table'} />
       </Centered>
     );
   }
