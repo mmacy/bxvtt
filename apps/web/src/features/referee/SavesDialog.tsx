@@ -397,12 +397,6 @@ export function SavesDialog({ open, onOpenChange }: SavesDialogProps) {
         }}
         // Only a referee continues a game from a save, so a player's dialog is a list of saves.
         title={game || !referee ? 'Saves' : 'Continue from a save'}
-        description={
-          // Only a referee restores or starts a game, so a player in the lobby isn't told to.
-          game || !referee
-            ? 'Saved snapshots for this table, newest first.'
-            : 'Saved snapshots for this table, newest first. Restore a save to continue from that moment.'
-        }
         size="lg"
       >
         <div className={styles.dialog}>
@@ -417,7 +411,6 @@ export function SavesDialog({ open, onOpenChange }: SavesDialogProps) {
                 <TextInput
                   value={label}
                   maxLength={LIMITS.saveLabel}
-                  placeholder="Before the bell pit"
                   onChange={(e) => setLabel(e.target.value)}
                 />
               </Field>
@@ -436,7 +429,7 @@ export function SavesDialog({ open, onOpenChange }: SavesDialogProps) {
             <Icon name="clock" size={14} className={styles.autosaveIcon} />
             <p className={styles.autosaveText}>
               {autosaveOn
-                ? 'Autosave is on and keeps the 10 newest milestones: entering a dungeon, changing levels, meeting monsters while exploring, or returning to town.'
+                ? `The game keeps its ${LIMITS.autosaves} newest autosaves.`
                 : 'Autosave is off. Only manual saves are kept.'}
             </p>
             {/* Autosave is a setting of "Running the table", where the dialog opens. */}
@@ -472,18 +465,7 @@ export function SavesDialog({ open, onOpenChange }: SavesDialogProps) {
           {saves === null && !error ? (
             <Skeleton lines={5} />
           ) : saves && saves.length === 0 ? (
-            <EmptyState
-              icon="save"
-              size="compact"
-              title="No saves yet"
-              description={
-                game
-                  ? 'Create a save above, or keep playing if autosave is on.'
-                  : referee
-                    ? 'Start a game to create manual or automatic saves.'
-                    : undefined
-              }
-            />
+            <EmptyState icon="save" size="compact" title="No saves" />
           ) : (
             saves && (
               <>

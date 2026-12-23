@@ -438,7 +438,9 @@ test.describe('rejoining a table', () => {
     crew.allowIssues(/WebSocket|ERR_CONNECTION|ERR_INTERNET_DISCONNECTED|401|Unauthorized/i);
     cut = true;
     for (const socket of sockets) await socket.close();
-    await expect(sam.page.getByText(/Connection lost/).first()).toBeVisible({ timeout: 15_000 });
+    await expect(sam.page.getByText('Reconnecting', { exact: true }).first()).toBeVisible({
+      timeout: 15_000,
+    });
     await expect(ruth.page.getByRole('img', { name: 'Sam, offline' })).toBeVisible();
 
     const visitor = await returningVisitor(crew, table);

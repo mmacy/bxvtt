@@ -125,7 +125,6 @@ describe('Waiting to join, for a player', () => {
     expect(screen.getByText('You have no living character in this game.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Add a character' }));
     const dialog = await screen.findByRole('dialog', { name: 'Add a character' });
-    expect(dialog).toHaveAccessibleDescription('Choose a character to join the party.');
     await user.click(await within(dialog).findByRole('radio', { name: /Tinks/ }));
     await user.click(within(dialog).getByRole('button', { name: 'Add to party' }));
     expect(api.addGameMember).toHaveBeenCalledWith(store.getState().tableId, 'chr_Tinks', game.revision);

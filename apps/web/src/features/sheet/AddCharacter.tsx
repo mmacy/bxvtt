@@ -14,14 +14,14 @@ const ADD_MODES = ['town', 'exploring'];
 const WORDS = {
   add: {
     label: 'Add a character',
-    description: 'Choose a character to join the party.',
+    description: undefined,
     confirm: 'Add to party',
     choose: 'Choose a character to add.',
     list: 'Characters to add',
   },
   offer: {
     label: 'Offer a character',
-    description: 'Choose a character to bring into this game. The referee decides when to add them.',
+    description: 'The referee decides when to add them.',
     confirm: 'Offer',
     choose: 'Choose a character to offer.',
     list: 'Characters to offer',

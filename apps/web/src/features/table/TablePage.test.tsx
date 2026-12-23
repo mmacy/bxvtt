@@ -2,7 +2,7 @@ import { act, render, screen } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { expect, it, vi } from 'vitest';
 import type * as App from '@/app';
-import { OPENS_GAME, useIdentity } from '@/app';
+import { useIdentity } from '@/app';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { renderWithTable } from '@/app/testing/renderWithTable';
 import { useTownUi } from '@/features/town/townUi';
@@ -34,7 +34,7 @@ it("drops what the viewer filled in while in town when they open another table, 
   expect(useTownUi.getState()).toMatchObject({ settleDraft: [], carts: {}, sessionId: null });
 });
 
-it('opens a game with no referee in its own words, when the link says that it is one', () => {
+it('says that the page is loading while the table opens', () => {
   useIdentity.setState({
     status: 'ready',
     user: fixtureSnapshot('lobby', 'player').user,
@@ -42,10 +42,10 @@ it('opens a game with no referee in its own words, when the link says that it is
     notice: null,
   });
   const router = createMemoryRouter([{ path: '/tables/:tableId', element: <TablePage /> }], {
-    initialEntries: [{ pathname: '/tables/tbl_one', state: OPENS_GAME }],
+    initialEntries: ['/tables/tbl_one'],
   });
   render(<RouterProvider router={router} />);
-  expect(screen.getByRole('status', { name: 'Opening the game' })).toBeInTheDocument();
+  expect(screen.getByRole('status', { name: 'Loading' })).toBeInTheDocument();
 });
 
 it('names the person who removed someone from a game with no referee', () => {
@@ -57,9 +57,10 @@ it('names the person who removed someone from a game with no referee', () => {
   expect(goneFromGame('left', table).title).toBe('You left this game');
 });
 
-it('names no table when the connection to a game with no referee drops', () => {
-  const lobby = fixtureSnapshot('lobby', 'player');
-  const snapshot = { ...lobby, table: { ...lobby.table, kind: 'no_referee' as const } };
-  renderWithTable(<ConnectionBanner />, { snapshot, data: { status: 'reconnecting' } });
-  expect(screen.getByText('Connection lost. Reconnecting.')).toBeInTheDocument();
+it('says only that it is reconnecting when the connection drops', () => {
+  const { container } = renderWithTable(<ConnectionBanner />, {
+    snapshot: fixtureSnapshot('lobby', 'player'),
+    data: { status: 'reconnecting' },
+  });
+  expect(container).toHaveTextContent(/^Reconnecting$/);
 });

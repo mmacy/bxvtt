@@ -152,14 +152,7 @@ export function Chronicle({
   }, [view, order, reduceMotion, firstUnreadKey]);
 
   if (view === null) {
-    return (
-      <EmptyState
-        icon="journal"
-        size="compact"
-        title="No active game"
-        description="Start a game to read the party's journal."
-      />
-    );
+    return <EmptyState icon="journal" size="compact" title="No active game" />;
   }
 
   const opening = (
@@ -195,7 +188,7 @@ export function Chronicle({
       <div className={styles.chronicleBar}>
         <p className={styles.quiet}>
           {view.journal.length === 0
-            ? 'No entries yet'
+            ? 'No entries'
             : view.journal.length === 1
               ? '1 entry'
               : `${view.journal.length} entries`}
@@ -213,35 +206,29 @@ export function Chronicle({
       </div>
       <Parchment variant="plain" className={styles.parchment}>
         {order === 'chronicle' && opening}
-        {days.length === 0 ? (
-          <p className={styles.blank}>
-            No journal entries yet. Story discoveries, quest leads, and handouts appear here as you play.
-          </p>
-        ) : (
-          days.map((day) => (
-            <section key={day.label} className={styles.day} aria-label={day.label}>
-              <h3 className={styles.dayLabel}>{day.label}</h3>
-              <ol className={styles.entries}>
-                {day.entries.map((entry) => (
-                  <li
-                    key={entry.key}
-                    ref={entry.key === firstUnreadKey ? firstUnread : undefined}
-                    className={styles.entry}
-                  >
-                    {(entry.time !== '' || entry.unread) && (
-                      <span className={styles.entryMeta}>
-                        {entry.time !== '' && <span className={styles.entryTime}>{entry.time}</span>}
-                        {entry.unread && <Badge tone="gold">New</Badge>}
-                      </span>
-                    )}
-                    {entry.speaker !== null && <p className={styles.speaker}>From {entry.speaker}</p>}
-                    <Prose text={entry.text} variant="journal" />
-                  </li>
-                ))}
-              </ol>
-            </section>
-          ))
-        )}
+        {days.map((day) => (
+          <section key={day.label} className={styles.day} aria-label={day.label}>
+            <h3 className={styles.dayLabel}>{day.label}</h3>
+            <ol className={styles.entries}>
+              {day.entries.map((entry) => (
+                <li
+                  key={entry.key}
+                  ref={entry.key === firstUnreadKey ? firstUnread : undefined}
+                  className={styles.entry}
+                >
+                  {(entry.time !== '' || entry.unread) && (
+                    <span className={styles.entryMeta}>
+                      {entry.time !== '' && <span className={styles.entryTime}>{entry.time}</span>}
+                      {entry.unread && <Badge tone="gold">New</Badge>}
+                    </span>
+                  )}
+                  {entry.speaker !== null && <p className={styles.speaker}>From {entry.speaker}</p>}
+                  <Prose text={entry.text} variant="journal" />
+                </li>
+              ))}
+            </ol>
+          </section>
+        ))}
         {order === 'newest' && opening}
       </Parchment>
     </div>

@@ -23,8 +23,6 @@ function lookup<T extends { label: string }>(table: Record<string, T>, value: st
 
 export interface ModeInfo {
   label: string;
-  /** How the game ended, for a mode that ends it. */
-  description?: string;
 }
 
 const SESSION_MODES: Record<string, ModeInfo> = {
@@ -34,8 +32,8 @@ const SESSION_MODES: Record<string, ModeInfo> = {
   battle: { label: 'Battle' },
   // A table plays one combat mode, so a player sees one kind of battle, and the label is the same as the battle's.
   tactical: { label: 'Battle' },
-  game_over: { label: 'Game over', description: 'Every party member has fallen.' },
-  victory: { label: 'Victory', description: 'The party has completed the adventure.' },
+  game_over: { label: 'Game over' },
+  victory: { label: 'Victory' },
 };
 
 export const SESSION_MODE_VALUES = Object.keys(SESSION_MODES);
@@ -43,11 +41,6 @@ export const SESSION_MODE_VALUES = Object.keys(SESSION_MODES);
 /** Label for a session mode: `Exploring`. */
 export function sessionModeLabel(mode: string): string {
   return lookup(SESSION_MODES, mode)?.label ?? fallbackLabel(mode);
-}
-
-/** One sentence that says how the game ended, or an empty string for a mode that doesn't end it. */
-export function sessionModeDescription(mode: string): string {
-  return lookup(SESSION_MODES, mode)?.description ?? '';
 }
 
 /** The session modes in the order a game passes through them, for listing several modes. */

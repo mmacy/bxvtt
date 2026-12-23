@@ -353,14 +353,6 @@
   color: var(--color-paper-ink-subtle);
 }
 
-.blank {
-  margin: 0;
-  font-family: var(--font-display);
-  font-style: italic;
-  line-height: var(--leading-relaxed);
-  color: var(--color-paper-ink-subtle);
-}
-
 /* Party notes */
 
 .notes {

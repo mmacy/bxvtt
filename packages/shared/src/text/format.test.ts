@@ -43,7 +43,6 @@ import {
   ordinal,
   pluralize,
   saveLabel,
-  sessionModeDescription,
   sessionModeLabel,
   signed,
   stanceLabel,
@@ -51,7 +50,6 @@ import {
   toRounds,
   withArticle,
   CONDITION_VALUES,
-  SESSION_MODE_VALUES,
 } from './index';
 
 describe('number and list formatters', () => {
@@ -245,11 +243,9 @@ describe('game time', () => {
 });
 
 describe('labels', () => {
-  it('labels session modes in sentence case, and describes the ones that end a game', () => {
+  it('labels session modes in sentence case', () => {
     expect(sessionModeLabel('game_over')).toBe('Game over');
     expect(sessionModeLabel('exploring')).toBe('Exploring');
-    for (const mode of SESSION_MODE_VALUES)
-      expect(sessionModeDescription(mode) !== '').toBe(mode === 'game_over' || mode === 'victory');
     expect(sessionModeLabel('hyper_mode')).toBe('Hyper mode');
   });
 

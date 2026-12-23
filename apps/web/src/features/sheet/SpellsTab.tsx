@@ -8,6 +8,7 @@ import {
   spellUsages,
   targetPlan,
   usageOptions,
+  useNoReferee,
   useParty,
   usePartyLocation,
   usePlayerView,
@@ -289,7 +290,7 @@ export function SpellsTab({ member, model }: { member: MemberView; model: SheetM
               action={canPrepare ? prepareButton : undefined}
             />
           ) : (
-            <EmptyState size="compact" icon="book" title="No spell slots yet" />
+            <EmptyState size="compact" icon="book" title="No spell slots" />
           )
         ) : (
           <div className={styles.spellGrid}>
@@ -781,6 +782,7 @@ export function UsageChoice({
   name: string;
   onChange: (key: string) => void;
 }) {
+  const noReferee = useNoReferee();
   return (
     <>
       {modes.length > 1 && (
@@ -793,7 +795,13 @@ export function UsageChoice({
           />
         </Field>
       )}
-      {mode?.manual && <p className={styles.note}>The referee decides what this does.</p>}
+      {mode?.manual && (
+        <p className={styles.note}>
+          {noReferee
+            ? 'Casting this spell uses it up and changes nothing.'
+            : 'The referee decides what this does.'}
+        </p>
+      )}
     </>
   );
 }
@@ -849,7 +857,6 @@ function LearnDialog({
       }}
       title="Learn a spell"
       initialFocus={LEARN_FOCUS}
-      description={`Choose a spell to write into ${member.name}'s spell book.`}
       size="md"
       footer={
         <>

@@ -8,7 +8,6 @@ import {
   commandInfo,
   describeRecordedRejections,
   extendContextWithEntryNames,
-  lowerFirst,
   memberName,
   nameInSentence,
   type TextContext,
@@ -34,17 +33,8 @@ export function startedAdventureName(entry: SystemEntry): string | null {
   return entry.code === 'game_started' ? param(entry, 'adventure_name') : null;
 }
 
-/** The sentence for a restored save. A game's own save and one that someone named read differently. */
+/** The sentence for a restored save. A game's own save loses the word that marks it. */
 function restoredSentence(entry: SystemEntry, lead: string): string {
-  const label = param(entry, 'label');
-  if (label === null) return `${lead} a save.`;
-  return AUTOSAVE_PREFIX.test(label)
-    ? `${lead} an autosave: ${lowerFirst(label.replace(AUTOSAVE_PREFIX, ''))}.`
-    : `${lead} the save “${label}”.`;
-}
-
-/** The sentence for a restored save in a game with no referee. A game's own save loses the word that marks it. */
-function restoredInGame(entry: SystemEntry, lead: string): string {
   const label = param(entry, 'label');
   return label === null ? `${lead} a save.` : `${lead} “${label.replace(AUTOSAVE_PREFIX, '')}”.`;
 }
@@ -59,14 +49,14 @@ function gameSentence(entry: SystemEntry, nameOf: NameOf, ctx: TextContext, alon
     case 'member_left':
       return `${subject} left the game.`;
     case 'member_rejoined':
-      return `${actor} let ${subject} in from another browser.`;
+      return `${actor} let ${subject} back in.`;
     case 'member_removed':
       return `${actor} removed ${subject} from the game.`;
     case 'game_started':
       // Alone, the divider above has everything there is to say.
       return alone ? '' : `${actor} began the adventure.`;
     case 'save_restored':
-      return restoredInGame(entry, alone ? 'Play continues from' : `${actor} restored`);
+      return restoredSentence(entry, alone ? 'Play continues from' : `${actor} restored`);
     case 'seat_changed': {
       const userId = param(entry, 'user_id');
       if (userId === null) return null;
@@ -82,7 +72,7 @@ function gameSentence(entry: SystemEntry, nameOf: NameOf, ctx: TextContext, alon
 }
 
 /**
- * The sentence for a system notice, such as "Ruth restored the save “Before the crypt”."
+ * The sentence for a system notice, such as "Ruth restored “Before the crypt”."
  *
  * @param entry - The notice.
  * @param nameOf - Names a user by ID.
