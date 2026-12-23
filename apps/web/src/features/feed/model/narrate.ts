@@ -4,6 +4,7 @@
  * movement folded into one expandable line.
  */
 import { memberTest, redactForPlayers, type GameEntry } from '@bxvtt/shared/protocol';
+import { wholeEntry } from '@/app';
 import type { RoomRef } from './arrival';
 import {
   describeGameEntry,
@@ -153,7 +154,12 @@ export function narrateEntry(entry: GameEntry, base: TextContext, options: { len
   // same names tell a party member from a monster when a line is weighed.
   const ctx = extendContextWithEntryNames(base, entry.names);
   const reader = readerEntry(entry, options.lens, ctx);
-  const described = describeGameEntry(reader, base, options.lens ? {} : { only: 'player' });
+  // An entry that the board still plays has only its first events, and what they say can depend on a later one.
+  const whole = wholeEntry(entry);
+  const described = describeGameEntry(reader, base, {
+    ...(options.lens ? {} : { only: 'player' as const }),
+    ...(whole === entry ? {} : { entry: visibleEvents(readerEntry(whole, options.lens, ctx), options.lens) }),
+  });
   // The text layer writes one line for each place entered among the events it describes, in their order, so the
   // places come from the same events: a referee's event a player doesn't read would shift every later place.
   const places = linePlaces(visibleEvents(reader, options.lens));

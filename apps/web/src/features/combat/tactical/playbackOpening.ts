@@ -53,6 +53,22 @@ export function viewerEvents(
   ).events;
 }
 
+/** The place in the entry of each event that {@link viewerEvents} keeps, with the same arguments. */
+export function viewerPlaces(
+  entry: GameEntry,
+  seeAll: boolean,
+  partyIds: readonly string[],
+  hiddenIds: readonly string[] = [],
+): number[] {
+  if (seeAll) return entry.events.map((_, index) => index);
+  const [isMember, isHidden] = [memberTest(partyIds), memberTest(hiddenIds)];
+  return entry.events.flatMap((event, index) =>
+    event.visibility === 'referee' || redactForPlayers([event], [], isMember, isHidden).events.length === 0
+      ? []
+      : [index],
+  );
+}
+
 /** Whether a game entry's events open a battle in which the monsters have already acted. */
 export function opensWithMonstersActing(events: readonly GameEvent[]): boolean {
   return events.some((event) => event.event_type === 'battle_started') && events.some(monsterActed);

@@ -17,10 +17,12 @@ import {
   useCombatStage,
   useEncounter,
   useFeed,
+  useHoldStory,
   usePreferences,
   useReduceMotion,
   useRefereeLens,
   useRefereeState,
+  useStoryHold,
   useTableId,
   useTextContext,
   type PlaybackMemberState,
@@ -118,6 +120,49 @@ function declaredGroups(tableId: string): Record<string, { target_group_id?: str
   return declared;
 }
 
+/**
+ * The place in an entry of each event that a reader's copy of it keeps, because the copy leaves some out.
+ *
+ * @param events - The entry's events, as the feed has them.
+ * @param kept - How many of them the reader's copy has.
+ * @param isMember - Whether an ID is a party member's, as the copy was made with.
+ * @param isHidden - Whether an ID is a companion's whose sheet the reader doesn't see, as the copy was made with.
+ */
+export function eventPlaces(
+  events: GameEntry['events'],
+  kept: number,
+  isMember: (id: string) => boolean,
+  isHidden: (id: string) => boolean,
+): number[] {
+  if (kept === events.length) return events.map((_, index) => index);
+  return events.flatMap((event, index) =>
+    redactForPlayers([event], [''], isMember, isHidden).events.length === 0 ? [] : [index],
+  );
+}
+
+/**
+ * How many events of the entry the story has at each beat: every event before the next beat's first. A beat that the
+ * text layer narrated without its events, as in a parley, brings the whole entry.
+ *
+ * @param beats - The entry's beats.
+ * @param events - The events the beats were built from.
+ * @param sources - For each of `events`, its place in the entry as the feed has it.
+ * @param total - How many events the entry has.
+ */
+export function storyCuts(
+  beats: readonly Beat[],
+  events: readonly AnyEvent[],
+  sources: readonly number[],
+  total: number,
+): number[] {
+  const placeOf = new Map(events.map((event, index) => [event, sources[index] ?? index]));
+  return beats.map((_, index) => {
+    const next = beats[index + 1];
+    if (next === undefined) return total;
+    return Math.min(total, ...next.events.map((event) => placeOf.get(event) ?? total));
+  });
+}
+
 /** A played or playing entry. */
 export interface PlaybackItem {
   seq: number;
@@ -126,6 +171,8 @@ export interface PlaybackItem {
   commandType: string | null;
   events: AnyEvent[];
   beats: Beat[];
+  /** How many of the entry's events the story has at each beat: all of them at the last. */
+  storyCuts: number[];
   /** The battlefield after each beat. */
   states: TrackState[];
   /** The battlefield before the first beat. */
@@ -150,6 +197,8 @@ export interface PlaybackView {
   track: TrackState | null;
   /** The last entry that finished playing, for the summary. */
   last: PlaybackItem | null;
+  /** The newest `seq` that has played, been skipped, or had nothing to play, for the story. */
+  done: number;
   /** Whether a beat is on screen, playing or paused. */
   playing: boolean;
   /** Whether the beat on screen stays until the viewer moves on. */
@@ -244,16 +293,13 @@ export function usePlayback(options: PlaybackOptions): PlaybackView {
         // A referee with the lens off reads a roll of a monster, or of a companion the referee controls, as a player
         // does: the outcome, without the numbers.
         const companions = new Set(original.names?.companions);
+        const isMember = memberTest(Object.keys(named.members));
+        const isHidden = (id: string) => companions.has(id);
         const entry: GameEntry = lens
           ? original
           : {
               ...original,
-              ...redactForPlayers(
-                original.events,
-                original.messages,
-                memberTest(Object.keys(named.members)),
-                (id) => companions.has(id),
-              ),
+              ...redactForPlayers(original.events, original.messages, isMember, isHidden),
             };
         const events = entry.events as AnyEvent[];
         const snapshot = snapshotBefore(tableId, entry.revision);
@@ -292,6 +338,12 @@ export function usePlayback(options: PlaybackOptions): PlaybackView {
           commandType: entry.command_type,
           events,
           beats,
+          storyCuts: storyCuts(
+            beats,
+            events,
+            eventPlaces(original.events, events.length, isMember, isHidden),
+            original.events.length,
+          ),
           start,
           before,
           // A command between rounds states what it changes in its events, as a round does (osrlib 2.18.0): a
@@ -364,6 +416,10 @@ export function usePlayback(options: PlaybackOptions): PlaybackView {
     [setPreference],
   );
 
+  // An entry with nothing to play is done once every entry before it is.
+  const unplayed = tape.find((entry) => entry.seq > state.done)?.seq ?? Infinity;
+  const done = items.reduce((seq, item) => (item.seq < unplayed ? Math.max(seq, item.seq) : seq), state.done);
+
   const first = tape[0];
   const canStepBack =
     tape.length > 0 && !(at !== null && first !== undefined && at.seq === first.seq && at.index === 0);
@@ -375,6 +431,7 @@ export function usePlayback(options: PlaybackOptions): PlaybackView {
     beatIndex,
     track,
     last,
+    done,
     playing: current !== null,
     paused: current !== null && state.paused,
     fresh: current !== null && tape.some((entry) => entry.seq > state.done),
@@ -387,6 +444,34 @@ export function usePlayback(options: PlaybackOptions): PlaybackView {
     skip,
     replay,
   };
+}
+
+/**
+ * Holds each entry out of the story until the board plays it, and lets the story grow with each beat. A step back
+ * takes nothing back out of the story, and a replay changes nothing.
+ *
+ * @param playback - The playback.
+ * @param plays - Whether the board plays an entry, whether or not everything it needs has arrived. Pass a stable
+ *   function.
+ */
+export function usePlaybackStory(playback: PlaybackView, plays: (entry: GameEntry) => boolean): void {
+  const { current, beatIndex, done, fresh } = playback;
+  const markSpoken = useStoryHold((s) => s.markSpoken);
+  const seq = fresh && current !== null && current.seq > done ? current.seq : null;
+  const now = seq === null ? 0 : (current?.storyCuts[beatIndex] ?? 0);
+  // The furthest the story has come in the entry that plays.
+  const [told, setTold] = useState<{ seq: number | null; events: number }>({ seq: null, events: 0 });
+  const events = told.seq === seq ? Math.max(told.events, now) : now;
+  if (told.seq !== seq || told.events !== events) setTold({ seq, events });
+  useHoldStory(
+    useMemo(
+      () => ({ plays, done, partial: seq === null ? null : { seq, events } }),
+      [plays, done, seq, events],
+    ),
+  );
+  useEffect(() => {
+    if (seq !== null) markSpoken(seq);
+  }, [seq, markSpoken]);
 }
 
 /**

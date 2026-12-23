@@ -1,7 +1,7 @@
 import { formatClockReading, formatGameClock, levelLabel } from '@bxvtt/shared/text';
 import type { PlayerView } from '@bxvtt/shared/protocol';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
-import { useFeed, useGame, usePlayerView, useReduceMotion, useTableId, useTableUser } from '@/app';
+import { useStoryFeed, useGame, usePlayerView, useReduceMotion, useTableId, useTableUser } from '@/app';
 import { Badge, EmptyState, Parchment, Prose, SegmentedControl } from '@/ui';
 import type { ChronicleOrder } from './model/storage';
 import {
@@ -74,16 +74,17 @@ function splitClock(rounds: number, startHour: number | null): { day: string; ti
  */
 function useReadOnLeave(journal: ReadonlyArray<{ rounds: number; text: string; speaker?: string | null }>) {
   const tableId = useTableId();
-  const feed = useFeed();
+  const { entries: feed, settled } = useStoryFeed();
   const selfId = useTableUser()?.id ?? null;
   const sessionId = useGame()?.session_id ?? null;
   const { lastRead } = useUnreadJournal();
   // The entries unread when the section opened stay marked while it shows, with any that arrive meanwhile.
   const [shownFrom] = useState(lastRead);
-  const newest = useRef(feed.at(-1)?.seq ?? null);
+  const last = feed.length === 0 ? null : settled;
+  const newest = useRef(last);
   useEffect(() => {
-    newest.current = feed.at(-1)?.seq ?? null;
-  }, [feed]);
+    newest.current = last;
+  }, [last]);
   useEffect(() => {
     setJournalViewing(true);
     return () => {

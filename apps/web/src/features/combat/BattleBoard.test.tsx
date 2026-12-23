@@ -1389,7 +1389,21 @@ describe('BattleBoard', () => {
     expect(screen.getByRole('button', { name: /^(Play|Pause)$/ })).toHaveFocus();
   });
 
-  it('stops each new round on its first beat with Play, by default, and K plays it', async () => {
+  it('plays each new round by itself, by default', async () => {
+    const api = createFakeApi();
+    stubRules(api);
+    const snapshot = fixtureSnapshot('battle', 'player');
+    const { store } = renderWithTable(<BattleBoard />, {
+      snapshot,
+      api,
+      preferences: { motion: 'full', playbackSpeed: 'fastest' },
+    });
+    receiveRound(store, snapshot, 1, 2);
+    expect(await screen.findByRole('button', { name: 'Pause' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Replay' }, { timeout: 6000 })).toBeInTheDocument();
+  });
+
+  it('stops each new round on its first beat with Play, for a viewer who chose it, and K plays it', async () => {
     const api = createFakeApi();
     stubRules(api);
     const snapshot = fixtureSnapshot('battle', 'player');
@@ -1398,7 +1412,7 @@ describe('BattleBoard', () => {
         <BattleBoard />
         <ShortcutLayer />
       </>,
-      { snapshot, api, preferences: { motion: 'full', playbackSpeed: 'fastest' } },
+      { snapshot, api, preferences: { motion: 'full', playbackSpeed: 'fastest', startPaused: true } },
     );
     receiveRound(store, snapshot, 1, 2);
     expect(await screen.findByText('Round 2 begins.')).toBeInTheDocument();
@@ -1436,9 +1450,9 @@ describe('BattleBoard', () => {
       'Start each round paused',
     ]);
     const paused = screen.getByRole('menuitemcheckbox', { name: 'Start each round paused' });
-    expect(paused).toHaveAttribute('aria-checked', 'true');
+    expect(paused).toHaveAttribute('aria-checked', 'false');
     await user.click(paused);
-    expect(usePreferences.getState().startPaused).toBe(false);
+    expect(usePreferences.getState().startPaused).toBe(true);
   });
 
   it('shows "Start each round paused" checked and unavailable, with the reason, when motion is reduced', async () => {

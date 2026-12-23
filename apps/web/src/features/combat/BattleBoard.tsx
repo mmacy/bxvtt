@@ -112,7 +112,7 @@ import { RangeTrack } from './RangeTrack';
 import { useRowOrder } from './rowOrder';
 import { MonsterRoster, RefereeActions } from './RefereeTools';
 import { useCombatUi } from './state';
-import { usePlayback, usePublishPlayback } from './usePlayback';
+import { usePlayback, usePlaybackStory, usePublishPlayback } from './usePlayback';
 import { useOrderGiver, useWaitingFor, waitingNames } from './waiting';
 import { useRecordSnapshots } from './useSnapshots';
 import styles from './combat.module.css';
@@ -440,6 +440,8 @@ export function BattleBoard() {
   );
   // The shell holds its end screen, the top bar shows the playing round, and the party panel follows the beats.
   usePublishPlayback(playback, party);
+  // The story has each line of a round once its beat plays.
+  usePlaybackStory(playback, isRound);
 
   // While a round plays back, and while the last round of a battle that has ended plays, the board never gets
   // shorter than it was at rest before the round, so its top edge doesn't move when the result arrives, between

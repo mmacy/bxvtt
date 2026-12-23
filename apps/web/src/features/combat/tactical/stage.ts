@@ -255,6 +255,8 @@ export interface StageListeners {
   onEvent?: (event: GameEvent) => void;
   /** Hears each turn of a confused member as it starts, after `onEvent` hears the event that the turn starts at. */
   onConfusedTurn?: (turn: ConfusedTurn) => void;
+  /** Hears how many of the events have shown, after each one, or after all that show at once. */
+  onShown?: (count: number) => void;
 }
 
 /**
@@ -271,7 +273,7 @@ export async function stageEvents(
   board: Board,
   events: readonly GameEvent[],
   helpers: StageHelpers,
-  { onEvent, onConfusedTurn }: StageListeners = {},
+  { onEvent, onConfusedTurn, onShown }: StageListeners = {},
   confused: readonly ConfusedTurn[] = [],
 ): Promise<void> {
   for (let index = 0; index < events.length; index++) {
@@ -286,6 +288,7 @@ export async function stageEvents(
     const after =
       event.event_type === 'damage_dealt' ? reportAfter(events, index, event.target_id) : undefined;
     await stageEvent(board, event, helpers, after);
+    onShown?.(index + 1);
     if (event.event_type !== 'spell_cast' && event.event_type !== 'undead_turned') continue;
     const results: GameEvent[] = [];
     for (let next = events[index + 1]; next && RESULTS.has(next.event_type); next = events[index + 1]) {
@@ -303,5 +306,6 @@ export async function stageEvents(
           helpers,
           result.event_type === 'damage_dealt' ? reportAfter(results, at, result.target_id) : undefined,
         );
+    onShown?.(index + 1);
   }
 }
