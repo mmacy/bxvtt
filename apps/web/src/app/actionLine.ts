@@ -10,7 +10,7 @@ interface ActionLineState {
   notice: string | null;
   setHint: (hint: string | null) => void;
   setNotice: (notice: string | null) => void;
-  /** Whether the line is on screen. It isn't after the end, and a table with a referee has it only while exploring. */
+  /** Whether the line is on screen. It isn't after the end. */
   onScreen: boolean;
   setOnScreen: (onScreen: boolean) => void;
 }

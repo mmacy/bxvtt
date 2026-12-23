@@ -15,8 +15,8 @@ import { TownActions } from '@/features/town';
 import styles from './table.module.css';
 
 /**
- * Who moves the party, for the row over the actions, or for the action bar's status in a fight. A narrow row hides the
- * last span visually, so the caller's dot has the sentence as its tooltip, and a table with no caller shows a short form.
+ * Who moves the party, for the row over the actions. A narrow row hides the last span visually, so the caller's dot has
+ * the sentence as its tooltip, and a table with no caller shows a short form.
  */
 function CallerStatus() {
   const { member, isMe } = useCaller();
@@ -121,10 +121,9 @@ function ActionLine() {
 export function ShellActionBar() {
   const mode = useShownMode();
   const noReferee = useNoReferee();
-  const exploring = mode === 'exploring';
   const bar = (
-    <ActionBar aria-label="Party actions" status={noReferee || exploring ? undefined : <CallerStatus />}>
-      {exploring && <ExploreActions />}
+    <ActionBar aria-label="Party actions">
+      {mode === 'exploring' && <ExploreActions />}
       {mode === 'town' && <TownActions />}
       {(mode === 'encounter' || mode === 'battle') && <CombatActions />}
       {mode === 'tactical' && <TacticalActions />}
@@ -137,7 +136,6 @@ export function ShellActionBar() {
         {bar}
       </div>
     );
-  if (!exploring) return bar;
   return (
     <div className={styles.actions} data-caller="">
       <div className={styles.actionRow}>
