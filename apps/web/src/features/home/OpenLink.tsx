@@ -20,9 +20,9 @@ export function linkTarget(text: string): { to: string; secret?: string } | { er
     case 'return':
       return { to: '/return', secret: link.secret };
     case 'empty':
-      return { error: 'Paste an invite link or a return link.' };
+      return { error: 'Paste an invite or return link.' };
     case 'unknown':
-      return { error: "That isn't an invite link or a return link." };
+      return { error: "That isn't an invite or return link." };
   }
 }
 
@@ -45,12 +45,7 @@ export function OpenLink() {
     <Card padding="lg">
       <form className={styles.form} onSubmit={submit}>
         <h2 className={styles.cardTitle}>Open a link</h2>
-        <Field
-          label="Link"
-          hint="A friend's invite link joins their game, and your return link brings your games to this browser."
-          error={error ?? undefined}
-          announceError
-        >
+        <Field label="Link" hideLabel error={error ?? undefined} announceError>
           <TextInput
             value={value}
             autoComplete="off"
