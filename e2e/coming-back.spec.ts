@@ -9,6 +9,8 @@ import { expect, sdkClient, test, type Actor, type Crew } from './support/fixtur
 import { readState } from './support/server';
 
 const BELL = 'The Drowned Bell';
+/** The title of the page where a game gathers its party, before the start. */
+const PARTY_PAGE = 'The party';
 
 /** A game that the person starts, by the people who are in it. */
 async function gameOf(host: Actor, ...friends: Actor[]) {
@@ -122,7 +124,7 @@ test('a person comes back through a friend, and the first browser takes the plac
   const ben = await crew.person('Ben');
   const game = await gameOf(ana, ben);
   await ana.page.goto(game.path);
-  await expect(ana.page.getByRole('heading', { level: 1, name: BELL })).toBeVisible();
+  await expect(ana.page.getByRole('heading', { level: 1, name: PARTY_PAGE })).toBeVisible();
   const { page } = await crew.person('Ben in a new browser', { signedIn: false });
   await page.goto(game.invite);
   await page.getByRole('button', { name: "I'm already in" }).click();
@@ -144,7 +146,7 @@ test('a person comes back through a friend, and the first browser takes the plac
   await ben.page.goto(game.path);
   await expect(ben.page.getByRole('heading', { name: moved })).toBeVisible();
   await ben.page.getByRole('button', { name: 'Take it back' }).click();
-  await expect(ben.page.getByRole('heading', { level: 1, name: BELL })).toBeVisible();
+  await expect(ben.page.getByRole('heading', { level: 1, name: PARTY_PAGE })).toBeVisible();
   await expect(page.getByText('Ben took this place back in another browser.')).toBeVisible();
   await page.getByRole('main').getByRole('link', { name: 'Home' }).click();
   await expect(page).toHaveURL(/\/$/);
@@ -196,8 +198,8 @@ test('a browser that has the game open hears that its place moved, and takes it 
   });
   await ana.page.goto(game.path);
   await ben.page.goto(game.path);
-  await expect(ben.page.getByRole('heading', { level: 1, name: BELL })).toBeVisible();
-  await expect(ana.page.getByRole('heading', { level: 1, name: BELL })).toBeVisible();
+  await expect(ben.page.getByRole('heading', { level: 1, name: PARTY_PAGE })).toBeVisible();
+  await expect(ana.page.getByRole('heading', { level: 1, name: PARTY_PAGE })).toBeVisible();
   sleep();
   const { page } = await crew.person('Ben in a new browser', { signedIn: false });
   await expect
@@ -208,14 +210,14 @@ test('a browser that has the game open hears that its place moved, and takes it 
   await page.getByRole('button', { name: 'Come back as Ben' }).click();
   await ana.page.getByRole('button', { name: 'Let Ben in' }).click();
   await expect(page).toHaveURL(new RegExp(`${game.path}$`), { timeout: 15_000 });
-  await expect(ben.page.getByRole('heading', { level: 1, name: BELL })).toBeVisible();
+  await expect(ben.page.getByRole('heading', { level: 1, name: PARTY_PAGE })).toBeVisible();
   asleep = false;
   const moved = ben.page.getByRole('heading', {
     name: `Someone in another browser has your place in ${BELL}.`,
   });
   await expect(moved).toBeVisible({ timeout: 40_000 });
   await ben.page.getByRole('button', { name: 'Take it back' }).click();
-  await expect(ben.page.getByRole('heading', { level: 1, name: BELL })).toBeVisible();
+  await expect(ben.page.getByRole('heading', { level: 1, name: PARTY_PAGE })).toBeVisible();
   await expect(page.getByText('Ben took this place back in another browser.')).toBeVisible();
   // The browser that lost the place has no way to it but asking.
   await page.goto(game.path);
@@ -228,7 +230,7 @@ test('a person who says that the move was right loses the place in the first bro
   const game = await gameOf(ana, ben);
   await ana.page.goto(game.path);
   await ben.page.goto(game.path);
-  await expect(ben.page.getByRole('heading', { level: 1, name: BELL })).toBeVisible();
+  await expect(ben.page.getByRole('heading', { level: 1, name: PARTY_PAGE })).toBeVisible();
   await ben.page.goto('/');
   const visitor = sdkClient();
   const code = game.invite.slice('/join/'.length);
