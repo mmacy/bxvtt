@@ -8,6 +8,7 @@ import {
   useAway,
   useCanActForParty,
   useEncounter,
+  playedFeed,
   useFeed,
   useLegalCommands,
   useNoReferee,
@@ -33,8 +34,9 @@ export function useEncounterOpening(): {
 /** Reads the encounter's opening from the feed. */
 export function openingFrom(feed: readonly FeedEntry[]): ReturnType<typeof useEncounterOpening> {
   const refereeEvents: AnyEvent[] = [];
-  for (let i = feed.length - 1; i >= 0; i -= 1) {
-    const entry = feed[i];
+  const played = playedFeed(feed);
+  for (let i = played.length - 1; i >= 0; i -= 1) {
+    const entry = played[i];
     if (entry?.kind !== 'game') continue;
     const events = entry.events as AnyEvent[];
     const started = events.find((e) => e.event_type === 'encounter_started');

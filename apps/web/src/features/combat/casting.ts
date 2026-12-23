@@ -5,7 +5,7 @@
  */
 import type { FeedEntry } from '@bxvtt/shared/protocol';
 import { useMemo } from 'react';
-import { useFeed } from '@/app';
+import { playedFeed, useFeed } from '@/app';
 import { memorizedSpells, type ActingMember } from './model';
 
 export interface CastingState {
@@ -22,7 +22,7 @@ export interface CastingState {
 export function castEverySpell(feed: readonly FeedEntry[], memberId: string): boolean {
   let prepared = false;
   let castSince = false;
-  for (const entry of feed) {
+  for (const entry of playedFeed(feed)) {
     if (entry.kind !== 'game') continue;
     for (const event of entry.events) {
       const record = event as { event_type: string; caster_id?: unknown; code?: string };

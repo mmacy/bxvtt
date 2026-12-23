@@ -5,7 +5,7 @@
 import type { GameEntry } from '@bxvtt/shared/protocol';
 import { countedLabel, formatFeet } from '@bxvtt/shared/text';
 import { useMemo } from 'react';
-import { useFeed, usePlayerView, useTableId } from '@/app';
+import { playedFeed, useFeed, usePlayerView, useTableId } from '@/app';
 import { useCombatMemory, type CombatSnapshot } from './memory';
 import type { TrackGroup, TrackState } from './playback';
 
@@ -51,7 +51,7 @@ function useMemberRows(): number {
   const snapshots = useCombatMemory((s) => s.snapshots);
   const startRevision = useMemo(
     () =>
-      feed
+      playedFeed(feed)
         .filter(
           (e): e is GameEntry =>
             e.kind === 'game' && e.events.some((ev) => ev.event_type === 'battle_started'),

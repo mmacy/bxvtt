@@ -79,7 +79,7 @@ import {
 } from './authority';
 import { checkHelper, onlyRefereeOrders, unseenGoods } from './orders';
 import { RestoreQuestions } from './restores';
-import { SaveService } from './saves';
+import { SaveService, type TakenSave } from './saves';
 import { firstToAct, SharedRefusals } from './shared-refusals';
 import {
   appendSeat,
@@ -140,6 +140,8 @@ export interface CommandMeta {
   stoodIn?: StoodIn[];
   /** The walk that the command was a step of. */
   walkId?: string;
+  /** The save from before the command, which the table keeps when the command opened a battle. */
+  taken?: TakenSave | null;
 }
 
 /** What the server reads of a session to hold it in memory. */
@@ -1310,25 +1312,31 @@ export class GameService {
         if (!WALK_COMMANDS.includes(command.command_type)) throw invalidWalk();
         this.ctx.activities.step(live, user, walk, signInId);
       }
-      const outcome = await this.executeLocked(live, command, requestId, user.id);
-      const marked =
-        !outcome.accepted &&
-        this.markDoors(live, (marks) => markRefusedDoor(marks, live.view, command, outcome.rejections));
-      if (!outcome.accepted) {
-        if (walk !== undefined) this.ctx.activities.end(tableId, user.id);
-        this.refusals.share(live, user.id, command, info, outcome.rejections);
+      const taken = await this.saves.captureLocked(live, command.command_type);
+      try {
+        const outcome = await this.executeLocked(live, command, requestId, user.id);
+        const marked =
+          !outcome.accepted &&
+          this.markDoors(live, (marks) => markRefusedDoor(marks, live.view, command, outcome.rejections));
+        if (!outcome.accepted) {
+          if (walk !== undefined) this.ctx.activities.end(tableId, user.id);
+          this.refusals.share(live, user.id, command, info, outcome.rejections);
+        }
+        const result = await this.settleLocked(live, role, outcome, {
+          userId: user.id,
+          commandType: command.command_type,
+          class: info.class,
+          actorId: memberOf(command, info.memberField ?? 'character_id') ?? null,
+          forUserId,
+          ...(walk === undefined ? {} : { walkId: walk.id }),
+          taken,
+        });
+        // A refusal changes nothing else, so nobody else hears of it by themselves.
+        if (marked) await this.pushStateLocked(tableId);
+        return result;
+      } finally {
+        await this.saves.releaseLocked(taken);
       }
-      const result = await this.settleLocked(live, role, outcome, {
-        userId: user.id,
-        commandType: command.command_type,
-        class: info.class,
-        actorId: memberOf(command, info.memberField ?? 'character_id') ?? null,
-        forUserId,
-        ...(walk === undefined ? {} : { walkId: walk.id }),
-      });
-      // A refusal changes nothing else, so nobody else hears of it by themselves.
-      if (marked) await this.pushStateLocked(tableId);
-      return result;
     });
   }
 
@@ -2124,7 +2132,7 @@ export class GameService {
     if (previousMode === 'town' && live.mode !== 'town' && !live.ended) this.handOffCaller(live);
     this.battle.afterAcceptedLocked(live, { view: previous, revision: previousRevision });
     await this.tactical.afterAcceptedLocked(live, previous, meta.userId);
-    await this.saves.autosaveAfterLocked(live, previous);
+    await this.saves.autosaveAfterLocked(live, previous, outcome.events, meta.taken ?? null);
     await this.pushStateLocked(live.tableId);
     await this.battle.pushLocked(live.tableId);
     await this.tactical.pushLocked(live.tableId);

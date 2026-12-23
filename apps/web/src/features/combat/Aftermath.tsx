@@ -548,9 +548,12 @@ export function showAftermath(store: TableStore, options: AftermathOptions = {})
   const endRevision = options.endRevision ?? state.game?.revision;
   if (endRevision === undefined) return;
   const games = state.feed.filter((e) => e.kind === 'game');
+  // A restored game starts at revision 0 again, so an entry from before the restore can have the same revision. The end's
+  // own entry can be on its way.
+  const ended = games.findLast((e) => e.revision === endRevision && e.session_id === state.game?.session_id);
   const afterSeq = options.played
-    ? (games.filter((e) => e.revision === endRevision).at(-1)?.seq ?? 0)
-    : (games.filter((e) => e.revision < endRevision).at(-1)?.seq ?? 0);
+    ? (ended?.seq ?? 0)
+    : ((ended === undefined ? games.at(-1) : games.findLast((e) => e.seq < ended.seq))?.seq ?? 0);
   useCombatStage
     .getState()
     .showAftermath(
