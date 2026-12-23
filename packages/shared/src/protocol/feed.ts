@@ -330,7 +330,8 @@ export const GameEntry = FeedEntryBase.extend({
  * rolled dungeon whose stocking the entry's user read, which ends its being unread. In a game with no referee,
  * `member_away` and `member_back` say that the user in `params.user_id` is away or is back. `member_away` has
  * `characters`, the names of the living members whose orders the others may give now, such as "Garrick and Wren", or no
- * such param when the user has none.
+ * such param when the user has none. In the same games, `action_refused` says that the entry's user tried something for the
+ * party and the game refused it: `command_type` is the command and `refusal` is the reason, as one or more sentences.
  */
 export const SystemNoticeCode = z.enum([
   'member_joined',
@@ -351,6 +352,7 @@ export const SystemNoticeCode = z.enum([
   'stocking_read',
   'member_away',
   'member_back',
+  'action_refused',
 ]);
 /** What a system notice reports. */
 export type SystemNoticeCode = z.infer<typeof SystemNoticeCode>;

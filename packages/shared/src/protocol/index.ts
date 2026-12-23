@@ -4,6 +4,7 @@
  * these schemas. bxapi models inside responses, such as the player view, are typed with the generated bxapi
  * types and pass through unchanged.
  */
+export * from './activities';
 export * from './adventures';
 export * from './annotations';
 export * from './battle';

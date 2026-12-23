@@ -86,6 +86,7 @@ import type {
   UpdateTableRequest,
   UpdateUserRequest,
   User,
+  WalkStep,
 } from '../protocol';
 
 /** A problem document that the server returned, thrown by every {@link BxvttClient} method on an error status. */
@@ -1029,10 +1030,16 @@ export class BxvttClient {
    * @param tableId - The table ID.
    * @param command - The command, with `command_type`.
    * @param expectedRevision - The revision of the state the user acted on.
+   * @param walk - The walk that the command is a step of, with the same `id` for each of its steps.
    */
-  sendCommand(tableId: string, command: Command, expectedRevision?: number): Promise<CommandResult> {
+  sendCommand(
+    tableId: string,
+    command: Command,
+    expectedRevision?: number,
+    walk?: WalkStep,
+  ): Promise<CommandResult> {
     return this.request('POST', `/api/tables/${enc(tableId)}/game/commands`, {
-      body: { command, expected_revision: expectedRevision },
+      body: { command, expected_revision: expectedRevision, walk },
     });
   }
 

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { CommandOutcome, EventPage, PlayerView, RefereeView, Rejection } from '../bxapi';
+import { WalkStep } from './activities';
 import { CharacterId, MemberId, TableId, UserId, displayString } from './common';
 import { Arrival } from './feed';
 import type { Ruleset } from './rulesets';
@@ -273,10 +274,15 @@ export type Command = z.infer<typeof Command>;
  * a feature in `explored[].features[]` whose `use_label` isn't empty. The server refuses any other `feature_id` from
  * a player with `exploration.feature.unknown` and doesn't send it to bxapi, because the player view doesn't show
  * raw feature IDs. A referee's tools send the same handles, from the referee state's `feature_handles`.
+ *
+ * A `move_party` or `open_door` that is a step of a walk to a place on the map has `walk`. In a game with no referee,
+ * the others then see where the person is walking the party, and any of them can stop the walk. The server answers 409
+ * `walk_stopped` to every step of a walk that is over. A refereed table ignores `walk`.
  */
 export const CommandRequest = z.strictObject({
   command: Command,
   expected_revision: z.number().int().min(0).optional(),
+  walk: WalkStep.optional(),
 });
 /** Body of `POST /api/tables/{table_id}/game/commands`. */
 export type CommandRequest = z.infer<typeof CommandRequest>;

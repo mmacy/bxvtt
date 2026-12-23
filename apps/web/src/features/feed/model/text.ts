@@ -5,6 +5,7 @@ import type { SystemEntry } from '@bxvtt/shared/protocol';
 import {
   classInSentence,
   classLabel,
+  commandInfo,
   lowerFirst,
   memberName,
   nameInSentence,
@@ -107,6 +108,8 @@ export function systemSentence(entry: SystemEntry, nameOf: NameOf, ctx: TextCont
     }
     case 'member_back':
       return `${subject} is back.`;
+    case 'action_refused':
+      return `${actor} tried to ${commandInfo(param(entry, 'command_type') ?? '').phrase}. ${param(entry, 'refusal') ?? ''}`.trim();
     case 'caller_changed':
       return param(entry, 'user_id') === null
         ? 'The party no longer has a caller.'

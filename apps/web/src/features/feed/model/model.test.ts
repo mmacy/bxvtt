@@ -609,6 +609,15 @@ describe('notices about who is away', () => {
   });
 });
 
+describe('a notice about something the game refused', () => {
+  it('says who tried, what they tried, and why it failed', () => {
+    const params = { command_type: 'open_door', refusal: 'The door is stuck.' };
+    expect(systemSentence(system('action_refused', params), () => 'Ruth', ctx)).toBe(
+      'Ruth tried to open a door. The door is stuck.',
+    );
+  });
+});
+
 describe('save notices', () => {
   it('quotes a save label as a name', () => {
     const nameOf = () => 'Ruth';

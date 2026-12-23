@@ -182,7 +182,7 @@ Every route that answers with a `TableDetail` builds it for the caller's role af
 | `POST /tables/{t}/game` | `startGame(tableId, body)` | Referee | `GameState`. The game plays by the table's `settings.ruleset`, and the body takes no `ruleset`. `GameState.ruleset` holds the ruleset the game plays by, and `GameState.max_party_size` the most members a party can have. |
 | `GET /tables/{t}/game` | `getGame(tableId)` | Table member | `GameState` |
 | `DELETE /tables/{t}/game` | `endGame(tableId)` | Referee | `204` |
-| `POST /tables/{t}/game/commands` | `sendCommand(tableId, cmd, expectedRevision?)` | Command permission class | `CommandResult` |
+| `POST /tables/{t}/game/commands` | `sendCommand(tableId, cmd, expectedRevision?, walk?)` | Command permission class | `CommandResult` |
 | `POST /tables/{t}/game/members` | `addGameMember(tableId, characterId, expectedRevision?)` | Referee, or a player for their own character in town | `CommandResult`. See [Adding a character to a running game](#adding-a-character-to-a-running-game). |
 | `POST /tables/{t}/game/members/roll` | `rollGameMember(tableId, body?)` | Member of a game with no referee, in town (rate-limited) | `CommandResult`. See [Ready-made parties](#ready-made-parties). |
 | `POST /tables/{t}/game/members/{member_id}/remove` | `removeGameMember(tableId, memberId, giveTo, expectedRevision?)` | Referee, or the player who gives the member's orders, with limits | `CommandResult`. See [Removing a member from a running game](#removing-a-member-from-a-running-game). |
@@ -299,7 +299,9 @@ Clients send `auth` as their first frame within 10 seconds of connecting. `Table
 | Client to server | `heartbeat` | Keepalive frame (sent every 20 seconds by `TableConnection`), with the optional `idle_ms`, the milliseconds since the last input in the tab. |
 | Client to server | `ping` | `dungeon_id`, `level_number`, `x`, `y` cell coordinates. |
 | Client to server | `resync` | Optional `feed_after`; requests a fresh `snapshot`. |
-| Server to client | `snapshot` | `user`, `role`, `table`, `presence`, `game`, `declarations`, `tactical`, `feed`, `annotations`, `notes`, `server_time`, and `rejoin_requests` (referees only). |
+| Client to server | `activity` | `activity`: the place in town that the person has open, or `null` to end their notice. See [What people see of each other](#what-people-see-of-each-other). |
+| Client to server | `stop_walk` | `user_id` of the walker. |
+| Server to client | `snapshot` | `user`, `role`, `table`, `presence`, `game`, `declarations`, `tactical`, `feed`, `annotations`, `notes`, `server_time`, `rejoin_requests` (referees only), and `activities` (games with no referee only). |
 | Server to client | `presence` | `presence.online` list of connected user IDs. A game with no referee also has `presence.away` and `presence.long_waits`. |
 | Server to client | `table` | Complete updated `TableDetail`, built for the recipient's current role (`invite_code` for referees only). |
 | Server to client | `game` | Complete role-projected `GameState`, or `null` in the lobby. |
@@ -310,6 +312,8 @@ Clients send `auth` as their first frame within 10 seconds of connecting. `Table
 | Server to client | `ping` | Map ping with `user_id` and `at` timestamp (delivered to players only on mapped levels). |
 | Server to client | `notes` | Updated `Notes` document (`party` or `referee`). |
 | Server to client | `rejoin_requests` | Pending rejoin requests for the table (referees only). |
+| Server to client | `activities` | `activities`: what the others in a game with no referee are doing. It replaces the client's list. |
+| Server to client | `walk_stopped` | `walk_id` of the recipient's walk, and `user_id` of the person who stopped it. |
 | Server to client | `notice` | `code` (`table_changed`, `game_restored`, `game_started`, or `game_ended`) and `detail`. |
 | Server to client | `heartbeat` | `server_time`. |
 | Server to client | `error` | `code` and `detail` when a client frame fails validation or rate limits, or before the server closes a socket whose snapshot it can't build (`bxapi_unavailable`, `bxapi_outdated`, or `game_missing`; see [A game that can't be loaded](#a-game-that-cant-be-loaded)). |
@@ -337,7 +341,7 @@ Every HTTP error returns an RFC 9457 `application/problem+json` object containin
 - **403:** `forbidden`, `referee_required`, `host_key_required`, `referee_command`, `adventure_read_only`
 - **404:** `not_found`, `invite_invalid`
 - **405:** `method_not_allowed`
-- **409:** `last_referee`, `game_active`, `no_game`, `duplicate_character`, `roster_empty`, `revision_conflict` (includes `revision`), `stale_version`, `not_in_battle`, `not_a_declarer`, `declarations_incomplete`, `use_declarations` (also for a direct `declare_tactical_round`), `ability_roll_used` (also for a roll that a later character or a sub-par restart closed), `ability_roll_locked` (includes `class_id`), `ability_rerolls_used` (includes `ability_score_rerolls` and `roll_id`), `ability_roll_superseded` (includes `roll_id`), `hit_points_not_rolled`, `gold_not_rolled`, `version_unsupported`, `session_busy`, `rejoin_member_online`, `rejoin_pending`, `rejoin_not_pending`, `rejoin_no_approver`
+- **409:** `last_referee`, `game_active`, `no_game`, `duplicate_character`, `roster_empty`, `revision_conflict` (includes `revision` and, in a game with no referee, `acted_first`), `walk_stopped` (includes `stopped_by` or `acted_first`; see [What people see of each other](#what-people-see-of-each-other)), `stale_version`, `not_in_battle`, `not_a_declarer`, `declarations_incomplete`, `use_declarations` (also for a direct `declare_tactical_round`), `ability_roll_used` (also for a roll that a later character or a sub-par restart closed), `ability_roll_locked` (includes `class_id`), `ability_rerolls_used` (includes `ability_score_rerolls` and `roll_id`), `ability_roll_superseded` (includes `roll_id`), `hit_points_not_rolled`, `gold_not_rolled`, `version_unsupported`, `session_busy`, `rejoin_member_online`, `rejoin_pending`, `rejoin_not_pending`, `rejoin_no_approver`
 - **410:** `game_missing` (`bxapi` no longer has the table's game; see [A game that can't be loaded](#a-game-that-cant-be-loaded))
 - **413:** `content_too_large`
 - **415:** `unsupported_media_type`
@@ -465,6 +469,30 @@ An order for a member whose player is present gets `403 forbidden` with a senten
 `POST /api/tables/{t}/game/declarations/hold-for-away` takes an optional `round`, the `round` of the `DeclarationsState` that the user acted on, and answers `409 revision_conflict` when another round is open. It stores `hold` for each member who has no declaration, or one that `bxapi` refuses, and whose player is away or who has no player. A member whose hold `bxapi` refuses and who can retreat, such as a deserting retainer, retreats instead. The round then resolves if every declarer has declared.
 
 The feed gets a `member_away` notice when a person becomes away during a game and a `member_back` notice when they return, at most one of each for a person in 2 minutes. `params.user_id` identifies the person. `params.characters` on `member_away` has the names of the living members whose orders the others may give, such as "Garrick and Wren", and is absent when there are none.
+
+### What people see of each other
+
+In a game with no referee, each person sees what the others are doing. [What people see of each other](../architecture.md#what-people-see-of-each-other) in the architecture document states the rules. A refereed table ignores the frames and the `walk` field in this section.
+
+An `activities` frame has a list of `{ user_id, activity }` for everyone but the recipient, and the `snapshot` has the same list. An `activity` is one of these:
+
+- **A walk:** `{ "kind": "walk", "dungeon_id": "mill", "level_number": 1, "to": { "kind": "room", "area_id": "yard" } }`. `to` can also be `{ "kind": "transition", "x": 4, "y": 2 }`, `{ "kind": "square", "x": 4, "y": 2 }`, or `{ "kind": "way_out" }`. Find the name of a room or a transition in the player view.
+- **A place in town:** `{ "kind": "town_place", "place": "temple", "service": 2 }`. `place` is `outfitter`, `temple`, `treasure`, `rest`, or `retainers`. `service` is the zero-based position in the player view's `town_services` of the line that names the place, or `null`.
+
+**To share a place in town,** call `sendActivity(activity)` on `TableConnection` when the page opens and every 5 seconds while it stays open, because the server drops a notice after 10 seconds without a renewal. Call `sendActivity(null)` when it closes.
+
+**To share a walk,** make a UUID for the walk and pass `{ id, dungeon_id, level_number, to }` as `walk` to `sendCommand` with each `move_party` or `open_door` of the walk. Call `sendActivity(null)` when the walk is over. A `walk` on another command, or to a place that the party doesn't know, gets `422 validation_error`.
+
+**To stop someone's walk,** call `stopWalk(userId)`. The walker's tabs receive `walk_stopped`. Every later step with that walk's ID gets `409 walk_stopped`, with one of these members:
+
+- **`stopped_by`:** the user who stopped it.
+- **`acted_first`:** `{ user_id, seq }`, when someone else's command for the party ended it. `seq` is that command's feed entry.
+
+Neither member is present when the walk ended in another way, such as after a refused step.
+
+A `revision_conflict` has the same `acted_first` for the first command that someone else sent after `expected_revision`, and no such member when only the sender acted since. One person can send 20 notices, new walks, and stops in 10 seconds. After that the server answers `rate_limited`.
+
+The feed gets an `action_refused` notice when the game refuses something that a person tried for the party. The entry's `user_id` is the person, `params.command_type` is the command, and `params.refusal` is the reason as one or more sentences.
 
 ### Battle round preview and refusals
 
