@@ -74,7 +74,7 @@ function useSpellRangeTexts(): { normal: RangeTexts; reversed: RangeTexts } {
 }
 
 /** The text a spell's details show when they failed to load. */
-const DETAILS_FAILED = "This spell's details didn't load. Try again in a moment.";
+const DETAILS_FAILED = "This spell's details didn't load.";
 
 /** A spell's full text: the introduction and each way to cast it. */
 export function SpellDetailBody({ spellId }: { spellId: string }) {

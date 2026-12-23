@@ -8,6 +8,7 @@
  */
 import type { CloseReason, ConnectionStatus } from '@bxvtt/shared/client';
 import type {
+  AwayPerson,
   DeclarationsState,
   TacticalState,
   FeedEntry,
@@ -17,6 +18,7 @@ import type {
   LevelRef,
   MapPing,
   Notes,
+  Presence,
   Role,
   ServerMessage,
   RejoinRequestSummary,
@@ -77,6 +79,10 @@ export interface TableData {
   table: TableDetail | null;
   /** The IDs of the connected users. */
   online: readonly string[];
+  /** The people who are away. Only a game with no referee has any. */
+  away: readonly AwayPerson[];
+  /** The party members for whom the round has waited so long that anyone here may declare for them. */
+  longWaits: readonly string[];
   /** The game for this user's role, or `null` in the lobby. */
   game: GameState | null;
   declarations: DeclarationsState | null;
@@ -167,6 +173,8 @@ export function initialTableData(tableId: string): TableData {
     role: null,
     table: null,
     online: [],
+    away: [],
+    longWaits: [],
     game: null,
     declarations: null,
     tactical: null,
@@ -254,6 +262,10 @@ function roleFromTable(table: TableDetail, userId: string | undefined, fallback:
   return table.members.find((member) => member.user_id === userId)?.role ?? fallback;
 }
 
+function presenceOf(presence: Presence): Pick<TableData, 'online' | 'away' | 'longWaits'> {
+  return { online: presence.online, away: presence.away ?? [], longWaits: presence.long_waits ?? [] };
+}
+
 let noticeCounter = 0;
 
 /**
@@ -297,7 +309,7 @@ export function reduceServerMessage(
         role: message.role,
         rejoinRequests: message.rejoin_requests ?? [],
         table: message.table,
-        online: message.presence.online,
+        ...presenceOf(message.presence),
         game,
         declarations: message.declarations,
         tactical: message.tactical ?? null,
@@ -314,7 +326,7 @@ export function reduceServerMessage(
       };
     }
     case 'presence':
-      return { online: message.presence.online };
+      return presenceOf(message.presence);
     case 'table':
       return { table: message.table, role: roleFromTable(message.table, state.user?.id, state.role) };
     case 'game': {

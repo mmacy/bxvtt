@@ -1054,9 +1054,7 @@ describe('the spells tab, from the view', () => {
     await waitFor(() => expect(within(memorized).getAllByText('1st level')).toHaveLength(2));
     expect(within(memorized).queryByText(/Range:/)).toBeNull();
     await user.click(within(memorized).getByRole('button', { name: 'About Ember Dart' }));
-    expect(
-      await screen.findByText("This spell's details didn't load. Try again in a moment."),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("This spell's details didn't load.")).toBeInTheDocument();
   });
 
   it("casts a cleric's spell in reverse with the reversed form's own mode", async () => {

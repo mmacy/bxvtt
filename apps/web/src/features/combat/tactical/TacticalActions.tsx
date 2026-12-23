@@ -44,7 +44,7 @@ import { useBattleShortcut } from '../useBattleShortcut';
 const GROUP = 'Battle';
 
 /** Why Start round is unavailable while a stored declaration won't work. */
-const DECLARATION_REFUSED = "A declared action won't work. Change it before you start the round.";
+const DECLARATION_REFUSED = "A declared action won't work.";
 
 function BarButton({
   label,

@@ -142,7 +142,7 @@ function receiveRound(store: TableStore, snapshot: Snapshot, offset: number, rou
 
 describe('a round that the server failed to resolve', () => {
   const FAILED =
-    "The round didn't resolve, because the game server returned an unexpected response. Change someone's action or try again. If it keeps happening, contact the server host.";
+    "The round didn't resolve. Change an action or try again. If it keeps happening, tell the server host.";
 
   function both(snapshot: Snapshot) {
     const api = createFakeApi();
@@ -180,7 +180,7 @@ describe('a round that the server failed to resolve', () => {
     if (snapshot.table) snapshot.table.settings.caller_user_id = 'usr_someoneelse';
     both(snapshot);
     expect(within(footer()).getByText(FAILED)).toBeInTheDocument();
-    expect(footer()).toHaveTextContent(/Everyone has declared\. Waiting for .* to resolve the round\./);
+    expect(footer()).toHaveTextContent(/Waiting for .* to resolve the round\./);
     expect(screen.queryByText(/resolves now/)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Resolve/ })).not.toBeInTheDocument();
   });
@@ -217,7 +217,7 @@ describe('BattleBoard', () => {
     expect(within(row('Osric')).getByText('Waiting for Ruth')).toBeInTheDocument();
     expect(footer()).toHaveTextContent('1 of 4 declared for round 1');
     expect(footer()).toHaveTextContent(/Waiting for.*you \(Wren\).*Ruth \(Osric and Tamsin\)/);
-    expect(footer()).toHaveTextContent('The round resolves by itself as soon as everyone has declared.');
+    expect(footer()).toHaveTextContent('The round resolves when everyone has declared.');
     // Only a referee can resolve early.
     expect(screen.queryByRole('button', { name: 'Resolve now' })).not.toBeInTheDocument();
   });
@@ -252,10 +252,7 @@ describe('BattleBoard', () => {
     if (snapshot.table) snapshot.table.settings.caller_user_id = ruth;
     renderWithTable(<BattleBoard />, { snapshot, api });
     expect(footer()).toHaveTextContent('4 of 4 declared');
-    expect(footer()).toHaveTextContent('Everyone has declared');
-    expect(footer()).toHaveTextContent(
-      'Everyone has declared. Waiting for Ruth (the caller) or the referee to resolve the round.',
-    );
+    expect(footer()).toHaveTextContent('Waiting for Ruth (the caller) or the referee to resolve the round.');
     expect(screen.queryByRole('button', { name: 'Resolve round' })).not.toBeInTheDocument();
   });
 
@@ -267,21 +264,19 @@ describe('BattleBoard', () => {
       snapshot: everyoneDeclared('player', false),
       api,
     });
-    expect(footer()).toHaveTextContent("Everyone has declared. Resolve the round when you're ready.");
+    expect(footer()).toHaveTextContent('Everyone has declared.');
     await user.click(screen.getByRole('button', { name: 'Resolve round' }));
     await waitFor(() => expect(api.resolveRound).toHaveBeenCalledWith(store.getState().tableId, false));
   });
 
-  it('shows a referee the same status, and what Resolve now does with those who have not declared', () => {
+  it('shows a referee the same status, with Resolve now', () => {
     const api = createFakeApi();
     stubRules(api);
     renderWithTable(<BattleBoard />, { snapshot: fixtureSnapshot('battle', 'referee'), api });
     expect(within(row('Brenna')).getByText(/Declared:/)).toBeInTheDocument();
     expect(footer()).toHaveTextContent('1 of 4 declared for round 1');
     expect(footer()).toHaveTextContent(/Waiting for.*Sam \(Wren\).*you \(Osric and Tamsin\)/);
-    expect(footer()).toHaveTextContent(
-      "The round resolves by itself as soon as everyone has declared. Resolve now starts it at once, and anyone who hasn't declared holds.",
-    );
+    expect(footer()).toHaveTextContent('The round resolves when everyone has declared.');
     expect(screen.getByRole('button', { name: 'Resolve now' })).toBeInTheDocument();
   });
 
@@ -289,7 +284,7 @@ describe('BattleBoard', () => {
     const api = createFakeApi();
     stubRules(api);
     renderWithTable(<BattleBoard />, { snapshot: everyoneDeclared('referee', false), api });
-    expect(footer()).toHaveTextContent("Everyone has declared. Resolve the round when you're ready.");
+    expect(footer()).toHaveTextContent('Everyone has declared.');
     expect(screen.getByRole('button', { name: 'Resolve round' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Resolve now' })).not.toBeInTheDocument();
   });
@@ -831,9 +826,7 @@ describe('BattleBoard', () => {
     (snapshot.declarations as DeclarationsState).preview_unavailable = true;
     renderWithTable(<BattleBoard />, { snapshot, api });
     const line = within(footer()).getByRole('status');
-    expect(line).toHaveTextContent(
-      "Actions can't be checked right now. If one won't work, you'll find out when the round resolves.",
-    );
+    expect(line).toHaveTextContent("Actions can't be checked right now.");
     expect(within(footer()).queryByRole('alert')).not.toBeInTheDocument();
     const resolve = screen.getByRole('button', { name: 'Resolve round' });
     expect(resolve).not.toHaveAttribute('aria-disabled');
@@ -1078,7 +1071,6 @@ describe('BattleBoard', () => {
     const open = await within(composer).findByRole('button', { name: /^Close in on/ });
     await waitFor(() => expect(api.previewCandidates).toHaveBeenCalled());
     expect(open).not.toHaveAttribute('aria-disabled');
-    expect(open).toHaveAccessibleDescription('Move toward them without attacking.');
     unmount();
     resetJudgements();
     resetQuickActions();
@@ -1091,7 +1083,7 @@ describe('BattleBoard', () => {
     await waitFor(() => expect(close).toHaveAttribute('aria-disabled', 'true'));
     expect(close).toHaveAccessibleDescription(describeRejection(refusal, contextFromPlayerView(view)));
     const retreat = within(composer).getByRole('button', { name: 'Retreat' });
-    expect(retreat).toHaveAccessibleDescription('Turn and run without attacking.');
+    expect(retreat).toHaveAccessibleDescription('Turn and run.');
     // The trade-places choice has a visible label, and its options are the members.
     const trade = within(composer).getByRole('combobox', { name: 'Trade places with' });
     expect(within(composer).getByText('Trade places with')).toBeVisible();
@@ -1104,7 +1096,7 @@ describe('BattleBoard', () => {
     ]);
   });
 
-  it('gives the Hide tab one line that sets up the back-stab, without restating who may hide', async () => {
+  it('says on the Hide tab who rolls in secret, without restating who may hide', async () => {
     const api = createFakeApi();
     stubRules(api);
     const snapshot = fixtureSnapshot('battle', 'player');
@@ -1112,11 +1104,7 @@ describe('BattleBoard', () => {
     await user.click(within(row('Wren')).getByRole('button', { name: 'Actions' }));
     const composer = screen.getByRole('region', { name: 'Declare for Wren' });
     await user.click(within(composer).getByRole('radio', { name: 'Hide' }));
-    expect(
-      within(composer).getByText(
-        'Wren slips into the shadows to set up a back-stab. The referee rolls in secret.',
-      ),
-    ).toBeInTheDocument();
+    expect(within(composer).getByText('The referee rolls in secret.')).toBeInTheDocument();
     expect(composer).not.toHaveTextContent(/front rank/);
   });
 

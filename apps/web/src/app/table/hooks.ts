@@ -5,6 +5,7 @@
  * `null` when the user isn't a referee or the referee lens is off, so referee interface disappears with them.
  */
 import type {
+  AwayPerson,
   DeclarationsState,
   FeedEntry,
   GameState,
@@ -128,6 +129,16 @@ export function useMembers(): Array<Member & { online: boolean }> {
 export function usePresence(): ReadonlySet<string> {
   const online = useTableStore((s) => s.online);
   return useMemo(() => new Set(online), [online]);
+}
+
+/** The people who are away, in a game with no referee. */
+export function useAwayPeople(): readonly AwayPerson[] {
+  return useTableStore((s) => s.away);
+}
+
+/** The party members for whom the round has waited so long that anyone here may declare for them. */
+export function useLongWaits(): readonly string[] {
+  return useTableStore((s) => s.longWaits);
 }
 
 /**
@@ -322,12 +333,15 @@ export function usePermissionContext(): PermissionContext {
   const game = useTableStore((s) => s.game);
   const settings = useTableStore((s) => s.table?.settings ?? null);
   const members = useTableStore((s) => s.table?.members);
+  const noReferee = useNoReferee();
+  const away = useTableStore((s) => s.away);
+  const longWaits = useTableStore((s) => s.longWaits);
   const lens = useLensSwitch();
   // The catalog says in which modes a command works, for the reason on a command that isn't legal now.
   const catalog = useCommandCatalog().data;
   return useMemo(
-    () => ({ userId, role, game, settings, lens, members, catalog }),
-    [userId, role, game, settings, lens, members, catalog],
+    () => ({ userId, role, game, settings, lens, members, catalog, noReferee, away, longWaits }),
+    [userId, role, game, settings, lens, members, catalog, noReferee, away, longWaits],
   );
 }
 

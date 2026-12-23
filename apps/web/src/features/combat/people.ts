@@ -12,6 +12,9 @@ import {
   ringColor,
   useCompany,
   useIsReferee,
+  useNoReferee,
+  usePermissionContext,
+  canStandIn,
   useRefereeLens,
   useRefereeState,
   useSeats,
@@ -89,6 +92,11 @@ export interface CombatPeople {
    */
   isMine: (memberId: string) => boolean;
   /**
+   * Whether this user may declare for the member in place of the player who plays them, in a game with no referee,
+   * because that player is away or the round has waited long.
+   */
+  standsIn: (memberId: string) => boolean;
+  /**
    * Whether the member is one of this user's own people, whatever the lens says. It differs from `isMine` for a
    * companion whom the referee controls while the lens is off.
    */
@@ -112,11 +120,13 @@ export function useCombatPeople(held: HeldParty | null = null): CombatPeople {
   const user = useTableUser();
   const referee = useIsReferee();
   const lens = useRefereeLens();
+  const noReferee = useNoReferee();
+  const permissions = usePermissionContext();
   return useMemo(() => {
     const byId = new Map(company.map((person) => [person.id, person]));
     const isOwn = (memberId: string) => {
       const person = byId.get(memberId);
-      return person !== undefined && (person.yours || (referee && person.orderedBy === null));
+      return person !== undefined && (person.yours || ((referee || noReferee) && person.orderedBy === null));
     };
     const isHidden = (memberId: string) => byId.get(memberId)?.companion != null;
     return {
@@ -124,6 +134,7 @@ export function useCombatPeople(held: HeldParty | null = null): CombatPeople {
       colors: Object.fromEntries(company.map((person) => [person.id, ringColor(person)])),
       isMine: (memberId: string) => isOwn(memberId) && (lens || !isHidden(memberId)),
       isOwn,
+      standsIn: (memberId: string) => !isOwn(memberId) && canStandIn(permissions, memberId),
       isHidden,
       isDeserting: (memberId: string) => byId.get(memberId)?.deserting ?? false,
       isConfused: (memberId: string) => {
@@ -132,7 +143,7 @@ export function useCombatPeople(held: HeldParty | null = null): CombatPeople {
       },
       userId: user?.id ?? null,
     };
-  }, [company, user, referee, lens]);
+  }, [company, user, referee, lens, noReferee, permissions]);
 }
 
 /**

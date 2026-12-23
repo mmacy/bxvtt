@@ -6,6 +6,7 @@ import {
   useCompany,
   useDeclarations,
   useEncounter,
+  useNoReferee,
   useSendDeclaration,
   useShownMode,
   useTableSettings,
@@ -29,7 +30,7 @@ import { useCombatUi } from './state';
 import { NO_SPEAKER, useEncounterCommands } from './useEncounterCommands';
 import styles from './combat.module.css';
 import { useBattleShortcut } from './useBattleShortcut';
-import { useWaitingFor, waitingSentence } from './waiting';
+import { useRoundWaitLine, useWaitingFor, waitingSentence } from './waiting';
 
 /**
  * The action bar in `encounter` and `battle` modes: the few primary actions, each with a shortcut. While the last
@@ -48,15 +49,7 @@ function EndedBattleActions() {
   const playing = useCombatUi((s) => s.playing);
   const skip = useCombatUi((s) => s.skip);
   if (!playing || !skip) return null;
-  return (
-    <ActionButton
-      label="Skip playback"
-      tooltip="Skip to the end of the round"
-      keys="escape"
-      icon="skip-forward"
-      onClick={skip}
-    />
-  );
+  return <ActionButton label="Skip playback" keys="escape" icon="skip-forward" onClick={skip} />;
 }
 
 function ActionButton({
@@ -133,10 +126,10 @@ export function resolveRoundReason(facts: {
   if (!canResolve.allowed) return canResolve.reason;
   if (refused.length > 0) return blockedReason(refused);
   if (roundRefused) return ROUND_REFUSED_REASON;
-  if (auto) return 'The round resolves by itself once everyone has declared.';
+  if (auto) return 'The round resolves when everyone has declared.';
   if (waiting.length === 0) return null;
   if (!canResolveEarly.allowed) return canResolveEarly.reason;
-  return 'Not everyone has declared yet. Choose Resolve now on the battle board to go ahead.';
+  return 'Not everyone has declared.';
 }
 
 function EncounterActions() {
@@ -310,11 +303,13 @@ function BattleActions() {
   const everyone = declarers.length > 0 && declarers.every((id) => declared.includes(id));
   const waiting = declarers.filter((id) => !declared.includes(id));
   const waitingFor = useWaitingFor(waiting, people);
+  const noReferee = useNoReferee();
+  const waitLine = useRoundWaitLine(waiting, people);
   const boardOpen = useBoardOpen();
   // After the server failed to resolve the round, it waits for someone to, as at a table that resolves by hand.
   const failed = declarations?.resolve_failed != null;
   const auto = (settings?.auto_resolve ?? true) && !failed;
-  const resolveLabel = failed ? 'Resolve now' : 'Resolve round';
+  const resolveLabel = failed && !noReferee ? 'Resolve now' : 'Resolve round';
   const showResolve = canResolve.allowed && !auto;
   const refused = blockingMembers(declarations?.refusals ?? [], declarers).map((id) => memberName(id, ctx));
   const roundRefused = (declarations?.refusals ?? []).some((refusal) => refusal.member_id === null);
@@ -388,6 +383,13 @@ function BattleActions() {
     disabledReason: resolveReason,
   });
 
+  // With automatic resolution, a round that everyone has declared for plays, so there is nothing to say.
+  const barNote = noReferee
+    ? (blockedNote(refused) ?? waitLine)
+    : (waitingSentence(waitingFor) ??
+      blockedNote(refused) ??
+      (auto ? null : 'The caller or the referee resolves the round.'));
+
   return (
     <>
       {mine.slice(0, 9).map((id, index) => (
@@ -438,13 +440,7 @@ function BattleActions() {
         />
       )}
       {playing && skip && (
-        <ActionButton
-          label="Skip playback"
-          tooltip="Skip to the end of the round"
-          keys="escape"
-          icon="skip-forward"
-          onClick={skip}
-        />
+        <ActionButton label="Skip playback" keys="escape" icon="skip-forward" onClick={skip} />
       )}
       {showResolve && (
         <>
@@ -461,14 +457,8 @@ function BattleActions() {
         </>
       )}
       {/* The open board's footer says the same. */}
-      {!showResolve && !boardOpen && next === null && declarers.length > 0 && (
-        <span className={styles.barNote}>
-          {waitingSentence(waitingFor) ??
-            blockedNote(refused) ??
-            (auto
-              ? 'Everyone has declared. The round resolves now.'
-              : 'Everyone has declared. The caller or the referee resolves the round.')}
-        </span>
+      {!showResolve && !boardOpen && next === null && declarers.length > 0 && barNote !== null && (
+        <span className={styles.barNote}>{barNote}</span>
       )}
     </>
   );

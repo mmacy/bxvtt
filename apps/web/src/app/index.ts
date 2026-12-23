@@ -30,6 +30,7 @@ export {
   canDeclare,
   canResolveRound,
   canSendCommand,
+  canStandIn,
   isReferee,
   orderedMemberIds,
   partyFullReason,

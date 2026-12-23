@@ -579,17 +579,13 @@ describe('what Resolve now does', () => {
     );
   });
 
-  it('mentions fleeing only while a deserter has not declared', () => {
-    const facts = {
-      auto: true,
-      everyone: false,
-      refused: false,
-      canResolve: true,
-      early: true,
-      caller: null,
-    };
-    expect(roundStartNote(facts)).toMatch(/hasn't declared holds\.$/);
-    expect(roundStartNote({ ...facts, deserter: true })).toMatch(/flee/);
+  it('says what the round waits for, and nothing once it plays', () => {
+    const facts = { auto: true, everyone: false, refused: false, canResolve: true, caller: null };
+    expect(roundStartNote(facts)).toBe('The round resolves when everyone has declared.');
+    expect(roundStartNote({ ...facts, everyone: true })).toBeNull();
+    expect(roundStartNote({ ...facts, everyone: true, refused: true })).toBe(
+      "One action won't work. Change it.",
+    );
   });
 
   it('counts the people past the first few', () => {

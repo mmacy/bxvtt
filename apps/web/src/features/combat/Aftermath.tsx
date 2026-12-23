@@ -322,18 +322,7 @@ function ReplayButton({
     if ((claimed || !restored) && (active === null || active === document.body)) button.current?.focus();
   }, [restored]);
   return (
-    <Button
-      ref={button}
-      size="sm"
-      variant="ghost"
-      icon="rotate"
-      tooltip={
-        rounds > 0
-          ? 'Play the last round again, then return to this summary'
-          : 'Play how the encounter ended again, then return to this summary'
-      }
-      onClick={onClick}
-    >
+    <Button ref={button} size="sm" variant="ghost" icon="rotate" onClick={onClick}>
       {rounds > 0 ? 'Replay last round' : 'Replay encounter'}
     </Button>
   );

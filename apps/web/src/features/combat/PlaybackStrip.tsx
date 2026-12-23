@@ -541,14 +541,7 @@ function ReplayControl({ replay, focus }: { replay: () => void; focus: FocusHand
   }, [leave, claim]);
   return (
     <div className={cx(styles.stripControls, phone && styles.stripControlsOwnLine)} ref={container}>
-      <Button
-        ref={button}
-        size={phone ? 'md' : 'sm'}
-        variant="ghost"
-        icon="rotate"
-        tooltip="Play the last round again from its first beat"
-        onClick={replay}
-      >
+      <Button ref={button} size={phone ? 'md' : 'sm'} variant="ghost" icon="rotate" onClick={replay}>
         Replay
       </Button>
     </div>
@@ -597,7 +590,7 @@ function PlaybackControls({ playback, focus }: { playback: PlaybackView; focus: 
         variant="ghost"
         aria-keyshortcuts={ariaKeyShortcuts(PLAYBACK_KEYS.back)}
         disabled={!playback.canStepBack}
-        disabledReason="This is the first beat, so there's nothing to step back to."
+        disabledReason="This is the first beat."
         onClick={playback.stepBack}
       />
       <Button
@@ -632,7 +625,6 @@ function PlaybackControls({ playback, focus }: { playback: PlaybackView; focus: 
         size={size}
         variant="ghost"
         icon="skip-forward"
-        tooltip="Skip to the end of the round"
         shortcut="Esc"
         aria-keyshortcuts="Escape"
         onClick={skip}
@@ -658,7 +650,6 @@ function SpeedMenu({ playback, size }: { playback: PlaybackView; size: 'sm' | 'm
           variant="ghost"
           iconEnd="chevron-down"
           aria-label={`Playback speed: ${SPEEDS[speed].label}`}
-          tooltip="Choose how fast rounds play back on your screen"
         >
           {SPEEDS[speed].label}
         </Button>

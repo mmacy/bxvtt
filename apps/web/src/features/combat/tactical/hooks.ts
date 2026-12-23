@@ -364,7 +364,7 @@ export interface DeclareCommands {
 }
 
 /** The toast for a round started from declarations that changed meanwhile. */
-export const DECLARATION_CHANGED = 'A declaration changed. Check the round and start it again.';
+export const DECLARATION_CHANGED = 'An action changed. Start the round again.';
 
 /** Stores and clears declarations, and starts the round. */
 export function useDeclareCommands(): DeclareCommands {
