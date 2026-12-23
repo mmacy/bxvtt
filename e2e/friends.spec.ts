@@ -95,7 +95,9 @@ test('a person steps away, a friend stands in, and they hear of it when they com
 
   await ben.page.getByRole('button', { name: "I'm back" }).click();
   await expect(
-    ben.page.getByText(`While you were away, Ana gave orders for ${second.name}. ${second.name} gave away`).first(),
+    ben.page
+      .getByText(`While you were away, Ana gave orders for ${second.name}. ${second.name} gave away`)
+      .first(),
   ).toBeVisible();
   await expect(ben.page.getByRole('button', { name: "I'm back" })).toHaveCount(0);
   await expect(story.getByText('Ben is back.')).toBeVisible();

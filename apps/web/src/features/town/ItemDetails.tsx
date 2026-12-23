@@ -18,7 +18,7 @@ export function ItemDetails({ item, lots, onAdd, buyerName }: ItemDetailsProps) 
     return (
       <div className={styles.empty}>
         <Icon name="search" size={20} />
-        <p>Select an item to view its stats, weight, and bundle size.</p>
+        <p>Select an item.</p>
       </div>
     );
   }

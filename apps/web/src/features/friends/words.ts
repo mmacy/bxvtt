@@ -67,29 +67,32 @@ export function walkText(name: string, walk: WalkActivity, view: PlayerView): st
   return place === null ? `${name} is walking the party.` : `${name} is walking the party to ${place}.`;
 }
 
-/** What to call a place that no line of the town's text names, after "is in". */
-const UNNAMED: Partial<Record<TownPlaceActivity['place'], string>> = {
+/**
+ * What to call a place that no line of the town's text names, after "is in". `null` for people for hire, who are in no
+ * place of their own.
+ */
+const UNNAMED: Readonly<Record<TownPlaceActivity['place'], string | null>> = {
   outfitter: 'the outfitter',
   temple: 'the temple',
+  treasure: 'a shop',
   rest: 'the inn',
+  retainers: null,
 };
 
 /**
- * The line for a friend who has a place in town open, such as "Ben is in Ostler's store."
+ * The line for a friend who has a place in town open, such as "Ben is in Ostler's store.", or `null` when the place has
+ * no name.
  *
  * @param name - The friend's name.
  * @param activity - The place.
- * @param view - The player view, which has the town's own names.
+ * @param view - The player view, which has the names that the town's text gives.
  */
-export function townPlaceText(name: string, activity: TownPlaceActivity, view: PlayerView): string {
+export function townPlaceText(name: string, activity: TownPlaceActivity, view: PlayerView): string | null {
   const line = view.town_services[activity.service ?? -1];
-  const own = line === undefined ? '' : parseService(line).name;
+  const named = line === undefined ? '' : parseService(line).name;
   // "Widow Marl, moneychanger" names a person, and nobody is in one.
-  const place =
-    own !== '' && !own.includes(',')
-      ? nameInSentence(own)
-      : (UNNAMED[activity.place] ?? (view.town_name || 'town'));
-  return `${name} is in ${place}.`;
+  const place = named !== '' && !named.includes(',') ? nameInSentence(named) : UNNAMED[activity.place];
+  return place === null ? null : `${name} is in ${place}.`;
 }
 
 /**

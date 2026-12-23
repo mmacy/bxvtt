@@ -187,16 +187,10 @@ function SettleForm({ settlement }: { settlement: Settlement }) {
           <SettleRow key={member.id} member={member} bonus={bonus} />
         ))}
       </ul>
-      {offersBonus && (
-        <p className={cx(styles.hint, styles.bonusHint)}>A bonus can make a retainer more loyal.</p>
-      )}
-      {short && (
+      {short && waitingToSettle(party).length > 0 && (
         <p className={styles.note}>
           <Icon name="warning" size={14} />
-          <span>
-            {waitingToSettle(party).length > 0 && 'Unpaid retainers become less loyal. '}
-            If one leaves while still owed, their employer&apos;s reputation gets worse.
-          </span>
+          <span>Unpaid retainers become less loyal.</span>
         </p>
       )}
       {settlement.error !== null && (

@@ -94,8 +94,9 @@ export function useFriendNews(): FriendNews | null {
   if (mode === 'town')
     for (const { user_id, activity } of activities) {
       const person = personOf(user_id);
-      if (person !== undefined && activity.kind === 'town_place')
-        return { person, text: townPlaceText(person.name, activity, view) };
+      if (person === undefined || activity.kind !== 'town_place') continue;
+      const text = townPlaceText(person.name, activity, view);
+      if (text !== null) return { person, text };
     }
 
   // The board hasn't shown what this act did yet.

@@ -228,17 +228,11 @@ export function Applicants() {
             size="compact"
             icon="users"
             title={searchUnknown(feed, hasOlder, sessionId) ? 'No one for hire' : 'No one yet'}
-            description="People for hire show here after you look for retainers."
           />
         ) : search.applicants.length === 0 ? (
           <EmptyState size="compact" icon="users" title="No one found" />
         ) : (
-          <EmptyState
-            size="compact"
-            icon="users"
-            title="No one left"
-            description="Everyone you found was hired or has left."
-          />
+          <EmptyState size="compact" icon="users" title="No one left" />
         )}
       </Panel>
       {offerTo !== null && (

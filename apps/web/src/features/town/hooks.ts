@@ -3,6 +3,7 @@
  * members the viewer can shop for.
  */
 import type { MemberView, Rejection } from '@bxvtt/shared/bxapi';
+import type { TownPlaceActivity } from '@bxvtt/shared/protocol';
 import { describeRejectionsText } from '@bxvtt/shared/text';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import {
@@ -11,15 +12,27 @@ import {
   useControllableMembers,
   useGame,
   useLegalCommands,
+  useNoReferee,
   useParty,
   usePlayerView,
   useTableId,
   useTableStoreApi,
+  useTableStore,
   useTextContext,
 } from '@/app';
+import { toast } from '@/ui';
+import { useMapFeedback } from '@/features/explore';
+import { townPlaceText } from '@/features/friends/words';
 import { eventsOf, waitingToSettle } from './hiring';
-import { GENERIC_PLACE, parseService, placeName, sectionOf, type ServiceSection } from './services';
-import { useTownUi } from './townUi';
+import {
+  GENERIC_PLACE,
+  parseService,
+  placeName,
+  sectionsOf,
+  serviceIndex,
+  type ServiceSection,
+} from './services';
+import { useTownUi, type TownSection } from './townUi';
 
 /** A dungeon the party can set out for. */
 export interface Dungeon {
@@ -261,7 +274,9 @@ export function usePlaceTitle(section: ServiceSection): string {
   const view = usePlayerView();
   const opened = useTownUi((s) => (s.section === section ? s.placeName : null));
   const lines = view?.town_services ?? [];
-  const named = lines.some((line) => sectionOf(line) === section && parseService(line).name === opened);
+  const named = lines.some(
+    (line) => sectionsOf(line).includes(section) && parseService(line).name === opened,
+  );
   return (named ? opened : null) ?? placeName(section, lines) ?? GENERIC_PLACE[section].name;
 }
 
@@ -301,9 +316,10 @@ export function useDraftUpkeep(): void {
 
 /**
  * Shows the town square when the game's mode changes to `town` from another mode, as when the party returns from the
- * dungeon, so everyone at the table arrives on the square with its news and the **Leave town** card, whatever page
- * they left from. It changes the page as the game state arrives, before the town renders, so focus stays where it is:
- * the arrival isn't the viewer's own navigation. Mount it where it stays mounted for the whole game.
+ * dungeon, so everyone at the table arrives on the square with its news, whatever page they left from. It also closes a
+ * **Set out** dialog that was open when someone else set out. It changes the page as the game state arrives, before the
+ * town renders, so focus stays where it is: the arrival isn't the viewer's own navigation. Mount it where it stays mounted
+ * for the whole game.
  */
 export function useSquareOnArrival(): void {
   const store = useTableStoreApi();
@@ -312,9 +328,78 @@ export function useSquareOnArrival(): void {
       store.subscribe((state, previous) => {
         const mode = state.game?.mode ?? null;
         const before = previous.game?.mode ?? null;
-        if (mode === 'town' && before !== null && before !== 'town')
-          useTownUi.getState().setSection('square', null, null);
+        if (mode !== 'town' || before === null || before === 'town') return;
+        useTownUi.getState().setSection('square', null, null);
+        useTownUi.getState().setLeaveOpen(false);
       }),
     [store],
+  );
+}
+
+/**
+ * Tells the viewer why something failed: in the line beside the actions in a game with no referee, and in a toast at a
+ * table with one, which has no such line. A `null` reason says nothing, because a notice already did.
+ */
+export function useTellReason(): (reason: string | null) => void {
+  const noReferee = useNoReferee();
+  const say = useMapFeedback((s) => s.say);
+  return useCallback(
+    (reason) => {
+      if (reason === null) return;
+      if (noReferee) say(reason);
+      else toast.warning(reason, { id: 'town-refused' });
+    },
+    [noReferee, say],
+  );
+}
+
+/** How often the browser says again which place is open. The server drops a notice that nobody renews in 10 seconds. */
+const RENEW_MS = 5000;
+
+/**
+ * Tells the others in a game with no referee which place in town the viewer has open, for as long as it's open.
+ *
+ * @param section - The page on screen.
+ */
+export function useShareOpenPlace(section: TownSection): void {
+  const store = useTableStoreApi();
+  // The server ignores a place at a table with a referee, and a person alone has nobody to tell.
+  const shares = useTableStore((s) => s.table?.kind === 'no_referee' && s.table.members.length > 1);
+  const opened = useTownUi((s) => s.originCard);
+  const lines = usePlayerView()?.town_services;
+  const card = opened === null ? undefined : lines?.[opened];
+  const service =
+    section === 'square'
+      ? null
+      : card !== undefined && sectionsOf(card).includes(section)
+        ? opened
+        : serviceIndex(section, lines ?? []);
+  useEffect(() => {
+    if (!shares || section === 'square') return;
+    const activity: TownPlaceActivity = { kind: 'town_place', place: section, service };
+    const { sendActivity } = store.getState();
+    sendActivity(activity);
+    const timer = setInterval(() => sendActivity(activity), RENEW_MS);
+    return () => {
+      clearInterval(timer);
+      sendActivity(null);
+    };
+  }, [store, shares, section, service]);
+}
+
+/** A line for each friend who has a place in town open, such as "Ben is in Ostler's store." */
+export function useFriendsInPlaces(): string[] {
+  const activities = useTableStore((s) => s.activities);
+  const members = useTableStore((s) => s.table?.members);
+  const view = usePlayerView();
+  return useMemo(
+    () =>
+      activities.flatMap(({ user_id, activity }) => {
+        const friend = members?.find((member) => member.user_id === user_id);
+        if (friend === undefined || activity.kind !== 'town_place') return [];
+        const line = view === null ? null : townPlaceText(friend.name, activity, view);
+        return line === null ? [] : [line];
+      }),
+    [activities, members, view],
   );
 }

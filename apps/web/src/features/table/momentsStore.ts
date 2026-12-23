@@ -111,6 +111,11 @@ const SAID_BY_SCREEN: ReadonlySet<string> = new Set([
   'dismiss_retainer',
 ]);
 
+/** Whether a feed entry brought a level. */
+export function isFromEntry(gain: LevelGain, seq: number): boolean {
+  return gain.key.startsWith(`${seq}-`);
+}
+
 /** The latest change of each person, in order. */
 function latest(changes: readonly PersonMoment[]): PersonMoment[] {
   return changes.filter(
@@ -245,7 +250,8 @@ interface MomentsState extends Moments {
     /** Whether the reader has the story in view, which shows a journal entry on its own. */
     storyShown: boolean;
   }) => void;
-  closeLevels: () => void;
+  /** Closes the level card, or drops the levels of one feed entry, by its `seq`, that another card shows. */
+  closeLevels: (seq?: number) => void;
   closePeople: () => void;
   closeJournals: () => void;
   /** Forgets everything, when the stage mounts, so the next update starts after the newest entry. */
@@ -286,7 +292,10 @@ export const useMoments = create<MomentsState>()((set, get) => ({
     set({ tracker, told, ...shown });
   },
   reset: () => set({ ...NONE, told: [], tableId: null, tracker: null, known: new Map() }),
-  closeLevels: () => set({ levels: [] }),
+  closeLevels: (seq) =>
+    set((state) => ({
+      levels: seq === undefined ? [] : state.levels.filter((gain) => !isFromEntry(gain, seq)),
+    })),
   closePeople: () => set({ people: [] }),
   closeJournals: () => set({ journals: [] }),
 }));

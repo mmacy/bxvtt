@@ -6,6 +6,7 @@
 import type { Page, WebSocketRoute } from '@playwright/test';
 import type { User } from '@bxvtt/shared/protocol';
 import { expect, sdkClient, test, type Actor, type Crew } from './support/fixtures';
+import { scenePanel } from './support/map';
 import { screenshot } from './support/referee';
 import { createCharacter, openTable, openStory } from './support/table';
 
@@ -56,9 +57,7 @@ async function joinedTable(crew: Crew): Promise<RejoinTable> {
   const flarg = await createCharacter(client, { name: 'Flarg', classId: 'fighter' }, table.id);
   await client.addToRoster(table.id, flarg.id);
   await ruth.client.startGame(table.id, { adventure_id: 'sample:the-drowned-bell', seed: 1981 });
-  await expect(
-    sam.page.getByRole('main').getByRole('heading', { name: 'Hollin Ferry', level: 2 }),
-  ).toBeVisible({
+  await expect(scenePanel(sam.page).getByRole('heading', { name: 'Hollin Ferry', level: 2 })).toBeVisible({
     timeout: 20_000,
   });
   await expectSeat(sam.page);

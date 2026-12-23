@@ -2,7 +2,8 @@
 import type { FeedEntry, GameEntry, GameState } from '@bxvtt/shared/protocol';
 import { emptyContext } from '@bxvtt/shared/text';
 import { act, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import { useActionLine } from '@/app';
 import { announceNotice } from '@/app/table/session';
 import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable, type RenderWithTableOptions } from '@/app/testing/renderWithTable';
@@ -10,6 +11,12 @@ import { actedFirstText, friendActText } from '@/app/friendActs';
 import { useMapFeedback } from '@/features/explore';
 import { PlayShell } from '@/features/table';
 import { awayFor, whileAwayText } from './words';
+
+// These outlive a page, as they do while a person plays.
+afterEach(() => {
+  useMapFeedback.setState({ message: null });
+  useActionLine.setState({ notice: null, hint: null });
+});
 
 const OSRIC = 'character-0003';
 const AT = '2026-12-23T12:00:00Z';
@@ -105,6 +112,17 @@ describe('the line beside the actions', () => {
     expect(statusLine(container)).toHaveTextContent('Ruth is walking the party to the way back to town.');
     await user.click(within(statusLine(container)).getByRole('button', { name: 'Stop' }));
     expect(stopped).toEqual([ruth]);
+  });
+
+  it('says which place in town a friend has open', () => {
+    const { snapshot, ruth } = game('town');
+    const { container, store } = play(snapshot);
+    act(() =>
+      store.setState({
+        activities: [{ user_id: ruth, activity: { kind: 'town_place', place: 'outfitter', service: 0 } }],
+      }),
+    );
+    expect(statusLine(container)).toHaveTextContent("Ruth is in Ostler's store.");
   });
 
   it('says which friend acted first, and never the nameless sentence after it', () => {

@@ -24,7 +24,7 @@ function usePlaceShortcut(id: string, section: TownSection, keys: string, label:
 /**
  * The town's keyboard shortcuts and command palette actions: the outfitter, the temple, the treasure buyers, the
  * inn, the retainers, resting, and setting out. They add no controls to the screen, because the square's cards and the
- * **Leave town** card already show each place. Each is enabled only when its command is legal and the viewer may send
+ * town's bar already show them. Each is enabled only when its command is legal and the viewer may send
  * it.
  */
 export function TownShortcuts() {
