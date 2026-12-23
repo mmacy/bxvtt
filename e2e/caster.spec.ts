@@ -76,7 +76,8 @@ test.describe('a new caster', () => {
     const warning = page.getByText("Mazpar needs a night's rest before preparing spells.").first();
     await expect(warning).toBeVisible({ timeout: 20_000 });
     await page.screenshot({ path: `${SCREENS_DIR}/caster-town-warning.png` });
-    await page.getByRole('button', { name: 'Rest for a night' }).first().click();
+    await page.getByRole('button', { name: 'Rest', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Rest for a night' }).click();
     const confirm = page.getByRole('alertdialog');
     if (await confirm.isVisible().catch(() => false))
       await confirm.getByRole('button', { name: /rest/i }).click();

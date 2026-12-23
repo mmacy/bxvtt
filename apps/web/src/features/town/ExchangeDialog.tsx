@@ -91,7 +91,6 @@ export function ExchangeDialog({ member, onClose }: { member: MemberView; onClos
         if (!open) onClose();
       }}
       title={`Exchange ${member.name}'s coins`}
-      description="Change coins into other coins of the same value. Fewer coins weigh less."
       size="md"
       footer={
         <>

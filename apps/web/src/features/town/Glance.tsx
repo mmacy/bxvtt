@@ -1,13 +1,8 @@
-/**
- * The town square's small panels: what the town offers, the ready checklist, the party's business (quests and
- * journal), and what the table just did.
- */
-import { describeEvents, formatClockReading } from '@bxvtt/shared/text';
-import type { FeedEntry } from '@bxvtt/shared/protocol';
-import { useMemo, useState } from 'react';
-import { useFeed, useGame, useHungerRule, useMember, useParty, usePlayerView, useTextContext } from '@/app';
-import { Button, EmptyState, Icon, Panel, type IconName } from '@/ui';
-import { gaps, readinessChecklist, type Suggestion } from './checklist';
+/** The town square's panels: what the town offers, and the ready checklist. */
+import { useId, useMemo } from 'react';
+import { useHungerRule, useParty, usePlayerView } from '@/app';
+import { Button, Icon, Panel, type IconName } from '@/ui';
+import { gaps, readinessChecklist } from './checklist';
 import { useTownServices } from './hooks';
 import { SpellActions, spellsForChecklist, useSpellAdvice } from './SpellAdvice';
 import { townCards, type ServiceSection } from './services';
@@ -22,20 +17,11 @@ const SECTION_ICON: Record<ServiceSection, IconName> = {
   retainers: 'users',
 };
 
-/** What each "Shop" button on the checklist does, since the label is the same on every line. */
-const SHOP_HELP: Record<Exclude<Suggestion['key'], 'spells'>, string> = {
-  light: 'Find a light source at the outfitter',
-  tinder: 'Find a tinder box at the outfitter',
-  rations: 'Find rations at the outfitter',
-  water: 'Find a waterskin at the outfitter',
-  rope: 'Find rope at the outfitter',
-};
-
 /**
- * The places in town: each line of the adventure's text, then each service the party can use that the text
- * doesn't name. A card's **Visit** button opens the page that does its job. A place without a page, such as a
- * guild hall, has no button. The wrapper's `data-town-services` and each button's `data-town-card` let
- * `TownStage` return focus here from a page.
+ * The places in town: each line of the adventure's text, then each service the party can use that no line describes. A
+ * card's button opens the page that does its job, and a place that does two jobs has a button for each. A place without a
+ * page, such as a guild hall, has no button. The wrapper's `data-town-services` and each button's `data-town-card` and
+ * `data-town-use` let `TownStage` return focus here from a page.
  */
 export function ServicesPanel() {
   const view = usePlayerView();
@@ -57,20 +43,24 @@ export function ServicesPanel() {
                 <h3 className={styles.serviceName}>{card.name}</h3>
                 {card.offer !== '' && <p className={styles.serviceOffer}>{card.offer}</p>}
               </div>
-              {card.section !== null && card.button && (
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  aria-label={card.visit}
-                  data-town-card={index}
-                  disabled={card.reason !== null}
-                  disabledReason={card.reason}
-                  onClick={() => {
-                    if (card.section !== null) setSection(card.section, card.name, index);
-                  }}
-                >
-                  Visit
-                </Button>
+              {card.uses.length > 0 && (
+                <div className={styles.serviceUses}>
+                  {card.uses.map((use) => (
+                    <Button
+                      key={use.section}
+                      size="sm"
+                      variant="secondary"
+                      aria-label={use.name}
+                      data-town-card={index}
+                      data-town-use={use.section}
+                      disabled={use.reason !== null}
+                      disabledReason={use.reason}
+                      onClick={() => setSection(use.section, card.name, index)}
+                    >
+                      {use.label}
+                    </Button>
+                  ))}
+                </div>
               )}
             </li>
           ))}
@@ -81,8 +71,8 @@ export function ServicesPanel() {
 }
 
 /**
- * The "ready for the dungeon?" advice, with a button that sends you shopping for what is missing. Pass
- * `spellBanner` where the spells banner shows the same advice above, and the spells line keeps only its title and
+ * The "ready for the dungeon?" checklist, with a button that sends you shopping for what is missing, and one for the
+ * temple. Pass `spellBanner` where the spells banner shows the same advice above, and the spells line keeps only its title and
  * status, so the advice and its buttons appear once.
  */
 export function ChecklistPanel({
@@ -104,6 +94,7 @@ export function ChecklistPanel({
     [party, advice, supplies, hunger],
   );
   const missing = gaps(checklist).length;
+  const baseId = useId();
   const shop = (search: string) => {
     if (onShop) onShop(search);
     else {
@@ -112,7 +103,7 @@ export function ChecklistPanel({
     }
   };
   return (
-    <Panel title="Ready for the dungeon?" meta={missing === 0 ? 'Ready' : `${missing} suggested`}>
+    <Panel title="Ready for the dungeon?" meta={missing === 0 ? 'Ready' : `${missing} to check`}>
       <ul className={styles.checklist}>
         {checklist.map((line) => (
           <li key={line.key} className={styles.check} data-covered={line.covered}>
@@ -120,11 +111,13 @@ export function ChecklistPanel({
               <Icon name={line.covered ? 'check' : 'minus'} size={14} />
             </span>
             <div className={styles.checkText}>
-              <span className={styles.checkTitle}>
+              <span id={`${baseId}-${line.key}`} className={styles.checkTitle}>
                 {line.title}
-                <span className="visually-hidden">
-                  {line.status ? `: ${line.status}` : line.covered ? ': carried' : ': missing'}
-                </span>
+                {line.status !== '' && (
+                  <span className="visually-hidden">
+                    {line.status ? `: ${line.status}` : line.covered ? ': carried' : ': missing'}
+                  </span>
+                )}
               </span>
               {!(spellBanner && line.key === 'spells') && line.detail !== '' && (
                 <span className={styles.checkDetail}>{line.detail}</span>
@@ -135,11 +128,17 @@ export function ChecklistPanel({
                 <SpellActions advice={advice} />
               </div>
             )}
-            {!line.covered && line.key !== 'spells' && services.outfitter && (
+            {line.key === 'health' && services.temple && (
+              <Button size="sm" variant="ghost" onClick={() => setSection('temple', null, null)}>
+                Temple
+              </Button>
+            )}
+            {!line.covered && line.search !== '' && services.outfitter && (
               <Button
                 size="sm"
                 variant="ghost"
-                tooltip={SHOP_HELP[line.key]}
+                // Every row's button says the same, so the row's title describes it.
+                aria-describedby={`${baseId}-${line.key}`}
                 onClick={() => shop(line.search)}
               >
                 Shop
@@ -148,183 +147,6 @@ export function ChecklistPanel({
           </li>
         ))}
       </ul>
-      <p className={styles.advice}>These items are optional. You can set out without them.</p>
-    </Panel>
-  );
-}
-
-/** Quests in brief and the latest journal lines. */
-export function BusinessPanel() {
-  const view = usePlayerView();
-  const startHour = useGame()?.start_hour ?? null;
-  const quests = (view?.quests ?? []).filter((quest) => quest.status === 'active');
-  const journal = view?.journal ?? [];
-  const recent = journal.slice(-3).reverse();
-  return (
-    <Panel title="Quests and journal">
-      {quests.length === 0 && recent.length === 0 ? (
-        <EmptyState
-          size="compact"
-          icon="journal"
-          title="No quests or journal entries"
-          description="Active quests and recent journal entries appear here as you play."
-        />
-      ) : (
-        <div className={styles.business}>
-          {quests.length > 0 && (
-            <ul className={styles.quests} aria-label="Quests">
-              {quests.map((quest) => {
-                const current = quest.objectives.find((objective) => objective.state !== 'complete');
-                return (
-                  <li key={quest.id} className={styles.quest}>
-                    <Icon name="flag" size={14} />
-                    <div>
-                      <span className={styles.questName}>{quest.name}</span>
-                      <span className={styles.questGoal}>
-                        {current ? `Now: ${current.name}` : 'Completed'}
-                      </span>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-          {recent.length > 0 && (
-            <ul className={styles.journal} aria-label="Recent journal entries">
-              {recent.map((entry, index) => (
-                <li key={`${entry.rounds}-${index}`} className={styles.journalLine}>
-                  <span className={styles.journalTime}>
-                    {formatClockReading(entry.rounds, { startHour })}
-                  </span>
-                  <span>{entry.text}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      )}
-    </Panel>
-  );
-}
-
-const TOWN_COMMANDS = new Set([
-  'purchase_equipment',
-  'sell_treasure',
-  'purchase_healing',
-  'rest',
-  'equip_item',
-  'exchange_coins',
-  'travel_to_town',
-  'seek_retainers',
-  'offer_retainer',
-  'settle_retainers',
-  'dismiss_retainer',
-]);
-
-/** The event types that headline each town command, in the order they read. Other lines wait behind "more". */
-const HEADLINE: Record<string, readonly string[]> = {
-  purchase_equipment: ['item_acquired'],
-  sell_treasure: ['treasure_sold'],
-  purchase_healing: ['healing_purchased'],
-  rest: ['rested', 'healing_applied'],
-  equip_item: [],
-  exchange_coins: ['coins_exchanged'],
-  // The return to town lists a level gained, when the award on the way back brought one.
-  travel_to_town: ['leveled_up'],
-  seek_retainers: ['applicants_found'],
-  // An accepted offer reads by the hire, because the answer has no line of its own.
-  offer_retainer: ['offer_answered', 'retainer_hired'],
-  settle_retainers: ['retainer_paid', 'member_removed'],
-  dismiss_retainer: ['member_removed'],
-};
-
-interface ActivityItem {
-  entry: Extract<FeedEntry, { kind: 'game' }>;
-  headline: string;
-  rest: string[];
-}
-
-/** Splits an entry's lines into the ones that summarize the action and the ones that wait behind "more". */
-export function summarizeEntry(
-  commandType: string,
-  lines: ReadonlyArray<{ text: string; eventType: string; amount?: number }>,
-) {
-  const types = HEADLINE[commandType] ?? [];
-  // A healing line with nothing healed ("Wren regains no hit points") is not news.
-  const head = types.flatMap((type) =>
-    lines.filter((line) => line.eventType === type && (type !== 'healing_applied' || (line.amount ?? 0) > 0)),
-  );
-  const chosen = head.length > 0 ? head : lines.slice(0, 1);
-  const rest = lines.filter((line) => !chosen.includes(line)).map((line) => line.text);
-  return { headline: chosen.map((line) => line.text).join(' '), rest };
-}
-
-/** One feed row: who sent the command, and what happened. "More" opens the lines that didn't make the headline. */
-function ActivityRow({ item }: { item: ActivityItem }) {
-  const sender = useMember(item.entry.user_id);
-  const [open, setOpen] = useState(false);
-  return (
-    <li className={styles.activityRow}>
-      <span className={styles.activityWho}>{sender?.name ?? 'Party'}</span>
-      <div>
-        <span>{item.headline}</span>
-        {item.rest.length > 0 && (
-          <>
-            {' '}
-            <button
-              type="button"
-              className={styles.activityMore}
-              aria-expanded={open}
-              onClick={() => setOpen((value) => !value)}
-            >
-              {open ? 'Show less' : `+${item.rest.length} more`}
-            </button>
-          </>
-        )}
-        {open && (
-          <ul className={styles.activityDetails}>
-            {item.rest.map((line, index) => (
-              <li key={`${index}-${line}`}>{line}</li>
-            ))}
-          </ul>
-        )}
-      </div>
-    </li>
-  );
-}
-
-/** What the table just bought, sold, healed, and rested, so every screen shows the same story. */
-export function ActivityPanel() {
-  const feed = useFeed();
-  const ctx = useTextContext();
-  const rows = useMemo(() => {
-    const out: ActivityItem[] = [];
-    for (const entry of [...feed].reverse()) {
-      if (entry.kind !== 'game' || entry.command_type === null || !TOWN_COMMANDS.has(entry.command_type))
-        continue;
-      const lines = describeEvents(entry.events, ctx, { messages: entry.messages, only: 'player' });
-      if (lines.length === 0) continue;
-      out.push({ entry, ...summarizeEntry(entry.command_type, lines) });
-      if (out.length === 5) break;
-    }
-    return out;
-  }, [feed, ctx]);
-  return (
-    <Panel title="Recently in town">
-      {rows.length === 0 ? (
-        <EmptyState
-          size="compact"
-          icon="coins"
-          title="No recent activity"
-          description="What the party does in town appears here."
-        />
-      ) : (
-        <ul className={styles.activity}>
-          {rows.map((item) => (
-            <ActivityRow key={item.entry.seq} item={item} />
-          ))}
-        </ul>
-      )}
     </Panel>
   );
 }

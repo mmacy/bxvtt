@@ -1,8 +1,7 @@
 /**
  * The "spells to prepare" advice. A new caster has spells in the book (or a divine caster's slots) and nothing
  * memorized, and bxapi refuses a preparation until the party has slept. This module finds those members, says
- * whether each has to sleep first or can prepare now, and offers the short path: rest for a night, then open
- * the caster's Spells tab.
+ * whether each has to sleep first or can prepare now, and offers the short path: rest for a night and prepare in one step.
  *
  * Everything comes from the view: who has spells to prepare (`preparable_spells`), who has to sleep first
  * (`needs_sleep_to_prepare`), and who can prepare now (`can_prepare_now`). Nothing here decides whether a
@@ -10,12 +9,14 @@
  */
 import type { MemberView } from '@bxvtt/shared/bxapi';
 import { joinList } from '@bxvtt/shared/text';
-import { useMemo } from 'react';
-import { useControllableMembers, useParty, useTableUi } from '@/app';
+import { useMemo, useRef } from 'react';
+import { useControllableMembers, useParty, usePlayerView, useTableUi } from '@/app';
 import { Banner, Button } from '@/ui';
-import { usePartyAccess, useTownServices } from './hooks';
+import { usePartyAccess, useTellReason, useTownServices } from './hooks';
 import { memberStatus } from './members';
-import { useRest } from './RestAndPrepare';
+import { restActionLabel, useRest } from './RestAndPrepare';
+import { spellPlan, type SpellPlan } from './spellPlans';
+import { usePreparation } from './usePreparation';
 
 /** Members with spells to prepare, split by whether each has to sleep first or can prepare now. */
 export interface SpellAdvice {
@@ -93,9 +94,29 @@ export function useSpellAdvice(): SpellAdvice {
 }
 
 /**
- * The short path: a button that rests the party for a night, and a button that opens each caster's spells. The
- * sentence names every caster, but a player gets a spells button only for the characters they play, because only
- * they can prepare those spells. A referee gets one for every caster.
+ * The spells that the viewer can have prepared before the party sets out: one plan for each caster the viewer plays who
+ * has spells to prepare. A caster who has to sleep first counts only while the viewer may rest the party.
+ */
+export function useSpellPlans(): SpellPlan[] {
+  const advice = useSpellAdvice();
+  const controllable = useControllableMembers();
+  const levels = usePlayerView()?.spell_levels;
+  const access = usePartyAccess('rest');
+  const services = useTownServices();
+  const canRest = access.allowed && services.rest;
+  return useMemo(
+    () =>
+      [...(canRest ? advice.needRest : []), ...advice.canPrepare]
+        .filter((member) => controllable.includes(member.id))
+        .map((member) => spellPlan(member, levels ?? {})),
+    [advice, controllable, levels, canRest],
+  );
+}
+
+/**
+ * The short path: a button that rests the party for a night and prepares the spells of the viewer's casters, and a button
+ * that opens each caster's spells once they have slept. The sentence names every caster, but a player prepares only the
+ * spells of the characters they play, so with no such caster the first button only rests. A referee has every caster.
  */
 export function SpellActions({ advice }: { advice: SpellAdvice }) {
   const { rest, pending } = useRest();
@@ -103,34 +124,46 @@ export function SpellActions({ advice }: { advice: SpellAdvice }) {
   const access = usePartyAccess('rest');
   const services = useTownServices();
   const openSheet = useTableUi((s) => s.openCharacterSheet);
+  const plans = useSpellPlans();
+  const button = useRef<HTMLButtonElement>(null);
+  const { prepare, preparing, dialog } = usePreparation(button);
+  const tell = useTellReason();
+  const restAndPrepare = async () => {
+    const result = await (plans.length > 0 ? prepare(plans) : rest('night'));
+    if (!result.ok) tell(result.message);
+  };
+  const waiting = preparing || pending;
   return (
     <>
-      {advice.needRest.length > 0 && (
+      {(advice.needRest.length > 0 || preparing) && (
         <Button
+          ref={button}
           size="sm"
           variant="secondary"
           icon="moon"
-          loading={pending}
+          loading={waiting}
           disabled={!access.allowed || !services.rest}
           disabledReason={access.explanation || services.reasons.rest}
-          onClick={() => void rest('night')}
+          onClick={() => void restAndPrepare()}
         >
-          Rest for a night
+          {plans.length > 0 ? 'Rest and prepare' : restActionLabel('night')}
         </Button>
       )}
-      {advice.canPrepare
-        .filter((member) => controllable.includes(member.id))
-        .map((member) => (
-          <Button
-            key={member.id}
-            size="sm"
-            variant="secondary"
-            icon="spell"
-            onClick={() => openSheet(member.id, 'spells')}
-          >
-            {`Open ${member.name}'s spells`}
-          </Button>
-        ))}
+      {!preparing &&
+        advice.canPrepare
+          .filter((member) => controllable.includes(member.id))
+          .map((member) => (
+            <Button
+              key={member.id}
+              size="sm"
+              variant="secondary"
+              icon="spell"
+              onClick={() => openSheet(member.id, 'spells')}
+            >
+              {`Open ${member.name}'s spells`}
+            </Button>
+          ))}
+      {dialog}
     </>
   );
 }

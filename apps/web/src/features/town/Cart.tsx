@@ -129,11 +129,7 @@ export function CartPanel({
           icon="coins"
           loading={pending}
           disabled={lines.length === 0 || buyer === null}
-          disabledReason={
-            buyer !== null && lines.length === 0
-              ? `${buyer.name}'s cart is empty. Add gear from the catalog first.`
-              : undefined
-          }
+          disabledReason={buyer !== null && lines.length === 0 ? `${buyer.name}'s cart is empty.` : undefined}
           onClick={onBuy}
         >
           {buyer ? `Buy for ${buyer.name}` : 'Buy'}
@@ -145,9 +141,7 @@ export function CartPanel({
         )}
       </div>
       {lines.length === 0 ? (
-        <p className={styles.empty}>
-          The cart is empty. Add gear from the catalog to buy it for this character.
-        </p>
+        <p className={styles.empty}>The cart is empty.</p>
       ) : (
         <ul className={styles.lines} aria-label="Cart">
           {lines.map((line) => {
@@ -176,13 +170,7 @@ export function CartPanel({
       {(copyTargets > 0 && lines.length > 0) || othersWithCarts > 0 ? (
         <div className={styles.party}>
           {copyTargets > 0 && lines.length > 0 && (
-            <Button
-              variant="ghost"
-              size="sm"
-              icon="copy"
-              tooltip="Put the same items in each of your other characters' carts"
-              onClick={onCopy}
-            >
+            <Button variant="ghost" size="sm" icon="copy" onClick={onCopy}>
               Copy to your other characters
             </Button>
           )}
@@ -192,14 +180,7 @@ export function CartPanel({
             >{`Skips ${joinList(skipped)}, who ${skipped.length === 1 ? 'is' : 'are'} dead.`}</p>
           )}
           {othersWithCarts > 0 && (
-            <Button
-              variant="secondary"
-              size="sm"
-              icon="users"
-              loading={pending}
-              tooltip="Buy what is in every character's cart, one purchase for each character"
-              onClick={onBuyEveryone}
-            >
+            <Button variant="secondary" size="sm" icon="users" loading={pending} onClick={onBuyEveryone}>
               {`Buy all carts (${othersWithCarts + (lines.length > 0 ? 1 : 0)})`}
             </Button>
           )}
@@ -264,7 +245,7 @@ export function PurchaseCard({ report, onDismiss }: { report: PurchaseReport; on
     <section className={styles.report} aria-label={`${report.memberName}'s purchase`}>
       <header className={styles.reportHead}>
         <h3 className={styles.reportTitle}>{`${report.memberName} bought`}</h3>
-        <IconButton icon="close" size="sm" label="Dismiss purchase" onClick={onDismiss} />
+        <IconButton icon="close" size="sm" label="Close" onClick={onDismiss} />
       </header>
       <ul className={styles.reportLines}>
         {report.lines.map((line) => (

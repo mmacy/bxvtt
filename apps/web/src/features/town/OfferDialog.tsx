@@ -505,9 +505,7 @@ export function OfferDialog({ applicant, onClose, returnFocus }: OfferDialogProp
             terms={terms}
             onChange={(next) => change(() => setTerms((current) => ({ ...current, ...next })))}
           />
-          <p className={styles.hint}>
-            The party pays the wage every day. Offering more can help, and offering less can offend them.
-          </p>
+          <p className={styles.hint}>The party pays the wage every day.</p>
           {error !== null && (
             <Banner tone="danger" title="Couldn't make the offer">
               {error}
