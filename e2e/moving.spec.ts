@@ -64,29 +64,28 @@ test('one person walks to a known square, and a new door and a new room each sto
   await clickSquare(page, 1, 0);
   await expect(line(page)).toHaveText('Step through.');
   await expectPartyAt(page, 6, 1);
-  await send(wren.client, tableId, { command_type: 'close_door', direction: 'east' });
 
-  // A walk back to the hall and out again stops in front of the door, because the party was never past it.
+  // The door swings shut behind a walk, which goes on. The way back ends in front of the door, because the party has
+  // never been past it.
   await goTo(page, 'The long hall');
   await expect(line(page)).toContainText('Walking to the long hall.');
   await expectPartyAt(page, 2, 1);
   await clickSquare(page, 6, 0);
   await expectPartyAt(page, 6, 1);
 
-  // Going in is a step of its own, and the first look at the room stops a walk through it.
+  // The first look at the room stops a walk through it.
   await step(page, 'ArrowUp');
-  await expect(line(page)).toHaveText('');
-  await step(page, 'ArrowLeft');
-  await goTo(page, 'The long hall');
-  await expectPartyAt(page, 2, 1);
-  await clickSquare(page, 6, 0);
+  await expect
+    .poll(async () => (await wren.client.getGame(tableId)).view.explored[0]?.edges['7,1:west']?.door_open)
+    .toBe(true);
+  await clickSquare(page, 2, 0);
   await expectPartyAt(page, 7, 1);
   await expect(scenePanel(page).getByRole('heading', { name: '2. Brine room' })).toBeVisible();
+  await expect(line(page).getByRole('button', { name: 'Stop' })).toHaveCount(0);
   await page.waitForTimeout(700);
   await expectPartyAt(page, 7, 1);
 
-  // The party has been through the door now, so a walk opens it and goes on.
-  await send(wren.client, tableId, { command_type: 'close_door', direction: 'west' });
+  // The party has been through the door now, so a walk goes through it.
   await goTo(page, 'The long hall');
   await expectPartyAt(page, 2, 1);
 });
@@ -174,7 +173,9 @@ test("a friend's screen follows a walk, has no Stop for it, and an act of the fr
 }) => {
   const wren = await crew.person('Wren');
   const bo = await crew.person('Bo');
-  const { tableId } = await gameInTheSaltHouse({ starter: wren, friends: [bo] });
+  const { tableId, game } = await gameInTheSaltHouse({ starter: wren, friends: [bo] });
+  // Bo needs a character to act for the party.
+  await wren.client.setSeat(tableId, game.view.party[0]?.id ?? '', bo.id);
   await openGame(wren.page, tableId);
   await openGame(bo.page, tableId);
   await clickSquare(wren.page, 6, 0);

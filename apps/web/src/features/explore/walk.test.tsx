@@ -191,6 +191,8 @@ describe('a plain step', () => {
   it.each([
     ['a move', [moved], true],
     ['a door that opens', [event('door', 'exploration.door.opened')], true],
+    ['a door that swings shut behind', [moved, event('door', 'exploration.door.swung_shut')], true],
+    ['a door that sticks', [event('door', 'exploration.door.stuck')], false],
     [
       'a known room',
       [moved, event('location_entered', 'x.y', { location_kind: 'area', location_id: 'cellar' })],

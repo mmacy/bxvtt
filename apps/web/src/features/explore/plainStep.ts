@@ -27,7 +27,8 @@ export function isPlainStep(events: readonly GameEvent[], known: (areaId: string
         case 'party_moved':
           return event.code === 'exploration.party.moved';
         case 'door':
-          return event.code === 'exploration.door.opened';
+          // A door that nothing holds open swings shut behind the party, so it does so after every door of a walk.
+          return event.code === 'exploration.door.opened' || event.code === 'exploration.door.swung_shut';
         case 'wandering_check':
           return event.encounter !== true;
         case 'location_entered':
