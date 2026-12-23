@@ -75,6 +75,9 @@ export function aimAt(view: PlayerView, target: MapTarget, options: RouteOptions
     }
     return walkAim(view, besideDoor(view, target.edge), options);
   }
+  // The square past a door or a wall beside the party, which the party may never have seen.
+  if (target.kind === 'cell' && !target.floor && target.direction !== null)
+    return sideAim(view, target.direction);
   const square = squareOf(target);
   if (square === null || square.join() === here.at.join()) return null;
   const direction = directionBetween(here.at, square);

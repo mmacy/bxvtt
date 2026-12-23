@@ -7,6 +7,7 @@ import type { ExploredLevelView } from '@bxvtt/shared/bxapi';
 import { BxvttProblemError } from '@bxvtt/shared/client';
 import type { CommandResult, DoorMark, GameEvent, GameState } from '@bxvtt/shared/protocol';
 import { act, screen, waitFor } from '@testing-library/react';
+import type { UserEvent } from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ShortcutLayer, useActionLine } from '@/app';
 import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
@@ -159,6 +160,9 @@ describe('a click on the map', () => {
     // In front of a door the party hasn't been through, a click past it opens it.
     expect(aimHint(aimAt(hall({ at: 2, store: false }), cell(5)))).toBe('Open the door.');
     expect(aimAt(hall(), cell(0))).toBeNull();
+    // The square past a shut door is one that the party may never have seen.
+    const past = { ...cell(3), floor: false, direction: 'east' } as unknown as MapTarget;
+    expect(aimHint(aimAt(hall({ at: 2 }), past))).toBe('Open the door.');
   });
 });
 
@@ -241,10 +245,13 @@ describe('a walk', () => {
     let game = first;
     const sent: Array<{ type: string; id: string | undefined }> = [];
     const api = createFakeApi();
+    /** What the answer to a command waits for, by its number from 1. */
+    const gates = new Map<number, Promise<void>>();
     /** Changes the answer to a command, by its number from 1. */
     const change: { on: number; answer: (result: CommandResult) => CommandResult }[] = [];
     api.sendCommand.mockImplementation(async (_table, command, _revision, walk) => {
       sent.push({ type: String(command.command_type), id: walk?.id });
+      await gates.get(sent.length);
       const x = game.view.location.position?.[0] ?? 0;
       const opens = command.command_type === 'open_door';
       const to = opens ? x : x + (command['direction'] === 'east' ? 1 : -1);
@@ -290,7 +297,7 @@ describe('a walk', () => {
     const at = () => rendered.store.getState().game?.view.location.position?.[0];
     const walk = () => rendered.user.click(screen.getByRole('button', { name: 'Walk' }));
     const over = () => waitFor(() => expect(rendered.store.getState().walk).toBeNull(), { timeout: 4000 });
-    return { ...rendered, sent, change, at, walk, over };
+    return { ...rendered, sent, gates, change, at, walk, over };
   }
 
   it('sends one ID with each step, opens the door the party has been through, and ends at its place', async () => {
@@ -320,21 +327,25 @@ describe('a walk', () => {
     expect(sent.map((step) => step.type)).toEqual(['move_party', 'move_party']);
   });
 
-  it('stops where Stop finds it, and by Esc, and another walk has another ID', async () => {
-    const { sent, walk, over, user, at } = setup();
+  it.each([
+    ['Stop', (user: UserEvent) => user.click(screen.getByRole('button', { name: 'Stop' }))],
+    ['Esc', (user: UserEvent) => user.keyboard('{Escape}')],
+  ])('sends no step after %s, and the next walk has another ID', async (_name, stop) => {
+    const { sent, walk, over, user, at, gates } = setup();
+    let answer: () => void = () => {};
+    gates.set(1, new Promise<void>((resolve) => (answer = resolve)));
     await walk();
-    await user.click(screen.getByRole('button', { name: 'Stop' }));
-    await over();
-    await act(async () => {});
-    const stopped = at();
-    expect(sent.length).toBeLessThanOrEqual(1);
+    await waitFor(() => expect(sent).toHaveLength(1));
+    await stop(user);
+    await act(async () => {
+      answer();
+      await new Promise((resolve) => setTimeout(resolve, 600));
+    });
+    expect(sent).toHaveLength(1);
+    expect(at()).toBe(1);
     await walk();
-    await waitFor(() => expect(sent.length).toBeGreaterThanOrEqual(2));
-    await user.keyboard('{Escape}');
     await over();
-    await act(async () => {});
-    expect(at()).toBeLessThan(5);
-    expect(at()).toBeGreaterThanOrEqual(stopped ?? 0);
+    expect(at()).toBe(5);
     expect(new Set(sent.map((step) => step.id)).size).toBe(2);
   });
 

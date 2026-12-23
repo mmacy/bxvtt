@@ -47,6 +47,7 @@ import {
 import {
   DungeonMap,
   NO_INSET,
+  describeTarget,
   directionBetween,
   insetForPanel,
   levelKey,
@@ -55,12 +56,14 @@ import {
   resolveTheme,
   type Direction,
   type DungeonMapHandle,
+  type LevelMap,
   type MapPing,
   type MapTarget,
   type MapTool,
   type Camera,
   type Point,
   type Rect,
+  type TargetDescription,
   type ViewInset,
 } from '@/map';
 import { Button, Icon, StageLiveRegion, cx, usePageFits, type MenuEntry } from '@/ui';
@@ -838,6 +841,7 @@ export function MapStage() {
         ariaLabel={ariaLabel}
         className={styles.map}
         onHover={setPointed}
+        describe={noReferee ? describeWithoutStep : describeTarget}
         onCellClick={(target, info) => {
           if (onParty(target.x, target.y)) {
             stopWalk();
@@ -1152,6 +1156,11 @@ function coveredBy(panel: Rect, stage: HTMLElement, element: HTMLElement | null)
 function tokenPx(element: HTMLElement, name: string): number {
   const value = Number.parseFloat(getComputedStyle(element).getPropertyValue(name));
   return Number.isFinite(value) ? value : 0;
+}
+
+/** A target's tooltip without its step, which the line beside the actions says in a game with no referee. */
+function describeWithoutStep(target: MapTarget, map: LevelMap): TargetDescription | null {
+  return describeTarget(target.kind === 'cell' ? { ...target, direction: null } : target, map);
 }
 
 /** The party's arrow keys, in the order the shortcuts list shows them. */

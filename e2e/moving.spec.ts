@@ -5,12 +5,30 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './support/fixtures';
 import { openGame } from './support/game';
-import { clickSquare, dungeonMap, expectPartyAt, partyActions, scenePanel, squarePoint } from './support/map';
+import { dungeonMap, expectPartyAt, partyActions, scenePanel } from './support/map';
 import { gameInTheSaltHouse } from './support/salt-house';
 import { send } from './support/table';
 
 /** The line beside the actions. */
 const line = (page: Page) => page.locator('[data-status-line]');
+
+/** Pixels a square of this small level, which opens at the closest zoom that fits it. */
+const SQUARE_PX = 48;
+
+/** Points at a square, by its offset from the party, once the camera is still. */
+async function pointAt(page: Page, dx: number, dy: number): Promise<{ x: number; y: number }> {
+  const box = await dungeonMap(page).boundingBox();
+  if (box === null) throw new Error('The dungeon map is not on screen.');
+  const point = { x: box.x + box.width / 2 + dx * SQUARE_PX, y: box.y + box.height / 2 + dy * SQUARE_PX };
+  await page.mouse.move(point.x, point.y);
+  await page.waitForTimeout(600);
+  return point;
+}
+
+async function clickSquare(page: Page, dx: number, dy: number): Promise<void> {
+  const point = await pointAt(page, dx, dy);
+  await page.mouse.click(point.x, point.y);
+}
 
 async function step(page: Page, key: string): Promise<void> {
   await dungeonMap(page).focus();
@@ -32,8 +50,7 @@ test('one person walks to a known square, and a new door and a new room each sto
   await expectPartyAt(page, 0, 1);
 
   // The hint and the dots show the way before the click, and go with the pointer.
-  const far = await squarePoint(page, 6, 0);
-  await page.mouse.move(far.x, far.y);
+  await pointAt(page, 6, 0);
   await expect(line(page)).toHaveText('Walk here.');
   await expect(page.locator('[data-way-dot]')).toHaveCount(6);
   await clickSquare(page, 6, 0);
@@ -42,8 +59,7 @@ test('one person walks to a known square, and a new door and a new room each sto
   await expect(line(page).getByRole('button', { name: 'Stop' })).toHaveCount(0);
 
   // The door opens and the party stays, and the next press goes in.
-  const door = await squarePoint(page, 1, 0);
-  await page.mouse.move(door.x, door.y);
+  await pointAt(page, 1, 0);
   await expect(line(page)).toHaveText('Open the door.');
   await clickSquare(page, 1, 0);
   await expect(line(page)).toHaveText('Step through.');
