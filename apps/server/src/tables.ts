@@ -26,6 +26,7 @@ import {
   completeRuleset,
   CreateTableRequest,
   JoinTableRequest,
+  LIMITS,
   ReorderRosterRequest,
   SetRosterPlayerRequest,
   StartAgainRequest,
@@ -33,7 +34,7 @@ import {
   UpdateTableRequest,
 } from '@bxvtt/shared/protocol';
 import type { Context } from './context';
-import { NOT_OFFERED } from './game-words';
+import { CHANGED_BEFORE, NOT_OFFERED } from './game-words';
 import { checkMayHandOver, checkMayManage, personName, playedBy } from './game/authority';
 import type { GameProgress } from './game/progress';
 import { clearOwnerFromSaves, readSeats } from './game/seats';
@@ -153,9 +154,6 @@ function withNoReferee(settings: NewTableSettings): NewTableSettings {
     ruleset: { ...settings.ruleset, companion_control: 'player' },
   };
 }
-
-/** The most characters a roster holds. */
-export const ROSTER_PLACES = 20;
 
 /**
  * The refusal of someone who would take away a character that another person plays, in a game with no referee.
@@ -537,16 +535,16 @@ export class TableStore {
    *
    * @param tableId - The table ID.
    * @param places - How many.
-   * @throws ApiError `forbidden` when the roster would hold more than {@link ROSTER_PLACES}.
+   * @throws ApiError `forbidden` when the roster would hold more than `LIMITS.rosterPlaces`.
    */
   checkRosterRoom(tableId: string, places = 1): void {
     const count = num(
       this.db.get('SELECT count(*) AS n FROM roster WHERE table_id = ?', tableId) ?? { n: 0 },
       'n',
     );
-    if (count + places <= ROSTER_PLACES) return;
+    if (count + places <= LIMITS.rosterPlaces) return;
     if (this.isRefereed(tableId)) throw new ApiError('forbidden', 'The roster is full.');
-    const left = Math.max(0, ROSTER_PLACES - count);
+    const left = Math.max(0, LIMITS.rosterPlaces - count);
     throw new ApiError(
       'forbidden',
       left === 0
@@ -1460,6 +1458,9 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
         body.entry_ids.length === current.length &&
         new Set(body.entry_ids).size === current.length &&
         body.entry_ids.every((id) => current.includes(id));
+      // Someone added or removed a character before this order of the old party arrived.
+      if (!same && !tables.isRefereed(tableId))
+        throw new ApiError('revision_conflict', CHANGED_BEFORE.unnamed);
       if (!same) {
         throw new ApiError('validation_error', 'List every roster entry exactly once.', {
           errors: [{ path: ['entry_ids'], message: 'must list every roster entry exactly once' }],

@@ -1,6 +1,7 @@
 /**
- * The table page's parts that load on demand: the table page itself, the lobby, the play screen, and the map.
- * `preloadTableScreens()` starts all four at once, so the browser fetches them in parallel instead of learning of
+ * The table page's parts that load on demand: the table page itself, the lobby, the party page of a
+ * game with no referee, the play screen, and the map.
+ * `preloadTableScreens()` starts them all at once, so the browser fetches them in parallel instead of learning of
  * each only after the one before it runs. The app calls it before its first render when the address is a table's,
  * and the table page calls it when it opens, for a visitor who arrives from another page.
  */
@@ -8,6 +9,7 @@ import { lazyPart } from '@/app';
 
 export const TablePagePart = lazyPart(() => import('./TablePage').then((module) => module.TablePage));
 export const LobbyPagePart = lazyPart(() => import('@/features/lobby').then((module) => module.LobbyPage));
+export const PartyPagePart = lazyPart(() => import('@/features/party').then((module) => module.PartyPage));
 export const PlayShellPart = lazyPart(() => import('./PlayShell').then((module) => module.PlayShell));
 export const MapStagePart = lazyPart(() =>
   import('@/features/explore/MapStage').then((module) => module.MapStage),
@@ -18,6 +20,7 @@ export function preloadTableScreens(): Promise<unknown> {
   const ignore = () => undefined;
   // A part that fails here fails again where it renders, inside an error boundary.
   void LobbyPagePart.preload().catch(ignore);
+  void PartyPagePart.preload().catch(ignore);
   void PlayShellPart.preload().catch(ignore);
   void MapStagePart.preload().catch(ignore);
   return TablePagePart.preload().catch(ignore);

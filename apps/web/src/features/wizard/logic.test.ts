@@ -488,7 +488,6 @@ describe('continueBlock', () => {
     eligible: ['fighter'],
     revealing: false,
     newScores: 'roll_again',
-    refereed: true,
     classId: 'fighter',
     adjust: { kind: 'untraded' },
     goldRolled: true,
@@ -502,6 +501,9 @@ describe('continueBlock', () => {
     });
     expect(continueBlock({ ...facts, eligible: [], newScores: 'none' })).toEqual({
       reason: 'These scores qualify for no class. Ask the referee for another reroll.',
+    });
+    expect(continueBlock({ ...facts, eligible: [], newScores: 'none', inGame: true })).toEqual({
+      reason: 'These scores qualify for no class.',
     });
     expect(continueBlock({ ...facts, eligible: [], newScores: 'start_again' })).toEqual({
       reason: 'These scores qualify for no class.',

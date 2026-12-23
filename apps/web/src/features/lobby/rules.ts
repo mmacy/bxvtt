@@ -25,6 +25,14 @@ export const PLAY_RULE_FIELDS: ReadonlyArray<keyof Ruleset> = RULESET_FIELDS.fil
   (field) => !CREATION_RULE_FIELDS.includes(field),
 );
 
+/**
+ * The rules of play that a game with no referee lets its people change: all of them except who controls companions,
+ * because the players always do there.
+ */
+export const GAME_PLAY_FIELDS: ReadonlyArray<keyof Ruleset> = PLAY_RULE_FIELDS.filter(
+  (field) => field !== 'companion_control',
+);
+
 /** The name of each starting ruleset as a preset for creating characters. */
 export const CREATION_PRESET_NAMES: Record<StartingRulesetId, string> = {
   standard: 'Standard B/X',
@@ -53,24 +61,28 @@ export function matchCreationPreset(
  *
  * @param ruleset - The ruleset, such as the table's.
  * @param startingRulesets - The starting rulesets from `GET /api/rulesets`.
+ * @param fields - The rules of play that count, such as `GAME_PLAY_FIELDS` in a game with no referee.
  */
 export function hasStandardPlayRules(
   ruleset: Ruleset,
   startingRulesets: readonly StartingRuleset[],
+  fields: ReadonlyArray<keyof Ruleset> = PLAY_RULE_FIELDS,
 ): boolean {
   const standard = startingRulesets.find((starting) => starting.id === 'standard');
-  return (
-    standard !== undefined && PLAY_RULE_FIELDS.every((field) => standard.ruleset[field] === ruleset[field])
-  );
+  return standard !== undefined && fields.every((field) => standard.ruleset[field] === ruleset[field]);
 }
 
 /**
  * The ruleset change that gives a table the rules of play of a starting ruleset, and keeps its creation rules.
  *
  * @param starting - The starting ruleset.
+ * @param fields - The rules of play to set, such as `GAME_PLAY_FIELDS` in a game with no referee.
  */
-export function playRulesOf(starting: StartingRuleset): Partial<Ruleset> {
-  return pickRules(starting.ruleset, PLAY_RULE_FIELDS);
+export function playRulesOf(
+  starting: StartingRuleset,
+  fields: ReadonlyArray<keyof Ruleset> = PLAY_RULE_FIELDS,
+): Partial<Ruleset> {
+  return pickRules(starting.ruleset, fields);
 }
 
 /**
@@ -83,7 +95,7 @@ export function creationRulesOfPreset(starting: StartingRuleset): Partial<Rulese
 }
 
 /** Some fields of a ruleset. */
-function pickRules(ruleset: Ruleset, fields: ReadonlyArray<keyof Ruleset>): Partial<Ruleset> {
+export function pickRules(ruleset: Ruleset, fields: ReadonlyArray<keyof Ruleset>): Partial<Ruleset> {
   const patch: Partial<Ruleset> = {};
   const copy = <K extends keyof Ruleset>(field: K) => {
     patch[field] = ruleset[field];
@@ -514,7 +526,7 @@ export const RULES_FOR_PLAY: PlayRule[] = [
 
 /** The one mark a referee sees on a roster card, or `null` for a character rolled here under the table's rules. */
 export interface RosterMark {
-  label: 'Rules unknown' | 'Other table' | 'Different rules';
+  label: 'Rules unknown' | 'Other table' | 'Other game' | 'Different rules';
   /** How the badge reads: a warning when the rules differ, info for another table, neutral for unknown rules. */
   tone: 'neutral' | 'info' | 'warning';
   /** The tooltip's lines. */
@@ -527,10 +539,12 @@ export interface RosterMark {
  *
  * @param entry - The roster entry.
  * @param table - The table's creation rules now.
+ * @param inGame - Whether the table is a game with no referee, which has its own words.
  */
 export function rosterMark(
   entry: Pick<RosterEntry, 'name' | 'creation_rules' | 'rolled_at_other_table'>,
   table: CreationRules,
+  inGame = false,
 ): RosterMark | null {
   if (entry.creation_rules === null) {
     return {
@@ -541,18 +555,20 @@ export function rosterMark(
   }
   const differences = creationRuleDifferences(entry.creation_rules, table);
   if (entry.rolled_at_other_table) {
+    const label = inGame ? 'Other game' : 'Other table';
+    const where = inGame ? 'in another game' : 'at another table';
     return differences.length === 0
       ? {
-          label: 'Other table',
+          label,
           tone: 'info',
           lines: [
-            `${entry.name}'s ability scores were rolled at another table, under the same creation rules as this one.`,
+            `${entry.name}'s ability scores were rolled ${where}, under the same creation rules as this one.`,
           ],
         }
       : {
-          label: 'Other table',
+          label,
           tone: 'warning',
-          lines: [`${entry.name}'s ability scores were rolled at another table, with:`, ...differences],
+          lines: [`${entry.name}'s ability scores were rolled ${where}, with:`, ...differences],
         };
   }
   if (differences.length === 0) return null;

@@ -410,7 +410,7 @@ export type AddRosterEntryRequest = z.infer<typeof AddRosterEntryRequest>;
  * only a referee may send it, and in a `no_referee` game any member may, before the game starts.
  */
 export const ReorderRosterRequest = z.strictObject({
-  entry_ids: z.array(z.string().min(1).max(64)).max(20),
+  entry_ids: z.array(z.string().min(1).max(64)).max(LIMITS.rosterPlaces),
 });
 /** Body of `PUT /api/tables/{table_id}/roster`. */
 export type ReorderRosterRequest = z.infer<typeof ReorderRosterRequest>;
@@ -440,8 +440,8 @@ const Seed = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional();
  */
 export const RollPartyRequest = z
   .strictObject({
-    size: z.number().int().min(1).max(20).optional(),
-    count: z.number().int().min(1).max(20).optional(),
+    size: z.number().int().min(1).max(LIMITS.rosterPlaces).optional(),
+    count: z.number().int().min(1).max(LIMITS.rosterPlaces).optional(),
     seed: Seed,
   })
   .refine((body) => body.size === undefined || body.count === undefined, 'Send size or count, not both.');

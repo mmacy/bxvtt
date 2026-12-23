@@ -2,7 +2,7 @@ import { isProblem } from '@bxvtt/shared/client';
 import type { PlayableAdventure } from '@bxvtt/shared/protocol';
 import { useEffect, useState } from 'react';
 import { Link as RouterLink, useNavigate, useParams } from 'react-router-dom';
-import { describeProblem, getApi, reportError, SiteInfo, underTitle, useIdentity } from '@/app';
+import { describeProblem, getApi, OPENS_GAME, reportError, SiteInfo, underTitle, useIdentity } from '@/app';
 import { dateText, GameRows, useTables } from '@/features/games';
 import { ProfileMenu } from '@/features/home/ProfileMenu';
 import { RulesReference } from '@/features/home/RulesReference';
@@ -134,7 +134,7 @@ function AdventureView({ adventure }: { adventure: PlayableAdventure }) {
           ...(key === undefined ? {} : { host_key: key }),
         });
       });
-      if (table !== null) navigate(`/tables/${table.id}`);
+      if (table !== null) navigate(`/tables/${table.id}`, { state: OPENS_GAME });
     } catch (error) {
       if (isProblem(error, 'not_found')) {
         setProblem({ text: GONE });
@@ -173,7 +173,7 @@ function AdventureView({ adventure }: { adventure: PlayableAdventure }) {
           ) : (
             <>
               <Button asChild variant="primary" size="lg" block>
-                <RouterLink to={`/tables/${newest.id}`}>
+                <RouterLink to={`/tables/${newest.id}`} state={OPENS_GAME}>
                   <Icon name="play" size={18} />
                   Continue
                 </RouterLink>

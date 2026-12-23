@@ -191,6 +191,8 @@ function stepIndex(step: StepId): number {
 
 /** What the footer's Continue button reads to decide whether the player can go on. */
 export interface ContinueFacts {
+  /** Whether the character is for a game with no referee. */
+  inGame?: boolean;
   step: StepId;
   /** Whether the player has rolled ability scores. */
   rolled: boolean;
@@ -200,8 +202,6 @@ export interface ContinueFacts {
   revealing: boolean;
   /** How the roll step lets the player get new ability scores now, from [`rerollOffer`][rerollOffer]. */
   newScores: 'roll_again' | 'start_again' | 'none';
-  /** Whether the table has a referee, who can allow another reroll. */
-  refereed: boolean;
   classId: string | null;
   adjust: TradeStatus;
   /** Whether the starting gold is rolled. */
@@ -223,7 +223,7 @@ export function continueBlock(facts: ContinueFacts): { reason: string | null } |
       if (facts.eligible.length === 0)
         return {
           reason:
-            facts.newScores === 'none' && facts.refereed
+            facts.newScores === 'none' && !facts.inGame
               ? 'These scores qualify for no class. Ask the referee for another reroll.'
               : 'These scores qualify for no class.',
         };
@@ -258,7 +258,7 @@ function WizardDialog({ onClose, onCreated, random }: Omit<CharacterWizardProps,
   // Ability rolls belong to a table, so the wizard rolls at the open table, under its rules.
   const table = useTableDetail();
   const tableId = table?.id ?? '';
-  const refereed = table?.kind !== 'no_referee';
+  const inGame = table?.kind === 'no_referee';
   const [opening] = useState(() => openingDraft(userId, tableId));
   const [draft, setDraft] = useState<WizardDraft>(() => opening.draft ?? emptyDraft());
   const [freshRollId, setFreshRollId] = useState<string | null>(null);
@@ -440,9 +440,9 @@ function WizardDialog({ onClose, onCreated, random }: Omit<CharacterWizardProps,
               sentences:
                 roll !== null
                   ? ['These are the ability scores you rolled last.']
-                  : refereed
-                    ? ['Ask the referee for another reroll.']
-                    : [],
+                  : inGame
+                    ? []
+                    : ['Ask the referee for another reroll.'],
             }
           : {
               step: 'roll',
@@ -456,7 +456,7 @@ function WizardDialog({ onClose, onCreated, random }: Omit<CharacterWizardProps,
             },
       );
     },
-    [takeRoll, refereed],
+    [takeRoll, inGame],
   );
 
   /**
@@ -1059,6 +1059,7 @@ function WizardDialog({ onClose, onCreated, random }: Omit<CharacterWizardProps,
     (id) => adventuring?.some((summary) => summary.id === id) ?? true,
   );
   const block = continueBlock({
+    inGame,
     step: draft.step,
     rolled: draft.roll !== null,
     eligible,
@@ -1069,7 +1070,6 @@ function WizardDialog({ onClose, onCreated, random }: Omit<CharacterWizardProps,
         : offer !== null && offersNewScores(offer)
           ? 'roll_again'
           : 'none',
-    refereed,
     classId: draft.classId,
     adjust: adjustStatus,
     goldRolled: rolls?.gold_roll != null,

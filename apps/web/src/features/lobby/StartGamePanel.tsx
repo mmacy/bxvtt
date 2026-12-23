@@ -1,8 +1,9 @@
-import type { AdventureListing, TableDetail } from '@bxvtt/shared/protocol';
+import type { AdventureInfo, AdventureListing, RosterEntry, TableDetail } from '@bxvtt/shared/protocol';
 import { joinList } from '@bxvtt/shared/text';
 import { useId, useState } from 'react';
 import { describeProblem, getApi, useTableStoreApi, type ProblemMessage } from '@/app';
 import { Banner, Button, FullMessage, Icon } from '@/ui';
+import { levelsText } from './partyLine';
 import { hasStandardPlayRules } from './rules';
 import { useStartingRulesets } from './startingRulesets';
 import styles from './lobby.module.css';
@@ -13,6 +14,35 @@ export interface StartChecks {
   blockers: string[];
   /** Things worth a look that don't stop the start, one sentence each. */
   warnings: string[];
+}
+
+/**
+ * What about a party is outside what its adventure is written for, one sentence each. An empty party has none.
+ *
+ * @param adventure - The adventure's name and the party that it recommends, or `null` when it recommends none.
+ * @param roster - The party.
+ */
+export function sizeWarnings(
+  { name, party }: Pick<AdventureInfo, 'name' | 'party'>,
+  roster: readonly Pick<RosterEntry, 'name' | 'level'>[],
+): string[] {
+  if (party === null || roster.length === 0) return [];
+  const warnings: string[] = [];
+  const min = party.min_size ?? null;
+  const max = party.max_size ?? null;
+  if (min !== null && roster.length < min) {
+    warnings.push(`${name} is written for at least ${min} characters, but the party has ${roster.length}.`);
+  }
+  if (max !== null && roster.length > max) {
+    warnings.push(`${name} is written for at most ${max} characters, but the party has ${roster.length}.`);
+  }
+  const outside = roster.filter((entry) => entry.level < party.min_level || entry.level > party.max_level);
+  if (outside.length > 0) {
+    warnings.push(
+      `${name} is written for ${levelsText(party)}, while ${joinList(outside.map((e) => `${e.name} is level ${e.level}`))}.`,
+    );
+  }
+  return warnings;
 }
 
 /**
@@ -28,28 +58,7 @@ export function startChecks(table: TableDetail, adventure: AdventureListing | nu
   const roster = table.roster;
   if (roster.length === 0) blockers.push('Add at least one character to the party.');
   if (adventure === null) blockers.push('Choose an adventure.');
-  const party = adventure?.info.party ?? null;
-  if (party !== null && roster.length > 0) {
-    const min = party.min_size ?? null;
-    const max = party.max_size ?? null;
-    const name = adventure?.info.name ?? 'The adventure';
-    if (min !== null && roster.length < min) {
-      warnings.push(`${name} is written for at least ${min} characters, but the party has ${roster.length}.`);
-    }
-    if (max !== null && roster.length > max) {
-      warnings.push(`${name} is written for at most ${max} characters, but the party has ${roster.length}.`);
-    }
-    const outside = roster.filter((entry) => entry.level < party.min_level || entry.level > party.max_level);
-    if (outside.length > 0) {
-      const levels =
-        party.min_level === party.max_level
-          ? `level ${party.min_level}`
-          : `levels ${party.min_level} to ${party.max_level}`;
-      warnings.push(
-        `${name} is written for ${levels}, while ${joinList(outside.map((e) => `${e.name} is level ${e.level}`))}.`,
-      );
-    }
-  }
+  if (adventure !== null) warnings.push(...sizeWarnings(adventure.info, roster));
   const owners = new Set(roster.map((entry) => entry.owner_user_id));
   const without = table.members
     .filter((m) => m.role === 'player' && !owners.has(m.user_id))

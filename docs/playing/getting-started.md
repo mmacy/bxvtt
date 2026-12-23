@@ -15,6 +15,10 @@ The home page lists adventures that you can play alone or with friends, with nob
 
 1. Under **Adventures**, select an adventure to read what it's about and why your party would go.
 2. Select **Play**. If the server asks for the host key, get it from the person who runs the server. Your browser remembers it.
+3. Fill the party. Select **Roll a party** and the game makes the characters, or select **Make a character** to choose the class, the gear, and the name yourself. **Use your characters** adds ones you made before.
+4. To play with friends, select **Copy link** and send them the link. They can join now or after the adventure begins.
+5. To play by other rules than standard B/X, select **Change rules**. You can't change them after the adventure begins.
+6. Select **Begin the adventure**. You need at least one character of your own in the party.
 
 Your games are at the top of the home page when you come back, and **Continue** opens one. To delete a game that you started, or to leave one that a friend started, open the menu on its card.
 

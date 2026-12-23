@@ -806,6 +806,23 @@ describe('two people at once', () => {
     ]);
   });
 
+  it('order the party while the other takes a character out of it', async () => {
+    const game = await gather();
+    const both = [game.odo, game.wren];
+    expect(
+      await together([
+        bob.client.removeFromRoster(game.id, game.odo),
+        alice.client.reorderRoster(game.id, both),
+      ]),
+    ).toContain('ok');
+    // Whichever came first, an order with a character who has left the party is refused as one that came too late.
+    expect(await outcome(alice.client.reorderRoster(game.id, both))).toMatchObject({
+      code: 'revision_conflict',
+      detail: 'The game changed before you acted.',
+    });
+    expect((await alice.client.getTable(game.id)).roster.map((entry) => entry.id)).toEqual([game.wren]);
+  });
+
   it('start a game while a person leaves it or deletes their profile', async () => {
     const game = await gather();
     duringStart(() => bob.client.leaveTable(game.id));

@@ -1,6 +1,6 @@
 import { formatClockReading } from '@bxvtt/shared/text';
 import { Link as RouterLink } from 'react-router-dom';
-import { tokenClass, useIdentity } from '@/app';
+import { OPENS_GAME, tokenClass, useIdentity } from '@/app';
 import { Avatar, Badge, Button, Card, Cover, Icon, TokenPortrait, cx } from '@/ui';
 import { GameMenu } from './GameMenu';
 import { friendsIn, gameBadge, playedText, withPeople, type Game } from './games';
@@ -74,7 +74,7 @@ export function NewestGame({ game, onGone }: GameProps) {
         )}
         <div className={styles.newestFoot}>
           <Button asChild variant="primary" size="lg">
-            <RouterLink to={`/tables/${game.id}`} aria-label={`Continue ${game.name}`}>
+            <RouterLink to={`/tables/${game.id}`} state={OPENS_GAME} aria-label={`Continue ${game.name}`}>
               <Icon name="play" size={18} />
               Continue
             </RouterLink>
@@ -122,6 +122,7 @@ export function GameRow({ game, onGone }: GameProps) {
         <Button asChild variant="secondary" size="sm">
           <RouterLink
             to={`/tables/${game.id}`}
+            state={OPENS_GAME}
             aria-label={finished ? `Open ${game.name}` : `Continue ${game.name}`}
           >
             {finished ? 'Open' : 'Continue'}

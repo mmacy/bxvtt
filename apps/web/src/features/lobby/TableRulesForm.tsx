@@ -1,4 +1,4 @@
-import type { StartingRuleset, StartingRulesetId, UpdateTableRequest } from '@bxvtt/shared/protocol';
+import type { Ruleset, StartingRuleset, StartingRulesetId, UpdateTableRequest } from '@bxvtt/shared/protocol';
 import {
   useEffect,
   useId,
@@ -24,6 +24,8 @@ import {
 } from '@/ui';
 import {
   CREATION_PRESET_NAMES,
+  GAME_PLAY_FIELDS,
+  PLAY_RULE_FIELDS,
   RULES_FOR_PLAY,
   booleanRulePatch,
   creationRulesOfPreset,
@@ -447,12 +449,15 @@ function PlayRuleRow({
 
 /** The rules of play in one group, in the order the settings list them. */
 function PlayRuleSection({
+  fields,
   group,
   title,
   hint,
   saving,
   onSave,
 }: {
+  /** The rules that the table can change. */
+  fields: ReadonlyArray<keyof Ruleset>;
   group: PlayRuleGroup;
   title: string;
   hint: string;
@@ -461,7 +466,7 @@ function PlayRuleSection({
 }) {
   return (
     <RulesSection title={title} hint={hint}>
-      {RULES_FOR_PLAY.filter((rule) => rule.group === group).map((rule) => (
+      {RULES_FOR_PLAY.filter((rule) => rule.group === group && fields.includes(rule.key)).map((rule) => (
         <li key={rule.key} className={styles.rule}>
           <PlayRuleRow rule={rule} saving={saving} onSave={onSave} />
         </li>
@@ -484,8 +489,9 @@ export function RulesOfPlayForm() {
   const firstRule = useRef<HTMLElement | null>(null);
   if (table === null) return null;
   const standard = presetOf(starting, 'standard');
+  const fields = table.kind === 'no_referee' ? GAME_PLAY_FIELDS : PLAY_RULE_FIELDS;
   const isStandard =
-    starting.items === null ? null : hasStandardPlayRules(table.settings.ruleset, starting.items);
+    starting.items === null ? null : hasStandardPlayRules(table.settings.ruleset, starting.items, fields);
 
   return (
     <div ref={rules} className={styles.rules}>
@@ -508,6 +514,7 @@ export function RulesOfPlayForm() {
       </div>
 
       <PlayRuleSection
+        fields={fields}
         group="optional"
         title="Optional rules"
         hint="Optional rules from the SRD."
@@ -515,6 +522,7 @@ export function RulesOfPlayForm() {
         onSave={save}
       />
       <PlayRuleSection
+        fields={fields}
         group="retainers"
         title="Retainers and companions"
         hint="Rules for party members who aren't player characters."
@@ -522,6 +530,7 @@ export function RulesOfPlayForm() {
         onSave={save}
       />
       <PlayRuleSection
+        fields={fields}
         group="house"
         title="House rules"
         hint="Rules that aren't in the SRD."
@@ -542,7 +551,7 @@ export function RulesOfPlayForm() {
           returnFocus={firstRule}
           onConfirm={async () => {
             firstRule.current = rules.current?.querySelector<HTMLElement>('[role="combobox"]') ?? null;
-            await save({ ruleset: playRulesOf(standard) });
+            await save({ ruleset: playRulesOf(standard, fields) });
           }}
         />
       )}

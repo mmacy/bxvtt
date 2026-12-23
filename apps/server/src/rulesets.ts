@@ -8,7 +8,12 @@ import type {
   StartingRulesetList,
   TableSettings,
 } from '@bxvtt/shared/protocol';
-import { RulesetPatch, completeRuleset, osrlibDefaultRuleset } from '@bxvtt/shared/protocol';
+import {
+  BUILT_IN_TABLE_SETTINGS,
+  RulesetPatch,
+  completeRuleset,
+  osrlibDefaultRuleset,
+} from '@bxvtt/shared/protocol';
 import houseRules from '../rulesets/creation_house_rules.json' with { type: 'json' };
 import type { Context } from './context';
 
@@ -53,9 +58,9 @@ export type NewTableSettings = Omit<TableSettings, 'caller_user_id'>;
  */
 export function newTableSettings(patch: SettingsPatch = {}): NewTableSettings {
   return {
-    party_control: patch.party_control ?? 'caller',
-    auto_resolve: patch.auto_resolve ?? true,
-    autosave: patch.autosave ?? true,
+    party_control: patch.party_control ?? BUILT_IN_TABLE_SETTINGS.party_control,
+    auto_resolve: patch.auto_resolve ?? BUILT_IN_TABLE_SETTINGS.auto_resolve,
+    autosave: patch.autosave ?? BUILT_IN_TABLE_SETTINGS.autosave,
     // `null` is a value here: no limit.
     ability_score_rerolls: patch.ability_score_rerolls === undefined ? 0 : patch.ability_score_rerolls,
     sub_par_restart: patch.sub_par_restart ?? false,
