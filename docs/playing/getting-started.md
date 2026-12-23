@@ -1,46 +1,24 @@
 ---
 title: Join a table and make a character
 sidebar_label: Join and make a character
-description: Join your referee's table in a browser, reclaim your seat across sessions, and create a B/X character.
-sidebar_position: 1
+description: Join a referee's table, open your games in another browser, manage your profile, and create a B/X character.
+sidebar_position: 2
 ---
 
 # Join a table and make a character
 
-You play bxvtt in any current desktop browser with a window at least 820 pixels wide. You do not install software or create a password-protected account.
+To play at a table that somebody referees, open the link they send you in a current browser, on a computer or a phone. You do not install software or create a password-protected account.
 
-## Play with no referee
+To play with no referee, or to join a friend's game, start with [Play alone or with friends](play-with-no-referee.md). The sections here on [other browsers](#play-from-another-browser), [your profile](#sign-out-or-delete-your-profile), and [creating a character](#create-a-character) apply to those games too.
 
-The home page lists adventures that you can play alone or with friends, with nobody as the referee. You can read about them without a profile.
+## Join a table
 
-1. Under **Adventures**, select an adventure to read what it's about and why your party would go.
-2. Select **Play**. If the server asks for the host key, get it from the person who runs the server. Your browser remembers it.
-3. Fill the party. Select **Roll a party** and the game makes the characters, or select **Make a character** to choose the class, the gear, and the name yourself. **Use your characters** adds ones you made before.
-4. To play with friends, select **Copy link** and send them the link. They can join now or after the adventure begins.
-5. To play by other rules than standard B/X, select **Change rules**. You can't change them after the adventure begins.
-6. Select **Begin the adventure**. You need at least one character of your own in the party.
+How you join depends on what your referee sent you:
 
-Your games are at the top of the home page when you come back, and **Continue** opens one. To delete a game that you started, or to leave one that a friend started, open the menu on its card.
+- **Direct invite link:** Open the link (ending in `/join/...`), enter your name under **You're invited to a table** (or **I'm new here**), and select **Join table**.
+- **Separate server URL and invite link or code (first-time players only):** Open the server URL. Under **Open a link**, paste the invite link or the 20-character code and select **Open**. Then enter your name and select **Join table**.
 
-You can add adventures of your own:
-
-- **From a file:** Select **Add an adventure** and choose a `.json` adventure file of up to 8 MB. If the game can't use the file, the page says why.
-- **From the dice:** Select **Roll a dungeon**, name the town where the party starts, and select **Roll**. **Show more** has the size, the dungeon level, and the setting. The page doesn't say what the dice put in the dungeon.
-
-You can keep 20 adventures of your own. To remove one, open its page and select **Remove adventure** in its menu. Games you started from it go on.
-
-### Join a friend's game
-
-1. Open the invite link that your friend sent you. The page shows the adventure, who plays, and where the party is.
-2. Enter your name and select **Join**. If your browser already has your name, select **Join as** followed by your name.
-
-If you're already in the game and you lost your browser, a friend can let you back in:
-
-1. Open the game's invite link in the new browser and select **I'm already in**.
-2. Select **Come back as** followed by your name, and keep the page open.
-3. Tell a friend who is playing that it's you. When they select **Let** followed by your name and **in**, the game opens with your characters.
-
-This brings back one game. Your other games and characters stay in your old browser, and a return link from there brings them over. If someone else took your place this way, your old browser says so on the home page and at the game. Select **Take it back** to get your place back at once, or **That was me** if the move was yours.
+Your browser saves a secret user token for that server's web address (origin). Keep using the same browser on the same device so bxvtt recognizes you automatically.
 
 ## Play from another browser
 
@@ -57,20 +35,11 @@ You can end your links in two ways:
 - **Replace link:** Every link you copied before stops working. Your other browsers stay signed in.
 - **Sign out other browsers:** Every link you copied before stops working, and every browser except this one is signed out. Use it if someone else might have your link.
 
-## Join a table
-
-How you join depends on what your referee sent you:
-
-- **Direct invite link:** Open the link (ending in `/join/...`), enter your name under **You're invited to a table** (or **I'm new here**), and select **Join table**.
-- **Separate server URL and invite link or code (first-time players only):** Open the server URL. Under **Open a link**, paste the invite link or the 20-character code and select **Open**. Then enter your name and select **Join table**.
-
-Your browser saves a secret user token for that server's web address (origin). Keep using the same browser on the same device so bxvtt recognizes you automatically.
-
 ## Rejoin when the URL or browser changes
 
 If your host uses `npm run share`, the public `trycloudflare.com` URL changes between sessions. Because your browser ties your sign-in token to the previous web address, the new URL will not recognize you automatically. The same happens if you switch computers, switch browsers, or clear site data.
 
-If you copied a return link, paste it under **Open a link** on the new address, and you're done. If you didn't, a referee can let you back in to a table.
+If you copied a return link, paste it under **Open a link** on the new address, and you're done. If you didn't, a referee can let you back in to a table, as the steps below describe. In a game with no referee, [a friend lets you in](play-with-no-referee.md#join-a-friends-game).
 
 Do not start a game or create a table on the server's home page, or pick a name under **I'm new here**. Each of these creates a separate duplicate profile. Reclaim your existing member identity instead:
 
@@ -85,12 +54,19 @@ Reclaiming your identity retires your previous browser's token. If you later ope
 
 Select your name at the top right of the home page, the join page, or the lobby to open **Profile**. Below the name and color, **Sound and motion** opens the sound and motion settings (see [Sound and motion](table-and-town.md#sound-and-motion)). **Return link** opens your return link (see [Play from another browser](#play-from-another-browser)). Two buttons remove you:
 
-- **Sign out:** This browser forgets you and the host key, and the server stops accepting its token. Your games, tables, and characters stay as they are, and your other browsers stay signed in. To play here again, you need a return link, so the dialog has a **Copy link** button. Without a link, a referee or a friend can let you back in to a table or a game (see [Rejoin when the URL or browser changes](#rejoin-when-the-url-or-browser-changes)).
+- **Sign out:** This browser forgets you and the host key, and the server stops accepting its token. Your games, tables, and characters stay as they are, and your other browsers stay signed in. To play here again, you need a return link, so the dialog has a **Copy link** button. Without a link, a referee can let you back in to a table (see [Rejoin when the URL or browser changes](#rejoin-when-the-url-or-browser-changes)), and a friend to a game.
 - **Delete profile:** bxvtt deletes your profile and every character you made, and takes you out of every table as **Leave table** would. A table where you're the only member is deleted with its saved games. At other tables, your seats become empty and the referee controls those characters, and your chat messages stay under the name **A former member**. You can't undo a deletion. If you're the only referee of a table where other people play, first make another member a referee, or delete the table from its table menu.
 
 ## Create a character
 
-In the lobby, locate **Your other characters** inside the **Party** panel and select **Create a character**. A seven-step wizard opens. The wizard rolls your ability scores for this table, under the table's rules, so open it from the lobby of the table where you want to play the character. Once you roll ability scores, your choices save in your browser for each table, and the server keeps the hit points and gold you roll, so reloading the page shows the same rolls.
+A seven-step wizard makes a character. Open it from the place where you want to play the character, because it rolls your ability scores under the rules there:
+
+- **At a table with a referee:** In the lobby, find **Your other characters** in the **Party** panel and select **Create a character**.
+- **In a game with no referee:** On the party page, select **Make a character**.
+
+The steps are the same in both. In a game with no referee, anyone can change the rules under **Change rules** before the adventure begins, and the party page takes the place of the lobby below.
+
+Once you roll ability scores, your choices save in your browser for each table, and the server keeps the hit points and gold you roll, so reloading the page shows the same rolls.
 
 To stop partway, select **Close** or press `Escape`. A click outside the wizard doesn't close it. While you have an unfinished character at the table, the lobby button reads **Resume character** and reopens the wizard with your choices in place. To discard an unfinished character, open the wizard and select **Start over**, which step 2 describes.
 

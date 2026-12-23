@@ -2,55 +2,27 @@
 title: The table screen and town
 sidebar_label: Table screen and town
 description: Navigate the play screen, understand caller and character control, outfit your party in town, and manage your character sheet.
-sidebar_position: 2
+sidebar_position: 3
 ---
 
 # The table screen and town
 
-When the referee starts or restores a game, the play screen opens for everyone at the table.
+When a game begins or a save is restored, the play screen opens for everyone in it. A game with no referee has the same screen without the referee's parts, and [Play alone or with friends](play-with-no-referee.md#the-play-screen) says what differs.
 
 ## Tour the play screen
 
-- **Top bar:** Displays the table name, mode badge (**In town**, **Exploring**, **Encounter**, **Battle**, **Game over**, or **Victory**), game clock (the day and the time of day, such as `Day 1, 08:00`, with a sun named **Day** or a moon named **Night** beside it, plus the round counter in battle), the party's light and food left (such as `17 hours` and `7 days`, where the days are how long the party's rations last, and hover or keyboard focus on the light shows what burns now and what's spare), with **Hunger and thirst** on, a red **No water** badge while no one in the party carries a waterskin, online avatars, and the **Table menu**. The party eats and drinks from what it carries together: a member with no rations eats from a companion's pack, and one waterskin waters everyone. After the day's meal line, the story names each member who shared, such as "Flarg shares the day's food with Tinks and Clarence." With the game's **Hunger and thirst** rule on, the food badge is amber at one day. It reads **Short** in amber when the party carries too few rations for everyone to eat the next day, and its tooltip names who goes hungry. It is red only when no one carries rations. With **Hunger and thirst** off, as in Standard B/X, nobody goes hungry or thirsty, so the food badge shows the days in the neutral tone and the water badge doesn't appear. Hover or focus the clock to read how many turns have passed ("Turn 1,204 of the adventure."). Use **Collapse table panels** / **Show table panels** at the right end to collapse or expand the dock (on windows narrower than 1100 pixels, the dock becomes a drawer opened with **Open table panels**).
-- **Tool rail (left):** Contains the dungeon map tools (shown while in a dungeon, and hidden during a battle on a grid) and, at the bottom, **Rules reference** (`B`). Under the rail, **Docs** opens this documentation in a new tab, **OGL** opens the Open Game License, and the lines below them show the bxvtt version, and the bxapi and osrlib versions after you sign in, each as a name over its version, such as `bxvtt` over `0.24.0`. Every other screen shows the same items on one line in its bottom left corner.
+- **Top bar:** Displays the name of the table, or of the adventure in a game with no referee, mode badge (**In town**, **Exploring**, **Encounter**, **Battle**, **Game over**, or **Victory**), game clock (the day and the time of day, such as `Day 1, 08:00`, with a sun named **Day** or a moon named **Night** beside it, plus the round counter in battle), the party's light and food left (such as `17 hours` and `7 days`, where the days are how long the party's rations last, and hover or keyboard focus on the light shows what burns now and what's spare), with **Hunger and thirst** on, a red **No water** badge while no one in the party carries a waterskin, online avatars, and the **Table menu** (the **Game menu** in a game with no referee). The party eats and drinks from what it carries together: a member with no rations eats from a companion's pack, and one waterskin waters everyone. After the day's meal line, the story names each member who shared, such as "Flarg shares the day's food with Tinks and Clarence." With the game's **Hunger and thirst** rule on, the food badge is amber at one day. It reads **Short** in amber when the party carries too few rations for everyone to eat the next day, and its tooltip names who goes hungry. It is red only when no one carries rations. With **Hunger and thirst** off, as in Standard B/X, nobody goes hungry or thirsty, so the food badge shows the days in the neutral tone and the water badge doesn't appear. Hover or focus the clock to read how many turns have passed ("Turn 1,204 of the adventure."). Use **Collapse table panels** / **Show table panels** at the right end to collapse or expand the dock (on windows narrower than 1100 pixels, the dock becomes a drawer opened with **Open table panels**).
+- **Tool rail (left):** Contains the dungeon map tools (shown while in a dungeon, and hidden during a battle on a grid) and, at the bottom, **Rules reference** (`B`). A game with no referee has only the tools you share with friends, and no rail when you play alone. Under the rail, **Docs** opens this documentation in a new tab, **OGL** opens the Open Game License, and the lines below them show the bxvtt version, and the bxapi and osrlib versions after you sign in, each as a name over its version, such as `bxvtt` over `0.24.0`. Every other screen shows the same items on one line in its bottom left corner.
 - **Page column (left):** Shows the room or the town the party is in, with the story below it. During an encounter, the monsters and the party's choices are under the story. See [Read the story](chat-journal-compendium.md#read-the-story). **Collapse the room and story** folds it into a strip. In a window narrower than 640 pixels, the column is left out.
 - **Stage (center):** Displays the active scene for the current game mode: town services, the dungeon map, the battle board (a range track at a table that fights without a map, or a map of squares at a table that fights on a grid), or the end-of-adventure summary.
-- **Action bar (bottom):** Displays contextual actions for the current mode. The line above the actions shows who the caller is, a hint such as what a click on the map does, and a walk with its **Stop** button. In a game with no referee, it also shows what your last action did until you act again. The action bar is hidden after the game ends. On narrower screens, buttons condense to icons and excess items move into **More actions**.
+- **Action bar (bottom):** Displays contextual actions for the current mode. The line above the actions shows a hint such as what a click on the map does, and a walk with its **Stop** button. At a table with a referee, it also says who the caller is. In a game with no referee, it shows what the last action did until you act again. The action bar is hidden after the game ends. On narrower screens, buttons condense to icons and excess items move into **More actions**.
 - **Dock (right):** Contains the **Party** (`Alt+1`) and **Journal** (`Alt+3`) tabs, plus **Referee** (`Alt+4`) for referees with the referee lens enabled. During a battle on a grid, the **Battle** tab takes the place of **Party**. On a phone, the dock also has a **Story** tab.
 
-Open the **Table menu** in the top bar for **Save game** (`Ctrl+S`, or `Cmd+S` on macOS), **Saves**, **Table settings** (referees also see **Copy invite link**), **Rules reference** (`B`), **Keyboard shortcuts** (`?`), **Command palette** (`Ctrl+K` or `Cmd+K`), **Sound and motion**, **Home**, and **Leave table**. Referees also see **Seats** (to assign who controls each character), **Return to lobby**, and **Delete table**. The lobby's **Table menu** has the same items in the same order, except **Save game**, **Seats**, and **Return to lobby**, which apply only while a game runs. See [Leave or delete a table](../refereeing/lobby-and-setup.md#leave-or-delete-a-table) for what leaving and deleting do.
-
-### The play screen of a game with no referee
-
-A game you play alone or with friends has the same screen without the referee's parts. The title is the adventure's name, and the **Table menu** is the **Game menu**: **Save game**, **Saves**, **Invite friends**, **Game rules**, **Rules reference**, **Keyboard shortcuts**, **Sound and motion**, **About**, **Home**, and **Delete game**. **Invite friends** opens the link to the game, with a button that copies it. With friends, the menu also has **Leave game**. **Home** leaves the game as it is, so you can come back to it.
-
-The tool rail has only the tools you share with friends: **Measure**, **Ping**, **Draw**, and **Erase**. Select a tool again to put it away. When you play alone, there is no rail, no message box, and no name on the story's lines. Roll your own dice with **Roll dice** under **More** in the action bar.
-
-### Play with friends and no referee
-
-Select the avatars in the top bar to open **Friends**. The list shows each person in the game, the characters they play, and who is away. The plus button beside the avatars opens the invite link. On a phone, that button is **Invite friends** at the end of the list. The person who started the game can select **Remove from game** in the menu beside a friend. The friend's characters stay in the party, and the current invite link stops working.
-
-The line above the actions shows what a friend last did for the party, such as "Cy opened the north door." While a friend walks the party somewhere, the line shows where, and anyone can select **Stop**. If a friend acts just before you do, the game refuses your action and the line tells you who acted first.
-
-**Who plays each character.** A character whose player left the game shows **No player** in the **Party** tab. Select **Play this character** under the name to become their player. To give a character of yours to a friend, open the character's sheet, open the menu beside the name, and select **Give to** followed by the friend's name. When a friend has no living character, the **Party** tab says so and has a **Give a character** button.
-
-**Join a game that has begun.** If you have no character in the party, select **Add a character** in the **Party** tab while the party is in town. You can roll a character, use one you made before, or make a new one. While the party is away from town, a friend can still give you one of theirs.
-
-**Step away.** When you have to leave for a while, open **Friends** and select **Step away** beside your name. Your friends can then give orders for your characters, and you can give orders only for your own. Select **I'm back** when you return. The game also marks you as away when you close the browser, or when you do nothing while your friends wait for you. An order that a friend gives in your place shows both names in the story, such as "Ana, for Garrick". When you come back, a notice names who gave orders for your characters and what your characters gave away.
-
-### Restore a save in a game with no referee
-
-1. Open the **Game menu** and select **Saves**.
-2. Select **Restore** beside a save.
-3. If nobody else is in the game right now, confirm with **Restore**. Otherwise, a card asks each friend who is there to **Agree** or **Keep playing**, and you can take the question back with **Cancel**.
-
-The save is restored when every friend who was asked agrees. One refusal, or no answer, leaves the game as it is. A friend who is away isn't asked. The game saves the current moment before a restore, so you can come back to it.
-
-If the game service has lost the game or can't read it, the page says so and has a **Restore a save** button. Friends agree there in the same way, but the game can't save the current moment first.
+At a table with a referee, open the **Table menu** in the top bar for **Save game** (`Ctrl+S`, or `Cmd+S` on macOS), **Saves**, **Table settings** (referees also see **Copy invite link**), **Rules reference** (`B`), **Keyboard shortcuts** (`?`), **Command palette** (`Ctrl+K` or `Cmd+K`), **Sound and motion**, **Home**, and **Leave table**. Referees also see **Seats** (to assign who controls each character), **Return to lobby**, and **Delete table**. The lobby's **Table menu** has the same items in the same order, except **Save game**, **Seats**, and **Return to lobby**, which apply only while a game runs. See [Leave or delete a table](../refereeing/lobby-and-setup.md#leave-or-delete-a-table) for what leaving and deleting do.
 
 ### Sound and motion
 
-Select **Sound and motion** in the **Table menu**, or in **Profile** on the home page, the join page, or the lobby, to choose how this browser plays the table. Each change saves as you make it, and it applies only in the browser where you make it.
+Select **Sound and motion** in the **Table menu** or the **Game menu**, or in **Profile** on the home page, the join page, or the lobby, to choose how this browser plays the table. Each change saves as you make it, and it applies only in the browser where you make it.
 
 - **Play sounds:** Plays a short sound for a dice roll, a whisper to you, and a level gain. It's off until you turn it on.
 - **Motion:** **Match system** follows your operating system's reduced motion setting. **Reduce** shows changes on the map and the battle board without animation. **Full** animates them even when your operating system asks for reduced motion.
@@ -59,8 +31,9 @@ Select **Sound and motion** in the **Table menu**, or in **Profile** on the home
 
 bxvtt separates individual character actions from party-wide movement, following 1981 B/X table play:
 
-- **Your seats:** You always control the characters seated with you. You buy and equip their gear, manage their inventory, prepare and cast their spells, and declare their actions in battle. You also control the retainers your characters employ and the companions handed to your characters. See [Retainers and companions](#retainers-and-companions).
-- **The caller:** By default, one player serves as the caller who speaks for the party. Only the caller (or a referee) moves the party on the map, opens doors, searches rooms, rests, takes treasure, sets marching order, and picks the party's reaction to encounters. The action bar states **You are the caller** or names the current caller. If a player who is the caller has no living character in the party when it sets out, the role passes to the player of the first living character in marching order. If your referee sets **Who moves the party** to **Anyone with a character**, every player with a seated character can perform party actions.
+- **Your seats:** You always control the characters you play, which are the ones seated with you. You buy and equip their gear, manage their inventory, prepare and cast their spells, and declare their actions in battle. You also control the retainers your characters employ and the companions handed to your characters. See [Retainers and companions](#retainers-and-companions).
+- **The party, with a referee:** By default, one player serves as the caller who speaks for the party. Only the caller (or a referee) moves the party on the map, opens doors, searches rooms, rests, takes treasure, sets marching order, and picks the party's reaction to encounters. The action bar states **You are the caller** or names the current caller. If a player who is the caller has no living character in the party when it sets out, the role passes to the player of the first living character in marching order. If your referee sets **Who moves the party** to **Anyone with a character**, every player with a seated character can perform party actions.
+- **The party, with no referee:** There is no caller. Anyone who plays a living character can perform party actions. Where the sections below say that the caller or a referee does something, any of you can.
 
 Any button you cannot use right now appears dimmed; point at it to read why.
 
@@ -127,7 +100,7 @@ A referee sees each waiting character with **Add to party** and **Decline**. **A
 
 ## Prepare in town
 
-Between trips into the dungeon, each player buys and equips gear for their characters and prepares any spells, then the caller selects **Set out** (`G`) to travel to the dungeon.
+Between trips into the dungeon, each player buys and equips gear for their characters and prepares any spells, then the caller, or anyone in a game with no referee, selects **Set out** (`G`) to travel to the dungeon.
 
 ### Come home
 
@@ -158,7 +131,7 @@ The town square's picture follows the time of day. By day the sky is blue with a
 4. Optionally select **Copy to your other characters** to copy the current cart to your other living characters.
 5. Select **Buy for** that character (such as **Buy for Wren**, or **Buy all carts** when multiple characters have items queued). If a character lacks enough gold for their entire cart, `bxapi` rejects that purchase without spending anything. When the character is a retainer, select **Give coins** in the warning to give them coins from their employer, and then buy again. After buying weapons, armour, or a shield, use **Wear** or **Wield** followed by the item's name under **Equip now** on the confirmation card to equip it immediately.
 
-![The town's outfitter page with a Town square button at the top, showing Tinks's shopping cart beside the Ready for the dungeon? checklist, with Rest and Set out in the bar below](../images/town.webp)
+![The page of Ostler's store with a Town square button at the top, the characters to shop for with 4 items in Tinks's cart, and the list of items with an Add button each, with Rest and Set out in the bar below](../images/town.webp)
 
 The **Ready for the dungeon?** card starts with who is hurt or has a condition, and a button with the temple's name opens its page. It then checks whether the party has prepared spells (**Spells to prepare**), a light source, a tinder box, rations, and rope. **Shop** beside a line opens the outfitter with that item listed. With the **Hunger and thirst** rule on, the rations line counts only when the party's rations last a day, and otherwise names who goes hungry on the first day out of town. A **Waterskin** line follows it, which one waterskin anywhere in the party covers. These reminders are advisory and never block departure.
 
@@ -203,7 +176,7 @@ At the inn, each rest is a row with a **Rest** button. The story lists the hit p
 
 A retainer is someone a player character pays to join the party. The player of the character who hires them, their employer, gives their orders. Hiring, paying, and dismissing all happen on the **Retainers** page.
 
-![The Retainers page in Hollin Ferry: the Settle up card lists a share of treasure of 24 gp each for Bram Stott and Nell Tarrow, each with an empty Bonus of 24 gp checkbox, above the Sell treasure first and Pay 48 gp buttons, the For hire card lists Yorick and Brisa, each with a Make an offer button, and the Employers card shows Bram Stott under Flarg and Nell Tarrow under Clarence](../images/retainers.webp)
+![The Retainers page in Hollin Ferry: the Settle up card lists a share of treasure of 24 gp each for Bram Stott and Nell Tarrow, each with an empty Bonus of 24 gp checkbox, above the Sell treasure first and Pay 48 gp buttons, the For hire card lists Yorick and Brisa, each with a Make an offer button](../images/retainers.webp)
 
 1. Select **Visit** on the **Retainers** card (`H`).
 2. Select **Look for retainers**. The search takes a day, and the line beside the button gives the fee when the town charges one. Searching is a party action, so only the caller or a referee can do it, unless your referee lets anyone with a character act for the party. Everyone at the table sees who turns up under **For hire**. Another search can bring in new people, but some of those you haven't hired might leave.

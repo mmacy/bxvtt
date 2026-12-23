@@ -56,7 +56,7 @@ In `apps/server/test/helpers.ts`, call `findRefereeData` in any test that delive
 
 ## Run the Playwright end-to-end suite
 
-The E2E suite in `e2e/` drives a referee and multiple players simultaneously in separate Chromium browser contexts against an isolated bxvtt server and a live `bxapi` on port 8651:
+The E2E suite in `e2e/` plays games with and without a referee, with each person in a separate Chromium browser context, against an isolated bxvtt server and a live `bxapi` on port 8651:
 
 ```sh
 npx playwright install chromium   # one-time browser install
@@ -80,6 +80,17 @@ E2E_SERVER_PORT=8691 E2E_WEB_PORT=5193 E2E_OUTPUT=test-results/second npx playwr
 
 Every test using the `crew` fixture (`e2e/support/fixtures.ts`) automatically fails on uncaught page errors, console errors, HTTP 5xx responses, and any feed line containing raw internal IDs (`character-0001`, `chr_...`), snake_case codes, dotted rejection codes, raw map coordinates, or `undefined`. Failed tests write traces, screenshots, and accessibility snapshots under `test-results/` (`npx playwright show-trace test-results/<run>/trace.zip`).
 
+## Read the checks on a pull request
+
+The `CI` workflow (`.github/workflows/ci.yml`) runs on every pull request and every push to `main`. The check named `check` passes only when every other job passes, so it's the one to wait for before a merge:
+
+| Job | What it runs |
+| --- | --- |
+| `static` | The type checker, ESLint, Prettier, and a build. |
+| `unit (web)` and `unit (server)` | The unit tests. |
+| `e2e (1/5)` to `e2e (5/5)` | The Playwright suite, in five parts. A pull request that changes only documentation, the docs site, or the container files skips it. |
+| `check` | The results of the other jobs. |
+
 ## Regenerate types, text data, adventures, and screenshots
 
 | Task | Command |
@@ -88,7 +99,7 @@ Every test using the `crew` fixture (`e2e/support/fixtures.ts`) automatically fa
 | Extract `osrlib` event/rejection codes for `@bxvtt/shared/text` | `uv run --frozen --no-sync --project ~/repos/bxapi python -I packages/shared/src/text/tools/extract-codes.py && npx prettier --write packages/shared/src/text/data` |
 | Rebuild sample adventures in `adventures/*.json` (reads the `osrlib` version from `bxapi`) | `node adventures/tools/build.mjs` |
 | Verify sample adventures against `bxapi` | `node adventures/tools/check.mjs --no-maps` |
-| Regenerate WebP screenshots in `docs/images/` | `npm run build && BXAPI_URL=http://127.0.0.1:8651 node docs/images/capture.mjs` |
+| Regenerate WebP screenshots in `docs/images/` | `npm run build && node docs/images/capture.mjs` (uses `bxapi` on port 8651, or `BXAPI_URL`; `CAPTURE_PARTS` and `CAPTURE_ONLY` limit a run) |
 
 ## Preview and publish the documentation site
 

@@ -8,26 +8,27 @@ slug: /
 
 # bxvtt
 
-bxvtt is a browser-based virtual tabletop for the 1981 B/X (Basic and Expert) fantasy adventure rules. A referee and players connect from their browsers to share a dungeon map, marching order, chat, character sheets, and rules compendium.
+bxvtt lets you play the 1981 B/X (Basic and Expert) fantasy adventure rules in a web browser. Pick an adventure, gather a party, and play alone or with friends, with no referee. When one of you wants to be the referee, bxvtt is also a virtual tabletop for the group, with a lobby and the referee's tools.
 
-![A party of four exploring the first level of The Drowned Bell, with the room and the story at the left, a treasure in the room, and the marching order at the right](images/explore.webp)
+![A game played alone in The Drowned Bell: the room and the story at the left, the torchlit map in the middle with the party's actions under it, and the party of four at the right](images/play-alone.webp)
 
-bxvtt pairs with [bxapi](https://github.com/mmacy/bxapi), a local HTTP rules server built on [osrlib](https://github.com/mmacy/osrlib-python). bxapi enforces the B/X rules, rolls every die, tracks time and light, and stores characters, adventures, active sessions, and saves. bxvtt manages the people at the table: browser identity, seats, real-time WebSocket sync, fog-of-war projections, battle declaration coordination, chat, map annotations, and referee tools.
+bxvtt works with [bxapi](https://github.com/mmacy/bxapi), a rules server built on [osrlib](https://github.com/mmacy/osrlib-python). bxapi enforces the B/X rules, rolls every die, tracks time and light, plays the monsters, and stores characters, adventures, and saves. bxvtt has the screens and the people: who plays which character, live updates in every browser, the map, the story and chat, and the referee's tools.
 
 ## Choose where to start
 
-- **Joining a friend's table as a player:** You do not need to install anything. Open the link from your referee in a desktop browser and read [Join a table and make a character](playing/getting-started.md).
-- **Running a server for your group:** Install `bxapi` and `bxvtt` on your machine in [Quickstart](getting-started/quickstart.md), then publish your table with a free Cloudflare tunnel in [Play over the internet](getting-started/share-online.md).
-- **Refereeing an adventure:** Choose the table's rules, seats, and the caller in [Set up a table and lobby](refereeing/lobby-and-setup.md), then use the referee lens, adventure key, generators, and saves in [Run the game behind the screen](refereeing/running-the-game.md).
+- **Playing alone or with friends:** If you have the address of a bxvtt server, open it and read [Play alone or with friends](playing/play-with-no-referee.md). If you don't, run a server on your own computer with the [Quickstart](getting-started/quickstart.md), and use [Play over the internet](getting-started/share-online.md) so that friends can reach it.
+- **Invited to a game or a table:** You don't install anything. Open the link in a browser on a computer or a phone. Read [Join a friend's game](playing/play-with-no-referee.md#join-a-friends-game), or [Join a table and make a character](playing/getting-started.md) when somebody referees.
+- **Refereeing a table:** Choose the table's rules, seats, and the caller in [Set up a table and lobby](refereeing/lobby-and-setup.md), then use the referee lens, adventure key, generators, and saves in [Run the game behind the screen](refereeing/running-the-game.md).
 - **Playing or writing adventures:** Choose from the bundled modules or upload custom JSON dungeons in [Included and custom adventures](adventures/included-adventures.md), or script and play-test new dungeons in [Author and validate adventures](adventures/authoring-and-checking.md).
 - **Maintaining a host machine:** Configure environment variables, back up databases, set up a permanent domain, and review security guarantees in [Run and maintain a server](hosting/running-a-server.md) and [Security and trust model](hosting/security.md).
 - **Contributing or integrating:** Read [Architecture](architecture.md), set up the workspace in [Local development and testing](contributing/development.md), and browse the endpoints in [HTTP API, WebSocket, and SDK](reference/http-and-websocket.md).
 
 ## What bxvtt includes
 
-- **Guided character creation** for all seven B/X classes (cleric, dwarf, elf, fighter, halfling, magic-user, and thief), with ability score adjustments, languages, starting spells, and equipment kits.
-- **Full play loop** across town outfitting, temple healing, dungeon exploration, monster encounters, and battles that you fight either without a map, with simultaneous round-by-round declarations and event-by-event playback, or on a grid of 5-foot squares, one turn at a time.
-- **Strict server-side fog of war** that strips referee-only data before anything reaches players, paired with a toggleable referee lens (`Shift+L`) so a solo player or referee-player can hide referee data on their screen.
-- **Shared dungeon canvas** in three visual themes (blueprint, torchlit, and parchment) with pings, freehand drawing, numbered note pins, distance measurement, and full keyboard navigation.
-- **Built-in B/X compendium** covering classes, spells, monsters, equipment, magic items, languages, actions, and reference tables.
-- **Three playable adventures** ready out of the box, plus JSON upload validation and an automated dungeon reachability and quest checker.
+- **Games with no referee:** The game answers for the monsters and the dungeon, and nobody in it receives the adventure's secrets. Friends join by a link, before the adventure begins or during play.
+- **Tables with a referee:** A referee sees the whole dungeon, speaks for the monsters, and has tools to change the game. The server sends the referee's data to nobody else.
+- **Characters:** Roll a whole party at once, or make a character of any of the seven B/X classes (cleric, dwarf, elf, fighter, halfling, magic-user, and thief) step by step.
+- **The whole adventure:** Buy gear in town, explore the dungeon, meet monsters, and fight. A battle is either without a map, with everyone's actions declared for the round, or on a grid of 5-foot squares, one turn at a time.
+- **The map:** It draws itself as the party explores, in three looks (torchlit, blueprint, and parchment). Friends can point, draw, and leave notes on it, and you can play from the keyboard.
+- **The rules reference:** Classes, spells, monsters, equipment, magic items, languages, actions, and tables.
+- **Three adventures:** They come with every server. You can add others from a file or roll a dungeon.

@@ -351,8 +351,8 @@ Each part of an adventure document has a reader: the players, only the referee, 
 
 | Part | Who reads it | When |
 | --- | --- | --- |
-| `name`, `description` | Players | The Journal shows the description from the start of the game, and the story shows it under the line that starts the game. The referee also reads both in the lobby's adventure picker. A player's adventure list holds the name, and only while the game plays this adventure. |
-| `hooks` | Referee only | The lobby's adventure picker and the Now tab while the party is in town. Players read a hook only when the referee adds it to the journal with **Add to journal**, in the words the referee confirms. |
+| `name`, `description` | Players | The Journal shows the description from the start of the game, and the story shows it under the line that starts the game. Everyone on the server reads both on the home page when the file is in the server's `adventures/` directory. The referee also reads both in the lobby's adventure picker. A player's adventure list at a table holds the name, and only while the game plays this adventure. |
+| `hooks` | Players with no referee, otherwise referee only | With no referee, the adventure's page lists them under **Why go** before play. At a table with a referee, the lobby's adventure picker and the Now tab show them to the referee while the party is in town, and players read a hook only when the referee adds it to the journal with **Add to journal**, in the words the referee confirms. |
 | `start_hour`, `dawn_hour`, `dusk_hour` | Referee only | Players read the hour and whether it's day from their view, so they learn the day's length by watching the clock. They never receive the three fields. |
 | `town.name`, `description`, `services` | Players | From the start of the game, on the town screen and in the Journal. |
 | `town.retainers` | Players in part | Players learn who is for hire when a search finds them: the name, the class and level, and what the person asks. The whole field is in the adventure module and on the Now tab for the referee. |

@@ -1,7 +1,7 @@
 ---
 title: Keyboard shortcuts
 description: Complete keyboard shortcut reference across panels, map tools, town, dungeon exploration, encounters, battles with and without a map, and the compendium.
-sidebar_position: 6
+sidebar_position: 7
 ---
 
 # Keyboard shortcuts

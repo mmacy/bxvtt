@@ -1,7 +1,7 @@
 ---
 title: Story, journal, and rules reference
 description: Read the story, chat, whisper, and roll dice, track quests and shared notes in the journal, and look up B/X rules in the compendium.
-sidebar_position: 5
+sidebar_position: 6
 ---
 
 # Story, journal, and rules reference
@@ -14,9 +14,9 @@ The story is the column under the room, on the left of the play screen. It lists
 
 What the game reports is in plain type, one line for each thing that happens. The adventure's own words are in the book's type. When several members do the same thing, one line names them all. A brass rule marks what your last action brought, and a **New entries** divider marks where you stopped reading.
 
-![The story showing party chat, a labeled d20 roll, and narrated combat events](../images/feed.webp)
+![The story showing who took the coins from a fight, messages from three players and the referee, and a d20 roll with a label](../images/feed.webp)
 
-A game opens with a divider that shows the adventure's name and who started the game, such as "Ruth started the game." The adventure's description follows, when the adventure has one. When the party moves, the story names where it went. A line for entering a dungeon or changing level names the level and its dungeon, such as "The party descends to the Crypts in the priory on Corvane's Holm.", and a level with no name reads by its number, such as "The party descends to level 2 of the Old Saltworks." Each line names the level as the party knew it when the line was written, so an older line keeps its words.
+A game opens with a divider that shows the adventure's name and who started the game, such as "Ruth started the game." When you play alone, no line names you. The adventure's description follows, when the adventure has one. When the party moves, the story names where it went. A line for entering a dungeon or changing level names the level and its dungeon, such as "The party descends to the Crypts in the priory on Corvane's Holm.", and a level with no name reads by its number, such as "The party descends to level 2 of the Old Saltworks." Each line names the level as the party knew it when the line was written, so an older line keeps its words.
 
 The first time the party reaches a dungeon, a level, or a room, the text that the adventure gives the place follows the line, under the place's name. The room you are in now is the exception: its text is at the top of the column, and it joins the story when the party moves on. A return to a place shows the line alone.
 
@@ -24,8 +24,8 @@ Select a room's line, or focus it and press `Enter`, to see which level the room
 
 ### Send messages and whispers
 
-- Type in **Message the table** and press `Enter` to send, or `Shift+Enter` to insert a line break. Chat supports `**bold**`, `*italic*`, `` `code` ``, and `~~strikethrough~~`.
-- Select **Whisper** (the whisper icon) to choose one or more recipients, or select **Every referee** to message the referee screen privately. Active whisper recipients appear as removable tags above the text box; select **Send to everyone** to return to public chat.
+- Type in the message box, which reads **Message the table** at a table with a referee and **Message your friends** in a game with no referee, and press `Enter` to send, or `Shift+Enter` to insert a line break. Chat supports `**bold**`, `*italic*`, `` `code` ``, and `~~strikethrough~~`.
+- Select **Whisper** (the whisper icon) to choose one or more recipients, or select **Every referee** to message the referee screen privately. The button shows when there are two or more people to choose from. Active whisper recipients appear as removable tags above the text box; select **Send to everyone** to return to public chat.
 
 ### Use slash commands and the dice tray
 
@@ -38,7 +38,7 @@ Type `/` at the start of the message box to open command autocomplete, or send `
 | `/w` or `/whisper` | `/w Ruth checking the chest` | Whispers to a named member, or use `/w referees <message>` to whisper to all referees. |
 | `/help` or `/?` | `/help` | Toggles the inline slash-command reference card. |
 
-To build rolls with buttons instead of typing formulas, select **Dice tray**:
+To build rolls with buttons instead of typing formulas, select **Dice tray**. When you play alone, there is no message box, so select **Roll dice** under **More** in the action bar:
 
 1. Click a die (`d4`, `d6`, `d8`, `d10`, `d12`, `d20`, or `d100`). Clicking the same die again adds another die (up to 20); clicking a different die switches die size.
 2. Adjust the number of dice (**Fewer dice** and **More dice**) and the **Modifier** (`-99` to `+99`), and optionally fill in the roll label. Referees can also enable **Secret roll**.
@@ -54,7 +54,7 @@ Open the **Journal** tab (`Alt+3`) to switch among three sub-tabs:
 
 - **Quests:** Lists **Active quests**, **Failed** quests, and **Completed** quests with their patron or quest-giver text and objective checklists. Hidden objectives appear automatically once discovered in play or revealed by the referee. A quest under **Failed** can't be completed any more, and its card keeps the objectives as they were and ends with the adventure's text about the failure, when it has one. A long quest offer shows its first three lines, with the last line fading out. Select **Show more** to read the rest, and **Show less** to fold it again.
 - **Journal:** Displays the adventure's opening narrative and dated entries added by game events and the referee, sorted **Oldest first** or **Newest first** on parchment. An entry that someone in the story speaks shows **From** and the speaker's name above its text. Entries and the opening keep the paragraphs and line breaks the author wrote. A journal entry also appears in the story as a handout on parchment, with the same paragraphs and the speaker's name beside **Journal**. An entry you haven't read has a **New** badge beside its time.
-- **Notes:** Provides a shared **Party notes** scratchpad (up to 50,000 characters) editable by everyone at the table. Edits save automatically 1.2 seconds after you stop typing. If another member saves while you are typing, a conflict banner lets you choose **Keep mine**, **Take theirs**, or **See both** so neither edit is lost silently.
+- **Notes:** Provides a shared **Party notes** scratchpad (up to 50,000 characters) editable by everyone in the game. Edits save automatically 1.2 seconds after you stop typing. If another member saves while you are typing, a conflict banner lets you choose **Keep mine**, **Take theirs**, or **See both** so neither edit is lost silently.
 
 ### Read a new journal entry
 
@@ -68,7 +68,7 @@ The journal's opening lists every dungeon the party has entered, after the town,
 
 ## Look up rules in the compendium
 
-Open the B/X rules compendium at any time with the book icon at the bottom of the tool rail, **Rules reference** in the header or table menu, any linked item or spell name on a character sheet, or the `B` key. **Rules reference** is also on the home page, where you can read it without a profile.
+Open the B/X rules compendium at any time with the book icon at the bottom of the tool rail, **Rules reference** in the header, the **Table menu**, or the **Game menu**, any linked item or spell name on a character sheet, or the `B` key. **Rules reference** is also on the home page, where you can read it without a profile.
 
 ![The rules compendium open to the Sleep spell entry](../images/compendium.webp)
 

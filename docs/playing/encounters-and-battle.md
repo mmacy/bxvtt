@@ -1,7 +1,7 @@
 ---
 title: Encounters and battle
 description: Parley, evade, or fight monsters in encounters, fight a battle on a grid or without a map, declare actions, and review combat playback.
-sidebar_position: 4
+sidebar_position: 5
 ---
 
 # Encounters and battle
@@ -13,9 +13,11 @@ A table fights a battle in a dungeon one of two ways, and the badge reads **Batt
 - **On a grid:** The stage shows a map of the room drawn in squares, with an order strip across the top, and the first tab in the dock is **Battle**. Read [Fight a battle on a grid](#fight-a-battle-on-a-grid).
 - **Without a map:** The stage shows a range track with distances in feet, and the first tab in the dock is **Party**. Read [Declare actions in a battle without a map](#declare-actions-in-a-battle-without-a-map) and the sections after it.
 
-The referee chooses between them with **Battles in dungeons** in the table's rules for play. A battle outside a dungeon is always fought without a map. [Respond to an encounter](#respond-to-an-encounter) and [Aftermath and end of the game](#aftermath-and-end-of-the-game) apply to both.
+**Battles in dungeons** chooses between them. The referee sets it in the table's rules for play. In a game with no referee, anyone sets it under **Change rules** on the party page before the adventure begins. A battle outside a dungeon is always fought without a map. [Respond to an encounter](#respond-to-an-encounter) and [Aftermath and end of the game](#aftermath-and-end-of-the-game) apply to both.
 
 ## Respond to an encounter
+
+![The party meets two goblins in the Guardroom: the encounter at the foot of the page column, with the badge Indifferent and the Talk, Wait, Flee, and Fight buttons](../images/encounter.webp)
 
 The encounter is at the foot of the page column, under the story, and a folded column opens for it. When you fold the column, and in a window narrower than 640 pixels, it's a panel over the map instead. It shows each group of monsters with its distance in feet, any surprise, and one badge for the monsters' mood: **Attacking**, **Hostile**, **Uncertain**, **Indifferent**, or **Friendly**.
 
@@ -83,7 +85,7 @@ A character who waits off the battlefield to enter later shows **Waiting to ente
 
 Between rounds, the **Battle** tab shows **Declare round 2**, or the number of the round to come, and one row for everyone in the party, your characters first and whoever isn't on the field last. Each row has the person's hit points and a button that opens their character sheet. Your characters' rows show only the choices the game offers that character. A choice saves the moment you make it, and you can change it until the round starts.
 
-![The Battle tab at the declare step for round 1: Flarg's row has the guard against a gaze open with Avert eyes chosen, Tinks's row has it closed, Clarence's row has nothing to choose, and Mazpar's row reads Not decided yet](../images/grid-declare.webp)
+![The Battle tab at the declare step for round 1: Flarg's row has the guard against a gaze open with Avert eyes chosen, Tinks's row has it closed, Clarence's row has nothing to choose, and Mazpar's row reads Not decided](../images/grid-declare.webp)
 
 - **Cast:** Choose **No spell**, a memorized spell such as **Sleep**, or a scroll such as **Read scroll of light**. A character who declares a spell or scroll can't move that round, and the cast is the only thing the character does.
 - **Slow weapon:** Choose **Not this round** or one of the character's slow weapons, such as a two-handed sword. When a character declared a slow weapon last round, or has only that weapon to use, the field already shows it. Change it or clear it like any other choice. Choosing a spell or a scroll clears it, because a character can't declare both.
@@ -282,6 +284,8 @@ Once you have declared for all your characters, the board's footer says who the 
 
 ### Declare in a game with no referee
 
+![The battle board in round 1 of a game with three friends: 3 of 4 characters have declared, and the footer says that the round waits for Ben to declare for Fennick Rye](../images/battle-friends.webp)
+
 Every round resolves by itself once everyone has declared, so there is no **Resolve now**. You declare on the battle board. The action bar has the same buttons only while the board is collapsed, or while you look at the map on a phone. The footer depends on who plays:
 
 - **When you play alone:** The footer has the count of declared characters. From round 2 on, **Declare all** repeats everyone's last action at once.
@@ -329,7 +333,7 @@ If you reduce motion (see [Sound and motion](table-and-town.md#sound-and-motion)
 
 When the last round of a battle resolves, your screen stays in the battle until your own playback of that round ends: the board keeps its size, the top bar still shows the battle, and the action bar offers only **Skip playback**. Nothing on screen names the result before the round shows it. The rows drop their controls while the round plays, and the footer goes away. Nobody waits for anyone else's playback, and if anyone acts in the game meanwhile, your screen moves on at once. Skipping (`Esc`) shows the result straight away.
 
-When the playback ends, a summary takes the board's place, with the range track as the fight ended. A battle that turned into a chase gets its summary when the chase ends. An encounter that ends with no battle, or before any round of the battle resolves, has no summary. Its title says how the fight ended, for example **The goblins are beaten**, **The goblins are driven off** when every monster ran away or was turned, **The party escaped**, or **The party and the goblins part ways** when the referee ended the battle. It lists defeated monsters, experience earned, fallen party members, who deserted, joined, or left the party in the fight, and what was left behind when the pick up row doesn't already list it. When the adventure adds a journal entry during the fight, such as a note that a slain monster got back up and fled, the entry shows on parchment at the top of the summary. An entry that the adventure added when the party first met the creatures stays in the story and the Journal, and the summary leaves it out. A screen reader hears that entry when the party meets the creatures. A character who gained a level in the fight gets a gold row below the journal entries, with the hit points the level added and the character's new title when the class has one. A summary stays until you close it or the party moves. A screen reader hears the levels and "New journal entry." after the summary's title. If you open the table, or reload it, just after a battle ended, the same summary shows at rest, track included, with **Replay last round**. In a game with no referee, you pick up dropped goods and treasure from the summary while it's open, and from the room's list after you close it. While the summary is open, the scene card folds to its title bar, because the summary holds the same rows. Expand the scene card to show it above the summary.
+When the playback ends, a summary takes the board's place, with the range track as the fight ended. A battle that turned into a chase gets its summary when the chase ends. An encounter that ends with no battle, or before any round of the battle resolves, has no summary. Its title says how the fight ended, for example **The goblins are beaten**, **The goblins are driven off** when every monster ran away or was turned, **The party escaped**, or **The party and the goblins part ways** when the referee ended the battle. It lists defeated monsters, experience earned, fallen party members, who deserted, joined, or left the party in the fight, and what was left behind when the pick up row doesn't already list it. When the adventure adds a journal entry during the fight, such as a note that a slain monster got back up and fled, the entry shows on parchment at the top of the summary. An entry that the adventure added when the party first met the creatures stays in the story and the Journal, and the summary leaves it out. A screen reader hears that entry when the party meets the creatures. A character who gained a level in the fight gets a gold row below the journal entries, with the hit points the level added and the character's new title when the class has one. A summary stays until you close it or the party moves. A screen reader hears the levels and "New journal entry." after the summary's title. If you open the table, or reload it, just after a battle ended, the same summary shows at rest, track included, with **Replay last round**. In a game with no referee, you pick up dropped goods and treasure from the summary while it's open, and from the room's list after you close it. On a phone, the scene panel folds to its title bar while the summary is open, because the summary has the same rows. Expand the panel to show it above the summary.
 
 In the summary:
 
@@ -352,7 +356,7 @@ The game goes on while a retainer who still takes orders is standing. During a f
 
 ### End of the game
 
-If the party completes an adventure's concluding quest, the **Victory** screen displays the closing narrative, total game time, completed quests, failed quests if there are any, and final party roster. If every party member dies, **The party has fallen** (`Game over`) appears instead. On either end screen, the referee can restore a recent save to continue playing or select **Return to lobby** to start fresh.
+If the party completes an adventure's concluding quest, the **Victory** screen displays the closing narrative, total game time, completed quests, failed quests if there are any, and final party roster. If every party member dies, **The party has fallen** (`Game over`) appears instead. At a table with a referee, the referee can restore a recent save from either end screen to continue playing, or select **Return to lobby** to start fresh.
 
 In a game with no referee, the screen leaves the roster to the party panel, and everyone gets the same choices:
 
@@ -360,3 +364,5 @@ In a game with no referee, the screen leaves the roster to the party panel, and 
 - **After a loss:** **Start again** opens the party page for the same adventure, with the same people in the game. When a friend has already started it again, **Join** takes you to their game. To play on from an earlier moment instead, select **Restore** beside a save.
 
 The game is also lost when only deserting retainers are left standing, because nobody can lead the party.
+
+![The party has fallen: the names of the dead, the Start again and Home buttons, and two saves with a Restore button each](../images/end-of-game.webp)

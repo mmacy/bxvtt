@@ -40,7 +40,7 @@ On a Linux server, you can run bxvtt and its bxapi as two rootless Podman contai
 
    Don't forward port 8660 on your router. Anyone on the path can read the host key and every browser token, because bxvtt serves plain HTTP on this port. To let players join over the internet, see [Play over the internet](#play-over-the-internet).
 
-4. Show the host key, which you enter in the browser to create a table or add an adventure:
+4. Show the host key, which you enter once in each browser to start a game, create a table, or add an adventure:
 
    ```sh
    podman secret inspect --showsecret --format '{{.SecretData}}' bxvtt-host-key
@@ -83,7 +83,7 @@ The keys are Podman secrets. Podman stores them in a file that only your user ca
 
 | Secret | Contents |
 | --- | --- |
-| `bxvtt-host-key` | The host key that a user enters to create a table or add an adventure. |
+| `bxvtt-host-key` | The host key that a person enters to start a game, create a table, or add an adventure. |
 | `bxvtt-bxapi-key` | The key bxvtt sends to bxapi. |
 | `bxvtt-bxapi-keys` | bxapi's list of keys, which contains the same key for the client `bxvtt` with the referee role. |
 

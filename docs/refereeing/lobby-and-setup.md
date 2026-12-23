@@ -7,7 +7,7 @@ sidebar_position: 1
 
 # Set up a table and lobby
 
-As the referee, you create the table, invite players, select the adventure and the table settings, organize the party's marching order and seats, and launch or restore the game.
+As the referee, you create the table, invite players, select the adventure and the table settings, organize the party's marching order and seats, and launch or restore the game. A game that you play alone or with friends needs no table and no referee (see [Play alone or with friends](../playing/play-with-no-referee.md)).
 
 ## Create a table
 

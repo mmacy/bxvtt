@@ -1,19 +1,19 @@
 ---
 title: Quickstart
-description: Install bxapi and bxvtt, start both servers locally, and open your first table.
+description: Install bxapi and bxvtt, start both servers on your computer, and begin an adventure.
 sidebar_position: 1
 ---
 
 # Quickstart
 
-Run a complete bxvtt table on your computer in a few minutes by starting two local processes: `bxapi` (the B/X rules engine) and `bxvtt` (the web server and browser client). Only the person hosting or playing solo installs these programs; if a referee invited you to join their table, skip installation and go to [Join a table and make a character](../playing/getting-started.md).
+Run bxvtt on your own computer and begin an adventure in a few minutes. You start two local processes: `bxapi` (the B/X rules engine) and `bxvtt` (the web server and the game's screens). Only the person who runs the server installs them. If someone sent you a link to a game or a table, open the link instead.
 
 ## Prerequisites
 
 - [Node.js](https://nodejs.org/) 24 or later (includes `npm`).
 - [git](https://git-scm.com/).
 - [uv](https://docs.astral.sh/uv/) to run `bxapi`. If Python 3.14 is not on your system, `uv` downloads an isolated copy automatically on the first run.
-- A current desktop browser (such as Chrome, Edge, Firefox, or Safari) with a window at least 820 pixels wide.
+- A current browser, such as Chrome, Edge, Firefox, or Safari.
 
 ## 1. Clone both repositories
 
@@ -34,7 +34,7 @@ npm install
 npm run build
 ```
 
-`npm install` also fetches the `cloudflared` binary used later if you share your table over the internet.
+`npm install` also fetches the `cloudflared` binary used later if you share your server over the internet.
 
 ## 3. Start bxapi
 
@@ -74,16 +74,17 @@ curl -s http://127.0.0.1:8660/api/health
 
 A healthy server returns JSON beginning with `{"status":"ok"`.
 
-## 5. Create your first table
+## 5. Begin an adventure
 
 1. Open [http://127.0.0.1:8660](http://127.0.0.1:8660) in your browser.
-2. Select **Referee a table**.
-3. Under **Your name**, enter the name that your players see. Your browser saves a sign-in token, and you need no password.
-4. Under **Table name**, enter a name such as `Thursday at the Drowned Bell` and select **Create table**.
+2. Under **Adventures**, select **The Drowned Bell**, and then select **Play**.
+3. Select **Roll a party**. The game makes the characters, each with a class, gear, and a name.
+4. Select **Begin the adventure**.
 
-You enter the lobby as the table's referee, with *The Drowned Bell* selected by default. A **table** is your group's persistent room (retaining members, notes, and saves across sessions), whereas a **game** is one active run of an adventure at that table.
+The party starts in town. Buy what it needs, and select **Set out** to go to the dungeon. The game keeps the rules and plays the monsters. Your browser remembers you, so you need no password, and your game is on the home page when you come back.
 
 ## Next steps
 
-- **Invite friends over the internet:** A server on `127.0.0.1` is reachable only from your own machine. Follow [Play over the internet](share-online.md) to publish your table with `npm run share`.
-- **Play solo right now:** Select **Create a character** under **Your other characters** to build a party, then select **Start game**. Press `Shift+L` during play to turn off the **Referee lens** so you explore without map spoilers. See [Join a table and make a character](../playing/getting-started.md) and [Run the game behind the screen](../refereeing/running-the-game.md#play-solo).
+- **Learn to play:** Read [Play alone or with friends](../playing/play-with-no-referee.md), and [Explore the dungeon](../playing/dungeon-exploration.md) when the party sets out.
+- **Invite friends over the internet:** A server on `127.0.0.1` is reachable only from your own computer. Follow [Play over the internet](share-online.md) to give it a public address with `npm run share`.
+- **Referee a table:** On the home page, select **Referee a table**, enter your name and a table name such as `Thursday at the Drowned Bell`, and select **Create table**. You enter the table's lobby as its referee. See [Set up a table and lobby](../refereeing/lobby-and-setup.md).
