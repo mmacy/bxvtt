@@ -265,14 +265,14 @@ test.describe('table rules', () => {
     const hp = dialog.getByText(/You start with (\d+) hit points?\./);
     const hitPoints = Number(/(\d+) hit point/.exec((await hp.textContent()) ?? '')?.[1]);
     await dialog.getByRole('button', { name: 'Roll starting gold' }).click();
-    await expect(dialog.getByText(/You start with \d+ gold pieces? to spend on equipment\./)).toBeVisible();
+    await expect(dialog.getByText(/You start with \d+ gold pieces?\./)).toBeVisible();
     await next(dialog);
     await dialog.getByRole('button', { name: 'Add Sword to the cart' }).click();
     await next(dialog);
-    // The review step says the table gave the maximum, and names no rolled face.
+    // The review step gives the total, and names no rolled face.
     const combat = dialog.getByRole('region', { name: 'Combat' });
-    await expect(combat).toContainText('Your table gives the maximum on 1d8');
-    await expect(combat).not.toContainText(/You rolled \d+ on 1d/);
+    await expect(combat).toContainText(`${hitPoints} hit points`);
+    await expect(combat).not.toContainText('rolled');
     await createFromReview(sam.page, dialog, 'Flarg');
 
     const stored = (await sam.client.listCharacters()).items.find((item) => item.name === 'Flarg');

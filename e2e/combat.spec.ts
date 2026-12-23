@@ -1166,9 +1166,7 @@ test.describe('hide in shadows and back-stab', () => {
     await tabs(tinks, 'Tinks').getByRole('radio', { name: 'Hide' }).click();
     const tinksHide = tinks.getByRole('button', { name: 'Hide in shadows' });
     await expect(tinksHide).toHaveAttribute('aria-disabled', 'true');
-    await expect(tinksHide).toHaveAccessibleDescription(
-      "Tinks will be in the front rank this round and can't hide there.",
-    );
+    await expect(tinksHide).toHaveAccessibleDescription('Tinks will be in the front rank this round.');
     const wren = await openChoices('Wren');
     await tabs(wren, 'Wren').getByRole('radio', { name: 'Hide' }).click();
     await expect(wren).toContainText(
@@ -1333,9 +1331,7 @@ test.describe('choosing an action (R-7, R-8, R-9)', () => {
     await hideTab.click();
     const hide = composer.getByRole('button', { name: 'Hide in shadows' });
     await expect(hide).toHaveAttribute('aria-disabled', 'true');
-    await expect(hide).toHaveAccessibleDescription(
-      "Tinks will be in the front rank this round and can't hide there.",
-    );
+    await expect(hide).toHaveAccessibleDescription('Tinks will be in the front rank this round.');
 
     // Flarg's planned close puts him ahead of her, so she can hide, and the tab stays where it was.
     const goblins = game.view.encounter?.groups[0]?.id ?? '';

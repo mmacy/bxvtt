@@ -58,12 +58,6 @@
   color: var(--color-text-strong);
 }
 
-.lead {
-  margin: 0;
-  max-width: var(--measure-prose);
-  color: var(--color-text-muted);
-}
-
 .headerMeta {
   display: flex;
   flex-wrap: wrap;

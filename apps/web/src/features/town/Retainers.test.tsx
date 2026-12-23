@@ -225,7 +225,7 @@ describe('looking for people', () => {
     ];
     setup(snapshot);
     expect(screen.getByRole('button', { name: 'Look for retainers' })).toHaveAccessibleDescription(
-      "Looking for retainers costs 5 gp, and the party doesn't have enough.",
+      "The party doesn't have 5 gp.",
     );
   });
 
@@ -321,9 +321,7 @@ describe('an offer', () => {
     expect(wren).toHaveAttribute('aria-pressed', 'true');
     expect(wren).toHaveFocus();
     const brenna = within(dialog).getByRole('button', { name: /^Brenna/ });
-    expect(brenna).toHaveAccessibleDescription(
-      "Kestrel already turned Brenna down and won't consider another offer from them.",
-    );
+    expect(brenna).toHaveAccessibleDescription('Kestrel already turned Brenna down.');
     await user.click(brenna);
     expect(brenna).toHaveAttribute('aria-pressed', 'false');
 
@@ -583,9 +581,7 @@ describe('settling up', () => {
     expect(within(settle).queryByText('Left over')).not.toBeInTheDocument();
     expect(within(settle).getByText('Short by').nextSibling).toHaveTextContent('5 cp');
     const pay = within(settle).getByRole('button', { name: 'Pay 20 gp and 5 cp' });
-    expect(pay).toHaveAccessibleDescription(
-      'What the party owes and the bonuses come to 20 gp and 5 cp, but the party has only 20 gp.',
-    );
+    expect(pay).toHaveAccessibleDescription('That comes to 20 gp and 5 cp. The party has 20 gp.');
     await user.click(pay);
     expect(api.sendCommand).not.toHaveBeenCalled();
     expect(within(settle).getByRole('checkbox', { name: WAT_BONUS })).toHaveAccessibleDescription(TOO_MUCH);

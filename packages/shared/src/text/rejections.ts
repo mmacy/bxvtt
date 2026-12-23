@@ -2,8 +2,8 @@
  * Plain-English wording for every rejection code that osrlib can return.
  *
  * A rejection is a refusal: bxapi returns `accepted: false` with a list of `{ code, params }`. Each template
- * here is written for the player who made the choice. It says what was wrong in the game's terms and, where it
- * helps, what to do instead. `{name|format}` marks a param; see `template.ts` for the formats.
+ * here is written for the player who made the choice, and gives only the cause, in the game's terms.
+ * `{name|format}` marks a param; see `template.ts` for the formats.
  *
  * The coverage test reads `data/codes.json`, which `tools/extract-codes.py` extracts from osrlib, and fails when
  * a code has no template here, or when a template uses a param that osrlib never passes with its code. A refusal
@@ -58,43 +58,28 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
     { when: ['character'], text: '{character|member} can centre this spell only on themself.' },
     { text: 'This spell can be centred only on its caster.' },
   ],
-  'battle.declaration.area_for_allies': [
-    {
-      when: ['character', 'group'],
-      text: "That spell helps only allies, so {character|member} can't aim it at {group|group}.",
-    },
-    { text: "That spell helps only allies, so you can't aim it at an enemy." },
-  ],
+  'battle.declaration.area_for_allies': 'That spell helps only allies.',
   'battle.declaration.back_stab_no_ability': "{character|member} can't back-stab.",
-  'battle.declaration.back_stab_not_attack': "{character|member} isn't attacking, so they can't back-stab.",
+  'battle.declaration.back_stab_not_attack': "{character|member} isn't attacking.",
   'battle.declaration.back_stab_not_melee': "{character|member} can't back-stab with a missile weapon.",
   // `audience` names the groups the party faces, from the text context.
   'battle.declaration.back_stab_target_aware': [
     {
       is: { audience_one: 'yes' },
-      text: "{audience} has noticed {character|member}, so a back-stab won't work.",
+      text: '{audience} has noticed {character|member}.',
     },
-    { text: "{audience} have noticed {character|member}, so a back-stab won't work." },
+    { text: '{audience} have noticed {character|member}.' },
   ],
   'battle.declaration.cannot_move': "{character|member} can't move this round.",
   'battle.declaration.cast_cannot_move': "{character|member} can't move and cast a spell in the same round.",
   'battle.declaration.hide_in_front_rank': [
-    { is: { grid: 'yes' }, text: "{character|member} is next to an enemy and can't hide." },
-    { text: "{character|member} will be in the front rank this round and can't hide there." },
+    { is: { grid: 'yes' }, text: '{character|member} is next to an enemy.' },
+    { text: '{character|member} will be in the front rank this round.' },
   ],
-  'battle.declaration.hide_not_a_thief':
-    "{character|member} doesn't have thief skills, so they can't hide in shadows.",
+  'battle.declaration.hide_not_a_thief': '{character|member} has no thief skills.',
   'battle.declaration.invisible_target': [
-    {
-      when: ['character', 'target'],
-      text: "{target|entity} is invisible, so {character|member} can't target it.",
-    },
     { when: ['target'], text: '{target|entity} is invisible.' },
-    {
-      when: ['character'],
-      text: "That target is invisible, so {character|member} can't target it.",
-    },
-    { text: "That target is invisible and can't be targeted." },
+    { text: 'That target is invisible.' },
   ],
   'battle.declaration.item_unusable': [
     {
@@ -106,15 +91,13 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
     },
   ],
   'battle.declaration.item_needs_group': '{item|itemcap} needs an enemy group as its target.',
-  'battle.declaration.member_deserting': "{character|member} is deserting and won't follow orders.",
+  'battle.declaration.member_deserting': '{character|member} is deserting.',
   'battle.declaration.member_afraid': [
     { when: ['character'], text: '{character|member} is afraid.' },
     { text: 'That member is afraid.' },
   ],
-  'battle.declaration.member_out_of_reach':
-    '{character|member} is too far from {target|entity} to reach them.',
-  'battle.declaration.missing_move':
-    'Choose how {character|member} moves: close in, fighting withdrawal, or retreat.',
+  'battle.declaration.member_out_of_reach': '{character|member} is too far from {target|entity}.',
+  'battle.declaration.missing_move': 'Choose how {character|member} moves.',
   'battle.declaration.missing_spell': 'Choose a spell and a spell mode for {character|member}.',
   'battle.declaration.move_not_combinable': "{character|member} can't combine movement with that action.",
   'battle.declaration.no_ammunition': [
@@ -123,21 +106,16 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
   ],
   'battle.declaration.no_mirror': "{character|member} isn't carrying a mirror.",
   'battle.declaration.no_target': [
-    // An attack or a staff's strike names the group and the declaring member. A turning names the member alone.
-    {
-      when: ['character', 'group'],
-      text: 'No targets remain in {group|group} for {character|member} to strike.',
-    },
+    // An attack or a staff's strike names the group. A turning names the declaring member alone.
     { when: ['group'], text: 'No targets remain in {group|group}.' },
     {
       when: ['character'],
-      text: 'There are no undead in this battle for {character|member} to turn.',
+      text: 'There are no undead in this battle.',
     },
     { text: 'No enemies are left to target.' },
   ],
   'battle.declaration.not_ammunition': "{item|itemcap} isn't ammunition.",
-  'battle.declaration.not_in_front_rank':
-    "{character|member} isn't in the front rank, so they can't attack in melee.",
+  'battle.declaration.not_in_front_rank': "{character|member} isn't in the front rank.",
   'battle.declaration.replacement_unavailable':
     "{character|member} can't trade places with {replacement|member}. Choose a party member who can act and isn't falling back this round.",
   'battle.declaration.roster_mismatch': [
@@ -157,7 +135,7 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
   'battle.declaration.unknown_action': [
     {
       when: ['character'],
-      text: "{action|action} isn't a battle action {character|member} can take. Choose another action.",
+      text: "{action|action} isn't a battle action {character|member} can take.",
     },
     { text: "{action|action} isn't a valid battle action." },
   ],
@@ -178,12 +156,12 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
     {
       when: ['character', 'target'],
       is: { reason: 'out_of_reach' },
-      text: "{target|entity} isn't in the front rank, so {character|member} can't reach it in melee.",
+      text: "{target|entity} isn't in the front rank.",
     },
     {
       when: ['character'],
       is: { reason: 'out_of_reach' },
-      text: "That creature isn't in the front rank, so {character|member} can't reach it in melee.",
+      text: "That creature isn't in the front rank.",
     },
     {
       when: ['character'],
@@ -198,20 +176,14 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
     { text: "That creature can't be struck." },
   ],
   'battle.declaration.weapon_not_wielded': [
-    // No command changes weapons during a battle on the grid.
-    { is: { grid: 'yes' }, when: ['character'], text: "{character|member} isn't wielding {item|item}." },
-    { is: { grid: 'yes' }, text: "{item|itemcap} isn't wielded." },
-    {
-      when: ['character'],
-      text: "{character|member} isn't wielding {item|item}. Wield the weapon before attacking with it.",
-    },
-    { text: "{item|itemcap} isn't equipped. Wield the weapon before attacking with it." },
+    { when: ['character'], text: "{character|member} isn't wielding {item|item}." },
+    { text: "{item|itemcap} isn't wielded." },
   ],
   'battle.none_active': "The party isn't in a battle.",
 
   // Attacks ----------------------------------------------------------------------------------------------------
   'combat.attack.ammunition_spent': '{attacker|entity} has no {item|itemplural} left.',
-  'combat.attack.attacker_blind': "{attacker|entity} is blind and can't attack.",
+  'combat.attack.attacker_blind': '{attacker|entity} is blind.',
   'combat.attack.attacker_incapacitated': "{attacker|entity} can't attack while {condition|condition}.",
   'combat.attack.no_launcher': '{attacker|entity} has no weapon that shoots {item|itemplural}.',
   'combat.attack.out_of_range': [
@@ -302,17 +274,9 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
   'creation.adjustment.not_lowerable': "{ability|ability} can't be lowered.",
   'creation.adjustment.points_mismatch':
     'You gained {points_available|count:point} from lowering scores, but spent {points_spent|number}.',
-  'creation.adjustment.prime_requisite_lowered':
-    "{ability|ability} is a prime requisite, so it can't be lowered.",
-  'creation.adjustment.raise_not_prime_requisite':
-    "{ability|ability} isn't a prime requisite, so it can't be raised.",
-  'creation.adjustment.reduction_not_even': [
-    {
-      when: ['amount'],
-      text: "You can't lower {ability|ability} by {amount|number}. Lower it by an even amount.",
-    },
-    { text: "You can't lower {ability|ability} by that amount. Lower it by an even amount." },
-  ],
+  'creation.adjustment.prime_requisite_lowered': '{ability|ability} is a prime requisite.',
+  'creation.adjustment.raise_not_prime_requisite': "{ability|ability} isn't a prime requisite.",
+  'creation.adjustment.reduction_not_even': 'Lower {ability|ability} by an even amount.',
   'creation.class.level_zero_class': 'Choose an adventuring class for {character|member}.',
   'creation.class.no_experience': "{character|member} hasn't earned any experience points yet.",
   'creation.class.not_level_zero': '{character|member} already has a class.',
@@ -336,7 +300,7 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
       is: { reason: 'overloaded' },
       text: '{character|member} is carrying too much to run.',
     },
-    { when: ['character'], text: "{character|member} is held and can't move." },
+    { when: ['character'], text: '{character|member} is held.' },
     { is: { reason: 'overloaded' }, text: 'A party member is carrying too much to run.' },
     { text: "The party can't flee right now." },
   ],
@@ -353,15 +317,14 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
   'encounter.none_active': "The party isn't in an encounter.",
   // `audience` names the groups still chasing the party, from the text context.
   'encounter.parley.mid_pursuit': [
-    { is: { audience_one: 'yes' }, text: "{audience} is chasing the party, so there's no time to talk." },
-    { text: "{audience} are chasing the party, so there's no time to talk." },
+    { is: { audience_one: 'yes' }, text: '{audience} is chasing the party.' },
+    { text: '{audience} are chasing the party.' },
   ],
-  'encounter.spawn.mid_pursuit': "You can't spawn monsters during a chase. Wait until the chase ends.",
+  'encounter.spawn.mid_pursuit': "You can't spawn monsters during a chase.",
   'encounter.turning.mid_pursuit': "You can't turn undead during a chase.",
 
   // Exploration ------------------------------------------------------------------------------------------------
-  'exploration.action.requires_light':
-    "It's too dark for {character|member} to do that. Light a torch or lantern first.",
+  'exploration.action.requires_light': "It's too dark for {character|member}.",
   'exploration.door.already_closed': 'The door is already closed.',
   'exploration.door.already_open': 'The door is already open.',
   'exploration.door.gate_refused': [
@@ -411,14 +374,13 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
     '{character|member} has no tinder box, and no one in the party has an open flame to light from.',
   'exploration.light.not_a_source': "You can't light {item|item}.",
   'exploration.light.not_burning': '{character|member} has no torch or lantern burning.',
-  'exploration.listen.already_tried':
-    '{character|member} has already listened at that door. Have another party member try.',
+  'exploration.listen.already_tried': '{character|member} has already listened at that door.',
   'exploration.lock.locked_out':
     "{character|member} failed to pick that lock and can't try again until they gain a level.",
   'exploration.lock.no_tools': "{character|member} needs thieves' tools to pick a lock.",
-  'exploration.lock.not_a_thief': "{character|member} isn't a thief, so they can't pick locks.",
+  'exploration.lock.not_a_thief': "{character|member} isn't a thief.",
   'exploration.lock.not_locked': "That door isn't locked.",
-  'exploration.lock.wizard_locked': 'That door is wizard locked, so no thief can pick it.',
+  'exploration.lock.wizard_locked': 'That door is wizard locked.',
   'exploration.move.blocked': [
     {
       when: ['direction'],
@@ -442,29 +404,26 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
     { is: { reason: 'overloaded' }, text: 'A party member is carrying too much to move.' },
     { is: { reason: 'confused' }, text: 'Everyone in the party is confused.' },
     { is: { reason: 'no_living_member' }, text: 'No one in the party is alive.' },
-    { when: ['character'], text: "{character|member} is held and can't move." },
+    { when: ['character'], text: '{character|member} is held.' },
     { text: "The party can't move." },
   ],
   'exploration.party.bad_order':
     'Include every party member in the marching order exactly once, including fallen members.',
   'exploration.party.bad_columns': [
-    { when: ['max_columns'], text: 'Choose a width from 1 to {max_columns|number} abreast.' },
+    { when: ['max_columns'], text: 'The party can march at most {max_columns|number} abreast.' },
     { text: "The party can't march that wide." },
   ],
-  'exploration.search.already_tried':
-    '{character|member} has already searched for that here. Have another party member search, or look for something else.',
-  'exploration.stairs.none': 'There are no stairs, trapdoors, or passages to another level here.',
+  'exploration.search.already_tried': '{character|member} has already searched for that here.',
+  'exploration.stairs.none': "There's no way to another level here.",
   'exploration.transition.gate_refused': [
     { when: ['refusal'], text: '{refusal|raw}' },
-    { text: "The way is barred. The party doesn't have what it needs to pass yet." },
+    { text: 'The way is barred.' },
   ],
   'exploration.trap.already_resolved': 'That trap has already sprung or been disarmed.',
-  'exploration.trap.not_a_thief':
-    "{character|member} isn't a thief, so they can't find or disarm treasure traps.",
+  'exploration.trap.not_a_thief': "{character|member} isn't a thief.",
   'exploration.take.source_able': '{character|member} can still act, so they can hand their own items over.',
   'exploration.take.source_petrified': '{character|member} is turned to stone, and their gear with them.',
-  'exploration.travel.not_at_entrance':
-    "The party isn't at the dungeon entrance, so it can't return to town.",
+  'exploration.travel.not_at_entrance': "The party isn't at the dungeon entrance.",
 
   // A battle's wake declaration names the waker in `character` and the sleeper in `target`. The exploration command
   // names the sleeper in `character`.
@@ -499,9 +458,9 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
   'items.equip.two_handed_with_shield': [
     {
       when: ['item'],
-      text: "{item|itemcap} is a two-handed weapon, so you can't wield it with a shield. Unequip the shield first.",
+      text: "{item|itemcap} is a two-handed weapon, so you can't wield it with a shield.",
     },
-    { text: "You can't use a shield while wielding a two-handed weapon. Unequip one of them first." },
+    { text: "You can't use a shield while wielding a two-handed weapon." },
   ],
   'items.equip.weapon_forbidden': "{class|classcap} can't use {item|item}.",
   'items.equip.weapon_not_allowed': "{class|classcap} can't wield {item|item}.",
@@ -509,15 +468,14 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
   'items.purchase.insufficient_funds': [
     {
       is: { for_command: 'seek_retainers' },
-      text: "Looking for retainers costs {cost_gp|gp}, and the party doesn't have enough.",
+      text: "The party doesn't have {cost_gp|gp}.",
     },
-    { text: "That costs {cost_gp|gp}, but you don't have enough gold." },
+    { text: "You don't have {cost_gp|gp}." },
   ],
   'items.purchase.not_stocked': "Merchants in town don't sell {item|item}.",
   'items.ready.not_weapon_or_shield': "{item|itemcap} can't be readied in a fight.",
   'items.remove.not_carried': "{character|member} isn't carrying {item|item}.",
-  'items.ring.hands_full':
-    'This character already wears a ring on each hand. Take one off before putting on {item|item}.',
+  'items.ring.hands_full': 'This character already wears a ring on each hand.',
   'items.scroll.no_such_spell': "That scroll doesn't contain {spell|spell}.",
   'items.scroll.reader_blind': '{character|member} is blind.',
   'items.scroll.spent': '{item|itemcap} has no spells left.',
@@ -537,13 +495,13 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
     { text: "That character can't read {item|item}." },
   ],
   'items.use.battle_only': 'You can use {item|item} only during a battle.',
-  'items.use.invisible_target': "{target|entity} is invisible, so you can't use an item on them.",
+  'items.use.invisible_target': '{target|entity} is invisible.',
   'items.use.not_usable': [
     { when: ['character'], text: "{character|possessive} class can't use {item|item}." },
     { text: "That character's class can't use {item|item}." },
   ],
   'items.use.target_cannot_be_healed': "{target|entity} can't be healed by {item|item} right now.",
-  'items.use.target_cannot_drink': "{target|member} can't act right now and can't drink {item|item}.",
+  'items.use.target_cannot_drink': "{target|member} can't act right now.",
   'items.use.target_healed_today': [
     {
       when: ['target'],
@@ -551,13 +509,7 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
     },
     { text: '{item|itemcap} has already healed them today.' },
   ],
-  'items.use.target_not_allowed': [
-    {
-      when: ['character', 'target'],
-      text: "{character|member} can't give {item|item} to {target|entity}, who isn't in the party.",
-    },
-    { text: "{target|entity} isn't in the party." },
-  ],
+  'items.use.target_not_allowed': "{target|entity} isn't in the party.",
   'items.use.target_required': 'Choose a target for {item|item}.',
   'items.use.unknown_target': [
     {
@@ -570,7 +522,7 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
   // Magic ------------------------------------------------------------------------------------------------------
   'magic.book.already_chosen': '{character|member} already has starting spells in their spell book.',
   'magic.book.capacity_exceeded':
-    "The spell book fits at most {capacity|count:spell} of level {spell_level|number}, so there's no room for {spell|spell}.",
+    'The spell book fits at most {capacity|count:spell} of level {spell_level|number}.',
   'magic.book.capacity_mismatch':
     'Choose {capacity|count:spell} of level {spell_level|number} for the spell book. You chose {chosen|number}.',
   'magic.book.duplicate': '{spell|spellcap} is already in the spell book.',
@@ -597,8 +549,8 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
     },
     { text: 'The target is {distance_feet|feet} away, but {spell|spell} reaches only {range_feet|feet}.' },
   ],
-  'magic.cast.invisible_target': "{target|entity} is invisible, so you can't aim a spell at it.",
-  'magic.cast.silenced_area': "{caster|member} is standing in magical silence and can't cast spells.",
+  'magic.cast.invisible_target': '{target|entity} is invisible.',
+  'magic.cast.silenced_area': '{caster|member} is standing in magical silence.',
   'magic.cast.target_count': [
     {
       when: ['character'],
@@ -606,7 +558,7 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
     },
     { text: 'This spell mode takes {expected|count:target}, but you chose {supplied|number}.' },
   ],
-  'magic.cast.target_must_be_creature': 'Choose a creature to target with {spell|spell}, not a location.',
+  'magic.cast.target_must_be_creature': 'Choose a creature to target with {spell|spell}.',
   'magic.cast.target_must_be_door': '{spell|spellcap} can be cast only at a door.',
   'magic.cast.unknown_mode': [
     {
@@ -625,8 +577,7 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
       text: "That target has fallen or isn't here.",
     },
   ],
-  'magic.memorize.divine_reverses_at_cast':
-    "{spell|spellcap} is reversed when it's cast, not when it's memorized. Memorize it in its normal form.",
+  'magic.memorize.divine_reverses_at_cast': "{spell|spellcap} is reversed only when it's cast.",
   'magic.memorize.needs_sleep': "{character|member} needs a night's rest before preparing spells.",
   'magic.memorize.not_a_caster': "{class|classcap} can't memorize spells.",
   'magic.memorize.not_in_book': "{spell|spellcap} isn't in this caster's spell book.",
@@ -640,14 +591,11 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
   'magic.turning.not_a_turner': "{class|classcap} can't turn undead.",
 
   // Party changes ----------------------------------------------------------------------------------------------
-  'party.add.carries_instances':
-    "{name|raw} can't join the party while carrying {item|item} from another game. Remove that item first.",
-  'party.add.id_assigned':
-    "That character is already in another game. Add a fresh character who hasn't joined a game yet.",
+  'party.add.carries_instances': '{name|raw} is carrying {item|item} from another game.',
+  'party.add.id_assigned': 'That character is already in another game.',
   'party.add.under_effects':
     "{name|raw} is under an active spell or condition and can't join the party until it ends.",
-  'party.condition.already_set':
-    '{character|member} is already {condition|condition} by your ruling. Clear it first to change how long it lasts.',
+  'party.condition.already_set': '{character|member} is already {condition|condition} by your ruling.',
   'party.condition.not_set': [
     {
       is: { reason: 'other_cause' },
@@ -669,8 +617,7 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
   ],
   'party.remove.carries_quest_item':
     '{character|member} is carrying {item|item}, which is needed for a quest.',
-  'party.remove.last_standing':
-    "{character|member} is the last party member standing and can't leave the party.",
+  'party.remove.last_standing': '{character|member} is the last party member standing.',
   'party.remove.same_member': "{character|member} can't leave their belongings to themselves.",
 
   'party.control.controller_not_player_character': "{character|member} isn't a player character.",
@@ -697,26 +644,25 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
   'party.remove.recipient_leaves':
     '{character|member} is leaving with {employer|member}, so choose someone else to take {employer|possessive} belongings.',
   'party.reputation.unchanged': '{character|member} already has that reputation.',
-  'party.retainer.employer_not_player_character':
-    "{character|member} isn't a player character and can't have retainers.",
+  'party.retainer.employer_not_player_character': "{character|member} isn't a player character.",
   'party.retainer.employs_retainers': '{character|member} has retainers of their own.',
   'party.retainer.no_employer': 'Choose an employer for {character|member}.',
   'party.retainer.own_employer': "{character|member} can't be their own employer.",
   'party.retainer.unchanged': 'Nothing would change for {character|member}.',
   // Session ----------------------------------------------------------------------------------------------------
-  'session.area.encounter_open': "The party is facing {area|room}'s monsters now. End the encounter first.",
+  'session.area.encounter_open': "The party is facing {area|room}'s monsters now.",
   'session.area.no_encounter': '{area|room} has no monsters to clear.',
   // A flag's key reads exactly as the adventure writes it, so it never starts the sentence, where it would be capitalized.
   'session.command.flag_count_limit': "The flag {key|raw} can't count higher than {limit|number}.",
   'session.command.flag_not_a_count': "The flag {key|raw} holds a value that isn't a count.",
   'session.command.member_afraid': '{character|member} is afraid.',
   'session.command.member_confused': '{character|member} is confused.',
-  'session.command.member_deserting': "{character|member} is deserting and won't follow orders.",
+  'session.command.member_deserting': '{character|member} is deserting.',
   'session.command.member_incapacitated': [
     // A hand-over in battle names the giver as `character` and the recipient as `target`.
     {
       when: ['character', 'target'],
-      text: "{target|member} can't act right now, so {character|member} can't hand them anything.",
+      text: "{target|member} can't act right now.",
     },
     { text: "{character|member} can't act right now." },
   ],
@@ -746,7 +692,7 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
     { text: "The quest isn't in the right state for that." },
   ],
   'session.command.scroll_spells': [
-    { is: { reason: 'not_a_scroll' }, text: "{item|itemcap} isn't a spell scroll, so it can't hold spells." },
+    { is: { reason: 'not_a_scroll' }, text: "{item|itemcap} isn't a spell scroll." },
     { is: { reason: 'spell_count' }, text: 'Choose as many spells as {item|item} holds.' },
     { is: { reason: 'unknown_spell' }, text: "One of those spells isn't available in this adventure." },
     { is: { reason: 'spell_list' }, text: 'A scroll holds only magic-user spells or cleric spells.' },
@@ -771,8 +717,7 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
 
   // Tactical battles -------------------------------------------------------------------------------------------
   // A refusal names no square and no movement points, because the board shows both.
-  'tactical.action.casting':
-    "{character|member} is casting a spell this round, so they can't take another action.",
+  'tactical.action.casting': '{character|member} is casting a spell this round.',
   'tactical.action.missile_adjacent': [
     {
       when: ['character'],
@@ -784,7 +729,7 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
   'tactical.action.not_adjacent': [
     {
       when: ['character'],
-      text: "{character|member} isn't next to {target|entity}, so they can't strike it.",
+      text: "{character|member} isn't next to {target|entity}.",
     },
     { text: "{target|entity} isn't close enough to strike." },
   ],
@@ -792,17 +737,17 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
     { when: ['character'], text: '{character|possessive} view of {target|entity} is blocked.' },
     { text: 'The view of {target|entity} is blocked.' },
   ],
-  'tactical.action.retreating': "{character|member} is retreating this round, so they can't do that.",
+  'tactical.action.retreating': '{character|member} is retreating this round.',
   'tactical.action.slow_weapon_undeclared': [
     {
       when: ['character', 'item'],
-      text: "{character|member} didn't declare {item|item} at the start of the round, so they can't use it now.",
+      text: "{character|member} didn't declare {item|item} at the start of the round.",
     },
     {
       when: ['character'],
       text: "{character|member} didn't declare a slow weapon at the start of the round.",
     },
-    { text: "{item|itemcap} wasn't declared at the start of the round, so it can't be used now." },
+    { text: "{item|itemcap} wasn't declared at the start of the round." },
   ],
   'tactical.action.too_many_targets': '{character|member} can aim that at only one target.',
   'tactical.actor.cannot_act': "{character|member} can't act.",
@@ -836,8 +781,7 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
   'tactical.declaration.cast_with_weapon': 'Choose a spell or a weapon for {character|member}, not both.',
   'tactical.declaration.duplicate': 'You declared for {character|member} twice.',
   'tactical.declaration.not_a_scroll': "{item|itemcap} isn't a scroll.",
-  'tactical.declaration.not_in_melee':
-    "{character|member} isn't in melee, so they can't make a fighting withdrawal or a retreat.",
+  'tactical.declaration.not_in_melee': "{character|member} isn't in melee.",
   'tactical.declaration.unknown_member': "{character|member} isn't on the battlefield.",
   'tactical.door.no_side': 'Choose which door {character|member} uses.',
   'tactical.door.supplied_field': 'This battlefield has no doors.',
@@ -850,10 +794,10 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
     { is: { anchor: 'monsters' }, text: "The monsters' square is off the battlefield or on solid rock." },
     { text: 'That square is off the battlefield or on solid rock.' },
   ],
-  'tactical.field.round_declared': "The battle has started, so the battlefield can't change now.",
+  'tactical.field.round_declared': 'The battle has started.',
   'tactical.field.same_anchors': "The party and the monsters can't start on the same square.",
   'tactical.move.cannot_move': "{character|member} can't move.",
-  'tactical.move.casting': "{character|member} is casting a spell this round, so they can't move.",
+  'tactical.move.casting': '{character|member} is casting a spell this round.',
   'tactical.move.illegal_step': [
     { is: { problem: 'not_a_step' }, text: 'That path skips a square.' },
     { is: { problem: 'out_of_bounds' }, text: 'That path leaves the battlefield.' },
@@ -868,10 +812,8 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
     { is: { problem: 'cannot_stop' }, text: "That path ends on an ally's square." },
     { text: "{character|member} can't move along that path." },
   ],
-  'tactical.move.in_melee':
-    "{character|member} is in melee with {enemy|entity} and can't move away this round.",
-  'tactical.move.nearer_enemy':
-    "{character|member} is moving away from {enemy|entity} this round and can't step closer to it.",
+  'tactical.move.in_melee': '{character|member} is in melee with {enemy|entity}.',
+  'tactical.move.nearer_enemy': '{character|member} is moving away from {enemy|entity} this round.',
   'tactical.move.no_clear_path': 'That move would leave {character|member} still next to {enemy|entity}.',
   'tactical.move.no_exit': "{character|member} can't leave the battle from that square.",
   'tactical.move.no_steps': 'Choose a square for {character|member} to move to.',
@@ -883,17 +825,17 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
   'tactical.phase.passed': [
     {
       is: { phase: 'missiles' },
-      text: "The party's turn has reached missile fire, so it's too late for {character|member} to do that.",
+      text: "The party's turn has reached missile fire.",
     },
     {
       is: { phase: 'spells' },
-      text: "The party's turn has reached spell casting, so it's too late for {character|member} to do that.",
+      text: "The party's turn has reached spell casting.",
     },
     {
       is: { phase: 'melee' },
-      text: "The party's turn has reached melee, so it's too late for {character|member} to do that.",
+      text: "The party's turn has reached melee.",
     },
-    { text: "The party's turn has moved past that, so it's too late for {character|member} to do that." },
+    { text: "The party's turn has moved past that." },
   ],
   'tactical.round.already_open': "The round isn't over yet.",
   'tactical.round.not_open': "The round hasn't started.",
@@ -901,8 +843,7 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
     { when: ['character'], text: "{character|member} can't see that target on the battlefield." },
     { text: "That target isn't on the battlefield." },
   ],
-  'tactical.turn.already_acting':
-    "{character|member} has already started their turn, so it's too late to delay.",
+  'tactical.turn.already_acting': '{character|member} has already started their turn.',
   'tactical.turn.already_delayed': '{character|member} has already delayed this round.',
   'tactical.turn.delay_needs_actor': 'Choose who delays.',
   'tactical.turn.delay_side_initiative': 'With side initiative, nobody can delay.',
@@ -933,7 +874,7 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
   'town.healing.mode_not_offered': "The temple doesn't offer that use of {item|service}.",
   // The `reason` param says why the service would do nothing. Each reason has its own wording.
   'town.healing.no_effect': [
-    { is: { reason: 'dead' }, text: "{character|member} is dead, so {item|service} won't help." },
+    { is: { reason: 'dead' }, text: '{character|member} is dead.' },
     { is: { reason: 'weakened' }, text: "{character|member} is weakened, so magic can't heal them." },
     { is: { reason: 'diseased' }, text: "{character|member} is diseased, so magic can't heal them." },
     { is: { reason: 'full_hit_points' }, text: '{character|member} already has all their hit points.' },
@@ -947,7 +888,7 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
     { is: { reason: 'not_dead' }, text: "{character|member} isn't dead." },
     {
       is: { reason: 'no_death_record' },
-      text: "No one knows how long {character|member} has been dead, so the temple can't raise them.",
+      text: 'No one knows how long {character|member} has been dead.',
     },
     {
       is: { reason: 'caster_level_too_low' },
@@ -961,24 +902,21 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
   ],
   'town.hiring.applicant_level_too_high':
     "{applicant|applicant} is level {applicant_level|number} and won't work for {character|member}, who is level {level|number}.",
-  'town.hiring.employer_not_player_character':
-    "{character|member} isn't a player character and can't hire anyone.",
+  'town.hiring.employer_not_player_character': "{character|member} isn't a player character.",
   'town.hiring.ill_will_unchanged': 'Nothing would change in town.',
-  'town.hiring.offer_already_refused':
-    "{applicant|applicant} already turned {character|member} down and won't consider another offer from them.",
+  'town.hiring.offer_already_refused': '{applicant|applicant} already turned {character|member} down.',
   'town.hiring.retainer_limit_reached':
     '{character|possessive} Charisma allows {limit|count:retainer} at most.',
   'town.hiring.unknown_applicant': '{applicant|applicant} is no longer for hire.',
-  'town.retainers.bonus_unaffordable':
-    'What the party owes and the bonuses come to {cost_cp|cp}, but the party has only {funds_cp|cp}.',
+  'town.retainers.bonus_unaffordable': 'That comes to {cost_cp|cp}. The party has {funds_cp|cp}.',
   'town.retainers.duplicate_bonus': '{character|member} already has a bonus.',
   'town.retainers.not_retainer': "{character|member} isn't a retainer.",
   'town.retainers.nothing_to_settle': "The party doesn't owe its retainers anything.",
   'town.retainers.retainer_dead': '{character|member} is dead.',
   'town.retainers.retainer_deserting': '{character|member} is deserting.',
   'town.retainers.retainer_petrified': '{character|member} is turned to stone.',
-  'town.retainers.unsettled': 'Settle up with {retainers|members} before the party leaves town.',
-  'town.sell.no_fixed_value': 'Merchants in town buy only gems and jewellery, not {item|item}.',
+  'town.retainers.unsettled': "The party hasn't settled up with {retainers|members}.",
+  'town.sell.no_fixed_value': 'Merchants in town buy only gems and jewellery.',
 };
 
 /**
@@ -1176,25 +1114,14 @@ function isForTheSender(text: string): boolean {
   return /\byou/i.test(text) || INSTRUCTION.test(text);
 }
 
-/**
- * The refusals whose sentence in the story isn't the one in {@link REJECTION_TEMPLATES}, by the key of the template.
- * `null` is a refusal that the story never has.
- */
-const STORY_TEMPLATES: Readonly<Record<string, Template | null>> = {
-  'exploration.action.requires_light': "It's too dark for {character|member} to do that.",
-  'exploration.listen.already_tried': '{character|member} has already listened at that door.',
+/** The refusals that the story never has, by the key of the template. */
+const NOT_IN_STORY: ReadonlySet<string> = new Set([
   // The map shows the wall or the door that a step meets, so the step isn't news to anyone.
-  'exploration.move.blocked': null,
-  'exploration.party.bad_columns': [
-    { when: ['max_columns'], text: 'The party can march at most {max_columns|number} abreast.' },
-    { text: "The party can't march that wide." },
-  ],
-  'exploration.party.bad_order': null,
-  'exploration.search.already_tried': '{character|member} has already searched for that here.',
-  'session.command.wrong_mode': null,
-  'tactical.turn.delay_needs_actor': null,
-  'town.retainers.unsettled': "The party hasn't settled up with {retainers|members}.",
-};
+  'exploration.move.blocked',
+  'exploration.party.bad_order',
+  'session.command.wrong_mode',
+  'tactical.turn.delay_needs_actor',
+]);
 
 /**
  * The sentences that the story of a game with no referee has for a refusal of the party's decision, which everyone in the
@@ -1205,7 +1132,7 @@ const STORY_TEMPLATES: Readonly<Record<string, Template | null>> = {
  *   the choice has an empty `text`.
  */
 export function storyTemplate(key: string): Template | null {
-  if (Object.hasOwn(STORY_TEMPLATES, key)) return STORY_TEMPLATES[key] ?? null;
+  if (NOT_IN_STORY.has(key)) return null;
   const template = Object.hasOwn(REJECTION_TEMPLATES, key) ? REJECTION_TEMPLATES[key] : undefined;
   if (template === undefined) return null;
   return templateVariants(template).map((variant) =>

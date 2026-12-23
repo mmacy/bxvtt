@@ -366,7 +366,7 @@ describe('repeated lines (reported)', () => {
     // Reported: "Mira has 0 of 3 hit points" twice.
     const texts = describeEvents(events, base).map((line) => line.text);
     expect(texts.filter((text) => text === 'Mira has 0 of 3 hit points.')).toHaveLength(1);
-    expect(texts).toContain('Mira dies!');
+    expect(texts).toContain('Mira dies.');
   });
 
   it('keeps both reports when dropRedundant is off, and a new report after healing', () => {
@@ -529,15 +529,11 @@ describe('parentheses in sentences (reported)', () => {
   const line = (event: Record<string, unknown>) =>
     describeEvent({ visibility: 'player', ...event } as Parameters<typeof describeEvent>[0], ctx);
 
-  it('writes an interrupted rest as two sentences', () => {
+  it('says only that a rest was interrupted', () => {
     // Reported: "The party's rest is interrupted (it planned a night)."
-    for (const [kind, length] of [
-      ['night', 'a night'],
-      ['day', 'a full day'],
-      ['turn', 'one turn'],
-    ]) {
+    for (const kind of ['night', 'day', 'turn']) {
       expect(line({ event_type: 'rested', code: 'exploration.rest.interrupted', kind }).text).toBe(
-        `The party's rest is interrupted. It had planned to rest for ${length}.`,
+        "The party's rest is interrupted.",
       );
     }
   });

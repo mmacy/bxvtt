@@ -602,14 +602,12 @@ describe('osrlib 2.18.0 refusals', () => {
     expect(rej('session.area.no_encounter', { area: 'crypt' }, ctx)).toBe('Crypt has no monsters to clear.');
     expect(rej('session.area.no_encounter', { area: 'vault' })).toBe('That room has no monsters to clear.');
     expect(rej('session.area.encounter_open', { area: 'vault' })).toBe(
-      "The party is facing that room's monsters now. End the encounter first.",
+      "The party is facing that room's monsters now.",
     );
   });
 
   it('words the door and way refusals', () => {
-    expect(rej('exploration.lock.wizard_locked', {})).toBe(
-      'That door is wizard locked, so no thief can pick it.',
-    );
+    expect(rej('exploration.lock.wizard_locked', {})).toBe('That door is wizard locked.');
     expect(rej('magic.cast.target_must_be_door', { spell: 'knock' })).toBe(
       'Knock can be cast only at a door.',
     );

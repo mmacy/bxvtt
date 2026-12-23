@@ -158,8 +158,8 @@ describe('the map announcer', () => {
 
   it('reads the last dawn or dusk in new entries', () => {
     const feed = [entry(1, 'exploration.light.dawn'), entry(2, 'exploration.light.dusk')];
-    expect(daylightLine(feed, 0)).toBe('Dusk falls, and the daylight fades.');
-    expect(daylightLine(feed, 1)).toBe('Dusk falls, and the daylight fades.');
+    expect(daylightLine(feed, 0)).toBe('Dusk falls.');
+    expect(daylightLine(feed, 1)).toBe('Dusk falls.');
     expect(daylightLine(feed, 2)).toBeNull();
   });
 });
@@ -265,7 +265,7 @@ describe('the darkness at dusk and dawn', () => {
     expect(spoken()).not.toMatch(/Dusk falls/);
     // The playback reaches the end of the round.
     act(() => useCombatStage.getState().setMoment({ round: 1, clockRounds: 360 }));
-    expect(spoken()).toMatch(/Dusk falls, and the daylight fades\./);
+    expect(spoken()).toMatch(/Dusk falls\./);
   });
 
   it('announces dusk at once when no battle plays back', () => {
@@ -286,6 +286,6 @@ describe('the darkness at dusk and dawn', () => {
       store.setState({ feed: [...store.getState().feed, dusk] });
       store.setState({ game: lit('open_sky', false).game });
     });
-    expect(spoken()).toMatch(/Dusk falls, and the daylight fades\./);
+    expect(spoken()).toMatch(/Dusk falls\./);
   });
 });

@@ -24,9 +24,7 @@ describe('rejections in a feed entry', () => {
   it('keep the command only when the wording depends on it', () => {
     const cost = [{ code: 'items.purchase.insufficient_funds', params: { cost_gp: 10 } }];
     const recorded = recordRejections(cost, emptyContext(), { command: 'seek_retainers' });
-    expect(describeRecordedRejections(recorded, emptyContext())).toBe(
-      "Looking for retainers costs 10 gp, and the party doesn't have enough.",
-    );
+    expect(describeRecordedRejections(recorded, emptyContext())).toBe("The party doesn't have 10 gp.");
     const stuck = [{ code: 'exploration.door.stuck', params: {} }];
     expect(recordRejections(stuck, emptyContext(), { command: 'open_door' })).toEqual(stuck);
   });
@@ -53,18 +51,18 @@ describe('rejections in a feed entry', () => {
     expect(recordRejections(refused.slice(0, 3), emptyContext())).toEqual([]);
   });
 
-  it('say what the person at the control reads in the third person, with no next step', () => {
+  it('say what the person at the control reads', () => {
     const ctx = contextFromPlayerView({ party: [member] });
     const said = (code: string, params: Record<string, string | number | string[]>) => [
       describeRejectionsText([{ code, params }], ctx),
       describeRecordedRejections(recordRejections([{ code, params }], ctx), ctx),
     ];
     expect(said('exploration.action.requires_light', { character: member.id })).toEqual([
-      "It's too dark for Brenna to do that. Light a torch or lantern first.",
-      "It's too dark for Brenna to do that.",
+      "It's too dark for Brenna.",
+      "It's too dark for Brenna.",
     ]);
     expect(said('town.retainers.unsettled', { retainers: [member.id] })).toEqual([
-      'Settle up with Brenna before the party leaves town.',
+      "The party hasn't settled up with Brenna.",
       "The party hasn't settled up with Brenna.",
     ]);
   });

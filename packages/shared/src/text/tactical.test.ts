@@ -260,7 +260,7 @@ describe('the refusals of a tactical battle', () => {
         { code: 'tactical.move.in_melee', params: { character: 'character-0001', enemy: 'monster-0001' } },
         ctx,
       ),
-    ).toBe("Wren is in melee with Goblin 1 and can't move away this round.");
+    ).toBe('Wren is in melee with Goblin 1.');
     expect(
       describeRejection(
         {
@@ -306,13 +306,13 @@ describe('the wording of a battle on the grid', () => {
     const grid = { ...context(), mode: 'tactical' };
     const params = { character: 'character-0001', item: 'sword' };
     expect(describeRejection({ code: 'battle.declaration.hide_in_front_rank', params }, grid)).toBe(
-      "Wren is next to an enemy and can't hide.",
+      'Wren is next to an enemy.',
     );
     expect(describeRejection({ code: 'battle.declaration.weapon_not_wielded', params }, grid)).toBe(
       "Wren isn't wielding a sword.",
     );
     expect(describeRejection({ code: 'battle.declaration.hide_in_front_rank', params }, context())).toBe(
-      "Wren will be in the front rank this round and can't hide there.",
+      'Wren will be in the front rank this round.',
     );
   });
 });

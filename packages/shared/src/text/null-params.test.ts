@@ -27,7 +27,7 @@ describe('a param that bxapi or the server sends as null', () => {
         },
         ctx,
       ),
-    ).toBe("That target is invisible, so Wren can't target it.");
+    ).toBe('That target is invisible.');
     expect(
       describeRejection(
         { code: 'items.use.target_healed_today', params: { item: 'magic-item-0001', target: null } },

@@ -125,7 +125,7 @@ export async function rollHitPointsAndGold(dialog: Locator): Promise<{ hitPoints
   const hp = dialog.getByText(/You start with (\d+) hit points?\./);
   await expect(hp).toBeVisible();
   await dialog.getByRole('button', { name: 'Roll starting gold' }).click();
-  const gold = dialog.getByText(/You start with (\d+) gold pieces? to spend on equipment\./);
+  const gold = dialog.getByText(/You start with (\d+) gold pieces?\./);
   await expect(gold).toBeVisible();
   const rolled = {
     hitPoints: Number(/(\d+) hit point/.exec((await hp.textContent()) ?? '')?.[1]),

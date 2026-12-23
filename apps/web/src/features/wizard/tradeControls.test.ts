@@ -83,9 +83,9 @@ const cases: Case[] = [
     enabled: ['lower int', 'lower wis'],
     reasons: {
       'raise str': NO_POINT_REASON,
-      'lower str': "Strength is a prime requisite, so it can't be lowered.",
+      'lower str': 'Strength is a prime requisite.',
       'lower dex': "Dexterity can't be lowered.",
-      'raise int': "Intelligence isn't a prime requisite, so it can't be raised.",
+      'raise int': "Intelligence isn't a prime requisite.",
     },
   },
   {
@@ -107,7 +107,7 @@ const cases: Case[] = [
     reasons: {
       'raise str': "Strength can't go above 18 in a trade.",
       'lower wis': 'Strength can rise only 2 points in a trade.',
-      'raise wis': "Wisdom isn't a prime requisite, so it can't be raised.",
+      'raise wis': "Wisdom isn't a prime requisite.",
     },
     adjustment: { lowered: { int: 4 }, raised: { str: 2 } },
   },
@@ -126,7 +126,7 @@ const cases: Case[] = [
     enabled: [],
     reasons: {
       'raise str': "Strength can't go above 18 in a trade.",
-      'lower str': "Strength is a prime requisite, so it can't be lowered.",
+      'lower str': 'Strength is a prime requisite.',
       'lower int': 'Lowering Intelligence by 2 takes it below the lowest score a trade allows.',
     },
   },

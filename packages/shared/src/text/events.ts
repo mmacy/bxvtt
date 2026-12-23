@@ -1114,7 +1114,7 @@ function describeKnown(
       const party = isParty(event.target_id, ctx);
       if (event.condition === 'dead') {
         return {
-          text: party ? `${target} dies!` : `${target} dies.`,
+          text: `${target} dies.`,
           category: 'death',
           tone: party ? 'danger' : 'good',
           icon: 'skull',
@@ -1217,7 +1217,7 @@ function describeKnown(
       const party = isParty(event.target_id, ctx);
       if (event.code === 'combat.death.permanent') {
         return {
-          text: party ? `${target} is destroyed for good!` : `${target} is destroyed for good.`,
+          text: `${target} is destroyed for good.`,
           category: 'death',
           tone: party ? 'danger' : 'good',
           icon: 'skull',
@@ -1227,7 +1227,7 @@ function describeKnown(
       // Since osrlib 2.12, the event says when poison killed the creature. An older event says nothing of it.
       const dies = event.poison === true ? 'dies of poison' : 'dies';
       return {
-        text: party ? `${target} ${dies}!` : `${target} ${dies}.`,
+        text: `${target} ${dies}.`,
         category: 'death',
         tone: party ? 'danger' : 'good',
         icon: 'skull',
@@ -1257,7 +1257,7 @@ function describeKnown(
       if (event.code === 'combat.drain.slain') {
         return {
           text: party
-            ? `${target} is drained of every level and dies!`
+            ? `${target} is drained of every level and dies.`
             : `${target} is drained of every Hit Die and dies.`,
           detail: event.spawn_consequence ?? undefined,
           category: 'death',
@@ -1351,7 +1351,7 @@ function describeKnown(
       const manual = !event.manual
         ? ''
         : ctx.noReferee === true
-          ? " The game doesn't play out this spell, so nothing changes."
+          ? " The game doesn't play out this spell."
           : ' The referee adjudicates the effect.';
       const mode = spellModeName(
         event.spell_id,
@@ -2096,14 +2096,14 @@ function describeKnown(
           };
         case 'exploration.light.dawn':
           return {
-            text: 'Dawn breaks, and the party can see by daylight.',
+            text: 'Dawn breaks.',
             category: 'light',
             tone: 'good',
             icon: 'sun',
           };
         case 'exploration.light.dusk':
           return {
-            text: 'Dusk falls, and the daylight fades.',
+            text: 'Dusk falls.',
             category: 'light',
             tone: 'bad',
             icon: 'moon',
@@ -2123,7 +2123,7 @@ function describeKnown(
               : restKindLabel(event.kind).toLowerCase();
       if (event.code === 'exploration.rest.interrupted') {
         return {
-          text: `The party's rest is interrupted. It had planned to rest for ${length}.`,
+          text: "The party's rest is interrupted.",
           category: 'exploration',
           tone: 'bad',
           icon: 'rest',
@@ -2309,13 +2309,13 @@ function describeKnown(
     case 'exhaustion':
       return event.code === 'encounter.exhaustion.gained'
         ? {
-            text: 'The party is exhausted from running and fights at -2 to attack, damage, and armour class.',
+            text: 'The party is exhausted from running.',
             category: 'encounter',
             tone: 'bad',
             icon: 'run',
           }
         : {
-            text: 'The party catches its breath, and the exhaustion fades.',
+            text: 'The party is no longer exhausted.',
             category: 'encounter',
             tone: 'good',
             icon: 'rest',
@@ -2469,7 +2469,7 @@ function describeKnown(
       // The players see the member slip away, but not whether the monsters noticed. The roll is the referee's.
       const who = memberName(event.character_id, ctx);
       return {
-        text: `${who} slips into the shadows to hide.`,
+        text: `${who} tries to hide in shadows.`,
         detail:
           ctx.noReferee === true ? 'The game rolls in secret.' : 'The referee rolls for the hide in secret.',
         category: 'battle',
@@ -2876,7 +2876,7 @@ function describeKnown(
       };
     case 'game_over':
       return {
-        text: 'The party has fallen, and the game is over.',
+        text: 'The party has fallen.',
         category: 'system',
         tone: 'danger',
         icon: 'skull',
@@ -2957,11 +2957,7 @@ function describeKnown(
     case 'adventure_completed': {
       const name = event.name || prettifyId(event.quest_id);
       return {
-        text: spoken(
-          `${name} is complete, and the party wins the adventure!`,
-          event.speaker,
-          event.narrative,
-        ),
+        text: spoken(`${name} is complete. The party wins the adventure.`, event.speaker, event.narrative),
         category: 'quest',
         tone: 'good',
         icon: 'star',

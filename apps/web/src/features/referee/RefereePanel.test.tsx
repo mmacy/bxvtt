@@ -211,7 +211,7 @@ describe('RefereePanel', () => {
     await user.click(screen.getByRole('tab', { name: 'Quick actions' }));
     await user.click(screen.getByRole('button', { name: /Spawn an NPC party/ }));
     const spawn = await screen.findByRole('button', { name: 'Spawn party' });
-    const sentence = 'You can spawn an NPC party only while exploring. The party is in town now.';
+    const sentence = 'You can spawn an NPC party only while exploring.';
     await waitFor(() => expect(spawn).toHaveAttribute('aria-disabled', 'true'));
     await waitFor(() => expect(spawn).toHaveAccessibleDescription(sentence));
     expect(screen.getAllByText(sentence).length).toBeGreaterThan(0);

@@ -87,7 +87,7 @@ describe('canSendCommand', () => {
     const sam = context('exploring', 'player');
     expect(canSendCommand(sam, 'enter_dungeon')).toEqual({
       allowed: false,
-      reason: 'You can enter a dungeon only in town. The party is exploring a dungeon now.',
+      reason: 'You can enter a dungeon only in town.',
     });
     expect(canSendCommand(sam, 'advance_time')).toEqual({
       allowed: false,

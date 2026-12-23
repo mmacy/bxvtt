@@ -138,7 +138,7 @@ test.describe('time of day', () => {
     await send(ruth.client, setup.table.id, { command_type: 'advance_time', n: 6, unit: 'turn' });
     await sam.page.getByRole('tab', { name: /^Feed/ }).click();
     await expect(
-      sam.page.getByRole('region', { name: 'Feed entries' }).getByText('Dusk falls, and the daylight fades.'),
+      sam.page.getByRole('region', { name: 'Feed entries' }).getByText('Dusk falls.'),
     ).toBeVisible();
     await expect(sam.page.getByRole('img', { name: 'Open sky, night' })).toBeVisible();
     await expect(dungeonMap(sam.page)).not.toHaveAttribute('data-daylight');

@@ -1069,9 +1069,7 @@ describe('fleeing', () => {
     expect(within(menu).getByRole('option', { name: /Run/ })).toHaveTextContent(
       'Wren is carrying too much to run.',
     );
-    expect(within(menu).getByRole('option', { name: /Drop food/ })).toHaveTextContent(
-      "Brenna is held and can't move.",
-    );
+    expect(within(menu).getByRole('option', { name: /Drop food/ })).toHaveTextContent('Brenna is held.');
   });
 });
 

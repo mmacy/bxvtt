@@ -498,7 +498,7 @@ test.describe('character wizard', () => {
     const hp = dialog.getByText(/You start with \d+ hit points?\./);
     await expect(hp).toBeVisible();
     await rollGold.click();
-    const gold = dialog.getByText(/You start with \d+ gold pieces? to spend on equipment\./);
+    const gold = dialog.getByText(/You start with \d+ gold pieces?\./);
     await expect(gold).toBeVisible();
     const hpText = (await hp.textContent()) ?? '';
     const goldText = (await gold.textContent()) ?? '';

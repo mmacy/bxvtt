@@ -426,7 +426,7 @@ test.describe('referee tools', () => {
     const place = await openQuickAction(ruth.page, 'Place the party');
     // Placing the party in an area says what it runs and what waits (R-527).
     await place.getByRole('radio', { name: 'Area' }).click();
-    await expect(place).toContainText('its triggers fire and its quests start, finish, or fail');
+    await expect(place).toContainText("The room's triggers fire and its quests start, finish, or fail");
     await place.getByRole('radio', { name: 'Cell' }).click();
     // A keyboard user presses the button, and the pick focuses the map with its cursor on the party's cell. Two
     // cells north is still the gatehouse stair.
