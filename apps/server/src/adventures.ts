@@ -440,6 +440,27 @@ export class AdventureCatalog {
    * @param samples - The sample files, when the caller has read them.
    */
   async list(tableId: string, samples?: Sample[]): Promise<AdventureListing[]> {
+    const uploaded = this.ctx.db
+      .all(`${LISTING_SELECT} WHERE table_id = ? ORDER BY uploaded_at DESC, rowid DESC`, tableId)
+      .map((row) => this.listing(row));
+    return [...(await this.serverListings(samples)), ...uploaded];
+  }
+
+  /**
+   * Finds one of the server's own adventures, a built-in or a sample, for a table that doesn't exist yet. It uploads
+   * nothing.
+   *
+   * @param adventureId - An `id` from {@link AdventureCatalog.list}.
+   * @throws ApiError `not_found` when the server has no such adventure.
+   */
+  async serverAdventure(adventureId: string): Promise<AdventureInfo> {
+    const listing = (await this.serverListings()).find((candidate) => candidate.id === adventureId);
+    if (listing === undefined) notFound('adventure', adventureId);
+    return listing.info;
+  }
+
+  /** The adventures that come with the server, which every table can play: the built-ins and the samples. */
+  private async serverListings(samples?: Sample[]): Promise<AdventureListing[]> {
     const builtins = (await this.builtinInfo()).map((info) => ({
       id: info.id ?? '',
       source: 'builtin' as const,
@@ -454,10 +475,7 @@ export class AdventureCatalog {
       uploaded_by: null,
       uploaded_at: null,
     }));
-    const uploaded = this.ctx.db
-      .all(`${LISTING_SELECT} WHERE table_id = ? ORDER BY uploaded_at DESC, rowid DESC`, tableId)
-      .map((row) => this.listing(row));
-    return [...builtins, ...sampleListings, ...uploaded];
+    return [...builtins, ...sampleListings];
   }
 
   /**

@@ -268,7 +268,7 @@ export class SaveService {
    * member ID.
    *
    * @param tableId - The table ID.
-   * @param user - The referee.
+   * @param user - The person who restores it. The answer is the game state for their role.
    * @param saveId - The save ID.
    */
   async restore(tableId: string, user: User, saveId: string): Promise<GameState> {
@@ -338,7 +338,7 @@ export class SaveService {
         session_id: session.id,
       });
       this.ctx.log.info({ table: tableId, save: saveId, session: session.id }, 'save restored');
-      return this.game.project(live, 'referee');
+      return this.game.project(live, this.ctx.tables.roleOf(tableId, user.id) ?? 'player');
     });
   }
 

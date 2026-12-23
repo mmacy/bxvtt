@@ -127,8 +127,8 @@ Both causes reach every member with the same code and `detail`, and neither name
 | Method and path | `BxvttClient` method | Authorization | Response |
 | --- | --- | --- | --- |
 | `GET /tables` | `listTables()` | User | `TableList` (includes `online_count`) |
-| `POST /tables` | `createTable(body)` | User (`host_key` required when configured) | `RefereeTableDetail` (a `TableDetail` with `invite_code`). The table starts with the user's default settings, if any. See [Table settings files and defaults](#table-settings-files-and-defaults). |
-| `GET /tables/{t}` | `getTable(tableId)` | Table member | `TableDetail`, with `invite_code` for a referee only |
+| `POST /tables` | `createTable(body)` | User (`host_key` required when configured) | `RefereeTableDetail` (a `TableDetail` with `invite_code`). A body with `kind: "no_referee"` and an `adventure_id` in place of `name` creates a [game with no referee](../architecture.md#games-with-no-referee). The table starts with the user's default settings, if any. See [Table settings files and defaults](#table-settings-files-and-defaults). |
+| `GET /tables/{t}` | `getTable(tableId)` | Table member | `TableDetail`, with `invite_code` for a referee, and for every member of a game with no referee |
 | `PATCH /tables/{t}` | `updateTable(tableId, body)` | Referee | `TableDetail`. See [Table rules](#table-rules) for the ruleset settings. |
 | `DELETE /tables/{t}` | `deleteTable(tableId)` | Referee | `204` |
 | `POST /tables/{t}/invite-code` | `regenerateInviteCode(tableId)` | Referee | `RefereeTableDetail` |
@@ -154,7 +154,7 @@ Both causes reach every member with the same code and `detail`, and neither name
 | `GET /characters/{id}` | `getCharacter(id)` | Owner, or referee of a table rostering the character | `bxapi` `StoredCharacter` |
 | `DELETE /characters/{id}` | `deleteCharacter(id)` | Owner | `204`. A character whose roster entry is in a running game's party stays (`409 game_active`). An entry that only waits goes with the character. |
 
-Every route that answers with a `TableDetail` builds it for the caller's role after the change, and the `table` message that follows is built for each recipient's role. Only a referee's copy has `invite_code`, so a player's `POST /join` response leaves out the code they just used. A referee who makes themselves a player gets a response without the code. A member whom a referee promotes receives the code in their new snapshot without reloading, and `RefereeTableDetail.parse` from `@bxvtt/shared/protocol` checks that a response has it.
+Every route that answers with a `TableDetail` builds it for the caller's role after the change, and the `table` message that follows is built for each recipient's role. At a refereed table, only a referee's copy has `invite_code`, so a player's `POST /join` response leaves out the code they just used. A referee who makes themselves a player gets a response without the code. A member whom a referee promotes receives the code in their new snapshot without reloading, and `RefereeTableDetail.parse` from `@bxvtt/shared/protocol` checks that a response has it.
 
 ### Rules, adventures, sessions, saves, feed, and annotations
 

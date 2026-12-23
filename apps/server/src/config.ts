@@ -33,6 +33,16 @@ export interface Config {
   /** Whether users may pass `seed` when they roll abilities or create characters. For tests and development. */
   allowCharacterSeeds: boolean;
   /**
+   * Whether a game with no referee may start with a `seed`. For tests. A person who chooses the seed can play the same
+   * game twice and know what comes.
+   */
+  allowGameSeeds: boolean;
+  /**
+   * Whether the server throws when a message to a game with no referee holds referee data. For tests. Without it, the
+   * server logs an error and sends nothing.
+   */
+  throwOnRefereeData: boolean;
+  /**
    * Rate limits. `createUser`, `join`, `failedAuth`, and `failedHostKey` count requests per network address (an
    * IPv6 address counts by its /64 prefix). `userWrites` counts every request that changes something,
    * `userPosts` counts feed posts and new annotations, `rosterOffers` counts the offers and withdrawals that write a
@@ -171,6 +181,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     adventuresDir: path(env.BXVTT_ADVENTURES_DIR ?? 'adventures'),
     logLevel: env.BXVTT_LOG_LEVEL ?? 'info',
     allowCharacterSeeds: env.BXVTT_ALLOW_CHARACTER_SEEDS === 'true',
+    allowGameSeeds: env.BXVTT_ALLOW_GAME_SEEDS === 'true',
+    throwOnRefereeData: false,
     rateLimits: {
       createUser: { capacity: 10 * relax, windowMs: 10 * 60_000 },
       join: { capacity: 20 * relax, windowMs: 10 * 60_000 },

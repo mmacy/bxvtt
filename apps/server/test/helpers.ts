@@ -65,6 +65,8 @@ export async function startServer(
     adventuresDir,
     logLevel: process.env.BXVTT_TEST_LOG ?? 'silent',
     allowCharacterSeeds: true,
+    allowGameSeeds: true,
+    throwOnRefereeData: true,
     ...overrides,
     rateLimits: {
       createUser: generous,

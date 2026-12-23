@@ -49,6 +49,7 @@ Relative paths resolve against the repository root.
 | `BXVTT_LOG_LEVEL` | `info` | Pino log level (`debug`, `info`, `warn`, `silent`, and so on). |
 | `BXVTT_RELAX_LIMITS` | `false` | Multiplies rate limits (except `failedHostKey`) by `100` for local test suites. Never enable on a public server. |
 | `BXVTT_ALLOW_CHARACTER_SEEDS` | `false` | Allows deterministic `seed` fields when rolling abilities or creating characters in tests. |
+| `BXVTT_ALLOW_GAME_SEEDS` | `false` | Allows a `seed` when a game with no referee starts, in tests. Never enable on a public server. |
 
 Each HTTP request logs one JSON line with method, query-stripped path, status, duration, user ID, and client IP, never tokens or request bodies. On `SIGINT` or `SIGTERM`, the server closes WebSockets with `1001`, closes SQLite, and exits.
 

@@ -24,6 +24,7 @@ import { GameService } from './game/service';
 import { registerHealthRoute } from './health';
 import { Hub } from './hub';
 import { registerNotesRoutes } from './notes';
+import { assertNoRefereeData, registerRefereeDataCheck, withoutEngineDetail } from './referee-data';
 import { registerRejoinRoutes, RejoinService } from './rejoin';
 import { registerRulesRoutes, RulesCache } from './rules';
 import { registerRulesetRoutes } from './rulesets';
@@ -37,6 +38,8 @@ import { registerWebSocket } from './ws';
 export interface Server {
   app: FastifyInstance;
   ctx: Context;
+  /** Every route the server registered, such as `GET /api/tables/:tableId`. */
+  routes: string[];
 }
 
 /** The Fastify error codes that mean the request body was malformed. */
@@ -111,6 +114,11 @@ export async function createServer(config: Config): Promise<Server> {
     });
   });
 
+  const routes: string[] = [];
+  app.addHook('onRoute', ({ method, url }) => {
+    for (const name of [method].flat()) if (name !== 'HEAD') routes.push(`${name} ${url}`);
+  });
+
   const db = new Database(config.dataDir);
   const bxapi = new BxapiClient(config.bxapiUrl, config.bxapiKey, config.bxapiTimeoutMs, app.log);
   const users = new UserStore(db);
@@ -146,6 +154,17 @@ export async function createServer(config: Config): Promise<Server> {
   ctx.hub = new Hub(
     (tableId, userId) => ctx.tables.roleOf(tableId, userId),
     (tableId) => ctx.hub.broadcast(tableId, { type: 'presence', presence: ctx.hub.presence(tableId) }),
+    (tableId, message) => {
+      if (ctx.tables.isRefereed(tableId)) return true;
+      try {
+        assertNoRefereeData(message);
+        return true;
+      } catch (error) {
+        app.log.error({ err: error, table: tableId, message: message.type }, 'kept back referee data');
+        if (config.throwOnRefereeData) throw error;
+        return false;
+      }
+    },
   );
   ctx.characters = new CharacterStore(ctx);
   ctx.feed = new FeedStore(ctx);
@@ -173,8 +192,10 @@ export async function createServer(config: Config): Promise<Server> {
     );
   });
 
+  registerRefereeDataCheck(app, ctx);
+
   app.setErrorHandler((error: FastifyError | Error, request, reply) => {
-    if (error instanceof ApiError) return sendApiError(reply, error);
+    if (error instanceof ApiError) return sendApiError(reply, withoutEngineDetail(ctx, request, error));
     if (error instanceof ZodError) {
       return sendApiError(
         reply,
@@ -258,5 +279,5 @@ export async function createServer(config: Config): Promise<Server> {
   app.addHook('onClose', async () => {
     db.close();
   });
-  return { app, ctx };
+  return { app, ctx, routes };
 }

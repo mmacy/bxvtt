@@ -96,6 +96,14 @@ export const RosterEntry = z.object({
 /** One character on the lobby roster. */
 export type RosterEntry = z.infer<typeof RosterEntry>;
 
+/**
+ * The kind of a table, which never changes. A `refereed` table has one or more referees. A `no_referee` table is a game
+ * that nobody referees: every member has the role `player`, and nobody ever receives referee data.
+ */
+export const TableKind = z.enum(['refereed', 'no_referee']);
+/** The kind of a table. */
+export type TableKind = z.infer<typeof TableKind>;
+
 /** Whether the table is in its lobby or playing a game. */
 export const TablePhase = z.enum(['lobby', 'playing']);
 /** Whether the table is in its lobby or playing a game. */
@@ -126,6 +134,8 @@ export type GameSummary = z.infer<typeof GameSummary>;
 export const TableSummary = z.object({
   id: TableId,
   name: z.string(),
+  /** The kind of table. Optional in the type so that older fixtures still compile. This server always sends it. */
+  kind: TableKind.optional(),
   role: Role,
   phase: TablePhase,
   member_count: z.number().int(),
@@ -142,16 +152,24 @@ export const TableSummary = z.object({
 export type TableSummary = z.infer<typeof TableSummary>;
 
 /**
- * Everything about a table except the game state: members, settings, roster, and, for a referee, the invite code.
+ * Everything about a table except the game state: members, settings, roster, and, for those who may read it, the
+ * invite code.
  * The `table` WebSocket message carries the same object, built for each recipient's role, so a client replaces its
  * copy with each one.
  */
 export const TableDetail = z.object({
   id: TableId,
   name: z.string(),
+  /** The kind of table. Optional in the type so that older fixtures still compile. This server always sends it. */
+  kind: TableKind.optional(),
   /**
-   * The invite code, grouped as `XXXXX-XXXXX-XXXXX-XXXXX`. The server sends it only to a referee of the table and
-   * omits it for a player. A member who becomes a referee receives it in the next `table` message, and a referee who
+   * The adventure that a `no_referee` game plays, as an ID from the server's own adventures, or `null` at a `refereed`
+   * table. Optional in the type so that older fixtures still compile. This server always sends it.
+   */
+  adventure_id: z.string().nullable().optional(),
+  /**
+   * The invite code, grouped as `XXXXX-XXXXX-XXXXX-XXXXX`. Every member of a `no_referee` game receives it. At a
+   * `refereed` table the server sends it only to a referee and omits it for a player. A member who becomes a referee receives it in the next `table` message, and a referee who
    * becomes a player stops receiving it.
    */
   invite_code: z.string().optional(),
@@ -167,8 +185,9 @@ export const TableDetail = z.object({
 export type TableDetail = z.infer<typeof TableDetail>;
 
 /**
- * A table as a referee receives it, with the invite code. `POST /api/tables` and
- * `POST /api/tables/{table_id}/invite-code` answer with this shape, because only a referee can call them.
+ * A table with its invite code, as a referee receives it. `POST /api/tables` and
+ * `POST /api/tables/{table_id}/invite-code` answer with this shape. So does every read of a `no_referee` game, because
+ * each member receives its code.
  */
 export const RefereeTableDetail = TableDetail.extend({ invite_code: z.string() });
 /** A table as a referee receives it, with the invite code. */
@@ -179,11 +198,24 @@ export const TableList = z.object({ items: z.array(TableSummary) });
 /** Response of `GET /api/tables`. */
 export type TableList = z.infer<typeof TableList>;
 
-/** Body of `POST /api/tables`. `host_key` is required when the server sets `BXVTT_HOST_KEY`. */
-export const CreateTableRequest = z.strictObject({
-  name: displayString(LIMITS.tableName),
-  host_key: z.string().max(200).optional(),
-});
+/**
+ * Body of `POST /api/tables`. Without a `kind`, the table is `refereed`: it has the `name` in the body, and the person
+ * who creates it is its referee. A `no_referee` game takes an `adventure_id` from the server's own adventures and has
+ * that adventure's name, and the person who creates it is a player. `host_key` is required for both kinds when the
+ * server sets `BXVTT_HOST_KEY`.
+ */
+export const CreateTableRequest = z.discriminatedUnion('kind', [
+  z.strictObject({
+    kind: z.literal('refereed').optional(),
+    name: displayString(LIMITS.tableName),
+    host_key: z.string().max(200).optional(),
+  }),
+  z.strictObject({
+    kind: z.literal('no_referee'),
+    adventure_id: z.string().min(1).max(200),
+    host_key: z.string().max(200).optional(),
+  }),
+]);
 /** Body of `POST /api/tables`. */
 export type CreateTableRequest = z.infer<typeof CreateTableRequest>;
 

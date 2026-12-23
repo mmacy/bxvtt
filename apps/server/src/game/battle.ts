@@ -400,7 +400,8 @@ export class BattleService {
    */
   async pushLocked(tableId: string): Promise<void> {
     const live = await this.game.current(tableId);
-    const referee = live === null ? null : await this.state(live, 'referee');
+    const referee =
+      live === null || !this.ctx.tables.isRefereed(tableId) ? null : await this.state(live, 'referee');
     const player = live === null ? null : await this.state(live, 'player');
     this.ctx.hub.send(tableId, ({ role }) => ({
       type: 'declarations',

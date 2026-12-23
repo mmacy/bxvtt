@@ -88,6 +88,8 @@ export class FeedStore {
   append(tableId: string, entry: NewFeedEntry): number {
     const to = entry.to ?? [];
     const createdAt = now();
+    // Nobody in a game with no referee may read a referee's copy, so the server doesn't keep one.
+    const referee = this.ctx.tables.isRefereed(tableId) ? entry.referee : undefined;
     this.ctx.db.run(
       `INSERT INTO feed (table_id, kind, user_id, visibility, to_json, created_at, data_json, referee_json)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -98,13 +100,13 @@ export class FeedStore {
       JSON.stringify(to),
       createdAt,
       JSON.stringify(entry.body),
-      entry.referee === undefined ? null : JSON.stringify(entry.referee),
+      referee === undefined ? null : JSON.stringify(referee),
     );
     const seq = num(this.ctx.db.get('SELECT last_insert_rowid() AS seq') ?? { seq: 0 }, 'seq');
     const base = { seq, created_at: createdAt, user_id: entry.userId, visibility: entry.visibility, to };
     this.ctx.hub.send(tableId, ({ userId, role }) => {
       if (!canSeeEntry(entry.visibility, to, entry.userId, userId, role)) return null;
-      const body = role === 'referee' && entry.referee !== undefined ? entry.referee : entry.body;
+      const body = role === 'referee' && referee !== undefined ? referee : entry.body;
       return { type: 'feed', entry: { ...base, ...body } as FeedEntry };
     });
     return seq;

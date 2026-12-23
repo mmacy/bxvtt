@@ -7,6 +7,7 @@ import type {
   Role,
   RosterEntry,
   TableDetail,
+  TableKind,
   TableSettings,
   TableSummary,
   User,
@@ -81,6 +82,32 @@ function creationRulesOf(row: Row): CreationRules | null {
   return parsed.success ? parsed.data : null;
 }
 
+/**
+ * The kind of a table.
+ *
+ * @param row - The table's row, with `refereed`.
+ */
+function kindOf(row: Row): TableKind {
+  return num(row, 'refereed') === 1 ? 'refereed' : 'no_referee';
+}
+
+/**
+ * The settings of a game with no referee. The settings that give someone else the referee's work, or that only a
+ * referee can stand in for, have one value: anyone who gives a member's orders sends the party's commands, a battle
+ * round resolves when everyone has declared, the server saves the game, and a player orders each companion.
+ *
+ * @param settings - The settings, such as the creator's default.
+ */
+function withNoReferee(settings: NewTableSettings): NewTableSettings {
+  return {
+    ...settings,
+    party_control: 'anyone',
+    auto_resolve: true,
+    autosave: true,
+    ruleset: { ...settings.ruleset, companion_control: 'player' },
+  };
+}
+
 /** The path parameters of a table route. */
 const TableParams = z.object({ tableId: z.string() });
 /** The path parameters of a member route. */
@@ -112,15 +139,32 @@ export class TableStore {
   }
 
   /**
-   * Looks up a user's role at a table.
+   * Whether a table has a referee. A game that was created with no referee never gets one. An ID that matches no table
+   * counts as refereed.
+   *
+   * @param tableId - The table ID.
+   */
+  isRefereed(tableId: string): boolean {
+    const row = this.db.get('SELECT refereed FROM tables WHERE id = ?', tableId);
+    return row === undefined || num(row, 'refereed') === 1;
+  }
+
+  /**
+   * Looks up a user's role at a table. Every member of a game with no referee is a player, whatever their row says.
    *
    * @param tableId - The table ID.
    * @param userId - The user ID.
    * @returns The role, or `null` when the user isn't a member.
    */
   roleOf(tableId: string, userId: string): Role | null {
-    const row = this.db.get('SELECT role FROM members WHERE table_id = ? AND user_id = ?', tableId, userId);
-    return row === undefined ? null : (str(row, 'role') as Role);
+    const row = this.db.get(
+      `SELECT m.role, t.refereed FROM members m JOIN tables t ON t.id = m.table_id
+        WHERE m.table_id = ? AND m.user_id = ?`,
+      tableId,
+      userId,
+    );
+    if (row === undefined) return null;
+    return num(row, 'refereed') === 1 ? (str(row, 'role') as Role) : 'player';
   }
 
   /**
@@ -152,14 +196,14 @@ export class TableStore {
   }
 
   /**
-   * Reads a table's settings.
+   * Reads a table's settings. A game with no referee has {@link withNoReferee}'s, whatever its row says.
    *
    * @param tableId - The table ID.
    */
   settings(tableId: string): TableSettings {
     const row = this.row(tableId);
     if (row === undefined) notFound('table', tableId);
-    return {
+    const stored: TableSettings = {
       party_control: str(row, 'party_control') as TableSettings['party_control'],
       caller_user_id: strOrNull(row, 'caller_user_id'),
       auto_resolve: num(row, 'auto_resolve') === 1,
@@ -168,6 +212,7 @@ export class TableStore {
       ability_score_rerolls: row.ability_score_rerolls === null ? null : num(row, 'ability_score_rerolls'),
       sub_par_restart: num(row, 'sub_par_restart') === 1,
     };
+    return num(row, 'refereed') === 1 ? stored : { ...withNoReferee(stored), caller_user_id: null };
   }
 
   /**
@@ -301,7 +346,8 @@ export class TableStore {
   }
 
   /**
-   * Builds the description of a table for a member. Only a referee's copy holds the invite code.
+   * Builds the description of a table for a member. At a refereed table only a referee's copy holds the invite code.
+   * In a game with no referee every member's does.
    *
    * @param tableId - The table ID.
    * @param role - The role of the member who receives it.
@@ -312,7 +358,9 @@ export class TableStore {
     return {
       id: str(row, 'id'),
       name: str(row, 'name'),
-      ...(role === 'referee' ? { invite_code: str(row, 'invite_code') } : {}),
+      kind: kindOf(row),
+      adventure_id: strOrNull(row, 'adventure_id'),
+      ...(role === 'referee' || kindOf(row) === 'no_referee' ? { invite_code: str(row, 'invite_code') } : {}),
       phase: strOrNull(row, 'session_id') === null ? 'lobby' : 'playing',
       settings: this.settings(tableId),
       members: this.members(tableId),
@@ -350,7 +398,8 @@ export class TableStore {
       .map((row) => ({
         id: str(row, 'id'),
         name: str(row, 'name'),
-        role: str(row, 'my_role') as Role,
+        kind: kindOf(row),
+        role: kindOf(row) === 'no_referee' ? 'player' : (str(row, 'my_role') as Role),
         phase: strOrNull(row, 'session_id') === null ? 'lobby' : 'playing',
         member_count: num(row, 'member_count'),
         online_count: this.ctx.hub.presence(str(row, 'id')).online.length,
@@ -415,21 +464,25 @@ export class TableStore {
   }
 
   /**
-   * Creates a table with the user as its referee and no caller.
+   * Creates a table with no caller. The creator is its referee, or a player in a game with no referee.
    *
    * @param name - The table's name.
    * @param user - The creator.
-   * @param settings - The settings the table starts with, such as the creator's default.
+   * @param start - The settings the table starts with, such as the creator's default. A game with no referee takes
+   *   {@link withNoReferee}'s.
+   * @param adventureId - The adventure of a game with no referee, as an ID from the adventure list, or `null` for a
+   *   refereed table.
    * @returns The table ID.
    */
-  create(name: string, user: User, settings: NewTableSettings): string {
+  create(name: string, user: User, start: NewTableSettings, adventureId: string | null): string {
+    const settings = adventureId === null ? start : withNoReferee(start);
     const id = newId('tbl');
     const created = now();
     this.db.transaction(() => {
       this.db.run(
         `INSERT INTO tables (id, name, invite_code, created_by, created_at, party_control, caller_user_id,
-         auto_resolve, autosave, ruleset_json, ability_score_rerolls, sub_par_restart)
-         VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?)`,
+         auto_resolve, autosave, ruleset_json, ability_score_rerolls, sub_par_restart, refereed, adventure_id)
+         VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?)`,
         id,
         name,
         newInviteCode(),
@@ -441,11 +494,14 @@ export class TableStore {
         JSON.stringify(settings.ruleset),
         settings.ability_score_rerolls,
         settings.sub_par_restart ? 1 : 0,
+        adventureId === null ? 1 : 0,
+        adventureId,
       );
       this.db.run(
-        "INSERT INTO members (table_id, user_id, role, joined_at) VALUES (?, ?, 'referee', ?)",
+        'INSERT INTO members (table_id, user_id, role, joined_at) VALUES (?, ?, ?, ?)',
         id,
         user.id,
+        adventureId === null ? 'referee' : 'player',
         created,
       );
     });
@@ -575,12 +631,23 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
         throw new ApiError('host_key_required', 'Enter the host key from the server host to create a table.');
       }
     }
+    // The server looks the adventure up before it counts, so that no other request comes between the count and the
+    // new table.
+    const { name, adventureId } =
+      body.kind === 'no_referee'
+        ? {
+            name: (await ctx.adventures.serverAdventure(body.adventure_id)).name,
+            adventureId: body.adventure_id,
+          }
+        : { name: body.name, adventureId: null };
     // A table counts while its creator is still one of its referees, so every table that counts is one the
-    // creator can open and delete. A creator who hands a table to another referee and leaves gets the slot back.
+    // creator can open and delete. A creator who hands a table to another referee and leaves gets the slot back. A
+    // game with no referee counts while its creator is a member.
     const created = num(
       ctx.db.get(
         `SELECT count(*) AS n FROM tables t
-           JOIN members m ON m.table_id = t.id AND m.user_id = t.created_by AND m.role = 'referee'
+           JOIN members m ON m.table_id = t.id AND m.user_id = t.created_by
+             AND (m.role = 'referee' OR t.refereed = 0)
           WHERE t.created_by = ?`,
         user.id,
       ) ?? { n: 0 },
@@ -593,9 +660,10 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
       );
     }
     // A new table starts from the creator's default settings, or from the built-in values without one.
-    const id = tables.create(body.name, user, ctx.tableDefaults.get(user.id) ?? newTableSettings());
+    const settings = ctx.tableDefaults.get(user.id) ?? newTableSettings();
+    const id = tables.create(name, user, settings, adventureId);
     request.log.info({ table: id, user: user.id }, 'table created');
-    return reply.status(201).send(tables.detail(id, 'referee'));
+    return reply.status(201).send(tables.detailFor(id, user.id));
   });
 
   app.get('/api/tables/:tableId', async (request) => {
