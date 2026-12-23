@@ -387,7 +387,8 @@ export function registerCharacterRoutes(app: FastifyInstance, ctx: Context): voi
           if (!ctx.tables.isRefereed(tableId) && entry.left_game !== true) {
             const playerId = ctx.tables.playerOf(tableId, entry.owner_user_id, memberId);
             if (playerId !== null && playerId !== user.id) {
-              const name = personName(ctx, playerId);
+              // A person who left the game learns that someone plays the character, and not who.
+              const name = ctx.tables.roleOf(tableId, user.id) === null ? null : personName(ctx, playerId);
               const game = String(ctx.tables.row(tableId)?.name ?? '');
               throw new ApiError(
                 'forbidden',

@@ -374,7 +374,7 @@ const DURING: Row[] = [
   [
     'takes Wren off the roster',
     (user, game) => user.client.removeFromRoster(game.id, game.wren),
-    'Wren is in a party. Leave them behind in town first.',
+    'The adventure has already begun.',
     'Alice plays Wren, so only Alice can take them out of the party.',
     'Alice plays Wren, so only Alice can take them out of the party.',
     none,
@@ -930,9 +930,7 @@ describe('a character that changes hands', () => {
     await bob.client.joinTable(invite);
     expect((await cass.client.getGame(id)).seats.map((seat) => seat.user_id)).toEqual([alice.id, null]);
     // The roster entry still names Bob, and the refusal doesn't say that Bob plays Odo.
-    expect(await refusal(cass.client.removeFromRoster(id, entry))).toBe(
-      'Odo is in a party. Leave them behind in town first.',
-    );
+    expect(await refusal(cass.client.removeFromRoster(id, entry))).toBe('The adventure has already begun.');
     await cass.client.setSeat(id, ODO, cass.id);
     expect(await refusal(bob.client.setSeat(id, ODO, bob.id))).toBe('Cass plays Odo.');
   });

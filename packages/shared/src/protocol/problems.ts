@@ -215,6 +215,8 @@ export const ProblemReason = z.enum([
   'adventure_rolled',
   /** `content_invalid`: the game service refuses the game's adventure, which is included with bxvtt. The host fixes it. */
   'adventure_included',
+  /** `content_invalid`: the game service refuses a dungeon that the game just rolled, so nothing was added. */
+  'roll_refused',
   /** `host_key_required`: the request had no key. `act` has what needs it. */
   'key_missing',
   /** `host_key_required`: the request's key is wrong. `act` has what needs the right one. */

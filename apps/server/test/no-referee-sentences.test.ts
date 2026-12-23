@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { isProblem } from '@bxvtt/shared/client';
-import type { Problem, ServerMessageOf, TownPlaceActivity } from '@bxvtt/shared/protocol';
+import type { Command, GameState, Problem, ServerMessageOf, TownPlaceActivity } from '@bxvtt/shared/protocol';
 import { BxapiProblem, BxapiUnreachable } from '../src/bxapi';
 import type { TestConnection, TestServer, TestUser } from './helpers';
 import {
@@ -11,6 +11,7 @@ import {
   createUser,
   startServer,
   TABLE_WORDS,
+  viewHere,
   waitFor,
 } from './helpers';
 import { markedAdventure } from './no-referee-adventure';
@@ -99,26 +100,73 @@ afterEach(() => {
 
 afterAll(() => server.close(), 60_000);
 
+/** Every route about one table. */
+const tableRoutes = (): string[] =>
+  server.server.routes.filter((route) => route.includes('/api/tables/:tableId'));
+
+/** A route as a request about a table, where every other ID matches nothing. */
+const requestFor = (route: string, id: string, memberId = 'character-0009') => {
+  const [method = '', url = ''] = route.split(' ');
+  const path = url
+    .replace(':tableId', id)
+    .replace(':kind', url.includes('/notes/') ? 'referee' : 'monsters')
+    .replace(':memberId', memberId)
+    .replace(':userId', alice.id)
+    .replace(/:\w+/g, 'missing');
+  return { method, path };
+};
+
+const must = async (user: TestUser, id: string, command: Record<string, unknown>): Promise<GameState> => {
+  const result = await user.client.sendCommand(id, command as never);
+  expect(result.rejections, JSON.stringify(command)).toEqual([]);
+  return result.game;
+};
+
+/** Does what only the engine's referee commands do, which no person in the game can. */
+const force = async (id: string, command: Command, by = alice): Promise<void> => {
+  const user = await by.client.me();
+  const result = await server.server.ctx.game.command(id, user, 'referee', { command }, 'req_force');
+  expect(result.rejections).toEqual([]);
+};
+
+const WREN = 'character-0001';
+const kill = (id: string, character_id: string, by = alice) =>
+  force(id, { command_type: 'damage_member', character_id, amount: 1000 }, by);
+
+/** Starts a game and takes the party to the goblin. */
+const meet = async (combat_mode: 'abstract' | 'tactical' = 'abstract'): Promise<Game> => {
+  const game = await gather();
+  const { id } = game;
+  if (combat_mode === 'tactical')
+    await alice.client.updateTable(id, { settings: { ruleset: { combat_mode } } });
+  await alice.client.startGame(id, { adventure_id: MILL, seed: 5 });
+  await must(alice, id, { command_type: 'enter_dungeon', dungeon_id: 'mill' });
+  await must(alice, id, EAST);
+  const beside = await must(alice, id, EAST);
+  await must(alice, id, { command_type: 'use_feature', feature_id: viewHere(beside)?.features[0]?.id });
+  expect((await must(alice, id, EAST)).mode).toBe('encounter');
+  return game;
+};
+
 describe('every refusal in a game with no referee', () => {
-  /** Asks every route of a table for something it refuses, as each person, and returns the problems. */
-  const refuseAll = async (id: string, bodies: unknown[]): Promise<Problem[]> => {
+  /**
+   * Asks every route of a table for something it refuses, as each person, and returns the problems.
+   *
+   * @param memberId - The member that a route names, which nobody in the party is unless a test says so.
+   * @param users - Who asks. Neither started the game, so nobody may delete it.
+   */
+  const refuseAll = async (
+    id: string,
+    bodies: unknown[],
+    memberId = 'character-0009',
+    users = [bob, cass],
+  ): Promise<Problem[]> => {
     const problems: Problem[] = [];
-    const routes = server.server.routes.filter(
-      (route) =>
-        route.includes('/api/tables/:tableId') &&
-        // These would end the game for the person who asks.
-        !/\/(leave|moved-place\/\w+[-\w]*)$/.test(route) &&
-        route !== 'DELETE /api/tables/:tableId',
-    );
+    // Nothing refuses a member who leaves.
+    const routes = tableRoutes().filter((route) => !route.endsWith('/leave'));
     for (const route of routes) {
-      const [method = '', url = ''] = route.split(' ');
-      const path = url
-        .replace(':tableId', id)
-        .replace(':kind', url.includes('/notes/') ? 'referee' : 'monsters')
-        .replace(':memberId', 'character-0009')
-        .replace(':userId', alice.id)
-        .replace(/:\w+/g, 'missing');
-      for (const user of [bob, cass])
+      const { method, path } = requestFor(route, id, memberId);
+      for (const user of users)
         for (const body of method === 'GET' || method === 'DELETE' ? [undefined] : bodies) {
           const response = await fetch(server.url + path, {
             method,
@@ -188,6 +236,119 @@ describe('every refusal in a game with no referee', () => {
     expect(await problemOf(spawn)).toMatchObject({ code: 'referee_command', detail: "That didn't work." });
   }, 120_000);
 
+  /** What the people ask for in a fight, most of which some moment of it refuses. */
+  const FIGHT = [
+    {},
+    { command: { command_type: 'engage_battle' } },
+    { command: { command_type: 'parley', character_id: WREN } },
+    { command: { command_type: 'evade' } },
+    { command: { command_type: 'turn_undead', character_id: WREN } },
+    { command: { command_type: 'cast_spell', character_id: WREN, spell_id: 'sleep' } },
+    { command: { command_type: 'resolve_battle_round', declarations: [] } },
+    { command: { command_type: 'declare_tactical_round', declarations: [] } },
+    { command: { command_type: 'end_tactical_turn', character_id: WREN } },
+    { command: { command_type: 'end_encounter' } },
+    { command: { command_type: 'travel_to_town' } },
+    { declaration: { character_id: WREN, action: 'hold' } },
+    { declaration: { action: 'attack', target_group_id: 'nobody', weapon_id: 'sword' } },
+    { fill_with_hold: true },
+    { round: 7 },
+    { answer: 'agree' },
+    { recipient_id: null },
+    { character_id: 'missing' },
+    { user_id: NOBODY },
+  ];
+
+  it.each(['abstract', 'tactical'] as const)(
+    'has no word of a table in an encounter and a battle (%s)',
+    async (mode) => {
+      const { id } = await meet(mode);
+      // These would end the encounter, and any member may do them.
+      const ends = /engage_battle|parley|evade|end_encounter/;
+      const inEncounter = await refuseAll(
+        id,
+        FIGHT.filter((body) => !ends.test(JSON.stringify(body))),
+        WREN,
+      );
+      checkWords(inEncounter);
+      expect(inEncounter.map(({ code }) => code)).toContain('not_in_battle');
+      expect(inEncounter.map(({ detail }) => detail)).toContain('Alice plays Wren.');
+      await must(alice, id, { command_type: 'engage_battle' });
+      checkWords(await refuseAll(id, FIGHT, WREN));
+      checkWords(await refuseAll(id, FIGHT));
+      if (mode === 'tactical') {
+        await alice.client.openTacticalRound(id);
+        checkWords(await refuseAll(id, FIGHT, WREN));
+      }
+      const early = await problemOf(bob.client.resolveRound(id, { fill_with_hold: true } as never));
+      expect(early.detail).not.toMatch(TABLE_WORDS);
+    },
+    120_000,
+  );
+
+  it('has no word of a table once the game is over, and when its player leaves', async () => {
+    const { id } = await begin();
+    // Outside town, nobody takes the character that Alice leaves out of the party.
+    await must(alice, id, { command_type: 'enter_dungeon', dungeon_id: 'mill' });
+    await alice.client.leaveTable(id);
+    // Nobody plays Wren, and Bob has the game now.
+    checkWords(await refuseAll(id, FIGHT, WREN, [cass]));
+    for (const member of [WREN, 'character-0002']) await kill(id, member, bob);
+    expect((await bob.client.getTable(id)).phase).toBe('finished');
+    // Cass has no character, and Bob's is dead.
+    const over = await refuseAll(id, FIGHT, WREN, [cass]);
+    checkWords(over);
+    expect(over.map(({ detail }) => detail)).toContain('Only Bob can delete this game.');
+    expect(
+      await problemOf(bob.client.sendCommand(id, { command_type: 'rest', kind: 'night' })),
+    ).toMatchObject({ no_referee: true });
+  }, 60_000);
+
+  it('has no word of a table for a person whose place moved to another browser', async () => {
+    const { id, invite } = await begin();
+    const visitor = await createUser(server, 'Visitor');
+    const { request_id } = await visitor.client.requestRejoin(invite, bob.id);
+    await alice.client.approveRejoin(id, request_id);
+    const moved = tableRoutes().filter((route) => !/\/(leave|take-back|accept)$/.test(route));
+    for (const route of moved) {
+      const { method, path } = requestFor(route, id);
+      const body = method === 'GET' || method === 'DELETE' ? {} : { body: '{}' };
+      const headers = {
+        authorization: `Bearer ${bob.token}`,
+        ...('body' in body ? { 'content-type': 'application/json' } : {}),
+      };
+      const response = await fetch(server.url + path, { method, headers, ...body });
+      const problem = (await response.json()) as Problem;
+      expect(response.status, route).toBe(404);
+      checkWords([problem]);
+    }
+    // The visitor has Bob's place, so there is nothing for them to take back or accept.
+    for (const route of ['take-back', 'accept']) {
+      const response = await fetch(`${server.url}/api/tables/${id}/moved-place/${route}`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${visitor.token}` },
+      });
+      if (!response.ok) checkWords([(await response.json()) as Problem]);
+    }
+    await bob.client.takePlaceBack(id);
+  }, 60_000);
+
+  it('has no word of a table for a visitor with the invite', async () => {
+    const { id, invite } = await gather();
+    const bobs = await tab(bob, id);
+    const visitor = await createUser(server, 'Dan');
+    const online = await problemOf(visitor.client.requestRejoin(invite, bob.id));
+    expect(online).toMatchObject({ code: 'rejoin_member_online', no_referee: true, name: 'Bob' });
+    bobs.close();
+    const gone = await problemOf(visitor.client.requestRejoin(invite, NOBODY));
+    expect(gone).toMatchObject({
+      code: 'not_found',
+      no_referee: true,
+      detail: "That's no longer here. Reload the page to see the game as it is now.",
+    });
+    checkWords([online, gone]);
+  });
+
   it('has no word of a table when the game service fails', async () => {
     const { id } = await begin();
     const { bxapi } = server.server.ctx;
@@ -248,10 +409,56 @@ describe('every refusal in a game with no referee', () => {
     expect(problem).not.toHaveProperty('no_referee');
   });
 
-  it("tells a stranger nothing about a game, not even that it's one", async () => {
-    const { id } = await gather();
+  it("tells a stranger and a person who was removed nothing about a game, not even that it's one", async () => {
+    const { id, invite } = await begin();
+    const ruth = await createUser(server, 'Ruth');
     const dan = await createUser(server, 'Dan');
-    expect(await problemOf(dan.client.getTable(id))).not.toHaveProperty('no_referee');
+    const table = await createTable(ruth, [cass]);
+    await alice.client.removeMember(id, cass.id);
+    await ruth.client.removeMember(table.id, cass.id);
+    /** What one person hears about a table, without the ID that they sent. */
+    const heard = async (user: TestUser, route: string, tableId: string, body: unknown) => {
+      const { method, path } = requestFor(route, tableId);
+      const noBody = method === 'GET' || method === 'DELETE';
+      const response = await fetch(server.url + path, {
+        method,
+        headers: {
+          authorization: `Bearer ${user.token}`,
+          ...(noBody ? {} : { 'content-type': 'application/json' }),
+        },
+        ...(noBody ? {} : { body: JSON.stringify(body) }),
+      });
+      const { request_id: _id, ...problem } = (await response.json()) as Problem;
+      return JSON.stringify([response.status, problem]).replaceAll(tableId, 'ID');
+    };
+    for (const route of tableRoutes())
+      for (const user of [dan, cass])
+        for (const body of [{}, { user_id: alice.id }, { command: EAST }]) {
+          const about = await heard(user, route, id, body);
+          expect(about, `${user.name}: ${route}`).toBe(await heard(user, route, table.id, body));
+          expect(about).not.toMatch(/no_referee|Alice|Wren/);
+        }
+    // The code that Cass knew ended with the removal, so it's a wrong one now, as any other is.
+    const { request_id: _old, ...old } = await problemOf(cass.client.joinTable(invite));
+    const { request_id: _wrong, ...wrong } = await problemOf(cass.client.joinTable('WRNG-CODE-0000'));
+    expect(old).toEqual(wrong);
+    expect(old).not.toHaveProperty('no_referee');
+  }, 60_000);
+
+  it("doesn't tell a person who left who plays a character of theirs now", async () => {
+    const { id } = await gather();
+    const mira = await createCharacter(cass, 'Mira', 'fighter', 31, id);
+    const { roster } = await cass.client.addToRoster(id, mira.id);
+    const entry = roster.at(-1)?.id ?? '';
+    await cass.client.setRosterPlayer(id, entry, bob.id);
+    const game = (await alice.client.getTable(id)).name;
+    expect((await problemOf(cass.client.deleteCharacter(mira.id))).name).toBe('Bob');
+    await cass.client.leaveTable(id);
+    expect(await problemOf(cass.client.deleteCharacter(mira.id))).toMatchObject({
+      reason: 'played_in_game',
+      name: null,
+      detail: `You can't delete Mira while someone else plays them in ${game}.`,
+    });
   });
 });
 
@@ -287,6 +494,22 @@ describe('a refusal that names what it is about', () => {
     expect(await problemOf(alice.client.setSeat(id, 'character-0001', NOBODY))).toMatchObject({
       detail: 'That person is no longer in this game.',
       name: null,
+    });
+  });
+
+  it('says which kind of follower a member is, when someone takes them out of the party', async () => {
+    const { id } = await begin();
+    const { payload } = JSON.parse(millFile) as { payload: { characters: { id: string }[] } };
+    await force(id, { command_type: 'join_party', character_ref: payload.characters[0]?.id });
+    const { view } = await alice.client.getGame(id);
+    const companion = view.party.find((member) => member.kind === 'companion');
+    expect(companion).toBeDefined();
+    expect(await problemOf(alice.client.removeGameMember(id, companion?.id ?? '', null))).toMatchObject({
+      code: 'forbidden',
+      reason: 'follower',
+      member_kind: 'companion',
+      character: companion?.name,
+      detail: `${companion?.name} is a companion and can't be taken out of the party.`,
     });
   });
 
@@ -432,7 +655,57 @@ describe('what a connection to a game with no referee hears', () => {
     });
   });
 
-  it('tells every browser of a restore but the one that asked', async () => {
+  it('says whose save was restored to everyone, with friends in the game', async () => {
+    const { id } = await begin();
+    const save = await alice.client.createSave(id, 'In town');
+    const tabs = [await tab(alice, id), await tab(bob, id)];
+    await cass.client.leaveTable(id);
+    await bob.client.setAway(id, true);
+    expect((await alice.client.askToRestore(id, save.id)).game).not.toBeNull();
+    for (const { messages } of tabs) {
+      const notice = () => messages.find((message) => message.type === 'notice');
+      await waitFor(() => notice() !== undefined);
+      expect(notice()).toMatchObject({ code: 'game_restored', detail: 'Alice restored a save.' });
+    }
+  });
+
+  it('gives a sign-in that the server lacks a reason, past the limit on those', async () => {
+    const strict = await startServer({ rateLimits: { failedAuth: { capacity: 1, windowMs: 60_000 } } });
+    try {
+      const signIn = async (): Promise<ServerMessageOf<'error'>> => {
+        const socket = new WebSocket(strict.wsUrl);
+        await new Promise((resolve) => socket.addEventListener('open', resolve));
+        const answer = new Promise<ServerMessageOf<'error'>>((resolve) =>
+          socket.addEventListener('message', (event) =>
+            resolve(JSON.parse(String(event.data)) as ServerMessageOf<'error'>),
+          ),
+        );
+        socket.send(JSON.stringify({ type: 'auth', token: 'bxt_guess', table_id: `tbl_${'A'.repeat(22)}` }));
+        return answer;
+      };
+      expect(await signIn()).toMatchObject({ code: 'unauthorized' });
+      const limited = await signIn();
+      expect(limited).toMatchObject({
+        code: 'rate_limited',
+        reason: 'unauthorized',
+        detail: 'Your sign-in expired. Choose your name on the home page to continue.',
+      });
+      expect(limited.retry_after).toBeGreaterThan(0);
+    } finally {
+      await strict.close();
+    }
+  });
+
+  it('keeps the words of a table with a referee for that table', async () => {
+    const ruth = await createUser(server, 'Ruth');
+    const table = await createTable(ruth, []);
+    const ruths = await tab(ruth, table.id);
+    for (let i = 0; i < 30; i += 1) ruths.connection.sendActivity(null);
+    await waitFor(() => errorsOf(ruths).length > 0);
+    expect(errorsOf(ruths)[0]?.detail).toBe('Too many attempts. Wait a moment.');
+  });
+
+  it('tells a person who plays alone of a restore in every browser but the one that asked', async () => {
     const { id } = await begin();
     await cass.client.leaveTable(id);
     await bob.client.leaveTable(id);
@@ -447,7 +720,7 @@ describe('what a connection to a game with no referee hears', () => {
       messages.flatMap((message) => (message.type === 'notice' ? [message] : []));
     await waitFor(() => notices(there).length > 0);
     expect(notices(there)).toEqual([
-      { type: 'notice', code: 'game_restored', detail: 'Alice restored a save.' },
+      { type: 'notice', code: 'game_restored', detail: 'Play continues from a save.' },
     ]);
     expect(notices(here)).toEqual([]);
   });

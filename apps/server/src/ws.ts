@@ -185,7 +185,7 @@ export function registerWebSocket(app: FastifyInstance, ctx: Context): void {
     const fail = (
       code: string,
       detail: string,
-      more: Pick<ServerMessageOf<'error'>, 'refused' | 'retry_after'> = {},
+      more: Omit<ServerMessageOf<'error'>, 'type' | 'code' | 'detail'> = {},
     ) => send({ type: 'error', code, detail, ...more });
 
     const authenticate = async (token: string, tableId: string, feedAfter: number | undefined) => {
@@ -201,7 +201,11 @@ export function registerWebSocket(app: FastifyInstance, ctx: Context): void {
           socket.close(WS_CLOSE_CODES.auth_failed, 'token retired');
           return;
         }
-        fail('rate_limited', error instanceof Error ? error.message : 'Too many attempts.');
+        const limited = error instanceof ApiError && error.code === 'rate_limited' ? error.extras : {};
+        fail('rate_limited', error instanceof Error ? error.message : 'Too many attempts.', {
+          ...(limited.reason === 'unauthorized' ? { reason: limited.reason } : {}),
+          ...(typeof limited.retry_after === 'number' ? { retry_after: limited.retry_after } : {}),
+        });
         socket.close(WS_CLOSE_CODES.rate_limited, 'rate limited');
         return;
       }
@@ -350,7 +354,12 @@ export function registerWebSocket(app: FastifyInstance, ctx: Context): void {
         case 'stop_walk': {
           const wait = ctx.activities.limit(current.tableId, current.userId);
           if (wait > 0) {
-            fail('rate_limited', actingTooFast(wait), { refused: message.type, retry_after: wait });
+            const detail = ctx.tables.words(
+              current.tableId,
+              'Too many attempts. Wait a moment.',
+              actingTooFast(wait),
+            );
+            fail('rate_limited', detail, { refused: message.type, retry_after: wait });
             return;
           }
           if (message.type === 'activity') ctx.activities.report(current, message.activity);

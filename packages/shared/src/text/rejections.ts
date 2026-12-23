@@ -1149,7 +1149,7 @@ export interface DescribeRejectionOptions {
 
 /**
  * Describe a rejection in one or two sentences for the player who made the choice. A code that this module
- * doesn't know gets a sentence built from the code's words.
+ * doesn't know gets a sentence built from the code's words, and in a game with no referee, "That didn't work."
  *
  * @param rejection A rejection from a command outcome, with `code` and `params`.
  * @param ctx Names for the IDs in the params. Defaults to an empty context.
@@ -1162,7 +1162,8 @@ export function describeRejection(
 ): string {
   const key = rejectionTemplateKey(rejection);
   const template = Object.hasOwn(REJECTION_TEMPLATES, key) ? REJECTION_TEMPLATES[key] : undefined;
-  if (template === undefined) return fallbackRejectionText(rejection.code);
+  if (template === undefined)
+    return ctx.noReferee === true ? "That didn't work." : fallbackRejectionText(rejection.code);
   return removeDashes(renderTemplate(template, withContextParams(rejection, ctx, options.command), ctx));
 }
 
@@ -1214,8 +1215,11 @@ export function storyTemplate(key: string): Template | null {
 
 /** Words a refusal for the story, or returns an empty string for one that the story doesn't have. */
 function storySentence({ code, params }: RecordedRejection, ctx: TextContext): string {
+  // An author's refusal reads as the author wrote it.
+  if (code.endsWith('.gate_refused') && typeof params.refusal === 'string' && params.refusal.trim() !== '')
+    return params.refusal;
   const template = storyTemplate(rejectionTemplateKey({ code, params }));
-  return template === null ? '' : removeDashes(renderTemplate(template, params, ctx));
+  return template === null ? '' : capitalizeFirst(removeDashes(renderTemplate(template, params, ctx)));
 }
 
 /**
@@ -1262,7 +1266,7 @@ export function describeRecordedRejections(
   ctx: TextContext,
 ): string {
   const lines = rejections.map((each) => storySentence(each, ctx)).filter((line) => line !== '');
-  return [...new Set(lines)].map(capitalizeFirst).join(' ');
+  return [...new Set(lines)].join(' ');
 }
 
 /** Describe every rejection of an outcome, dropping repeats and joining them into a list of sentences. */

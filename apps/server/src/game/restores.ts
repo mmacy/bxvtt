@@ -72,7 +72,7 @@ export class RestoreQuestions {
    * @param tableId - The game's table ID.
    * @param user - The person who wants to restore it.
    * @param saveId - The save ID.
-   * @param signInId - The sign-in of the person's browser, which shows the restore by itself and gets no notice of it.
+   * @param signInId - The sign-in of the person's browser, which gets no notice of the restore when they play alone.
    * @returns The restored game, or the question.
    * @throws ApiError `not_found` for a save of another game, `forbidden` when the person stepped away,
    *   `restore_pending` while another question is open, or what the restore failed with.

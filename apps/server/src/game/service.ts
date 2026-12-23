@@ -1155,7 +1155,10 @@ export class GameService {
     this.ctx.tables.notePlayed(tableId, null);
     // The session the restore replaced is unreachable now. Its saves are documents of their own, so they stay.
     await this.ctx.janitor.retireSessionsLocked(tableId);
-    const name = personName(this.ctx, user.id);
+    const refereed = this.ctx.tables.isRefereed(tableId);
+    // Nobody else hears of what a person who plays alone did, so the sentence names nobody.
+    const alone = !refereed && this.ctx.tables.members(tableId).length < 2;
+    const name = alone ? null : personName(this.ctx, user.id);
     this.ctx.hub.broadcast(
       tableId,
       {
@@ -1167,8 +1170,8 @@ export class GameService {
           name === null ? 'Play continues from a save.' : `${name} restored a save.`,
         ),
       },
-      // The person who restores a save of a game with no referee sees it happen in that browser.
-      this.ctx.tables.isRefereed(tableId) ? null : signInId,
+      // A person who plays alone sees the restore happen in the browser that asked for it.
+      alone ? signInId : null,
     );
     this.ctx.tables.broadcastTable(tableId);
     await this.pushStateLocked(tableId);
@@ -1850,7 +1853,11 @@ export class GameService {
       () => ({
         type: 'notice',
         code: 'table_changed',
-        detail: "Someone acted first, so your action wasn't applied.",
+        detail: this.ctx.tables.words(
+          tableId,
+          "Someone acted first, so your action wasn't applied.",
+          CHANGED_BEFORE.unnamed,
+        ),
       }),
       userId,
     );

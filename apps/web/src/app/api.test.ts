@@ -270,7 +270,20 @@ describe('describeProblem in a game with no referee', () => {
       'That person is no longer in this game',
     );
     expect(read('not_found', { resource: 'question' })[0]).toBe('The question ended before you answered');
-    expect(read('not_found', { resource: 'adventure' })[0]).toBe("This adventure isn't in your adventures");
+    expect(read('not_found', { resource: 'adventure' }, "This adventure isn't in your adventures.")).toEqual([
+      "This adventure isn't in your adventures",
+      '',
+    ]);
+    // An adventure that a game had is as gone as anything else.
+    const gone = "That's no longer here. Reload the page to see the game as it is now.";
+    expect(read('not_found', { resource: 'adventure' }, gone)).toEqual([
+      "That's no longer here",
+      'Reload the page to see the game as it is now.',
+    ]);
+    expect(read('duplicate_character', {}, 'That character is already in the party.')).toEqual([
+      'That character is already in the party',
+      '',
+    ]);
   });
 
   it('tells a missing key from a wrong one, and what needs it', () => {
@@ -315,6 +328,25 @@ describe('describeProblem in a game with no referee', () => {
     expect(read('content_invalid', { reason: 'adventure_rolled' })).toEqual([
       "This dungeon can't be played",
       'Roll a new one.',
+    ]);
+    expect(read('content_invalid', { reason: 'problems', problem_count: 4 })).toEqual([
+      "This adventure can't be played",
+      'It has 4 problems. Ask its author for a corrected copy.',
+    ]);
+    expect(read('content_invalid', { reason: 'problems', problem_count: 1 })[1]).toBe(
+      'It has 1 problem. Ask its author for a corrected copy.',
+    );
+    expect(read('content_invalid', { reason: 'not_adventure' })).toEqual([
+      "This file isn't an adventure",
+      '',
+    ]);
+    expect(read('content_invalid', { reason: 'roll_refused' })).toEqual([
+      "The game rolled a dungeon it can't play",
+      'Roll again, and tell the server host if it keeps happening.',
+    ]);
+    expect(read('version_unsupported')).toEqual([
+      'This adventure file was made for a newer version of the game service',
+      'Ask the server host to update the game service.',
     ]);
     expect(read('content_invalid', { reason: 'adventure_included' })).toEqual([
       "The game service can't load this adventure",

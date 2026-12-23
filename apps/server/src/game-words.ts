@@ -28,15 +28,20 @@ export const BUSY = {
   game: 'The game is busy with another action. Try again in a moment.',
 } as const;
 
-/** The sentence of a refusal in a game with no referee, where code with no table at hand wrote one for a table. */
-function sentenceInGame({ code, extras, message }: ApiError): string {
+/**
+ * The sentence of a refusal in a game with no referee, where code with no table at hand wrote one for a table.
+ *
+ * @param error - The refusal.
+ * @param ownAdventures - Whether the request chose from the person's own adventures.
+ */
+function sentenceInGame({ code, extras, message }: ApiError, ownAdventures: boolean): string {
   if (message === BUSY.table) return BUSY.game;
   if (code === 'bxapi_storage_full') return STORAGE_FULL;
   if (code === 'not_found') {
-    if (extras.resource === 'adventure') return "This adventure isn't in your adventures.";
-    // The names of the parts of a table with a referee, which a person in a game never reads.
     const { resource } = extras;
-    if (resource === 'table' || resource === 'seat' || resource === 'roster entry') return NO_LONGER_HERE;
+    if (resource === 'adventure' && ownAdventures) return "This adventure isn't in your adventures.";
+    // The other sentences name a part of a table, such as a seat, a member, or a roster entry.
+    if (resource !== undefined && resource !== 'question') return NO_LONGER_HERE;
   }
   // Nobody in the game is a referee, and no screen offers a referee's act.
   const forReferee = code === 'referee_required' || code === 'referee_command';
@@ -48,11 +53,12 @@ function sentenceInGame({ code, extras, message }: ApiError): string {
  * own words for such a game too. Most sentences are right already, because the code that throws them knows the table.
  *
  * @param error - The refusal.
+ * @param ownAdventures - Whether the request chose from the person's own adventures.
  */
-export function inGame(error: ApiError): ApiError {
+export function inGame(error: ApiError, ownAdventures = false): ApiError {
   return new ApiError(
     error.code,
-    sentenceInGame(error),
+    sentenceInGame(error, ownAdventures),
     { ...error.extras, no_referee: true },
     { status: error.status, headers: error.headers },
   );
@@ -114,5 +120,8 @@ function isAboutGame(ctx: Context, request: FastifyRequest): boolean {
  * @param error - The refusal.
  */
 export function wordedFor(ctx: Context, request: FastifyRequest, error: ApiError): ApiError {
-  return isAboutGame(ctx, request) ? inGame(error) : error;
+  if (!isAboutGame(ctx, request)) return error;
+  // The other routes about a game name the adventure that the game already has.
+  const { url = '' } = request.routeOptions;
+  return inGame(error, url.startsWith('/api/adventures') || url === '/api/tables');
 }

@@ -17,8 +17,8 @@ import { CreateRejoinRequest, RejoinLookupRequest, RejoinStatusRequest } from '@
 import { rateLimited } from './auth';
 import type { Context } from './context';
 import { str, strOrNull } from './db';
-import { ApiError, notFound, parseBody } from './errors';
-import { NOT_OFFERED } from './game-words';
+import { ApiError, missing, notFound, parseBody } from './errors';
+import { inGame, NOT_OFFERED } from './game-words';
 import { hashToken, normalizeInviteCode } from './ids';
 import { addressKey } from './util';
 
@@ -220,10 +220,13 @@ export class RejoinService {
     const body = parseBody(CreateRejoinRequest, request);
     const table = this.tableFor(body.invite_code);
     const role = this.ctx.tables.roleOf(table.id, body.user_id);
-    if (role === null) notFound('member', body.user_id);
     const refereed = this.ctx.tables.isRefereed(table.id);
+    if (role === null) {
+      const gone = missing('member', body.user_id);
+      // The visitor holds the invite, so a refusal may say which kind of game it is.
+      throw refereed ? gone : inGame(gone);
+    }
     const name = this.ctx.users.get(body.user_id)?.name ?? '';
-    // The visitor holds the invite, so a refusal may say which kind of game it is.
     const about = refereed ? {} : { no_referee: true, name: name.trim() === '' ? null : name };
     // At a table with a referee, the visitor becomes the member, so who the visitor was doesn't count.
     const visitor = refereed ? null : this.ctx.auth.visitor(request);
@@ -272,6 +275,7 @@ export class RejoinService {
       throw new ApiError(
         'rejoin_pending',
         'Too many rejoin requests are already pending from this IP address. Wait for one to finish.',
+        refereed ? {} : { no_referee: true },
       );
     }
     const made = refereed || visitor !== null ? null : this.makeProfile(address);

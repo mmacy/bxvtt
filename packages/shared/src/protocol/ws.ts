@@ -260,6 +260,9 @@ export const ServerHeartbeatMessage = z.object({ type: z.literal('heartbeat'), s
  * With `rate_limited` after a message that the client may send again, `refused` has the type of that message and
  * `retry_after` has the seconds to wait. A person who pressed **Stop** hears of a refused `stop_walk`. Nothing that a
  * person did failed when the server drops an `activity`, so a client shows nothing for it.
+ *
+ * With `rate_limited` in answer to `auth`, `reason` is `unauthorized` when the server doesn't have the sign-in either, so
+ * waiting doesn't help.
  */
 export const ErrorMessage = z.object({
   type: z.literal('error'),
@@ -267,6 +270,7 @@ export const ErrorMessage = z.object({
   detail: z.string(),
   refused: z.enum(['activity', 'stop_walk', 'ping', 'resync']).optional(),
   retry_after: z.number().int().optional(),
+  reason: z.enum(['unauthorized']).optional(),
 });
 
 /**

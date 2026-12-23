@@ -407,6 +407,23 @@ function textForReason(problem: Problem): ProblemText | null {
         title: "The game service can't load this adventure",
         detail: 'Ask the server host to update bxvtt.',
       };
+    case 'roll_refused':
+      return {
+        title: "The game rolled a dungeon it can't play",
+        detail: 'Roll again, and tell the server host if it keeps happening.',
+      };
+    // Only a person who adds a file of their own gets a count. A referee gets the list of problems.
+    case 'not_adventure':
+      return { title: "This file isn't an adventure", detail: '' };
+    case 'problems': {
+      const n = problem.problem_count;
+      return n === undefined
+        ? null
+        : {
+            title: "This adventure can't be played",
+            detail: `It has ${count(n, 'problem')}. Ask its author for a corrected copy.`,
+          };
+    }
     case 'name_empty':
       return refused('It has no name.');
     case 'name_too_long':
@@ -469,14 +486,20 @@ function textInGame(problem: Problem): ProblemText | null {
     case 'referee_required':
       return problem.detail.startsWith(UNKNOWN_PROBLEM.title) ? null : wholeSentence(problem.detail);
     case 'game_active':
+    case 'duplicate_character':
     case 'restore_pending':
       return wholeSentence(problem.detail);
+    // Of the files that a person in such a game adds, only an adventure has a version.
+    case 'version_unsupported':
+      return {
+        title: 'This adventure file was made for a newer version of the game service',
+        detail: 'Ask the server host to update the game service.',
+      };
     case 'not_found':
       if (problem.resource === 'question')
         return { title: 'The question ended before you answered', detail: '' };
-      return problem.resource === 'adventure'
-        ? { title: "This adventure isn't in your adventures", detail: '' }
-        : null;
+      // The server says which: an adventure of the person's own, or something of the game's that is gone.
+      return problem.resource === 'adventure' ? wholeSentence(problem.detail) : null;
     case 'walk_stopped':
       return problem.acted_first === undefined
         ? wholeSentence(problem.detail)

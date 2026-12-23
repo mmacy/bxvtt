@@ -33,7 +33,7 @@ import {
 } from '@bxvtt/shared/protocol';
 import type { Context } from './context';
 import { NOT_OFFERED } from './game-words';
-import { checkMayHandOver, checkMayManage, personName } from './game/authority';
+import { checkMayHandOver, checkMayManage, personName, playedBy } from './game/authority';
 import type { GameProgress } from './game/progress';
 import { clearOwnerFromSaves, readSeats } from './game/seats';
 import type { Row } from './db';
@@ -159,7 +159,8 @@ export const ROSTER_PLACES = 20;
  * @param character - The character's name.
  */
 export function onlyPlayerRemoves(ctx: Context, playerId: string, character: string): ApiError {
-  const name = personName(ctx, playerId) ?? 'Someone else';
+  const name = personName(ctx, playerId);
+  if (name === null) return playedBy(ctx, playerId, character);
   return new ApiError(
     'forbidden',
     `${name} plays ${character}, so only ${name} can take them out of the party.`,
@@ -1312,7 +1313,14 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
         body.character_id,
       );
       if (existing !== undefined)
-        throw new ApiError('duplicate_character', 'That character is already on the party roster.');
+        throw new ApiError(
+          'duplicate_character',
+          tables.words(
+            tableId,
+            'That character is already on the party roster.',
+            'That character is already in the party.',
+          ),
+        );
       tables.checkRosterRoom(tableId);
       if (tables.game(tableId) !== null) takeOffer(user.id);
       tables.addRosterEntry(tableId, body.character_id, user.id);
@@ -1351,6 +1359,7 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
       }
       // During a game, only a character that waits for the referee leaves the roster. One in the party stays.
       if (listed?.member_id !== null && listed?.member_id !== undefined) {
+        if (!tables.isRefereed(tableId)) tables.requireLobby(tableId);
         throw new ApiError(
           'game_active',
           await ctx.game.inPartyRefusal(tableId, user, listed.member_id, listed.name),

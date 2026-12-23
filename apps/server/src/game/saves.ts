@@ -315,13 +315,13 @@ export class SaveService {
       (maker === null || tables.roleOf(tableId, maker) === null)
     )
       return row;
-    const name = (maker === null ? null : personName(this.ctx, keeper ?? maker)) ?? 'Someone else';
+    const name = maker === null ? null : personName(this.ctx, keeper ?? maker);
     throw new ApiError(
       'forbidden',
       tables.words(
         tableId,
         'Only the member who created this save or a referee can rename or delete it.',
-        `${name} made this save, so only ${name} can rename or delete it.`,
+        `${name ?? 'Someone else'} made this save, so only ${name ?? 'someone else'} can rename or delete it.`,
       ),
     );
   }
@@ -347,7 +347,7 @@ export class SaveService {
    * @param tableId - The table ID.
    * @param user - The person who restores it.
    * @param saveId - The save ID.
-   * @param signInId - The sign-in of the browser that asked. In a game with no referee it gets no notice of the restore.
+   * @param signInId - The sign-in of the browser that asked. It gets no notice of the restore when the person plays alone.
    * @throws ApiError `restore_not_saved` when the server couldn't save the current moment.
    */
   async restoreLocked(

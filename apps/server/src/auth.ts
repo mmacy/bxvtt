@@ -167,7 +167,8 @@ export class Auth {
     if (ended !== null) throw ended;
     if (blocked > 0)
       throw rateLimited(
-        'Too many failed sign-in attempts from this IP address. Try again later.',
+        // Waiting doesn't bring the sign-in back, so the sentence is the one for a sign-in that the server doesn't have.
+        'Your sign-in expired. Choose your name on the home page to continue.',
         blocked,
         'unauthorized',
       );

@@ -149,7 +149,8 @@ describe('a person with nobody else here', () => {
     const [safety] = await automatic(id);
     expect(safety).toMatchObject({ label: SAFETY, created_by: null, mode: 'exploring' });
     expect((await alice.client.askToRestore(id, safety?.id ?? '')).game?.mode).toBe('exploring');
-    // Another browser of Alice's hears of it, and the one that asked shows it by itself.
+    const notice = open.alice.messages.find((message) => message.type === 'notice');
+    expect(notice).toMatchObject({ code: 'game_restored', detail: 'Alice restored a save.' });
   });
 
   it('restores nothing while they have stepped away, when the others are here', async () => {

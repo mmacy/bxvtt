@@ -172,7 +172,7 @@ function rollError(error: unknown): unknown {
   ) {
     return converted;
   }
-  return new ApiError('content_invalid', REFUSED_DOCUMENT.rolledForPerson);
+  return new ApiError('content_invalid', REFUSED_DOCUMENT.rolledForPerson, { reason: 'roll_refused' });
 }
 
 /** Converts what went wrong when the server read the body of an added file. */

@@ -69,6 +69,21 @@ describe('rejections in a feed entry', () => {
     ]);
   });
 
+  it("keep an author's refusal as the author wrote it", () => {
+    const refusal = 'the winch groans — you hear water below';
+    for (const code of ['exploration.door.gate_refused', 'exploration.feature.gate_refused']) {
+      const recorded = recordRejections([{ code, params: { refusal } }], emptyContext());
+      expect(describeRecordedRejections(recorded, emptyContext())).toBe(refusal);
+    }
+  });
+
+  it('give a code with no sentence no entry, and only a table with a referee its words', () => {
+    const refused = [{ code: 'some.new.code', params: {} }];
+    expect(recordRejections(refused, emptyContext())).toEqual([]);
+    expect(describeRejectionsText(refused, emptyContext())).toBe("You can't do that: new code.");
+    expect(describeRejectionsText(refused, { ...emptyContext(), noReferee: true })).toBe("That didn't work.");
+  });
+
   it('never say you, and never tell the reader what to do', () => {
     const texts = Object.keys(REJECTION_TEMPLATES).flatMap((key) => {
       const template = storyTemplate(key);
