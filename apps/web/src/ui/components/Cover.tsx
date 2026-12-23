@@ -27,6 +27,8 @@ export interface CoverProps {
   headingLevel?: 1 | 2 | 3 | 4 | 'none';
   /** The id of the name on the plate, for `aria-labelledby`. */
   nameId?: string;
+  /** The id of the party line on the plate, for `aria-describedby`. */
+  lineId?: string;
   className?: string;
 }
 
@@ -42,6 +44,7 @@ export function Cover({
   size = 'md',
   headingLevel = 'none',
   nameId,
+  lineId,
   className,
 }: CoverProps) {
   const [failed, setFailed] = useState<string | null>(null);
@@ -65,7 +68,11 @@ export function Cover({
         {name}
       </Name>
       <span className={styles.rule} aria-hidden="true" />
-      {line && <p className={styles.line}>{line}</p>}
+      {line && (
+        <p id={lineId} className={styles.line}>
+          {line}
+        </p>
+      )}
     </Parchment>
   );
 }

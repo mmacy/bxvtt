@@ -29,6 +29,15 @@
   -webkit-line-clamp: 2;
 }
 
+/* The live region while it has nothing to say. */
+.silent {
+  position: absolute;
+}
+
+.line[data-empty]:focus-visible {
+  outline: none;
+}
+
 .label {
   font-weight: var(--weight-semibold);
   color: var(--color-text);

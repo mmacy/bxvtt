@@ -21,9 +21,12 @@ export interface AskAnswer {
 }
 
 export interface AskCardProps {
-  /** The question in one sentence, such as "Ana wants to restore “The crypt”, saved at Day 1, 14:20." */
+  /**
+   * The question in one sentence, such as "Ana wants to restore “The crypt”, saved at Day 1, 14:20." For the person who
+   * asked, it is the wait, such as "Waiting for Ben and Cy to agree."
+   */
   children: ReactNode;
-  /** A second line that helps the person decide. */
+  /** A second line that helps the person decide. A screen reader hears it with the question. */
   detail?: ReactNode;
   /** Who asks. The avatar has no accessible name, so the question names them. */
   asker?: Omit<AskPerson, 'id'>;
@@ -42,7 +45,7 @@ export interface AskCardProps {
   people?: readonly AskPerson[];
   /**
    * How a screen reader learns of the question when the card appears. Defaults to `alert`, because a question ends by
-   * itself after a time. Pass `none` to the person who asked.
+   * itself after a time. Pass `status` to the person who asked, who then hears each change to the wait.
    */
   announce?: BannerAnnounce;
   className?: string;
@@ -89,12 +92,8 @@ export function AskCard({
         icon && <Icon name={icon} size={20} className={styles.icon} />
       )}
       <div className={styles.body}>
-        <div className={styles.text}>
-          <p
-            id={`${id}-question`}
-            className={styles.question}
-            role={announce === 'none' ? undefined : announce}
-          >
+        <div className={styles.text} role={announce === 'none' ? undefined : announce}>
+          <p id={`${id}-question`} className={styles.question}>
             {children}
           </p>
           {detail && (

@@ -135,8 +135,9 @@ export interface TableLayoutProps {
   onDockDrawerOpenChange?: (open: boolean) => void;
   /**
    * The adventure module as a pane between the tool rail and the stage. Pass it only while the pane is open and
-   * `playBookRoom(...).fits` says the window has room for it, counting the page column's width. Below that the feature shows the module as a drawer
-   * and passes nothing here. The pane has no header of its own: the module draws its own.
+   * `playBookRoom(...).fits` says the window has room for it, counting the page column's width. Below that the
+   * feature shows the module as a drawer and passes nothing here. The pane has no header of its own: the module draws
+   * its own.
    */
   book?: ReactNode;
   /** The pane's landmark name. Defaults to "Adventure module". */

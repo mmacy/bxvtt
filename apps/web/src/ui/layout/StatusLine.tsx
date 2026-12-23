@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { Avatar } from '../components/Avatar';
 import { Button } from '../components/Button';
 import { Icon, type IconName } from '../icons/Icon';
@@ -20,8 +20,8 @@ interface StatusLineBase {
   action?: StatusLineAction;
   /**
    * Whether a screen reader hears each new sentence. Defaults to `none`, for a hint that follows the pointer or a line
-   * that the story says too. Pass `status` for a refusal. Keep the line mounted while it's empty, because a screen
-   * reader hears only changes to a line that is already on the page.
+   * that the story says too. Pass `status` for a refusal. It can change with the sentence. Keep the line mounted while
+   * it's empty, because a screen reader hears only changes to a line that is already on the page.
    */
   announce?: 'status' | 'none';
   className?: string;
@@ -44,7 +44,8 @@ export type StatusLineProps = StatusLineBase &
 
 /**
  * The line beside the party's actions: a hint, a walk with **Stop**, a refusal, or what a friend just did. Pass it as
- * the `status` of an `ActionBar`. A long sentence wraps to two lines and then ends in an ellipsis.
+ * the `status` of an `ActionBar`. A long sentence wraps to two lines and then ends in an ellipsis. When a press takes the
+ * button away, focus goes to the line, so the next Tab starts there.
  */
 export function StatusLine({
   children,
@@ -56,24 +57,50 @@ export function StatusLine({
   className,
 }: StatusLineProps) {
   const empty = children === undefined || children === null || children === '';
+  const spoken = !empty && announce === 'status';
+  const line = useRef<HTMLDivElement>(null);
+  const pressed = useRef(false);
+  const hasAction = !empty && action !== undefined;
+  useLayoutEffect(() => {
+    if (!pressed.current) return;
+    pressed.current = false;
+    if (document.activeElement === document.body) line.current?.focus();
+  }, [hasAction]);
+  const sentence = (
+    <>
+      {label && <strong className={styles.label}>{label} </strong>}
+      {children}
+    </>
+  );
   return (
-    <div className={cx(styles.line, className)} data-status-line="" data-empty={empty ? '' : undefined}>
+    <div
+      ref={line}
+      tabIndex={-1}
+      className={cx(styles.line, className)}
+      data-status-line=""
+      data-empty={empty ? '' : undefined}
+    >
       {!empty &&
         (person ? (
           <Avatar name={person.name} color={person.color} size="xs" decorative />
         ) : (
           icon && <Icon name={icon} size={16} className={styles.icon} />
         ))}
-      <p className={styles.text} role={announce === 'status' ? 'status' : undefined}>
-        {!empty && (
-          <>
-            {label && <strong className={styles.label}>{label} </strong>}
-            {children}
-          </>
-        )}
+      {/* The live region is always here, so a refusal that takes the place of a hint is a change to it. */}
+      <p className={cx(styles.text, !spoken && styles.silent)} role="status">
+        {spoken && sentence}
       </p>
+      {!empty && !spoken && <p className={styles.text}>{sentence}</p>}
       {!empty && action && (
-        <Button size="sm" loading={action.loading} onClick={action.onClick} className={styles.action}>
+        <Button
+          size="sm"
+          loading={action.loading}
+          className={styles.action}
+          onClick={() => {
+            pressed.current = true;
+            action.onClick();
+          }}
+        >
           {action.label}
         </Button>
       )}

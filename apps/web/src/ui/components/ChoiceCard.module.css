@@ -3,7 +3,6 @@
   align-content: start;
   justify-items: start;
   gap: var(--space-3);
-  min-width: 0;
   padding: var(--space-5);
 }
 

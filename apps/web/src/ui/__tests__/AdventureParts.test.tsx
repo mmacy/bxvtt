@@ -43,7 +43,7 @@ describe('an adventure card', () => {
     );
     const card = screen.getByRole('link', { name: 'The Drowned Bell' });
     expect(card).toHaveAttribute('href', '/adventures/1');
-    expect(card).toHaveAccessibleDescription(/A bell tolls under the mere\.\s*Playing/);
+    expect(card).toHaveAccessibleDescription(/For 3 to 6.*A bell tolls under the mere\.\s*Playing/);
     expect(screen.getAllByText('The Drowned Bell')).toHaveLength(1);
   });
 
@@ -113,6 +113,11 @@ describe('an ask card', () => {
     expect(document.body).toHaveFocus();
   });
 
+  it('announces the second line with the question', () => {
+    render(<AskCard detail="Let them in only if you've heard from Ben.">{question}</AskCard>);
+    expect(screen.getByRole('alert')).toHaveTextContent(/restore a save\..*heard from Ben\./);
+  });
+
   it('holds the other answer while one is sent', async () => {
     const other = vi.fn();
     const user = userEvent.setup();
@@ -161,5 +166,26 @@ describe('a status line', () => {
     expect(screen.getByRole('status')).toBe(region);
     expect(region).toHaveTextContent('Walking to the guardroom.');
     expect(screen.getByRole('button', { name: 'Stop' })).toBeVisible();
+  });
+
+  it('announces a refusal that takes the place of a hint', () => {
+    const { rerender } = render(<StatusLine>Walk to the guardroom.</StatusLine>);
+    const region = screen.getByRole('status');
+    expect(region).toBeEmptyDOMElement();
+    rerender(<StatusLine announce="status">Cy moved the party first.</StatusLine>);
+    expect(screen.getByRole('status')).toBe(region);
+    expect(region).toHaveTextContent('Cy moved the party first.');
+    expect(screen.getAllByText('Cy moved the party first.')).toHaveLength(1);
+  });
+
+  it('takes the focus of a button that goes after a press', async () => {
+    const user = userEvent.setup();
+    const { container, rerender } = render(
+      <StatusLine action={{ label: 'Stop', onClick: () => {} }}>Walking to the guardroom.</StatusLine>,
+    );
+    await user.tab();
+    await user.keyboard('{Enter}');
+    rerender(<StatusLine />);
+    expect(container.querySelector('[data-status-line]')).toHaveFocus();
   });
 });

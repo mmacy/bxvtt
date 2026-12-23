@@ -43,9 +43,12 @@ export function AdventureCard({
   const Name = `h${headingLevel}` as const;
   const text = Boolean(description?.trim());
   const body = pictured || text || Boolean(badges);
+  const describedBy = [!pictured && line ? `${id}-line` : '', body ? `${id}-body` : '']
+    .filter(Boolean)
+    .join(' ');
   // The link is the name alone, stretched over the card, so a screen reader doesn't read the whole card as its name.
   const linkedName = (
-    <Slot.Root className={styles.link} aria-describedby={body ? `${id}-body` : undefined}>
+    <Slot.Root className={styles.link} aria-describedby={describedBy || undefined}>
       {cloneElement(link, undefined, name)}
     </Slot.Root>
   );
@@ -54,6 +57,7 @@ export function AdventureCard({
       <Cover
         name={linkedName}
         line={line}
+        lineId={`${id}-line`}
         image={pictured ? image : null}
         onImageError={() => setFailed(image ?? null)}
         size="band"

@@ -163,7 +163,7 @@ function Asking() {
   return (
     <Specimen
       title="Ask cards"
-      note="The first is for a person who is asked. Agree, and it waits for the rest."
+      note="The first is for a person who is asked. Agree, and it waits for the rest. The last is for the person who asked."
       wide
     >
       <Row gap="lg" align="start">
@@ -197,13 +197,15 @@ function Asking() {
         </AskCard>
         <AskCard
           asker={{ name: 'Ana', color: 'madder' }}
-          answers={[{ label: 'Cancel', onClick: () => {} }]}
           progress="Waiting for Ben and Cy to agree."
           people={[ben, cy]}
           announce="none"
         >
           Ana wants to restore “Before we opened the iron door and the bell began to toll again”, saved at Day
           1, 14:20.
+        </AskCard>
+        <AskCard answers={[{ label: 'Cancel', onClick: () => {} }]} announce="none">
+          Waiting for Ben and Cy to agree.
         </AskCard>
       </Row>
     </Specimen>
