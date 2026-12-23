@@ -1094,6 +1094,7 @@ export class GameService {
    * @param role - The sender's role.
    * @param request - The command and the expected revision.
    * @param requestId - The request ID, for bxapi's log.
+   * @param signInId - The sign-in of the sender's browser, for the notice of a walk.
    */
   async command(
     tableId: string,
@@ -1101,6 +1102,7 @@ export class GameService {
     role: Role,
     request: CommandRequest,
     requestId: string,
+    signInId: string | null = null,
   ): Promise<CommandResult> {
     this.ctx.away.ordered(tableId, user.id);
     const command = request.command;
@@ -1147,7 +1149,7 @@ export class GameService {
       const walk = this.ctx.tables.isRefereed(tableId) ? undefined : request.walk;
       if (walk !== undefined) {
         if (!WALK_COMMANDS.includes(command.command_type)) throw invalidWalk();
-        this.ctx.activities.step(live, user, walk);
+        this.ctx.activities.step(live, user, walk, signInId);
       }
       const outcome = await this.executeLocked(live, command, requestId, user.id);
       if (!outcome.accepted) {

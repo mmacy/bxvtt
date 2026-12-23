@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { BxvttProblemError } from '@bxvtt/shared/client';
+import { BxvttClient, BxvttProblemError } from '@bxvtt/shared/client';
 import type {
   Command,
   PersonActivity,
@@ -333,6 +333,30 @@ describe('what the people in a game with no referee see of each other', () => {
       expect(second).toMatchObject({ code: 'walk_stopped', stopped_by: bob.id });
       expect((await alice.client.getGame(id)).revision).toBe(first.revision);
       expect(shown(bobs)).toEqual([]);
+    });
+
+    it('ends when its browser signs out, while the person is still here in another', async () => {
+      const { id, bobs } = await inTheMill();
+      const { secret } = await alice.client.createReturnLink();
+      const client = new BxvttClient({ baseUrl: server.url });
+      const { token } = await client.signInWithReturnLink(secret);
+      const second = await connect(server, { ...alice, client, token }, id);
+      open.push(second);
+      const walk = walkTo({ kind: 'way_out' });
+      await client.sendCommand(id, WEST, undefined, walk);
+      await waitFor(() => shown(bobs).length > 0);
+      // Her first browser has nothing to end.
+      const [alices] = open;
+      alices?.connection.sendActivity(null);
+      if (alices !== undefined) await settled(alices, bobs);
+      expect(shown(bobs)).toHaveLength(1);
+
+      await client.signOut();
+      await waitFor(() => shown(bobs).length === 0);
+      expect(server.server.ctx.hub.connectionsOf(id, alice.id)).toBe(1);
+      expect(await problemOf(alice.client.sendCommand(id, WEST, undefined, walk))).toMatchObject({
+        code: 'walk_stopped',
+      });
     });
 
     it('holds after a second stop, and ignores a stop from someone who left', async () => {

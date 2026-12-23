@@ -14,6 +14,7 @@ import { rateLimited } from './auth';
 import { ApiError } from './errors';
 import { checkHere, personName } from './game/authority';
 import type { LiveGame } from './game/service';
+import type { Connection } from './hub';
 import { RateLimiter } from './util';
 
 /** How long a notice stays when the person's browser doesn't renew it. Each step of a walk renews the walk's notice. */
@@ -43,6 +44,8 @@ interface Notice {
   walkId: string | null;
   /** The connection that has the place open, or `null` for a walk, whose steps come over HTTP. */
   socket: WebSocket | null;
+  /** The sign-in of the browser that it comes from, or `null` when the server doesn't know it. */
+  signInId: string | null;
 }
 
 /** Why a walk is over, when another person ended it. */
@@ -138,21 +141,24 @@ export class ActivityService {
    * Notes the place in town that a person has open. The server ignores one that isn't true, such as a place that the
    * browser still had open as the party left town.
    *
-   * @param tableId - The table.
-   * @param userId - The person.
-   * @param socket - The connection that has it open.
-   * @param activity - The place, or `null` when the person closed it or their walk is over.
+   * @param connection - The connection that has it open.
+   * @param activity - The place, or `null` when the person closed it or their walk is over. It ends only what the same
+   *   connection opened, or a walk from the same browser.
    */
-  report(tableId: string, userId: string, socket: WebSocket, activity: TownPlaceActivity | null): void {
+  report(connection: Connection, activity: TownPlaceActivity | null): void {
+    const { tableId, userId, socket, signInId } = connection;
     if (this.ctx.tables.isRefereed(tableId)) return;
     if (activity === null) {
-      this.end(tableId, userId);
+      const notice = this.games.get(tableId)?.now.get(userId);
+      if (notice === undefined) return;
+      if (notice.socket === null ? notice.signInId === signInId : notice.socket === socket)
+        this.end(tableId, userId);
       return;
     }
     this.ctx.away.update(tableId);
     const live = this.ctx.game.held(tableId);
     if (live === null || !shows(live.view, activity) || this.ctx.away.isAway(tableId, userId)) return;
-    this.set(live, userId, { activity, walkId: null, socket });
+    this.set(live, userId, { activity, walkId: null, socket, signInId });
   }
 
   /**
@@ -162,10 +168,11 @@ export class ActivityService {
    * @param live - The game.
    * @param user - The walker.
    * @param walk - The walk that the step belongs to.
+   * @param signInId - The sign-in of the browser that sent the step.
    * @throws ApiError `walk_stopped` when the walk is over, `forbidden` when the person stepped away,
    *   `validation_error` when the party doesn't know the place, and `rate_limited` after too many new walks.
    */
-  step(live: LiveGame, user: User, walk: WalkStep): void {
+  step(live: LiveGame, user: User, walk: WalkStep, signInId: string | null): void {
     const { tableId } = live;
     const over = this.games.get(tableId)?.over.get(user.id)?.get(walk.id);
     if (over !== undefined) throw this.refusal(tableId, over);
@@ -185,7 +192,7 @@ export class ActivityService {
       const wait = this.limit(tableId, user.id);
       if (wait > 0) throw rateLimited('Too many attempts. Wait a moment.', wait);
     }
-    this.set(live, user.id, { activity, walkId: walk.id, socket: null });
+    this.set(live, user.id, { activity, walkId: walk.id, socket: null, signInId });
   }
 
   /**
@@ -245,17 +252,21 @@ export class ActivityService {
   }
 
   /**
-   * Ends what a person was doing in a connection that closed: the place it had open, or a walk when it was their last one.
+   * Ends what a person was doing in a connection that closed: the place it had open, or a walk when it was the last
+   * connection of the browser that the steps come from. The person may still be here in another browser.
    *
-   * @param tableId - The table.
-   * @param userId - The person.
-   * @param socket - The connection, which the hub has removed.
+   * @param connection - The connection, which the hub has removed.
    */
-  disconnected(tableId: string, userId: string, socket: WebSocket): void {
+  disconnected({ tableId, userId, socket, signInId }: Connection): void {
     const notice = this.games.get(tableId)?.now.get(userId);
     if (notice === undefined) return;
-    if (notice.socket === socket || this.ctx.hub.connectionsOf(tableId, userId) === 0)
-      this.end(tableId, userId);
+    const { hub } = this.ctx;
+    const over =
+      notice.socket === null
+        ? (notice.signInId === signInId && !hub.isBrowserOnline(tableId, signInId)) ||
+          hub.connectionsOf(tableId, userId) === 0
+        : notice.socket === socket;
+    if (over) this.end(tableId, userId);
   }
 
   /**
@@ -281,7 +292,7 @@ export class ActivityService {
     );
   }
 
-  private set(live: LiveGame, userId: string, next: Pick<Notice, 'activity' | 'walkId' | 'socket'>): void {
+  private set(live: LiveGame, userId: string, next: Omit<Notice, 'sessionId' | 'until'>): void {
     const { tableId, sessionId } = live;
     const before = this.games.get(tableId)?.now.get(userId);
     // A new walk takes the place of the person's last one, which may still run in another tab.
