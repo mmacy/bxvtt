@@ -38,6 +38,7 @@ const ROUTES: Record<string, 'member' | 'starter' | 'referee'> = {
   'PATCH /api/tables/:tableId': 'member',
   'DELETE /api/tables/:tableId': 'starter',
   'POST /api/tables/:tableId/invite-code': 'member',
+  'POST /api/tables/:tableId/again': 'member',
   'POST /api/tables/:tableId/leave': 'member',
   'PUT /api/tables/:tableId/away': 'member',
   'PATCH /api/tables/:tableId/members/:userId': 'referee',
@@ -533,6 +534,7 @@ describe('what the members of a game with no referee receive', () => {
     }
 
     await useEveryOtherRoute(tableId);
+    await startAgain();
 
     expect([...server.server.routes].sort()).toEqual(
       [...Object.keys(ROUTES), ...Object.keys(OTHER_ROUTES)].sort(),
@@ -574,6 +576,21 @@ describe('what the members of a game with no referee receive', () => {
     await alice.client.removeMember(tableId, cass?.user_id ?? '');
     await alice.client.deleteTable(tableId);
   });
+
+  /** Loses another game of the same adventure, and starts again. */
+  const startAgain = async (): Promise<void> => {
+    const { id } = await alice.client.createTable({ kind: 'no_referee', adventure_id: ADVENTURE_ID });
+    games.push(id);
+    const character = await createCharacter(alice, 'Una', 'fighter', 21, id);
+    await alice.client.addToRoster(id, character.id);
+    await start(id);
+    const command = { command_type: 'damage_member', character_id: 'character-0001', amount: 1000 };
+    await server.server.ctx.game.command(id, aliceUser, 'referee', { command }, 'req_lose');
+    expect((await alice.client.getGame(id)).last_standing).toBeNull();
+    const again = await alice.client.startAgain(id);
+    expect((await alice.client.getTable(id)).next_game?.table_id).toBe(again.id);
+    await alice.client.listTables();
+  };
 
   /** The routes that answered a member with a 2xx status, out of some routes, as those routes are written. */
   const answeredOf = (routes: string[], succeeded: string[]): string[] => {

@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type {
+  InvitedGame,
   RejoinCancelReason,
   RejoinLookup,
   RejoinRequestList,
@@ -14,7 +15,7 @@ import type {
 import { CreateRejoinRequest, RejoinLookupRequest, RejoinStatusRequest } from '@bxvtt/shared/protocol';
 import { rateLimited } from './auth';
 import type { Context } from './context';
-import { str } from './db';
+import { str, strOrNull } from './db';
 import { ApiError, notFound, parseBody } from './errors';
 import { hashToken, normalizeInviteCode } from './ids';
 import { addressKey } from './util';
@@ -140,14 +141,38 @@ export class RejoinService {
   }
 
   /**
-   * The table's name and its offline members, for a visitor with the invite code.
+   * What the invite page shows of a game with no referee. It names each field, so nothing else about the game goes to a
+   * visitor.
+   *
+   * @param tableId - The game's table ID.
+   */
+  private async invitedGame(tableId: string): Promise<InvitedGame> {
+    const { tables, personalAdventures } = this.ctx;
+    const adventureId = strOrNull(tables.row(tableId) ?? { adventure_id: null }, 'adventure_id');
+    return {
+      adventure: adventureId === null ? null : await personalAdventures.invited(tableId, adventureId),
+      people: tables.people(tableId).flatMap(({ name }) => (name.trim() === '' ? [] : [name])),
+      party: tables
+        .party(tableId)
+        .filter((member) => !member.dead)
+        .map(({ name, class_id, class_name }) => ({ name, class_id, class_name })),
+      phase: tables.phase(tableId),
+    };
+  }
+
+  /**
+   * The table's name and its offline members, for a visitor with the invite code, and what the invite page shows of a game
+   * with no referee.
    *
    * @param request - The request, for its address.
    */
-  lookup(request: FastifyRequest): RejoinLookup {
+  async lookup(request: FastifyRequest): Promise<RejoinLookup> {
     this.takeInviteAttempt(request);
     const body = parseBody(RejoinLookupRequest, request);
     const table = this.tableFor(body.invite_code);
+    const game = this.ctx.tables.isRefereed(table.id) ? null : await this.invitedGame(table.id);
+    // The code may have stopped working while the server read the adventure.
+    if (game !== null) this.tableFor(body.invite_code);
     const online = new Set(this.ctx.hub.presence(table.id).online);
     return {
       table_name: table.name,
@@ -157,6 +182,7 @@ export class RejoinService {
         .filter((member) => !online.has(member.user_id))
         .filter((member) => this.approvers(table.id, member.user_id, false).length > 0)
         .map((member) => ({ user_id: member.user_id, name: member.name, color: member.color })),
+      ...(game === null ? {} : { game }),
     };
   }
 

@@ -4,6 +4,7 @@ import { LIMITS, PickableUserColor, Timestamp, UserColor, UserId, displayString 
 /** A person at a table, as every member of a shared table sees them. */
 export const User = z.object({
   id: UserId,
+  /** The display name, or `""` for a person who hasn't chosen one. Nobody else ever sees a person with no name. */
   name: z.string(),
   color: UserColor,
   created_at: Timestamp,
@@ -11,9 +12,13 @@ export const User = z.object({
 /** A person at a table. */
 export type User = z.infer<typeof User>;
 
-/** Body of `POST /api/users`: create a user with a display name. The server picks the color. */
+/**
+ * Body of `POST /api/users`: create a user, with a display name or without one. The server picks the color. A person with
+ * no name can play alone. A request that would show them to someone else, such as joining a game, gets 403
+ * `name_required` until they choose one with `PATCH /api/users/me`.
+ */
 export const CreateUserRequest = z.strictObject({
-  name: displayString(LIMITS.userName),
+  name: displayString(LIMITS.userName).optional(),
 });
 /** Body of `POST /api/users`. */
 export type CreateUserRequest = z.infer<typeof CreateUserRequest>;

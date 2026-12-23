@@ -1,5 +1,7 @@
 import { z } from 'zod';
+import { InvitedAdventure } from './adventures';
 import { Role, TableId, Timestamp, UserColor, UserId } from './common';
+import { PartyMemberSummary, TablePhase } from './tables';
 import { User } from './users';
 
 /**
@@ -45,14 +47,29 @@ export const RejoinCandidate = z.object({
 /** A member a visitor may ask to rejoin as. */
 export type RejoinCandidate = z.infer<typeof RejoinCandidate>;
 
+/** What anyone with the invite code of a `no_referee` game may know about it, and nothing else about the game. */
+export const InvitedGame = z.strictObject({
+  /** The adventure, or `null` when the server can't read it now. `table_name` is its name either way. */
+  adventure: InvitedAdventure.nullable(),
+  /** The names of the people in the game, by when they joined. */
+  people: z.array(z.string()),
+  /** The living members of the party, in marching order. Before the start, the characters on the roster. */
+  party: z.array(PartyMemberSummary.omit({ dead: true })),
+  phase: TablePhase,
+});
+/** What anyone with the invite code of a `no_referee` game may know about it. */
+export type InvitedGame = z.infer<typeof InvitedGame>;
+
 /**
- * Response of `POST /api/rejoin/lookup`: the table's name and its offline members, and nothing else. A member who
- * is online can't be reclaimed, and nobody could approve a request for the table's only referee, so the list
- * leaves both out.
+ * Response of `POST /api/rejoin/lookup`: the table's name and its offline members, and for a `no_referee` game what its
+ * invite page shows. A member who is online can't be reclaimed, and nobody could approve a request for the table's
+ * only referee, so the list leaves both out.
  */
 export const RejoinLookup = z.object({
   table_name: z.string(),
   members: z.array(RejoinCandidate),
+  /** What the invite page shows of a `no_referee` game. A `refereed` table has none. */
+  game: InvitedGame.optional(),
 });
 /** Response of `POST /api/rejoin/lookup`. */
 export type RejoinLookup = z.infer<typeof RejoinLookup>;

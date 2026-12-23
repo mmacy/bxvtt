@@ -9,17 +9,24 @@ import { hashToken } from './ids';
 import { standardRuleset } from './rulesets';
 import { SignIns } from './sign-ins';
 
-/** Takes a new database back to layout version 20, before return links. */
-const UNDO_VERSION_21 = 'DROP TABLE return_links;';
+/** Takes a new database back to layout version 21, before return links. */
+const UNDO_VERSION_22 = 'DROP TABLE return_links;';
 
-/** Takes a new database back to layout version 19, where a user has one token: the newest sign-in's. */
-const UNDO_VERSION_20 = `${UNDO_VERSION_21}
+/** Takes a new database back to layout version 20, where a user has one token: the newest sign-in's. */
+const UNDO_VERSION_21 = `${UNDO_VERSION_22}
   UPDATE users SET token_hash = coalesce((SELECT token_hash FROM user_tokens WHERE user_id = users.id
     ORDER BY created_at DESC, rowid DESC LIMIT 1), token_hash);
   DROP TABLE user_tokens;
 `;
 
-/** Takes a new database back to layout version 18, before the players of declarations. */
+/** Takes a new database back to layout version 19, before the history of games. */
+const UNDO_VERSION_20 = `${UNDO_VERSION_21}
+  ALTER TABLE members DROP COLUMN last_played_at;
+  ALTER TABLE tables DROP COLUMN last_connected_at;
+  ALTER TABLE tables DROP COLUMN next_table_id;
+`;
+
+/** Takes a new database back to layout version 18, before anyone stood in for another. */
 const UNDO_VERSION_19 = `${UNDO_VERSION_20}
   ALTER TABLE declarations DROP COLUMN for_user_id;
   ALTER TABLE tactical_declarations DROP COLUMN for_user_id;
@@ -491,15 +498,39 @@ describe('the database layout', () => {
     db.close();
   });
 
-  it("moves each user's token of a version 19 database to a sign-in, and back", () => {
+  it('counts a version 19 database as connected to at its upgrade, and forgets a next game that is deleted', () => {
+    new Database(dir).close();
+    const raw = new DatabaseSync(join(dir, 'bxvtt.db'));
+    raw.exec(`${UNDO_VERSION_20}
+      INSERT INTO users (id, name, color, token_hash, created_at) VALUES ('usr_1', 'Rhea', '#e69f00', 'h', 'now');
+      INSERT INTO tables (id, name, invite_code, created_by, created_at, party_control, auto_resolve, autosave,
+        refereed, adventure_id)
+        VALUES ('tbl_1', 'Barrow', 'code', 'usr_1', '2026-01-01T00:00:00Z', 'anyone', 1, 1, 0, 'builtin-barrow'),
+          ('tbl_2', 'Barrow', 'code2', 'usr_1', '2026-01-01T00:00:00Z', 'anyone', 1, 1, 0, 'builtin-barrow');
+      INSERT INTO members (table_id, user_id, role, joined_at) VALUES ('tbl_1', 'usr_1', 'player', 'now');
+      PRAGMA user_version = 19;`);
+    raw.close();
+    const db = new Database(dir);
+    expect(db.get('PRAGMA user_version')).toEqual({ user_version: SCHEMA_VERSION });
+    expect(db.get('SELECT last_played_at FROM members')).toEqual({ last_played_at: null });
+    expect(
+      db.get("SELECT count(*) AS n FROM tables WHERE last_connected_at > strftime('%Y', 'now', '-1 day')"),
+    ).toEqual({ n: 2 });
+    db.run("UPDATE tables SET next_table_id = 'tbl_2' WHERE id = 'tbl_1'");
+    db.run("DELETE FROM tables WHERE id = 'tbl_2'");
+    expect(db.get('SELECT id, next_table_id FROM tables')).toEqual({ id: 'tbl_1', next_table_id: null });
+    db.close();
+  });
+
+  it("moves each user's token of a version 20 database to a sign-in, and back", () => {
     new Database(dir).close();
     const path = join(dir, 'bxvtt.db');
     const older = new DatabaseSync(path);
-    older.exec(`${UNDO_VERSION_20}
+    older.exec(`${UNDO_VERSION_21}
       INSERT INTO users (id, name, color, token_hash, created_at) VALUES
         ('usr_1', 'Rhea', '#e69f00', '${hashToken('bxt_rhea')}', 'now'),
         ('usr_2', 'Wine', '#e69f00', '${hashToken('bxt_wine')}', 'now');
-      PRAGMA user_version = 19;`);
+      PRAGMA user_version = 20;`);
     older.close();
 
     const db = new Database(dir);
@@ -511,7 +542,7 @@ describe('the database layout', () => {
     db.close();
 
     const back = new DatabaseSync(path);
-    back.exec(UNDO_VERSION_20);
+    back.exec(UNDO_VERSION_21);
     // The older server knows one browser of each user, and a token that was signed out doesn't come back.
     expect(back.prepare('SELECT id, token_hash FROM users ORDER BY id').all()).toEqual([
       { id: 'usr_1', token_hash: hashToken(second) },

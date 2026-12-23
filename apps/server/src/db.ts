@@ -9,7 +9,7 @@ import { standardRuleset } from './rulesets';
  * The version of the table layout. The server upgrades a database of an older version at startup with the
  * steps in {@link MIGRATIONS}, and refuses one of a newer version.
  */
-export const SCHEMA_VERSION = 21;
+export const SCHEMA_VERSION = 22;
 
 /** The table of monster target handles, which layout version 2 added and version 7 dropped. */
 const TARGET_HANDLES = `
@@ -303,7 +303,22 @@ UPDATE tables SET ready_made_size = 6 WHERE refereed = 0;
 `;
 
 /**
- * The browsers where each user is signed in, which layout version 20 added: one row for each, with the hash of its token.
+ * What the server keeps about the life of a game with no referee, which layout version 20 added:
+ *
+ * - `members.last_played_at` is when the person was last in the game while someone acted in it, or NULL.
+ * - `tables.last_connected_at` is when somebody was last connected. A table from an earlier version starts at the time of
+ *   the upgrade. It's NULL until somebody connects.
+ * - `tables.next_table_id` is the game that someone made by starting again.
+ */
+const GAME_HISTORY = `
+ALTER TABLE members ADD COLUMN last_played_at TEXT;
+ALTER TABLE tables ADD COLUMN last_connected_at TEXT;
+ALTER TABLE tables ADD COLUMN next_table_id TEXT REFERENCES tables(id) ON DELETE SET NULL;
+UPDATE tables SET last_connected_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now');
+`;
+
+/**
+ * The browsers where each user is signed in, which layout version 21 added: one row for each, with the hash of its token.
  * The upgrade moves each user's one token here, so everyone stays signed in. `users.token_hash` can't be dropped, because
  * it's `UNIQUE`, so each row has the user's own ID there, which is no token's hash, and nothing reads it.
  */
@@ -320,7 +335,7 @@ UPDATE users SET token_hash = id;
 `;
 
 /**
- * The links that sign their maker in from another browser, which layout version 21 added. `secret_hash` is the hash of
+ * The links that sign their maker in from another browser, which layout version 22 added. `secret_hash` is the hash of
  * the link's secret, and `lookup` is the start of that hash, which finds the row. A higher `id` is a newer link.
  */
 const RETURN_LINKS = `
@@ -360,8 +375,9 @@ const MIGRATIONS: Record<number, string> = {
   17: PERSONAL_ADVENTURES,
   18: READY_MADE_PARTIES,
   19: STAND_INS,
-  20: SIGN_INS,
-  21: RETURN_LINKS,
+  20: GAME_HISTORY,
+  21: SIGN_INS,
+  22: RETURN_LINKS,
 };
 
 const SCHEMA = `
@@ -506,7 +522,7 @@ CREATE TABLE samples (
   uploaded_at TEXT NOT NULL,
   PRIMARY KEY (file_name, content_hash)
 );
-${RETIRED_TOKENS}${BXAPI_GARBAGE}${STARTING_ROLLS}${VERSION_8}${PREVIOUS_DECLARATIONS}${SEAT_CHARACTERS}${SAVE_START_HOUR}${ROLLED_DUNGEONS}${TACTICAL_DECLARATIONS}${TABLE_DEFAULTS}${PLAYER_CHARACTER_SEATS}${TABLE_KIND}${PERSONAL_ADVENTURES}${READY_MADE_PARTIES}${STAND_INS}${SIGN_INS}${RETURN_LINKS}`;
+${RETIRED_TOKENS}${BXAPI_GARBAGE}${STARTING_ROLLS}${VERSION_8}${PREVIOUS_DECLARATIONS}${SEAT_CHARACTERS}${SAVE_START_HOUR}${ROLLED_DUNGEONS}${TACTICAL_DECLARATIONS}${TABLE_DEFAULTS}${PLAYER_CHARACTER_SEATS}${TABLE_KIND}${PERSONAL_ADVENTURES}${READY_MADE_PARTIES}${STAND_INS}${GAME_HISTORY}${SIGN_INS}${RETURN_LINKS}`;
 
 /** A row as `node:sqlite` returns it. */
 export type Row = Record<string, SQLInputValue>;

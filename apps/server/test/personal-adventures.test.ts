@@ -214,6 +214,20 @@ describe('the adventures that belong to a person', () => {
       problem_count: 1,
     });
     expect(Object.keys(one).sort()).toEqual(members);
+    // Texts that the server doesn't store, and the longest that it does.
+    const long = 'x'.repeat(10_001);
+    for (const [file, count] of [
+      [adventureFile('  '), 1],
+      [adventureFile('x'.repeat(81)), 1],
+      [adventureFile('Long', { description: long }), 1],
+      [adventureFile('Long', { hooks: ['Short.', long] }), 1],
+      [adventureFile('', { description: long, town: { name: 'Ashby', description: long } }), 3],
+    ] as const) {
+      expect(await add(file)).toMatchObject({ reason: 'problems', problem_count: count });
+    }
+    const longest = adventureFile('x'.repeat(80), { description: long.slice(1), hooks: [long.slice(1)] });
+    const { adventure } = await alice.client.addPlayableAdventure(longest);
+    await alice.client.removePlayableAdventure(adventure.id);
     const newer = await add({ ...adventureFile('Newer'), schema_version: 99 });
     expect(newer).toMatchObject({ code: 'version_unsupported' });
     expect(newer.detail).toContain('newer version of the game service');

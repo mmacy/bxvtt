@@ -54,6 +54,14 @@ describe('several sign-ins and return links', () => {
     expect((await newBrowser(server).signInWithReturnLink(secret)).user.id).toBe(ana.id);
   });
 
+  it('works for a person who has no name', async () => {
+    const first = newBrowser(server);
+    const { user } = await first.createUser();
+    const { secret } = await first.createReturnLink();
+    expect(await newBrowser(server).lookupReturnLink(secret)).toMatchObject({ id: user.id, name: '' });
+    expect((await newBrowser(server).signInWithReturnLink(secret)).user.id).toBe(user.id);
+  });
+
   it('signs out one browser, with its connections alone', async () => {
     const ana = await createUser(server, 'Ana');
     const table = await createTable(ana, [], 'Moor');

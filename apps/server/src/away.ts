@@ -558,7 +558,8 @@ export class AwayService {
    */
   private tell(tableId: string, game: GamePeople): void {
     const live = this.ctx.game.held(tableId);
-    if (live === null || live.ended) return;
+    // A game that is lost to deserters is finished, although bxapi hasn't ended it.
+    if (live === null || live.ended || this.ctx.tables.phase(tableId) === 'finished') return;
     const now = this.now();
     for (const [id, person] of game.people) {
       const away = person.awaySince !== null;
