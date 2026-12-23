@@ -618,9 +618,6 @@ test.describe('town', () => {
     const bar = sam.page.getByRole('banner');
     const noWater = bar.getByText('Water: No water');
     await expect(noWater).toBeVisible();
-    await noWater.hover();
-    await expect(sam.page.getByRole('tooltip')).toHaveText('No one in the party carries a waterskin.');
-    await sam.page.keyboard.press('Escape');
     await screenshot(sam.page, 'no-water-badge');
 
     // One waterskin waters the whole party.
@@ -649,12 +646,12 @@ test.describe('town', () => {
     const food = bar.getByText(`Food left: ${days} ${days === 1 ? 'day' : 'days'}`);
     await expect(food).toBeVisible();
     await food.hover();
-    // Rations too few for a full day shared out read as too few for everyone to eat.
-    await expect(sam.page.getByRole('tooltip')).toHaveText(
-      days === 0
-        ? 'The party carries too few rations for everyone to eat on the first day out of town.'
-        : `The party's rations last ${days} ${days === 1 ? 'day' : 'days'}.`,
-    );
+    // Rations too few for a full day shared out read as too few for everyone to eat. A count of days says it all.
+    if (days === 0)
+      await expect(sam.page.getByRole('tooltip')).toHaveText(
+        'The party carries too few rations for everyone to eat on the first day out of town.',
+      );
+    else await expect(sam.page.getByRole('tooltip')).toHaveCount(0);
     await expect(bar.getByText(/^Water: /)).toHaveCount(0);
     // The checklist keeps its rations row and has no waterskin row.
     await expect(stage(sam.page).getByText('Flarg carries rations.')).toBeVisible();

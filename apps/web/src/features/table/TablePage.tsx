@@ -10,7 +10,6 @@ import {
   useCombatStage,
   useIdentity,
   useMapBus,
-  useOpensGame,
   useTableSession,
   useTableStore,
   useTableUi,
@@ -40,10 +39,10 @@ function Centered({ children }: { children: ReactNode }) {
   );
 }
 
-function HomeButton({ inGame = false }: { inGame?: boolean }) {
+function HomeButton() {
   return (
     <Button asChild variant="primary" icon="home">
-      <RouterLink to="/">{inGame ? 'Home' : 'Go to your tables'}</RouterLink>
+      <RouterLink to="/">Home</RouterLink>
     </Button>
   );
 }
@@ -178,8 +177,7 @@ function TableScreen() {
   // A finished game keeps its last screen.
   const playing = useTableStore((s) => s.table !== null && s.table.phase !== 'lobby');
   const tableId = useTableStore((s) => s.tableId);
-  const opensGame = useOpensGame();
-  const inGame = table === null ? opensGame : table.kind === 'no_referee';
+  const inGame = table?.kind === 'no_referee';
 
   // The user's own leave or delete navigates home when its request answers. The removal can arrive first.
   if (removed !== null && exitRequested) return <Navigate to="/" replace />;
@@ -196,7 +194,7 @@ function TableScreen() {
           icon="log-out"
           title={text.title}
           description={text.description}
-          action={<HomeButton inGame={inGame} />}
+          action={<HomeButton />}
         />
       </Centered>
     );
@@ -216,20 +214,12 @@ function TableScreen() {
       <Centered>
         <div className={styles.loading} role="status">
           <Spinner size={32} label="" />
-          <p>
-            {status === 'reconnecting'
-              ? inGame
-                ? 'Reconnecting. Trying again.'
-                : 'Reconnecting to the table. Trying again.'
-              : inGame
-                ? 'Opening the game'
-                : 'Opening the table'}
-          </p>
+          <p>{status === 'reconnecting' ? 'Reconnecting' : 'Loading'}</p>
           {status === 'reconnecting' && (
             <p className={styles.loadingHint}>
               {connectionError?.code === 'rate_limited'
                 ? `${connectionError.detail} Reconnecting automatically.`
-                : `If this continues, the server or the game service might be offline. ${inGame ? 'Your game' : 'Your seat at the table'} is safe.`}
+                : "The server or the game service isn't answering. Ask the server host to check them."}
             </p>
           )}
         </div>
@@ -238,7 +228,7 @@ function TableScreen() {
   }
   if (hasGame) {
     return (
-      <Suspense fallback={<LoadingScreen label={inGame ? 'Opening the game' : 'Opening the table'} />}>
+      <Suspense fallback={<LoadingScreen />}>
         <PlayShell />
       </Suspense>
     );
@@ -248,7 +238,7 @@ function TableScreen() {
       <Centered>
         <div className={styles.loading} role="status">
           <Skeleton shape="block" height={120} />
-          <p>Loading the game</p>
+          <p>Loading</p>
         </div>
       </Centered>
     );
@@ -256,7 +246,7 @@ function TableScreen() {
   // A game with no referee gathers its party on a page of its own.
   const Gathering = inGame ? PartyPagePart : LobbyPage;
   return (
-    <Suspense fallback={<LoadingScreen label={inGame ? 'Opening the game' : 'Opening the lobby'} />}>
+    <Suspense fallback={<LoadingScreen />}>
       <Gathering
         banner={
           <>
@@ -272,7 +262,6 @@ function TableScreen() {
 /** Opens a table's live session and shows its lobby or its play screen. */
 function TableSessionView({ tableId, token }: { tableId: string; token: string }) {
   const store = useTableSession(tableId, token);
-  const opensGame = useOpensGame();
   useEffect(
     () => () => {
       useMapBus.getState().reset();
@@ -285,7 +274,7 @@ function TableSessionView({ tableId, token }: { tableId: string; token: string }
   if (store === null) {
     return (
       <Centered>
-        <Spinner size={32} label={opensGame ? 'Opening the game' : 'Opening the table'} />
+        <Spinner size={32} label="Loading" />
       </Centered>
     );
   }

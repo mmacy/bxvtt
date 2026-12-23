@@ -7,7 +7,6 @@ import {
   formatInteger,
   joinList,
   SECONDS_PER_ROUND,
-  sessionModeDescription,
 } from '@bxvtt/shared/text';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -165,9 +164,7 @@ function RefereeChoices() {
         </Banner>
       )}
       {saves === null && error === null && <Skeleton lines={3} />}
-      {saves !== null && saves.length === 0 && (
-        <p className={styles.endNote}>No saves are available to restore.</p>
-      )}
+      {saves !== null && saves.length === 0 && <p className={styles.endNote}>No saves</p>}
       {saves !== null && saves.length > 0 && (
         <ul className={styles.saveList}>
           {saves.slice(0, RECENT_SAVES).map((save) => (
@@ -257,14 +254,13 @@ export function EndScreen() {
         <h2 ref={title} tabIndex={-1} className={styles.endTitle}>
           {victory ? 'Victory' : 'The party has fallen'}
         </h2>
-        <p className={styles.endLead}>{sessionModeDescription(game.mode)}</p>
         {victory && closing !== null && <p className={styles.endClosing}>{closing}</p>}
 
         <dl className={styles.endFacts}>
           <div className={styles.endFact}>
             <dt>Game time</dt>
             <dd>
-              {gameTimeText(game.view.clock_rounds)} of game time
+              {gameTimeText(game.view.clock_rounds)}
               {game.start_hour === null || game.start_hour === undefined
                 ? ''
                 : `, ending at ${formatGameClock(game.view.clock_rounds, { startHour: game.start_hour })}`}

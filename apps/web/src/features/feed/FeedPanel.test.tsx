@@ -152,7 +152,7 @@ describe('FeedPanel', () => {
     const { api, user } = renderWithTable(<Story />);
     await user.type(screen.getByRole('textbox', { name: 'Message the table' }), '/roll 2x6{Enter}');
     expect(api.postFeed).not.toHaveBeenCalled();
-    expect(screen.getByText(/isn't a valid dice roll/).closest('[role="alert"]')).not.toBeNull();
+    expect(screen.getByText(/isn't a dice roll/).closest('[role="alert"]')).not.toBeNull();
   });
 
   it('lists the commands when you type a slash', async () => {
@@ -577,12 +577,11 @@ describe('the Rolls view’s Yours for a referee', () => {
 
   it('lists a monster’s roll with the lens on', async () => {
     await yours(true);
-    expect(screen.queryByText('None of your rolls yet')).toBeNull();
+    expect(screen.queryByText('No rolls')).toBeNull();
   });
 
   it('lists only the rolls for the referee’s own characters with the lens off', async () => {
     await yours(false);
-    expect(screen.getByText('None of your rolls yet')).toBeInTheDocument();
-    expect(screen.getByText('Rolls you make and rolls for your characters show here.')).toBeInTheDocument();
+    expect(screen.getByText('No rolls')).toBeInTheDocument();
   });
 });

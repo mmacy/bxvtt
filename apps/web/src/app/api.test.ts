@@ -324,7 +324,7 @@ describe('describeProblem in a game with no referee', () => {
   it('words a wait from the seconds that the server sends', () => {
     const wait = (reason: string, retry_after: number) => read('rate_limited', { reason, retry_after });
     expect(wait('rolling_fast', 12)).toEqual(["You're rolling too quickly", 'Wait 12 seconds.']);
-    expect(wait('acting_fast', 1)).toEqual(["You're acting too quickly", 'Wait 1 second, then try again.']);
+    expect(wait('acting_fast', 1)).toEqual(["You're acting too quickly", 'Wait 1 second.']);
     expect(wait('return_link_fast', 61)).toEqual([
       'Too many sign-ins in a short while',
       'Wait 2 minutes, then open your return link again.',

@@ -79,7 +79,7 @@ export function GameMissing({ tableId }: { tableId: string }) {
       }
       nav={
         <RouterLink to="/" className={styles.navLink}>
-          Your tables
+          Home
         </RouterLink>
       }
       headerActions={
@@ -92,18 +92,14 @@ export function GameMissing({ tableId }: { tableId: string }) {
     >
       <div className={styles.centered}>
         {table === null ? (
-          <Spinner size={32} label="Opening the table" />
+          <Spinner size={32} label="Loading" />
         ) : (
           <EmptyState
             icon="warning"
             titleAs="h1"
             className={styles.missingState}
             title={`The game at ${table.name} can't be loaded`}
-            description={
-              referee
-                ? "The game service no longer has this table's game. Return to the lobby to start a new game or continue from a save. If the server host restores the game service's data, try again."
-                : "The game service no longer has this table's game. Ask the host to check the game service."
-            }
+            description="The game service no longer has this game. Ask the server host to check the game service."
             action={
               <div className={styles.missingActions}>
                 {referee && (

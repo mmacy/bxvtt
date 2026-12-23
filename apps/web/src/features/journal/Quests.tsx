@@ -153,14 +153,7 @@ export function Quests() {
   }, [sessionId]);
 
   if (view === null) {
-    return (
-      <EmptyState
-        icon="flag"
-        size="compact"
-        title="No active game"
-        description="Start a game to track the party's quests."
-      />
-    );
+    return <EmptyState icon="flag" size="compact" title="No active game" />;
   }
   if (
     log.active.length === 0 &&
@@ -168,14 +161,7 @@ export function Quests() {
     log.completed.length === 0 &&
     log.notOffered.length === 0
   ) {
-    return (
-      <EmptyState
-        icon="flag"
-        size="compact"
-        title="No quests yet"
-        description="Quests and their objectives appear here once the party takes them on."
-      />
-    );
+    return <EmptyState icon="flag" size="compact" title="No quests" />;
   }
   return (
     <div className={styles.questLog}>

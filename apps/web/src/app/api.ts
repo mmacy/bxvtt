@@ -157,7 +157,7 @@ const FIXED: Record<string, ProblemText> = {
   },
   game_unreadable: {
     title: "The game can't be loaded",
-    detail: "The game service has this game but can't read it.",
+    detail: "The game service can't read this game.",
   },
   duplicate_character: {
     title: 'That character is already in the party',
@@ -487,7 +487,7 @@ function textForReason(problem: Problem): ProblemText | null {
     case 'acting_fast':
       return seconds === undefined
         ? null
-        : { title: "You're acting too quickly", detail: `Wait ${count(seconds, 'second')}, then try again.` };
+        : { title: "You're acting too quickly", detail: `Wait ${count(seconds, 'second')}.` };
     // Waiting changes neither of the next two, so each reads as it does before the limit.
     case 'return_link_invalid':
       return FIXED.return_link_invalid ?? null;

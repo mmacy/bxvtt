@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import {
-  formatShortcut,
   getApi,
   useApiAction,
   useBattleRound,
@@ -110,19 +109,14 @@ export function ShellTopBar() {
         }
         actions={
           referee ? (
-            <Tooltip
-              content="Show the full map, hidden monsters, and referee tools instead of the player view"
-              shortcut={formatShortcut('shift+l')}
-            >
-              <span className={styles.lens}>
-                <Switch
-                  label="Referee lens"
-                  checked={lens}
-                  labelPosition="start"
-                  onCheckedChange={(checked) => setPreference('refereeLens', checked)}
-                />
-              </span>
-            </Tooltip>
+            <span className={styles.lens}>
+              <Switch
+                label="Referee lens"
+                checked={lens}
+                labelPosition="start"
+                onCheckedChange={(checked) => setPreference('refereeLens', checked)}
+              />
+            </span>
           ) : undefined
         }
         presence={

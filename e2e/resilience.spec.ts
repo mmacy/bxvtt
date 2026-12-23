@@ -30,7 +30,7 @@ function modeBadge(page: Page, mode: string | RegExp) {
 async function reload(page: Page): Promise<void> {
   await page.reload();
   await expect(page.getByRole('banner')).toBeVisible();
-  await expect(page.getByText(/Opening the table|Trying again/)).toHaveCount(0, { timeout: 20_000 });
+  await expect(page.getByText(/^(Loading|Reconnecting)$/)).toHaveCount(0, { timeout: 20_000 });
 }
 
 async function bellParty(crew: Crew, extra: Partial<Parameters<typeof setupTable>[0]> = {}) {
@@ -203,7 +203,7 @@ test.describe('resilience', () => {
 
     await ruth.client.removeMember(tableId, sam.id);
     await expect(sam.page.getByText('The referee removed you from this table')).toBeVisible();
-    await expect(sam.page.getByRole('link', { name: 'Go to your tables' })).toBeVisible();
+    await expect(sam.page.getByRole('link', { name: 'Home', exact: true })).toBeVisible();
     await expect(ruth.page.getByRole('img', { name: /^Sam/ })).toHaveCount(0);
     const seats = (await ruth.client.getGame(tableId)).seats;
     expect(seats.filter((seat) => seat.user_id === sam.id)).toEqual([]);
@@ -211,7 +211,7 @@ test.describe('resilience', () => {
     // A reload doesn't bring Sam back in.
     await sam.page.reload();
     await expect(sam.page.getByText("You aren't at this table")).toBeVisible();
-    await sam.page.getByRole('link', { name: 'Go to your tables' }).click();
+    await sam.page.getByRole('link', { name: 'Home', exact: true }).click();
     await expect(sam.page.getByRole('link', { name: /Test table/ })).toHaveCount(0);
   });
 
@@ -265,7 +265,7 @@ test.describe('resilience', () => {
     const heading = "The game at Test table can't be loaded";
     await expect(sam.page.getByRole('heading', { name: heading, level: 1 })).toBeVisible();
     await expect(ruth.page.getByRole('heading', { name: heading, level: 1 })).toBeVisible();
-    await expect(sam.page.getByText('Ask the host to check the game service.')).toBeVisible();
+    await expect(sam.page.getByText('Ask the server host to check the game service.')).toBeVisible();
     await expect(sam.page.getByRole('button', { name: 'Return to lobby' })).toHaveCount(0);
     // A referee keeps the table by returning to the lobby, and deletes it from the lobby's menu.
     await expect(ruth.page.getByRole('button', { name: 'Return to lobby' })).toBeVisible();
@@ -278,7 +278,7 @@ test.describe('resilience', () => {
     await expect(sam.page.getByRole('heading', { name: heading, level: 1 })).toBeVisible();
 
     // The table list says so without opening the table.
-    await sam.page.getByRole('link', { name: 'Your tables' }).click();
+    await sam.page.getByRole('link', { name: 'Home', exact: true }).click();
     const row = sam.page.getByRole('link', { name: /Test table/ });
     await expect(row.getByText("Can't load")).toBeVisible();
     await expect(row.getByText('In town')).toHaveCount(0);

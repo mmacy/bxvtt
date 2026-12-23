@@ -4,7 +4,7 @@ import { AppKitProvider, ShortcutLayer, useIdentity } from '@/app';
 import { AdventurePage } from '@/features/adventures';
 import { HomePage, JoinPage, NotFoundPage, ReturnPage } from '@/features/home';
 // A direct import, because the shell's barrel also exports the play screen, which loads on demand.
-import { LoadingScreen, OpeningScreen } from '@/features/table/LoadingScreen';
+import { LoadingScreen } from '@/features/table/LoadingScreen';
 import { TablePagePart } from '@/features/table/parts';
 import { ErrorBoundary } from '@/ui';
 
@@ -46,7 +46,7 @@ export function App() {
             <Route
               path="/tables/:tableId"
               element={
-                <Suspense fallback={<OpeningScreen />}>
+                <Suspense fallback={<LoadingScreen />}>
                   <TablePage />
                 </Suspense>
               }

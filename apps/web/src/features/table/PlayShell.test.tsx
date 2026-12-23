@@ -175,7 +175,7 @@ describe('PlayShell', () => {
 
   it('says so when the connection drops, without unmounting the table', () => {
     renderWithTable(<PlayShell />, { data: { status: 'reconnecting' } });
-    expect(screen.getByText('Connection lost. Reconnecting to the table.')).toBeInTheDocument();
+    expect(screen.getByText('Reconnecting')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Thursday at the Drowned Bell' })).toBeInTheDocument();
   });
 });

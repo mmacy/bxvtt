@@ -4,6 +4,7 @@ import {
   OrdersMark,
   PersonToken,
   kindPhrase,
+  useNoReferee,
   usePerson,
   usePlayerView,
   useTextContext,
@@ -62,6 +63,7 @@ export interface CharacterSheetProps {
 
 /** Who gives a member's orders, for the line under the class: a player character by their player, and the rest by whose. */
 function OrdersLine({ person }: { person: CompanyMember }) {
+  const noReferee = useNoReferee();
   const kind = kindPhrase(person);
   if (kind !== null)
     return (
@@ -77,7 +79,8 @@ function OrdersLine({ person }: { person: CompanyMember }) {
       </>
     );
   if (person.yours) return <YoursBadge />;
-  if (person.orderedBy === null) return 'Empty seat. The referee plays this character.';
+  if (person.orderedBy === null)
+    return noReferee ? `${person.name} has no player.` : 'Empty seat. The referee plays this character.';
   return (
     <>
       <Avatar name={person.orderedBy.name} color={person.orderedBy.color} size="xs" decorative />
@@ -145,11 +148,7 @@ export function CharacterSheet({ memberId, onClose, tab }: CharacterSheetProps) 
       flush
     >
       {person === null ? (
-        <EmptyState
-          icon="scroll"
-          title="Character not in party"
-          description="Select another character in the party panel."
-        />
+        <EmptyState icon="scroll" title="Character not in party" />
       ) : (
         <RuleLinksContext.Provider value={true}>
           {person.member === null ? (

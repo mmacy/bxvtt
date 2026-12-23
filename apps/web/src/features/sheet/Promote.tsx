@@ -139,8 +139,7 @@ export function PromoteDialog({ memberId, open, onOpenChange }: PromoteDialogPro
         <PersonToken id={retainer.id} person={retainer} size={64} coin={false} />
       </div>
       <ul className={styles.points}>
-        <li>They keep their level, their gear, and their place in the marching order.</li>
-        <li>From now on, they get a full share of experience and treasure.</li>
+        <li>They get a full share of experience and treasure.</li>
         {pay !== null && <li>{pay}</li>}
       </ul>
       {refusal !== null && (

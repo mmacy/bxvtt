@@ -63,7 +63,7 @@ describe('SavesDialog', () => {
     expect(within(rows[1] as HTMLElement).getByText('Autosave')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Restore/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Delete/ })).not.toBeInTheDocument();
-    expect(screen.getByText(/Autosave is on/)).toBeInTheDocument();
+    expect(screen.getByText('The game keeps its 10 newest autosaves.')).toBeInTheDocument();
   });
 
   it('reads a save made before the start hour as elapsed time, and a newer one as the time of day', async () => {
