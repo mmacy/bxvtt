@@ -42,6 +42,7 @@ import {
   callBxapi,
   callBxapiWithDocument,
   isMissingSession,
+  isUnreadableSession,
   pointsAtParty,
   toApiError,
   toDocumentError,
@@ -414,13 +415,7 @@ export class GameService {
       parts = await this.readParts(sessionId);
     } catch (error) {
       if (isMissingSession(error)) throw this.sessionLost(tableId, sessionId);
-      if (error instanceof BxapiProblem && error.code === 'session_unreadable') {
-        // Asking again doesn't help: bxapi's osrlib can't load what the session stored.
-        this.ctx.log.error(
-          { err: error, table: tableId, session: sessionId },
-          'bxapi cannot read the session',
-        );
-      }
+      if (isUnreadableSession(error)) throw this.sessionUnreadable(tableId, sessionId, error);
       throw toApiError(error);
     }
     return this.hold(tableId, sessionId, number, parts);
@@ -772,20 +767,48 @@ export class GameService {
   }
 
   /**
-   * Clears the note that bxapi lost a table's session, when bxapi has it again, for example after the host restored
-   * bxapi's database from a backup.
+   * Notes that bxapi has a table's session but can't read it, so the server never deletes the session while the table
+   * exists. The members of a game with no referee see it as `GameSummary.unreadable`, and stay together to restore a save, as
+   * after {@link GameService.sessionLost}. A table with a referee sees the failure as any other of bxapi's.
+   *
+   * @param tableId - The table ID.
+   * @param sessionId - The session bxapi can't read.
+   * @param error - bxapi's answer.
+   * @returns The error to throw.
+   */
+  private sessionUnreadable(tableId: string, sessionId: string, error: unknown): unknown {
+    this.ctx.log.error({ err: error, table: tableId, session: sessionId }, 'bxapi cannot read the session');
+    const learned = this.ctx.tables.markUnreadable(tableId, sessionId, true);
+    if (this.ctx.tables.isRefereed(tableId)) return toApiError(error);
+    this.live.delete(tableId);
+    if (learned && this.ctx.tables.game(tableId)?.sessionId === sessionId) {
+      this.ctx.tables.broadcastTable(tableId);
+      this.ctx.hub.reconnectTable(tableId, 'game unreadable');
+    }
+    return new ApiError(
+      'game_unreadable',
+      "The game service has this game but can't read it, and the server's log says where it is. Restore a save to play on, or ask the server host to recover it.",
+    );
+  }
+
+  /**
+   * Clears the note that bxapi lost a table's session or couldn't read it, when bxapi answers for it again, for example
+   * after the host restored bxapi's database from a backup.
    *
    * @param tableId - The table ID.
    * @param sessionId - The session bxapi answered for.
    */
   private noteSessionFound(tableId: string, sessionId: string): void {
     const game = this.ctx.tables.game(tableId);
-    if (game === null || game.sessionId !== sessionId || game.record.missing !== true) return;
-    const { missing: _missing, ...record } = game.record;
-    this.ctx.tables.setGame(tableId, { sessionId, record });
+    if (game === null || game.sessionId !== sessionId) return;
+    const refereed = this.ctx.tables.isRefereed(tableId);
+    const readAgain = this.ctx.tables.markUnreadable(tableId, sessionId, false) && !refereed;
+    const { missing, ...record } = game.record;
+    if (missing === true) this.ctx.tables.setGame(tableId, { sessionId, record });
+    else if (!readAgain) return;
     this.ctx.tables.broadcastTable(tableId);
     // The people in a game with no referee stayed connected to it while it was gone.
-    if (!this.ctx.tables.isRefereed(tableId)) this.broadcastState(tableId);
+    if (!refereed) this.broadcastState(tableId);
   }
 
   /**
@@ -803,6 +826,7 @@ export class GameService {
       );
     } catch (error) {
       if (isMissingSession(error)) throw this.sessionLost(live.tableId, live.sessionId);
+      if (isUnreadableSession(error)) throw this.sessionUnreadable(live.tableId, live.sessionId, error);
       throw toApiError(error);
     }
     if (live.revision === revision) {
@@ -1128,6 +1152,7 @@ export class GameService {
     record: Omit<GameRecord, 'mode' | 'ended' | 'started_at'>,
     parts: SessionParts,
   ): Promise<LiveGame> {
+    const replaced = this.ctx.tables.game(tableId)?.sessionId;
     this.ctx.db.transaction(() => {
       this.ctx.tables.setGame(tableId, {
         sessionId: session.id,
@@ -1146,6 +1171,13 @@ export class GameService {
     });
     const live = this.hold(tableId, session.id, this.ctx.tables.gameNumber(tableId), parts);
     this.ctx.tables.notePlayed(tableId, null);
+    if (replaced !== undefined && this.ctx.tables.isUnreadable(tableId, replaced)) {
+      const { name } = this.ctx.tables.detail(tableId, 'player');
+      this.ctx.log.warn(
+        { table: tableId, session: replaced },
+        `The game service can't read session ${replaced} of “${name}” (${tableId}). The server left it there and moved the game to a restored save.`,
+      );
+    }
     // The session the restore replaced is unreachable now. Its saves are documents of their own, so they stay.
     await this.ctx.janitor.retireSessionsLocked(tableId);
     const name = personName(this.ctx, user.id);
@@ -1746,6 +1778,7 @@ export class GameService {
         }
         if (!(error instanceof BxapiProblem)) throw error;
         if (isMissingSession(error)) throw this.sessionLost(live.tableId, live.sessionId);
+        if (isUnreadableSession(error)) throw this.sessionUnreadable(live.tableId, live.sessionId, error);
         switch (error.code) {
           case 'revision_conflict':
             await this.conflictLocked(live, userId);

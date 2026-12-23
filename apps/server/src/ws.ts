@@ -63,8 +63,13 @@ export async function buildSnapshot(
     if (role === null) throw new ApiError('not_found', 'You are not a member of this table.');
     const refereed = ctx.tables.isRefereed(tableId);
     const live = await ctx.game.current(tableId).catch((error: unknown) => {
-      // The people in a game that bxapi lost stay together here, to agree on a save to restore.
-      if (!refereed && error instanceof ApiError && error.code === 'game_missing') return null;
+      // The people in a game that bxapi lost or can't read stay together here, to agree on a save to restore.
+      if (
+        !refereed &&
+        error instanceof ApiError &&
+        (error.code === 'game_missing' || error.code === 'game_unreadable')
+      )
+        return null;
       throw error;
     });
     const game = live === null ? null : await ctx.game.project(live, role);

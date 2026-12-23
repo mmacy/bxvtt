@@ -152,6 +152,8 @@ A table in play needs its `bxapi` session for its game state, so the server can'
 
 In a game with no referee, `game_missing` doesn't close the socket. The server sends a `snapshot` with `game: null` and `table.game.missing: true`, so the members stay connected and can restore a save. When `bxapi` has the session again, or a restore replaces it, every member receives the new `table` and `game`.
 
+The same applies to a game with no referee that `bxapi` has but can't read, for example after an update of its rules engine. `bxapi` answers `session_unreadable`, game requests answer `502 game_unreadable`, and `table.game.unreadable` is `true`. A table with a referee gets `bxapi_unavailable` on the WebSocket and `502 bxapi_error` over HTTP, and has no mark.
+
 Both causes reach every member with the same code and `detail`, and neither names the session or `bxapi`'s answer. The table routes that don't need the session still work in both cases: `GET /tables/{t}`, `POST /tables/{t}/leave`, `DELETE /tables/{t}` (a session that `bxapi` doesn't have counts as deleted, and one it can't reach is deleted later), and `DELETE /tables/{t}/game`, which returns the table to its lobby with its saves. The lobby opens even after a full reset of `bxapi` that also took the saves and the roster's characters. A deleted table stops counting toward its creator's table limit at once.
 
 ### Tables, members, roster, and characters
@@ -391,7 +393,7 @@ Every HTTP error returns an RFC 9457 `application/problem+json` object containin
 - **422:** `validation_error` (includes `errors`, each with `path` and `message`; an error about a command's dice also has a `type`, `dice_invalid` or `dice_out_of_range`, and the second has `ctx` with the `highest` roll, the `limit`, and the `minimum`, and `diceIssueText` from `@bxvtt/shared/text` words both), `unknown_command`, `content_invalid` (when `bxapi` refuses an adventure that a referee checks, uploads, or starts a game from, or a save that a referee restores, `detail` says who fixes the file, and `engine_detail` contains `bxapi`'s own message, cut to 1,000 characters; an invalid `AdventureValidation` has the same two members, and its list of problems is described in [Checking an adventure file](#checking-an-adventure-file)), `character_invalid` (includes `rejections` or `field`/`index`/`id`), `party_invalid`
 - **429:** `rate_limited` (with `Retry-After`)
 - **500:** `internal_error`
-- **502:** `bxapi_error`, `save_unreadable` (`bxapi` can't read the save to restore, because its rules engine was updated after the save was made), `invalid_response` (synthesized by SDK when a 2xx body is not JSON)
+- **502:** `bxapi_error`, `game_unreadable` (`bxapi` has the game but can't read it, in a game with no referee; see [A game that can't be loaded](#a-game-that-cant-be-loaded)), `save_unreadable` (`bxapi` can't read the save to restore, because its rules engine was updated after the save was made), `invalid_response` (synthesized by SDK when a 2xx body is not JSON)
 - **503:** `restore_not_saved` (the server couldn't save the current moment before a restore, so nothing changed), `bxapi_unavailable` (the server can't reach `bxapi`), `bxapi_outdated` (`bxapi` is older than 0.24.0 or runs an `osrlib` older than 2.36.0, so the server serves no game and rolls no ability scores until the host updates it; the WebSocket `error` message uses the same code), `server_unavailable` (synthesized by SDK when a proxy/tunnel returns non-JSON 502/503/504)
 - **507:** `bxapi_storage_full` (includes `used_bytes` and `max_bytes`)
 

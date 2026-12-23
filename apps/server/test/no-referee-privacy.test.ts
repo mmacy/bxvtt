@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { isProblem } from '@bxvtt/shared/client';
 import type { GameState, ServerMessage, User } from '@bxvtt/shared/protocol';
+import { BxapiProblem } from '../src/bxapi';
 import type { TestConnection, TestServer, TestUser } from './helpers';
 import {
   BXAPI_URL,
@@ -516,6 +517,8 @@ describe('what the members of a game with no referee receive', () => {
     });
     expect(late.text).toContain('"revision_conflict"');
 
+    await readWhileUnreadable(tableId);
+
     // Everything else that sends a frame.
     const level = { dungeon_id: 'mill', level_number: 1 };
     await alice.client.postFeed(tableId, { text: 'The gate is open.' });
@@ -549,6 +552,25 @@ describe('what the members of a game with no referee receive', () => {
     );
     expect((await alice.client.getTable(tableId)).phase).toBe('lobby');
   });
+
+  /**
+   * Reads the game while bxapi can't, with a marker in bxapi's answer. The members receive the mark of an unreadable game,
+   * the refusal, and a snapshot with no game.
+   */
+  const readWhileUnreadable = async (tableId: string): Promise<void> => {
+    const { bxapi, game } = server.server.ctx;
+    const answer = { code: 'session_unreadable', detail: `${MARKER}session` };
+    vi.spyOn(bxapi, 'get').mockRejectedValue(new BxapiProblem(500, answer as never, null));
+    game['live'].delete(tableId);
+    const refused = await request(alice, 'GET', `/api/tables/${tableId}/game`);
+    expect(refused.text).toContain('"game_unreadable"');
+    expect((await request(bob, 'GET', `/api/tables/${tableId}`)).text).toContain('"unreadable":true');
+    const late = await connect(server, bob, tableId);
+    expect(late.messages[0]).toMatchObject({ game: null, table: { game: { unreadable: true } } });
+    connections.unshift(late);
+    vi.restoreAllMocks();
+    expect((await alice.client.getGame(tableId)).referee).toBeNull();
+  };
 
   /** Opens a plain socket, to receive the answers that go to one connection: a heartbeat and an error. */
   const rawFrames = async (tableId: string): Promise<void> => {

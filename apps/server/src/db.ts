@@ -351,11 +351,15 @@ CREATE INDEX return_links_by_lookup ON return_links(lookup);
 `;
 
 /**
- * What layout version 23 added: `tables.game_number`, which goes up by one with each restore of a save. An order
- * names the game it was made for with it.
+ * What layout version 23 added:
+ *
+ * - `tables.game_number` goes up by one with each restore of a save. An order names the game it was made for with it.
+ * - `table_sessions.unreadable` is 1 for a session that bxapi has but can't read. The server never deletes such a session
+ *   while its table exists, because the host may still recover it.
  */
-const GAME_NUMBERS = `
+const RESTORED_GAMES = `
 ALTER TABLE tables ADD COLUMN game_number INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE table_sessions ADD COLUMN unreadable INTEGER NOT NULL DEFAULT 0;
 `;
 
 /** The SQL that upgrades a database from the version before each key to that version. */
@@ -386,7 +390,7 @@ const MIGRATIONS: Record<number, string> = {
   20: GAME_HISTORY,
   21: SIGN_INS,
   22: RETURN_LINKS,
-  23: GAME_NUMBERS,
+  23: RESTORED_GAMES,
 };
 
 const SCHEMA = `
@@ -531,7 +535,7 @@ CREATE TABLE samples (
   uploaded_at TEXT NOT NULL,
   PRIMARY KEY (file_name, content_hash)
 );
-${RETIRED_TOKENS}${BXAPI_GARBAGE}${STARTING_ROLLS}${VERSION_8}${PREVIOUS_DECLARATIONS}${SEAT_CHARACTERS}${SAVE_START_HOUR}${ROLLED_DUNGEONS}${TACTICAL_DECLARATIONS}${TABLE_DEFAULTS}${PLAYER_CHARACTER_SEATS}${TABLE_KIND}${PERSONAL_ADVENTURES}${READY_MADE_PARTIES}${STAND_INS}${GAME_HISTORY}${SIGN_INS}${RETURN_LINKS}${GAME_NUMBERS}`;
+${RETIRED_TOKENS}${BXAPI_GARBAGE}${STARTING_ROLLS}${VERSION_8}${PREVIOUS_DECLARATIONS}${SEAT_CHARACTERS}${SAVE_START_HOUR}${ROLLED_DUNGEONS}${TACTICAL_DECLARATIONS}${TABLE_DEFAULTS}${PLAYER_CHARACTER_SEATS}${TABLE_KIND}${PERSONAL_ADVENTURES}${READY_MADE_PARTIES}${STAND_INS}${GAME_HISTORY}${SIGN_INS}${RETURN_LINKS}${RESTORED_GAMES}`;
 
 /** A row as `node:sqlite` returns it. */
 export type Row = Record<string, SQLInputValue>;

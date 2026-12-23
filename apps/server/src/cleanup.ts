@@ -24,6 +24,8 @@ const PATHS: Record<BxapiResourceKind, string> = {
  *   table. The server remembers each one and tries again.
  * - A person's own adventure that the person removed, once no game refers to it.
  *
+ * It keeps a session that bxapi has but can't read until its table is deleted, so the host can still recover it.
+ *
  * It never deletes what a table, a save, or a user can still reach: a table's current session, a save in the
  * table's list, an uploaded adventure of a table that still exists, a person's own adventure that the person keeps or
  * a game refers to, or a character its owner keeps.
@@ -60,13 +62,14 @@ export class BxapiJanitor {
   }
 
   /**
-   * Deletes the sessions of a table that its game no longer plays. The caller holds the table's lock.
+   * Deletes the sessions of a table that its game no longer plays, except the ones that bxapi couldn't read. The caller holds the table's lock.
    *
    * @param tableId - The table ID.
    */
   async retireSessionsLocked(tableId: string): Promise<void> {
     const current = this.ctx.tables.game(tableId)?.sessionId ?? null;
-    for (const row of this.ctx.db.all('SELECT session_id FROM table_sessions WHERE table_id = ?', tableId)) {
+    const readable = 'SELECT session_id FROM table_sessions WHERE table_id = ? AND unreadable = 0';
+    for (const row of this.ctx.db.all(readable, tableId)) {
       const sessionId = str(row, 'session_id');
       if (sessionId === current) continue;
       if (await this.remove('session', sessionId)) {
@@ -91,7 +94,7 @@ export class BxapiJanitor {
     let deleted = await this.ctx.personalAdventures.purge();
     const stale = this.ctx.db.all(
       `SELECT DISTINCT ts.table_id FROM table_sessions ts JOIN tables t ON t.id = ts.table_id
-       WHERE t.session_id IS NULL OR t.session_id <> ts.session_id`,
+       WHERE ts.unreadable = 0 AND (t.session_id IS NULL OR t.session_id <> ts.session_id)`,
     );
     for (const row of stale) {
       const tableId = str(row, 'table_id');

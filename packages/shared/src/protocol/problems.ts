@@ -48,6 +48,12 @@ export const PROBLEM_CODES = {
    * delete the table, and a player can leave it. `GameSummary.missing` is `true` for such a table.
    */
   game_missing: 410,
+  /**
+   * 502: bxapi has the game but can't read it, for example because its rules engine was updated since. Waiting doesn't
+   * help. Only in a `no_referee` game, where the members can restore a save. `GameSummary.unreadable` is `true` for
+   * such a game. At a `refereed` table, the same failure answers `bxapi_error`.
+   */
+  game_unreadable: 502,
   /** 409: the character is already on the roster, or already in the game when a referee adds it. */
   duplicate_character: 409,
   /** 409: the roster is empty, so a game can't start. */

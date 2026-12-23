@@ -416,7 +416,7 @@ export class SaveService {
 
   /**
    * Saves the current moment of a game with no referee before a restore. A finished game has nothing to protect, and
-   * neither has one that bxapi lost.
+   * neither has one that bxapi lost or can't read.
    */
   private async saveMomentLocked(tableId: string, save: Row): Promise<void> {
     if (this.ctx.tables.phase(tableId) === 'finished') return;
@@ -427,12 +427,13 @@ export class SaveService {
       try {
         await this.createLocked(live, null, label.slice(0, LIMITS.saveLabel), true, str(save, 'id'));
       } catch (error) {
-        // A game that bxapi lost since the server read it fails the same way, and reading it again tells them apart.
+        // A game that bxapi lost or can't read any more fails the same way, and reading it again tells them apart.
         await this.game.load(tableId, live.sessionId);
         throw error;
       }
     } catch (error) {
-      if (error instanceof ApiError && error.code === 'game_missing') return;
+      if (error instanceof ApiError && (error.code === 'game_missing' || error.code === 'game_unreadable'))
+        return;
       this.ctx.log.warn({ err: error, table: tableId }, 'could not save before a restore');
       throw new ApiError(
         'restore_not_saved',

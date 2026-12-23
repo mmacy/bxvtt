@@ -170,6 +170,11 @@ export const GameSummary = z.object({
    * by itself. Optional in the type so that older fixtures still compile. This server always sends it.
    */
   missing: z.boolean().optional(),
+  /**
+   * `true` when the server found that bxapi has the game but can't read it, so the game can't be loaded until the
+   * members restore a save or the host recovers it (`game_unreadable`). Only in a `no_referee` game.
+   */
+  unreadable: z.boolean().optional(),
   /** How the game finished, or `null` while it goes on. Only in a `no_referee` game. */
   result: GameResult.nullable().optional(),
   /** When the game finished, or `null` while it goes on. Only in a `no_referee` game. */

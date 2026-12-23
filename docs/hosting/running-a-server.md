@@ -96,7 +96,7 @@ With a fixed hostname, both you and your players can sign in directly at `https:
 
 By default, `bxapi` limits each API client to 1 GiB of stored documents (`BXAPI_MAX_CLIENT_BYTES=1073741824`). Because bxvtt connects to `bxapi` as a single client, all tables on your server share that quota across active sessions, manual saves, the 10 autosaves per table, characters, uploaded adventures, and 24-hour idempotency records.
 
-bxvtt runs an automatic cleanup job at startup and every hour to delete `bxapi` sessions from ended games or replaced saves, plus resources from deleted tables and deleted characters. When storage passes 80% of `max_bytes`, bxvtt logs a warning every 10 minutes (authenticated callers can also inspect `bxapi.meta.storage` via `GET /api/health`).
+bxvtt runs an automatic cleanup job at startup and every hour to delete `bxapi` sessions from ended games or replaced saves, plus resources from deleted tables and deleted characters. It keeps a session that `bxapi` can't read, such as after an engine update, until somebody deletes its table. When people restore a save of such a game, the server's log states the session's ID and its table. When storage passes 80% of `max_bytes`, bxvtt logs a warning every 10 minutes (authenticated callers can also inspect `bxapi.meta.storage` via `GET /api/health`).
 
 If storage reaches 100%, `bxapi` rejects writes and bxvtt returns HTTP 507 `bxapi_storage_full`. Free space by deleting finished tables or unneeded manual saves inside bxvtt, or restart `bxapi` with a higher `BXAPI_MAX_CLIENT_BYTES` (or `BXAPI_MAX_CLIENT_BYTES=0` to disable the cap).
 

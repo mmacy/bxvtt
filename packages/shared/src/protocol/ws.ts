@@ -47,7 +47,8 @@ export const WS_CLOSE_CODES = {
    * restores bxapi's data. An `error` message with the code `game_missing` comes first. Don't reconnect on your
    * own: the table's HTTP routes still answer, so offer the member a way to leave, delete, or try again. A
    * `no_referee` game stays connected instead: its snapshot has no `game`, and `GameSummary.missing` is `true`, so the
-   * people in it can agree on a save to restore.
+   * people in it can agree on a save to restore. The same goes for a game that bxapi can't read, with
+   * `GameSummary.unreadable`.
    */
   game_missing: 4012,
   /** The server can't build a snapshot now, usually because bxapi is down. Reconnect with backoff. */
