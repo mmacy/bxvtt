@@ -32,8 +32,7 @@ import { now } from '../ids';
 import { RESOLVE_ROUND } from './classify';
 import type { PreviewVisibility } from './companions';
 import { hiddenCompanions, playerRefusals, withoutHidden } from './companions';
-import { checkOrders } from './orders';
-import { readSeats } from './seats';
+import { checkMayActForParty, checkMayOrder } from './authority';
 import { inTactical } from './tactical';
 import { attributeRefusals, previewRefusals } from './refusals';
 import type { GameService, LiveGame } from './service';
@@ -718,12 +717,16 @@ export class BattleService {
     if (fillWithHold && role !== 'referee') {
       throw new ApiError(
         'referee_required',
-        'Only a referee can resolve a round before everyone has declared.',
+        this.ctx.tables.words(
+          tableId,
+          'Only a referee can resolve a round before everyone has declared.',
+          'The round resolves when every character who can act has declared.',
+        ),
       );
     }
     return this.game.locked(tableId, async () => {
       const live = await this.requireBattle(tableId);
-      this.game.checkPartyControl(live, user, role);
+      checkMayActForParty(this.ctx, live, user, role);
       const accepted = await this.resolveLocked(live, user.id, fillWithHold, requestId);
       const after = await this.game.require(tableId);
       return {
@@ -863,9 +866,7 @@ export class BattleService {
     if (!declarers.includes(memberId)) {
       throw new ApiError('not_a_declarer', "That party member can't declare an action this round.");
     }
-    if (role === 'referee') return;
-    const seats = readSeats(this.ctx.db, live.tableId, live.sessionId);
-    checkOrders(live.view, seats, user.id, memberId, 'declare');
+    checkMayOrder(this.ctx, live, user, role, memberId, 'declare');
   }
 
   private async stateOrInactive(live: LiveGame, role: Role): Promise<DeclarationsState> {

@@ -81,6 +81,7 @@ export type GameEvent = BxapiEvent extends infer Event
  * - `party`: the command moves or speaks for the whole party. A referee or the caller may send it, or any
  *   member with a seat when `party_control` is `anyone`. A `party` command with a `member_field` may name a member
  *   there instead (`end_tactical_turn` with a `character_id`), and then it is a `member` command for that member.
+ *   In a `no_referee` game, anyone who may give a living member's orders may send it.
  * - `referee`: a referee command. Only a referee may send it.
  * - `battle`: `resolve_battle_round` and `declare_tactical_round`. Nobody sends them directly. Use the declarations
  *   routes, or the tactical routes for a tactical battle.
@@ -108,7 +109,7 @@ export type LegalCommand = z.infer<typeof LegalCommand>;
 
 /**
  * The link between a player character in the session and the user who plays them. `user_id: null` is an empty seat, which
- * referees control. A retainer or a companion has no seat. `orderSeat` names the seat that gives their orders.
+ * referees control. In a `no_referee` game any member gives the orders of a character whose seat is empty. A retainer or a companion has no seat. `orderSeat` names the seat that gives their orders.
  */
 export const Seat = z.object({
   member_id: MemberId,
@@ -317,7 +318,8 @@ export type AddMemberRequest = z.infer<typeof AddMemberRequest>;
  * `give_to` names another member, who takes everything the leaving member carries. Leave it out or pass `null` and
  * the belongings leave the game with the member. A referee may remove any member. A player may remove only a player
  * character in their own seat, and only in `town`, or in `exploring` when the member is dead. A player may also remove a dead
- * retainer or companion whose orders they gave.
+ * retainer or companion whose orders they gave. In a `no_referee` game any member may remove one with no player, within
+ * the same limits.
  */
 export const RemoveMemberRequest = z.strictObject({
   give_to: MemberId.nullable().optional(),
@@ -335,7 +337,11 @@ export const EventsQuery = z.strictObject({
 /** Query of `GET /api/tables/{table_id}/game/events`. */
 export type EventsQuery = z.infer<typeof EventsQuery>;
 
-/** Body of `PUT /api/tables/{table_id}/game/seats/{member_id}`: give a seat to a member, or empty it with `null`. Referee only. */
+/**
+ * Body of `PUT /api/tables/{table_id}/game/seats/{member_id}`: give a seat to a member, or empty it with `null`. At a
+ * `refereed` table only a referee may. In a `no_referee` game the user in the seat gives it to another member, and any
+ * member takes an empty one for themselves. Nobody empties a seat there.
+ */
 export const UpdateSeatRequest = z.strictObject({
   user_id: UserId.nullable(),
 });

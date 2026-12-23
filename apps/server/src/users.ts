@@ -233,6 +233,8 @@ interface ReplacedReferences {
   creators: string[];
   /** Tables whose battle declarations named the user. */
   declarations: string[];
+  /** Games with no referee whose roster kept a character of the user's, or one that the user played, after they left. */
+  rosters: string[];
 }
 
 /**
@@ -244,7 +246,7 @@ interface ReplacedReferences {
  * @param db - The database. The caller holds a transaction.
  * @param userId - The deleted user's ID.
  */
-function replaceUserReferences(db: Database, userId: string): ReplacedReferences {
+function replaceUserReferences(db: Database, userId: string): Omit<ReplacedReferences, 'rosters'> {
   const quoted = JSON.stringify(userId);
   const rows = db.allNamed(
     `SELECT table_id FROM feed WHERE user_id = :id OR instr(to_json, :quoted) > 0 OR instr(data_json, :quoted) > 0
@@ -362,7 +364,7 @@ export async function deleteUser(ctx: Context, userId: string): Promise<void> {
   }
   ctx.rejoin.forgetUser(userId);
   ctx.hub.closeUserEverywhere(userId);
-  for (const tableId of replaced.creators) tables.broadcastTable(tableId);
+  for (const tableId of new Set([...replaced.creators, ...replaced.rosters])) tables.broadcastTable(tableId);
   for (const tableId of replaced.declarations) ctx.game.broadcastState(tableId);
   // bxapi has no ability roll deletion. A character deletion that fails is tried again later (see BxapiJanitor).
   for (const id of characterIds) await ctx.janitor.remove('character', id);
@@ -378,7 +380,26 @@ export async function deleteUser(ctx: Context, userId: string): Promise<void> {
 function deleteUserRows(db: Database, userId: string): ReplacedReferences {
   return db.transaction(() => {
     const result = replaceUserReferences(db, userId);
-    // Leaving cleared these already. They go here too, so no row can still name the user.
+    // Leaving a refereed table cleared the roster already. A game with no referee keeps the characters of a person who
+    // leaves, and here the user's own characters go for good. One that another person gave them goes back to that person.
+    const rosters = db
+      .all(
+        `SELECT DISTINCT r.table_id FROM roster r LEFT JOIN characters c ON c.id = r.character_id
+          WHERE r.owner_user_id = ? OR c.owner_user_id = ?`,
+        userId,
+        userId,
+      )
+      .map((row) => str(row, 'table_id'));
+    db.run(
+      'DELETE FROM roster WHERE character_id IN (SELECT id FROM characters WHERE owner_user_id = ?)',
+      userId,
+    );
+    db.run(
+      `UPDATE roster SET owner_user_id = (SELECT owner_user_id FROM characters WHERE id = roster.character_id)
+        WHERE owner_user_id = ? AND character_id IN (SELECT id FROM characters)`,
+      userId,
+    );
+    // Leaving cleared the rest already. It goes here too, so no row can still name the user.
     db.run('DELETE FROM roster WHERE owner_user_id = ?', userId);
     db.run('UPDATE seats SET user_id = NULL WHERE user_id = ?', userId);
     clearOwnerFromSaves(db, userId);
@@ -388,7 +409,7 @@ function deleteUserRows(db: Database, userId: string): ReplacedReferences {
     db.run('DELETE FROM ability_rolls WHERE owner_user_id = ?', userId);
     // Deleting the user also deletes their retired tokens.
     db.run('DELETE FROM users WHERE id = ?', userId);
-    return result;
+    return { ...result, rosters };
   });
 }
 

@@ -36,7 +36,7 @@ import { now } from '../ids';
 import { OPEN_TACTICAL_ROUND } from './classify';
 import type { PreviewVisibility } from './companions';
 import { hiddenCompanions, playerRefusals, withoutHidden } from './companions';
-import { checkOrders } from './orders';
+import { checkMayActForParty, checkMayOrder } from './authority';
 import { attributeRefusals } from './refusals';
 import { readSeats } from './seats';
 import type { GameService, LiveGame } from './service';
@@ -628,9 +628,7 @@ export class TacticalService {
     if (!this.partyOnField(live).includes(memberId)) {
       throw new ApiError('not_a_declarer', "That party member isn't on the battlefield and able to act.");
     }
-    if (role === 'referee') return;
-    const seats = readSeats(this.ctx.db, live.tableId, live.sessionId);
-    checkOrders(live.view, seats, user.id, memberId, 'declare');
+    checkMayOrder(this.ctx, live, user, role, memberId, 'declare');
   }
 
   /**
@@ -711,7 +709,7 @@ export class TacticalService {
       const live = await this.game.require(tableId);
       this.game.checkRevision(live, expectedRevision, user.id);
       this.requireTactical(live);
-      this.game.checkPartyControl(live, user, role);
+      checkMayActForParty(this.ctx, live, user, role);
       const send = this.outgoing(this.read(live, 'stored'));
       const command = { command_type: OPEN_TACTICAL_ROUND, declarations: send };
       const outcome: CommandOutcome = await this.game.executeLocked(live, command, requestId, user.id);

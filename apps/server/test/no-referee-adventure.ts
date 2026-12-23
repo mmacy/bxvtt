@@ -4,11 +4,14 @@
  */
 import openapi from '../../../packages/shared/src/bxapi/openapi.json' with { type: 'json' };
 
-/** What every marker in the adventure starts with. No other text at the table contains it. */
-export const MARKER = 'zq-';
+/**
+ * What every marker in the adventure starts with. No other text at the table contains it. It is long, because a random
+ * token can contain any three letters.
+ */
+export const MARKER = 'zq-marker-';
 
 let markers = 0;
-/** A marker for one field, such as `zq-AreaSpec-referee_notes-7`. */
+/** A marker for one field, such as `zq-marker-AreaSpec-referee_notes-7`. */
 function secret(field: string): string {
   markers += 1;
   return `${MARKER}${field}-${markers}`;

@@ -52,7 +52,8 @@ export class CharacterStore {
   }
 
   /**
-   * Whether a user may read a character: they own it, or they referee a table whose roster holds it.
+   * Whether a user may read a character: they own it, or they referee a table whose roster holds it, or they're in a
+   * game with no referee whose roster holds it.
    *
    * @param characterId - The character ID.
    * @param user - The user.
@@ -60,8 +61,8 @@ export class CharacterStore {
   canRead(characterId: string, user: User): boolean {
     if (this.owned(characterId, user.id) !== null) return true;
     const row = this.ctx.db.get(
-      `SELECT 1 FROM roster r JOIN members m ON m.table_id = r.table_id
-       WHERE r.character_id = ? AND m.user_id = ? AND m.role = 'referee'`,
+      `SELECT 1 FROM roster r JOIN members m ON m.table_id = r.table_id JOIN tables t ON t.id = r.table_id
+       WHERE r.character_id = ? AND m.user_id = ? AND (m.role = 'referee' OR t.refereed = 0)`,
       characterId,
       user.id,
     );

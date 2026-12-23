@@ -1,0 +1,239 @@
+import { commandInfo } from '@bxvtt/shared/text';
+import { orderSeat, orderedBy } from '@bxvtt/shared/protocol';
+import type { PlayerView, Role, User } from '@bxvtt/shared/protocol';
+import type { Context } from '../context';
+import { str } from '../db';
+import { ApiError, notFound } from '../errors';
+import type { OrderVerb } from './orders';
+import { checkOrders, memberName } from './orders';
+import { readSeats } from './seats';
+
+/**
+ * Who may do what at a table. Each function answers one question and throws when the answer is no. At a refereed table
+ * it runs the check that table has always had. In a game with no referee nobody has a role that the others lack, so the
+ * answer comes from who plays each character and from who started the game.
+ *
+ * The functions for a game read the membership again, because a person can leave while their request waits for the
+ * table's lock.
+ */
+
+/** The parts of a running game that say who gives each member's orders. */
+interface OrdersGame {
+  tableId: string;
+  sessionId: string;
+  view: PlayerView;
+}
+
+/** Something a person does to the game and not in it. */
+export type Management =
+  'start' | 'change_rules' | 'order_roster' | 'replace_invite' | 'remove_person' | 'delete';
+
+/** Who does each in a game with no referee: any member, or only the person who started the game. */
+const MANAGERS: Readonly<Record<Management, 'member' | 'starter'>> = {
+  start: 'member',
+  change_rules: 'member',
+  order_roster: 'member',
+  replace_invite: 'member',
+  remove_person: 'starter',
+  delete: 'starter',
+};
+
+/** The refusal of someone who asks for a character that another person plays. */
+function playedBy(ctx: Context, userId: string, character: string): ApiError {
+  const name = personName(ctx, userId);
+  return new ApiError(
+    'forbidden',
+    name === null ? `Someone else plays ${character}.` : `${name} plays ${character}.`,
+  );
+}
+
+/**
+ * A person's name.
+ *
+ * @param ctx - The server's services.
+ * @param userId - The person.
+ * @returns The name, or `null` for a person who has none or whose profile is gone.
+ */
+export function personName(ctx: Context, userId: string): string | null {
+  const row = ctx.db.get('SELECT name FROM users WHERE id = ?', userId);
+  const name = row === undefined ? '' : str(row, 'name').trim();
+  return name === '' ? null : name;
+}
+
+/**
+ * Checks that a person may give a party member's orders.
+ *
+ * In a game with no referee, the orders come from the person who plays the character that `orderSeat` names, and from
+ * any member of the game when nobody plays that character or the member follows nobody.
+ *
+ * @param ctx - The server's services.
+ * @param live - The game.
+ * @param user - The person.
+ * @param role - Their role.
+ * @param memberId - The member who would act.
+ * @param verb - What the member would do.
+ * @throws ApiError `forbidden` when someone else gives the member's orders, and `not_found` in a game with no referee
+ *   when nobody in the party has the ID.
+ */
+export function checkMayOrder(
+  ctx: Context,
+  live: OrdersGame,
+  user: User,
+  role: Role,
+  memberId: string,
+  verb: OrderVerb,
+): void {
+  if (role !== 'referee') checkPlays(ctx, live, user, memberId, verb);
+}
+
+/** Checks that a member takes orders from a character the person plays or, in a game with no referee, nobody plays. */
+function checkPlays(ctx: Context, live: OrdersGame, user: User, memberId: string, verb: OrderVerb): void {
+  const { view } = live;
+  const seats = readSeats(ctx.db, live.tableId, live.sessionId);
+  if (ctx.tables.isRefereed(live.tableId)) {
+    checkOrders(view, seats, user.id, memberId, verb);
+    return;
+  }
+  ctx.tables.requireMember(live.tableId, user);
+  if (![...view.party, ...view.companions].some((member) => member.id === memberId)) {
+    notFound('character', memberId);
+  }
+  const playerId = orderedBy(view, seats, memberId);
+  if (playerId === null || playerId === user.id) return;
+  const name = memberName(view, memberId);
+  const leader = orderSeat(view, memberId);
+  const player = personName(ctx, playerId);
+  if (leader === null || leader === memberId || player === null) throw playedBy(ctx, playerId, name);
+  const leaderName = memberName(view, leader);
+  throw new ApiError(
+    'forbidden',
+    `${name} takes orders from ${leaderName}, and ${player} plays ${leaderName}.`,
+  );
+}
+
+/**
+ * Checks that a person may take a member out of the party, which only the member's own player decides. In a game with no
+ * referee, any member of the game may when the character has no player.
+ *
+ * This is a question of its own, and not {@link checkMayOrder}'s, because giving a member's orders for a while doesn't
+ * make the member yours to give up.
+ *
+ * @param ctx - The server's services.
+ * @param live - The game.
+ * @param user - The person, who isn't a referee.
+ * @param memberId - The member who would leave.
+ * @param dead - Whether the member is dead. A living retainer or companion doesn't leave this way.
+ * @throws ApiError `forbidden` when the person may not.
+ */
+export function checkMayRemoveMember(
+  ctx: Context,
+  live: OrdersGame,
+  user: User,
+  memberId: string,
+  dead: boolean,
+): void {
+  checkPlays(ctx, live, user, memberId, 'act');
+  const seats = readSeats(ctx.db, live.tableId, live.sessionId);
+  if (dead || seats.some((seat) => seat.member_id === memberId)) return;
+  // A player lets a living retainer go with `dismiss_retainer`.
+  throw new ApiError(
+    'forbidden',
+    ctx.tables.words(
+      live.tableId,
+      `Only a referee can ${commandInfo('remove_member').phrase}.`,
+      leaveBehindFirst(memberName(live.view, memberId)),
+    ),
+  );
+}
+
+/** Why a character in the party of a game with no referee can't go yet. */
+export function leaveBehindFirst(name: string): string {
+  return `${name} is in a party. Leave them behind in town first.`;
+}
+
+/**
+ * Checks that a person may act for the whole party.
+ *
+ * At a refereed table that is a referee, the caller, or any seated member when `party_control` is `anyone`. In a game
+ * with no referee it is anyone who may give a living member's orders.
+ *
+ * @param ctx - The server's services.
+ * @param live - The game.
+ * @param user - The person.
+ * @param role - Their role.
+ * @throws ApiError `forbidden` when the person may not.
+ */
+export function checkMayActForParty(ctx: Context, live: OrdersGame, user: User, role: Role): void {
+  if (role === 'referee') return;
+  const seats = readSeats(ctx.db, live.tableId, live.sessionId);
+  if (!ctx.tables.isRefereed(live.tableId)) {
+    ctx.tables.requireMember(live.tableId, user);
+    const living = live.view.party.filter((member) => !member.conditions.includes('dead'));
+    // The rule of `checkMayOrder`, for any one of them.
+    if (living.some((member) => (orderedBy(live.view, seats, member.id) ?? user.id) === user.id)) return;
+    throw new ApiError('forbidden', 'You have no living character in the party.');
+  }
+  const settings = ctx.tables.settings(live.tableId);
+  if (settings.caller_user_id === user.id) return;
+  if (settings.party_control === 'anyone') {
+    if (seats.some((seat) => seat.user_id === user.id)) return;
+    throw new ApiError('forbidden', 'Only a seated player, the caller, or a referee can act for the party.');
+  }
+  throw new ApiError('forbidden', 'Only the caller or a referee can act for the party.');
+}
+
+/**
+ * Checks that a person may manage the table: a referee of a refereed table, and in a game with no referee, any member
+ * or only the person who started the game, as {@link MANAGERS} says.
+ *
+ * @param ctx - The server's services.
+ * @param tableId - The table ID.
+ * @param user - The person.
+ * @param what - What they would do.
+ * @throws ApiError `not_found` for a non-member, `referee_required` for a player at a refereed table, and `forbidden`
+ *   for a member of a game who didn't start it.
+ */
+export function checkMayManage(ctx: Context, tableId: string, user: User, what: Management): void {
+  if (ctx.tables.isRefereed(tableId)) {
+    ctx.tables.requireReferee(tableId, user);
+    return;
+  }
+  ctx.tables.requireMember(tableId, user);
+  if (MANAGERS[what] === 'member') return;
+  const row = ctx.tables.row(tableId);
+  if (row === undefined) notFound('table', tableId);
+  // The screens offer these to the starter alone, so no sentence says more.
+  if (str(row, 'created_by') !== user.id) throw new ApiError('forbidden', "That didn't work.");
+}
+
+/**
+ * Checks that a person may hand a character of a game with no referee to someone. The person who plays the character
+ * gives it to another member of the game. When nobody plays it, any member takes it for themselves.
+ *
+ * @param ctx - The server's services.
+ * @param tableId - The game's table ID.
+ * @param user - The person who asks.
+ * @param character - The character's name and who plays it. A player who left the game counts as nobody.
+ * @param toUserId - Who would play the character.
+ * @throws ApiError `forbidden` when someone else plays the character, and `validation_error` when `toUserId` isn't a
+ *   member of the game, or isn't the person who takes a character with no player.
+ */
+export function checkMayHandOver(
+  ctx: Context,
+  tableId: string,
+  user: User,
+  character: { name: string; playerId: string | null },
+  toUserId: string | null,
+): void {
+  ctx.tables.requireMember(tableId, user);
+  const { playerId } = character;
+  const played = playerId !== null && ctx.tables.roleOf(tableId, playerId) !== null;
+  if (played && playerId !== user.id) throw playedBy(ctx, playerId, character.name);
+  const allowed = played
+    ? toUserId !== null && ctx.tables.roleOf(tableId, toUserId) !== null
+    : toUserId === user.id;
+  if (allowed) return;
+  throw new ApiError('validation_error', 'The request body contains invalid values.', {
+    errors: [{ path: ['user_id'], message: 'Invalid input' }],
+  });
+}

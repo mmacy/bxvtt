@@ -16,6 +16,7 @@ import type { Context } from '../context';
 import { ApiError, notFound, parseBody, parseQuery } from '../errors';
 import { etagMatches } from '../rules';
 import { JsonBody, sendJsonBody } from '../web';
+import { checkMayManage } from './authority';
 import { readSeats } from './seats';
 
 /** The path parameters of a table route. */
@@ -36,7 +37,7 @@ export function registerGameRoutes(app: FastifyInstance, ctx: Context): void {
   app.post('/api/tables/:tableId/game', async (request, reply) => {
     const { tableId } = TableParams.parse(request.params);
     const user = ctx.auth.user(request);
-    tables.requireReferee(tableId, user);
+    checkMayManage(ctx, tableId, user, 'start');
     const body = parseBody(StartGameRequest, request);
     return reply.status(201).send(await game.start(tableId, user, body));
   });
@@ -45,7 +46,7 @@ export function registerGameRoutes(app: FastifyInstance, ctx: Context): void {
     const { tableId } = TableParams.parse(request.params);
     const role = tables.requireMember(tableId, ctx.auth.user(request));
     const state = await game.stateFor(tableId, role);
-    if (state === null) throw new ApiError('no_game', 'No game is in progress at this table.');
+    if (state === null) throw tables.noGame(tableId);
     return state;
   });
 
@@ -177,6 +178,11 @@ export function registerGameRoutes(app: FastifyInstance, ctx: Context): void {
   app.put('/api/tables/:tableId/game/seats/:memberId', async (request) => {
     const { tableId, memberId } = SeatParams.parse(request.params);
     const user = ctx.auth.user(request);
+    if (!tables.isRefereed(tableId)) {
+      tables.requireMember(tableId, user);
+      const { user_id } = parseBody(UpdateSeatRequest, request);
+      return { items: await game.handOver(tableId, user, memberId, user_id) };
+    }
     tables.requireReferee(tableId, user);
     const body = parseBody(UpdateSeatRequest, request);
     if (body.user_id !== null && tables.roleOf(tableId, body.user_id) === null) {

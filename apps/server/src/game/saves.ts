@@ -10,6 +10,7 @@ import type { Row } from '../db';
 import { json, num, str, strOrNull } from '../db';
 import { ApiError, notFound, parseBody } from '../errors';
 import type { GameRecord } from '../tables';
+import { personName } from './authority';
 import { copySeats, snapshotSeats } from './seats';
 import type { GameService, LiveGame } from './service';
 
@@ -146,7 +147,11 @@ export class SaveService {
       if (count >= this.ctx.config.quotas.savesPerTable) {
         throw new ApiError(
           'forbidden',
-          `This table already has ${count} manual saves, which is the limit. Delete an older save first.`,
+          this.ctx.tables.words(
+            live.tableId,
+            `This table already has ${count} manual saves, which is the limit. Delete an older save first.`,
+            `This game already has ${count} saves besides the automatic ones, which is the limit. Delete an older one first.`,
+          ),
         );
       }
     }
@@ -245,7 +250,8 @@ export class SaveService {
   }
 
   /**
-   * Checks that a user may change a save: its creator or a referee.
+   * Checks that a user may change a save: its creator or a referee. In a game with no referee, any member may once the
+   * creator has left, and any member may change an autosave, which nobody made.
    *
    * @param tableId - The table ID.
    * @param saveId - The save ID.
@@ -254,13 +260,19 @@ export class SaveService {
   checkOwner(tableId: string, saveId: string, user: User): Row {
     const role = this.ctx.tables.requireMember(tableId, user);
     const row = this.row(tableId, saveId);
-    if (role !== 'referee' && strOrNull(row, 'created_by') !== user.id) {
-      throw new ApiError(
-        'forbidden',
+    const maker = strOrNull(row, 'created_by');
+    if (role === 'referee' || maker === user.id) return row;
+    const { tables } = this.ctx;
+    if (!tables.isRefereed(tableId) && (maker === null || tables.roleOf(tableId, maker) === null)) return row;
+    const name = (maker === null ? null : personName(this.ctx, maker)) ?? 'Someone else';
+    throw new ApiError(
+      'forbidden',
+      tables.words(
+        tableId,
         'Only the member who created this save or a referee can rename or delete it.',
-      );
-    }
-    return row;
+        `${name} made this save, so only ${name} can rename or delete it.`,
+      ),
+    );
   }
 
   /**

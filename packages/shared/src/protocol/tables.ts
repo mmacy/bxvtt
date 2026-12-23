@@ -59,6 +59,11 @@ export type Member = z.infer<typeof Member>;
 export const RosterEntry = z.object({
   id: z.string(),
   character_id: CharacterId,
+  /**
+   * The user whose character this is. In a `no_referee` game it is the user who plays the character when the game starts,
+   * whom the character's owner may have chosen. A user who isn't in the table's `members` has left the game, and nobody
+   * plays the character. Once a game runs, its seats say who plays each character.
+   */
   owner_user_id: UserId,
   name: z.string(),
   class_id: z.string(),
@@ -220,7 +225,9 @@ export const CreateTableRequest = z.discriminatedUnion('kind', [
 export type CreateTableRequest = z.infer<typeof CreateTableRequest>;
 
 /**
- * Body of `PATCH /api/tables/{table_id}`: rename the table, change settings, or both. Referee only. `ruleset` holds
+ * Body of `PATCH /api/tables/{table_id}`: rename the table, change settings, or both. At a `refereed` table only a
+ * referee may. In a `no_referee` game any member may change `ruleset`, `ability_score_rerolls`, and `sub_par_restart`
+ * before the game starts, and nobody may change the rest, `companion_control` included. `ruleset` holds
  * only the rules to change, which the server merges into the table's ruleset. Each key must be a `Ruleset` field
  * and each value one that bxapi's `Ruleset` schema allows, or the server answers 422 `validation_error`. A change
  * of rules applies to the next ability roll and the next game. An ability roll keeps the rules it was made under.
@@ -263,9 +270,23 @@ export const AddRosterEntryRequest = z.strictObject({
 /** Body of `POST /api/tables/{table_id}/roster`. */
 export type AddRosterEntryRequest = z.infer<typeof AddRosterEntryRequest>;
 
-/** Body of `PUT /api/tables/{table_id}/roster`: the roster entry IDs in the new marching order. Referee only. */
+/**
+ * Body of `PUT /api/tables/{table_id}/roster`: the roster entry IDs in the new marching order. At a `refereed` table
+ * only a referee may send it, and in a `no_referee` game any member may, before the game starts.
+ */
 export const ReorderRosterRequest = z.strictObject({
   entry_ids: z.array(z.string().min(1).max(64)).max(20),
 });
 /** Body of `PUT /api/tables/{table_id}/roster`. */
 export type ReorderRosterRequest = z.infer<typeof ReorderRosterRequest>;
+
+/**
+ * Body of `PUT /api/tables/{table_id}/roster/{entry_id}/player`: who plays a character on the roster of a `no_referee`
+ * game that hasn't started. The person who plays the character names another member of the game. When that person has
+ * left the game, any member names themselves. A `refereed` table has no such route and answers `404 not_found`.
+ */
+export const SetRosterPlayerRequest = z.strictObject({
+  user_id: UserId,
+});
+/** Body of `PUT /api/tables/{table_id}/roster/{entry_id}/player`. */
+export type SetRosterPlayerRequest = z.infer<typeof SetRosterPlayerRequest>;

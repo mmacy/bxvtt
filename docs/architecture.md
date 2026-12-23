@@ -47,7 +47,7 @@ See [Security and trust model](hosting/security.md) for the complete guarantee m
 
 ## Command authorization
 
-Before forwarding a command to `bxapi`, the server classifies it from `bxapi`'s JSON command schemas (`/v1/rules/commands/{command_type}`) and checks the sender's role and whether the sender gives the acting member's orders:
+Before forwarding a command to `bxapi`, the server classifies it from `bxapi`'s JSON command schemas (`/v1/rules/commands/{command_type}`) and checks the sender's role and whether the sender gives the acting member's orders. This section describes a refereed table. In a game with no referee, other rules decide who may send each command, as [Who may do what](#who-may-do-what) states. `apps/server/src/game/authority.ts` contains the checks for both kinds of table.
 
 | Command class | Examples | Authorized senders |
 | --- | --- | --- |
@@ -179,7 +179,36 @@ The server also closes three other ways to learn what comes:
 
 Some settings have one value in the game, whatever its creator's default settings say: `party_control` is `anyone`, `auto_resolve` and `autosave` are on, `caller_user_id` is `null`, and the ruleset's `companion_control` is `player`. The creator's other default settings apply.
 
-`apps/server/test/no-referee-privacy.test.ts` tests the guarantee. Two members play an adventure that has a marker in every field written for the referee, and the test searches every response and message they receive. The test also lists every route of the server and every kind of message, so a new one fails the test until someone adds it to the list. Every route that a member may use has to answer a member during the test, so the search covers what each one sends.
+### Who may do what
+
+Every member is a player, so what a member may do depends on the characters they play and on who started the game. The *starter* is the user in `tables.created_by`. `apps/server/src/game/authority.ts` has one function for each question:
+
+| Question | Function | In a game with no referee |
+| --- | --- | --- |
+| Who gives a member's orders? | `checkMayOrder` | The user in the seat that `orderSeat` names. Any member of the game when the seat is empty, or when `orderSeat` returns `null`, as it does for a deserting retainer after a fight. |
+| Who acts for the party? | `checkMayActForParty` | Anyone who may give the orders of at least one living party member. |
+| Who takes a member out of the party? | `checkMayRemoveMember` | The member's player, or any member of the game when the character has no player. The limits on where and when are the same as at a refereed table. |
+| Who gives a character to someone? | `checkMayHandOver` | The character's player gives it to another member of the game. When it has no player, any member takes it for themselves. |
+| Who manages the game? | `checkMayManage` | Any member with a character on the roster starts the game. Before the start, any member changes the rules and the order of the roster. Any member replaces the invite code at any time. Only the starter removes a person or deletes the game. |
+
+Other requests follow these rules:
+
+- **Rules:** a member may change `ruleset`, `ability_score_rerolls`, and `sub_par_restart` until the game starts. The other settings and the name never change, and nobody changes the rules after the start.
+- **Characters before the start:** the roster entry's `owner_user_id` is the user who plays the character. `PUT /api/tables/{table_id}/roster/{entry_id}/player` changes it. An entry whose owner has left the game has no player.
+- **Characters during the game:** `PUT /api/tables/{table_id}/game/seats/{member_id}` changes the seat. A retainer or a companion takes orders from the seat of the character it follows, so it goes with that character. A user who brings a stored character into a game in progress plays it.
+- **Sheets:** any member may read the stored character behind each roster entry with `GET /api/characters/{character_id}`.
+- **Saves:** any member saves. The user who made a save renames or deletes it, and any member may once that user has left. Any member may also rename or delete an autosave, because `created_by` is `null`.
+- **Referee routes:** every other route for a referee refuses the members with `referee_required`, including the one that restores a save.
+
+When a member leaves or is removed, their characters stay in the party with no player. If the member was the starter, the member who joined earliest becomes the starter. When the last member leaves, the server deletes the game and its saves. When a user deletes their profile, the characters they made leave the rosters, and a character that another user gave them returns to that user.
+
+A start, a change to the roster, and a change to the rules each take the table's lock, because any member may send one while another member starts the game. A member can leave while their request waits for the lock, so the server checks the membership again before it does this work.
+
+`apps/server/test/no-referee-authority.test.ts` sends each action as the starter, another player, a member with no character, and a user outside the game.
+
+### The test of the guarantee
+
+`apps/server/test/no-referee-privacy.test.ts` tests the guarantee. Two members play an adventure that has a marker in every field written for the referee, and the test searches every response and message they receive. The test also lists every route of the server and every kind of message, so a new one fails the test until someone adds it to the list. The list states whether any member, only the starter, or nobody may use each route. Every route open to a member has to answer one during the test, so the search covers what each one sends.
 
 ## The game clock and its start hour
 

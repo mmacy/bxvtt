@@ -27,21 +27,23 @@ const ADVENTURE_ID = 'sample:mill';
 const SEED = 715_202_612_239;
 
 /**
- * Who may use each route of one table in a game with no referee. The server refuses a `referee` route to every member.
- * A new route fails the test until someone adds it here. A route that opens to the members moves to `member`. The play
- * below must get an answer from every `member` route, so a mistake in what the route sends reaches the scan.
+ * Who may use each route of one table in a game with no referee: any member, the member who started the game alone, or
+ * nobody, because the route is a referee's. A new route fails the test until someone adds it here. A route that opens to
+ * the members moves out of `referee`. The play below must get an answer from every route that isn't a referee's, so a
+ * mistake in what the route sends reaches the scan.
  */
-const ROUTES: Record<string, 'member' | 'referee'> = {
+const ROUTES: Record<string, 'member' | 'starter' | 'referee'> = {
   'GET /api/tables/:tableId': 'member',
-  'PATCH /api/tables/:tableId': 'referee',
-  'DELETE /api/tables/:tableId': 'referee',
-  'POST /api/tables/:tableId/invite-code': 'referee',
+  'PATCH /api/tables/:tableId': 'member',
+  'DELETE /api/tables/:tableId': 'starter',
+  'POST /api/tables/:tableId/invite-code': 'member',
   'POST /api/tables/:tableId/leave': 'member',
   'PATCH /api/tables/:tableId/members/:userId': 'referee',
-  'DELETE /api/tables/:tableId/members/:userId': 'referee',
+  'DELETE /api/tables/:tableId/members/:userId': 'starter',
   'POST /api/tables/:tableId/roster': 'member',
-  'PUT /api/tables/:tableId/roster': 'referee',
+  'PUT /api/tables/:tableId/roster': 'member',
   'DELETE /api/tables/:tableId/roster/:entryId': 'member',
+  'PUT /api/tables/:tableId/roster/:entryId/player': 'member',
   'POST /api/tables/:tableId/ability-rolls': 'member',
   'GET /api/tables/:tableId/ability-rolls/current': 'member',
   'POST /api/tables/:tableId/generate/:kind': 'referee',
@@ -55,7 +57,7 @@ const ROUTES: Record<string, 'member' | 'referee'> = {
   'GET /api/tables/:tableId/adventures/:adventureId/stocking': 'referee',
   'POST /api/tables/:tableId/adventures/:adventureId/read': 'referee',
   'GET /api/tables/:tableId/game': 'member',
-  'POST /api/tables/:tableId/game': 'referee',
+  'POST /api/tables/:tableId/game': 'member',
   'DELETE /api/tables/:tableId/game': 'referee',
   'POST /api/tables/:tableId/game/commands': 'member',
   'POST /api/tables/:tableId/game/members': 'member',
@@ -65,7 +67,7 @@ const ROUTES: Record<string, 'member' | 'referee'> = {
   'GET /api/tables/:tableId/game/adventure': 'referee',
   'GET /api/tables/:tableId/game/stocking': 'referee',
   'GET /api/tables/:tableId/game/rules/spells/:spellId': 'member',
-  'PUT /api/tables/:tableId/game/seats/:memberId': 'referee',
+  'PUT /api/tables/:tableId/game/seats/:memberId': 'member',
   'GET /api/tables/:tableId/game/battle-end': 'member',
   'GET /api/tables/:tableId/game/declarations': 'member',
   'PUT /api/tables/:tableId/game/declarations/:memberId': 'member',
@@ -207,12 +209,12 @@ describe('what the members of a game with no referee receive', () => {
   };
 
   const start = (tableId: string) =>
-    throughRouteOrService(
-      () => alice.client.startGame(tableId, { adventure_id: ADVENTURE_ID, seed: SEED }),
-      () => server.server.ctx.game.start(tableId, aliceUser, { adventure_id: ADVENTURE_ID, seed: SEED }),
-    );
+    alice.client.startGame(tableId, { adventure_id: ADVENTURE_ID, seed: SEED });
 
-  /** Creates the game, brings Bob in, and gives each of them a fighter. */
+  /**
+   * Creates the game, brings Bob in, and gives each of them a fighter. Then they do everything that members do before the
+   * start, and leave the party as it was.
+   */
   const gather = async (): Promise<string> => {
     const table = await alice.client.createTable({ kind: 'no_referee', adventure_id: ADVENTURE_ID });
     games.push(table.id);
@@ -225,6 +227,17 @@ describe('what the members of a game with no referee receive', () => {
       await user.client.addToRoster(table.id, character.id);
       connections.push(await connect(server, user, table.id));
     }
+    const { roster } = await bob.client.getTable(table.id);
+    const [wren, odo] = roster.map((entry) => entry.id);
+    if (wren === undefined || odo === undefined) throw new Error('A character is missing from the roster.');
+    // Each reads the sheet of the other's character.
+    expect((await bob.client.getCharacter(roster[0]?.character_id ?? '')).name).toBe('Wren');
+    await bob.client.reorderRoster(table.id, [odo, wren]);
+    await bob.client.reorderRoster(table.id, [wren, odo]);
+    await alice.client.setRosterPlayer(table.id, wren, bob.id);
+    await bob.client.setRosterPlayer(table.id, wren, alice.id);
+    await bob.client.updateTable(table.id, { settings: { sub_par_restart: true } });
+    await bob.client.regenerateInviteCode(table.id);
     return table.id;
   };
 
@@ -315,6 +328,8 @@ describe('what the members of a game with no referee receive', () => {
     expect(left).toMatchObject({ accepted: true, game: { referee: null } });
     const entry = (await bob.client.getTable(tableId)).roster.find((each) => each.character_id === mira.id);
     await bob.client.removeFromRoster(tableId, entry?.id ?? '');
+    await alice.client.setSeat(tableId, 'character-0001', bob.id);
+    await bob.client.setSeat(tableId, 'character-0001', alice.id);
 
     // Hire a retainer in town.
     const { view } = await must(alice, tableId, { command_type: 'seek_retainers' });
@@ -480,7 +495,7 @@ describe('what the members of a game with no referee receive', () => {
         .replace(':adventureId', encodeURIComponent(ADVENTURE_ID))
         .replace(':spellId', 'sleep')
         .replace(/:\w+/, 'missing');
-    const answers: Record<string, 'member' | 'referee'> = {};
+    const answers: Record<string, 'member' | 'starter' | 'referee'> = {};
     const leave = 'POST /api/tables/:tableId/leave';
     // Leaving comes last, because it takes Bob out of the game.
     for (const route of [...Object.keys(ROUTES).filter((each) => each !== leave), leave]) {
@@ -488,7 +503,11 @@ describe('what the members of a game with no referee receive', () => {
       const body = method === 'GET' || method === 'DELETE' ? undefined : {};
       const answer = await request(bob, method, path(route), body);
       expect(answer.status, route).toBeLessThan(500);
-      answers[route] = answer.text.includes('"referee_required"') ? 'referee' : 'member';
+      answers[route] = answer.text.includes('"referee_required"')
+        ? 'referee'
+        : answer.text.includes("That didn't work.")
+          ? 'starter'
+          : 'member';
     }
     expect(answers).toEqual(ROUTES);
     // The routes that a member may use refuse what they hold for a referee.
@@ -498,6 +517,10 @@ describe('what the members of a game with no referee receive', () => {
     }
     const bobs = connections.at(-1);
     await waitFor(() => bobs?.messages.some((message) => message.type === 'removed') === true);
+    // As the starter, Alice takes Cass out of it and deletes it.
+    const cass = (await alice.client.getTable(tableId)).members.find((each) => each.user_id !== alice.id);
+    await alice.client.removeMember(tableId, cass?.user_id ?? '');
+    await alice.client.deleteTable(tableId);
   });
 
   /** The routes that answered a member with a 2xx status, out of some routes, as those routes are written. */
@@ -585,12 +608,12 @@ describe('what the members of a game with no referee receive', () => {
     expect(Object.fromEntries(Object.keys(FRAMES).map((type) => [type, arrived.has(type as never)]))).toEqual(
       FRAMES,
     );
-    // Every route that a member may use answered one of them during a game.
+    // Every route that isn't a referee's answered one of them during a game.
     const routes = Object.keys(ROUTES);
     const inGames = [...alice.succeeded, ...bob.succeeded].filter((each) =>
       games.some((id) => each.includes(id)),
     );
-    expect(answeredOf(routes, inGames)).toEqual(routes.filter((route) => ROUTES[route] === 'member').sort());
+    expect(answeredOf(routes, inGames)).toEqual(routes.filter((route) => ROUTES[route] !== 'referee').sort());
     const everything = [...alice.received, ...bob.received, ...frames];
     // The recording covers a whole game.
     expect(everything.length).toBeGreaterThan(200);
