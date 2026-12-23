@@ -4,6 +4,7 @@ import { Card } from '../components/Surfaces';
 import { PageLayout } from '../layout/PageLayout';
 import { Wordmark } from '../layout/Wordmark';
 import { Caption, Grid, Row, Section, Specimen, Stack } from './parts';
+import { KitPageMock } from './PageMock';
 import { KitTableMock } from './TableMock';
 import styles from './Gallery.module.css';
 
@@ -12,7 +13,7 @@ export function LayoutSection() {
     <Section
       id="layout"
       title="Layout"
-      description="TableLayout frames play: a slim top bar, a tool rail, the stage, a dock you can resize or hide, and an action bar. Below 1100 px the dock becomes a drawer."
+      description="TableLayout frames play: a slim top bar, an optional page column, an optional tool rail, the stage, a dock you can resize or hide, and an action bar. Below 1100 px the dock becomes a drawer."
     >
       <Specimen
         title="Table layout"
@@ -24,6 +25,14 @@ export function LayoutSection() {
         <Caption>
           Open <a href="#/kit/table">the table layout on its own</a> to see it at full size.
         </Caption>
+      </Specimen>
+      <Specimen
+        title="Table layout with a page"
+        note="The page column has a set width and collapses to a strip. It isn't drawn below 640 px, and this one has no tool rail."
+        wide
+        plain
+      >
+        <KitPageMock />
       </Specimen>
       <Grid min={360}>
         <Specimen title="Wordmark">

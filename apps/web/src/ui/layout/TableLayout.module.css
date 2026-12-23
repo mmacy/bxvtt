@@ -77,6 +77,39 @@
   grid-area: split;
 }
 
+/* The line between the stage and a dock that has no room to resize. */
+.fixedSplit {
+  background: var(--color-border);
+}
+
+/* The page column on the left. The border is part of its width, so the stage starts where the column ends. */
+.page {
+  grid-area: page;
+  min-width: 0;
+  min-height: 0;
+  border-right: var(--border-hair) solid var(--color-border);
+  background: var(--color-surface-1);
+}
+
+.pageContent {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* A collapsed page keeps its content on the page, hidden, so the story keeps its place. */
+.pageContent[hidden] {
+  display: none;
+}
+
+.pageStrip {
+  display: flex;
+  justify-content: center;
+  padding: var(--space-2) 0;
+}
+
 /* The adventure module's pane, and the bar between it and the stage. */
 .book {
   grid-area: book;
@@ -320,6 +353,34 @@
 
 .actionMore:not([data-active]) {
   display: none;
+}
+
+/* A StatusLine shrinks and wraps where other status text is cut off. An empty one takes no room, and stays in the
+   page so a screen reader hears the next sentence. */
+.actionStatus > [data-status-line] {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.actionStatus:has(> [data-status-line][data-empty]) {
+  position: absolute;
+}
+
+/* On a phone the line has no room beside the actions, so it goes above them. */
+@container (max-width: 480px) {
+  .actionBar:has(> .actionStatus > [data-status-line]:not([data-empty])) {
+    flex-wrap: wrap;
+    row-gap: var(--space-1);
+  }
+
+  .actionStatus:has(> [data-status-line]:not([data-empty])) {
+    flex: 1 0 100%;
+    max-width: 100%;
+  }
+
+  .actionStatus > [data-status-line]:not([data-empty]) {
+    flex: 1 1 auto;
+  }
 }
 
 /* A short form of the status, such as "No caller", shows only in a narrow bar, in place of the full text. */

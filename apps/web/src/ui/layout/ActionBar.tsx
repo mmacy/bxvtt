@@ -186,7 +186,8 @@ export interface ActionBarProps {
    * Text or status on the leading edge, such as "Wren is the caller". Long text truncates. Below 760 px of bar
    * width the last `span` is hidden visually and stays for assistive technology. A `span` marked
    * `data-status-short` and `aria-hidden="true"` before it shows only then, as a short visible form such as
-   * "No caller".
+   * "No caller". A `StatusLine` keeps its text at every width instead: it wraps to two lines, and in a bar 480 px
+   * wide or narrower it takes a row of its own above the actions.
    */
   status?: ReactNode;
   /** The accessible name of the overflow menu's button. Defaults to "More actions". */
@@ -241,6 +242,8 @@ export function ActionBar({
     fit();
     const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(schedule);
     resize?.observe(bar);
+    // A longer or shorter status changes the actions' width while the bar's stays the same.
+    resize?.observe(items);
     // Items come and go, and labels change, as the game moves on.
     const mutations = typeof MutationObserver === 'undefined' ? null : new MutationObserver(schedule);
     mutations?.observe(items, { childList: true, subtree: true, characterData: true });

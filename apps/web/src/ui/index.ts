@@ -28,6 +28,8 @@ export { TextInput, SearchInput, Textarea } from './components/TextInput';
 export type { TextInputProps, SearchInputProps, TextareaProps, InputSize } from './components/TextInput';
 export { NumberInput } from './components/NumberInput';
 export type { NumberInputProps } from './components/NumberInput';
+export { CopyField } from './components/CopyField';
+export type { CopyFieldProps } from './components/CopyField';
 export { Select } from './components/Select';
 export type { SelectProps, SelectOption, SelectGroup } from './components/Select';
 export { Combobox, defaultComboboxFilter } from './components/Combobox';
@@ -74,6 +76,16 @@ export { Avatar, AvatarStack, resolveColor } from './components/Avatar';
 export type { AvatarProps, AvatarStackProps, AvatarSize, Presence } from './components/Avatar';
 export { Card, Panel, Parchment, ScrollArea } from './components/Surfaces';
 export type { CardProps, PanelProps, ParchmentProps, ScrollAreaProps } from './components/Surfaces';
+export { Cover } from './components/Cover';
+export type { CoverProps, CoverSize } from './components/Cover';
+export { AdventureCard } from './components/AdventureCard';
+export type { AdventureCardProps } from './components/AdventureCard';
+export { ChoiceCard } from './components/ChoiceCard';
+export type { ChoiceCardProps } from './components/ChoiceCard';
+export { PlayerChip } from './components/PlayerChip';
+export type { PlayerChipProps } from './components/PlayerChip';
+export { AskCard } from './components/AskCard';
+export type { AskAnswer, AskCardProps, AskPerson } from './components/AskCard';
 export { Mark, Prose } from './components/Prose';
 export type { MarkProps, ProseProps, ProseVariant, ProseVoice } from './components/Prose';
 export { ArrivalSheet } from './components/ArrivalSheet';
@@ -147,6 +159,8 @@ export {
   Dock,
   useCloseDock,
   StageLiveRegion,
+  PageFoldButton,
+  usePageFits,
 } from './layout/TableLayout';
 export type {
   TableLayoutProps,
@@ -160,6 +174,8 @@ export type {
   DockProps,
   DockTab,
 } from './layout/TableLayout';
+export { StatusLine } from './layout/StatusLine';
+export type { StatusLineAction, StatusLineProps } from './layout/StatusLine';
 export { PageLayout } from './layout/PageLayout';
 export type { PageLayoutProps } from './layout/PageLayout';
 export { Wordmark, WordmarkMark } from './layout/Wordmark';

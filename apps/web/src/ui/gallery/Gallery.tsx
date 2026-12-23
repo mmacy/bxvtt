@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { SegmentedControl } from '../components/Choice';
 import { Wordmark } from '../layout/Wordmark';
 import { ActionsSection } from './ActionsSection';
+import { AdventuresSection } from './AdventuresSection';
 import { DiceSection } from './DiceSection';
 import { DisplaySection } from './DisplaySection';
 import { FormsSection } from './FormsSection';
@@ -23,6 +24,7 @@ const contents = [
   { id: 'overlays', label: 'Navigation and overlays' },
   { id: 'display', label: 'Display and surfaces' },
   { id: 'game', label: 'Game pieces' },
+  { id: 'adventures', label: 'Adventures and friends' },
   { id: 'dice', label: 'Dice' },
   { id: 'layout', label: 'Layout' },
 ];
@@ -87,6 +89,7 @@ export function KitGallery() {
         <OverlaysSection />
         <DisplaySection />
         <GameSection />
+        <AdventuresSection />
         <DiceSection />
         <LayoutSection />
       </main>
