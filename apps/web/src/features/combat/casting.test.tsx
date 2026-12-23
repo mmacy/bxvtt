@@ -118,9 +118,7 @@ describe('a caster with nothing to cast', () => {
     if (!row) throw new Error('No row for Wren.');
     await user.click(within(row).getByRole('button', { name: 'Actions' }));
     await user.click(screen.getByRole('radio', { name: 'Cast' }));
-    expect(
-      await screen.findByText("This spell's details didn't load. Try again in a moment."),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("This spell's details didn't load.")).toBeInTheDocument();
     expect(api.getSessionSpell).toHaveBeenCalledWith(store.getState().tableId, 'ember_dart');
   });
 

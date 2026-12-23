@@ -6,7 +6,7 @@
 import type { FeedEntry } from '@bxvtt/shared/protocol';
 import { useEffect, useMemo } from 'react';
 import { create } from 'zustand';
-import { scopedStorage, useFeed, useGame, useTableId, useTableUser } from '@/app';
+import { scopedStorage, useStoryFeed, useGame, useTableId, useTableUser } from '@/app';
 
 const store = scopedStorage('journal');
 
@@ -130,13 +130,14 @@ export function useUnreadJournal(): {
   lastRead: number | null;
 } {
   const tableId = useTableId();
-  const feed = useFeed();
+  // A journal entry that a round wrote waits for the board, as its line in the story does.
+  const { entries: feed, settled } = useStoryFeed();
   const selfId = useTableUser()?.id ?? null;
   const sessionId = useGame()?.session_id ?? null;
   const kept = useJournalRead((s) => s.read[tableId]);
   const viewing = useJournalRead((s) => s.viewing);
   const lastRead = kept ?? storedSeq(tableId);
-  const newest = feed.at(-1)?.seq ?? null;
+  const newest = feed.length === 0 ? null : settled;
   // The table has its first snapshot before the play screen mounts, so an empty feed here is an empty feed, and an
   // entry that arrives next is unread.
   useEffect(() => {

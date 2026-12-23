@@ -789,7 +789,7 @@ export function RangeTrack({
   // Below the phone breakpoint the ruler labels every other tick, and more sparsely still when even those would
   // touch, such as on the aftermath's narrow track. A label needs about `--space-8` of room.
   const tickPx = laneWidth > 0 ? ((laneWidth - leftPx - rightPx) * step) / (max - min) : Infinity;
-  const labelStride = phone ? Math.max(2, Math.ceil(TICK_LABEL_PX / tickPx)) : 1;
+  const labelStride = Math.max(phone ? 2 : 1, Math.ceil(TICK_LABEL_PX / tickPx));
   const ticks: number[] = [];
   for (let feet = min; feet <= max; feet += step) ticks.push(feet);
   // Groups at the same distance stand side by side, so their tokens and labels don't overlap.
@@ -1069,7 +1069,7 @@ export function RangeTrack({
                 {shownLeavers.includes(member) && (
                   <span className={styles.leaverDistance} aria-hidden="true">
                     <Icon name="chevron-left" size={12} />
-                    {formatFeet(-(member.advance ?? 0), 'short')}
+                    {formatFeet(0 - (member.advance ?? 0), 'short')}
                   </span>
                 )}
                 <Pops pops={popsFor(member.id)} popKey={popKey} />

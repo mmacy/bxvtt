@@ -30,8 +30,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Coming back through a friend (`@bxvtt/web`):** In a game with no referee, open the invite link in a new browser and select **I'm already in**. A friend who is playing lets you in. The browser that had your place says so, with **Take it back** and **That was me**.
 - **Refused requests (`@bxvtt/shared/client`):** The `onProblem` option of `BxvttClient` receives each problem that a request throws, with the token that the request sent.
 
+- **Battles in a game with no referee (`@bxvtt/web`):** A battle needs nobody to run it.
+  - **Who declares:** The board says who the round waits for. Anyone can declare for a friend who is away or who has kept the round waiting for five minutes, and the row says who did.
+  - **A friend who is away:** **Have them hold** declares **Hold** for each of their characters who hasn't declared. If one of them is a deserting retainer, you can have the retainer flee.
+  - **Rounds on a grid:** A round in which nobody has anything to declare starts by itself. A guard against a gaze stays on from round to round, and **Guard against a gaze** under **More** in the turn panel changes it.
+  - **The last player character falls:** A notice says who still takes orders. After the fight, **Play on as** makes that retainer a player character.
+  - **The story:** Treasure and experience show as one line each, with everyone's part under **Shares**. What a trap did follows the adventure's own words. A quest's new step in the party panel has a **New** badge.
+
 ### Changed
 
+- **Battles at every table (`@bxvtt/web`):**
+  - **Playback:** A round plays as soon as it arrives. **Start each round paused** in the menu of playback speeds brings the pause back.
+  - **The story keeps pace:** A line of the round appears in the story when the board reaches it, so the story doesn't tell you a result early.
+  - **Monsters who act first:** When the monsters act before the party's first round, the board plays what they did.
+  - **The panels keep pace too:** Hit points in the party panel and the character sheet, the top bar, and quests change when the board reaches the change.
+  - **The board covers the map:** The battle board and the summary fill the stage, and no longer overlap the map's bar. The summary stays until you close it or the party moves.
+  - **Creatures on a grid:** A creature with no picture is a counter with its initials, in place of a picture of some other creature. The board no longer draws torches and fires that aren't in the adventure.
+  - **Ending a turn early:** The question says what each character loses, such as "Brenna won't get to move."
 - **A closed door takes two inputs (`@bxvtt/web`):** A step or a click toward a closed door opens it, and the party stays in front. The next one goes through. To choose another action at a door, right-click it or use its row in the room's list.
 - **Shorter text while exploring (`@bxvtt/web`):** Refusals no longer list what to try next, the hint about moving one square at a time is gone, and tooltips on the map and the actions only name the control.
 - **The town (`@bxvtt/web`):** The town has one column beside the room and the story, and a bar with **Rest** and **Set out** under it.
@@ -69,6 +84,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- **The result of a round (`@bxvtt/web`):** A narrow board shows the results that fit and counts the others. It used to show only the count.
+- **Distances on a narrow board (`@bxvtt/web`):** The labels on the range track's ruler no longer overlap.
 - **Focus in the outfitter (`@bxvtt/web`):** After you press **Add**, keyboard focus moves to the button that adds one more. It went back to the top of the page.
 - **Actions cut off on a narrow screen (`@bxvtt/web`):** The first button of the party's actions is no longer cut off at some window widths.
 - **Hits that need no roll (`@bxvtt/web`):** In a battle on a grid, the board no longer shows **Miss** for a blow that lands without a roll, such as one on a sleeping creature. A blow that lands and can't harm its target shows **No effect**.

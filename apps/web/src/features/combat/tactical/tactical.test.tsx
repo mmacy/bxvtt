@@ -275,7 +275,7 @@ describe('confirmations', () => {
     const { user } = screenOf(snapshot, api);
     await user.click(screen.getByRole('button', { name: "End Brenna's turn" }));
     const dialog = await screen.findByRole('alertdialog', { name: "End Brenna's turn?" });
-    expect(within(dialog).getByText(/^Brenna can still /)).toBeInTheDocument();
+    expect(within(dialog).getByText(/^Brenna won't get to /)).toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(api.sendCommand).not.toHaveBeenCalled();
   });
@@ -288,7 +288,7 @@ describe('confirmations', () => {
     const { user } = screenOf(snapshot, api);
     await user.click(screen.getByRole('button', { name: "End the party's turn" }));
     const dialog = await screen.findByRole('alertdialog', { name: "End the party's turn?" });
-    expect(within(dialog).getByText(/can still act this round\.$/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/won't get to act this round\.$/)).toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: "End the party's turn" }));
     expect(api.sendCommand).toHaveBeenCalledTimes(1);
   });

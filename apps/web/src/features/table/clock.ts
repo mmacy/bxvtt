@@ -1,7 +1,7 @@
 import type { PlayerView } from '@bxvtt/shared/protocol';
 import { clockHour, clockTurns, formatClockReading, formatInteger } from '@bxvtt/shared/text';
 import { useEffect } from 'react';
-import { useCombatStage, useGame } from '@/app';
+import { useCombatStage, useGame, useShownGame } from '@/app';
 
 /**
  * Whether each hour of a game was day, as the views of that game stated it, by session ID and then hour. The client
@@ -64,6 +64,7 @@ const ELAPSED_TOOLTIP = 'Game time since the adventure began';
  */
 export function useShownClock(): ShownClock | null {
   const game = useGame();
+  const { view: shown } = useShownGame();
   const playing = useCombatStage((s) => s.playing);
   const moment = useCombatStage((s) => s.moment);
   const sessionId = game?.session_id ?? null;
@@ -73,7 +74,7 @@ export function useShownClock(): ShownClock | null {
   }, [sessionId, view]);
   if (game === null || view === null) return null;
   const startHour = game.start_hour ?? null;
-  const rounds = playing && moment !== null ? moment.clockRounds : view.clock_rounds;
+  const rounds = playing && moment !== null ? moment.clockRounds : (shown?.clock_rounds ?? view.clock_rounds);
   return {
     time: formatClockReading(rounds, { startHour }),
     daytime: startHour === null ? null : daytimeAt(game.session_id, view, startHour, rounds),

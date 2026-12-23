@@ -8,6 +8,7 @@
  */
 import type { CloseReason, ConnectionStatus } from '@bxvtt/shared/client';
 import type {
+  AwayPerson,
   DeclarationsState,
   TacticalState,
   FeedEntry,
@@ -87,8 +88,10 @@ export interface TableData {
   table: TableDetail | null;
   /** The IDs of the connected users. */
   online: readonly string[];
-  /** The IDs of the members who are away, in a game with no referee. */
-  away: readonly string[];
+  /** The people who are away. Only a game with no referee has any. */
+  away: readonly AwayPerson[];
+  /** The party members for whom the round has waited so long that anyone here may declare for them. */
+  longWaits: readonly string[];
   /** What the other people in a game with no referee are in the middle of. Always empty at a table with a referee. */
   activities: readonly PersonActivity[];
   /** The game for this user's role, or `null` in the lobby. */
@@ -191,6 +194,7 @@ export function initialTableData(tableId: string): TableData {
     table: null,
     online: [],
     away: [],
+    longWaits: [],
     activities: [],
     game: null,
     declarations: null,
@@ -280,6 +284,10 @@ function roleFromTable(table: TableDetail, userId: string | undefined, fallback:
   return table.members.find((member) => member.user_id === userId)?.role ?? fallback;
 }
 
+function presenceOf(presence: Presence): Pick<TableData, 'online' | 'away' | 'longWaits'> {
+  return { online: presence.online, away: presence.away ?? [], longWaits: presence.long_waits ?? [] };
+}
+
 let noticeCounter = 0;
 
 /**
@@ -293,11 +301,6 @@ function modeStartSeq(
 ): number {
   if (state.ready && state.game?.mode === game?.mode) return state.modeStartSeq;
   return feed.at(-1)?.seq ?? 0;
-}
-
-/** Who is away, from a presence that a table with a referee sends without the list. */
-function awayIds(presence: Presence): readonly string[] {
-  return (presence.away ?? []).map((person) => person.user_id);
 }
 
 /**
@@ -328,8 +331,7 @@ export function reduceServerMessage(
         role: message.role,
         rejoinRequests: message.rejoin_requests ?? [],
         table: message.table,
-        online: message.presence.online,
-        away: awayIds(message.presence),
+        ...presenceOf(message.presence),
         activities: message.activities ?? [],
         game,
         declarations: message.declarations,
@@ -348,7 +350,7 @@ export function reduceServerMessage(
       };
     }
     case 'presence':
-      return { online: message.presence.online, away: awayIds(message.presence) };
+      return presenceOf(message.presence);
     case 'table':
       return { table: message.table, role: roleFromTable(message.table, state.user?.id, state.role) };
     case 'game': {

@@ -12,13 +12,16 @@
  * - A `party` command: a referee or the caller. With `party_control: "anyone"`, any member with a seat.
  * - A `referee` command: a referee, and in this client only while the referee lens is on.
  * - `resolve_battle_round` (`battle`): nobody. Battle actions go through declarations.
- * - A declaration: the user who gives the member's orders, or a referee.
+ * - A declaration: the user who gives the member's orders, or a referee. In a game with no referee, anyone here while
+ *   that user is away or the round has waited long for the member.
  * - Resolving a round: whoever may send party commands. Resolving early is for referees.
  */
 import {
   membersOrderedBy,
+  orderedBy,
   orderSeat,
   partyIsFull,
+  type AwayPerson,
   type GameState,
   type Role,
   type TableSettings,
@@ -44,6 +47,12 @@ export interface PermissionContext {
   members?: readonly { user_id: string; name: string }[];
   /** bxapi's command catalog, so a reason can say in which modes a command works. `null` while it loads. */
   catalog?: readonly CatalogCommand[] | null;
+  /** Whether the table is a game with no referee. */
+  noReferee?: boolean;
+  /** The people who are away from a game with no referee. */
+  away?: readonly AwayPerson[];
+  /** The party members for whom the round has waited so long that anyone here may declare for them. */
+  longWaits?: readonly string[];
 }
 
 /** The answer of a permission check, with a sentence for a disabled control's reason when it is `false`. */
@@ -226,6 +235,23 @@ export function canSendCommand(
 }
 
 /**
+ * Whether the user may give a member's orders in a battle in place of the player who plays them, in a game with no
+ * referee: the player is away, the round has waited long for the member, or nobody plays the member. Someone who
+ * stepped away stands in for nobody.
+ *
+ * @param ctx - The permission context.
+ * @param memberId - The party member.
+ */
+export function canStandIn(ctx: PermissionContext, memberId: string): boolean {
+  const { game, userId, away = [], longWaits = [] } = ctx;
+  if (ctx.noReferee !== true || game === null || userId === null || !inParty(game, memberId)) return false;
+  if (away.some((person) => person.user_id === userId && person.stepped_away)) return false;
+  const player = orderedBy(game.view, game.seats, memberId);
+  if (player === userId) return false;
+  return player === null || away.some((person) => person.user_id === player) || longWaits.includes(memberId);
+}
+
+/**
  * Whether the user may save or clear a battle declaration for a member.
  *
  * @param ctx - The permission context.
@@ -233,7 +259,7 @@ export function canSendCommand(
  */
 export function canDeclare(ctx: PermissionContext, memberId: string): Permission {
   const control = canControlMember(ctx, memberId);
-  if (!control.allowed) return control;
+  if (!control.allowed && !canStandIn(ctx, memberId)) return control;
   const declarers = ctx.game?.view.encounter?.declarers ?? [];
   const name = memberName(ctx, memberId);
   if (!declarers.includes(memberId)) return deny(`${name} can't act this round.`);

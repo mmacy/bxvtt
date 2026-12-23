@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useAdventureDocument, useGame, usePlayerView, useRefereeState } from '@/app';
+import { useAdventureDocument, useGame, useShownGame } from '@/app';
 import { Badge, EmptyState, Icon, Prose, SectionLabel, cx } from '@/ui';
 import {
   adventureQuests,
@@ -117,9 +117,8 @@ function QuestItem({ quest, seen }: { quest: QuestCard; seen: SeenQuests | null 
 
 /** The quest log: active quests, then failed and finished ones, and for a referee with the lens on, the ones not offered yet. */
 export function Quests() {
-  const view = usePlayerView();
+  const { view, referee } = useShownGame();
   const game = useGame();
-  const referee = useRefereeState();
   const adventure = useAdventureDocument().data;
   const history = useQuestHistory();
   const log = useMemo(

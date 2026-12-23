@@ -81,7 +81,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   sound: false,
   motion: 'system',
   playbackSpeed: 'normal',
-  startPaused: true,
+  startPaused: false,
   suggestActions: false,
   gameLens: {},
 };

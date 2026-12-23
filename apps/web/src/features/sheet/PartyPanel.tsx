@@ -1,4 +1,4 @@
-import type { MemberView, PlayerView } from '@bxvtt/shared/bxapi';
+import type { MemberView } from '@bxvtt/shared/bxapi';
 import {
   capitalizeFirst,
   classAndLevel,
@@ -28,12 +28,11 @@ import {
   rowDescription,
   useCanSend,
   useCombatStage,
+  useShownGame,
   useCompany,
   useLegalCommand,
   usePartyLight,
   usePartyLocation,
-  usePlayerView,
-  useRefereeState,
   useSeats,
   useSendCommand,
   useShownMode,
@@ -41,7 +40,6 @@ import {
   useTextContext,
   type CompanyEntry,
   type MemberLight,
-  type PlaybackMemberState,
 } from '@/app';
 import {
   AcShield,
@@ -95,57 +93,21 @@ export function moveTo<T>(ids: readonly T[], from: number, to: number): T[] {
 const FULL_ROWS = 8;
 
 /**
- * The player view with everyone as the board shows them at a beat of a round that plays back.
- *
- * @param view - The view from before the round.
- * @param states - The state of each member at the beat, or `null` when the board publishes none.
- */
-function viewAtBeat(
-  view: PlayerView | null,
-  states: Record<string, PlaybackMemberState> | null,
-): PlayerView | null {
-  if (view === null || states === null) return view;
-  return {
-    ...view,
-    party: view.party.map((member) => {
-      const state = states[member.id];
-      return state
-        ? { ...member, current_hp: state.hp, max_hp: state.maxHp, conditions: state.conditions }
-        : member;
-    }),
-    companions: (view.companions ?? []).map((companion) => {
-      const state = states[companion.id];
-      return state ? { ...companion, conditions: state.conditions, dead: state.dead } : companion;
-    }),
-  };
-}
-
-/**
  * The party tab of the dock: everyone in the party at a glance, in marching order, companions included. Select a person
  * to open their sheet.
  */
 export function PartyPanel() {
-  const liveView = usePlayerView();
-  const liveReferee = useRefereeState();
-  const playing = useCombatStage((st) => st.playing);
   const shownMode = useShownMode();
   const location = usePartyLocation();
-  // While combat plays a round back, the panel keeps the state from before the round, so nobody shows dead
-  // before the blow that kills them lands on the board.
-  const [held, setHeld] = useState({ view: liveView, referee: liveReferee });
-  if (!playing && (held.view !== liveView || held.referee !== liveReferee)) {
-    setHeld({ view: liveView, referee: liveReferee });
-  }
-  // During playback, the board publishes each member's state at the beat it shows, and the panel follows it.
+  // While the board plays a round, the panel shows each member at the beat on screen, so nobody shows dead before the
+  // blow that kills them lands.
+  const { view, referee } = useShownGame();
   const memberStates = useCombatStage((st) => st.memberStates);
-  const heldView = playing ? held.view : liveView;
-  const view = useMemo(() => viewAtBeat(heldView, memberStates), [heldView, memberStates]);
   const seats = useSeats();
   const company = useCompany(view === null ? undefined : { view, seats });
   const party = useMemo(() => view?.party ?? [], [view]);
   // The players never see a companion's hit points while the referee controls them, and a referee with the lens on does.
   // Turning the lens off hides them at once, also while a round plays back.
-  const referee = playing && liveReferee !== null ? held.referee : liveReferee;
   const secretHp = (id: string): { current: number; max: number } | null => {
     const truly = referee?.party.members.find((member) => member.id === id);
     if (truly === undefined) return null;

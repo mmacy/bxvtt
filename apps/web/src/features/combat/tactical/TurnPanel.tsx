@@ -10,8 +10,27 @@
 import type { TacticalAttackOption, TacticalTurnPreview } from '@bxvtt/shared/bxapi';
 import { capitalizeFirst, conditionLabel, describeRejection, entityName } from '@bxvtt/shared/text';
 import { useMemo, useRef } from 'react';
-import { Avatar, Badge, Banner, Button, ConditionChip, DropdownMenu, HpBar, type MenuEntry } from '@/ui';
-import { kindPhrase, levelClassLine, OrdersMark, useIsReferee, useSendCommand, useTextContext } from '@/app';
+import {
+  Accordion,
+  Avatar,
+  Badge,
+  Banner,
+  Button,
+  ConditionChip,
+  DropdownMenu,
+  Field,
+  HpBar,
+  type MenuEntry,
+} from '@/ui';
+import {
+  kindPhrase,
+  levelClassLine,
+  OrdersMark,
+  useIsReferee,
+  useNoReferee,
+  useSendCommand,
+  useTextContext,
+} from '@/app';
 import { conditionTone } from '@/features/sheet/SheetSections';
 import { actsWithoutOrders } from '../confusion';
 import { FreeReadyButton, readyingIsFree } from '../FreeReady';
@@ -35,6 +54,8 @@ import {
   weaponLabel,
 } from './model';
 import { ActionSections } from './ActionSections';
+import { keptGuard } from './autoRound';
+import { GuardSelect } from './GuardSelect';
 import { PickPanel } from './PickPanel';
 import { usePickState } from './pick';
 import { useTacticalUi } from './state';
@@ -216,11 +237,42 @@ function CardReady({
   );
 }
 
+/** The guard against a gaze, under **More**, in a game with no referee. It stays on until the member turns it off. */
+function KeptGuard({ memberId, name }: { memberId: string; name: string }) {
+  const { state } = useTacticalSlice();
+  const guards = useTacticalUi((s) => s.guards);
+  const choices = useTacticalUi((s) => s.guardChoices[memberId]);
+  const setGuard = useTacticalUi((s) => s.setGuard);
+  if (state === null || choices === undefined || choices.length === 0) return null;
+  return (
+    <Accordion
+      size="compact"
+      items={[
+        {
+          value: 'more',
+          title: 'More',
+          content: (
+            <Field label="Guard against a gaze">
+              <GuardSelect
+                name={name}
+                guards={choices}
+                value={keptGuard(memberId, state, guards)}
+                onChange={(guard) => setGuard(memberId, guard)}
+              />
+            </Field>
+          ),
+        },
+      ]}
+    />
+  );
+}
+
 /** The selected member's card and what they can do. */
 export function TurnPanel({ fighter }: { fighter: BattlePerson }) {
   const { person: member, sheet } = fighter;
   const known = member.member ?? member.companion;
   const referee = useIsReferee();
+  const noReferee = useNoReferee();
   const view = useTacticalView();
   const { state, fresh, held } = useTacticalSlice();
   const mine = useMyCombatants();
@@ -321,6 +373,9 @@ export function TurnPanel({ fighter }: { fighter: BattlePerson }) {
         {readyHere && sheet !== null && !member.deserting && <CardReady member={sheet} section={section} />}
       </div>
       {body}
+      {noReferee && yours && !dead && !member.deserting && status !== 'left' && (
+        <KeptGuard memberId={member.id} name={member.name} />
+      )}
     </section>
   );
 }

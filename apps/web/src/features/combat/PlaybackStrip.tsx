@@ -373,7 +373,7 @@ function useFold(
 }
 
 /**
- * A beat's lines: the first line, up to two more, a count of the rest, and the first line's dice.
+ * A beat's lines: the first line, up to two more, and a count of the rest. The dice are in the story.
  *
  * On the battle board the strip keeps one height, so a beat whose lines don't fit it folds: the first line in
  * full, as many further lines as fit, and "And {n} more." for the rest (see {@link useFold}). The live region
@@ -425,7 +425,6 @@ function BeatText({ beat, box }: { beat: Beat; box: HTMLDivElement | null }) {
           And {more} more.
         </p>
       )}
-      {first?.detail && <p className={styles.stripDetail}>{first.detail}</p>}
     </div>
   );
 }
@@ -456,28 +455,27 @@ function SummaryText({
     <div ref={content} className={styles.stripText}>
       <SectionLabel level="none">{title}</SectionLabel>
       {chips.length > 0 ? (
-        <>
-          <ul className={styles.chips}>
-            {chips.map((chip, i) => (
-              <li
-                key={chip.text}
-                className={cx(
-                  styles.chip,
-                  chip.tone === 'good' && styles.chipGood,
-                  chip.tone === 'bad' && styles.chipBad,
-                  i >= shown && 'visually-hidden',
-                )}
-              >
-                {chip.text}
-              </li>
-            ))}
-          </ul>
+        <ul className={styles.chips}>
+          {chips.map((chip, i) => (
+            <li
+              key={chip.text}
+              className={cx(
+                styles.chip,
+                chip.tone === 'good' && styles.chipGood,
+                chip.tone === 'bad' && styles.chipBad,
+                i >= shown && 'visually-hidden',
+              )}
+            >
+              {chip.text}
+            </li>
+          ))}
+          {/* The count stands beside the chips, because a line of its own would push another chip out. */}
           {left > 0 && (
-            <p className={styles.stripSub} aria-hidden="true">
+            <li className={styles.stripSub} aria-hidden="true">
               And {left} more.
-            </p>
+            </li>
           )}
-        </>
+        </ul>
       ) : (
         <p className={styles.stripSub}>{finalLine}</p>
       )}
@@ -553,14 +551,7 @@ function ReplayControl({ replay, focus }: { replay: () => void; focus: FocusHand
   }, [leave, claim]);
   return (
     <div className={cx(styles.stripControls, phone && styles.stripControlsOwnLine)} ref={container}>
-      <Button
-        ref={button}
-        size={phone ? 'md' : 'sm'}
-        variant="ghost"
-        icon="rotate"
-        tooltip="Play the last round again from its first beat"
-        onClick={replay}
-      >
+      <Button ref={button} size={phone ? 'md' : 'sm'} variant="ghost" icon="rotate" onClick={replay}>
         Replay
       </Button>
     </div>
@@ -609,7 +600,7 @@ function PlaybackControls({ playback, focus }: { playback: PlaybackView; focus: 
         variant="ghost"
         aria-keyshortcuts={ariaKeyShortcuts(PLAYBACK_KEYS.back)}
         disabled={!playback.canStepBack}
-        disabledReason="This is the first beat, so there's nothing to step back to."
+        disabledReason="This is the first beat."
         onClick={playback.stepBack}
       />
       <Button
@@ -644,7 +635,6 @@ function PlaybackControls({ playback, focus }: { playback: PlaybackView; focus: 
         size={size}
         variant="ghost"
         icon="skip-forward"
-        tooltip="Skip to the end of the round"
         shortcut="Esc"
         aria-keyshortcuts="Escape"
         onClick={skip}
@@ -670,7 +660,6 @@ function SpeedMenu({ playback, size }: { playback: PlaybackView; size: 'sm' | 'm
           variant="ghost"
           iconEnd="chevron-down"
           aria-label={`Playback speed: ${SPEEDS[speed].label}`}
-          tooltip="Choose how fast rounds play back on your screen"
         >
           {SPEEDS[speed].label}
         </Button>

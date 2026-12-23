@@ -4,3 +4,16 @@
   margin-inline: auto;
   margin-bottom: var(--space-4);
 }
+
+/* The buttons go under the sentence where both don't fit on a line, so neither runs off the stage. */
+.notice {
+  flex-wrap: wrap;
+}
+
+.notice > :last-child {
+  flex-wrap: wrap;
+}
+
+.notice > :nth-child(2) {
+  flex: 1 1 14rem;
+}

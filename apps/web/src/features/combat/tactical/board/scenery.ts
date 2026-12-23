@@ -63,8 +63,7 @@ const STONE = {
 };
 const WOOD = { base: '#8a5a33', light: '#ad7a45', dark: '#5c3a21', top: '#9c6a3a' };
 
-const AMBIENT = 'rgb(180, 182, 208)';
-const WARM = [150, 104, 44] as const;
+const AMBIENT = 'rgb(222, 216, 214)';
 const EXIT_LIGHT = [30, 96, 60] as const;
 
 function hash(x: number, y: number, salt: number): number {
@@ -475,20 +474,6 @@ function paintWestWall(painter: Painter, lx: number, ly: number): void {
   painter.rect(x + WALL_T - 1, bottom + 1, 1, WALL_H - 2, brick.dark);
 }
 
-/** An iron bracket that holds a torch against a wall, with the flame's foot at x, y. */
-function paintSconce(painter: Painter, x: number, y: number): void {
-  painter.rect(x - 2, y, 5, 1, STONE.ironLight);
-  painter.rect(x - 1, y + 1, 3, 1, STONE.iron);
-  painter.rect(x, y + 2, 1, 3, STONE.iron);
-}
-
-/** An iron bowl of fire that stands on top of a wall, with the flame's foot at x, y. */
-function paintBowl(painter: Painter, x: number, y: number): void {
-  painter.rect(x - 3, y, 7, 1, STONE.ironLight);
-  painter.rect(x - 2, y + 1, 5, 1, STONE.iron);
-  painter.rect(x - 1, y + 2, 3, 1, STONE.iron);
-}
-
 function paintBackWall(painter: Painter, x: number, width: number): void {
   paintBricks(painter, x, -BACK_H, width, BACK_H, STONE.backMortar, STONE.backBricks, 6, 14);
   for (let row = 0; row < 5; row++) painter.rect(x, -BACK_H + row, width, 1, shade(0.34 - row * 0.07));
@@ -618,8 +603,6 @@ export interface Scenery {
   top: number;
   /** One picture for each row of squares that has something standing on it, or null for a bare row. */
   rows: ({ canvas: OffscreenCanvas; top: number } | null)[];
-  /** Where each torch's flame burns, and after which row it is drawn. */
-  fires: { x: number; y: number; row: number }[];
 }
 
 interface Light {
@@ -634,21 +617,14 @@ interface Light {
 export function buildScenery(plan: ScenePlan): Scenery {
   const { field } = plan;
   const { width, height, derived } = field;
-  const { inside, seen, blocked, northWall, westWall, exit, column, open, rock, walled, dark, face, lined } =
-    plan;
-  const { thinDoors, rockDoors, passages, exitMarks, doorFaces } = plan;
-  const [ox, oy] = field.origin;
+  const { seen, blocked, northWall, westWall, exit, column, open, rock, walled, dark, face, lined } = plan;
+  const { thinDoors, rockDoors, passages, exitMarks } = plan;
   const local = (lx: number, ly: number): string => `${lx},${ly}`;
 
   const canvasWidth = width * TILE_W + PAD_X * 2;
   const floor = new Painter(canvasWidth, height * TILE_H + PAD_TOP + PAD_BOTTOM, -PAD_X, -PAD_TOP);
   const tops = new Painter(floor.canvas.width, floor.canvas.height, floor.left, floor.top);
   const lights: Light[] = [];
-  const fires: { x: number; y: number; row: number }[] = [];
-  const torch = (x: number, y: number, row: number, reach: number, lightY: number): void => {
-    fires.push({ x, y, row });
-    lights.push({ x, y: lightY, reach, colour: WARM, strength: 0.66 });
-  };
   const south = height * TILE_H;
   const east = width * TILE_W;
   const capStone = at(STONE.caps, 1);
@@ -681,12 +657,6 @@ export function buildScenery(plan: ScenePlan): Scenery {
           }
           if (lined(lx + 1, ly, 1, 0) && !rock(lx + 1, ly)) {
             floor.rect(x0 + TILE_W - 1, y0, 1, TILE_H, STONE.backMortar);
-          }
-          // Some of the faces have a torch on them.
-          const spaced = (((lx + ox + (ly + oy) * 2) % 3) + 3) % 3 === 0;
-          if (spaced && hash(lx + ox, ly + oy, 71) % 100 < 70 && !doorFaces.has(local(lx, ly))) {
-            paintSconce(floor, x0 + TILE_W / 2, y0 + 9);
-            torch(x0 + TILE_W / 2, y0 + 9, ly, 70, y0 + TILE_H + 6);
           }
           continue;
         }
@@ -775,9 +745,6 @@ export function buildScenery(plan: ScenePlan): Scenery {
         paintDoorway(floor, lx);
         paintExitMark(floor, lx, 0, 0, -1);
         lights.push({ x: x0 + TILE_W / 2, y: 2, reach: 30, colour: EXIT_LIGHT, strength: 0.7 });
-      } else if (lx % 4 === 1 || width < 3) {
-        paintSconce(floor, x0 + TILE_W / 2, -BACK_H + 17);
-        torch(x0 + TILE_W / 2, -BACK_H + 17, -1, 84, -8);
       }
     }
     if (seen(lx, height - 1)) {
@@ -796,9 +763,6 @@ export function buildScenery(plan: ScenePlan): Scenery {
         floor.rect(x0 + 2, south, TILE_W - 3, 2, 'rgba(99, 230, 164, 0.5)');
         paintExitMark(floor, lx, height - 1, 0, 1);
         lights.push({ x: x0 + TILE_W / 2, y: south - 2, reach: 30, colour: EXIT_LIGHT, strength: 0.7 });
-      } else if (lx % 5 === 3) {
-        paintBowl(floor, x0 + TILE_W / 2, south + 1);
-        torch(x0 + TILE_W / 2, south + 1, height, 62, south - 6);
       }
     }
   }
@@ -826,10 +790,6 @@ export function buildScenery(plan: ScenePlan): Scenery {
           colour: EXIT_LIGHT,
           strength: 0.7,
         });
-      } else if (ly % 5 === 2) {
-        const bowl = x + RIM / 2;
-        paintBowl(floor, bowl, y0 + 12);
-        torch(bowl, y0 + 12, ly, 62, y0 + 12);
       }
     }
   }
@@ -855,13 +815,6 @@ export function buildScenery(plan: ScenePlan): Scenery {
     for (let lx = 0; lx < width; lx++) {
       if (!column(lx, ly)) continue;
       paintColumn(painter(), lx, ly);
-      // Some of the columns have a torch on the side that faces the viewer.
-      if (inside(lx, ly + 1) && !blocked(lx, ly + 1) && hash(lx, ly, 71) % 100 < 34) {
-        const x = lx * TILE_W + TILE_W / 2;
-        const y = (ly + 1) * TILE_H - 10;
-        paintSconce(painter(), x, y);
-        torch(x, y, ly, 58, (ly + 1) * TILE_H + 5);
-      }
     }
     for (let lx = 0; lx <= width; lx++) {
       const door = thinDoors.get(`${local(lx, ly)}:west`);
@@ -872,7 +825,7 @@ export function buildScenery(plan: ScenePlan): Scenery {
     rows.push(made && { canvas: made.canvas, top: made.top });
   }
 
-  // The light: a dim blue everywhere, and a warm pool around each flame. It's painted once, into the scenery.
+  // The light: even light everywhere, and a pool at each way out. It's painted once, into the scenery.
   const light = new OffscreenCanvas(floor.canvas.width, floor.canvas.height);
   const lightContext = context2d(light);
   lightContext.fillStyle = AMBIENT;
@@ -891,5 +844,5 @@ export function buildScenery(plan: ScenePlan): Scenery {
   multiply(floor.canvas, light, 0, 0);
   for (const row of rows) if (row) multiply(row.canvas, light, 0, floor.top - row.top);
 
-  return { floor: floor.canvas, left: floor.left, top: floor.top, rows, fires };
+  return { floor: floor.canvas, left: floor.left, top: floor.top, rows };
 }

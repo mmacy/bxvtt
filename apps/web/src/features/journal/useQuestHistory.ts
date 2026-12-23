@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { getApi, useFeed, useGame, useTableId } from '@/app';
+import { getApi, useStoryFeed, useGame, useTableId } from '@/app';
 import { foldQuestEvents, isQuestEvent, type QuestHistory } from './model/quests';
 
 const PAGE = 500;
@@ -40,7 +40,7 @@ async function loadHistory(tableId: string): Promise<Map<string, QuestHistory>> 
 export function useQuestHistory(): ReadonlyMap<string, QuestHistory> {
   const tableId = useTableId();
   const sessionId = useGame()?.session_id ?? null;
-  const feed = useFeed();
+  const { entries: feed } = useStoryFeed();
   const key = sessionId === null ? null : `${tableId}:${sessionId}`;
   const [loaded, setLoaded] = useState<Loaded | null>(null);
 

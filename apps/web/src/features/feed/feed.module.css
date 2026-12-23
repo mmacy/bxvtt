@@ -724,6 +724,21 @@
   opacity: 0.75;
 }
 
+/* The lines of a trap that sprang, as one block with a danger rule. */
+.trapBlock {
+  margin-block: var(--space-0-5);
+  padding-inline-start: var(--space-1);
+  box-shadow: inset 2px 0 0 var(--color-danger);
+}
+
+.blockLines {
+  display: grid;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
 .weight-major > .lineRow {
   margin-block: 2px;
   padding-block: var(--space-1-5);

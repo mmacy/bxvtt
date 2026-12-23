@@ -959,10 +959,10 @@ describe('resolveRoundReason', () => {
     ).toBe('Brenna and Wren need different actions first.');
   });
 
-  it('says the round resolves by itself with automatic resolution on', () => {
+  it('says what the round waits for with automatic resolution on', () => {
     expect(
       resolveRoundReason({ canResolve: allowed, canResolveEarly: early, auto: true, waiting: ['Wren'] }),
-    ).toBe('The round resolves by itself once everyone has declared.');
+    ).toBe('The round resolves when everyone has declared.');
   });
 
   it('tells a caller to wait, and a referee to resolve now, while someone has not declared', () => {
@@ -976,7 +976,7 @@ describe('resolveRoundReason', () => {
         auto: false,
         waiting: ['character-0003', 'character-0004'],
       }),
-    ).toBe('Not everyone has declared yet. Choose Resolve now on the battle board to go ahead.');
+    ).toBe('Not everyone has declared.');
   });
 
   it('gives no reason once everyone has declared', () => {

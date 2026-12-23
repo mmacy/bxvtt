@@ -408,13 +408,19 @@ export function conditionTone(condition: string): ConditionTone {
   return 'neutral';
 }
 
+/** The temple's service that ends a condition, by the condition. */
+const CURES: Readonly<Record<string, string>> = { diseased: 'cure_disease' };
+
 /** The conditions on the character, or a calm line when there are none. */
 export function Conditions({
   conditions,
   compact = false,
+  temple,
 }: {
   conditions: readonly string[];
   compact?: boolean;
+  /** The services the town's temple sells, by ID, for a character in a game with no referee. */
+  temple?: Readonly<Record<string, unknown>>;
 }) {
   if (conditions.length === 0) {
     return compact ? null : <p className={styles.muted}>No conditions.</p>;
@@ -422,7 +428,14 @@ export function Conditions({
   return (
     <ul className={styles.chips} aria-label="Conditions">
       {conditions.map((condition) => (
-        <li key={condition} title={conditionDescription(condition)}>
+        <li
+          key={condition}
+          title={
+            temple !== undefined && (CURES[condition] ?? '') in temple
+              ? 'The temple can cure this.'
+              : conditionDescription(condition)
+          }
+        >
           <ConditionChip label={conditionLabel(condition)} tone={conditionTone(condition)} />
         </li>
       ))}
