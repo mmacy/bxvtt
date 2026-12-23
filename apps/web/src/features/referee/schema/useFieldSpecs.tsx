@@ -15,7 +15,7 @@ export type FieldSpecs = ReadonlyMap<string, FieldSpec>;
 /** What loading a set of command schemas has come to. */
 export type SchemasState =
   | { status: 'loading' }
-  | { status: 'error'; detail: string; retry: () => void }
+  | { status: 'error'; detail: string | undefined; retry: () => void }
   | { status: 'ready'; specs: Readonly<Record<string, FieldSpecs>> };
 
 /**
@@ -43,7 +43,7 @@ export function useCommandSpecs(first: string, second: string | null = null): Sc
     const failed = one.error ? one : two;
     return {
       status: 'error',
-      detail: failed.error?.detail ?? 'Try again in a moment.',
+      detail: failed.error?.detail,
       retry: () => {
         if (one.error) one.retry();
         if (two.error) two.retry();

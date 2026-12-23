@@ -21,11 +21,6 @@
   font-size: var(--text-lg);
 }
 
-.sectionBlurb {
-  flex-basis: 100%;
-  color: var(--color-text-muted);
-}
-
 .toolbar {
   position: sticky;
   top: calc(var(--space-5) * -1);
@@ -187,6 +182,7 @@
 }
 
 .tableSetTitle {
+  margin-bottom: var(--space-3);
   font-size: var(--text-xl);
 }
 
@@ -199,12 +195,6 @@
 .titleButton:hover {
   color: var(--color-accent-text);
   text-decoration: underline;
-}
-
-.tableSetBlurb {
-  margin-block: var(--space-1) var(--space-3);
-  color: var(--color-text-muted);
-  font-size: var(--text-sm);
 }
 
 .tableLinks {

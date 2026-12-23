@@ -50,7 +50,7 @@ With the **Referee lens** on, select **Referee** (`Alt+4`) in the dock. A persis
 | **Roll** | **Generators** | Roll stateless **Treasure** (types A-V), **Monsters** (hit points), **Room** stocking, and **NPCs** parties. Rolls stay out of the game until you click **Give coins**, **Give**, **Spawn these**, **Spawn these monsters**, or **Spawn a party like this**, and **Same roll** repeats any result from its seed. |
 | **Log** | **Referee log** | Inspect the referee events in the game's event log, filtered to **Referee only** or **All events**, by event category (**All categories** by default), or by search text. Each line that has a detail shows it under the line, such as the dice of a roll or the time a journal entry was written. A flag line reads `The flag priory.sluice is now "open".` and doesn't say whether the referee or a trigger set it. Under the line, it lists what can set and what checks the flag, naming at most three parts and counting the rest. |
 | **Notes** | **Private notes** | Write up to 50,000 characters of referee-only notes that save automatically 1.2 seconds after you stop typing (or immediately on `Ctrl+Enter` / `Cmd+Enter`) and persist with the table across games. |
-| **All** | **Every referee command** | Search and submit schema-driven forms for every `bxapi` referee command, sorted with currently legal commands first. |
+| **All** | **All commands** | Search and submit schema-driven forms for every `bxapi` referee command, sorted with currently legal commands first. |
 
 ## Read the adventure module
 
@@ -327,7 +327,7 @@ When the companion is confused and doesn't make the round's saving throw, the ga
 
 ### Set the battlefield
 
-The game builds the battlefield from the dungeon map. To fight on a different one, such as a cave or a room that the map doesn't draw, use the **Set the battlefield** command. There is no battlefield editor. Open **All** (**Every referee command**) in the **Referee** tab, find **Set the battlefield**, fill in the form, and submit it:
+The game builds the battlefield from the dungeon map. To fight on a different one, such as a cave or a room that the map doesn't draw, use the **Set the battlefield** command. There is no battlefield editor. Open **All** (**All commands**) in the **Referee** tab, find **Set the battlefield**, fill in the form, and submit it:
 
 - **Battlefield:** The map to fight on. Give its **Width** and **Height** in squares, the **Northwest corner**, the **Solid squares** that nobody can enter or see through, such as pillars, the **Walls** (the edges between squares that block movement and sight), and the **Exits** (the edges a combatant crosses to leave the battle).
 - **Party's square:** The square the party forms up around, facing the monsters.
@@ -343,8 +343,8 @@ When players talk their way past monsters or an encounter ends without a fight t
 
 1. Open **Now** (or select **End encounter** in **Act**, or expand **Monsters and referee tools** on the encounter panel).
 2. Choose how the encounter concludes:
-   - **Came to terms (mark area resolved):** Settles the room's encounter permanently so those monsters do not reappear on future visits.
-   - **Temporary truce:** Ends the encounter, but leaves the area unresolved so the monsters are still there if the party returns.
+   - **Came to terms:** Settles the room's encounter permanently so those monsters do not reappear on future visits.
+   - **Truce:** Ends the encounter, but leaves the area unresolved so the monsters are still there if the party returns.
    - **Broke off:** Ends a standoff or calls off pursuit without marking the room cleared.
 3. Select **End encounter**.
 

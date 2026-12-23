@@ -166,7 +166,6 @@ function PlaceHereButton({
           icon="footprints"
           disabled={busy || !available}
           disabledReason={reason}
-          tooltip="Move the party to the middle of this area, facing north"
           onClick={async () => {
             setPlaced(null);
             const before = partyAreaRef(data.adventure, data.state);
@@ -377,7 +376,7 @@ export function AreaKey({ data }: { data: RefereeData }) {
       <SearchInput
         value={query}
         onValueChange={setQuery}
-        placeholder="Find rooms, notes, and monsters"
+        placeholder="Find in the key"
         aria-label="Find in the adventure key"
         clearLabel="Clear"
       />

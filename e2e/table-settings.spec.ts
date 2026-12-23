@@ -51,7 +51,7 @@ test.describe('table settings files and defaults', () => {
     await settings.locator('input[type="file"]').setInputFiles(path);
     const confirm = ruth.page.getByRole('alertdialog', { name: "Replace this table's settings?" });
     await expect(confirm).toContainText(
-      "The settings in thursday settings.json replace this table's settings, except the table name and the caller.",
+      'The settings in thursday settings.json take their place, except the table name and the caller.',
     );
     await confirm.getByRole('button', { name: 'Load settings' }).click();
     await expect(ruth.page.getByText('Loaded thursday settings.json').first()).toBeVisible();
@@ -69,7 +69,7 @@ test.describe('table settings files and defaults', () => {
     const table = await ruth.client.createTable({ name: 'Old name' });
     await openTable(ruth.page, `/tables/${table.id}`);
     const settings = await openSettings(ruth.page, 'Running the table');
-    await expect(settings).toHaveAccessibleDescription('Changes save to this table as you make them.');
+    await expect(settings).toHaveAccessibleDescription('Changes save as you make them.');
     await expect(settings.getByRole('button', { name: /Rename/ })).toHaveCount(0);
     await settings.getByRole('textbox', { name: 'Table name' }).fill('New name');
     await ruth.page.keyboard.press('Escape');
@@ -93,7 +93,7 @@ test.describe('table settings files and defaults', () => {
     await expect(banner).toContainText("Couldn't load bell.json");
     await expect(banner).toContainText("It isn't a bxvtt table settings file.");
     await expect(ruth.page.getByRole('alertdialog')).toHaveCount(0);
-    await banner.getByRole('button', { name: 'Dismiss' }).click();
+    await banner.getByRole('button', { name: 'Close' }).click();
     await expect(banner).toHaveCount(0);
     expect((await ruth.client.getTable(table.id)).settings).toEqual(before);
   });
@@ -112,7 +112,7 @@ test.describe('table settings files and defaults', () => {
     await expect(settings.getByText('Your default', { exact: true })).toBeVisible();
     await expect(settings.getByRole('button', { name: 'Save as my default' })).toHaveCount(0);
     await expect(
-      settings.getByText('You can clear your default on the home page.', { exact: false }),
+      settings.getByText('Tables you create later start with these settings.', { exact: true }),
     ).toBeVisible();
     // The button went, so focus moves to Load from file.
     await expect(settings.getByRole('button', { name: 'Load from file' })).toBeFocused();

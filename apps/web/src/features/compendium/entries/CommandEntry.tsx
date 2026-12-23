@@ -12,7 +12,7 @@ export function CommandEntry({ id }: { id: string }) {
     return commands.error ? (
       <CatalogProblem title="Couldn't load the actions" result={commands} />
     ) : (
-      <PageSkeleton label="Loading the action" />
+      <PageSkeleton />
     );
   }
   const command = commands.data.find((entry) => entry.command_type === id);

@@ -204,8 +204,8 @@ describe('the purse', () => {
 
 describe('an item that costs more than the gold left', () => {
   it('says why one more lot is unavailable, and leaves the rest', () => {
-    expect(addBlock(5, 3)).toBe('This costs 5 gp, and you have 3 gp left.');
-    expect(addBlock(5, -2)).toBe('This costs 5 gp, and you have 0 gp left.');
+    expect(addBlock(5, 3)).toBe("You don't have enough gold.");
+    expect(addBlock(5, -2)).toBe("You don't have enough gold.");
     expect(addBlock(5, 5)).toBeNull();
     expect(addBlock(0, 0)).toBeNull();
     expect(addBlock(5, null)).toBeNull();
@@ -215,7 +215,7 @@ describe('an item that costs more than the gold left', () => {
     const { user } = renderStep(false, 3);
     const mace = await screen.findByRole('button', { name: 'Add Mace to the cart' });
     expect(mace).toHaveAttribute('aria-disabled', 'true');
-    expect(mace).toHaveAccessibleDescription('This costs 5 gp, and you have 3 gp left.');
+    expect(mace).toHaveAccessibleDescription("You don't have enough gold.");
     await user.click(mace);
     expect(screen.queryByRole('button', { name: 'Add one mace' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Add Rope to the cart' })).not.toHaveAttribute('aria-disabled');
@@ -229,7 +229,7 @@ describe('an item that costs more than the gold left', () => {
     await user.click(await screen.findByRole('button', { name: 'Add Mace to the cart' }));
     for (const plus of screen.getAllByRole('button', { name: 'Add one mace' })) {
       expect(plus).toHaveAttribute('aria-disabled', 'true');
-      expect(plus).toHaveAccessibleDescription('This costs 5 gp, and you have 1 gp left.');
+      expect(plus).toHaveAccessibleDescription("You don't have enough gold.");
     }
     for (const minus of screen.getAllByRole('button', { name: 'Remove one mace' })) {
       expect(minus).not.toHaveAttribute('aria-disabled');

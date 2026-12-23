@@ -222,12 +222,7 @@ export function Temple() {
 
         <div className={styles.side}>
           {outcome !== null && (
-            <Banner
-              tone={outcome.tone}
-              title={outcome.title}
-              onDismiss={() => setOutcome(null)}
-              dismissLabel="Dismiss"
-            >
+            <Banner tone={outcome.tone} title={outcome.title} onDismiss={() => setOutcome(null)}>
               {outcome.lines.map((line) => (
                 <span key={line} className={styles.line}>
                   {line}

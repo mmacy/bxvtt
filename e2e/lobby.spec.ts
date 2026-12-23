@@ -33,7 +33,7 @@ test.describe('first run and lobby', () => {
     // The name survives a reload, and the table is on the home page.
     await page.reload();
     await expect(page.getByRole('heading', { name: 'Thursday at the bell', level: 1 })).toBeVisible();
-    await page.getByRole('link', { name: 'Your tables' }).click();
+    await page.getByRole('link', { name: 'Home', exact: true }).click();
     await expect(page.getByRole('link', { name: /Thursday at the bell/ })).toBeVisible();
     // The name has no stray space before the comma (R-101).
     await expect(page.getByRole('button', { name: 'Ruth, your profile', exact: true })).toBeVisible();
@@ -151,7 +151,7 @@ test.describe('first run and lobby', () => {
     await ruth.page.getByRole('button', { name: 'Table menu' }).click();
     await ruth.page.getByRole('menuitem', { name: 'Delete table' }).click();
     const confirm = ruth.page.getByRole('alertdialog', { name: 'Delete table?' });
-    await expect(confirm).toContainText('This permanently deletes Doomed table for everyone');
+    await expect(confirm).toContainText('This deletes Doomed table for everyone');
     await confirm.getByRole('button', { name: 'Delete table' }).click();
 
     // Both land on the table list, which no longer has the table, and Sam learns who deleted it.
@@ -203,7 +203,6 @@ test.describe('first run and lobby', () => {
     await expect(order(ruth.page)).toHaveCount(3);
     await expect(order(sam.page)).toHaveCount(3);
     await expect(order(ruth.page).nth(0)).toContainText('Flarg');
-    await expect(sam.page.getByText('3 in marching order')).toBeVisible();
     // Sam's cards carry the Yours badge, and the referee's card names her.
     await expect(order(sam.page).filter({ hasText: 'Flarg' })).toContainText('Yours');
     await expect(order(sam.page).filter({ hasText: 'Clarence' })).toContainText('Ruth');
@@ -406,9 +405,7 @@ test.describe('first run and lobby', () => {
 
     await choose(broken);
     const refused = ruth.page.getByRole('alert').filter({ hasText: "This file isn't a valid adventure" });
-    await expect(
-      refused.getByText('broken.json has problems. Fix the file, or ask its author for a corrected copy.'),
-    ).toBeVisible();
+    await expect(refused.getByText('broken.json has problems.')).toBeVisible();
     await expect(refused.getByRole('list', { name: 'Problems' }).getByRole('listitem')).toHaveText([
       'Town: Field required',
       'Dungeons: Field required',
@@ -514,14 +511,11 @@ test.describe('first run and lobby', () => {
       await expect(page.getByRole('heading', { name: 'Party', level: 2 })).toBeVisible({ timeout: 20_000 });
     }
 
-    // Sam learns that a new game starts the characters afresh and that the referee can continue. Only Ruth gets
-    // the button.
+    // Sam learns that a new game starts the characters afresh and what a save keeps. Only Ruth gets the button.
     await expect(
-      sam.page.getByText(
-        /from earlier games\. Starting a new game resets characters to their initial sheets/,
-      ),
+      sam.page.getByText(/A new game returns characters to the sheets they were made with\./),
     ).toBeVisible();
-    await expect(sam.page.getByText(/Ask the referee to continue from a save/)).toBeVisible();
+    await expect(sam.page.getByText(/A save keeps their experience, treasure, and injuries\./)).toBeVisible();
     await expect(sam.page.getByRole('button', { name: 'Continue from a save' })).toHaveCount(0);
     // Sam reaches the saves from the lobby's table menu.
     await sam.page.getByRole('button', { name: 'Table menu' }).click();

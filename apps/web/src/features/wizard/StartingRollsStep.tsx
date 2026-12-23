@@ -1,5 +1,5 @@
 import type { CreationRules, StartingRolls } from '@bxvtt/shared/protocol';
-import { classInSentence, classLabel, count, joinList, withArticle } from '@bxvtt/shared/text';
+import { classLabel, count, joinList } from '@bxvtt/shared/text';
 import { useEffect, useRef } from 'react';
 import { Banner, Button, DiceRoll, Die, Icon, Skeleton, formatModifier, type DieSides } from '@/ui';
 import styles from './wizard.module.css';
@@ -57,7 +57,6 @@ export function StartingRollsStep({
   failure,
   onRetry,
 }: StartingRollsStepProps) {
-  const className = classInSentence(classLabel(classId));
   const sides = dieFor(hitDie);
   const hp = rolls?.hit_point_roll ?? null;
   const gold = rolls?.gold_roll ?? null;
@@ -78,7 +77,6 @@ export function StartingRollsStep({
   const setAside = hp && !maximized ? hp.rolls.slice(0, -1) : [];
   const kept = hp ? (hp.rolls.at(-1) ?? null) : null;
   const maxRule = rules?.max_hp_at_first_level === true;
-  const article = withArticle(className);
 
   if (failure !== null) {
     return (
@@ -141,9 +139,7 @@ export function StartingRollsStep({
             <p id={HIT_POINT_LOCK_NOTE_ID} className={styles.calmNote}>
               <Icon name="info" size={14} />
               <span>
-                {maxRule
-                  ? `Taking the maximum fixes your class as ${article}.`
-                  : `Rolling hit points fixes your class as ${article}.`}
+                {maxRule ? 'Taking the maximum fixes your class.' : 'Rolling hit points fixes your class.'}
               </span>
             </p>
             <div>
@@ -217,11 +213,7 @@ export function StartingRollsStep({
           </div>
         )}
         {hp !== null && (
-          <p className={styles.startResult}>
-            {setAside.length > 0 &&
-              `Your hit die came up ${joinList(setAside.map(String))}, so you rolled again. `}
-            You start with {count(hp.hit_points, 'hit point')}.
-          </p>
+          <p className={styles.startResult}>You start with {count(hp.hit_points, 'hit point')}.</p>
         )}
       </section>
 
@@ -237,11 +229,7 @@ export function StartingRollsStep({
                 variant={hp === null ? 'secondary' : 'primary'}
                 icon="dice"
                 disabled={hp === null}
-                disabledReason={
-                  maxRule
-                    ? 'Take your hit points before you roll starting gold.'
-                    : 'Roll your hit points before your starting gold.'
-                }
+                disabledReason={maxRule ? 'Take your hit points first.' : 'Roll your hit points first.'}
                 loading={rolling === 'gold'}
                 onClick={onRollGold}
               >
@@ -269,7 +257,7 @@ export function StartingRollsStep({
               </span>
             </div>
             <p ref={goldResult} tabIndex={-1} className={styles.startResult}>
-              You start with {count(gold.total, 'gold piece')} to spend on equipment.
+              You start with {count(gold.total, 'gold piece')}.
             </p>
           </>
         )}

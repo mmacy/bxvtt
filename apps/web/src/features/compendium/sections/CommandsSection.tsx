@@ -1,6 +1,6 @@
 import { useCommandCatalog, useGameMode, useLegalCommands, useRefereeLens } from '@/app';
 import type { CommandSummary } from '@bxvtt/shared/bxapi';
-import { commandInfo, sessionModeLabel, sessionModeWhen } from '@bxvtt/shared/text';
+import { commandInfo, sessionModeLabel } from '@bxvtt/shared/text';
 import { Badge, DataTable, SearchInput, SegmentedControl, type DataColumn } from '@/ui';
 import { useMemo } from 'react';
 import { EntryLink } from '../Parts';
@@ -116,12 +116,10 @@ export function CommandsSection() {
           {
             value: 'now',
             label: 'Available now',
-            tooltip: 'Show only the actions the game allows right now',
           },
           ...MODES.map((m) => ({
             value: m,
             label: sessionModeLabel(m),
-            tooltip: `Show the actions available ${sessionModeWhen(m)}`,
           })),
         ]}
       />
@@ -149,7 +147,7 @@ export function CommandsSection() {
               onClear={() => set({ query: '', when: 'all' })}
               message={
                 filter.when === 'now' && filter.query === ''
-                  ? `No actions are available ${mode ? `while ${sessionModeLabel(mode).toLowerCase()}` : 'right now'}. Choose a mode above to browse its actions.`
+                  ? `No actions are available ${mode ? `while ${sessionModeLabel(mode).toLowerCase()}` : 'right now'}.`
                   : undefined
               }
             />

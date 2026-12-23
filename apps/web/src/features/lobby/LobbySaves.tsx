@@ -34,10 +34,12 @@ function saveCount(count: number): string {
   return count === 1 ? 'one save' : `${count} saves`;
 }
 
+const WHAT_A_SAVE_KEEPS =
+  'A new game returns characters to the sheets they were made with. A save keeps their experience, treasure, and injuries.';
+
 /**
  * Continuing an earlier game from the lobby. A referee sees how many saves the table has, the newest one, and a
- * button that opens the saves dialog to restore one. A player sees that saves exist and that the referee can
- * continue from one. It shows nothing while the table has no saves.
+ * button that opens the saves dialog to restore one. A player sees that saves exist. It shows nothing while the table has no saves.
  */
 export function LobbySaves() {
   const referee = useIsReferee();
@@ -48,16 +50,14 @@ export function LobbySaves() {
   if (!referee) {
     return (
       <p className={styles.note}>
-        This table has {saveCount(saves.length)} from earlier games. Starting a new game resets characters to
-        their initial sheets, while restoring a save keeps their earned experience, treasure, and injuries.
-        Ask the referee to continue from a save if you want to pick up where you left off.
+        This table has {saveCount(saves.length)}. {WHAT_A_SAVE_KEEPS}
       </p>
     );
   }
   return (
     <div className={styles.continue}>
       <p className={styles.note}>
-        This table has {saveCount(saves.length)} from earlier games
+        This table has {saveCount(saves.length)}
         {newest
           ? `, newest ${
               newest.start_hour === null || newest.start_hour === undefined
@@ -65,8 +65,7 @@ export function LobbySaves() {
                 : `at ${formatGameClock(newest.clock.rounds, { startHour: newest.start_hour })}`
             }`
           : ''}
-        . Starting a new game resets characters to their initial sheets. Continue from a save to keep your
-        party's earned experience, treasure, and injuries.
+        . {WHAT_A_SAVE_KEEPS}
       </p>
       <Button variant="secondary" icon="undo" onClick={() => openSaves(true)}>
         Continue from a save

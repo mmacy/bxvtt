@@ -72,12 +72,9 @@ export function Home({
                     <span className={styles.tileIcon}>
                       <Icon name={section.icon} size={24} />
                     </span>
-                    <span className={styles.tileText}>
-                      <span className={styles.tileName}>
-                        {section.label}
-                        {count !== null && <span className={styles.tileCount}>{count}</span>}
-                      </span>
-                      <span className={styles.tileBlurb}>{section.blurb}</span>
+                    <span className={styles.tileName}>
+                      {section.label}
+                      {count !== null && <span className={styles.tileCount}>{count}</span>}
                     </span>
                   </button>
                 </Card>
@@ -105,27 +102,17 @@ export function Home({
         <h2 id="compendium-tips" className={styles.heading}>
           Search tips
         </h2>
-        <p className={styles.tip}>
-          Search by name across classes, spells, monsters, equipment, languages, and tables, or filter by
-          spell level, hit dice, class, alignment, or item type.
-        </p>
         <ul className={styles.examples}>
           {EXAMPLES.map((example) => (
             <li key={example}>
-              <Button
-                variant="secondary"
-                size="sm"
-                tooltip={`Search the rules for "${example}"`}
-                onClick={() => onExample(example)}
-              >
+              <Button variant="secondary" size="sm" onClick={() => onExample(example)}>
                 {example}
               </Button>
             </li>
           ))}
         </ul>
         <p className={styles.tip}>
-          Press <Kbd keys="/" /> to jump to the search box, <Kbd keys={['Alt', 'Left']} /> and{' '}
-          <Kbd keys={['Alt', 'Right']} /> to go back and forward, and <Kbd keys="Esc" /> to close the book.
+          Press <Kbd keys="/" /> to search.
         </p>
       </section>
     </div>

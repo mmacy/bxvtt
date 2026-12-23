@@ -316,7 +316,7 @@ function MakePlayerCharacter({
           title={`Make ${person.name} a player character?`}
           description={
             employer === null
-              ? 'From now on, they get a full share of experience, and you can assign them a player under Seats.'
+              ? 'They get a full share of experience. Assign them a player under Seats.'
               : owed > 0
                 ? `They stop working for ${employer}, and the party no longer owes them ${formatCopper(owed)}.`
                 : `They stop working for ${employer}.`
@@ -560,7 +560,7 @@ function RemoveCompanion({ person, sender, group, data }: PersonProps & { data: 
           open
           onOpenChange={setAsking}
           title={`Remove ${person.name} from the party?`}
-          description="They can't join again. They take their own gear, and coins, treasure, and magic items stay with the party."
+          description="They can't join again. They take their gear, and coins, treasure, and magic items stay with the party."
           confirmLabel={label}
           tone="danger"
           returnFocus={group}

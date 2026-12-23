@@ -41,11 +41,11 @@ function ToastItem({ record }: { record: ToastRecord }) {
           {record.action.label}
         </button>
       )}
-      <Tooltip content="Dismiss notification" describe={false}>
+      <Tooltip content="Close notification" describe={false}>
         <button
           type="button"
           className={styles.close}
-          aria-label="Dismiss notification"
+          aria-label="Close notification"
           onClick={() => toast.dismiss(record.id)}
         >
           <Icon name="close" size={14} />

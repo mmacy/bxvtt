@@ -79,6 +79,16 @@
   gap: var(--space-4);
 }
 
+/* Each choice's button is at the foot of its card, so the buttons line up. */
+.choices > .choice {
+  align-content: space-between;
+}
+
+/* The kit's card keeps a paragraph for a choice's sentence. A choice with no sentence leaves it empty, so it takes no room. */
+.choice > div:has(> p:only-child:empty) {
+  display: none;
+}
+
 .rows,
 .stored,
 .people,
@@ -188,6 +198,9 @@
 }
 
 .personName {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
   margin: 0;
   font-weight: var(--weight-medium);
   color: var(--color-text-strong);

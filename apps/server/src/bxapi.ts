@@ -321,10 +321,9 @@ export const REFUSED_DOCUMENT = {
   adventureFile: "This adventure file isn't valid. Fix the file, or ask its author for a corrected copy.",
   /** An adventure file made for a newer version of the game service than the server runs. */
   newerAdventureFile:
-    'This adventure file was made for a newer version of the game service. Ask the server host to update the game service.',
+    'This adventure file was made for a newer version of the game service. Ask the server host to update it.',
   /** A dungeon that the game rolled for a person who has no table, and then refused. */
-  rolledForPerson:
-    "The game rolled a dungeon it can't play. Roll again, and tell the server host if it keeps happening.",
+  rolledForPerson: "The game rolled a dungeon it can't play.",
   /** A dungeon that a referee rolled and read, which no one wrote as a file. */
   rolledDungeon:
     "The game service can't load this rolled dungeon. Roll another, or ask the server host to check that the game service is up to date.",
@@ -384,7 +383,7 @@ export interface DocumentErrorOptions {
 const REFUSED_GAME: Record<PlayableSource, { reason: ProblemReason; detail: string }> = {
   added: {
     reason: 'adventure_added',
-    detail: "This adventure can't be played. Ask its author for a corrected copy.",
+    detail: "This adventure can't be played.",
   },
   rolled: { reason: 'adventure_rolled', detail: "This dungeon can't be played. Roll a new one." },
   included: {

@@ -17,16 +17,13 @@ export interface RefusedAdventureProps {
   engineDetail: string;
 }
 
-/** What the referee does about a refused file, with no count, because the list shows how many problems there are. */
+/** What a refused file has, with no count, because the list shows how many problems there are. */
 function sentence(fileName: string, problems: number): string {
-  if (problems === 0) return `Fix ${fileName}, or ask its author for a corrected copy.`;
-  return problems === 1
-    ? `${fileName} has a problem. Fix the file, or ask its author for a corrected copy.`
-    : `${fileName} has problems. Fix the file, or ask its author for a corrected copy.`;
+  return problems === 1 ? `${fileName} has a problem.` : `${fileName} has problems.`;
 }
 
 /**
- * The body of the banner for an adventure file that the game service refused: what to do, each problem with its
+ * The body of the banner for an adventure file that the game service refused: the file's name, each problem with its
  * place, and the game service's whole message under "Full message". With no list of problems, the message is the
  * only detail, so it starts open.
  */
@@ -39,7 +36,9 @@ export function RefusedAdventure({ fileName, problems, problemsMore, engineDetai
   if (open) toggle = 'Show fewer';
   return (
     <>
-      <p className={styles.sentence}>{sentence(fileName, problems.length + problemsMore)}</p>
+      {problems.length + problemsMore > 0 && (
+        <p className={styles.sentence}>{sentence(fileName, problems.length + problemsMore)}</p>
+      )}
       {problems.length > 0 && (
         <ol id={listId} aria-label="Problems" className={styles.list}>
           {shown.map((problem, index) => (
