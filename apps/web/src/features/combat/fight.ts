@@ -396,7 +396,7 @@ export function summarizeFight(events: readonly AnyEvent[], ctx: TextContext): F
     }
     case 'defeat':
       title = 'Defeat';
-      sentence = 'Every party member has fallen.';
+      sentence = '';
       break;
     case 'fled':
       title = 'The party escaped';

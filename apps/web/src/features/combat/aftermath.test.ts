@@ -193,10 +193,11 @@ describe('how a fight ended', () => {
     expect(xpSentence(none)).toBeNull();
   });
 
-  it('says every member has fallen in a defeat', () => {
-    expect(summarizeFight(ended('battle.ended.defeat'), emptyContext()).sentence).toBe(
-      'Every party member has fallen.',
-    );
+  it('says a defeat in the title alone', () => {
+    expect(summarizeFight(ended('battle.ended.defeat'), emptyContext())).toMatchObject({
+      title: 'Defeat',
+      sentence: '',
+    });
   });
 });
 
