@@ -4,6 +4,7 @@ import { useCallback, useEffect, useId, useReducer, useRef, useState } from 'rea
 import {
   describeProblem,
   getApi,
+  useAlone,
   useMembers,
   usePartyNotes,
   usePreferences,
@@ -43,6 +44,7 @@ export function PartyNotes() {
   const members = useMembers();
   const me = useTableUser();
   const lens = useRefereeLens();
+  const alone = useAlone();
   const setPreference = usePreferences((s) => s.set);
   const [state, dispatch] = useReducer(notesReducer, server, initialNotesState);
   const [now, setNow] = useState(() => Date.now());
@@ -132,17 +134,15 @@ export function PartyNotes() {
           ? `${state.status === 'saved' ? 'Saved. ' : ''}${editor === 'You' ? 'You' : editor} edited ${relativeTime(state.base.updated_at, now)}`
           : state.status === 'saved'
             ? 'Saved'
-            : 'Anyone at the table can edit these notes.';
+            : alone
+              ? ''
+              : 'Anyone can edit these notes.';
   }
 
   return (
     <div className={styles.notes}>
       {state.status === 'conflict' && state.theirs !== null && (
         <Banner tone="info" icon="users" title={`${theirName} saved the notes while you were writing`}>
-          <p className={styles.mergeText}>
-            Your version is still here. Keep it to replace theirs, take theirs instead, or compare the two
-            first.
-          </p>
           <div className={styles.mergeActions}>
             <Button size="sm" variant="primary" onClick={() => dispatch({ type: 'keep-mine' })}>
               Keep mine
@@ -167,9 +167,6 @@ export function PartyNotes() {
             <Icon name="eye" size={13} /> {theirName}&apos;s version
           </p>
           <pre className={styles.theirsText}>{state.theirs.text === '' ? 'Empty' : state.theirs.text}</pre>
-          <p className={styles.quiet}>
-            Copy anything you want to keep into your version, then choose Keep mine.
-          </p>
         </section>
       )}
       <label htmlFor={editorId} className={state.comparing ? styles.theirsTitle : 'visually-hidden'}>
@@ -181,7 +178,6 @@ export function PartyNotes() {
         value={state.draft}
         aria-describedby={statusId}
         invalid={over}
-        placeholder="Reeve Tamsin Hale promised 100 gp for Gashnak's ring. Locked iron door on level 1, east wall."
         className={styles.editor}
         wrapperClassName={styles.editorWrap}
         onChange={(event) => dispatch({ type: 'edit', text: event.target.value })}

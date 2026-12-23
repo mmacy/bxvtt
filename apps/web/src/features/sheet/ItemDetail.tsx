@@ -63,7 +63,7 @@ export function templateFacts(entry: InventoryEntry): Array<[string, string]> {
 function MagicDetail({ catalogId }: { catalogId: string }) {
   const entry = useMagicItemDetail(catalogId);
   if (entry.loading) return <Skeleton lines={3} />;
-  if (!entry.data) return <p className={styles.detailProse}>No details available for this item.</p>;
+  if (!entry.data) return <p className={styles.detailProse}>No details</p>;
   const manual = entry.data.manual;
   const lines = Array.isArray(manual)
     ? manual.filter((line): line is string => typeof line === 'string')

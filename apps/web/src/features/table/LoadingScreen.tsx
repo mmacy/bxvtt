@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { useOpensGame } from '@/app';
 import { Spinner } from '@/ui';
 import styles from './table.module.css';
 
@@ -8,10 +7,10 @@ const QUIET_MS = 300;
 
 /**
  * The fallback while a part of the client loads, such as the play screen. It shows nothing for the first 300 ms,
- * so a fast connection never flashes a spinner, and then a centered spinner with a line of text. `compact` fits it
+ * so a fast connection never flashes a spinner, and then a centered spinner over the word Loading. `compact` fits it
  * in a panel, such as a dock tab.
  */
-export function LoadingScreen({ label = 'Loading', compact = false }: { label?: string; compact?: boolean }) {
+export function LoadingScreen({ compact = false }: { compact?: boolean }) {
   const [shown, setShown] = useState(false);
   useEffect(() => {
     const timer = setTimeout(() => setShown(true), QUIET_MS);
@@ -21,12 +20,7 @@ export function LoadingScreen({ label = 'Loading', compact = false }: { label?: 
   return (
     <div className={compact ? styles.loadingPanel : styles.loadingScreen} role="status">
       <Spinner size={compact ? 20 : 32} label="" />
-      <p>{label}</p>
+      <p>Loading</p>
     </div>
   );
-}
-
-/** The loading screen of the table page, before the server says what kind of table it is. */
-export function OpeningScreen() {
-  return <LoadingScreen label={useOpensGame() ? 'Opening the game' : 'Opening the table'} />;
 }

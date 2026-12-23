@@ -213,12 +213,7 @@ export function PartyPanel() {
   if (company.length === 0) {
     return (
       <div className={styles.panel}>
-        <EmptyState
-          icon="users"
-          size="compact"
-          title="No party yet"
-          description="The party appears when the game starts."
-        />
+        <EmptyState icon="users" size="compact" title="No party yet" />
       </div>
     );
   }
@@ -301,7 +296,7 @@ export function PartyPanel() {
                 </Badge>
               ) : view?.fatigued ? (
                 <Badge tone="warning" icon="hourglass">
-                  Fatigued: rest a turn
+                  Fatigued
                 </Badge>
               ) : null}
               {cantMove && (
@@ -347,10 +342,7 @@ export function PartyPanel() {
       </SectionLabel>
       <MarchingWidth />
       {editing && (
-        <p className={styles.hint}>
-          Drag a character, or focus a handle and press the Up or Down arrow key. The front rank leads the
-          party.
-        </p>
+        <p className={styles.hint}>Drag a character, or focus a handle and press the Up or Down arrow key.</p>
       )}
 
       <ol ref={list} className={styles.list} aria-label="Marching order">
@@ -484,7 +476,6 @@ export function PartyPanel() {
                   <LinkButton
                     tone="quiet"
                     className={styles.spellMarker}
-                    tooltip="Open the Spells tab to prepare spells"
                     onClick={() => openSheet(member.id, 'spells')}
                     aria-label={`No spells memorized for ${member.name}`}
                   >
@@ -496,7 +487,6 @@ export function PartyPanel() {
                   <LinkButton
                     tone="quiet"
                     className={styles.spellMarker}
-                    tooltip="Open the inventory to lighten the load"
                     onClick={() => openSheet(member.id, 'inventory')}
                     aria-label={`${member.name} is overloaded`}
                   >
@@ -658,6 +648,17 @@ function PersonRow({
       <span className={styles.hpNumbers}>{`${hp.current} / ${hp.max}`}</span>
     ));
   const badge = newLevel && <Badge tone="gold">New level</Badge>;
+  const nameButton = (
+    <button
+      type="button"
+      className={cx(styles.name, styles.nameButton)}
+      data-member-id={person.id}
+      onClick={onOpen}
+      aria-describedby={detailId}
+    >
+      {person.name}
+    </button>
+  );
   // Only the name is inside the button, so its accessible name is exactly the text it shows. The button's
   // hit area stretches over the whole row, and the rest of the row reaches screen readers as its description.
   return (
@@ -705,17 +706,13 @@ function PersonRow({
         </span>
         <span className={styles.body}>
           <span className={styles.topLine}>
-            <Tooltip content={follower ? wholeLine(person) : 'Open the character sheet'} describe={false}>
-              <button
-                type="button"
-                className={cx(styles.name, styles.nameButton)}
-                data-member-id={person.id}
-                onClick={onOpen}
-                aria-describedby={detailId}
-              >
-                {person.name}
-              </button>
-            </Tooltip>
+            {follower ? (
+              <Tooltip content={wholeLine(person)} describe={false}>
+                {nameButton}
+              </Tooltip>
+            ) : (
+              nameButton
+            )}
             <span className={styles.orders} aria-hidden="true">
               <OrdersMark id={person.id} person={person} />
             </span>

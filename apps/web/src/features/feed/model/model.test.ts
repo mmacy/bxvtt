@@ -673,7 +673,7 @@ describe('notices in a game with no referee', () => {
     expect(say('member_joined', { user_id: 'usr_bea' })).toBe('Bea joined the game.');
     expect(say('member_left', { user_id: 'usr_bea' })).toBe('Bea left the game.');
     expect(say('member_removed', { user_id: 'usr_bea' })).toBe('Ruth removed Bea from the game.');
-    expect(say('member_rejoined', { user_id: 'usr_bea' })).toBe('Ruth let Bea in from another browser.');
+    expect(say('member_rejoined', { user_id: 'usr_bea' })).toBe('Ruth let Bea back in.');
     expect(say('game_started', {})).toBe('Ruth began the adventure.');
   });
 
@@ -711,7 +711,7 @@ describe('save notices', () => {
         nameOf,
         ctx,
       ),
-    ).toContain("entered the priory on Corvane's Holm");
+    ).toBe("Ruth restored “Entered the priory on Corvane's Holm”.");
     expect(
       systemSentence(system('save_restored', { label: 'Before the crypt', autosave: false }), nameOf, ctx),
     ).toContain('“Before the crypt”');

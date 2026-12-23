@@ -41,7 +41,7 @@ Type `/` at the start of the message box to open command autocomplete, or send `
 To build rolls with buttons instead of typing formulas, select **Dice tray**:
 
 1. Click a die (`d4`, `d6`, `d8`, `d10`, `d12`, `d20`, or `d100`). Clicking the same die again adds another die (up to 20); clicking a different die switches die size.
-2. Adjust the number of dice (**Fewer dice** and **More dice**) and the **Modifier** (`-99` to `+99`), and optionally fill in the roll label (such as `Open stuck door`). Referees can also enable **Secret roll**.
+2. Adjust the number of dice (**Fewer dice** and **More dice**) and the **Modifier** (`-99` to `+99`), and optionally fill in the roll label. Referees can also enable **Secret roll**.
 3. Select the **Roll** button showing your formula (for example, **Roll 1d20** or **Roll 2d6+1**).
 
 ### Filter and search the story

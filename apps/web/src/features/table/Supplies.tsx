@@ -19,8 +19,8 @@ export interface SupplyBadge {
   /** The badge text, such as `6 hours` or `No food`. */
   text: string;
   tone: BadgeTone;
-  /** The tooltip, which is also the badge's description. */
-  tooltip: string;
+  /** The tooltip, which is also the badge's description. Left out where the badge says it all. */
+  tooltip?: string;
 }
 
 /**
@@ -90,11 +90,7 @@ export function foodBadge(
   hunger = true,
 ): SupplyBadge {
   if (supplies.rations === 0) {
-    return {
-      text: 'No food',
-      tone: hunger ? 'danger' : 'neutral',
-      tooltip: 'No one in the party carries rations.',
-    };
+    return { text: 'No food', tone: hunger ? 'danger' : 'neutral' };
   }
   const when = inTown ? 'on the first day out of town' : 'tomorrow';
   const days = supplies.food_days;
@@ -108,11 +104,7 @@ export function foodBadge(
     return { text: hunger ? 'Short' : text, tone: hunger ? 'warning' : 'neutral', tooltip };
   }
   // One day is the last day of food, so it warns while hunger has a cost.
-  return {
-    text,
-    tone: hunger && days === 1 ? 'warning' : 'neutral',
-    tooltip: `The party's rations last ${text}.`,
-  };
+  return { text, tone: hunger && days === 1 ? 'warning' : 'neutral' };
 }
 
 /**
@@ -125,12 +117,13 @@ export function foodBadge(
 export function waterBadge(supplies: SuppliesView, hunger = true): SupplyBadge | null {
   // `water_short_ids` names every living member when none carries a waterskin, and nobody otherwise.
   if (!hunger || (supplies.water_short_ids ?? []).length === 0) return null;
-  return { text: 'No water', tone: 'danger', tooltip: 'No one in the party carries a waterskin.' };
+  return { text: 'No water', tone: 'danger' };
 }
 
 /**
  * One badge with its tooltip, focusable so a keyboard user reaches the tooltip, as the clock is. With `popover`, the
- * badge is a button that opens the same sentence in a popover instead, because a tap on a phone opens no tooltip.
+ * badge is a button that opens the same sentence in a popover instead, because a tap on a phone opens no tooltip. A badge
+ * with no tooltip is plain text.
  */
 function SupplyItem({
   label,
@@ -149,6 +142,7 @@ function SupplyItem({
       {badge.text}
     </Badge>
   );
+  if (badge.tooltip === undefined) return <span className={styles.supply}>{content}</span>;
   if (popover) {
     return (
       <Popover
@@ -225,8 +219,8 @@ export function TopBarSupplies() {
 }
 
 /**
- * The supply badges as the first row of the party panel, on a phone only, where the top bar has no room. Each badge
- * opens its sentence in a popover, which a tap opens.
+ * The supply badges as the first row of the party panel, on a phone only, where the top bar has no room. A badge
+ * with a sentence opens it in a popover on a tap.
  */
 export function PartySupplies() {
   if (!useShowsSupplies()) return null;

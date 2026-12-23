@@ -468,12 +468,6 @@
   color: var(--color-text-strong);
 }
 
-.endLead {
-  margin: 0;
-  font-size: var(--text-lg);
-  color: var(--color-text-muted);
-}
-
 .endClosing {
   margin: 0;
   max-width: 62ch;

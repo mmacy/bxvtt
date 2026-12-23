@@ -151,7 +151,7 @@ test('a normal human takes a class, and their player goes on as them when the em
     const sheet = await openSheet(page, 'Wren');
     await sheet.getByRole('button', { name: 'Play as Wat' }).click();
     const dialog = page.getByRole('dialog', { name: 'Play as Wat?' });
-    await expect(dialog).toContainText('they get a full share of experience and treasure');
+    await expect(dialog).toContainText('They get a full share of experience and treasure.');
     await expectAccessible(page, 'promote');
     await dialog.getByRole('button', { name: 'Play as Wat' }).click();
     await expect(dialog).toHaveCount(0);

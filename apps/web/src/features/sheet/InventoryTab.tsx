@@ -401,7 +401,6 @@ export function InventoryTab({ member, model }: TabProps) {
                 icon="torch"
                 disabled={!light.permission.allowed || pending}
                 disabledReason={light.permission.reason}
-                tooltip="Set fire to the flask of oil dropped on this square"
                 onClick={() =>
                   void send({
                     command_type: 'light_source',
@@ -431,7 +430,6 @@ export function InventoryTab({ member, model }: TabProps) {
                 icon="hand"
                 disabled={takeBlock !== null}
                 disabledReason={takeBlock}
-                tooltip={`Take items or coins from ${member.name}`}
                 onClick={() => setTransfer({ mode: 'take', entryKey: null })}
               >
                 Take
@@ -444,7 +442,6 @@ export function InventoryTab({ member, model }: TabProps) {
                 icon="hand"
                 disabled={giveBlock !== null}
                 disabledReason={giveBlock}
-                tooltip="Hand items or coins to another party member"
                 onClick={() => setTransfer({ mode: 'give', entryKey: null })}
               >
                 Give
@@ -457,7 +454,6 @@ export function InventoryTab({ member, model }: TabProps) {
                 icon="arrow-down"
                 disabled={dropBlock !== null}
                 disabledReason={dropBlock}
-                tooltip="Leave items or coins on this square"
                 onClick={() => setTransfer({ mode: 'drop', entryKey: null })}
               >
                 Drop
@@ -661,13 +657,6 @@ export function TransferDialog({
       }}
       title={title}
       returnFocus={returnFocus}
-      description={
-        mode === 'give'
-          ? 'Choose items or coins to hand to another party member.'
-          : mode === 'take'
-            ? 'Choose what to take and who takes it.'
-            : 'Dropped goods stay on this square until someone picks them up.'
-      }
       size="md"
       footer={
         <>
@@ -682,7 +671,7 @@ export function TransferDialog({
               noRecipient
                 ? mode === 'take'
                   ? `None of your characters can take from ${member.name}.`
-                  : `${member.name} has no one to give items to. The party has no other members.`
+                  : 'The party has no other members.'
                 : 'Nothing is chosen yet.'
             }
             onClick={() => void submit()}
@@ -888,10 +877,7 @@ function UseItemDialog({
           </Banner>
         )}
         {!scroll && (
-          <Field
-            label="Target"
-            hint="Choose who drinks a potion, or choose a target for a wand, staff, or rod."
-          >
+          <Field label="Target">
             <Select value={target} onValueChange={setTarget} options={targetOptionsForDevice} />
           </Field>
         )}

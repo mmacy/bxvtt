@@ -172,7 +172,7 @@ Check these causes in order:
 1. **The player clicked a `127.0.0.1` link directly:** Loopback URLs work only on the host computer. Replace `http://127.0.0.1:8660` in the copied `/join/<code>` link with your public `https://...` URL and send that link to the player (works for both first-time and returning players).
 2. **The tunnel stopped:** If Cloudflare returns a tunnel error page, restart `npm run share` and share the new URL.
 3. **Invalid or rate-limited invite code:** Confirm the code, or select **Replace invite link** in the lobby. Each IP address is limited to 20 invite attempts every 10 minutes.
-4. **"Connection lost. Reconnecting to the table." on a custom tunnel:** WebSocket handshakes verify the `Origin` header. When running your own tunnel instead of `npm run share`, set `BXVTT_PUBLIC_ORIGINS` to your public `https://...` origin and restart bxvtt.
+4. **"Reconnecting" on a custom tunnel:** WebSocket handshakes verify the `Origin` header. When running your own tunnel instead of `npm run share`, set `BXVTT_PUBLIC_ORIGINS` to your public `https://...` origin and restart bxvtt.
 
 ### Host key rejected (`That host key isn't right`)
 

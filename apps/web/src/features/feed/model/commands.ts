@@ -149,12 +149,12 @@ export function parseComposer(
   if (command === '/roll' || command === '/r') {
     const roll = parseRollCommand(trimmed);
     if (roll === null) {
-      return { kind: 'error', message: 'Enter dice after /roll, for example /roll 2d6+1 for damage.' };
+      return { kind: 'error', message: 'Enter dice after /roll, such as /roll 2d6+1.' };
     }
     if (parseDiceExpression(roll.expression) === null) {
       return {
         kind: 'error',
-        message: `"${roll.expression}" isn't a valid dice roll. Use one die type with an optional count and modifier, such as 2d6+1, d20, or d%.`,
+        message: `"${roll.expression}" isn't a dice roll. Use one kind of die, such as 2d6+1.`,
       };
     }
     if (roll.secret && !options.referee) {
@@ -183,7 +183,7 @@ export function parseComposer(
         kind: 'error',
         message: options.noReferee
           ? 'No one in the game has that name.'
-          : 'No one at the table has that name. Check the spelling or choose someone from the whisper menu.',
+          : 'No one at the table has that name.',
       };
     }
     if (resolved.to.length === 0)

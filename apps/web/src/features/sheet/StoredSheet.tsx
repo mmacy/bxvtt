@@ -51,13 +51,7 @@ function EntryList({ entries }: { entries: InventoryEntry[] }) {
  * @param model - The sheet.
  * @param empty - What to say about a character with no equipment.
  */
-export function ReadOnlyInventory({
-  model,
-  empty = 'No equipment. The party can shop in town once the game starts.',
-}: {
-  model: SheetModel;
-  empty?: string;
-}) {
+export function ReadOnlyInventory({ model, empty = 'No equipment' }: { model: SheetModel; empty?: string }) {
   const equipped = equippedEntries(model.inventory);
   const carried = [...model.inventory.pack, ...model.inventory.valuables];
   return (

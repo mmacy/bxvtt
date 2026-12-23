@@ -131,7 +131,7 @@ export function DiceTray({
           size="sm"
           value={label}
           maxLength={120}
-          placeholder="Open stuck door"
+          placeholder="Roll label"
           onChange={(event) => onLabelChange(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === 'Enter' && expression !== null) {
@@ -167,14 +167,14 @@ export function DiceTray({
           size="sm"
           icon="dice"
           disabled={expression === null}
-          disabledReason="Choose a die above to build a roll."
+          disabledReason="Choose a die first."
           loading={pending}
           onClick={onRoll}
         >
           {expression === null ? 'Pick a die' : `Roll ${expression}`}
         </Button>
       </div>
-      <p className={styles.trayHint}>One kind of die per roll. Tap a die again to add another.</p>
+      <p className={styles.trayHint}>One kind of die per roll.</p>
     </section>
   );
 }

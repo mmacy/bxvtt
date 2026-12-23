@@ -56,8 +56,7 @@ export interface ShownClock {
 }
 
 /** The tooltip of a clock with no time of day, which reads the elapsed time. */
-const ELAPSED_TOOLTIP =
-  'Elapsed game time since the adventure began (1 turn = 10 minutes, 1 round = 10 seconds).';
+const ELAPSED_TOOLTIP = 'Game time since the adventure began';
 
 /**
  * The game clock to show: while a battle round plays back, the playback's moment, so neither the time nor the day
