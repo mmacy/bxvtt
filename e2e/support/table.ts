@@ -216,12 +216,15 @@ export async function openTable(page: Page, path: string): Promise<void> {
 }
 
 /**
- * Brings the story into view and returns its list: under the room in the page column, or behind the **Story** tab of an
- * open drawer on a phone.
+ * Brings the story into view and returns its list: under the room in the page column, or behind the **Story** tab of the
+ * drawer on a phone, which this opens.
  */
 export async function openStory(page: Page): Promise<Locator> {
-  const tab = page.getByRole('tab', { name: /^Story/ });
-  if ((page.viewportSize()?.width ?? 0) < 640) await tab.click();
+  if ((page.viewportSize()?.width ?? 0) < 640) {
+    const drawer = page.getByRole('button', { name: /^Open (table )?panels$/ });
+    if (await drawer.isVisible()) await drawer.click();
+    await page.getByRole('tab', { name: /^Story/ }).click();
+  }
   const expand = page.getByRole('button', { name: 'Expand the room and story' });
   if (await expand.isVisible()) await expand.click();
   const story = page.getByRole('region', { name: 'Story' });

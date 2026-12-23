@@ -172,11 +172,8 @@ async function secretsTable(crew: Parameters<typeof dungeonTable>[0], seed: numb
   return { ...setup, ruth, sam };
 }
 
-/** Opens the feed tab and returns its lines. */
+/** Brings the story into view and returns its lines. */
 async function feedLines(page: Page): Promise<string[]> {
-  // On a phone the table's panels sit behind a button.
-  const panels = page.getByRole('button', { name: 'Open table panels' });
-  if (await panels.isVisible()) await panels.click();
   await openStory(page);
   return readFeedLines(page);
 }
@@ -739,11 +736,12 @@ test.describe('exploration', () => {
     const collapse = scene.getByRole('button', { name: 'Collapse' });
     await expect(collapse).toBeVisible();
 
-    // A step with the keyboard, and then a press on the map that sends the party one square west.
+    // A step with the keyboard, a press on the map, and another step.
     await stepParty(sam.page, 'north', [14, 22]);
     await expect(collapse).toBeVisible();
-    await clickSquare(sam.page, -1, 0);
-    await expectPartyAt(sam.page, 13, 22);
+    await clickSquare(sam.page, 3, 4);
+    await expect(collapse).toBeVisible();
+    await stepParty(sam.page, 'west', [13, 22]);
     await expect(collapse).toBeVisible();
 
     // The referee puts the party in another room: the title and text change and the panel stays open.

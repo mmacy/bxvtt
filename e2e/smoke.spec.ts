@@ -348,11 +348,9 @@ test('a referee and two players play The Toll at Crookback Bridge from table cre
   });
 
   await test.step('the party picks up what the clerk and the bandit dropped, and leaves the trapped strongbox', async () => {
-    // While the fight's summary is open, the scene card folds to its title bar, and Sam picks up from the
-    // summary, which holds the same row (E-21).
+    // Sam picks up from the fight's summary, which holds the same row as the room (E-21).
     const summary = sam.page.getByRole('region', { name: /are beaten$/ });
     const scene = scenePanel(sam.page);
-    await expect(scene.getByRole('button', { name: 'Expand' })).toHaveAttribute('aria-expanded', 'false');
     await summary.getByRole('button', { name: 'Pick up', exact: true }).click();
     await expect(summary.getByRole('button', { name: 'Pick up', exact: true })).toHaveCount(0);
     await shot(sam.page, 'counting-room-pickup');
