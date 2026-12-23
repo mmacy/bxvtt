@@ -264,19 +264,19 @@ export function ShortcutLayer() {
   useShortcut({
     id: 'app.help',
     keys: '?',
-    label: 'Show keyboard shortcuts',
+    label: 'Keyboard shortcuts',
     run: () => setShortcutsOpen(true),
   });
   useShortcut({
     id: 'app.palette',
     keys: 'mod+k',
-    label: 'Open command palette',
+    label: 'Command palette',
     allowInInputs: true,
     run: () => setPaletteOpen(true),
   });
   useAction({
     id: 'app.help',
-    label: 'Show keyboard shortcuts',
+    label: 'Keyboard shortcuts',
     icon: 'command',
     shortcut: '?',
     run: () => setShortcutsOpen(true),

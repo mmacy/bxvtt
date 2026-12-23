@@ -110,14 +110,14 @@ export class AbilityRollStore {
     if (record.characterId !== null || record.closed) {
       throw new ApiError(
         'ability_roll_used',
-        'You already made a character from these ability scores. Each roll of ability scores makes one character. Roll new ability scores to make another.',
+        'You already made a character from these ability scores. Roll new ones to make another.',
       );
     }
     const newest = this.newest(record.tableId, userId);
     if (newest === null || newest.id !== record.id) {
       throw new ApiError(
         'ability_roll_superseded',
-        'You rolled newer ability scores. Only your newest ability scores count, so continue with those.',
+        'You rolled newer ability scores. Only the newest count.',
         { roll_id: newest?.id ?? null },
       );
     }
@@ -183,8 +183,8 @@ export class AbilityRollStore {
         'ability_rerolls_used',
         this.ctx.tables.words(
           tableId,
-          "You've used all your rerolls. Continue with the ability scores you rolled last, or ask the referee to allow another reroll.",
-          "You've used all your rerolls. Continue with the ability scores you rolled last.",
+          "You've used all your rerolls. Ask the referee for another reroll.",
+          "You've used all your rerolls.",
         ),
         { ability_score_rerolls: limit, roll_id: newest?.id ?? null },
       );

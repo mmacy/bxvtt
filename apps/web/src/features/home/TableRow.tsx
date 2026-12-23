@@ -21,7 +21,6 @@ function DeleteTableButton({ table, onDeleted }: { table: TableSummary; onDelete
   const [open, setOpen] = useState(false);
   const remove = async () => {
     const result = await run(() => getApi().deleteTable(table.id), {
-      success: `You deleted ${table.name}`,
       errorTitle: "Couldn't delete the table",
     });
     if (result.ok) onDeleted();

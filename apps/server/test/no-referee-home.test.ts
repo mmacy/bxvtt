@@ -633,20 +633,20 @@ describe('the host key', () => {
           eve.client.addPlayableAdventure(file),
           'add_adventure',
           'key_missing',
-          'Enter the host key from the server host to add an adventure.',
+          'Enter the host key from the server host.',
         ],
         [eve.client.addPlayableAdventure(file, 'wrong'), 'add_adventure', 'key_wrong', wrong],
         [
           eve.client.rollPlayableAdventure({ town: 'Hollin' }),
           'roll_dungeon',
           'key_missing',
-          'Enter the host key from the server host to roll a dungeon.',
+          'Enter the host key from the server host.',
         ],
         [
           eve.client.createTable(mill),
           'start_game',
           'key_missing',
-          'Enter the host key from the server host to start a game.',
+          'Enter the host key from the server host.',
         ],
         [eve.client.createTable({ ...mill, host_key: 'wrong' }), 'start_game', 'key_wrong', wrong],
         // A table with a referee has one sentence for both.
@@ -654,7 +654,7 @@ describe('the host key', () => {
           eve.client.createTable({ name: 'Mill', host_key: 'wrong' }),
           'create_table',
           'key_wrong',
-          'Enter the host key from the server host to create a table.',
+          'Enter the host key from the server host.',
         ],
       ] as const) {
         expect(await refused(request)).toMatchObject({ code: 'host_key_required', act, reason, detail });

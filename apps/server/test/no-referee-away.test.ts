@@ -632,9 +632,7 @@ describe('holding for everyone away', () => {
     );
     expect(entry?.stood_in).toEqual([{ member_id: ODO, user_id: cass.id, for_user_id: bob.id }]);
     // A second click on the round that is over changes nothing.
-    expect(await refusal(cass.client.holdForAway(id, 0))).toBe(
-      'The round resolved before the declaration arrived.',
-    );
+    expect(await refusal(cass.client.holdForAway(id, 0))).toBe('The round resolved before you declared.');
   });
 
   it('holds for a member with no player, keeps what others declared, and resolves the round', async () => {

@@ -243,6 +243,8 @@ describe('startChecks', () => {
     const { blockers, warnings } = startChecks(small, bell);
     expect(blockers).toEqual([]);
     expect(warnings[0]).toBe('The Drowned Bell is written for at least 3 characters, but the party has 2.');
+    const high = { ...small, roster: small.roster.map((entry) => ({ ...entry, level: 9 })) };
+    expect(startChecks(high, bell).warnings[1]).toBe('Written for level 1.');
   });
 });
 
@@ -293,7 +295,7 @@ describe('LobbyPage', () => {
       api: fake,
     });
     const sentence =
-      "The game service can't load this adventure, so the game can't start. Ask the server host to update bxvtt, or choose another adventure.";
+      "The game service can't load this adventure. Choose another, or ask the server host to update bxvtt.";
     const engine = 'adventure document payload failed validation: monsters.0.abilities.0.params';
     api.startGame.mockRejectedValue(
       new BxvttProblemError({
@@ -437,9 +439,7 @@ describe('LobbyPage', () => {
     expect(playing.getByText('Turns on the grid').nextSibling).toHaveTextContent(
       'In phasesApplies only to battles on a grid.',
     );
-    expect(playing.getByText('Back-stab in melee').nextSibling).toHaveTextContent(
-      'OnApplies only to battles on a grid.',
-    );
+    expect(playing.getByText('Back-stab in melee').nextSibling).toHaveTextContent(/^On$/);
     // They have rows of their own, so the house rules do not repeat the back-stab rule.
     expect(playing.getByText('House rules').nextSibling).toHaveTextContent('None');
     const running = within(screen.getByRole('region', { name: 'Running the table' }));
@@ -621,7 +621,6 @@ describe('LobbyPage', () => {
       api: fake,
     });
     const dialog = await openSettings(user, 'Running the table');
-    expect(within(dialog).getByText('Changes apply at once.')).toBeVisible();
     const caller = within(dialog).getByRole('combobox', { name: 'Caller' });
     expect(caller).toHaveTextContent('No caller');
     expect(caller).toBeEnabled();
@@ -698,8 +697,11 @@ describe('LobbyPage', () => {
     const backStab = dialog.getByRole('switch', { name: 'Back-stab in melee' });
     expect(backStab).toBeDisabled();
     expect(backStab).toBeChecked();
-    // The hint sits under each control, and the switch names it as its description.
-    expect(dialog.getAllByText('Applies only to battles on a grid.')).toHaveLength(2);
+    // The hint shows once, under the first of the two, and describes both.
+    const [shown, spoken, ...more] = dialog.getAllByText('Applies only to battles on a grid.');
+    expect(shown).not.toHaveClass('visually-hidden');
+    expect(spoken).toHaveClass('visually-hidden');
+    expect(more).toHaveLength(0);
     expect(turns).toHaveAccessibleDescription('Applies only to battles on a grid.');
     expect(backStab).toHaveAccessibleDescription(/Applies only to battles on a grid\./);
     await user.click(mode);
@@ -868,7 +870,6 @@ describe('LobbyPage', () => {
       await waitFor(() =>
         expect(api.updateTable).toHaveBeenCalledWith(expect.any(String), { name: 'Bell night' }),
       );
-      expect((await screen.findAllByText('Table renamed')).length).toBeGreaterThan(0);
       await user.clear(field);
       await user.type(field, 'Moor night{Enter}');
       await waitFor(() =>

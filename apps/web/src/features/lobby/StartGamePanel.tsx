@@ -36,11 +36,8 @@ export function sizeWarnings(
   if (max !== null && roster.length > max) {
     warnings.push(`${name} is written for at most ${max} characters, but the party has ${roster.length}.`);
   }
-  const outside = roster.filter((entry) => entry.level < party.min_level || entry.level > party.max_level);
-  if (outside.length > 0) {
-    warnings.push(
-      `${name} is written for ${levelsText(party)}, while ${joinList(outside.map((e) => `${e.name} is level ${e.level}`))}.`,
-    );
+  if (roster.some((entry) => entry.level < party.min_level || entry.level > party.max_level)) {
+    warnings.push(`Written for ${levelsText(party)}.`);
   }
   return warnings;
 }

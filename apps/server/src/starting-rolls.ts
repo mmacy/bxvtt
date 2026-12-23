@@ -98,10 +98,7 @@ export class StartingRollKeeper {
     requireLock(record, choices.class_id);
     const shops = (choices.purchases?.length ?? 0) > 0 || (choices.equip_item_ids?.length ?? 0) > 0;
     if (shops && !record.goldRolled) {
-      throw new ApiError(
-        'gold_not_rolled',
-        'Roll your starting gold before you buy or equip anything, so you know how much you have to spend.',
-      );
+      throw new ApiError('gold_not_rolled', 'Roll your starting gold before you buy or equip anything.');
     }
     return record;
   }
@@ -205,10 +202,7 @@ export class StartingRollKeeper {
   ): Promise<StartingRolls> {
     const record = this.rolls.current(rollId, userId);
     if (record.classId === null) {
-      throw new ApiError(
-        'hit_points_not_rolled',
-        'Roll your hit points first. Starting gold comes after them.',
-      );
+      throw new ApiError('hit_points_not_rolled', 'Roll your hit points first.');
     }
     requireLock(record, body.class_id);
     const preview = await this.previewRolls(record, body, requestId);
@@ -242,7 +236,7 @@ function requireLock(record: RollRecord, classId: string): void {
   if (record.classId === null || record.classId === classId) return;
   throw new ApiError(
     'ability_roll_locked',
-    'You rolled hit points for these ability scores, which fixed your class. To play another class, roll new ability scores.',
+    'You already rolled hit points. To play another class, roll new ability scores.',
     { class_id: record.classId },
   );
 }

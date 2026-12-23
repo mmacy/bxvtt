@@ -37,6 +37,7 @@ import { json, num, str, strOrNull } from './db';
 import { ApiError, notFound, parseBody } from './errors';
 import { now } from './ids';
 import { finishUpload, JsonBody, sendJsonBody } from './web';
+import { countOf } from './util';
 import { buildStocking, defaultDungeonName, settingName } from './stocking';
 import { placeInSentence } from '@bxvtt/shared/text';
 
@@ -854,7 +855,7 @@ export class AdventureCatalog {
     if (count >= this.ctx.config.quotas.adventuresPerTable) {
       throw new ApiError(
         'forbidden',
-        `This table already has ${count} uploaded adventures, which is the limit. Delete an uploaded adventure first.`,
+        `This table can keep ${countOf(this.ctx.config.quotas.adventuresPerTable, 'uploaded adventure')}. Delete one first.`,
       );
     }
   }
@@ -992,7 +993,7 @@ export class AdventureCatalog {
     if (num(row, 'unread') === 1) {
       throw new ApiError(
         'adventure_unread',
-        'Nobody has read this dungeon yet. Confirm that you want to read it.',
+        'Nobody has read this dungeon. Confirm that you want to read it.',
       );
     }
     return this.rolledOf(row);
@@ -1094,7 +1095,7 @@ export class AdventureCatalog {
     );
     if (row === undefined) {
       if (adventureId.startsWith(SAMPLE_PREFIX) || adventureId.startsWith('builtin-')) {
-        throw new ApiError('adventure_read_only', 'You can delete only adventures uploaded to this table.');
+        throw new ApiError('adventure_read_only', "Built-in adventures can't be deleted.");
       }
       notFound('adventure', adventureId);
     }

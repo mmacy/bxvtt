@@ -11,7 +11,7 @@ import type { Context } from './context';
 import { json, num, str } from './db';
 import { ApiError, notFound, parseBody, parseQuery } from './errors';
 import { newId, now } from './ids';
-import { rateLimited } from './auth';
+import { tooFast } from './auth';
 
 /** The path parameters of a table route. */
 const TableParams = z.object({ tableId: z.string() });
@@ -99,12 +99,11 @@ export function registerAnnotationRoutes(app: FastifyInstance, ctx: Context): vo
       throw new ApiError('referee_required', 'Only a referee can place a referee-only pin.');
     }
     const retry = ctx.limits.userPosts.take(user.id);
-    if (retry > 0)
-      throw rateLimited('You are adding map marks too quickly. Wait a moment and try again.', retry);
+    if (retry > 0) throw tooFast('You are adding map marks too quickly.', retry);
     if (role !== 'referee') {
       await ctx.game.current(tableId);
       if (!ctx.game.levelKnown(tableId, level)) {
-        throw new ApiError('forbidden', "The party hasn't explored that level yet, so you can't mark it.");
+        throw new ApiError('forbidden', "The party hasn't explored that level.");
       }
     }
     const total = num(

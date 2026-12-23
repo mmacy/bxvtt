@@ -606,7 +606,7 @@ export class BattleService {
   /** Refuses a declaration for another round than the one that is open. */
   private checkRound(live: LiveGame, round: number | undefined): void {
     if (round === undefined || round === roundOf(live)) return;
-    throw new ApiError('revision_conflict', 'The round resolved before the declaration arrived.', {
+    throw new ApiError('revision_conflict', 'The round resolved before you declared.', {
       revision: live.revision,
     });
   }
@@ -841,14 +841,7 @@ export class BattleService {
     requestId: string,
   ): Promise<ResolveRoundResult> {
     if (fillWithHold && role !== 'referee') {
-      throw new ApiError(
-        'referee_required',
-        this.ctx.tables.words(
-          tableId,
-          'Only a referee can resolve a round before everyone has declared.',
-          'The round resolves when every character who can act has declared.',
-        ),
-      );
+      throw new ApiError('referee_required', 'Not everyone has declared.');
     }
     this.ctx.away.ordered(tableId, user.id);
     return this.game.lockedOrder(tableId, user.id, madeFor, async () => {
@@ -917,7 +910,7 @@ export class BattleService {
     const { declarations: stored, declaredBy, declaredFor } = this.stored(live);
     const missing = declarers.filter((memberId) => stored[memberId] === undefined);
     if (missing.length > 0 && !fillWithHold) {
-      throw new ApiError('declarations_incomplete', "Some party members haven't declared an action yet.", {
+      throw new ApiError('declarations_incomplete', 'Not everyone has declared.', {
         missing,
       });
     }
@@ -996,7 +989,7 @@ export class BattleService {
   private checkMember(live: LiveGame, user: User, role: Role, memberId: string): string | null {
     const declarers = live.view.encounter?.declarers ?? [];
     if (!declarers.includes(memberId)) {
-      throw new ApiError('not_a_declarer', "That party member can't declare an action this round.");
+      throw new ApiError('not_a_declarer', "That character can't act this round.");
     }
     return checkMayOrder(this.ctx, live, user, role, memberId, 'declare');
   }
