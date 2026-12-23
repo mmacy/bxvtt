@@ -974,18 +974,40 @@ function capitalize(text: string): string {
 // Refusals -----------------------------------------------------------------------------------------------------
 
 /**
+ * bxapi judges a member who closes in from where the move ends, so the distance in its refusal is what is left, not the
+ * distance on the board. This adds that to the refusal's text.
+ *
+ * @param code - The refusal's code.
+ * @param text - The refusal, in words.
+ * @param body - The declaration that bxapi judged.
+ */
+export function afterTheMove(
+  code: string,
+  text: string,
+  body: Pick<DeclarationBody, 'move'> | null | undefined,
+): string {
+  if (body?.move !== 'close' || code !== 'combat.attack.out_of_reach') return text;
+  return `After closing in, ${text.replace(/^The /, 'the ')}`;
+}
+
+/**
  * The text of the refusals of the stored declarations, by member, and the refusals that name no member under
  * `general`. The server previews the declarations as members declare, so these say what the session would
- * refuse before anyone resolves the round.
+ * refuse before anyone resolves the round. `declarations` are the stored ones, by member.
  */
 export function refusalTexts(
   refusals: readonly DeclarationRefusal[],
   ctx: TextContext,
+  declarations: Readonly<Record<string, Pick<DeclarationBody, 'move'>>> = {},
 ): { byMember: Record<string, string[]>; general: string[] } {
   const byMember: Record<string, string[]> = {};
   const general: string[] = [];
   for (const refusal of refusals) {
-    const text = describeRejection({ code: refusal.code, params: toParamMap(refusal.params) }, ctx);
+    const text = afterTheMove(
+      refusal.code,
+      describeRejection({ code: refusal.code, params: toParamMap(refusal.params) }, ctx),
+      refusal.member_id === null ? null : declarations[refusal.member_id],
+    );
     if (refusal.member_id === null) {
       if (!general.includes(text)) general.push(text);
       continue;

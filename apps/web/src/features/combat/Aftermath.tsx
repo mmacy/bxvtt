@@ -7,7 +7,16 @@ import {
   type Coins,
   type TextContext,
 } from '@bxvtt/shared/text';
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import {
   cachesToTake,
   getApi,
@@ -121,7 +130,10 @@ export function Aftermath({
   // comes from the first look at it, because the fight can end where it began.
   const place = usePartyPlace();
   const [stood] = useState(place);
-  const moved = place !== stood;
+  // A restore puts another game in its place, where this fight may never have been.
+  const sessionId = useGame()?.session_id;
+  const [foughtIn] = useState(sessionId);
+  const moved = place !== stood || sessionId !== foughtIn;
   useEffect(() => {
     if (moved || (mode !== 'exploring' && mode !== 'town')) onClose();
   }, [mode, moved, onClose]);
@@ -166,6 +178,8 @@ export function Aftermath({
     if (titleMore.current) titleMore.current.textContent = moreText;
   }, [titleText, moreText]);
 
+  // Goods that the party has taken since aren't left behind any more.
+  const [pileSeen, setPileSeen] = useState(false);
   if (summary === null) return null;
   const xp = xpSentence(summary, { referee: lens });
   const good = summary.outcome === 'victory' || summary.outcome === 'parley' || summary.outcome === 'turned';
@@ -177,6 +191,7 @@ export function Aftermath({
     : (playback.track ?? (rest ? (rest.states.at(-1) ?? rest.start) : null));
   // The pick up row lists the pile, so the facts leave out what was left behind.
   const pileShown = here?.pile != null;
+  if (pileShown && !pileSeen) setPileSeen(true);
   return (
     <section
       className={cx(styles.board, styles.aftermath, phone ? styles.boardFull : !onGrid && styles.boardFixed)}
@@ -249,10 +264,10 @@ export function Aftermath({
                 <dd>{xp}</dd>
               </div>
             )}
-            {summary.loot.length > 0 && !pileShown && (
+            {summary.loot.length > 0 && !pileShown && !pileSeen && (
               <div className={styles.fact}>
                 <dt>Left behind</dt>
-                <dd>{capitalize(joinList(summary.loot))}.</dd>
+                <dd>{capitalize(joinList(summary.loot))}</dd>
               </div>
             )}
             {summary.fallen.length > 0 && (
@@ -277,10 +292,14 @@ export function Aftermath({
                 ),
             )}
           </dl>
-          <PickUp />
-          {!summary.tactical && playback.last && playback.last.beats.length > 0 && (
-            <ReplayButton rounds={summary.rounds} restored={restored} onClick={playback.replay} />
-          )}
+          <EndControls restored={restored}>
+            <PickUp />
+            {!summary.tactical && playback.last && playback.last.beats.length > 0 && (
+              <Button size="sm" variant="ghost" icon="rotate" onClick={playback.replay}>
+                {summary.rounds > 0 ? 'Replay last round' : 'Replay encounter'}
+              </Button>
+            )}
+          </EndControls>
         </div>
       )}
     </section>
@@ -296,29 +315,22 @@ function usePartyPlace(): string {
 }
 
 /**
- * The summary's Replay, which takes focus when focus was lost as the summary appeared: when the playback controls
- * or the action bar's Skip playback had it, or it was on the page body (E-19). A summary restored after a reload
- * takes focus only from the strip's controls.
+ * The summary's controls. When focus was lost as the summary appeared, because the playback controls or the action bar's
+ * Skip playback had it or because it was on the page body (E-19), it goes to the first thing that the party can pick up,
+ * and otherwise to Replay. A summary restored after a reload takes focus only from the strip's controls.
  */
-function ReplayButton({
-  rounds,
-  restored,
-  onClick,
-}: {
-  rounds: number;
-  restored: boolean;
-  onClick: () => void;
-}) {
-  const button = useRef<HTMLButtonElement>(null);
+function EndControls({ restored, children }: { restored: boolean; children: ReactNode }) {
+  const controls = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const active = document.activeElement;
     const claimed = claimStripFocus();
-    if ((claimed || !restored) && (active === null || active === document.body)) button.current?.focus();
+    if ((claimed || !restored) && (active === null || active === document.body))
+      controls.current?.querySelector<HTMLElement>('button:not([aria-disabled="true"], :disabled)')?.focus();
   }, [restored]);
   return (
-    <Button ref={button} size="sm" variant="ghost" icon="rotate" onClick={onClick}>
-      {rounds > 0 ? 'Replay last round' : 'Replay encounter'}
-    </Button>
+    <div ref={controls} className={styles.endControls}>
+      {children}
+    </div>
   );
 }
 

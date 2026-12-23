@@ -55,7 +55,7 @@ export const GAME_CHANGED = 'The game changed before you acted.';
 /** The notices that a table with a referee shows. */
 const NOTICE_TEXT: Record<string, string> = {
   table_changed: 'The table changed before you acted',
-  game_restored: 'The referee restored a save',
+  game_restored: 'The referee restored a save.',
   game_ended: 'The referee ended the game',
 };
 

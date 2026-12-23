@@ -131,7 +131,7 @@ describe('a companion whom the referee controls', () => {
   it('lets a referee with the lens on declare for them', async () => {
     const { api, user, store } = board(withCompany('battle', 'referee'));
     expect(row('Mirel')).toHaveTextContent(`${MIREL_HP.current}/${MIREL_HP.max}`);
-    await user.click(within(row('Mirel')).getByRole('button', { name: 'Actions' }));
+    await user.click(within(row('Mirel')).getByRole('button', { name: 'Actions for Mirel' }));
     const composer = within(screen.getByRole('region', { name: 'Declare for Mirel' }));
     await user.click(composer.getByRole('radio', { name: 'Hold' }));
     await user.click(composer.getByRole('button', { name: 'Hold this round' }));
@@ -289,7 +289,8 @@ describe('Declare all', () => {
     const all = await footer.findByRole('button', { name: 'Declare all 2' });
     expect(within(row('Brenna')).queryByRole('button', { name: /^Close in/ })).not.toBeInTheDocument();
     expect(within(row('Brenna')).getByRole('button', { name: /^Actions/ })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^Actions for Brenna/ })).toBeInTheDocument();
+    // The action bar has it too.
+    expect(screen.getAllByRole('button', { name: /^Actions for Brenna/ })).toHaveLength(2);
     await user.click(all);
     await waitFor(() => expect(declaredFor(api)).toEqual([WREN, HILD]));
   });
@@ -450,7 +451,7 @@ describe("a companion's spells", () => {
   }
 
   async function openCast(user: ReturnType<typeof board>['user']) {
-    await user.click(within(row('Mirel')).getByRole('button', { name: 'Actions' }));
+    await user.click(within(row('Mirel')).getByRole('button', { name: 'Actions for Mirel' }));
     const composer = within(screen.getByRole('region', { name: 'Declare for Mirel' }));
     await user.click(composer.getByRole('radio', { name: 'Cast' }));
     await composer.findByText(/light fills the room\./);
@@ -533,7 +534,7 @@ describe('a retainer who deserts', () => {
   it('offers a loyal retainer the same actions as their employer', () => {
     board(withCompany('battle', 'player'));
     expect(within(row('Hild')).queryByText('Deserting')).not.toBeInTheDocument();
-    expect(within(row('Hild')).getByRole('button', { name: 'Actions' })).toBeInTheDocument();
+    expect(within(row('Hild')).getByRole('button', { name: 'Actions for Hild' })).toBeInTheDocument();
   });
 });
 
@@ -559,7 +560,7 @@ describe('the order of the rows', () => {
   it("puts the viewer's own people first in a larger party", () => {
     board(seven());
     expect(rowNames()).toEqual(['Brenna', 'Wren', 'Hild', 'Garrick', 'Mirel', 'Osric', 'Tamsin']);
-    expect(within(row('Hild')).getByRole('button', { name: 'Actions' })).toBeInTheDocument();
+    expect(within(row('Hild')).getByRole('button', { name: 'Actions for Hild' })).toBeInTheDocument();
   });
 
   it('counts the employer’s retainers among those the table waits for', () => {

@@ -276,7 +276,7 @@ describe('coins by denomination', () => {
       }),
       ctx,
     );
-    expect(loot.text).toBe('The fallen leave behind 39 copper pieces.');
+    expect(loot.text).toBe('The monsters leave behind 39 copper pieces.');
     expect(loot.detail).toBeUndefined();
   });
 
@@ -315,7 +315,7 @@ describe('coins by denomination', () => {
       event('loot_dropped', 'encounter.loot.dropped', { item_ids: [], coins_gp_value: 0 }),
       ctx,
     );
-    expect(small.text).toBe('The fallen leave a few coins behind.');
+    expect(small.text).toBe('The monsters leave a few coins behind.');
   });
 
   it('describes drops, gifts, removals, goods left behind, and hoards by their coins', () => {

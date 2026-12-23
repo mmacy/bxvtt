@@ -868,6 +868,12 @@ export function sliceBeats(events: readonly AnyEvent[]): AnyEvent[][] {
     } else if (RUNS.has(event.event_type)) {
       while (index < events.length && events[index]?.event_type === event.event_type) {
         const next = events[index];
+        // A group that moves twice has a beat for each move, so no beat states two distances for it.
+        if (
+          next?.event_type === 'group_moved' &&
+          slice.some((moved) => moved.event_type === 'group_moved' && moved.group_id === next.group_id)
+        )
+          break;
         if (next) slice.push(next);
         index += 1;
       }

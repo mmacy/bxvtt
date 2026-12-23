@@ -1,7 +1,6 @@
 import { memberName } from '@bxvtt/shared/text';
 import {
   formatShortcut,
-  setPageCollapsed,
   useAction,
   useCanResolveRound,
   useCompany,
@@ -139,7 +138,7 @@ export function resolveRoundReason(facts: {
 
 /**
  * The item actions of an encounter, and the keys of the party's choices, which are buttons in the encounter panel. A key
- * whose choice has a list opens the list, in a folded page column too.
+ * whose choice has a list opens the list, which is on the card over the map while the page column is folded.
  */
 function EncounterActions() {
   const commands = useEncounterCommands();
@@ -153,7 +152,6 @@ function EncounterActions() {
   const requestTalkMenu = useCombatUi((s) => s.requestTalkMenu);
   const talk = () => {
     if (commands.speakers.length === 0 || !allowed('parley')) return;
-    setPageCollapsed(false);
     requestTalkMenu();
   };
   const wait = () => {
@@ -164,7 +162,6 @@ function EncounterActions() {
   const requestFleeMenu = useCombatUi((s) => s.requestFleeMenu);
   const flee = () => {
     if (!allowed('evade') || cannotFlee) return;
-    setPageCollapsed(false);
     requestFleeMenu();
   };
   // A fight bxapi would refuse is unavailable with bxapi's reason, as Flee is.
@@ -295,7 +292,10 @@ function BattleActions() {
     else openComposer(next);
   };
   const declareAll = () => {
-    if (offers.length > 1 && !fresh && !quicks.pending) void all.declareAll(offers);
+    if (fresh || quicks.pending) return;
+    if (offers.length > 1) void all.declareAll(offers);
+    // With no actions to declare together, as in round 1, the key starts with the next member, as A does.
+    else if (composing === null) attack();
   };
   // The round can't resolve while a declared action won't work, so the bar's button and the command palette's
   // action are unavailable then, with the reason, like the board's button.

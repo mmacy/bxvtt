@@ -56,6 +56,7 @@ import {
   ammunitionKinds,
   attackManner,
   attackNote,
+  afterTheMove,
   attackOptions,
   attackMenuVerb,
   attackVerb,
@@ -452,6 +453,26 @@ export function Composer({
     node?.scrollIntoView?.({ block: 'nearest' });
   }, []);
 
+  // The person acts next on the first choice, so focus goes there once bxapi has said which choices are open. Until then
+  // it rests on the composer, where Enter does nothing. Someone who writes in a field elsewhere keeps their place.
+  const waits = judged.pending;
+  const placed = useRef(false);
+  useEffect(() => {
+    if (placed.current) return;
+    const node = section.current;
+    const active = document.activeElement;
+    const writing =
+      active instanceof HTMLElement &&
+      active.matches('input, textarea, select, [contenteditable="true"]') &&
+      active.closest('[data-battle-board]') === null;
+    if (node === null || writing || (active !== node && node.contains(active))) {
+      placed.current = true;
+      return;
+    }
+    placed.current = !waits;
+    (waits ? node : (firstChoice(node) ?? node)).focus({ preventScroll: true });
+  }, [waits]);
+
   const submit = async (body: DeclarationBody) => {
     const full: DeclarationBody = gaze === 'none' ? body : { ...body, gaze_defense: gaze };
     setError(null);
@@ -461,7 +482,12 @@ export function Composer({
   };
 
   return (
-    <section ref={section} className={styles.composer} aria-label={`Declare for ${member.name}`}>
+    <section
+      ref={section}
+      tabIndex={-1}
+      className={styles.composer}
+      aria-label={`Declare for ${member.name}`}
+    >
       <div className={styles.composerHead}>
         <SegmentedControl
           size="sm"
@@ -537,7 +563,7 @@ export function Composer({
       {refusal && tab !== tabFor(current?.action) && <p className={styles.composerRefusal}>{refusal}</p>}
       {error && <Banner tone="danger">{error}</Banner>}
 
-      <div className={styles.composerBody}>
+      <div className={styles.composerBody} data-choices="">
         {tab === 'attack' && (
           <AttackChoices
             member={member}
@@ -677,6 +703,16 @@ export function Composer({
         )}
       </div>
     </section>
+  );
+}
+
+/** The first open choice of the tab on screen, or the tab itself when nothing on it is open. */
+function firstChoice(composer: HTMLElement): HTMLElement | null {
+  const open = ':not([aria-disabled="true"], :disabled)';
+  return (
+    composer.querySelector<HTMLElement>(`[data-choices] .${styles.tileButton}${open}`) ??
+    composer.querySelector<HTMLElement>(`[data-choices] button${open}`) ??
+    composer.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')
   );
 }
 
@@ -1025,11 +1061,16 @@ const OPEN: RowVerdict = { position: null, disabledReason: null };
  *
  * @param rejections - bxapi's rejections at the target, or `null` with no answer.
  * @param ctx - The text context.
+ * @param body - The declaration, for an attack that closes in first.
  */
-function rowVerdict(rejections: readonly CandidateRejection[] | null, ctx: TextContext): RowVerdict {
+function rowVerdict(
+  rejections: readonly CandidateRejection[] | null,
+  ctx: TextContext,
+  body: DeclarationBody | null = null,
+): RowVerdict {
   const first = rejections?.[0];
   if (!first) return OPEN;
-  const sentence = rejectionText(first, ctx);
+  const sentence = afterTheMove(first.code, rejectionText(first, ctx), body);
   const badge = positionBadge(first.code);
   return badge
     ? { position: { badge, sentence }, disabledReason: null }
@@ -1176,7 +1217,7 @@ function AttackChoices({
           const shownAt = acceptedAt >= 0 ? acceptedAt : judgedHere && closeAt >= 0 ? closeAt : 0;
           const option = options[shownAt];
           if (!option) return null;
-          const verdict = acceptedAt >= 0 ? OPEN : rowVerdict(answers[shownAt] ?? null, ctx);
+          const verdict = acceptedAt >= 0 ? OPEN : rowVerdict(answers[shownAt] ?? null, ctx, option.body);
           const kind = judged.attackKind(member.id, option.body, group.id);
           const manner = attackManner(option, kind);
           const distance = memberDistance(group, member.id);

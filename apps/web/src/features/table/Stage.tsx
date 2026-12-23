@@ -14,6 +14,7 @@ import {
   useCombatStage,
   useMapBus,
   useNoReferee,
+  usePageCollapsed,
   usePartyLocation,
   useShortcut,
   useShownMode,
@@ -188,6 +189,7 @@ export function Stage() {
   const phone = useMediaQuery(`(max-width: ${breakpoints.phone - 1}px)`);
   // Where the page column fits, it has the room, and the stage has the map alone.
   const pageFits = usePageFits();
+  const pageCollapsed = usePageCollapsed();
   const mapShown = useBattleMapShown();
   const momentsShown = useMomentsShown();
   // The board of a battle on the grid stays under its summary until the summary closes.
@@ -286,8 +288,8 @@ export function Stage() {
         >
           <ScenePanel docked={pageFits} onStage={sceneOnStage} underNotice={noticeOnTop} />
         </div>
-        {/* Where the page column fits, it has the encounter. */}
-        {mode === 'encounter' && !pageFits && (
+        {/* The page column has the encounter. On a phone, and while the column is folded, it is a card over the map. */}
+        {mode === 'encounter' && !(pageFits && !pageCollapsed) && (
           <div className={cx(styles.overlayBottom, styles.overlayMeeting)}>
             <EncounterPanel />
           </div>

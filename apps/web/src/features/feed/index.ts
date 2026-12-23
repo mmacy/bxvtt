@@ -4,4 +4,4 @@ export type { UnreadStory } from './StoryState';
 export { changedPerson } from './partyChange';
 export { useSound } from './sounds';
 export type { FeedSound } from './sounds';
-export { messageText, storyLine } from './announce';
+export { announcementFor, messageText, storyLine } from './announce';

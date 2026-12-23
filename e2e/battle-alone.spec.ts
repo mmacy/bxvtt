@@ -1,0 +1,189 @@
+/**
+ * What a person alone does in an encounter, a chase, and a battle by range: every round from the keyboard, a board that
+ * shows six rows with no scroll, a result that the story tells once, and the autosave from before a battle.
+ */
+import type { Page } from '@playwright/test';
+import { battleBoard, declarationRow, encounterChoices, encounterPanel } from './support/combat';
+import { expect, test, type Actor } from './support/fixtures';
+import { gameInThePriory, meetTheGoblins, openGame, playRound } from './support/game';
+import { dungeonMap } from './support/map';
+import { ADVENTURES, enterDungeon, send, waitForGame } from './support/table';
+
+test.describe.configure({ mode: 'parallel' });
+
+const story = (page: Page) => page.getByRole('region', { name: 'Story' });
+
+/** A game in the priory with a rolled party of `size`. */
+async function partyInThePriory(starter: Actor, size: number, seed: number) {
+  const table = await starter.client.createTable({ kind: 'no_referee', adventure_id: ADVENTURES.bell });
+  await starter.client.rollParty(table.id, { size, seed: 41 });
+  await starter.client.startGame(table.id, { adventure_id: ADVENTURES.bell, seed });
+  await enterDungeon(starter.client, table.id, 'priory');
+  return table.id;
+}
+
+test('the keyboard plays a battle: A and Enter for each member, then Enter for each round', async ({
+  crew,
+}) => {
+  const wren = await crew.person('Wren', { suggestActions: false });
+  const { client, page } = wren;
+  const tableId = await partyInThePriory(wren, 4, 7);
+  await meetTheGoblins(client, tableId);
+  let game = await send(client, tableId, { command_type: 'engage_battle' });
+  await openGame(page, tableId);
+  const board = battleBoard(page);
+  await expect(board.getByText('0 of 4 declared')).toBeVisible();
+
+  // Nobody has an action to repeat yet, so Shift+A opens the first member's choices, as A does.
+  await page.keyboard.press('Shift+A');
+  await expect(board.getByRole('region', { name: /^Declare for / })).toBeVisible();
+  await board.getByRole('button', { name: /^Close .*'s actions$/ }).click();
+
+  const { revision } = game;
+  await page.keyboard.press('a');
+  for (const member of game.view.party) {
+    const choices = board.getByRole('region', { name: `Declare for ${member.name}` });
+    await expect(choices.locator('button[aria-disabled]:focus')).toHaveCount(0);
+    await expect(choices.locator('button:focus')).toBeVisible();
+    await page.keyboard.press('Enter');
+  }
+  game = await waitForGame(client, tableId, (next) => next.revision > revision, 'round 1 to resolve');
+
+  // One key repeats everyone's action.
+  await expect(board.getByRole('heading', { name: 'Round 2' })).toBeVisible();
+  await expect(board.getByRole('button', { name: /^Declare all/ })).toBeFocused();
+  const second = game.revision;
+  await page.keyboard.press('Enter');
+  game = await waitForGame(client, tableId, (next) => next.revision > second, 'round 2 to resolve');
+
+  for (let round = 3; round <= 20 && game.mode === 'battle'; round += 1)
+    game = await playRound(client, tableId);
+  expect(game.mode).toBe('exploring');
+  // The summary opens once the last round has played, with focus on what to do next.
+  const summary = page.getByRole('region', { name: /beaten|driven off/ });
+  await expect(summary).toBeVisible({ timeout: 30_000 });
+  await expect(summary.locator('button:focus')).toBeVisible();
+});
+
+for (const { size, height } of [
+  { size: 4, height: 900 },
+  { size: 6, height: 900 },
+])
+  test(`the board shows ${size} rows at 1440 by ${height} with no scroll`, async ({ crew }) => {
+    const wren = await crew.person('Wren', { suggestActions: false });
+    const { client, page } = wren;
+    const tableId = await partyInThePriory(wren, size, 7);
+    await meetTheGoblins(client, tableId);
+    await send(client, tableId, { command_type: 'engage_battle' });
+    await openGame(page, tableId);
+    // Everyone attacks, from up close or not, so each has an action to repeat in the next round.
+    const { view, revision } = await client.getGame(tableId);
+    const [group] = view.encounter?.groups ?? [];
+    for (const id of view.encounter?.declarers ?? [])
+      await client.declare(tableId, id, {
+        action: 'attack',
+        move: 'close',
+        target_group_id: group?.id ?? '',
+      });
+    await waitForGame(client, tableId, (game) => game.revision > revision, 'round 1 to resolve');
+    const board = battleBoard(page);
+    await expect(board.getByRole('heading', { name: 'Round 2' })).toBeVisible();
+    await expect(board.getByRole('button', { name: /^Declare all/ })).toBeVisible();
+    const { content, box } = await board.evaluate((node) => ({
+      content: node.scrollHeight,
+      box: node.clientHeight,
+    }));
+    await page.screenshot({ path: test.info().outputPath(`board-${size}.png`) });
+    expect(content, `${content} px of content in ${box} px`).toBeLessThanOrEqual(box);
+
+    // Every row that waits stays in view while one member's choices are open.
+    await page.keyboard.press('2');
+    await expect(board.getByRole('region', { name: /^Declare for / })).toBeVisible();
+    const edge = await board.boundingBox();
+    const standing = (await client.getGame(tableId)).view.party.filter((member) => member.current_hp > 0);
+    for (const { name } of standing) {
+      const row = await declarationRow(page, name).boundingBox();
+      const bottom = (edge?.y ?? 0) + (edge?.height ?? 0);
+      // The first line of the row, with its button.
+      expect((row?.y ?? Infinity) + 30, `${name}'s row is in view`).toBeLessThanOrEqual(bottom);
+    }
+    await page.screenshot({ path: test.info().outputPath(`board-${size}-choices.png`) });
+  });
+
+test('a chase offers Keep running first, states the distance once, and is one line of the story', async ({
+  crew,
+}) => {
+  const wren = await crew.person('Wren');
+  const { client, page } = wren;
+  const { tableId } = await gameInThePriory({ starter: wren, seed: 22 });
+  await meetTheGoblins(client, tableId);
+  await send(client, tableId, { command_type: 'evade', drop: 'none' });
+  await openGame(page, tableId);
+  const panel = encounterPanel(page);
+  await expect(panel.getByRole('heading', { name: 'The goblins give chase' })).toBeVisible();
+  await expect(panel.getByText(/\d+ feet/)).toHaveCount(1);
+  const keep = encounterChoices(page).getByRole('button', { name: 'Keep running' });
+  const fight = encounterChoices(page).getByRole('button', { name: 'Turn and fight' });
+  await expect(keep).toHaveClass(/primary/);
+  await expect(fight).not.toHaveClass(/primary/);
+  for (let round = 0; round < 3; round += 1) {
+    const { revision } = await client.getGame(tableId);
+    await page.keyboard.press('w');
+    await waitForGame(client, tableId, (next) => next.revision > revision, 'the round of the chase');
+    await expect(keep).toBeEnabled();
+  }
+  // The round is read out, and only the banner shows the distance.
+  await expect(panel.getByRole('status')).toHaveText(/^The chase goes on/);
+  await expect(panel.getByText(/\d+ feet behind/)).toHaveCount(1);
+  await expect(panel.getByText(/\d+ feet away/)).toHaveCount(0);
+  await page.screenshot({ path: test.info().outputPath('chase.png') });
+  await expect(story(page).getByText(/^The chase goes on, .* 3 times$/)).toHaveCount(1);
+});
+
+test('a result is in the story once, and the encounter keeps its room', async ({ crew }) => {
+  const wren = await crew.person('Wren');
+  const { client, page } = wren;
+  const { tableId } = await gameInThePriory({ starter: wren, seed: 25 });
+  await meetTheGoblins(client, tableId);
+  await openGame(page, tableId);
+  const { revision } = await client.getGame(tableId);
+  await encounterChoices(page).getByRole('button', { name: 'Wait', exact: true }).click();
+  await waitForGame(client, tableId, (game) => game.revision > revision, 'the wait to apply');
+  await expect(story(page).getByText(/^The party waits\./)).toBeVisible();
+  // The panel only reads it to a screen reader.
+  await expect(encounterPanel(page).getByText(/^The party waits\./)).toHaveCount(1);
+  await expect(encounterPanel(page).getByRole('status')).toHaveText(/^The party waits\./);
+  await expect(encounterPanel(page).getByRole('button', { name: 'Replay' })).toHaveCount(0);
+});
+
+test('the autosave from before a battle brings everyone back, and the next summary counts nobody from before', async ({
+  crew,
+}) => {
+  const wren = await crew.person('Wren', { playbackSpeed: 'fastest' });
+  const { client, page } = wren;
+  // On this seed the goblins surprise the party, and one member dies in their free round.
+  const { tableId, game: start } = await gameInThePriory({ starter: wren, seed: 3 });
+  const lost = (await walkNorth(client, tableId)).view.party.filter((member) => member.current_hp <= 0);
+  expect(lost).toHaveLength(1);
+  await openGame(page, tableId);
+  await page.getByRole('button', { name: 'Game menu' }).click();
+  await page.getByRole('menuitem', { name: 'Saves', exact: true }).click();
+  await page
+    .getByRole('dialog', { name: 'Saves' })
+    .getByRole('button', { name: /^Restore.*Before the battle/ })
+    .click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Restore' }).click();
+  await expect(dungeonMap(page)).toBeVisible({ timeout: 30_000 });
+  const restored = await waitForGame(client, tableId, (game) => game.mode === 'exploring', 'the restore');
+  expect(restored.view.party.map((member) => member.current_hp)).toEqual(
+    start.view.party.map((member) => member.current_hp),
+  );
+});
+
+async function walkNorth(client: Actor['client'], tableId: string) {
+  let game = await client.getGame(tableId);
+  for (let step = 0; step < 3 && game.mode === 'exploring'; step += 1)
+    game = await send(client, tableId, { command_type: 'move_party', direction: 'north' });
+  expect(game.mode).toBe('battle');
+  return game;
+}

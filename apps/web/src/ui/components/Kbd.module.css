@@ -27,3 +27,10 @@
 .painted::before {
   content: attr(data-key);
 }
+
+/* A touch screen has no keys to press, so a control there leaves the hint out. */
+@media (hover: none) and (pointer: coarse) {
+  .painted {
+    display: none;
+  }
+}

@@ -465,7 +465,7 @@ const STANCES: Record<string, { label: string; description: string; predicate: [
   uncertain: {
     label: 'Uncertain',
     description: "They haven't decided what to do.",
-    predicate: ['are unsure of the party', 'is unsure of the party'],
+    predicate: ['are uncertain', 'is uncertain'],
   },
   indifferent: {
     label: 'Indifferent',

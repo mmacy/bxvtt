@@ -14,7 +14,7 @@ import {
   useTextContext,
 } from '@/app';
 import { breakpoints, IconButton, StageLiveRegion, useMediaQuery } from '@/ui';
-import { closeEncounter, openEncounter } from '../encounterEnd';
+import { closeEncounter, gameGaveWay, openEncounter } from '../encounterEnd';
 import { useCombatUi } from '../state';
 import { TacticalBoard, type Board } from './board';
 import { centreOnSelected, toggleFollow } from './camera';
@@ -284,12 +284,17 @@ export function TacticalStage() {
   const afterSeq = useRef(store.getState().modeStartSeq);
   // Whether the board reached the end of the battle on screen, so closing the summary doesn't open it again.
   const reachedEnd = useRef(false);
+  // The game that the battle on the board is in.
+  const battleSession = useRef(store.getState().game?.session_id ?? null);
   useEffect(() => {
     if (latest !== null) {
+      battleSession.current = store.getState().game?.session_id ?? null;
       endRevision.current = null;
       setEnded(false);
       return;
     }
+    // The battle never ended, because someone restored a save from before it.
+    if (gameGaveWay(store, battleSession.current)) return;
     if (endRevision.current === null) endRevision.current = store.getState().game?.revision ?? null;
     const mode = store.getState().game?.mode;
     if (!playback.playing && (mode === 'exploring' || mode === 'town') && !useTacticalUi.getState().ended) {
@@ -318,7 +323,7 @@ export function TacticalStage() {
       setEnded(false);
       // A battle that ended with no round to play leaves the board at once, and the summary follows it over the map.
       const mode = store.getState().game?.mode;
-      if (!reached && (mode === 'exploring' || mode === 'town'))
+      if (!reached && !gameGaveWay(store, battleSession.current) && (mode === 'exploring' || mode === 'town'))
         closeEncounter(store, after, focusInStage(), {
           played: true,
           endRevision: endRevision.current,

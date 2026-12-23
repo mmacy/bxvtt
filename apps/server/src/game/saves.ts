@@ -600,6 +600,21 @@ export class SaveService {
 }
 
 /**
+ * The name of a save that someone made without one: where the party is, or `null` when the view doesn't say.
+ *
+ * @param view - The player view.
+ * @param dungeonNames - Dungeon names by ID.
+ */
+function placeLabel(view: PlayerView, dungeonNames: Record<string, string>): string | null {
+  const { location, town_name: town } = view;
+  const dungeon = dungeonNames[location.dungeon_id ?? ''];
+  if (location.kind === 'town')
+    return town === '' ? null : `In ${nameInSentence(town)}`.slice(0, LIMITS.saveLabel);
+  if (location.kind !== 'dungeon' || dungeon === undefined) return null;
+  return `In ${nameInSentence(dungeon)}, level ${location.level_number ?? '?'}`.slice(0, LIMITS.saveLabel);
+}
+
+/**
  * Registers the save routes under `/api/tables/{table_id}/saves`.
  *
  * @param app - The Fastify instance.
@@ -619,9 +634,15 @@ export function registerSaveRoutes(app: FastifyInstance, ctx: Context): void {
     const user = ctx.auth.user(request);
     ctx.tables.requireMember(tableId, user);
     const body = parseBody(CreateSaveRequest, request);
-    const entry = await ctx.game.locked(tableId, async () =>
-      saves.createLocked(await ctx.game.require(tableId), user.id, body.label ?? null, false),
-    );
+    const entry = await ctx.game.locked(tableId, async () => {
+      const live = await ctx.game.require(tableId);
+      return saves.createLocked(
+        live,
+        user.id,
+        body.label ?? placeLabel(live.view, ctx.tables.game(tableId)?.record.dungeon_names ?? {}),
+        false,
+      );
+    });
     return reply.status(201).send(entry);
   });
 

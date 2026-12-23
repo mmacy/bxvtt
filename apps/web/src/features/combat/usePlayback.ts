@@ -238,6 +238,9 @@ export interface PlaybackView {
 /** Plays every game entry. */
 export const ACCEPT_ALL = (): boolean => true;
 
+/** Plays nothing, where the story alone tells the results. */
+export const ACCEPT_NONE = (): boolean => false;
+
 export interface PlaybackOptions {
   /** Which game entries to play. Pass a stable function, such as `ACCEPT_ALL` or one from `useCallback`. */
   accept: (entry: GameEntry) => boolean;

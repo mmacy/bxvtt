@@ -8,16 +8,15 @@ export function saveTitle(save: SaveEntry): string {
   return `Saved ${new Date(save.created_at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}`;
 }
 
-/** When a save was made: how long ago, with the time of day for a recent save, or the date for an older one. */
+/** When a save was made: how long ago, or the date for a save older than a day. */
 export function whenText(iso: string): string {
   const then = new Date(iso);
   const seconds = Math.round((Date.now() - then.getTime()) / 1000);
   if (seconds < 60) return 'just now';
-  const timeOfDay = then.toLocaleTimeString(undefined, { timeStyle: 'short' });
   const minutes = Math.round(seconds / 60);
-  if (minutes < 60) return `${minutes === 1 ? '1 minute' : `${minutes} minutes`} ago, ${timeOfDay}`;
+  if (minutes < 60) return `${minutes === 1 ? '1 minute' : `${minutes} minutes`} ago`;
   const hours = Math.round(minutes / 60);
-  if (hours < 24) return `${hours === 1 ? '1 hour' : `${hours} hours`} ago, ${timeOfDay}`;
+  if (hours < 24) return `${hours === 1 ? '1 hour' : `${hours} hours`} ago`;
   return then.toLocaleDateString(undefined, { dateStyle: 'medium' });
 }
 

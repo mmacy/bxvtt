@@ -15,12 +15,14 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } f
 import {
   formatShortcut,
   useEncounter,
+  useGame,
   useParty,
   usePlayerView,
   useRefereeLens,
   useSendCommand,
   useSpellDetail,
   useTableId,
+  useTableStore,
   useTableStoreApi,
   useTextContext,
   toParamMap,
@@ -42,7 +44,7 @@ import {
   useScrolls,
   type IconName,
 } from '@/ui';
-import { closeEncounter, openEncounter, usePanelFocus } from './encounterEnd';
+import { closeEncounter, gameGaveWay, openEncounter, usePanelFocus } from './encounterEnd';
 import { playbackStart, rememberPlayedTo, snapshotBefore } from './memory';
 import { turningRejections } from './model';
 import { PlaybackStrip } from './PlaybackStrip';
@@ -58,7 +60,8 @@ import {
 } from './useEncounterCommands';
 import { takesOrders } from './people';
 import { useCombatUi } from './state';
-import { ACCEPT_ALL, usePlayback } from './usePlayback';
+import { ACCEPT_ALL, ACCEPT_NONE, usePlayback } from './usePlayback';
+import { EncounterResult } from './EncounterResult';
 import { useRecordSnapshots } from './useSnapshots';
 import styles from './combat.module.css';
 import fleeStyles from './flee.module.css';
@@ -100,11 +103,15 @@ export function EncounterPanel({ docked = false }: { docked?: boolean }) {
   const commands = useEncounterCommands();
   // Entries since the encounter began on this client are news, so a result that arrives while the panel's code
   // loads still plays (#29). `usePlayback` reads `afterSeq` once, when the panel mounts.
+  // In the page column a result is the newest line of the story above, so nothing plays here.
+  const told = docked;
   const playback = usePlayback({
-    accept: ACCEPT_ALL,
+    accept: told ? ACCEPT_NONE : ACCEPT_ALL,
     afterSeq: playbackStart(tableId, store.getState().modeStartSeq),
   });
-  const played = playback.last?.seq;
+  const newest = useTableStore((s) => s.feed.at(-1)?.seq);
+  // A result that the story told doesn't play when the column folds and the card moves over the map.
+  const played = told ? newest : playback.last?.seq;
   useEffect(() => {
     if (played !== undefined) rememberPlayedTo(tableId, played);
   }, [tableId, played]);
@@ -119,15 +126,17 @@ export function EncounterPanel({ docked = false }: { docked?: boolean }) {
   // An encounter that ends with no battle in a parley, an evasion, a departure, a turning, or an escape closes, and
   // the page goes back to the room. Every other end, such as a battle that turned into a chase or a victory with
   // no battle, shows its summary.
+  const sessionId = useGame()?.session_id ?? null;
   useLayoutEffect(() => {
     const afterSeq = store.getState().modeStartSeq;
     openEncounter();
     return () => {
       const { game } = store.getState();
+      if (gameGaveWay(store, sessionId)) return;
       if (game?.mode !== 'exploring' && game?.mode !== 'town') return;
       closeEncounter(store, afterSeq, lastFocused());
     };
-  }, [store, lastFocused]);
+  }, [store, sessionId, lastFocused]);
 
   if (encounter === null) return null;
   // While a round plays back, the heading, the cards, and the banners show the encounter as it stood before that
@@ -191,7 +200,13 @@ export function EncounterPanel({ docked = false }: { docked?: boolean }) {
 
         <ul className={styles.groupCards} aria-label="Groups the party meets">
           {shown.groups.map((group) => (
-            <GroupCard key={group.id} group={group} behind={chase && leftBehind(group)} />
+            <GroupCard
+              key={group.id}
+              group={group}
+              behind={chase && leftBehind(group)}
+              // The banner states the distance of the nearest pursuer.
+              told={chase && pursues(group) && group.distance_feet === gap}
+            />
           ))}
         </ul>
 
@@ -208,12 +223,16 @@ export function EncounterPanel({ docked = false }: { docked?: boolean }) {
       </div>
 
       <div className={styles.metFoot}>
-        <PlaybackStrip
-          playback={playback}
-          ctx={ctx}
-          summaryTitle="Result"
-          quietText={(item) => quietRound(item.commandType, shown)}
-        />
+        {told ? (
+          <EncounterResult />
+        ) : (
+          <PlaybackStrip
+            playback={playback}
+            ctx={ctx}
+            summaryTitle="Result"
+            quietText={(item) => quietRound(item.commandType, shown)}
+          />
+        )}
         {/* bxapi refuses every command that names a deserter, so the choices list only the people who take orders. */}
         <PartyOptions
           encounter={encounter}
@@ -281,10 +300,27 @@ export function chaseTitle(groups: readonly EncounterGroupView[]): string {
   return `${names} ${one ? 'gives' : 'give'} chase`;
 }
 
-/** A monster group's card. A group that stopped chasing the party shows **Left behind**, and stays undimmed. */
-function GroupCard({ group, behind }: { group: EncounterGroupView; behind: boolean }) {
+/**
+ * A monster group's card. A group that stopped chasing the party shows **Left behind**, and stays undimmed. With `told`,
+ * the panel states the group's distance above the cards.
+ */
+function GroupCard({ group, behind, told }: { group: EncounterGroupView; behind: boolean; told: boolean }) {
   const conditions = Object.entries(group.condition_counts);
   const intro = group.intro.trim();
+  const facts = [
+    group.fled
+      ? 'Escaped'
+      : group.distance_feet === null
+        ? 'Unseen'
+        : told
+          ? null
+          : `${formatFeet(group.distance_feet)} away`,
+    // The game's category for a human or a demihuman says nothing about them.
+    group.categories
+      .filter((category) => category !== 'person')
+      .map(capitalize)
+      .join(', ') || null,
+  ].filter((fact) => fact !== null);
   return (
     <li className={cx(styles.groupCard, group.fled && styles.groupFled)}>
       <TokenPortrait
@@ -302,14 +338,7 @@ function GroupCard({ group, behind }: { group: EncounterGroupView; behind: boole
           )}
           {behind && <Badge tone="neutral">Left behind</Badge>}
         </span>
-        <span className={styles.groupMeta}>
-          {group.fled
-            ? 'Escaped'
-            : group.distance_feet === null
-              ? 'Unseen'
-              : `${formatFeet(group.distance_feet)} away`}
-          {group.categories.length > 0 && ` · ${group.categories.map(capitalize).join(', ')}`}
-        </span>
+        {facts.length > 0 && <span className={styles.groupMeta}>{facts.join(' · ')}</span>}
         {intro !== '' && <span className={styles.groupMeta}>{intro}</span>}
         {conditions.length > 0 && (
           <span className={styles.groupConditionsRow}>
@@ -701,6 +730,8 @@ function PartyOptions({
       keys: 'w',
       disabledReason: reasonFor(commands, 'wait'),
       loading: busy('wait'),
+      // The party chose to flee, so running on is the next act.
+      primary: commands.pursuit,
       onClick: commands.wait,
     });
   }
@@ -731,7 +762,7 @@ function PartyOptions({
       disabledReason: reasonFor(commands, 'engage_battle') ?? engageReason(encounter, ctx),
       loading: busy('engage_battle'),
       // A calm group has no primary button, because the screen has no opinion of its own.
-      primary: hostile,
+      primary: hostile && !commands.pursuit,
       onClick: commands.fight,
     });
   }

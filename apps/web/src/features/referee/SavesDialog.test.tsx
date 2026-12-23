@@ -110,7 +110,7 @@ describe('SavesDialog', () => {
     await user.click(within(confirm).getByRole('button', { name: 'Restore' }));
     const tableId = store.getState().tableId;
     await waitFor(() => expect(api.restoreSave).toHaveBeenCalledWith(tableId, 'sav_named'));
-    expect(api.createSave).toHaveBeenCalledWith(tableId, 'Before restoring Before the bell pit');
+    expect(api.createSave).toHaveBeenCalledWith(tableId, 'Before a restore');
   });
 });
 

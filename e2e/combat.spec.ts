@@ -1945,7 +1945,7 @@ test.describe('the phone battle view', () => {
       await expect(board.getByRole('button', { name: /Collapse/ })).toHaveCount(0);
       // Nothing runs past the right edge: each row's Actions shows in full.
       expect(await board.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-      for (const button of await board.getByRole('button', { name: 'Actions', exact: true }).all()) {
+      for (const button of await board.getByRole('button', { name: /^Actions for / }).all()) {
         const right = (await button.boundingBox())?.x ?? 0;
         expect(right + ((await button.boundingBox())?.width ?? 0)).toBeLessThanOrEqual(size.width);
       }

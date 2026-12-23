@@ -12,6 +12,7 @@ import {
   type TextContext,
 } from '@bxvtt/shared/text';
 import { useState } from 'react';
+import { useBattleRound } from '@/app';
 import { Badge, Button, ConditionChip, HpBar, Icon, RadioGroup, SectionLabel } from '@/ui';
 import type { Adventure, MonsterInstance } from '../model/adventure';
 import { templateLabel } from '../model/describe';
@@ -145,6 +146,7 @@ export function EncounterNow({
   const monsters = new Map(state.monsters.map((m) => [m.id, m]));
   const npcs = new Map<string, Npc>(state.npcs.flatMap((n) => (n.id ? [[n.id, n] as [string, Npc]] : [])));
   const battle = state.battle;
+  const round = useBattleRound() ?? battle?.round;
   const clock = state.clock_rounds;
   const expiries = new Map<string, number>(
     state.ledger.effects.flatMap((e) =>
@@ -161,7 +163,7 @@ export function EncounterNow({
             {stanceLabel(encounter.stance)}
           </Badge>
         )}
-        {battle && <Badge tone="danger">Battle, round {battle.round}</Badge>}
+        {battle && <Badge tone="danger">Battle, round {round}</Badge>}
         {encounter.party_surprised && <Badge tone="warning">Party surprised</Badge>}
         {encounter.monsters_surprised && <Badge tone="success">Monsters surprised</Badge>}
         {encounter.evading && <Badge tone="warning">Party evading</Badge>}

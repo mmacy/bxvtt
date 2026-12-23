@@ -193,3 +193,14 @@ describe('the save from before a command', () => {
     expect(await labels(id)).toEqual(kept);
   });
 });
+
+describe('a save that someone makes without a name', () => {
+  it('has the name of the place, in town and in a dungeon, and keeps a name it is given', async () => {
+    const id = await begin(MEETING);
+    const { town_name: town } = (await alice.client.getGame(id)).view;
+    expect((await alice.client.createSave(id)).label).toBe(`In ${town}`);
+    await enter(id);
+    expect((await alice.client.createSave(id)).label).toBe("In the priory on Corvane's Holm, level 1");
+    expect((await alice.client.createSave(id, 'The stair')).label).toBe('The stair');
+  });
+});

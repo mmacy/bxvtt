@@ -17,7 +17,7 @@ The referee chooses between them with **Battles in dungeons** in the table's rul
 
 ## Respond to an encounter
 
-The encounter is at the foot of the page column, under the story, and a folded column opens for it. In a window narrower than 640 pixels, it's a panel over the map instead. It shows each group of monsters with its distance in feet, any surprise, and one badge for the monsters' mood: **Attacking**, **Hostile**, **Uncertain**, **Indifferent**, or **Friendly**.
+The encounter is at the foot of the page column, under the story, and a folded column opens for it. When you fold the column, and in a window narrower than 640 pixels, it's a panel over the map instead. It shows each group of monsters with its distance in feet, any surprise, and one badge for the monsters' mood: **Attacking**, **Hostile**, **Uncertain**, **Indifferent**, or **Friendly**.
 
 Choose how the party responds. At a table with a referee, the caller chooses. In a game with no referee, anyone in the game can.
 
@@ -239,7 +239,7 @@ On a phone, the battle fills the screen between the top bar and the action bar, 
 
 ### Declare with last round's action or the full choices
 
-Each of your characters' rows says **Not declared** until you declare, and **Declared:** followed by the action once you have. Every way of declaring below saves the action the same way, with no confirmation step:
+Each of your characters' rows offers an action or says **Not declared** until you declare, and **Declared:** followed by the action once you have. Every way of declaring below saves the action the same way, with no confirmation step:
 
 1. Starting in round 2, a character's row offers the action you declared for that character last round, with the repeat icon (for example, **Hold**). A blow at one creature is offered at that creature again while it stands, and at its group once it has fallen or fled. The game checks it beside the actions your party already declared. Select it to declare it again. A character who closed in and attacked last round and now stands in melee is offered the plain attack (for example, **Attack the goblins with a sword**). A character who only closed in last round isn't offered **Close in on** again once they can attack from where they stand. Their row offers only **Actions**, or the attack itself with **Suggest actions** on, and **Declare all** skips a character whose row offers only **Actions**. If the game would refuse last round's action now, such as an attack on a group that escaped, the button is unavailable and says why. The action bar offers the same choice for your next undeclared character as **Declare for** followed by the character's name (press `A`). In a narrow action bar, that button shows only the action, such as **Hold**, or only its icon when the action is too long to fit beside **Declare all**. The game remembers last round's actions, so they're still offered after you reload or open the table in another browser.
    - **Suggest actions:** Select **Board options** (the settings icon in the battle board's header) and turn on **Suggest actions** to have the board suggest an action for a character with no action from last round, or whose action from last round won't work now. It's off until you turn it on, and the setting applies to this browser only. With it off, a row with nothing to repeat, such as every row in round 1, offers only **Actions**, and the action bar shows **Actions for** followed by the character's name (press `A`). In a narrow action bar, such as on a phone, that button reads **Actions**.

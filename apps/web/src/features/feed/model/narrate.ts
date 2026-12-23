@@ -200,6 +200,7 @@ export function narrateEntry(entry: GameEntry, base: TextContext, options: { len
     });
   });
 
+  lines = withoutRepeats(lines, whole.events);
   const items: NarrationItem[] = [];
   const blocks = ctx.noReferee === true ? storyBlocks(lines, visibleEvents(reader, options.lens), ctx) : null;
   lines = joinMemberLines(blocks?.lines ?? lines, ctx);
@@ -248,6 +249,22 @@ export function narrateEntry(entry: GameEntry, base: TextContext, options: { len
     refereeOnly: lines.length > 0 && lines.every((line) => line.visibility === 'referee'),
     text: [headline ?? '', ...items.flatMap(itemLines).map((line) => line.text)].join(' '),
   };
+}
+
+/**
+ * The lines of an entry without the ones that say again how a battle ended: the end of the encounter after a battle that
+ * was won or fled, and the party's defeat when the entry also ends the game.
+ *
+ * @param lines - The entry's lines.
+ * @param events - Every event of the entry, those that the board has yet to play included.
+ */
+function withoutRepeats(lines: NarratedLine[], events: GameEntry['events']): NarratedLine[] {
+  const lost = events.some((event) => event.event_type === 'game_over');
+  const fought = lines.some((line) => line.eventType === 'battle_ended');
+  return lines.filter(
+    (line) =>
+      !(fought && line.eventType === 'encounter_ended') && !(lost && line.code === 'battle.ended.defeat'),
+  );
 }
 
 /** Every line of an item, in the order the reader meets them. */

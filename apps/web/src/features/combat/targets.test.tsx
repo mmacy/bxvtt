@@ -73,7 +73,7 @@ function fallenOnly(api: FakeApi, fallen: readonly string[]) {
 async function openActions(user: ReturnType<typeof renderWithTable>['user'], name: string) {
   const row = screen.getAllByRole('listitem').find((li) => within(li).queryByText(name, { exact: true }));
   if (!row) throw new Error(`No row for ${name}.`);
-  await user.click(within(row).getByRole('button', { name: 'Actions' }));
+  await user.click(within(row).getByRole('button', { name: `Actions for ${name}` }));
   return screen.findByRole('region', { name: `Declare for ${name}` });
 }
 
@@ -158,7 +158,7 @@ describe('one creature as an attack’s target (spec 217, C-1 to C-7)', () => {
     const { user } = renderWithTable(<BattleBoard />, { snapshot, api });
     const row = screen.getAllByRole('listitem').find((li) => within(li).queryByText('Wren', { exact: true }));
     if (!row) throw new Error('No row for Wren.');
-    await user.click(within(row).getByRole('button', { name: 'Change' }));
+    await user.click(within(row).getByRole('button', { name: "Change Wren's action" }));
     const composer = await screen.findByRole('region', { name: 'Declare for Wren' });
     const trigger = await within(composer).findByRole('button', {
       name: /^Goblin 1, chosen\. Choose one goblin to /,
