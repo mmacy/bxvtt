@@ -292,7 +292,7 @@ function transmit(
       if (isProblem(error, 'revision_conflict')) {
         // A battle on the grid answers in its own words, because the player chose from a state that has moved on.
         if (game.mode === 'tactical') toast.info(TACTICAL_CONFLICT, { id: 'command-conflict' });
-        else announceNotice('table_changed');
+        else announceNotice('table_changed', { noReferee: state.table?.kind === 'no_referee' });
         await refreshGame(store);
         return { status: 'conflict' };
       }

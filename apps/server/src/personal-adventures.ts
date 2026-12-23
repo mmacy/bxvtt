@@ -91,7 +91,7 @@ function fromRow(row: Row): PlayableAdventure {
  * The refusal of a file, with a reason and a count. bxapi's own message names rooms and creatures, and the person who
  * added the file may be about to play it, so nothing of that message goes into the refusal or its extra members.
  */
-function refusedFile(reason: RefusedAdventureReason, count = 0): ApiError {
+function refusedFile(reason: 'not_adventure' | 'problems', count = 0): ApiError {
   if (reason === 'not_adventure')
     return new ApiError('content_invalid', "This file isn't an adventure.", { reason });
   return new ApiError(
@@ -101,24 +101,51 @@ function refusedFile(reason: RefusedAdventureReason, count = 0): ApiError {
   );
 }
 
+/** The refusal of a file for one of its texts, with the server's limit for that text. */
+function refusedText(reason: RefusedAdventureReason, cause: string, limit?: number): ApiError {
+  return new ApiError('content_invalid', `This adventure can't be added. ${cause}`, {
+    reason,
+    ...(limit === undefined ? {} : { limit }),
+  });
+}
+
 /**
- * Counts the texts of an adventure file that the server doesn't store: a name that is empty or longer than a table's name
- * may be, and a description, a hook, or the town's name or description that is longer than {@link LIMITS.adventureText}. bxapi
- * judges a value that isn't text, and everything else.
+ * Looks for a text of an adventure file that the server doesn't store: a name that is empty or longer than a table's name
+ * may be, a description, a hook, or the town's name or description that is longer than {@link LIMITS.adventureText}, and
+ * more hooks than {@link LIMITS.adventureHooks}. bxapi judges a value that isn't text, and everything else.
  *
  * @param payload - The file's `payload`.
+ * @returns The refusal for the first cause, in the order above, or `null` when every text fits.
  */
-function unfitTexts({ name, description, hooks, town }: Record<string, unknown>): number {
-  const tooLong = (text: unknown) => typeof text === 'string' && text.length > LIMITS.adventureText;
-  const badName = typeof name === 'string' && (name.trim() === '' || name.trim().length > LIMITS.tableName);
+function unfitText({ name, description, hooks, town }: Record<string, unknown>): ApiError | null {
+  const { adventureText: limit, adventureHooks, tableName } = LIMITS;
+  const tooLong = (text: unknown) => typeof text === 'string' && text.length > limit;
+  const lines = Array.isArray(hooks) ? (hooks as unknown[]) : [];
   const place = typeof town === 'object' && town !== null ? (town as Record<string, unknown>) : {};
-  const texts = [
-    description,
-    ...(Array.isArray(hooks) ? (hooks as unknown[]) : []),
-    place.name,
-    place.description,
-  ];
-  return (badName ? 1 : 0) + texts.filter(tooLong).length;
+  if (typeof name === 'string' && name.trim() === '') return refusedText('name_empty', 'It has no name.');
+  if (typeof name === 'string' && name.trim().length > tableName)
+    return refusedText('name_too_long', `Its name is longer than ${tableName} characters.`, tableName);
+  if (tooLong(description))
+    return refusedText(
+      'description_too_long',
+      `Its description is longer than ${limit.toLocaleString('en-US')} characters.`,
+      limit,
+    );
+  if (lines.length > adventureHooks) {
+    const cause = `It has more than ${adventureHooks} lines under Why go.`;
+    return refusedText('too_many_hooks', cause, adventureHooks);
+  }
+  if (lines.some(tooLong))
+    return refusedText(
+      'hook_too_long',
+      `A line under Why go is longer than ${limit.toLocaleString('en-US')} characters.`,
+      limit,
+    );
+  if (tooLong(place.name) || tooLong(place.description)) {
+    const cause = `Its town's name or description is longer than ${limit.toLocaleString('en-US')} characters.`;
+    return refusedText('town_too_long', cause, limit);
+  }
+  return null;
 }
 
 /** Converts what went wrong when bxapi stored a file that a person added. */
@@ -130,7 +157,7 @@ function fileError(error: unknown): unknown {
     // bxapi counts the problems when the file doesn't fit its model of an adventure. Any other refusal is one problem.
     return refusedFile('problems', Math.max(1, Number(error.body.error_count) || 0));
   }
-  return storageError(error);
+  return toApiError(error);
 }
 
 /**
@@ -138,25 +165,14 @@ function fileError(error: unknown): unknown {
  * name its rooms, so the refusal has none of it. A `validation_error` is about the person's own choices and passes.
  */
 function rollError(error: unknown): unknown {
-  const converted = storageError(error);
+  const converted = toApiError(error);
   if (
     !(converted instanceof ApiError) ||
     (converted.code !== 'content_invalid' && converted.code !== 'version_unsupported')
   ) {
     return converted;
   }
-  return new ApiError('content_invalid', REFUSED_DOCUMENT.rolledDungeon);
-}
-
-/** Converts a bxapi failure, with the words for a person who has games and no tables when the storage is full. */
-function storageError(error: unknown): unknown {
-  const converted = toApiError(error);
-  if (!(converted instanceof ApiError) || converted.code !== 'bxapi_storage_full') return converted;
-  return new ApiError(
-    'bxapi_storage_full',
-    "Server storage is full, so new characters, games, actions, and saves can't be stored. Delete games and saves you no longer need, or ask the server host to raise the storage limit.",
-    converted.extras,
-  );
+  return new ApiError('content_invalid', REFUSED_DOCUMENT.rolledForPerson);
 }
 
 /** Converts what went wrong when the server read the body of an added file. */
@@ -253,6 +269,21 @@ export class PersonalAdventures {
   }
 
   /**
+   * Where the adventure of a game with no referee comes from, when a person added or rolled it.
+   *
+   * @param tableId - The game's table ID.
+   * @returns The source, or `null` for a refereed table and for a game of one of the server's adventures.
+   */
+  sourceOf(tableId: string): PlayableSource | null {
+    const row = this.ctx.db.get(
+      `SELECT p.source FROM personal_adventures p JOIN tables t ON t.adventure_id = p.id
+        WHERE t.id = ? AND t.refereed = 0`,
+      tableId,
+    );
+    return row === undefined ? null : (str(row, 'source') as PlayableSource);
+  }
+
+  /**
    * What a person with the invite code of a game with no referee may read about its adventure.
    *
    * @param tableId - The game's table ID.
@@ -276,7 +307,7 @@ export class PersonalAdventures {
    * @param user - The person.
    * @param file - The parsed file, which can be any JSON value.
    * @returns The adventure, and whether it's new. The same file again answers with the adventure from the first time.
-   * @throws ApiError `content_invalid` with `reason` and `problem_count` for a file that can't be played.
+   * @throws ApiError `content_invalid` with a `RefusedAdventureReason` for a file that can't be added or played.
    */
   add(user: User, file: unknown): Promise<AddedAdventure> {
     const envelope = AdventureFile.safeParse(file);
@@ -290,8 +321,8 @@ export class PersonalAdventures {
         hashOf(document),
       );
       if (known !== undefined) return { adventure: fromRow(known), added: false };
-      const unfit = unfitTexts(envelope.data.payload);
-      if (unfit > 0) throw refusedFile('problems', unfit);
+      const unfit = unfitText(envelope.data.payload);
+      if (unfit !== null) throw unfit;
       this.requireRoom(user.id);
       let stored: StoredAdventure;
       try {
@@ -491,13 +522,8 @@ function hashOf(document: string): string {
 export function registerPersonalAdventureRoutes(app: FastifyInstance, ctx: Context): void {
   const personal = ctx.personalAdventures;
   // A stored adventure is the largest thing a person can add to the host's storage.
-  const requireKey = async (request: FastifyRequest): Promise<void> =>
-    requireHostKey(
-      ctx,
-      request,
-      hostKeyHeader(request),
-      'Enter the host key from the server host to start a game.',
-    );
+  const requireKey = (act: 'add_adventure' | 'roll_dungeon') => async (request: FastifyRequest) =>
+    requireHostKey(ctx, request, hostKeyHeader(request), act);
   const adventureId = (request: FastifyRequest) => AdventureParams.parse(request.params).adventureId;
 
   app.get('/api/adventures', async (request) => ({ items: await personal.list(request.user?.id ?? null) }));
@@ -511,7 +537,7 @@ export function registerPersonalAdventureRoutes(app: FastifyInstance, ctx: Conte
     {
       // After the server reads the file. An answer in the middle of an upload can close the connection, and the browser
       // then never reads the refusal.
-      preHandler: requireKey,
+      preHandler: requireKey('add_adventure'),
       bodyLimit: LIMITS.adventureBodyBytes,
       // What this throws goes on to the server's error handler.
       errorHandler: async (error, request) => {
@@ -526,7 +552,7 @@ export function registerPersonalAdventureRoutes(app: FastifyInstance, ctx: Conte
     },
   );
 
-  app.post('/api/adventures/roll', { preHandler: requireKey }, async (request, reply) => {
+  app.post('/api/adventures/roll', { preHandler: requireKey('roll_dungeon') }, async (request, reply) => {
     const choices = parseBody(RollPlayableRequest, request);
     return reply.status(201).send(await personal.roll(ctx.auth.user(request), choices, request.id));
   });

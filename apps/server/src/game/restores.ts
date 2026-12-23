@@ -9,13 +9,12 @@ import type {
   User,
 } from '@bxvtt/shared/protocol';
 import { AnswerRestoreRequest as AnswerRestoreRequestSchema } from '@bxvtt/shared/protocol';
-import { formatGameClock } from '@bxvtt/shared/text';
 import type { Context } from '../context';
-import { ApiError, notFound, parseBody } from '../errors';
+import { ApiError, parseBody } from '../errors';
+import { inGame, NOT_OFFERED } from '../game-words';
 import { newId, now } from '../ids';
 import { checkHere, personName, restoreNeedsAgreement } from './authority';
 import type { SaveService } from './saves';
-import { saveTitle } from './saves';
 
 /** How long a question about restoring a save stays open. */
 export const QUESTION_MS = 5 * 60_000;
@@ -27,6 +26,8 @@ interface OpenQuestion {
   id: string;
   save: SaveEntry;
   askerId: string;
+  /** The sign-in of the browser that asked, or `null` when the server doesn't know it. */
+  signInId: string | null;
   askedAt: number;
   /** Who has a say: the people who were here when the question opened, and anyone who answered it since. */
   asked: Set<string>;
@@ -71,21 +72,28 @@ export class RestoreQuestions {
    * @param tableId - The game's table ID.
    * @param user - The person who wants to restore it.
    * @param saveId - The save ID.
+   * @param signInId - The sign-in of the person's browser, which shows the restore by itself and gets no notice of it.
    * @returns The restored game, or the question.
    * @throws ApiError `not_found` for a save of another game, `forbidden` when the person stepped away,
    *   `restore_pending` while another question is open, or what the restore failed with.
    */
-  async ask(tableId: string, user: User, saveId: string): Promise<RestoreAnswer> {
+  async ask(
+    tableId: string,
+    user: User,
+    saveId: string,
+    signInId: string | null = null,
+  ): Promise<RestoreAnswer> {
     this.ctx.away.ordered(tableId, user.id);
     return this.ctx.game.locked(tableId, async () => {
       this.ctx.tables.requireMember(tableId, user);
       const save = this.saves.entry(tableId, saveId);
       if (restoreNeedsAgreement(this.ctx, tableId)) {
         const others = this.ctx.away.here(tableId).filter((id) => id !== user.id);
-        checkHere(this.ctx, tableId, user);
-        if (others.length > 0) return { game: null, question: this.start(tableId, user, save, others) };
+        checkHere(this.ctx, tableId, user, 'restore');
+        if (others.length > 0)
+          return { game: null, question: this.start(tableId, user, save, others, signInId) };
       }
-      const game = await this.saves.restoreLocked(tableId, user, saveId);
+      const game = await this.saves.restoreLocked(tableId, user, saveId, signInId);
       this.end(tableId, 'restored', { by: user.id });
       return { game, question: null };
     });
@@ -110,17 +118,22 @@ export class RestoreQuestions {
   ): Promise<RestoreQuestion | null> {
     this.ctx.tables.requireMember(tableId, user);
     const question = this.open.get(tableId);
-    if (question?.id !== questionId) notFound('question', questionId);
+    if (question?.id !== questionId) {
+      throw new ApiError('not_found', 'The question ended before you answered.', {
+        resource: 'question',
+        id: questionId,
+      });
+    }
     this.ctx.away.ordered(tableId, user.id);
     // The screens offer the asker only a way to take it back, and nobody else that way.
     if ((answer === 'withdraw') !== (user.id === question.askerId))
-      throw new ApiError('forbidden', "That didn't work.");
+      throw new ApiError('forbidden', NOT_OFFERED, { reason: 'not_offered' });
     if (answer === 'withdraw') {
       this.end(tableId, 'withdrawn', { by: user.id });
       return null;
     }
     this.ctx.away.update(tableId);
-    checkHere(this.ctx, tableId, user);
+    checkHere(this.ctx, tableId, user, 'restore');
     if (answer === 'refuse') {
       this.end(tableId, 'refused', { by: user.id });
       return null;
@@ -194,6 +207,19 @@ export class RestoreQuestions {
   }
 
   /**
+   * Ends the open question about a save that a person deleted.
+   *
+   * @param tableId - The game's table ID.
+   * @param saveId - The save.
+   * @param user - Who deleted it.
+   */
+  saveDeleted(tableId: string, saveId: string, user: User): void {
+    const question = this.open.get(tableId);
+    if (question === undefined || question.save.id !== saveId || question.settling) return;
+    this.end(tableId, 'failed', saveGone(user.id, personName(this.ctx, user.id)));
+  }
+
+  /**
    * Forgets the question of a table that was deleted.
    *
    * @param tableId - The table ID.
@@ -207,13 +233,20 @@ export class RestoreQuestions {
   }
 
   /** Opens a question. The caller holds the table's lock. */
-  private start(tableId: string, user: User, save: SaveEntry, others: string[]): RestoreQuestion {
+  private start(
+    tableId: string,
+    user: User,
+    save: SaveEntry,
+    others: string[],
+    signInId: string | null,
+  ): RestoreQuestion {
     const pending = this.open.get(tableId);
-    if (pending !== undefined) throw new ApiError('restore_pending', this.sentence(pending));
+    if (pending !== undefined) throw this.pending(pending, user);
     const question: OpenQuestion = {
       id: newId('rsq'),
       save,
       askerId: user.id,
+      signInId,
       askedAt: this.time(),
       asked: new Set(others),
       agreed: new Set(),
@@ -225,16 +258,16 @@ export class RestoreQuestions {
     return this.describe(tableId, question);
   }
 
-  /** What a person wants to restore, in the words of the question itself. */
-  private sentence({ askerId, save }: OpenQuestion): string {
-    const name = personName(this.ctx, askerId) ?? 'Someone else';
-    const clock = formatGameClock(
-      save.clock.rounds,
-      save.start_hour == null ? {} : { startHour: save.start_hour },
+  /** The refusal of a second question while one is open. */
+  private pending({ askerId }: OpenQuestion, user: User): ApiError {
+    const own = askerId === user.id;
+    const name = personName(this.ctx, askerId);
+    const subject = own ? "You've" : `${name ?? 'Someone else'} has`;
+    return new ApiError(
+      'restore_pending',
+      `${subject} already asked to restore a save.`,
+      own ? {} : { name },
     );
-    const title = saveTitle(save);
-    const what = title === null ? 'a save' : `“${title}”`;
-    return `${name} wants to restore ${what}, saved at ${clock}.`;
   }
 
   /** The people with a say who still have to answer. */
@@ -318,7 +351,8 @@ export class RestoreQuestions {
       try {
         this.saves.row(tableId, question.save.id);
       } catch (error) {
-        this.end(tableId, 'failed', { problem: problemOf(error) });
+        const gone = error instanceof ApiError && error.code === 'not_found';
+        this.end(tableId, 'failed', gone ? saveGone(null, null) : { problem: problemOf(error) });
         return;
       }
     }
@@ -354,7 +388,7 @@ export class RestoreQuestions {
         if (asker === null) return;
         // Nobody can take their agreement back from here on.
         this.open.delete(tableId);
-        await this.saves.restoreLocked(tableId, asker, question.save.id);
+        await this.saves.restoreLocked(tableId, asker, question.save.id, question.signInId);
         this.tellEnd(tableId, question, 'restored', { by: question.askerId });
       });
     } catch (error) {
@@ -374,10 +408,16 @@ interface EndDetails {
   problem?: RestoreQuestionEnd['problem'];
 }
 
+/** The end of a question whose save is gone, by who deleted it, when the server knows. */
+function saveGone(userId: string | null, name: string | null): EndDetails {
+  const how = name === null ? 'The save was deleted' : `${name} deleted the save`;
+  return { by: userId, problem: { code: 'not_found', detail: `${how}, so it can't be restored.` } };
+}
+
 /** What everyone hears of an error that ended a question. */
 function problemOf(error: unknown): RestoreQuestionEnd['problem'] {
   return error instanceof ApiError
-    ? { code: error.code, detail: error.message }
+    ? { code: error.code, detail: inGame(error).message }
     : {
         code: 'internal_error',
         detail: 'Something went wrong on the server. Ask the server host to check the server logs.',

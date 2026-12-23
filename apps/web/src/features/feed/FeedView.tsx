@@ -22,6 +22,8 @@ export interface FeedView {
    */
   rollsOf: ((entry: GameEntry) => readonly EngineRoll[]) | null;
   nameOf: (userId: string | null | undefined) => string;
+  /** Whether the reader plays a game with no referee alone. */
+  alone: boolean;
   /** The text the players read in the room of a room's line, for its detail. */
   roomText: RoomTextOf;
   memberOf: (userId: string | null | undefined) => Member | null;

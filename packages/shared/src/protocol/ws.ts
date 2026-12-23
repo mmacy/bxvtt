@@ -221,7 +221,8 @@ export const NotesMessage = z.object({ type: z.literal('notes'), notes: Notes })
  * Something happened that the user should hear about beyond the state change itself:
  *
  * - `table_changed`: the user's command lost a race, and the state they acted on is out of date.
- * - `game_restored`: a referee, or a person in a `no_referee` game, restored a save, so the table plays a new session.
+ * - `game_restored`: a referee, or a person in a `no_referee` game, restored a save, so the table plays a new session. In
+ *   such a game, the browser that asked for the restore doesn't receive it.
  * - `game_started` and `game_ended`: the table left or returned to its lobby.
  */
 export const NoticeMessage = z.object({
@@ -253,8 +254,20 @@ export const RestoreQuestionMessage = z.object({
 /** The answer to a client `heartbeat`. */
 export const ServerHeartbeatMessage = z.object({ type: z.literal('heartbeat'), server_time: Timestamp });
 
-/** The server couldn't use a client message. The connection stays open unless a close follows. */
-export const ErrorMessage = z.object({ type: z.literal('error'), code: z.string(), detail: z.string() });
+/**
+ * The server couldn't use a client message. The connection stays open unless a close follows.
+ *
+ * With `rate_limited` after a message that the client may send again, `refused` has the type of that message and
+ * `retry_after` has the seconds to wait. A person who pressed **Stop** hears of a refused `stop_walk`. Nothing that a
+ * person did failed when the server drops an `activity`, so a client shows nothing for it.
+ */
+export const ErrorMessage = z.object({
+  type: z.literal('error'),
+  code: z.string(),
+  detail: z.string(),
+  refused: z.enum(['activity', 'stop_walk', 'ping', 'resync']).optional(),
+  retry_after: z.number().int().optional(),
+});
 
 /**
  * The user isn't a member of the table anymore. The server closes the socket with `removed` next.

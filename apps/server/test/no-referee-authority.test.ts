@@ -158,7 +158,8 @@ type Row = [
   dan: string,
 ];
 
-const STARTER_ONLY = "That didn't work.";
+const REMOVES = 'Only Alice can remove someone from this game.';
+const DELETES = 'Only Alice can delete this game.';
 const NO_LIVING = 'You have no living character in the party.';
 const ALICE = 'Alice plays Wren.';
 const none = 'not_found';
@@ -504,15 +505,8 @@ const DURING: Row[] = [
     'referee_required',
     none,
   ],
-  [
-    'removes Cass',
-    (user, { id }) => user.client.removeMember(id, cass.id),
-    'ok',
-    STARTER_ONLY,
-    STARTER_ONLY,
-    none,
-  ],
-  ['deletes the game', (user, { id }) => user.client.deleteTable(id), 'ok', STARTER_ONLY, STARTER_ONLY, none],
+  ['removes Cass', (user, { id }) => user.client.removeMember(id, cass.id), 'ok', REMOVES, REMOVES, none],
+  ['deletes the game', (user, { id }) => user.client.deleteTable(id), 'ok', DELETES, DELETES, none],
   ['leaves', (user, { id }) => user.client.leaveTable(id), 'ok', 'ok', 'ok', none],
 ];
 
@@ -669,7 +663,7 @@ describe('a retainer', () => {
       `${name} takes orders from Wren, and Alice plays Wren.`,
     );
     expect(await refusal(alice.client.removeGameMember(id, retainer, null))).toBe(
-      `${name} is in a party. Leave them behind in town first.`,
+      `${name} is a retainer. Dismiss them in town.`,
     );
     // A retainer has no seat to give.
     expect((await outcome(alice.client.setSeat(id, retainer, bob.id))).code).toBe('not_found');
@@ -714,7 +708,7 @@ describe('leaving a game with no referee', () => {
       ws.messages.some((message) => message.type === 'table' && message.table.created_by === bob.id),
     );
     ws.close();
-    expect(await refusal(cass.client.deleteTable(game.id))).toBe(STARTER_ONLY);
+    expect(await refusal(cass.client.deleteTable(game.id))).toBe('Only Bob can delete this game.');
     await bob.client.removeMember(game.id, cass.id);
     // The code that Cass knew stops working.
     expect((await outcome(cass.client.joinTable(game.invite))).code).toBe('invite_invalid');
@@ -877,7 +871,9 @@ describe('the place of the person who started the game', () => {
     expect(await starterOf(cass, id)).toBe(bob.id);
     await alice.client.joinTable(invite);
     expect(await starterOf(cass, id)).toBe(bob.id);
-    expect(await refusal(alice.client.removeMember(id, cass.id))).toBe(STARTER_ONLY);
+    expect(await refusal(alice.client.removeMember(id, cass.id))).toBe(
+      'Only Bob can remove someone from this game.',
+    );
     await bob.client.leaveTable(id);
     expect(await starterOf(alice, id)).toBe(cass.id);
     await cass.client.leaveTable(id);

@@ -136,6 +136,29 @@ export interface TestUser {
   succeeded: string[];
 }
 
+/** The words of a table with a referee, which no sentence for a game with no referee has. */
+export const TABLE_WORDS = /\b(referee|caller|seat|lobby|table)(s|ed)?\b/i;
+
+/**
+ * Fails for a refusal in a game with no referee that uses a word of a table with one, so that every test of such a game
+ * checks each refusal that it gets.
+ *
+ * @param body - The body of an answer with an error status.
+ */
+function checkGameWords(body: string): void {
+  let problem: { no_referee?: unknown; detail?: unknown };
+  try {
+    problem = JSON.parse(body) as typeof problem;
+  } catch {
+    return;
+  }
+  if (problem.no_referee !== true) return;
+  // The rules for test seeds are for a developer, and name the real parts.
+  if (String(problem.detail).includes('BXVTT_ALLOW_GAME_SEEDS')) return;
+  if (TABLE_WORDS.test(String(problem.detail)))
+    throw new Error(`A game with no referee got the words of a table: ${String(problem.detail)}`);
+}
+
 /**
  * Creates a user on the server.
  *
@@ -149,6 +172,7 @@ export async function createUser(server: TestServer, name: string): Promise<Test
     const response = await fetch(input, init);
     const text = await response.clone().text();
     received.push(text);
+    if (!response.ok) checkGameWords(text);
     if (response.ok) succeeded.push(`${init?.method ?? 'GET'} ${new URL(response.url).pathname}`);
     return response;
   };

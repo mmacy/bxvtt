@@ -27,6 +27,7 @@ import { GameService } from './game/service';
 import { registerHealthRoute } from './health';
 import { Hub } from './hub';
 import { registerNotesRoutes } from './notes';
+import { wordedFor } from './game-words';
 import { assertNoRefereeData, registerRefereeDataCheck, withoutEngineDetail } from './referee-data';
 import { PersonalAdventures, registerPersonalAdventureRoutes } from './personal-adventures';
 import { ReadyMadeParties, registerReadyMadeRoutes } from './ready-made';
@@ -221,10 +222,10 @@ export async function createServer(config: Config): Promise<Server> {
   registerRefereeDataCheck(app, ctx);
 
   app.setErrorHandler((error: FastifyError | Error, request, reply) => {
-    if (error instanceof ApiError) return sendApiError(reply, withoutEngineDetail(ctx, request, error));
+    const refuse = (refusal: ApiError) => sendApiError(reply, wordedFor(ctx, request, refusal));
+    if (error instanceof ApiError) return refuse(withoutEngineDetail(ctx, request, error));
     if (error instanceof ZodError) {
-      return sendApiError(
-        reply,
+      return refuse(
         new ApiError('validation_error', 'The request contains invalid fields.', {
           errors: toValidationIssues(error.issues),
         }),
@@ -232,24 +233,20 @@ export async function createServer(config: Config): Promise<Server> {
     }
     const code = 'code' in error ? error.code : undefined;
     if (code === 'FST_ERR_CTP_BODY_TOO_LARGE') {
-      return sendApiError(reply, new ApiError('content_too_large', 'The request body is too large.'));
+      return refuse(new ApiError('content_too_large', 'The request body is too large.'));
     }
     if (code === 'FST_ERR_CTP_INVALID_MEDIA_TYPE') {
-      return sendApiError(
-        reply,
-        new ApiError('unsupported_media_type', 'Send the request body as application/json.'),
-      );
+      return refuse(new ApiError('unsupported_media_type', 'Send the request body as application/json.'));
     }
     if ((code !== undefined && BAD_BODY_CODES.has(code)) || error instanceof SyntaxError) {
-      return sendApiError(reply, new ApiError('bad_request', "The request body isn't valid JSON."));
+      return refuse(new ApiError('bad_request', "The request body isn't valid JSON."));
     }
     const status = 'statusCode' in error && typeof error.statusCode === 'number' ? error.statusCode : 500;
     if (status >= 400 && status < 500) {
-      return sendApiError(reply, new ApiError('bad_request', error.message, {}, { status }));
+      return refuse(new ApiError('bad_request', error.message, {}, { status }));
     }
     request.log.error({ err: error }, 'unhandled error');
-    return sendApiError(
-      reply,
+    return refuse(
       new ApiError(
         'internal_error',
         'Something went wrong on the server. Ask the server host to check the server logs.',

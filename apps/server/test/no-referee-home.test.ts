@@ -463,7 +463,7 @@ describe('starting again', () => {
     await alice.client.updateTable(id, { settings: { ability_score_rerolls: 2 } });
     expect((await refused(bob.client.startAgain(id))).detail).toBe("The adventure hasn't begun yet.");
     await alice.client.startGame(id, { adventure_id: MILL, seed: 5 });
-    expect((await refused(bob.client.startAgain(id))).detail).toBe('A game is in progress.');
+    expect((await refused(bob.client.startAgain(id))).detail).toBe("The adventure isn't over.");
     for (const member of [WREN, ODO]) await kill(id, member);
     const outsider = await createUser(server, 'Dan');
     expect((await refused(outsider.client.startAgain(id))).code).toBe('not_found');
@@ -618,14 +618,38 @@ describe('the host key', () => {
     try {
       const eve = await createUser(guarded, 'Eve');
       const file: unknown = JSON.parse(millFile);
-      const detail = 'Enter the host key from the server host to start a game.';
-      for (const request of [
-        eve.client.addPlayableAdventure(file),
-        eve.client.addPlayableAdventure(file, 'wrong'),
-        eve.client.rollPlayableAdventure({ town: 'Hollin' }),
-        eve.client.createTable({ kind: 'no_referee', adventure_id: MILL }),
-      ]) {
-        expect(await refused(request)).toMatchObject({ code: 'host_key_required', detail });
+      const wrong = "That host key isn't right. Check it with the server host.";
+      const mill = { kind: 'no_referee', adventure_id: MILL } as const;
+      for (const [request, act, reason, detail] of [
+        [
+          eve.client.addPlayableAdventure(file),
+          'add_adventure',
+          'key_missing',
+          'Enter the host key from the server host to add an adventure.',
+        ],
+        [eve.client.addPlayableAdventure(file, 'wrong'), 'add_adventure', 'key_wrong', wrong],
+        [
+          eve.client.rollPlayableAdventure({ town: 'Hollin' }),
+          'roll_dungeon',
+          'key_missing',
+          'Enter the host key from the server host to roll a dungeon.',
+        ],
+        [
+          eve.client.createTable(mill),
+          'start_game',
+          'key_missing',
+          'Enter the host key from the server host to start a game.',
+        ],
+        [eve.client.createTable({ ...mill, host_key: 'wrong' }), 'start_game', 'key_wrong', wrong],
+        // A table with a referee has one sentence for both.
+        [
+          eve.client.createTable({ name: 'Mill', host_key: 'wrong' }),
+          'create_table',
+          'key_wrong',
+          'Enter the host key from the server host to create a table.',
+        ],
+      ] as const) {
+        expect(await refused(request)).toMatchObject({ code: 'host_key_required', act, reason, detail });
       }
       const { adventure } = await eve.client.addPlayableAdventure(file, 'schlüssel 1');
       expect((await eve.client.rollPlayableAdventure({ town: 'Hollin' }, 'schlüssel 1')).source).toBe(

@@ -1,0 +1,454 @@
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { isProblem } from '@bxvtt/shared/client';
+import type { Problem, ServerMessageOf, TownPlaceActivity } from '@bxvtt/shared/protocol';
+import { BxapiProblem, BxapiUnreachable } from '../src/bxapi';
+import type { TestConnection, TestServer, TestUser } from './helpers';
+import {
+  BXAPI_URL,
+  connect,
+  createCharacter,
+  createTable,
+  createUser,
+  startServer,
+  TABLE_WORDS,
+  waitFor,
+} from './helpers';
+import { markedAdventure } from './no-referee-adventure';
+
+const MILL = 'sample:mill';
+const BARROW = 'builtin-barrow';
+const SEED = 715_202_612_239;
+/** The ID of nobody. */
+const NOBODY = `usr_${'x'.repeat(22)}`;
+const EAST = { command_type: 'move_party', direction: 'east' } as const;
+
+/** The problem that a request ends with. */
+async function problemOf(request: Promise<unknown>): Promise<Problem> {
+  const error = await request.then(
+    () => null,
+    (thrown: unknown) => thrown,
+  );
+  if (isProblem(error)) return error.problem;
+  throw error ?? new Error('The server refused nothing.');
+}
+
+/** Every text of a problem that a person could read. */
+const textsOf = ({ detail, errors = [] }: Problem): string[] => [
+  detail,
+  ...errors.map((error) => error.message),
+];
+
+let server: TestServer;
+/** Starts each game. */
+let alice: TestUser;
+let bob: TestUser;
+/** Is in each game with no character. */
+let cass: TestUser;
+let millFile: string;
+const open: TestConnection[] = [];
+
+interface Game {
+  id: string;
+  invite: string;
+  wren: string;
+}
+
+/** A new game of three with Alice's fighter and Bob's. */
+const gather = async (adventure_id = MILL): Promise<Game> => {
+  const { id, invite_code: invite } = await alice.client.createTable({ kind: 'no_referee', adventure_id });
+  await bob.client.joinTable(invite);
+  await cass.client.joinTable(invite);
+  for (const [user, name, seed] of [
+    [alice, 'Wren', 21],
+    [bob, 'Odo', 24],
+  ] as const)
+    await user.client.addToRoster(id, (await createCharacter(user, name, 'fighter', seed, id)).id);
+  const { roster } = await alice.client.getTable(id);
+  return { id, invite, wren: roster[0]?.id ?? '' };
+};
+
+/** Starts a game in town. */
+const begin = async (adventure_id = MILL): Promise<Game> => {
+  const game = await gather(adventure_id);
+  await alice.client.startGame(game.id, { adventure_id, seed: SEED });
+  return game;
+};
+
+const tab = async (user: TestUser, id: string): Promise<TestConnection> => {
+  const connection = await connect(server, user, id);
+  open.push(connection);
+  return connection;
+};
+
+beforeAll(async () => {
+  const goblin = (await (await fetch(`${BXAPI_URL}/v1/rules/monsters/goblin`)).json()) as Record<
+    string,
+    unknown
+  >;
+  millFile = markedAdventure(goblin);
+  server = await startServer({ quotas: { tablesPerUser: 10_000 } }, { 'mill.json': millFile });
+  alice = await createUser(server, 'Alice');
+  bob = await createUser(server, 'Bob');
+  cass = await createUser(server, 'Cass');
+}, 60_000);
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  for (const connection of open.splice(0)) connection.close();
+});
+
+afterAll(() => server.close(), 60_000);
+
+describe('every refusal in a game with no referee', () => {
+  /** Asks every route of a table for something it refuses, as each person, and returns the problems. */
+  const refuseAll = async (id: string, bodies: unknown[]): Promise<Problem[]> => {
+    const problems: Problem[] = [];
+    const routes = server.server.routes.filter(
+      (route) =>
+        route.includes('/api/tables/:tableId') &&
+        // These would end the game for the person who asks.
+        !/\/(leave|moved-place\/\w+[-\w]*)$/.test(route) &&
+        route !== 'DELETE /api/tables/:tableId',
+    );
+    for (const route of routes) {
+      const [method = '', url = ''] = route.split(' ');
+      const path = url
+        .replace(':tableId', id)
+        .replace(':kind', url.includes('/notes/') ? 'referee' : 'monsters')
+        .replace(':memberId', 'character-0009')
+        .replace(':userId', alice.id)
+        .replace(/:\w+/g, 'missing');
+      for (const user of [bob, cass])
+        for (const body of method === 'GET' || method === 'DELETE' ? [undefined] : bodies) {
+          const response = await fetch(server.url + path, {
+            method,
+            headers: {
+              authorization: `Bearer ${user.token}`,
+              ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+            },
+            ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+          });
+          if (response.ok) continue;
+          const problem = (await response.json()) as Problem;
+          expect(response.status, `${route}: ${problem.detail}`).toBeLessThan(500);
+          expect(problem.no_referee, `${route}: ${problem.detail}`).toBe(true);
+          problems.push(problem);
+        }
+    }
+    return problems;
+  };
+
+  /** Checks problems for the words of a table with a referee. */
+  const checkWords = (problems: Problem[]): void => {
+    for (const problem of problems)
+      for (const text of textsOf(problem)) expect(text, problem.code).not.toMatch(TABLE_WORDS);
+  };
+
+  it('has no word of a table, on every route and in every state of a game', async () => {
+    const bodies = [
+      {},
+      { adventure_id: 'sample:other' },
+      { command: { command_type: 'move_party', direction: 'north' } },
+      { command: { command_type: 'grant_treasure' } },
+      { command: { command_type: 'no_such_command' } },
+      { command: { command_type: 'rest' } },
+      { user_id: NOBODY },
+      { kind: 'chat', text: 'Hello', to: [NOBODY] },
+      { kind: 'chat', text: 'Hello', to: [bob.id, cass.id] },
+      { kind: 'roll', notation: '1d6', secret: true },
+      { kind: 'pin', dungeon_id: 'mill', level_number: 1, x: 0, y: 0, text: 'Here', visibility: 'referees' },
+      { fill_with_hold: true },
+      { answer: 'agree' },
+    ];
+    const { id } = await gather();
+    const before = await refuseAll(id, bodies);
+    checkWords(before);
+    await alice.client.startGame(id, { adventure_id: MILL, seed: SEED });
+    const town = await refuseAll(id, bodies);
+    checkWords(town);
+    await alice.client.sendCommand(id, { command_type: 'enter_dungeon', dungeon_id: 'mill' });
+    await bob.client.setAway(id, true);
+    const away = await refuseAll(id, bodies);
+    checkWords(away);
+    const codes = new Set([...before, ...town, ...away].map((problem) => problem.code));
+    // The states and the bodies reach these at least.
+    for (const code of [
+      'forbidden',
+      'game_active',
+      'no_game',
+      'not_found',
+      'referee_required',
+      'unknown_command',
+      'validation_error',
+    ])
+      expect([...codes], code).toContain(code);
+    // The people can ask for a referee's command, and hear only that it did nothing.
+    const { client } = alice;
+    const spawn = client.sendCommand(id, { command_type: 'damage_member', character_id: 'character-0001' });
+    expect(await problemOf(spawn)).toMatchObject({ code: 'referee_command', detail: "That didn't work." });
+  }, 120_000);
+
+  it('has no word of a table when the game service fails', async () => {
+    const { id } = await begin();
+    const { bxapi } = server.server.ctx;
+    const failure = (status: number, code: string) =>
+      new BxapiProblem(status, { code, detail: 'The table is full.', status }, null);
+    const requests = [
+      () => alice.client.createSave(id, 'Now'),
+      () => alice.client.rollParty(id),
+      () => alice.client.rollGameMember(id),
+      () => alice.client.sendCommand(id, EAST),
+      () => alice.client.rollAbilities(id),
+      () => alice.client.addPlayableAdventure(JSON.parse(millFile)),
+      () => alice.client.rollPlayableAdventure({ town: 'Hollin' }),
+    ];
+    const problems: Problem[] = [];
+    for (const error of [
+      failure(507, 'storage_full'),
+      failure(409, 'session_busy'),
+      failure(500, 'internal'),
+      failure(429, 'rate_limited'),
+      new BxapiUnreachable('No answer.', false),
+    ])
+      for (const request of requests) {
+        vi.spyOn(bxapi, 'post').mockRejectedValue(error);
+        vi.spyOn(bxapi, 'request').mockRejectedValue(error);
+        const thrown = await request().then(
+          () => null,
+          (each: unknown) => each,
+        );
+        vi.restoreAllMocks();
+        if (isProblem(thrown)) problems.push(thrown.problem);
+      }
+    checkWords(problems);
+    const detailOf = (code: string) =>
+      new Set(problems.filter((problem) => problem.code === code).map((problem) => problem.detail));
+    expect([...detailOf('bxapi_storage_full')]).toEqual([
+      "Server storage is full, so new characters, games, actions, and saves can't be stored. Delete games and saves you no longer need, or ask the server host to raise the storage limit.",
+    ]);
+    expect(detailOf('session_busy')).toContain(
+      'The game is busy with another action. Try again in a moment.',
+    );
+  }, 60_000);
+
+  it('keeps the words of a table with a referee for that table', async () => {
+    const ruth = await createUser(server, 'Ruth');
+    const table = await createTable(ruth, [bob]);
+    expect(
+      await problemOf(bob.client.clearAnnotations(table.id, { dungeon_id: 'mill', level_number: 1 })),
+    ).toMatchObject({
+      code: 'referee_required',
+      detail: 'Only a referee of this table can do that.',
+    });
+    const { bxapi } = server.server.ctx;
+    const full = new BxapiProblem(507, { code: 'storage_full', detail: 'Full.', status: 507 }, null);
+    vi.spyOn(bxapi, 'post').mockRejectedValue(full);
+    const problem = await problemOf(ruth.client.rollAbilities(table.id));
+    expect(problem.detail).toContain('Delete unused tables or saves');
+    expect(problem).not.toHaveProperty('no_referee');
+  });
+
+  it("tells a stranger nothing about a game, not even that it's one", async () => {
+    const { id } = await gather();
+    const dan = await createUser(server, 'Dan');
+    expect(await problemOf(dan.client.getTable(id))).not.toHaveProperty('no_referee');
+  });
+});
+
+describe('a refusal that names what it is about', () => {
+  it('names who can remove someone or delete the game', async () => {
+    const { id } = await gather();
+    expect(await problemOf(bob.client.removeMember(id, cass.id))).toMatchObject({
+      detail: 'Only Alice can remove someone from this game.',
+      reason: 'starter_only',
+      act: 'remove_person',
+      name: 'Alice',
+    });
+    expect(await problemOf(bob.client.deleteTable(id))).toMatchObject({
+      detail: 'Only Alice can delete this game.',
+      reason: 'starter_only',
+      act: 'delete_game',
+      name: 'Alice',
+    });
+  });
+
+  it('names a person who has left when someone gives them a character', async () => {
+    const { id, wren } = await gather();
+    await cass.client.leaveTable(id);
+    const gone = {
+      code: 'validation_error',
+      detail: 'Cass is no longer in this game.',
+      reason: 'person_gone',
+      name: 'Cass',
+    };
+    expect(await problemOf(alice.client.setRosterPlayer(id, wren, cass.id))).toMatchObject(gone);
+    await alice.client.startGame(id, { adventure_id: MILL, seed: SEED });
+    expect(await problemOf(alice.client.setSeat(id, 'character-0001', cass.id))).toMatchObject(gone);
+    expect(await problemOf(alice.client.setSeat(id, 'character-0001', NOBODY))).toMatchObject({
+      detail: 'That person is no longer in this game.',
+      name: null,
+    });
+  });
+
+  it('says how many places the party has left', async () => {
+    const { id } = await gather();
+    const room = async (count: number) => {
+      const { detail, reason, places } = await problemOf(alice.client.rollParty(id, { count, seed: SEED }));
+      return [detail, reason, places];
+    };
+    expect(await room(19)).toEqual(['The party has room for 18 more characters.', 'party_room', 18]);
+    await alice.client.rollParty(id, { count: 17, seed: SEED });
+    expect(await room(2)).toEqual(['The party has room for 1 more character.', 'party_room', 1]);
+    await alice.client.rollParty(id, { count: 1, seed: SEED });
+    expect(await room(1)).toEqual(['The party is full.', 'party_room', 0]);
+  });
+
+  it('asks a person with no name for one, in the words for a game', async () => {
+    const { invite } = await gather();
+    const eve = await createUser(server, 'Eve');
+    server.server.ctx.db.run("UPDATE users SET name = '' WHERE id = ?", eve.id);
+    expect(await problemOf(eve.client.joinTable(invite))).toMatchObject({
+      code: 'name_required',
+      no_referee: true,
+    });
+    const problem = await problemOf(eve.client.createTable({ name: 'The Mill' }));
+    expect(problem).toMatchObject({ code: 'name_required', act: 'create_table' });
+    expect(problem).not.toHaveProperty('no_referee');
+  });
+
+  it('refuses a seed with the setting that allows one', async () => {
+    const strict = await startServer({ allowGameSeeds: false });
+    try {
+      const eve = await createUser(strict, 'Eve');
+      const { id } = await eve.client.createTable({ kind: 'no_referee', adventure_id: BARROW });
+      await eve.client.rollParty(id, { size: 1 });
+      expect(await problemOf(eve.client.startGame(id, { adventure_id: BARROW, seed: 1 }))).toMatchObject({
+        code: 'validation_error',
+        reason: 'seed_not_allowed',
+        detail:
+          "This server doesn't accept a seed when a game with no referee begins. To allow one for tests, the server host sets `BXVTT_ALLOW_GAME_SEEDS` to `true`.",
+      });
+    } finally {
+      await strict.close();
+    }
+  });
+
+  it('says who fixes an adventure that the game service refuses, by where it comes from', async () => {
+    const { bxapi } = server.server.ctx;
+    const added = (await alice.client.addPlayableAdventure(JSON.parse(millFile))).adventure.id;
+    const rolled = (await alice.client.rollPlayableAdventure({ town: 'Hollin' })).id;
+    for (const [adventure_id, reason, detail] of [
+      [added, 'adventure_added', "This adventure can't be played. Ask its author for a corrected copy."],
+      [rolled, 'adventure_rolled', "This dungeon can't be played. Roll a new one."],
+      [
+        MILL,
+        'adventure_included',
+        "The game service can't load this adventure. Ask the server host to update bxvtt.",
+      ],
+    ] as const) {
+      const { id } = await gather(adventure_id);
+      const refusal = { code: 'content_invalid', detail: 'The kiln has no floor.', status: 422 };
+      vi.spyOn(bxapi, 'post').mockRejectedValue(new BxapiProblem(422, refusal, null));
+      const problem = await problemOf(alice.client.startGame(id, { adventure_id, seed: SEED }));
+      vi.restoreAllMocks();
+      expect(problem).toMatchObject({ code: 'content_invalid', reason, detail });
+      expect(problem).not.toHaveProperty('engine_detail');
+    }
+  }, 60_000);
+
+  it('says that an adventure is not in the list, and that a question is over', async () => {
+    const missing = await problemOf(alice.client.removePlayableAdventure('adventure-missing'));
+    expect(missing).toMatchObject({
+      code: 'not_found',
+      resource: 'adventure',
+      detail: "This adventure isn't in your adventures.",
+    });
+    const { id } = await begin();
+    expect(await problemOf(bob.client.answerRestore(id, 'missing', 'agree'))).toMatchObject({
+      code: 'not_found',
+      resource: 'question',
+      detail: 'The question ended before you answered.',
+    });
+  });
+
+  it('says only that the game changed when nobody else acted', async () => {
+    const { id } = await begin();
+    const { revision } = await alice.client.getGame(id);
+    await alice.client.sendCommand(id, { command_type: 'enter_dungeon', dungeon_id: 'mill' });
+    const own = await problemOf(alice.client.sendCommand(id, EAST, revision));
+    expect(own).toMatchObject({ code: 'revision_conflict', detail: 'The game changed before you acted.' });
+    expect(own).not.toHaveProperty('acted_first');
+    const crossed = await problemOf(bob.client.sendCommand(id, EAST, revision));
+    expect(crossed).toMatchObject({
+      acted_first: { user_id: alice.id },
+      detail: 'The game changed before your action went through. Look at what changed, then try again.',
+    });
+  });
+
+  it('says that the map is full of marks', async () => {
+    const { id } = await begin();
+    const { ctx } = server.server;
+    vi.spyOn(ctx.config.quotas, 'annotationsPerTable', 'get').mockReturnValue(0);
+    await alice.client.sendCommand(id, { command_type: 'enter_dungeon', dungeon_id: 'mill' });
+    const mark = { kind: 'pin', dungeon_id: 'mill', level_number: 1, x: 0, y: 0, text: 'Here' } as const;
+    expect(await problemOf(alice.client.createAnnotation(id, mark as never))).toMatchObject({
+      code: 'content_too_large',
+      reason: 'marks_full',
+      detail: 'The map has as many marks as it can take. Erase some first.',
+    });
+  });
+});
+
+describe('what a connection to a game with no referee hears', () => {
+  const errorsOf = ({ messages }: TestConnection): ServerMessageOf<'error'>[] =>
+    messages.flatMap((message) => (message.type === 'error' ? [message] : []));
+
+  it('says which message came too fast, and how long to wait', async () => {
+    const { id } = await begin();
+    const bobs = await tab(bob, id);
+    const temple: TownPlaceActivity = { kind: 'town_place', place: 'temple', service: null };
+    for (let i = 0; i < 30; i += 1) bobs.connection.sendActivity(i % 2 === 0 ? temple : null);
+    await waitFor(() => errorsOf(bobs).length > 0);
+    const [notice] = errorsOf(bobs);
+    const wait = notice?.retry_after ?? 0;
+    expect(wait).toBeGreaterThan(0);
+    expect(notice).toMatchObject({ code: 'rate_limited', refused: 'activity' });
+    expect(notice?.detail).toBe(
+      `You're acting too quickly. Wait ${wait} ${wait === 1 ? 'second' : 'seconds'}, then try again.`,
+    );
+    bobs.connection.stopWalk(alice.id);
+    await waitFor(() => errorsOf(bobs).some((error) => error.refused === 'stop_walk'));
+    // The limit is one for a person's walks too, over HTTP.
+    await alice.client.sendCommand(id, { command_type: 'enter_dungeon', dungeon_id: 'mill' });
+    const walk = {
+      id: 'b5f7a7a0-6a5a-4a39-9d2c-0c1f8f1f7a10',
+      dungeon_id: 'mill',
+      level_number: 1,
+      to: { kind: 'way_out' },
+    } as const;
+    expect(await problemOf(bob.client.sendCommand(id, EAST, undefined, walk))).toMatchObject({
+      code: 'rate_limited',
+      reason: 'acting_fast',
+    });
+  });
+
+  it('tells every browser of a restore but the one that asked', async () => {
+    const { id } = await begin();
+    await cass.client.leaveTable(id);
+    await bob.client.leaveTable(id);
+    const save = await alice.client.createSave(id, 'In town');
+    const here = await tab(alice, id);
+    const secret = (await alice.client.createReturnLink()).secret;
+    const other = await createUser(server, 'Spare');
+    const { token } = await other.client.signInWithReturnLink(secret);
+    const there = await tab({ ...alice, token }, id);
+    expect((await alice.client.askToRestore(id, save.id)).game).not.toBeNull();
+    const notices = ({ messages }: TestConnection) =>
+      messages.flatMap((message) => (message.type === 'notice' ? [message] : []));
+    await waitFor(() => notices(there).length > 0);
+    expect(notices(there)).toEqual([
+      { type: 'notice', code: 'game_restored', detail: 'Alice restored a save.' },
+    ]);
+    expect(notices(here)).toEqual([]);
+  });
+});

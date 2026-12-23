@@ -34,6 +34,15 @@ function withRevision(game: GameState, revision: number, sessionId = game.sessio
 }
 
 describe('reduceServerMessage', () => {
+  it('tells the text whether the game has a referee', () => {
+    const snapshot = fixtureSnapshot('exploring', 'player');
+    const refereed = apply(initialTableData(snapshot.table.id), snapshot);
+    expect(refereed.baseTextContext.noReferee).not.toBe(true);
+    const table = { ...snapshot.table, kind: 'no_referee' as const };
+    const game = apply(initialTableData(table.id), { ...snapshot, table });
+    expect(game.baseTextContext.noReferee).toBe(true);
+  });
+
   it('fills every part of the state from a first snapshot', () => {
     const snapshot = fixtureSnapshot('exploring', 'player');
     const state = apply(initialTableData(snapshot.table.id), snapshot);

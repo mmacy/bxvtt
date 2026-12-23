@@ -44,6 +44,12 @@ export const GRID_PARAM = 'grid';
  */
 export const COMMAND_PARAM = 'for_command';
 
+/**
+ * The param that `describeRejection` adds, with the value `yes`, when the text context says that the game has no
+ * referee. A template variant with `is: { no_referee: 'yes' }` words a code for such a game.
+ */
+export const NO_REFEREE_PARAM = 'no_referee';
+
 export const REJECTION_TEMPLATES: Record<string, Template> = {
   // Battle declarations ----------------------------------------------------------------------------------------
   'battle.declaration.ammunition_not_attack': 'Only a shot uses ammunition.',
@@ -474,7 +480,10 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
     { when: ['target'], text: '{target|member} is turned to stone.' },
     { text: '{character|member} is turned to stone.' },
   ],
-  'exploration.treasure.no_carrier': 'No one the players control can pick up the treasure.',
+  'exploration.treasure.no_carrier': [
+    { is: { no_referee: 'yes' }, text: 'No one in the party can pick up the treasure.' },
+    { text: 'No one the players control can pick up the treasure.' },
+  ],
   // Items ------------------------------------------------------------------------------------------------------
   'items.coins.nothing_named': "You haven't entered any coins.",
   'items.coins.insufficient': "{character|member} doesn't have enough {coin|coin}.",
@@ -832,7 +841,10 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
   'tactical.declaration.unknown_member': "{character|member} isn't on the battlefield.",
   'tactical.door.no_side': 'Choose which door {character|member} uses.',
   'tactical.door.supplied_field': 'This battlefield has no doors.',
-  'tactical.field.abstract': "Battles at this table aren't fought on a grid.",
+  'tactical.field.abstract': [
+    { is: { no_referee: 'yes' }, text: "Battles in this game aren't fought on a grid." },
+    { text: "Battles at this table aren't fought on a grid." },
+  ],
   'tactical.field.bad_anchor': [
     { is: { anchor: 'party' }, text: "The party's square is off the battlefield or on solid rock." },
     { is: { anchor: 'monsters' }, text: "The monsters' square is off the battlefield or on solid rock." },
@@ -958,7 +970,7 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
     '{character|possessive} Charisma allows {limit|count:retainer} at most.',
   'town.hiring.unknown_applicant': '{applicant|applicant} is no longer for hire.',
   'town.retainers.bonus_unaffordable':
-    'What you owe and the bonuses come to {cost_cp|cp}, but the party has only {funds_cp|cp}.',
+    'What the party owes and the bonuses come to {cost_cp|cp}, but the party has only {funds_cp|cp}.',
   'town.retainers.duplicate_bonus': '{character|member} already has a bonus.',
   'town.retainers.not_retainer': "{character|member} isn't a retainer.",
   'town.retainers.nothing_to_settle': "The party doesn't owe its retainers anything.",
@@ -1104,6 +1116,7 @@ function withContextParams(
   const params: ParamMap = {
     ...rejection.params,
     ...(ctx.mode === 'tactical' ? { [GRID_PARAM]: 'yes' } : {}),
+    ...(ctx.noReferee === true ? { [NO_REFEREE_PARAM]: 'yes' } : {}),
     ...(command === undefined ? {} : { [COMMAND_PARAM]: command }),
   };
   const audience = AUDIENCE_CODES[rejection.code]?.(ctx);
@@ -1153,10 +1166,63 @@ export function describeRejection(
   return removeDashes(renderTemplate(template, withContextParams(rejection, ctx, options.command), ctx));
 }
 
+/** What starts a sentence that tells the reader what to do. */
+const INSTRUCTION =
+  /(^|[.!?] )(Add|Choose|Clear|Declare|End|Have|Include|Light|Lower|Memorize|Remove|Settle|Take|Unequip|Wait|Wield)\b/;
+
+/** Whether a sentence is only for the person who made the choice: it says *you*, or it tells the reader what to do. */
+function isForTheSender(text: string): boolean {
+  return /\byou/i.test(text) || INSTRUCTION.test(text);
+}
+
 /**
- * The rejections of an outcome as a feed entry stores them, so that {@link describeRecordedRejections} words them later
- * as they read now. Each keeps its code and only the params that its wording uses, with the ones that the text context
- * knows now, such as who carries too much to move.
+ * The refusals whose sentence in the story isn't the one in {@link REJECTION_TEMPLATES}, by the key of the template.
+ * `null` is a refusal that the story never has.
+ */
+const STORY_TEMPLATES: Readonly<Record<string, Template | null>> = {
+  'exploration.action.requires_light': "It's too dark for {character|member} to do that.",
+  'exploration.listen.already_tried': '{character|member} has already listened at that door.',
+  // The map shows the wall or the door that a step meets, so the step isn't news to anyone.
+  'exploration.move.blocked': null,
+  'exploration.party.bad_columns': [
+    { when: ['max_columns'], text: 'The party can march at most {max_columns|number} abreast.' },
+    { text: "The party can't march that wide." },
+  ],
+  'exploration.party.bad_order': null,
+  'exploration.search.already_tried': '{character|member} has already searched for that here.',
+  'session.command.wrong_mode': null,
+  'tactical.turn.delay_needs_actor': null,
+  'town.retainers.unsettled': "The party hasn't settled up with {retainers|members}.",
+};
+
+/**
+ * The sentences that the story of a game with no referee has for a refusal of the party's decision, which everyone in the
+ * game reads. Each one is in the third person, never says *you*, and never tells the reader what to do.
+ *
+ * @param key The key of the refusal's template, from {@link rejectionTemplateKey}.
+ * @returns The template, or `null` for a refusal that the story never has. A variant that is only for the person who made
+ *   the choice has an empty `text`.
+ */
+export function storyTemplate(key: string): Template | null {
+  if (Object.hasOwn(STORY_TEMPLATES, key)) return STORY_TEMPLATES[key] ?? null;
+  const template = Object.hasOwn(REJECTION_TEMPLATES, key) ? REJECTION_TEMPLATES[key] : undefined;
+  if (template === undefined) return null;
+  return templateVariants(template).map((variant) =>
+    isForTheSender(variant.text) ? { ...variant, text: '' } : variant,
+  );
+}
+
+/** Words a refusal for the story, or returns an empty string for one that the story doesn't have. */
+function storySentence({ code, params }: RecordedRejection, ctx: TextContext): string {
+  const template = storyTemplate(rejectionTemplateKey({ code, params }));
+  return template === null ? '' : removeDashes(renderTemplate(template, params, ctx));
+}
+
+/**
+ * The rejections of an outcome that the story has a sentence for, as a feed entry stores them, so that
+ * {@link describeRecordedRejections} words them later as they read now. Each keeps its code and only the params that its
+ * wording uses, with the ones that the text context knows now, such as who carries too much to move. A refusal that only
+ * the person who made the choice can use isn't in the list, and the list is empty when none has a sentence.
  *
  * @param rejections The rejections from a command outcome.
  * @param ctx The names and the state of the game when the command was refused.
@@ -1167,11 +1233,11 @@ export function recordRejections(
   ctx: TextContext,
   options: DescribeRejectionOptions = {},
 ): RecordedRejection[] {
-  return rejections.map((rejection) => {
-    const key = rejectionTemplateKey(rejection);
-    const template = Object.hasOwn(REJECTION_TEMPLATES, key) ? REJECTION_TEMPLATES[key] : undefined;
+  return rejections.flatMap((rejection) => {
+    const template = storyTemplate(rejectionTemplateKey(rejection));
+    if (template === null) return [];
     const used = new Set(
-      (template === undefined ? [] : templateVariants(template)).flatMap(({ when = [], is = {}, text }) => [
+      templateVariants(template).flatMap(({ when = [], is = {}, text }) => [
         ...when,
         ...Object.keys(is),
         ...templatePlaceholders(text).map(({ name }) => name),
@@ -1180,12 +1246,13 @@ export function recordRejections(
     const params: RecordedRejection['params'] = {};
     for (const [name, value] of Object.entries(withContextParams(rejection, ctx, options.command)))
       if (used.has(name) && value != null) params[name] = typeof value === 'object' ? [...value] : value;
-    return { code: rejection.code, params };
+    const recorded = { code: rejection.code, params };
+    return storySentence(recorded, ctx) === '' ? [] : [recorded];
   });
 }
 
 /**
- * Describe rejections that a feed entry recorded with {@link recordRejections}, in one paragraph.
+ * Describe rejections that a feed entry recorded with {@link recordRejections}, in one paragraph, in the story's words.
  *
  * @param rejections The recorded rejections.
  * @param ctx Names for the IDs in the params, with the entry's own names. Nothing else in it changes the words.
@@ -1194,13 +1261,7 @@ export function describeRecordedRejections(
   rejections: readonly RecordedRejection[],
   ctx: TextContext,
 ): string {
-  const lines = rejections.map(({ code, params }) => {
-    const key = rejectionTemplateKey({ code, params });
-    const template = Object.hasOwn(REJECTION_TEMPLATES, key) ? REJECTION_TEMPLATES[key] : undefined;
-    return template === undefined
-      ? fallbackRejectionText(code)
-      : removeDashes(renderTemplate(template, params, ctx));
-  });
+  const lines = rejections.map((each) => storySentence(each, ctx)).filter((line) => line !== '');
   return [...new Set(lines)].map(capitalizeFirst).join(' ');
 }
 

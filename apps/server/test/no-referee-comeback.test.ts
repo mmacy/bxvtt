@@ -292,6 +292,9 @@ describe('a visitor who asks to come back to a game', () => {
   });
 });
 
+const REMOVES = 'forbidden: Only Ben can remove someone from this game.';
+const DELETES = 'forbidden: Only Ben can delete this game.';
+
 describe('a place that a friend moved', () => {
   it('takes everything in the one game along, and leaves the old profile the rest', async () => {
     const game = await begin();
@@ -453,11 +456,10 @@ describe('a place that a friend moved', () => {
       await outcome(user.client.removeMember(game.id, cass.id)),
       await outcome(user.client.deleteTable(game.id)),
     ];
-    for (const user of [second, alice])
-      expect(await powers(user)).toEqual(["forbidden: That didn't work.", "forbidden: That didn't work."]);
+    for (const user of [second, alice]) expect(await powers(user)).toEqual([REMOVES, DELETES]);
     // Leaving with the place doesn't pass them on either.
     await second.client.leaveTable(game.id);
-    expect(await powers(alice)).toEqual(["forbidden: That didn't work.", "forbidden: That didn't work."]);
+    expect(await powers(alice)).toEqual([REMOVES, DELETES]);
     await ben.client.takePlaceBack(game.id);
     expect(await outcome(ben.client.removeMember(game.id, cass.id))).toBe('ok');
 
@@ -564,8 +566,8 @@ describe('what a person who let themselves in could try to keep', () => {
     );
     const second = await letIn(game);
     await alice.client.leaveTable(game.id);
-    expect(await outcome(second.client.deleteTable(game.id))).toBe("forbidden: That didn't work.");
-    expect(await outcome(cass.client.deleteTable(game.id))).toBe("forbidden: That didn't work.");
+    expect(await outcome(second.client.deleteTable(game.id))).toBe(DELETES);
+    expect(await outcome(cass.client.deleteTable(game.id))).toBe(DELETES);
     await ben.client.takePlaceBack(game.id);
     expect(await outcome(ben.client.deleteTable(game.id))).toBe('ok');
   });

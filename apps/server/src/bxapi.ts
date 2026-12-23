@@ -1,6 +1,8 @@
 import type { FastifyBaseLogger } from 'fastify';
-import { DiceLimits, type ValidationIssue } from '@bxvtt/shared/protocol';
+import type { PlayableSource, ProblemReason, ValidationIssue } from '@bxvtt/shared/protocol';
+import { DiceLimits } from '@bxvtt/shared/protocol';
 import { ApiError } from './errors';
+import { BUSY } from './game-words';
 
 /** A problem document bxapi returned. */
 export interface BxapiProblemBody {
@@ -284,10 +286,7 @@ export function toApiError(error: unknown, options: { passNotFound?: boolean } =
     }
     if (code === 'session_busy') {
       // Another request held the session for longer than bxapi waits, and nothing changed.
-      return new ApiError(
-        'session_busy',
-        'This table is busy processing another action. Try again in a moment.',
-      );
+      return new ApiError('session_busy', BUSY.table);
     }
     if (code === 'rate_limited' || code === 'database_busy') {
       return new ApiError('bxapi_unavailable', 'The server is busy right now. Try again in a moment.');
@@ -313,6 +312,9 @@ export const REFUSED_DOCUMENT = {
   /** An adventure file made for a newer version of the game service than the server runs. */
   newerAdventureFile:
     'This adventure file was made for a newer version of the game service. Ask the server host to update the game service.',
+  /** A dungeon that the game rolled for a person who has no table, and then refused. */
+  rolledForPerson:
+    "The game rolled a dungeon it can't play. Roll again, and tell the server host if it keeps happening.",
   /** A dungeon that a referee rolled and read, which no one wrote as a file. */
   rolledDungeon:
     "The game service can't load this rolled dungeon. Roll another, or ask the server host to check that the game service is up to date.",
@@ -361,7 +363,25 @@ export interface DocumentErrorOptions {
    * {@link toApiError} does, with bxapi's own message. Without it, the sentence applies to every `content_invalid`.
    */
   appliesTo?: (detail: string) => boolean;
+  /**
+   * Where the adventure of a game with no referee comes from. The refusal then has that game's words and a `reason` in
+   * place of the sentence. `null` or absent at a refereed table.
+   */
+  gameSource?: PlayableSource | null;
 }
+
+/** The refusal of a game's adventure in a game with no referee, by where the adventure comes from. */
+const REFUSED_GAME: Record<PlayableSource, { reason: ProblemReason; detail: string }> = {
+  added: {
+    reason: 'adventure_added',
+    detail: "This adventure can't be played. Ask its author for a corrected copy.",
+  },
+  rolled: { reason: 'adventure_rolled', detail: "This dungeon can't be played. Roll a new one." },
+  included: {
+    reason: 'adventure_included',
+    detail: "The game service can't load this adventure. Ask the server host to update bxvtt.",
+  },
+};
 
 /**
  * Converts a bxapi failure on a route that loads a document, such as an adventure or a save. A `content_invalid`
@@ -378,12 +398,16 @@ export function toDocumentError(
   sentence: string,
   options: DocumentErrorOptions = {},
 ): unknown {
-  const { appliesTo, ...rest } = options;
+  const { appliesTo, gameSource = null, ...rest } = options;
   if (
     error instanceof BxapiProblem &&
     error.code === 'content_invalid' &&
     (appliesTo === undefined || appliesTo(error.body.detail))
   ) {
+    if (gameSource !== null) {
+      const { reason, detail } = REFUSED_GAME[gameSource];
+      return new ApiError('content_invalid', detail, { reason });
+    }
     return new ApiError('content_invalid', sentence, { engine_detail: engineDetail(error.body.detail) });
   }
   return toApiError(error, rest);

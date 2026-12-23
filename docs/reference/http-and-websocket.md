@@ -120,7 +120,7 @@ if (link.kind === 'return') {
 - `readPastedLink` returns `{ kind: 'return', secret }`, `{ kind: 'invite', code }`, `{ kind: 'empty' }`, or `{ kind: 'unknown' }`.
 - A user has at most 10 return links. Making another ends the oldest.
 - `DELETE /users/me/return-links` ends all of them and signs no browser out. To replace a user's links, call it and then make a new one.
-- `lookup` and `sign-in` share one limit of 20 failed attempts per 10 minutes for each IP address. Past the limit, a link that doesn't work gets `429 rate_limited`, and a link that works still opens. Each user can also sign in with a link 20 times per 10 minutes.
+- `lookup` and `sign-in` share one limit of 20 failed attempts per 10 minutes for each IP address. Past the limit, a link that doesn't work gets `429 rate_limited` with the reason `return_link_invalid`, and a link that works still opens. Each user can also sign in with a link 20 times per 10 minutes, and the next sign-in gets the reason `return_link_fast`.
 - Both answer `404 return_link_invalid` with the same text for a wrong secret, a link that has ended, and a link of a deleted user.
 
 `DELETE /users/me` deletes the calling user. The server checks every table the user belongs to first, and when the user is the only referee of a table with other members it answers `409 last_referee`, names those tables in `detail`, and changes nothing. The user can make another member a referee or delete the table, then try again. If a leave or the row deletion fails, the server accepts the user's tokens and return links again and answers with the error. Tables the user already left stay left, and the user can try again. Otherwise it does the following:
@@ -311,7 +311,7 @@ A `PlayableAdventure` has only these fields:
 - **`added_at`:** when the user added or rolled the adventure, or `null` for one of the server's.
 - **`ignored_fields`:** how many fields of the user's file the game ignores.
 
-On a server with a host key, `POST /api/adventures` and `POST /api/adventures/roll` need it in the `X-Host-Key` header, percent-encoded as `encodeURIComponent` does it. A missing or wrong key gets `403 host_key_required`.
+On a server with a host key, `POST /api/adventures` and `POST /api/adventures/roll` need it in the `X-Host-Key` header, percent-encoded as `encodeURIComponent` does it. A missing or wrong key gets `403 host_key_required`. Its [reason](#reasons-and-names-in-a-refusal) tells the two apart.
 
 `POST /api/adventures` takes the parsed JSON file as its body, up to 8 MiB. When it refuses a file, the response never says where a problem is:
 
@@ -320,9 +320,17 @@ On a server with a host key, `POST /api/adventures` and `POST /api/adventures/ro
 | The file isn't JSON, or is cut off | `400 bad_request` |
 | The file is too large | `413 content_too_large` |
 | The JSON isn't an adventure | `422 content_invalid` with `reason: "not_adventure"` |
-| The adventure has problems, or its name is empty or longer than 80 characters, or its description, a hook, or its town's name or description is longer than 10,000 characters | `422 content_invalid` with `reason: "problems"` and `problem_count` |
+| The adventure has problems that `bxapi` finds | `422 content_invalid` with `reason: "problems"` and `problem_count` |
+| The adventure has no name | `422 content_invalid` with `reason: "name_empty"` |
+| The adventure's name is longer than 80 characters | `422 content_invalid` with `reason: "name_too_long"` and `limit` |
+| The description is longer than 10,000 characters | `422 content_invalid` with `reason: "description_too_long"` and `limit` |
+| The adventure has more than 20 hooks | `422 content_invalid` with `reason: "too_many_hooks"` and `limit` |
+| A hook is longer than 10,000 characters | `422 content_invalid` with `reason: "hook_too_long"` and `limit` |
+| The town's name or description is longer than 10,000 characters | `422 content_invalid` with `reason: "town_too_long"` and `limit` |
 | The file needs a newer version of the game service | `409 version_unsupported` |
 | The user has as many adventures as the server allows | `403 forbidden` |
+
+The server checks the name, the texts, and the number of hooks before it sends the file to `bxapi`. When several of those limits apply, the response has the first one in the order of the table.
 
 `POST /api/adventures/roll` takes the fields of `RollDungeonRequest` except `unread`. An empty `name` gives the dungeon the name of its rolled setting. The server never returns the dungeon's document or its stocking.
 
@@ -379,9 +387,9 @@ Clients send `auth` as their first frame within 10 seconds of connecting. `Table
 | Server to client | `activities` | `activities`: what the others in a game with no referee are doing. It replaces the client's list. |
 | Server to client | `walk_stopped` | `walk_id` of the recipient's walk, and `user_id` of the person who stopped it. |
 | Server to client | `restore_question` | `question`, the open `RestoreQuestion` or `null`, and `ended`, which states how the last one ended. Games with no referee only. See [Restoring by agreement](#restoring-by-agreement). |
-| Server to client | `notice` | `code` (`table_changed`, `game_restored`, `game_started`, or `game_ended`) and `detail`. |
+| Server to client | `notice` | `code` (`table_changed`, `game_restored`, `game_started`, or `game_ended`) and `detail`. In a game with no referee, the browser that asked for a restore doesn't receive `game_restored`. |
 | Server to client | `heartbeat` | `server_time`. |
-| Server to client | `error` | `code` and `detail` when a client frame fails validation or rate limits, or before the server closes a socket whose snapshot it can't build (`bxapi_unavailable`, `bxapi_outdated`, or `game_missing`; see [A game that can't be loaded](#a-game-that-cant-be-loaded)). |
+| Server to client | `error` | `code` and `detail` when a client frame fails validation or rate limits, or before the server closes a socket whose snapshot it can't build (`bxapi_unavailable`, `bxapi_outdated`, or `game_missing`; see [A game that can't be loaded](#a-game-that-cant-be-loaded)). When the client sends one kind of frame too often, `refused` has that kind (`activity`, `stop_walk`, `ping`, or `resync`), and `retry_after` has the seconds to wait. |
 | Server to client | `removed` | `reason` (`left`, `kicked`, `table_deleted`, or, in a game with no referee, `moved` or `taken_back`), followed by socket closure. `taken_back` comes with the `name` of the person who took the place back. |
 
 ### WebSocket close codes (`WS_CLOSE_CODES`)
@@ -411,11 +419,42 @@ Every HTTP error returns an RFC 9457 `application/problem+json` object containin
 - **413:** `content_too_large`
 - **415:** `unsupported_media_type`
 - **422:** `validation_error` (includes `errors`, each with `path` and `message`; an error about a command's dice also has a `type`, `dice_invalid` or `dice_out_of_range`, and the second has `ctx` with the `highest` roll, the `limit`, and the `minimum`, and `diceIssueText` from `@bxvtt/shared/text` words both), `unknown_command`, `content_invalid` (when `bxapi` refuses an adventure that a referee checks, uploads, or starts a game from, or a save that a referee restores, `detail` says who fixes the file, and `engine_detail` contains `bxapi`'s own message, cut to 1,000 characters; an invalid `AdventureValidation` has the same two members, and its list of problems is described in [Checking an adventure file](#checking-an-adventure-file)), `character_invalid` (includes `rejections` or `field`/`index`/`id`), `party_invalid`
-- **429:** `rate_limited` (with `Retry-After`)
+- **429:** `rate_limited` (includes `retry_after`, the seconds to wait, which the `Retry-After` header also has)
 - **500:** `internal_error`
 - **502:** `bxapi_error`, `save_unreadable` (`bxapi` can't read the save to restore, because its rules engine was updated after the save was made), `invalid_response` (synthesized by SDK when a 2xx body is not JSON)
 - **503:** `restore_not_saved` (the server couldn't save the current moment before a restore, so nothing changed), `bxapi_unavailable` (the server can't reach `bxapi`), `bxapi_outdated` (`bxapi` is older than 0.24.0 or runs an `osrlib` older than 2.36.0, so the server serves no game and rolls no ability scores until the host updates it; the WebSocket `error` message uses the same code), `server_unavailable` (synthesized by SDK when a proxy/tunnel returns non-JSON 502/503/504)
 - **507:** `bxapi_storage_full` (includes `used_bytes` and `max_bytes`)
+
+### Reasons and names in a refusal
+
+A problem has `no_referee: true` when the request was about a game with no referee. Its `detail` then uses that game's words, and a client that writes its own text can do the same. The routes under `/api/adventures` always send it with a refusal, because only games with no referee use those adventures. Someone who isn't in a game doesn't get the member, unless they hold the game's invite code.
+
+One `code` can cover several causes. For the causes in this table, the problem has a `reason` and the values that the sentence needs. A client that doesn't know a `reason` can use the `code` and `detail`:
+
+| `reason` | `code` | Cause | Other members |
+| --- | --- | --- | --- |
+| `adventure_added` | `content_invalid` | `bxapi` refuses to start the game with an adventure that a person added from a file. | None |
+| `adventure_rolled` | `content_invalid` | `bxapi` refuses to start the game with a dungeon that a person rolled. | None |
+| `adventure_included` | `content_invalid` | `bxapi` refuses to start the game with an adventure included with bxvtt. The server host has to update bxvtt. | None |
+| `key_missing` | `host_key_required` | The request has no host key. | `act` |
+| `key_wrong` | `host_key_required` | The host key is wrong. | `act` |
+| `starter_only` | `forbidden` | Only the person whose game it is can remove someone or delete the game. | `act`, and `name` of that person |
+| `follower` | `forbidden` | The member is a living retainer or companion, who doesn't leave the party this way. | `character`, and `member_kind` (`retainer` or `companion`) |
+| `not_offered` | `forbidden` | The request isn't one that the person can make, such as an answer to a question they asked themselves. | None |
+| `person_gone` | `validation_error` | The person who would get the character has left the game. | `name`, or `null` when the server has no name |
+| `seed_not_allowed` | `validation_error` | The request to start a game with no referee has a `seed`, and the server doesn't accept one. | `errors` |
+| `played_in_game` | `forbidden` | Another person plays the character that the sender wants to delete. | `character`, `game`, and `name`, or `null` when the server has no name |
+| `party_room` | `forbidden` | The party of a game with no referee has too few places left. | `places`, the number left |
+| `marks_full` | `content_too_large` | The table has as many map annotations as the server keeps. | None |
+| `rolling_fast` | `rate_limited` | A person in a game with no referee rolls characters too quickly. | `retry_after` |
+| `acting_fast` | `rate_limited` | A person starts walks too quickly. | `retry_after` |
+| `return_link_invalid` | `rate_limited` | The return link doesn't work, and the address has sent too many that don't. | `retry_after` |
+| `unauthorized` | `rate_limited` | The token doesn't work, and the address has sent too many that don't. | `retry_after` |
+| `return_link_fast` | `rate_limited` | The return link works, and the person signed in with one too often. | `retry_after` |
+
+`act` is what the request would have done: `create_table`, `start_game`, `add_adventure`, `roll_dungeon`, `remove_person`, or `delete_game`. A `name_required` refusal has `act: "create_table"` when the request would create a table with a referee.
+
+[A person's own adventures](#a-persons-own-adventures) lists the reasons for refusing a file. In a game with no referee, `rejoin_member_online`, `rejoin_pending`, and `rejoin_no_approver` have the `name` of the member whose place the visitor asks for, and `restore_pending` has the `name` of the person who asked first.
 
 ## Key server protocols
 
@@ -557,7 +596,7 @@ Neither member is present when the walk ended in another way, such as after a re
 
 A `revision_conflict` has the same `acted_first` for the first command that someone else sent after `expected_revision`, and no such member when the server can't name one, such as when only the sender acted since or the game was restored. One person can send 20 notices, new walks, and stops in 10 seconds. After that the server answers `rate_limited`.
 
-The feed gets an `action_refused` notice when the game refuses something that a person tried for the party. The entry's `user_id` is the person, and `params.command_type` is the command. `rejections` has the reasons, each with a `code` and `params`, and `names` has the names for their IDs, in the form of a `game` entry's `names`. To get the sentence, call `describeRecordedRejections` from `@bxvtt/shared/text`. The server adds no such notice while only one person is in the game.
+The feed gets an `action_refused` notice when the game refuses something that a person tried for the party. The entry's `user_id` is the person, and `params.command_type` is the command. `rejections` has the reasons, each with a `code` and `params`, and `names` has the names for their IDs, in the form of a `game` entry's `names`. To get the sentence, call `describeRecordedRejections` from `@bxvtt/shared/text`. It uses the third person and gives no advice, unlike the sentence that `describeRejections` writes for the person who tried. The server leaves out a reason that has no such sentence, such as a step into a wall, and adds no notice when none is left. It also adds none while only one person is in the game.
 
 ### Restoring by agreement
 
@@ -583,11 +622,11 @@ Every member receives a `restore_question` frame when the question opens, when `
 | `refused` | One person refused. | `by_user_id` is that person. |
 | `withdrawn` | The asker withdrew the question or is no longer in the game. | `by_user_id` is the asker. |
 | `lapsed` | Five minutes passed. | `unanswered` lists the people who were still in `waiting`. |
-| `failed` | Everyone agreed, but the restore failed, or somebody deleted the save. | `problem` has the `code` and `detail`. |
+| `failed` | Everyone agreed, but the restore failed, or somebody deleted the save. | `problem` has the `code` and `detail`. After a deletion the code is `not_found`, and `by_user_id` is the person who deleted the save, or `null` when the server doesn't know. |
 
 A question also ends when the server restarts, and no frame says so. The `snapshot` after the reconnect has `restore_question: null`.
 
-`answerRestore` returns `{ "question": null }` when the answer ended the question. It answers `404 not_found` for a question that isn't open, and `403 forbidden` when the person stepped away or gave an answer that isn't theirs. `askToRestore` answers `409 restore_pending` while another question is open, and its `detail` states who asked and about which save.
+`answerRestore` returns `{ "question": null }` when the answer ended the question. It answers `404 not_found` for a question that isn't open, and `403 forbidden` when the person stepped away or gave an answer that isn't theirs. `askToRestore` answers `409 restore_pending` while another question is open, and its `detail` states who asked.
 
 ### Battle round preview and refusals
 

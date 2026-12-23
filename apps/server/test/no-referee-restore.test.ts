@@ -17,7 +17,7 @@ const MINUTE = 60 * SECOND;
 const WREN = 'character-0001';
 /** Bob's fighter. */
 const ODO = 'character-0002';
-const STEPPED = 'forbidden: You stepped away, and your friends can give orders for your characters.';
+const STEPPED = 'forbidden: You stepped away, so you have no say in restoring a save.';
 
 let server: TestServer;
 let alice: TestUser;
@@ -87,7 +87,7 @@ const mode = async (id: string): Promise<string> => (await alice.client.getGame(
 const automatic = async (id: string): Promise<SaveEntry[]> =>
   (await alice.client.listSaves(id)).items.filter((save) => save.autosave);
 const labels = async (id: string) => (await automatic(id)).map((save) => save.label);
-const SAFETY = 'Autosave: Before restoring In town';
+const SAFETY = 'Autosave: Before a restore';
 
 /** How the last question ended, as a tab heard it. */
 const ended = async (tab: Tab): Promise<RestoreQuestionEnd | null> => {
@@ -149,8 +149,7 @@ describe('a person with nobody else here', () => {
     const [safety] = await automatic(id);
     expect(safety).toMatchObject({ label: SAFETY, created_by: null, mode: 'exploring' });
     expect((await alice.client.askToRestore(id, safety?.id ?? '')).game?.mode).toBe('exploring');
-    const notice = open.alice.messages.find((message) => message.type === 'notice');
-    expect(notice).toMatchObject({ code: 'game_restored', detail: 'Alice restored a save.' });
+    // Another browser of Alice's hears of it, and the one that asked shows it by itself.
   });
 
   it('restores nothing while they have stepped away, when the others are here', async () => {
@@ -318,7 +317,11 @@ describe('a question to the others', () => {
     await ask(alice, game);
     await bob.client.deleteSave(game.id, game.save.id);
     await pass(SECOND);
-    expect(await ended(game.tabs.alice)).toMatchObject({ reason: 'failed', problem: { code: 'not_found' } });
+    expect(await ended(game.tabs.alice)).toMatchObject({
+      reason: 'failed',
+      by_user_id: bob.id,
+      problem: { code: 'not_found', detail: "Bob deleted the save, so it can't be restored." },
+    });
   });
 
   it('goes on without a person who leaves, or whose browser goes', async () => {
@@ -361,8 +364,11 @@ describe('a question to the others', () => {
   it('is the only one at a time, and says who asked what', async () => {
     const game = await begin();
     await ask(alice, game);
-    expect(await outcome(bob.client.askToRestore(game.id, game.save.id))).toMatch(
-      /^restore_pending: Alice wants to restore “In town”, saved at Day 1, \d\d:\d\d\.$/,
+    expect(await outcome(bob.client.askToRestore(game.id, game.save.id))).toBe(
+      'restore_pending: Alice has already asked to restore a save.',
+    );
+    expect(await outcome(alice.client.askToRestore(game.id, game.save.id))).toBe(
+      "restore_pending: You've already asked to restore a save.",
     );
   });
 

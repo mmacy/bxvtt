@@ -225,6 +225,8 @@ Other requests follow these rules:
 - **Restoring a save:** any member may ask, and the others who are present decide. See [Restoring by agreement](#restoring-by-agreement).
 - **Referee routes:** every other route for a referee refuses the members with `referee_required`, including the one that downloads a save's document.
 
+No sentence that a member reads mentions a referee, a caller, a seat, a lobby, or a table. Code that knows the table picks the sentence with `ctx.tables.words`. `wordedFor` in `apps/server/src/game-words.ts` replaces the rest, such as `bxapi`'s "busy" answer, when the server sends a refusal about a game to someone in it, and it adds `no_referee: true` for clients. `apps/server/test/no-referee-sentences.test.ts` asks every table route for something it refuses and checks each answer. The shared test client checks every other refusal that a server test gets.
+
 When a member leaves or is removed, their characters stay in the party with no player. If the member was the starter, the member who joined earliest becomes the starter. When the last member leaves, the server deletes the game and its saves. When a user deletes their profile, the characters they made leave the rosters, and a character that another user gave them returns to that user. The ready-made characters they rolled stay in the game.
 
 A start, a change to the roster, and a change to the rules each take the table's lock, because any member may send one while another member starts the game. A member can leave while their request waits for the lock, so the server checks the membership again before it does this work.
@@ -283,6 +285,7 @@ A notice ends when the person's browser says so, when the connection that opened
 
 - A refused order for one member, and a refused battle round, which is a refusal of someone's declaration.
 - A refusal that repeats an ID from the command that isn't in the player view, because the sender can write anything there.
+- A refusal that has no sentence for the others, such as a step into a wall or a choice that the sender didn't complete. `storyTemplate` in `packages/shared/src/text/rejections.ts` has the sentences that the others read. Each is in the third person, never says *you*, and gives no advice. When a refusal has several reasons, the notice has the ones with such a sentence.
 - Every refusal while only one person is in the game.
 - The same refusal of the same command by the same person while nothing in the game has changed, and more than 10 refusals of one person in a minute.
 
@@ -309,9 +312,9 @@ A question ends without a restore in these cases:
 The server restores in this order, under the table's lock:
 
 1. `bxapi` restores the save into a new session, and the server reads everything it needs from that session.
-2. The server saves the current moment as an autosave, so the people can undo the restore. The limit on autosaves never removes the save being restored, or one that an open question is about, so a game can have more autosaves than the limit until the server makes the next one.
+2. The server saves the current moment as an autosave, so the people can undo the restore. The limit on autosaves never removes the save being restored, or one that an open question is about, so a game can have more autosaves than the limit until the server makes the next one. The autosave's label is "Autosave: Before a restore".
 3. The seats recorded in the save decide who plays each character, and the roster follows them.
-4. The game moves to the new session.
+4. The game moves to the new session. Every browser in the game gets a `game_restored` notice except the one that asked for the restore.
 
 When step 1 or 2 fails, the server deletes the new session and the game stays as it was. The server skips step 2 for a finished game, and for a game that `bxapi` no longer has.
 
@@ -430,7 +433,7 @@ The `personal_adventures` table, which database layout version 17 adds, has a ro
 The person who adds an adventure might play it, so the server sends them only what a player may read before play:
 
 - **An adventure:** a `PlayableAdventure`, which the server builds by copying named fields from `AdventureInfo`. It never contains the dungeons, a count of levels or rooms, or any text for the referee.
-- **A refused file:** a reason and the number of problems. `bxapi`'s own message names rooms and creatures, so the server drops it. To read the full list, an author checks the file at a table they referee. The server itself refuses a name that is empty or longer than 80 characters, and a description, a hook, or a town's name or description longer than 10,000 characters. It counts each as one problem.
+- **A refused file:** a reason and the number of problems. `bxapi`'s own message names rooms and creatures, so the server drops it. To read the full list, an author checks the file at a table they referee. The server itself refuses a name that is empty or longer than 80 characters, a description, a hook, or a town's name or description longer than 10,000 characters, and more than 20 hooks. It names the first of these causes and its limit.
 - **A rolled dungeon:** the same fields as any other adventure. `bxapi` answers a roll with the document and what the dice put in each room. The server sends the document back to `bxapi` to store and drops the rest, so nobody can read the dungeon's stocking later.
 
 A game refers to its adventure by ID and needs the document in `bxapi` until it starts, so removing an adventure only hides it while a game refers to it. The server deletes the row and the document when the last of those games is deleted. When a person deletes their profile, the server removes their adventures in the same way, so friends who are still in a game keep its adventure.

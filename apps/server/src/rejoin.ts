@@ -18,6 +18,7 @@ import { rateLimited } from './auth';
 import type { Context } from './context';
 import { str, strOrNull } from './db';
 import { ApiError, notFound, parseBody } from './errors';
+import { NOT_OFFERED } from './game-words';
 import { hashToken, normalizeInviteCode } from './ids';
 import { addressKey } from './util';
 
@@ -222,16 +223,19 @@ export class RejoinService {
     if (role === null) notFound('member', body.user_id);
     const refereed = this.ctx.tables.isRefereed(table.id);
     const name = this.ctx.users.get(body.user_id)?.name ?? '';
+    // The visitor holds the invite, so a refusal may say which kind of game it is.
+    const about = refereed ? {} : { no_referee: true, name: name.trim() === '' ? null : name };
     // At a table with a referee, the visitor becomes the member, so who the visitor was doesn't count.
     const visitor = refereed ? null : this.ctx.auth.visitor(request);
     if (visitor !== null && !this.mayComeInAs(table.id, body.user_id, visitor.id))
-      throw new ApiError('forbidden', "That didn't work.");
+      throw new ApiError('forbidden', NOT_OFFERED, { reason: 'not_offered', no_referee: true });
     if (this.ctx.hub.presence(table.id).online.includes(body.user_id)) {
       throw new ApiError(
         'rejoin_member_online',
         refereed
           ? 'That member is already online at the table, so you cannot rejoin as them right now.'
           : `${name} is in the game right now, so you can't come back as them.`,
+        about,
       );
     }
     if (this.approvers(table.id, body.user_id, false).length === 0) {
@@ -240,6 +244,7 @@ export class RejoinService {
         refereed
           ? "Only another referee can approve a referee's rejoin request, but this table has no other referee. The server host can still sign in from http://127.0.0.1 on the host machine."
           : 'Nobody is here to let you in. Ask again when a friend is playing.',
+        about,
       );
     }
     this.sweep();
@@ -255,6 +260,7 @@ export class RejoinService {
           refereed
             ? 'A rejoin request for that member is already pending. Wait for that request to finish.'
             : `Someone already asked to come back as ${name}. Try again after a friend answers.`,
+          about,
         );
       }
       this.endAsCancelled(pending, 'visitor');

@@ -338,6 +338,7 @@ describe('what the members of a game with no referee receive', () => {
     } as const;
     const wall = { command_type: 'move_party', direction: 'north' } as const;
     await alice.client.sendCommand(tableId, wall, undefined, walk);
+    await alice.client.sendCommand(tableId, { command_type: 'set_party_columns', columns: 9 });
     const next = { ...walk, id: randomUUID() };
     const east = { command_type: 'move_party', direction: 'east' } as const;
     const { revision } = await alice.client.sendCommand(tableId, east, undefined, next);
@@ -610,7 +611,7 @@ describe('what the members of a game with no referee receive', () => {
       expect(answer.status, route).toBeLessThan(500);
       answers[route] = answer.text.includes('"referee_required"')
         ? 'referee'
-        : answer.text.includes("That didn't work.")
+        : answer.text.includes('Only Alice can ')
           ? 'starter'
           : 'member';
     }

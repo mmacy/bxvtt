@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import type { CommandOutcome, RefereeView, SessionCommands, SessionInfo } from '@bxvtt/shared/bxapi';
 import type {
+  ActedFirst,
   AddMemberRequest,
   Arrival,
   Command,
@@ -20,6 +21,7 @@ import type {
   Seat,
   StoodIn,
   User,
+  StartGameRequest,
 } from '@bxvtt/shared/protocol';
 import {
   Arrival as ArrivalSchema,
@@ -30,7 +32,6 @@ import {
   redactForPlayers,
   type IsMember,
   orderSeat,
-  StartGameRequest,
   turnsEndedTogether,
   WALK_COMMANDS,
 } from '@bxvtt/shared/protocol';
@@ -49,7 +50,8 @@ import {
 import { invalidWalk } from '../activities';
 import type { Context } from '../context';
 import { num, str, strOrNull } from '../db';
-import { ApiError, notFound, parseWith } from '../errors';
+import { ApiError, notFound } from '../errors';
+import { BUSY, CHANGED_BEFORE } from '../game-words';
 import { checkHealth } from '../health';
 import { now } from '../ids';
 import type { GameRecord } from '../tables';
@@ -926,7 +928,16 @@ export class GameService {
       const refereed = this.ctx.tables.isRefereed(tableId);
       if (!refereed) {
         // A person who chooses the seed can play the same game twice and know what comes.
-        if (!this.ctx.config.allowGameSeeds) parseWith(StartGameRequest.omit({ seed: true }), request);
+        if (request.seed !== undefined && !this.ctx.config.allowGameSeeds) {
+          throw new ApiError(
+            'validation_error',
+            "This server doesn't accept a seed when a game with no referee begins. To allow one for tests, the server host sets `BXVTT_ALLOW_GAME_SEEDS` to `true`.",
+            {
+              reason: 'seed_not_allowed',
+              errors: [{ path: ['seed'], message: 'Not allowed on this server.' }],
+            },
+          );
+        }
         // The game took its adventure and its name when it was created.
         const own = strOrNull(this.ctx.tables.row(tableId) ?? {}, 'adventure_id');
         if (request.adventure_id !== own) notFound('adventure', request.adventure_id);
@@ -960,10 +971,15 @@ export class GameService {
       });
       // The game service can refuse an adventure it accepted before, such as after an update of its rules engine.
       // The server host fixes an adventure that came with the server, and the author fixes an uploaded one.
-      const refused =
-        request.adventure_id.startsWith('sample:') || request.adventure_id.startsWith('builtin-')
-          ? REFUSED_DOCUMENT.serverAdventure
-          : REFUSED_DOCUMENT.uploadedAdventure;
+      const included =
+        request.adventure_id.startsWith('sample:') || request.adventure_id.startsWith('builtin-');
+      const refused = included ? REFUSED_DOCUMENT.serverAdventure : REFUSED_DOCUMENT.uploadedAdventure;
+      // The people in a game with no referee can choose no other adventure for it.
+      const gameSource = refereed
+        ? null
+        : included
+          ? 'included'
+          : (this.ctx.personalAdventures.sourceOf(tableId) ?? 'added');
       // A session start also fails for a character that the game service now refuses. That message passes through.
       // In a game with no referee it passes only when it starts with the character or the party, because a message
       // that only quotes one of the words can describe a room that the party hasn't found.
@@ -978,12 +994,16 @@ export class GameService {
           error.code === 'not_found' &&
           error.body.resource === 'adventure';
         if (!lostSample)
-          throw toDocumentError(error, refused, { passNotFound: true, appliesTo: aboutAdventure });
+          throw toDocumentError(error, refused, {
+            passNotFound: true,
+            appliesTo: aboutAdventure,
+            gameSource,
+          });
         adventure = await this.ctx.adventures.resolve(tableId, request.adventure_id, true);
         session = await callBxapiWithDocument(
           () => this.ctx.bxapi.post<SessionInfo>('/v1/sessions', body(adventure.bxapiId)),
           refused,
-          { passNotFound: true, appliesTo: aboutAdventure },
+          { passNotFound: true, appliesTo: aboutAdventure, gameSource },
         );
       }
       let view: PlayerView;
@@ -1105,6 +1125,7 @@ export class GameService {
    * @param user - The person who restored it.
    * @param record - The adventure facts to record for the new session.
    * @param parts - What the server read of the new session, so that nothing can fail between the old game and the new.
+   * @param signInId - The sign-in of the browser that asked, or `null` when the server doesn't know it.
    */
   async moveToRestoredLocked(
     tableId: string,
@@ -1113,6 +1134,7 @@ export class GameService {
     user: User,
     record: Omit<GameRecord, 'mode' | 'ended' | 'started_at'>,
     parts: SessionParts,
+    signInId: string | null = null,
   ): Promise<LiveGame> {
     this.ctx.db.transaction(() => {
       this.ctx.tables.setGame(tableId, {
@@ -1134,15 +1156,20 @@ export class GameService {
     // The session the restore replaced is unreachable now. Its saves are documents of their own, so they stay.
     await this.ctx.janitor.retireSessionsLocked(tableId);
     const name = personName(this.ctx, user.id);
-    this.ctx.hub.broadcast(tableId, {
-      type: 'notice',
-      code: 'game_restored',
-      detail: this.ctx.tables.words(
-        tableId,
-        'The referee restored a saved game.',
-        name === null ? 'Play continues from a save.' : `${name} restored a save.`,
-      ),
-    });
+    this.ctx.hub.broadcast(
+      tableId,
+      {
+        type: 'notice',
+        code: 'game_restored',
+        detail: this.ctx.tables.words(
+          tableId,
+          'The referee restored a saved game.',
+          name === null ? 'Play continues from a save.' : `${name} restored a save.`,
+        ),
+      },
+      // The person who restores a save of a game with no referee sees it happen in that browser.
+      this.ctx.tables.isRefereed(tableId) ? null : signInId,
+    );
     this.ctx.tables.broadcastTable(tableId);
     await this.pushStateLocked(tableId);
     await this.battle.pushLocked(tableId);
@@ -1285,7 +1312,7 @@ export class GameService {
     const first = this.ctx.tables.isRefereed(live.tableId)
       ? null
       : firstToAct(this.ctx, live, expected, userId);
-    throw new ApiError('revision_conflict', this.changedFirst(live.tableId), {
+    throw new ApiError('revision_conflict', this.changedFirst(live.tableId, first), {
       revision: live.revision,
       ...(first === null ? {} : { acted_first: first }),
     });
@@ -1798,22 +1825,23 @@ export class GameService {
     if (userId !== null) this.notifyConflict(live.tableId, userId);
   }
 
-  /** Why an action that lost a race wasn't applied. */
-  private changedFirst(tableId: string): string {
+  /**
+   * Why an action that lost a race wasn't applied.
+   *
+   * @param tableId - The table ID.
+   * @param first - Whose command came first, when the refusal says so.
+   */
+  private changedFirst(tableId: string, first: ActedFirst | null = null): string {
     return this.ctx.tables.words(
       tableId,
       'The table updated before your action went through. Check the current state and try again.',
-      'The game changed before your action went through. Look at what changed, then try again.',
+      first === null ? CHANGED_BEFORE.unnamed : CHANGED_BEFORE.named,
     );
   }
 
   /** Why an action has to wait for another one. */
   private busy(tableId: string): string {
-    return this.ctx.tables.words(
-      tableId,
-      'This table is busy processing another action. Try again in a moment.',
-      'The game is busy with another action. Try again in a moment.',
-    );
+    return this.ctx.tables.words(tableId, BUSY.table, BUSY.game);
   }
 
   private notifyConflict(tableId: string, userId: string): void {

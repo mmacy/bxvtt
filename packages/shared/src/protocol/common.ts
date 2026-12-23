@@ -21,6 +21,8 @@ export const LIMITS = {
   tableName: 80,
   /** Longest description, hook, or town text of an adventure that a person adds, in characters. */
   adventureText: 10_000,
+  /** Most hooks of an adventure that a person adds. */
+  adventureHooks: 20,
   /** Longest chat message, whisper, or dice command, in characters. */
   feedText: 2000,
   /** Most recipients of one whisper. */
