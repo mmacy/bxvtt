@@ -43,7 +43,7 @@ describe('JoinPage', () => {
   beforeEach(() => {
     localStorage.clear();
     api = createFakeApi();
-    api.lookupRejoin.mockResolvedValue({ table_name: table.name, members: [] });
+    api.lookupRejoin.mockResolvedValue({ table_name: 'Moor', members: [] });
     useIdentity.setState({ status: 'anonymous', user: null, token: null, notice: null, lastName: null });
   });
 
