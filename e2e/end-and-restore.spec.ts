@@ -255,7 +255,7 @@ test('a question goes when the party falls, and everyone has the saves of the en
   for (const { page } of [ana, ben]) await openGame(page, started.tableId);
   await restoreFromMenu(ana.page);
   await expect(ben.page.getByRole('button', { name: 'Agree' })).toBeVisible();
-  await lose(ben, started);
+  await lose(ana, started);
 
   for (const { page } of [ana, ben]) {
     await expect(fallen(page)).toBeVisible({ timeout: 20_000 });
