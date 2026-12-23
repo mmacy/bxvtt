@@ -781,7 +781,7 @@ describe('rate limits and quotas', () => {
     const kept = await creator.client.createTable({ name: 'Kept', host_key: 'correct-horse' });
     const given = await creator.client.createTable({ name: 'Given', host_key: 'correct-horse' });
     const full = (error: unknown) =>
-      isProblem(error, 'forbidden') && /Delete table from its table menu/.test(error.problem.detail);
+      isProblem(error, 'forbidden') && /Delete one first\.$/.test(error.problem.detail);
     await expect(creator.client.createTable({ name: 'Third', host_key: 'correct-horse' })).rejects.toSatisfy(
       full,
     );

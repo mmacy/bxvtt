@@ -46,9 +46,9 @@ import { ApiError, notFound, parseBody } from './errors';
 import { requireHostKey } from './host-key';
 import { newId, newInviteCode, normalizeInviteCode, now } from './ids';
 import { READY_MADE_LEVEL, readyMadeSize } from './ready-made';
-import { rateLimited } from './auth';
+import { tooFast } from './auth';
 import { HEIR } from './places';
-import { addressKey } from './util';
+import { addressKey, countOf } from './util';
 
 /** What the server remembers about a table's current game, in the `game_json` column. */
 export interface GameRecord {
@@ -982,7 +982,7 @@ export class TableStore {
     if (outcome === 'last_referee') {
       throw new ApiError(
         'last_referee',
-        "You are the table's only referee. Promote another member to referee before leaving.",
+        "You are the table's only referee. Make another member a referee before you leave.",
       );
     }
     if (this.members(tableId).length === 1) this.ctx.places.returnAll(tableId);
@@ -1082,8 +1082,8 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
       throw new ApiError(
         'forbidden',
         noReferee
-          ? `You already have ${created} ${created === 1 ? 'game' : 'games'} that you started, which is the limit. Delete one you no longer play.`
-          : `You're the referee of ${created} ${created === 1 ? 'table' : 'tables'} that you created, which is the limit for one person. To make room, open a table you no longer use and choose Delete table from its table menu.`,
+          ? `You can keep ${countOf(ctx.config.quotas.tablesPerUser, 'game')} that you started. Delete one first.`
+          : `You can keep ${countOf(ctx.config.quotas.tablesPerUser, 'table')} that you created. Delete one first.`,
       );
     }
   };
@@ -1246,8 +1246,7 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
   app.post('/api/join', async (request) => {
     const user = ctx.auth.user(request);
     const retry = ctx.limits.join.take(addressKey(request.clientIp));
-    if (retry > 0)
-      throw rateLimited('Too many invite code attempts from this IP address. Try again later.', retry);
+    if (retry > 0) throw tooFast('Too many tries at an invite link.', retry);
     const body = parseBody(JoinTableRequest, request);
     const row = ctx.db.get(
       'SELECT id FROM tables WHERE invite_code = ?',
@@ -1291,10 +1290,7 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
     const current = tables.roleOf(tableId, userId);
     if (current === null) notFound('member', userId);
     if (current === 'referee' && body.role === 'player' && tables.refereeCount(tableId) === 1) {
-      throw new ApiError(
-        'last_referee',
-        'Every table needs at least one referee. Promote another member to referee first.',
-      );
+      throw new ApiError('last_referee', 'Every table needs a referee. Make another member a referee first.');
     }
     if (current !== body.role) {
       ctx.db.run(
@@ -1352,11 +1348,7 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
   /** Takes one roster offer from a user's budget, which keeps an offer and a withdrawal from filling the feed. */
   const takeOffer = (userId: string): void => {
     const retry = ctx.limits.rosterOffers.take(userId);
-    if (retry > 0)
-      throw rateLimited(
-        'You are offering and withdrawing characters too quickly. Wait a moment and try again.',
-        retry,
-      );
+    if (retry > 0) throw tooFast('You are offering and withdrawing characters too quickly.', retry);
   };
 
   app.post('/api/tables/:tableId/roster', async (request) => {
@@ -1373,14 +1365,7 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
         body.character_id,
       );
       if (existing !== undefined)
-        throw new ApiError(
-          'duplicate_character',
-          tables.words(
-            tableId,
-            'That character is already on the party roster.',
-            'That character is already in the party.',
-          ),
-        );
+        throw new ApiError('duplicate_character', 'That character is already in the party.');
       tables.checkRosterRoom(tableId);
       if (tables.game(tableId) !== null) takeOffer(user.id);
       tables.addRosterEntry(tableId, body.character_id, user.id);

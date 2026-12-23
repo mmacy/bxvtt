@@ -154,7 +154,7 @@ export function ActionsSection() {
                     label: 'Make player',
                     icon: 'user',
                     disabled: true,
-                    disabledReason: 'Every table needs a referee. Make another member a referee first.',
+                    disabledReason: 'Every table needs a referee.',
                   },
                   { label: 'Remove from table', icon: 'log-out', danger: true },
                 ]}

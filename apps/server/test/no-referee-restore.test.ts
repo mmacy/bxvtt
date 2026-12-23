@@ -407,7 +407,7 @@ describe('the save that the server makes first', () => {
     refuseSaves();
     await cass.client.answerRestore(game.id, question.id, 'agree');
     await bob.client.answerRestore(game.id, question.id, 'agree');
-    const detail = "The game couldn't save this moment first, so nothing changed. Try again.";
+    const detail = "The game couldn't save this moment first, so nothing changed.";
     expect(await ended(game.tabs.alice)).toMatchObject({
       reason: 'failed',
       problem: { code: 'restore_not_saved', detail },

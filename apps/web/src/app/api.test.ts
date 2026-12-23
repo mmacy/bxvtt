@@ -18,9 +18,10 @@ describe('describeProblem', () => {
           detail: 'The server says why.',
         }),
       );
-      if (message.title === "That didn't work") generic.push(code);
+      // Three requests that no screen should send share the title, and tell the reader only to reload.
+      if (message.title === "That didn't work" && message.detail !== 'Reload the page.') generic.push(code);
     }
-    // A code without its own text here falls through to "That didn't work". Add a line to FIXED in api.ts.
+    // A code without its own text here falls through to "That didn't work. Try again." Add a line to FIXED in api.ts.
     expect(generic).toEqual([]);
   });
 
@@ -106,7 +107,7 @@ describe('describeProblem', () => {
     toast.clear();
   });
 
-  it('tells the player the server may be restarting when a proxy answers for it', () => {
+  it('tells the player to wait when a proxy answers for the server', () => {
     const message = describeProblem(
       new BxvttProblemError({
         type: 'about:blank',
@@ -117,7 +118,7 @@ describe('describeProblem', () => {
       }),
     );
     expect(message.title).toBe("The bxvtt server isn't responding");
-    expect(message.detail).toMatch(/starting or restarting/);
+    expect(message.detail).toBe('Wait a few seconds and try again.');
   });
 
   it.each([
@@ -142,9 +143,7 @@ describe('describeProblem', () => {
       }),
     );
     expect(message.title).toBe('The game service is out of date');
-    expect(message.detail).toBe(
-      "Games can't run until it's updated. Ask the server host to update the game service.",
-    );
+    expect(message.detail).toBe("Games can't run until the server host updates it.");
   });
 
   it('keeps the retry sentence by default, and leaves it out beside a Try again control', () => {
@@ -272,10 +271,10 @@ describe('describeProblem in a game with no referee', () => {
       '',
     ]);
     // An adventure that a game had is as gone as anything else.
-    const gone = "That's no longer here. Reload the page to see the game as it is now.";
+    const gone = "That's no longer here. Reload the page.";
     expect(read('not_found', { resource: 'adventure' }, gone)).toEqual([
       "That's no longer here",
-      'Reload the page to see the game as it is now.',
+      'Reload the page.',
     ]);
     expect(read('duplicate_character', {}, 'That character is already in the party.')).toEqual([
       'That character is already in the party',

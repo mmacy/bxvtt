@@ -57,18 +57,32 @@ Give each state one signal. Don't pair a success icon with an error message, and
 
 ## Writing
 
-These rules apply to UI strings, documentation, code comments, and commit messages.
+These rules apply to UI strings, documentation, code comments, and commit messages. The first five apply to all of it, and the rest to UI strings.
 
 - Invoke the `clauterize` skill before you write prose, and read `~/.claude/skills/clauterize/references/tells.md`. When the skill asks whether to edit in place or rewrite, the answer is to write for the reader.
 - Use sentence case for every heading, button, tab, label, and menu item.
 - Never use em dashes or en dashes. Use plain declarative sentences, one idea each, in the present tense and active voice. Address the reader as *you*.
-- UI text says what happened or why something won't work, in the game's terms. Add the next step only when the player can take it now and the controls on screen don't already show it. An error states the cause, such as "Wren isn't in the front rank." Never show a raw code, an ID such as `character-0003`, or a stack trace in the main interface.
-- Fit the text to the element. A label or tab is one to three words. A badge is one or two words. A disabled reason or a refusal is one sentence, two at most. A hint under a control is one sentence. Longer help belongs in the compendium, not on the play screen.
-- Never name the machinery: session, server, preview, declaration (as a noun), cache, feature, handle, or code. Say action, declare, treasure, the round.
-- A message about a failure the host has to fix, such as an unreachable server or full storage, names the real parts (the server, the server host, the game service), says what the host does, and says what everyone else does, such as ask the host. Text a player reads during play still never names them.
-- Don't explain a rule the player didn't break. A refusal states the cause once and doesn't restate the general rule. Never write a number or limit that bxapi owns, such as a to-hit bonus or a daily limit, unless a bxapi field supplies it. When you leave a number out, describe the choice in the game's terms, such as "Strike a monster that hasn't noticed Wren", and don't stand in for the number with a vague word such as stronger or better.
-- Say each fact once, in one element. If a badge, a disabled control, or a row status already shows a state, don't repeat it in a sentence beside it.
-- Never use a game verb (Hide, Search, Rest, Turn, Close in) for an interface action. Interface toggles say Collapse, Expand, Close, or Show more.
-- The feed narrates in the third person, by character and party. Controls, hints, and reasons address the player as *you*.
 - Use the game's vocabulary as B/X does: referee (not GM or DM), party, marching order, caller, turn (10 minutes), round (10 seconds), hit points, armour class.
 - Don't hard-wrap Markdown paragraphs.
+- Put every string through four tests, in this order:
+  1. Does the screen need text there at all? Prefer no text to a hint, and a label to a sentence.
+  2. Does each word survive being cut? If the meaning stays without a word, cut it.
+  3. Would the 1981 Basic rulebook, or a computer game of that decade, print it?
+  4. Is it true in every case the code can reach?
+- Don't pitch. No string sells the product, praises the player, or says what a screen is for.
+- Leave out reassurance, advice, and exclamation marks, and "yet", "now", "for now", "first", "at once", "just", and "simply" when the sentence stands without them.
+- A refusal or a disabled reason is its cause, in one sentence: "Wren isn't in the front rank." It doesn't restate the refused act or the general rule.
+- Name a next step only when a control on screen offers it, and check that the control exists. A failure the host has to fix, such as full storage, instead says what to ask the host and names the real parts: the server, the server host, the game service. Other text a player reads during play never names them.
+- Say each fact once, in one element. A sentence never repeats what a badge, a disabled control, or a row shows.
+- A label or tab is one to three words, and a badge is one or two. Longer help belongs in the compendium.
+- A hint appears only for a fact the label can't hold, in one sentence. A tooltip is a label, never a sentence, and a button that shows its label has none.
+- A field has no example as a placeholder, and no hint has a purpose clause, such as "to find it later" or "so that".
+- A notice appears only when the screen doesn't already show the result. "Invite link copied" stays, and "Profile saved" goes.
+- A confirmation asks one question and says what is lost, if anything is. Its buttons are the act and **Cancel**: "Delete this game?", with **Delete game**.
+- An empty list is a short title, such as "No saves".
+- One thing has one name everywhere. The first page is **Home**, every wait is "Loading", and every close button is **Close**.
+- Never write a number or a time that a field doesn't supply, such as a to-hit bonus or a limit from the server's settings. Don't stand in for it with a vague word such as stronger. Describe the choice: "Strike a monster that hasn't noticed Wren".
+- Never show a raw code, an ID such as `character-0003`, or a stack trace, and never name the machinery: session, server, preview, declaration (as a noun), cache, feature, handle, or code. Say action, declare, treasure, the round.
+- Never use a game verb (Hide, Search, Rest, Turn, Close in) for an interface action. Interface toggles say Collapse, Expand, Close, or Show more.
+- The story narrates in the third person, by character and party. Controls, hints, and reasons address the player as *you*.
+- Delete a string that has no caller.

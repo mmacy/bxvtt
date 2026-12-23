@@ -463,7 +463,7 @@ export class SaveService {
       this.ctx.log.warn({ err: error, table: tableId }, 'could not save before a restore');
       throw new ApiError(
         'restore_not_saved',
-        "The game couldn't save this moment first, so nothing changed. Try again.",
+        "The game couldn't save this moment first, so nothing changed.",
       );
     }
   }

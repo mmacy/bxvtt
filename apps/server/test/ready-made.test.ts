@@ -299,7 +299,7 @@ describe('a ready-made party', () => {
     const { id } = await eve.client.createTable({ kind: 'no_referee', adventure_id: BARROW });
     const problem = await problemFrom(eve.client.rollParty(id, { size: 3 }));
     expect(problem).toMatchObject({ code: 'rate_limited', reason: 'rolling_fast', retry_after: 30 });
-    expect(problem.detail).toBe("You're rolling too quickly. Wait 30 seconds, then roll again.");
+    expect(problem.detail).toBe("You're rolling too quickly. Wait 30 seconds.");
     expect((await eve.client.getTable(id)).roster).toHaveLength(2);
     // The rolls for a character that she makes herself have the same limit, and the same words.
     const roll = await eve.client.rollAbilities(id);

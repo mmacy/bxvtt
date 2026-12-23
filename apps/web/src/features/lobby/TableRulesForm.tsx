@@ -32,6 +32,7 @@ import {
   hasStandardPlayRules,
   matchCreationPreset,
   playRuleDescription,
+  hintIsAbove,
   playRuleHint,
   playRulesOf,
   selectRulePatch,
@@ -409,6 +410,7 @@ function PlayRuleRow({
         label={rule.label}
         description={rule.description}
         hint={hint}
+        hintIsAbove={hintIsAbove(rule.key, ruleset)}
         labelPosition="start"
         readOnly={saving}
         checked={ruleset[rule.key]}

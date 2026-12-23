@@ -167,10 +167,7 @@ export function TableSettingsSummary() {
             {option('tactical_side_turns')}
             <RuleHint hint={playRuleHint('tactical_side_turns', play)} />
           </Row>
-          <Row label="Back-stab in melee">
-            {play.back_stab_engaged_foe ? 'On' : 'Off'}
-            <RuleHint hint={playRuleHint('back_stab_engaged_foe', play)} />
-          </Row>
+          <Row label="Back-stab in melee">{play.back_stab_engaged_foe ? 'On' : 'Off'}</Row>
           <Row label="Optional rules">
             <RulesOn ruleset={play} group="optional" inGame={inGame} />
           </Row>

@@ -1,19 +1,14 @@
 import type { FastifyRequest } from 'fastify';
 import type { ProblemAct } from '@bxvtt/shared/protocol';
 import { HOST_KEY_HEADER } from '@bxvtt/shared/protocol';
-import { rateLimited } from './auth';
+import { tooFast } from './auth';
 import type { Context } from './context';
 import { ApiError } from './errors';
 import { secretsEqual } from './ids';
 import { addressKey } from './util';
 
-/** What needs the host key, with the sentence for a request that has none. */
-const NEEDS_KEY = {
-  create_table: 'Enter the host key from the server host to create a table.',
-  start_game: 'Enter the host key from the server host to start a game.',
-  add_adventure: 'Enter the host key from the server host to add an adventure.',
-  roll_dungeon: 'Enter the host key from the server host to roll a dungeon.',
-} as const satisfies Partial<Record<ProblemAct, string>>;
+/** What needs the host key. */
+type KeyedAct = Extract<ProblemAct, 'create_table' | 'start_game' | 'add_adventure' | 'roll_dungeon'>;
 
 /**
  * Checks the host key of a request that stores something large or makes a table. It passes when the server has no key.
@@ -28,15 +23,14 @@ export function requireHostKey(
   ctx: Context,
   request: FastifyRequest,
   given: string | undefined,
-  act: keyof typeof NEEDS_KEY,
+  act: KeyedAct,
 ): void {
   if (ctx.config.hostKey === null) return;
   // The limit applies before the comparison, so an address that has guessed too often can't learn
   // whether its next guess is right.
   const key = addressKey(request.clientIp);
   const blocked = ctx.limits.failedHostKey.peek(key);
-  if (blocked > 0)
-    throw rateLimited('Too many incorrect host key attempts from this IP address. Try again later.', blocked);
+  if (blocked > 0) throw tooFast('Too many wrong host keys.', blocked);
   if (given !== undefined && secretsEqual(given, ctx.config.hostKey)) return;
   if (given !== undefined) ctx.limits.failedHostKey.take(key);
   const wrong = given !== undefined;
@@ -44,7 +38,7 @@ export function requireHostKey(
     'host_key_required',
     wrong && act !== 'create_table'
       ? "That host key isn't right. Check it with the server host."
-      : NEEDS_KEY[act],
+      : 'Enter the host key from the server host.',
     { reason: wrong ? 'key_wrong' : 'key_missing', act },
   );
 }
