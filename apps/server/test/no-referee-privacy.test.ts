@@ -310,7 +310,8 @@ describe('what the members of a game with no referee receive', () => {
 
   /**
    * Takes the party from the town into the mill while the two see what the other is doing: Bob opens a place in town,
-   * Alice sets out on a walk that Bob stops, and Alice tries something that the game refuses.
+   * Alice sets out on a walk that Bob stops, and Alice tries something that the game refuses. Then she sends a step of
+   * the stopped walk, and an action that comes after one of Bob's.
    */
   const tellEachOther = async (tableId: string): Promise<void> => {
     const [alices, bobs] = connections.slice(-2);
@@ -328,15 +329,17 @@ describe('what the members of a game with no referee receive', () => {
     const wall = { command_type: 'move_party', direction: 'north' } as const;
     await alice.client.sendCommand(tableId, wall, undefined, walk);
     const next = { ...walk, id: randomUUID() };
-    await alice.client.sendCommand(
-      tableId,
-      { command_type: 'move_party', direction: 'east' },
-      undefined,
-      next,
-    );
+    const east = { command_type: 'move_party', direction: 'east' } as const;
+    const { revision } = await alice.client.sendCommand(tableId, east, undefined, next);
     bobs?.connection.stopWalk(alice.id);
     await waitFor(() => count('walk_stopped') > 0);
+    const late = alice.client.sendCommand(tableId, east, revision, next);
+    await expect(late).rejects.toMatchObject({ problem: { code: 'walk_stopped', stopped_by: bob.id } });
     await must(bob, tableId, { command_type: 'move_party', direction: 'west' });
+    const crossed = alice.client.sendCommand(tableId, east, revision);
+    await expect(crossed).rejects.toMatchObject({
+      problem: { code: 'revision_conflict', acted_first: { user_id: bob.id } },
+    });
     const { entries } = await bob.client.getFeed(tableId, { limit: 20 });
     expect(entries.some((entry) => entry.kind === 'system' && entry.code === 'action_refused')).toBe(true);
   };

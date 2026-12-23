@@ -149,6 +149,7 @@ export class ActivityService {
       this.end(tableId, userId);
       return;
     }
+    this.ctx.away.update(tableId);
     const live = this.ctx.game.held(tableId);
     if (live === null || !shows(live.view, activity) || this.ctx.away.isAway(tableId, userId)) return;
     this.set(live, userId, { activity, walkId: null, socket });
@@ -168,6 +169,7 @@ export class ActivityService {
     const { tableId } = live;
     const over = this.games.get(tableId)?.over.get(user.id)?.get(walk.id);
     if (over !== undefined) throw this.refusal(tableId, over);
+    this.ctx.away.update(tableId);
     checkHere(this.ctx, tableId, user);
     const activity: WalkActivity = {
       kind: 'walk',

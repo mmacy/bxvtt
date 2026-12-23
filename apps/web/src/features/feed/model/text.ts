@@ -6,6 +6,8 @@ import {
   classInSentence,
   classLabel,
   commandInfo,
+  describeRecordedRejections,
+  extendContextWithEntryNames,
   lowerFirst,
   memberName,
   nameInSentence,
@@ -109,7 +111,10 @@ export function systemSentence(entry: SystemEntry, nameOf: NameOf, ctx: TextCont
     case 'member_back':
       return `${subject} is back.`;
     case 'action_refused':
-      return `${actor} tried to ${commandInfo(param(entry, 'command_type') ?? '').phrase}. ${param(entry, 'refusal') ?? ''}`.trim();
+      return `${actor} tried to ${commandInfo(param(entry, 'command_type') ?? '').phrase}. ${describeRecordedRejections(
+        entry.rejections ?? [],
+        extendContextWithEntryNames(ctx, entry.names),
+      )}`.trim();
     case 'caller_changed':
       return param(entry, 'user_id') === null
         ? 'The party no longer has a caller.'

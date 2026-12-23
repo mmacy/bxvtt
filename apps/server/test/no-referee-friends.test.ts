@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { BxvttProblemError } from '@bxvtt/shared/client';
 import type {
   Command,
@@ -9,6 +9,12 @@ import type {
   TownPlaceActivity,
   WalkStep,
 } from '@bxvtt/shared/protocol';
+import {
+  describeRecordedRejections,
+  emptyContext,
+  extendContextWithEntryNames,
+  type TextContext,
+} from '@bxvtt/shared/text';
 import { ACTIVITY_MS } from '../src/activities';
 import type { Clock } from '../src/util';
 import type { TestConnection, TestServer, TestUser } from './helpers';
@@ -83,6 +89,11 @@ function refusals({ messages }: TestConnection): SystemEntry[] {
       ? [message.entry]
       : [],
   );
+}
+
+/** A text context that knows only the names in an entry. */
+function namesOnly(entry: SystemEntry | undefined): TextContext {
+  return extendContextWithEntryNames(emptyContext(), entry?.names);
 }
 
 /** A new walk on the mill's floor. */
@@ -303,6 +314,60 @@ describe('what the people in a game with no referee see of each other', () => {
       await waitFor(() => shown(bobs).length === 0);
     });
 
+    it('stops after the step that was on its way', async () => {
+      const { id, alices, bobs } = await inTheMill();
+      const walk = walkTo({ kind: 'way_out' });
+      const { game } = server.server.ctx;
+      const execute = game.executeLocked.bind(game);
+      vi.spyOn(game, 'executeLocked').mockImplementationOnce(async (...step) => {
+        bobs.connection.stopWalk(alice.id);
+        await received(alices, 'walk_stopped');
+        return execute(...step);
+      });
+      const [first, second] = await Promise.all([
+        alice.client.sendCommand(id, WEST, undefined, walk),
+        // This one waits for the first, and Bob's stop comes before its turn.
+        problemOf(alice.client.sendCommand(id, WEST, undefined, walk)),
+      ]);
+      expect(first.accepted).toBe(true);
+      expect(second).toMatchObject({ code: 'walk_stopped', stopped_by: bob.id });
+      expect((await alice.client.getGame(id)).revision).toBe(first.revision);
+      expect(shown(bobs)).toEqual([]);
+    });
+
+    it('holds after a second stop, and ignores a stop from someone who left', async () => {
+      const { id, alices, bobs } = await inTheMill();
+      const walk = walkTo({ kind: 'way_out' });
+      await alice.client.sendCommand(id, WEST, undefined, walk);
+      bobs.connection.stopWalk(alice.id);
+      bobs.connection.stopWalk(alice.id);
+      await settled(bobs, alices);
+      expect(alices.messages.filter((message) => message.type === 'walk_stopped')).toHaveLength(1);
+      expect(await problemOf(alice.client.sendCommand(id, WEST, undefined, walk))).toMatchObject({
+        code: 'walk_stopped',
+        stopped_by: bob.id,
+      });
+
+      const next = walkTo({ kind: 'way_out' });
+      await alice.client.sendCommand(id, WEST, undefined, next);
+      await bob.client.leaveTable(id);
+      bobs.connection.stopWalk(alice.id);
+      await settled(alices);
+      expect((await alice.client.sendCommand(id, EAST, undefined, next)).accepted).toBe(true);
+    });
+
+    it("doesn't start for a person who stepped away", async () => {
+      const { id, bobs } = await inTheMill();
+      await alice.client.setAway(id, true);
+      const walk = walkTo({ kind: 'way_out' });
+      expect(await problemOf(alice.client.sendCommand(id, WEST, undefined, walk))).toMatchObject({
+        code: 'forbidden',
+      });
+      await alice.client.setAway(id, false);
+      expect((await alice.client.sendCommand(id, WEST, undefined, walk)).accepted).toBe(true);
+      await waitFor(() => shown(bobs).length > 0);
+    });
+
     it('goes only to a place that the party knows, and is only a step', async () => {
       const { id, bobs } = await inTheMill();
       const { revision } = await alice.client.getGame(id);
@@ -342,16 +407,47 @@ describe('what the people in a game with no referee see of each other', () => {
           expect.objectContaining({
             user_id: alice.id,
             visibility: 'everyone',
-            params: { command_type: 'move_party', refusal: expect.stringMatching(/^[A-Z].*\.$/) as string },
+            params: { command_type: 'move_party' },
+            // The browser words the refusal, as it words the game's events.
+            rejections: [{ code: 'exploration.move.blocked', params: { direction: 'north' } }],
           }),
         ]);
       }
+      // Two refusals by turns are still the same two.
+      const south: Command = { command_type: 'move_party', direction: 'south' };
+      for (const command of [south, NORTH, south, NORTH])
+        expect((await alice.client.sendCommand(id, command)).accepted).toBe(false);
+      await settled(bobs);
+      expect(refusals(bobs)).toHaveLength(2);
       const { entries } = await bob.client.getFeed(id, { limit: 5 });
       expect(entries.at(-1)).toMatchObject({ kind: 'system', code: 'action_refused' });
       // The same wall after the party moved is news again.
       await alice.client.sendCommand(id, WEST);
       await alice.client.sendCommand(id, NORTH);
-      await waitFor(() => refusals(bobs).length === 2);
+      await waitFor(() => refusals(bobs).length === 3);
+    });
+
+    it('names the member it is about, as the players know them', async () => {
+      const { id, bobs } = await inTheMill();
+      const search = { command_type: 'search', character_id: 'character-0001', kind: 'secret_doors' };
+      // Each search that the game accepts changes the game, and the second one here is refused.
+      const first = await bob.client.sendCommand(id, search);
+      const second = await bob.client.sendCommand(id, search);
+      expect([first.accepted, second.accepted]).toEqual([true, false]);
+      await waitFor(() => refusals(bobs).length === 1);
+      const [entry] = refusals(bobs);
+      expect(entry).toMatchObject({ user_id: bob.id, names: { members: { 'character-0001': 'Wren' } } });
+      expect(describeRecordedRejections(entry?.rejections ?? [], namesOnly(entry))).toMatch(
+        /^Wren has already/,
+      );
+    });
+
+    it('stays out of the feed of a game that a person plays alone', async () => {
+      const { id, alices } = await inTheMill();
+      await bob.client.leaveTable(id);
+      expect((await alice.client.sendCommand(id, NORTH)).accepted).toBe(false);
+      await settled(alices);
+      expect(refusals(alices)).toEqual([]);
     });
 
     it('of an order for one member stays with the sender', async () => {
@@ -396,6 +492,15 @@ describe('what the people in a game with no referee see of each other', () => {
     const own = await problemOf(bob.client.sendCommand(id, EAST, revision));
     expect(own.code).toBe('revision_conflict');
     expect(own).not.toHaveProperty('acted_first');
+    // After more commands than the server looks through, it names nobody and not the wrong person.
+    for (let i = 0; i < 50; i += 1)
+      await bob.client.sendCommand(id, {
+        command_type: 'turn_party',
+        facing: i % 2 === 0 ? 'north' : 'east',
+      });
+    const late = await problemOf(alice.client.sendCommand(id, EAST, revision));
+    expect(late.code).toBe('revision_conflict');
+    expect(late).not.toHaveProperty('acted_first');
   });
 
   it('does none of it at a table with a referee', async () => {

@@ -257,15 +257,16 @@ A notice contains only IDs and positions, and the server relays one only when th
 
 A notice ends when the person's browser says so, when the connection that opened it closes, when the person goes away, when the game makes it untrue (the party leaves the town or the level, or a fight starts), and 10 seconds after its last renewal.
 
-**A walk is a series of ordinary commands.** The browser sends the same `walk`, with an ID that it makes up, in each `move_party` and `open_door` of the walk. The first step starts the notice and each later step renews it. Any member can stop the walk. The server then remembers that the walk is over, and refuses every later step that has its ID with `walk_stopped`. It checks the ID under the table's lock before it sends the step to `bxapi`, so a browser that ignores the stop can't continue that walk. The same check ends a walk after someone else acts for the party, and after `bxapi` refuses a step. A step without a `walk` is an ordinary move, which anyone who may act for the party can make at any time.
+**A walk is a series of ordinary commands.** The browser sends the same `walk`, with an ID that it makes up, in each `move_party` and `open_door` of the walk. The first step starts the notice and each later step renews it. Any member can stop the walk. The server then remembers that the walk is over, and refuses every later step that has its ID with `walk_stopped`. It checks the ID under the table's lock before it sends the step to `bxapi`, so a browser that ignores the stop can't continue that walk. The same check ends a walk after someone else acts for the party, and after `bxapi` refuses a step. A step without a `walk` is an ordinary move, which anyone who may act for the party can make at any time. A person who stepped away can't walk the party until they come back.
 
-**A refused decision goes to everyone.** When `bxapi` refuses a `party` command that names no member to act, `SharedRefusals` in `apps/server/src/game/shared-refusals.ts` adds an `action_refused` notice to the feed, with the person, the command type, and the refusal in the words a player reads. The sender also gets the refusal as the answer to the request. These refusals stay with the sender:
+**A refused decision goes to everyone.** When `bxapi` refuses a `party` command that names no member to act, `SharedRefusals` in `apps/server/src/game/shared-refusals.ts` adds an `action_refused` notice to the feed. Like a `game` entry, the notice contains codes, params, and names, and each browser turns them into a sentence. The server stores only the params that the sentence uses. The sender also gets the refusal as the answer to the request. These refusals stay with the sender:
 
 - A refused order for one member, and a refused battle round, which is a refusal of someone's declaration.
 - A refusal that repeats an ID from the command that isn't in the player view, because the sender can write anything there.
+- Every refusal while only one person is in the game.
 - The same refusal of the same command by the same person while nothing in the game has changed, and more than 10 refusals of one person in a minute.
 
-**When two acts cross,** the `revision_conflict` that the second person gets has `acted_first`: the person whose command came first and the `seq` of its feed entry.
+**When two acts cross,** the `revision_conflict` that the second person gets has `acted_first`: the person whose command came first and the `seq` of its feed entry. The server leaves `acted_first` out when it can't name the right person: when nobody else has sent a command since, when nobody else has acted since a restore, when `bxapi` reports the conflict itself, and when 50 or more commands came between.
 
 A table with a referee has none of this. `apps/server/test/no-referee-friends.test.ts` tests each rule.
 

@@ -1,9 +1,10 @@
 import type { ActedFirst, Command, PlayerView, Rejection } from '@bxvtt/shared/protocol';
-import { contextFromPlayerView, describeRejectionsText } from '@bxvtt/shared/text';
+import { contextFromPlayerView, recordRejections } from '@bxvtt/shared/text';
 import type { Context } from '../context';
-import { num, str } from '../db';
+import { num, str, strOrNull } from '../db';
 import { RateLimiter } from '../util';
 import { type CommandInfo, memberOf } from './classify';
+import { dungeonNames, entryNames, itemNames } from './labels';
 import type { LiveGame } from './service';
 
 /** The most refusals of one person that the feed takes, for a person who tries a stuck door again and again. */
@@ -44,8 +45,8 @@ function repeatsSender(
 /** Tells everyone in a game with no referee when the game refuses something that a person tried for the party. */
 export class SharedRefusals {
   private readonly limiter = new RateLimiter(REFUSALS_PER_PERSON);
-  /** The last refusal that the feed took from each person, so that one repeated at the same revision adds nothing. */
-  private readonly last = new Map<string, string>();
+  /** The refusals that the feed took from each person in one state of the game, so that a repeated one adds nothing. */
+  private readonly told = new Map<string, { state: string; refusals: Set<string> }>();
 
   /**
    * @param ctx - The server's services.
@@ -53,8 +54,8 @@ export class SharedRefusals {
   constructor(private readonly ctx: Context) {}
 
   /**
-   * Adds a refused decision of the party to the feed. A refused order for one member stays with its sender, and so does
-   * every refusal at a refereed table.
+   * Adds a refused decision of the party to the feed, as codes and names that each browser words. A refused order for one
+   * member stays with its sender, and so does every refusal at a refereed table and in a game that a person plays alone.
    *
    * @param live - The game, which the refusal left as it was.
    * @param userId - Who tried.
@@ -73,14 +74,24 @@ export class SharedRefusals {
     if (info.class !== 'party' || memberOf(command, info.memberField) !== undefined) return;
     if (rejections.length === 0 || this.ctx.tables.isRefereed(tableId)) return;
     if (repeatsSender(rejections, command, live.view, info)) return;
-    const refusal = describeRejectionsText(rejections, contextFromPlayerView(live.view), {
-      command: command.command_type,
-    });
+    if (this.ctx.db.all('SELECT user_id FROM members WHERE table_id = ? LIMIT 2', tableId).length < 2) return;
+    const commandType = command.command_type;
+    const recorded = recordRejections(rejections, contextFromPlayerView(live.view), { command: commandType });
     const person = `${tableId} ${userId}`;
-    const said = JSON.stringify([live.sessionId, live.revision, command.command_type, refusal]);
-    if (this.last.get(person) === said || this.limiter.take(person) > 0) return;
-    this.last.set(person, said);
-    this.ctx.feed.system(tableId, userId, 'action_refused', { command_type: command.command_type, refusal });
+    const state = `${live.sessionId} ${live.revision}`;
+    let told = this.told.get(person);
+    if (told?.state !== state) {
+      told = { state, refusals: new Set() };
+      this.told.set(person, told);
+    }
+    const refusal = JSON.stringify([commandType, recorded]);
+    if (told.refusals.has(refusal) || this.limiter.take(person) > 0) return;
+    told.refusals.add(refusal);
+    const names = entryNames(recorded, live.labels, itemNames(live.view), {
+      view: live.view,
+      dungeons: dungeonNames(live.view),
+    });
+    this.ctx.feed.refused(tableId, userId, commandType, recorded, names);
   }
 
   /**
@@ -89,7 +100,7 @@ export class SharedRefusals {
    * @param tableId - The table.
    */
   forgetTable(tableId: string): void {
-    for (const key of this.last.keys()) if (key.startsWith(`${tableId} `)) this.last.delete(key);
+    for (const key of this.told.keys()) if (key.startsWith(`${tableId} `)) this.told.delete(key);
   }
 }
 
@@ -101,7 +112,8 @@ export class SharedRefusals {
  * @param live - The game now.
  * @param expected - The revision the person acted on.
  * @param userId - The person.
- * @returns Who sent the command and its feed entry, or `null` when nobody else moved the game on.
+ * @returns Who sent the command and its feed entry, or `null` when nobody else moved the game on, and when so much has
+ *   happened since that the search doesn't reach the first command.
  */
 export function firstToAct(
   ctx: Context,
@@ -109,19 +121,19 @@ export function firstToAct(
   expected: number,
   userId: string,
 ): ActedFirst | null {
-  const rows = ctx.db.all(
-    `SELECT seq, user_id FROM (
-       SELECT seq, user_id, data_json FROM feed
-       WHERE table_id = ? AND kind = 'game' AND visibility = 'everyone' ORDER BY seq DESC LIMIT ?)
-     WHERE user_id IS NOT NULL AND user_id <> ?
-       AND json_extract(data_json, '$.session_id') = ? AND json_extract(data_json, '$.revision') > ?
-     ORDER BY seq LIMIT 1`,
-    live.tableId,
-    ENTRIES_SEARCHED,
-    userId,
-    live.sessionId,
-    expected,
-  );
-  const [row] = rows;
-  return row === undefined ? null : { user_id: str(row, 'user_id'), seq: num(row, 'seq') };
+  const since = ctx.db
+    .all(
+      `SELECT seq, user_id, json_extract(data_json, '$.session_id') AS session_id,
+         json_extract(data_json, '$.revision') AS revision
+       FROM feed WHERE table_id = ? AND kind = 'game' AND visibility = 'everyone' ORDER BY seq DESC LIMIT ?`,
+      live.tableId,
+      ENTRIES_SEARCHED,
+    )
+    .filter((row) => str(row, 'session_id') === live.sessionId && num(row, 'revision') > expected);
+  if (since.length === ENTRIES_SEARCHED) return null;
+  for (const row of since.reverse()) {
+    const actor = strOrNull(row, 'user_id');
+    if (actor !== null && actor !== userId) return { user_id: actor, seq: num(row, 'seq') };
+  }
+  return null;
 }

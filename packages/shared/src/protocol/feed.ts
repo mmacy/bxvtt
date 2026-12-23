@@ -331,7 +331,7 @@ export const GameEntry = FeedEntryBase.extend({
  * `member_away` and `member_back` say that the user in `params.user_id` is away or is back. `member_away` has
  * `characters`, the names of the living members whose orders the others may give now, such as "Garrick and Wren", or no
  * such param when the user has none. In the same games, `action_refused` says that the entry's user tried something for the
- * party and the game refused it: `command_type` is the command and `refusal` is the reason, as one or more sentences.
+ * party and the game refused it: `command_type` is the command, and the entry has `rejections` and `names`.
  */
 export const SystemNoticeCode = z.enum([
   'member_joined',
@@ -362,6 +362,23 @@ export const SystemEntry = FeedEntryBase.extend({
   kind: z.literal('system'),
   code: SystemNoticeCode,
   params: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()])),
+  /**
+   * On `action_refused`, why the game refused the command. `describeRecordedRejections` from `@bxvtt/shared/text` words
+   * them with `names`.
+   */
+  rejections: z
+    .array(
+      z.object({
+        code: z.string(),
+        params: z.record(
+          z.string(),
+          z.union([z.string(), z.number(), z.array(z.union([z.string(), z.number()]))]),
+        ),
+      }),
+    )
+    .optional(),
+  /** On `action_refused`, the names for the IDs in `rejections`, as the players saw them then. */
+  names: EntryNames.optional(),
 });
 
 /** One entry of the table's feed. */
