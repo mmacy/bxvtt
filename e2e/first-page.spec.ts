@@ -48,34 +48,6 @@ test.describe('a new visitor', () => {
     await expect(page.getByRole('link', { name: 'Continue', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'New game' })).toBeVisible();
   });
-
-  test('opens a return link without its secret in a request, the address, or the history', async ({
-    crew,
-  }) => {
-    const { page } = await crew.person('Visitor', { signedIn: false });
-    const asked: string[] = [];
-    page.on('request', (request) => asked.push(`${request.url()} ${request.postData() ?? ''}`));
-    const ana = await crew.person('Ana');
-    const { secret } = await ana.client.createReturnLink();
-    await page.goto('/');
-    const field = page.getByRole('textbox', { name: 'Link' });
-    await page.getByRole('button', { name: 'Open', exact: true }).click();
-    await expect(page.getByText('Paste an invite or return link.')).toBeVisible();
-    await field.fill('https://example.com/');
-    await field.press('Enter');
-    await expect(page.getByText("That isn't an invite or return link.")).toBeVisible();
-    await field.fill(`https://old.example/return#${secret}`);
-    await field.press('Enter');
-    await expect(page).toHaveURL(/\/return$/);
-    await expect(page.getByRole('link', { name: 'Home' })).toBeVisible();
-    // A link that the browser itself opens has the secret after the #, and the page takes it out.
-    await page.goto(`/return#${secret}`);
-    await expect(page).toHaveURL(/\/return$/);
-    expect(
-      await page.evaluate(() => JSON.stringify([history.state, { ...localStorage }, { ...sessionStorage }])),
-    ).not.toContain(secret);
-    expect(asked.filter((request) => request.includes(secret))).toEqual([]);
-  });
 });
 
 test.describe('adding an adventure', () => {

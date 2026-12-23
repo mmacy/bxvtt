@@ -79,7 +79,7 @@ export function GameMissing({ tableId }: { tableId: string }) {
       }
       nav={
         <RouterLink to="/" className={styles.navLink}>
-          Your tables
+          Home
         </RouterLink>
       }
       headerActions={

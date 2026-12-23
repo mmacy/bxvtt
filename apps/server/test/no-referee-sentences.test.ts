@@ -689,7 +689,7 @@ describe('what a connection to a game with no referee hears', () => {
       expect(limited).toMatchObject({
         code: 'rate_limited',
         reason: 'unauthorized',
-        detail: 'Your sign-in expired. Choose your name on the home page to continue.',
+        detail: 'This browser is signed out. Open your return link.',
       });
       expect(limited.retry_after).toBeGreaterThan(0);
     } finally {

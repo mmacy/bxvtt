@@ -1256,7 +1256,7 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
     if (row === undefined)
       throw new ApiError(
         'invite_invalid',
-        "That invite code doesn't match any table. Check the code with your referee.",
+        "That invite link doesn't work. Ask whoever invited you for a new one.",
       );
     const tableId = str(row, 'id');
     // A person has one place in a game, and the one that moved to another browser is theirs.

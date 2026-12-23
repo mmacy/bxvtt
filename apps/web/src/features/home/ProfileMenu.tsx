@@ -1,8 +1,9 @@
 import { LIMITS, USER_COLORS, type UserColor } from '@bxvtt/shared/protocol';
 import { useState, type FormEvent } from 'react';
 import { describeProblem, displayStringProblem, useIdentity } from '@/app';
-import { Avatar, Button, Field, Popover, TextInput, Tooltip, toast } from '@/ui';
+import { Avatar, Button, Field, Popover, TextInput, Tooltip } from '@/ui';
 import { DeleteProfileDialog, SignOutDialog } from './ProfileDialogs';
+import { ReturnLinkDialog } from './ReturnLinkDialog';
 import { SoundMotionDialog } from './SoundMotionDialog';
 import styles from './home.module.css';
 import profileStyles from './profile.module.css';
@@ -57,7 +58,6 @@ export function ProfileForm({ onDone }: { onDone?: () => void }) {
     setBusy(true);
     try {
       await update(body);
-      toast.success('Profile saved');
       setError(null);
       onDone?.();
     } catch (problem) {
@@ -98,7 +98,7 @@ export function ProfileForm({ onDone }: { onDone?: () => void }) {
       </fieldset>
       <div className={styles.formActions}>
         <Button type="submit" variant="primary" loading={busy}>
-          Save profile
+          Save
         </Button>
       </div>
     </form>
@@ -106,11 +106,11 @@ export function ProfileForm({ onDone }: { onDone?: () => void }) {
 }
 
 /** A dialog that a button in the profile popover opens. */
-type ProfileDialog = 'sound' | 'sign-out' | 'delete';
+type ProfileDialog = 'return' | 'sound' | 'sign-out' | 'delete';
 
 /**
- * The user's avatar in the page header, which opens the profile form and the buttons that open the sound and motion
- * settings, sign out, and delete the profile. Each button closes the menu and opens its dialog.
+ * The user's avatar in the page header, which opens the profile form and the buttons that open the return link and
+ * the sound and motion settings, sign out, and delete the profile. Each button closes the menu and opens its dialog.
  */
 export function ProfileMenu() {
   const user = useIdentity((s) => s.user);
@@ -128,6 +128,7 @@ export function ProfileMenu() {
   return (
     <>
       <ProfilePopover open={open} onOpenChange={setOpen} onShow={show} />
+      <ReturnLinkDialog {...dialogProps('return')} />
       <SoundMotionDialog {...dialogProps('sound')} />
       <SignOutDialog {...dialogProps('sign-out')} />
       <DeleteProfileDialog {...dialogProps('delete')} />
@@ -152,28 +153,29 @@ function ProfilePopover({
       onOpenChange={onOpenChange}
       align="end"
       width="300px"
-      title="Your profile"
+      title="Profile"
       trigger={
         // The button takes its name from its text, "Ruth, your profile", which starts with the name a speech-input
         // user sees. The avatar's initial is hidden from assistive technology.
-        <Tooltip content="Change your name and color, or sign out" side="bottom">
-          <button type="button" className={styles.profileTrigger}>
-            <Avatar name={user.name} color={user.color} size="sm" decorative />
-            {/* The comma shares the name's element, so the name reads "Ruth, your profile" with no space before it. */}
-            {user.name === '' ? (
-              <span className="visually-hidden-inline">Your profile</span>
-            ) : (
-              <span className={`${styles.profileName} ${styles.narrowHidden}`}>
-                {user.name}
-                <span className="visually-hidden-inline">, your profile</span>
-              </span>
-            )}
-          </button>
-        </Tooltip>
+        <button type="button" className={styles.profileTrigger}>
+          <Avatar name={user.name} color={user.color} size="sm" decorative />
+          {/* The comma shares the name's element, so the name reads "Ruth, your profile" with no space before it. */}
+          {user.name === '' ? (
+            <span className="visually-hidden-inline">Your profile</span>
+          ) : (
+            <span className={`${styles.profileName} ${styles.narrowHidden}`}>
+              {user.name}
+              <span className="visually-hidden-inline">, your profile</span>
+            </span>
+          )}
+        </button>
       }
     >
       <ProfileForm onDone={() => onOpenChange(false)} />
       <div className={profileStyles.actions}>
+        <Button size="sm" variant="ghost" icon="link" onClick={() => onShow('return')}>
+          Return link
+        </Button>
         <Button size="sm" variant="ghost" icon="sound" onClick={() => onShow('sound')}>
           Sound and motion
         </Button>

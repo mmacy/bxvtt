@@ -1,4 +1,3 @@
-import { useId } from 'react';
 import { usePreferences, type MotionPreference } from '@/app';
 import { Dialog, SegmentedControl, Switch } from '@/ui';
 import styles from './soundMotion.module.css';
@@ -26,19 +25,11 @@ export function SoundMotionDialog({ open, onOpenChange }: SoundMotionDialogProps
   const sound = usePreferences((s) => s.sound);
   const motion = usePreferences((s) => s.motion);
   const setPreference = usePreferences((s) => s.set);
-  const hintId = useId();
   return (
-    <Dialog
-      open={open}
-      onOpenChange={onOpenChange}
-      title="Sound and motion"
-      description="These settings apply in this browser."
-      size="sm"
-    >
+    <Dialog open={open} onOpenChange={onOpenChange} title="Sound and motion" size="sm">
       <div className={styles.body}>
         <Switch
           label="Play sounds"
-          description="Dice rolls, whispers to you, and level gains play a short sound."
           checked={sound}
           labelPosition="start"
           onCheckedChange={(checked) => setPreference('sound', checked)}
@@ -50,7 +41,6 @@ export function SoundMotionDialog({ open, onOpenChange }: SoundMotionDialogProps
           </span>
           <SegmentedControl
             aria-label="Motion"
-            aria-describedby={hintId}
             size="sm"
             options={MOTION_OPTIONS}
             value={motion}
@@ -58,9 +48,6 @@ export function SoundMotionDialog({ open, onOpenChange }: SoundMotionDialogProps
               if (isMotion(value)) setPreference('motion', value);
             }}
           />
-          <p id={hintId} className={styles.hint}>
-            Reduce shows changes on the map and the battle board without animation.
-          </p>
         </div>
       </div>
     </Dialog>

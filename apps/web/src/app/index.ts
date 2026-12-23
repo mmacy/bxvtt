@@ -179,6 +179,7 @@ export {
   cancelRejoin,
   cancelRejoinOnLeave,
   isTransientFailure,
+  useCameBack,
   useDecideRejoin,
   useRejoinRequests,
 } from './rejoin';

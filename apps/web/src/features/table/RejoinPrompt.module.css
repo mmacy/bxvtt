@@ -1,0 +1,7 @@
+/* A friend who asks to come back, and the news for a friend who did, in the middle of the stage's top. */
+.comeBack {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: center;
+  width: 100%;
+}
