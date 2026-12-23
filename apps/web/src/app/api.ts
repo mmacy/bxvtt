@@ -155,6 +155,10 @@ const FIXED: Record<string, ProblemText> = {
     title: "The game can't be loaded",
     detail: "The game service no longer has this table's game.",
   },
+  game_unreadable: {
+    title: "The game can't be loaded",
+    detail: "The game service has this game but can't read it.",
+  },
   duplicate_character: {
     title: 'That character is already in the party',
     detail: 'Choose a different character.',

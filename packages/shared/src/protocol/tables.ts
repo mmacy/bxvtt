@@ -1,5 +1,15 @@
 import { z } from 'zod';
-import { CharacterId, LIMITS, Role, TableId, Timestamp, UserColor, UserId, displayString } from './common';
+import {
+  CharacterId,
+  GameNumber,
+  LIMITS,
+  Role,
+  TableId,
+  Timestamp,
+  UserColor,
+  UserId,
+  displayString,
+} from './common';
 import type { Ruleset } from './rulesets';
 import { AbilityScoreRerolls, CreationRules, RulesetPatch } from './rulesets';
 
@@ -160,6 +170,11 @@ export const GameSummary = z.object({
    * by itself. Optional in the type so that older fixtures still compile. This server always sends it.
    */
   missing: z.boolean().optional(),
+  /**
+   * `true` when the server found that bxapi has the game but can't read it, so the game can't be loaded until the
+   * members restore a save or the host recovers it (`game_unreadable`). Only in a `no_referee` game.
+   */
+  unreadable: z.boolean().optional(),
   /** How the game finished, or `null` while it goes on. Only in a `no_referee` game. */
   result: GameResult.nullable().optional(),
   /** When the game finished, or `null` while it goes on. Only in a `no_referee` game. */
@@ -452,6 +467,8 @@ export type RollAgainRequest = z.infer<typeof RollAgainRequest>;
  */
 export const RollMemberRequest = z.strictObject({
   expected_revision: z.number().int().min(0).optional(),
+  /** The game that the order is for (see {@link GameNumber}). */
+  game_number: GameNumber.optional(),
   seed: Seed,
 });
 /** Body of `POST /api/tables/{table_id}/game/members/roll`. */

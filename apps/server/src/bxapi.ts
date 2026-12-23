@@ -180,6 +180,16 @@ export class BxapiClient {
 }
 
 /**
+ * Whether bxapi has a session but its engine can't load what the session stored, for example after an update. Asking
+ * again doesn't help.
+ *
+ * @param error - What a call about a session threw.
+ */
+export function isUnreadableSession(error: unknown): boolean {
+  return error instanceof BxapiProblem && error.code === 'session_unreadable';
+}
+
+/**
  * Whether bxapi answered that it has no session with the ID the request named, so the session is gone for good,
  * for example after bxapi's database was reset. An unreachable bxapi is not this.
  *

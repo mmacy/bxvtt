@@ -357,6 +357,8 @@ describe('first arrivals and level names', () => {
     expect(served?.names).toBeDefined();
     expect(served?.names?.levels).toBeUndefined();
 
+    // Alice has no WebSocket, so her client hears of the game after the restore only when it reads it.
+    await alice.client.getGame(tableId);
     // The new game's first trip into the dungeon is a first arrival again.
     const entered = await act({ command_type: 'enter_dungeon', dungeon_id: 'kiln' });
     expect(entered.player.arrival).toEqual(DUNGEON_ARRIVAL);

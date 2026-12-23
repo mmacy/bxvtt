@@ -17,6 +17,7 @@ import {
   CheckDeclarationRequest,
   DeclarationBody,
   HoldForAwayRequest,
+  OrderQuery,
   PreviewCandidatesRequest,
   ResolveRoundRequest,
   SaveDeclarationRequest,
@@ -29,7 +30,7 @@ import type {
 } from '@bxvtt/shared/protocol';
 import type { Context } from '../context';
 import { json, str, strOrNull } from '../db';
-import { ApiError, notFound, parseBody } from '../errors';
+import { ApiError, notFound, parseBody, parseQuery } from '../errors';
 import { now } from '../ids';
 import { RESOLVE_ROUND } from './classify';
 import type { PreviewVisibility } from './companions';
@@ -530,6 +531,7 @@ export class BattleService {
    * @param memberId - The member.
    * @param declaration - The declaration, parsed, so it holds only the fields bxapi defines.
    * @param round - The round the sender chose for, as `DeclarationsState.round` states it, if they said.
+   * @param madeFor - The number of the game that the sender acted on, if they said.
    * @param requestId - The request ID, for bxapi's log.
    * @throws ApiError `revision_conflict` when another round is open.
    */
@@ -540,10 +542,11 @@ export class BattleService {
     memberId: string,
     declaration: DeclarationBody,
     round: number | undefined,
+    madeFor: number | undefined,
     requestId: string,
   ): Promise<DeclarationsState> {
     this.ctx.away.ordered(tableId, user.id);
-    return this.game.lockedOrder(tableId, user.id, async () => {
+    return this.game.lockedOrder(tableId, user.id, madeFor, async () => {
       const live = await this.requireBattle(tableId);
       this.checkRound(live, round);
       const forUserId = this.checkMember(live, user, role, memberId);
@@ -560,6 +563,7 @@ export class BattleService {
    * @param tableId - The table ID.
    * @param user - Anyone in the game who is here.
    * @param round - The round the sender acted on, as `DeclarationsState.round` states it, if they said.
+   * @param madeFor - The number of the game that the sender acted on, if they said.
    * @param requestId - The request ID, for bxapi's log.
    * @throws ApiError `not_found` at a refereed table, where a referee resolves the round early, and `revision_conflict`
    *   when another round is open.
@@ -568,11 +572,12 @@ export class BattleService {
     tableId: string,
     user: User,
     round: number | undefined,
+    madeFor: number | undefined,
     requestId: string,
   ): Promise<DeclarationsState> {
     if (this.ctx.tables.isRefereed(tableId)) notFound('game', tableId);
     this.ctx.away.ordered(tableId, user.id);
-    return this.game.lockedOrder(tableId, user.id, async () => {
+    return this.game.lockedOrder(tableId, user.id, madeFor, async () => {
       const role = this.ctx.tables.requireMember(tableId, user);
       const live = await this.requireBattle(tableId);
       this.checkRound(live, round);
@@ -649,10 +654,17 @@ export class BattleService {
    * @param user - The user in the member's seat, or a referee.
    * @param role - The user's role.
    * @param memberId - The member.
+   * @param madeFor - The number of the game that the sender acted on, if they said.
    */
-  async clear(tableId: string, user: User, role: Role, memberId: string): Promise<DeclarationsState> {
+  async clear(
+    tableId: string,
+    user: User,
+    role: Role,
+    memberId: string,
+    madeFor: number | undefined,
+  ): Promise<DeclarationsState> {
     this.ctx.away.ordered(tableId, user.id);
-    return this.game.lockedOrder(tableId, user.id, async () => {
+    return this.game.lockedOrder(tableId, user.id, madeFor, async () => {
       const live = await this.requireBattle(tableId);
       this.checkMember(live, user, role, memberId);
       this.ctx.db.run(
@@ -817,6 +829,7 @@ export class BattleService {
    * @param user - The caller or a referee.
    * @param role - The user's role.
    * @param fillWithHold - Referee only: declare `hold` for each member who hasn't declared.
+   * @param madeFor - The number of the game that the sender acted on, if they said.
    * @param requestId - The request ID, for bxapi's log.
    */
   async resolve(
@@ -824,6 +837,7 @@ export class BattleService {
     user: User,
     role: Role,
     fillWithHold: boolean,
+    madeFor: number | undefined,
     requestId: string,
   ): Promise<ResolveRoundResult> {
     if (fillWithHold && role !== 'referee') {
@@ -837,7 +851,7 @@ export class BattleService {
       );
     }
     this.ctx.away.ordered(tableId, user.id);
-    return this.game.lockedOrder(tableId, user.id, async () => {
+    return this.game.lockedOrder(tableId, user.id, madeFor, async () => {
       const live = await this.requireBattle(tableId);
       checkMayActForParty(this.ctx, live, user, role);
       const accepted = await this.resolveLocked(live, user.id, fillWithHold, requestId);
@@ -1047,14 +1061,23 @@ export function registerBattleRoutes(app: FastifyInstance, ctx: Context): void {
         },
       );
     }
-    return battle.save(tableId, user, role, memberId, body.declaration, body.round, request.id);
+    return battle.save(
+      tableId,
+      user,
+      role,
+      memberId,
+      body.declaration,
+      body.round,
+      body.game_number,
+      request.id,
+    );
   });
 
   app.delete('/api/tables/:tableId/game/declarations/:memberId', async (request) => {
     const { tableId, memberId } = DeclarationParams.parse(request.params);
     const user = ctx.auth.user(request);
     const role = ctx.tables.requireMember(tableId, user);
-    return battle.clear(tableId, user, role, memberId);
+    return battle.clear(tableId, user, role, memberId, parseQuery(OrderQuery, request).game_number);
   });
 
   app.post('/api/tables/:tableId/game/declarations/preview', async (request) => {
@@ -1078,7 +1101,7 @@ export function registerBattleRoutes(app: FastifyInstance, ctx: Context): void {
     const user = ctx.auth.user(request);
     ctx.tables.requireMember(tableId, user);
     const body = parseBody(HoldForAwayRequest, request);
-    return battle.holdForAway(tableId, user, body.round, request.id);
+    return battle.holdForAway(tableId, user, body.round, body.game_number, request.id);
   });
 
   app.post('/api/tables/:tableId/game/declarations/resolve', async (request) => {
@@ -1086,6 +1109,6 @@ export function registerBattleRoutes(app: FastifyInstance, ctx: Context): void {
     const user = ctx.auth.user(request);
     const role = ctx.tables.requireMember(tableId, user);
     const body = parseBody(ResolveRoundRequest, request);
-    return battle.resolve(tableId, user, role, body.fill_with_hold === true, request.id);
+    return battle.resolve(tableId, user, role, body.fill_with_hold === true, body.game_number, request.id);
   });
 }
