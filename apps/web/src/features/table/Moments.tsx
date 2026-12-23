@@ -23,7 +23,7 @@ import { Button, Card, IconButton, StageLiveRegion, TokenPortrait, cx, useScroll
 import { useSound, useStory } from '@/features/feed';
 import { JournalHandout } from '@/features/journal';
 import { LevelGainRows, useRecordPartyLevels, type LevelGain } from '@/features/sheet';
-import { useMoments, type JournalMoment, type PersonMoment } from './momentsStore';
+import { isFromEntry, useMoments, type JournalMoment, type PersonMoment } from './momentsStore';
 import styles from './moments.module.css';
 
 /** The modes of a fight, which closes the party card as it starts. */
@@ -148,9 +148,17 @@ function focusStage(from: HTMLElement | null): void {
   if (stage instanceof HTMLElement) stage.focus();
 }
 
-/** The level card: every character who gained a level since it opened, until the viewer closes it. */
-function LevelCard() {
-  const levels = useMoments((s) => s.levels);
+/**
+ * The level card: every character who gained a level since it opened, until the viewer closes it.
+ *
+ * @param except - The `seq` of a feed entry whose levels another card shows.
+ */
+function LevelCard({ except }: { except: number | null }) {
+  const gained = useMoments((s) => s.levels);
+  const levels = useMemo(
+    () => (except === null ? gained : gained.filter((gain) => !isFromEntry(gain, except))),
+    [gained, except],
+  );
   const closeLevels = useMoments((s) => s.closeLevels);
   const { shown, leaving, gone } = useFading(levels);
   if (shown.length === 0) return null;
@@ -380,11 +388,20 @@ export function MomentsNews({ holdJournal = false }: { holdJournal?: boolean }) 
  *   of a town page, where they push the page down and cover nothing.
  * @param holdJournal - Whether the journal note waits, because it would cover a battle or the summary after one. It
  *   shows, with every entry added meanwhile, once this is `false`.
+ * @param levelsExcept - The `seq` of a feed entry whose levels another card shows, so the level card leaves them out.
  */
-export function Moments({ place, holdJournal = false }: { place: 'map' | 'page'; holdJournal?: boolean }) {
+export function Moments({
+  place,
+  holdJournal = false,
+  levelsExcept = null,
+}: {
+  place: 'map' | 'page';
+  holdJournal?: boolean;
+  levelsExcept?: number | null;
+}) {
   return (
     <div className={cx(styles.moments, place === 'map' ? styles.clearParty : styles.inPage)}>
-      <LevelCard />
+      <LevelCard except={levelsExcept} />
       <PartyCard />
       <JournalNote hold={holdJournal} />
     </div>

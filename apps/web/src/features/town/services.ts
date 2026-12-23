@@ -1,26 +1,38 @@
 /**
  * The town's service lines are free text that the adventure's author wrote, such as "Ostler's store: weapons,
- * armour, and adventuring gear". This module splits a line into a name and an offer, and matches a line to the
- * part of the town that does the job by the words in it. The match only decides which card a line becomes and
- * which name heads a page. A line can describe more than one kind of place, such as a shop that also buys gems, and
- * the match keeps one, so a kind that no line matches is never a sign that the town lacks it. The legal commands
- * decide what the party can do.
+ * armour, and adventuring gear". This module splits a line into a name and an offer, and finds every kind of place
+ * that a line describes by the words in it, such as a shop that also buys gems. The words only decide which buttons a
+ * card has and which name heads a page, so a kind that no line describes is never a sign that the town lacks it. The
+ * legal commands decide what the party can do.
  */
 import type { TownSection } from './townUi';
 
 /** The sections that a service line can describe. */
 export type ServiceSection = Exclude<TownSection, 'square'>;
 
-const KEYWORDS: Record<ServiceSection, RegExp> = {
+/** Words that name a kind of place. A line that has the words of two kinds describes both. */
+const SURE: Record<ServiceSection, RegExp> = {
   retainers: /hireling|retainer|mercenar|henchm|hiring|for hire|help wanted/i,
-  temple: /temple|shrine|healing|healer|cure|clinic|chapel|church|priest|cleric|apothecary/i,
-  treasure: /buys|moneychanger|gems|jewel|pawn|appraiser|broker|buyer/i,
-  outfitter: /weapon|armour|armor|gear|store|smith|shop|market|arms|outfitter|merchant|trader|supplies/i,
-  rest: /bed|inn\b|rest|supper|study|food|tavern|lodging|room|board|hostel/i,
+  temple: /temple|shrine|healing|healer|\bcures?\b|clinic|chapel|church|priest|cleric|apothecary/i,
+  treasure: /\bbuys\b|moneychanger|\bgems?\b|jewel|pawn|appraiser|\bbuyers?\b/i,
+  outfitter: /weapon|armou?r|\bgear\b|equipment|outfitter|\b(?:black)?smith(?:y|s)?\b|adventuring supplies/i,
+  rest: /\bbeds?\b|\binn\b|lodging|hostel/i,
 };
 
-/** The order to test sections in, most specific first, so "Temple of the Lantern: cure ... gear" is a temple. */
-const ORDER: readonly ServiceSection[] = ['retainers', 'temple', 'treasure', 'outfitter', 'rest'];
+/** Words that fit many places, so they count only in a line that names no kind, such as "Marl's: food and rooms". */
+const LIKELY: Record<ServiceSection, RegExp | null> = {
+  retainers: null,
+  temple: null,
+  treasure: /broker/i,
+  outfitter: /store|shop|market|arms\b|merchant|trader|supplies|smith/i,
+  rest: /\brest\b|supper|study|food|tavern|\brooms?\b|\bboard\b/i,
+};
+
+/** The order of the kinds that one line describes, and of its buttons. */
+const ORDER: readonly ServiceSection[] = ['outfitter', 'treasure', 'temple', 'rest', 'retainers'];
+
+/** The order to try the likely words in. A line without a sure word gets one kind. */
+const LIKELY_ORDER: readonly ServiceSection[] = ['treasure', 'outfitter', 'rest'];
 
 /**
  * Splits a service line at its first colon.
@@ -34,12 +46,17 @@ export function parseService(line: string): { name: string; offer: string } {
   return { name: line.slice(0, colon).trim(), offer: line.slice(colon + 1).trim() };
 }
 
-/** The section a service line describes, or `null` when no keyword matches. */
-export function sectionOf(line: string): ServiceSection | null {
-  for (const section of ORDER) {
-    if (KEYWORDS[section].test(line)) return section;
-  }
-  return null;
+/** Every kind of place that a service line describes. Empty for a place without a page, such as a guild hall. */
+export function sectionsOf(line: string): ServiceSection[] {
+  const sure = ORDER.filter((section) => SURE[section].test(line));
+  if (sure.length > 0) return sure;
+  return LIKELY_ORDER.filter((section) => LIKELY[section]?.test(line)).slice(0, 1);
+}
+
+/** The position of the first line that describes a kind of place, or `null` when none does. */
+export function serviceIndex(section: ServiceSection, lines: readonly string[]): number | null {
+  const index = lines.findIndex((line) => sectionsOf(line).includes(section));
+  return index === -1 ? null : index;
 }
 
 /**
@@ -50,7 +67,7 @@ export function sectionOf(line: string): ServiceSection | null {
  * @returns The name the author gave, such as "Widow Marl, moneychanger", or `null`.
  */
 export function placeName(section: ServiceSection, lines: readonly string[]): string | null {
-  const line = lines.find((candidate) => sectionOf(candidate) === section);
+  const line = lines[serviceIndex(section, lines) ?? -1];
   return line === undefined ? null : parseService(line).name;
 }
 
@@ -58,7 +75,7 @@ export function placeName(section: ServiceSection, lines: readonly string[]): st
 export const GENERIC_PLACE: Record<ServiceSection, { name: string; offer: string; visit: string }> = {
   outfitter: {
     name: 'Outfitter',
-    offer: 'Weapons, armour, and adventuring gear',
+    offer: 'Weapons, armour, and gear',
     visit: 'Visit the outfitter',
   },
   temple: { name: 'Temple', offer: 'Healing and cures', visit: 'Visit the temple' },
@@ -67,27 +84,43 @@ export const GENERIC_PLACE: Record<ServiceSection, { name: string; offer: string
     offer: 'Gold for gems and jewellery',
     visit: 'Visit the treasure buyers',
   },
-  rest: { name: 'Inn', offer: 'A place to rest and prepare spells', visit: 'Visit the inn' },
-  retainers: { name: 'Retainers', offer: 'People to hire for the party', visit: 'Visit people for hire' },
+  rest: { name: 'Inn', offer: 'Rest', visit: 'Visit the inn' },
+  retainers: { name: 'Retainers', offer: 'People for hire', visit: 'Visit people for hire' },
 };
 
 /** The order of the cards for places that the town's text doesn't name. */
 const GENERIC_ORDER: readonly ServiceSection[] = ['outfitter', 'temple', 'treasure', 'rest', 'retainers'];
+
+/** One button of a card, which opens a page of the town. */
+export interface CardUse {
+  section: ServiceSection;
+  /** **Visit** on a card with one button. On a card with more, what the party does there, such as **Buy**. */
+  label: string;
+  /** The button's accessible name, which starts with its label. */
+  name: string;
+  /** Why the button is disabled, or `null` while it works. */
+  reason: string | null;
+}
 
 /** One card on the town square. */
 export interface TownCard {
   name: string;
   /** What the place offers, or an empty string. */
   offer: string;
-  /** The page the card's **Visit** button opens, or `null` for a place without a page, such as a guild hall. */
+  /** The kind of place, for the card's icon, or `null` for a place without a page, such as a guild hall. */
   section: ServiceSection | null;
-  /** The accessible name of the **Visit** button. */
-  visit: string;
-  /** Whether the **Visit** button shows. */
-  button: boolean;
-  /** Why the **Visit** button is disabled, or `null` while it works. */
-  reason: string | null;
+  /** The card's buttons. */
+  uses: CardUse[];
 }
+
+/** The buttons of a place that does more than one job. */
+const USE_LABEL: Record<ServiceSection, string> = {
+  outfitter: 'Buy',
+  treasure: 'Sell',
+  temple: 'Heal',
+  rest: 'Rest',
+  retainers: 'Hire',
+};
 
 /** Which services the viewer can use, and why each one is unavailable. */
 export interface CardServices {
@@ -101,8 +134,8 @@ export interface CardServices {
 
 /**
  * The cards of the town square: one for each line of the town's text, in its order, then one for each available
- * service that no line names. A line that names an unavailable service keeps its card, with a disabled **Visit**
- * button that states the reason, or no button when there is no reason to state.
+ * service that no line describes. A card has a button for each kind of place its line describes. The button of an
+ * unavailable service is disabled and states the reason, and it's left out when there is no reason to state.
  *
  * @param lines - `PlayerView.town_services`.
  * @param services - What the viewer can use, from `useTownServices`.
@@ -111,32 +144,26 @@ export interface CardServices {
 export function townCards(lines: readonly string[], services: CardServices): TownCard[] {
   const named = new Set<ServiceSection>();
   const cards: TownCard[] = lines.map((line) => {
-    const section = sectionOf(line);
     const { name, offer } = parseService(line);
-    if (section === null)
-      return { name, offer, section, visit: `Visit ${name}`, button: false, reason: null };
-    named.add(section);
-    const reason = services[section] ? null : services.reasons[section];
+    const sections = sectionsOf(line);
+    for (const section of sections) named.add(section);
+    const usable = sections.filter((section) => services[section] || services.reasons[section] !== null);
     return {
       name,
       offer,
-      section,
-      visit: `Visit ${name}`,
-      button: services[section] || reason !== null,
-      reason,
+      section: sections[0] ?? null,
+      uses: usable.map((section) => ({
+        section,
+        label: usable.length === 1 ? 'Visit' : USE_LABEL[section],
+        name: usable.length === 1 ? `Visit ${name}` : `${USE_LABEL[section]} at ${name}`,
+        reason: services[section] ? null : services.reasons[section],
+      })),
     };
   });
   for (const section of GENERIC_ORDER) {
     if (named.has(section) || !services[section]) continue;
-    const place = GENERIC_PLACE[section];
-    cards.push({
-      name: place.name,
-      offer: place.offer,
-      section,
-      visit: place.visit,
-      button: true,
-      reason: null,
-    });
+    const { name, offer, visit } = GENERIC_PLACE[section];
+    cards.push({ name, offer, section, uses: [{ section, label: 'Visit', name: visit, reason: null }] });
   }
   return cards;
 }

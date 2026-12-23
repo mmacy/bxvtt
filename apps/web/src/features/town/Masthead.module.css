@@ -21,6 +21,11 @@
   align-items: center;
 }
 
+.pictureOnly:not(.compact) {
+  min-height: 128px;
+  padding: var(--space-4);
+}
+
 .scene {
   position: absolute;
   inset: auto 0 0 0;
@@ -47,21 +52,10 @@
 }
 
 .eyebrow {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
   margin: 0;
   color: var(--color-text-muted);
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);
-}
-
-.dot {
-  width: 4px;
-  height: 4px;
-  border-radius: var(--radius-pill);
-  background: currentcolor;
-  opacity: 0.7;
 }
 
 .name {
@@ -90,7 +84,7 @@
 }
 
 @container town (max-width: 760px) {
-  .masthead {
+  .masthead:not(.compact) {
     padding: var(--space-6) var(--space-4) var(--space-4);
     min-height: 200px;
     flex-direction: column;
@@ -99,7 +93,12 @@
     gap: var(--space-3);
   }
 
-  .name {
+  .masthead.pictureOnly:not(.compact) {
+    min-height: 128px;
+    padding: var(--space-4);
+  }
+
+  .masthead:not(.compact) .name {
     font-size: var(--text-4xl);
   }
 

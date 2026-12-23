@@ -506,7 +506,7 @@ async function playTheGame() {
     item_ids: ['rations_standard'],
   });
 
-  // The town square, with its Town services cards and the Leave town card, before anyone opens a page.
+  // The town square, with its Town services and the bar with Set out, before anyone opens a page.
   await sleep(800);
   await snap(samPage, 'town-square');
 

@@ -11,6 +11,8 @@ import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
 import { resetDungeonCache } from './hooks';
 import { accepted, allowExchange, giveLoad, givePurse, giveValuables, refused, stubCatalog } from './testKit';
+import { ActionBar } from '@/ui';
+import { TownActions } from './TownActions';
 import { TownStage } from './TownStage';
 import { useTownUi } from './townUi';
 
@@ -48,20 +50,32 @@ function overloadedTown(role: 'player' | 'referee' = 'player'): Snapshot {
   return snapshot;
 }
 
+/** The town's stage with the bar that the play screen shows under it. */
+function Town() {
+  return (
+    <>
+      <TownStage />
+      <ActionBar aria-label="Party actions">
+        <TownActions />
+      </ActionBar>
+    </>
+  );
+}
+
 function setup(snapshot: Snapshot) {
   const api = createFakeApi();
   stubCatalog(api, ADVENTURES);
-  const rendered = renderWithTable(<TownStage />, { snapshot, api });
+  const rendered = renderWithTable(<Town />, { snapshot, api });
   const game = rendered.store.getState().game;
   if (!game) throw new Error('No game.');
   return { ...rendered, game };
 }
 
-/** The Leave town card. */
-function leaveCard(): HTMLElement {
-  const card = screen.getByRole('heading', { name: 'Leave town' }).closest('section');
-  if (card === null) throw new Error('No Leave town card.');
-  return card;
+/** The notice on the town square that the party can't move. */
+function notice(): HTMLElement {
+  const square = screen.getByText("The party can't move").closest<HTMLElement>('[role="status"]');
+  if (square === null) throw new Error('No notice.');
+  return square;
 }
 
 beforeEach(() => {
@@ -72,7 +86,7 @@ beforeEach(() => {
 describe('the notice that the party can’t move', () => {
   it('names each overloaded member with the numbers, and a button only for members the viewer plays', () => {
     setup(overloadedTown());
-    const card = within(leaveCard());
+    const card = within(notice());
     expect(card.getByText("The party can't move")).toBeInTheDocument();
     const rows = card.getAllByRole('listitem');
     const brenna = rows.find((row) => within(row).queryByText('Brenna'));
@@ -90,7 +104,7 @@ describe('the notice that the party can’t move', () => {
 
   it('gives a referee the button on every row', () => {
     setup(overloadedTown('referee'));
-    const card = within(leaveCard());
+    const card = within(notice());
     expect(card.getByRole('button', { name: 'Lighten purse for Brenna' })).toBeInTheDocument();
     expect(card.getByRole('button', { name: 'Lighten purse for Osric' })).toBeInTheDocument();
   });
@@ -108,7 +122,7 @@ describe('the notice that the party can’t move', () => {
     if (!brenna) throw new Error('No member.');
     brenna.movement_rate_feet = 0;
     setup(snapshot);
-    const row = within(leaveCard()).getAllByRole('listitem')[0];
+    const row = within(notice()).getAllByRole('listitem')[0];
     expect(row).toHaveTextContent('Brenna');
     expect(row).not.toHaveTextContent('coins');
   });
@@ -127,7 +141,7 @@ describe('the notice that the party can’t move', () => {
     api.sendCommand.mockResolvedValue(
       accepted(game, [exchanged({ gp: 1922, sp: 887 }, { pp: 398, gp: 1, ep: 1, sp: 2 })]),
     );
-    await user.click(within(leaveCard()).getByRole('button', { name: 'Lighten purse for Brenna' }));
+    await user.click(within(notice()).getByRole('button', { name: 'Lighten purse for Brenna' }));
     await waitFor(() =>
       expect(api.sendCommand).toHaveBeenCalledWith(
         store.getState().tableId,
@@ -145,7 +159,7 @@ describe('the notice that the party can’t move', () => {
   it('says so, and offers the inventory, when the exchange changes nothing', async () => {
     const { api, user, game } = setup(overloadedTown());
     api.sendCommand.mockResolvedValue(accepted(game, [exchanged({ gp: 1922 }, { gp: 1922 })]));
-    const card = within(leaveCard());
+    const card = within(notice());
     await user.click(card.getByRole('button', { name: 'Lighten purse for Brenna' }));
     expect(await card.findByText("Brenna's coins are already the fewest they can be.")).toBeInTheDocument();
     expect(card.queryByRole('button', { name: 'Lighten purse for Brenna' })).not.toBeInTheDocument();
@@ -159,7 +173,7 @@ describe('the notice that the party can’t move', () => {
     api.sendCommand.mockResolvedValue(
       accepted(game, [exchanged({ gp: 1922, sp: 887 }, { pp: 398, gp: 20 })]),
     );
-    const card = within(leaveCard());
+    const card = within(notice());
     await user.click(card.getByRole('button', { name: 'Lighten purse for Brenna' }));
     expect(await card.findByText("Brenna's coins are now the fewest they can be.")).toBeInTheDocument();
     expect(card.getByRole('button', { name: 'Open inventory for Brenna' })).toBeInTheDocument();
@@ -177,13 +191,13 @@ describe('the notice that the party can’t move', () => {
       store.getState().receiveGame(freed);
       return Promise.resolve(accepted(freed, [exchanged({ gp: 1922, sp: 887 }, { pp: 398 })]));
     });
-    const card = within(leaveCard());
+    const card = within(notice());
     await user.click(card.getByRole('button', { name: 'Lighten purse for Brenna' }));
     await waitFor(() => expect(card.queryByText('Brenna')).not.toBeInTheDocument());
     expect(card.getByRole('button', { name: 'Lighten purse for Osric' })).toBeInTheDocument();
   });
 
-  it('moves focus to the next row when a row goes, and to the card heading when the last one does', async () => {
+  it('moves focus to the next row when a row goes, and stays on the square when the last one does', async () => {
     const { api, user, game, store } = setup(overloadedTown('referee'));
     const free = (name: string) => {
       const next = structuredClone(store.getState().game ?? game);
@@ -195,17 +209,18 @@ describe('the notice that the party can’t move', () => {
     };
     api.sendCommand.mockImplementationOnce(() => free('Brenna'));
     api.sendCommand.mockImplementationOnce(() => free('Osric'));
-    const card = within(leaveCard());
+    const card = within(notice());
     await user.click(card.getByRole('button', { name: 'Lighten purse for Brenna' }));
     await waitFor(() => expect(card.getByRole('button', { name: 'Lighten purse for Osric' })).toHaveFocus());
     await user.click(card.getByRole('button', { name: 'Lighten purse for Osric' }));
-    await waitFor(() => expect(screen.getByRole('heading', { name: 'Leave town' })).toHaveFocus());
+    await waitFor(() => expect(screen.queryByText("The party can't move")).not.toBeInTheDocument());
+    await waitFor(() => expect(document.body).not.toHaveFocus());
   });
 
   it('spins only the row that runs, and disables the others while it does', async () => {
     const { api, user } = setup(overloadedTown('referee'));
     api.sendCommand.mockReturnValue(new Promise(() => undefined));
-    const card = within(leaveCard());
+    const card = within(notice());
     await user.click(card.getByRole('button', { name: 'Lighten purse for Brenna' }));
     const brenna = card.getByRole('button', { name: 'Lighten purse for Brenna' });
     const osric = card.getByRole('button', { name: 'Lighten purse for Osric' });
@@ -227,7 +242,7 @@ describe('the notice that the party can’t move', () => {
       }),
     );
     api.getGame.mockResolvedValue(game as never);
-    const card = within(leaveCard());
+    const card = within(notice());
     await user.click(card.getByRole('button', { name: 'Lighten purse for Brenna' }));
     await waitFor(() => expect(api.getGame).toHaveBeenCalled());
     expect(card.getByRole('button', { name: 'Lighten purse for Brenna' })).toBeEnabled();
@@ -238,7 +253,7 @@ describe('the notice that the party can’t move', () => {
     const snapshot = overloadedTown();
     givePurse(snapshot, 'Brenna', {});
     setup(snapshot);
-    const card = within(leaveCard());
+    const card = within(notice());
     expect(card.queryByRole('button', { name: 'Lighten purse for Brenna' })).not.toBeInTheDocument();
     expect(card.getByRole('button', { name: 'Open inventory for Brenna' })).toBeEnabled();
     expect(card.queryByText(/fewest they can be/)).not.toBeInTheDocument();
@@ -248,7 +263,7 @@ describe('the notice that the party can’t move', () => {
     const snapshot = overloadedTown();
     givePurse(snapshot, 'Brenna', {});
     setup(snapshot);
-    const card = within(leaveCard());
+    const card = within(notice());
     expect(card.getByText('Give coins or gear to a member who can carry more.')).toBeInTheDocument();
     expect(card.queryByText(/You can also/)).not.toBeInTheDocument();
   });
@@ -257,28 +272,26 @@ describe('the notice that the party can’t move', () => {
     const snapshot = overloadedTown();
     givePurse(snapshot, 'Osric', {});
     setup(snapshot);
-    expect(within(leaveCard()).getByText(/^You can also give coins or gear/)).toBeInTheDocument();
+    expect(within(notice()).getByText(/^You can also give coins or gear/)).toBeInTheDocument();
   });
 
-  it('warns once in the Leave dialog and still lets the party set out', async () => {
+  it('warns once in the Set out dialog and still lets the party set out', async () => {
     const { user } = setup(overloadedTown());
     await user.click(await screen.findByRole('button', { name: 'Set out' }));
     const dialog = await screen.findByRole('dialog', { name: /^Set out for/ });
     expect(
-      within(dialog).getByText(
-        "Brenna and Osric carry too much to move. The party can't move in the dungeon until they lighten their loads.",
-      ),
+      within(dialog).getByText("The party can't move in the dungeon while Brenna and Osric carry this much."),
     ).toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: 'Set out' })).toBeEnabled();
   });
 
-  it('uses the singular verb in the Leave dialog for one member', async () => {
+  it('uses the singular verb in the Set out dialog for one member', async () => {
     const snapshot = overloadedTown();
     giveLoad(snapshot, 'Osric', { carried: 100, rate: 90 });
     const { user } = setup(snapshot);
     await user.click(await screen.findByRole('button', { name: 'Set out' }));
     const dialog = await screen.findByRole('dialog', { name: /^Set out for/ });
-    expect(within(dialog).getByText(/^Brenna carries too much to move\./)).toBeInTheDocument();
+    expect(within(dialog).getByText(/while Brenna carries this much\.$/)).toBeInTheDocument();
   });
 });
 
@@ -508,14 +521,13 @@ describe('the warning before a sale', () => {
     return snapshot;
   }
 
-  it('names the member under the row that sells the piece, and says what to do after, once', async () => {
+  it('names the member under the row that sells the piece', async () => {
     const { user } = await treasure(sale());
     const summary = within(screen.getByRole('complementary', { name: 'Sale' }));
     // Nothing is selected, so only the Everything row can warn.
     expect(summary.getAllByText('Brenna could carry too much to move after this sale.')).toHaveLength(1);
     await user.click(screen.getByRole('checkbox', { name: 'Gold ring' }));
     expect(summary.getAllByText('Brenna could carry too much to move after this sale.')).toHaveLength(2);
-    expect(summary.getAllByText('Afterwards, exchange coins to lighten a purse.')).toHaveLength(1);
   });
 
   it('warns about the other member only when the selection leaves one under the limit', async () => {
@@ -533,7 +545,6 @@ describe('the warning before a sale', () => {
     ]);
     await treasure(snapshot);
     expect(screen.queryByText(/could carry too much/)).not.toBeInTheDocument();
-    expect(screen.queryByText('Afterwards, exchange coins to lighten a purse.')).not.toBeInTheDocument();
   });
 
   it('never names a member who is already overloaded', async () => {

@@ -87,11 +87,7 @@ export function Treasure() {
 
   return (
     <div ref={rescue} className={styles.treasure}>
-      <PlaceHeader
-        icon="gem"
-        title={title}
-        lead="Sell gems and jewellery for their full gold value. Each character receives the gold for the items they carry."
-      />
+      <PlaceHeader icon="gem" title={title} />
 
       {!access.allowed && <Banner tone="info">{access.explanation}</Banner>}
 
@@ -113,11 +109,7 @@ export function Treasure() {
       <OverloadNotice />
 
       {holders.length === 0 ? (
-        <EmptyState
-          icon="gem"
-          title="No gems or jewellery to sell"
-          description="Valuables you bring back from the dungeon appear here."
-        />
+        <EmptyState icon="gem" title="No gems or jewellery to sell" />
       ) : (
         <div className={styles.layout}>
           <div className={styles.holders}>
@@ -190,9 +182,6 @@ export function Treasure() {
                   <span className={styles.big}>{`${all.length} for ${formatGold(totalValue(all))}`}</span>
                 </div>
                 <SaleWarning names={everythingWarned} />
-                {(selectedWarned.length > 0 || everythingWarned.length > 0) && (
-                  <p className={styles.saleHint}>Afterwards, exchange coins to lighten a purse.</p>
-                )}
               </div>
               <div className={styles.buttons}>
                 <Button
@@ -200,11 +189,7 @@ export function Treasure() {
                   icon="coins"
                   loading={pending}
                   disabled={chosen.length === 0 || !access.allowed}
-                  disabledReason={
-                    access.allowed
-                      ? 'Select at least one gem or piece of jewellery to sell.'
-                      : access.explanation
-                  }
+                  disabledReason={access.allowed ? 'Select something to sell.' : access.explanation}
                   onClick={() => void sell(chosen)}
                 >
                   Sell selected

@@ -19,10 +19,10 @@ import {
   useTextContext,
 } from '@/app';
 import { Badge, Banner, Button, CoinPurse, ConditionChip, EmptyState, HpBar, Panel } from '@/ui';
-import { readPurse } from './inventory';
+import { readInventory, readPurse } from './inventory';
 import { memberStatus, neediestFirst } from './members';
 import { MemberChooser, PlaceHeader } from './parts';
-import { usePlaceTitle } from './hooks';
+import { usePlaceTitle, useTownServices } from './hooks';
 import { useTownUi } from './townUi';
 import styles from './Temple.module.css';
 
@@ -93,8 +93,10 @@ export function Temple() {
   const permissionContext = usePermissionContext();
   const ctx = useTextContext();
   const { send, pending } = useSendCommand();
-  const patientId = useTownUi((s) => s.buyerId);
-  const setPatientId = useTownUi((s) => s.setBuyerId);
+  // Each visit opens on the member who needs the temple most.
+  const [patientId, setPatientId] = useState<string | null>(null);
+  const setSection = useTownUi((s) => s.setSection);
+  const services = useTownServices();
   const [outcome, setOutcome] = useState<{
     tone: 'success' | 'warning';
     title: string;
@@ -148,13 +150,20 @@ export function Temple() {
     }
   };
 
+  const rows = serviceRows(view, patient.id);
+  // A way to raise the coin, beside the first service that only the coin keeps from the patient.
+  const mayNeedCoin =
+    permission.allowed &&
+    services.treasure &&
+    canSendCommand(permissionContext, 'sell_treasure').allowed &&
+    party.some((member) => readInventory(member).valuables.length > 0);
+  const tooDear = (row: ServiceRow) =>
+    (row.rejections ?? []).length === 0 && funds !== null && (prices[row.service] ?? 0) > funds;
+  const sellBeside = mayNeedCoin ? rows.find(tooDear)?.key : undefined;
+
   return (
     <div className={styles.temple}>
-      <PlaceHeader
-        icon="heart"
-        title={title}
-        lead="Purchase healing and cures for one character. The whole party shares the cost."
-      />
+      <PlaceHeader icon="heart" title={title} />
       <div className={styles.patients}>
         <span className={styles.label}>Patient</span>
         <MemberChooser
@@ -186,7 +195,7 @@ export function Temple() {
       <div className={styles.grid}>
         <Panel title="Temple services" meta={`For ${patient.name}`}>
           <ul className={styles.services}>
-            {serviceRows(view, patient.id).map((row) => {
+            {rows.map((row) => {
               const price = prices[row.service] ?? 0;
               const rejection = row.rejections?.[0];
               const reason = !permission.allowed
@@ -194,13 +203,13 @@ export function Temple() {
                 : rejection !== undefined
                   ? describeRejection({ code: rejection.code, params: toParamMap(rejection.params) }, ctx)
                   : funds !== null && price > 0 && price > funds
-                    ? `The party can pay ${formatGold(funds)}, and this costs ${formatGold(price)}.`
+                    ? `The party has ${formatGold(funds)}.`
                     : null;
               return (
                 <li key={row.key} className={styles.service}>
                   <div className={styles.serviceText}>
                     <h3 className={styles.serviceName}>{row.title}</h3>
-                    <p className={styles.serviceDetail}>{row.detail}</p>
+                    {row.detail !== '' && <p className={styles.serviceDetail}>{row.detail}</p>}
                   </div>
                   <span className={styles.price}>{price === 0 ? 'Free' : formatGold(price)}</span>
                   <Button
@@ -214,6 +223,17 @@ export function Temple() {
                   >
                     Buy
                   </Button>
+                  {row.key === sellBeside && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      icon="gem"
+                      className={styles.sell}
+                      onClick={() => setSection('treasure', null, null)}
+                    >
+                      Sell treasure
+                    </Button>
+                  )}
                 </li>
               );
             })}

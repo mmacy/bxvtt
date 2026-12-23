@@ -111,6 +111,7 @@ function openSession(tableId: string, token: string): Entry {
   const store = createTableStore(tableId, {
     transport: {
       sendPing: (ping) => connection.sendPing(ping),
+      sendActivity: (activity) => connection.sendActivity(activity),
       resync: () => {
         const now = Date.now();
         if (now - lastResync < RESYNC_INTERVAL_MS) return;

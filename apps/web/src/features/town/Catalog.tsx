@@ -12,7 +12,6 @@ import {
   SearchInput,
   SegmentedControl,
   Skeleton,
-  Tooltip,
   type DataColumn,
 } from '@/ui';
 import { itemIcon, lotSize, rowSummary, weightCoins, type ShopItem } from './equipment';
@@ -76,25 +75,23 @@ export function Catalog({
       header: 'Item',
       sortValue: (item) => item.summary.name,
       cell: (item) => (
-        <Tooltip content="Show this item's stats in the details panel">
-          <button
-            type="button"
-            className={styles.nameButton}
-            aria-label={`${item.summary.name}, ${rowSummary(item, ctx) || itemTypeLabel(item.summary.item_type)}, show details`}
-            aria-current={selectedId === item.summary.id ? 'true' : undefined}
-            onClick={() => onSelect(item.summary.id)}
-          >
-            <span className={styles.typeIcon}>
-              <Icon name={itemIcon(item.summary)} size={16} />
+        <button
+          type="button"
+          className={styles.nameButton}
+          aria-label={`${item.summary.name}, ${rowSummary(item, ctx) || itemTypeLabel(item.summary.item_type)}, show details`}
+          aria-current={selectedId === item.summary.id ? 'true' : undefined}
+          onClick={() => onSelect(item.summary.id)}
+        >
+          <span className={styles.typeIcon}>
+            <Icon name={itemIcon(item.summary)} size={16} />
+          </span>
+          <span className={styles.nameText}>
+            <span className={styles.name}>{item.summary.name}</span>{' '}
+            <span className={styles.sub}>
+              {rowSummary(item, ctx) || itemTypeLabel(item.summary.item_type)}
             </span>
-            <span className={styles.nameText}>
-              <span className={styles.name}>{item.summary.name}</span>{' '}
-              <span className={styles.sub}>
-                {rowSummary(item, ctx) || itemTypeLabel(item.summary.item_type)}
-              </span>
-            </span>
-          </button>
-        </Tooltip>
+          </span>
+        </button>
       ),
     },
     {
@@ -215,20 +212,10 @@ export function Catalog({
           columns={columns}
           rowKey={(item) => item.summary.id}
           selectedKey={selectedId ?? undefined}
-          empty={
-            <EmptyState
-              size="compact"
-              icon="search"
-              title="No matching equipment"
-              description="Try a shorter search or select All."
-            />
-          }
+          empty={<EmptyState size="compact" icon="search" title="No matching equipment" />}
         />
       )}
-      <p className={styles.footnote}>
-        Prices are in gold pieces and weights are in coins. Weapons and armour are sold individually, while
-        gear and ammunition often come in bundles.
-      </p>
+      <p className={styles.footnote}>Weights are in coins.</p>
     </section>
   );
 }

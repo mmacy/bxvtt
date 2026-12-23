@@ -11,7 +11,7 @@ import { expect, readFeedLines, test } from './support/fixtures';
 import { choose, screenshot } from './support/referee';
 import { stagedTable } from './support/states';
 import { ADVENTURES, openTable, send, setupTable, openStory } from './support/table';
-import { openScene, scenePanel } from './support/map';
+import { openScene, partyActions, scenePanel } from './support/map';
 import { AFTER_DELVE, purseOf, returnToTown, townTable } from './support/town';
 
 /** Matches a coins list that holds this many gold pieces. The coin icon adds a letter to the text. */
@@ -43,6 +43,21 @@ async function visit(page: Page, name: string): Promise<void> {
 async function visitRetainers(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Visit people for hire' }).click();
   await expect(page.getByRole('heading', { name: 'Retainers', level: 2 })).toBeFocused();
+}
+
+/** The button in the bar under the stage that sets out. */
+function setOutButton(page: Page) {
+  return partyActions(page).getByRole('button', { name: 'Set out' });
+}
+
+/** The story beside the stage. */
+function story(page: Page) {
+  return page.getByRole('region', { name: 'Story' });
+}
+
+/** The notice on the town square that the party can't move. */
+function overloaded(page: Page) {
+  return stage(page).getByRole('status').filter({ hasText: "The party can't move" });
 }
 
 /** The stage, which holds the town square or the page of a place in town. */
@@ -94,7 +109,7 @@ test.describe('town', () => {
       await expectSheetCoins(page, 'Tinks', 70);
     }
     await expect(
-      stage(alice.page).getByText('Tinks buys a 50’ coil of rope and a tinder box.'),
+      story(alice.page).getByText('Tinks buys a 50’ coil of rope and a tinder box.'),
     ).toBeVisible();
 
     // Alice outfits Clarence. She can't shop for Sam's members.
@@ -171,7 +186,7 @@ test.describe('town', () => {
     // Cure serious wounds would help, but the party can't pay for it.
     await expect(
       sam.page.getByRole('button', { name: 'Buy cure serious wounds for Flarg' }),
-    ).toHaveAccessibleDescription('The party can pay 93 gp, and this costs 100 gp.');
+    ).toHaveAccessibleDescription('The party has 93 gp.');
 
     // A keyboard user hears why raise dead is unavailable, and pressing it sends nothing.
     const raise = sam.page.getByRole('button', { name: 'Buy raise dead for Flarg' });
@@ -251,11 +266,9 @@ test.describe('town', () => {
     await expect(clock(alice.page)).not.toHaveText(before ?? '');
     // A full day of rest heals Flarg's wounds a little.
     await expect(marchingRow(alice.page, 'Flarg')).toHaveAccessibleDescription(/, (8|9|10) of 10 hit points/);
-    // "Recently in town" leads with the rest itself (R-506).
     await expect(
-      stage(alice.page)
-        .getByRole('listitem')
-        .filter({ hasText: /The party rests for a full day/ })
+      story(alice.page)
+        .getByText(/The party rests for a full day/)
         .first(),
     ).toBeVisible();
 
@@ -263,13 +276,9 @@ test.describe('town', () => {
     await sam.page.getByRole('button', { name: 'Back to the town square' }).click();
     await expect(sam.page.getByRole('button', { name: `Visit ${PLACE.inn}` })).toBeFocused();
 
-    // Only the caller sets out. In town the action bar is gone, so the Leave town card has the only button.
-    await expect(alice.page.getByRole('toolbar', { name: 'Party actions' })).toHaveCount(0);
-    const leaveTown = (page: Page) => page.getByRole('region', { name: 'Leave town' });
-    await expect(leaveTown(alice.page).getByRole('button', { name: /^Set out/ })).toBeDisabled();
-    await leaveTown(sam.page)
-      .getByRole('button', { name: /^Set out/ })
-      .click();
+    // Only the caller sets out.
+    await expect(setOutButton(alice.page)).toBeDisabled();
+    await setOutButton(sam.page).click();
     const destination = sam.page.getByRole('dialog').or(sam.page.getByRole('menu'));
     if (await destination.count()) {
       await destination
@@ -317,17 +326,13 @@ test.describe('town', () => {
     expect((await read('Tinks'))?.movement_rate_feet).toBe(0);
     for (const actor of [ruth, sam, alice]) await openTable(actor.page, table.path);
 
-    const square = stage;
-    const leaveCard = (page: Page) =>
-      square(page)
-        .locator('section')
-        .filter({ has: page.getByRole('heading', { name: 'Leave town' }) });
-    const row = (page: Page, name: string) => leaveCard(page).getByRole('listitem').filter({ hasText: name });
+    const row = (page: Page, name: string) =>
+      overloaded(page).getByRole('listitem').filter({ hasText: name });
     const partyPanel = (page: Page) => page.getByRole('tabpanel', { name: 'Party' });
 
-    // The Leave town card says who can't move and by how much, and every viewer sees the party's state.
+    // The notice says who can't move and by how much, and every viewer sees the party's state.
     for (const actor of [ruth, sam, alice]) {
-      await expect(leaveCard(actor.page).getByText("The party can't move")).toBeVisible();
+      await expect(overloaded(actor.page)).toBeVisible();
       await expect(row(actor.page, 'Flarg')).toContainText('2,809 of 1,600 coins');
       await expect(row(actor.page, 'Tinks')).toContainText(/of 1,600 coins/);
       await expect(partyPanel(actor.page).getByText("Can't move", { exact: true })).toHaveCount(1);
@@ -345,13 +350,13 @@ test.describe('town', () => {
     await screenshot(sam.page, 'town-overload-notice');
 
     // The party can't set out until everyone can move, and the button says why.
-    const setOut = leaveCard(sam.page).getByRole('button', { name: /^Set out/ });
+    const setOut = setOutButton(sam.page);
     await expect(setOut).toBeDisabled();
     await expect(setOut).toHaveAccessibleDescription(/too much to move/);
 
     // While both rows offer Lighten purse, the hint says "also".
     await expect(
-      leaveCard(sam.page).getByText('You can also give coins or gear to a member who can carry more.'),
+      overloaded(sam.page).getByText('You can also give coins or gear to a member who can carry more.'),
     ).toBeVisible();
 
     // One action lightens Flarg's whole purse, and his row goes. Focus moves to the next row's button.
@@ -372,7 +377,7 @@ test.describe('town', () => {
     );
     // The feed tells the table.
     await expect(
-      stage(alice.page).getByText(/^Flarg exchanges 1,922 gold pieces and 887 silver pieces for /),
+      story(alice.page).getByText(/^Flarg exchanges 1,922 gold pieces and 887 silver pieces for /),
     ).toBeVisible();
 
     // Exchange can't lighten Tinks's platinum. The notice says so and sends the player to the inventory, and the
@@ -389,7 +394,7 @@ test.describe('town', () => {
     ).toBeFocused();
     // No row offers Lighten purse now, so the hint stops saying "also".
     await expect(
-      leaveCard(sam.page).getByText('Give coins or gear to a member who can carry more.', { exact: true }),
+      overloaded(sam.page).getByText('Give coins or gear to a member who can carry more.', { exact: true }),
     ).toBeVisible();
     await row(sam.page, 'Tinks').getByRole('button', { name: 'Open inventory for Tinks' }).click();
     const sheet = sam.page.getByRole('dialog', { name: 'Tinks' });
@@ -413,7 +418,7 @@ test.describe('town', () => {
     });
     expect((await read('Tinks'))?.movement_rate_feet).toBeGreaterThan(0);
     for (const actor of [ruth, sam, alice]) {
-      await expect(leaveCard(actor.page).getByText("The party can't move")).toHaveCount(0);
+      await expect(overloaded(actor.page)).toHaveCount(0);
       await expect(partyPanel(actor.page).getByText("Can't move", { exact: true })).toHaveCount(0);
     }
     await expect(setOut).toBeEnabled();
@@ -440,11 +445,7 @@ test.describe('town', () => {
           .getByRole('tablist', { name: 'Table panels' })
           .getByRole('tab', { name: 'Journal' })
           .click();
-      const row = stage(sam.page)
-        .locator('section')
-        .filter({ has: sam.page.getByRole('heading', { name: 'Leave town' }) })
-        .getByRole('listitem')
-        .filter({ hasText: 'Tinks' });
+      const row = overloaded(sam.page).getByRole('listitem').filter({ hasText: 'Tinks' });
       await row.getByRole('button', { name: 'Lighten purse for Tinks' }).click();
       const opener = row.getByRole('button', { name: 'Open inventory for Tinks' });
       await opener.click();
@@ -682,7 +683,7 @@ test.describe('town', () => {
     await expect(sam.page.getByRole('tooltip')).toHaveText(hungry);
     await sam.page.mouse.move(0, 0);
 
-    await stage(sam.page).getByRole('button', { name: 'Set out' }).click();
+    await setOutButton(sam.page).click();
     const leave = sam.page.getByRole('dialog', { name: /^Set out for/ });
     await expect(leave.getByText('Rations', { exact: true })).toBeVisible();
     await expect(leave.getByText('Waterskin', { exact: true })).toBeVisible();
@@ -756,9 +757,7 @@ test.describe('town', () => {
     // The party comes back with the chapel's candlesticks, and owes the retainer a share of what they're worth.
     await returnToTown(table);
     await expect(sam.page.getByText('Settle up before you leave town')).toBeVisible();
-    const setOut = sam.page
-      .getByRole('region', { name: 'Leave town' })
-      .getByRole('button', { name: /^Set out/ });
+    const setOut = setOutButton(sam.page);
     await expect(setOut).toHaveAccessibleDescription(`The party hasn't settled up with ${name}.`);
     await sam.page.getByRole('button', { name: 'Settle up' }).click();
     const bonus = () => sam.page.getByRole('checkbox', { name: new RegExp(`^Bonus of .+ for ${name}$`) });

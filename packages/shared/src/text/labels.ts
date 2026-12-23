@@ -642,11 +642,6 @@ export function restKindLabel(kind: string): string {
   return lookup(REST_KINDS, kind)?.label ?? fallbackLabel(kind);
 }
 
-/** The words of a rest length that has no line of its own on the screen. */
-export function restKindDescription(kind: string): string {
-  return `${fallbackLabel(kind)}.`;
-}
-
 const SEARCH_KINDS: Record<string, { label: string; noun: string }> = {
   secret_doors: { label: 'Secret doors', noun: 'secret doors' },
   room_traps: { label: 'Room traps', noun: 'room traps' },

@@ -17,11 +17,13 @@ import type {
   LevelRef,
   MapPing,
   Notes,
+  PersonActivity,
   Role,
   ServerMessage,
   RejoinRequestSummary,
   ServerMessageOf,
   TableDetail,
+  TownPlaceActivity,
   User,
 } from '@bxvtt/shared/protocol';
 import { contextFromPlayerView, emptyContext, type TextContext } from '@bxvtt/shared/text';
@@ -52,6 +54,8 @@ export type TableConnectionStatus = ConnectionStatus;
 /** What the store sends to the server outside HTTP. The session supplies it; a test supplies a fake. */
 export interface TableTransport {
   sendPing: (ping: MapPing) => void;
+  /** Tells the others which place in town the person has open, or that they have none. */
+  sendActivity?: (activity: TownPlaceActivity | null) => void;
   resync: () => void;
   /** Opens the connection again after it stopped because the game couldn't be loaded. */
   reconnect?: () => void;
@@ -77,6 +81,8 @@ export interface TableData {
   table: TableDetail | null;
   /** The IDs of the connected users. */
   online: readonly string[];
+  /** What the other people in a game with no referee are in the middle of. Always empty at a table with a referee. */
+  activities: readonly PersonActivity[];
   /** The game for this user's role, or `null` in the lobby. */
   game: GameState | null;
   declarations: DeclarationsState | null;
@@ -140,6 +146,8 @@ export interface TableActions {
   removePing: (id: string) => void;
   /** Sends a map ping. */
   sendPing: (ping: MapPing) => void;
+  /** Tells the others in a game with no referee which place in town the person has open, or `null` for none. */
+  sendActivity: (activity: TownPlaceActivity | null) => void;
   /** Asks the server for a new snapshot. */
   resync: () => void;
   /** Tries the connection once more after it stopped because the game couldn't be loaded. */
@@ -167,6 +175,7 @@ export function initialTableData(tableId: string): TableData {
     role: null,
     table: null,
     online: [],
+    activities: [],
     game: null,
     declarations: null,
     tactical: null,
@@ -298,6 +307,7 @@ export function reduceServerMessage(
         rejoinRequests: message.rejoin_requests ?? [],
         table: message.table,
         online: message.presence.online,
+        activities: message.activities ?? [],
         game,
         declarations: message.declarations,
         tactical: message.tactical ?? null,
@@ -368,8 +378,9 @@ export function reduceServerMessage(
       return { connectionError: { code: message.code, detail: message.detail } };
     case 'rejoin_requests':
       return { rejoinRequests: message.requests };
-    // No screen shows any of these yet.
     case 'activities':
+      return { activities: message.activities };
+    // No screen shows either of these.
     case 'walk_stopped':
     case 'restore_question':
       return {};
@@ -441,6 +452,8 @@ export function createTableStore(
     removePing: (id) => set((state) => ({ pings: state.pings.filter((p) => p.id !== id) })),
 
     sendPing: (ping) => transport.sendPing(ping),
+
+    sendActivity: (activity) => transport.sendActivity?.(activity),
 
     resync: () => transport.resync(),
 
