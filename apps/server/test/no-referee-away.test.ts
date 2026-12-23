@@ -596,6 +596,22 @@ describe('standing in for a person who is away', () => {
       expect(await refusal(request)).toBe('Bob plays Odo.');
   });
 
+  it('makes no ready-made character for them, and replaces none of theirs', async () => {
+    const table = await alice.client.createTable({ kind: 'no_referee', adventure_id: ADVENTURE_ID });
+    await bob.client.joinTable(table.invite_code);
+    const { roster } = await bob.client.rollParty(table.id, { count: 1 });
+    await bob.client.setAway(table.id, true);
+    const [theirs] = roster;
+    expect((await alice.client.rollPartyAgain(table.id)).roster).toEqual(roster);
+    expect(await refusal(alice.client.rollPartyAgain(table.id, { entry_id: theirs?.id }))).toContain(
+      `Bob plays ${theirs?.name}`,
+    );
+    await bob.client.startGame(table.id, { adventure_id: ADVENTURE_ID });
+    const { accepted, game } = await alice.client.rollGameMember(table.id);
+    expect(accepted).toBe(true);
+    expect(game.seats.map((seat) => seat.user_id)).toEqual([bob.id, alice.id]);
+  });
+
   it("doesn't dismiss a retainer or take control of a companion, and orders them", async () => {
     const { id } = await begin();
     const { view } = await must(alice, id, { command_type: 'seek_retainers' });

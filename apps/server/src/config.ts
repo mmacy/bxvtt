@@ -35,8 +35,8 @@ export interface Config {
   /** Whether users may pass `seed` when they roll abilities or create characters. For tests and development. */
   allowCharacterSeeds: boolean;
   /**
-   * Whether a game with no referee may start with a `seed`. For tests. A person who chooses the seed can play the same
-   * game twice and know what comes.
+   * Whether users may pass `seed` when they start a game with no referee or roll its ready-made characters. For tests. A
+   * person who chooses the seed can play the same game twice and know what comes.
    */
   allowGameSeeds: boolean;
   /**

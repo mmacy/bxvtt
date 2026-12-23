@@ -25,7 +25,7 @@ Relative filesystem paths configured through environment variables resolve again
 | `BXVTT_LOG_LEVEL` | `info` | Pino logger level (`trace`, `debug`, `info`, `warn`, `error`, `fatal`, or `silent`). |
 | `BXVTT_RELAX_LIMITS` | `false` | When `true`, multiplies rate-limit buckets by `100` (except `failedHostKey`) for local automated test suites. Never enable on a shared server. |
 | `BXVTT_ALLOW_CHARACTER_SEEDS` | `false` | When `true`, permits deterministic `seed` values on ability-roll and character endpoints for automated tests and screenshot scripts. |
-| `BXVTT_ALLOW_GAME_SEEDS` | `false` | When `true`, permits a `seed` when a game with no referee starts, for automated tests. Never enable on a shared server, because a player who chooses the seed can play the same game twice and know what comes. |
+| `BXVTT_ALLOW_GAME_SEEDS` | `false` | When `true`, permits a `seed` when a game with no referee starts and when the server rolls its ready-made characters, for automated tests. Never enable on a shared server, because a player who chooses the seed can play the same game twice and know what comes. |
 
 ## Web development server and helper scripts
 
@@ -73,7 +73,7 @@ Defined in `packages/shared/src/protocol/common.ts` (`LIMITS`) and `apps/server/
 | Adventure JSON body (`adventureBodyBytes`) | 8 MiB (`8,388,608` bytes) |
 | WebSocket client frame (`wsMessageBytes`) | 16 KiB (`16,384` bytes) |
 | WebSocket outbound buffer (`MAX_BUFFERED_BYTES`) | 8 MiB (`8,388,608` bytes) |
-| Tables per user (created and still refereed by that user) / characters per user | 50 tables / 200 characters |
+| Tables per user (created and still refereed by that user) / characters per user | 50 tables / 200 characters, without [ready-made ones](http-and-websocket.md#ready-made-parties) |
 | Roster entries / uploaded adventures per table | 20 roster entries / 20 uploaded adventures |
 | Adventures of their own per user | 20 |
 | Saves per table | 100 manual saves + 10 newest autosaves |

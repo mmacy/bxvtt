@@ -46,6 +46,8 @@ const ROUTES: Record<string, 'member' | 'starter' | 'referee'> = {
   'PUT /api/tables/:tableId/roster': 'member',
   'DELETE /api/tables/:tableId/roster/:entryId': 'member',
   'PUT /api/tables/:tableId/roster/:entryId/player': 'member',
+  'POST /api/tables/:tableId/roster/roll': 'member',
+  'POST /api/tables/:tableId/roster/roll-again': 'member',
   'POST /api/tables/:tableId/ability-rolls': 'member',
   'GET /api/tables/:tableId/ability-rolls/current': 'member',
   'POST /api/tables/:tableId/generate/:kind': 'referee',
@@ -63,6 +65,7 @@ const ROUTES: Record<string, 'member' | 'starter' | 'referee'> = {
   'DELETE /api/tables/:tableId/game': 'referee',
   'POST /api/tables/:tableId/game/commands': 'member',
   'POST /api/tables/:tableId/game/members': 'member',
+  'POST /api/tables/:tableId/game/members/roll': 'member',
   'POST /api/tables/:tableId/game/members/:memberId/remove': 'member',
   'GET /api/tables/:tableId/game/events': 'member',
   'GET /api/tables/:tableId/game/referee': 'referee',
@@ -269,6 +272,9 @@ describe('what the members of a game with no referee receive', () => {
     await bob.client.reorderRoster(table.id, [wren, odo]);
     await alice.client.setRosterPlayer(table.id, wren, bob.id);
     await bob.client.setRosterPlayer(table.id, wren, alice.id);
+    const rolled = (await bob.client.rollParty(table.id, { count: 1, seed: 41 })).roster[2]?.id ?? '';
+    await bob.client.rollPartyAgain(table.id, { entry_id: rolled, seed: 42 });
+    await bob.client.removeFromRoster(table.id, rolled);
     await bob.client.updateTable(table.id, { settings: { sub_par_restart: true } });
     await bob.client.regenerateInviteCode(table.id);
     return table.id;
@@ -362,6 +368,10 @@ describe('what the members of a game with no referee receive', () => {
     expect(left).toMatchObject({ accepted: true, game: { referee: null } });
     const entry = (await bob.client.getTable(tableId)).roster.find((each) => each.character_id === mira.id);
     await bob.client.removeFromRoster(tableId, entry?.id ?? '');
+    // So does a ready-made character.
+    const rolled = await bob.client.rollGameMember(tableId, { seed: 43 });
+    expect(rolled).toMatchObject({ accepted: true, game: { referee: null } });
+    await bob.client.removeGameMember(tableId, rolled.game.view.party.at(-1)?.id ?? '', null);
     await alice.client.setSeat(tableId, 'character-0001', bob.id);
     await bob.client.setSeat(tableId, 'character-0001', alice.id);
 

@@ -11,6 +11,7 @@ import type { FeedStore } from './feed';
 import type { GameService } from './game/service';
 import type { Hub } from './hub';
 import type { PersonalAdventures } from './personal-adventures';
+import type { ReadyMadeParties } from './ready-made';
 import type { RejoinService } from './rejoin';
 import type { RulesCache } from './rules';
 import type { TableStore } from './tables';
@@ -38,6 +39,8 @@ export interface Context {
   adventures: AdventureCatalog;
   /** The adventures that belong to a person, for games with no referee. */
   personalAdventures: PersonalAdventures;
+  /** The characters that the server makes for games with no referee. */
+  readyMade: ReadyMadeParties;
   game: GameService;
   rejoin: RejoinService;
   janitor: BxapiJanitor;

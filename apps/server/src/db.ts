@@ -9,7 +9,7 @@ import { standardRuleset } from './rulesets';
  * The version of the table layout. The server upgrades a database of an older version at startup with the
  * steps in {@link MIGRATIONS}, and refuses one of a newer version.
  */
-export const SCHEMA_VERSION = 18;
+export const SCHEMA_VERSION = 19;
 
 /** The table of monster target handles, which layout version 2 added and version 7 dropped. */
 const TARGET_HANDLES = `
@@ -278,12 +278,28 @@ CREATE INDEX tables_by_adventure ON tables(adventure_id);
 `;
 
 /**
- * The player each declaration was made for, which layout version 18 added. It is `NULL` when `user_id` made it for a
+ * The player each declaration was made for, which layout version 19 added. It is `NULL` when `user_id` made it for a
  * member of their own, or for one with no player.
  */
 const STAND_INS = `
 ALTER TABLE declarations ADD COLUMN for_user_id TEXT;
 ALTER TABLE tactical_declarations ADD COLUMN for_user_id TEXT;
+`;
+
+/**
+ * What a ready-made party needs, which layout version 18 added.
+ *
+ * - `characters.table_id` is the game with no referee that a ready-made character belongs to, and NULL for a character
+ *   that belongs to its owner. The character goes when the game does.
+ * - `tables.ready_made_size` is how many characters a ready-made party of the game has unless a person asks for
+ *   another number, and NULL at a refereed table. A game from before version 18 gets 6, as an adventure that states no
+ *   size does.
+ */
+const READY_MADE_PARTIES = `
+ALTER TABLE characters ADD COLUMN table_id TEXT REFERENCES tables(id) ON DELETE CASCADE;
+CREATE INDEX characters_by_table ON characters(table_id);
+ALTER TABLE tables ADD COLUMN ready_made_size INTEGER;
+UPDATE tables SET ready_made_size = 6 WHERE refereed = 0;
 `;
 
 /** The SQL that upgrades a database from the version before each key to that version. */
@@ -309,7 +325,8 @@ const MIGRATIONS: Record<number, string> = {
   15: PLAYER_CHARACTER_SEATS,
   16: TABLE_KIND,
   17: PERSONAL_ADVENTURES,
-  18: STAND_INS,
+  18: READY_MADE_PARTIES,
+  19: STAND_INS,
 };
 
 const SCHEMA = `
@@ -454,7 +471,7 @@ CREATE TABLE samples (
   uploaded_at TEXT NOT NULL,
   PRIMARY KEY (file_name, content_hash)
 );
-${RETIRED_TOKENS}${BXAPI_GARBAGE}${STARTING_ROLLS}${VERSION_8}${PREVIOUS_DECLARATIONS}${SEAT_CHARACTERS}${SAVE_START_HOUR}${ROLLED_DUNGEONS}${TACTICAL_DECLARATIONS}${TABLE_DEFAULTS}${PLAYER_CHARACTER_SEATS}${TABLE_KIND}${PERSONAL_ADVENTURES}${STAND_INS}`;
+${RETIRED_TOKENS}${BXAPI_GARBAGE}${STARTING_ROLLS}${VERSION_8}${PREVIOUS_DECLARATIONS}${SEAT_CHARACTERS}${SAVE_START_HOUR}${ROLLED_DUNGEONS}${TACTICAL_DECLARATIONS}${TABLE_DEFAULTS}${PLAYER_CHARACTER_SEATS}${TABLE_KIND}${PERSONAL_ADVENTURES}${READY_MADE_PARTIES}${STAND_INS}`;
 
 /** A row as `node:sqlite` returns it. */
 export type Row = Record<string, SQLInputValue>;

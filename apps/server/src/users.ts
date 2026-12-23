@@ -319,9 +319,10 @@ function replaceUserReferences(db: Database, userId: string): Omit<ReplacedRefer
  *    left. Every leave is decided in the same turn of the event loop as the check for a sole referee.
  * 3. In the tables that remain, including tables the user left before, what the user wrote stays, but under an
  *    unassigned user ID (see {@link replaceUserReferences}).
- * 4. Their characters, their ability rolls, and the user are deleted, and their characters are deleted from bxapi
- *    too. A game in progress keeps a copy of each character, so the character stays in that game. Their own adventures
- *    are removed, and one that another person's game refers to is deleted when that game goes.
+ * 4. Their own characters, their ability rolls, and the user are deleted, and bxapi deletes the characters too. A game
+ *    in progress keeps a copy of each character, so the character stays in that game. A ready-made character belongs to
+ *    its game and stays there. Their own adventures are removed, and one that another person's game refers to is
+ *    deleted when that game goes.
  *
  * If a leave fails, or the step that deletes the rows fails, the user's token works again and the error passes on,
  * so the user can try again. The tables the user already left stay left, and a table already deleted stays
@@ -354,7 +355,7 @@ export async function deleteUser(ctx: Context, userId: string): Promise<void> {
     const failed = leaves.find((result) => result.status === 'rejected');
     if (failed !== undefined) throw failed.reason;
     characterIds = db
-      .all('SELECT id FROM characters WHERE owner_user_id = ?', userId)
+      .all('SELECT id FROM characters WHERE owner_user_id = ? AND table_id IS NULL', userId)
       .map((row) => str(row, 'id'));
     replaced = deleteUserRows(db, userId);
   } catch (error) {
@@ -380,6 +381,12 @@ export async function deleteUser(ctx: Context, userId: string): Promise<void> {
 function deleteUserRows(db: Database, userId: string): ReplacedReferences {
   return db.transaction(() => {
     const result = replaceUserReferences(db, userId);
+    // A ready-made character belongs to its game and stays there, in the name of the person who has the game now.
+    db.run(
+      `UPDATE characters SET owner_user_id = (SELECT created_by FROM tables WHERE id = characters.table_id)
+        WHERE owner_user_id = ? AND table_id IS NOT NULL`,
+      userId,
+    );
     // Leaving a refereed table cleared the roster already. A game with no referee keeps the characters of a person who
     // leaves, and here the user's own characters go for good. One that another person gave them goes back to that person.
     const rosters = db

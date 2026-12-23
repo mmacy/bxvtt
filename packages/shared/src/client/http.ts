@@ -13,6 +13,9 @@ import type {
   PlayableAdventureList,
   RollDungeonRequest,
   RolledDungeon,
+  RollAgainRequest,
+  RollMemberRequest,
+  RollPartyRequest,
   RollPlayableRequest,
   CharacterCheck,
   CharacterCheckRequest,
@@ -967,6 +970,29 @@ export class BxvttClient {
     });
   }
 
+  /**
+   * Makes ready-made characters for a game with no referee that hasn't started, played by the user. The table's members
+   * receive a `table` message after each. When one fails, the ones already made stay, and the same request makes the
+   * rest.
+   *
+   * @param tableId - The table ID.
+   * @param body - The size to fill the party to, or how many more to make. With neither, the size is the table's
+   *   `ready_made_party.size`.
+   */
+  rollParty(tableId: string, body: RollPartyRequest = {}): Promise<TableDetail> {
+    return this.request('POST', `/api/tables/${enc(tableId)}/roster/roll`, { body });
+  }
+
+  /**
+   * Replaces ready-made characters of a game with no referee that hasn't started, each with a new one in its place.
+   *
+   * @param tableId - The table ID.
+   * @param body - The roster entry to replace, or nothing for every ready-made character that the user or nobody plays.
+   */
+  rollPartyAgain(tableId: string, body: RollAgainRequest = {}): Promise<TableDetail> {
+    return this.request('POST', `/api/tables/${enc(tableId)}/roster/roll-again`, { body });
+  }
+
   // Game.
 
   /**
@@ -1024,6 +1050,17 @@ export class BxvttClient {
     return this.request('POST', `/api/tables/${enc(tableId)}/game/members`, {
       body: { character_id: characterId, expected_revision: expectedRevision },
     });
+  }
+
+  /**
+   * Makes one ready-made character and adds it to a game with no referee, in town. The user plays it. A refusal from the
+   * game has `accepted: false`, as for a command, and the character is gone.
+   *
+   * @param tableId - The table ID.
+   * @param body - The revision of the state the user acted on.
+   */
+  rollGameMember(tableId: string, body: RollMemberRequest = {}): Promise<CommandResult> {
+    return this.request('POST', `/api/tables/${enc(tableId)}/game/members/roll`, { body });
   }
 
   /**

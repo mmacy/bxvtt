@@ -32,6 +32,7 @@ import { json, num, str, strOrNull } from './db';
 import type { NewTableSettings } from './rulesets';
 import { newTableSettings } from './rulesets';
 import { ApiError, notFound, parseBody } from './errors';
+import { READY_MADE_LEVEL, readyMadeSize } from './ready-made';
 import { newId, newInviteCode, normalizeInviteCode, now, secretsEqual } from './ids';
 import { rateLimited } from './auth';
 import { addressKey } from './util';
@@ -108,6 +109,24 @@ function withNoReferee(settings: NewTableSettings): NewTableSettings {
     autosave: true,
     ruleset: { ...settings.ruleset, companion_control: 'player' },
   };
+}
+
+/** The most characters a roster holds. */
+export const ROSTER_PLACES = 20;
+
+/**
+ * The refusal of someone who would take away a character that another person plays, in a game with no referee.
+ *
+ * @param ctx - The server's services.
+ * @param playerId - The person who plays the character.
+ * @param character - The character's name.
+ */
+export function onlyPlayerRemoves(ctx: Context, playerId: string, character: string): ApiError {
+  const name = personName(ctx, playerId) ?? 'Someone else';
+  return new ApiError(
+    'forbidden',
+    `${name} plays ${character}, so only ${name} can take them out of the party.`,
+  );
 }
 
 /** The path parameters of a table route. */
@@ -284,6 +303,7 @@ export class TableStore {
     return this.db
       .all(
         `SELECT r.id, r.character_id, r.owner_user_id, r.added_at, c.name, c.class_id, c.level, c.creation_rules_json, r.left_game,
+           c.table_id IS NOT NULL AS ready_made,
            (SELECT a.table_id FROM ability_rolls a WHERE a.character_id = c.id LIMIT 1) AS rolled_at_table_id,
            (SELECT s.member_id FROM seats s
              WHERE s.table_id = r.table_id AND s.character_id = r.character_id
@@ -305,6 +325,7 @@ export class TableStore {
         member_id: strOrNull(row, 'member_id'),
         // A character in the party hasn't left, and a mark can only mean something while a game runs.
         left_game: num(row, 'left_game') === 1 && strOrNull(row, 'member_id') === null,
+        ready_made: num(row, 'ready_made') === 1,
       }));
   }
 
@@ -329,17 +350,18 @@ export class TableStore {
   }
 
   /**
-   * Checks that a table's roster has room for one more character.
+   * Checks that a table's roster has room for more characters.
    *
    * @param tableId - The table ID.
-   * @throws ApiError `forbidden` when the roster already holds 20 characters.
+   * @param places - How many.
+   * @throws ApiError `forbidden` when the roster would hold more than {@link ROSTER_PLACES}.
    */
-  checkRosterRoom(tableId: string): void {
+  checkRosterRoom(tableId: string, places = 1): void {
     const count = num(
       this.db.get('SELECT count(*) AS n FROM roster WHERE table_id = ?', tableId) ?? { n: 0 },
       'n',
     );
-    if (count >= 20) throw new ApiError('forbidden', 'The roster is full.');
+    if (count + places > ROSTER_PLACES) throw new ApiError('forbidden', 'The roster is full.');
   }
 
   /**
@@ -419,6 +441,8 @@ export class TableStore {
       name: str(row, 'name'),
       kind: kindOf(row),
       adventure_id: strOrNull(row, 'adventure_id'),
+      ready_made_party:
+        row.ready_made_size === null ? null : { size: num(row, 'ready_made_size'), level: READY_MADE_LEVEL },
       ...(role === 'referee' || kindOf(row) === 'no_referee' ? { invite_code: str(row, 'invite_code') } : {}),
       phase: strOrNull(row, 'session_id') === null ? 'lobby' : 'playing',
       settings: this.settings(tableId),
@@ -531,17 +555,26 @@ export class TableStore {
    *   {@link withNoReferee}'s.
    * @param adventureId - The adventure of a game with no referee, as an ID from the adventure list, or `null` for a
    *   refereed table.
+   * @param readyMadeSize - How many characters a ready-made party of the game has by default, or `null` for a refereed
+   *   table.
    * @returns The table ID.
    */
-  create(name: string, user: User, start: NewTableSettings, adventureId: string | null): string {
+  create(
+    name: string,
+    user: User,
+    start: NewTableSettings,
+    adventureId: string | null,
+    readyMadeSize: number | null,
+  ): string {
     const settings = adventureId === null ? start : withNoReferee(start);
     const id = newId('tbl');
     const created = now();
     this.db.transaction(() => {
       this.db.run(
         `INSERT INTO tables (id, name, invite_code, created_by, created_at, party_control, caller_user_id,
-         auto_resolve, autosave, ruleset_json, ability_score_rerolls, sub_par_restart, refereed, adventure_id)
-         VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?)`,
+         auto_resolve, autosave, ruleset_json, ability_score_rerolls, sub_par_restart, refereed, adventure_id,
+         ready_made_size)
+         VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?)`,
         id,
         name,
         newInviteCode(),
@@ -555,6 +588,7 @@ export class TableStore {
         settings.sub_par_restart ? 1 : 0,
         adventureId === null ? 1 : 0,
         adventureId,
+        readyMadeSize,
       );
       this.db.run(
         'INSERT INTO members (table_id, user_id, role, joined_at) VALUES (?, ?, ?, ?)',
@@ -711,15 +745,13 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
     }
     // The server looks the adventure up before it counts, so that no other request comes between the count and the
     // new table. Nothing waits after it finds a person's own adventure, so the person can't remove it in between.
-    const { name, adventureId } =
+    const adventure =
       body.kind === 'no_referee'
-        ? {
-            name:
-              ctx.personalAdventures.owned(user.id, body.adventure_id)?.name ??
-              (await ctx.adventures.serverAdventure(body.adventure_id)).name,
-            adventureId: body.adventure_id,
-          }
-        : { name: body.name, adventureId: null };
+        ? (ctx.personalAdventures.owned(user.id, body.adventure_id) ??
+          (await ctx.adventures.serverAdventure(body.adventure_id)))
+        : null;
+    const name = body.kind === 'no_referee' ? (adventure?.name ?? '') : body.name;
+    const adventureId = body.kind === 'no_referee' ? body.adventure_id : null;
     // A table counts while its creator is still one of its referees, so every table that counts is one the
     // creator can open and delete. A creator who hands a table to another referee and leaves gets the slot back. A
     // game with no referee counts while its creator is a member.
@@ -741,7 +773,8 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
     }
     // A new table starts from the creator's default settings, or from the built-in values without one.
     const settings = ctx.tableDefaults.get(user.id) ?? newTableSettings();
-    const id = tables.create(name, user, settings, adventureId);
+    const size = adventure === null ? null : readyMadeSize(adventure.party);
+    const id = tables.create(name, user, settings, adventureId, size);
     request.log.info({ table: id, user: user.id }, 'table created');
     return reply.status(201).send(tables.detailFor(id, user.id));
   });
@@ -958,7 +991,7 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
     tables.requireMember(tableId, user);
     const body = parseBody(AddRosterEntryRequest, request);
     return rosterWork(tableId, user, () => {
-      const character = ctx.characters.owned(body.character_id, user.id);
+      const character = ctx.characters.owned(body.character_id, user.id, tableId);
       if (character === null) notFound('character', body.character_id);
       const existing = ctx.db.get(
         'SELECT id FROM roster WHERE table_id = ? AND character_id = ?',
@@ -997,14 +1030,10 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
         : tables.playerOf(tableId, ownerId, listed?.member_id ?? null);
       // In a game with no referee, anyone removes a character that nobody plays.
       if (role !== 'referee' && playerId !== user.id && playerId !== null) {
-        const name = personName(ctx, playerId) ?? 'Someone else';
+        if (!tables.isRefereed(tableId)) throw onlyPlayerRemoves(ctx, playerId, listed?.name ?? '');
         throw new ApiError(
           'forbidden',
-          tables.words(
-            tableId,
-            "Only that character's owner or a referee can remove them from the roster.",
-            `${name} plays ${listed?.name ?? ''}, so only ${name} can take them out of the party.`,
-          ),
+          "Only that character's owner or a referee can remove them from the roster.",
         );
       }
       // During a game, only a character that waits for the referee leaves the roster. One in the party stays.
@@ -1018,6 +1047,8 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
       const writesFeed = tables.game(tableId) !== null && listed !== undefined && listed.left_game !== true;
       if (writesFeed) takeOffer(user.id);
       ctx.db.run('DELETE FROM roster WHERE id = ?', entryId);
+      // A ready-made character is in nobody's list, so without its entry nothing would lead to it.
+      await ctx.characters.discardReadyMade(str(entry, 'character_id'));
       // During a game, the owner withdraws the offer and a referee declines it. The feed says which.
       if (writesFeed) {
         ctx.feed.system(

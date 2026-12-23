@@ -1,5 +1,6 @@
 import type { EquipmentSummary, SpellSummary } from '@bxvtt/shared/bxapi';
 import { BxvttProblemError } from '@bxvtt/shared/client';
+import { pickOne, pickSome } from '@bxvtt/shared/creation';
 import type {
   AbilityRoll,
   CharacterCheck,
@@ -14,8 +15,6 @@ import catalog from './__fixtures__/catalog.json';
 import {
   MAX_ROLLS,
   chooseClass,
-  pickOne,
-  pickSome,
   qualifyingClasses,
   rollEverything,
   shouldReroll,

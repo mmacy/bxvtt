@@ -258,10 +258,58 @@ const BEFORE: Row[] = [
     'referee_required',
     none,
   ],
+  [
+    'rolls a character for the party',
+    (user, { id }) => user.client.rollParty(id, { count: 1 }),
+    'ok',
+    'ok',
+    'ok',
+    none,
+  ],
+  [
+    'rolls their part of the party again',
+    (user, { id }) => user.client.rollPartyAgain(id),
+    'ok',
+    'ok',
+    'ok',
+    none,
+  ],
+  [
+    'rolls a character into a game that has not begun',
+    (user, { id }) => user.client.rollGameMember(id),
+    "The adventure hasn't begun yet.",
+    "The adventure hasn't begun yet.",
+    "The adventure hasn't begun yet.",
+    none,
+  ],
   ['leaves', (user, { id }) => user.client.leaveTable(id), 'ok', 'ok', 'ok', none],
 ];
 
 const DURING: Row[] = [
+  [
+    'rolls a character for themselves',
+    (user, { id }) => user.client.rollGameMember(id),
+    'ok',
+    'ok',
+    'ok',
+    none,
+  ],
+  [
+    'rolls a party as before the start',
+    (user, { id }) => user.client.rollParty(id),
+    'game_active',
+    'game_active',
+    'game_active',
+    none,
+  ],
+  [
+    'rolls the party again as before the start',
+    (user, { id }) => user.client.rollPartyAgain(id),
+    'game_active',
+    'game_active',
+    'game_active',
+    none,
+  ],
   ['reads the game', (user, { id }) => user.client.getGame(id), 'ok', 'ok', 'ok', none],
   ["reads Wren's sheet", (user) => user.client.getCharacter(wren.id), 'ok', 'ok', 'ok', none],
   [

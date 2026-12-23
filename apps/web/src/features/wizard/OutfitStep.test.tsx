@@ -3,7 +3,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
-import type { CartLine } from './kits';
+import type { CartLine } from '@bxvtt/shared/creation';
 import { OutfitStep, addBlock } from './OutfitStep';
 
 const ITEMS: EquipmentSummary[] = [
