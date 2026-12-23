@@ -115,6 +115,7 @@ import { useRowOrder } from './rowOrder';
 import { MonsterRoster, RefereeActions } from './RefereeTools';
 import { useCombatUi } from './state';
 import { usePlayback, usePlaybackStory, usePublishPlayback } from './usePlayback';
+import { FightLastStanding } from './FightLastStanding';
 import { useOrderGiver, useRoundWaitLine, useWaitingFor, waitingNames } from './waiting';
 import { useRecordSnapshots } from './useSnapshots';
 import styles from './combat.module.css';
@@ -443,7 +444,7 @@ export function BattleBoard() {
   // The story has each line of a round once its beat plays.
   usePlaybackStory(playback, isRound);
 
-  // While a round plays back, and while the last round of a battle that has ended plays, the board never gets
+  // A collapsed board: while a round plays back, and while the last round of a battle that has ended plays, it never gets
   // shorter than it was at rest before the round, so its top edge doesn't move when the result arrives, between
   // beats, or when the rows lose their controls and the footer goes in the last round. The render that brings the
   // result has already changed the board, so the height comes from the last render at rest. Collapse, Expand, and
@@ -452,7 +453,6 @@ export function BattleBoard() {
   const board = useRef<HTMLDivElement>(null);
   const restHeight = useRef<number | null>(null);
   const held = useRef<{ height: number; key: string } | null>(null);
-  const endHeight = useRef<number | null>(null);
   // The revision the battle ended at. Someone may act before this viewer's playback ends, and the summary is of
   // the battle, not of that command.
   const endRevision = useRef<number | null>(null);
@@ -463,13 +463,12 @@ export function BattleBoard() {
   useLayoutEffect(() => {
     const node = board.current;
     if (!node) return;
-    // On a phone the board fills the stage in every state, so there is no height to hold, and one from before a resize
-    // would make it taller than the stage (#136).
-    if (phone) {
+    // An open board fills the stage in every state, so there is no height to hold, and one from before a resize would
+    // make it taller than the stage (#136).
+    if (phone || !collapsed) {
       node.style.minHeight = '';
       held.current = null;
       restHeight.current = null;
-      endHeight.current = null;
       return;
     }
     if (!playback.playing && !ended) {
@@ -489,12 +488,10 @@ export function BattleBoard() {
     );
     held.current = { height, key: holdKey };
     node.style.minHeight = `${height}px`;
-    if (ended) endHeight.current = height;
   });
   useLayoutEffect(() => {
     // A pursuit can turn back into a battle while the board is still up, and that battle ends on its own.
     if (!ended) {
-      endHeight.current = null;
       endRevision.current = null;
       return;
     }
@@ -515,7 +512,7 @@ export function BattleBoard() {
           store,
           afterSeq,
           document.activeElement?.closest<HTMLElement>('[data-battle-board]') ?? null,
-          { played: true, fromHeight: endHeight.current, endRevision: endRevision.current },
+          { played: true, endRevision: endRevision.current },
         );
     };
   }, [store]);
@@ -621,11 +618,12 @@ export function BattleBoard() {
   return (
     <div
       ref={board}
-      // At 640 px and wider the expanded board takes its full height for the whole battle and scrolls as one, so
+      // At 640 px and wider the expanded board fills the stage for the whole battle and scrolls as one, so
       // opening a composer or a footer line never changes its size (spec 217, K-16, #118).
       className={cx(styles.board, phone && styles.boardFull, !phone && !collapsed && styles.boardFixed)}
       aria-label={`Battle, round ${round}`}
       role="region"
+      tabIndex={-1}
       data-battle-board=""
     >
       <header className={cx(styles.boardHead, styles.headKeepClose)}>
@@ -717,6 +715,8 @@ export function BattleBoard() {
           <PlaybackStrip playback={playback} ctx={ctx} />
         </div>
       )}
+
+      <FightLastStanding />
 
       {!folded && (
         <>

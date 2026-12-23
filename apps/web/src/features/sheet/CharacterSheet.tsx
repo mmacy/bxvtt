@@ -5,6 +5,7 @@ import {
   PersonToken,
   kindPhrase,
   usePerson,
+  useNoReferee,
   usePlayerView,
   useTextContext,
   YoursBadge,
@@ -180,6 +181,7 @@ function SheetContent({
   const { id: memberId, member } = person;
   const ctx = useTextContext();
   const view = usePlayerView();
+  const noReferee = useNoReferee();
   const promotion = usePromotions().get(memberId);
   const canTakeClass = useClassChoice()(memberId).length > 0;
   // The dialogs outlive the banners and buttons that open them, which go once the choice is made.
@@ -244,7 +246,11 @@ function SheetContent({
                     <h3 id="sheet-conditions" className={styles.sectionTitle}>
                       Conditions and effects
                     </h3>
-                    <Conditions conditions={model.conditions} compact />
+                    <Conditions
+                      conditions={model.conditions}
+                      compact
+                      temple={noReferee ? view?.town_healing_prices : undefined}
+                    />
                     {effects.length > 0 && (
                       <ul className={styles.chips} aria-label="Active effects">
                         {effects.map((effect, index) => (

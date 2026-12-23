@@ -75,7 +75,8 @@ export function announcementFor(
       );
       const narration = narrateEntry(entry, options.ctx, { lens: options.lens });
       const lines = narration.items
-        .flatMap((item) => (item.kind === 'line' ? [item.line] : []))
+        // The shares under a sum, and a run of movement, stay folded.
+        .flatMap((item) => (item.kind === 'trap' ? item.lines : item.kind === 'cluster' ? [] : [item.line]))
         .filter((line) => line.weight !== 'minor' && !READ_ON_STAGE.has(line.eventType))
         .filter((line) => options.inFight || !onCard.has(`${line.eventType} ${line.actorIds[0] ?? ''}`))
         .filter((line) => !(options.mapShown && line.place !== undefined && line.place.kind !== 'town'));

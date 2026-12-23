@@ -21,11 +21,13 @@ import type { GameState, TacticalDeclarationBody, TacticalState } from '@bxvtt/s
 import { describeRejections, memberName } from '@bxvtt/shared/text';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import {
+  canStandIn,
   describeProblem,
   getApi,
   toParamMap,
   useControllableMembers,
   useIsReferee,
+  usePermissionContext,
   useRefereeLens,
   useSendCommand,
   useTableStore,
@@ -155,14 +157,19 @@ export function useMyCombatants(): readonly string[] {
   const companions = useShownGame()?.view.companions;
   const lens = useRefereeLens();
   const referee = useIsReferee();
+  const permissions = usePermissionContext();
   return useMemo(() => {
     const hidden = referee && lens ? (companions ?? []).map((companion) => companion.id) : [];
-    const mine = new Set([...controllable, ...hidden]);
+    // In a game with no referee, a friend's member is anyone's to order while the friend is away.
+    const lent = (permissions.game?.view.party ?? [])
+      .map((member) => member.id)
+      .filter((id) => canStandIn(permissions, id));
+    const mine = new Set([...controllable, ...hidden, ...lent]);
     const onField = (view?.combatants ?? [])
       .filter((combatant) => combatant.side === 'party' && mine.has(combatant.id))
       .map((combatant) => combatant.id);
     return [...onField, ...[...(view?.waiting ?? []), ...(view?.left ?? [])].filter((id) => mine.has(id))];
-  }, [view, controllable, companions, referee, lens]);
+  }, [view, controllable, companions, referee, lens, permissions]);
 }
 
 /** Whether the party sees undead, which is when turning them is worth a reminder. */
@@ -359,8 +366,12 @@ export interface DeclareCommands {
   store: (memberId: string, declaration: TacticalDeclarationBody) => Promise<DeclareResult>;
   /** Clears a member's declaration, so the member has decided nothing. */
   clear: (memberId: string) => Promise<DeclareResult>;
-  /** Opens the next round with the stored declarations. */
-  startRound: () => Promise<DeclareResult>;
+  /**
+   * Opens the next round with the stored declarations.
+   *
+   * @param options.quiet - Says nothing when a friend's screen started the round first.
+   */
+  startRound: (options?: { quiet?: boolean }) => Promise<DeclareResult>;
 }
 
 /** The toast for a round started from declarations that changed meanwhile. */
@@ -372,14 +383,14 @@ export function useDeclareCommands(): DeclareCommands {
   const pending = useTableStore((s) => s.pendingDeclaration);
   const ctx = useTextContext();
   const failed = useCallback(
-    async (work: () => Promise<DeclareResult>): Promise<DeclareResult> => {
+    async (work: () => Promise<DeclareResult>, quiet = false): Promise<DeclareResult> => {
       if (storeApi.getState().pendingDeclaration) return { status: 'failed' };
       storeApi.setState({ pendingDeclaration: true });
       try {
         return await work();
       } catch (error) {
         if (isProblem(error, 'revision_conflict')) {
-          toast.info(DECLARATION_CHANGED, { id: 'declaration-changed' });
+          if (!quiet) toast.info(DECLARATION_CHANGED, { id: 'declaration-changed' });
           return { status: 'failed' };
         }
         // A refusal reads in the game's words, as a command's does, and any other failure as the app words it.
@@ -416,14 +427,14 @@ export function useDeclareCommands(): DeclareCommands {
           storeApi.getState().receiveTactical(next);
           return { status: 'done' };
         }),
-      startRound: () =>
+      startRound: ({ quiet = false } = {}) =>
         failed(async () => {
           const state = storeApi.getState();
           const result = await getApi().openTacticalRound(state.tableId, state.game?.revision);
           storeApi.getState().receiveGame(result.game);
           storeApi.getState().receiveTactical(result.tactical);
           return { status: 'done' };
-        }),
+        }, quiet),
     }),
     [pending, failed, storeApi],
   );

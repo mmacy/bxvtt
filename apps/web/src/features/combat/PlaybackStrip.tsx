@@ -361,7 +361,7 @@ function useFold(
 }
 
 /**
- * A beat's lines: the first line, up to two more, a count of the rest, and the first line's dice.
+ * A beat's lines: the first line, up to two more, and a count of the rest. The dice are in the story.
  *
  * On the battle board the strip keeps one height, so a beat whose lines don't fit it folds: the first line in
  * full, as many further lines as fit, and "And {n} more." for the rest (see {@link useFold}). The live region
@@ -413,7 +413,6 @@ function BeatText({ beat, box }: { beat: Beat; box: HTMLDivElement | null }) {
           And {more} more.
         </p>
       )}
-      {first?.detail && <p className={styles.stripDetail}>{first.detail}</p>}
     </div>
   );
 }

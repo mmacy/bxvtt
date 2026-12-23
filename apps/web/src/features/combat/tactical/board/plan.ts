@@ -112,8 +112,6 @@ export interface ScenePlan {
   /** The floor that runs on past an exit of a battlefield cut out of rock, by local square, and the way it runs. */
   passages: Map<string, Square>;
   exitMarks: ExitMark[];
-  /** The local squares whose south face has a door, which keeps a torch off it. */
-  doorFaces: Set<string>;
 }
 
 const local = (lx: number, ly: number): string => squareKey(lx, ly);
@@ -244,10 +242,6 @@ export function planScenery(field: SceneField): ScenePlan {
     if (!partial) return open(lx, ly) || face(lx, ly);
     return edged(lx, ly, dx, dy);
   };
-  const doorFaces = new Set<string>();
-  for (const { edges, far } of rockDoors) {
-    for (const edge of edges) if (edge.side === 'north' && !far) doorFaces.add(local(edge.lx, edge.ly - 1));
-  }
 
   return {
     field,
@@ -268,6 +262,5 @@ export function planScenery(field: SceneField): ScenePlan {
     rockDoors,
     passages,
     exitMarks,
-    doorFaces,
   };
 }

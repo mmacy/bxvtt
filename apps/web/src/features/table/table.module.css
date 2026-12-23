@@ -306,6 +306,20 @@
   visibility: hidden;
 }
 
+/* An open battle board, and the summary of the fight after it: the whole stage, so no part of the map shows around it. */
+.overlayBoard {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  padding: var(--space-3);
+  background: var(--color-bg-stage);
+}
+
+.overlays > .overlayBoard {
+  pointer-events: auto;
+}
+
 .overlayBottom {
   position: absolute;
   bottom: var(--space-3);

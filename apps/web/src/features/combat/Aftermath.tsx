@@ -19,10 +19,10 @@ import {
   useGame,
   useGameMode,
   useHere,
+  usePartyLocation,
   usePlayerTextContext,
   useReduceMotion,
   useRefereeLens,
-  useRevision,
   useParty,
   useSendCommand,
   useTableStoreApi,
@@ -49,6 +49,7 @@ import { useCombatPeople } from './people';
 import type { AnyEvent } from './playback';
 import { recordSnapshot } from './memory';
 import { tallestColumn } from './tray';
+import { useTacticalUi } from './tactical/state';
 import { usePlayback, usePublishPlayback } from './usePlayback';
 import styles from './combat.module.css';
 
@@ -62,8 +63,6 @@ export interface AftermathProps {
    * starts at rest, with the round ready to replay.
    */
   played?: boolean;
-  /** The height in pixels of the battle board this summary replaces, so its height changes smoothly from it. */
-  fromHeight?: number | null;
   /**
    * Whether the browser opened the table after the battle ended, as after a reload, so nothing on the page had
    * focus to hand on and the summary leaves focus where the page put it.
@@ -80,7 +79,6 @@ export function Aftermath({
   endRevision,
   afterSeq,
   played = false,
-  fromHeight = null,
   restored = false,
   onClose,
 }: AftermathProps) {
@@ -90,7 +88,8 @@ export function Aftermath({
   // Below the phone breakpoint the summary fills the phone battle view, with touch-sized controls.
   const phone = useMediaQuery(`(max-width: ${breakpoints.phone - 1}px)`);
   const mode = useGameMode();
-  const revision = useRevision();
+  // The board of a battle on the grid stays in sight above its summary.
+  const onGrid = useTacticalUi((s) => s.ended !== false);
   const here = useHere();
   const lens = useRefereeLens();
   const accept = useCallback((entry: GameEntry) => entry.revision === endRevision, [endRevision]);
@@ -118,13 +117,14 @@ export function Aftermath({
   const journals = story?.journals ?? NO_JOURNALS;
   const levels = story?.levels ?? NO_LEVELS;
 
-  // A new encounter, or the party moving on a few steps, retires the summary. A summary with a journal entry stays
-  // until the viewer closes it, because the entry says what happened after the fight.
-  const keep = journals.length > 0;
+  // The summary stays until the viewer closes it, a new encounter begins, or the party moves on. Where the party stood
+  // comes from the first look at it, because the fight can end where it began.
+  const place = usePartyPlace();
+  const [stood] = useState(place);
+  const moved = place !== stood;
   useEffect(() => {
-    if (mode !== 'exploring' && mode !== 'town') onClose();
-    else if (!keep && revision !== null && revision >= endRevision + 4) onClose();
-  }, [mode, revision, endRevision, onClose, keep]);
+    if (moved || (mode !== 'exploring' && mode !== 'town')) onClose();
+  }, [mode, moved, onClose]);
 
   // The level chime plays once, when a summary with a level block reaches rest. A summary restored after a reload
   // plays none.
@@ -151,14 +151,6 @@ export function Aftermath({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose, playback.playing]);
-
-  // The summary's height changes smoothly from the board's, which it replaces in the same place.
-  const [minHeight, setMinHeight] = useState<number | null>(fromHeight);
-  useEffect(() => {
-    if (minHeight === null) return;
-    const frame = requestAnimationFrame(() => setMinHeight(null));
-    return () => cancelAnimationFrame(frame);
-  }, [minHeight]);
 
   // The title goes into its live region after the summary mounts, so a screen reader announces it once. The levels
   // gained and a new journal entry follow it, because the feed leaves them to the summary.
@@ -187,13 +179,7 @@ export function Aftermath({
   const pileShown = here?.pile != null;
   return (
     <section
-      className={cx(
-        styles.board,
-        styles.aftermath,
-        phone && styles.boardFull,
-        !reduce && !phone && styles.aftermathResize,
-      )}
-      style={minHeight !== null ? { minHeight: `${minHeight}px` } : undefined}
+      className={cx(styles.board, styles.aftermath, phone ? styles.boardFull : !onGrid && styles.boardFixed)}
       aria-label={summary.title}
       role="region"
     >
@@ -299,6 +285,14 @@ export function Aftermath({
       )}
     </section>
   );
+}
+
+/** The square the party stands on, or the town, as one string to compare. */
+function usePartyPlace(): string {
+  const location = usePartyLocation();
+  return location?.kind === 'dungeon'
+    ? `${location.dungeon_id}:${location.level_number}:${location.position?.join(',') ?? ''}`
+    : 'town';
 }
 
 /**
@@ -534,7 +528,6 @@ export function closeAftermath(): void {
 /** How `showAftermath` shows the summary. */
 export interface AftermathOptions {
   played?: boolean;
-  fromHeight?: number | null;
   endRevision?: number | null;
   restored?: boolean;
 }
@@ -546,7 +539,6 @@ export interface AftermathOptions {
  * @param store - The table store, to read the revision the fight ended at and the feed so far.
  * @param options.played - Whether the last round has already played here, or can't be known to have, so the summary
  *   starts at rest. The battle board passes it, because it played the round before it unmounted.
- * @param options.fromHeight - The height of the board the summary replaces, in pixels.
  * @param options.endRevision - The revision the fight ended at, when the game may have moved on since, as when
  *   someone acts while this browser still plays the last round. Defaults to the game's revision.
  * @param options.restored - Whether the browser opened the table after the battle ended.
@@ -567,7 +559,6 @@ export function showAftermath(store: TableStore, options: AftermathOptions = {})
         endRevision={endRevision}
         afterSeq={afterSeq}
         played={options.played ?? false}
-        fromHeight={options.fromHeight ?? null}
         restored={options.restored ?? false}
         onClose={closeAftermath}
       />,

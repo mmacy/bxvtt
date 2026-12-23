@@ -14,6 +14,7 @@ import {
   useCaller,
   useCanActForParty,
   useIsReferee,
+  useNoReferee,
   useTextContext,
 } from '@/app';
 import { ActionBarDivider, ActionBarItem, Button, type IconName } from '@/ui';
@@ -37,6 +38,7 @@ import { declarationState, hasSomethingToDeclare, roundToShow } from './model';
 import { usePickState } from './pick';
 import { useTacticalUi } from './state';
 import { useStatusSentence, useWaitingForOthers, waitingToStart } from './statusSentence';
+import { useAutoRound } from './autoRound';
 import { hasWork } from './tactics';
 import styles from '../combat.module.css';
 import { useBattleShortcut } from '../useBattleShortcut';
@@ -111,6 +113,8 @@ export function TacticalActions() {
   const people = useShownPeople();
   const game = useShownGame();
   const isReferee = useIsReferee();
+  const noReferee = useNoReferee();
+  const startsItself = useAutoRound();
   const ask = usePickState((s) => s.ask);
 
   const round = view ? roundToShow(view) : 0;
@@ -183,7 +187,7 @@ export function TacticalActions() {
   };
   const doSkip = () => skip?.();
 
-  const showStart = between && actForParty.allowed && !undirected;
+  const showStart = between && actForParty.allowed && !undirected && !startsItself;
   const showEnd = view?.round_open === true && current !== null && !undirected;
   const showParty = view?.round_open === true && ending.length > 1 && myActing.length > 0 && !undirected;
   const nobodyWorks = acting.every((id) => !hasWork(workOf(id)));
@@ -240,7 +244,7 @@ export function TacticalActions() {
 
   let sentence: string | null = null;
   if (between && !actForParty.allowed) {
-    sentence = waitingToStart(caller.member?.name ?? null, round);
+    sentence = waitingToStart(caller.member?.name ?? null, round, noReferee);
   } else if (!between && !undirected) {
     sentence = waiting;
   }

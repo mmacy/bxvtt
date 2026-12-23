@@ -19,11 +19,11 @@ afterEach(() => {
 });
 
 describe('the battle board at the end of a battle', () => {
-  it('holds the height it had before the result arrived, and keeps Board options', () => {
-    // The board is taller while it has its footer, as in the browser: the render that brings the battle's end
-    // drops the footer, so the held height has to come from before it.
-    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-      const height = this.querySelector('footer') ? 694 : 594;
+  it('holds the height a collapsed board had before the result arrived, and keeps Board options', () => {
+    act(() => useCombatUi.getState().setCollapsed(true));
+    // The bar is taller while the battle goes on, so the held height has to come from before the end arrives.
+    let height = 694;
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(() => {
       return {
         height,
         width: 760,
@@ -43,6 +43,7 @@ describe('the battle board at the end of a battle', () => {
     const board = () => screen.getByRole('region', { name: /^Battle, round/ });
     expect(screen.getByRole('button', { name: 'Board options' })).toBeInTheDocument();
 
+    height = 594;
     act(() =>
       store.setState({
         game: {
@@ -53,7 +54,6 @@ describe('the battle board at the end of a battle', () => {
         },
       }),
     );
-    expect(board().querySelector('footer')).toBeNull();
     expect(board().style.minHeight).toBe('694px');
     expect(screen.getByRole('button', { name: 'Board options' })).toBeInTheDocument();
 
@@ -66,6 +66,7 @@ describe('the battle board at the end of a battle', () => {
   });
 
   it("lets go of the ended battle's height when a pursuit turns back into a battle", () => {
+    act(() => useCombatUi.getState().setCollapsed(true));
     const { store } = renderWithTable(<BattleBoard />, { snapshot: fixtureSnapshot('battle', 'player') });
     const game = store.getState().game;
     const encounter = game?.view.encounter;

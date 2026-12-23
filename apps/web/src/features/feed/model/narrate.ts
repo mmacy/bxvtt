@@ -7,6 +7,7 @@ import { memberTest, redactForPlayers, type GameEntry } from '@bxvtt/shared/prot
 import { wholeEntry } from '@/app';
 import type { RoomRef } from './arrival';
 import {
+  describeEvents,
   describeGameEntry,
   extendContextWithEntryNames,
   facingLabel,
@@ -44,10 +45,18 @@ export interface NarratedLine extends EventLine {
   journal?: { text: string; speaker: string | null };
 }
 
-/** A line, or several lines of battle movement folded into one. */
+/**
+ * A line, or several lines as one:
+ *
+ * - `cluster`: a run of battle movement folded into one line.
+ * - `shares`: what the whole party got, with each member's share folded under it.
+ * - `trap`: a trap that sprang, with the adventure's words first and then what it did to whom.
+ */
 export type NarrationItem =
   | { kind: 'line'; line: NarratedLine }
-  | { kind: 'cluster'; key: string; summary: string; lines: NarratedLine[] };
+  | { kind: 'cluster'; key: string; summary: string; lines: NarratedLine[] }
+  | { kind: 'shares'; key: string; line: NarratedLine; shares: NarratedLine[] }
+  | { kind: 'trap'; key: string; lines: NarratedLine[] };
 
 /** What one game entry says. */
 export interface Narration {
@@ -192,10 +201,20 @@ export function narrateEntry(entry: GameEntry, base: TextContext, options: { len
   });
 
   const items: NarrationItem[] = [];
-  lines = joinMemberLines(lines, ctx);
+  const blocks = ctx.noReferee === true ? storyBlocks(lines, visibleEvents(reader, options.lens), ctx) : null;
+  lines = joinMemberLines(blocks?.lines ?? lines, ctx);
   for (let index = 0; index < lines.length; index += 1) {
     const line = lines[index];
     if (line === undefined) continue;
+    const block = blocks?.at.get(line.key);
+    if (block?.kind === 'trap') {
+      items.push({ ...block, lines: joinMemberLines(block.lines, ctx) });
+      continue;
+    }
+    if (block !== undefined) {
+      items.push(block);
+      continue;
+    }
     if (line.eventType === 'member_moved' || line.eventType === 'group_moved') {
       let end = index;
       while (end + 1 < lines.length) {
@@ -227,9 +246,125 @@ export function narrateEntry(entry: GameEntry, base: TextContext, options: { len
     headline,
     weight,
     refereeOnly: lines.length > 0 && lines.every((line) => line.visibility === 'referee'),
-    text: [headline ?? '', ...lines.map((line) => line.text)].join(' '),
+    text: [headline ?? '', ...items.flatMap(itemLines).map((line) => line.text)].join(' '),
   };
 }
+
+/** Every line of an item, in the order the reader meets them. */
+export function itemLines(item: NarrationItem): NarratedLine[] {
+  if (item.kind === 'line') return [item.line];
+  return item.kind === 'shares' ? [item.line, ...item.shares] : item.lines;
+}
+
+type StoryBlock = Extract<NarrationItem, { kind: 'shares' | 'trap' }>;
+type ItemAcquired = Extract<GameEntry['events'][number], { event_type: 'item_acquired' }>;
+
+/** What a line is about when it no longer tells what a trap did. */
+const AFTER_TRAP = new Set([
+  'party_moved',
+  'location_entered',
+  'encounter_started',
+  'time_advanced',
+  'wandering_check',
+  'game_over',
+]);
+
+/**
+ * The blocks of an entry: treasure that several members shared, the experience of a trip, and a trap that sprang. Each
+ * block replaces its first line in `lines`, by whose key `at` finds it, and the block's other lines go.
+ */
+function storyBlocks(
+  lines: readonly NarratedLine[],
+  events: GameEntry['events'],
+  ctx: TextContext,
+): { lines: NarratedLine[]; at: Map<string, StoryBlock> } {
+  const at = new Map<string, StoryBlock>();
+  const kept: NarratedLine[] = [];
+  const acquired = events.filter((event): event is ItemAcquired => event.event_type === 'item_acquired');
+  let took = 0;
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index];
+    if (line === undefined) continue;
+    if (line.code === 'exploration.trap.sprung') {
+      // The adventure's words are the journal entry that the same step wrote.
+      const words = lines.filter((other) => other.journal !== undefined);
+      let end = index + 1;
+      while (end < lines.length && !AFTER_TRAP.has(lines[end]?.eventType ?? '')) end += 1;
+      const told = lines.slice(index, end).filter((other) => other.journal === undefined);
+      const before = kept.filter((other) => other.journal === undefined);
+      kept.splice(0, kept.length, ...before, line);
+      at.set(line.key, { kind: 'trap', key: `${line.key}-trap`, lines: [...words, ...told] });
+      kept.push(...lines.slice(end).filter((other) => other.journal === undefined));
+      break;
+    }
+    if (line.eventType === 'item_acquired') {
+      let end = index;
+      while (lines[end + 1]?.eventType === 'item_acquired') end += 1;
+      const run = lines.slice(index, end + 1);
+      const shares = acquired.slice(took, took + run.length);
+      took += run.length;
+      if (run.length > 1 && shares.length === run.length && shares.every((e) => e.origin === 'treasure')) {
+        const whole = partyLine(shares, ctx);
+        if (whole !== null) {
+          const { detail: _, ...first } = line;
+          at.set(line.key, {
+            kind: 'shares',
+            key: `${line.key}-shares`,
+            line: { ...first, text: whole, actorIds: [] },
+            shares: run,
+          });
+          kept.push(line);
+          index = end;
+          continue;
+        }
+      }
+      kept.push(...run);
+      index = end;
+      continue;
+    }
+    if (line.eventType === 'adventure_xp_award') {
+      let end = index;
+      while (['xp_awarded', 'leveled_up'].includes(lines[end + 1]?.eventType ?? '')) end += 1;
+      const run = lines.slice(index + 1, end + 1);
+      const shares = run.filter((other) => other.eventType === 'xp_awarded');
+      kept.push(line);
+      if (shares.length > 0) {
+        at.set(line.key, { kind: 'shares', key: `${line.key}-shares`, line, shares });
+        kept.push(...run.filter((other) => other.eventType !== 'xp_awarded'));
+        index = end;
+      }
+      continue;
+    }
+    kept.push(line);
+  }
+  return { lines: kept, at };
+}
+
+/** What the whole party took, from each member's share: "The party takes 240 gold pieces and a silver comb." */
+function partyLine(shares: readonly ItemAcquired[], ctx: TextContext): string | null {
+  const [first] = shares;
+  if (first === undefined) return null;
+  const coins: Record<string, number> = {};
+  for (const share of shares)
+    for (const [kind, amount] of Object.entries(share.coins ?? {}))
+      if (typeof amount === 'number') coins[kind] = (coins[kind] ?? 0) + amount;
+  const whole: ItemAcquired = {
+    ...first,
+    character_id: PARTY,
+    item_ids: shares.flatMap((share) => share.item_ids),
+    item_quantities: Object.assign({}, ...shares.map((share) => share.item_quantities)) as Record<
+      string,
+      number
+    >,
+    coins: { ...first.coins, ...coins },
+    coins_gp_value: shares.reduce((sum, share) => sum + share.coins_gp_value, 0),
+  };
+  const party = { ...ctx, members: { ...ctx.members, [PARTY]: { name: 'The party' } } };
+  return describeEvents([whole], party)[0]?.text ?? null;
+}
+
+/** Stands for the whole party where an event names one member. */
+const PARTY = 'party';
 
 /** Words that tell a sentence about one person, which a sentence about several can't keep. */
 const SINGULAR =
