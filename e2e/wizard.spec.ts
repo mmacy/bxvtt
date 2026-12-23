@@ -74,7 +74,7 @@ test.describe('character wizard', () => {
       await chooseClass(dialog, classId);
       await dialog
         .getByRole('contentinfo')
-        .getByRole('button', { name: NO_TRADE.includes(classId) ? 'Continue' : 'Skip this step' })
+        .getByRole('button', { name: NO_TRADE.includes(classId) ? 'Continue' : 'Skip', exact: true })
         .click();
 
       await chooseAlignment(dialog);
@@ -118,7 +118,7 @@ test.describe('character wizard', () => {
     const dialog = await openWizard(sam.page);
     // While the dice tumble, the step shows neither the qualifying classes nor Continue (R-113).
     await dialog.getByRole('button', { name: 'Roll ability scores' }).click();
-    const qualifies = dialog.getByRole('region', { name: 'Classes this roll qualifies for' });
+    const qualifies = dialog.getByRole('region', { name: 'Classes', exact: true });
     await expect(qualifies).toHaveCount(0);
     await expect(qualifies).toBeVisible();
     await expect(qualifies.getByRole('listitem').filter({ hasText: /^Fighter/ })).not.toContainText(/needs/i);
@@ -147,14 +147,14 @@ test.describe('character wizard', () => {
     await addToCart(dialog, ['Plate mail']);
     const more = shop.getByRole('button', { name: 'Add one suit of plate mail' });
     await expect(more).toHaveAttribute('aria-disabled', 'true');
-    await expect(more).toHaveAccessibleDescription('This costs 60 gp, and you have 50 gp left.');
+    await expect(more).toHaveAccessibleDescription("You don't have enough gold.");
     await more.click({ force: true });
     await expect(shop).toContainText('60 of 110 gp spent');
     // A keyboard user reaches the button with Tab, and the reason shows on focus.
     await shop.getByRole('button', { name: 'Remove one suit of plate mail' }).focus();
     await sam.page.keyboard.press('Tab');
     await expect(more).toBeFocused();
-    await expect(sam.page.getByRole('tooltip')).toContainText('This costs 60 gp, and you have 50 gp left.');
+    await expect(sam.page.getByRole('tooltip')).toContainText("You don't have enough gold.");
 
     await shop.getByRole('button', { name: 'Remove Plate mail from the cart' }).click();
     await addToCart(dialog, ['Plate mail', 'Sword', 'Shield', 'Torches (6)']);
@@ -242,7 +242,7 @@ test.describe('character wizard', () => {
     const lower = dialog.getByRole('button', { name: 'Lower Constitution' });
     await expect(lower).toHaveAttribute('aria-disabled', 'true');
     await expect(lower).toHaveAccessibleDescription("Constitution can't be lowered.");
-    await expect(dialog.getByRole('button', { name: 'Skip this step' })).toBeEnabled();
+    await expect(dialog.getByRole('button', { name: 'Skip', exact: true })).toBeEnabled();
   });
 
   test('a magic-user learns two extra languages and picks a first spell', async ({ crew }) => {
@@ -288,7 +288,7 @@ test.describe('character wizard', () => {
     const shop = cart(dialog);
     await addToCart(dialog, ['Chainmail']);
     await expect(dialog.getByRole('region', { name: 'Equipment' })).toContainText(
-      "Magic-users can't wear armour. Moved the suit of chainmail to your pack.",
+      "Magic-users can't wear armour. The suit of chainmail is in your pack.",
     );
     const wear = shop.getByRole('checkbox', { name: 'Wear the chainmail', exact: true });
     await expect(wear).not.toBeChecked();
@@ -305,9 +305,9 @@ test.describe('character wizard', () => {
     await expect(review).toContainText('Goblin');
     await expect(review).toContainText('Magic Missile');
     // A weapon alone reads as wielding only (R-110).
-    await expect(dialog.getByRole('region', { name: 'Combat' })).toContainText(
-      'You set out wielding a dagger.',
-    );
+    await expect(
+      dialog.getByRole('region', { name: 'Equipment' }).getByRole('listitem').filter({ hasText: 'Dagger' }),
+    ).toContainText('Wielded');
     await createFromReview(sam.page, dialog, 'Mazpar');
     await expect(
       sam.page
@@ -333,7 +333,7 @@ test.describe('character wizard', () => {
     await rollFor(dialog, 'fighter');
     await next(dialog);
     await chooseClass(dialog, 'fighter');
-    await dialog.getByRole('button', { name: 'Skip this step' }).click();
+    await dialog.getByRole('button', { name: 'Skip', exact: true }).click();
     await chooseAlignment(dialog);
     // The name waits for the last step.
     await expect(dialog.getByRole('textbox', { name: 'Name' })).toHaveCount(0);
@@ -366,7 +366,7 @@ test.describe('character wizard', () => {
     // A tab in the name is caught before the server sees it, in the wizard's own words.
     await name.fill('Wren\tVale');
     await create.click();
-    await expect(name).toHaveAccessibleDescription('Remove tabs and other invisible marks from the name.');
+    await expect(name).toHaveAccessibleDescription('Remove tabs and other invisible marks.');
     expect((await sam.client.listCharacters()).items.some((item) => item.name === 'Flarg')).toBe(false);
 
     await dialog.getByRole('button', { name: 'Suggest a name' }).click();
@@ -441,7 +441,7 @@ test.describe('character wizard', () => {
     await rollFor(dialog, 'thief');
     await next(dialog);
     await chooseClass(dialog, 'thief');
-    await dialog.getByRole('button', { name: 'Skip this step' }).click();
+    await dialog.getByRole('button', { name: 'Skip', exact: true }).click();
     await chooseAlignment(dialog, 'Chaotic');
 
     // Closing midway keeps the unfinished character, and the lobby button says so.
@@ -485,7 +485,7 @@ test.describe('character wizard', () => {
     await rollFor(dialog, 'thief');
     await next(dialog);
     await chooseClass(dialog, 'thief');
-    await dialog.getByRole('button', { name: 'Skip this step' }).click();
+    await dialog.getByRole('button', { name: 'Skip', exact: true }).click();
     await chooseAlignment(dialog, 'Chaotic');
     await next(dialog);
 
@@ -525,19 +525,19 @@ test.describe('character wizard', () => {
     await rollFor(dialog, 'fighter');
     await next(dialog);
     await chooseClass(dialog, 'fighter');
-    await dialog.getByRole('button', { name: 'Skip this step' }).click();
+    await dialog.getByRole('button', { name: 'Skip', exact: true }).click();
     await chooseAlignment(dialog);
     await next(dialog);
 
     // Before the roll, the step says what rolling fixes.
-    await expect(dialog).toContainText('Rolling hit points fixes your class as a fighter');
+    await expect(dialog).toContainText('Rolling hit points fixes your class.');
     await dialog.getByRole('button', { name: 'Roll hit points' }).click();
     const hp = dialog.getByText(/You start with \d+ hit points?\./);
     const hpText = (await hp.textContent()) ?? '';
 
     await dialog.getByRole('button', { name: /^Choose a class \(complete\)/ }).click();
     await expect(dialog.getByText('Your class is fixed as a fighter')).toBeVisible();
-    await expect(dialog).toContainText('You rolled hit points for these ability scores.');
+    await expect(dialog).toContainText('You rolled hit points.');
     // A new table allows no rerolls, so nothing offers new ability scores for another class.
     await expect(dialog).not.toContainText('Start over');
     await expect(dialog.getByRole('button', { name: 'Start over' })).toHaveCount(0);
@@ -549,7 +549,7 @@ test.describe('character wizard', () => {
 
     // The other choices stay free, and the hit points wait where the player left them.
     await next(dialog);
-    await dialog.getByRole('button', { name: 'Skip this step' }).click();
+    await dialog.getByRole('button', { name: 'Skip', exact: true }).click();
     await chooseAlignment(dialog);
     await next(dialog);
     await expect(dialog.getByText(hpText)).toBeVisible();

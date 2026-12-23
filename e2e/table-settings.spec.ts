@@ -93,7 +93,7 @@ test.describe('table settings files and defaults', () => {
     await expect(banner).toContainText("Couldn't load bell.json");
     await expect(banner).toContainText("It isn't a bxvtt table settings file.");
     await expect(ruth.page.getByRole('alertdialog')).toHaveCount(0);
-    await banner.getByRole('button', { name: 'Dismiss' }).click();
+    await banner.getByRole('button', { name: 'Close' }).click();
     await expect(banner).toHaveCount(0);
     expect((await ruth.client.getTable(table.id)).settings).toEqual(before);
   });

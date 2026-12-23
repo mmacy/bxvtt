@@ -343,8 +343,8 @@ When players talk their way past monsters or an encounter ends without a fight t
 
 1. Open **Now** (or select **End encounter** in **Act**, or expand **Monsters and referee tools** on the encounter panel).
 2. Choose how the encounter concludes:
-   - **Came to terms (mark area resolved):** Settles the room's encounter permanently so those monsters do not reappear on future visits.
-   - **Temporary truce:** Ends the encounter, but leaves the area unresolved so the monsters are still there if the party returns.
+   - **Came to terms:** Settles the room's encounter permanently so those monsters do not reappear on future visits.
+   - **Truce:** Ends the encounter, but leaves the area unresolved so the monsters are still there if the party returns.
    - **Broke off:** Ends a standoff or calls off pursuit without marking the room cleared.
 3. Select **End encounter**.
 

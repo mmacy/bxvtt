@@ -164,7 +164,7 @@ describe('after the game ends', () => {
     await user.click(screen.getByRole('tab', { name: 'Quests, flags, gates, and triggers' }));
     await user.click((await screen.findAllByRole('button', { name: 'Complete quest' }))[0] as HTMLElement);
     expect(
-      await screen.findByRole('alertdialog', { name: 'Run “Complete quest” in a finished game?' }),
+      await screen.findByRole('alertdialog', { name: 'Run “Complete a quest” in a finished game?' }),
     ).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(api.sendCommand).not.toHaveBeenCalled();

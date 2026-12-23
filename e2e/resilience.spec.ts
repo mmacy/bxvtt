@@ -271,7 +271,7 @@ test.describe('resilience', () => {
     await expect(sam.page.getByRole('heading', { name: heading, level: 1 })).toBeVisible();
 
     // The table list says so without opening the table.
-    await sam.page.getByRole('link', { name: 'Your tables' }).click();
+    await sam.page.getByRole('link', { name: 'Home' }).click();
     const row = sam.page.getByRole('link', { name: /Test table/ });
     await expect(row.getByText("Can't load")).toBeVisible();
     await expect(row.getByText('In town')).toHaveCount(0);

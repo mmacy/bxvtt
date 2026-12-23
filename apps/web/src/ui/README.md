@@ -147,11 +147,11 @@ A touch screen has no hover, and a tap moves focus without opening a tooltip. Th
 
 Follow the writing rules in `AGENTS.md`: sentence case, no em dashes or en dashes, the game's vocabulary (referee, party, caller, marching order, turn, round, hit points, armour class), and no raw IDs, codes, or catalog names.
 
-1. **Say what the control does or what happens next, in the game's terms.** Write a tooltip as a phrase that starts with a verb, with no period at the end: "Search the room for secret doors and traps", "Show the full map, hidden monsters, and referee tools".
-2. **Don't repeat the visible label.** A text button whose label says everything, such as "Cancel", "Create table", or "Save profile", needs no tooltip. A tooltip that repeats its label is a defect.
+1. **Say what the control does or what happens next, in the game's terms.** Write a tooltip as a phrase that starts with a verb, with no period at the end: "Show the full map, hidden monsters, and referee tools".
+2. **Give no tooltip to a button whose label always shows.** A button that shows only its icon at some width keeps its label as its tooltip there.
 3. **Name an icon-only control in its `label`.** The label is the tooltip, so write it as the control's name in sentence case: "Table settings", "Actions for Wren". When you add a `tooltip`, start it with the label's words ("Zoom in on the map" for "Zoom in"), so a voice control user can say what they see.
-4. **Say why a control is unavailable and what would make it available.** Write a disabled reason as one or two full sentences that end with a period: "Add at least one character to the party to start the game." or "Only the caller can rest the party. Wren is the caller." Never write "Disabled", "Not allowed", or "You can't do that right now."
-5. **Use the reason the app already has.** The permission helpers in `@/app` (`useCanSend`, `useCanControlMember`, and the others) return `{ allowed, reason }` with the reason written for the player: it names the action, the caller, or the player in the seat, and says what would make the action available. Pass `reason` straight to `disabledReason`. When a command doesn't work in the current mode, `commandModesSentence(type, allowedModes, mode)` from `@bxvtt/shared/text` builds the sentence from the `allowed_modes` in bxapi's command catalog (`useCommandCatalog()`), such as "You can search only while exploring. The party is in town now." If a reason breaks these rules, report it instead of rewording it in a feature.
+4. **Say why a control is unavailable and what would make it available.** Write a disabled reason as one or two full sentences that end with a period: "Add at least one character to the party to start the game." or "Ruth is the caller." Never write "Disabled", "Not allowed", or "You can't do that right now."
+5. **Use the reason the app already has.** The permission helpers in `@/app` (`useCanSend`, `useCanControlMember`, and the others) return `{ allowed, reason }` with the reason written for the player, such as who the caller is or who plays the character. Pass `reason` straight to `disabledReason`. When a command doesn't work in the current mode, `commandModesSentence(type, allowedModes, mode)` from `@bxvtt/shared/text` builds the sentence from the `allowed_modes` in bxapi's command catalog (`useCommandCatalog()`), such as "You can search only while exploring. The party is in town now." If a reason breaks these rules, report it instead of rewording it in a feature.
 6. **Pass keys in `shortcut`, never in text.** Write "Search the room", not "Search the room (S)".
 7. **State a cost only when bxapi states it.** Write "(1 turn)" or a price in a tooltip only when a catalog field supplies it. Never compute or remember a rule in the client.
 8. **Keep it to one line.** A tooltip is at most 260 px wide, which fits about 80 characters on two short lines. Text longer than that belongs on the screen.
@@ -165,11 +165,11 @@ Put help in visible text instead of a tooltip when any of these is true:
 
 | Control                               | Weak              | Better                                                                         |
 | ------------------------------------- | ----------------- | ------------------------------------------------------------------------------ |
-| "Search" button in the action bar     | "Search"          | "Search the room for secret doors and traps"                                   |
+| "Search" button in the action bar     | "Search"          | No tooltip while the label shows. The label where only the icon shows.         |
 | Icon button that opens the dock       | "Click to toggle" | Label "Collapse table panels", no `tooltip`                                    |
 | "Start game" while the party is empty | (none)            | `disabledReason`: "Add at least one character to the party to start the game." |
 | "Move up" on the first character      | (none)            | `disabledReason`: "Wren is already first in the marching order."               |
-| "Rest" when another player is caller  | "Not allowed"     | `disabledReason`: "Only the caller can rest the party. Wren is the caller."    |
+| "Rest" when another player is caller  | "Not allowed"     | `disabledReason`: "Ruth is the caller."                                         |
 | "Create table"                        | "Create table"    | No tooltip. The label says it.                                                 |
 
 ### The lint guard

@@ -172,7 +172,7 @@ async function toWebp(png) {
 
 /** Closes every toast on a page. A dialog makes the page behind it inert, so this runs before one opens. */
 async function dismissToasts(page) {
-  for (const button of await page.getByRole('button', { name: 'Dismiss notification' }).all()) {
+  for (const button of await page.getByRole('button', { name: 'Close notification' }).all()) {
     await button.click().catch(() => {});
   }
 }
@@ -416,12 +416,12 @@ async function playTheGame() {
   const next = async () => {
     await wizard
       .getByRole('contentinfo')
-      .getByRole('button', { name: /Continue|Skip this step/ })
+      .getByRole('button', { name: /^(Continue|Skip)$/ })
       .click();
     await sleep(900);
   };
   await wizard.getByRole('button', { name: /^Roll (ability scores|abilities)$/ }).click();
-  await wizard.getByRole('region', { name: 'Classes this roll qualifies for' }).waitFor();
+  await wizard.getByRole('region', { name: 'Classes', exact: true }).waitFor();
   await sleep(4500);
   await snap(theoPage, 'wizard-roll');
   await next();

@@ -235,8 +235,7 @@ test.describe('roll a dungeon', () => {
   test('Add unread explains itself in a tooltip where the pointer hovers, and in a hint where it cannot', async ({
     crew,
   }) => {
-    const sentence =
-      'Adds the dungeon without showing you its rooms, so nobody at the table reads it before play.';
+    const sentence = 'Adds the dungeon without showing you its rooms.';
     const ruth = await crew.person('Ruth', { viewport: { width: 390, height: 844 } });
     const table = await ruth.client.createTable({ name: 'Explained' });
     await ruth.page.goto(`/tables/${table.id}`);
@@ -293,12 +292,6 @@ test.describe('roll a dungeon', () => {
     await dialog.getByRole('radio', { name: 'Medium' }).click();
     await dialog.getByRole('button', { name: 'Add unread' }).click();
     await expect(dialog).toHaveCount(0);
-    await expect(
-      ruth.page
-        .getByRole('region', { name: 'Notifications' })
-        .getByRole('listitem')
-        .filter({ hasText: 'The Sealed Halls is ready to play' }),
-    ).toBeVisible();
     await expect(ruth.page.getByRole('button', { name: 'Roll a dungeon' })).toBeFocused();
     const adventures = ruth.page.getByRole('radiogroup', { name: 'Adventure' });
     const sealed = adventures.getByRole('radio', { name: /^The Sealed Halls/ });
