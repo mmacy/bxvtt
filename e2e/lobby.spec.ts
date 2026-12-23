@@ -16,7 +16,7 @@ test.describe('first run and lobby', () => {
     const ruth = await crew.person('Ruth', { signedIn: false });
     const { page } = ruth;
     await page.goto('/');
-    await page.getByRole('button', { name: 'Create a table' }).click();
+    await page.getByRole('button', { name: 'Referee a table' }).click();
     await page.getByRole('textbox', { name: 'Table name' }).fill('Thursday at the bell');
 
     // Players see the referee's name, so an empty one can't continue.
@@ -157,9 +157,7 @@ test.describe('first run and lobby', () => {
     // Both land on the table list, which no longer has the table, and Sam learns who deleted it.
     for (const page of [ruth.page, sam.page]) {
       await expect(page).toHaveURL(/\/$/);
-      await expect(
-        page.getByRole('heading', { name: 'Play a B/X adventure tonight.', level: 1 }),
-      ).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Adventures', level: 1 })).toBeVisible();
       await expect(page.getByRole('link', { name: /Doomed table/ })).toHaveCount(0);
     }
     await expect(
@@ -249,9 +247,7 @@ test.describe('first run and lobby', () => {
 
     // Sam lands on the first page with no notice.
     await expect(sam.page).toHaveURL(/\/$/);
-    await expect(
-      sam.page.getByRole('heading', { name: 'Play a B/X adventure tonight.', level: 1 }),
-    ).toBeVisible();
+    await expect(sam.page.getByRole('heading', { name: 'Adventures', level: 1 })).toBeVisible();
     await expect(sam.page.getByText('This browser is signed out')).toHaveCount(0);
     expect(await sam.page.evaluate(() => localStorage.getItem('bxvtt.identity'))).toBeNull();
 

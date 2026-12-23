@@ -12,7 +12,7 @@ As the referee, you create the table, invite players, select the adventure and t
 ## Create a table
 
 1. Open bxvtt in your browser. If you are sharing the server through `npm run share`, open [http://127.0.0.1:8660](http://127.0.0.1:8660) rather than the temporary tunnel URL so your referee sign-in persists across sessions.
-2. Select **Create a table** and enter a **Table name**. If you haven't chosen a name yet, enter **Your name** too, which your players see. If your server requires a **Host key**, enter it in the field below the table's name.
+2. Select **Referee a table**, or **New table** if you already referee one, and enter a **Table name**. If you haven't chosen a name yet, enter **Your name** too, which your players see. If your server requires a **Host key**, enter it in the field below the table's name.
 3. Select **Create table**.
 
 You enter the lobby as the table's referee. The server requires at least one referee per table at all times.
@@ -194,7 +194,7 @@ The footer of the **Table settings** dialog has three buttons:
 - **Load from file:** Opens a settings file and asks you to confirm before it replaces this table's settings. The table keeps its name and its caller. If the file has settings that this version of bxvtt doesn't know, or values it doesn't allow, the confirmation says how many, and its **Settings the table won't use** and **Values the table won't use** sections list each one. The table keeps its current value for each of those. During play, the loaded rules of play wait for the next game, and the other settings apply as they would if you changed them by hand. A file that isn't a bxvtt table settings file, or that a newer version of bxvtt saved, changes nothing, and a banner at the top of the dialog says why.
 - **Save as my default:** Makes this table's settings your default. Each table you create from then on starts with them, without a caller. The default stays until you replace or clear it, and it never changes this table or another table you already created. If you already have a different default, bxvtt asks you to confirm first. While the table's settings equal your default, a **Your default** badge takes the button's place, and the lobby's **Table settings** panel shows the same badge.
 
-Setting or clearing a default never changes a table that exists. While you have a default, the form that **Create a table** opens on the home page says "The table starts with your default settings." Select **Clear default** there, and confirm, to have new tables start with the standard settings again.
+Setting or clearing a default never changes a table that exists. While you have a default, the **New table** form on the home page says "The table starts with your default settings." Select **Clear default** there, and confirm, to have new tables start with the standard settings again.
 
 ## Check characters from other tables
 

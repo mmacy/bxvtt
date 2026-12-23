@@ -21,7 +21,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
-- **The home page (`@bxvtt/web`):** **Open a link** takes the place of **Join a table**. **Create a table** opens the form for a new table, and asks for your name if you haven't chosen one. The tables where you're the referee are under **Tables you referee**, and the ones where you play are under **Your games**.
+- **The home page (`@bxvtt/web`):** **Open a link** takes the place of **Join a table**. **Referee a table** opens the form for a new table, and asks for your name if you haven't chosen one. The tables where you're the referee are under **Tables you referee**, and the ones where you play are under **Your games**.
 - **Dungeon settings (`@bxvtt/server`):** `GET /api/rules/tables/dungeon-design` needs no token, because a visitor chooses a setting before they have a profile.
 - **The room and the story have a column of their own (`@bxvtt/web`):** While you play, the room the party stands in and the story of the game share a column at the left of the screen. The room's text and list no longer cover the map. The story replaces the **Feed** tab. Collapse the column to give the map more space. On a phone, the room stays in the panel over the map, and the story is a tab.
 - **How the story reads (`@bxvtt/web`):** The adventure's own words are in the book's type, and what the game reports is in plain type. Lines that differ only in the member are one line. A brass rule marks what your last action brought. Saves no longer have a line. The filters are **All**, **Rolls**, and **Messages**, in a menu.

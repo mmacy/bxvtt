@@ -1,5 +1,5 @@
 /**
- * A server with `BXVTT_HOST_KEY` set: **Create a table** shows the host key field before the first attempt,
+ * A server with `BXVTT_HOST_KEY` set: **Referee a table** shows the host key field before the first attempt,
  * and creating a table, starting a game, and adding or rolling an adventure need the key. The spec starts a second bxvtt server of its own, with its own data directory,
  * on `E2E_HOST_KEY_PORT` (8689 by default), and stops it when the spec ends.
  *
@@ -84,7 +84,7 @@ test.describe('host key', () => {
     const hana = await crew.person('Hana', { signedIn: false });
     const { page } = hana;
     await page.goto(`${ORIGIN}/`);
-    await page.getByRole('button', { name: 'Create a table' }).click();
+    await page.getByRole('button', { name: 'Referee a table' }).click();
     await page.getByRole('textbox', { name: 'Your name' }).fill('Hana');
 
     // The field is there before the first attempt.
@@ -96,9 +96,7 @@ test.describe('host key', () => {
     // Without the key, the server refuses and the page says why.
     await page.getByRole('textbox', { name: 'Table name' }).fill('Hana runs the bell');
     await page.getByRole('button', { name: 'Create table' }).click();
-    await expect(
-      page.getByText('Enter the host key from the server host to create a table.', { exact: false }),
-    ).toBeVisible();
+    await expect(page.getByText('Enter the host key from the server host.', { exact: false })).toBeVisible();
     await expect(key).toHaveAttribute('aria-invalid', 'true');
     await expect(page).toHaveURL(`${ORIGIN}/`);
 
@@ -143,7 +141,7 @@ test.describe('host key', () => {
 test('a server without a host key shows no host key field', async ({ crew }) => {
   const ruth = await crew.person('Ruth');
   await ruth.page.goto('/');
-  await ruth.page.getByRole('button', { name: 'Create a table' }).click();
+  await ruth.page.getByRole('button', { name: 'Referee a table' }).click();
   await expect(ruth.page.getByRole('textbox', { name: 'Table name' })).toBeVisible();
   await expect(ruth.page.getByLabel('Host key')).toHaveCount(0);
 });

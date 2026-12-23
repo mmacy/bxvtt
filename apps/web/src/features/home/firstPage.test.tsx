@@ -16,7 +16,6 @@ const ana: User = {
   color: '#3fa7d6',
   created_at: '2026-11-22T05:00:00Z',
 };
-const HEADLINE = 'Play a B/X adventure tonight.';
 
 let api: FakeApi;
 beforeEach(() => {
@@ -54,11 +53,11 @@ function renderFor(user: User | null, tables: TableSummary[] = []) {
 }
 
 describe('the first page', () => {
-  it('shows a visitor what bxvtt is, and makes no profile for reading', async () => {
+  it('titles the page Adventures for a visitor, and makes no profile for reading', async () => {
     renderFor(null);
-    expect(screen.getByRole('heading', { level: 1, name: HEADLINE })).toBeInTheDocument();
-    expect(await screen.findByText('No adventures yet')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Referee a table' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Adventures' })).toBeInTheDocument();
+    expect(await screen.findByText('No adventures')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Referee a table' })).toBeInTheDocument();
     expect(api.createUser).not.toHaveBeenCalled();
     expect(api.listTables).not.toHaveBeenCalled();
   });
@@ -78,6 +77,7 @@ describe('the first page', () => {
       }),
     ]);
     expect(await screen.findByRole('heading', { level: 1, name: 'Your games' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Adventures' })).toBeInTheDocument();
     const card = within(screen.getByRole('article', { name: 'The New Game' }));
     expect(card.getByText('The drowned chapel')).toBeInTheDocument();
     expect(card.getByText('With Ben')).toBeInTheDocument();
@@ -88,15 +88,16 @@ describe('the first page', () => {
     );
   });
 
-  it('keeps the headline for a person whose games are finished or who only referees', async () => {
+  it('titles the page Adventures for a person whose games are finished or who only referees', async () => {
     renderFor(ana, [
       gameSummary({ id: 'tbl_1', phase: 'finished', result: 'lost' }),
       refereedSummary({ id: 'tbl_2', role: 'referee' }),
     ]);
     expect(await screen.findByRole('heading', { name: 'Finished games' })).toBeInTheDocument();
     expect(screen.getByText('Lost')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 1, name: HEADLINE })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Adventures' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Tables you referee' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'New table' })).toBeInTheDocument();
   });
 
   it("says that this browser's sign-in ended", () => {
@@ -111,7 +112,7 @@ describe('the first page', () => {
     api.createUser.mockResolvedValue({ user: ana, token: 'bxt_ana' });
     api.createTable.mockResolvedValue({ ...table, invite_code: 'ABCDE-FGHJK-MNPQR-STVWX' });
     const user = userEvent.setup();
-    await user.click(screen.getByRole('button', { name: 'Create a table' }));
+    await user.click(screen.getByRole('button', { name: 'Referee a table' }));
     expect(screen.getByRole('textbox', { name: 'Your name' })).toHaveFocus();
     await user.type(screen.getByRole('textbox', { name: 'Table name' }), 'Thursday');
     await user.click(screen.getByRole('button', { name: 'Create table' }));

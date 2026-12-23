@@ -222,9 +222,7 @@ test.describe('rejoining a table', () => {
     await confirm.getByRole('button', { name: 'Sign out' }).click();
 
     await expect(sam.page).toHaveURL(/\/$/);
-    await expect(
-      sam.page.getByRole('heading', { name: 'Play a B/X adventure tonight.', level: 1 }),
-    ).toBeVisible();
+    await expect(sam.page.getByRole('heading', { name: 'Adventures', level: 1 })).toBeVisible();
     await expect(ruth.page.getByText('1 of 2 online')).toBeVisible();
     await expect(sdkClient(before.token).me()).rejects.toThrow();
 
