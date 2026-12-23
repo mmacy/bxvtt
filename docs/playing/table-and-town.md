@@ -28,7 +28,7 @@ The tool rail has only the tools you share with friends: **Measure**, **Ping**, 
 
 ### Sound and motion
 
-Select **Sound and motion** in the **Table menu**, or in **Your profile** on the home page, the join page, or the lobby, to choose how this browser plays the table. Each change saves as you make it, and it applies only in the browser where you make it.
+Select **Sound and motion** in the **Table menu**, or in **Profile** on the home page, the join page, or the lobby, to choose how this browser plays the table. Each change saves as you make it, and it applies only in the browser where you make it.
 
 - **Play sounds:** Plays a short sound for a dice roll, a whisper to you, and a level gain. It's off until you turn it on.
 - **Motion:** **Match system** follows your operating system's reduced motion setting. **Reduce** shows changes on the map and the battle board without animation. **Full** animates them even when your operating system asks for reduced motion.

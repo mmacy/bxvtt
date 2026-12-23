@@ -23,6 +23,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   - **Friends:** **Copy link** copies the invite link, and asks for your name first if you haven't chosen one. Each friend adds their own characters, and you can give them one of yours. The person who started the game can remove a friend from it.
   - **The rules:** Anyone in the game can change its rules until the adventure begins.
   - **The start:** Anyone with a character in the party can select **Begin the adventure**. If a friend who is there has no character yet, the page asks you to confirm.
+- **Invite links to a game with no referee (`@bxvtt/web`, `@bxvtt/server`):** The page shows the adventure, who plays, the party, and what the party is doing before you join. `InvitedGame.mode` has what the party is doing.
+- **Return links (`@bxvtt/web`):** **Return link** in the profile menu makes a link that opens your games in another browser. **Replace link** ends the links you copied before, and **Sign out other browsers** also signs out every other browser. The home page offers the link after your first game begins.
+- **Coming back through a friend (`@bxvtt/web`):** In a game with no referee, open the invite link in a new browser and select **I'm already in**. A friend who is playing lets you in. The browser that had your place says so, with **Take it back** and **That was me**.
+- **Refused requests (`@bxvtt/shared/client`):** The `onProblem` option of `BxvttClient` receives each problem that a request throws, with the token that the request sent.
 
 ### Changed
 
@@ -42,7 +46,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Shorter game text (`@bxvtt/shared`):** The feed, the refusals, and the descriptions of conditions, temple services, and commands use fewer words. A refusal gives only its cause, such as "Wren isn't in the front rank." `commandModesSentence` no longer takes the mode, and `doorStateDescription`, `battleActionDescription`, and `battleMoveDescription` are gone.
 - **Shorter text around the game (`@bxvtt/web`, `@bxvtt/server`):** An adventure's page, the dialogs for adding and rolling one, the party page, and the **Game rules** and **Table settings** dialogs use fewer words, and so do their refusals. On the party page, a notice says that the invite link was replaced, and a message about a character you couldn't give names the character and the friend.
 - **What a retainer's bonus costs (`@bxvtt/web`):** When the party can't afford the bonuses, the message gives the cost and what the party has, such as "That comes to 40 gp. The party has 12 gp."
-- **A browser signed out from another one (`@bxvtt/web`):** The browser says whether another browser signed it out or you signed in on too many browsers, and how to get back to your games.
+- **A browser signed out from another one (`@bxvtt/web`):** The browser says whether another browser signed it out or you signed in on too many browsers, and how to get back to your games. It says so after the first refused request. Before, it could show the old profile until you reloaded the page.
+- **Sign out (`@bxvtt/web`):** The dialog offers a return link in place of the lists of tables that you could come back to. Signing out and deleting your profile also make the browser forget the host key.
+- **Invite links that don't work and tables you aren't in (`@bxvtt/web`, `@bxvtt/server`):** The messages no longer tell you to ask the referee, because a game might not have one.
+- **Shorter text for joining, coming back, and signing out (`@bxvtt/web`, `@bxvtt/server`):** The invite page, a rejoin request, the profile menu, and the dialogs for signing out and deleting your profile use fewer words. **I've played at this table before** is **I've played here before**, and **Stop waiting** is **Cancel**. Signing out and deleting your profile no longer show a notice.
 
 ### Fixed
 

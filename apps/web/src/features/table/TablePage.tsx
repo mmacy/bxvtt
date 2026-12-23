@@ -1,24 +1,23 @@
 import { Suspense, useEffect, useState, type ReactNode } from 'react';
 import type { TableDetail } from '@bxvtt/shared/protocol';
-import { Navigate, Link as RouterLink, useParams } from 'react-router-dom';
+import { Navigate, Link as RouterLink, useNavigate, useParams } from 'react-router-dom';
 import {
   TableProvider,
   getApi,
-  isRetiredToken,
-  isSignedOut,
   SiteInfo,
   useCombatStage,
   useIdentity,
   useMapBus,
   useTableSession,
   useTableStore,
+  useTableStoreApi,
   useTableUi,
   type RemovedReason,
   type TableData,
 } from '@/app';
-import { Button, Card, EmptyState, PageLayout, Skeleton, Spinner } from '@/ui';
+import { Button, EmptyState, PageLayout, Skeleton, Spinner } from '@/ui';
 import { useTownUi } from '@/features/town/townUi';
-import { NameForm, ProfileMenu, homeNoticeState, type HomeNotice } from '@/features/home';
+import { MovedPlaceScreen, NotInGame, ProfileMenu, homeNoticeState, type HomeNotice } from '@/features/home';
 import { ConnectionBanner } from './ConnectionBanner';
 import { GameMissing } from './GameMissing';
 import { LoadingScreen } from './LoadingScreen';
@@ -55,13 +54,10 @@ function RetiredSignIn() {
   return (
     <EmptyState
       icon="log-out"
-      title="You signed in to this table from another browser"
-      description={`A referee approved your rejoin request in another browser, which signed this browser out. Keep playing in that browser, or open the table's invite link here and choose "I've played at this table before".`}
-      action={
-        <Button asChild variant="secondary" icon="user">
-          <RouterLink to="/">Continue as a new player</RouterLink>
-        </Button>
-      }
+      title="This browser is signed out"
+      titleAs="h1"
+      description="A referee let you rejoin from another browser. Keep playing there."
+      action={<HomeButton />}
     />
   );
 }
@@ -72,11 +68,11 @@ const REMOVED_TEXT: Record<
 > = {
   left: {
     title: 'You left this table',
-    description: 'Ask the referee for a new invite link if you want to rejoin.',
+    description: 'To rejoin, ask the referee for the invite link.',
   },
   kicked: {
     title: 'The referee removed you from this table',
-    description: 'Ask the referee for a new invite link if you want to rejoin.',
+    description: 'To rejoin, ask the referee for a new invite link.',
   },
 };
 
@@ -93,7 +89,7 @@ export function goneFromGame(
   if (reason === 'left')
     return {
       title: 'You left this game',
-      description: 'To come back, ask a friend who is still playing for the invite link.',
+      description: 'To come back, ask a friend for the invite link.',
     };
   const starter = table.members.find((member) => member.user_id === table.created_by)?.name;
   // Without a name, the row for a person who isn't in the game says it.
@@ -109,59 +105,47 @@ export function goneFromGame(
  */
 export function tableDeletedNotice(state: Pick<TableData, 'table' | 'user'>): HomeNotice {
   const name = state.table?.name ?? 'The table';
-  const detail =
-    "Its saved games and chat are gone. You keep your characters, and you can add them to another table's party.";
+  if (state.table?.kind === 'no_referee') {
+    // Only the person who started the game can delete it.
+    const { created_by: starterId, members } = state.table;
+    const starter = members.find((member) => member.user_id === starterId)?.name;
+    const by =
+      starterId === state.user?.id ? `You deleted ${name} in another tab` : `${starter} deleted ${name}`;
+    return {
+      title: starter ? by : "That's no longer here",
+    };
+  }
   const referees = (state.table?.members ?? []).filter((m) => m.role === 'referee');
   const others = referees.filter((m) => m.user_id !== state.user?.id);
-  if (others.length === 0) return { title: `You deleted ${name} in another tab`, detail };
+  if (others.length === 0) return { title: `You deleted ${name} in another tab` };
   const only = others.length === 1 && others.length === referees.length ? others[0] : undefined;
   return {
     title: only ? `${only.name}, the referee, deleted ${name}` : `A referee deleted ${name}`,
-    detail,
   };
 }
 
 /**
- * What to show when the server refused the connection: a sign-in that another browser took over, a forgotten
- * user, or a table the user isn't at.
- *
- * @param wasOpen - Whether this browser was at the table before the server closed the connection. A referee who
- *   lets this member back in from another browser retires this browser's token, and the server closes its
- *   connection then.
+ * What to show when the server refused the connection. For a sign-in that ended, `TablePage` says why once the server has
+ * answered. Otherwise it's a table the user isn't at.
  */
-function AuthFailed({ wasOpen }: { wasOpen: boolean }) {
-  const forget = useIdentity((s) => s.forget);
+function AuthFailed() {
   const [checked, setChecked] = useState(false);
-  const [retired, setRetired] = useState(false);
   useEffect(() => {
     let cancelled = false;
+    const { token, noteSignedOut } = useIdentity.getState();
     getApi()
       .me()
-      .then(
-        () => !cancelled && setChecked(true),
-        (error: unknown) => {
-          if (cancelled) return;
-          // The server says so with `token_retired`. A connection that was open and closed then is the same case.
-          if (isRetiredToken(error)) forget('retired');
-          else if (isSignedOut(error) && wasOpen) setRetired(true);
-          else if (isSignedOut(error)) forget('forgotten');
-          setChecked(true);
-        },
-      );
+      .catch((error: unknown) => {
+        // The page then says why the sign-in ended. Another tab can have forgotten the user meanwhile, without the reason.
+        noteSignedOut(error, token);
+      })
+      .finally(() => !cancelled && setChecked(true));
     return () => {
       cancelled = true;
     };
-  }, [forget, wasOpen]);
-  if (!checked) return <Spinner size={24} label="Checking the table" />;
-  if (retired) return <RetiredSignIn />;
-  return (
-    <EmptyState
-      icon="lock"
-      title="You aren't at this table"
-      description="This table doesn't exist, or you aren't a member. Open an invite link from the referee to join."
-      action={<HomeButton />}
-    />
-  );
+  }, []);
+  if (!checked) return <Spinner size={24} label="Loading" />;
+  return <NotInGame />;
 }
 
 function TableScreen() {
@@ -169,6 +153,7 @@ function TableScreen() {
   const status = useTableStore((s) => s.status);
   const closeReason = useTableStore((s) => s.closeReason);
   const removed = useTableStore((s) => s.removed);
+  const removedBy = useTableStore((s) => s.removedBy);
   const exitRequested = useTableStore((s) => s.exitRequested);
   const table = useTableStore((s) => s.table);
   const user = useTableStore((s) => s.user);
@@ -177,6 +162,8 @@ function TableScreen() {
   // A finished game keeps its last screen.
   const playing = useTableStore((s) => s.table !== null && s.table.phase !== 'lobby');
   const tableId = useTableStore((s) => s.tableId);
+  const store = useTableStoreApi();
+  const navigate = useNavigate();
   const inGame = table?.kind === 'no_referee';
 
   // The user's own leave or delete navigates home when its request answers. The removal can arrive first.
@@ -184,9 +171,38 @@ function TableScreen() {
   if (removed === 'table_deleted') {
     return <Navigate to="/" replace state={homeNoticeState(tableDeletedNotice({ table, user }))} />;
   }
-  // The person's place moved to another browser, or its owner took it back.
-  if (removed === 'moved' || removed === 'taken_back') return <Navigate to="/" replace />;
-  if (removed !== null) {
+  // The person's place moved to another browser. Once they take it back, the game opens again.
+  if (removed === 'moved' && status === 'closed') {
+    return (
+      <Centered>
+        <MovedPlaceScreen
+          tableId={tableId}
+          name={table?.name}
+          onTakenBack={() => store.getState().reconnect()}
+          onSettled={() => navigate('/')}
+        />
+      </Centered>
+    );
+  }
+  if (removed === 'taken_back') {
+    // The server sends the name of whoever took the place back.
+    if (!removedBy) return <Navigate to="/" replace />;
+    return (
+      <Centered>
+        <EmptyState
+          icon="users"
+          title={`${removedBy} took this place back in another browser.`}
+          titleAs="h1"
+          action={
+            <Button asChild variant="primary" icon="home">
+              <RouterLink to="/">Home</RouterLink>
+            </Button>
+          }
+        />
+      </Centered>
+    );
+  }
+  if (removed !== null && removed !== 'moved') {
     const text = inGame && table !== null ? goneFromGame(removed, table) : REMOVED_TEXT[removed];
     return (
       <Centered>
@@ -202,7 +218,7 @@ function TableScreen() {
   if (status === 'closed' && closeReason === 'auth_failed') {
     return (
       <Centered>
-        <AuthFailed wasOpen={ready} />
+        <AuthFailed />
       </Centered>
     );
   }
@@ -292,6 +308,7 @@ export function TablePage() {
   const status = useIdentity((s) => s.status);
   const token = useIdentity((s) => s.token);
   const notice = useIdentity((s) => s.notice);
+  const ended = useIdentity((s) => s.ended);
   if (status === 'unknown') {
     return (
       <Centered>
@@ -306,16 +323,27 @@ export function TablePage() {
       </Centered>
     );
   }
+  if (status === 'anonymous' && ended !== null) {
+    return (
+      <Centered>
+        <EmptyState
+          icon="log-out"
+          title={ended.title}
+          titleAs="h1"
+          description={ended.detail}
+          action={
+            <Button asChild variant="primary" icon="home">
+              <RouterLink to="/">Home</RouterLink>
+            </Button>
+          }
+        />
+      </Centered>
+    );
+  }
   if (status === 'anonymous' || token === null) {
     return (
       <Centered>
-        <Card padding="lg">
-          <NameForm
-            title="Choose your name first"
-            description="Choose a display name, then open the invite link from your referee to join this table."
-            submitLabel="Continue"
-          />
-        </Card>
+        <NotInGame />
       </Centered>
     );
   }

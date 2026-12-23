@@ -2,27 +2,24 @@ import { LIMITS } from '@bxvtt/shared/protocol';
 import { useId, useState, type FormEvent } from 'react';
 import { describeProblem, displayStringProblem, useIdentity } from '@/app';
 import { Banner, Button, Field, TextInput } from '@/ui';
+import { SignedOutNotice } from './SignedOutNotice';
 import styles from './home.module.css';
 
 export interface NameFormProps {
   /** The form's heading. */
   title: string;
-  /** One or two sentences under the heading. */
-  description?: string;
   /** The submit button's label. */
   submitLabel: string;
-  /** Whether the form is on an invite link's page, which changes how it explains coming back in. */
-  onInvitePage?: boolean;
 }
 
 /**
- * The form where a person picks the display name the table sees. It makes a user for a visitor, and names the one that the
+ * The form on a table's invite page where a person picks the display name the table sees. It makes a user for a visitor, and names the one that the
  * browser already has.
- * After the server forgot a stored user, it explains that and prefills the old name. After a referee let the user
+ * After this browser was signed out, it says so and prefills the old name. After a referee let the user
  * back in from another browser, it explains how to come back in here instead, and leaves the name empty, so
  * nobody makes a second member with the same name by accident.
  */
-export function NameForm({ title, description, submitLabel, onInvitePage = false }: NameFormProps) {
+export function NameForm({ title, submitLabel }: NameFormProps) {
   const user = useIdentity((s) => s.user);
   const create = useIdentity((s) => s.create);
   const update = useIdentity((s) => s.update);
@@ -37,7 +34,7 @@ export function NameForm({ title, description, submitLabel, onInvitePage = false
     event.preventDefault();
     const trimmed = name.trim();
     if (trimmed === '') {
-      setError('Enter your display name.');
+      setError('Enter your name.');
       return;
     }
     const invalid = displayStringProblem(trimmed, LIMITS.userName);
@@ -62,24 +59,15 @@ export function NameForm({ title, description, submitLabel, onInvitePage = false
       <h2 id={headingId} className={styles.formTitle}>
         {title}
       </h2>
-      {description && <p className={styles.formLead}>{description}</p>}
-      {notice === 'forgotten' && (
-        <Banner tone="info" title="Choose your name to continue">
-          Your previous sign-in is no longer stored on this server. Enter a name to create a new sign-in.
-        </Banner>
-      )}
+      {notice !== 'retired' && <SignedOutNotice invite />}
       {notice === 'retired' && (
-        <Banner tone="info" title="You signed in from another browser">
-          A referee approved a rejoin request for {lastName ?? 'you'} in another browser, which signed this
-          browser out.{' '}
-          {onInvitePage
-            ? `To play as ${lastName ?? 'yourself'} here, select your name under "I've played at this table before" below, or enter a new name to join as a new member.`
-            : `To play as ${lastName ?? 'yourself'} here, open the table's invite link in this browser and select "I've played at this table before", or enter a new name to start fresh.`}
+        <Banner tone="info" title="This browser is signed out">
+          {`A referee let ${lastName ?? 'you'} rejoin from another browser. To play as ${lastName ?? 'yourself'} here, choose "I've played here before" below.`}
         </Banner>
       )}
       <Field
         label="Your name"
-        hint="Other players at the table see this name. You can change it anytime."
+        hint="Other players see this name."
         error={error ?? undefined}
         aside={`${name.trim().length}/${LIMITS.userName}`}
       >
@@ -88,7 +76,6 @@ export function NameForm({ title, description, submitLabel, onInvitePage = false
           autoFocus
           autoComplete="nickname"
           maxLength={LIMITS.userName}
-          placeholder="Rhea"
           onChange={(event) => setName(event.target.value)}
         />
       </Field>
