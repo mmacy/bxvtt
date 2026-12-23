@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { isProblem } from '@bxvtt/shared/client';
 import type { GameState, ServerMessage, User } from '@bxvtt/shared/protocol';
@@ -177,6 +178,8 @@ const FRAMES: Record<ServerMessage['type'], boolean> = {
   removed: true,
   // Nobody in a game with no referee answers a request to come back yet, so nobody receives them.
   rejoin_requests: false,
+  activities: true,
+  walk_stopped: true,
   restore_question: true,
 };
 
@@ -301,7 +304,7 @@ describe('what the members of a game with no referee receive', () => {
 
   /** Takes the party from the town to the goblin in the store, past both traps and the lever. */
   const walkToTheStore = async (tableId: string): Promise<GameState> => {
-    await must(alice, tableId, { command_type: 'enter_dungeon', dungeon_id: 'mill' });
+    await tellEachOther(tableId);
     await must(alice, tableId, { command_type: 'move_party', direction: 'east' });
     const beside = await must(bob, tableId, { command_type: 'move_party', direction: 'east' });
     const pulled = await must(bob, tableId, {
@@ -310,6 +313,42 @@ describe('what the members of a game with no referee receive', () => {
     });
     expect(pulled.view.journal.map((entry) => entry.text)).toContain('The sluice gate grinds open.');
     return must(alice, tableId, { command_type: 'move_party', direction: 'east' });
+  };
+
+  /**
+   * Takes the party from the town into the mill while the two see what the other is doing: Bob opens a place in town,
+   * Alice sets out on a walk that Bob stops, and Alice tries something that the game refuses. Then she sends a step of
+   * the stopped walk, and an action that comes after one of Bob's.
+   */
+  const tellEachOther = async (tableId: string): Promise<void> => {
+    const [alices, bobs] = connections.slice(-2);
+    const count = (type: ServerMessage['type']) =>
+      alices?.messages.filter((message) => message.type === type).length ?? 0;
+    bobs?.connection.sendActivity({ kind: 'town_place', place: 'temple', service: null });
+    await waitFor(() => count('activities') > 0);
+    await must(alice, tableId, { command_type: 'enter_dungeon', dungeon_id: 'mill' });
+    const walk = {
+      id: randomUUID(),
+      dungeon_id: 'mill',
+      level_number: 1,
+      to: { kind: 'way_out' },
+    } as const;
+    const wall = { command_type: 'move_party', direction: 'north' } as const;
+    await alice.client.sendCommand(tableId, wall, undefined, walk);
+    const next = { ...walk, id: randomUUID() };
+    const east = { command_type: 'move_party', direction: 'east' } as const;
+    const { revision } = await alice.client.sendCommand(tableId, east, undefined, next);
+    bobs?.connection.stopWalk(alice.id);
+    await waitFor(() => count('walk_stopped') > 0);
+    const late = alice.client.sendCommand(tableId, east, revision, next);
+    await expect(late).rejects.toMatchObject({ problem: { code: 'walk_stopped', stopped_by: bob.id } });
+    await must(bob, tableId, { command_type: 'move_party', direction: 'west' });
+    const crossed = alice.client.sendCommand(tableId, east, revision);
+    await expect(crossed).rejects.toMatchObject({
+      problem: { code: 'revision_conflict', acted_first: { user_id: bob.id } },
+    });
+    const { entries } = await bob.client.getFeed(tableId, { limit: 20 });
+    expect(entries.some((entry) => entry.kind === 'system' && entry.code === 'action_refused')).toBe(true);
   };
 
   /** What bxapi recorded for a referee in a session, as text. */

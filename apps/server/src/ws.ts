@@ -99,6 +99,7 @@ export async function buildSnapshot(
       },
       server_time: now(),
       ...(role === 'referee' ? { rejoin_requests: ctx.rejoin.pending(tableId) } : {}),
+      ...(refereed ? {} : { activities: ctx.activities.others(tableId, user.id) }),
       ...(refereed ? {} : { restore_question: ctx.game.restores.question(tableId) }),
     };
   });
@@ -208,12 +209,14 @@ export function registerWebSocket(app: FastifyInstance, ctx: Context): void {
       user = found;
       // Before the hub tells the others, so they hear that the person is back.
       ctx.away.connected(tableId, found.id, socket);
-      const added = ctx.hub.add(socket, tableId, found.id);
+      const added = ctx.hub.add(socket, tableId, found.id, signedIn.signInId);
       connection = added;
       // Signing this browser out closes the connection, as if the token were wrong.
       forgetConnection = ctx.signIns.connected(signedIn.signInId, () => {
         socket.close(WS_CLOSE_CODES.auth_failed, 'signed out');
         ctx.hub.remove(added);
+        // The browser may take its time to answer the close frame.
+        ctx.activities.disconnected(added);
       });
       ctx.rejoin.memberOnline(tableId, found.id);
       await deliverSnapshot(added, found, feedAfter);
@@ -305,6 +308,15 @@ export function registerWebSocket(app: FastifyInstance, ctx: Context): void {
           ctx.hub.send(current.tableId, (recipient) => (recipient.role === 'referee' || known ? out : null));
           return;
         }
+        case 'activity':
+        case 'stop_walk':
+          if (ctx.activities.limit(current.tableId, current.userId) > 0) {
+            fail('rate_limited', 'Too many attempts. Wait a moment.');
+            return;
+          }
+          if (message.type === 'activity') ctx.activities.report(current, message.activity);
+          else ctx.activities.stop(current.tableId, current.userId, message.user_id);
+          return;
       }
     });
 
@@ -317,6 +329,7 @@ export function registerWebSocket(app: FastifyInstance, ctx: Context): void {
       // A socket that closed with no close frame was lost, perhaps some time ago.
       ctx.away.disconnected(connection.tableId, connection.userId, socket, code !== LOST);
       ctx.hub.remove(connection);
+      ctx.activities.disconnected(connection);
     });
   });
 }

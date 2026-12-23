@@ -264,6 +264,30 @@ The server keeps absences in memory. After a restart, nobody has stepped away, e
 
 `apps/server/test/no-referee-away.test.ts` tests each reason with a clock that the test moves, and plays battles to their end after each kind of absence.
 
+### What people see of each other
+
+Nobody leads the party, so the server tells everyone in the game what the others are doing. `ActivityService` in `apps/server/src/activities.ts` keeps one notice for each person in memory, and never stores it. There are two kinds:
+
+- **A walk:** the level, and a room that the party has entered, a known staircase or other transition, the way back to town, or a square on the party's map.
+- **A place in town:** the page for the outfitter, the temple, selling treasure, resting, or retainers, and the line of `town_services` that names it.
+
+A notice contains only IDs and positions, and the server relays one only when the player view already shows what it names. A walk to any other place gets the same refusal whether the place exists or not, so nobody can use a walk to look for rooms. Each person receives the notices of the others and never their own.
+
+A notice ends when the person's browser says so, when the connection that opened it closes (for a walk, the last connection of the browser that sends the steps, because a person can be signed in at several), when the person goes away, when the game makes it untrue (the party leaves the town or the level, or a fight starts), and 10 seconds after its last renewal.
+
+**A walk is a series of ordinary commands.** The browser sends the same `walk`, with an ID that it makes up, in each `move_party` and `open_door` of the walk. The first step starts the notice and each later step renews it. Any member can stop the walk. The server then remembers that the walk is over, and refuses every later step that has its ID with `walk_stopped`. It checks the ID under the table's lock before it sends the step to `bxapi`, so a browser that ignores the stop can't continue that walk. The same check ends a walk after someone else acts for the party, and after `bxapi` refuses a step. A step without a `walk` is an ordinary move, which anyone who may act for the party can make at any time. A person who stepped away can't walk the party until they come back.
+
+**A refused decision goes to everyone.** When `bxapi` refuses a `party` command that names no member to act, `SharedRefusals` in `apps/server/src/game/shared-refusals.ts` adds an `action_refused` notice to the feed. Like a `game` entry, the notice contains codes, params, and names, and each browser turns them into a sentence. The server stores only the params that the sentence uses. The sender also gets the refusal as the answer to the request. These refusals stay with the sender:
+
+- A refused order for one member, and a refused battle round, which is a refusal of someone's declaration.
+- A refusal that repeats an ID from the command that isn't in the player view, because the sender can write anything there.
+- Every refusal while only one person is in the game.
+- The same refusal of the same command by the same person while nothing in the game has changed, and more than 10 refusals of one person in a minute.
+
+**When two acts cross,** the `revision_conflict` that the second person gets has `acted_first`: the person whose command came first and the `seq` of its feed entry. The server leaves `acted_first` out when it can't name the right person: when nobody else has sent a command since, when nobody else has acted since a restore, when `bxapi` reports the conflict itself, and when 50 or more commands came between.
+
+A table with a referee has none of this. `apps/server/test/no-referee-friends.test.ts` tests each rule.
+
 ### Restoring by agreement
 
 Any member of a game with no referee may ask to restore a save. If nobody else is present, the server restores it at once. Otherwise the server opens a question to the others who are present, and play continues while they answer. `RestoreQuestions` in `apps/server/src/game/restores.ts` implements the questions, and each game has at most one open.

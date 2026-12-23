@@ -1,4 +1,11 @@
 import { z } from 'zod';
+import {
+  ActivitiesMessage,
+  ClientActivityMessage,
+  PersonActivity,
+  StopWalkMessage,
+  WalkStoppedMessage,
+} from './activities';
 import { Role, TableId, Timestamp, UserId } from './common';
 import { LevelAnnotations, MapPing } from './annotations';
 import { DeclarationsState } from './battle';
@@ -88,6 +95,8 @@ export const ClientMessage = z.discriminatedUnion('type', [
   ClientHeartbeatMessage,
   ClientPingMessage,
   ResyncMessage,
+  ClientActivityMessage,
+  StopWalkMessage,
 ]);
 /** Every message a client may send. */
 export type ClientMessage = z.infer<typeof ClientMessage>;
@@ -156,6 +165,8 @@ export const SnapshotMessage = z.object({
    * older fixtures still compile.
    */
   rejoin_requests: z.array(RejoinRequestSummary).optional(),
+  /** What the others are in the middle of. Only a game with no referee has it. */
+  activities: z.array(PersonActivity).optional(),
   /** The open question about restoring a save, or `null` for none. Only a `no_referee` game has it. */
   restore_question: RestoreQuestion.nullable().optional(),
 });
@@ -266,6 +277,8 @@ export const ServerMessage = z.discriminatedUnion('type', [
   ErrorMessage,
   RemovedMessage,
   RejoinRequestsMessage,
+  ActivitiesMessage,
+  WalkStoppedMessage,
   RestoreQuestionMessage,
 ]);
 /** Every message the server sends. */

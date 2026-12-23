@@ -1,4 +1,4 @@
-import type { ClientMessage, MapPing, ServerMessage, ServerMessageOf } from '../protocol';
+import type { ClientMessage, MapPing, ServerMessage, ServerMessageOf, TownPlaceActivity } from '../protocol';
 import { WS_CLOSE_CODES, WS_PATH } from '../protocol';
 import { pageLocation } from './http';
 
@@ -191,6 +191,25 @@ export class TableConnection {
    */
   sendPing(ping: MapPing): void {
     this.send({ type: 'ping', ...ping });
+  }
+
+  /**
+   * Tells the others in a game with no referee which place in town the person has open. Call it again every 5 seconds
+   * while the place stays open, because the server drops a notice that nobody renews.
+   *
+   * @param activity - The place, or `null` when the person closed it or their walk is over.
+   */
+  sendActivity(activity: TownPlaceActivity | null): void {
+    this.send({ type: 'activity', activity });
+  }
+
+  /**
+   * Stops the walk that someone else is taking the party on.
+   *
+   * @param userId - The walker, from the list of activities.
+   */
+  stopWalk(userId: string): void {
+    this.send({ type: 'stop_walk', user_id: userId });
   }
 
   /**

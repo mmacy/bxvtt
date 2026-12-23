@@ -92,6 +92,12 @@ const UNEXPECTED: ProblemText = {
   retry: true,
 };
 
+/** An action that came after someone else's. */
+const MOVED_ON: ProblemText = {
+  title: 'The table changed',
+  detail: 'Someone acted just before you. Check the updated table and try again.',
+};
+
 const FIXED: Record<string, ProblemText> = {
   bad_request: {
     title: "The server couldn't process that request",
@@ -152,10 +158,8 @@ const FIXED: Record<string, ProblemText> = {
     title: 'The party is empty',
     detail: 'Add at least one character before starting the game.',
   },
-  revision_conflict: {
-    title: 'The table changed',
-    detail: 'Someone acted just before you. Check the updated table and try again.',
-  },
+  revision_conflict: MOVED_ON,
+  walk_stopped: MOVED_ON,
   stale_version: {
     title: 'Someone else saved these notes first',
     detail: 'You are viewing their latest changes now. Apply your edit again.',
