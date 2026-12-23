@@ -109,11 +109,11 @@ Between trips into the dungeon, each player buys and equips gear for their chara
 
 ### Come home
 
-When the party returns from the dungeon, everyone arrives on the town square, whatever page they left from. The card at the top of the square, such as **Back in Hollin Ferry**, shows what the trip brought:
+When the party returns from the dungeon, everyone arrives on the town square, whatever page they left from. The card at the top of the square, such as **Back in Hollin Ferry**, has up to three parts:
 
 - **Experience:** How much came from treasure and from monsters, and what each member gained. A member who gained a level has a badge, such as **Level 2**. Select it to read what the level brought.
 - **Fallen:** Who died.
-- **Health:** Who has a condition such as a disease, and who is hurt.
+- One sentence for each condition, such as "Clarence is diseased.", and one for who is hurt.
 
 The card stays until you select **Close** or the party sets out.
 
