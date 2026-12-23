@@ -165,7 +165,8 @@ test('a friend declines, and the person can ask again', async ({ crew }) => {
   await expect(page.getByText(/^Nobody is playing now/)).toBeVisible();
   // The request waits for a friend who opens the game later.
   await ana.page.goto(game.path);
-  await expect(ana.page.getByRole('heading', { name: 'Hollin Ferry' })).toBeVisible();
+  await expect(ana.page.getByRole('heading', { name: 'Hollin Ferry' }).first()).toBeVisible();
+  await expect(ana.page.getByRole('region', { name: 'People asking to come back' })).toBeInViewport();
   await ana.page.getByRole('button', { name: 'Decline' }).click();
   await expect(page.getByText("Your friends didn't let you in as Ben")).toBeVisible();
   await expect(page.getByRole('button', { name: 'Come back as Ben' })).toBeVisible();
