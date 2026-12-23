@@ -572,10 +572,10 @@ describe('the order of the rows', () => {
 
 describe('what Resolve now does', () => {
   it('says who holds and who flees', () => {
-    expect(resolveNowText(['Wren'], [])).toBe("Wren hasn't declared yet and will hold this round.");
-    expect(resolveNowText([], ['Hild'])).toBe("Hild hasn't declared yet and will flee this round.");
+    expect(resolveNowText(['Wren'], [])).toBe("Wren hasn't declared and will hold this round.");
+    expect(resolveNowText([], ['Hild'])).toBe("Hild hasn't declared and will flee this round.");
     expect(resolveNowText(['Wren', 'Osric'], ['Hild'])).toBe(
-      "Wren and Osric haven't declared yet and will hold this round. Hild will flee.",
+      "Wren and Osric haven't declared and will hold this round. Hild will flee.",
     );
   });
 

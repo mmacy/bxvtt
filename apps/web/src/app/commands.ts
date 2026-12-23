@@ -251,7 +251,7 @@ function staleReason(command: GameCommand, then: Situation, now: Situation, ctx:
 }
 
 function droppedMessage(command: GameCommand, reason: string): string {
-  return `Couldn't ${commandInfo(command.command_type).phrase} because ${reason}. Choose it again if you still want to.`;
+  return `Couldn't ${commandInfo(command.command_type).phrase} because ${reason}.`;
 }
 
 interface Waiting {
@@ -509,7 +509,7 @@ export function useSendCommand(): {
       if (twin) return twin.promise;
       if (!busy && takeSendSlot(store)) return transmit(store, lane, key, command, display, ctxRef, walk);
       if (lane.queue.length >= MAX_QUEUED_COMMANDS) {
-        const message = 'Several actions are still on their way. Wait a moment and try again.';
+        const message = 'Several actions are still on their way.';
         if (display === 'toast') toast.info(message, { id: 'command-queue-full' });
         return { status: 'skipped', reason: 'busy', message };
       }
@@ -653,7 +653,7 @@ export function useSendDeclaration(): {
     ): Promise<DeclarationResult> => {
       const outcome = await run(work);
       if (outcome === null)
-        return { status: 'skipped', reason: 'busy', message: 'Wait for your previous declaration to save.' };
+        return { status: 'skipped', reason: 'busy', message: 'Your last action is still on its way.' };
       if (!outcome.ok) return errorResult(outcome.error, options.display ?? 'toast', store);
       store.getState().receiveDeclarations(outcome.value);
       return { status: 'saved', declarations: outcome.value };

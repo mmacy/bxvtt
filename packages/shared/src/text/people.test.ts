@@ -586,6 +586,7 @@ describe('desertion and orders', () => {
       });
     expect(texts([control(BREE)])).toEqual(['Mirel now takes orders from Bree.']);
     expect(texts([control(null)])).toEqual(['The referee now controls Mirel.']);
+    expect(texts([control(null)], { ...ctx, noReferee: true })).toEqual(['Mirel has no player.']);
     expect(texts([kind({ kind: 'player_character' }), control(MIREL)])).toEqual([
       'Mirel is now a player character.',
     ]);

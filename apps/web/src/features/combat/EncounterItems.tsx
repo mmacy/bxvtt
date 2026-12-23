@@ -41,7 +41,6 @@ type BarProps = Omit<ComponentProps<typeof Button>, 'children'>;
  */
 function BarPopover({
   label,
-  title = label,
   icon,
   variant = 'ghost',
   open,
@@ -50,7 +49,6 @@ function BarPopover({
   ...bar
 }: BarProps & {
   label: string;
-  title?: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   children: ReactNode;
@@ -59,7 +57,7 @@ function BarPopover({
     <Popover
       open={open}
       onOpenChange={onOpenChange}
-      title={title}
+      title={label}
       width="300px"
       side="top"
       trigger={
@@ -527,7 +525,6 @@ function DropPopover({
     <BarPopover
       {...bar}
       label={pursuit ? 'Drop bait' : 'Drop items'}
-      title={pursuit ? 'Drop bait for pursuers' : 'Drop items'}
       icon="coins"
       variant={pursuit ? 'secondary' : 'ghost'}
       open={open}
@@ -565,9 +562,7 @@ function DropPopover({
             width={6}
           />
         </Field>
-        <p className={styles.choiceHint}>
-          {pursuit ? 'Items dropped during a chase are lost.' : 'Dropping items takes one round.'}
-        </p>
+        {pursuit && <p className={styles.choiceHint}>Items dropped during a chase are lost.</p>}
         {error && <Banner tone="danger">{error}</Banner>}
         <Button
           size="sm"

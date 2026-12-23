@@ -61,7 +61,7 @@ export function spellAdviceText(advice: SpellAdvice): string {
     );
   }
   if (advice.canPrepare.length > 0) {
-    sentences.push(`${joinList(advice.canPrepare.map((member) => member.name))} can prepare spells now.`);
+    sentences.push(`${joinList(advice.canPrepare.map((member) => member.name))} can prepare spells.`);
   }
   return sentences.join(' ');
 }
@@ -75,7 +75,7 @@ export function spellAdviceStatus(advice: SpellAdvice): string {
     );
   }
   if (advice.canPrepare.length > 0) {
-    parts.push(`${joinList(advice.canPrepare.map((member) => member.name))} can prepare now`);
+    parts.push(`${joinList(advice.canPrepare.map((member) => member.name))} can prepare spells`);
   }
   return parts.join(', and ');
 }

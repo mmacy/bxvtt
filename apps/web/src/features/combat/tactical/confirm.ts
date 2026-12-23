@@ -27,7 +27,7 @@ export function startRound(
     body: undecided
       .map(
         ({ owner, members }) =>
-          `${owner} ${owner === 'You' ? "haven't" : "hasn't"} decided for ${joinList(members)} yet.`,
+          `${owner} ${owner === 'You' ? "haven't" : "hasn't"} decided for ${joinList(members)}.`,
       )
       .join(' '),
     confirm: `Start round ${round}`,
@@ -130,7 +130,7 @@ export function useUnknown(item: string, name: string): Draft {
   return {
     id: 'C7',
     title: `Use ${item}?`,
-    body: `Nobody knows what it does yet. Using it takes ${name}'s action.`,
+    body: `Nobody knows what it does. Using it takes ${name}'s action.`,
     confirm: 'Use it',
   };
 }

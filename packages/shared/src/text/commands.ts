@@ -54,7 +54,7 @@ export const COMMAND_INFO: Record<string, CommandInfo> = {
     'Turn the party',
     'Turn',
     'turn the party',
-    'Turn the party in place to face a new direction. This takes no game time.',
+    'Turn the party in place to face a new direction.',
   ),
   reorder_party: play(
     'Set the marching order',
@@ -166,7 +166,7 @@ export const COMMAND_INFO: Record<string, CommandInfo> = {
     'Prepare spells',
     'Prepare',
     'prepare spells',
-    'Choose which spells a caster memorizes, replacing their current memorized spells. This takes six turns.',
+    'Choose which spells a caster memorizes, replacing their current memorized spells.',
   ),
   learn_spell: play(
     'Learn a spell',

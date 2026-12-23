@@ -383,7 +383,7 @@ describe('Waiting to join, for the referee', () => {
   it("shows the limiter's sentence when an offer or a withdrawal is refused for coming too fast", async () => {
     const snapshot = refereeSnapshot();
     const api = createFakeApi();
-    const sentence = 'You are offering and withdrawing characters too quickly. Wait a moment and try again.';
+    const sentence = 'You are offering and withdrawing characters too quickly. Wait 5 seconds.';
     api.removeFromRoster.mockRejectedValue(problem('rate_limited', 429, sentence));
     const { user } = renderWithTable(<PartyPanel />, { snapshot, api });
     await user.click(screen.getByRole('button', { name: 'Decline Tinks' }));

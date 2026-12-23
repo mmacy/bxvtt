@@ -337,7 +337,7 @@ function DeclareRow({
           <Badge appearance="outline">Nothing to declare</Badge>
         )
       ) : status === 'undecided' ? (
-        <Badge appearance="outline">Not decided yet</Badge>
+        <Badge appearance="outline">Not decided</Badge>
       ) : status === 'nothing' ? (
         <Badge>Nothing this round</Badge>
       ) : (
@@ -365,7 +365,7 @@ function DeclareRow({
               <Badge>{declarationSummary(declaration, ctx)}</Badge>
               <IconButton
                 icon="close"
-                label={`Clear ${member.name}'s declaration`}
+                label={`Clear ${member.name}'s action`}
                 size="sm"
                 disabled={waiting}
                 onClick={clear}
@@ -421,7 +421,7 @@ function DeclareRow({
         <div className={styles.declareHead}>
           <IconButton
             icon="close"
-            label={`Clear ${member.name}'s declaration`}
+            label={`Clear ${member.name}'s action`}
             size="sm"
             disabled={waiting}
             onClick={clear}

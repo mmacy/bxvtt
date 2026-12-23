@@ -62,8 +62,12 @@ export class RateLimiter {
 
   /**
    * @param limit - The capacity and window.
+   * @param now - Tells the time that refills the buckets, in milliseconds.
    */
-  constructor(private readonly limit: RateLimit) {}
+  constructor(
+    private readonly limit: RateLimit,
+    private readonly now: () => number = Date.now,
+  ) {}
 
   /**
    * Takes one request from a key's bucket.
@@ -92,7 +96,7 @@ export class RateLimiter {
   }
 
   private refill(key: string): { tokens: number; at: number } {
-    const nowMs = Date.now();
+    const nowMs = this.now();
     const rate = this.limit.capacity / this.limit.windowMs;
     let bucket = this.buckets.get(key);
     if (bucket === undefined) {

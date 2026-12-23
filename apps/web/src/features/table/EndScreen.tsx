@@ -469,11 +469,7 @@ export function EndScreen() {
         {!noReferee && <EndParty />}
 
         {referee && <RefereeChoices />}
-        {!referee && !noReferee && (
-          <Banner tone="neutral" title="The referee decides what comes next">
-            The referee can restore a save to keep playing, or return to the lobby to start a new game.
-          </Banner>
-        )}
+        {!referee && !noReferee && <Banner tone="neutral" title="The referee decides what comes next" />}
       </div>
     </div>
   );

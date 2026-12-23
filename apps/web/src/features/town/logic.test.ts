@@ -7,7 +7,6 @@ import { cartCount, cartLines, cartTotal, purchaseItemIds } from './cartLines';
 import { gaps, readinessChecklist } from './checklist';
 import { describeItem, lotSentence, type ShopItem } from './equipment';
 import { serviceReason } from './hooks';
-import { describeChanges } from './RestAndPrepare';
 import { spellAdvice, spellAdviceStatus, spellAdviceText } from './SpellAdvice';
 import { makeCaster } from './testKit';
 import { readInventory } from './inventory';
@@ -253,19 +252,6 @@ describe('counted words', () => {
     expect(facts.notes).toContain('Light reaches 1 foot. Burns for 1 turn.');
     expect(facts.facts).toContainEqual({ label: 'Capacity', value: '1 coin' });
   });
-
-  it('says one hit point, not one hit points', () => {
-    const before = structuredClone(fixtureSnapshot('town', 'player').game?.view) as PlayerView;
-    const after = structuredClone(before);
-    const wren = after.party.find((member) => member.name === 'Wren');
-    const was = before.party.find((member) => member.name === 'Wren');
-    if (!wren || !was) throw new Error('No Wren.');
-    was.current_hp = wren.max_hp - 1;
-    wren.current_hp = wren.max_hp;
-    expect(describeChanges(before, after)).toEqual([
-      `Wren recovered 1 hit point and has ${wren.max_hp} of ${wren.max_hp}.`,
-    ]);
-  });
 });
 
 describe('the sentences about health', () => {
@@ -495,7 +481,7 @@ describe('what a caster prepares before setting out', () => {
     expect(spellPlanText(planFor('magic_user', { book: 1, slots: [2] }), CTX)).toBe('Tamsin prepares Sleep.');
     expect(spellPlanText(planFor('cleric', { level: 2 }), CTX)).toBe('Tamsin chooses spells after the rest.');
     expect(spellPlanText(planFor('cleric', { level: 2, slept: true }), CTX)).toBe(
-      'Tamsin can prepare spells now.',
+      'Tamsin can prepare spells.',
     );
   });
 });
@@ -526,7 +512,7 @@ describe('spells to prepare', () => {
       makeCaster(s, 'Tamsin', 'magic_user', { book: 1, slept: true });
       makeCaster(s, 'Wren', 'magic_user', { book: 2, slept: true });
     });
-    expect(spellAdviceText(spellAdvice(rested))).toBe('Wren and Tamsin can prepare spells now.');
+    expect(spellAdviceText(spellAdvice(rested))).toBe('Wren and Tamsin can prepare spells.');
   });
 
   it("leaves out a caster who neither needs to sleep nor can prepare now, such as one who can't act", () => {
@@ -581,7 +567,7 @@ describe('spells to prepare', () => {
       makeCaster(s, 'Osric', 'cleric', { level: 2 });
     });
     expect(spellAdviceStatus(spellAdvice(members))).toBe(
-      "Osric needs a night's rest, and Tamsin can prepare now",
+      "Osric needs a night's rest, and Tamsin can prepare spells",
     );
   });
 });

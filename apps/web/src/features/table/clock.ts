@@ -79,8 +79,6 @@ export function useShownClock(): ShownClock | null {
     time: formatClockReading(rounds, { startHour }),
     daytime: startHour === null ? null : daytimeAt(game.session_id, view, startHour, rounds),
     tooltip:
-      startHour === null
-        ? ELAPSED_TOOLTIP
-        : `Turn ${formatInteger(clockTurns(rounds) + 1)} of the adventure.`,
+      startHour === null ? ELAPSED_TOOLTIP : `Turn ${formatInteger(clockTurns(rounds) + 1)} of the adventure`,
   };
 }

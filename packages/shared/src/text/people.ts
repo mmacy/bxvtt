@@ -192,7 +192,9 @@ function memberAdded(event: EventOf<'member_added'>, ctx: TextContext): Parts {
     text: `${name}, ${who}, joins the party as a companion.`,
     detail: event.controller_id
       ? `${name} takes orders from ${memberName(event.controller_id, ctx)}.`
-      : `The referee controls ${name}.`,
+      : ctx.noReferee === true
+        ? undefined
+        : `The referee controls ${name}.`,
     refereeDetail: truly,
     importance: 'major',
   };
@@ -332,7 +334,9 @@ function controlChanged(event: EventOf<'control_changed'>, entry: Entry, ctx: Te
     ...base,
     text:
       event.controller_id === null
-        ? `The referee now controls ${name}.`
+        ? ctx.noReferee === true
+          ? `${name} has no player.`
+          : `The referee now controls ${name}.`
         : `${name} now takes orders from ${memberName(event.controller_id, ctx)}.`,
     ids: [event.character_id, event.controller_id],
   };

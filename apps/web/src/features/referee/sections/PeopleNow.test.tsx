@@ -2,8 +2,10 @@ import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { renderWithTable } from '@/app/testing/renderWithTable';
 import type { Applicant } from '../model/adventure';
-import { RefereePanel } from '../RefereePanel';
 import { BRENNA, peopleApi, peopleSnapshot, WREN } from '../testing/people';
+import { SectionAlone } from '../testing/SectionAlone';
+import { HereNow } from './HereNow';
+import { QuickActions } from './QuickActions';
 
 function refereeState(snapshot = peopleSnapshot()) {
   const referee = snapshot.game?.referee;
@@ -28,7 +30,7 @@ function applicant(changes: Partial<Applicant> = {}): Applicant {
 describe('People for hire', () => {
   it('marks each candidate the party hasn’t found, found, or lost', async () => {
     const { snapshot, referee } = refereeState();
-    const first = renderWithTable(<RefereePanel />, { snapshot, api: peopleApi() });
+    const first = renderWithTable(<SectionAlone section={HereNow} />, { snapshot, api: peopleApi() });
     const section = () => screen.findByRole('region', { name: 'People for hire' });
     expect(await section()).toHaveTextContent('Ysolde FennNot foundLevel 1 Fighter, 2 gp a day, half share');
     first.unmount();
@@ -38,7 +40,7 @@ describe('People for hire', () => {
       ill_will: false,
       departed_candidates: ['ysolde'],
     };
-    const gone = renderWithTable(<RefereePanel />, { snapshot, api: peopleApi() });
+    const gone = renderWithTable(<SectionAlone section={HereNow} />, { snapshot, api: peopleApi() });
     expect(await section()).toHaveTextContent('Gone');
     gone.unmount();
     // Someone hired counts as departed too.
@@ -47,7 +49,10 @@ describe('People for hire', () => {
     if (someone === undefined) throw new Error('No party.');
     someone.name = 'Ysolde Fenn';
     after.hiring = referee.hiring;
-    const inParty = renderWithTable(<RefereePanel />, { snapshot: hired, api: peopleApi() });
+    const inParty = renderWithTable(<SectionAlone section={HereNow} />, {
+      snapshot: hired,
+      api: peopleApi(),
+    });
     expect(await section()).toHaveTextContent('Ysolde FennIn the party');
     inParty.unmount();
     referee.hiring = {
@@ -56,7 +61,7 @@ describe('People for hire', () => {
       ill_will: true,
       departed_candidates: [],
     };
-    const { user } = renderWithTable(<RefereePanel />, { snapshot, api: peopleApi() });
+    const { user } = renderWithTable(<SectionAlone section={HereNow} />, { snapshot, api: peopleApi() });
     const found = await section();
     expect(found).toHaveTextContent('Found');
     expect(within(found).getByText("Wren's reputation is −1.")).toBeVisible();
@@ -68,12 +73,18 @@ describe('People for hire', () => {
 
 describe('Companions on the Now tab', () => {
   it('lists everyone in town, and only those who can still join in a dungeon', async () => {
-    const town = renderWithTable(<RefereePanel />, { snapshot: peopleSnapshot(), api: peopleApi() });
+    const town = renderWithTable(<SectionAlone section={HereNow} />, {
+      snapshot: peopleSnapshot(),
+      api: peopleApi(),
+    });
     const list = await screen.findByRole('region', { name: 'Companions' });
     expect(list).toHaveTextContent('MirelIn the party');
     expect(within(list).getByRole('button', { name: 'Add companion: Odo Pell' })).toBeVisible();
     town.unmount();
-    renderWithTable(<RefereePanel />, { snapshot: peopleSnapshot({ stage: 'exploring' }), api: peopleApi() });
+    renderWithTable(<SectionAlone section={HereNow} />, {
+      snapshot: peopleSnapshot({ stage: 'exploring' }),
+      api: peopleApi(),
+    });
     const waiting = await screen.findByRole('region', { name: 'Companions' });
     expect(waiting).toHaveTextContent('Odo Pell');
     expect(waiting).not.toHaveTextContent('Mirel');
@@ -86,7 +97,7 @@ describe('Companions on the Now tab', () => {
       { command_type: 'join_party', character_ref: 'toll-clerk' },
       { command_type: 'leave_party', character_ref: 'false-guard' },
     ];
-    renderWithTable(<RefereePanel />, { snapshot, api: peopleApi() });
+    renderWithTable(<SectionAlone section={HereNow} />, { snapshot, api: peopleApi() });
     const section = await screen.findByRole('region', { name: 'When the encounter ends' });
     expect(
       within(section)
@@ -106,13 +117,13 @@ describe('Companions on the Now tab', () => {
     ];
     // Mirel is a player character now.
     referee.party.companions = [];
-    const some = renderWithTable(<RefereePanel />, { snapshot, api: peopleApi() });
+    const some = renderWithTable(<SectionAlone section={HereNow} />, { snapshot, api: peopleApi() });
     const section = await screen.findByRole('region', { name: 'When the encounter ends' });
     expect(section).toHaveTextContent('Odo Pell joins the party.');
     expect(section).not.toHaveTextContent('Mirel');
     some.unmount();
     referee.joined_characters = { ...referee.joined_characters, 'toll-clerk': 'character-0009' };
-    renderWithTable(<RefereePanel />, { snapshot, api: peopleApi() });
+    renderWithTable(<SectionAlone section={HereNow} />, { snapshot, api: peopleApi() });
     await screen.findByRole('region', { name: 'Monsters' }).catch(() => null);
     expect(screen.queryByRole('region', { name: 'When the encounter ends' })).not.toBeInTheDocument();
   });
@@ -127,13 +138,18 @@ describe('A companion for a full party', () => {
   }
 
   it('stops the referee now, and during an encounter when the companion would wait for its end', async () => {
-    const town = renderWithTable(<RefereePanel />, { snapshot: full('town'), api: peopleApi() });
+    const town = renderWithTable(<SectionAlone section={HereNow} />, {
+      snapshot: full('town'),
+      api: peopleApi(),
+    });
     const now = await screen.findByRole('button', { name: 'Add companion: Odo Pell' });
     expect(now).toHaveAttribute('aria-disabled', 'true');
     expect(now).toHaveAccessibleDescription('The party is full.');
     town.unmount();
-    const { user } = renderWithTable(<RefereePanel />, { snapshot: full('encounter'), api: peopleApi() });
-    await user.click(screen.getByRole('tab', { name: 'Quick actions' }));
+    const { user } = renderWithTable(<SectionAlone section={QuickActions} />, {
+      snapshot: full('encounter'),
+      api: peopleApi(),
+    });
     await user.click(await screen.findByRole('button', { name: /^Add a companion/ }));
     const later = await screen.findByRole('button', { name: /: Odo Pell$/ });
     expect(later).toHaveAttribute('aria-disabled', 'true');

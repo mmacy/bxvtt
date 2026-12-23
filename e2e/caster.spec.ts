@@ -83,7 +83,7 @@ test.describe('a new caster', () => {
       await confirm.getByRole('button', { name: /rest/i }).click();
 
     // After the rest, the town points at her spells.
-    await expect(page.getByText('Mazpar can prepare spells now.').first()).toBeVisible();
+    await expect(page.getByText('Mazpar can prepare spells.').first()).toBeVisible();
     await page.getByRole('button', { name: "Open Mazpar's spells" }).first().click();
     const sheet = page.getByRole('dialog', { name: 'Mazpar' });
     await expect(sheet.getByRole('tab', { name: 'Spells' })).toHaveAttribute('aria-selected', 'true');
