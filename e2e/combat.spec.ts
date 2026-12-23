@@ -1055,25 +1055,33 @@ test.describe('a long beat folds in the playback strip (#94)', () => {
   test('a resize that wraps the lines folds them again, and one that gives room unfolds them', async ({
     crew,
   }) => {
-    const { sam } = await longNameBattle(crew, { width: 390, height: 844 });
+    // The widest phone view has four lines of text, and a line this long takes one of them.
+    const wide = { width: 620, height: 844 };
+    const { sam } = await longNameBattle(crew, wide);
     await stepToBeat(sam.page, /closes in/);
     const closing = async () =>
       (await stripState(sam.page))?.lines.filter((line) => /closes in/.test(line)).length;
-    // A phone's strip has four lines of text, where a line this long wraps onto two.
     // The strip folds a frame after its size changes.
     const clipped = async () => (await stripState(sam.page))?.clipped;
+    const folded = async () => (await stripState(sam.page))?.folded;
+    await expect.poll(folded).toBe(false);
+    await expect.poll(closing).toBe(3);
+    // On a narrow phone each line wraps, and at full width the strip has two lines, so both fold.
+    for (const size of [
+      { width: 390, height: 844 },
+      { width: 1440, height: 900 },
+    ]) {
+      await sam.page.setViewportSize(size);
+      await expect.poll(folded).toBe(true);
+      await expect.poll(clipped).toBe(false);
+      expect(await closing()).toBeLessThan(3);
+      expect((await stripState(sam.page))?.lines.at(-1)).toMatch(/^And \d+ more\.$/);
+    }
+    // Back at the first width, the strip has room again, and the lines unfold.
+    await sam.page.setViewportSize(wide);
+    await expect.poll(folded).toBe(false);
     await expect.poll(clipped).toBe(false);
-    const onPhone = await closing();
-    expect(onPhone).toBeGreaterThanOrEqual(2);
-    // At full width the strip has two lines, so it has one of the beat's lines and the count.
-    await sam.page.setViewportSize({ width: 1440, height: 900 });
-    await expect.poll(clipped).toBe(false);
-    await expect.poll(closing).toBe(1);
-    expect((await stripState(sam.page))?.lines.at(-1)).toMatch(/^And \d+ more\.$/);
-    // Back on a phone, the strip shows what it showed there.
-    await sam.page.setViewportSize({ width: 390, height: 844 });
-    await expect.poll(clipped).toBe(false);
-    await expect.poll(closing).toBe(onPhone);
+    await expect.poll(closing).toBe(3);
   });
 
   test('a resize across 640 px while a round plays gives the phone board the height of the stage (#136)', async ({
