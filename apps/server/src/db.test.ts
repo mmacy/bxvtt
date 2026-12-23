@@ -5,10 +5,22 @@ import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { USER_COLORS } from '@bxvtt/shared/protocol';
 import { Database, SCHEMA_VERSION } from './db';
+import { hashToken } from './ids';
 import { standardRuleset } from './rulesets';
+import { SignIns } from './sign-ins';
 
-/** Takes out what layout version 19 added. */
-const UNDO_VERSION_19 = `
+/** Takes a new database back to layout version 20, before return links. */
+const UNDO_VERSION_21 = 'DROP TABLE return_links;';
+
+/** Takes a new database back to layout version 19, where a user has one token: the newest sign-in's. */
+const UNDO_VERSION_20 = `${UNDO_VERSION_21}
+  UPDATE users SET token_hash = coalesce((SELECT token_hash FROM user_tokens WHERE user_id = users.id
+    ORDER BY created_at DESC, rowid DESC LIMIT 1), token_hash);
+  DROP TABLE user_tokens;
+`;
+
+/** Takes a new database back to layout version 18, before the players of declarations. */
+const UNDO_VERSION_19 = `${UNDO_VERSION_20}
   ALTER TABLE declarations DROP COLUMN for_user_id;
   ALTER TABLE tactical_declarations DROP COLUMN for_user_id;
 `;
@@ -477,6 +489,35 @@ describe('the database layout', () => {
       for_user_id: null,
     });
     db.close();
+  });
+
+  it("moves each user's token of a version 19 database to a sign-in, and back", () => {
+    new Database(dir).close();
+    const path = join(dir, 'bxvtt.db');
+    const older = new DatabaseSync(path);
+    older.exec(`${UNDO_VERSION_20}
+      INSERT INTO users (id, name, color, token_hash, created_at) VALUES
+        ('usr_1', 'Rhea', '#e69f00', '${hashToken('bxt_rhea')}', 'now'),
+        ('usr_2', 'Wine', '#e69f00', '${hashToken('bxt_wine')}', 'now');
+      PRAGMA user_version = 19;`);
+    older.close();
+
+    const db = new Database(dir);
+    const signIns = new SignIns(db);
+    expect(signIns.find('bxt_rhea')?.userId).toBe('usr_1');
+    expect(signIns.find('bxt_wine')?.userId).toBe('usr_2');
+    const second = signIns.add('usr_1');
+    signIns.end(hashToken('bxt_wine'));
+    db.close();
+
+    const back = new DatabaseSync(path);
+    back.exec(UNDO_VERSION_20);
+    // The older server knows one browser of each user, and a token that was signed out doesn't come back.
+    expect(back.prepare('SELECT id, token_hash FROM users ORDER BY id').all()).toEqual([
+      { id: 'usr_1', token_hash: hashToken(second) },
+      { id: 'usr_2', token_hash: 'usr_2' },
+    ]);
+    back.close();
   });
 
   it('keeps the kind of a table, and refuses a referee in a game that has none', () => {

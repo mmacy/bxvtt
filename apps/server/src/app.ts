@@ -29,8 +29,10 @@ import { assertNoRefereeData, registerRefereeDataCheck, withoutEngineDetail } fr
 import { PersonalAdventures, registerPersonalAdventureRoutes } from './personal-adventures';
 import { ReadyMadeParties, registerReadyMadeRoutes } from './ready-made';
 import { registerRejoinRoutes, RejoinService } from './rejoin';
+import { registerReturnLinkRoutes, ReturnLinks } from './return-links';
 import { registerRulesRoutes, RulesCache } from './rules';
 import { registerRulesetRoutes } from './rulesets';
+import { SignIns } from './sign-ins';
 import { registerTableRoutes, TableStore } from './tables';
 import { registerUserRoutes, TableDefaultsStore, UserStore } from './users';
 import { RateLimiter } from './util';
@@ -124,16 +126,19 @@ export async function createServer(config: Config): Promise<Server> {
 
   const db = new Database(config.dataDir);
   const bxapi = new BxapiClient(config.bxapiUrl, config.bxapiKey, config.bxapiTimeoutMs, app.log);
-  const users = new UserStore(db);
+  const signIns = new SignIns(db);
+  const users = new UserStore(db, signIns);
   const partial: Partial<Context> = {
     config,
     log: app.log,
     db,
     bxapi,
     users,
+    signIns,
     tableDefaults: new TableDefaultsStore(db),
     auth: new Auth(
       users,
+      signIns,
       new RateLimiter(config.rateLimits.failedAuth),
       new RateLimiter(config.rateLimits.userWrites),
     ),
@@ -146,6 +151,7 @@ export async function createServer(config: Config): Promise<Server> {
       characterChecks: new RateLimiter(config.rateLimits.characterChecks),
       rejoin: new RateLimiter(config.rateLimits.rejoin),
       rejoinPolls: new RateLimiter(config.rateLimits.rejoinPolls),
+      returnLinks: new RateLimiter(config.rateLimits.returnLinks),
     },
     rules: new RulesCache(bxapi, config.quotas.rulesCacheBytes),
     startedAt: Date.now(),
@@ -178,6 +184,7 @@ export async function createServer(config: Config): Promise<Server> {
   ctx.game = new GameService(ctx);
   ctx.readyMade = new ReadyMadeParties(ctx);
   ctx.rejoin = new RejoinService(ctx);
+  ctx.returnLinks = new ReturnLinks(ctx);
   ctx.janitor = new BxapiJanitor(ctx);
 
   app.addHook('onRequest', async (request, reply) => {
@@ -267,6 +274,7 @@ export async function createServer(config: Config): Promise<Server> {
   registerAnnotationRoutes(app, ctx);
   registerNotesRoutes(app, ctx);
   registerRejoinRoutes(app, ctx);
+  registerReturnLinkRoutes(app, ctx);
   registerAwayRoutes(app, ctx);
   registerWebSocket(app, ctx);
 

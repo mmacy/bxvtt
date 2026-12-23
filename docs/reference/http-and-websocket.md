@@ -1,7 +1,7 @@
 ---
 title: HTTP API, WebSocket, and SDK
 sidebar_label: HTTP, WebSocket, and SDK
-description: Reference for BxvttClient, TableConnection, all 79 HTTP endpoints, WebSocket messages, problem codes, what players see, monster targets, battle round previews, and rejoin flows.
+description: Reference for BxvttClient, TableConnection, every HTTP endpoint, WebSocket messages, problem codes, what players see, monster targets, battle round previews, rejoin flows, and return links.
 sidebar_position: 1
 ---
 
@@ -65,9 +65,9 @@ try {
 
 ## HTTP endpoints
 
-All paths below sit under `/api` (for example, `GET /api/health`), and `{t}` denotes a table ID. Every route requires `Authorization: Bearer <token>` except `GET /api/health`, `GET /api/rules/license`, `POST /api/users`, and the four visitor rejoin endpoints (`POST /api/rejoin/lookup`, `POST /api/rejoin`, `POST /api/rejoin/{request_id}/status`, and `POST /api/rejoin/{request_id}/cancel`).
+All paths below sit under `/api` (for example, `GET /api/health`), and `{t}` denotes a table ID. Every route requires `Authorization: Bearer <token>` except `GET /api/health`, `GET /api/rules/license`, `POST /api/users`, the two endpoints that open a return link (`POST /api/return-links/lookup` and `POST /api/return-links/sign-in`), and the four visitor rejoin endpoints (`POST /api/rejoin/lookup`, `POST /api/rejoin`, `POST /api/rejoin/{request_id}/status`, and `POST /api/rejoin/{request_id}/cancel`).
 
-### Health, users, and rejoin
+### Health, users, return links, and rejoin
 
 | Method and path | `BxvttClient` method | Authorization | Response |
 | --- | --- | --- | --- |
@@ -80,6 +80,10 @@ All paths below sit under `/api` (for example, `GET /api/health`), and `{t}` den
 | `GET /users/me/table-defaults` | `getTableDefaults()` | User | `TableDefaultsResponse` |
 | `PUT /users/me/table-defaults` | `setTableDefaults(body)` | User | `TableDefaultsResponse` |
 | `DELETE /users/me/table-defaults` | `clearTableDefaults()` | User | `204` |
+| `POST /users/me/return-links` | `createReturnLink()` | User | `201 ReturnLink`: `{ secret }`, shown only here |
+| `DELETE /users/me/return-links` | `turnOffReturnLinks()` | User | `204` |
+| `POST /return-links/lookup` | `lookupReturnLink(secret)` | Return link secret (rate-limited) | `User`: the person whose link it is |
+| `POST /return-links/sign-in` | `signInWithReturnLink(secret)` | Return link secret (rate-limited) | `201 CreateUserResponse` (includes a new `token`) |
 | `POST /rejoin/lookup` | `lookupRejoin(code)` | Invite code (rate-limited) | `RejoinLookup` |
 | `POST /rejoin` | `requestRejoin(code, userId)` | Invite code (rate-limited) | `RejoinTicket` |
 | `POST /rejoin/{request_id}/status` | `rejoinStatus(id, secret)` | Ticket secret | `RejoinStatus` |
@@ -88,14 +92,37 @@ All paths below sit under `/api` (for example, `GET /api/health`), and `{t}` den
 | `POST /tables/{t}/rejoin-requests/{id}/approve` | `approveRejoin(tableId, id)` | Referee (other than requested member) | `RejoinRequestList` |
 | `POST /tables/{t}/rejoin-requests/{id}/decline` | `declineRejoin(tableId, id)` | Referee (other than requested member) | `RejoinRequestList` |
 
-`POST /users/me/sign-out` makes the server stop accepting the token without issuing a new one, and closes the user's WebSocket connections with `auth_failed`. The user, their memberships, seats, and characters stay. Because bxvtt has no passwords, only an approved rejoin request gives the user a token again. `signOut()` clears the SDK client's token before the request leaves, so later calls on that client send no token.
+`POST /users/me/sign-out` makes the server stop accepting the request's token, and closes the WebSocket connections that authenticated with it with `auth_failed`. The user's other browsers stay signed in, and the user, their memberships, seats, and characters stay. Because bxvtt has no passwords, only a return link or an approved rejoin request signs the user in again at that browser. `signOut()` clears the SDK client's token before the request leaves, so later calls on that client send no token.
 
-`DELETE /users/me` deletes the calling user. The server checks every table the user belongs to first, and when the user is the only referee of a table with other members it answers `409 last_referee`, names those tables in `detail`, and changes nothing. The user can make another member a referee or delete the table, then try again. If a leave or the row deletion fails, the server restores the token and answers with the error. Tables the user already left stay left, and the user can try again. Otherwise it does the following:
+A return link signs a user in from another browser. Anyone who has the link can sign in as that user. `returnLink` builds the link from the secret, and `readPastedLink` reads a pasted return link or invite link, whatever server address it has:
 
-1. Stops accepting the user's token.
+```ts
+import { readPastedLink, returnLink } from '@bxvtt/shared/client';
+
+// In a browser where the user is signed in:
+const { secret } = await client.createReturnLink();
+const text = returnLink(location.origin, secret); // https://table.example/return#bxr_...
+
+// In another browser:
+const link = readPastedLink(text);
+if (link.kind === 'return') {
+  const person = await other.lookupReturnLink(link.secret);
+  const { token } = await other.signInWithReturnLink(link.secret); // `other` now acts as `person`
+}
+```
+
+- `readPastedLink` returns `{ kind: 'return', secret }`, `{ kind: 'invite', code }`, `{ kind: 'empty' }`, or `{ kind: 'unknown' }`.
+- A user has at most 10 return links. Making another ends the oldest.
+- `DELETE /users/me/return-links` ends all of them and signs no browser out. To replace a user's links, call it and then make a new one.
+- `lookup` and `sign-in` share one limit of 20 attempts per 10 minutes for each IP address, and a successful attempt counts too. Past the limit, a link that works also gets `429 rate_limited`.
+- Both answer `404 return_link_invalid` with the same text for a wrong secret, a link that has ended, and a link of a deleted user.
+
+`DELETE /users/me` deletes the calling user. The server checks every table the user belongs to first, and when the user is the only referee of a table with other members it answers `409 last_referee`, names those tables in `detail`, and changes nothing. The user can make another member a referee or delete the table, then try again. If a leave or the row deletion fails, the server accepts the user's tokens and return links again and answers with the error. Tables the user already left stay left, and the user can try again. Otherwise it does the following:
+
+1. Stops accepting the user's tokens and return links.
 2. Takes the user out of each table exactly as `POST /tables/{t}/leave` does. A table where the user is the last member is deleted with its saves. At every other table, the user's seats become empty (a referee controls those characters), their characters leave the lobby roster, they stop being the caller, a `member_left` notice joins the feed, their connections receive `removed` with reason `left`, and the other members receive `presence`, `table`, and `game` updates.
 3. Replaces the user's ID in the rows of every remaining table, including tables the user left earlier, with a new, unassigned user ID (one per table). Chat, whispers, rolls, notices, saves, notes, pins, and declarations stay, and clients show their author as a former member. A table the user created names its first referee as `created_by` instead.
-4. Deletes the user's stored characters (also from `bxapi`), ability rolls, retired tokens, and user row. A game in progress keeps its copy of each character.
+4. Deletes the user's stored characters (also from `bxapi`), ability rolls, sign-ins, return links, retired tokens, and user row. A game in progress keeps its copy of each character.
 5. Cancels pending rejoin requests for the user.
 
 When a member leaves (`POST /tables/{t}/leave`) or a referee removes them (`DELETE /tables/{t}/members/{user_id}`), the server cancels the table's rejoin requests for that member, including an approval that no browser has claimed yet. It also cancels a pending request that no remaining referee could approve, which happens when the only other referee leaves, is removed, or becomes a player. The referees receive the new `rejoin_requests` list, and the visitor's next poll reads `cancelled`. Deleting a table cancels all of its requests. A request that names a member who is no longer at the table is refused with `404 not_found` (or `404 invite_invalid` after a removal, which gives the table a new invite code).
@@ -335,7 +362,7 @@ Every HTTP error returns an RFC 9457 `application/problem+json` object containin
 - **400:** `bad_request`
 - **401:** `unauthorized`, `token_retired`
 - **403:** `forbidden`, `referee_required`, `host_key_required`, `referee_command`, `adventure_read_only`
-- **404:** `not_found`, `invite_invalid`
+- **404:** `not_found`, `invite_invalid`, `return_link_invalid`
 - **405:** `method_not_allowed`
 - **409:** `last_referee`, `game_active`, `no_game`, `duplicate_character`, `roster_empty`, `revision_conflict` (includes `revision`), `stale_version`, `not_in_battle`, `not_a_declarer`, `declarations_incomplete`, `use_declarations` (also for a direct `declare_tactical_round`), `ability_roll_used` (also for a roll that a later character or a sub-par restart closed), `ability_roll_locked` (includes `class_id`), `ability_rerolls_used` (includes `ability_score_rerolls` and `roll_id`), `ability_roll_superseded` (includes `roll_id`), `hit_points_not_rolled`, `gold_not_rolled`, `version_unsupported`, `session_busy`, `rejoin_member_online`, `rejoin_pending`, `rejoin_not_pending`, `rejoin_no_approver`
 - **410:** `game_missing` (`bxapi` no longer has the table's game; see [A game that can't be loaded](#a-game-that-cant-be-loaded))

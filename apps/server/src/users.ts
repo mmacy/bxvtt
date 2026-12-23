@@ -15,8 +15,9 @@ import type { NewTableSettings } from './rulesets';
 import { newTableSettings } from './rulesets';
 import { ApiError, parseBody } from './errors';
 import { clearOwnerFromSaves } from './game/seats';
-import { hashToken, newId, newToken, now } from './ids';
+import { newId, now } from './ids';
 import { rateLimited } from './auth';
+import type { SignIns } from './sign-ins';
 import { addressKey } from './util';
 
 /**
@@ -26,17 +27,21 @@ import { addressKey } from './util';
 const COLOR_STEP = 5;
 
 /**
- * Stores users. A user has a display name, a color from {@link USER_COLORS}, and a token, of which the
- * database keeps only a hash.
+ * Stores users. A user has a display name and a color from {@link USER_COLORS}. `SignIns` has the token of each browser
+ * where the user is signed in.
  */
 export class UserStore {
   /**
    * @param db - The database.
+   * @param signIns - The browsers where each user is signed in.
    */
-  constructor(private readonly db: Database) {}
+  constructor(
+    private readonly db: Database,
+    private readonly signIns: SignIns,
+  ) {}
 
   /**
-   * Creates a user with the next color, {@link COLOR_STEP} places along the palette from the last one.
+   * Creates a user with the next color, {@link COLOR_STEP} places along the palette from the last one, and signs them in.
    *
    * @param name - The display name.
    * @returns The user and the token, which the server never shows again.
@@ -44,28 +49,20 @@ export class UserStore {
   create(name: string): { user: User; token: string } {
     const count = num(this.db.get('SELECT count(*) AS n FROM users') ?? { n: 0 }, 'n');
     const color = USER_COLORS[(count * COLOR_STEP) % USER_COLORS.length] ?? USER_COLORS[0];
-    const token = newToken();
     const user: User = { id: newId('usr'), name, color, created_at: now() };
-    this.db.run(
-      'INSERT INTO users (id, name, color, token_hash, created_at) VALUES (?, ?, ?, ?, ?)',
-      user.id,
-      user.name,
-      user.color,
-      hashToken(token),
-      user.created_at,
-    );
+    const token = this.db.transaction(() => {
+      this.db.run(
+        'INSERT INTO users (id, name, color, token_hash, created_at) VALUES (?, ?, ?, ?, ?)',
+        user.id,
+        user.name,
+        user.color,
+        // Nothing reads this column. It takes a unique value that is no token's hash.
+        user.id,
+        user.created_at,
+      );
+      return this.signIns.add(user.id);
+    });
     return { user, token };
-  }
-
-  /**
-   * Finds the user a token belongs to.
-   *
-   * @param token - The token.
-   * @returns The user, or `null`.
-   */
-  byToken(token: string): User | null {
-    const row = this.db.get('SELECT * FROM users WHERE token_hash = ?', hashToken(token));
-    return row === undefined ? null : toUser(row);
   }
 
   /**
@@ -77,66 +74,6 @@ export class UserStore {
   get(id: string): User | null {
     const row = this.db.get('SELECT * FROM users WHERE id = ?', id);
     return row === undefined ? null : toUser(row);
-  }
-
-  /**
-   * Gives a user a new token and makes the old one useless, for a rejoin request a referee approved.
-   *
-   * @param id - The user ID.
-   * @returns The new token, which the server never shows again.
-   */
-  rotateToken(id: string): string {
-    const token = newToken();
-    const row = this.db.get('SELECT token_hash FROM users WHERE id = ?', id);
-    this.db.transaction(() => {
-      // Remember the old token for a while, so a browser that still holds it hears why it stopped working.
-      this.db.run(
-        "DELETE FROM retired_tokens WHERE retired_at < strftime('%Y-%m-%dT%H:%M:%SZ', 'now', ?)",
-        `-${RETIRED_TOKEN_DAYS} days`,
-      );
-      if (row !== undefined) {
-        this.db.run(
-          'INSERT OR REPLACE INTO retired_tokens (token_hash, user_id, retired_at) VALUES (?, ?, ?)',
-          str(row, 'token_hash'),
-          id,
-          now(),
-        );
-      }
-      this.db.run('UPDATE users SET token_hash = ? WHERE id = ?', hashToken(token), id);
-    });
-    return token;
-  }
-
-  /**
-   * Signs a user out: the token stops working, and the user gets no new one. The user, their memberships, and their
-   * characters stay, and a referee's approval of a rejoin request gives them a token again.
-   *
-   * @param id - The user ID.
-   * @returns A function that makes the old token work again, unless the user got another token since, such as
-   *   from a rejoin. Deleting a user calls it when the deletion fails.
-   */
-  signOut(id: string): () => void {
-    const row = this.db.get('SELECT token_hash FROM users WHERE id = ?', id);
-    const replacement = hashToken(newToken());
-    this.db.run('UPDATE users SET token_hash = ? WHERE id = ?', replacement, id);
-    return () => {
-      if (row === undefined) return;
-      this.db.run(
-        'UPDATE users SET token_hash = ? WHERE id = ? AND token_hash = ?',
-        str(row, 'token_hash'),
-        id,
-        replacement,
-      );
-    };
-  }
-
-  /**
-   * Whether a token is one a rejoin retired. A retired token never authenticates.
-   *
-   * @param token - The token.
-   */
-  isRetired(token: string): boolean {
-    return this.db.get('SELECT 1 FROM retired_tokens WHERE token_hash = ?', hashToken(token)) !== undefined;
   }
 
   /**
@@ -213,9 +150,6 @@ export class TableDefaultsStore {
     return { defaults: defaults === null ? null : settingsFileOf(defaults) };
   }
 }
-
-/** How long the server remembers a retired token, in days. */
-const RETIRED_TOKEN_DAYS = 90;
 
 /** Converts a `users` row. */
 function toUser(row: Row): User {
@@ -313,18 +247,18 @@ function replaceUserReferences(db: Database, userId: string): Omit<ReplacedRefer
 /**
  * Deletes a user and what is theirs alone, as `DELETE /api/users/me` does.
  *
- * 1. The user's token stops working, so the server refuses their new requests while the rest happens.
+ * 1. The user's tokens and return links stop working, so the server refuses their new requests while the rest happens.
  * 2. The user leaves each of their tables exactly as `POST /api/tables/{table_id}/leave` would: the last member's
  *    leaving deletes the table, and at any other table their seats become empty and the members hear that they
  *    left. Every leave is decided in the same turn of the event loop as the check for a sole referee.
  * 3. In the tables that remain, including tables the user left before, what the user wrote stays, but under an
  *    unassigned user ID (see {@link replaceUserReferences}).
- * 4. Their own characters, their ability rolls, and the user are deleted, and bxapi deletes the characters too. A game
+ * 4. Their own characters, their ability rolls, their sign-ins and return links, and the user are deleted, and bxapi deletes the characters too. A game
  *    in progress keeps a copy of each character, so the character stays in that game. A ready-made character belongs to
  *    its game and stays there. Their own adventures are removed, and one that another person's game refers to is
  *    deleted when that game goes.
  *
- * If a leave fails, or the step that deletes the rows fails, the user's token works again and the error passes on,
+ * If a leave fails, or the step that deletes the rows fails, the user's tokens and links work again and the error passes on,
  * so the user can try again. The tables the user already left stay left, and a table already deleted stays
  * deleted. The user, their characters, and their remaining memberships stay as they were.
  *
@@ -346,7 +280,7 @@ export async function deleteUser(ctx: Context, userId: string): Promise<void> {
       `You are the only referee of ${names}. Make another member a referee there, or delete the table from its table menu, before you delete your profile.`,
     );
   }
-  const restoreToken = ctx.users.signOut(userId);
+  const resume = ctx.signIns.pause(userId);
   let characterIds: string[];
   let replaced: ReplacedReferences;
   try {
@@ -358,9 +292,9 @@ export async function deleteUser(ctx: Context, userId: string): Promise<void> {
       .all('SELECT id FROM characters WHERE owner_user_id = ? AND table_id IS NULL', userId)
       .map((row) => str(row, 'id'));
     replaced = deleteUserRows(db, userId);
-  } catch (error) {
-    restoreToken();
-    throw error;
+  } finally {
+    // After a deletion no token or link is left to accept.
+    resume();
   }
   ctx.rejoin.forgetUser(userId);
   ctx.hub.closeUserEverywhere(userId);
@@ -421,7 +355,7 @@ function deleteUserRows(db: Database, userId: string): ReplacedReferences {
       now(),
       userId,
     );
-    // Deleting the user also deletes their retired tokens.
+    // Deleting the user also deletes their sign-ins, their retired tokens, and their return links.
     db.run('DELETE FROM users WHERE id = ?', userId);
     return { ...result, rosters };
   });
@@ -481,9 +415,8 @@ export function registerUserRoutes(app: FastifyInstance, ctx: Context): void {
 
   app.post('/api/users/me/sign-out', async (request, reply) => {
     const user = ctx.auth.user(request);
-    ctx.users.signOut(user.id);
-    // A connection authenticated with the old token, so it closes as if the token were wrong.
-    ctx.hub.closeUserEverywhere(user.id);
+    // Only this browser's token ends, with the connections that it opened.
+    if (request.signInId !== null) ctx.signIns.end(request.signInId);
     request.log.info({ user: user.id }, 'user signed out');
     return reply.status(204).send();
   });

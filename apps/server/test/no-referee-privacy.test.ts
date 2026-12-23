@@ -120,6 +120,10 @@ const OTHER_ROUTES: Record<string, 'answers' | 'refuses' | 'frames'> = {
   'PUT /api/users/me/table-defaults': 'answers',
   'DELETE /api/users/me/table-defaults': 'answers',
   'POST /api/users/me/sign-out': 'answers',
+  'POST /api/users/me/return-links': 'answers',
+  'DELETE /api/users/me/return-links': 'answers',
+  'POST /api/return-links/lookup': 'answers',
+  'POST /api/return-links/sign-in': 'answers',
   'GET /api/tables': 'answers',
   'POST /api/tables': 'answers',
   'POST /api/join': 'answers',
@@ -627,6 +631,10 @@ describe('what the members of a game with no referee receive', () => {
     ] as const) {
       expect((await ask(method, path, body)).status, `${method} ${path}`).toBeLessThan(500);
     }
+    const { secret } = await cass.client.createReturnLink();
+    await ask('POST', '/api/return-links/lookup', { secret });
+    await ask('POST', '/api/return-links/sign-in', { secret });
+    await ask('DELETE', '/api/users/me/return-links');
     await useOwnAdventures(cass);
     await ask('POST', '/api/users/me/sign-out', {});
     const dan = await createUser(server, 'Dan');

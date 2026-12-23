@@ -19,8 +19,8 @@ import { User } from './users';
  *    once, also from `navigator.sendBeacon` on a closing page.
  * 4. A referee approves with `POST /api/tables/{table_id}/rejoin-requests/{request_id}/approve`, or declines.
  * 5. The visitor's next poll claims the approval: only then does the server give the existing user a new token,
- *    which that answer carries once, and retire the old token everywhere. An approval nobody claims soon lapses,
- *    and the old token keeps working. The member's seats, characters, and roles stay theirs. A browser that still
+ *    which that answer has once, and retire the token of every other browser where the user was signed in. An
+ *    approval nobody claims soon lapses, and the old tokens keep working. The member's seats, characters, and roles stay theirs. A browser that still
  *    presents the retired token gets 401 `token_retired`.
  *
  * A referee can't approve a request for themselves, so reclaiming a referee needs another referee. A request ends
