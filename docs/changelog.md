@@ -65,8 +65,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Sign out (`@bxvtt/web`):** The dialog offers a return link in place of the lists of tables that you could come back to. Signing out and deleting your profile also make the browser forget the host key.
 - **Invite links that don't work and tables you aren't in (`@bxvtt/web`, `@bxvtt/server`):** The messages no longer tell you to ask the referee, because a game might not have one.
 - **Shorter text for joining, coming back, and signing out (`@bxvtt/web`, `@bxvtt/server`):** The invite page, a rejoin request, the profile menu, and the dialogs for signing out and deleting your profile use fewer words. **I've played at this table before** is **I've played here before**, and **Stop waiting** is **Cancel**. Signing out and deleting your profile no longer show a notice.
-
-- **Shorter text for saves (`@bxvtt/web`, `@bxvtt/server`):** The dialogs for restoring a save and returning to the lobby use fewer words, and the button that restores a save is **Restore**. In a running game at a table with a referee, the dialog has only the **Save current game first** box. Deleting a save no longer shows a notice.
+- **Shorter text for saves (`@bxvtt/web`, `@bxvtt/server`):** The dialogs for restoring a save and returning to the lobby use fewer words, and the button that restores a save is **Restore**. In a running game at a table with a referee, the dialog has only the **Save current game first** box. Deleting a save and starting a game no longer show a notice, and returning to the lobby shows one in place of two.
 
 ### Fixed
 

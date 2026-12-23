@@ -8,7 +8,9 @@ import { describeViolations, seriousViolations } from './support/a11y';
 import { BXAPI_URL } from './support/env';
 import { expect, test, type Actor } from './support/fixtures';
 import { openGame, startGameWithNoReferee, type StartedGame } from './support/game';
+import { HAS_BUILD, NO_BUILD, startOwnServer, type OwnServer } from './support/own-server';
 import { ADVENTURES, enterDungeon } from './support/table';
+import { startSpoilingProxy, type SpoilingProxy } from './support/unreadable';
 
 type BxapiCommand = { command_type: string } & Record<string, unknown>;
 
@@ -244,45 +246,67 @@ test('a game that the game service lost says so, and opens again when friends ag
   for (const { page } of [ana, ben]) await expect(map(page)).toBeVisible({ timeout: 20_000 });
 });
 
-test("a game that the game service can't read says so, and a person alone restores a save", async ({
+test('a question goes when the party falls, and everyone has the saves of the end screen', async ({
   crew,
 }) => {
-  crew.allowIssues(/(404|409|410|50\d)/);
-  const wren = await crew.person('Wren');
-  const { page } = wren;
-  const started = await atTheBridge(wren);
-  await loseSession(wren, started);
-  // Only an update of the engine leaves a game that the service can't read, so the browser hears of a lost one as unreadable.
-  // The server's own tests cover how it tells the two apart.
-  let unreadable = true;
-  await page.routeWebSocket(/\/ws/, (socket) => {
-    const server = socket.connectToServer();
-    socket.onMessage((message) => server.send(message));
-    server.onMessage((message) =>
-      socket.send(
-        unreadable && typeof message === 'string'
-          ? message
-              .replace(/"missing":true/g, '"missing":false')
-              .replace(/"unreadable":false/g, '"unreadable":true')
-          : message,
-      ),
-    );
-  });
-  await page.goto(`/tables/${started.tableId}`);
-  await expect(page.getByText("The game service can't read this game.")).toBeVisible();
-  await expect(page.getByText(/friend|referee/i)).toHaveCount(0);
-  unreadable = false;
+  const ana = await crew.person('Ana');
+  const ben = await crew.person('Ben');
+  const started = await atTheBridge(ana, [ben]);
+  for (const { page } of [ana, ben]) await openGame(page, started.tableId);
+  await restoreFromMenu(ana.page);
+  await expect(ben.page.getByRole('button', { name: 'Agree' })).toBeVisible();
+  await lose(ben, started);
 
-  await page.getByRole('button', { name: 'Restore a save' }).click();
-  await page
-    .getByRole('dialog', { name: 'Saves' })
-    .getByRole('button', { name: /^Restore.*On the Kingsway/ })
+  for (const { page } of [ana, ben]) {
+    await expect(fallen(page)).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole('button', { name: 'Agree' })).toHaveCount(0);
+    await expect(page.getByText('Waiting for Ben to agree.')).toHaveCount(0);
+  }
+  // Nobody has to agree once the game is over.
+  await ben.page
+    .getByRole('region', { name: 'Restore a save' })
+    .getByRole('button', { name: 'Restore On the Kingsway' })
     .click();
-  await expect(confirmation(page)).toContainText("The game can't save this moment first.");
-  await confirmation(page).getByRole('button', { name: 'Restore' }).click();
-  await expect
-    .poll(async () => (await wren.client.getTable(started.tableId)).game?.missing, { timeout: 20_000 })
-    .toBe(false);
-  await page.reload();
-  await expect(page.getByRole('button', { name: 'Game menu' })).toBeVisible({ timeout: 20_000 });
+  await confirmation(ben.page).getByRole('button', { name: 'Restore' }).click();
+  for (const { page } of [ana, ben]) await expect(map(page)).toBeVisible({ timeout: 20_000 });
+});
+
+test.describe("a game that the game service can't read", () => {
+  test.skip(!HAS_BUILD, NO_BUILD);
+
+  let proxy: SpoilingProxy;
+  let server: OwnServer;
+
+  test.beforeAll(async () => {
+    proxy = await startSpoilingProxy();
+    server = await startOwnServer('unreadable', Number(process.env.E2E_UNREADABLE_PORT ?? 8687), {
+      BXAPI_URL: proxy.url,
+    });
+  });
+
+  test.afterAll(async () => {
+    await server?.stop();
+    await proxy?.stop();
+  });
+
+  test('says so, and a person alone restores a save', async ({ crew }) => {
+    crew.allowIssues(/(404|409|410|50\d)/);
+    const wren = await crew.person('Wren', { origin: server.origin });
+    const { page } = wren;
+    const { tableId, game } = await atTheBridge(wren);
+    await openGame(page, tableId);
+    proxy.spoil(game.session_id);
+    await wren.client.sendCommand(tableId, { command_type: 'rest', kind: 'turn' }).catch(() => undefined);
+    await expect(page.getByText("The game service can't read this game.")).toBeVisible();
+    await expect(page.getByText(/friend|referee/i)).toHaveCount(0);
+
+    await page.getByRole('button', { name: 'Restore a save' }).click();
+    await page
+      .getByRole('dialog', { name: 'Saves' })
+      .getByRole('button', { name: /^Restore.*On the Kingsway/ })
+      .click();
+    await expect(confirmation(page)).toContainText("The game can't save this moment first.");
+    await confirmation(page).getByRole('button', { name: 'Restore' }).click();
+    await expect(map(page)).toBeVisible({ timeout: 20_000 });
+  });
 });
