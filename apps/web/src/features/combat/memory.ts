@@ -33,6 +33,22 @@ interface CombatMemory {
   snapshots: CombatSnapshot[];
 }
 
+/** Where an encounter that is still on stopped playing when its panel closed. */
+let playedTo: { tableId: string; seq: number } | null = null;
+
+/**
+ * Remembers the newest entry when an encounter's panel closes and the encounter goes on, as when a window crosses the
+ * phone breakpoint, so the next panel doesn't play the rounds again. `null` forgets it.
+ */
+export function rememberPlayedTo(next: { tableId: string; seq: number } | null): void {
+  playedTo = next;
+}
+
+/** The entry that an encounter's panel plays after: the encounter's start, or where the last panel stopped. */
+export function playbackStart(tableId: string, modeStartSeq: number): number {
+  return playedTo?.tableId === tableId ? Math.max(modeStartSeq, playedTo.seq) : modeStartSeq;
+}
+
 const MAX_SNAPSHOTS = 12;
 
 export const useCombatMemory = create<CombatMemory>()(() => ({
@@ -105,5 +121,6 @@ export function snapshotBefore(tableId: string, revision: number): CombatSnapsho
 
 /** Forgets everything. Tests call it between cases. */
 export function resetCombatMemory(): void {
+  playedTo = null;
   useCombatMemory.setState({ declarations: {}, monsterGroups: {}, snapshots: [] });
 }

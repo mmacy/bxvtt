@@ -7,7 +7,8 @@ import { resetCatalogCache } from '@/app/rules';
 import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable, type FakeApi } from '@/app/testing/renderWithTable';
 import { BattleBoard } from './BattleBoard';
-import { EncounterPanel } from './EncounterPanel';
+import { ActionBar } from '@/ui';
+import { CombatActions } from './CombatActions';
 import { acceptAll } from './judge.fixtures';
 import { resetJudgements } from './judge';
 import { resetCombatMemory } from './memory';
@@ -65,6 +66,15 @@ function row(name: string): HTMLElement {
 async function openComposer(user: ReturnType<typeof renderWithTable>['user'], name: string) {
   await user.click(within(row(name)).getByRole('button', { name: /^(Actions|Change)$/ }));
   return screen.findByRole('region', { name: `Declare for ${name}` });
+}
+
+/** The action bar, which has the item actions of an encounter. */
+function ItemBar() {
+  return (
+    <ActionBar aria-label="Party actions">
+      <CombatActions />
+    </ActionBar>
+  );
 }
 
 describe('the Ready tab in a battle', () => {
@@ -216,7 +226,7 @@ describe('Ready an item in an encounter', () => {
     const api = createFakeApi();
     stubRules(api);
     const snapshot = withReadying('encounter', { [BRENNA]: [], [WREN]: [], [TAMSIN]: [bow] });
-    renderWithTable(<EncounterPanel />, { snapshot, api });
+    renderWithTable(<ItemBar />, { snapshot, api });
     expect(screen.queryByRole('button', { name: 'Ready an item' })).not.toBeInTheDocument();
   });
 
@@ -235,7 +245,7 @@ describe('Ready an item in an encounter', () => {
       revision: game.revision,
       game,
     } satisfies CommandResult);
-    const { user } = renderWithTable(<EncounterPanel />, { snapshot, api });
+    const { user } = renderWithTable(<ItemBar />, { snapshot, api });
     await user.click(screen.getByRole('button', { name: 'Ready an item' }));
     const dialog = await screen.findByRole('dialog', { name: 'Ready an item' });
     await user.click(within(dialog).getByRole('combobox', { name: 'Who' }));
@@ -278,7 +288,7 @@ describe('Ready an item in an encounter', () => {
       revision: game.revision,
       game,
     } as CommandResult);
-    const { user } = renderWithTable(<EncounterPanel />, { snapshot, api });
+    const { user } = renderWithTable(<ItemBar />, { snapshot, api });
     await user.click(screen.getByRole('button', { name: 'Ready an item' }));
     const dialog = await screen.findByRole('dialog', { name: 'Ready an item' });
     await user.click(within(dialog).getByRole('option', { name: /^Short bow/ }));

@@ -18,6 +18,7 @@ import {
   declareHold,
   declareSuggested,
   declaring,
+  encounterGroups,
   encounterPanel,
   fightThroughSdk,
   meetGoblinsUpTheCorridor,
@@ -27,7 +28,7 @@ import {
   walkIntoWardensCell,
 } from './support/combat';
 import { SCREENS_DIR } from './support/env';
-import { scenePanel } from './support/map';
+import { partyActions, scenePanel } from './support/map';
 import {
   ADVENTURES,
   enterDungeon,
@@ -59,17 +60,18 @@ test.describe('encounters', () => {
 
     for (const actor of [sam, ann, ruth]) {
       await expect(
-        encounterPanel(actor.page).getByRole('heading', { name: 'The party meets 2 goblins' }),
+        encounterPanel(actor.page).getByRole('heading', { name: 'The party meets' }),
       ).toBeVisible();
+      await expect(encounterGroups(actor.page)).toContainText('Goblins');
       await expect(actor.page.getByRole('banner').getByText('Encounter', { exact: true })).toBeVisible();
     }
     await shot(sam.page, 'encounter-caller');
-    // The panel and the action bar offer the same four choices under the same labels (D-016).
-    const bar = sam.page.getByRole('toolbar', { name: 'Party actions' });
+    // The encounter has the party's choices, and the action bar doesn't repeat them.
+    const bar = partyActions(sam.page);
     const panelChoices = encounterPanel(sam.page).getByRole('list', { name: 'Encounter actions' });
     for (const label of ['Talk', 'Wait', 'Flee', 'Fight']) {
       await expect(panelChoices.getByRole('button', { name: label, exact: true })).toBeVisible();
-      await expect(bar.getByRole('button', { name: new RegExp(`^${label}\\b`) })).toBeVisible();
+      await expect(bar.getByRole('button', { name: new RegExp(`^${label}\\b`) })).toHaveCount(0);
     }
     // Only the caller and the referee act for the party. Ann sees why her buttons are off, in one sentence above
     // the choices, and each choice keeps its own explanation (R-306). Each button says why on hover and focus.
@@ -82,10 +84,8 @@ test.describe('encounters', () => {
     const reason = 'Only the caller can act for the party. Sam is the caller.';
     await expect(annPanel.getByText(reason, { exact: true })).toHaveCount(1);
     await expect(annChoices).not.toContainText('Only the caller');
-    await expect(annChoices).toContainText(
-      'Engage in battle. Everyone declares an action before each round resolves.',
-    );
-    await expect(annChoices.getByRole('button', { name: 'Turn undead' })).toBeDisabled();
+    // Goblins aren't undead, so there is nothing to turn.
+    await expect(annChoices.getByRole('button', { name: 'Turn undead' })).toHaveCount(0);
     await shot(ann.page, 'encounter-not-caller');
 
     // Sam talks, choosing who speaks.
@@ -119,25 +119,21 @@ test.describe('encounters', () => {
     });
     for (const actor of [sam, ann]) await openTable(actor.page, table.path);
     const panel = encounterPanel(sam.page);
-    await expect(panel.getByRole('heading', { name: 'The party meets 3 hobgoblins' })).toBeVisible();
+    await expect(encounterGroups(sam.page)).toContainText('Hobgoblins');
 
     await panel
       .getByRole('list', { name: 'Encounter actions' })
       .getByRole('button', { name: 'Flee' })
       .click();
     // bxapi's evade answers decide the menu. Nobody in the party carries rations, so Drop food is disabled with
-    // the reason in place of its description, and the party can still run or scatter its coins.
+    // the reason, and the party can still run or scatter its coins.
     const menu = sam.page.getByRole('dialog', { name: 'Flee' });
     const food = menu.getByRole('option', { name: /^Drop food\b/ });
     await expect(food).toHaveAttribute('aria-disabled', 'true');
     await expect(food).toContainText('No living party member carries food.');
-    await expect(food).not.toContainText('Tempt hungry pursuers with food.');
-    await expect(menu.getByRole('option', { name: /^Scatter coins\b/ })).not.toHaveAttribute(
+    await expect(menu.getByRole('option', { name: 'Scatter every coin' })).not.toHaveAttribute(
       'aria-disabled',
       'true',
-    );
-    await expect(menu.getByRole('option', { name: /^Scatter coins\b/ })).toContainText(
-      'Tempt clever pursuers with every coin.',
     );
     await menu.getByRole('option', { name: /^Run\b/ }).click();
 

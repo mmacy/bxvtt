@@ -1,14 +1,16 @@
 /**
- * The party's encounter commands, shared by the encounter panel and the action bar so both offer the same
- * choices with the same permissions.
+ * The party's encounter commands, shared by the encounter panel, its keys, and the item actions in the action bar, so
+ * all of them have the same permissions.
  */
-import type { FeedEntry } from '@bxvtt/shared/protocol';
+import type { FeedEntry, Member } from '@bxvtt/shared/protocol';
 import { useMemo } from 'react';
 import {
+  useAway,
   useCanActForParty,
   useEncounter,
   useFeed,
   useLegalCommands,
+  useNoReferee,
   usePermissionContext,
   canSendCommand,
   useSendCommand,
@@ -61,6 +63,11 @@ export interface Speaker {
   name: string;
   /** Their reaction modifier, or `null` for a companion whom the referee controls, whose sheet doesn't state it. */
   reaction: number | null;
+  /**
+   * In a game with no referee, the friend who gives their orders and is here. `null` for the reader's own members and
+   * for a member whose player is away or who has no player, whom the reader speaks for too.
+   */
+  player: Member | null;
 }
 
 /**
@@ -69,16 +76,43 @@ export interface Speaker {
  *
  * @param people - The party, with the sheets this user plans from.
  * @param declarers - The members who can act, from `view.encounter.declarers`.
+ * @param friendOf - The friend who is here and plays a member, or `null`. Leave it out at a table with a referee.
  */
-export function speakersOf(people: readonly BattlePerson[], declarers: readonly string[]): Speaker[] {
+export function speakersOf(
+  people: readonly BattlePerson[],
+  declarers: readonly string[],
+  friendOf: (person: BattlePerson['person']) => Member | null = () => null,
+): Speaker[] {
   return people
     .filter(({ person, sheet }) => sheet !== null && !person.deserting && declarers.includes(person.id))
     .map(({ person }) => ({
       id: person.id,
       name: person.name,
       reaction: person.member?.npc_reaction_modifier ?? null,
+      player: friendOf(person),
     }))
     .sort((a, b) => (b.reaction ?? -Infinity) - (a.reaction ?? -Infinity) || 0);
+}
+
+/**
+ * The speakers in groups: the reader's own first, and then each friend's, in the order of the friend's first speaker.
+ * With no friend's member in the list there is one group, with `player` `null`.
+ */
+export function speakerGroups(
+  speakers: readonly Speaker[],
+): Array<{ player: Member | null; speakers: Speaker[] }> {
+  const groups = new Map<string | null, { player: Member | null; speakers: Speaker[] }>();
+  const ordered = [
+    ...speakers.filter((speaker) => speaker.player === null),
+    ...speakers.filter((speaker) => speaker.player !== null),
+  ];
+  for (const speaker of ordered) {
+    const key = speaker.player?.user_id ?? null;
+    const group = groups.get(key);
+    if (group === undefined) groups.set(key, { player: speaker.player, speakers: [speaker] });
+    else group.speakers.push(speaker);
+  }
+  return [...groups.values()];
 }
 
 /** Why Talk is unavailable when nobody in the party can act, so nobody can speak. */
@@ -107,6 +141,8 @@ export function useEncounterCommands(): EncounterCommands {
   const legalCommands = useLegalCommands();
   const ctx = usePermissionContext();
   const partyPermission = useCanActForParty();
+  const noReferee = useNoReferee();
+  const away = useAway();
   const { send, pending, pendingType } = useSendCommand();
   const pursuit = encounter?.pursuit_gap_feet !== null && encounter?.pursuit_gap_feet !== undefined;
   return useMemo(
@@ -117,13 +153,29 @@ export function useEncounterCommands(): EncounterCommands {
       partyPermission,
       pending,
       pendingType,
-      speakers: speakersOf(people, encounter?.declarers ?? []),
+      speakers: speakersOf(people, encounter?.declarers ?? [], (person) =>
+        !noReferee || person.yours || person.orderedBy === null || away.has(person.orderedBy.user_id)
+          ? null
+          : person.orderedBy,
+      ),
       talk: (speakerId: string) => void send({ command_type: 'parley', character_id: speakerId }),
       wait: () => void send({ command_type: 'wait' }),
       flee: (drop: 'none' | 'treasure' | 'food') => void send({ command_type: 'evade', drop }),
       fight: () => void send({ command_type: 'engage_battle' }),
       turn: (memberId: string) => void send({ command_type: 'turn_undead', character_id: memberId }),
     }),
-    [pursuit, ctx, legalCommands, partyPermission, pending, pendingType, people, encounter, send],
+    [
+      pursuit,
+      ctx,
+      legalCommands,
+      partyPermission,
+      pending,
+      pendingType,
+      people,
+      encounter,
+      noReferee,
+      away,
+      send,
+    ],
   );
 }

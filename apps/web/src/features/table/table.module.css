@@ -365,6 +365,16 @@
   min-height: 0;
 }
 
+/* In an encounter the story gives up its height first, down to its newest lines, and then the room and the encounter
+   shrink and scroll. */
+.page:has(> [data-encounter-panel]) > .pageStory {
+  min-height: 26%;
+}
+
+.page:has(> [data-encounter-panel]) > [data-room] {
+  flex-shrink: 1;
+}
+
 .pageNote {
   display: inline-flex;
   border-radius: var(--radius-pill);

@@ -56,6 +56,15 @@ function accepted(game: GameState): CommandResult {
   };
 }
 
+/** The action bar, which has the item actions. */
+function ItemBar() {
+  return (
+    <ActionBar aria-label="Party actions">
+      <CombatActions />
+    </ActionBar>
+  );
+}
+
 beforeEach(() => {
   resetCombatMemory();
   resetCombatUi();
@@ -68,14 +77,25 @@ describe('EncounterPanel', () => {
     const api = createFakeApi();
     stubRules(api);
     renderWithTable(<EncounterPanel />, { snapshot: fixtureSnapshot('encounter', 'player'), api });
-    expect(screen.getByRole('heading', { name: 'The party meets 3 goblins' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'The party meets' })).toBeInTheDocument();
     expect(screen.getByText(/30 feet away/)).toBeInTheDocument();
     expect(screen.getByText('Indifferent')).toBeInTheDocument();
-    // The badge and the group cards say who and how, so the bearing adds only what it means for the party.
-    expect(screen.getByText('Talk if you want to test their reaction.')).toBeInTheDocument();
+    // The badge says the mood, and nothing beside a choice explains it.
+    const choices = screen.getByRole('list', { name: 'Encounter actions' });
+    expect([...choices.querySelectorAll('[data-button-label]')].map((label) => label.textContent)).toEqual([
+      'Talk',
+      'Wait',
+      'Flee',
+      'Fight',
+    ]);
+    expect(
+      within(choices)
+        .getAllByRole('listitem')
+        .map((item) => item.children.length),
+    ).toEqual([1, 1, 1, 1]);
   });
 
-  it('names the groups when both sides surprise each other', () => {
+  it('says that both sides are surprised', () => {
     const api = createFakeApi();
     stubRules(api);
     const snapshot = fixtureSnapshot('encounter', 'player');
@@ -105,17 +125,15 @@ describe('EncounterPanel', () => {
       messages: [],
     });
     renderWithTable(<EncounterPanel />, { snapshot, api });
-    expect(
-      screen.getByText('The party and the goblins surprise each other, so neither side gets a free round.'),
-    ).toBeInTheDocument();
+    expect(screen.getByText('Both sides are surprised')).toBeInTheDocument();
   });
 
   it.each([
-    [false, true, 'The goblins are surprised', 'Fight now to take a free round.'],
-    [true, false, 'The party is caught off guard', 'The goblins surprise the party.'],
+    [false, true, 'The goblins are surprised'],
+    [true, false, 'The goblins surprise the party'],
   ])(
     'names the groups when one side is surprised (party %s, monsters %s)',
-    (partySurprised, monstersSurprised, title, body) => {
+    (partySurprised, monstersSurprised, title) => {
       const api = createFakeApi();
       stubRules(api);
       const snapshot = fixtureSnapshot('encounter', 'player');
@@ -146,16 +164,25 @@ describe('EncounterPanel', () => {
       });
       renderWithTable(<EncounterPanel />, { snapshot, api });
       expect(screen.getByText(title)).toBeInTheDocument();
-      expect(screen.getByText(body)).toBeInTheDocument();
     },
   );
 
-  it('names the groups in the descriptions of Talk and Wait', () => {
-    const api = createFakeApi();
-    stubRules(api);
-    renderWithTable(<EncounterPanel />, { snapshot: fixtureSnapshot('encounter', 'player'), api });
-    expect(screen.getByText(/^Talk and see how the goblins react\./)).toBeInTheDocument();
-    expect(screen.getByText('Spend a round and see what the goblins do.')).toBeInTheDocument();
+  it('makes Fight the primary button only when the group is hostile', () => {
+    const classOf = (stance: string) => {
+      const snapshot = fixtureSnapshot('encounter', 'player');
+      if (snapshot.game?.view.encounter) snapshot.game.view.encounter.stance = stance as never;
+      const api = createFakeApi();
+      stubRules(api);
+      const { unmount } = renderWithTable(<EncounterPanel />, { snapshot, api });
+      const { className } = screen.getByRole('button', { name: 'Fight' });
+      unmount();
+      return className;
+    };
+    const calm = classOf('indifferent');
+    expect(classOf('friendly')).toBe(calm);
+    expect(classOf('uncertain')).toBe(calm);
+    expect(classOf('hostile')).not.toBe(calm);
+    expect(classOf('hostile')).toMatch(/primary/);
   });
 
   it('says what a wait did when the result arrives before the panel mounts (#29)', async () => {
@@ -233,7 +260,7 @@ describe('EncounterPanel', () => {
     expect(screen.queryByRole('option', { name: /Hild/ })).not.toBeInTheDocument();
   });
 
-  it('gives the reason on Talk when nobody can speak, as the action bar does', () => {
+  it('gives the reason on Talk when nobody can speak', () => {
     const api = createFakeApi();
     stubRules(api);
     const snapshot = fixtureSnapshot('encounter', 'player');
@@ -288,18 +315,71 @@ describe('EncounterPanel', () => {
     expect(screen.queryByRole('button', { name: 'Turn undead' })).not.toBeInTheDocument();
   });
 
-  it('offers turn undead only when a cleric can act, and explains it when no monster is undead', async () => {
+  it('leaves out turn undead when the party faces no undead', async () => {
     const api = createFakeApi();
     stubRules(api);
     const snapshot = fixtureSnapshot('encounter', 'player');
     turning(snapshot.game as GameState, { 'character-0003': [] });
     renderWithTable(<EncounterPanel />, { snapshot, api });
-    expect(await screen.findByRole('button', { name: 'Turn undead' })).toHaveAttribute(
-      'aria-disabled',
-      'true',
-    );
-    expect(screen.getAllByText('The party faces no undead.').length).toBeGreaterThan(0);
-    expect(screen.queryByText(/monsters are undead/)).not.toBeInTheDocument();
+    await screen.findByRole('button', { name: 'Fight' });
+    expect(screen.queryByRole('button', { name: 'Turn undead' })).not.toBeInTheDocument();
+  });
+});
+
+describe('the list of speakers with friends in a game with no referee', () => {
+  /** The encounter with Osric played by a friend, and Tamsin by one whom `away` may name. */
+  function friends(away: boolean) {
+    const snapshot = fixtureSnapshot('encounter', 'player');
+    const { table, game } = snapshot;
+    if (!table || !game) throw new Error('No game in the fixture.');
+    const viewer = snapshot.user.id;
+    const friend = table.members.find((member) => member.user_id !== viewer);
+    if (!friend) throw new Error('No friend in the fixture.');
+    (table as { kind: string }).kind = 'no_referee';
+    for (const member of table.members) member.role = 'player';
+    table.settings.party_control = 'anyone';
+    game.seats = game.seats.map((seat) => ({
+      ...seat,
+      user_id: seat.member_id === 'character-0003' ? friend.user_id : viewer,
+    }));
+    snapshot.presence.away = away
+      ? [{ user_id: friend.user_id, since: '2026-12-23T10:00:00Z', stepped_away: false }]
+      : [];
+    return { snapshot, friend };
+  }
+
+  it("puts the reader's own members first and a friend's under the friend's name", async () => {
+    const api = createFakeApi();
+    stubRules(api);
+    const { snapshot, friend } = friends(false);
+    api.sendCommand.mockResolvedValue(accepted(snapshot.game as GameState));
+    const { user } = renderWithTable(<EncounterPanel />, { snapshot, api });
+    await user.click(screen.getByRole('button', { name: 'Talk' }));
+    const list = await screen.findByRole('listbox', { name: 'Choose a speaker' });
+    expect(
+      within(list)
+        .getAllByRole('group')
+        .map((group) => group.getAttribute('aria-label')),
+    ).toEqual(['Your characters', friend.name]);
+    const theirs = within(list).getByRole('group', { name: friend.name });
+    expect(within(theirs).getAllByRole('option')).toHaveLength(1);
+    expect(within(theirs).getByRole('option', { name: /Osric/ })).toHaveTextContent(/Reaction/);
+    // The list is a courtesy: the reader may choose the friend's member.
+    await user.click(within(theirs).getByRole('option', { name: /Osric/ }));
+    expect(api.sendCommand.mock.calls[0]?.[1]).toEqual({
+      command_type: 'parley',
+      character_id: 'character-0003',
+    });
+  });
+
+  it('has no headings when the friend is away', async () => {
+    const api = createFakeApi();
+    stubRules(api);
+    const { user } = renderWithTable(<EncounterPanel />, { snapshot: friends(true).snapshot, api });
+    await user.click(screen.getByRole('button', { name: 'Talk' }));
+    const list = await screen.findByRole('listbox', { name: 'Choose a speaker' });
+    expect(within(list).queryByRole('group')).not.toBeInTheDocument();
+    expect(within(list).getAllByRole('option')).toHaveLength(4);
   });
 });
 
@@ -845,7 +925,7 @@ describe('Give items', () => {
     const snapshot = fixtureSnapshot('encounter', 'player');
     const game = snapshot.game as GameState;
     game.seats = game.seats.map((s) => (s.member_id === 'character-0001' ? { ...s, user_id: ruth } : s));
-    const { user } = renderWithTable(<EncounterPanel />, { snapshot, api });
+    const { user } = renderWithTable(<ItemBar />, { snapshot, api });
     await user.click(screen.getByRole('button', { name: 'Give items' }));
     expect(screen.getByRole('combobox', { name: 'From' })).toHaveTextContent('Wren');
     expect(await options(user, 'To')).toEqual(['Brenna', 'Osric', 'Tamsin']);
@@ -856,7 +936,7 @@ describe('Give items', () => {
     stubRules(api);
     const snapshot = fixtureSnapshot('encounter', 'player');
     const game = snapshot.game as GameState;
-    const { user, store } = renderWithTable(<EncounterPanel />, { snapshot, api });
+    const { user, store } = renderWithTable(<ItemBar />, { snapshot, api });
     act(() => {
       store.getState().receive({
         type: 'game',
@@ -903,7 +983,7 @@ describe('fleeing', () => {
     );
   }
 
-  it('disables only the drops that bxapi would refuse, with the reason in place of the description', async () => {
+  it('disables only the drops that bxapi would refuse, with the reason', async () => {
     const api = createFakeApi();
     stubRules(api);
     const snapshot = withRejections({ none: [], treasure: [], food: [noFood] });
@@ -913,10 +993,8 @@ describe('fleeing', () => {
     const food = within(menu).getByRole('option', { name: /Drop food/ });
     expect(food).toHaveAttribute('aria-disabled', 'true');
     expect(food).toHaveTextContent(text(noFood, snapshot));
-    expect(food).not.toHaveTextContent('Tempt hungry pursuers with food.');
-    const coins = within(menu).getByRole('option', { name: /Scatter coins/ });
+    const coins = within(menu).getByRole('option', { name: 'Scatter every coin' });
     expect(coins).not.toHaveAttribute('aria-disabled', 'true');
-    expect(coins).toHaveTextContent('Tempt clever pursuers with every coin.');
     expect(within(menu).getByRole('option', { name: /Run/ })).not.toHaveAttribute('aria-disabled', 'true');
   });
 
@@ -935,17 +1013,21 @@ describe('fleeing', () => {
     );
   }
 
-  it('keeps Flee open on the action bar while a drop works, and opens the panel’s menu from it', async () => {
-    // An overloaded party can still flee by scattering its coins, so the bar and the panel agree.
+  it('keeps Flee available while a drop works, and has none of the party’s choices on the action bar', async () => {
     const snapshot = withRejections({ none: [overloaded], treasure: [], food: [overloaded] });
     const { user } = withBar(snapshot);
-    const [panelFlee, barFlee] = screen.getAllByRole('button', { name: /^Flee/ });
-    expect(barFlee).not.toHaveAttribute('aria-disabled', 'true');
-    expect(panelFlee).not.toHaveAttribute('aria-disabled', 'true');
-    if (!barFlee) throw new Error('No Flee.');
-    await user.click(barFlee);
+    const bar = screen.getByRole('toolbar', { name: 'Party actions' });
+    for (const name of [/^Talk/, /^Wait/, /^Flee/, /^Fight/])
+      expect(within(bar).queryByRole('button', { name })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Flee' }));
     const menu = await screen.findByRole('listbox', { name: 'How to flee' });
     expect(within(menu).getByRole('option', { name: /Run/ })).toHaveTextContent(text(overloaded, snapshot));
+  });
+
+  it('opens the list of speakers from the T key', async () => {
+    withBar(withRejections({}));
+    fireEvent.keyDown(window, { key: 't' });
+    expect(await screen.findByRole('listbox', { name: 'Choose a speaker' })).toBeInTheDocument();
   });
 
   it('opens the same menu from the Shift+F key', async () => {
@@ -953,15 +1035,6 @@ describe('fleeing', () => {
     withBar(snapshot);
     fireEvent.keyDown(window, { key: 'F', shiftKey: true });
     expect(await screen.findByRole('listbox', { name: 'How to flee' })).toBeInTheDocument();
-  });
-
-  it('disables Flee on the action bar with the panel’s reason when no way to flee works', () => {
-    const snapshot = withRejections({ none: [stuck], treasure: [stuck], food: [stuck, noFood] });
-    withBar(snapshot);
-    const [panelFlee, barFlee] = screen.getAllByRole('button', { name: /^Flee/ });
-    expect(barFlee).toHaveAttribute('aria-disabled', 'true');
-    expect(panelFlee).toHaveAttribute('aria-disabled', 'true');
-    expect(barFlee).toHaveAccessibleDescription(text(stuck, snapshot));
   });
 
   it('disables Flee with the reason when no way to flee works', () => {
@@ -1144,7 +1217,7 @@ describe('the chase names its pursuers', () => {
     const snapshot = chase({ pursuing: false });
     const encounter = snapshot.game?.view.encounter;
     if (encounter) encounter.pursuit_gap_feet = null;
-    expect(heading(snapshot)).toHaveTextContent('The party meets 3 goblins');
+    expect(heading(snapshot)).toHaveTextContent(/^The party meets$/);
     expect(screen.queryByText('Left behind')).not.toBeInTheDocument();
   });
 
@@ -1402,7 +1475,7 @@ describe('Use an item', () => {
       s.member_id === 'character-0001' ? { ...s, user_id: 'someone-else' } : s,
     );
     api.sendCommand.mockResolvedValue(accepted(game));
-    const { user } = renderWithTable(<EncounterPanel />, { snapshot, api });
+    const { user } = renderWithTable(<ItemBar />, { snapshot, api });
     await user.click(screen.getByRole('button', { name: 'Use an item' }));
     // Aim the wand at the goblins, then switch to the potion.
     await user.click(screen.getByRole('combobox', { name: 'Target' }));
@@ -1439,7 +1512,7 @@ describe('Drop items', () => {
       s.member_id === 'character-0001' ? { ...s, user_id: 'someone-else' } : s,
     );
     api.sendCommand.mockResolvedValue(accepted(game));
-    const { user, store } = renderWithTable(<EncounterPanel />, { snapshot, api });
+    const { user, store } = renderWithTable(<ItemBar />, { snapshot, api });
     await user.click(screen.getByRole('button', { name: 'Drop items' }));
     await user.click(screen.getByRole('checkbox', { name: /torch/i }));
     await user.click(screen.getByRole('checkbox', { name: /rope/i }));
@@ -1458,7 +1531,7 @@ describe('Drop items', () => {
   });
 });
 
-describe('the journal entry of a first meeting', () => {
+describe('the announcement of a meeting', () => {
   function meeting(seq: number, userId: string | null, text: string, type = 'encounter_started'): FeedEntry {
     return {
       seq,
@@ -1471,7 +1544,17 @@ describe('the journal entry of a first meeting', () => {
       revision: 1,
       session_id: 'session',
       events: [
-        { event_type: type, code: 'test', visibility: 'player' },
+        {
+          event_type: type,
+          code: 'test',
+          visibility: 'player',
+          monster_name: 'goblin',
+          count: 3,
+          distance_feet: 30,
+          party_surprised: false,
+          monsters_surprised: false,
+          outcome: 'departed',
+        },
         {
           event_type: 'journal_entry_added',
           code: 'test',
@@ -1485,7 +1568,7 @@ describe('the journal entry of a first meeting', () => {
     } as unknown as FeedEntry;
   }
 
-  it("is read once to the player whose move met the creatures, and an older one isn't read", () => {
+  it("is read once to the player whose move met the creatures, with the journal's entry, and an older one isn't read", () => {
     const snapshot = fixtureSnapshot('encounter', 'player');
     const last = snapshot.feed.entries.at(-1)?.seq ?? 0;
     snapshot.feed.entries.push(meeting(last + 1, null, 'An old meeting.'));
@@ -1498,12 +1581,58 @@ describe('the journal entry of a first meeting', () => {
         .getState()
         .receive({ type: 'feed', entry: meeting(last + 2, self, 'The heap of rags breathes.') }),
     );
-    expect(region).toHaveTextContent(/^Journal entry\. The heap of rags breathes\.$/);
+    expect(region).toHaveTextContent(
+      /^The party meets 3 goblins, 30 feet away\. Journal entry\. The heap of rags breathes\.$/,
+    );
     act(() =>
       store
         .getState()
         .receive({ type: 'feed', entry: meeting(last + 3, self, 'The rags lie still.', 'encounter_ended') }),
     );
     expect(region).not.toHaveTextContent('The rags lie still.');
+  });
+});
+
+describe('focus as an encounter begins', () => {
+  /** A room's button that the encounter takes away, and the panel that the encounter brings. */
+  function Screen({ keep = false }: { keep?: boolean }) {
+    const met = useGameMode() === 'encounter';
+    return (
+      <>
+        <MeetingAnnouncer />
+        {(keep || !met) && <button>Go through</button>}
+        {met && <EncounterPanel />}
+      </>
+    );
+  }
+
+  function begin(keep: boolean) {
+    const api = createFakeApi();
+    stubRules(api);
+    const snapshot = fixtureSnapshot('encounter', 'player');
+    const met = snapshot.game as GameState;
+    snapshot.game = { ...met, mode: 'exploring', revision: met.revision - 1 };
+    const { store } = renderWithTable(<Screen keep={keep} />, { snapshot, api });
+    screen.getByRole('button', { name: 'Go through' }).focus();
+    act(() => store.getState().receive({ type: 'game', game: met }));
+  }
+
+  it('moves to the heading when the control that had it is gone', async () => {
+    begin(false);
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'The party meets' })).toHaveFocus());
+  });
+
+  it('stays on a control that is still there', async () => {
+    begin(true);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(screen.getByRole('button', { name: 'Go through' })).toHaveFocus();
+  });
+
+  it('stays where it is on a page that loads into an encounter', async () => {
+    const api = createFakeApi();
+    stubRules(api);
+    renderWithTable(<Screen />, { snapshot: fixtureSnapshot('encounter', 'player'), api });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(document.body).toHaveFocus();
   });
 });

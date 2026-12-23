@@ -1,5 +1,5 @@
 /**
- * Readying a weapon or shield from the pack (osrlib 2.31.0): in an encounter from the encounter panel, in a battle
+ * Readying a weapon or shield from the pack (osrlib 2.31.0): in an encounter from the action bar, in a battle
  * from the composer's Ready tab, and on a grid from the turn panel's menu. Where the table turns off **Readying takes
  * an action** (osrlib 2.33.0), readying is free: the composer and the turn card have **Ready an item** instead. Wren
  * is a fighter with a sword and a shield who carries a short bow. Every game uses a fixed session seed.
@@ -15,6 +15,7 @@ import {
   openFeed,
   walkIntoGuardroom,
 } from './support/combat';
+import { partyActions } from './support/map';
 import { ADVENTURES, enterDungeon, openTable, send, setupTable, type MemberSpec } from './support/table';
 
 test.describe.configure({ mode: 'parallel' });
@@ -101,7 +102,7 @@ test('a fighter readies a short bow before the fight, and a magic-user sees why 
   for (const actor of [sam, ann]) await openTable(actor.page, table.path);
 
   // Ann acts only for Mags, whose class can't wield the sword she carries.
-  await encounterPanel(ann.page).getByRole('button', { name: 'Ready an item' }).click();
+  await partyActions(ann.page).getByRole('button', { name: 'Ready an item' }).click();
   const annPopover = ann.page.getByRole('dialog', { name: 'Ready an item' });
   await expect(annPopover.getByRole('combobox', { name: 'Who' })).toHaveText('Mags');
   const sword = annPopover
@@ -112,7 +113,7 @@ test('a fighter readies a short bow before the fight, and a magic-user sees why 
   await ann.page.keyboard.press('Escape');
 
   // Sam readies Wren's bow. The row says what goes back in the pack, and the feed says what happened.
-  await encounterPanel(sam.page).getByRole('button', { name: 'Ready an item' }).click();
+  await partyActions(sam.page).getByRole('button', { name: 'Ready an item' }).click();
   const popover = sam.page.getByRole('dialog', { name: 'Ready an item' });
   await expect(popover.getByRole('combobox', { name: 'Who' })).toHaveText('Wren');
   await expect(popover.getByText(/^Readying takes one round, and then the goblins? acts?\.$/)).toBeVisible();

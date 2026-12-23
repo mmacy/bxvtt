@@ -15,6 +15,7 @@ import {
   battleBoard,
   declarationRow,
   declaring,
+  encounterGroups,
   encounterPanel,
   openFeed,
   stepParty,
@@ -254,9 +255,8 @@ test('a referee and two players play The Toll at Crookback Bridge from table cre
     await stepParty(sam.page, 'east', [3, 6]);
     await stepParty(sam.page, 'east', [4, 6]);
     for (const page of everyone) {
-      await expect(
-        encounterPanel(page).getByRole('heading', { name: 'The party meets 3 bandits' }),
-      ).toBeVisible();
+      await expect(encounterPanel(page).getByRole('heading', { name: 'The party meets' })).toBeVisible();
+      await expect(encounterGroups(page)).toContainText('Bandits');
     }
     await shot(ann.page, 'toll-gate');
     await encounterPanel(sam.page).getByRole('button', { name: 'Talk' }).click();
@@ -305,11 +305,8 @@ test('a referee and two players play The Toll at Crookback Bridge from table cre
     await stepParty(sam.page, 'north', [12, 4]);
     // A single monster reads without a count (R-523).
     for (const page of everyone) {
-      await expect(
-        encounterPanel(page).getByRole('heading', {
-          name: 'The party meets an ink-stained clerk and a bandit',
-        }),
-      ).toBeVisible();
+      await expect(encounterGroups(page)).toContainText(/ink-stained clerk/i);
+      await expect(encounterGroups(page)).toContainText(/bandit/i);
     }
     await expect(encounterPanel(sam.page)).not.toContainText('×1');
     await shot(sam.page, 'counting-room');
