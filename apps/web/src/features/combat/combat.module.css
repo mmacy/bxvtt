@@ -1430,6 +1430,22 @@
   margin-left: auto;
 }
 
+/*
+ * A row's controls go under its status when they don't fit beside it, so no offer is cut short. From 560 px the
+ * controls share one line there, and from 720 px every row is one line.
+ */
+@container (min-width: 560px) {
+  .memberActions {
+    flex-wrap: nowrap;
+  }
+}
+
+@container (min-width: 720px) {
+  .memberMain {
+    flex-wrap: nowrap;
+  }
+}
+
 /* The action bar. */
 .barNote {
   font-size: var(--text-sm);
@@ -1438,14 +1454,6 @@
 
 /* At phone width the referee's Monsters and Collapse leave too little room for the decorative icon and the round
    heading side by side, so the icon gives way and the heading stays on the first line. */
-/* A row on a wide board keeps its controls beside its status. A narrow one wraps them, so no button is cut short. */
-@container (min-width: 480px) {
-  .memberMain,
-  .memberActions {
-    flex-wrap: nowrap;
-  }
-}
-
 @media (max-width: 640px) {
   .boardTitle > svg:first-child {
     display: none;
