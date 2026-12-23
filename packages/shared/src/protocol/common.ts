@@ -49,6 +49,8 @@ export const LIMITS = {
   feedPage: 200,
   /** Most autosaves the server keeps for one table. */
   autosaves: 10,
+  /** Most characters a table's roster holds. */
+  rosterPlaces: 20,
 } as const;
 
 /**

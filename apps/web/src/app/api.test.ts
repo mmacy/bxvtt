@@ -286,6 +286,30 @@ describe('describeProblem in a game with no referee', () => {
     ]);
   });
 
+  it('says who may do it, and how much room the party has', () => {
+    const forbidden = (extra: Parameters<typeof read>[1]) =>
+      read('forbidden', extra, 'The server’s own words.');
+    expect(forbidden({ reason: 'party_room', places: 2 })).toEqual([
+      'The party has room for 2 more characters',
+      '',
+    ]);
+    expect(forbidden({ reason: 'party_room', places: 1 })[0]).toBe('The party has room for 1 more character');
+    expect(forbidden({ reason: 'party_room', places: 0 })[0]).toBe('The party is full');
+    expect(forbidden({ reason: 'starter_only', act: 'remove_person', name: 'Cass' })[0]).toBe(
+      'Only Cass can remove someone from this game',
+    );
+    expect(forbidden({ reason: 'starter_only', act: 'delete_game', name: 'Cass' })[0]).toBe(
+      'Only Cass can delete this game',
+    );
+    const played = { reason: 'played_in_game', character: 'Wren', game: 'The Drowned Bell' } as const;
+    expect(forbidden({ ...played, name: 'Cass' })[0]).toBe(
+      "You can't delete Wren while Cass plays them in The Drowned Bell",
+    );
+    expect(forbidden({ ...played, name: null })[0]).toBe(
+      "You can't delete Wren while someone else plays them in The Drowned Bell",
+    );
+  });
+
   it('tells a missing key from a wrong one, and what needs it', () => {
     const key = (reason: string, act: string) => read('host_key_required', { reason, act });
     expect(key('key_missing', 'add_adventure')).toEqual([

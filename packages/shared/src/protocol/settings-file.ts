@@ -13,6 +13,13 @@ export const SETTINGS_FILE_VERSION = 1;
 /** The largest table settings file that {@link readSettingsFile} reads, in bytes. */
 export const SETTINGS_FILE_MAX_BYTES = 64 * 1024;
 
+/** What a new table's settings outside the rules start with, unless its creator has a default. */
+export const BUILT_IN_TABLE_SETTINGS = {
+  party_control: 'caller',
+  auto_resolve: true,
+  autosave: true,
+} as const satisfies Partial<TableSettings>;
+
 /**
  * A table's settings as a file: every setting of {@link TableSettings} except the caller, who belongs to one
  * table. A referee saves one from the table settings dialog, loads one into another table, and stores one as the

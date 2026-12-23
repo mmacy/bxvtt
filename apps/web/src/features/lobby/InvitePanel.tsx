@@ -12,7 +12,7 @@ export function inviteLink(inviteCode: string, origin: string = window.location.
  * Copies a table's invite link and confirms with a toast.
  *
  * @param inviteCode - The table's invite code.
- * @param description - Whom to share it with. Pass `null` at a game with no referee, where the button says it.
+ * @param description - The toast's second line, or `null` for none.
  */
 export async function copyInviteLink(
   inviteCode: string,
@@ -21,7 +21,7 @@ export async function copyInviteLink(
   const link = inviteLink(inviteCode);
   try {
     await navigator.clipboard.writeText(link);
-    toast.success('Invite link copied', description === null ? {} : { description });
+    toast.success('Invite link copied', description === null ? undefined : { description });
   } catch {
     toast.info('Copy the invite link', { description: link, duration: 15_000 });
   }

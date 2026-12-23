@@ -17,7 +17,7 @@ import { draftKey, emptyDraft } from '@/features/wizard/draft';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
 import { LobbyPage } from './LobbyPage';
-import { moveItem } from './RosterPanel';
+import { moveItem } from './useMarchingOrder';
 import {
   CREATION_RULE_FIELDS,
   RULES_FOR_PLAY,
@@ -152,6 +152,13 @@ describe('the roster mark', () => {
       lines: ["Wren's ability scores were rolled at another table, with:", 'Ability score rerolls: 3'],
     });
     expect(rosterMark({ ...entry, creation_rules: null }, TABLE_RULES)?.label).toBe('Rules unknown');
+    expect(rosterMark({ ...entry, rolled_at_other_table: true }, TABLE_RULES, true)).toEqual({
+      label: 'Other game',
+      tone: 'info',
+      lines: [
+        "Wren's ability scores were rolled in another game, under the same creation rules as this one.",
+      ],
+    });
   });
 });
 

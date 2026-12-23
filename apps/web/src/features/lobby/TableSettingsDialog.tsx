@@ -1,20 +1,15 @@
 import {
   SETTINGS_FILE_MAX_BYTES,
   readSettingsFile,
-  readSettingsObject,
   settingsFileOf,
-  settingsInclude,
   type SettingsFileEntry,
   type SettingsPatch,
-  type TableSettings,
-  type TableSettingsFile,
 } from '@bxvtt/shared/protocol';
 import { useId, useRef, useState, type ChangeEvent } from 'react';
 import {
   getApi,
   useApiAction,
   useIsReferee,
-  useNoReferee,
   useTableDefaults,
   useTableDetail,
   useTableStoreApi,
@@ -35,27 +30,20 @@ import {
 } from '@/ui';
 import { downloadJson } from '@/features/referee';
 import {
+  GAME_WORDS,
+  TABLE_WORDS,
   entriesMessage,
-  invalidValuesSentence,
+  gameDefaultFile,
+  gameRulesFile,
+  gameRulesPatch,
+  isDefaultSettings,
   settingsFileName,
-  unknownRulesSentence,
 } from './settingsFile';
+import { useStartingRulesets } from './startingRulesets';
 import { TableSettingsSummary } from './TableSettingsSummary';
 import { RunningTableForm, TableNameForm } from './TableSettingsForm';
 import { CreatingCharactersForm, RulesOfPlayForm } from './TableRulesForm';
 import styles from './lobby.module.css';
-
-/**
- * Whether a table's settings equal a user's default: every setting the default holds has the table's value.
- *
- * @param defaults - The default, or `null` for none.
- * @param settings - The table's settings.
- */
-export function isDefaultSettings(defaults: TableSettingsFile | null, settings: TableSettings): boolean {
-  if (defaults === null) return false;
-  const read = readSettingsObject(defaults);
-  return read.kind === 'ok' && settingsInclude(read.patch, settings);
-}
 
 /** Whether the signed-in user's default equals the table's settings, once the default loads. */
 export function useIsTableDefault(): boolean {
@@ -78,7 +66,6 @@ interface PendingLoad {
   invalid: SettingsFileEntry[];
 }
 
-const NOT_SETTINGS = "It isn't a bxvtt table settings file.";
 const NEWER = 'It was saved by a newer version of bxvtt. Ask the server host to update bxvtt.';
 
 /**
@@ -95,9 +82,16 @@ function SettingsFileControls({ onProblem }: { onProblem: (problem: LoadProblem 
   const loadButton = useRef<HTMLButtonElement>(null);
   const [pendingLoad, setPendingLoad] = useState<PendingLoad | null>(null);
   const [replaceDefault, setReplaceDefault] = useState(false);
+  const [clearDefault, setClearDefault] = useState(false);
+  const starting = useStartingRulesets();
   const hintId = useId();
   if (table === null) return null;
-  const isDefault = isDefaultSettings(defaults, table.settings);
+  const inGame = table.kind === 'no_referee';
+  const words = inGame ? GAME_WORDS : TABLE_WORDS;
+  const isDefault = isDefaultSettings(defaults, table.settings, inGame);
+  const standard = starting.items?.find((item) => item.id === 'standard');
+  // A game's rules join what the person's default says of tables, or what a new table has, which these rulesets state.
+  const ready = !inGame || standard !== undefined;
 
   const onFile = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -111,23 +105,33 @@ function SettingsFileControls({ onProblem }: { onProblem: (problem: LoadProblem 
     }
     const read = text === null ? ({ kind: 'not_settings' } as const) : readSettingsFile(text);
     if (read.kind !== 'ok') {
-      onProblem({ fileName, body: read.kind === 'newer' ? NEWER : NOT_SETTINGS });
+      onProblem({ fileName, body: read.kind === 'newer' ? NEWER : words.notSettings });
       return;
     }
     onProblem(null);
-    setPendingLoad({ fileName, patch: read.patch, unknown: read.unknown, invalid: read.invalid });
+    setPendingLoad({
+      fileName,
+      patch: inGame ? gameRulesPatch(read.patch) : read.patch,
+      unknown: read.unknown,
+      invalid: read.invalid,
+    });
   };
 
   const load = async (chosen: PendingLoad) => {
     const result = await run(() => getApi().updateTable(table.id, { settings: chosen.patch }), {
       success: `Loaded ${chosen.fileName}`,
-      errorTitle: "Couldn't change the table settings",
+      errorTitle: words.changeFailed,
     });
     if (result.ok) store.getState().receiveTable(result.value);
   };
 
   const storeDefault = async () => {
-    const result = await run(() => getApi().setTableDefaults(settingsFileOf(table.settings)), {
+    if (inGame && standard === undefined) return false;
+    const file =
+      inGame && standard !== undefined
+        ? gameDefaultFile(table.settings, defaults, standard)
+        : settingsFileOf(table.settings);
+    const result = await run(() => getApi().setTableDefaults(file), {
       errorTitle: "Couldn't save your default settings",
     });
     if (result.ok) receive(result.value.defaults);
@@ -141,7 +145,12 @@ function SettingsFileControls({ onProblem }: { onProblem: (problem: LoadProblem 
       <Button
         variant="secondary"
         icon="download"
-        onClick={() => downloadJson(settingsFileName(table.name), settingsFileOf(table.settings))}
+        onClick={() =>
+          downloadJson(
+            settingsFileName(table.name, inGame),
+            inGame ? gameRulesFile(table.settings) : settingsFileOf(table.settings),
+          )
+        }
       >
         Save to file
       </Button>
@@ -158,7 +167,7 @@ function SettingsFileControls({ onProblem }: { onProblem: (problem: LoadProblem 
         onChange={(event) => void onFile(event)}
       />
       {/* The default loads once. Until then the slot stays empty, so a click never replaces a default unasked. */}
-      {loaded && (
+      {loaded && ready && (
         <span className={styles.settingsDefault}>
           {/* A status region, so a screen reader hears the badge when the settings become the default. The hint
               stays outside it, so the status reads only the badge. */}
@@ -186,10 +195,14 @@ function SettingsFileControls({ onProblem }: { onProblem: (problem: LoadProblem 
             </Button>
           )}
           <span id={hintId} className={styles.settingsDefaultHint}>
-            {isDefault
-              ? 'Tables you create later start with these settings. You can clear your default on the home page.'
-              : 'Tables you create later start with these settings.'}
+            {isDefault ? words.isDefaultHint : words.defaultHint}
           </span>
+          {/* A person at a table clears their default on the home page. */}
+          {inGame && defaults !== null && (
+            <Button size="sm" variant="ghost" onClick={() => setClearDefault(true)}>
+              Clear my default
+            </Button>
+          )}
         </span>
       )}
 
@@ -199,8 +212,8 @@ function SettingsFileControls({ onProblem }: { onProblem: (problem: LoadProblem 
           onOpenChange={(open) => {
             if (!open) setPendingLoad(null);
           }}
-          title="Replace this table's settings?"
-          description={`The settings in ${pendingLoad.fileName} replace this table's settings, except the table name and the caller.`}
+          title={words.loadTitle}
+          description={words.loadBody(pendingLoad.fileName)}
           confirmLabel="Load settings"
           tone="danger"
           onConfirm={async () => {
@@ -215,20 +228,14 @@ function SettingsFileControls({ onProblem }: { onProblem: (problem: LoadProblem 
               )}
               {pendingLoad.unknown.length > 0 && (
                 <>
-                  <p className={styles.bannerLine}>{unknownRulesSentence(pendingLoad.unknown.length)}</p>
-                  <FullMessage
-                    title="Settings the table won't use"
-                    message={entriesMessage(pendingLoad.unknown)}
-                  />
+                  <p className={styles.bannerLine}>{words.unknownKeys(pendingLoad.unknown.length)}</p>
+                  <FullMessage title={words.unusedKeys} message={entriesMessage(pendingLoad.unknown)} />
                 </>
               )}
               {pendingLoad.invalid.length > 0 && (
                 <>
-                  <p className={styles.bannerLine}>{invalidValuesSentence(pendingLoad.invalid.length)}</p>
-                  <FullMessage
-                    title="Values the table won't use"
-                    message={entriesMessage(pendingLoad.invalid)}
-                  />
+                  <p className={styles.bannerLine}>{words.invalidValues(pendingLoad.invalid.length)}</p>
+                  <FullMessage title={words.unusedValues} message={entriesMessage(pendingLoad.invalid)} />
                 </>
               )}
             </div>
@@ -243,7 +250,7 @@ function SettingsFileControls({ onProblem }: { onProblem: (problem: LoadProblem 
             if (!open) setReplaceDefault(false);
           }}
           title="Replace your default settings?"
-          description="Tables you create later start with this table's settings instead."
+          description={words.replaceDefault}
           confirmLabel="Replace default"
           returnFocus={loadButton}
           onConfirm={async () => {
@@ -252,6 +259,23 @@ function SettingsFileControls({ onProblem }: { onProblem: (problem: LoadProblem 
           }}
         />
       )}
+
+      <ConfirmDialog
+        open={clearDefault}
+        onOpenChange={setClearDefault}
+        returnFocus={loadButton}
+        title="Clear your default rules?"
+        description="Games you start later use the standard rules. Games you already started keep theirs."
+        confirmLabel="Clear my default"
+        tone="danger"
+        onConfirm={async () => {
+          // strings-ui.md has no title for a default that doesn't clear, so this is the home page's.
+          const result = await run(() => getApi().clearTableDefaults(), {
+            errorTitle: "Couldn't clear your default settings",
+          });
+          if (result.ok) receive(null);
+        }}
+      />
     </div>
   );
 }
@@ -265,7 +289,8 @@ function isSettingsTab(value: string): value is SettingsTab {
 /**
  * The table settings dialog, which the lobby and the play screen both render and `useTableUi().setSettingsOpen`
  * opens. A referee changes the table name and the settings on three tabs, saves and loads them as a file, and
- * saves them as the default for tables they create later. A player reads the summary.
+ * saves them as the default for tables they create later. A player reads the summary. In a game with no referee it is
+ * **Game rules**: anyone changes the rules until the game begins, and reads them after.
  */
 export function TableSettingsDialog() {
   const open = useTableUi((s) => s.settingsOpen);
@@ -273,28 +298,18 @@ export function TableSettingsDialog() {
   const tab = useTableUi((s) => s.settingsTab);
   const setTab = useTableUi((s) => s.setSettingsTab);
   const referee = useIsReferee();
-  const noReferee = useNoReferee();
+  const inGame = useTableDetail()?.kind === 'no_referee';
+  const begun = useTableDetail()?.phase !== 'lobby';
+  const words = inGame ? GAME_WORDS : TABLE_WORDS;
   const [problem, setProblem] = useState<LoadProblem | null>(null);
-  if (noReferee) {
+  // Anyone in a game with no referee changes its rules until it begins, and nobody changes them after.
+  if (inGame ? begun : !referee) {
     return (
       <Dialog
         open={open}
         onOpenChange={(next) => setOpen(next)}
-        title="Game rules"
-        description="This game plays by the rules it began with."
-        size="md"
-      >
-        {open && <TableSettingsSummary only="play" />}
-      </Dialog>
-    );
-  }
-  if (!referee) {
-    return (
-      <Dialog
-        open={open}
-        onOpenChange={(next) => setOpen(next)}
-        title="Table settings"
-        description="Only a referee can change these settings."
+        title={words.title}
+        description={words.readOnly}
         size="md"
       >
         {open && <TableSettingsSummary />}
@@ -308,8 +323,8 @@ export function TableSettingsDialog() {
         setOpen(next);
         if (!next) setProblem(null);
       }}
-      title="Table settings"
-      description="Changes save to this table as you make them."
+      title={words.title}
+      description={words.note}
       size="lg"
       className={styles.settingsDialog}
       footer={open ? <SettingsFileControls onProblem={setProblem} /> : undefined}
@@ -325,31 +340,35 @@ export function TableSettingsDialog() {
               <p className={styles.bannerLine}>{problem.body}</p>
             </Banner>
           )}
-          <TableNameForm />
+          {!inGame && <TableNameForm />}
           <Tabs
-            value={tab}
+            value={inGame && tab === 'table' ? 'characters' : tab}
             onValueChange={(value) => {
               if (isSettingsTab(value)) setTab(value);
             }}
           >
-            <TabsList aria-label="Table settings" className={styles.settingsTabs}>
-              <TabsTrigger value="table">Running the table</TabsTrigger>
+            <TabsList aria-label={words.title} className={styles.settingsTabs}>
+              {!inGame && <TabsTrigger value="table">Running the table</TabsTrigger>}
               <TabsTrigger value="characters">Creating characters</TabsTrigger>
               <TabsTrigger value="play">Rules of play</TabsTrigger>
             </TabsList>
-            <TabsContent value="table" className={styles.settingsTab}>
-              <p className={styles.note}>Changes apply at once.</p>
-              <RunningTableForm />
-            </TabsContent>
+            {!inGame && (
+              <TabsContent value="table" className={styles.settingsTab}>
+                <p className={styles.note}>Changes apply at once.</p>
+                <RunningTableForm />
+              </TabsContent>
+            )}
             <TabsContent value="characters" className={styles.settingsTab}>
               <p className={styles.note}>Changes apply to characters rolled after the change.</p>
               <CreatingCharactersForm />
             </TabsContent>
             <TabsContent value="play" className={styles.settingsTab}>
-              <p className={styles.note}>
-                Changes apply to the next new game. A game in progress and a restored save keep the rules they
-                started with.
-              </p>
+              {!inGame && (
+                <p className={styles.note}>
+                  Changes apply to the next new game. A game in progress and a restored save keep the rules
+                  they started with.
+                </p>
+              )}
               <RulesOfPlayForm />
             </TabsContent>
           </Tabs>

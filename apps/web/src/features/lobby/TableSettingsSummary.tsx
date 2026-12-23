@@ -3,6 +3,7 @@ import { Fragment, type ReactNode } from 'react';
 import { useCaller, useGame, useTableDetail } from '@/app';
 import { LinkButton, Popover, SectionLabel } from '@/ui';
 import {
+  GAME_PLAY_FIELDS,
   GRID_RULE_KEYS,
   RULES_FOR_PLAY,
   autoResolveHint,
@@ -59,12 +60,13 @@ function chosenOption(rule: SelectPlayRule, ruleset: Ruleset) {
  * have their own rows, so the house rules leave them out. The rules for retainers and companions have no row of their
  * own, so their group lists the ones with a value too.
  */
-function RulesOn({ ruleset, group }: { ruleset: Ruleset; group: PlayRuleGroup }) {
+function RulesOn({ ruleset, group, inGame }: { ruleset: Ruleset; group: PlayRuleGroup; inGame: boolean }) {
   const on = RULES_FOR_PLAY.filter(
     (rule) =>
       rule.group === group &&
       (rule.kind === 'boolean' ? ruleset[rule.key] : group === 'retainers') &&
-      !GRID_RULE_KEYS.includes(rule.key),
+      !GRID_RULE_KEYS.includes(rule.key) &&
+      (!inGame || GAME_PLAY_FIELDS.includes(rule.key)),
   );
   const starting = useStartingRulesets();
   const standard = starting.items?.find((item) => item.id === 'standard');
@@ -97,16 +99,16 @@ function RulesOn({ ruleset, group }: { ruleset: Ruleset; group: PlayRuleGroup })
 /**
  * A read-only summary of the table's settings in the game's terms, in the three groups of the settings dialog.
  * Every member can read it, and it has no control that changes a setting. During play, the rules of play are the
- * ones the game started with, from the game state, and the other two groups are the table's settings now.
- *
- * @param only - `play` for the rules of play alone, at a game with no referee, where nobody runs the table.
+ * ones the game started with, from the game state, and the other two groups are the table's settings now. In a game with
+ * no referee, nothing about running the table can differ, so the summary leaves that group out.
  */
-export function TableSettingsSummary({ only }: { only?: 'play' }) {
+export function TableSettingsSummary() {
   const table = useTableDetail();
   const game = useGame();
   const caller = useCaller();
   if (table === null) return null;
   const { settings } = table;
+  const inGame = table.kind === 'no_referee';
   // A game keeps the rules it started with, which can differ from the table's rules for the next game.
   const gameRuleset = table.phase !== 'lobby' ? (game?.ruleset ?? null) : null;
   const play = gameRuleset ?? settings.ruleset;
@@ -119,43 +121,41 @@ export function TableSettingsSummary({ only }: { only?: 'play' }) {
 
   return (
     <div className={styles.summary}>
-      {only === undefined && (
-        <>
-          <section className={styles.summaryGroup} aria-label="Running the table">
-            <SectionLabel>Running the table</SectionLabel>
-            <dl className={styles.summaryList}>
-              <Row label="Who moves the party">
-                {settings.party_control === 'caller' ? 'The caller' : 'Anyone with a character'}
-              </Row>
-              <Row label="Caller">{caller.isMe ? 'You' : (caller.member?.name ?? 'No caller')}</Row>
-              <Row label="Resolve rounds automatically">
-                {settings.auto_resolve ? 'On' : 'Off'}
-                <RuleHint hint={autoResolveHint(play)} />
-              </Row>
-              <Row label="Save automatically">{settings.autosave ? 'On' : 'Off'}</Row>
-            </dl>
-          </section>
-          <section className={styles.summaryGroup} aria-label="Creating characters">
-            <SectionLabel>Creating characters</SectionLabel>
-            <dl className={styles.summaryList}>
-              <Row label="Ability scores">
-                {settings.ruleset.ability_score_method === '4d6_drop_lowest'
-                  ? 'Roll 4d6, drop the lowest'
-                  : 'Roll 3d6'}
-              </Row>
-              <Row label="Ability score rerolls">{rerollsText(settings.ability_score_rerolls)}</Row>
-              <Row label="First-level hit points">{hitPointsText(settings.ruleset)}</Row>
-              <Row label="Sub-par characters">
-                {settings.sub_par_restart ? 'Can start over' : 'Keep the character'}
-              </Row>
-            </dl>
-          </section>
-        </>
+      {!inGame && (
+        <section className={styles.summaryGroup} aria-label="Running the table">
+          <SectionLabel>Running the table</SectionLabel>
+          <dl className={styles.summaryList}>
+            <Row label="Who moves the party">
+              {settings.party_control === 'caller' ? 'The caller' : 'Anyone with a character'}
+            </Row>
+            <Row label="Caller">{caller.isMe ? 'You' : (caller.member?.name ?? 'No caller')}</Row>
+            <Row label="Resolve rounds automatically">
+              {settings.auto_resolve ? 'On' : 'Off'}
+              <RuleHint hint={autoResolveHint(play)} />
+            </Row>
+            <Row label="Save automatically">{settings.autosave ? 'On' : 'Off'}</Row>
+          </dl>
+        </section>
       )}
+      <section className={styles.summaryGroup} aria-label="Creating characters">
+        <SectionLabel>Creating characters</SectionLabel>
+        <dl className={styles.summaryList}>
+          <Row label="Ability scores">
+            {settings.ruleset.ability_score_method === '4d6_drop_lowest'
+              ? 'Roll 4d6, drop the lowest'
+              : 'Roll 3d6'}
+          </Row>
+          <Row label="Ability score rerolls">{rerollsText(settings.ability_score_rerolls)}</Row>
+          <Row label="First-level hit points">{hitPointsText(settings.ruleset)}</Row>
+          <Row label="Sub-par characters">
+            {settings.sub_par_restart ? 'Can start over' : 'Keep the character'}
+          </Row>
+        </dl>
+      </section>
       <section className={styles.summaryGroup} aria-label="Rules of play">
         <div className={styles.summaryHead}>
           <SectionLabel>Rules of play</SectionLabel>
-          {gameRuleset !== null && only === undefined && (
+          {gameRuleset !== null && !inGame && (
             <p className={styles.note}>The rules this game started with.</p>
           )}
         </div>
@@ -172,13 +172,13 @@ export function TableSettingsSummary({ only }: { only?: 'play' }) {
             <RuleHint hint={playRuleHint('back_stab_engaged_foe', play)} />
           </Row>
           <Row label="Optional rules">
-            <RulesOn ruleset={play} group="optional" />
+            <RulesOn ruleset={play} group="optional" inGame={inGame} />
           </Row>
           <Row label="Retainers and companions">
-            <RulesOn ruleset={play} group="retainers" />
+            <RulesOn ruleset={play} group="retainers" inGame={inGame} />
           </Row>
           <Row label="House rules">
-            <RulesOn ruleset={play} group="house" />
+            <RulesOn ruleset={play} group="house" inGame={inGame} />
           </Row>
         </dl>
       </section>

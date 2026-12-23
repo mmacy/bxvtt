@@ -140,6 +140,7 @@ export {
 } from './shortcuts';
 export type { ActionDefinition, ShortcutDefinition } from './shortcuts';
 export { useFocusRescue } from './focusRescue';
+export { OPENS_GAME, useOpensGame } from './opensGame';
 export { levelClassLine, memberClassName, shortClassLine, tokenClass } from './display';
 export type { ClassedPerson } from './display';
 export {

@@ -1,0 +1,147 @@
+import type { RosterEntry } from '@bxvtt/shared/protocol';
+import { useState, type ReactNode } from 'react';
+import { getApi, useMembers, useTableDetail, useTableUser } from '@/app';
+import { CreationRulesMark, useMarchingOrder, useTableRequest } from '@/features/lobby';
+import { StoredCharacterCard } from '@/features/sheet';
+import { DropdownMenu, IconButton, PlayerChip, Skeleton, toast, type MenuEntry } from '@/ui';
+import { mayChange, playerOf, refusalOf } from './party';
+import styles from './party.module.css';
+
+/** What the page is rolling: a whole party, one more character, every character again, or one again by entry ID. */
+export type Rolling = 'party' | 'one' | 'again' | { entry: string };
+
+/** One character of the party: who plays them, their sheet, and what the person may do with them. */
+function PartyRow({
+  entry,
+  buttons,
+  rolling,
+  onRollAnother,
+}: {
+  entry: RosterEntry;
+  /** The buttons that move the character in the marching order. */
+  buttons: ReactNode;
+  rolling: Rolling | null;
+  onRollAnother: () => void;
+}) {
+  const table = useTableDetail();
+  const members = useMembers();
+  const me = useTableUser()?.id ?? null;
+  const request = useTableRequest();
+  const [sheetOpen, setSheetOpen] = useState(false);
+  if (table === null) return null;
+  const player = playerOf(entry, members);
+  const mine = player !== null && player.user_id === me;
+
+  const remove = () =>
+    request(() => getApi().removeFromRoster(table.id, entry.id), {
+      errorTitle: `Couldn't remove ${entry.name} from the party`,
+    });
+  // strings-ui.md has no title for a gift that fails, so the problem's own title stands.
+  const give = async (userId: string) => {
+    const result = await request(() => getApi().setRosterPlayer(table.id, entry.id, userId), {
+      display: 'inline',
+    });
+    if (result.ok) return;
+    const { code, title, detail } = refusalOf(result.problem);
+    toast.error(title, { description: detail === '' ? undefined : detail, id: `problem-${code}` });
+  };
+
+  const items: MenuEntry[] = [{ label: 'Open sheet', icon: 'eye', onSelect: () => setSheetOpen(true) }];
+  if (player === null && me !== null)
+    items.push({ label: 'Play this character', icon: 'user', onSelect: () => void give(me) });
+  if (mayChange(entry, members, me)) {
+    if (entry.ready_made === true)
+      items.push({
+        label: 'Roll another',
+        icon: 'dice',
+        disabled: rolling !== null,
+        onSelect: onRollAnother,
+      });
+    if (mine)
+      for (const friend of members)
+        if (friend.user_id !== me)
+          items.push({
+            label: `Give to ${friend.name}`,
+            icon: 'user',
+            onSelect: () => void give(friend.user_id),
+          });
+    items.push(
+      { type: 'separator' },
+      { label: 'Remove from party', icon: 'close', danger: true, onSelect: () => void remove() },
+    );
+  }
+
+  const chip =
+    player === null ? (
+      'No player'
+    ) : members.length > 1 ? (
+      <PlayerChip name={player.name} color={player.color} label={mine ? 'You' : undefined} />
+    ) : null;
+  return (
+    <StoredCharacterCard
+      characterId={entry.character_id}
+      summary={entry}
+      owner={player}
+      player={chip}
+      sheetOpen={sheetOpen}
+      onSheetOpen={setSheetOpen}
+      status={<CreationRulesMark entry={entry} settings={table.settings} inGame />}
+      actions={
+        <>
+          {buttons}
+          <DropdownMenu
+            align="end"
+            trigger={
+              <IconButton
+                icon="more"
+                label={`More actions for ${entry.name}`}
+                variant="ghost"
+                size="sm"
+                loading={typeof rolling === 'object' && rolling?.entry === entry.id}
+              />
+            }
+            items={items}
+          />
+        </>
+      }
+    />
+  );
+}
+
+/** The party in marching order, which anyone in the game may change, with a place held for a character on the way. */
+export function PartyRows({
+  rolling,
+  onRollAnother,
+}: {
+  rolling: Rolling | null;
+  onRollAnother: (entryId: string) => void;
+}) {
+  const { roster, dragProps, moveButtons } = useMarchingOrder(true);
+  return (
+    <ol className={styles.rows} aria-label="Party in marching order">
+      {roster.map((entry, index) => (
+        <li key={entry.id} {...dragProps(entry.id, index)}>
+          <span className={styles.rank} aria-hidden="true">
+            {index + 1}
+          </span>
+          <div className={styles.grow}>
+            <PartyRow
+              entry={entry}
+              buttons={moveButtons(entry, index)}
+              rolling={rolling}
+              onRollAnother={() => onRollAnother(entry.id)}
+            />
+          </div>
+        </li>
+      ))}
+      {(rolling === 'party' || rolling === 'one') && (
+        <li className={styles.coming} aria-hidden="true">
+          <span className={styles.rank}>{roster.length + 1}</span>
+          <div className={styles.grow}>
+            <Skeleton shape="block" height={72} />
+          </div>
+        </li>
+      )}
+    </ol>
+  );
+}
