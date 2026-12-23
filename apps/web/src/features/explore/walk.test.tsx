@@ -1,5 +1,5 @@
 /**
- * Walks in a game with no referee. A small map stands in for the game: `sendCommand` moves the party over it and answers
+ * Walks. A small map stands in for the game: `sendCommand` moves the party over it and answers
  * as the server does.
  */
 import type { MapTarget } from '@/map';
@@ -9,7 +9,8 @@ import type { CommandResult, DoorMark, GameEvent, GameState } from '@bxvtt/share
 import { act, screen, waitFor } from '@testing-library/react';
 import type { UserEvent } from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { ShortcutLayer, useActionLine } from '@/app';
+import { COMMANDS_PER_SECOND, ShortcutLayer, useActionLine, useSendCommand } from '@/app';
+import { takeSendSlot } from '@/app/commands';
 import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
 import { playerView } from '@/app/testing/views';
@@ -114,6 +115,33 @@ describe('the way', () => {
     level.transitions.pop();
     delete level.edges['4,0:west'];
     expect(findRoute(view, [[5, 0]])).toBeNull();
+  });
+
+  it('goes through a door only when the party has certainly been through it', () => {
+    // A side passage joins the squares on both sides of the door, and the party walked it to the store.
+    const view = hall();
+    const level = view.explored[0];
+    if (level === undefined) throw new Error('No level.');
+    const open = level.edges['1,0:west'];
+    if (open === undefined) throw new Error('No edge.');
+    level.cells.splice(3, 0, [2, 1], [3, 1]);
+    Object.assign(level.edges, { '2,1:north': open, '3,1:west': open, '3,1:north': open });
+    expect(findRoute(view, [[5, 0]])?.map((step) => step.to.join())).toEqual([
+      '1,0',
+      '2,0',
+      '2,1',
+      '3,1',
+      '3,0',
+      '4,0',
+      '5,0',
+    ]);
+    // With the passage gone from the map, the door is the one way left, and the party may never have opened it.
+    delete level.edges['3,1:west'];
+    level.edges['3,1:east'] = open;
+    expect(findRoute(view, [[5, 0]])?.[2]?.door?.beenThrough).toBe(false);
+    // This browser saw the party step through.
+    const at = (x: number) => ({ ...view.location, position: [x, 0] as [number, number] });
+    expect(findRoute(view, [[5, 0]], { history: [at(2), at(3)] })?.[2]?.door?.beenThrough).toBe(true);
   });
 
   it('goes around a door with a mark while another way is known', () => {
@@ -232,17 +260,26 @@ describe('a walk', () => {
     );
   }
 
+  function Stepper() {
+    const { send } = useSendCommand();
+    return (
+      <button type="button" onClick={() => void send({ command_type: 'move_party', direction: 'east' })}>
+        Step
+      </button>
+    );
+  }
+
   /** The game over the hall, and what the server answers to each command. */
-  function setup(options: Parameters<typeof hall>[0] = {}, place = stairs) {
+  function setup(options: Parameters<typeof hall>[0] = {}, place = stairs, refereed = false) {
     const snapshot: Snapshot = fixtureSnapshot('exploring', 'player');
     snapshot.table = {
       ...snapshot.table,
-      kind: 'no_referee',
+      kind: refereed ? 'refereed' : 'no_referee',
       settings: { ...snapshot.table.settings, party_control: 'anyone', caller_user_id: null },
     };
     const first = snapshot.game;
     if (first === null) throw new Error('The fixture has no game.');
-    first.door_marks = [];
+    if (!refereed) first.door_marks = [];
     first.view = { ...hall(options), party: first.view.party };
     let game = first;
     const sent: Array<{ type: string; id: string | undefined }> = [];
@@ -292,6 +329,7 @@ describe('a walk', () => {
       <>
         <ShortcutLayer />
         <Walker to={place} />
+        <Stepper />
         <ShellActionBar />
       </>,
       { snapshot, api },
@@ -450,6 +488,50 @@ describe('a walk', () => {
     act(() => store.getState().endWalk());
     await act(async () => answer());
     expect(useActionLine.getState().notice).toBeNull();
+  });
+
+  it('keeps a step that waits from going out once the walk ends', async () => {
+    const { sent, walk, store, user, at } = setup();
+    // The client has just sent as many commands as it may in a second, so the first step waits.
+    for (let i = 0; i < COMMANDS_PER_SECOND; i += 1) takeSendSlot(store);
+    await walk();
+    await waitFor(() => expect(store.getState().queuedCommands).toEqual(['move_party']));
+    await user.click(screen.getByRole('button', { name: 'Stop' }));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 1300));
+    });
+    expect(sent).toEqual([]);
+    expect(at()).toBe(0);
+  });
+
+  it('starts from where the step on its way leaves the party', async () => {
+    const { store, gates, sent, user, over, at } = setup({}, stairs);
+    let answer: () => void = () => {};
+    gates.set(1, new Promise<void>((resolve) => (answer = resolve)));
+    await user.click(screen.getByRole('button', { name: 'Step' }));
+    await user.click(screen.getByRole('button', { name: 'Walk' }));
+    expect(sent).toHaveLength(1);
+    await act(async () => answer());
+    expect(store.getState().walk).not.toBeNull();
+    await over();
+    expect(at()).toBe(5);
+  });
+
+  it('goes on at a table with a referee, and ends when someone else acts there', async () => {
+    const { sent, walk, over, store, at } = setup({}, stairs, true);
+    await walk();
+    expect(screen.getByText('Walking to the stairs down.')).toBeInTheDocument();
+    await waitFor(() => expect(at()).toBe(1));
+    // The server refuses no step there because of what the referee did, so the browser reads the new revision.
+    act(() => {
+      const { game } = store.getState();
+      if (game) store.getState().receiveGame({ ...game, revision: game.revision + 1 });
+    });
+    const steps = sent.length;
+    await over();
+    expect(sent.length).toBe(steps);
+    expect(at()).toBe(1);
+    expect(screen.getByText('The game changed before you acted.')).toBeInTheDocument();
   });
 
   it('ends when the person does anything else', async () => {

@@ -48,7 +48,6 @@ import {
   DungeonMap,
   NO_INSET,
   describeTarget,
-  directionBetween,
   insetForPanel,
   levelKey,
   measurementText,
@@ -399,12 +398,11 @@ export function MapStage() {
               }),
           pin: (point) => setNewPin(point),
           move,
-          opensOnly: noReferee,
         },
       });
       setMenu({ at, items });
     },
-    [map, actions, doors, refereeMenu, ping, move, alone, noReferee],
+    [map, actions, doors, refereeMenu, ping, move, alone],
   );
   // Keys on the focused map: move, turn, and the context menu. They run before the map's own pan keys.
   const openPartyMenu = useCallback(() => {
@@ -548,32 +546,22 @@ export function MapStage() {
   }, [mapKey]);
 
   const party = map?.party ?? null;
-  const directionTo = (x: number, y: number): Direction | null => {
-    if (!party) return null;
-    if (x === party.x && y === party.y - 1) return 'north';
-    if (x === party.x + 1 && y === party.y) return 'east';
-    if (x === party.x && y === party.y + 1) return 'south';
-    if (x === party.x - 1 && y === party.y) return 'west';
-    return null;
-  };
   const onParty = (x: number, y: number) => party !== null && x === party.x && y === party.y;
 
-  /** A click on something at a cell: the party's cell opens its actions, a neighbour steps there. */
+  /** A click on something at a cell: the party's cell opens its actions, and the party goes to any other. */
   const clickAt = (x: number, y: number, target: MapTarget, screen: Point, world: Point) => {
     if (onParty(x, y)) {
       stopWalk();
       openMenu(target, screen, world);
       return;
     }
-    const direction = directionTo(x, y);
-    if (noReferee) act(target);
-    else if (direction && canMove) move(direction);
+    act(target);
   };
-  // What a click does in a game with no referee, and the way it takes.
+  // What a click does, and the way it takes.
   const [pointed, setPointed] = useState<MapTarget | null>(null);
   const [tapped, setTapped] = useState<string | null>(null);
   const aimed = (target: MapTarget | null): Aim | null =>
-    noReferee && canMove && tool === 'select' && view !== null && partyShown && target !== null
+    canMove && tool === 'select' && view !== null && partyShown && target !== null
       ? aimAt(view, target, routeOptions(store))
       : null;
   const aim = aimed(pointed);
@@ -841,35 +829,24 @@ export function MapStage() {
         ariaLabel={ariaLabel}
         className={styles.map}
         onHover={setPointed}
-        describe={noReferee ? describeWithoutStep : describeTarget}
+        describe={describeWithoutStep}
         onCellClick={(target, info) => {
           if (onParty(target.x, target.y)) {
             stopWalk();
             openMenu(target, info.screen, info.world);
             return;
           }
-          if (noReferee) {
-            act(target);
-            return;
-          }
-          // A click past a wall beside the party still sends the step, so bxapi's refusal says what is in the way.
-          const party = map?.party ?? null;
-          const direction = party && directionBetween([party.x, party.y], [target.x, target.y]);
-          if (direction && canMove) move(direction);
+          act(target);
         }}
         onEdgeClick={(target, info) => {
           if (target.edge.kind === 'passage' && target.direction && canMove) {
             move(target.direction);
             return;
           }
-          if (noReferee) {
-            if (target.edge.kind === 'door') act(target);
-            return;
-          }
-          if (target.edge.kind === 'door') {
-            if (target.direction) openMenu(target, info.screen, info.world);
-            else say('Walk up to the door to use it.', 'info');
-          }
+          // Someone who can't move the party can still have their character do something at the door.
+          if (!canMove && target.edge.kind === 'door' && target.direction)
+            openMenu(target, info.screen, info.world);
+          else act(target);
         }}
         onFeatureClick={(target, info) => {
           clickAt(target.feature.x, target.feature.y, target, info.screen, info.world);
@@ -1158,7 +1135,7 @@ function tokenPx(element: HTMLElement, name: string): number {
   return Number.isFinite(value) ? value : 0;
 }
 
-/** A target's tooltip without its step, which the line beside the actions says in a game with no referee. */
+/** A target's tooltip without its step, which the line beside the actions says. */
 function describeWithoutStep(target: MapTarget, map: LevelMap): TargetDescription | null {
   return describeTarget(target.kind === 'cell' ? { ...target, direction: null } : target, map);
 }

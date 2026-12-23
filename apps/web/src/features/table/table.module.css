@@ -371,12 +371,51 @@
 }
 
 /*
- * The line beside the party's actions, in a game with no referee. It has its own row above them wherever the bar can't
+ * The line beside the party's actions. It has its own row above them wherever the bar can't
  * hold the actions' labels beside it, and the row keeps its height while it is empty, so nothing moves when a sentence
- * comes.
+ * comes. At a table with a referee the caller stands at the end of the row, so the actions have the bar to themselves.
  */
 .actions {
   display: grid;
+}
+
+.actionRow {
+  display: flex;
+  align-items: center;
+}
+
+.actionRow > .actionLine {
+  flex: 1;
+  min-width: 0;
+}
+
+.caller {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  gap: var(--space-2);
+  align-items: center;
+  padding-inline-end: var(--space-3);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.caller > [data-status-short] {
+  display: none;
+}
+
+@container (max-width: 760px) {
+  .caller > .callerText {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .caller > [data-status-short] {
+    display: inline;
+  }
 }
 
 .actionLine {
@@ -394,12 +433,12 @@
 }
 
 @container (min-width: 1000px) {
-  .actions {
+  .actions:not([data-caller]) {
     grid-template-columns: minmax(0, 3fr) minmax(0, 7fr);
     align-items: center;
   }
 
-  .actionLine {
+  .actions:not([data-caller]) > .actionLine {
     padding-block: 0;
   }
 }

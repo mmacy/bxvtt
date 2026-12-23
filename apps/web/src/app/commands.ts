@@ -370,6 +370,12 @@ function pump(store: TableStore, lane: Lane): void {
   while (lane.queue.length > 0) {
     const head = lane.queue[0];
     if (!head) break;
+    if (head.walk !== undefined && store.getState().walk?.id !== head.walk.id) {
+      // The walk ended while its step waited, so the party stays.
+      lane.queue.shift();
+      head.resolve({ status: 'skipped', reason: 'stale', message: 'The walk stopped.' });
+      continue;
+    }
     let message: string | null = null;
     let reason: SkipReason = 'stale';
     if (now - head.queuedAt >= QUEUED_COMMAND_MAX_WAIT_MS) {

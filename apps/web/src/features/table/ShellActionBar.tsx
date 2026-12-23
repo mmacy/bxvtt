@@ -14,8 +14,8 @@ import { ExploreActions, messageDuration, useMapFeedback } from '@/features/expl
 import styles from './table.module.css';
 
 /**
- * Who moves the party, for the action bar's status. In a narrow bar the kit hides the last span visually, so the
- * caller's dot carries the sentence as its tooltip, and a table with no caller shows a short form instead.
+ * Who moves the party, for the row over the actions, or for the action bar's status in a fight. A narrow row hides the
+ * last span visually, so the caller's dot has the sentence as its tooltip, and a table with no caller shows a short form.
  */
 function CallerStatus() {
   const { member, isMe } = useCaller();
@@ -59,10 +59,12 @@ function CallerStatus() {
 
 /**
  * The line beside the actions: the walk under way with **Stop**, what just happened, such as a refusal, or what the
- * control under the pointer does. It stays mounted while it is empty, so a screen reader hears the next refusal. The newest of the two things that happened
- * takes the line from the other.
+ * control under the pointer does. It stays mounted while it is empty, so a screen reader hears the next refusal. The
+ * newest of the two things that happened takes the line from the other. At a table with a referee a refusal shows beside
+ * the party on the map, so the line leaves it out.
  */
 function ActionLine() {
+  const noReferee = useNoReferee();
   const message = useMapFeedback((s) => s.message);
   const notice = useActionLine((s) => s.notice);
   const hint = useActionLine((s) => s.hint);
@@ -94,7 +96,7 @@ function ActionLine() {
     unlisted: true,
     run: endWalk,
   });
-  const said = message?.text ?? notice;
+  const said = (noReferee ? message?.text : null) ?? notice;
   if (walk !== null) {
     return (
       <div className={styles.actionLine}>
@@ -119,17 +121,30 @@ function ActionLine() {
 export function ShellActionBar() {
   const mode = useShownMode();
   const noReferee = useNoReferee();
+  const exploring = mode === 'exploring';
   const bar = (
-    <ActionBar aria-label="Party actions" status={noReferee ? undefined : <CallerStatus />}>
-      {mode === 'exploring' && <ExploreActions />}
+    <ActionBar aria-label="Party actions" status={noReferee || exploring ? undefined : <CallerStatus />}>
+      {exploring && <ExploreActions />}
       {(mode === 'encounter' || mode === 'battle') && <CombatActions />}
       {mode === 'tactical' && <TacticalActions />}
     </ActionBar>
   );
-  if (!noReferee) return bar;
+  if (noReferee)
+    return (
+      <div className={styles.actions}>
+        <ActionLine />
+        {bar}
+      </div>
+    );
+  if (!exploring) return bar;
   return (
-    <div className={styles.actions}>
-      <ActionLine />
+    <div className={styles.actions} data-caller="">
+      <div className={styles.actionRow}>
+        <ActionLine />
+        <div className={styles.caller}>
+          <CallerStatus />
+        </div>
+      </div>
       {bar}
     </div>
   );

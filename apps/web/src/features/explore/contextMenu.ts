@@ -33,8 +33,6 @@ export interface MenuTools {
   /** Left out for a person alone. */
   measureFrom?: (cell: { x: number; y: number }) => void;
   move: (direction: Direction) => void;
-  /** Whether a step toward a shut door opens it and the party stays, as in a game with no referee. */
-  opensOnly?: boolean;
 }
 
 export interface RefereeMenu {
@@ -180,7 +178,7 @@ export function mapMenuEntries(input: MapMenuInput): MenuEntry[] {
       const shut = side?.kind === 'door' && side.door_open !== true;
       groups.push([
         {
-          ...(tools.opensOnly === true && shut
+          ...(shut
             ? { label: 'Open door', icon: 'door-open' as const }
             : { label: `Step ${directionLabel(direction).toLowerCase()}`, icon: 'footprints' as const }),
           onSelect: () => tools.move(direction),

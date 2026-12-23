@@ -1,6 +1,6 @@
 /**
- * A walk that this browser takes the party on, one ordinary step at a time, in a game with no referee. The table store
- * holds it, so any other command of this person ends it. The feature that has the map finds the way and sends the steps.
+ * A walk that this browser takes the party on, one ordinary step at a time. The table store holds it,
+ * so any other command of this person ends it. The feature that has the map finds the way and sends the steps.
  */
 import type { ActedFirst, FeedEntry, TableDetail, WalkStep } from '@bxvtt/shared/protocol';
 

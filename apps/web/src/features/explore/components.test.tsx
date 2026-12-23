@@ -135,13 +135,17 @@ describe('MapStage', () => {
       fireEvent.keyDown(screen.getByRole('application', { name: /Dungeon map/ }), { key, code: key, repeat });
     }
 
-    it('opens the door, then steps through it', async () => {
+    it('opens the door and stays, and goes through with the next press', async () => {
       const { snapshot, game } = exploring();
       addNorthDoor(snapshot);
       const api = createFakeApi();
       const open = opened(game);
       api.sendCommand.mockResolvedValue(result(open));
       renderWithTable(<MapStage />, { snapshot, api });
+      press();
+      await waitFor(() => expect(sent(api)).toEqual(['open_door']));
+      await act(async () => {});
+      expect(sent(api)).toEqual(['open_door']);
       press();
       await waitFor(() => expect(sent(api)).toEqual(['open_door', 'move_party']));
       expect(api.sendCommand).toHaveBeenNthCalledWith(
@@ -201,7 +205,9 @@ describe('MapStage', () => {
       press('ArrowUp', true);
       expect(sent(api)).toEqual(['open_door']);
       await act(async () => answer(result(opened(game))));
-      await waitFor(() => expect(sent(api)).toEqual(['open_door', 'move_party']));
+      press('ArrowUp', true);
+      await act(async () => {});
+      expect(sent(api)).toEqual(['open_door']);
     });
 
     it("sends nothing and says so when the party has seen the door's trap spring", async () => {
@@ -217,7 +223,7 @@ describe('MapStage', () => {
     });
 
     it.each([['found' as const], ['removed' as const]])(
-      'opens a door whose trap can no longer go off, and steps through (%s)',
+      'opens a door whose trap can no longer go off (%s)',
       async (trap) => {
         const { snapshot, game } = exploring();
         addNorthDoor(snapshot, { trap_state: trap });
@@ -225,7 +231,7 @@ describe('MapStage', () => {
         api.sendCommand.mockResolvedValue(result(opened(game)));
         renderWithTable(<MapStage />, { snapshot, api });
         press();
-        await waitFor(() => expect(sent(api)).toEqual(['open_door', 'move_party']));
+        await waitFor(() => expect(sent(api)).toEqual(['open_door']));
       },
     );
 
@@ -236,7 +242,7 @@ describe('MapStage', () => {
       api.sendCommand.mockResolvedValue(result(opened(game)));
       renderWithTable(<MapStage />, { snapshot, api });
       press();
-      await waitFor(() => expect(sent(api)).toEqual(['open_door', 'move_party']));
+      await waitFor(() => expect(sent(api)).toEqual(['open_door']));
     });
 
     it("stays put when the door's trap carries the party away from it", async () => {
@@ -2173,16 +2179,11 @@ describe('ExploreActions', () => {
     expect(within(menu).queryByRole('menuitem', { name: /Move the party/ })).toBeNull();
   });
 
-  it('offers the way back to town only where the player view says the party can travel, with Shift+R', async () => {
+  it('returns to town with Shift+R where the player view says the party can travel', async () => {
     const { snapshot } = exploring();
-    if (snapshot.game) snapshot.game.view.can_travel_to_town = false;
-    const { unmount } = renderWithTable(<Bar />, { snapshot });
-    expect(screen.queryByRole('button', { name: 'Return to town' })).toBeNull();
-    unmount();
-    const atEntrance = exploring().snapshot;
-    if (atEntrance.game) atEntrance.game.view.can_travel_to_town = true;
+    if (snapshot.game) snapshot.game.view.can_travel_to_town = true;
     const api = createFakeApi();
-    const game = atEntrance.game;
+    const { game } = snapshot;
     if (game === null) throw new Error('The fixture has no game.');
     api.sendCommand.mockResolvedValue(result(game, { events: [] }));
     const { user } = renderWithTable(
@@ -2190,9 +2191,10 @@ describe('ExploreActions', () => {
         <ShortcutLayer />
         <Bar />
       </>,
-      { snapshot: atEntrance, api },
+      { snapshot, api },
     );
-    expect(screen.getByRole('button', { name: 'Return to town' })).toBeInTheDocument();
+    // The room's row has the button.
+    expect(screen.queryByRole('button', { name: 'Return to town' })).toBeNull();
     await user.keyboard('{Shift>}R{/Shift}');
     await waitFor(() =>
       expect(api.sendCommand).toHaveBeenCalledWith(

@@ -78,16 +78,69 @@ export function stoodOn(view: PlayerView, history: readonly PartyLocation[] = []
 }
 
 export interface RouteOptions {
-  /** The party's locations that this browser saw, for {@link stoodOn}. */
+  /** The party's locations that this browser saw, for {@link beenThrough}. */
   history?: readonly PartyLocation[];
-  /** What is known of the level's doors, by edge key. A walk goes around a door that wouldn't open when it can. */
+  /** What is known of the level's doors, by edge key. */
   doors?: (edge: string) => DoorLore | undefined;
 }
 
 /**
- * The shortest way from the party's square to the nearest of the goals, or `null` when the party knows none. A shut door is
- * part of a way, whether or not it opens. The way goes around a door that wouldn't open and a trap that sprang while
- * another way is known. Of two ways of one length, it takes the straighter.
+ * Tells which doors of the party's level the party has gone through. The view doesn't say, but it lists the squares that
+ * the party walked in the order of its first visits. A square that the party came to on foot has a neighbor that it walked
+ * earlier, so when the only such neighbor is across the door, the party came through the door. When there is another one,
+ * the party may have gone around, and only this browser's record of the step through the door counts. A walk then goes
+ * around too, or stops one door early.
+ *
+ * @returns Whether the party has gone through the door between two squares.
+ */
+export function beenThrough(
+  view: PlayerView,
+  history: readonly PartyLocation[] = [],
+): (from: Square, to: Square) => boolean {
+  const here = partyLevel(view);
+  if (here === null) return () => false;
+  const { level } = here;
+  const stood = stoodOn(view, history);
+  const order = new Map(level.cells.map(([x, y], index) => [key(x, y), index]));
+  const crossed = new Set<string>();
+  history.forEach((past, index) => {
+    const next = history[index + 1];
+    if (
+      next?.position &&
+      past.position &&
+      [past, next].every(
+        (each) => each.dungeon_id === level.dungeon_id && each.level_number === level.level_number,
+      )
+    )
+      crossed.add([past.position, next.position].map(([x, y]) => key(x, y)).join(' '));
+  });
+  /** Whether the party first came to `square` from `neighbor`. */
+  const cameFrom = (square: Square, neighbor: Square): boolean => {
+    const at = order.get(key(square[0], square[1])) ?? 0;
+    if (level.transitions.some((transition) => same(transition.position, square))) return false;
+    const earlier = DIRECTIONS.filter((direction) => {
+      const edge = level.edges[edgeKey(square[0], square[1], direction)];
+      const beside = order.get(key(square[0] + VECTOR[direction][0], square[1] + VECTOR[direction][1]));
+      return edge !== undefined && edge.kind !== 'wall' && beside !== undefined && beside < at;
+    });
+    const [only] = earlier;
+    return (
+      only !== undefined &&
+      earlier.length === 1 &&
+      same([square[0] + VECTOR[only][0], square[1] + VECTOR[only][1]], neighbor)
+    );
+  };
+  return (from, to) => {
+    const [a, b] = [key(from[0], from[1]), key(to[0], to[1])];
+    if (!stood.has(a) || !stood.has(b)) return false;
+    return crossed.has(`${a} ${b}`) || crossed.has(`${b} ${a}`) || cameFrom(from, to) || cameFrom(to, from);
+  };
+}
+
+/**
+ * The shortest way from the party's square to the nearest of the goals, or `null` when the party knows none. While another
+ * way is known, it goes around a shut door that the party hasn't been through or that wouldn't open, and around a trap
+ * that sprang. Of two ways of one length, it takes the straighter.
  *
  * @param view - The player view.
  * @param goals - The squares to reach.
@@ -110,6 +163,11 @@ export function findRoute(
         : [],
     ),
   );
+  const through = beenThrough(view, options.history);
+  const beside = (from: Square, direction: Direction): Square => [
+    from[0] + VECTOR[direction][0],
+    from[1] + VECTOR[direction][1],
+  ];
   const edgeAt = (from: Square, direction: Direction, careful: boolean): EdgeView | null => {
     const name = edgeKey(from[0], from[1], direction);
     const edge = level.edges[name];
@@ -117,7 +175,8 @@ export function findRoute(
     if (!careful) return edge;
     const lore = options.doors?.(name);
     const shut = edge.kind === 'door' && edge.door_open !== true;
-    if (edge.trap_state === 'sprung' || (shut && (lore?.locked === true || lore?.stuck === true)))
+    if (edge.trap_state === 'sprung') return null;
+    if (shut && (lore?.locked === true || lore?.stuck === true || !through(from, beside(from, direction))))
       return null;
     return edge;
   };
@@ -129,7 +188,7 @@ export function findRoute(
       const from = queue[i];
       if (from === undefined) break;
       for (const direction of DIRECTIONS) {
-        const next: Square = [from[0] + VECTOR[direction][0], from[1] + VECTOR[direction][1]];
+        const next = beside(from, direction);
         const name = key(next[0], next[1]);
         if (!cells.has(name) || distance.has(name) || edgeAt(from, direction, careful) === null) continue;
         distance.set(name, (distance.get(key(from[0], from[1])) ?? 0) + 1);
@@ -139,7 +198,6 @@ export function findRoute(
     const length = distance.get(key(at[0], at[1]));
     if (length === undefined) continue;
     let left: number = length;
-    const stood = stoodOn(view, options.history);
     const steps: RouteStep[] = [];
     let from = at;
     let heading = facing;
@@ -154,14 +212,12 @@ export function findRoute(
       );
       const edge = direction === undefined ? null : edgeAt(from, direction, careful);
       if (direction === undefined || edge === null) return null;
-      const to: Square = [from[0] + VECTOR[direction][0], from[1] + VECTOR[direction][1]];
+      const to = beside(from, direction);
       steps.push({
         direction,
         to,
         door:
-          edge.kind === 'door' && edge.door_open !== true
-            ? { edge, beenThrough: stood.has(key(from[0], from[1])) && stood.has(key(to[0], to[1])) }
-            : null,
+          edge.kind === 'door' && edge.door_open !== true ? { edge, beenThrough: through(from, to) } : null,
       });
       from = to;
       heading = direction;

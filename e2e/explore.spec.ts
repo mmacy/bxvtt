@@ -301,7 +301,7 @@ test.describe('exploration', () => {
     expectNoRawText(lines, "Sam's feed after the doors");
   });
 
-  test('walking into a closed door opens it and steps through, and a stuck door keeps the party where it is', async ({
+  test('walking into a closed door opens it, the next press goes through, and a stuck door stays shut', async ({
     crew,
   }) => {
     const setup = await dungeonTable(crew, { seed: 1981 });
@@ -309,9 +309,13 @@ test.describe('exploration', () => {
     const place = placer(setup);
     await lightTorch(sam.page);
 
-    // The chapter house's south door, from the corridor below it. One press opens the door and steps through.
+    // The chapter house's south door, from the corridor below it. One press opens the door, and the
+    // next one steps through.
     await place(12, 15, 'north');
     await dungeonMap(sam.page).focus();
+    await sam.page.keyboard.press('ArrowUp');
+    await expect(scenePanel(sam.page).getByText('A door to the north is open.')).toBeVisible();
+    await expectPartyAt(sam.page, 12, 15);
     await sam.page.keyboard.press('ArrowUp');
     await expectPartyAt(sam.page, 12, 14);
     const entries = (await sam.client.getFeed(table.id)).entries.filter((entry) => entry.kind === 'game');

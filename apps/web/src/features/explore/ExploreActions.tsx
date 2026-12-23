@@ -11,7 +11,6 @@ import {
   useTableUi,
   type ActionDefinition,
   useAlone,
-  useNoReferee,
   useTableStoreApi,
 } from '@/app';
 import { ActionBarDivider, ActionBarItem, ActionBarMenu, Button, type IconName, type MenuEntry } from '@/ui';
@@ -176,8 +175,8 @@ function DirectAction({ id, label, icon, keys, run, loading }: DirectActionProps
 }
 
 /**
- * `Shift` `R` in a game with no referee: at the way out the party returns to town, and elsewhere it walks to the way out
- * and stops there. The room's row has the button.
+ * `Shift` `R`: at the way out the party returns to town, and elsewhere it walks to the way out and stops there. The
+ * room's row has the button.
  */
 function TownKey({ enabled, run }: { enabled: boolean; run: () => void }) {
   const definition = { id: 'explore.town', label: 'Return to town', group: 'Party' };
@@ -187,8 +186,8 @@ function TownKey({ enabled, run }: { enabled: boolean; run: () => void }) {
 }
 
 /**
- * The action bar in `exploring` mode: search, listen, light, rest, and, when they apply here, treasure, stairs,
- * and the way back to town, whose place **Go to** takes in a game with no referee. "Other" lists every other legal command, each with a form built from its schema.
+ * The action bar in `exploring` mode: search, listen, light, rest, and, when they apply here, treasure, stairs, and
+ * **Go to**. "Other" lists every other legal command, each with a form built from its schema.
  */
 export function ExploreActions() {
   const ctx = useActionContext();
@@ -198,7 +197,6 @@ export function ExploreActions() {
   const openSheet = useTableUi((s) => s.openCharacterSheet);
   const setDiceOpen = useTableUi((s) => s.setDiceOpen);
   const alone = useAlone();
-  const noReferee = useNoReferee();
   const store = useTableStoreApi();
   const { walkTo } = useWalk();
   const { pendingType, send } = useExploreSend();
@@ -268,7 +266,7 @@ export function ExploreActions() {
 
   if (ctx === null || location?.kind !== 'dungeon') return null;
   const canTravel = atTheWayBack && ctx.can('travel_to_town');
-  const canWalk = noReferee && ctx.here?.exploring === true && ctx.can('move_party');
+  const canWalk = ctx.here?.exploring === true && ctx.can('move_party');
   const options = canWalk ? routeOptions(store) : {};
   const places: MenuEntry[] = canWalk
     ? placesToGo(ctx.view, options).map((place) => ({
@@ -337,13 +335,13 @@ export function ExploreActions() {
         reason={restPermission.allowed ? null : restPermission.reason}
         loading={pendingType === 'rest'}
       />
-      {(treasure.length > 0 || stairs.length > 0 || canTravel || noReferee) && <ActionBarDivider />}
+      {(treasure.length > 0 || stairs.length > 0 || places.length > 0) && <ActionBarDivider />}
       {treasure.length > 0 && (
         <MenuAction
           id="explore.treasure"
           label={treasureMenuLabel(ctx.here)}
           icon="chest"
-          keys={noReferee ? 'shift+g' : 'g'}
+          keys="shift+g"
           items={treasure}
           reason={null}
           loading={
@@ -363,35 +361,16 @@ export function ExploreActions() {
           loading={pendingType === 'use_stairs'}
         />
       )}
-      {noReferee && (
-        <>
-          <MenuAction
-            id="explore.goto"
-            label="Go to"
-            icon="footprints"
-            keys="g"
-            items={places}
-            reason={null}
-          />
-          <TownKey
-            enabled={canTravel || out !== null}
-            run={() => {
-              if (canTravel) void send({ command_type: 'travel_to_town' });
-              else if (out !== null && store.getState().walk?.to.kind !== 'way_out') walkTo(out);
-            }}
-          />
-        </>
+      {places.length > 0 && (
+        <MenuAction id="explore.goto" label="Go to" icon="route" keys="g" items={places} reason={null} />
       )}
-      {!noReferee && canTravel && (
-        <DirectAction
-          id="explore.town"
-          label="Return to town"
-          icon="town"
-          keys="shift+r"
-          run={() => void send({ command_type: 'travel_to_town' })}
-          loading={pendingType === 'travel_to_town'}
-        />
-      )}
+      <TownKey
+        enabled={canTravel || out !== null}
+        run={() => {
+          if (canTravel) void send({ command_type: 'travel_to_town' });
+          else if (out !== null && store.getState().walk?.to.kind !== 'way_out') walkTo(out);
+        }}
+      />
       <ActionBarDivider />
       <MenuAction
         id="explore.other"

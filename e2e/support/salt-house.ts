@@ -9,9 +9,10 @@
  * y 2:        D     O        the stairs down, and the office behind a locked door
  * ```
  */
+import type { AdventureDocument } from '@bxvtt/shared/protocol';
 import type { Actor } from './fixtures';
 import { startGameWithNoReferee, type GameSetup, type StartedGame } from './game';
-import { enterDungeon } from './table';
+import { enterDungeon, setupTable } from './table';
 
 const open = { kind: 'open' };
 const door = (fields: object = {}) => ({ kind: 'door', door: { kind: 'normal', ...fields } });
@@ -112,4 +113,28 @@ export async function gameInTheSaltHouse(setup: { starter: Actor; friends?: Acto
   const started = await startGameWithNoReferee(options);
   const game = await enterDungeon(setup.starter.client, started.tableId, 'salt_house');
   return { ...started, game };
+}
+
+/** Starts the salt house at a table with a referee, where the first player is the caller. */
+export async function tableInTheSaltHouse(setup: {
+  referee: Actor;
+  caller: Actor;
+  player: Actor;
+}): Promise<{ tableId: string; path: string }> {
+  copies += 1;
+  const { referee, caller, player } = setup;
+  const { table, path } = await setupTable({
+    referee,
+    players: [caller, player],
+    party: [
+      { owner: caller, name: 'Flarg', classId: 'fighter' },
+      { owner: player, name: 'Clarence', classId: 'cleric' },
+    ],
+    start: false,
+  });
+  const document = saltHouse(`The salt house ${process.pid}-${copies}`) as unknown as AdventureDocument;
+  const { id: adventure_id } = await referee.client.uploadAdventure(table.id, document);
+  await referee.client.startGame(table.id, { adventure_id, seed: 7 });
+  await enterDungeon(caller.client, table.id, 'salt_house');
+  return { tableId: table.id, path };
 }

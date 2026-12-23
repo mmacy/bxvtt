@@ -113,7 +113,7 @@ export interface TableData {
   pendingCommand: string | null;
   /** The `command_type` of each action waiting to send after the command in flight, oldest first. */
   queuedCommands: string[];
-  /** The walk that this browser is taking the party on, or `null`. Only in a game with no referee. */
+  /** The walk that this browser is taking the party on, or `null`. */
   walk: OwnWalk | null;
   /** The table's pending requests to rejoin as an existing member. Referees only; empty for a player. */
   rejoinRequests: RejoinRequestSummary[];

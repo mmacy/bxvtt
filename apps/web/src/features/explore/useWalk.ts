@@ -1,5 +1,5 @@
 /**
- * Walks the party to a place it knows, in a game with no referee. A walk is a run of ordinary steps through the app's
+ * Walks the party to a place it knows. A walk is a run of ordinary steps through the app's
  * send lane, so bxapi judges each one and counts its time. The walk ends at its place, and sooner when bxapi refuses a
  * step, when a step does more than move the party, when the party enters a room for the first time, when the text of a
  * room or of a thing in it changes, in front of a shut door that the party hasn't been through, and as soon as anyone
@@ -74,6 +74,22 @@ function lateText(store: TableStore, result: SendResult): string | null {
   return walkStoppedText(table, over.stoppedBy);
 }
 
+/** Waits until no command of this browser is on its way or waiting. */
+function settled(store: TableStore): Promise<void> {
+  const idle = () => {
+    const { pendingCommand, queuedCommands } = store.getState();
+    return pendingCommand === null && queuedCommands.length === 0;
+  };
+  if (idle()) return Promise.resolve();
+  return new Promise((resolve) => {
+    const off = store.subscribe(() => {
+      if (!idle()) return;
+      off();
+      resolve();
+    });
+  });
+}
+
 /** Sends the steps of a walk until it ends. */
 async function run(store: TableStore, walk: OwnWalk, send: Send, mayOpen: () => boolean): Promise<void> {
   const step: WalkStep = {
@@ -83,6 +99,8 @@ async function run(store: TableStore, walk: OwnWalk, send: Send, mayOpen: () => 
     to: walk.to,
   };
   const isOn = () => store.getState().walk?.id === walk.id;
+  const refereed = store.getState().table?.kind !== 'no_referee';
+  let revision: number | null = null;
   let most = Infinity;
   let last = 0;
   while (isOn()) {
@@ -91,6 +109,9 @@ async function run(store: TableStore, walk: OwnWalk, send: Send, mayOpen: () => 
       await new Promise((resolve) => setTimeout(resolve, wait));
       if (!isOn()) return;
     }
+    // The way starts where the action on its way leaves the party.
+    await settled(store);
+    if (!isOn()) return;
     const game = store.getState().game;
     const here = game === null ? null : partyLevel(game.view);
     if (
@@ -101,6 +122,11 @@ async function run(store: TableStore, walk: OwnWalk, send: Send, mayOpen: () => 
       here.level.level_number !== walk.level_number
     )
       return;
+    // At a table with a referee the server refuses no step because of what someone else did, so the browser stops here.
+    if (refereed && revision !== null && game.revision !== revision) {
+      useActionLine.getState().setNotice(GAME_CHANGED);
+      return;
+    }
     const route = findRoute(game.view, walk.goals, routeOptions(store));
     const next = route?.[0];
     // Each step has to bring the party nearer, so a walk can't go on forever.
@@ -127,7 +153,8 @@ async function run(store: TableStore, walk: OwnWalk, send: Send, mayOpen: () => 
       return;
     }
     // The answer's own view, because a friend's act may have changed the store since.
-    const view = result.result.game.view;
+    const { view } = result.result.game;
+    revision = result.result.game.revision;
     const known = new Set(here.level.areas.map((area) => area.id));
     if (!isPlainStep(result.result.events, (id) => known.has(id))) return;
     const now = partyLevel(view);

@@ -1,13 +1,13 @@
 /**
- * Moving in a game with no referee: a walk to a known place and what stops it, **Go to**, and doors. The specs play the
- * salt house, a small invented adventure (`support/salt-house.ts`).
+ * Moving: a walk to a known place and what stops it, **Go to**, and doors, in a game with no referee and at a table with
+ * one. The specs play the salt house, a small invented adventure (`support/salt-house.ts`).
  */
 import type { Page } from '@playwright/test';
 import { expect, test } from './support/fixtures';
 import { openGame } from './support/game';
 import { dungeonMap, expectPartyAt, partyActions, scenePanel } from './support/map';
-import { gameInTheSaltHouse } from './support/salt-house';
-import { send } from './support/table';
+import { gameInTheSaltHouse, tableInTheSaltHouse } from './support/salt-house';
+import { openTable, send } from './support/table';
 
 /** The line beside the actions. */
 const line = (page: Page) => page.locator('[data-status-line]');
@@ -200,5 +200,52 @@ test("a friend's screen follows a walk, has no Stop for it, and an act of the fr
     .toBe(true);
   await expect(line(wren.page)).toHaveText('Bo acted first.');
   const { position } = (await wren.client.getGame(tableId)).view.location;
+  expect(position?.[0]).toBeGreaterThan(0);
+});
+
+test('at a table with a referee the caller walks, a door takes two inputs, and another player gets no walk', async ({
+  crew,
+}) => {
+  const ruth = await crew.person('Ruth');
+  const sam = await crew.person('Sam');
+  const pim = await crew.person('Pim');
+  const { path, tableId } = await tableInTheSaltHouse({ referee: ruth, caller: sam, player: pim });
+  const { page } = sam;
+  await openTable(page, path);
+  await openTable(pim.page, path);
+  await expectPartyAt(page, 0, 1);
+
+  // Pim may not move the party, so a click on a far square does nothing.
+  await clickSquare(pim.page, 6, 0);
+  await expect(partyActions(pim.page).getByRole('button', { name: 'Go to' })).toHaveCount(0);
+  await expect(line(pim.page)).toHaveText('');
+  await expectPartyAt(page, 0, 1);
+
+  await pointAt(page, 6, 0);
+  await expect(line(page)).toHaveText('Walk here.');
+  await clickSquare(page, 6, 0);
+  await expect(line(page).getByRole('button', { name: 'Stop' })).toBeVisible();
+  await expectPartyAt(page, 6, 1);
+  await step(page, 'ArrowUp');
+  await expect(scenePanel(page).getByText('A door to the east is open.')).toBeVisible();
+  await expectPartyAt(page, 6, 1);
+  await clickSquare(page, 1, 0);
+  await expectPartyAt(page, 7, 1);
+
+  // The referee turns the party around, and the walk ends.
+  crew.allowIssues(/409/);
+  await goTo(page, 'The way back to town');
+  await expect(line(page)).toContainText('Walking to the way back to town.');
+  await expect
+    .poll(async () => {
+      const game = await ruth.client.getGame(tableId);
+      const result = await ruth.client
+        .sendCommand(tableId, { command_type: 'turn_party', facing: 'south' }, game.revision)
+        .catch(() => null);
+      return result?.accepted ?? false;
+    })
+    .toBe(true);
+  await expect(line(page)).toHaveText('The game changed before you acted.');
+  const { position } = (await sam.client.getGame(tableId)).view.location;
   expect(position?.[0]).toBeGreaterThan(0);
 });

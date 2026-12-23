@@ -2,9 +2,8 @@
  * The one way the party steps a square, for every control that moves it: the arrow keys, a click on the map, the
  * map's context menu, the command palette, and the scene panel's passages.
  *
- * A step toward a closed door opens the door with `open_door`. In a game with no referee the party then stays, so
- * whatever the opened door brings arrives before the choice to go in, and the next step goes through. At a table with a
- * referee the step goes through once bxapi has opened the door. bxapi decides whether the door opens: a stuck, locked,
+ * A step toward a closed door opens the door with `open_door`, and the party stays, so whatever the opened door brings
+ * arrives before the choice to go in. The next step goes through. bxapi decides whether the door opens: a stuck, locked,
  * held, or gated door refuses, and its refusal shows where a blocked step's does, while the party stays where it is. The
  * client never guesses at a door's state beyond what the player view states. A step toward a door whose trap the party
  * has seen spring sends nothing and says so.
@@ -12,7 +11,7 @@
 import type { PlayerView } from '@bxvtt/shared/protocol';
 import { directionLabel } from '@bxvtt/shared/text';
 import { useCallback } from 'react';
-import { canSendCommand, useNoReferee, usePermissionContext, useTableStoreApi, type TableStore } from '@/app';
+import { canSendCommand, usePermissionContext, useTableStoreApi, type TableStore } from '@/app';
 import type { Direction } from '@/map';
 import { doorsHere, partyEdge } from './actions';
 import { useMapFeedback } from './feedback';
@@ -102,7 +101,6 @@ export function useMoveParty(): (direction: Direction, options?: MoveOptions) =>
   const permissions = usePermissionContext();
   const say = useMapFeedback((s) => s.say);
   const bumpInto = useMapFeedback((s) => s.bumpInto);
-  const noReferee = useNoReferee();
   return useCallback(
     async (direction: Direction, options: MoveOptions = {}) => {
       // A repeat of the key that opens a door would send a second `open_door`, or step before the door opens.
@@ -124,13 +122,10 @@ export function useMoveParty(): (direction: Direction, options?: MoveOptions) =>
           );
           if (opened.status !== 'accepted' || !stepsThrough(store.getState(), direction, view.location))
             return 'step';
-          if (noReferee) return 'door';
-          // The step after the door is deliberate, so the app's pacing delays it instead of dropping it.
-          await send({ command_type: 'move_party', direction }, { feedback: 'map' });
+          return 'door';
         } finally {
           opening.delete(store);
         }
-        return 'step';
       }
       await send(
         { command_type: 'move_party', direction },
@@ -138,6 +133,6 @@ export function useMoveParty(): (direction: Direction, options?: MoveOptions) =>
       );
       return 'step';
     },
-    [send, store, permissions, say, bumpInto, noReferee],
+    [send, store, permissions, say, bumpInto],
   );
 }
