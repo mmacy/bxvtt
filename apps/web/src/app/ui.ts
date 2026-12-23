@@ -77,6 +77,10 @@ export interface TableUiState {
   shortcutsOpen: boolean;
   setShortcutsOpen: (open: boolean) => void;
 
+  /** Whether the dice tray shows under the story of a person who plays alone, where there is no message box. */
+  diceOpen: boolean;
+  setDiceOpen: (open: boolean) => void;
+
   paletteOpen: boolean;
   setPaletteOpen: (open: boolean) => void;
 
@@ -87,6 +91,7 @@ export interface TableUiState {
 const CLOSED = {
   sheetMemberId: null,
   sheetTab: null,
+  diceOpen: false,
   compendiumOpen: false,
   compendiumEntry: null,
   savesOpen: false,
@@ -113,6 +118,7 @@ export const useTableUi = create<TableUiState>()((set) => ({
         ? { compendiumOpen: false, compendiumEntry: null }
         : { compendiumOpen: true, compendiumEntry: null },
     ),
+  setDiceOpen: (open) => set({ diceOpen: open }),
   setCompendiumOpen: (open) =>
     set(open ? { compendiumOpen: true } : { compendiumOpen: false, compendiumEntry: null }),
   setSavesOpen: (open) => set({ savesOpen: open }),

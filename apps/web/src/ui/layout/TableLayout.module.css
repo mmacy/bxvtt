@@ -105,8 +105,9 @@
 }
 
 .pageStrip {
-  display: flex;
-  justify-content: center;
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
   padding: var(--space-2) 0;
 }
 
@@ -405,6 +406,7 @@
 }
 
 .actionDivider {
+  flex: none;
   width: 1px;
   height: 20px;
   margin: 0 var(--space-1);

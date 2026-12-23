@@ -1,8 +1,8 @@
 # bxvtt
 
-bxvtt is a browser-based virtual tabletop for the 1981 B/X (Basic and Expert) fantasy adventure rules. A referee and players connect in their browsers to share one dungeon map, marching order, chat feed, and party. The [bxapi](https://github.com/mmacy/bxapi) rules engine enforces the B/X rules, rolls every die, and stores characters, adventures, sessions, and saves, while bxvtt provides the multiplayer table around it.
+bxvtt is a browser-based virtual tabletop for the 1981 B/X (Basic and Expert) fantasy adventure rules. A referee and players connect in their browsers to share one dungeon map, marching order, chat, and party. The [bxapi](https://github.com/mmacy/bxapi) rules engine enforces the B/X rules, rolls every die, and stores characters, adventures, sessions, and saves, while bxvtt provides the multiplayer table around it.
 
-![A party of four exploring the first level of The Drowned Bell, with the scene panel open on a treasure and the marching order beside the map](docs/images/explore.webp)
+![A party of four exploring the first level of The Drowned Bell, with the room and the story at the left, a treasure in the room, and the marching order at the right](docs/images/explore.webp)
 
 - **Invited to play at someone's table?** You do not install anything. Open your referee's link in a desktop browser and read [Join a table and make a character](docs/playing/getting-started.md).
 - **Running a game or playing solo?** Follow [Quickstart](#quickstart) below to launch `bxapi` and `bxvtt` locally, then [Play over the internet](#play-over-the-internet) to invite friends.
@@ -76,7 +76,7 @@ Press `Ctrl+C` to close the tunnel when the session ends. When the tunnel URL ch
 Read the documentation at <https://mmacy.github.io/bxvtt/>, or browse the source in [`docs/`](docs/index.md):
 
 - **Getting started:** [Quickstart](docs/getting-started/quickstart.md) and [Play over the internet](docs/getting-started/share-online.md).
-- **Player guide:** [Join and make a character](docs/playing/getting-started.md), [Table screen and town](docs/playing/table-and-town.md), [Explore the dungeon](docs/playing/dungeon-exploration.md), [Encounters and battle](docs/playing/encounters-and-battle.md), [Feed, journal, and rules reference](docs/playing/chat-journal-compendium.md), and [Keyboard shortcuts](docs/playing/keyboard-shortcuts.md).
+- **Player guide:** [Join and make a character](docs/playing/getting-started.md), [Table screen and town](docs/playing/table-and-town.md), [Explore the dungeon](docs/playing/dungeon-exploration.md), [Encounters and battle](docs/playing/encounters-and-battle.md), [Story, journal, and rules reference](docs/playing/chat-journal-compendium.md), and [Keyboard shortcuts](docs/playing/keyboard-shortcuts.md).
 - **Referee guide:** [Set up a table and lobby](docs/refereeing/lobby-and-setup.md) and [Run the game behind the screen](docs/refereeing/running-the-game.md).
 - **Adventures:** [Included and custom adventures](docs/adventures/included-adventures.md) and [Author and validate adventures](docs/adventures/authoring-and-checking.md).
 - **Hosting and operations:** [Run and maintain a server](docs/hosting/running-a-server.md) and [Security and trust model](docs/hosting/security.md).

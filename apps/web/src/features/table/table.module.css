@@ -238,23 +238,30 @@
 }
 
 /*
- * On a map, the prompts sit clear of the map's chrome: below its toolbar and the referee's badge under it (76 px
- * together), and to the right of the scene panel (at most 380 px wide), so the level switcher and the scene stay
- * usable during a pick.
+ * On a map, the prompts sit below the map's bar and the referee's badge under it (76 px together), so the level
+ * switcher stays usable during a pick.
  */
 .overlayBelowChrome {
   top: calc(var(--space-3) + 76px);
-  left: min(calc(380px + 2 * var(--space-3)), 40%);
+  left: var(--space-3);
   right: var(--space-3);
   width: auto;
   transform: none;
 }
 
+.overlayBelowChrome > * {
+  max-width: 600px;
+}
+
 /*
- * On a compact stage, narrower than 800 px (breakpoints.stageCompact in tokens.ts), the level card and the journal
- * note span the stage and sit above the scene panel until they close.
+ * On a phone, narrower than 640 px (breakpoints.phone in tokens.ts), the scene panel is on the stage. The prompts sit
+ * clear of it, and the level card and the journal note span the stage and sit above it until they close.
  */
-@container tablestage (width < 800px) {
+@media (max-width: 639px) {
+  .overlayBelowChrome {
+    left: 40%;
+  }
+
   .overlaySpan {
     left: var(--space-3);
     right: var(--space-3);
@@ -274,10 +281,9 @@
 }
 
 /*
- * On a compact stage, the notice that only one person is left takes the top of the stage, and the scene panel starts
- * under it.
+ * On a phone, the notice that only one person is left takes the top of the stage, and the scene panel starts under it.
  */
-@container tablestage (width < 800px) {
+@media (max-width: 639px) {
   .overlayNotice {
     top: var(--space-3);
   }
@@ -344,6 +350,58 @@
   background: var(--color-surface-2);
   box-shadow: var(--glow-accent), var(--shadow-2);
   color: var(--color-text-strong);
+}
+
+/* The page column: the room takes what it needs up to a limit of its own, and the story takes the rest. */
+.page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.pageStory {
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+.pageNote {
+  display: inline-flex;
+  border-radius: var(--radius-pill);
+}
+
+/*
+ * The line beside the party's actions, in a game with no referee. It has its own row above them wherever the bar can't
+ * hold the actions' labels beside it, and the row keeps its height while it is empty, so nothing moves when a sentence
+ * comes.
+ */
+.actions {
+  display: grid;
+}
+
+.actionLine {
+  display: flex;
+  align-items: center;
+  min-height: calc(var(--text-sm) * var(--leading-snug) + 2 * var(--space-1));
+  padding: var(--space-1) var(--space-3) 0;
+}
+
+@container (max-width: 480px) {
+  /* A refusal takes two lines on a phone. */
+  .actionLine {
+    min-height: calc(2 * var(--text-sm) * var(--leading-snug) + var(--space-1));
+  }
+}
+
+@container (min-width: 1000px) {
+  .actions {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 7fr);
+    align-items: center;
+  }
+
+  .actionLine {
+    padding-block: 0;
+  }
 }
 
 /* Action bar */

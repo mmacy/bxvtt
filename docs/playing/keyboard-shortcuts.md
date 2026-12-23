@@ -16,7 +16,8 @@ Press `?` on any screen to inspect the shortcuts active right now, or press `Ctr
 | `Ctrl+K` | Open the command palette to search and run actions. |
 | `B` | Open or close the rules reference. |
 | `Ctrl+S` | Save the game immediately. |
-| `Alt+1`, `Alt+2`, `Alt+3` | Open the **Party**, **Feed**, or **Journal** dock tab. In a battle on a grid, `Alt+1` opens the **Battle** tab, which replaces **Party**. |
+| `Alt+1`, `Alt+3` | Open the **Party** or **Journal** dock tab. In a battle on a grid, `Alt+1` opens the **Battle** tab, which replaces **Party**. |
+| `Alt+2` | Fold the room and story into a strip, or open them. On a phone, open the **Story** tab. |
 | `Alt+4` | Open the **Referee** dock tab (referee with the referee lens on). |
 | `Shift+L` | Turn the referee lens on or off (referee only). |
 | `Shift+M` | Open or close the adventure module (referee with the referee lens on). |
@@ -48,7 +49,7 @@ In a battle on a grid, the map tools are hidden, and their keys do nothing. Thos
 | `S`, `L`, `T`, `Z` | While exploring: **Search**, **Listen**, **Light**, or **Rest**. |
 | `G`, `U`, `M` | While exploring: **Treasure**, use stairs/transitions, or open **Other**. |
 | `Shift+R` | While exploring: **Return to town** from the dungeon entrance. |
-| `I` | While exploring: open the scene panel and move focus to it. |
+| `I` | While exploring: move focus to the room's name, at the top of the page column or in the scene panel on a phone. |
 
 ## Encounters and battle
 
@@ -99,11 +100,11 @@ With the board focused:
 
 The board announces what is at the cursor, where it is relative to the selected character, and what `Enter` does, such as "Goblin 1, 2 squares north and 1 east of Wren. Enter attacks with the sword." The cursor's square also shows the tip that the pointer shows there.
 
-## Feed and compendium
+## Story and compendium
 
 | Keys | Action |
 | --- | --- |
-| `Enter`, `Shift+Enter` | In the feed composer: send message, or insert a newline. |
+| `Enter`, `Shift+Enter` | In the story's message box: send message, or insert a newline. |
 | `/` | Inside the open compendium: jump to the search input. |
 | `Alt+Left`, `Alt+Right` | Inside the open compendium: step back or forward in history. |
 | `Esc` | Inside the open compendium: clear search query, or close the drawer. |

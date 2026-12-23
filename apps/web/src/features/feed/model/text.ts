@@ -34,6 +34,21 @@ export function startedAdventureName(entry: SystemEntry): string | null {
   return entry.code === 'game_started' ? param(entry, 'adventure_name') : null;
 }
 
+/** The sentence for a restored save. A game's own save and one that someone named read differently. */
+function restoredSentence(entry: SystemEntry, lead: string): string {
+  const label = param(entry, 'label');
+  if (label === null) return `${lead} a save.`;
+  return AUTOSAVE_PREFIX.test(label)
+    ? `${lead} an autosave: ${lowerFirst(label.replace(AUTOSAVE_PREFIX, ''))}.`
+    : `${lead} the save “${label}”.`;
+}
+
+/** The sentence for a restored save in a game with no referee. A game's own save loses the word that marks it. */
+function restoredInGame(entry: SystemEntry, lead: string): string {
+  const label = param(entry, 'label');
+  return label === null ? `${lead} a save.` : `${lead} “${label.replace(AUTOSAVE_PREFIX, '')}”.`;
+}
+
 /** What a notice says in a game with no referee, or `null` where it says what it says at a table. */
 function gameSentence(entry: SystemEntry, nameOf: NameOf, ctx: TextContext, alone: boolean): string | null {
   const actor = nameOf(entry.user_id);
@@ -50,14 +65,8 @@ function gameSentence(entry: SystemEntry, nameOf: NameOf, ctx: TextContext, alon
     case 'game_started':
       // Alone, the divider above has everything there is to say.
       return alone ? '' : `${actor} began the adventure.`;
-    case 'save_restored': {
-      if (!alone) return null;
-      const label = param(entry, 'label');
-      if (label === null) return 'Play continues from a save.';
-      return AUTOSAVE_PREFIX.test(label)
-        ? `Play continues from an autosave: ${lowerFirst(label.replace(AUTOSAVE_PREFIX, ''))}.`
-        : `Play continues from the save “${label}”.`;
-    }
+    case 'save_restored':
+      return restoredInGame(entry, alone ? 'Play continues from' : `${actor} restored`);
     case 'seat_changed': {
       const userId = param(entry, 'user_id');
       if (userId === null) return null;
@@ -73,7 +82,7 @@ function gameSentence(entry: SystemEntry, nameOf: NameOf, ctx: TextContext, alon
 }
 
 /**
- * The sentence for a system notice, such as "Ruth saved the game: Before the crypt."
+ * The sentence for a system notice, such as "Ruth restored the save “Before the crypt”."
  *
  * @param entry - The notice.
  * @param nameOf - Names a user by ID.
@@ -107,23 +116,11 @@ export function systemSentence(entry: SystemEntry, nameOf: NameOf, ctx: TextCont
       return `${actor} started the game.`;
     case 'game_ended':
       return `${actor} ended the game and returned the table to the lobby.`;
-    case 'save_created': {
-      const label = param(entry, 'label');
-      if (entry.params.autosave === true) {
-        return label
-          ? `Autosaved: ${lowerFirst(label.replace(AUTOSAVE_PREFIX, ''))}.`
-          : 'Autosaved the game.';
-      }
-      // A label someone typed is a name, so it is quoted rather than run into the sentence.
-      return label ? `${actor} saved the game as “${label}”.` : `${actor} saved the game.`;
-    }
-    case 'save_restored': {
-      const label = param(entry, 'label');
-      if (label === null) return `${actor} restored a save.`;
-      return AUTOSAVE_PREFIX.test(label)
-        ? `${actor} restored an autosave: ${lowerFirst(label.replace(AUTOSAVE_PREFIX, ''))}.`
-        : `${actor} restored the save “${label}”.`;
-    }
+    case 'save_created':
+      // Saves have no line in the story. The person who saves reads a notice, and the saves dialog lists them.
+      return '';
+    case 'save_restored':
+      return restoredSentence(entry, `${actor} restored`);
     case 'seat_changed': {
       const member = memberName(param(entry, 'member_id'), ctx);
       const userId = param(entry, 'user_id');

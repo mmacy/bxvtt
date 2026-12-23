@@ -10,7 +10,7 @@ import { REPO_ROOT } from './support/env';
 import { expect, readFeedLines, test } from './support/fixtures';
 import { choose, screenshot } from './support/referee';
 import { stagedTable } from './support/states';
-import { ADVENTURES, openTable, send, setupTable } from './support/table';
+import { ADVENTURES, openTable, send, setupTable, openStory } from './support/table';
 import { openScene, scenePanel } from './support/map';
 import { AFTER_DELVE, purseOf, returnToTown, townTable } from './support/town';
 
@@ -253,7 +253,10 @@ test.describe('town', () => {
     await expect(marchingRow(alice.page, 'Flarg')).toHaveAccessibleDescription(/, (8|9|10) of 10 hit points/);
     // "Recently in town" leads with the rest itself (R-506).
     await expect(
-      stage(alice.page).getByRole('listitem').filter({ hasText: 'The party rests for a full day.' }).first(),
+      stage(alice.page)
+        .getByRole('listitem')
+        .filter({ hasText: /The party rests for a full day/ })
+        .first(),
     ).toBeVisible();
 
     // The inn's page returns to the square, and focus goes back to the card that opened it.
@@ -280,8 +283,8 @@ test.describe('town', () => {
       await expect(page.getByRole('application', { name: /^Dungeon map/ })).toBeVisible();
     }
     // The day's rest reads in a few lines: one for the rations, none for members who regain nothing (R-505).
-    await alice.page.getByRole('tab', { name: /^Feed/ }).click();
-    await expect(alice.page.getByRole('region', { name: 'Feed entries' })).toBeVisible();
+    await openStory(alice.page);
+    await expect(alice.page.getByRole('region', { name: 'Story' })).toBeVisible();
     const lines = (await readFeedLines(alice.page)).join('\n');
     expect(lines).toContain("The party eats and drinks the day's rations.");
     expect(lines).not.toContain('regains no hit points');
@@ -417,7 +420,7 @@ test.describe('town', () => {
   });
 
   // The notice's button goes when Tinks can move again, and the party panel's row for Tinks isn't showing: at
-  // 390 px it sits in the closed table panels drawer, and at 1440 px the dock shows the feed. Focus goes to the stage.
+  // 390 px it sits in the closed table panels drawer, and at 1440 px the dock shows the journal. Focus goes to the stage.
   for (const width of [390, 1440]) {
     test(`at ${width} px, focus goes to the stage when the sheet closes and neither its opener nor the row shows`, async ({
       crew,
@@ -432,12 +435,11 @@ test.describe('town', () => {
       await send(ruth.client, id, { command_type: 'remove_coins', character_id: tinks, coins: { gp: 74 } });
       await send(ruth.client, id, { command_type: 'grant_coins', character_id: tinks, coins: { pp: 2014 } });
       await openTable(sam.page, table.path);
-      if (width >= 1100) {
+      if (width >= 1100)
         await sam.page
           .getByRole('tablist', { name: 'Table panels' })
-          .getByRole('tab', { name: 'Feed' })
+          .getByRole('tab', { name: 'Journal' })
           .click();
-      }
       const row = stage(sam.page)
         .locator('section')
         .filter({ has: sam.page.getByRole('heading', { name: 'Leave town' }) })

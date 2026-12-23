@@ -8,7 +8,7 @@ import type { Page } from '@playwright/test';
 import { SCREENS_DIR } from './support/env';
 import { expect, test, type Crew } from './support/fixtures';
 import { battleBoard, declarationRow, declareSuggested, declaring } from './support/combat';
-import { ADVENTURES, enterDungeon, openTable, send, setupTable } from './support/table';
+import { ADVENTURES, enterDungeon, openTable, send, setupTable, openStory } from './support/table';
 
 /** Ruth referees, and Sam plays Flarg (a fighter) and Mazpar (a magic-user who knows Sleep). */
 async function setup(crew: Crew) {
@@ -125,8 +125,8 @@ test.describe('a new caster', () => {
     // Flarg takes her suggested action, so every member has declared and the round resolves.
     expect(await declareSuggested(page, 'Flarg')).toBe(true);
 
-    await page.getByRole('tab', { name: /^Feed/ }).click();
-    await expect(page.getByRole('region', { name: 'Feed entries' })).toContainText(/Mazpar casts sleep/i, {
+    await openStory(page);
+    await expect(page.getByRole('region', { name: 'Story' })).toContainText(/Mazpar casts sleep/i, {
       timeout: 20_000,
     });
   });

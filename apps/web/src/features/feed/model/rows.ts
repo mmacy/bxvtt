@@ -16,7 +16,7 @@ import { movementSteps, visibleEvents, type PartyStep } from './narrate';
 import type { EngineRoll, RollsWhose } from './rolls';
 
 /** Which entries the feed shows. `hidden` is for a referee with the lens on. */
-export type FeedFilter = 'all' | 'chat' | 'game' | 'rolls' | 'hidden';
+export type FeedFilter = 'all' | 'chat' | 'rolls' | 'hidden';
 
 /** A message entry: chat, a whisper, or a dice roll. */
 export type MessageEntry = ChatEntry | RollEntry;
@@ -122,8 +122,10 @@ const SESSION_CODES = new Set(['game_started', 'save_restored', 'game_ended']);
 /**
  * Whether the reader should see an entry. The server sends a referee everything. With the lens off, a referee
  * sees what a player sees, except for their own secret rolls.
+ * A save says nothing about the adventure, so nobody reads a line for one.
  */
 export function isEntryVisible(entry: FeedEntry, selfId: string | null, lens: boolean): boolean {
+  if (entry.kind === 'system' && entry.code === 'save_created') return false;
   if (lens) return true;
   if (entry.kind === 'roll' && (entry.secret || entry.visibility === 'referees'))
     return entry.user_id === selfId;
@@ -157,8 +159,6 @@ function matchesFilter(entry: FeedEntry, filter: FeedFilter): boolean {
     case 'rolls':
       // The Rolls filter reads `inRolls`, which also lists a game entry's engine rolls.
       return entry.kind === 'roll';
-    case 'game':
-      return entry.kind === 'game' || entry.kind === 'system';
     case 'hidden':
       return hasHiddenContent(entry);
   }
@@ -351,6 +351,8 @@ export function buildRows(entries: readonly FeedEntry[], options: RowOptions): F
 export interface EstimateOptions {
   /** The room texts that show open in an entry's room lines, such as those a search opens. */
   openRoomTexts?: (entry: GameEntry) => readonly string[];
+  /** Whether a command has a heading with who gave it. Defaults to `true`. */
+  headed?: boolean;
 }
 
 /**
@@ -373,7 +375,7 @@ export function estimateRowHeight(row: FeedRow, options: EstimateOptions = {}): 
       return 34 + row.entries.reduce((sum, entry) => sum + (entry.kind === 'roll' ? 76 : 22), 0);
     case 'command':
       return (
-        34 +
+        (options.headed === false ? 12 : 34) +
         row.parts.reduce((sum, part) => {
           if (part.kind === 'steps') return sum + 26;
           const lines = Math.max(1, Math.ceil(part.entry.events.length * 0.7)) * 24;

@@ -1,9 +1,9 @@
 import type { ChatEntry, GameEntry, SystemEntry } from '@bxvtt/shared/protocol';
 import { formatClockReading, formatElapsedIn, formatGameClock, joinList } from '@bxvtt/shared/text';
 import { memo, useId, useMemo, useState } from 'react';
-import { ArrivalSheet, Avatar, Icon, Parchment, Prose, cx } from '@/ui';
+import { Avatar, Icon, Parchment, Prose, cx } from '@/ui';
 import { JournalHandout } from '@/features/journal';
-import { arrivalPlaces, startDescription, type SheetPlace } from './model/arrival';
+import { arrivalPlaces, isFirstEntry, roomKey, startDescription, type SheetPlace } from './model/arrival';
 import { parseMarkup } from './model/markup';
 import { movementRunText, narrateEntry, type NarratedLine, type NarrationItem } from './model/narrate';
 import {
@@ -31,12 +31,19 @@ function Time({ iso }: { iso: string }) {
   );
 }
 
+/** The game time after an entry's command, such as "Day 1, 08:30", or `undefined` for an entry that has none. */
+function clockReading(entry: GameEntry): string | undefined {
+  const rounds = entry.clock_rounds;
+  if (rounds === null || rounds === undefined) return undefined;
+  return formatClockReading(rounds, { startHour: entry.start_hour ?? null });
+}
+
 /** The game time after a game entry's command. Entries stored before the server recorded it have none. */
 function GameClock({ entry }: { entry: GameEntry }) {
+  const text = clockReading(entry);
   const rounds = entry.clock_rounds;
-  if (rounds === null || rounds === undefined) return null;
+  if (text === undefined || rounds === null || rounds === undefined) return null;
   const startHour = entry.start_hour ?? null;
-  const text = formatClockReading(rounds, { startHour });
   const tooltip = startHour === null ? formatElapsedIn(rounds) : formatGameClock(rounds, { startHour });
   return (
     <span className={styles.clock} title={`Game time: ${tooltip}`}>
@@ -45,6 +52,30 @@ function GameClock({ entry }: { entry: GameEntry }) {
       {text}
     </span>
   );
+}
+
+/**
+ * The adventure's own words in the story: the text in the display face, under the place's name. It has no paper,
+ * because it is what the referee would read aloud, and a journal line keeps its paper.
+ */
+function AdventureWords({ name, text }: SheetPlace) {
+  const view = useFeedView();
+  return (
+    <section className={styles.words} data-adventure-words="">
+      {name !== '' && (
+        <h3 className={styles.wordsName}>
+          <Highlight text={name} query={view.query} />
+        </h3>
+      )}
+      <Prose text={text} variant="feed" highlight={view.query} />
+    </section>
+  );
+}
+
+/** The class of what arrived since the reader's last input, which wears one brass rule at its left edge. */
+function useFresh(seq: number | undefined): string | undefined {
+  const { readSeq } = useFeedView();
+  return seq !== undefined && seq > readSeq ? styles.fresh : undefined;
 }
 
 // Dividers -------------------------------------------------------------------------------------------------------
@@ -67,14 +98,16 @@ function UnreadDivider() {
 
 function SessionDivider({ entry }: { entry: SystemEntry | null }) {
   const view = useFeedView();
-  let title = view.ctx.noReferee === true ? 'Play continues' : 'New session';
+  const fresh = useFresh(entry?.seq);
+  const noReferee = view.ctx.noReferee === true;
+  let title = noReferee ? 'Play continues' : 'New session';
   let icon: 'play' | 'undo' | 'flag' = 'play';
   if (entry?.code === 'game_started') {
     const name = entry.params.adventure_name;
-    const unnamed = view.ctx.noReferee === true ? 'The adventure begins' : 'Game started';
-    title = typeof name === 'string' && name !== '' ? name : unnamed;
+    title =
+      typeof name === 'string' && name !== '' ? name : noReferee ? 'The adventure begins' : 'Game started';
   } else if (entry?.code === 'save_restored') {
-    title = 'Save restored';
+    title = view.alone ? systemSentence(entry, view.nameOf, view.ctx, true) : 'Save restored';
     icon = 'undo';
   } else if (entry?.code === 'game_ended') {
     title = 'Game ended';
@@ -82,24 +115,24 @@ function SessionDivider({ entry }: { entry: SystemEntry | null }) {
   }
   // The adventure's description shows once, under the line for the start of the game (F-03).
   const description = entry === null ? null : startDescription(entry);
+  const sentence = entry === null ? '' : systemSentence(entry, view.nameOf, view.ctx, view.alone);
   return (
-    <div className={styles.session}>
+    <div className={cx(styles.session, fresh)}>
       <div className={styles.sessionRule} aria-hidden="true">
         <Icon name={icon} size={14} />
       </div>
       <p className={styles.sessionTitle}>
         <Highlight text={title} query={view.query} />
       </p>
-      {entry !== null && (
+      {entry !== null && sentence !== '' && sentence !== title && (
         <p className={styles.sessionMeta}>
-          <Highlight text={systemSentence(entry, view.nameOf, view.ctx, view.alone)} query={view.query} />{' '}
-          <Time iso={entry.created_at} />
+          <Highlight text={sentence} query={view.query} /> <Time iso={entry.created_at} />
         </p>
       )}
       {description !== null && (
-        <Parchment variant="plain" className={styles.sessionPaper}>
-          <Prose text={description} variant="feed" highlight={view.query} />
-        </Parchment>
+        <div className={styles.sessionWords}>
+          <AdventureWords name="" text={description} />
+        </div>
       )}
     </div>
   );
@@ -107,8 +140,9 @@ function SessionDivider({ entry }: { entry: SystemEntry | null }) {
 
 function SystemRow({ entry }: { entry: SystemEntry }) {
   const view = useFeedView();
+  const fresh = useFresh(entry.seq);
   return (
-    <div className={styles.system}>
+    <div className={cx(styles.system, fresh)}>
       <Icon name={systemIcon(entry.code)} size={14} className={styles.systemIcon} />
       <span className={styles.systemText}>
         <Highlight text={systemSentence(entry, view.nameOf, view.ctx, view.alone)} query={view.query} />
@@ -152,7 +186,11 @@ const MessageGroup = memo(function MessageGroup({ entries }: { entries: MessageE
   const view = useFeedView();
   const first = entries[0];
   const member = view.memberOf(first?.user_id);
+  // The reader's own message is no news to the reader.
+  const newest = entries.at(-1);
+  const fresh = useFresh(newest?.user_id === view.selfId ? undefined : newest?.seq);
   if (first === undefined) return null;
+  const named = !view.alone;
   const name = view.nameOf(first.user_id);
   const color = member?.color;
   const whisper = first.visibility === 'users';
@@ -161,8 +199,8 @@ const MessageGroup = memo(function MessageGroup({ entries }: { entries: MessageE
   const headingId = `feed-${first.seq}`;
   return (
     <article
-      className={cx(styles.group, whisper && styles.whisper, secret && styles.secret)}
-      aria-labelledby={headingId}
+      className={cx(styles.group, whisper && styles.whisper, secret && styles.secret, fresh)}
+      aria-labelledby={named ? headingId : undefined}
     >
       {(whisper || secret) && (
         <p className={styles.privacy}>
@@ -172,22 +210,26 @@ const MessageGroup = memo(function MessageGroup({ entries }: { entries: MessageE
         </p>
       )}
       <div className={styles.groupBody}>
-        <Avatar
-          name={name}
-          color={color}
-          size="sm"
-          referee={member?.role === 'referee'}
-          decorative
-          className={styles.avatar}
-        />
+        {named && (
+          <Avatar
+            name={name}
+            color={color}
+            size="sm"
+            referee={member?.role === 'referee'}
+            decorative
+            className={styles.avatar}
+          />
+        )}
         <div className={styles.groupMain}>
-          <header className={styles.groupHeader}>
-            <span id={headingId} className={styles.author}>
-              {name}
-            </span>
-            {member?.role === 'referee' && <span className={styles.roleTag}>Referee</span>}
-            <Time iso={first.created_at} />
-          </header>
+          {named && (
+            <header className={styles.groupHeader}>
+              <span id={headingId} className={styles.author}>
+                {name}
+              </span>
+              {member?.role === 'referee' && <span className={styles.roleTag}>Referee</span>}
+              <Time iso={first.created_at} />
+            </header>
+          )}
           {entries.map((entry) =>
             entry.kind === 'chat' ? (
               <ChatText key={entry.seq} entry={entry} />
@@ -209,15 +251,17 @@ const MessageGroup = memo(function MessageGroup({ entries }: { entries: MessageE
  */
 function LineView({
   line,
-  seq,
+  entry,
   sheet = [],
 }: {
   line: NarratedLine;
-  /** The `seq` of the line's entry. A line without it shows no room text. */
-  seq?: number;
+  /** The line's entry. A line without it shows no room text. */
+  entry?: GameEntry;
   sheet?: readonly SheetPlace[];
 }) {
   const view = useFeedView();
+  const seq = entry?.seq;
+  const fresh = useFresh(seq);
   const [open, setOpen] = useState(false);
   // While a search matches a room's text, the detail shows open so the match is in view. Closing it then lasts
   // until the search changes, and clearing the search brings back the reader's own choice.
@@ -231,15 +275,16 @@ function LineView({
     styles[`cat-${line.category}`],
     styles[`tone-${line.tone}`],
     hidden && styles.hiddenLine,
+    fresh,
   );
   if (journal !== undefined) {
     // A journal entry is a handout the party reads, so it sits on a scrap of paper.
     return (
-      <li className={styles.line}>
+      <li className={cx(styles.line, fresh)}>
         <JournalHandout
           text={journal.text}
           speaker={journal.speaker}
-          detail={line.detail}
+          detail={entry && clockReading(entry)}
           highlight={view.query}
           className={styles.handout}
         />
@@ -247,7 +292,13 @@ function LineView({
     );
   }
   const room = line.place?.room;
-  const roomText = room && seq !== undefined ? view.roomText(room, seq) : null;
+  const known = room && seq !== undefined ? view.roomText(room, seq) : null;
+  // The party's first time in a room sets the room's text out in full, once the page above no longer shows it.
+  const setOut =
+    room && entry && known !== null && isFirstEntry(entry, room) && roomKey(room) !== view.roomAbove
+      ? { name: view.roomNames(room) ?? '', text: known }
+      : null;
+  const roomText = setOut === null ? known : null;
   const needle = foldText(view.query.trim());
   const searchOpen = roomText !== null && needle !== '' && foldText(roomText).includes(needle);
   const shownOpen = searchOpen ? (searchChoice?.query === needle ? searchChoice.open : true) : open;
@@ -266,15 +317,12 @@ function LineView({
         ? 'chevron-down'
         : 'dice';
   const sheetView =
-    sheet.length === 0 ? null : (
-      <ArrivalSheet
-        places={sheet}
-        form="feed"
-        headingLevel={3}
-        showSingleHeading={false}
-        highlight={view.query}
-        className={styles.arrival}
-      />
+    sheet.length === 0 && setOut === null ? null : (
+      <>
+        {[...sheet, ...(setOut === null ? [] : [setOut])].map((place, index) => (
+          <AdventureWords key={index} {...place} />
+        ))}
+      </>
     );
   const body = (
     <>
@@ -346,11 +394,12 @@ function LineView({
   );
 }
 
-function Cluster({ item }: { item: Extract<NarrationItem, { kind: 'cluster' }> }) {
+function Cluster({ item, seq }: { item: Extract<NarrationItem, { kind: 'cluster' }>; seq: number }) {
+  const fresh = useFresh(seq);
   const [open, setOpen] = useState(false);
   const listId = useId();
   return (
-    <li className={cx(styles.line, styles['weight-minor'])}>
+    <li className={cx(styles.line, styles['weight-minor'], fresh)}>
       <button
         type="button"
         className={cx(styles.lineRow, styles.lineButton)}
@@ -388,12 +437,15 @@ function ActorHeading({
 }) {
   const view = useFeedView();
   const member = view.memberOf(userId);
-  const name = userId === null ? 'The table' : view.nameOf(userId);
+  // At a game with no referee, an entry that nobody made has no name. Its label says what happened.
+  const name = userId === null ? (view.ctx.noReferee === true ? null : 'The table') : view.nameOf(userId);
   return (
     <header className={styles.gameHeader}>
-      <Avatar name={name} color={member?.color} size="xs" referee={member?.role === 'referee'} decorative />
+      {name !== null && (
+        <Avatar name={name} color={member?.color} size="xs" referee={member?.role === 'referee'} decorative />
+      )}
       <span id={id} className={styles.gameTitle}>
-        <span className={styles.actor}>{name}</span>
+        {name !== null && <span className={styles.actor}>{name}</span>}
         {label !== null && <span className={styles.commandLabel}>{label}</span>}
       </span>
       <span className={styles.gameMeta}>
@@ -409,6 +461,7 @@ function StepsLine({ part }: { part: Extract<CommandPart, { kind: 'steps' }> }) 
   const view = useFeedView();
   const [open, setOpen] = useState(false);
   const pathId = useId();
+  const fresh = useFresh(part.entries.at(-1)?.seq);
   const text = movementRunText(part.steps);
   const path = part.steps.map((step) => (step.turned ? `turn ${step.facing}` : step.facing)).join(', ');
   const body = (
@@ -423,13 +476,13 @@ function StepsLine({ part }: { part: Extract<CommandPart, { kind: 'steps' }> }) 
   );
   if (part.steps.length < 2 && !(view.lens && part.checks > 0)) {
     return (
-      <li className={cx(styles.line, styles['weight-minor'])}>
+      <li className={cx(styles.line, styles['weight-minor'], fresh)}>
         <div className={styles.lineRow}>{body}</div>
       </li>
     );
   }
   return (
-    <li className={cx(styles.line, styles['weight-minor'])}>
+    <li className={cx(styles.line, styles['weight-minor'], fresh)}>
       <button
         type="button"
         className={cx(styles.lineRow, styles.lineButton)}
@@ -506,11 +559,11 @@ function EntryLines({ entry }: { entry: GameEntry }) {
           <LineView
             key={item.line.key}
             line={item.line}
-            seq={entry.seq}
+            entry={entry}
             {...(item.line.key === sheetLine ? { sheet } : {})}
           />
         ) : (
-          <Cluster key={item.key} item={item} />
+          <Cluster key={item.key} item={item} seq={entry.seq} />
         ),
       )}
     </>
@@ -539,13 +592,17 @@ const CommandBlock = memo(function CommandBlock({ row }: { row: Extract<FeedRow,
     [row, view.ctx, view.lens],
   );
   if (first === undefined || last === undefined) return null;
+  const named = !view.alone;
   const headingId = `feed-${first.seq}`;
   let label = commandLabel(first, view.ctx, view.lens);
   if (label === null && isRefereeCommand(first)) label = 'Referee action';
   const parts = view.hiddenOnly ? row.parts.filter((part) => part.kind === 'entry') : row.parts;
   if (parts.length === 0) return null;
   return (
-    <article className={cx(styles.game, refereeOnly && styles.gameHidden)} aria-labelledby={headingId}>
+    <article
+      className={cx(styles.game, refereeOnly && styles.gameHidden, !named && styles.unnamed)}
+      {...(named || round !== null ? { 'aria-labelledby': headingId } : { 'aria-label': label ?? undefined })}
+    >
       {round !== null ? (
         <header className={styles.roundHeader}>
           <span className={styles.roundIcon} aria-hidden="true">
@@ -560,7 +617,7 @@ const CommandBlock = memo(function CommandBlock({ row }: { row: Extract<FeedRow,
           </span>
         </header>
       ) : (
-        <ActorHeading userId={row.userId} label={label} entry={last} id={headingId} />
+        named && <ActorHeading userId={row.userId} label={label} entry={last} id={headingId} />
       )}
       <ul className={styles.lines}>
         {parts.map((part) =>

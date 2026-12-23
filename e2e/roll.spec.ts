@@ -379,7 +379,7 @@ test.describe('roll a dungeon', () => {
       .check();
     await ruth.page.getByRole('button', { name: 'Start game' }).click();
 
-    await expect(ruth.page.getByRole('heading', { name: 'Hollin', level: 2 })).toBeVisible({
+    await expect(ruth.page.getByRole('main').getByRole('heading', { name: 'Hollin', level: 2 })).toBeVisible({
       timeout: 20_000,
     });
     const toast = ruth.page

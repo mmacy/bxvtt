@@ -71,6 +71,16 @@ describe('the invite to a game with no referee', () => {
     useIdentity.setState({ status: 'unknown', user: null, token: null, notice: null, ended: null });
   });
 
+  it('offers another try, and never names a referee, when the server does not say what the link is for', async () => {
+    api.lookupRejoin.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    open(ben);
+    const again = await screen.findByRole('button', { name: 'Try again' });
+    expect(screen.queryByText(/referee|table/i)).toBeNull();
+    expect(api.joinTable).not.toHaveBeenCalled();
+    await userEvent.click(again);
+    expect(await screen.findByRole('heading', { level: 1, name: lookup.table_name })).toBeInTheDocument();
+  });
+
   it('shows the game, and joins it under the name that a new friend enters', async () => {
     api.createUser.mockResolvedValue({ user: ben, token: 'bxt_ben' });
     open(null);

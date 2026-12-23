@@ -222,6 +222,8 @@ export function trackEntries(
 }
 
 interface MomentsState extends Moments {
+  /** Journal entries that arrived while the story was in view. No card shows them, and they are read out once. */
+  told: JournalMoment[];
   /** The table the moments belong to. */
   tableId: string | null;
   /** Where the tracker stands, or `null` until the table's feed first loads. */
@@ -240,6 +242,8 @@ interface MomentsState extends Moments {
     ctx: TextContext;
     selfId: string | null;
     playing: boolean;
+    /** Whether the reader has the story in view, which shows a journal entry on its own. */
+    storyShown: boolean;
   }) => void;
   closeLevels: () => void;
   closePeople: () => void;
@@ -250,6 +254,7 @@ interface MomentsState extends Moments {
 
 export const useMoments = create<MomentsState>()((set, get) => ({
   ...NONE,
+  told: [],
   tableId: null,
   tracker: null,
   known: new Map(),
@@ -257,27 +262,30 @@ export const useMoments = create<MomentsState>()((set, get) => ({
     set((state) => ({
       known: new Map([...state.known, ...company.map((person) => [person.id, person] as const)]),
     })),
-  update: ({ tableId, feed, ctx, selfId, playing }) => {
+  update: ({ tableId, feed, ctx, selfId, playing, storyShown }) => {
     const state = get();
     if (state.tableId !== tableId || state.tracker === null) {
       if (feed.length === 0) {
-        if (state.tableId !== tableId) set({ ...NONE, tableId, tracker: null });
+        if (state.tableId !== tableId) set({ ...NONE, told: [], tableId, tracker: null });
         return;
       }
       const newest = feed.at(-1)?.seq ?? 0;
-      set({ ...NONE, tableId, tracker: { processed: newest, held: NO_NEWS, queue: NO_NEWS } });
+      set({ ...NONE, told: [], tableId, tracker: { processed: newest, held: NO_NEWS, queue: NO_NEWS } });
       return;
     }
     let tracker = trackEntries(state.tracker, feed, ctx, selfId);
     let shown: Moments = { levels: state.levels, people: state.people, journals: state.journals };
+    let { told } = state;
     if (!playing && !isEmpty(tracker.queue)) {
-      shown = withNews(shown, tracker.queue);
+      const { queue } = tracker;
+      if (storyShown && queue.journals.length > 0) told = [...told, ...queue.journals];
+      shown = withNews(shown, storyShown ? { ...queue, journals: [] } : queue);
       tracker = { ...tracker, queue: NO_NEWS };
     }
     if (tracker === state.tracker) return;
-    set({ tracker, ...shown });
+    set({ tracker, told, ...shown });
   },
-  reset: () => set({ ...NONE, tableId: null, tracker: null, known: new Map() }),
+  reset: () => set({ ...NONE, told: [], tableId: null, tracker: null, known: new Map() }),
   closeLevels: () => set({ levels: [] }),
   closePeople: () => set({ people: [] }),
   closeJournals: () => set({ journals: [] }),

@@ -6,13 +6,14 @@ import { meetGoblinsUpTheCorridor } from './support/combat';
 import { SCREENS_DIR } from './support/env';
 import { expect, test } from './support/fixtures';
 import { SQUARE_PX, dungeonMap, explorationParty, squarePoint } from './support/map';
-import { enterDungeon, openTable, send, setupTable } from './support/table';
+import { enterDungeon, openStory, openTable, send, setupTable } from './support/table';
 
 test('a player sees the journal entry a trigger adds and a level gained, and the journal marks the entry new', async ({
   crew,
 }) => {
   const ruth = await crew.person('Ruth');
-  const sam = await crew.person('Sam');
+  // A new entry gets a card over the stage only while the story is out of view, so Sam's column starts folded.
+  const sam = await crew.person('Sam', { pageCollapsed: true });
   const setup = await setupTable({
     name: 'Moments',
     referee: ruth,
@@ -29,10 +30,12 @@ test('a player sees the journal entry a trigger adds and a level gained, and the
   await test.step("the landing trigger's journal entry shows at the top of the stage", async () => {
     await enterDungeon(sam.client, setup.table.id, 'priory');
     await expect(dungeonMap(sam.page)).toBeVisible();
-    for (const person of [sam, ruth]) {
-      const note = person.page.getByRole('region', { name: 'Journal entry' });
-      await expect(note.getByText(/The ferry grounds at the landing stage/)).toBeVisible();
-    }
+    const note = sam.page.getByRole('region', { name: 'Journal entry' });
+    await expect(note.getByText(/The ferry grounds at the landing stage/)).toBeVisible();
+    // Ruth reads the entry in the story, so no card repeats it over the map.
+    const story = await openStory(ruth.page);
+    await expect(story.getByText(/The ferry grounds at the landing stage/)).toBeVisible();
+    await expect(ruth.page.getByRole('region', { name: 'Journal entry' })).toHaveCount(0);
     await expect(sam.page.getByRole('tab', { name: /^Journal.*1 new/ })).toBeVisible();
   });
 
@@ -138,7 +141,7 @@ for (const viewport of [
     crew,
   }) => {
     const ruth = await crew.person('Ruth');
-    const sam = await crew.person('Sam', { viewport });
+    const sam = await crew.person('Sam', { viewport, pageCollapsed: true });
     const setup = await setupTable({
       name: 'Moments',
       referee: ruth,

@@ -48,6 +48,18 @@ Feature components never call `fetch` or open sockets directly; they import hook
 - **Documentation link and versions (`SiteInfo`):** Every screen shows a link to the published documentation, a link to the Open Game License, and the versions in its bottom left corner. Pass `<SiteInfo />` as the `footer` of a `PageLayout`, or `layout="stack"` under the play screen's tool rail, where each name sits over its version. The bxvtt version is the root `package.json` version, which `apps/web/vite.config.ts` writes into the build as `__BXVTT_VERSION__` (declared in `src/build-info.d.ts`), so the client shows its own build's version without asking the server. The bxapi and osrlib versions come from `bxapi.meta` in `GET /api/health`, which the server sends only to a request with a user's token. `useServerVersions` (`src/app/serverVersions.ts`) reads the route once the stored identity is known and again when the token changes, so the line shows the bxvtt version alone before sign-in and while the game service is down. A screen reader gets one hidden sentence that names each version, and the visible text is `aria-hidden`.
 - **Component tests (`renderWithTable`):** Mount any feature inside a populated table store, `KitProvider`, router, and spy-backed `createFakeApi()` using snapshots captured from a real server (`fixtureSnapshot(stage, role)` for `lobby`, `town`, `exploring`, `encounter`, `battle`, `tactical-declare`, and `tactical-round`). See [`apps/web/src/features/README.md`](https://github.com/mmacy/bxvtt/blob/main/apps/web/src/features/README.md).
 
+## The play screen's frame (`apps/web/src/features/table`)
+
+`PlayShell` puts the parts of the play screen into the kit's `TableLayout`:
+
+- **Page column (`PlayPage` in `PlayShell.tsx`):** `RoomBlock` from `features/explore`, then `FeedPanel` from `features/feed`. A block that belongs to the place, such as an encounter, goes between the two.
+- **Stage (`Stage.tsx`):** The scene for the game's mode, with the cards that show over it.
+- **Line beside the actions (`ActionLine` in `ShellActionBar.tsx`):** One sentence at a time, from `useActionLine` in `@/app`. The kit's `StatusLine` stays mounted and keeps its height while it's empty, so the buttons never move.
+
+`StoryProvider` wraps the whole shell and holds the story's filter, search, scroll position, and count of unread entries, because the story's own components unmount below 640 pixels. Pass it `visible` so that it knows whether anyone can read the story. Anything that announces an entry or shows a card for it reads `visible` from `useStory()` first.
+
+`useNoReferee()` says whether the table is a game with no referee, and `useAlone()` whether one person is in it. Alone, no part of the screen names the person. `useWatchPlace` compares the text of the place with what the browser showed there last, and `usePlaceNews` gives the marks. The browser stores a short print of each text, never the text.
+
 ## Battle on the grid (`apps/web/src/features/combat/tactical`)
 
 A battle with `combat_mode: "tactical"` draws a board of squares, an order strip above it, and the Battle tab beside it. The screen shows what bxapi's `encounter.tactical` view states and never works out a rule. A player's browser receives no invisible monster and no monster hit points. On the grid the party sees every monster on the field that isn't invisible, in the light or not, so the view lists them all.

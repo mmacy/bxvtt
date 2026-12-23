@@ -11,6 +11,7 @@ import type {
   TransitionView,
 } from '@bxvtt/shared/bxapi';
 import type { PlayerView } from '@bxvtt/shared/protocol';
+import { placeKey } from './places';
 
 /** A cell position: `[x, y]`. */
 export type Cell = [number, number];
@@ -193,4 +194,69 @@ export function treasureRowText(
   const numbers = rolledTreasureNumbers(list);
   const n = numbers.get(cache.id);
   return numbers.size > 1 && n !== undefined ? `Treasure ${n} lies here.` : 'Treasure lies here.';
+}
+
+// What reads differently ---------------------------------------------------------------------------------------
+
+/** The key under which the town's text is remembered. A dungeon's places use `placeKey`. */
+export const TOWN_PLACE = 'town';
+
+/** The text of one place, and of each thing in it, as a view states them. */
+export interface PlaceText {
+  /** The place's key: `placeKey` for a room, or {@link TOWN_PLACE}. */
+  place: string;
+  text: string;
+  /** Each thing's description by its ID. */
+  things: Readonly<Record<string, string>>;
+}
+
+/** What reads differently in a place from the last time this browser showed it. */
+export interface PlaceNews {
+  place: string;
+  /** Whether the place's own text changed. */
+  text: boolean;
+  /** The IDs of the things whose text changed. */
+  changed: readonly string[];
+  /** The IDs of the things that weren't there before. */
+  added: readonly string[];
+}
+
+/**
+ * The text of the place the party is in, or `null` where a place has none of its own, such as a passage between rooms.
+ * bxapi can change the text of a room, a thing in it, or the town as the game goes on, and no event reports it, so the
+ * screen compares this with what it showed last. Only the room's own things count, because the things on a square
+ * without a room come and go as the party walks. An emptied treasure still has its row, and counts.
+ *
+ * @param view - The player view.
+ */
+export function placeText(view: PlayerView): PlaceText | null {
+  if (view.location.kind === 'town') return { place: TOWN_PLACE, text: view.town_description, things: {} };
+  const here = partyHere(view);
+  if (here === null || here.area === null) return null;
+  const { id } = here.area;
+  return {
+    place: placeKey(here.dungeonId, here.levelNumber, id),
+    text: here.area.description,
+    things: Object.fromEntries(
+      [...here.caches, ...here.features]
+        .filter((thing) => thing.areaId === id)
+        .map((thing) => [thing.id, thing.description]),
+    ),
+  };
+}
+
+/**
+ * Compares a place's text with what this browser showed there last. A thing that has gone isn't reported.
+ *
+ * @param before - The text last shown for the same place.
+ * @param now - The text of the latest view.
+ * @returns What reads differently, or `null` when nothing does.
+ */
+export function placeNews(before: PlaceText, now: PlaceText): PlaceNews | null {
+  const ids = Object.keys(now.things);
+  const added = ids.filter((id) => !(id in before.things));
+  const changed = ids.filter((id) => id in before.things && before.things[id] !== now.things[id]);
+  const text = before.text !== now.text;
+  if (!text && added.length === 0 && changed.length === 0) return null;
+  return { place: now.place, text, changed, added };
 }

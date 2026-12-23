@@ -10,8 +10,8 @@ import { STORAGE_KEYS, readStored, writeStored } from './storage';
 /** The map themes the canvas renderer offers. */
 export type MapThemeName = 'blueprint' | 'torchlit' | 'parchment';
 
-/** The dock tabs of the play screen. */
-export type DockTabId = 'party' | 'feed' | 'journal' | 'referee';
+/** The dock tabs of the play screen. The story has a tab only on a phone, where there is no page column. */
+export type DockTabId = 'party' | 'story' | 'journal' | 'referee';
 
 /** `system` follows the operating system's reduced motion setting. */
 export type MotionPreference = 'system' | 'reduce' | 'full';
@@ -26,6 +26,8 @@ export interface Preferences {
   dockWidth: number;
   dockCollapsed: boolean;
   dockTab: DockTabId;
+  /** Whether the page column, with the room and the story, is folded to its strip. */
+  pageCollapsed: boolean;
   /**
    * The adventure module's width in pixels, as the referee last left it beside the map on the play screen. The pane
    * keeps it from the narrowest width the layout allows up to the widest that leaves the map its minimum.
@@ -66,10 +68,11 @@ export interface Preferences {
 export const GAME_LENS_KEPT = 20;
 
 export const DEFAULT_PREFERENCES: Preferences = {
-  mapTheme: 'blueprint',
+  mapTheme: 'torchlit',
   dockWidth: 380,
   dockCollapsed: false,
   dockTab: 'party',
+  pageCollapsed: false,
   bookWidth: 520,
   bookCovered: false,
   lobbyBookWidth: 520,
@@ -87,7 +90,8 @@ const VALIDATORS: { [K in keyof Preferences]: (value: unknown) => value is Prefe
   mapTheme: (v): v is MapThemeName => v === 'blueprint' || v === 'torchlit' || v === 'parchment',
   dockWidth: (v): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 200 && v <= 1000,
   dockCollapsed: (v): v is boolean => typeof v === 'boolean',
-  dockTab: (v): v is DockTabId => v === 'party' || v === 'feed' || v === 'journal' || v === 'referee',
+  dockTab: (v): v is DockTabId => v === 'party' || v === 'story' || v === 'journal' || v === 'referee',
+  pageCollapsed: (v): v is boolean => typeof v === 'boolean',
   bookWidth: (v): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 360 && v <= 10000,
   bookCovered: (v): v is boolean => typeof v === 'boolean',
   lobbyBookWidth: (v): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 360 && v <= 10000,

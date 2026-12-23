@@ -29,11 +29,15 @@ npx playwright test --project restart --no-deps
 
 Failed tests save Playwright traces, screenshots, and accessibility snapshots under `test-results/` (`npx playwright show-trace test-results/<test>/trace.zip`).
 
+## Start a game with no referee
+
+A spec about the play screen starts a game with no referee through the API, with `e2e/support/game.ts`, and leaves the home page to its own specs. `startGameWithNoReferee({ starter, friends })` creates the game, brings the friends in, rolls the party, and starts it in town. `gameInThePriory` also takes the party into the dungeon of *The Drowned Bell*. `openGame(page, tableId)` opens the play screen.
+
 ## Server lifecycle and environment variables
 
 Playwright starts and tears down dedicated server instances per run without touching any dev server you started manually:
 
-- **bxvtt server (`e2e/support/global-setup.ts`):** Listens on `8690` with a temporary data directory, `BXVTT_RELAX_LIMITS=true`, and `BXVTT_ALLOW_CHARACTER_SEEDS=true` (`tsx apps/server/src/main.ts` in dev mode; `apps/server/dist/main.js` serving `apps/web/dist` in `E2E_PROD=1` mode). Logs write to `.data/e2e/server-<timestamp>.log`.
+- **bxvtt server (`e2e/support/global-setup.ts`):** Listens on `8690` with a temporary data directory, `BXVTT_RELAX_LIMITS=true`, `BXVTT_ALLOW_CHARACTER_SEEDS=true`, and `BXVTT_ALLOW_GAME_SEEDS=true` (`tsx apps/server/src/main.ts` in dev mode; `apps/server/dist/main.js` serving `apps/web/dist` in `E2E_PROD=1` mode). Logs write to `.data/e2e/server-<timestamp>.log`.
 - **Web client:** In dev mode, Playwright starts Vite on `5190` (`e2e/support/vite.e2e.config.ts`) proxying `/api` and `/ws` to `:8690`. In `E2E_PROD=1` mode, `:8690` serves the built client directly.
 - **`bxapi`:** Connects to `BXAPI_URL` (default `http://127.0.0.1:8651`); never starts or stops `bxapi` and never uses port `8640`.
 

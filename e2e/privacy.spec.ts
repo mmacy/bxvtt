@@ -17,10 +17,10 @@ import {
   TOLL_MARKERS,
   findLeaks,
 } from './support/privacy';
-import { lightTorch } from './support/map';
+import { lightTorch, scenePanel } from './support/map';
 import { searchFor } from './support/party-actions';
 import { clickMapOffset, openRefereeSection } from './support/referee';
-import { openTable, placeParty, send, setupTable, waitForGame } from './support/table';
+import { openTable, placeParty, send, setupTable, waitForGame, openStory } from './support/table';
 
 const NOTES_MARKER = 'Private plan: the prior waits in the bell pit with two drowned brothers.';
 const PIN_MARKER = 'Referee pin: a crossbow trap behind this wall.';
@@ -50,14 +50,11 @@ test('a player receives no referee data through a whole game of The Drowned Bell
     await notes.getByRole('textbox', { name: 'Private notes' }).fill(NOTES_MARKER);
     await expect(notes.getByRole('status')).toContainText(/Saved/i);
 
-    await ruth.page
-      .getByRole('tablist', { name: 'Table panels' })
-      .getByRole('tab', { name: /^Feed/ })
-      .click();
+    await openStory(ruth.page);
     const composer = ruth.page.getByRole('textbox', { name: 'Message the table' });
     await composer.fill(`/roll secret 1d20 ${ROLL_MARKER}`);
     await composer.press('Enter');
-    await expect(ruth.page.getByRole('region', { name: 'Feed entries' })).toContainText(ROLL_MARKER);
+    await expect(ruth.page.getByRole('region', { name: 'Story' })).toContainText(ROLL_MARKER);
   });
 
   await test.step('the caller sets out, and the referee pins a secret on the map', async () => {
@@ -68,7 +65,7 @@ test('a player receives no referee data through a whole game of The Drowned Bell
     const setOut = sam.page.getByRole('dialog', { name: /^Set out for/ });
     await setOut.getByRole('button', { name: 'Set out' }).click();
     await expect(sam.page.getByRole('banner').getByText('Exploring', { exact: true })).toBeVisible();
-    await expect(sam.page.getByRole('region', { name: 'Scene panel' })).toContainText('Gatehouse stair');
+    await expect(scenePanel(sam.page)).toContainText('Gatehouse stair');
 
     await ruth.page
       .getByRole('toolbar', { name: 'Map tools' })
@@ -89,7 +86,7 @@ test('a player receives no referee data through a whole game of The Drowned Bell
 
   await test.step('the party searches the chapel and meets the guardroom goblins', async () => {
     await placeParty(ruth.client, tableId, { dungeon: 'priory', level: 1, x: 17, y: 12 });
-    await expect(sam.page.getByRole('region', { name: 'Scene panel' })).toContainText('Chapel');
+    await expect(scenePanel(sam.page)).toContainText('Chapel');
     // The referee reads the altar's referee notes in the area key while Sam stands at the altar.
     const now = await openRefereeSection(ruth.page, 'now');
     // Inside a feature the notes are a group named "Referee notes".
@@ -161,8 +158,8 @@ test('a player receives no referee data through a whole game of The Drowned Bell
       .getByRole('radio', { name: 'Quests' })
       .click();
     await expect(journal).toContainText('Recover the Hand');
-    await sam.page.getByRole('tablist', { name: 'Table panels' }).getByRole('tab', { name: /^Feed/ }).click();
-    await expect(sam.page.getByRole('region', { name: 'Feed entries' })).not.toContainText(ROLL_MARKER);
+    await openStory(sam.page);
+    await expect(sam.page.getByRole('region', { name: 'Story' })).not.toContainText(ROLL_MARKER);
   });
 
   // The referee's copy of the feed has the secret roll, so its absence from the player's copy means something.

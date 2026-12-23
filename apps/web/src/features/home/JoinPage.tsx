@@ -10,42 +10,40 @@ import { ProfileMenu } from './ProfileMenu';
 import { Rejoin } from './Rejoin';
 import styles from './home.module.css';
 
-/** What the server says that an invite code is for. `lookup` is `null` when it didn't answer. */
-interface Found {
-  code: string;
-  lookup: RejoinLookup | null;
-  /** Why the code leads nowhere, or `null`. */
-  problem: ProblemMessage | null;
-}
+/** What the server says that an invite code is for, or why it doesn't say. */
+type Found = { code: string } & (
+  | { lookup: RejoinLookup }
+  /** `retry` is whether the page can ask again. A code that matches nothing never will. */
+  | { problem: ProblemMessage; retry: boolean }
+);
 
 /** `/join/:code`: what the invite link is for, and the way in. */
 export function JoinPage() {
   const { code = '' } = useParams();
   const known = useIdentity((s) => s.status !== 'unknown');
   const [found, setFound] = useState<Found | null>(null);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!known) return;
     let cancelled = false;
     getApi()
       .lookupRejoin(code)
       .then(
-        (lookup) => !cancelled && setFound({ code, lookup, problem: null }),
-        // After any other failure, the page offers to join, and joining says what is wrong.
-        (error: unknown) =>
-          !cancelled &&
-          setFound({
-            code,
-            lookup: null,
-            problem: isProblem(error, 'invite_invalid') ? describeProblem(error) : null,
-          }),
+        (lookup) => !cancelled && setFound({ code, lookup }),
+        // Without an answer, the page can't tell a friend's game from a table with a referee, so it offers neither.
+        (error: unknown) => {
+          if (cancelled) return;
+          const retry = !isProblem(error, 'invite_invalid');
+          setFound({ code, problem: describeProblem(error, { retryControl: retry }), retry });
+        },
       );
     return () => {
       cancelled = true;
     };
-  }, [known, code]);
+  }, [known, code, attempt]);
 
   const answer = found?.code === code ? found : null;
-  const game = answer?.lookup?.game;
+  const game = answer !== null && 'lookup' in answer ? answer.lookup.game : undefined;
   return (
     <PageLayout
       width={game === undefined ? 'narrow' : 'default'}
@@ -57,9 +55,19 @@ export function JoinPage() {
           <div className={styles.joining}>
             <Spinner size={32} label="Loading" />
           </div>
-        ) : answer.problem !== null ? (
-          <JoinProblem problem={answer.problem} />
-        ) : answer.lookup !== null && game !== undefined ? (
+        ) : 'problem' in answer ? (
+          <JoinProblem
+            problem={answer.problem}
+            onRetry={
+              answer.retry
+                ? () => {
+                    setFound(null);
+                    setAttempt((n) => n + 1);
+                  }
+                : undefined
+            }
+          />
+        ) : game !== undefined ? (
           <InvitedGame key={code} code={code} lookup={answer.lookup} game={game} />
         ) : (
           <InvitedTable key={code} code={code} lookup={answer.lookup} />
@@ -69,15 +77,22 @@ export function JoinPage() {
   );
 }
 
-function JoinProblem({ problem }: { problem: ProblemMessage }) {
+function JoinProblem({ problem, onRetry }: { problem: ProblemMessage; onRetry?: () => void }) {
   return (
     <Banner
       tone="warning"
       title={problem.title}
       actions={
-        <Button asChild size="sm" variant="secondary">
-          <RouterLink to="/">Home</RouterLink>
-        </Button>
+        <>
+          {onRetry && (
+            <Button size="sm" variant="secondary" onClick={onRetry}>
+              Try again
+            </Button>
+          )}
+          <Button asChild size="sm" variant="secondary">
+            <RouterLink to="/">Home</RouterLink>
+          </Button>
+        </>
       }
     >
       {problem.detail}
@@ -89,7 +104,7 @@ function JoinProblem({ problem }: { problem: ProblemMessage }) {
  * The invite to a table with a referee. It joins the table and opens it. A visitor without a name picks one first, or, when
  * the table has members who are offline, can come back in as the member they were.
  */
-function InvitedTable({ code, lookup }: { code: string; lookup: RejoinLookup | null }) {
+function InvitedTable({ code, lookup }: { code: string; lookup: RejoinLookup }) {
   const navigate = useNavigate();
   const status = useIdentity((s) => s.status);
   const token = useIdentity((s) => s.token);
@@ -99,7 +114,7 @@ function InvitedTable({ code, lookup }: { code: string; lookup: RejoinLookup | n
   const attempted = useRef<string | null>(null);
   const [rejoining, setRejoining] = useState(false);
   // A visitor with no name may be a returning player whose browser lost its sign-in.
-  const returning = lookup !== null && lookup.members.length > 0;
+  const returning = lookup.members.length > 0;
 
   useEffect(() => {
     if (status !== 'ready' || token === null || !named) return;

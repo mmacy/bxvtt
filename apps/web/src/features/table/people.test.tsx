@@ -3,6 +3,7 @@ import { act, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { useTableUi, type TableStore } from '@/app';
 import { fixtureSnapshot, type FixtureRole, type Snapshot } from '@/app/testing/fixtures';
+import { StoryProvider } from '@/features/feed';
 import { renderWithTable } from '@/app/testing/renderWithTable';
 import { EndScreen } from './EndScreen';
 import { Moments, MomentsNews } from './Moments';
@@ -116,10 +117,10 @@ describe('the card for a change in the party', () => {
   };
 
   const cards = (
-    <>
+    <StoryProvider visible={false}>
       <MomentsNews />
       <Moments place="map" />
-    </>
+    </StoryProvider>
   );
 
   it('stays until the viewer closes it', async () => {

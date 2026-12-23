@@ -11,6 +11,7 @@ import { REPO_ROOT } from './support/env';
 import type { Actor } from './support/fixtures';
 import { expect, expectNoRawText, test } from './support/fixtures';
 import { enterDungeon, openTable, send, setupTable } from './support/table';
+import { scenePanel } from './support/map';
 
 const TOLL_HOUSE = JSON.parse(
   readFileSync(resolve(REPO_ROOT, 'apps/server/test/fixtures/toll-house.adventure.json'), 'utf8'),
@@ -165,8 +166,9 @@ test('on the grid, the referee takes the turn of the companion they control', as
   expect((await sam.client.openTacticalRound(id)).accepted).toBe(true);
   for (const { page } of [ruth, sam]) await openTable(page, path);
   for (const { page } of [ruth, sam])
+    // The story also has a line that starts with the name.
     await page
-      .getByRole('button', { name: /^Mirel/ })
+      .getByRole('button', { name: /^Mirel(?!, a fighter, joins)/ })
       .first()
       .click();
   await expect(sam.page.getByRole('button', { name: "End Mirel's turn" })).toHaveCount(0);
@@ -196,7 +198,7 @@ test('the table reads what the party can do when only a companion or a deserter 
   await expect(notice(sam.page)).toContainText('Only Mirel is left');
   await expect(notice(sam.page).getByRole('button')).toHaveCount(0);
   // On a phone, the room's card folds under the notice and opens below it.
-  const room = sam.page.getByRole('region', { name: 'Scene panel' });
+  const room = scenePanel(sam.page);
   await room.getByRole('button', { name: 'Expand' }).click();
   await expect(room.getByRole('button', { name: 'Collapse' })).toBeVisible();
   const [above, below] = [await notice(sam.page).boundingBox(), await room.boundingBox()];

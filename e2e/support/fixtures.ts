@@ -38,6 +38,8 @@ export interface PersonOptions {
    * fight through each row's one-click action has one in round 1. A spec about the default passes `false`.
    */
   suggestActions?: boolean;
+  /** Whether the page column with the room and the story starts folded, for a spec about a wide stage. */
+  pageCollapsed?: boolean;
 }
 
 /** One person at the table: a user, an SDK client, and a browser. */
@@ -139,7 +141,7 @@ function watchPage(page: Page, actor: { issues: string[]; received: string[]; re
  */
 export async function readFeedLines(page: Page): Promise<string[]> {
   if (page.isClosed()) return [];
-  const feed = page.getByRole('region', { name: 'Feed entries' });
+  const feed = page.getByRole('region', { name: 'Story' });
   if ((await feed.count()) === 0) return [];
   return feed.first().evaluate(async (element) => {
     const lines = new Set<string>();
@@ -199,6 +201,7 @@ async function newActor(browser: Browser, name: string, options: PersonOptions):
                 playbackSpeed: options.playbackSpeed ?? 'fastest',
                 startPaused: options.startPaused ?? false,
                 suggestActions: options.suggestActions ?? true,
+                pageCollapsed: options.pageCollapsed ?? false,
               }),
             },
             ...(user !== null && token !== null
@@ -249,6 +252,9 @@ async function newActor(browser: Browser, name: string, options: PersonOptions):
   return actor;
 }
 
+/** The referee's line about a flag that changed, such as "The flag bridge.portcullis is now “raised”." */
+const FLAG_LINE = /^The flag \S+ is now /;
+
 export const test = base.extend<{ crew: Crew }>({
   crew: async ({ browser }, use, testInfo) => {
     const actors: Actor[] = [];
@@ -276,7 +282,10 @@ export const test = base.extend<{ crew: Crew }>({
       if (passed && scanFeed) {
         for (const page of actor.context.pages()) {
           if (page.isClosed() || !/\/tables\//.test(page.url())) continue;
-          const lines = await readFeedLines(page).catch(() => []);
+          const read = await readFeedLines(page).catch(() => []);
+          // A flag has no name but the ID its author gave it, and only a referee reads the line about one.
+          const referee = (await page.getByRole('tab', { name: 'Referee' }).count()) > 0;
+          const lines = read.filter((line) => !(referee && FLAG_LINE.test(line)));
           for (const finding of findRawText(lines)) {
             failures.push(`${actor.name}'s feed shows a ${finding.kind} "${finding.match}": ${finding.line}`);
           }
