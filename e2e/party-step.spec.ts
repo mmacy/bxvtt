@@ -198,12 +198,11 @@ test('a friend joins by the link, each brings a character, and the starter begin
     .click();
   await page.getByRole('menuitem', { name: 'Give to Ben' }).click();
   await expect(rows(page).first()).toContainText('Ben');
-  await rows(ben.page)
-    .nth(1)
-    .getByRole('button', { name: /^More actions for/ })
-    .click();
-  await expect(ben.page.getByRole('menuitem')).toHaveText(['Open sheet']);
-  await ben.page.keyboard.press('Escape');
+  await expect(
+    rows(ben.page)
+      .nth(1)
+      .getByRole('button', { name: /^More actions for/ }),
+  ).toHaveCount(0);
 
   await begin(page).click();
   await expectTown(page, 'Hollin Ferry');
