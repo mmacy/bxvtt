@@ -427,14 +427,14 @@ const DURING: Row[] = [
     none,
   ],
   [
-    'restores a save',
+    'asks to restore a save',
     async (user, { id }) => {
       const save = await alice.client.createSave(id, 'In town');
-      return user.client.restoreSave(id, save.id);
+      return user.client.askToRestore(id, save.id);
     },
-    'referee_required',
-    'referee_required',
-    'referee_required',
+    'ok',
+    'ok',
+    'ok',
     none,
   ],
   [

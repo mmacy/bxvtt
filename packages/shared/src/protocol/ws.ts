@@ -6,6 +6,7 @@ import { FeedEntry, FeedPage } from './feed';
 import { GameState } from './game';
 import { Notes } from './notes';
 import { RejoinRequestSummary } from './rejoin';
+import { RestoreQuestion, RestoreQuestionEnd } from './saves';
 import { TacticalState } from './tactical';
 import { TableDetail } from './tables';
 import { User } from './users';
@@ -37,7 +38,9 @@ export const WS_CLOSE_CODES = {
   /**
    * bxapi no longer has the table's game, so no snapshot can be built until a referee ends the game or the host
    * restores bxapi's data. An `error` message with the code `game_missing` comes first. Don't reconnect on your
-   * own: the table's HTTP routes still answer, so offer the member a way to leave, delete, or try again.
+   * own: the table's HTTP routes still answer, so offer the member a way to leave, delete, or try again. A
+   * `no_referee` game stays connected instead: its snapshot has no `game`, and `GameSummary.missing` is `true`, so the
+   * people in it can agree on a save to restore.
    */
   game_missing: 4012,
   /** The server can't build a snapshot now, usually because bxapi is down. Reconnect with backoff. */
@@ -153,6 +156,8 @@ export const SnapshotMessage = z.object({
    * older fixtures still compile.
    */
   rejoin_requests: z.array(RejoinRequestSummary).optional(),
+  /** The open question about restoring a save, or `null` for none. Only a `no_referee` game has it. */
+  restore_question: RestoreQuestion.nullable().optional(),
 });
 
 /** Who is connected changed or, in a game with no referee, who is away or which members the round has waited for. */
@@ -204,7 +209,7 @@ export const NotesMessage = z.object({ type: z.literal('notes'), notes: Notes })
  * Something happened that the user should hear about beyond the state change itself:
  *
  * - `table_changed`: the user's command lost a race, and the state they acted on is out of date.
- * - `game_restored`: a referee restored a save, so the table plays a new session.
+ * - `game_restored`: a referee, or a person in a `no_referee` game, restored a save, so the table plays a new session.
  * - `game_started` and `game_ended`: the table left or returned to its lobby.
  */
 export const NoticeMessage = z.object({
@@ -220,6 +225,16 @@ export const NoticeMessage = z.object({
 export const RejoinRequestsMessage = z.object({
   type: z.literal('rejoin_requests'),
   requests: z.array(RejoinRequestSummary),
+});
+
+/**
+ * The question about restoring a save opened, changed, or ended. Every member of a `no_referee` game receives it. While
+ * `question` is `null`, none is open, and `ended` says how the last one ended.
+ */
+export const RestoreQuestionMessage = z.object({
+  type: z.literal('restore_question'),
+  question: RestoreQuestion.nullable(),
+  ended: RestoreQuestionEnd.nullable(),
 });
 
 /** The answer to a client `heartbeat`. */
@@ -251,6 +266,7 @@ export const ServerMessage = z.discriminatedUnion('type', [
   ErrorMessage,
   RemovedMessage,
   RejoinRequestsMessage,
+  RestoreQuestionMessage,
 ]);
 /** Every message the server sends. */
 export type ServerMessage = z.infer<typeof ServerMessage>;

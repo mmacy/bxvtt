@@ -11,7 +11,7 @@ import { json, num, str, strOrNull } from '../db';
 import { ApiError, notFound, parseBody } from '../errors';
 import type { GameRecord } from '../tables';
 import { personName } from './authority';
-import { copySeats, snapshotSeats } from './seats';
+import { copySeats, rosterFollowsSeats, snapshotSeats } from './seats';
 import type { GameService, LiveGame } from './service';
 
 /** The path parameters of a save route. */
@@ -93,8 +93,19 @@ export function autosaveLabel(
 }
 
 /**
- * The table's saves. Any member can save. A referee restores a save, which creates a new bxapi session and moves
- * the table to it. Autosaves keep only the newest {@link LIMITS.autosaves}.
+ * A save's name for people: its label without the server's `Autosave:` prefix.
+ *
+ * @param save - The save.
+ * @returns The name, or `null` for a save that nobody named.
+ */
+export function saveTitle(save: { label: string | null; autosave: boolean }): string | null {
+  return (save.autosave ? save.label?.replace(/^Autosave:\s*/, '') : save.label) || null;
+}
+
+/**
+ * The table's saves. Any member can save. A referee restores a save, or the people in a game with no referee do
+ * (see `RestoreQuestions`), which creates a new bxapi session and moves the table to it. Autosaves keep only the newest
+ * {@link LIMITS.autosaves}.
  */
 export class SaveService {
   /**
@@ -127,12 +138,14 @@ export class SaveService {
    * @param userId - Who saved, or `null` for an autosave.
    * @param label - The label.
    * @param autosave - Whether the server saved by itself.
+   * @param keepSaveId - An older autosave that this one doesn't push out, such as the one being restored.
    */
   async createLocked(
     live: LiveGame,
     userId: string | null,
     label: string | null,
     autosave: boolean,
+    keepSaveId: string | null = null,
   ): Promise<SaveEntry> {
     if (!autosave) {
       const count = num(
@@ -191,7 +204,7 @@ export class SaveService {
       label: info.label,
       autosave,
     });
-    if (autosave) await this.pruneAutosaves(live.tableId);
+    if (autosave) await this.pruneAutosaves(live.tableId, keepSaveId);
     const row = this.ctx.db.get('SELECT * FROM saves WHERE id = ?', info.id);
     if (row === undefined) throw new Error('The save just written is missing.');
     return toEntry(row);
@@ -216,7 +229,9 @@ export class SaveService {
     }
   }
 
-  private async pruneAutosaves(tableId: string): Promise<void> {
+  private async pruneAutosaves(tableId: string, keepSaveId: string | null): Promise<void> {
+    // The people are deciding about this one.
+    const askedFor = this.game.restores.savedFor(tableId);
     const old = this.ctx.db.all(
       'SELECT id FROM saves WHERE table_id = ? AND autosave = 1 ORDER BY seq DESC LIMIT -1 OFFSET ?',
       tableId,
@@ -224,6 +239,7 @@ export class SaveService {
     );
     for (const row of old) {
       const id = str(row, 'id');
+      if (id === keepSaveId || id === askedFor) continue;
       try {
         await this.ctx.bxapi.request('DELETE', `/v1/saves/${encodeURIComponent(id)}`);
       } catch (error) {
@@ -247,6 +263,18 @@ export class SaveService {
     const row = this.ctx.db.get('SELECT * FROM saves WHERE id = ? AND table_id = ?', saveId, tableId);
     if (row === undefined) notFound('save', saveId);
     return row;
+  }
+
+  /**
+   * Describes one of a table's saves.
+   *
+   * @param tableId - The table ID.
+   * @param saveId - The save ID.
+   * @throws ApiError `not_found` for a save of another table.
+   */
+  entry(tableId: string, saveId: string): SaveEntry {
+    const entry = toEntry(this.row(tableId, saveId));
+    return { ...entry, start_hour: entry.start_hour ?? this.game.startHourFor(tableId, entry.session_id) };
   }
 
   /**
@@ -284,74 +312,120 @@ export class SaveService {
    * @param saveId - The save ID.
    */
   async restore(tableId: string, user: User, saveId: string): Promise<GameState> {
-    return this.game.locked(tableId, async () => {
-      await this.game.requireEngine();
-      const save = this.row(tableId, saveId);
-      const previous = this.ctx.tables.game(tableId);
-      const session = await callBxapiWithDocument(async () => {
-        try {
-          return await this.ctx.bxapi.post<SessionInfo>(
-            `/v1/saves/${encodeURIComponent(saveId)}/restore`,
-            {},
-          );
-        } catch (error) {
-          // bxapi can't load a save that an older release wrote when the newer rules engine refuses its adventure,
-          // and trying again doesn't help.
-          if (error instanceof BxapiProblem && error.code === 'session_unreadable') {
-            throw new ApiError(
-              'save_unreadable',
-              "This save can't be restored. The game was updated after this save was made, so it no longer loads. Restore a newer save, or start a new game from the lobby.",
-            );
-          }
-          throw error;
-        }
-      }, REFUSED_DOCUMENT.save);
-      let view: PlayerView;
+    return this.game.locked(tableId, () => this.restoreLocked(tableId, user, saveId));
+  }
+
+  /**
+   * Restores a save, as {@link SaveService.restore} does. The caller holds the table's lock.
+   *
+   * In a game with no referee, the server first saves the current moment as an autosave, so the people can undo the
+   * restore, and restores nothing when that fails. The roster then follows the seats of the restored game.
+   *
+   * @param tableId - The table ID.
+   * @param user - The person who restores it.
+   * @param saveId - The save ID.
+   * @throws ApiError `restore_not_saved` when the server couldn't save the current moment.
+   */
+  async restoreLocked(tableId: string, user: User, saveId: string): Promise<GameState> {
+    const refereed = this.ctx.tables.isRefereed(tableId);
+    await this.game.requireEngine();
+    const save = this.row(tableId, saveId);
+    const previous = this.ctx.tables.game(tableId);
+    const session = await callBxapiWithDocument(async () => {
       try {
-        view = await callBxapi(() =>
-          this.ctx.bxapi.get<PlayerView>(`/v1/sessions/${encodeURIComponent(session.id)}/view`),
-        );
+        return await this.ctx.bxapi.post<SessionInfo>(`/v1/saves/${encodeURIComponent(saveId)}/restore`, {});
       } catch (error) {
-        await this.game.discardSession(session.id);
+        // bxapi can't load a save that an older release wrote when the newer rules engine refuses its adventure,
+        // and trying again doesn't help.
+        if (error instanceof BxapiProblem && error.code === 'session_unreadable') {
+          throw new ApiError(
+            'save_unreadable',
+            refereed
+              ? "This save can't be restored. The game was updated after this save was made, so it no longer loads. Restore a newer save, or start a new game from the lobby."
+              : "This save can't be restored. The game was updated after this save was made, so it no longer loads. Restore a newer save, or play the adventure again from the start.",
+          );
+        }
         throw error;
       }
-      copySeats(
-        this.ctx.db,
-        tableId,
-        { sessionId: str(save, 'session_id'), seatsJson: strOrNull(save, 'seats_json') },
-        session.id,
-        view,
+    }, REFUSED_DOCUMENT.save);
+    let view: PlayerView;
+    try {
+      view = await callBxapi(() =>
+        this.ctx.bxapi.get<PlayerView>(`/v1/sessions/${encodeURIComponent(session.id)}/view`),
       );
-      const lastRecord = previous?.record ??
-        this.lastRecordFor(tableId) ?? {
-          adventure_id: null,
-          adventure_name: session.adventure_name,
-          dungeon_names: {},
-        };
-      // A save of the game the table last played continues that game, so the restored session joins its sessions.
-      // For a save of another game, the server lists the sessions from the restores it has stored when it reads the
-      // restored game.
-      const savedFrom = str(save, 'session_id');
-      const earlier = previous?.record.sessions ?? this.lastRecordFor(tableId)?.sessions;
-      // The save records the adventure its game started on. A save from before the server recorded it has none, and
-      // the restored game then shows no stocking.
-      const startedOn = strOrNull(save, 'started_on');
-      const live = await this.game.moveToRestoredLocked(tableId, session, saveId, {
-        adventure_id: lastRecord.adventure_id,
+      if (!refereed) await this.saveMomentLocked(tableId, save);
+    } catch (error) {
+      await this.game.discardSession(session.id);
+      throw error;
+    }
+    // After the save above, which records who has left the game now.
+    const seats = copySeats(
+      this.ctx.db,
+      tableId,
+      { sessionId: str(save, 'session_id'), seatsJson: strOrNull(save, 'seats_json') },
+      session.id,
+      view,
+    );
+    if (!refereed) {
+      const gone = rosterFollowsSeats(this.ctx.db, tableId, seats);
+      for (const characterId of gone) await this.ctx.characters.discardReadyMade(characterId);
+    }
+    const lastRecord = previous?.record ??
+      this.lastRecordFor(tableId) ?? {
+        adventure_id: null,
         adventure_name: session.adventure_name,
-        dungeon_names: lastRecord.dungeon_names,
-        ...(earlier?.includes(savedFrom) === true ? { sessions: [...earlier, session.id] } : {}),
-        ...(startedOn === null ? {} : { started_on: startedOn }),
-        ...(num(save, 'started_unread') === 1 ? { started_unread: true } : {}),
-      });
-      this.ctx.feed.system(tableId, user.id, 'save_restored', {
-        save_id: saveId,
-        label: strOrNull(save, 'label'),
-        session_id: session.id,
-      });
-      this.ctx.log.info({ table: tableId, save: saveId, session: session.id }, 'save restored');
-      return this.game.project(live, this.ctx.tables.roleOf(tableId, user.id) ?? 'player');
+        dungeon_names: {},
+      };
+    // A save of the game the table last played continues that game, so the restored session joins its sessions.
+    // For a save of another game, the server lists the sessions from the restores it has stored when it reads the
+    // restored game.
+    const savedFrom = str(save, 'session_id');
+    const earlier = previous?.record.sessions ?? this.lastRecordFor(tableId)?.sessions;
+    // The save records the adventure its game started on. A save from before the server recorded it has none, and
+    // the restored game then shows no stocking.
+    const startedOn = strOrNull(save, 'started_on');
+    const live = await this.game.moveToRestoredLocked(tableId, session, saveId, user, {
+      adventure_id: lastRecord.adventure_id,
+      adventure_name: session.adventure_name,
+      dungeon_names: lastRecord.dungeon_names,
+      ...(earlier?.includes(savedFrom) === true ? { sessions: [...earlier, session.id] } : {}),
+      ...(startedOn === null ? {} : { started_on: startedOn }),
+      ...(num(save, 'started_unread') === 1 ? { started_unread: true } : {}),
     });
+    this.ctx.feed.system(tableId, user.id, 'save_restored', {
+      save_id: saveId,
+      label: strOrNull(save, 'label'),
+      session_id: session.id,
+    });
+    this.ctx.log.info({ table: tableId, save: saveId, session: session.id }, 'save restored');
+    return this.game.project(live, this.ctx.tables.roleOf(tableId, user.id) ?? 'player');
+  }
+
+  /**
+   * Saves the current moment of a game with no referee before a restore. A finished game has nothing to protect, and
+   * neither has one that bxapi lost.
+   */
+  private async saveMomentLocked(tableId: string, save: Row): Promise<void> {
+    if (this.ctx.tables.phase(tableId) === 'finished') return;
+    try {
+      const live = await this.game.current(tableId);
+      if (live === null) return;
+      const label = `Autosave: Before restoring ${saveTitle(toEntry(save)) ?? 'a save'}`;
+      try {
+        await this.createLocked(live, null, label.slice(0, LIMITS.saveLabel), true, str(save, 'id'));
+      } catch (error) {
+        // A game that bxapi lost since the server read it fails the same way, and reading it again tells them apart.
+        await this.game.load(tableId, live.sessionId);
+        throw error;
+      }
+    } catch (error) {
+      if (error instanceof ApiError && error.code === 'game_missing') return;
+      this.ctx.log.warn({ err: error, table: tableId }, 'could not save before a restore');
+      throw new ApiError(
+        'restore_not_saved',
+        "The game couldn't save this moment first, so nothing changed. Try again.",
+      );
+    }
   }
 
   /** The adventure facts the table last recorded, from any session, for a restore from the lobby. */
@@ -423,8 +497,13 @@ export function registerSaveRoutes(app: FastifyInstance, ctx: Context): void {
   app.post('/api/tables/:tableId/saves/:saveId/restore', async (request, reply) => {
     const { tableId, saveId } = SaveParams.parse(request.params);
     const user = ctx.auth.user(request);
-    ctx.tables.requireReferee(tableId, user);
-    return reply.status(201).send(await saves.restore(tableId, user, saveId));
+    if (ctx.tables.isRefereed(tableId)) {
+      ctx.tables.requireReferee(tableId, user);
+      return reply.status(201).send(await saves.restore(tableId, user, saveId));
+    }
+    ctx.tables.requireMember(tableId, user);
+    const answer = await ctx.game.restores.ask(tableId, user, saveId);
+    return reply.status(answer.game === null ? 202 : 201).send(answer);
   });
 
   app.get('/api/tables/:tableId/saves/:saveId/document', async (request, reply) => {

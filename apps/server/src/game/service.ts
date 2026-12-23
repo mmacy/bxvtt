@@ -69,8 +69,10 @@ import {
   checkMayOrder,
   checkMayRemoveMember,
   leaveBehindFirst,
+  personName,
 } from './authority';
 import { checkHelper, onlyRefereeOrders, unseenGoods } from './orders';
+import { RestoreQuestions } from './restores';
 import { SaveService } from './saves';
 import {
   appendSeat,
@@ -262,6 +264,8 @@ export class GameService {
   readonly tactical: TacticalService;
   /** The saves. */
   readonly saves: SaveService;
+  /** The questions about restoring a save in games with no referee. */
+  readonly restores: RestoreQuestions;
 
   /**
    * @param ctx - The server's services.
@@ -271,6 +275,7 @@ export class GameService {
     this.battle = new BattleService(ctx, this);
     this.tactical = new TacticalService(ctx, this);
     this.saves = new SaveService(ctx, this);
+    this.restores = new RestoreQuestions(ctx, this.saves);
   }
 
   /**
@@ -710,6 +715,8 @@ export class GameService {
     const { missing: _missing, ...record } = game.record;
     this.ctx.tables.setGame(tableId, { sessionId, record });
     this.ctx.tables.broadcastTable(tableId);
+    // The people in a game with no referee stayed connected to it while it was gone.
+    if (!this.ctx.tables.isRefereed(tableId)) this.broadcastState(tableId);
   }
 
   /**
@@ -1038,12 +1045,14 @@ export class GameService {
    * @param tableId - The table ID.
    * @param session - The new session.
    * @param restoredFrom - The save ID.
+   * @param user - The person who restored it.
    * @param record - The adventure facts to record for the new session.
    */
   async moveToRestoredLocked(
     tableId: string,
     session: SessionInfo,
     restoredFrom: string,
+    user: User,
     record: Omit<GameRecord, 'mode' | 'ended' | 'started_at'>,
   ): Promise<LiveGame> {
     this.ctx.db.transaction(() => {
@@ -1065,10 +1074,15 @@ export class GameService {
     this.ctx.tables.notePlayed(tableId, null);
     // The session the restore replaced is unreachable now. Its saves are documents of their own, so they stay.
     await this.ctx.janitor.retireSessionsLocked(tableId);
+    const name = personName(this.ctx, user.id);
     this.ctx.hub.broadcast(tableId, {
       type: 'notice',
       code: 'game_restored',
-      detail: 'The referee restored a saved game.',
+      detail: this.ctx.tables.words(
+        tableId,
+        'The referee restored a saved game.',
+        name === null ? 'Play continues from a save.' : `${name} restored a save.`,
+      ),
     });
     this.ctx.tables.broadcastTable(tableId);
     await this.pushStateLocked(tableId);
@@ -1970,6 +1984,7 @@ export class GameService {
       this.battle.forgetTable(tableId);
       this.tactical.forgetTable(tableId);
       this.ctx.away.forgetTable(tableId);
+      this.restores.forgetTable(tableId);
       // A deletion that fails is remembered and tried again later (see BxapiJanitor).
       for (const row of this.ctx.db.all('SELECT id FROM saves WHERE table_id = ?', tableId)) {
         await this.ctx.janitor.remove('save', str(row, 'id'));

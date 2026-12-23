@@ -97,12 +97,23 @@ export class CharacterStore {
   }
 
   /**
-   * Deletes a ready-made character and its roster entry, here and in bxapi. It leaves a character of a user's own
-   * alone.
+   * Takes a ready-made character off its game's roster and deletes it, here and in bxapi. While a save of the game has
+   * the character in its party, only the roster entry goes, because restoring the save brings the character back. The
+   * character then goes with the game. It leaves a character of a user's own alone.
    *
    * @param characterId - The character ID.
    */
   async discardReadyMade(characterId: string): Promise<void> {
+    const saved = this.ctx.db.get(
+      `SELECT 1 FROM characters c JOIN saves s ON s.table_id = c.table_id, json_each(s.seats_json, '$.seats') seat
+        WHERE c.id = ? AND json_extract(seat.value, '$.character_id') = c.id LIMIT 1`,
+      characterId,
+    );
+    if (saved === undefined) await this.deleteReadyMade(characterId);
+    else this.ctx.db.run('DELETE FROM roster WHERE character_id = ?', characterId);
+  }
+
+  private async deleteReadyMade(characterId: string): Promise<void> {
     const { db, janitor } = this.ctx;
     const gone = db.transaction(() => {
       if (db.run('DELETE FROM characters WHERE id = ? AND table_id IS NOT NULL', characterId) === 0)
@@ -120,7 +131,7 @@ export class CharacterStore {
    */
   async discardAllReadyMade(tableId: string): Promise<void> {
     for (const row of this.ctx.db.all('SELECT id FROM characters WHERE table_id = ?', tableId)) {
-      await this.discardReadyMade(str(row, 'id'));
+      await this.deleteReadyMade(str(row, 'id'));
     }
   }
 
