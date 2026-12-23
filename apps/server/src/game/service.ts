@@ -796,14 +796,13 @@ export class GameService {
   async start(tableId: string, user: User, request: StartGameRequest): Promise<GameState> {
     return this.locked(tableId, async () => {
       this.ctx.tables.requireLobby(tableId);
-      const ownAdventure = this.ctx.tables.isRefereed(tableId)
-        ? null
-        : strOrNull(this.ctx.tables.row(tableId) ?? {}, 'adventure_id');
-      if (ownAdventure !== null) {
+      const refereed = this.ctx.tables.isRefereed(tableId);
+      if (!refereed) {
         // A person who chooses the seed can play the same game twice and know what comes.
         if (!this.ctx.config.allowGameSeeds) parseWith(StartGameRequest.omit({ seed: true }), request);
         // The game took its adventure and its name when it was created.
-        if (request.adventure_id !== ownAdventure) notFound('adventure', request.adventure_id);
+        const own = strOrNull(this.ctx.tables.row(tableId) ?? {}, 'adventure_id');
+        if (request.adventure_id !== own) notFound('adventure', request.adventure_id);
       }
       await this.requireEngine();
       const roster = this.ctx.tables.roster(tableId);
@@ -826,7 +825,9 @@ export class GameService {
           ? REFUSED_DOCUMENT.serverAdventure
           : REFUSED_DOCUMENT.uploadedAdventure;
       // A session start also fails for a character that the game service now refuses. That message passes through.
-      const aboutAdventure = (detail: string) => !pointsAtParty(detail);
+      // In a game with no referee it passes only when it starts with the character or the party, because a message
+      // that only quotes one of the words can describe a room that the party hasn't found.
+      const aboutAdventure = (detail: string) => !pointsAtParty(detail, refereed);
       let session: SessionInfo;
       try {
         session = await this.ctx.bxapi.post<SessionInfo>('/v1/sessions', body(adventure.bxapiId));
@@ -890,7 +891,7 @@ export class GameService {
         );
         const settings = this.ctx.tables.settings(tableId);
         const firstOwner = seats.find((seat) => seat.user_id !== null)?.user_id ?? null;
-        if (ownAdventure === null && settings.caller_user_id === null && firstOwner !== null) {
+        if (refereed && settings.caller_user_id === null && firstOwner !== null) {
           this.ctx.db.run('UPDATE tables SET caller_user_id = ? WHERE id = ?', firstOwner, tableId);
         }
       });

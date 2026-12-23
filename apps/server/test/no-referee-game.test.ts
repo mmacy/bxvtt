@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { BxvttProblemError } from '@bxvtt/shared/client';
 import { settingsFileOf } from '@bxvtt/shared/protocol';
 import type { ServerMessage, TableDetail } from '@bxvtt/shared/protocol';
+import { BxapiProblem } from '../src/bxapi';
 import { ApiError } from '../src/errors';
 import type { TestServer, TestUser } from './helpers';
 import { connect, createCharacter, createTable, createUser, startServer, waitFor } from './helpers';
@@ -165,6 +166,26 @@ describe('a game with no referee', () => {
         game.id,
       ),
     ).toEqual({ n: 1, copies: 0 });
+  });
+
+  it('never passes on what the game service says about the adventure when a start fails', async () => {
+    const { ctx } = server.server;
+    const game = await createGame(alice);
+    const user = await alice.client.me();
+    const character = await createCharacter(alice, 'Wren', 'fighter', 21, game.id);
+    await alice.client.addToRoster(game.id, character.id);
+    const failWith = (detail: string) => {
+      const error = new BxapiProblem(422, { code: 'content_invalid', detail, status: 422 }, null);
+      vi.spyOn(ctx.bxapi, 'post').mockRejectedValueOnce(error);
+      return ctx.game.start(game.id, user, { adventure_id: BARROW }).catch((thrown: unknown) => thrown);
+    };
+    // The first line quotes a word that also starts the messages about a character.
+    const refusal = await failWith("adventure validation failed: the vault's trap affects 'party'");
+    expect(refusal).toMatchObject({ code: 'content_invalid' });
+    expect((refusal as ApiError).message).not.toContain('vault');
+    // A message about a character still reaches the player.
+    const own = await failWith('character document payload failed validation');
+    expect((own as ApiError).message).toContain('character document');
   });
 
   it('leaves the game service’s own message out of every refusal', async () => {

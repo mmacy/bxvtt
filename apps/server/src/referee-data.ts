@@ -23,7 +23,26 @@ const REFEREE_FIELDS: Record<string, (value: unknown) => boolean> = {
   command_log: Array.isArray,
   event_log: Array.isArray,
   listener_state: isObject,
+  // The rest of the referee view, because `RefereeState` leaves out the adventure and the logs above.
+  allocator: isObject,
+  ledger: isObject,
+  dungeon_state: isObject,
+  flag_rounds: isObject,
+  fired_triggers: Array.isArray,
+  joined_characters: isObject,
+  held_commands: Array.isArray,
+  death_records: isObject,
+  defeated_monsters: Array.isArray,
+  treasure_baselines_cp: isObject,
+  feature_handles: isObject,
+  hooks_in_journal: Array.isArray,
+  // An adventure's triggers, and what each one does.
+  triggers: Array.isArray,
+  consequences: Array.isArray,
 };
+
+/** The fields that {@link assertNoRefereeData} tests. */
+export const REFEREE_FIELD_NAMES: readonly string[] = Object.keys(REFEREE_FIELDS);
 
 function isObject(value: unknown): boolean {
   return typeof value === 'object' && value !== null;

@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { isProblem } from '@bxvtt/shared/client';
 import type { GameState, ServerMessage, User } from '@bxvtt/shared/protocol';
 import type { TestConnection, TestServer, TestUser } from './helpers';
@@ -6,6 +6,7 @@ import {
   BXAPI_URL,
   connect,
   createCharacter,
+  createFromRoll,
   createUser,
   findRefereeData,
   startServer,
@@ -27,8 +28,8 @@ const SEED = 715_202_612_239;
 
 /**
  * Who may use each route of one table in a game with no referee. The server refuses a `referee` route to every member.
- * A new route fails the test until someone adds it here. A route that opens to the members moves to `member`, and the
- * play below must then use it.
+ * A new route fails the test until someone adds it here. A route that opens to the members moves to `member`. The play
+ * below must get an answer from every `member` route, so a mistake in what the route sends reaches the scan.
  */
 const ROUTES: Record<string, 'member' | 'referee'> = {
   'GET /api/tables/:tableId': 'member',
@@ -96,6 +97,48 @@ const ROUTES: Record<string, 'member' | 'referee'> = {
   'POST /api/tables/:tableId/rejoin-requests/:requestId/decline': 'referee',
 };
 
+/**
+ * Every other route, and whether it has an answer for a member of a game with no referee. The outgoing check covers
+ * none of them, because none is about one table, so the play below asks each one while a game runs. A new route fails
+ * the test until someone adds it here.
+ */
+const OTHER_ROUTES: Record<string, 'answers' | 'refuses' | 'frames'> = {
+  'GET /api/health': 'answers',
+  'POST /api/users': 'answers',
+  'GET /api/users/me': 'answers',
+  'PATCH /api/users/me': 'answers',
+  'DELETE /api/users/me': 'answers',
+  'GET /api/users/me/table-defaults': 'answers',
+  'PUT /api/users/me/table-defaults': 'answers',
+  'DELETE /api/users/me/table-defaults': 'answers',
+  'POST /api/users/me/sign-out': 'answers',
+  'GET /api/tables': 'answers',
+  'POST /api/tables': 'answers',
+  'POST /api/join': 'answers',
+  'GET /api/ability-rolls/:rollId': 'answers',
+  'POST /api/characters/preview': 'answers',
+  'GET /api/ability-rolls/:rollId/starting-rolls': 'answers',
+  'GET /api/ability-rolls/:rollId/adjustment-limits': 'answers',
+  'POST /api/ability-rolls/:rollId/hit-points': 'answers',
+  'POST /api/ability-rolls/:rollId/gold': 'answers',
+  'POST /api/characters/check': 'answers',
+  'POST /api/characters': 'answers',
+  'GET /api/characters': 'answers',
+  'GET /api/characters/:characterId': 'answers',
+  'DELETE /api/characters/:characterId': 'answers',
+  'GET /api/rules/license': 'answers',
+  'GET /api/rules/*': 'answers',
+  'POST /api/dice/roll': 'answers',
+  'GET /api/rulesets': 'answers',
+  'GET /api/catalogs/:catalog': 'answers',
+  'POST /api/rejoin/lookup': 'answers',
+  'POST /api/rejoin': 'refuses',
+  'POST /api/rejoin/:requestId/status': 'refuses',
+  // The frames of `FRAMES`.
+  'GET /ws': 'frames',
+  'POST /api/rejoin/:requestId/cancel': 'refuses',
+};
+
 /** Whether each kind of frame must reach a member during the play below. A new kind doesn't compile until it's here. */
 const FRAMES: Record<ServerMessage['type'], boolean> = {
   snapshot: true,
@@ -125,6 +168,8 @@ describe('what the members of a game with no referee receive', () => {
   let alice: TestUser;
   let bob: TestUser;
   let aliceUser: User;
+  /** The games that the members played. */
+  const games: string[] = [];
   /** Every frame that either member received, as text. */
   const frames: string[] = [];
   const connections: TestConnection[] = [];
@@ -141,6 +186,7 @@ describe('what the members of a game with no referee receive', () => {
     });
     const text = await response.text();
     user.received.push(text);
+    if (response.ok) user.succeeded.push(`${method} ${new URL(response.url).pathname}`);
     return { status: response.status, text };
   };
 
@@ -169,6 +215,7 @@ describe('what the members of a game with no referee receive', () => {
   /** Creates the game, brings Bob in, and gives each of them a fighter. */
   const gather = async (): Promise<string> => {
     const table = await alice.client.createTable({ kind: 'no_referee', adventure_id: ADVENTURE_ID });
+    games.push(table.id);
     await bob.client.joinTable(table.invite_code);
     for (const [user, name, seed] of [
       [alice, 'Wren', 21],
@@ -254,6 +301,21 @@ describe('what the members of a game with no referee receive', () => {
     expect(started).toMatchObject({ referee: null });
     expect(started).not.toHaveProperty('started_unread');
 
+    // A magic-user comes to the town, reads a spell, and leaves the party and the roster again.
+    const mira = await createFromRoll(
+      bob,
+      { name: 'Mira', class_id: 'magic_user', alignment: 'neutral', starting_spell_ids: ['sleep'] },
+      14,
+      tableId,
+    );
+    const joined = await bob.client.addGameMember(tableId, mira.id);
+    expect(joined).toMatchObject({ accepted: true, game: { referee: null } });
+    await bob.client.getSessionSpell(tableId, 'sleep');
+    const left = await bob.client.removeGameMember(tableId, 'character-0003', null);
+    expect(left).toMatchObject({ accepted: true, game: { referee: null } });
+    const entry = (await bob.client.getTable(tableId)).roster.find((each) => each.character_id === mira.id);
+    await bob.client.removeFromRoster(tableId, entry?.id ?? '');
+
     // Hire a retainer in town.
     const { view } = await must(alice, tableId, { command_type: 'seek_retainers' });
     let party = view.party.length;
@@ -276,7 +338,24 @@ describe('what the members of a game with no referee receive', () => {
     expect(game.mode).toBe('battle');
     for (let round = 0; round < 20 && game.mode === 'battle'; round += 1) {
       const goblin = game.view.encounter?.groups[0];
-      const target_group_id = goblin?.id;
+      const target_group_id = goblin?.id ?? '';
+      if (round === 0) {
+        const close = { action: 'move', move: 'close', target_group_id } as const;
+        await alice.client.declare(tableId, 'character-0001', close);
+        await alice.client.clearDeclaration(tableId, 'character-0001');
+        await alice.client.checkDeclaration(tableId, 'character-0001', close);
+        await alice.client.previewCandidates(tableId, [
+          {
+            member_id: 'character-0001',
+            declaration: { action: 'attack' },
+            target_field: 'target_group_id',
+            target_ids: [target_group_id],
+          },
+        ]);
+        await alice.client.getDeclarations(tableId);
+        // The round doesn't resolve by itself this time, so a member resolves it.
+        vi.spyOn(server.server.ctx.game, 'executeLocked').mockRejectedValueOnce(new Error('No answer.'));
+      }
       // The first round closes with the goblin, and then the front rank strikes at it. The round resolves with the
       // last member's action.
       for (const member of game.view.encounter?.declarers ?? []) {
@@ -290,10 +369,17 @@ describe('what the members of a game with no referee receive', () => {
               : { action: 'hold' },
         );
       }
+      if (round === 0) {
+        vi.restoreAllMocks();
+        const resolved = await bob.client.resolveRound(tableId);
+        expect(resolved).toMatchObject({ accepted: true, game: { referee: null } });
+      }
       game = await alice.client.getGame(tableId);
     }
     expect(game.mode).toBe('exploring');
     await bob.client.getBattleEnd(tableId);
+    await bob.client.listEvents(tableId, { limit: 500 });
+    await bob.client.getFeed(tableId, { limit: 100 });
 
     // What the engine told a referee about the walk really holds the markers.
     const forReferee = await refereeEvents(started.session_id);
@@ -312,7 +398,7 @@ describe('what the members of a game with no referee receive', () => {
     const level = { dungeon_id: 'mill', level_number: 1 };
     await alice.client.postFeed(tableId, { text: 'The gate is open.' });
     await bob.client.postFeed(tableId, { text: '/roll 1d6 for luck' });
-    await bob.client.createAnnotation(tableId, {
+    const pin = await bob.client.createAnnotation(tableId, {
       ...level,
       kind: 'pin',
       x: 1.5,
@@ -320,6 +406,12 @@ describe('what the members of a game with no referee receive', () => {
       text: 'A trap',
       visibility: 'everyone',
     });
+    await alice.client.getAnnotations(tableId, level);
+    await bob.client.deleteAnnotation(tableId, pin.id);
+    await bob.client.renameSave(tableId, save.id, 'Before the goblin');
+    await alice.client.listSaves(tableId);
+    await bob.client.deleteSave(tableId, save.id);
+    await alice.client.getNotes(tableId, 'party');
     await alice.client.updateNotes(tableId, 'party', 'The gate is open.', 0);
     connections.at(-1)?.connection.sendPing({ ...level, x: 1.5, y: 0.5 });
     await rawFrames(tableId);
@@ -353,7 +445,7 @@ describe('what the members of a game with no referee receive', () => {
   };
 
   it('plays with a battle on a grid, and refuses every route for a referee', async () => {
-    await alice.client.setTableDefaults(await tacticalDefaults());
+    await alice.client.setTableDefaults(await tacticalDefaults(alice));
     const tableId = await gather();
     await start(tableId);
     await walkToTheStore(tableId);
@@ -361,16 +453,23 @@ describe('what the members of a game with no referee receive', () => {
     expect(game.mode).toBe('tactical');
     await bob.client.declareTactical(tableId, 'character-0002', {});
     await bob.client.getTactical(tableId);
+    await bob.client.clearTacticalDeclaration(tableId, 'character-0002');
     game = (await alice.client.openTacticalRound(tableId)).game;
     for (let turn = 0; turn < 4 && game.mode === 'tactical'; turn += 1) {
       if ((game.view.encounter?.tactical?.acting.length ?? 0) === 0) break;
       const acting = game.view.encounter?.tactical?.acting[0];
       const user = acting === 'character-0002' ? bob : alice;
+      if (turn === 0 && acting !== undefined) {
+        await user.client.previewTacticalArea(tableId, { character_id: acting, action: 'attack' });
+      }
       game = await must(user, tableId, { command_type: 'end_tactical_turn' });
     }
 
-    const registered = server.server.routes.filter((route) => route.includes(' /api/tables/:tableId'));
-    expect(registered.sort()).toEqual(Object.keys(ROUTES).sort());
+    await useEveryOtherRoute(tableId);
+
+    expect([...server.server.routes].sort()).toEqual(
+      [...Object.keys(ROUTES), ...Object.keys(OTHER_ROUTES)].sort(),
+    );
     const path = (route: string) =>
       (route.split(' ')[1] ?? '')
         .replace(':tableId', tableId)
@@ -401,10 +500,78 @@ describe('what the members of a game with no referee receive', () => {
     await waitFor(() => bobs?.messages.some((message) => message.type === 'removed') === true);
   });
 
-  /** Alice's default settings, with battles on a grid. */
-  const tacticalDefaults = async () => {
+  /** The routes that answered a member with a 2xx status, out of some routes, as those routes are written. */
+  const answeredOf = (routes: string[], succeeded: string[]): string[] => {
+    // One path can match two patterns, as `characters/check` does, so the more specific pattern has it.
+    const patterns = [...routes]
+      .sort((one, other) => one.split(':').length - other.split(':').length)
+      .map(
+        (route) => [route, new RegExp(`^${route.replace(/:\w+/g, '[^/]+').replace('*', '.+')}$`)] as const,
+      );
+    const found = succeeded.map((each) => patterns.find(([, pattern]) => pattern.test(each))?.[0]);
+    return routes.filter((route) => found.includes(route)).sort();
+  };
+
+  /** Asks every route that isn't about one table, as Cass, who joins the game while the party fights. */
+  const useEveryOtherRoute = async (tableId: string): Promise<void> => {
+    const cass = await createUser(server, 'Cass');
+    const ask = (method: string, path: string, body?: unknown) => request(cass, method, path, body);
+    const { invite_code } = await bob.client.getTable(tableId);
+    await ask('POST', '/api/users', { name: 'Dot' });
+    await cass.client.joinTable(invite_code ?? '');
+    const character = await createCharacter(cass, 'Ines', 'fighter', 33, tableId);
+    const roll = await cass.client.rollAbilities(tableId, { seed: 34 });
+    const choices = {
+      name: 'Tam',
+      class_id: 'fighter',
+      alignment: 'lawful',
+      ability_roll_id: roll.id,
+    } as const;
+    await cass.client.previewCharacter(choices);
+    await cass.client.checkCharacter(choices);
+    const defaults = await tacticalDefaults(cass);
+    for (const [method, path, body] of [
+      ['GET', `/api/ability-rolls/${roll.id}`],
+      ['GET', `/api/ability-rolls/${roll.id}/starting-rolls`],
+      ['GET', `/api/ability-rolls/${roll.id}/adjustment-limits?class_id=fighter`],
+      ['GET', '/api/characters'],
+      ['GET', `/api/characters/${character.id}`],
+      ['DELETE', `/api/characters/${character.id}`],
+      ['GET', '/api/health'],
+      ['GET', '/api/users/me'],
+      ['PATCH', '/api/users/me', { name: 'Cassia' }],
+      ['PUT', '/api/users/me/table-defaults', defaults],
+      ['GET', '/api/users/me/table-defaults'],
+      ['DELETE', '/api/users/me/table-defaults'],
+      ['GET', '/api/tables'],
+      ['GET', '/api/rulesets'],
+      ['GET', '/api/rules/license'],
+      ['GET', '/api/rules/monsters/goblin'],
+      ['GET', '/api/catalogs/monsters'],
+      ['POST', '/api/dice/roll', { expression: '1d6' }],
+      ['POST', '/api/rejoin/lookup', { invite_code }],
+      ['POST', '/api/rejoin', { invite_code, user_id: alice.id }],
+      ['POST', '/api/rejoin/missing/status', { secret: 'missing' }],
+      ['POST', '/api/rejoin/missing/cancel', { secret: 'missing' }],
+    ] as const) {
+      expect((await ask(method, path, body)).status, `${method} ${path}`).toBeLessThan(500);
+    }
+    await ask('POST', '/api/users/me/sign-out', {});
+    const dan = await createUser(server, 'Dan');
+    await dan.client.joinTable(invite_code ?? '');
+    await request(dan, 'DELETE', '/api/users/me');
+
+    const routes = Object.keys(OTHER_ROUTES);
+    const answers = routes.filter((route) => OTHER_ROUTES[route] === 'answers').sort();
+    expect(answeredOf(routes, [...cass.succeeded, ...dan.succeeded])).toEqual(answers);
+    // The scan at the end covers what they received.
+    alice.received.push(...cass.received, ...dan.received);
+  };
+
+  /** A person's default settings, with battles on a grid. */
+  const tacticalDefaults = async (user: TestUser) => {
     const { settingsFileOf } = await import('@bxvtt/shared/protocol');
-    const table = await alice.client.createTable({ kind: 'no_referee', adventure_id: ADVENTURE_ID });
+    const table = await user.client.createTable({ kind: 'no_referee', adventure_id: ADVENTURE_ID });
     const settings = { ...table.settings, ruleset: { ...table.settings.ruleset } };
     settings.ruleset.combat_mode = 'tactical';
     return settingsFileOf(settings);
@@ -418,6 +585,12 @@ describe('what the members of a game with no referee receive', () => {
     expect(Object.fromEntries(Object.keys(FRAMES).map((type) => [type, arrived.has(type as never)]))).toEqual(
       FRAMES,
     );
+    // Every route that a member may use answered one of them during a game.
+    const routes = Object.keys(ROUTES);
+    const inGames = [...alice.succeeded, ...bob.succeeded].filter((each) =>
+      games.some((id) => each.includes(id)),
+    );
+    expect(answeredOf(routes, inGames)).toEqual(routes.filter((route) => ROUTES[route] === 'member').sort());
     const everything = [...alice.received, ...bob.received, ...frames];
     // The recording covers a whole game.
     expect(everything.length).toBeGreaterThan(200);

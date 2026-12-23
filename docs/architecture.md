@@ -169,7 +169,7 @@ The first layer is the role. Every member's role is `player`, so each check for 
 - **`roleOf`:** answers `player` for every member of the game, whatever the member's row says.
 - **The responses:** creating a table, starting a game, and restoring a save each answer with the copy for the caller's role.
 
-The second layer catches a mistake in the first. `assertNoRefereeData` in `apps/server/src/referee-data.ts` checks the fields of every WebSocket message that the hub sends to the game, and of every response from a route under `/api/tables/{table_id}`. When it finds referee data, the server logs an error. It sends no message in place of the one it kept back, and it answers the request with `500 internal_error`. The check reads field names and values such as an event's `visibility`. It doesn't read text, so it can't find a room's secret inside a sentence.
+The second layer catches a mistake in the first. `assertNoRefereeData` in `apps/server/src/referee-data.ts` checks the fields of every WebSocket message that the hub sends to the game, and of every response from a route under `/api/tables/{table_id}`. When it finds referee data, the server logs an error. It sends no message in place of the one it kept back, and it answers the request with `500 internal_error`. The check reads field names and values such as an event's `visibility`. It doesn't read text, so it can't find a room's secret inside a sentence. It doesn't cover the routes outside `/api/tables/{table_id}`, such as `/api/characters` and `/api/join`, because none of them sends a game's state or an adventure document. The test described below asks each of them for an answer during a game.
 
 The server also closes three other ways to learn what comes:
 
@@ -179,7 +179,7 @@ The server also closes three other ways to learn what comes:
 
 Some settings have one value in the game, whatever its creator's default settings say: `party_control` is `anyone`, `auto_resolve` and `autosave` are on, `caller_user_id` is `null`, and the ruleset's `companion_control` is `player`. The creator's other default settings apply.
 
-`apps/server/test/no-referee-privacy.test.ts` tests the guarantee. Two members play an adventure that has a marker in every field written for the referee, and the test searches every response and message they receive. The test also lists every route of a table with who may use it, so a new route fails the test until someone adds it to the list.
+`apps/server/test/no-referee-privacy.test.ts` tests the guarantee. Two members play an adventure that has a marker in every field written for the referee, and the test searches every response and message they receive. The test also lists every route of the server and every kind of message, so a new one fails the test until someone adds it to the list. Every route that a member may use has to answer a member during the test, so the search covers what each one sends.
 
 ## The game clock and its start hour
 
