@@ -132,7 +132,7 @@ describe('HomePage', () => {
       </KitProvider>,
     );
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: 'Create a table' }));
+    await user.click(await screen.findByRole('button', { name: 'Referee a table' }));
     await user.click(await screen.findByRole('button', { name: 'Clear default' }));
     const confirm = await screen.findByRole('alertdialog', { name: 'Clear your default settings?' });
     await user.click(within(confirm).getByRole('button', { name: 'Clear default' }));
@@ -175,7 +175,7 @@ describe('HomePage', () => {
       </KitProvider>,
     );
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: 'Create a table' }));
+    await user.click(await screen.findByRole('button', { name: 'Referee a table' }));
     await user.click(await screen.findByRole('button', { name: 'Clear default' }));
     const confirm = await screen.findByRole('alertdialog', { name: 'Clear your default settings?' });
     await user.click(within(confirm).getByRole('button', { name: 'Clear default' }));

@@ -35,9 +35,7 @@ test.describe('axe finds no serious or critical violations', () => {
   test('home, new visitor', async ({ crew }, testInfo) => {
     const visitor = await crew.person('Visitor', { signedIn: false });
     await visitor.page.goto('/');
-    await expect(
-      visitor.page.getByRole('heading', { name: 'Play a B/X adventure tonight.', level: 1 }),
-    ).toBeVisible();
+    await expect(visitor.page.getByRole('heading', { name: 'Adventures', level: 1 })).toBeVisible();
     await shoot(visitor.page, 'home-visitor');
     expect(describeViolations(await seriousViolations(visitor.page, testInfo, 'home-visitor'))).toEqual([]);
   });
@@ -395,7 +393,7 @@ test.describe('keyboard', () => {
     const visitor = await crew.person('Visitor', { signedIn: false });
     const { page } = visitor;
     await page.goto('/');
-    const create = page.getByRole('button', { name: 'Create a table' });
+    const create = page.getByRole('button', { name: 'Referee a table' });
     await expect(page.getByRole('link', { name: 'The Drowned Bell' })).toBeVisible();
     const order: string[] = [];
     for (

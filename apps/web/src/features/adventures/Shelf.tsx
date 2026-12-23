@@ -3,7 +3,7 @@ import { useRef, useState } from 'react';
 import { Link as RouterLink, useNavigate } from 'react-router-dom';
 import { getApi, useIdentity } from '@/app';
 import { partyRecommendation } from '@/features/lobby/partyLine';
-import { AdventureCard, Badge, Banner, Button, EmptyState, Skeleton, toast } from '@/ui';
+import { AdventureCard, Badge, Banner, Button, EmptyState, Skeleton, cx, toast } from '@/ui';
 import { addProblem, readAdventureFile, type AdventureProblem } from './addProblems';
 import { adventurePath } from './paths';
 import { ProblemBanner } from './ProblemBanner';
@@ -12,16 +12,18 @@ import { useAdventures } from './useAdventures';
 import { useHostKey } from './useHostKey';
 import styles from './adventures.module.css';
 
-const HINT = 'Adventure files are .json, up to 8 MB.';
 const SOURCE_BADGE = { included: null, added: 'Added', rolled: 'Rolled' } as const;
 
 export interface ShelfProps {
   /** The IDs of the adventures that the person has an unfinished game of. */
   playing: ReadonlySet<string>;
+  /** Whether **Adventures** is the page's title, for a person whose page has no games above it. */
+  titlesPage?: boolean;
 }
 
 /** The adventures that a person can play, with the buttons that add one from a file and roll a dungeon. */
-export function Shelf({ playing }: ShelfProps) {
+export function Shelf({ playing, titlesPage = false }: ShelfProps) {
+  const Title = titlesPage ? 'h1' : 'h2';
   const navigate = useNavigate();
   const ensure = useIdentity((s) => s.ensure);
   const { adventures, error, reload } = useAdventures();
@@ -48,8 +50,7 @@ export function Shelf({ playing }: ShelfProps) {
       if (result === null) return;
       const { adventure, added } = result;
       navigate(adventurePath(adventure.id));
-      if (added) toast.success(`${adventure.name} is in your adventures.`);
-      else toast.info('You already have this adventure.');
+      if (!added) toast.info('You already have this adventure.');
     } catch (failure) {
       setProblem(addProblem(failure, file.name));
     } finally {
@@ -60,15 +61,14 @@ export function Shelf({ playing }: ShelfProps) {
   return (
     <section className={styles.shelf} aria-labelledby="adventures-title">
       <div className={styles.shelfHead}>
-        <h2 id="adventures-title" className={styles.shelfTitle}>
+        <Title id="adventures-title" className={cx(styles.shelfTitle, titlesPage && styles.shelfPageTitle)}>
           Adventures
-        </h2>
+        </Title>
         <Button
           ref={addButton}
           variant="secondary"
           size="sm"
           icon="upload"
-          tooltip={HINT}
           loading={adding}
           onClick={() => input.current?.click()}
         >
@@ -121,16 +121,16 @@ export function Shelf({ playing }: ShelfProps) {
           </div>
         )
       ) : adventures.length === 0 ? (
-        <EmptyState
-          icon="adventure"
-          title="No adventures yet"
-          description="Add one from a file, or roll a dungeon."
-        />
+        <EmptyState icon="adventure" title="No adventures" />
       ) : (
         <ul className={styles.cards}>
           {adventures.map((adventure) => (
             <li key={adventure.id}>
-              <ShelfCard adventure={adventure} playing={playing.has(adventure.id)} />
+              <ShelfCard
+                adventure={adventure}
+                playing={playing.has(adventure.id)}
+                headingLevel={titlesPage ? 2 : 3}
+              />
             </li>
           ))}
         </ul>
@@ -145,7 +145,13 @@ export function Shelf({ playing }: ShelfProps) {
   );
 }
 
-function ShelfCard({ adventure, playing }: { adventure: PlayableAdventure; playing: boolean }) {
+interface ShelfCardProps {
+  adventure: PlayableAdventure;
+  playing: boolean;
+  headingLevel: 2 | 3;
+}
+
+function ShelfCard({ adventure, playing, headingLevel }: ShelfCardProps) {
   const source = SOURCE_BADGE[adventure.source];
   return (
     <AdventureCard
@@ -153,6 +159,7 @@ function ShelfCard({ adventure, playing }: { adventure: PlayableAdventure; playi
       line={partyRecommendation(adventure) ?? undefined}
       description={adventure.description}
       link={<RouterLink to={adventurePath(adventure.id)} />}
+      headingLevel={headingLevel}
       badges={
         playing || source !== null ? (
           <>
