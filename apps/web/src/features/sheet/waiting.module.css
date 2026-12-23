@@ -89,3 +89,19 @@
   max-height: 50vh;
   overflow-y: auto;
 }
+
+/* A person with no character in a game with no referee, and their ways to add one. */
+.ownCard {
+  display: grid;
+  gap: var(--space-2-5);
+  padding: var(--space-3);
+  border: var(--border-hair) solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-1);
+}
+
+.ways {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2-5);
+}

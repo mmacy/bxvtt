@@ -7,7 +7,6 @@ import {
   useIsReferee,
   useLensSwitch,
   useShownMode,
-  useAlone,
   useMembers,
   useNoReferee,
   usePlayerView,
@@ -26,6 +25,7 @@ import {
   Tooltip,
   type GameMode,
 } from '@/ui';
+import { FriendsControl, InviteDialog } from '@/features/friends';
 import { useTableMenu } from '@/features/lobby';
 import { RETURN_TO_LOBBY_CONFIRM } from './returnToLobby';
 import { useShownClock } from './clock';
@@ -58,7 +58,6 @@ export function ShellTopBar() {
   const clock = useShownClock();
   const members = useMembers();
   const noReferee = useNoReferee();
-  const alone = useAlone();
   const referee = useIsReferee();
   const lens = useLensSwitch();
   const setPreference = usePreferences((s) => s.set);
@@ -120,10 +119,10 @@ export function ShellTopBar() {
           ) : undefined
         }
         presence={
-          // Alone there is nobody else to show.
-          alone ? undefined : (
+          noReferee ? (
+            <FriendsControl />
+          ) : (
             <AvatarStack
-              label={noReferee ? `${members.length} in the game` : undefined}
               max={6}
               fit
               users={members.map((m) => ({
@@ -145,6 +144,7 @@ export function ShellTopBar() {
         }
       />
       {menu.dialogs}
+      <InviteDialog />
       <ConfirmDialog
         open={confirm === 'end'}
         onOpenChange={(open) => !open && setConfirm(null)}

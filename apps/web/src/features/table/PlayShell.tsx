@@ -29,6 +29,7 @@ import { Badge, Dock, ErrorBoundary, TableLayout, Tooltip, toast, usePageFits, t
 import { BattleTab, EncounterPanel, useCompactBattle, usePhoneBattleView } from '@/features/combat';
 import { RoomBlock } from '@/features/explore';
 import { FeedPanel, StoryProvider, useStory } from '@/features/feed';
+import { AwayNews } from '@/features/friends';
 import { JournalPanel, PartyQuests, useUnreadJournal } from '@/features/journal';
 import { TableSettingsDialog } from '@/features/lobby';
 import { SavesDialog } from '@/features/referee';
@@ -280,6 +281,7 @@ export function PlayShell() {
   return (
     <ShownModeProvider mode={mode}>
       <ShownGameProvider>
+        <AwayNews />
         <StoryProvider visible={pageFits ? !pageCollapsed : dockDrawerOpen && tab === 'story'}>
           <PlayLayout
             mode={mode}

@@ -1,6 +1,7 @@
 import type { TableDetail } from '@bxvtt/shared/protocol';
 import { Link as RouterLink } from 'react-router-dom';
 import { useTableUi } from '@/app';
+import { AwayBar } from '@/features/friends';
 import { SavesDialog } from '@/features/referee';
 import { Button, EmptyState } from '@/ui';
 import { ConnectionBanner } from './ConnectionBanner';
@@ -20,6 +21,7 @@ export function GameLost({ table }: { table: TableDetail }) {
   return (
     <CantLoadPage>
       <ConnectionBanner />
+      <AwayBar />
       <RejoinPrompt />
       <div className={styles.centered}>
         <EmptyState

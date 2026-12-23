@@ -59,21 +59,48 @@ const NOTICE_TEXT: Record<string, string> = {
   game_ended: 'The referee ended the game',
 };
 
+/** How long the sentence that names a friend holds off the one that names nobody. */
+const NAMED_MS = 2000;
+let namedAt = -Infinity;
+/**
+ * How long the server's notice that names nobody waits. The refusal of the same act arrives beside it and can name the
+ * friend, so only one of the two is ever shown and read aloud. A tab that sent nothing has the notice alone.
+ */
+const HOLD_MS = 1500;
+let held: ReturnType<typeof setTimeout> | undefined;
+
+/** Drops the notice that waits, for a refusal that says itself what happened, as a walk's does. */
+export function dropHeldNotice(): void {
+  clearTimeout(held);
+}
+
 /**
  * Shows a notice. `table_changed` reuses one toast so a burst of conflicts shows one notice, and in a game with no referee
  * it goes in the line beside the actions while that line is on screen.
  *
  * @param code - The notice's code.
- * @param options - Whether the game has no referee, and the server's sentence, which friends
- *   see when one of them restores a save.
+ * @param options - Whether the game has no referee, and the server's sentence, which friends see when one of them restores a save. `actedFirst` is the
+ *   sentence that names the friend whose act came first, such as "Cy moved the party first." `hold` waits for that sentence
+ *   before it shows the one that names nobody.
  */
-export function announceNotice(code: string, options: { noReferee?: boolean; detail?: string } = {}): void {
+export function announceNotice(
+  code: string,
+  options: { noReferee?: boolean; detail?: string; actedFirst?: string | null; hold?: boolean } = {},
+): void {
   const id = `notice-${code}`;
   if (options.noReferee === true) {
     if (code === 'table_changed') {
+      const named = options.actedFirst ?? null;
+      clearTimeout(held);
+      if (options.hold === true) {
+        held = setTimeout(() => announceNotice(code, { noReferee: true }), HOLD_MS);
+        return;
+      }
+      if (named !== null) namedAt = Date.now();
+      else if (Date.now() - namedAt < NAMED_MS) return;
       const line = useActionLine.getState();
-      if (line.onScreen) line.setNotice(GAME_CHANGED);
-      else toast.info(GAME_CHANGED, { id });
+      if (line.onScreen) line.setNotice(named ?? GAME_CHANGED);
+      else toast.info(named ?? GAME_CHANGED, { id });
       return;
     }
     // The server names who restored the save, except to someone who plays alone.
@@ -94,6 +121,7 @@ function openSession(tableId: string, token: string): Entry {
     transport: {
       sendPing: (ping) => connection.sendPing(ping),
       sendActivity: (activity) => connection.sendActivity(activity),
+      stopWalk: (userId) => connection.stopWalk(userId),
       resync: () => {
         const now = Date.now();
         if (now - lastResync < RESYNC_INTERVAL_MS) return;
@@ -123,10 +151,16 @@ function openSession(tableId: string, token: string): Entry {
       }, PING_LIFETIME_MS);
       pingTimers.add(timer);
     }
+    if (message.type === 'error' && message.refused === 'stop_walk') {
+      const seconds = message.retry_after ?? 1;
+      useActionLine
+        .getState()
+        .setNotice(`You're acting too quickly. Wait ${seconds === 1 ? '1 second' : `${seconds} seconds`}.`);
+    }
     if (message.type === 'notice') {
       const { table } = store.getState();
       const noReferee = table?.kind === 'no_referee';
-      announceNotice(message.code, { noReferee, detail: message.detail });
+      announceNotice(message.code, { noReferee, detail: message.detail, hold: true });
     }
     if (message.type === 'restore_question' && message.ended !== null) {
       const { table, user } = store.getState();

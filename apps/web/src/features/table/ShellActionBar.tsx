@@ -11,6 +11,8 @@ import {
 import { ActionBar, Avatar, StatusLine, Tooltip } from '@/ui';
 import { CombatActions, TacticalActions } from '@/features/combat';
 import { ExploreActions, messageDuration, useMapFeedback } from '@/features/explore';
+import { useStory } from '@/features/feed';
+import { useFriendNews } from '@/features/friends';
 import { TownActions } from '@/features/town';
 import styles from './table.module.css';
 
@@ -59,10 +61,10 @@ function CallerStatus() {
 }
 
 /**
- * The line beside the actions: the walk under way with **Stop**, what just happened, such as a refusal, or what the
- * control under the pointer does. It stays mounted while it is empty, so a screen reader hears the next refusal. The
- * newest of the two things that happened takes the line from the other. At a table with a referee a refusal shows beside
- * the party on the map, so the line leaves it out.
+ * The line beside the actions: the person's own walk with **Stop**, what just happened, such as a refusal, a friend's
+ * walk, what the control under the pointer does, or what a friend just did. It stays mounted while it is empty, so a
+ * screen reader hears the next refusal. The newest of the two things that happened takes the line from the other. At a
+ * table with a referee a refusal shows beside the party on the map, so the line leaves it out.
  */
 function ActionLine() {
   const noReferee = useNoReferee();
@@ -98,6 +100,14 @@ function ActionLine() {
     run: endWalk,
   });
   const said = (noReferee ? message?.text : null) ?? notice;
+  // What a friend did gives way to what the person did or points at. A friend's walk gives way only to what just happened,
+  // such as a refusal, and keeps **Stop** beside it.
+  const news = useFriendNews();
+  const { shown } = useStory();
+  const stop = news?.stop;
+  const friends = news !== null && said === null && (stop !== undefined || hint === null) ? news : null;
+  // The story reads out the same act while it is on screen.
+  const spoken = friends === null ? said !== null : stop !== undefined || !shown;
   if (walk !== null) {
     return (
       <div className={styles.actionLine}>
@@ -109,7 +119,14 @@ function ActionLine() {
   }
   return (
     <div className={styles.actionLine}>
-      <StatusLine announce={said === null ? 'none' : 'status'}>{said ?? hint}</StatusLine>
+      <StatusLine
+        person={friends?.person}
+        label={friends?.label}
+        announce={spoken ? 'status' : 'none'}
+        action={stop && { label: 'Stop', onClick: stop }}
+      >
+        {friends?.text ?? said ?? hint}
+      </StatusLine>
     </div>
   );
 }

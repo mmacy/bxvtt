@@ -173,20 +173,13 @@
   gap: var(--space-3);
 }
 
-.friends,
-.invite,
-.nameForm {
+.friends {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
 }
 
-.invite > button,
-.nameForm > button {
-  justify-self: start;
-}
-
-.people + .invite {
+.people + [data-invite] {
   padding-top: var(--space-3);
   border-top: var(--border-hair) solid var(--color-border);
 }

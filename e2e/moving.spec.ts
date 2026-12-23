@@ -168,7 +168,7 @@ test('a stuck and a locked door get a mark for everyone that a reload keeps', as
   await expect(scenePanel(page).getByText('Locked', { exact: true })).toBeVisible();
 });
 
-test("a friend's screen follows a walk, has no Stop for it, and an act of the friend ends it", async ({
+test("a friend's screen follows a walk and says whose it is, and an act of the friend ends it", async ({
   crew,
 }) => {
   const wren = await crew.person('Wren');
@@ -180,7 +180,8 @@ test("a friend's screen follows a walk, has no Stop for it, and an act of the fr
   await openGame(bo.page, tableId);
   await clickSquare(wren.page, 6, 0);
   await expect(line(wren.page).getByRole('button', { name: 'Stop' })).toBeVisible();
-  await expect(line(bo.page).getByRole('button', { name: 'Stop' })).toHaveCount(0);
+  await expect(line(bo.page)).toContainText('Wren is walking the party');
+  // Esc ends only a person's own walk.
   await bo.page.keyboard.press('Escape');
   await expectPartyAt(bo.page, 6, 1);
   await expectPartyAt(wren.page, 6, 1);
@@ -198,7 +199,8 @@ test("a friend's screen follows a walk, has no Stop for it, and an act of the fr
       return result?.accepted ?? false;
     })
     .toBe(true);
-  await expect(line(wren.page)).toHaveText('Bo acted first.');
+  // The sentence says what Bo did when the story has it already.
+  await expect(line(wren.page)).toHaveText(/^Bo (moved the party|acted) first\.$/);
   const { position } = (await wren.client.getGame(tableId)).view.location;
   expect(position?.[0]).toBeGreaterThan(0);
 });

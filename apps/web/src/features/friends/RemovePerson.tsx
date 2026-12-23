@@ -1,0 +1,49 @@
+import type { Member, TableDetail } from '@bxvtt/shared/protocol';
+import type { RefObject } from 'react';
+import { getApi } from '@/app';
+import { useTableRequest } from '@/features/lobby/useTableRequest';
+import { ConfirmDialog, type MenuEntry } from '@/ui';
+
+/** The item of a person's menu that asks before it removes them. Only the person who started the game has it. */
+export function removeItem(onSelect: () => void): MenuEntry {
+  return { label: 'Remove from game', icon: 'log-out', danger: true, onSelect };
+}
+
+/** Asks before a person leaves the game for good. Their characters stay in the party with no player. */
+export function RemovePersonDialog({
+  table,
+  member,
+  onClose,
+  onRemoved,
+  returnFocus,
+}: {
+  table: TableDetail;
+  /** The person, or `null` while the dialog is closed. */
+  member: Pick<Member, 'user_id' | 'name'> | null;
+  onClose: () => void;
+  onRemoved?: () => void;
+  /** Where focus goes, because the button that opened the dialog goes with the person. */
+  returnFocus?: RefObject<HTMLElement | null>;
+}) {
+  const request = useTableRequest();
+  if (member === null) return null;
+  const { name } = member;
+  return (
+    <ConfirmDialog
+      open
+      onOpenChange={(open) => !open && onClose()}
+      title={`Remove ${name} from the game?`}
+      description={`${name}'s characters stay in the party, and anyone can play them. The current invite link stops working.`}
+      confirmLabel="Remove"
+      tone="danger"
+      returnFocus={returnFocus}
+      onConfirm={async () => {
+        const result = await request(() => getApi().removeMember(table.id, member.user_id), {
+          errorTitle: `Couldn't remove ${name}`,
+        });
+        if (result.ok) onRemoved?.();
+        onClose();
+      }}
+    />
+  );
+}

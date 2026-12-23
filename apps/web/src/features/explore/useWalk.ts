@@ -66,11 +66,12 @@ const STEP_MS = 1000 / COMMANDS_PER_SECOND;
 
 /** What the walker reads when a step came too late, if anything. */
 function lateText(store: TableStore, result: SendResult): string | null {
-  const { table, feed } = store.getState();
+  const { table, feed, baseTextContext } = store.getState();
   if (result.status !== 'conflict') return null;
   const over = result.walkOver;
   if (over === undefined) return GAME_CHANGED;
-  if (over.actedFirst !== null) return actedFirstText(table, feed, over.actedFirst) ?? GAME_CHANGED;
+  if (over.actedFirst !== null)
+    return actedFirstText(table, feed, over.actedFirst, baseTextContext) ?? GAME_CHANGED;
   return walkStoppedText(table, over.stoppedBy);
 }
 

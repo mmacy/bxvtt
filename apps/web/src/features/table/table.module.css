@@ -281,7 +281,8 @@
 }
 
 /*
- * On a phone, the notice that only one person is left, or a question from a friend, takes the top of the stage, and the scene panel starts under it.
+ * On a phone, the notice that only one person is left, the bar of a person who stepped away, or a question from a friend
+ * takes the top of the stage, and the scene panel starts under it.
  */
 @media (max-width: 639px) {
   .overlayNotice {

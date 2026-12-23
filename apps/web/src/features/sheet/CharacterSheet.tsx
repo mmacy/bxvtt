@@ -4,6 +4,7 @@ import {
   OrdersMark,
   PersonToken,
   kindPhrase,
+  useAlone,
   useNoReferee,
   usePerson,
   useCompany,
@@ -66,6 +67,7 @@ export interface CharacterSheetProps {
 /** Who gives a member's orders, for the line under the class: a player character by their player, and the rest by whose. */
 function OrdersLine({ person }: { person: CompanyMember }) {
   const noReferee = useNoReferee();
+  const alone = useAlone();
   const kind = kindPhrase(person);
   if (kind !== null)
     return (
@@ -81,8 +83,9 @@ function OrdersLine({ person }: { person: CompanyMember }) {
       </>
     );
   if (person.yours) return <YoursBadge />;
-  if (person.orderedBy === null)
-    return noReferee ? `${person.name} has no player.` : 'Empty seat. The referee plays this character.';
+  if (noReferee && !alone && person.orderedBy === null) return `${person.name} has no player.`;
+  if (noReferee) return <OrdersMark id={person.id} person={person} />;
+  if (person.orderedBy === null) return 'Empty seat. The referee plays this character.';
   return (
     <>
       <Avatar name={person.orderedBy.name} color={person.orderedBy.color} size="xs" decorative />
