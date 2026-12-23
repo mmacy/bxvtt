@@ -22,7 +22,6 @@ const PATHS: Record<BxapiResourceKind, string> = {
  *   restores.
  * - Resources whose deletion failed while bxapi was down, such as the saves, sessions, and uploads of a deleted
  *   table. The server remembers each one and tries again.
- *
  * - A person's own adventure that the person removed, once no game refers to it.
  *
  * It never deletes what a table, a save, or a user can still reach: a table's current session, a save in the

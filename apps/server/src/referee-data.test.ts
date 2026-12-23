@@ -20,19 +20,24 @@ function reachable(roots: string[]): Set<string> {
   return seen;
 }
 
-/** The names of the fields of a JSON schema, at any depth, that hold a map with keys of any kind. */
+/** Whether a field holds a map with keys of any kind, or an object that the schema doesn't describe, or a list of them. */
+const holdsMap = ({ additionalProperties: values, anyOf = [], items }: MapSchema): boolean =>
+  values === true || typeof values === 'object' || [...anyOf, ...(items ? [items] : [])].some(holdsMap);
+
+/** The names of the fields of a JSON schema, at any depth, that hold a map or an object with no description. */
 function mapFields(schema: unknown, found = new Set<string>()): Set<string> {
   if (typeof schema !== 'object' || schema === null) return found;
   for (const child of Object.values(schema)) mapFields(child, found);
   const { properties } = schema as { properties?: Record<string, MapSchema> };
-  for (const [field, value] of Object.entries(properties ?? {}))
-    if ([value, ...(value.anyOf ?? [])].some((each) => typeof each.additionalProperties === 'object'))
-      found.add(field);
+  for (const [field, value] of Object.entries(properties ?? {})) if (holdsMap(value)) found.add(field);
   return found;
 }
 interface MapSchema {
   additionalProperties?: unknown;
   anyOf?: MapSchema[];
+  items?: MapSchema;
+  properties?: unknown;
+  $ref?: string;
 }
 
 const playerEvents = Object.keys(schemas).filter((name) => name.endsWith('Event'));
@@ -45,13 +50,16 @@ const PLAYER_SCHEMAS = ['PlayerView', 'CommandOutcome', 'BattleRoundPreview', ..
 const OTHER_MAPS =
   'advance_feet applicants class_choice_rejections condition_counts declarations declared_by deprivation ' +
   'dimensions edges energy evade_rejections front_rank group_distance_feet group_front_ranks group_member_ids groups ' +
-  'hit_points_before inspect_rejections listen_rejections member_distance_feet members missile_counts ' +
-  'mode_missile_counts monsters movement_left moves params party_columns_rejections pick_lock_rejections piles ' +
-  'previous promote_rejections ready_items remove_trap_rejections reversed_missile_counts ' +
-  'reversed_mode_missile_counts saves scores search_rejections state take_items_rejections thief_skills ' +
+  'hit_points_before inspect_rejections listen_rejections member_distance_feet members ' +
+  'monsters movement_left moves params party_columns_rejections pick_lock_rejections piles ' +
+  'previous promote_rejections ready_items remove_trap_rejections ' +
+  'saves scores search_rejections state take_items_rejections thief_skills ' +
   'town_dismiss_rejections town_healing_caster_levels town_healing_mode_names town_healing_mode_rejections ' +
   'town_healing_prices town_healing_rejections town_offer_rejections turn_undead_rejections turns ' +
   'valuable_authored_ids valuable_names wake_member_rejections xp_gained';
+
+/** The parts of a member that bxapi sends as objects with no description of their fields. */
+const UNDESCRIBED = ['inventory', 'memorized_spells', 'shield', 'wielded', 'worn_armour'];
 
 describe('assertNoRefereeData', () => {
   it.each([
@@ -122,6 +130,23 @@ describe('assertNoRefereeData', () => {
     }
   });
 
+  it('skips no object with fields, in any part of bxapi or the protocol', () => {
+    // A field with the name of a map that holds an object instead would keep a referee field out of the check.
+    const withFields: string[] = [];
+    const look = (schema: unknown): void => {
+      if (typeof schema !== 'object' || schema === null) return;
+      Object.values(schema).forEach(look);
+      const { properties } = schema as { properties?: Record<string, MapSchema> };
+      for (const [field, value] of Object.entries(properties ?? {}))
+        if (AUTHORED_ID_MAPS.includes(field))
+          for (const each of [value, ...(value.anyOf ?? [])])
+            if (each.$ref !== undefined || each.properties !== undefined) withFields.push(field);
+    };
+    look(schemas);
+    look(z.toJSONSchema(ServerMessage, { unrepresentable: 'any' }));
+    expect(withFields).toEqual([]);
+  });
+
   it('reads the kind of an effect as the ID of a spell', () => {
     assertNoRefereeData({ view: { effects: [{ character_id: 'character-0001', kind: 'referee' }] } });
     expect(() => assertNoRefereeData({ view: { effects: [], notes: { kind: 'referee' } } })).toThrow(
@@ -136,6 +161,6 @@ describe('assertNoRefereeData', () => {
     mapFields(z.toJSONSchema(ServerMessage, { unrepresentable: 'any' }), found);
     // A map that bxapi or the protocol added is in neither list. When an author can choose its keys, it belongs in
     // `KEYED_BY_AUTHORED_ID`.
-    expect([...found].sort()).toEqual([...AUTHORED_ID_MAPS, ...OTHER_MAPS.split(' ')].sort());
+    expect([...found].sort()).toEqual([...AUTHORED_ID_MAPS, ...OTHER_MAPS.split(' '), ...UNDESCRIBED].sort());
   });
 });

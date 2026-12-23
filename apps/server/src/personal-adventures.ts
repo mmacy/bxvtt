@@ -109,6 +109,21 @@ function fileError(error: unknown): unknown {
   return storageError(error);
 }
 
+/**
+ * Converts what went wrong when bxapi rolled a dungeon for a person or stored it. bxapi's message about a document can
+ * name its rooms, so the refusal has none of it. A `validation_error` is about the person's own choices and passes.
+ */
+function rollError(error: unknown): unknown {
+  const converted = storageError(error);
+  if (
+    !(converted instanceof ApiError) ||
+    (converted.code !== 'content_invalid' && converted.code !== 'version_unsupported')
+  ) {
+    return converted;
+  }
+  return new ApiError('content_invalid', REFUSED_DOCUMENT.rolledDungeon);
+}
+
 /** Converts a bxapi failure, with the words for a person who has games and no tables when the storage is full. */
 function storageError(error: unknown): unknown {
   const converted = toApiError(error);
@@ -259,16 +274,14 @@ export class PersonalAdventures {
     return this.additions.run(user.id, async () => {
       this.requireRoom(user.id);
       const taken = async () => (await this.list(user.id)).map((adventure) => adventure.name);
-      const generated = await this.ctx.adventures.generate(choices, taken, requestId);
-      const document = JSON.stringify(AdventureDocument.parse(generated.document));
+      let document: string;
       let stored: StoredAdventure;
       try {
+        const generated = await this.ctx.adventures.generate(choices, taken, requestId);
+        document = JSON.stringify(AdventureDocument.parse(generated.document));
         stored = await this.ctx.bxapi.request('POST', '/v1/adventures', { rawBody: document });
       } catch (error) {
-        if (error instanceof BxapiProblem && (error.status === 400 || error.status === 422)) {
-          throw new ApiError('content_invalid', REFUSED_DOCUMENT.rolledDungeon);
-        }
-        throw storageError(error);
+        throw rollError(error);
       }
       return this.store(user, stored, 'rolled', document);
     });
@@ -363,7 +376,11 @@ export class PersonalAdventures {
 
   /** Refuses another adventure when the person has as many as the quota allows. */
   private requireRoom(userId: string): void {
-    const count = this.ownedBy(userId).length;
+    const row = this.ctx.db.get(
+      'SELECT count(*) AS n FROM personal_adventures WHERE owner_user_id = ? AND removed_at IS NULL',
+      userId,
+    );
+    const count = num(row ?? { n: 0 }, 'n');
     if (count >= this.ctx.config.quotas.adventuresPerUser) {
       throw new ApiError(
         'forbidden',

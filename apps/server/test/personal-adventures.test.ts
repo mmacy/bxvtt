@@ -274,6 +274,60 @@ describe('the adventures that belong to a person', () => {
     expect((await refused(alice.client.rollPlayableAdventure({ town: '' }))).code).toBe('validation_error');
   });
 
+  it('says nothing of what the game service says when a roll fails', async () => {
+    const { bxapi } = server.server.ctx;
+    const detail = 'The Glazed Vault refers to kiln_wight.';
+    const members = PROBLEM_MEMBERS.filter((each) => each !== 'reason');
+    const roll = () => refused(alice.client.rollPlayableAdventure({ town: 'Hollin' }));
+    const before = await ownIds(alice);
+    alice.received.length = 0;
+    for (const [status, code] of [
+      [422, 'content_invalid'],
+      [409, 'version_unsupported'],
+    ] as const) {
+      const problem = new BxapiProblem(status, { code, detail, status, errors: [{ msg: detail }] }, null);
+      // The generator fails, and then the dungeon's storage does.
+      vi.spyOn(bxapi, 'post').mockRejectedValueOnce(problem);
+      const request = bxapi.request.bind(bxapi);
+      const failures = [await roll()];
+      vi.spyOn(bxapi, 'request').mockImplementation((method, path, options) =>
+        method === 'POST' && path === '/v1/adventures'
+          ? Promise.reject(problem)
+          : request(method, path, options),
+      );
+      failures.push(await roll());
+      vi.restoreAllMocks();
+      for (const failure of failures) {
+        expect(failure.code).toBe('content_invalid');
+        expect(Object.keys(failure).sort()).toEqual(members);
+      }
+    }
+    // The service's own words for a setting it doesn't have stay out too.
+    const unknown = await refused(alice.client.rollPlayableAdventure({ town: 'Hollin', setting: 'kiln' }));
+    expect(Object.keys(unknown).sort()).toEqual(members);
+    expect(alice.received.join()).not.toMatch(/Glazed Vault|kiln_wight|must be None/);
+    expect(await ownIds(alice)).toEqual(before);
+  });
+
+  it('leaves no document behind when a profile goes while a file is being added', async () => {
+    const { bxapi } = server.server.ctx;
+    const eve = await createUser(server, 'Eve');
+    const request = bxapi.request.bind(bxapi);
+    let stored = '';
+    vi.spyOn(bxapi, 'request').mockImplementation(async (method, path, options) => {
+      const answer = await request<{ id: string }>(method, path, options);
+      if (method === 'POST' && path === '/v1/adventures') {
+        stored = answer.id;
+        await eve.client.deleteMe();
+      }
+      return answer as never;
+    });
+    await refused(eve.client.addPlayableAdventure(adventureFile('The Kiln Nobody Kept')));
+    vi.restoreAllMocks();
+    expect(stored).toMatch(/^adv_/);
+    expect(await inBxapi(stored)).toBe(false);
+  });
+
   it('keeps a removed adventure for the game that plays it, and deletes it after', async () => {
     const { ctx } = server.server;
     const { adventure } = await alice.client.addPlayableAdventure(adventureFile('The Kiln Goes Cold'));

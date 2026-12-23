@@ -26,6 +26,10 @@ const KEYED_BY_AUTHORED_ID = new Set([
   'reversed_spell_ranges',
   'reversed_spell_range_texts',
   'reversed_spell_modes',
+  'missile_counts',
+  'mode_missile_counts',
+  'reversed_missile_counts',
+  'reversed_mode_missile_counts',
   // The check of a battle choice, whose candidates can be weapons and spells.
   'attack_kinds',
   'rejections',
