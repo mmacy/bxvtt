@@ -26,7 +26,10 @@ async function main(): Promise<void> {
     app.log.warn({ bxapi: config.bxapiUrl }, health.bxapi.error ?? 'bxapi is unreachable');
   }
   if (config.webDist === null) app.log.info('apps/web/dist is missing, so the server serves only the API');
-  if (config.hostKey === null) app.log.info('BXVTT_HOST_KEY is unset, so any user can create a table');
+  if (config.hostKey === null)
+    app.log.info(
+      'BXVTT_HOST_KEY is unset, so anyone can create a table, add an adventure file, and start or roll an adventure with no referee',
+    );
   watchStorage(app, ctx);
 
   let stopping = false;

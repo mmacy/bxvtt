@@ -28,7 +28,7 @@ Before exposing a server publicly, review the protections and limits in [Securit
    {"level":30,...,"bxapi":"http://127.0.0.1:8640","api":"0.24.0","engine":"2.36.0","msg":"bxapi is reachable"}
 
      bxvtt is shared at https://example-words-here.trycloudflare.com
-     Host key (needed to create a table): 3f9Xk2LmQ0aVb7TnR4sYw8Hd
+     Host key (needed to create a table, add an adventure file, or start or roll an adventure with no referee): 3f9Xk2LmQ0aVb7TnR4sYw8Hd
      Run your own table at http://127.0.0.1:8660, so your sign-in survives the next session.
      Players open the shared address and paste your invite link into "Open a link". They need no key.
      Press Ctrl+C to stop sharing.

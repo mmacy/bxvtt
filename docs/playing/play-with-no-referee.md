@@ -12,7 +12,7 @@ You need a current browser on a computer or a phone, and the address of a bxvtt 
 
 ## Begin an adventure
 
-![The home page with the covers of The Drowned Bell and The Toll at Crookback Bridge under Adventures, the Add an adventure and Roll a dungeon buttons above them, and Open a link and Referee a table at the right](../images/home.webp)
+![The home page with the covers of three adventures under Adventures, the Add an adventure and Roll a dungeon buttons above them, and Open a link and Referee a table at the right](../images/home.webp)
 
 1. Under **Adventures**, select an adventure to read what it's about and why your party would go.
 2. Select **Play**. If the server asks for the host key, get it from the person who runs the server. Your browser remembers it.

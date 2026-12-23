@@ -437,17 +437,11 @@ async function openPlay(page, tableId) {
 
 /** The way into a game with no referee, and a game that one person plays. */
 async function playAlone() {
-  // A visitor has no profile. The first page lists only the adventures in this repository, because the one that bxapi
-  // brings along isn't bxvtt's.
+  // A visitor has no profile.
   const visitor = await (await browser.newContext({ viewport, deviceScaleFactor: 1 })).newPage();
   // These two pages are short, so the window is too.
   await visitor.setViewportSize({ width: viewport.width, height: 720 });
   visitor.setDefaultTimeout(15_000);
-  await visitor.route('**/api/adventures', async (route) => {
-    const response = await route.fetch();
-    const { items } = await response.json();
-    return route.fulfill({ response, json: { items: items.filter(({ id }) => id.startsWith('sample:')) } });
-  });
   await visitor.goto(base);
   await visitor.getByRole('link', { name: 'The Drowned Bell' }).waitFor();
   await snap(visitor, 'home');
