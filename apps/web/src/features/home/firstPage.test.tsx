@@ -1,5 +1,6 @@
+import { BxvttProblemError } from '@bxvtt/shared/client';
 import type { TableSummary, User } from '@bxvtt/shared/protocol';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -52,6 +53,10 @@ function renderFor(user: User | null, tables: TableSummary[] = []) {
   );
 }
 
+function refusal(status: number, code: string): BxvttProblemError {
+  return new BxvttProblemError({ type: 'about:blank', title: '', status, code, detail: '' });
+}
+
 describe('the first page', () => {
   it('titles the page Adventures for a visitor, and makes no profile for reading', async () => {
     renderFor(null);
@@ -100,10 +105,58 @@ describe('the first page', () => {
     expect(screen.getByRole('button', { name: 'New table' })).toBeInTheDocument();
   });
 
-  it("says that this browser's sign-in ended", () => {
+  it('says that this browser was signed out from another one, once a request hears it', async () => {
+    renderFor(ana);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Adventures' })).toBeInTheDocument();
+    api.listTables.mockRejectedValue(refusal(401, 'signed_out_elsewhere'));
+    act(() => void window.dispatchEvent(new Event('focus')));
+    expect(await screen.findByText(/^Another browser signed this one out\./)).toBeInTheDocument();
+    expect(screen.getByText('This browser is signed out')).toBeInTheDocument();
+    expect(screen.queryByText("Couldn't load your games")).toBeNull();
+    expect(useIdentity.getState()).toMatchObject({ status: 'anonymous', token: null });
+  });
+
+  it('gives one short reason for each way that a sign-in ends without the person', async () => {
     renderFor(null);
-    useIdentity.setState({ notice: 'forgotten' });
-    return waitFor(() => expect(screen.getByText('This browser is signed out')).toBeInTheDocument());
+    act(() => useIdentity.getState().forget('retired'));
+    expect(await screen.findByText('This browser is signed out')).toBeInTheDocument();
+    expect(
+      screen.getByText('A referee let you rejoin from another browser. Keep playing there.'),
+    ).toBeInTheDocument();
+    act(() => useIdentity.getState().adopt('bxt_ana', ana));
+    api.listTables.mockRejectedValue(refusal(401, 'unauthorized'));
+    act(() => void window.dispatchEvent(new Event('focus')));
+    expect(await screen.findByText('Open your return link.')).toBeInTheDocument();
+  });
+
+  it('asks about a place that moved to another browser, and takes it back', async () => {
+    api.takePlaceBack.mockResolvedValue(fixtureSnapshot('lobby', 'player').table);
+    renderFor(ana);
+    api.listTables.mockResolvedValue({
+      items: [],
+      moved: [{ table_id: 'tbl_1', name: 'The Mill on the Weir', moved_at: '2026-12-10T10:00:00Z' }],
+    });
+    act(() => void window.dispatchEvent(new Event('focus')));
+    expect(
+      await screen.findByText('Someone in another browser has your place in The Mill on the Weir.'),
+    ).toBeInTheDocument();
+    api.listTables.mockResolvedValue({ items: [gameSummary({ id: 'tbl_1', name: 'The Mill on the Weir' })] });
+    await userEvent.click(screen.getByRole('button', { name: 'Take it back' }));
+    expect(await screen.findByRole('article', { name: 'The Mill on the Weir' })).toBeInTheDocument();
+    expect(api.takePlaceBack).toHaveBeenCalledWith('tbl_1');
+  });
+
+  it('reminds a person of the return link after their first game begins, until they close it', async () => {
+    renderFor(ana, [gameSummary({ phase: 'lobby' })]);
+    expect(await screen.findByRole('heading', { name: 'Your games' })).toBeInTheDocument();
+    const hint = 'To play from another browser, copy your return link.';
+    expect(screen.queryByText(hint)).toBeNull();
+    api.listTables.mockResolvedValue({ items: [gameSummary()] });
+    act(() => void window.dispatchEvent(new Event('focus')));
+    expect(await screen.findByText(hint)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(screen.queryByText(hint)).toBeNull();
+    expect(JSON.stringify(localStorage)).not.toContain('bxr_');
   });
 
   it('asks a visitor for a name with the first table, and makes the profile with it', async () => {

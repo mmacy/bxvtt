@@ -106,7 +106,7 @@ export class Auth {
     app.addHook('preHandler', async (request) => {
       const id = request.signInId;
       if (id === null || this.signIns.isActive(id)) return;
-      throw this.endedProblem(id) ?? tokenNeeded();
+      throw this.refusal(id) ?? tokenNeeded();
     });
   }
 
@@ -137,6 +137,15 @@ export class Auth {
     return request.headers.authorization === undefined ? null : this.signedIn(request).user;
   }
 
+  /**
+   * The problem for a sign-in that doesn't work, or `null` for an ID that the server doesn't know. While the server deletes
+   * the user, the sign-in hasn't ended yet, and a browser that hears `unauthorized` forgets its token for good.
+   */
+  private refusal(id: string): ApiError | null {
+    if (this.signIns.isOnHold(id)) return new ApiError('session_busy', 'Wait a moment and try again.');
+    return this.endedProblem(id);
+  }
+
   /** The problem for a sign-in that something other than its own browser ended, or `null` for any other ID. */
   private endedProblem(id: string): ApiError | null {
     switch (this.signIns.endedBy(id)) {
@@ -157,8 +166,9 @@ export class Auth {
    * @param token - The token.
    * @param address - The client's address.
    * @returns The user and the ID of the browser's sign-in, or `null` for an unknown token.
-   * @throws ApiError `rate_limited` when the address has failed too often, and `token_retired` or `signed_out_elsewhere`
-   *   for a token that stopped working because of what happened in another browser.
+   * @throws ApiError `rate_limited` when the address has failed too often, `token_retired` or `signed_out_elsewhere`
+   *   for a token that stopped working because of what happened in another browser, and `session_busy` while the server
+   *   deletes the user.
    */
   authenticate(token: string, address: string): { user: User; signInId: string } | null {
     const key = addressKey(address);
@@ -166,12 +176,12 @@ export class Auth {
     const signIn = token.length <= 200 ? this.signIns.find(token) : null;
     const user = signIn === null ? null : this.users.get(signIn.userId);
     if (signIn !== null && user !== null) return { user, signInId: signIn.id };
-    const ended = token.length <= 200 ? this.endedProblem(hashToken(token)) : null;
-    if (ended !== null) throw ended;
+    const refusal = token.length <= 200 ? this.refusal(hashToken(token)) : null;
+    if (refusal !== null) throw refusal;
     if (blocked > 0)
       throw rateLimited(
         // Waiting doesn't bring the sign-in back, so the sentence is the one for a sign-in that the server doesn't have.
-        'Your sign-in expired. Choose your name on the home page to continue.',
+        'This browser is signed out. Open your return link.',
         blocked,
         'unauthorized',
       );
@@ -206,7 +216,7 @@ function tokenNeeded(): ApiError {
 function tokenRetired(): ApiError {
   return new ApiError(
     'token_retired',
-    'A referee approved a rejoin request for this member in another browser, so this sign-in is no longer active.',
+    'A referee let this member rejoin from another browser, so this browser is signed out.',
     {},
     { headers: { 'WWW-Authenticate': 'Bearer' } },
   );
@@ -222,8 +232,8 @@ export function signedOutElsewhere(limit?: number): ApiError {
   return new ApiError(
     'signed_out_elsewhere',
     limit === undefined
-      ? 'Another browser signed this one out. To play here again, copy a new return link in a browser where you still play.'
-      : `You can be signed in on ${limit} browsers at once, and this one had gone unused the longest. Open your return link to play here again.`,
+      ? 'Another browser signed this one out. To play here, copy a new return link there.'
+      : `You can be signed in on ${limit} browsers at once, and this one had gone unused the longest. Open your return link.`,
     limit === undefined ? {} : { limit },
     { headers: { 'WWW-Authenticate': 'Bearer' } },
   );

@@ -8,7 +8,7 @@
 import { isProblem } from '@bxvtt/shared/client';
 import type { UpdateUserRequest, User } from '@bxvtt/shared/protocol';
 import { create } from 'zustand';
-import { getApi } from './api';
+import { describeProblem, getApi, listenForProblems, type ProblemMessage } from './api';
 import { STORAGE_KEYS, readStored, writeStored } from './storage';
 
 /**
@@ -22,10 +22,11 @@ export type IdentityStatus = 'unknown' | 'anonymous' | 'ready';
  * Why the app asks for a name again, when it does.
  *
  * - `forgotten`: the server no longer knows the stored token, for example after its data was reset.
+ * - `signed_out`: the user signed this browser out from another one, or signed in on more browsers than the server allows.
  * - `retired`: a referee let this user back in from another browser, which retired this browser's token. The
  *   user still exists, so the app must not offer to make a second one with the same name as if nothing happened.
  */
-export type IdentityNotice = 'forgotten' | 'retired' | null;
+export type IdentityNotice = 'forgotten' | 'signed_out' | 'retired' | null;
 
 /**
  * Whether an error says the token was retired: a referee let its user back in from another browser, and that
@@ -37,10 +38,15 @@ export function isRetiredToken(error: unknown): boolean {
 
 /**
  * Whether an error says that the server accepts this browser's token no more: it doesn't know the token, or the user signed
- * the browser out from another one.
+ * the browser out from another one. After too many tries with such a token, the server answers 429 with the reason
+ * `unauthorized`.
  */
 export function isSignedOut(error: unknown): boolean {
-  return isProblem(error, 'unauthorized') || isProblem(error, 'signed_out_elsewhere');
+  return (
+    isProblem(error, 'unauthorized') ||
+    isProblem(error, 'signed_out_elsewhere') ||
+    (isProblem(error, 'rate_limited') && error.problem.reason === 'unauthorized')
+  );
 }
 
 export interface IdentityState {
@@ -49,6 +55,8 @@ export interface IdentityState {
   token: string | null;
   /** Why the stored user was dropped, when it was, so the name form can explain it. */
   notice: IdentityNotice;
+  /** The words for a `forgotten` or `signed_out` notice, from the server's refusal. */
+  ended: ProblemMessage | null;
   /** The last display name, to prefill the name form after the server forgot the user. */
   lastName: string | null;
   /** Reads the stored identity and checks it with the server. Call once at startup. */
@@ -74,7 +82,16 @@ export interface IdentityState {
    */
   update: (body: UpdateUserRequest) => Promise<User>;
   /** Forgets the stored user, for example after the server answers 401 to the stored token. */
-  forget: (notice?: IdentityNotice) => void;
+  forget: (notice?: IdentityNotice, ended?: ProblemMessage | null) => void;
+  /**
+   * Forgets the stored user when an error says that the server accepts the browser's token no more, and keeps the reason
+   * for the page to show.
+   *
+   * @param error - The error of a request.
+   * @param token - The token that the request had. A newer sign-in in this browser stays.
+   * @returns Whether the error said so.
+   */
+  noteSignedOut: (error: unknown, token: string | null) => boolean;
   /**
    * Signs this browser out. The browser forgets the user at once, so the app shows the first page, and the
    * server stops accepting its token. The user stays at their tables and signed in to their other browsers. If the server can't be reached, the browser
@@ -129,7 +146,14 @@ function followOtherTabs(): void {
     if (stored === null) {
       if (state.status !== 'ready') return;
       getApi().setToken(null);
-      useIdentity.setState({ status: 'anonymous', user: null, token: null, notice: null, lastName: null });
+      useIdentity.setState({
+        status: 'anonymous',
+        user: null,
+        token: null,
+        notice: null,
+        ended: null,
+        lastName: null,
+      });
     } else if (stored.token !== state.token) {
       getApi().setToken(stored.token);
       useIdentity.setState({
@@ -137,6 +161,7 @@ function followOtherTabs(): void {
         user: stored.user,
         token: stored.token,
         notice: null,
+        ended: null,
         lastName: stored.user.name,
       });
     }
@@ -157,6 +182,7 @@ export const useIdentity = create<IdentityState>()((set, get) => ({
   user: null,
   token: null,
   notice: null,
+  ended: null,
   lastName: null,
 
   load: async () => {
@@ -178,8 +204,7 @@ export const useIdentity = create<IdentityState>()((set, get) => ({
     } catch (error) {
       if (get().token !== stored.token) return;
       // Any other failure keeps the stored user, and the next request reports the problem.
-      if (isRetiredToken(error)) get().forget('retired');
-      else if (isSignedOut(error)) get().forget('forgotten');
+      get().noteSignedOut(error, stored.token);
     }
   },
 
@@ -187,7 +212,7 @@ export const useIdentity = create<IdentityState>()((set, get) => ({
     const { user, token } = await getApi().createUser(name?.trim());
     getApi().setToken(token);
     writeStored(STORAGE_KEYS.identity, { token, user });
-    set({ status: 'ready', user, token, notice: null, lastName: user.name });
+    set({ status: 'ready', user, token, notice: null, ended: null, lastName: user.name });
     return user;
   },
 
@@ -213,10 +238,29 @@ export const useIdentity = create<IdentityState>()((set, get) => ({
   adopt: (token, user) => {
     getApi().setToken(token);
     writeStored(STORAGE_KEYS.identity, { token, user });
-    set({ status: 'ready', user, token, notice: null, lastName: user.name });
+    set({ status: 'ready', user, token, notice: null, ended: null, lastName: user.name });
   },
 
-  forget: (notice = null) => {
+  noteSignedOut: (error, token) => {
+    if (!isRetiredToken(error) && !isSignedOut(error)) return false;
+    const current = get().token;
+    if (current !== null && current !== token) return true;
+    // Another tab may have signed in anew before this one heard of it, and that sign-in stays.
+    const stored = readIdentity();
+    if (stored !== null && stored.token !== token) {
+      get().adopt(stored.token, stored.user);
+      return true;
+    }
+    if (isRetiredToken(error)) get().forget('retired');
+    else
+      get().forget(
+        isProblem(error, 'signed_out_elsewhere') ? 'signed_out' : 'forgotten',
+        describeProblem(error),
+      );
+    return true;
+  },
+
+  forget: (notice = null, ended = null) => {
     writeStored(STORAGE_KEYS.identity, null);
     getApi().setToken(null);
     set((state) => ({
@@ -224,6 +268,7 @@ export const useIdentity = create<IdentityState>()((set, get) => ({
       user: null,
       token: null,
       notice,
+      ended,
       lastName: state.user?.name ?? state.lastName,
     }));
   },
@@ -252,10 +297,16 @@ export const useIdentity = create<IdentityState>()((set, get) => ({
 function clear(set: (state: Partial<IdentityState>) => void): void {
   writeStored(STORAGE_KEYS.identity, null);
   getApi().setToken(null);
-  set({ status: 'anonymous', user: null, token: null, notice: null, lastName: null });
+  set({ status: 'anonymous', user: null, token: null, notice: null, ended: null, lastName: null });
 }
 
 /** The signed-in user, or `null` for a visitor. */
 export function useCurrentUser(): User | null {
   return useIdentity((state) => state.user);
 }
+
+// Any request can be the first to hear that the sign-in ended. A page then shows why at once, not only after a reload.
+listenForProblems((error, token) => {
+  const { token: current, noteSignedOut } = useIdentity.getState();
+  if (current !== null && current === token) noteSignedOut(error, token);
+});

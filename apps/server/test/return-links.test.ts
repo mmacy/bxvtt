@@ -292,7 +292,8 @@ describe('several sign-ins and return links', () => {
     await second.signInWithReturnLink(secret);
     const resume = server.server.ctx.signIns.pause(ana.id);
     await refusals(server, secret);
-    await expect(second.me()).rejects.toSatisfy((error) => isProblem(error, 'unauthorized'));
+    // Not `unauthorized`, which makes a browser forget a sign-in that works again if the deletion fails.
+    await expect(second.me()).rejects.toSatisfy((error) => isProblem(error, 'session_busy'));
     resume();
     expect((await second.me()).id).toBe(ana.id);
     expect((await ana.client.me()).id).toBe(ana.id);
@@ -361,9 +362,7 @@ describe('the limit on return link attempts', () => {
       const minutes = Math.ceil((retry_after ?? 0) / 60);
       expect(reason).toBe('return_link_fast');
       expect(minutes).toBeGreaterThan(1);
-      expect(detail).toBe(
-        `Too many sign-ins in a short while. Wait ${minutes} minutes, then open your return link again.`,
-      );
+      expect(detail).toBe(`Too many sign-ins. Wait ${minutes} minutes.`);
       // The person who is signed in isn't slowed down.
       expect((await ana.client.me()).id).toBe(ana.id);
     } finally {

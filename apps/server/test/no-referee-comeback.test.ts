@@ -223,7 +223,7 @@ describe('a visitor who asks to come back to a game', () => {
   it('is refused for a member who is here, for one who is alone, and with a token that does not work', async () => {
     const game = await begin();
     expect(await outcome(ask(game.invite, alice.id))).toBe(
-      "rejoin_member_online: Alice is in the game right now, so you can't come back as them.",
+      "rejoin_member_online: Alice is in the game now, so you can't come back as them.",
     );
     const stale = new BxvttClient({ baseUrl: server.url, token: 'bxt_gone' });
     expect(await outcome(ask(game.invite, ben.id, stale))).toMatch(/^unauthorized:/);
@@ -254,7 +254,7 @@ describe('a visitor who asks to come back to a game', () => {
     const visitor = await ask(game.invite, ben.id);
     const { request_id } = visitor.ticket;
     expect(await outcome(ben.client.approveRejoin(game.id, request_id))).toBe(
-      'forbidden: Someone else has to answer, because the request is to come back as you.',
+      'forbidden: Someone else has to answer.',
     );
     expect(await outcome(visitor.client.approveRejoin(game.id, request_id))).toMatch(NOT_IN);
     await cass.client.declineRejoin(game.id, request_id);
