@@ -134,12 +134,17 @@ function Party({ table, banner }: { table: TableDetail; banner?: ReactNode }) {
   const spec = adventure?.party ?? null;
   const makeLabel = unfinished ? 'Resume character' : 'Make a character';
 
+  const addStored = async ({ id, name }: Pick<StoredCharacter, 'id' | 'name'>) =>
+    (
+      await request(() => getApi().addToRoster(table.id, id), {
+        errorTitle: `Couldn't add ${name} to the party`,
+      })
+    ).ok;
+
   const onCreated = async (character: StoredCharacter) => {
     setUnfinished(hasDraft(userId, table.id));
     void refresh();
-    await request(() => getApi().addToRoster(table.id, character.id), {
-      errorTitle: `Couldn't add ${character.name} to the party`,
-    });
+    await addStored(character);
   };
 
   /** The three ways to add one character, as buttons in a row. */
@@ -330,7 +335,9 @@ function Party({ table, banner }: { table: TableDetail; banner?: ReactNode }) {
         </div>
       )}
 
-      {choosing && <StoredCharacters characters={available} onClose={() => setChoosing(false)} />}
+      {choosing && (
+        <StoredCharacters characters={available} onAdd={addStored} onClose={() => setChoosing(false)} />
+      )}
       <CharacterWizard
         open={making}
         onClose={() => {

@@ -1,5 +1,13 @@
 import type { ChatEntry, GameEntry, SystemEntry } from '@bxvtt/shared/protocol';
-import { formatClockReading, formatElapsedIn, formatGameClock, joinList } from '@bxvtt/shared/text';
+import {
+  extendContextWithEntryNames,
+  formatClockReading,
+  formatElapsedIn,
+  formatGameClock,
+  joinList,
+  memberName,
+  type TextContext,
+} from '@bxvtt/shared/text';
 import { memo, useId, useMemo, useState } from 'react';
 import { Avatar, Button, Icon, Parchment, Prose, cx } from '@/ui';
 import { JournalHandout } from '@/features/journal';
@@ -11,6 +19,7 @@ import {
   isRefereeCommand,
   foldText,
   matchingRolls,
+  standsInFor,
   type CommandPart,
   type FeedRow,
   type MessageEntry,
@@ -424,6 +433,11 @@ function Cluster({ item, seq }: { item: Extract<NarrationItem, { kind: 'cluster'
   );
 }
 
+/** Who gave an order in place of a member's player: "Ana, for Garrick". */
+function creditText(name: string, memberId: string, entry: GameEntry, ctx: TextContext): string {
+  return `${name}, for ${memberName(memberId, extendContextWithEntryNames(ctx, entry.names))}`;
+}
+
 /** What the whole party got, with each member's share folded under it. */
 function Shares({ item, entry }: { item: Extract<NarrationItem, { kind: 'shares' }>; entry: GameEntry }) {
   const [open, setOpen] = useState(false);
@@ -468,13 +482,18 @@ function ActorHeading({
   const member = view.memberOf(userId);
   // At a game with no referee, an entry that nobody made has no name. Its label says what happened.
   const name = userId === null ? (view.ctx.noReferee === true ? null : 'The table') : view.nameOf(userId);
+  const stoodFor = standsInFor(entry);
   return (
     <header className={styles.gameHeader}>
       {name !== null && (
         <Avatar name={name} color={member?.color} size="xs" referee={member?.role === 'referee'} decorative />
       )}
       <span id={id} className={styles.gameTitle}>
-        {name !== null && <span className={styles.actor}>{name}</span>}
+        {name !== null && (
+          <span className={styles.actor}>
+            {stoodFor === null ? name : creditText(name, stoodFor, entry, view.ctx)}
+          </span>
+        )}
         {label !== null && <span className={styles.commandLabel}>{label}</span>}
       </span>
       <span className={styles.gameMeta}>
@@ -657,6 +676,15 @@ const CommandBlock = memo(function CommandBlock({ row }: { row: Extract<FeedRow,
         </header>
       ) : (
         named && <ActorHeading userId={row.userId} label={label} entry={last} id={headingId} />
+      )}
+      {round !== null && named && (first.stood_in ?? []).length > 0 && (
+        <ul className={styles.credits}>
+          {(first.stood_in ?? []).map((stand) => (
+            <li key={stand.member_id}>
+              {creditText(view.nameOf(stand.user_id), stand.member_id, first, view.ctx)}
+            </li>
+          ))}
+        </ul>
       )}
       <ul className={styles.lines}>
         {parts.map((part) =>

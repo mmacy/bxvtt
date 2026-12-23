@@ -11,9 +11,11 @@ import type { UserEvent } from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { COMMANDS_PER_SECOND, ShortcutLayer, useActionLine, useSendCommand } from '@/app';
 import { takeSendSlot } from '@/app/commands';
+import { announceNotice } from '@/app/table/session';
 import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
 import { playerView } from '@/app/testing/views';
+import { StoryProvider } from '@/features/feed';
 import { ShellActionBar } from '@/features/table/ShellActionBar';
 import { aimAt, aimHint } from './aim';
 import { knownDoors } from './doorMarks';
@@ -326,12 +328,12 @@ describe('a walk', () => {
       return changed;
     });
     const rendered = renderWithTable(
-      <>
+      <StoryProvider visible={false}>
         <ShortcutLayer />
         <Walker to={place} />
         <Stepper />
         <ShellActionBar />
-      </>,
+      </StoryProvider>,
       { snapshot, api },
     );
     const at = () => rendered.store.getState().game?.view.location.position?.[0];
@@ -469,8 +471,11 @@ describe('a walk', () => {
     await walk();
     await over();
     expect(useActionLine.getState().notice).toBe(`${friend?.name} acted first.`);
+    // The server's notice that names nobody comes beside this refusal, and the walk's own sentence stands.
+    announceNotice('table_changed', { noReferee: true, hold: true });
     await walk();
     await over();
+    await new Promise((resolve) => setTimeout(resolve, 1600));
     expect(useActionLine.getState().notice).toBe(`${friend?.name} acted first.`);
     await walk();
     await over();

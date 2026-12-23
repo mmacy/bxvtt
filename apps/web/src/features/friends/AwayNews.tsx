@@ -1,0 +1,94 @@
+import { useEffect, useRef } from 'react';
+import {
+  readStored,
+  useAwayPeople,
+  useFeed,
+  useMembers,
+  useNoReferee,
+  useTableId,
+  useTableStore,
+  useTableUser,
+  useTextContext,
+  writeStored,
+} from '@/app';
+import { joinList } from '@bxvtt/shared/text';
+import { toast } from '@/ui';
+import { whileAwayText } from './words';
+
+function toldKey(tableId: string, userId: string): string {
+  return `bxvtt.away.${userId}.${tableId}`;
+}
+
+/**
+ * The two notices about people who are away. A friend who becomes away is named with the characters that anyone can now
+ * order. A person who comes back, from a pause or from a closed browser, hears who gave their characters' orders. It
+ * draws nothing.
+ */
+export function AwayNews() {
+  const noReferee = useNoReferee();
+  const tableId = useTableId();
+  const me = useTableUser()?.id ?? null;
+  const feed = useFeed();
+  const members = useMembers();
+  const ctx = useTextContext();
+  const connected = useTableStore((s) => s.status === 'open');
+  const away = useAwayPeople();
+  const meAway = away.some((person) => person.user_id === me);
+
+  // Friends who become away while this page is open.
+  const heard = useRef<number | null>(null);
+  useEffect(() => {
+    if (!noReferee || !connected) return;
+    const upTo = heard.current;
+    heard.current = feed.at(-1)?.seq ?? 0;
+    if (upTo === null) return;
+    for (const entry of feed) {
+      if (entry.seq <= upTo || entry.kind !== 'system' || entry.code !== 'member_away') continue;
+      const { user_id: id, characters } = entry.params;
+      const name = members.find((member) => member.user_id === id)?.name;
+      // After a lost connection the entries come together, and the friend may be back.
+      if (id === me || name === undefined || !away.some((person) => person.user_id === id)) continue;
+      const names = Array.isArray(characters) ? joinList(characters.map(String)) : characters;
+      toast.info(
+        names === undefined || names === null || names === ''
+          ? `${name} is away.`
+          : `${name} is away. Anyone can give orders for ${String(names)}.`,
+        { id: `away-${String(id)}` },
+      );
+    }
+  }, [noReferee, connected, feed, members, me, away]);
+
+  // The notice goes when the friend is back, because their characters follow their own orders again.
+  const wereAway = useRef<readonly string[]>([]);
+  useEffect(() => {
+    const now = away.map((person) => person.user_id);
+    for (const id of wereAway.current) if (!now.includes(id)) toast.dismiss(`away-${id}`);
+    wereAway.current = now;
+  }, [away]);
+
+  // What friends did for this person. A round that waited long for a person who is here is no news of an absence, so only
+  // the entries from an absence count: the page was closed, the connection was lost, or the server marked them away.
+  const absent = useRef(true);
+  useEffect(() => {
+    if (!noReferee || me === null) return;
+    if (!connected || meAway) {
+      absent.current = true;
+      return;
+    }
+    const last = feed.at(-1)?.seq ?? 0;
+    const key = toldKey(tableId, me);
+    const told = readStored(key);
+    if (absent.current && typeof told === 'number') {
+      const text = whileAwayText(
+        feed.filter((entry) => entry.seq > told),
+        me,
+        (id) => members.find((member) => member.user_id === id)?.name ?? 'someone',
+        ctx,
+      );
+      if (text !== null) toast.info(text, { id: 'while-away' });
+    }
+    absent.current = false;
+    if (told !== last) writeStored(key, last);
+  }, [noReferee, me, connected, meAway, feed, members, ctx, tableId]);
+  return null;
+}

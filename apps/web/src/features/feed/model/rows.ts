@@ -117,6 +117,12 @@ function commandGroup(entry: GameEntry): string {
   if (entry.command_type !== null && MOVEMENT_COMMANDS.has(entry.command_type)) return 'movement';
   return entry.command_type ?? 'referee';
 }
+
+/** The member whose order an entry is, when someone gave it in place of the member's player, or `null`. */
+export function standsInFor(entry: GameEntry): string | null {
+  return entry.for_user_id === undefined ? null : (entry.actor_id ?? null);
+}
+
 const SESSION_CODES = new Set(['game_started', 'save_restored', 'game_ended']);
 
 /**
@@ -304,6 +310,7 @@ export function buildRows(entries: readonly FeedEntry[], options: RowOptions): F
         group !== 'round' &&
         before.group === group &&
         before.userId === entry.user_id &&
+        standsInFor(last) === standsInFor(entry) &&
         last.session_id === entry.session_id &&
         time(entry) - time(last) < COMMAND_WINDOW_MS;
       const row: Extract<FeedRow, { type: 'command' }> = joins

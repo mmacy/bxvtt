@@ -2,16 +2,26 @@ import { describeRejectionsText } from '@bxvtt/shared/text';
 import { useState } from 'react';
 import { useCanSend, useGameMode, usePlayerView, useTextContext, type CompanyEntry } from '@/app';
 import { Button } from '@/ui';
+import { PlayerActions } from '@/features/friends';
 import { DismissDialog } from '../town';
 import { HandOver } from './HandOver';
 import { RetireMember } from './RetireMember';
 
 /**
- * The one button in a sheet's header, by who the person is: **Retire** for a player character, **Dismiss** for a
+ * The buttons in a sheet's header. In a game with no referee, the first says who plays the character. The other goes by who the person is: **Retire** for a player character, **Dismiss** for a
  * retainer in town, **Hand over** for a companion, and **Remove from party** for anyone who is dead. It draws nothing
  * for a viewer who can't use it.
  */
 export function PersonActions({ person }: { person: CompanyEntry }) {
+  return (
+    <>
+      <PlayerActions person={person} />
+      <MainAction person={person} />
+    </>
+  );
+}
+
+function MainAction({ person }: { person: CompanyEntry }) {
   if (person.dead || person.kind === 'player_character') return <RetireMember person={person} />;
   if (person.kind === 'companion') return <HandOver person={person} />;
   return <DismissRetainer person={person} />;

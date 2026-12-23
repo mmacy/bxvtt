@@ -4,7 +4,7 @@
  */
 import type { MemberView, Rejection } from '@bxvtt/shared/bxapi';
 import type { TownPlaceActivity } from '@bxvtt/shared/protocol';
-import { describeRejectionsText, nameInSentence } from '@bxvtt/shared/text';
+import { describeRejectionsText } from '@bxvtt/shared/text';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import {
   getApi,
@@ -22,6 +22,7 @@ import {
 } from '@/app';
 import { toast } from '@/ui';
 import { useMapFeedback } from '@/features/explore';
+import { townPlaceText } from '@/features/friends/words';
 import { eventsOf, waitingToSettle } from './hiring';
 import {
   GENERIC_PLACE,
@@ -386,18 +387,6 @@ export function useShareOpenPlace(section: TownSection): void {
   }, [store, shares, section, service]);
 }
 
-/**
- * What to call a place that no line of the town's text names, after "is in". `null` for people for hire, who are in no
- * place of their own.
- */
-const UNNAMED: Record<ServiceSection, string | null> = {
-  outfitter: 'the outfitter',
-  temple: 'the temple',
-  treasure: 'a shop',
-  rest: 'the inn',
-  retainers: null,
-};
-
 /** A line for each friend who has a place in town open, such as "Ben is in Ostler's store." */
 export function useFriendsInPlaces(): string[] {
   const activities = useTableStore((s) => s.activities);
@@ -408,11 +397,8 @@ export function useFriendsInPlaces(): string[] {
       activities.flatMap(({ user_id, activity }) => {
         const friend = members?.find((member) => member.user_id === user_id);
         if (friend === undefined || activity.kind !== 'town_place') return [];
-        const line = view?.town_services[activity.service ?? -1];
-        const name = line === undefined ? '' : parseService(line).name;
-        // "Widow Marl, moneychanger" names a person, and nobody is in one.
-        const place = name !== '' && !name.includes(',') ? nameInSentence(name) : UNNAMED[activity.place];
-        return place === null ? [] : [`${friend.name} is in ${place}.`];
+        const line = view === null ? null : townPlaceText(friend.name, activity, view);
+        return line === null ? [] : [line];
       }),
     [activities, members, view],
   );

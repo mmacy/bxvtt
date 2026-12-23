@@ -243,4 +243,15 @@ describe("a game with no referee that can't be loaded", () => {
     rerender(<GameLost table={{ ...table, game: { ...table.game, unreadable: true } }} />);
     expect(screen.getByText(/can't read this game/)).toBeInTheDocument();
   });
+
+  it('lets a person who stepped away come back', () => {
+    const snapshot = game({ alone: false });
+    const { table, user } = snapshot;
+    renderWithTable(<GameLost table={table} />, {
+      snapshot: { ...snapshot, game: null },
+      data: { away: [{ user_id: user.id, since: new Date().toISOString(), stepped_away: true }] },
+      api: api(),
+    });
+    expect(screen.getByRole('button', { name: "I'm back" })).toBeInTheDocument();
+  });
 });

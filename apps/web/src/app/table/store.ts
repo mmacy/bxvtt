@@ -18,8 +18,8 @@ import type {
   LevelRef,
   MapPing,
   Notes,
-  Presence,
   PersonActivity,
+  Presence,
   Role,
   ServerMessage,
   RejoinRequestSummary,
@@ -60,6 +60,8 @@ export interface TableTransport {
   sendPing: (ping: MapPing) => void;
   /** Tells the others which place in town the person has open, or that they have none. */
   sendActivity?: (activity: TownPlaceActivity | null) => void;
+  /** Stops the walk that a friend is taking the party on. */
+  stopWalk?: (userId: string) => void;
   resync: () => void;
   /** Opens the connection again after it stopped because the game couldn't be loaded. */
   reconnect?: () => void;
@@ -164,6 +166,8 @@ export interface TableActions {
   sendPing: (ping: MapPing) => void;
   /** Tells the others in a game with no referee which place in town the person has open, or `null` for none. */
   sendActivity: (activity: TownPlaceActivity | null) => void;
+  /** Stops the walk that a friend is taking the party on. */
+  stopWalk: (userId: string) => void;
   /** Asks the server for a new snapshot. */
   resync: () => void;
   /** Begins a walk. The steps come from the feature that has the map. */
@@ -406,6 +410,8 @@ export function reduceServerMessage(
     case 'removed':
       return { removed: message.reason, removedBy: message.name ?? null };
     case 'error':
+      // A refused **Stop** says nothing about the connection. The line beside the actions says it.
+      if (message.refused === 'stop_walk') return {};
       return { connectionError: { code: message.code, detail: message.detail } };
     case 'rejoin_requests':
       return { rejoinRequests: message.requests };
@@ -486,6 +492,8 @@ export function createTableStore(
     sendPing: (ping) => transport.sendPing(ping),
 
     sendActivity: (activity) => transport.sendActivity?.(activity),
+
+    stopWalk: (userId) => transport.stopWalk?.(userId),
 
     resync: () => transport.resync(),
 

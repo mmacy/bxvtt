@@ -32,7 +32,10 @@ export {
   canResolveRound,
   canSendCommand,
   canStandIn,
+  hasSteppedAway,
   isReferee,
+  mayDecideFor,
+  orderableMemberIds,
   orderedMemberIds,
   partyFullReason,
   seatedMemberIds,
@@ -218,7 +221,8 @@ export { placeKey } from './places';
 export { useReaderInput } from './readerInput';
 export { usePlaceNews, useWatchPlace } from './placeNews';
 export { useActionLine } from './actionLine';
-export { actedFirstText, newWalkId, walkStoppedText } from './walk';
+export { actedFirstText, friendActText } from './friendActs';
+export { newWalkId, walkStoppedText } from './walk';
 export type { OwnWalk } from './walk';
 export { arrivalPlaces, useArrival, useGameEntryAt } from './arrival';
 export type { ArrivalSheetPlace } from './arrival';

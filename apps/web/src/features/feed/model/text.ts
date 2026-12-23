@@ -43,15 +43,17 @@ function restoredSentence(entry: SystemEntry, lead: string): string {
 function gameSentence(entry: SystemEntry, nameOf: NameOf, ctx: TextContext, alone: boolean): string | null {
   const actor = nameOf(entry.user_id);
   const subject = nameOf(param(entry, 'user_id'));
+  // The name after a verb. Someone who left has none.
+  const inside = subject === 'A former member' ? 'a former member' : subject;
   switch (entry.code) {
     case 'member_joined':
       return `${subject} joined the game.`;
     case 'member_left':
       return `${subject} left the game.`;
     case 'member_rejoined':
-      return `${actor} let ${subject} back in.`;
+      return `${actor} let ${inside} back in.`;
     case 'member_removed':
-      return `${actor} removed ${subject} from the game.`;
+      return `${actor} removed ${inside} from the game.`;
     case 'game_started':
       // Alone, the divider above has everything there is to say.
       return alone ? '' : `${actor} began the adventure.`;
@@ -64,7 +66,7 @@ function gameSentence(entry: SystemEntry, nameOf: NameOf, ctx: TextContext, alon
       // Nobody gives a character to someone who takes one with no player, or whose retainer became a player character.
       return entry.user_id === null || entry.user_id === userId
         ? `${subject} plays ${member} now.`
-        : `${actor} gave ${member} to ${subject}.`;
+        : `${actor} gave ${member} to ${inside}.`;
     }
     default:
       return null;
@@ -138,7 +140,7 @@ export function systemSentence(entry: SystemEntry, nameOf: NameOf, ctx: TextCont
       const characters = param(entry, 'characters');
       return characters === null
         ? `${subject} is away.`
-        : `${subject} is away. Anyone here can give orders for ${characters}.`;
+        : `${subject} is away. Anyone can give orders for ${characters}.`;
     }
     case 'place_taken_back':
       return `${subject} took the place back from the other browser.`;

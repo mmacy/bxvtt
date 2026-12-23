@@ -68,8 +68,10 @@ export function WaitingToJoin({ party, mode, onPlayAs }: WaitingToJoinProps) {
   const [refusal, setRefusal] = useState<{ name: string; sentence: string } | null>(null);
 
   if (table === null || mode === null) return <div ref={rescue} className={styles.host} />;
-  const waiting = waitingEntries(table.roster);
-  const left = leftEntries(table.roster);
+  // In a game with no referee nobody waits for one, and **Add a character** in town brings back a character who left.
+  const roster = table.kind === 'no_referee' ? [] : table.roster;
+  const waiting = waitingEntries(roster);
+  const left = leftEntries(roster);
   // A referee plays through the party panel's other controls. A player with nobody left to play hears why.
   const nobodyToPlay = !referee && hasNoLivingCharacter(mySeats, party);
   const ended = mode === 'game_over' || mode === 'victory';
@@ -188,7 +190,7 @@ export function WaitingToJoin({ party, mode, onPlayAs }: WaitingToJoinProps) {
   // After the game ends nobody can add a character, so the section shows only to list the characters already waiting.
   const playable =
     nobodyToPlay && !ended ? [...promotions.values()].filter((promotion) => promotion.forViewer) : [];
-  const nothingToPlay = nobodyToPlay && !ended && playable.length === 0;
+  const nothingToPlay = table.kind !== 'no_referee' && nobodyToPlay && !ended && playable.length === 0;
   const showWaiting = waiting.length > 0 || nothingToPlay;
   const showLeft = left.length > 0;
   const banner =

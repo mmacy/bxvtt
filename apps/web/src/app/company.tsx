@@ -21,6 +21,7 @@ import {
   marchingMembers,
   orderSeat,
   orderedBy,
+  type AwayPerson,
   type MarchingView,
   type Member,
   type OrdersView,
@@ -41,9 +42,15 @@ import { useMemo, type RefObject } from 'react';
 import { create } from 'zustand';
 import { ConfirmDialog, PlayerChip, TokenPortrait, cx, type TokenSize, type TokenState } from '@/ui';
 import { memberClassName, tokenClass } from './display';
-import { usePlayerView, useRefereeState, useSeats } from './table/hooks';
+import {
+  useAlone,
+  useAwayPeople,
+  useNoReferee,
+  usePlayerView,
+  useRefereeState,
+  useSeats,
+} from './table/hooks';
 import { useTableStore } from './table/context';
-import { useAlone } from './table/hooks';
 import { YoursBadge } from './YoursBadge';
 import styles from './company.module.css';
 
@@ -66,6 +73,8 @@ interface PersonFacts {
   orderedBy: Member | null;
   /** Whether the viewer gives the orders from a seat. It's `false` for a referee who has no part in the seat. */
   yours: boolean;
+  /** Whether the person in `orderedBy` is away from a game with no referee. */
+  away?: boolean;
   /** The name of the player character a retainer works for, or `null` for anyone else. */
   employer: string | null;
   /** Whether the person is a retainer who deserts. */
@@ -102,11 +111,13 @@ export interface CompanyGame {
  * @param game - The player view and the seats.
  * @param members - The people at the table.
  * @param userId - The viewer.
+ * @param away - The people who are away from a game with no referee.
  */
 export function companyOf(
   { view, seats }: CompanyGame,
   members: readonly Member[],
   userId: string | null,
+  away: readonly Pick<AwayPerson, 'user_id'>[] = [],
 ): CompanyEntry[] {
   const nameOf = (id: string) => view.party.find((member) => member.id === id)?.name ?? null;
   return marchingMembers(view).map((entry): CompanyEntry => {
@@ -118,6 +129,7 @@ export function companyOf(
       orderSeat: orderSeat(view, id),
       orderedBy: members.find((member) => member.user_id === user) ?? null,
       yours: user !== null && user === userId,
+      away: away.some((person) => person.user_id === user),
     };
     if (entry.member === null)
       return {
@@ -158,11 +170,12 @@ export function useCompany(held?: CompanyGame): readonly CompanyEntry[] {
   const liveSeats = useSeats();
   const members = useTableStore((s) => s.table?.members) ?? NO_MEMBERS;
   const userId = useTableStore((s) => s.user?.id ?? null);
+  const away = useAwayPeople();
   const view = held?.view ?? liveView;
   const seats = held?.seats ?? liveSeats;
   return useMemo(
-    () => (view === null ? NOBODY : companyOf({ view, seats }, members, userId)),
-    [view, seats, members, userId],
+    () => (view === null ? NOBODY : companyOf({ view, seats }, members, userId, away)),
+    [view, seats, members, userId, away],
   );
 }
 
@@ -244,14 +257,16 @@ export interface OrdersMarkProps {
 
 /**
  * Who gives a person's orders, for the end of a row or under a name: the **Yours** badge, the player's avatar and name,
- * **Empty seat**, or **Referee**. It draws nothing for someone who deserts, because their **Deserting** badge says it.
+ * **Empty seat**, or **Referee**. In a game with no referee, the viewer's own rows say **You**, a friend who is away has an
+ * **Away** badge, and a character whose player left says **No player**. It draws nothing for someone who deserts, because their **Deserting** badge says it.
  */
 export function OrdersMark({ id, person, className }: OrdersMarkProps) {
   const live = usePerson(id);
   const alone = useAlone();
+  const noReferee = useNoReferee();
   const shown = person ?? live;
   // Alone, everyone's orders come from one person, so a mark would tell nothing apart.
-  if (shown === null || shown.deserting || (alone && shown.orderSeat !== null)) return null;
+  if (shown === null || shown.deserting || alone) return null;
   if (shown.yours)
     return (
       <span className={cx(styles.orders, className)}>
@@ -263,12 +278,13 @@ export function OrdersMark({ id, person, className }: OrdersMarkProps) {
       <PlayerChip
         name={shown.orderedBy.name}
         color={shown.orderedBy.color}
+        {...(shown.away === true ? { away: 'Away' } : {})}
         {...(className === undefined ? {} : { className })}
       />
     );
   return (
     <span className={cx(styles.nobody, className)}>
-      {shown.orderSeat === null ? 'Referee' : 'Empty seat'}
+      {noReferee ? 'No player' : shown.orderSeat === null ? 'Referee' : 'Empty seat'}
     </span>
   );
 }
@@ -283,10 +299,12 @@ export function kindPhrase(person: Pick<CompanyEntry, 'kind' | 'employer'>): str
   return person.employer === null ? 'retainer' : `${possessive(person.employer)} retainer`;
 }
 
-function ordersPhrase(person: CompanyEntry): string {
+function ordersPhrase(person: CompanyEntry, noReferee: boolean): string {
   if (person.deserting) return 'deserting';
-  if (person.yours) return 'yours';
-  if (person.orderedBy !== null) return person.orderedBy.name;
+  if (person.yours) return noReferee ? 'you' : 'yours';
+  if (person.orderedBy !== null)
+    return person.away === true ? `${person.orderedBy.name}, away` : person.orderedBy.name;
+  if (noReferee) return 'no player';
   return person.orderSeat === null ? 'referee' : 'empty seat';
 }
 
@@ -299,7 +317,7 @@ function ordersPhrase(person: CompanyEntry): string {
  * @param options - `newLevel` adds "new level" after the class. `notes` go after the conditions, such as a light the
  *   person carries. Write each as it reads inside a sentence. `secretHp` is the hit points of a companion whom the
  *   referee controls, for a referee with the lens on. `alone` leaves out whose orders the person follows, for a reader
- *   who has the game to themselves.
+ *   who has the game to themselves. `noReferee` words whose orders the person follows for a game with no referee.
  */
 export function rowDescription(
   person: CompanyEntry,
@@ -308,11 +326,13 @@ export function rowDescription(
     notes = [],
     secretHp = null,
     alone = false,
+    noReferee = false,
   }: {
     newLevel?: boolean;
     notes?: readonly string[];
     secretHp?: { current: number; max: number } | null;
     alone?: boolean;
+    noReferee?: boolean;
   } = {},
 ): string {
   const { member } = person;
@@ -320,7 +340,7 @@ export function rowDescription(
   const kind = kindPhrase(person);
   const conditions = [...new Set(shown.conditions)].filter((condition) => condition !== 'dead');
   const details = [
-    ...(alone && !person.deserting ? [] : [ordersPhrase(person)]),
+    ...(alone && !person.deserting ? [] : [ordersPhrase(person, noReferee)]),
     classAndLevel(member?.level ?? 0, classInSentence(memberClassName(shown))),
     ...(newLevel ? ['new level'] : []),
     ...(kind === null ? [] : [kind]),

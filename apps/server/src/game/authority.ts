@@ -1,6 +1,6 @@
 import { commandInfo } from '@bxvtt/shared/text';
-import { orderSeat, orderedBy } from '@bxvtt/shared/protocol';
-import type { PlayerView, Role, User } from '@bxvtt/shared/protocol';
+import { orderSeat, orderedBy, rulingForParty, rulingOnLasting, rulingOnOrder } from '@bxvtt/shared/protocol';
+import type { OrderRuling, OrdersQuestion, PlayerView, Role, User } from '@bxvtt/shared/protocol';
 import type { Context } from '../context';
 import { str } from '../db';
 import { ApiError, notFound } from '../errors';
@@ -89,22 +89,46 @@ export function checkMayOrder(
   verb: OrderVerb,
 ): string | null {
   if (role === 'referee') return null;
-  const seats = readSeats(ctx.db, live.tableId, live.sessionId);
   if (ctx.tables.isRefereed(live.tableId)) {
+    const seats = readSeats(ctx.db, live.tableId, live.sessionId);
     checkOrders(live.view, seats, user.id, memberId, (id, name) => playedBy(ctx, id, name));
     return null;
   }
   requireInParty(ctx, live, user, memberId);
-  ctx.away.update(live.tableId);
-  const playerId = orderedBy(live.view, seats, memberId);
-  if (playerId === user.id) return null;
-  checkHere(ctx, live.tableId, user);
-  if (playerId === null) return null;
-  if (ctx.away.isAway(live.tableId, playerId)) return playerId;
-  // The long wait is for an order of the battle: a declaration, or on a grid, whatever the member does on their turn.
-  const inRound = verb === 'declare' || live.view.encounter?.tactical != null;
-  if (inRound && ctx.away.waitedLong(live.tableId, memberId)) return playerId;
-  throw othersMember(ctx, live, playerId, memberId);
+  const ruling = rulingOnOrder(ordersQuestion(ctx, live, user), memberId, verb === 'declare');
+  if (ruling.allowed) return ruling.standsInFor;
+  throw refusalOf(ctx, live, ruling, memberId);
+}
+
+/** What the shared rules of a game with no referee ask about: this game, and the person who would give an order. */
+function ordersQuestion(ctx: Context, live: OrdersGame, user: User): OrdersQuestion {
+  const { tableId } = live;
+  ctx.away.update(tableId);
+  return {
+    view: live.view,
+    seats: readSeats(ctx.db, tableId, live.sessionId),
+    userId: user.id,
+    steppedAway: ctx.away.steppedAway(tableId, user.id),
+    isAway: (userId) => ctx.away.isAway(tableId, userId),
+    waitedLong: (memberId) => ctx.away.waitedLong(tableId, memberId),
+  };
+}
+
+/** The refusal that a ruling stands for. */
+function refusalOf(
+  ctx: Context,
+  live: OrdersGame,
+  ruling: Extract<OrderRuling, { allowed: false }>,
+  memberId: string,
+): ApiError {
+  switch (ruling.because) {
+    case 'stepped_away':
+      return new ApiError('forbidden', STEPPED_AWAY.orders);
+    case 'played':
+      return othersMember(ctx, live, ruling.playerId, memberId);
+    case 'no_living_member':
+      return new ApiError('forbidden', 'You have no living character in the party.');
+  }
 }
 
 /** Checks that a person is in a game with no referee, and that the member is in its party. */
@@ -161,16 +185,14 @@ export function checkMayDecideFor(
   memberId: string,
 ): void {
   if (role === 'referee') return;
-  const seats = readSeats(ctx.db, live.tableId, live.sessionId);
   if (ctx.tables.isRefereed(live.tableId)) {
+    const seats = readSeats(ctx.db, live.tableId, live.sessionId);
     checkOrders(live.view, seats, user.id, memberId, (id, name) => playedBy(ctx, id, name));
     return;
   }
   requireInParty(ctx, live, user, memberId);
-  const playerId = orderedBy(live.view, seats, memberId);
-  if (playerId === user.id) return;
-  if (playerId !== null) throw othersMember(ctx, live, playerId, memberId);
-  checkHere(ctx, live.tableId, user);
+  const ruling = rulingOnLasting(ordersQuestion(ctx, live, user), memberId);
+  if (!ruling.allowed) throw refusalOf(ctx, live, ruling, memberId);
 }
 
 /**
@@ -268,19 +290,13 @@ export function leaveBehindFirst(name: string): string {
  */
 export function checkMayActForParty(ctx: Context, live: OrdersGame, user: User, role: Role): void {
   if (role === 'referee') return;
-  const seats = readSeats(ctx.db, live.tableId, live.sessionId);
   if (!ctx.tables.isRefereed(live.tableId)) {
     ctx.tables.requireMember(live.tableId, user);
-    const living = live.view.party
-      .filter((member) => !member.conditions.includes('dead'))
-      .map((member) => member.id);
-    if (living.some((id) => orderedBy(live.view, seats, id) === user.id)) return;
-    if (membersOfNobodyHere(ctx, live, living).size > 0) {
-      checkHere(ctx, live.tableId, user);
-      return;
-    }
-    throw new ApiError('forbidden', 'You have no living character in the party.');
+    const ruling = rulingForParty(ordersQuestion(ctx, live, user));
+    if (!ruling.allowed) throw refusalOf(ctx, live, ruling, '');
+    return;
   }
+  const seats = readSeats(ctx.db, live.tableId, live.sessionId);
   const settings = ctx.tables.settings(live.tableId);
   if (settings.caller_user_id === user.id) return;
   if (settings.party_control === 'anyone') {
