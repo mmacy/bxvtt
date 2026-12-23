@@ -36,7 +36,7 @@ function DefaultSettingsNote({ afterClear }: { afterClear: RefObject<HTMLElement
         onOpenChange={setConfirm}
         returnFocus={afterClear}
         title="Clear your default settings?"
-        description="New tables you create will start with the standard settings. Tables you already created keep theirs."
+        description="New tables start with the standard settings. Your other tables keep theirs."
         confirmLabel="Clear default"
         tone="danger"
         onConfirm={async () => {
@@ -127,7 +127,7 @@ export function CreateTable() {
         setKeyError(
           hadKey
             ? "That host key isn't right. Check it with the server host."
-            : 'Enter the host key from the server host to create a table.',
+            : 'Enter the host key from the server host.',
         );
       } else if (isProblem(problem, 'forbidden')) {
         // The server's sentence names the limit and how to make room, so it stands without a generic title.
@@ -143,10 +143,7 @@ export function CreateTable() {
   return (
     <Card padding="lg" className={styles.sideCard}>
       <form className={styles.form} onSubmit={(event) => void submit(event)}>
-        <h2 className={styles.cardTitle}>Create a table</h2>
-        <p className={styles.cardLead}>
-          You become the referee and get an invite link for your players in the lobby.
-        </p>
+        <h2 className={styles.cardTitle}>New table</h2>
         {user !== null && <DefaultSettingsNote afterClear={nameInput} />}
         {nameless && (
           <Field label="Your name" hint="Your players see this name." error={personError ?? undefined}>
@@ -164,7 +161,6 @@ export function CreateTable() {
             ref={nameInput}
             value={name}
             maxLength={LIMITS.tableName}
-            placeholder="Thursday at the Drowned Bell"
             onChange={(event) => setName(event.target.value)}
           />
         </Field>

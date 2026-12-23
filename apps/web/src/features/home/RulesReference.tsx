@@ -48,8 +48,6 @@ export function RulesReference({ away = false }: RulesReferenceProps) {
         size="sm"
         icon="book"
         shortcut={formatShortcut('b')}
-        tooltip="Look up classes, spells, monsters, equipment, and tables"
-        tooltipSide="bottom"
         className={styles.rulesButton}
         onClick={() => openCompendium()}
       >

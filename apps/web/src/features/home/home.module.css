@@ -10,26 +10,6 @@
   color: var(--color-text-muted);
 }
 
-.introTitle {
-  margin: 0;
-  max-width: 20ch;
-  font-family: var(--font-display);
-  font-variation-settings: var(--font-display-soft);
-  font-size: var(--text-5xl);
-  font-weight: var(--weight-semibold);
-  line-height: var(--leading-tight);
-  letter-spacing: var(--tracking-tight);
-  color: var(--color-text-strong);
-}
-
-.introLead {
-  margin: 0;
-  max-width: var(--measure-prose);
-  font-size: var(--text-lg);
-  line-height: var(--leading-relaxed);
-  color: var(--color-text-muted);
-}
-
 .nameForm,
 .form,
 .profileForm {
@@ -82,11 +62,6 @@
 }
 
 .section {
-  gap: var(--space-4);
-}
-
-.intro {
-  display: grid;
   gap: var(--space-4);
 }
 
@@ -390,10 +365,6 @@
   .homeGrid {
     grid-template-columns: minmax(0, 1fr);
   }
-
-  .introTitle {
-    font-size: var(--text-4xl);
-  }
 }
 
 /* Coming back in as an existing member. */
@@ -450,7 +421,7 @@
     white-space: nowrap;
   }
 
-  /* The rules reference button shows its book alone, so its key hint goes too. The tooltip still shows the key. */
+  /* The rules reference button shows its book alone, so its key hint goes too. */
   .rulesButton [data-kbd-hint] {
     display: none;
   }

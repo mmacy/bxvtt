@@ -260,10 +260,10 @@ test('no request address, console line, address, or store has the secret of a re
   });
   await page.goto('/');
   await page.getByRole('button', { name: 'Open', exact: true }).click();
-  await expect(page.getByText('Paste an invite link or a return link.')).toBeVisible();
+  await expect(page.getByText('Paste an invite or return link.')).toBeVisible();
   await page.getByRole('textbox', { name: 'Link' }).fill('https://example.com/');
   await page.getByRole('button', { name: 'Open', exact: true }).click();
-  await expect(page.getByText("That isn't an invite link or a return link.")).toBeVisible();
+  await expect(page.getByText("That isn't an invite or return link.")).toBeVisible();
   await page.getByRole('textbox', { name: 'Link' }).fill(`https://old.example/return#${secret}`);
   await page.getByRole('button', { name: 'Open', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Play as Ana in this browser?' })).toBeVisible();
