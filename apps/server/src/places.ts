@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import { LIMITS } from '@bxvtt/shared/protocol';
 import type { MovedPlace, User } from '@bxvtt/shared/protocol';
 import type { Context } from './context';
 import type { Row } from './db';
@@ -8,7 +9,6 @@ import { notFound } from './errors';
 import type { PlayedCharacter } from './game/seats';
 import { clearOwnerFromSaves, givePlayedCharacters, moveOwnerInSaves, playedBy } from './game/seats';
 import { newId, now } from './ids';
-import { ROSTER_PLACES } from './tables';
 
 /**
  * The person that a row `m` of `members` stands for when the starter's powers pass on: the first person who could still take
@@ -426,7 +426,11 @@ export class Places {
         tableId,
         tableId,
       );
-      if (character_id !== null && missing !== undefined && ctx.tables.roster(tableId).length < ROSTER_PLACES)
+      if (
+        character_id !== null &&
+        missing !== undefined &&
+        ctx.tables.roster(tableId).length < LIMITS.rosterPlaces
+      )
         ctx.tables.addRosterEntry(tableId, character_id, userId);
     }
   }

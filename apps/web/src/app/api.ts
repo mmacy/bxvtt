@@ -450,6 +450,32 @@ function textForReason(problem: Problem): ProblemText | null {
         : { title: "That host key isn't right", detail: 'Check it with the server host.' };
     case 'not_offered':
       return UNKNOWN_PROBLEM;
+    case 'party_room': {
+      const { places } = problem;
+      if (places === undefined) return null;
+      return {
+        title:
+          places === 0 ? 'The party is full' : `The party has room for ${count(places, 'more character')}`,
+        detail: '',
+      };
+    }
+    case 'starter_only':
+      return problem.name === undefined || problem.name === null || problem.act === undefined
+        ? null
+        : {
+            title:
+              problem.act === 'delete_game'
+                ? `Only ${problem.name} can delete this game`
+                : `Only ${problem.name} can remove someone from this game`,
+            detail: '',
+          };
+    case 'played_in_game':
+      return problem.character === undefined || problem.game === undefined
+        ? null
+        : {
+            title: `You can't delete ${problem.character} while ${problem.name ?? 'someone else'} plays them in ${problem.game}`,
+            detail: '',
+          };
     case 'person_gone':
       return { title: `${problem.name ?? 'That person'} is no longer in this game`, detail: '' };
     case 'marks_full':

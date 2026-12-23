@@ -1,5 +1,5 @@
 import type { RosterEntry, StoredCharacter } from '@bxvtt/shared/protocol';
-import { useMemo, useState, type DragEvent } from 'react';
+import { useState } from 'react';
 import {
   getApi,
   useApiAction,
@@ -11,27 +11,12 @@ import {
   useTableStoreApi,
   useTableUser,
 } from '@/app';
-import { Button, EmptyState, IconButton, Skeleton, cx } from '@/ui';
+import { Button, EmptyState, IconButton, Skeleton } from '@/ui';
 import { DeleteCharacterButton, StoredCharacterCard } from '@/features/sheet';
 import { CharacterWizard, hasDraft } from '@/features/wizard';
 import { CreationRulesMark } from './CreationRulesMark';
+import { useMarchingOrder } from './useMarchingOrder';
 import styles from './lobby.module.css';
-
-/**
- * Moves one item of a list to another index.
- *
- * @param ids - The list.
- * @param from - The index of the item to move.
- * @param to - The index it ends up at.
- * @returns A new list.
- */
-export function moveItem<T>(ids: readonly T[], from: number, to: number): T[] {
-  const next = [...ids];
-  if (from < 0 || from >= next.length || to < 0 || to >= next.length) return next;
-  const [item] = next.splice(from, 1);
-  if (item !== undefined) next.splice(to, 0, item);
-  return next;
-}
 
 /**
  * The lobby roster in marching order. Owners add their characters and take them off. A referee reorders it by
@@ -44,75 +29,18 @@ export function RosterPanel() {
   const members = useMembers();
   const store = useTableStoreApi();
   const { run } = useApiAction();
-  const [pendingOrder, setPendingOrder] = useState<string[] | null>(null);
-  const [dragging, setDragging] = useState<string | null>(null);
-  const [dropIndex, setDropIndex] = useState<number | null>(null);
+  const { roster, dragProps, moveButtons } = useMarchingOrder(referee);
   // A list change isn't announced, so a screen reader hears that the wizard's new character joined the party.
   // Each add puts a new element in the live region, so a second character with the same name is announced too.
   const [joined, setJoined] = useState<{ text: string; count: number } | null>(null);
 
-  const roster = useMemo(() => {
-    const entries = table?.roster ?? [];
-    if (pendingOrder === null) return entries;
-    const byId = new Map(entries.map((entry) => [entry.id, entry]));
-    return pendingOrder.flatMap((id) => {
-      const entry = byId.get(id);
-      return entry === undefined ? [] : [entry];
-    });
-  }, [table?.roster, pendingOrder]);
-
   if (table === null) return null;
-
-  const reorder = async (ids: string[]) => {
-    setPendingOrder(ids);
-    const result = await run(() => getApi().reorderRoster(table.id, ids), {
-      errorTitle: "Couldn't change the marching order",
-    });
-    if (result.ok) store.getState().receiveTable(result.value);
-    setPendingOrder(null);
-  };
-
-  const move = (index: number, to: number) => {
-    if (to < 0 || to >= roster.length) return;
-    void reorder(
-      moveItem(
-        roster.map((e) => e.id),
-        index,
-        to,
-      ),
-    );
-  };
 
   const remove = async (entry: RosterEntry) => {
     const result = await run(() => getApi().removeFromRoster(table.id, entry.id), {
       errorTitle: `Couldn't remove ${entry.name} from the party`,
     });
     if (result.ok) store.getState().receiveTable(result.value);
-  };
-
-  const onDragStart = (event: DragEvent, id: string) => {
-    event.dataTransfer.effectAllowed = 'move';
-    event.dataTransfer.setData('text/plain', id);
-    setDragging(id);
-  };
-  const onDragOver = (event: DragEvent, index: number) => {
-    if (dragging === null) return;
-    event.preventDefault();
-    setDropIndex(index);
-  };
-  const onDrop = (event: DragEvent, index: number) => {
-    event.preventDefault();
-    const from = roster.findIndex((entry) => entry.id === dragging);
-    setDragging(null);
-    setDropIndex(null);
-    if (from === -1 || from === index) return;
-    void reorder(
-      moveItem(
-        roster.map((e) => e.id),
-        from,
-        index,
-      ),
-    );
   };
 
   return (
@@ -130,23 +58,7 @@ export function RosterPanel() {
             const owner = members.find((m) => m.user_id === entry.owner_user_id) ?? null;
             const mine = entry.owner_user_id === me?.id;
             return (
-              <li
-                key={entry.id}
-                className={cx(
-                  styles.rosterItem,
-                  dragging === entry.id && styles.dragging,
-                  dropIndex === index && dragging !== entry.id && styles.dropTarget,
-                )}
-                draggable={referee}
-                onDragStart={(event) => onDragStart(event, entry.id)}
-                onDragOver={(event) => onDragOver(event, index)}
-                onDragLeave={() => setDropIndex(null)}
-                onDrop={(event) => onDrop(event, index)}
-                onDragEnd={() => {
-                  setDragging(null);
-                  setDropIndex(null);
-                }}
-              >
+              <li key={entry.id} {...dragProps(entry.id, index)}>
                 <span className={styles.rank} aria-hidden="true">
                   {index + 1}
                 </span>
@@ -160,34 +72,7 @@ export function RosterPanel() {
                     }
                     actions={
                       <div className={styles.rosterActions}>
-                        {referee && (
-                          <>
-                            <IconButton
-                              icon="arrow-up"
-                              label={`Move ${entry.name} forward`}
-                              variant="ghost"
-                              size="sm"
-                              disabled={index === 0 || pendingOrder !== null}
-                              disabledReason={
-                                index === 0 ? `${entry.name} already leads the marching order.` : undefined
-                              }
-                              onClick={() => move(index, index - 1)}
-                            />
-                            <IconButton
-                              icon="arrow-down"
-                              label={`Move ${entry.name} back`}
-                              variant="ghost"
-                              size="sm"
-                              disabled={index === roster.length - 1 || pendingOrder !== null}
-                              disabledReason={
-                                index === roster.length - 1
-                                  ? `${entry.name} is already last in the marching order.`
-                                  : undefined
-                              }
-                              onClick={() => move(index, index + 1)}
-                            />
-                          </>
-                        )}
+                        {moveButtons(entry, index)}
                         {(mine || referee) && (
                           <IconButton
                             icon="close"
