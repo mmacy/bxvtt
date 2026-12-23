@@ -323,9 +323,9 @@ describe('the last round’s summary', () => {
     box = 4 * LINE;
     renderWatched(resting());
     const live = screen.getByRole('status');
-    // The label and the count take two lines, so two of the five chips fit.
+    // The label takes a line and the count another, so two of the five chips fit.
     expect(within(live).getByText('And 3 more.')).toHaveAttribute('aria-hidden', 'true');
-    const chips = [...live.querySelectorAll('li')];
+    const chips = [...live.querySelectorAll('li:not([aria-hidden])')];
     expect(chips).toHaveLength(5);
     expect(chips.filter((c) => c.classList.contains('visually-hidden'))).toHaveLength(3);
     expect(chips[0]).not.toHaveClass('visually-hidden');
@@ -345,7 +345,7 @@ describe('the last round’s summary', () => {
   it('keeps every chip in the live region for a screen reader', () => {
     renderWatched(resting());
     const live = screen.getByRole('status');
-    const read = [...live.querySelectorAll('li')].map((c) => c.textContent);
+    const read = [...live.querySelectorAll('li:not([aria-hidden])')].map((c) => c.textContent);
     expect(read).toEqual([
       'The party acted first',
       '4 damage dealt',
@@ -353,7 +353,7 @@ describe('the last round’s summary', () => {
       '2 hit points healed',
       expect.stringMatching(/ fell$/),
     ]);
-    expect(live.querySelector('[aria-hidden="true"]')).toHaveTextContent('And 3 more.');
+    expect(live.querySelector('li[aria-hidden]')).toHaveTextContent('And 3 more.');
   });
 
   it('shows every chip when they fit', () => {

@@ -1,5 +1,5 @@
 import { joinList, memberName } from '@bxvtt/shared/text';
-import { useCombatStage, useGame, useNoReferee, useTextContext } from '@/app';
+import { useBoardBehind, useGame, useNoReferee, useTextContext } from '@/app';
 import { Banner } from '@/ui';
 
 /** The title of every notice about a party with no player character standing. */
@@ -23,9 +23,9 @@ export function desertingText(names: readonly string[]): string {
 export function FightLastStanding() {
   const noReferee = useNoReferee();
   const last = useGame()?.last_standing ?? null;
-  const playing = useCombatStage((s) => s.playing);
+  const behind = useBoardBehind();
   const ctx = useTextContext();
-  if (!noReferee || last === null || playing) return null;
+  if (!noReferee || last === null || behind) return null;
   const names = last.member_ids.map((id) => memberName(id, ctx));
   return (
     <Banner tone="danger" icon="skull" announce="status" title={NO_CHARACTER_STANDS}>

@@ -4,8 +4,18 @@
  */
 import type { TacticalDeclaration } from '@bxvtt/shared/bxapi';
 import type { TacticalDeclarationBody, TacticalState } from '@bxvtt/shared/protocol';
-import { useEffect, useRef, useState } from 'react';
-import { useAlone, useControllableMembers, useNoReferee, useTableStore } from '@/app';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  canStandIn,
+  useAlone,
+  useAway,
+  useCanActForParty,
+  useControllableMembers,
+  useNoReferee,
+  usePermissionContext,
+  useTableStore,
+  useTableUser,
+} from '@/app';
 import { useCombatUi } from '../state';
 import { useUndirectedTurn } from './frameHooks';
 import { useDeclareCommands, useTacticalSlice, useTacticalView } from './hooks';
@@ -73,6 +83,9 @@ export function useNothingToDeclare(): boolean {
  * Stores each kept guard as soon as a declare step begins, and starts the round once it has played out here and nobody
  * has anything to declare.
  *
+ * Whatever a browser sends counts as its person being back, so the browser of someone who is away sends nothing. A friend
+ * who is here keeps up the guards of the members of whoever is away.
+ *
  * @returns Whether the round starts by itself now, so the action bar has no **Start round**. It is `false` after a start
  *   that failed, so someone can try again.
  */
@@ -80,7 +93,18 @@ export function useAutoRound(): boolean {
   const noReferee = useNoReferee();
   const alone = useAlone();
   const latest = useTableStore((s) => s.tactical);
-  const own = useControllableMembers();
+  const mine = useControllableMembers();
+  const permissions = usePermissionContext();
+  const own = useMemo(() => {
+    // A round that has waited long gives a friend no say over a guard, because its player is here to choose it.
+    const instead = { ...permissions, longWaits: [] };
+    const others = (permissions.game?.view.party ?? []).map((member) => member.id);
+    return [...mine, ...others.filter((id) => !mine.includes(id) && canStandIn(instead, id))];
+  }, [mine, permissions]);
+  const away = useAway();
+  const userId = useTableUser()?.id ?? null;
+  const here = userId !== null && !away.has(userId);
+  const mayStart = useCanActForParty().allowed && here;
   const guards = useTacticalUi((s) => s.guards);
   const { state, fresh } = useTacticalSlice();
   const playing = useCombatUi((s) => s.playing);
@@ -89,7 +113,7 @@ export function useAutoRound(): boolean {
   const { pending, store, startRound } = useDeclareCommands();
 
   // The guards follow the table's own state and not the board's, so a friend's start finds them stored.
-  const next = noReferee && latest !== null ? guardToStore(latest, own, guards) : null;
+  const next = noReferee && here && latest !== null ? guardToStore(latest, own, guards) : null;
   const nextKey =
     next === null || latest === null
       ? null
@@ -114,7 +138,14 @@ export function useAutoRound(): boolean {
   const revision = state?.revision ?? null;
   const starts = nothing && revision !== null && failedAt !== revision;
   const due =
-    starts && fresh && !playing && !undirected && !pending && next === null && state?.refusals.length === 0;
+    starts &&
+    mayStart &&
+    fresh &&
+    !playing &&
+    !undirected &&
+    !pending &&
+    next === null &&
+    state?.refusals.length === 0;
   useEffect(() => {
     if (!due) return;
     const timer = setTimeout(

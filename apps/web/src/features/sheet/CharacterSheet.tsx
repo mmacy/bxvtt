@@ -6,7 +6,9 @@ import {
   kindPhrase,
   useNoReferee,
   usePerson,
-  usePlayerView,
+  useCompany,
+  useSeats,
+  useShownGame,
   useTextContext,
   YoursBadge,
   type CompanyMember,
@@ -121,7 +123,12 @@ function useMemberRowRef(memberId: string | null): RefObject<HTMLElement | null>
  * The shell renders it and opens it from `useTableUi().openCharacterSheet(memberId)`.
  */
 export function CharacterSheet({ memberId, onClose, tab }: CharacterSheetProps) {
-  const person = usePerson(memberId);
+  const live = usePerson(memberId);
+  // While the board plays a round, the sheet shows the member at the beat on screen, as the party panel does.
+  const { view: shown } = useShownGame();
+  const seats = useSeats();
+  const company = useCompany(shown === null ? undefined : { view: shown, seats });
+  const person = company.find((each) => each.id === memberId) ?? live;
   const returnFocus = useMemberRowRef(memberId);
   const newLevel = useSheetNewLevel(memberId);
   // Someone who leaves the party takes their sheet with them, whoever sent them away.
@@ -178,7 +185,7 @@ function SheetContent({
 }) {
   const { id: memberId, member } = person;
   const ctx = useTextContext();
-  const view = usePlayerView();
+  const { view } = useShownGame();
   const noReferee = useNoReferee();
   const promotion = usePromotions().get(memberId);
   const canTakeClass = useClassChoice()(memberId).length > 0;

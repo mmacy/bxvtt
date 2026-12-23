@@ -51,7 +51,9 @@ export function CombatActions() {
 function EndedBattleActions() {
   const playing = useCombatUi((s) => s.playing);
   const skip = useCombatUi((s) => s.skip);
-  if (!playing || !skip) return null;
+  const onBoard = useBoardOpen();
+  const noReferee = useNoReferee();
+  if (!playing || !skip || (noReferee && onBoard)) return null;
   return <ActionButton label="Skip playback" keys="escape" icon="skip-forward" onClick={skip} />;
 }
 
@@ -260,6 +262,9 @@ function BattleActions() {
   const noReferee = useNoReferee();
   const waitLine = useRoundWaitLine(waiting, people);
   const boardOpen = useBoardOpen();
+  // With no referee, the open board has every control of the round, and the bar keeps only their keys. The strip on the
+  // board has Skip at every width, but a phone's map covers it.
+  const onBoard = noReferee && boardOpen;
   // After the server failed to resolve the round, it waits for someone to, as at a table that resolves by hand.
   const failed = declarations?.resolve_failed != null;
   const auto = (settings?.auto_resolve ?? true) && !failed;
@@ -355,7 +360,7 @@ function BattleActions() {
           onOpen={openComposer}
         />
       ))}
-      {composing === null && nextMember && quick && (
+      {!onBoard && composing === null && nextMember && quick && (
         <ActionButton
           label={
             quick.body
@@ -372,7 +377,7 @@ function BattleActions() {
           tooltip={quickTooltip(quick, nextMember.name)}
         />
       )}
-      {composing === null && nextMember && !quick && !playing && (
+      {!onBoard && composing === null && nextMember && !quick && !playing && (
         <ActionButton
           label={`Actions for ${nextMember.name}`}
           shortLabel="Actions"
@@ -382,7 +387,7 @@ function BattleActions() {
           tooltip={`Choose ${nextMember.name}'s action for this round`}
         />
       )}
-      {offers.length > 1 && !fresh && (
+      {!onBoard && offers.length > 1 && !fresh && (
         <ActionButton
           label={`Declare all ${offers.length}`}
           keepLabel
@@ -393,10 +398,10 @@ function BattleActions() {
           tooltip={declareAllTooltip(offers, ctx)}
         />
       )}
-      {playing && skip && (
+      {!onBoard && playing && skip && (
         <ActionButton label="Skip playback" keys="escape" icon="skip-forward" onClick={skip} />
       )}
-      {showResolve && (
+      {!onBoard && showResolve && (
         <>
           <ActionBarDivider />
           <ActionButton

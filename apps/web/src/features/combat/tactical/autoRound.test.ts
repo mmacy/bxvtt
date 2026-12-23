@@ -1,7 +1,10 @@
 import type { TacticalState } from '@bxvtt/shared/protocol';
-import { describe, expect, it } from 'vitest';
+import { act, waitFor } from '@testing-library/react';
+import { createElement } from 'react';
+import { describe, expect, it, vi } from 'vitest';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
-import { guardToStore, nothingToDeclare } from './autoRound';
+import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
+import { FRIENDS_GUARD_MS, guardToStore, nothingToDeclare, useAutoRound } from './autoRound';
 
 const WREN = 'character-0002';
 
@@ -80,5 +83,50 @@ describe('nothingToDeclare', () => {
   });
   it('is false while the choices are missing', () => {
     expect(nothingToDeclare({ ...step(), options: null })).toBe(false);
+  });
+});
+
+describe('useAutoRound', () => {
+  /** A game with no referee whose round has nothing to declare, with the reader away or here. */
+  function mount(away: boolean) {
+    const snapshot = fixtureSnapshot('tactical-declare', 'player');
+    const { table, user } = snapshot;
+    if (!table || !user) throw new Error('The fixture has no table.');
+    table.kind = 'no_referee';
+    table.settings.party_control = 'anyone';
+    snapshot.tactical = { ...step('avert'), refusals: [] };
+    const api = createFakeApi();
+    api.declareTactical.mockResolvedValue(snapshot.tactical);
+    api.openTacticalRound.mockRejectedValue(new Error('stop here'));
+    const Auto = () => {
+      useAutoRound();
+      return null;
+    };
+    const { store } = renderWithTable(createElement(Auto), { snapshot, api });
+    if (away)
+      act(() =>
+        store.setState({
+          away: [{ user_id: user.id, since: '2026-12-23T08:00:00Z', stepped_away: false }],
+        }),
+      );
+    return api;
+  }
+
+  it("keeps up the reader's guard while they are here", async () => {
+    const api = mount(false);
+    await waitFor(() => expect(api.declareTactical).toHaveBeenCalled());
+  });
+
+  it('sends nothing from the browser of someone who is away, which would bring them back', async () => {
+    vi.useFakeTimers();
+    try {
+      const api = mount(true);
+      api.declareTactical.mockClear();
+      await act(() => vi.advanceTimersByTimeAsync(3 * FRIENDS_GUARD_MS));
+      expect(api.declareTactical).not.toHaveBeenCalled();
+      expect(api.openTacticalRound).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

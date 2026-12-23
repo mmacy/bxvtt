@@ -58,6 +58,16 @@
   background: var(--color-surface-2);
 }
 
+/* With no referee the phone's action bar leaves declaring to the footer, so the footer stays in sight. */
+.boardFull > .footStuck {
+  position: sticky;
+  bottom: calc(-1 * var(--space-3));
+  z-index: 2;
+  margin-bottom: calc(-1 * var(--space-3));
+  padding-bottom: var(--space-3);
+  background: var(--color-surface-2);
+}
+
 /* The buttons stay at the end of the footer's first line, and the text beside them wraps. */
 .boardFixed .footRow {
   flex-wrap: nowrap;
@@ -342,6 +352,13 @@
 @container (max-width: 560px) {
   .stripSlot {
     --strip-lines: 3;
+  }
+}
+
+/* Beside the map tools at a narrow width, a chip can take two lines, so the result takes the height it needs. */
+@container (max-width: 360px) {
+  .stripRest {
+    height: auto;
   }
 }
 
@@ -656,8 +673,8 @@
   margin-left: auto;
 }
 
-/* The one-click offer shrinks inside the row, and the kit truncates its label and shows it whole as a tooltip.
-   Actions and the other controls keep their full width. */
+/* The one-click offer shrinks inside the row, and its label wraps, so the whole action always reads. Actions and the
+   other controls keep their full width. */
 .memberActions > * {
   flex: none;
 }
@@ -666,6 +683,15 @@
   flex: 0 1 auto;
   min-width: 0;
   max-width: 100%;
+}
+
+.memberActions > .offer {
+  height: auto;
+  min-height: var(--button-height);
+  padding-block: var(--space-1);
+  line-height: var(--leading-tight);
+  text-align: start;
+  white-space: normal;
 }
 
 .compactSelect {

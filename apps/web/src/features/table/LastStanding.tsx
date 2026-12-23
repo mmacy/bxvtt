@@ -22,7 +22,7 @@ import {
   useTextContext,
   type CompanyEntry,
 } from '@/app';
-import { Banner, Button } from '@/ui';
+import { Banner, Button, cx } from '@/ui';
 import { desertingText, NO_CHARACTER_STANDS, takesOrders } from '@/features/combat';
 import { PromoteDialog, usePromotions } from '@/features/sheet/Promote';
 import { useTownUi } from '@/features/town/townUi';
@@ -123,7 +123,7 @@ function NobodyPlays() {
         tone="danger"
         icon="skull"
         announce="status"
-        className={inTown ? styles.inTown : undefined}
+        className={cx(styles.notice, inTown && styles.inTown)}
         title={NO_CHARACTER_STANDS}
         actions={actions.length > 0 ? actions : undefined}
       >

@@ -239,7 +239,7 @@ On a phone, the battle fills the screen between the top bar and the action bar, 
 
 ### Declare with last round's action or the full choices
 
-Each of your characters' rows says **Not declared yet** until you declare, and **Declared:** followed by the action once you have. Every way of declaring below saves the action the same way, with no confirmation step:
+Each of your characters' rows says **Not declared** until you declare, and **Declared:** followed by the action once you have. Every way of declaring below saves the action the same way, with no confirmation step:
 
 1. Starting in round 2, a character's row offers the action you declared for that character last round, with the repeat icon (for example, **Hold**). A blow at one creature is offered at that creature again while it stands, and at its group once it has fallen or fled. The game checks it beside the actions your party already declared. Select it to declare it again. A character who closed in and attacked last round and now stands in melee is offered the plain attack (for example, **Attack the goblins with a sword**). A character who only closed in last round isn't offered **Close in on** again once they can attack from where they stand. Their row offers only **Actions**, or the attack itself with **Suggest actions** on, and **Declare all** skips a character whose row offers only **Actions**. If the game would refuse last round's action now, such as an attack on a group that escaped, the button is unavailable and says why. The action bar offers the same choice for your next undeclared character as **Declare for** followed by the character's name (press `A`). In a narrow action bar, that button shows only the action, such as **Hold**, or only its icon when the action is too long to fit beside **Declare all**. The game remembers last round's actions, so they're still offered after you reload or open the table in another browser.
    - **Suggest actions:** Select **Board options** (the settings icon in the battle board's header) and turn on **Suggest actions** to have the board suggest an action for a character with no action from last round, or whose action from last round won't work now. It's off until you turn it on, and the setting applies to this browser only. With it off, a row with nothing to repeat, such as every row in round 1, offers only **Actions**, and the action bar shows **Actions for** followed by the character's name (press `A`). In a narrow action bar, such as on a phone, that button reads **Actions**.
@@ -272,7 +272,7 @@ When more than 6 people are in the fight, the rows of the people you declare for
 
 ### See who still has to declare
 
-The footer of the battle board counts the characters who have declared for the round (for example, **1 of 4 declared for round 2**), lists who is still to declare by player and character, and states what starts the round:
+The footer of the battle board counts the characters who have declared (for example, **1 of 4 declared**), lists who is still to declare by player and character, and states what starts the round:
 
 - With **Resolve battle rounds automatically** on (the default), the round resolves by itself as soon as everyone has declared.
 - With automatic resolution off, the footer names the caller, and the caller or the referee selects **Resolve round** (`Ctrl+Enter`, or `Cmd+Enter` on macOS) once everyone has declared.

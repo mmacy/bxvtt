@@ -213,9 +213,9 @@ describe('BattleBoard', () => {
     expect(within(row('Brenna')).getByText(/Declared:/)).toBeInTheDocument();
     expect(within(row('Brenna')).getByText(/attack the goblins/)).toBeInTheDocument();
     expect(within(row('Brenna')).getByRole('button', { name: 'Change' })).toBeInTheDocument();
-    expect(within(row('Wren')).getByText('Not declared yet')).toBeInTheDocument();
+    expect(within(row('Wren')).getByText('Not declared')).toBeInTheDocument();
     expect(within(row('Osric')).getByText('Waiting for Ruth')).toBeInTheDocument();
-    expect(footer()).toHaveTextContent('1 of 4 declared for round 1');
+    expect(footer()).toHaveTextContent('1 of 4 declared');
     expect(footer()).toHaveTextContent(/Waiting for.*you \(Wren\).*Ruth \(Osric and Tamsin\)/);
     expect(footer()).toHaveTextContent('The round resolves when everyone has declared.');
     // Only a referee can resolve early.
@@ -228,7 +228,7 @@ describe('BattleBoard', () => {
     renderWithTable(<BattleBoard />, { snapshot: fixtureSnapshot('battle', 'player'), api });
     expect(screen.queryByText('Declare an action for each of your characters.')).not.toBeInTheDocument();
     expect(screen.queryByText('Waiting for the party to declare.')).not.toBeInTheDocument();
-    expect(screen.getByText('Not declared yet')).toBeInTheDocument();
+    expect(screen.getByText('Not declared')).toBeInTheDocument();
   });
 
   it('draws no box in the strip slot once all of the viewer’s characters have declared, since the footer says so', () => {
@@ -274,7 +274,7 @@ describe('BattleBoard', () => {
     stubRules(api);
     renderWithTable(<BattleBoard />, { snapshot: fixtureSnapshot('battle', 'referee'), api });
     expect(within(row('Brenna')).getByText(/Declared:/)).toBeInTheDocument();
-    expect(footer()).toHaveTextContent('1 of 4 declared for round 1');
+    expect(footer()).toHaveTextContent('1 of 4 declared');
     expect(footer()).toHaveTextContent(/Waiting for.*Sam \(Wren\).*you \(Osric and Tamsin\)/);
     expect(footer()).toHaveTextContent('The round resolves when everyone has declared.');
     expect(screen.getByRole('button', { name: 'Resolve now' })).toBeInTheDocument();
@@ -1202,7 +1202,7 @@ describe('BattleBoard', () => {
     expect(screen.getByRole('button', { name: 'Play' })).toBeInTheDocument();
     // Until the playback rests, the footer names the round on screen, not the next round's count (D-9).
     expect(footer()).toHaveTextContent('Round 3 is playing');
-    expect(footer()).not.toHaveTextContent('declared for round');
+    expect(footer()).not.toHaveTextContent('declared');
 
     // One step back reaches the end of the round that was replaced.
     await user.click(screen.getByRole('button', { name: 'Step back' }));
@@ -1210,7 +1210,7 @@ describe('BattleBoard', () => {
     expect(screen.getByRole('button', { name: 'Play' })).toBeInTheDocument();
     // Round 3 hasn't played yet, so the rows and the footer still offer nothing for round 4.
     expect(footer()).toHaveTextContent('Round 2 is playing');
-    expect(footer()).not.toHaveTextContent('declared for round');
+    expect(footer()).not.toHaveTextContent('declared');
 
     // Skip lands on the summary of the newest round.
     await user.click(screen.getByRole('button', { name: 'Skip' }));
@@ -1266,14 +1266,14 @@ describe('BattleBoard', () => {
     expect(footer().firstElementChild?.className).toMatch(/dimmedForPlayback/);
     // Each row keeps its declaration from the round on screen, and offers nothing for the next round yet.
     expect(within(row('Brenna')).getByText(/attack the goblins/)).toBeInTheDocument();
-    expect(within(row('Wren')).queryByText('Not declared yet')).not.toBeInTheDocument();
+    expect(within(row('Wren')).queryByText('Not declared')).not.toBeInTheDocument();
     expect(within(row('Osric')).queryByText(/Waiting for/)).not.toBeInTheDocument();
     expect(screen.getByRole('list', { name: 'Actions this round' })).not.toContainElement(
       screen.queryByRole('button', { name: /^(Actions|Change)$/ }),
     );
     // The footer names the round on screen in place of the next round's count and waiting list.
     expect(footer()).toHaveTextContent('Round 1 is playing');
-    expect(footer()).not.toHaveTextContent(/declared for round|Waiting for/);
+    expect(footer()).not.toHaveTextContent(/declared|Waiting for/);
     // Focus moves from the control that went to the playback strip, not to the page.
     expect(document.activeElement).not.toBe(document.body);
     expect(screen.getByRole('button', { name: /^(Play|Pause)$/ })).toHaveFocus();
@@ -1287,7 +1287,7 @@ describe('BattleBoard', () => {
     expect(footer().firstElementChild?.className).not.toMatch(/dimmedForPlayback/);
     expect(within(row('Brenna')).getByText('Hiding')).toBeInTheDocument();
     expect(within(row('Wren')).getByRole('button', { name: 'Actions' })).toBeInTheDocument();
-    expect(footer()).toHaveTextContent('declared for round 1');
+    expect(footer()).toHaveTextContent('declared');
   });
 
   it('keeps the rows, the footer, and an open composer through a step back or a replay of a watched round', async () => {
@@ -1603,7 +1603,7 @@ describe('the board keeps one size through the fight (#64)', () => {
     // A collapsed board draws no track, and says where each group stands in one quiet line instead.
     expect(screen.queryByRole('figure', { name: /^Battlefield/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('list', { name: 'Actions this round' })).not.toBeInTheDocument();
-    expect(screen.queryByText(/declared for round/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/declared/)).not.toBeInTheDocument();
     const line = screen.getByText(/^\d+ goblins?, /);
     expect(line).toHaveAttribute('aria-live', 'off');
     await user.click(expand);
@@ -1700,7 +1700,7 @@ describe("the row's offer: last round's action, and suggestions as a setting", (
     expect(DEFAULT_PREFERENCES.suggestActions).toBe(false);
     renderTable(<BattleBoard />, { snapshot: fixtureSnapshot('battle', 'player'), api });
     const wren = row('Wren');
-    expect(within(wren).getByText('Not declared yet')).toBeInTheDocument();
+    expect(within(wren).getByText('Not declared')).toBeInTheDocument();
     expect(
       within(wren)
         .getAllByRole('button')

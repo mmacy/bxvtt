@@ -11,6 +11,7 @@ import {
   formatShortcut,
   useCombatStage,
   useMapBus,
+  useNoReferee,
   usePartyLocation,
   useShortcut,
   useShownMode,
@@ -127,11 +128,14 @@ function AftermathSlot({
   phone,
   onGrid,
   picking,
+  notice,
 }: {
   mode: string | null;
   phone: boolean;
   onGrid: boolean;
   picking: boolean;
+  /** Whether the notice that no player character is standing goes above the summary. */
+  notice: boolean;
 }) {
   const aftermath = useCombatStage((s) => s.aftermath);
   const close = useCombatStage((s) => s.closeAftermath);
@@ -145,14 +149,15 @@ function AftermathSlot({
     <div
       className={
         phone
-          ? styles.overlayFull
+          ? cx(styles.overlayFull, notice && styles.withNotice)
           : onGrid
             ? styles.overlayBottom
-            : cx(styles.overlayBoard, picking && styles.overlayAway)
+            : cx(styles.overlayBoard, notice && styles.withNotice, picking && styles.overlayAway)
       }
       inert={!phone && !onGrid && picking}
       data-slot="aftermath"
     >
+      {notice && <LastStanding />}
       {aftermath}
     </div>
   );
@@ -182,14 +187,18 @@ export function Stage() {
   const pageFits = usePageFits();
   const mapShown = useBattleMapShown();
   const momentsShown = useMomentsShown();
-  const top = useRef<HTMLDivElement>(null);
-  // In town the notice is the first thing in the town's content instead, where it covers nothing.
-  const lastStanding = useLastStanding() && mode === 'exploring' && location?.kind === 'dungeon';
-  const topHeight = useHeight(top, lastStanding);
   // The board of a battle on the grid stays under its summary until the summary closes.
   const ended = useTacticalUi((s) => s.ended);
   const setEnded = useTacticalUi((s) => s.setEnded);
   const boardStays = mode !== 'tactical' && ended !== false;
+  const top = useRef<HTMLDivElement>(null);
+  // In town the notice is the first thing in the town's content instead, where it covers nothing.
+  const lastStanding = useLastStanding() && mode === 'exploring' && location?.kind === 'dungeon';
+  const noReferee = useNoReferee();
+  // A summary that fills the stage takes the notice in, so neither covers the other.
+  const noticeInSummary = noReferee && lastStanding && aftermath !== null && (phone || !boardStays);
+  const noticeOnTop = lastStanding && !noticeInSummary;
+  const topHeight = useHeight(top, noticeOnTop);
   const boardOpen = useBoardOpen();
   // A referee picks a place on the map, so the board and the summary make way for it.
   const picking = useMapBus((s) => s.pick) !== null;
@@ -240,15 +249,15 @@ export function Stage() {
           className={cx(
             styles.overlayTop,
             !inTown && styles.overlayBelowChrome,
-            ((momentsShown && !cardsInPage) || lastStanding) && styles.overlaySpan,
-            lastStanding && styles.overlayNotice,
+            ((momentsShown && !cardsInPage) || noticeOnTop) && styles.overlaySpan,
+            noticeOnTop && styles.overlayNotice,
           )}
         >
           <ConnectionBanner floating />
           <RejoinPrompt />
           <SetOutCard className={styles.floatingBanner} />
           <PickPrompt />
-          {lastStanding && <LastStanding />}
+          {noticeOnTop && <LastStanding />}
           {(mode === 'encounter' || mode === 'tactical') && <FightLastStanding />}
           {!cardsInPage && <Moments place="map" holdJournal={holdJournal} />}
         </div>
@@ -260,13 +269,13 @@ export function Stage() {
         <div
           className={
             sceneOnStage && !pageFits
-              ? cx(styles.overlayCorner, lastStanding && styles.underNotice)
+              ? cx(styles.overlayCorner, noticeOnTop && styles.underNotice)
               : undefined
           }
-          style={lastStanding ? ({ '--stage-top-height': `${topHeight}px` } as CSSProperties) : undefined}
+          style={noticeOnTop ? ({ '--stage-top-height': `${topHeight}px` } as CSSProperties) : undefined}
           hidden={!sceneOnStage}
         >
-          <ScenePanel docked={pageFits} onStage={sceneOnStage} underNotice={lastStanding} />
+          <ScenePanel docked={pageFits} onStage={sceneOnStage} underNotice={noticeOnTop} />
         </div>
         {/* Where the page column fits, it has the encounter. */}
         {mode === 'encounter' && !pageFits && (
@@ -296,7 +305,13 @@ export function Stage() {
             <BackToBattle />
           </div>
         )}
-        <AftermathSlot mode={mode} phone={phone} onGrid={boardStays} picking={picking} />
+        <AftermathSlot
+          mode={mode}
+          phone={phone}
+          onGrid={boardStays}
+          picking={picking}
+          notice={noticeInSummary}
+        />
         <RestoreAftermath />
         <EncounterEndAnnouncer />
         <MeetingAnnouncer />

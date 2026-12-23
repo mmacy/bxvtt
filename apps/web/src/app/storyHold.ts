@@ -12,6 +12,7 @@
 import type { FeedEntry, GameEntry, GameState } from '@bxvtt/shared/protocol';
 import { useLayoutEffect, useMemo } from 'react';
 import { create } from 'zustand';
+import { playedOpening } from './battleOpening';
 import { useFeed, useGame } from './table/hooks';
 
 export interface StoryHold {
@@ -107,15 +108,26 @@ export function storyFeed(feed: readonly FeedEntry[], hold: StoryHold | null): S
 const HOLD_ALL = (): boolean => true;
 
 /**
- * The hold for an entry that starts a battle and arrives before the game state that opens its board, or `null`. The
- * board plays what the entry says of the monsters' first turns, so the story waits for the board to say so.
+ * The hold for the entry that starts a battle, until the battle's board takes over, or `null`. The board plays what the
+ * entry says of the monsters' first turns, so the story waits for the board to say so. The entry can arrive before the
+ * game state that opens the board or after it.
  */
 function openingHold(feed: readonly FeedEntry[], game: GameState | null): StoryHold | null {
-  const newest = feed.at(-1);
-  if (game === null || newest?.kind !== 'game') return null;
-  if (newest.session_id !== game.session_id || newest.revision <= game.revision) return null;
+  const newest = feed.findLast((entry): entry is GameEntry => entry.kind === 'game');
+  if (game === null || newest === undefined || newest.session_id !== game.session_id) return null;
+  if (newest.revision < game.revision) return null;
+  // A battle that is over before its board opens has nothing to play.
+  const opened = newest.revision === game.revision;
+  if (opened && ((game.mode !== 'battle' && game.mode !== 'tactical') || playedOpening(newest))) return null;
   if (!newest.events.some((event) => event.event_type === 'battle_started')) return null;
   return { plays: HOLD_ALL, done: newest.seq - 1, partial: null };
+}
+
+/** Whether a game entry is in the feed that the board hasn't shown to its end. */
+export function useStoryWaits(): boolean {
+  const feed = useFeed();
+  const { settled } = useStoryFeed();
+  return settled < (feed.at(-1)?.seq ?? 0);
 }
 
 /** The entries the story has now. While a board plays a round, the rest of the round isn't among them. */

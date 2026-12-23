@@ -320,6 +320,17 @@
   pointer-events: auto;
 }
 
+/* The notice that no player character is standing goes above the summary of the fight, and covers none of it. */
+.withNotice {
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: var(--space-2);
+  background: var(--color-bg-stage);
+}
+
+.overlayFull.withNotice {
+  padding-top: var(--space-2);
+}
+
 .overlayBottom {
   position: absolute;
   bottom: var(--space-3);
@@ -426,6 +437,11 @@
   /* A refusal takes two lines on a phone. */
   .actionLine {
     min-height: calc(2 * var(--text-sm) * var(--leading-snug) + var(--space-1));
+  }
+
+  /* The open battle board has every control of the round, so a phone gives the empty bar's height to the board. */
+  .actions > :has(> [role='toolbar']):not(:has([role='toolbar'] button:not([data-action-bar-more]))) {
+    display: none;
   }
 }
 

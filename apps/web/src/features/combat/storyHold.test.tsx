@@ -81,8 +81,11 @@ function Reader() {
 }
 const read = (what: 'unread' | 'read') => Number(screen.getByTestId('reader').dataset[what]);
 
-function mount(preferences: { motion: 'full' | 'reduce'; startPaused?: boolean }, visible = true) {
-  const snapshot = fixtureSnapshot('battle', 'player');
+function mount(
+  preferences: { motion: 'full' | 'reduce'; startPaused?: boolean },
+  visible = true,
+  snapshot = fixtureSnapshot('battle', 'player'),
+) {
   const screenOf = renderWithTable(
     <StoryProvider visible={visible}>
       <Reader />
@@ -165,6 +168,62 @@ describe('the story while a round plays', () => {
     expect(useStoryHold.getState().hold).not.toBeNull();
     unmount();
     expect(useStoryHold.getState().hold).toBeNull();
+  });
+});
+
+describe("the monsters' free round that opens a battle", () => {
+  /** The battle of the fixture, opened by the newest entry, in which a goblin has already hit twice. */
+  function opened(): Snapshot {
+    const snapshot = fixtureSnapshot('battle', 'player');
+    const { game } = snapshot;
+    if (!game) throw new Error('The fixture has no game.');
+    const opening = {
+      ...round(snapshot, 1, [
+        {
+          event_type: 'battle_started',
+          code: 'battle.started',
+          visibility: 'player',
+          advance_feet: {},
+          group_distance_feet: {},
+          group_member_ids: {},
+        },
+        ...ROUND.slice(1),
+      ]),
+      command_type: 'move_party',
+      revision: game.revision,
+      hit_points_before: { 'character-0001': { current_hp: 7, max_hp: 7 } },
+    } as GameEntry;
+    snapshot.feed.entries = [...snapshot.feed.entries.filter((entry) => entry.kind !== 'game'), opening];
+    return snapshot;
+  }
+  const hp = () => screen.getAllByRole('meter', { name: "Brenna's hit points" })[0];
+
+  it('plays on the board that opens after it, from the hit points before it', async () => {
+    const { told, user } = mount({ motion: 'full', startPaused: true }, true, opened());
+    const step = await screen.findByRole('button', { name: 'Step forward' });
+    expect(told()).toEqual(['1']);
+    expect(hp()).toHaveAttribute('aria-valuenow', '6');
+    // The next round has nothing to show while this one plays.
+    expect(screen.queryByText(/declared$/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Actions' })).not.toBeInTheDocument();
+    await user.click(step);
+    expect(told()).toEqual(['1', '2']);
+    await user.click(screen.getByRole('button', { name: 'Skip' }));
+    expect(screen.getByRole('contentinfo')).toHaveTextContent(/declared/);
+  });
+
+  it('plays once in a browser tab, so a reload shows the battle as it stands', async () => {
+    const snapshot = opened();
+    mount({ motion: 'full', startPaused: true }, true, snapshot).unmount();
+    resetCombatMemory();
+    const { told } = mount({ motion: 'full', startPaused: true }, true, snapshot);
+    expect(told()).toEqual(['1', '2']);
+    expect(screen.queryByRole('button', { name: 'Step forward' })).not.toBeInTheDocument();
+  });
+
+  it('tells everything at once with reduced motion', async () => {
+    const { told } = mount({ motion: 'reduce' }, true, opened());
+    await waitFor(() => expect(told()).toEqual(['1', '2']));
   });
 });
 

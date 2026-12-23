@@ -455,28 +455,27 @@ function SummaryText({
     <div ref={content} className={styles.stripText}>
       <SectionLabel level="none">{title}</SectionLabel>
       {chips.length > 0 ? (
-        <>
-          <ul className={styles.chips}>
-            {chips.map((chip, i) => (
-              <li
-                key={chip.text}
-                className={cx(
-                  styles.chip,
-                  chip.tone === 'good' && styles.chipGood,
-                  chip.tone === 'bad' && styles.chipBad,
-                  i >= shown && 'visually-hidden',
-                )}
-              >
-                {chip.text}
-              </li>
-            ))}
-          </ul>
+        <ul className={styles.chips}>
+          {chips.map((chip, i) => (
+            <li
+              key={chip.text}
+              className={cx(
+                styles.chip,
+                chip.tone === 'good' && styles.chipGood,
+                chip.tone === 'bad' && styles.chipBad,
+                i >= shown && 'visually-hidden',
+              )}
+            >
+              {chip.text}
+            </li>
+          ))}
+          {/* The count stands beside the chips, because a line of its own would push another chip out. */}
           {left > 0 && (
-            <p className={styles.stripSub} aria-hidden="true">
+            <li className={styles.stripSub} aria-hidden="true">
               And {left} more.
-            </p>
+            </li>
           )}
-        </>
+        </ul>
       ) : (
         <p className={styles.stripSub}>{finalLine}</p>
       )}

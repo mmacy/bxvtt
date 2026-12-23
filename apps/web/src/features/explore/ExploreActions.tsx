@@ -31,7 +31,7 @@ import {
 } from './actions';
 import { CommandFormDialog } from './CommandForm';
 import { CUSTOM_COMMANDS, SHEET_COMMANDS } from './commandSets';
-import { useActionContext, useCanTravelToTown, useSessionDoors } from './hooks';
+import { useSummaryPicksUp, useActionContext, useCanTravelToTown, useSessionDoors } from './hooks';
 import { doorLoreKey } from './levels';
 import { livingMembers } from './party';
 import { levelKey } from '@/map';
@@ -190,6 +190,7 @@ function DirectAction({ id, label, icon, keys, run, loading }: DirectActionProps
  */
 export function ExploreActions() {
   const ctx = useActionContext();
+  const inSummary = useSummaryPicksUp();
   const doors = useSessionDoors();
   const legal = useLegalCommands();
   const atTheWayBack = useCanTravelToTown();
@@ -268,7 +269,8 @@ export function ExploreActions() {
   const { items: listen, reason: listenReason } = listenEntries(ctx, doorLore);
   const light = lightEntries(ctx);
   const rest = restEntries(ctx);
-  const treasure = treasureEntries(ctx);
+  // While the summary of a fight is open, picking up is there and nowhere else.
+  const treasure = inSummary ? [] : treasureEntries(ctx);
   const stairs = stairsEntries(ctx);
   const [transition] = stairsHere(ctx.here);
   const hasDoor = doorsHere(ctx.view).some((door) => !door.open);

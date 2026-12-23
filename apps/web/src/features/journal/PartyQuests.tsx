@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNoReferee, usePlayerView, useReaderInput } from '@/app';
+import { useNoReferee, useReaderInput, useShownGame } from '@/app';
 import { Badge, Icon } from '@/ui';
 import styles from './journal.module.css';
 
@@ -9,7 +9,7 @@ import styles from './journal.module.css';
  * next input. It draws nothing while the party has no quest.
  */
 export function PartyQuests() {
-  const quests = (usePlayerView()?.quests ?? []).filter((quest) => quest.status === 'active');
+  const quests = (useShownGame().view?.quests ?? []).filter((quest) => quest.status === 'active');
   const noReferee = useNoReferee();
   const steps = quests.map((quest) => {
     const next = quest.objectives.find((objective) => objective.state !== 'complete');

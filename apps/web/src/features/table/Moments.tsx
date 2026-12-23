@@ -10,7 +10,7 @@ import {
 } from 'react';
 import {
   PersonToken,
-  useCombatStage,
+  useBoardBehind,
   useCompany,
   useFeed,
   useGameMode,
@@ -35,7 +35,7 @@ function useTrackMoments(storyShown: boolean): void {
   const feed = useFeed();
   const ctx = useTextContext();
   const selfId = useTableUser()?.id ?? null;
-  const playing = useCombatStage((s) => s.playing);
+  const playing = useBoardBehind();
   const company = useCompany();
   const fighting = FIGHT_MODES.has(useGameMode() ?? '');
   const update = useMoments((s) => s.update);

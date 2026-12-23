@@ -563,10 +563,10 @@ test.describe('battle', () => {
     await expect(declarationRow(sam.page, 'Tinks')).toContainText(
       /Declared:\s*Close in and attack the goblins/,
     );
-    await expect(board).not.toContainText(/declared for round 2/);
+    await expect(board).not.toContainText(/\d of \d declared/);
     await board.getByRole('button', { name: 'Skip' }).click();
     await expect(board.getByRole('heading', { name: 'Round 2' })).toBeVisible();
-    await expect(board).toContainText(/0 of \d declared for round 2/);
+    await expect(board).toContainText(/0 of \d declared/);
     // When the playback ends, the board sums the round up, and anyone can replay it at another speed.
     await expect(board.getByText('Round 1 result')).toBeVisible();
     await board.getByRole('button', { name: 'Replay' }).click();
@@ -1064,6 +1064,7 @@ test.describe('a long beat folds in the playback strip (#94)', () => {
     const clipped = async () => (await stripState(sam.page))?.clipped;
     await expect.poll(clipped).toBe(false);
     const onPhone = await closing();
+    expect(onPhone).toBeGreaterThanOrEqual(2);
     // At full width the strip has two lines, so it has one of the beat's lines and the count.
     await sam.page.setViewportSize({ width: 1440, height: 900 });
     await expect.poll(clipped).toBe(false);
@@ -1223,7 +1224,7 @@ test.describe('choosing an action (R-7, R-8, R-9)', () => {
       [ann, 'Clarence'],
       [ann, 'Mazpar'],
     ] as const) {
-      await expect(declarationRow(actor.page, name)).toContainText('Not declared yet');
+      await expect(declarationRow(actor.page, name)).toContainText('Not declared');
       await expect(declarationRow(actor.page, name).getByRole('button')).toHaveText(['Actions']);
     }
 

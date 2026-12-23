@@ -5,7 +5,7 @@
  */
 import type { GameState } from '@bxvtt/shared/protocol';
 import type { Page } from '@playwright/test';
-import { battleBoard, declarationRow, declareHold, declareSuggested, declaring } from './support/combat';
+import { battleBoard, declarationRow, declareSuggested, declaring } from './support/combat';
 import { expect, test } from './support/fixtures';
 import {
   gameInThePriory,
@@ -19,6 +19,10 @@ import { enterDungeon, send, waitForGame } from './support/table';
 
 /** With this seed, a party that attacks every round beats the two goblins. */
 const WIN_SEED = 7;
+/** With this seed, the goblins surprise the party, and act before its first round. */
+const SURPRISED_SEED = 3;
+/** With this seed, Hale Corrigan falls in round 1, and the retainer whom they hired deserts. */
+const DESERTER_SEED = 17;
 /** With this seed, a party that attacks every round falls to the two goblins. */
 const LOSS_SEED = 5;
 /**
@@ -45,7 +49,7 @@ test('one person alone fights without a grid, and the story keeps pace with the 
   // The button that started the battle is gone, and the board has the focus in its place.
   await expect(board).toBeFocused();
   const footer = board.locator('> footer');
-  await expect(footer).toContainText('0 of 3 declared for round 1');
+  await expect(footer).toContainText('0 of 3 declared');
   await expect(footer).not.toContainText(/Waiting for|Declare for/);
 
   // At each width the board covers the map, and no button in a row is cut short.
@@ -95,13 +99,45 @@ test('one person alone fights without a grid, and the story keeps pace with the 
     await page.keyboard.press('Escape');
   }
 
-  // The summary stays until the party moves.
+  // The party won. The summary says whom it beat, and stays until the party moves.
+  expect(game.mode).toBe('exploring');
+  expect(game.view.party.some((member) => member.current_hp > 0)).toBe(true);
   const summary = page.getByRole('region', { name: 'The goblins are beaten' });
   await expect(summary).toBeVisible();
+  await expect(summary).toContainText(/Defeated.*goblin/);
+  await expect(story(page).getByText('The party wins the battle.')).toBeVisible();
   await client.createSave(tableId, 'After the fight').catch(() => undefined);
   await expect(summary).toBeVisible();
   await send(client, tableId, { command_type: 'move_party', direction: 'south' });
   await expect(summary).toHaveCount(0);
+});
+
+test('the round that surprised the party plays on the board, and once only', async ({ crew }) => {
+  const wren = await crew.person('Wren', { playbackSpeed: 'normal', startPaused: true });
+  const { client, page } = wren;
+  const { tableId } = await gameInThePriory({ starter: wren, seed: SURPRISED_SEED });
+  const north = { command_type: 'move_party', direction: 'north' } as const;
+  await send(client, tableId, north);
+  await send(client, tableId, north);
+  await openGame(page, tableId);
+  expect((await send(client, tableId, north)).mode).toBe('battle');
+
+  // The goblins have acted already, and nothing on the screen says how until the board gets there.
+  const board = battleBoard(page);
+  const blows = story(page).getByText(/^Goblin \d (hits|misses) /);
+  await expect(board.getByRole('button', { name: 'Step forward' })).toBeVisible();
+  await expect(blows).toHaveCount(0);
+  await expect(board.getByText(/\d of \d declared/)).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(blows.first()).toBeVisible();
+  await expect(board.getByText(/0 of \d declared/)).toBeVisible();
+  const told = await blows.count();
+
+  // A reload shows the battle as it stands.
+  await page.reload();
+  await expect(board.getByText(/0 of \d declared/)).toBeVisible({ timeout: 20_000 });
+  await expect(board.getByRole('button', { name: 'Step forward' })).toHaveCount(0);
+  await expect(blows).toHaveCount(told);
 });
 
 test('one person alone loses a battle, and the game ends', async ({ crew }) => {
@@ -140,14 +176,44 @@ test('two friends declare, and one declares for the other who is away', async ({
   await ana.client.setAway(tableId, true);
   await expect(footer).toContainText('Ana is away');
   const before = (await wren.client.getGame(tableId)).revision;
-  await declarationRow(wren.page, lent.name)
-    .getByRole('button', { name: `Declare for ${lent.name}` })
-    .click();
-  await declareHold(wren.page, lent.name);
+  await battleBoard(wren.page).getByRole('button', { name: 'Have them hold' }).click();
   await waitForGame(wren.client, tableId, (game) => game.revision > before, 'the round to resolve');
   await expect(battleBoard(ana.page).getByRole('heading', { name: 'Round 2' })).toBeVisible({
     timeout: 30_000,
   });
+});
+
+test('a friend who is away leaves a deserter, and the round still resolves', async ({ crew }) => {
+  const wren = await crew.person('Wren');
+  const ana = await crew.person('Ana');
+  const { client, page } = wren;
+  const { tableId } = await startGameWithNoReferee({ starter: wren, friends: [ana], seed: DESERTER_SEED });
+  const retainer = await hireRetainer(client, tableId);
+  if (retainer === undefined) throw new Error('Nobody took the offer.');
+  await enterDungeon(client, tableId, 'priory');
+  await meetTheGoblins(client, tableId);
+  await send(client, tableId, { command_type: 'engage_battle' });
+  let game = await playRound(client, tableId, retainer.id);
+  const member = game.view.party.find((candidate) => candidate.id === retainer.id);
+  expect(member?.retainer?.deserting).toBe(true);
+  const employer = game.view.party[0];
+  if (employer === undefined) throw new Error('The party is empty.');
+  await client.setSeat(tableId, employer.id, ana.id);
+  await openGame(page, tableId);
+
+  // The deserter waits for Ana while Ana is here, and anyone can have them flee once Ana is away.
+  const row = declarationRow(page, retainer.name);
+  const flee = row.getByRole('button', { name: /^Flee/ });
+  await expect(row).toBeVisible();
+  await expect(flee).toHaveCount(0);
+  await ana.client.setAway(tableId, true);
+  const { revision } = game;
+  await declaring(page, () => flee.click());
+  await battleBoard(page)
+    .getByRole('button', { name: /^Declare all/ })
+    .click();
+  game = await waitForGame(client, tableId, (next) => next.revision > revision, 'the round to resolve');
+  expect(game.mode).toBe('battle');
 });
 
 test('a round on a grid with nothing to declare starts by itself', async ({ crew }) => {
