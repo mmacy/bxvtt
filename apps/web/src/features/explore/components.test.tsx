@@ -2179,6 +2179,35 @@ describe('ExploreActions', () => {
     expect(within(menu).queryByRole('menuitem', { name: /Move the party/ })).toBeNull();
   });
 
+  it('keeps the same buttons on a stair, which the room has the button for and U climbs', async () => {
+    const plain = exploring();
+    const names = () => screen.getAllByRole('button').map((button) => button.textContent);
+    const first = renderWithTable(<Bar />, { snapshot: plain.snapshot });
+    const before = names();
+    first.unmount();
+    const { snapshot, game } = exploring();
+    const { level, position } = partyCell(snapshot);
+    level.transitions = [{ kind: 'stairs_up', position, side: null }];
+    const api = createFakeApi();
+    api.sendCommand.mockResolvedValue(result(game, { events: [] }));
+    const { user } = renderWithTable(
+      <>
+        <ShortcutLayer />
+        <Bar />
+      </>,
+      { snapshot, api },
+    );
+    expect(names()).toEqual(before);
+    await user.keyboard('u');
+    await waitFor(() =>
+      expect(api.sendCommand).toHaveBeenCalledWith(
+        expect.any(String),
+        { command_type: 'use_stairs' },
+        game.revision,
+      ),
+    );
+  });
+
   it('returns to town with Shift+R where the player view says the party can travel', async () => {
     const { snapshot } = exploring();
     if (snapshot.game) snapshot.game.view.can_travel_to_town = true;

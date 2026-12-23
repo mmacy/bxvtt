@@ -279,6 +279,27 @@ describe('PartyPanel', () => {
     expect(rows[2]).toHaveAccessibleDescription(/^empty seat, .*paralysed/);
   });
 
+  it('says once that the party is fatigued, and shows a dead character as dead alone', () => {
+    const snapshot = fixtureSnapshot('exploring', 'player');
+    const view = snapshot.game?.view;
+    const [first, second] = view?.party ?? [];
+    if (!view || !first || !second) throw new Error('The fixture has no party.');
+    view.fatigued = true;
+    Object.assign(first, { current_hp: 0, conditions: ['dead', 'poisoned'] });
+    for (const member of [first, second])
+      view.effects.push({
+        character_id: member.id,
+        kind: 'fatigue',
+        remaining_rounds: null,
+        light_source: null,
+        in_hand: false,
+      });
+    renderWithTable(<PartyPanel />, { snapshot });
+    expect(screen.getAllByText(/^Fatigued?$/)).toHaveLength(1);
+    expect(screen.getByText('Dead')).toBeInTheDocument();
+    expect(screen.queryByText('Poisoned')).toBeNull();
+  });
+
   it('shows a condition once when the view lists it for two causes', () => {
     const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const snapshot = fixtureSnapshot('exploring', 'player');

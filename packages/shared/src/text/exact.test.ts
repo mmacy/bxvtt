@@ -565,6 +565,22 @@ describe('events', () => {
     ],
     [
       {
+        event_type: 'spell_cast',
+        code: 'magic.cast.cast',
+        visibility: 'player',
+        caster_id: 'town-cleric',
+        spell_id: 'cure_light_wounds',
+        mode: 'heal',
+        reversed: false,
+        target_ids: ['character-0001'],
+        manual: false,
+      },
+      'The temple cleric casts cure light wounds on Brenna.',
+      'info',
+      'magic',
+    ],
+    [
+      {
         event_type: 'undead_turned',
         code: 'magic.turning.failed',
         visibility: 'player',

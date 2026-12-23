@@ -426,20 +426,19 @@ export function MapStage() {
   useEffect(() => {
     keyState.current = { canMove, canTurn, step, turn, openPartyMenu };
   });
-  // The focus ring is for the keyboard. A click puts focus on the map too, and hides the ring until a key that isn't one
+  // The focus ring is for the keyboard. A click on the map or on an act in the bar puts focus on the map too, and hides the ring until a key that isn't one
   // of the party's arrow keys on the map brings it back.
   useEffect(() => {
-    const root = rootRef.current;
-    if (!root) return;
-    const onPointer = () => root.setAttribute('data-pointed', '');
+    // The stage can mount after this does.
+    const onPointer = () => rootRef.current?.setAttribute('data-pointed', '');
     const onKey = (event: KeyboardEvent) => {
       if (event.target instanceof HTMLCanvasElement && partyKey(event) !== null) return;
-      root.removeAttribute('data-pointed');
+      rootRef.current?.removeAttribute('data-pointed');
     };
-    root.addEventListener('pointerdown', onPointer, true);
+    document.addEventListener('pointerdown', onPointer, true);
     document.addEventListener('keydown', onKey, true);
     return () => {
-      root.removeEventListener('pointerdown', onPointer, true);
+      document.removeEventListener('pointerdown', onPointer, true);
       document.removeEventListener('keydown', onKey, true);
     };
   }, []);
@@ -652,6 +651,8 @@ export function MapStage() {
   const lightMenu = actions ? lightEntries(actions) : [];
   // The words come from the app layer, so the map's chip and the party panel say the same thing.
   const partyLightNow = usePartyLight();
+  // On a daylit level the bar shows only a light that burns.
+  const lightShown = partyShown && !(partyDaylit && partyLightNow.lights.length === 0);
   const lightText = useMemo(() => {
     if (partyLightNow.darkness) return { text: partyLightNow.text, short: 'Darkness', lit: false };
     if (!partyLightNow.lit) return { text: partyLightNow.text, short: 'No light', lit: false };
@@ -995,12 +996,11 @@ export function MapStage() {
               }
             />
           )}
-          {/* On a compact stage the room's card is right above, so the bar keeps its space for the light. */}
-          {levels.length === 1 && levels[0] && !compact && (
+          {levels.length === 1 && levels[0] && (
             <LevelChip label={qualifiedLevelLabel(levelNames, levels[0])} light={lightMark(levels[0])} />
           )}
           {/* On a daylit level the chip shows only a light that burns. */}
-          {partyShown && !(partyDaylit && partyLightNow.lights.length === 0) && (
+          {lightShown && (
             <>
               <span className={styles.groupDivider} aria-hidden="true" />
               <LightIndicator

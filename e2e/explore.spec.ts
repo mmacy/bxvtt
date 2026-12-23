@@ -500,8 +500,8 @@ test.describe('exploration', () => {
     await expect(scene.getByText(/A heavy hasp holds the lid shut/)).toBeVisible();
     await expect(scene.getByText('Trapped', { exact: true })).toHaveCount(0);
     await expect(take).toHaveAccessibleDescription(/A heavy hasp holds the lid shut/);
-    const treasureMenu = partyActions(sam.page).getByRole('button', { name: /^Treasure/ });
-    await expect(treasureMenu).toBeVisible();
+    // The room has the one button for it.
+    await expect(partyActions(sam.page).getByRole('button', { name: /^Treasure/ })).toHaveCount(0);
     await take.click();
     // The emptied chest stays in the scene with an "Emptied" badge, and nothing offers to take it again.
     const chest = scene.getByRole('listitem').filter({ hasText: 'A heavy hasp holds the lid shut' });
@@ -509,7 +509,6 @@ test.describe('exploration', () => {
     await expect(take).toHaveCount(0);
     await expect(scene.getByRole('button', { name: 'Take anyway' })).toHaveCount(0);
     await expect(chest.getByRole('button')).toHaveCount(0);
-    await expect(treasureMenu).toHaveCount(0);
     let lines = await feedLines(sam.page);
     expect(lines.join('\n')).toMatch(/trap/i);
     expect(lines.join('\n')).toMatch(/iron key/i);
@@ -625,25 +624,28 @@ test.describe('exploration', () => {
     await expect(satchel).toBeVisible();
     await expect(satchel.getByText('Step closer to reach it.')).toBeVisible();
     await expect(satchel.getByRole('button')).toHaveCount(0);
-    await expect(partyActions(sam.page).getByRole('button', { name: /^Treasure/ })).toHaveCount(0);
 
     await stepParty(sam.page, 'west', [1, 7]);
     await expect(satchel.getByText('Step closer to reach it.')).toHaveCount(0);
     await expect(satchel.getByRole('button', { name: 'Take', exact: true })).toBeVisible();
-    await expect(partyActions(sam.page).getByRole('button', { name: /^Treasure/ })).toBeVisible();
   });
 
   test('a nested menu at phone width keeps a gutter from both edges of the screen', async ({ crew }) => {
     const setup = await dungeonTable(crew, { seed: 4 });
-    const { sam } = setup;
+    const { sam, table } = setup;
     await placer(setup)(17, 12, 'east');
+    // A search needs light.
+    await send(sam.client, table.id, {
+      command_type: 'light_source',
+      character_id: 'character-0001',
+      item_id: 'torch',
+      until_lit: true,
+    });
     await sam.page.setViewportSize({ width: 390, height: 844 });
-    await partyActions(sam.page).getByRole('button', { name: 'More actions' }).click();
-    const treasure = sam.page.getByRole('menuitem', { name: /^Treasure/ });
-    await treasure.click();
-    const submenu = sam.page
-      .getByRole('menu')
-      .filter({ has: sam.page.getByRole('menuitem', { name: 'Take' }) });
+    await partyActions(sam.page).getByRole('button', { name: 'Search' }).click();
+    await sam.page.getByRole('menuitem', { name: 'Search for secret doors' }).click();
+    const searcher = sam.page.getByRole('menuitem', { name: 'Flarg' });
+    const submenu = sam.page.getByRole('menu').filter({ has: searcher }).last();
     // Radix places the submenu and the kit then moves it in from the edge, so the box settles a moment after it shows.
     await expect
       .poll(async () => {
@@ -653,7 +655,7 @@ test.describe('exploration', () => {
       .toBe(true);
     // The submenu now covers the item that opened it, and it stays open.
     await expect(submenu).toBeVisible();
-    await expect(submenu.getByRole('menuitem', { name: 'Take' })).toBeVisible();
+    await expect(searcher).toBeVisible();
   });
 
   test('a room trap the party springs shows as a badge beside the room’s name', async ({ crew }) => {

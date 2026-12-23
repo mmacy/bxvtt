@@ -105,6 +105,17 @@ describe('the top of the stage', () => {
     expect(screen.queryByRole('region', { name: 'Journal entry' })).not.toBeInTheDocument();
   });
 
+  it('puts a journal note away when the party walks on, because the journal has it', () => {
+    const { store } = renderFolded({ snapshot: fixtureSnapshot('exploring', 'player') });
+    const moved = { event_type: 'party_moved', code: 'exploration.party.moved', visibility: 'player' };
+    arrive(store, 'move_party', [{ ...moved, x: 1, y: 0, facing: 'east' }, journal]);
+    expect(screen.getByRole('region', { name: 'Journal entry' })).toBeInTheDocument();
+    arrive(store, 'light_source', []);
+    expect(screen.getByRole('region', { name: 'Journal entry' })).toBeInTheDocument();
+    arrive(store, 'move_party', [{ ...moved, x: 2, y: 0, facing: 'east' }]);
+    expect(screen.queryByRole('region', { name: 'Journal entry' })?.hasAttribute('inert') ?? true).toBe(true);
+  });
+
   it('chimes once for each batch of levels, when the card opens and when a level joins it', () => {
     const { store } = renderFolded({ snapshot: fixtureSnapshot('exploring', 'player') });
     arrive(store, 'award_xp', [wrenLevels]);

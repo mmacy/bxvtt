@@ -378,6 +378,7 @@
   }
 
   .actionItems > button:not([data-overflowed]) {
+    flex: none;
     min-width: var(--control-touch);
     min-height: var(--control-touch);
   }

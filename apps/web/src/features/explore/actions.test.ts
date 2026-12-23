@@ -292,6 +292,21 @@ describe('lightEntries', () => {
   });
 });
 
+describe('the order of the Light menu', () => {
+  it('has the viewer’s own characters before a friend’s', () => {
+    const { ctx } = context('referee');
+    const all = lightEntries(ctx).map(entryLabel);
+    expect(all.length).toBeGreaterThan(1);
+    const last = ctx.view.party.findLast((member) =>
+      all.some((label) => label.startsWith(`${member.name} lights`)),
+    );
+    if (last === undefined) throw new Error('Nobody has a light.');
+    expect(entryLabel(lightEntries({ ...ctx, own: [last.id] })[0] ?? { type: 'separator' })).toMatch(
+      new RegExp(`^${last.name} lights`),
+    );
+  });
+});
+
 describe('lightUnavailableReason', () => {
   it('says no one has a light when no living member carries or burns one', () => {
     const { ctx } = context('player');

@@ -488,7 +488,7 @@ export function ActionBarMenu({
     return bar.register(element, { label, icon, items, disabled, disabledReason });
   }, [bar, label, icon, items, disabled, disabledReason]);
 
-  const chose = useRef(false);
+  const dismissed = useRef(false);
   const unavailable = disabled && typeof disabledReason === 'string' && disabledReason !== '';
 
   const button = (
@@ -535,12 +535,19 @@ export function ActionBarMenu({
           align={align}
           sideOffset={4}
           collisionPadding={MENU_GUTTER}
+          // The menu's own Escape and a press outside it aren't acts. Everything else that closes it is a choice.
+          onKeyDownCapture={(event) => {
+            dismissed.current = event.key === 'Escape';
+          }}
+          onInteractOutside={() => {
+            dismissed.current = true;
+          }}
           onCloseAutoFocus={() => {
-            if (chose.current) bar?.moveOn();
-            chose.current = false;
+            if (!dismissed.current) bar?.moveOn();
+            dismissed.current = false;
           }}
         >
-          {renderDropdownEntries(withStep(items, () => (chose.current = true)))}
+          {renderDropdownEntries(items)}
         </DropdownPrimitive.Content>
       </DropdownPrimitive.Portal>
     </DropdownPrimitive.Root>

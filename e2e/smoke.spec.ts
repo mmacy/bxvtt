@@ -353,8 +353,8 @@ test('a referee and two players play The Toll at Crookback Bridge from table cre
   });
 
   await test.step('the party climbs to the captain’s loft, where the captain attacks at once', async () => {
-    await sam.page
-      .getByRole('toolbar', { name: 'Party actions' })
+    await openScene(sam.page);
+    await scenePanel(sam.page)
       .getByRole('button', { name: /^Climb the stairs/ })
       .click();
     for (const page of everyone) {
@@ -413,8 +413,8 @@ test('a referee and two players play The Toll at Crookback Bridge from table cre
   });
 
   await test.step('the party walks to the east gatehouse, the portcullis rises, and the table wins', async () => {
-    await sam.page
-      .getByRole('toolbar', { name: 'Party actions' })
+    await openScene(sam.page);
+    await scenePanel(sam.page)
       .getByRole('button', { name: /^Go down the stairs/ })
       .click();
     await expect(sam.page.getByText(/The party is at 12, 4, facing/)).toBeAttached({ timeout: 30_000 });
