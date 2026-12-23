@@ -127,16 +127,12 @@ function DeleteDetails({ tables }: { tables: ProfileTablesState }) {
       )}
       {alone.tables.length > 0 && (
         <div className={styles.group}>
-          <TableNames
-            tables={alone.tables}
-            label="Tables that are deleted"
-            text="Only you are at these tables, so they are deleted too:"
-          />
+          <TableNames tables={alone.tables} text="Only you are at these tables, so they are deleted too:" />
         </div>
       )}
       {others.tables.length > 0 && (
         <div className={styles.group}>
-          <TableNames tables={others.tables} label="Tables you leave" text="You leave these tables:" />
+          <TableNames tables={others.tables} text="You leave these tables:" />
           <p className={styles.text}>
             Your messages stay there, under the name &quot;{FORMER_MEMBER}&quot;.
             {playing(others.tables) &&
@@ -148,7 +144,7 @@ function DeleteDetails({ tables }: { tables: ProfileTablesState }) {
   );
 }
 
-/** Says why the profile can't be deleted yet: the user is the only referee of tables where others play. */
+/** Says why the profile can't be deleted: the user is the only referee of tables where others play. */
 function BlockedDialog({ open, onOpenChange, tables }: ProfileDialogProps & { tables: TableSummary[] }) {
   return (
     <Dialog
@@ -156,7 +152,7 @@ function BlockedDialog({ open, onOpenChange, tables }: ProfileDialogProps & { ta
       onOpenChange={onOpenChange}
       size="sm"
       hideClose
-      title="You can't delete your profile yet"
+      title="You can't delete your profile"
       description="You're the only referee of these tables, and other people play there:"
       footer={
         <DialogClose>
@@ -165,7 +161,7 @@ function BlockedDialog({ open, onOpenChange, tables }: ProfileDialogProps & { ta
       }
     >
       <div className={styles.group}>
-        <TableNames tables={tables} label="Tables where you're the only referee" />
+        <TableNames tables={tables} label="Tables" />
         <p className={styles.text}>At each, make another member a referee or delete the table.</p>
       </div>
     </Dialog>
@@ -193,7 +189,7 @@ export function DeleteProfileDialog({ open, onOpenChange }: ProfileDialogProps) 
     } catch (error) {
       if (isProblem(error, 'last_referee')) {
         // Someone changed a table's referees since the dialog opened. The server's detail names the tables.
-        toast.error("You can't delete your profile yet", { description: error.problem.detail });
+        toast.error("You can't delete your profile", { description: error.problem.detail });
       } else {
         reportError(error, { title: "Couldn't delete your profile" });
       }

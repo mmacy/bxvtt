@@ -60,13 +60,9 @@ export function registerNotesRoutes(app: FastifyInstance, ctx: Context): void {
     const updated = ctx.db.transaction(() => {
       const current = readNotes(ctx, tableId, kind);
       if (current.version !== body.version) {
-        throw new ApiError(
-          'stale_version',
-          'Someone else saved these notes while you were editing. Review their changes and save again.',
-          {
-            notes: current,
-          },
-        );
+        throw new ApiError('stale_version', 'Someone else saved these notes while you were editing.', {
+          notes: current,
+        });
       }
       ctx.db.run(
         `INSERT INTO notes (table_id, kind, text, version, updated_by, updated_at) VALUES (?, ?, ?, ?, ?, ?)

@@ -513,7 +513,7 @@ describe('what a person who let themselves in could try to keep', () => {
     const game = await begin();
     const save = await ben.client.createSave(game.id, 'By Ben');
     const second = await letIn(game);
-    const refused = 'forbidden: Ben made this save, so only Ben can rename or delete it.';
+    const refused = 'forbidden: Only Ben can rename or delete this save.';
     const tries = async (user: TestUser) => [
       await outcome(user.client.renameSave(game.id, save.id, 'Mine')),
       await outcome(user.client.deleteSave(game.id, save.id)),

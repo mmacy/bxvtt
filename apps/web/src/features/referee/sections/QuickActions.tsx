@@ -230,7 +230,7 @@ function CountField({
       {mode === 'fixed' ? (
         <NumberInput value={fixed} min={1} onChange={onFixedChange} />
       ) : (
-        <TextInput value={dice} onChange={(e) => onDiceChange(e.target.value)} placeholder="2d4" />
+        <TextInput value={dice} onChange={(e) => onDiceChange(e.target.value)} />
       )}
     </Field>
   );
@@ -702,7 +702,6 @@ function RollDiceForm() {
         <Field label="Dice" error={refusal} announceError>
           <TextInput
             value={expression}
-            placeholder="3d6+1"
             onChange={(e) => {
               setExpression(e.target.value);
               if (refusal !== null) clear();

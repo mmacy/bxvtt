@@ -157,6 +157,7 @@ export async function createServer(config: Config): Promise<Server> {
       rejoin: new RateLimiter(config.rateLimits.rejoin),
       rejoinPolls: new RateLimiter(config.rateLimits.rejoinPolls),
       returnLinks: new RateLimiter(config.rateLimits.returnLinks),
+      visitorReads: new RateLimiter(config.rateLimits.visitorReads),
     },
     rules: new RulesCache(bxapi, config.quotas.rulesCacheBytes),
     startedAt: Date.now(),

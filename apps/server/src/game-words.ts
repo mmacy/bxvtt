@@ -18,8 +18,8 @@ export const CHANGED_BEFORE = 'The game changed before you acted.';
 
 /** What bxapi's `session_busy` says at a table, and in a game with no referee. */
 export const BUSY = {
-  table: 'This table is busy processing another action. Try again in a moment.',
-  game: 'The game is busy with another action. Try again in a moment.',
+  table: 'The table is busy with another action. Wait a moment.',
+  game: 'The game is busy with another action. Wait a moment.',
 } as const;
 
 /**

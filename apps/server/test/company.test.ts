@@ -617,7 +617,7 @@ describe('a party with retainers and a companion of the referee', () => {
     table.bobWs.close();
   }, 60_000);
 
-  it('says who is left out when the party is full', async () => {
+  it('refuses a newcomer when the party is full', async () => {
     const tableId = (await createTable(referee, [])).id;
     for (let index = 1; index <= 20; index += 1)
       await referee.client.addToRoster(
@@ -629,10 +629,7 @@ describe('a party with retainers and a companion of the referee', () => {
     const send = (command: object) => referee.client.sendCommand(tableId, command as never);
     await send({ command_type: 'grant_coins', character_id: WREN, coins: { gp: 100 } });
     const applicants = (await send({ command_type: 'seek_retainers' })).game.view.town_applicants;
-    const full = (name: string) => ({
-      code: 'party_invalid',
-      detail: `The party is full, so ${name} can't join. A member who died stays in the party until someone removes them.`,
-    });
+    const full = { code: 'party_invalid', detail: 'The party is full.' };
     const offer = {
       command_type: 'offer_retainer',
       character_id: WREN,
@@ -640,9 +637,9 @@ describe('a party with retainers and a companion of the referee', () => {
       wage_cp_per_day: 400,
       treasure_share_pct: 50,
     };
-    expect(await refused(send(offer))).toMatchObject(full('Hild'));
+    expect(await refused(send(offer))).toMatchObject(full);
     expect(await refused(send({ command_type: 'join_party', character_ref: 'false-guard' }))).toMatchObject(
-      full('Mirel'),
+      full,
     );
   }, 60_000);
 

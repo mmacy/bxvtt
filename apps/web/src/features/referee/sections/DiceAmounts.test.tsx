@@ -55,7 +55,6 @@ describe('Dice in coins', () => {
     const { user, api } = await open(/Give or take coins/, 'grant_coins', 'remove_coins');
     await user.click(screen.getByRole('radio', { name: 'Roll' }));
     const dice = await screen.findByRole('textbox', { name: 'Dice' });
-    expect(dice).toHaveAttribute('placeholder', '1d6x100');
     expect(screen.getByRole('combobox', { name: 'Coin' })).toHaveTextContent('Gold');
     await user.click(screen.getByRole('combobox', { name: 'Coin' }));
     expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toEqual([
@@ -172,7 +171,6 @@ describe('Dice in time', () => {
     await user.click(screen.getByText('Custom amount'));
     await user.click(screen.getByRole('radio', { name: 'Roll' }));
     const dice = await screen.findByRole('textbox', { name: 'Dice' });
-    expect(dice).toHaveAttribute('placeholder', '1d4');
     await user.type(dice, '1d4');
     // The unit has no default, so the form asks for one.
     await user.click(screen.getByRole('button', { name: 'Advance' }));

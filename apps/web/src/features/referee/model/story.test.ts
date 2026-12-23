@@ -166,7 +166,7 @@ describe('two triggers whose titles read alike', () => {
 });
 
 describe('the text context for the referee log', () => {
-  it('titles triggers as the Story tab does', () => {
+  it('titles triggers as the Quests tab does', () => {
     const ctx = extendContextWithReferee(emptyContext(), { adventure });
     expect(ctx.triggers?.gashnak_falls).toBe('Gashnak falls');
   });

@@ -240,8 +240,10 @@ test.describe('first run and lobby', () => {
     await sam.page.getByRole('button', { name: 'Sam, your profile' }).click();
     await sam.page.getByRole('button', { name: 'Delete profile' }).click();
     const confirm = sam.page.getByRole('alertdialog', { name: 'Delete your profile?' });
-    await expect(confirm.getByRole('list', { name: 'Tables that are deleted' })).toContainText('Sam alone');
-    await expect(confirm.getByRole('list', { name: 'Tables you leave' })).toContainText('Farewell');
+    await expect(
+      confirm.getByRole('list', { name: 'Only you are at these tables, so they are deleted too:' }),
+    ).toContainText('Sam alone');
+    await expect(confirm.getByRole('list', { name: 'You leave these tables:' })).toContainText('Farewell');
     await screenshot(sam.page, 'delete-profile-confirm');
     await confirm.getByRole('button', { name: 'Delete profile' }).click();
 

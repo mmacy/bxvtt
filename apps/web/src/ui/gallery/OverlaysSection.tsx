@@ -235,9 +235,6 @@ export function OverlaysSection() {
                 </Stack>
               </Popover>
               <IconButton icon="ping" label="Ping the map" shortcut="P" variant="secondary" />
-              <Button variant="ghost" tooltip="Armour class 4, where lower is harder to hit">
-                AC 4
-              </Button>
               <DropdownMenu
                 trigger={<IconButton icon="more" label="Table menu" variant="secondary" />}
                 items={[

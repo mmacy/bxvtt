@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Button, IconButton } from '../components/Button';
 import { Kbd } from '../components/Kbd';
-import { Link, LinkButton } from '../components/Link';
+import { Link } from '../components/Link';
 import { Literal } from '../components/Literal';
 import { DropdownMenu } from '../components/Menu';
 import { ToolRail, ToolRailButton } from '../layout/TableLayout';
@@ -121,24 +121,12 @@ export function ActionsSection() {
         >
           <Stack gap="md">
             <Row>
-              <Button icon="search" shortcut="S" tooltip="Search the room for secret doors and traps">
-                Search
-              </Button>
-              <IconButton
-                icon="hourglass"
-                label="Advance time"
-                tooltip="Advance time by 1 turn (10 minutes)"
-              />
-              <LinkButton tooltip="Open in the rules reference">Magic missile</LinkButton>
-              <Caption>With a tooltip</Caption>
+              <IconButton icon="search" label="Search" shortcut="S" />
+              <IconButton icon="hourglass" label="Advance time" />
+              <Caption>The tooltip is the label</Caption>
             </Row>
             <Row>
-              <Button
-                variant="primary"
-                icon="play"
-                disabled
-                disabledReason="Add at least one character to the party to start the game."
-              >
+              <Button variant="primary" icon="play" disabled disabledReason="The party has no characters.">
                 Start game
               </Button>
               <IconButton
@@ -163,12 +151,7 @@ export function ActionsSection() {
             </Row>
             <Row>
               <ToolRail aria-label="Map tools">
-                <ToolRailButton
-                  icon="ruler"
-                  label="Measure"
-                  tooltip="Measure distance in squares and feet, on your screen only"
-                  shortcut="R"
-                />
+                <ToolRailButton icon="ruler" label="Measure" shortcut="R" />
               </ToolRail>
               <Caption>Tool rail tooltips open to the right and show the key</Caption>
             </Row>

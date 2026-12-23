@@ -451,30 +451,25 @@ export function doorStateFromEdge(edge: {
 
 // Monster bearing -------------------------------------------------------------------------------------------
 
-const STANCES: Record<string, { label: string; description: string; predicate: [string, string] }> = {
+const STANCES: Record<string, { label: string; predicate: [string, string] }> = {
   attacks: {
     label: 'Attacking',
-    description: 'They attack at once.',
     predicate: ['attack', 'attacks'],
   },
   hostile: {
     label: 'Hostile',
-    description: 'They will attack soon unless the party acts.',
     predicate: ['are hostile', 'is hostile'],
   },
   uncertain: {
     label: 'Uncertain',
-    description: "They haven't decided what to do.",
     predicate: ['are uncertain', 'is uncertain'],
   },
   indifferent: {
     label: 'Indifferent',
-    description: 'They take no interest in the party.',
     predicate: ['take no interest in the party', 'takes no interest in the party'],
   },
   friendly: {
     label: 'Friendly',
-    description: 'They are friendly.',
     predicate: ['are friendly', 'is friendly'],
   },
 };
@@ -486,14 +481,9 @@ export function stanceLabel(stance: string): string {
   return lookup(STANCES, stance)?.label ?? fallbackLabel(stance);
 }
 
-/** One sentence that describes what a bearing means for the party, for a panel that names the groups above it. */
-export function stanceDescription(stance: string): string {
-  return lookup(STANCES, stance)?.description ?? `${fallbackLabel(stance)}.`;
-}
-
 /**
  * A bearing as a clause about the company, in the middle of a sentence and without a final period, such as
- * `the goblins are hostile` or `Mag Corrie is unsure of the party`.
+ * `the goblins are hostile` or `Mag Corrie is uncertain`.
  *
  * @param stance - The stance, such as `hostile`.
  * @param subject - The company the party faces.

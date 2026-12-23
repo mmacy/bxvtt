@@ -1,5 +1,5 @@
 /**
- * The Story tab's index of the adventure: every flag with the values the adventure uses and what uses each one,
+ * The Quests tab's index of the adventure: every flag with the values the adventure uses and what uses each one,
  * and the text each quest, flag, gate, and trigger is found by. Everything here reads the document. None of it
  * decides whether a condition holds or what firing a trigger does: the engine does.
  */
@@ -7,7 +7,7 @@ import { ROUNDS_PER_TURN, triggerTitles, type AdventureGate } from '@bxvtt/share
 import type { Adventure, Condition, QuestSpec, TriggerClause } from './adventure';
 import { isFlagValue, type FlagValue } from './describe';
 
-/** A quest, flag, gate, or trigger in the Story tab, which a link inside the tab can open. */
+/** A quest, flag, gate, or trigger in the Quests tab, which a link inside the tab can open. */
 export interface StoryTarget {
   kind: 'quest' | 'flag' | 'gate' | 'trigger';
   id: string;
@@ -15,7 +15,7 @@ export interface StoryTarget {
 
 /**
  * One thing the adventure does with a flag, as a sentence with the name of the part that does it: `Set by the
- * trigger ` + `Sluice runs` + `.`. The name links to `target` in the Story tab.
+ * trigger ` + `Sluice runs` + `.`. The name links to `target` in the Quests tab.
  */
 export interface FlagUse {
   before: string;
@@ -37,7 +37,7 @@ export function flagUseKey(use: FlagUse): string {
   return `${use.target.kind}\u0000${use.target.id}\u0000${use.before}`;
 }
 
-/** A flag the Story tab lists: the values the adventure uses with what uses each, and the uses of any value. */
+/** A flag the Quests tab lists: the values the adventure uses with what uses each, and the uses of any value. */
 export interface FlagEntry {
   key: string;
   /** Whether the adventure reads the flag as a count: a `flag_at_least` condition or an `increment_flag` names it. */
@@ -89,7 +89,7 @@ export function countedFlagKeys(adventure: Adventure): ReadonlySet<string> {
 }
 
 /**
- * Every flag key the Story tab lists, each with what the adventure does with it.
+ * Every flag key the Quests tab lists, each with what the adventure does with it.
  *
  * @param adventure - The adventure document.
  * @param gates - The adventure's gates, from `adventureGates`.

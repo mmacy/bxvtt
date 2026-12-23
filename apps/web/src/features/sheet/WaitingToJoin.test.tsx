@@ -336,11 +336,7 @@ describe('Waiting to join, for the referee', () => {
   });
 
   it.each([
-    [
-      'party_invalid',
-      422,
-      "The party is full, so Tinks can't join. A member who died stays in the party until someone removes them.",
-    ],
+    ['party_invalid', 422, 'The party is full.'],
     ['duplicate_character', 409, 'Tinks is already in the party.'],
     ['game_active', 409, 'Tinks is in the party. Retire Tinks first.'],
   ])(
@@ -383,7 +379,7 @@ describe('Waiting to join, for the referee', () => {
   it("shows the limiter's sentence when an offer or a withdrawal is refused for coming too fast", async () => {
     const snapshot = refereeSnapshot();
     const api = createFakeApi();
-    const sentence = 'You are offering and withdrawing characters too quickly. Wait 5 seconds.';
+    const sentence = "You're offering and withdrawing characters too quickly. Wait 5 seconds.";
     api.removeFromRoster.mockRejectedValue(problem('rate_limited', 429, sentence));
     const { user } = renderWithTable(<PartyPanel />, { snapshot, api });
     await user.click(screen.getByRole('button', { name: 'Decline Tinks' }));

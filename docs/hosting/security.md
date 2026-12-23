@@ -77,6 +77,7 @@ The server uses the header only when the connection comes from loopback (`127.0.
 | Sign-ins with a return link per user | 20 per 10 minutes |
 | Rejoin requests per IP address | 5 per 10 minutes, max 3 pending simultaneously |
 | Rejoin status/cancel calls per IP address | 120 per minute |
+| Reads of the rules reference without a token, per IP address | 300 per minute |
 | Authenticated state-changing requests per user | 100 per 20 seconds |
 | Feed posts and new annotations per user | 30 per 30 seconds |
 | Character wizard checks, trade limit reads, and hit point and gold rolls per user | 60 per minute |

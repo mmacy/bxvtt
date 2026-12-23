@@ -346,7 +346,7 @@ export class RejoinService {
    */
   status(request: FastifyRequest): RejoinStatus {
     const retry = this.ctx.limits.rejoinPolls.take(addressKey(request.clientIp));
-    if (retry > 0) throw tooFast('You are checking that rejoin request too often.', retry);
+    if (retry > 0) throw tooFast("You're checking that request too often.", retry);
     const { requestId } = RequestParams.parse(request.params);
     const body = parseBody(RejoinStatusRequest, request);
     this.sweep();
@@ -388,7 +388,7 @@ export class RejoinService {
    */
   cancel(request: FastifyRequest): void {
     const retry = this.ctx.limits.rejoinPolls.take(addressKey(request.clientIp));
-    if (retry > 0) throw tooFast('You are checking that rejoin request too often.', retry);
+    if (retry > 0) throw tooFast("You're checking that request too often.", retry);
     const { requestId } = RequestParams.parse(request.params);
     const body = parseBody(RejoinStatusRequest, request);
     const pending = this.owned(requestId, body.secret);

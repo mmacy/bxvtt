@@ -82,6 +82,7 @@ export async function startServer(
       rejoin: generous,
       rejoinPolls: generous,
       returnLinks: generous,
+      visitorReads: generous,
       ...overrides.rateLimits,
     },
     quotas: { ...base.quotas, ...overrides.quotas },

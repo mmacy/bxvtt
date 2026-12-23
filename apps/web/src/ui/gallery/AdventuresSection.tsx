@@ -3,11 +3,8 @@ import { AdventureCard } from '../components/AdventureCard';
 import { AskCard } from '../components/AskCard';
 import { Badge } from '../components/Badge';
 import { Button } from '../components/Button';
-import { ChoiceCard } from '../components/ChoiceCard';
 import { CopyField } from '../components/CopyField';
 import { Cover } from '../components/Cover';
-import { Field } from '../components/Field';
-import { NumberInput } from '../components/NumberInput';
 import { PlayerChip } from '../components/PlayerChip';
 import { toast } from '../components/toastStore';
 import { ActionBar, ActionBarItem } from '../layout/ActionBar';
@@ -104,52 +101,6 @@ function Shelf() {
   );
 }
 
-function Choices() {
-  const [size, setSize] = useState<number | null>(3);
-  const [rolling, setRolling] = useState(false);
-  return (
-    <Specimen
-      title="Choice cards"
-      note="The button is the choice's title. Press the first one to see it busy."
-      wide
-    >
-      <div className={styles.choices}>
-        <ChoiceCard
-          title="Roll a party"
-          icon="users"
-          buttonIcon="dice"
-          primary
-          loading={rolling}
-          onClick={() => {
-            setRolling(true);
-            setTimeout(() => setRolling(false), 2000);
-          }}
-          note="This adventure is written for levels 3 to 5."
-          control={
-            <Field label="Characters">
-              <NumberInput value={size} onChange={setSize} min={1} max={8} />
-            </Field>
-          }
-        >
-          The game rolls a party of level 1 characters and outfits it.
-        </ChoiceCard>
-        <ChoiceCard
-          title="Use your characters"
-          icon="user"
-          disabled
-          disabledReason="The adventure has already begun."
-          onClick={() => {}}
-        >
-          They join as you made them.
-        </ChoiceCard>
-        <ChoiceCard title="Make a character" icon="edit" onClick={() => {}}>
-          You choose the class, the gear, and the name.
-        </ChoiceCard>
-      </div>
-    </Specimen>
-  );
-}
-
 function Asking() {
   const [sending, setSending] = useState(false);
   const [agreed, setAgreed] = useState(false);
@@ -186,14 +137,14 @@ function Asking() {
         </AskCard>
         <AskCard
           icon="user"
-          detail="Let them in only if you've heard from Ben that it's really them."
+          detail="Let them in only if Ben has told you it's them."
           answers={[
             { label: 'Let Ben in', onClick: () => {} },
             { label: 'Decline', onClick: () => {} },
           ]}
           announce="none"
         >
-          Someone wants to come back as Ben from another browser.
+          Someone wants to come back as Ben.
         </AskCard>
         <AskCard
           asker={{ name: 'Ana', color: 'madder' }}
@@ -296,7 +247,6 @@ export function AdventuresSection() {
     >
       <Covers />
       <Shelf />
-      <Choices />
       <Asking />
       <Grid min={320}>
         <Specimen title="Player chips" note="Who plays a character, on the character's row.">

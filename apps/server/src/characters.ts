@@ -281,7 +281,7 @@ export function registerCharacterRoutes(app: FastifyInstance, ctx: Context): voi
     // An engine older than osrlib 2.10.0 has no limits route.
     await ctx.game.requireEngine();
     // bxapi computes the limits on each call, so the call counts against the same limit as a check.
-    takePreview(user.id, 'You are checking character choices too quickly.');
+    takePreview(user.id, "You're checking character choices too quickly.");
     return startingRolls.adjustmentLimits(record, classId);
   });
 
@@ -290,7 +290,7 @@ export function registerCharacterRoutes(app: FastifyInstance, ctx: Context): voi
     if (isRollOfGame(ctx, rollId, userId)) {
       const retry = ctx.limits.characterChecks.take(userId);
       if (retry > 0) throw rollingTooFast(retry);
-    } else takePreview(userId, 'You are rolling too quickly.');
+    } else takePreview(userId, "You're rolling too quickly.");
   };
 
   app.post('/api/ability-rolls/:rollId/hit-points', async (request) => {
@@ -315,7 +315,7 @@ export function registerCharacterRoutes(app: FastifyInstance, ctx: Context): voi
     const user = ctx.auth.user(request);
     const body = parseBody(CharacterCheckRequest, request);
     abilityRolls.record(body.ability_roll_id, user.id);
-    takePreview(user.id, 'You are checking character choices too quickly.');
+    takePreview(user.id, "You're checking character choices too quickly.");
     return checker.check(user, body, request.id);
   });
 

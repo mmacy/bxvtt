@@ -83,6 +83,7 @@ export interface Config {
     rejoin: RateLimit;
     rejoinPolls: RateLimit;
     returnLinks: RateLimit;
+    visitorReads: RateLimit;
   };
   /** How long a rejoin request waits for a referee, in milliseconds. */
   rejoinTtlMs: number;
@@ -233,6 +234,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       rejoin: { capacity: 5 * relax, windowMs: 10 * 60_000 },
       rejoinPolls: { capacity: 120 * relax, windowMs: 60_000 },
       returnLinks: { capacity: 20 * relax, windowMs: 10 * 60_000 },
+      visitorReads: { capacity: 300 * relax, windowMs: 60_000 },
     },
     rejoinTtlMs: 5 * 60_000,
     rejoinAbandonMs: 20_000,
