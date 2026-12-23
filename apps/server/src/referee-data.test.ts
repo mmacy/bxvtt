@@ -48,7 +48,7 @@ const PLAYER_SCHEMAS = ['PlayerView', 'CommandOutcome', 'BattleRoundPreview', ..
  * creature, an applicant, or a piece of treasure, a place on the map, and names that the engine or the server defines.
  */
 const OTHER_MAPS =
-  'advance_feet applicants class_choice_rejections condition_counts declarations declared_by deprivation ' +
+  'advance_feet applicants class_choice_rejections condition_counts declarations declared_by declared_for deprivation ' +
   'dimensions edges energy evade_rejections front_rank group_distance_feet group_front_ranks group_member_ids groups ' +
   'hit_points_before inspect_rejections listen_rejections member_distance_feet members ' +
   'monsters movement_left moves params party_columns_rejections pick_lock_rejections piles ' +

@@ -595,6 +595,20 @@ describe("a companion's roll", () => {
   });
 });
 
+describe('notices about who is away', () => {
+  const say = (code: SystemEntry['code'], params: SystemEntry['params']) =>
+    systemSentence(system(code, params), () => 'Ruth', ctx);
+
+  it('says whose orders anyone may give, and who is back', () => {
+    const user_id = RUTH;
+    expect(say('member_away', { user_id, characters: 'Garrick and Wren' })).toBe(
+      'Ruth is away. Anyone here can give orders for Garrick and Wren.',
+    );
+    expect(say('member_away', { user_id })).toBe('Ruth is away.');
+    expect(say('member_back', { user_id })).toBe('Ruth is back.');
+  });
+});
+
 describe('save notices', () => {
   it('quotes a save label as a name', () => {
     const nameOf = () => 'Ruth';

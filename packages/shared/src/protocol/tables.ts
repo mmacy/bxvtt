@@ -197,7 +197,10 @@ export const GameCard = z.strictObject({
   clock_rounds: z.number().int().nullable(),
   /** The hour of the day at which the clock read zero, or `null` when the game doesn't state it. */
   start_hour: z.number().int().nullable(),
-  /** When the user last played, or `null` when they never have. Being in the game while someone acts is playing. */
+  /**
+   * When the user last played, or `null` when they never have. Being in the game while someone acts is playing, and
+   * being away isn't, even when someone else gives the orders of the user's characters.
+   */
   last_played_at: Timestamp.nullable(),
 });
 /** What a `no_referee` game's card shows. */

@@ -60,9 +60,16 @@ export class TableConnection {
   private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private lastMessageAt = 0;
+  /** Whether the server hasn't sent anything since the last `auth` or heartbeat. */
+  private awaitingAnswer = false;
   private attempt = 0;
   private stopped = false;
   private lastFeedSeqValue: number | null = null;
+  private userId: string | null = null;
+  /** When the person last did something in this tab, or `null` when nobody calls {@link noteInput}. */
+  private lastInputAt: number | null = null;
+  /** Whether the server counts the person as away until they do something. */
+  private awayUntilInput = false;
 
   /**
    * @param options - The server URL, the token, the table, and timing options.
@@ -186,6 +193,18 @@ export class TableConnection {
     this.send({ type: 'ping', ...ping });
   }
 
+  /**
+   * Notes that the person moved the pointer, pressed a key, or touched the page. Each heartbeat then says how long ago
+   * that was, so call this once when the page opens too. When the server counts the person as away, the connection tells
+   * it at once.
+   */
+  noteInput(): void {
+    this.lastInputAt = Date.now();
+    if (!this.awayUntilInput) return;
+    this.awayUntilInput = false;
+    this.sendHeartbeat();
+  }
+
   /** Asks the server for a new snapshot. */
   resync(): void {
     this.send(
@@ -215,11 +234,13 @@ export class TableConnection {
         ...(this.lastFeedSeqValue === null ? {} : { feed_after: this.lastFeedSeqValue }),
       };
       socket.send(JSON.stringify(auth));
+      this.awaitingAnswer = true;
       this.startHeartbeat();
     });
     socket.addEventListener('message', (event: MessageEvent) => {
       if (this.socket !== socket) return;
       this.lastMessageAt = Date.now();
+      this.awaitingAnswer = false;
       const data: unknown = event.data;
       if (typeof data !== 'string') return;
       let message: ServerMessage;
@@ -256,6 +277,12 @@ export class TableConnection {
   }
 
   private handleMessage(message: ServerMessage): void {
+    if (message.type === 'snapshot') this.userId = message.user.id;
+    if (message.type === 'snapshot' || message.type === 'presence') {
+      this.awayUntilInput = (message.presence.away ?? []).some(
+        (person) => person.user_id === this.userId && !person.stepped_away,
+      );
+    }
     if (message.type === 'snapshot') {
       this.attempt = 0;
       this.setStatus('open');
@@ -274,15 +301,24 @@ export class TableConnection {
     if (this.socket !== null && this.status === 'open') this.socket.send(JSON.stringify(message));
   }
 
+  private sendHeartbeat(): void {
+    this.awaitingAnswer = true;
+    this.send({
+      type: 'heartbeat',
+      ...(this.lastInputAt === null ? {} : { idle_ms: Math.max(0, Date.now() - this.lastInputAt) }),
+    });
+  }
+
   private startHeartbeat(): void {
     this.heartbeatTimer = setInterval(() => {
       if (this.socket === null) return;
-      if (Date.now() - this.lastMessageAt > this.options.idleTimeoutMs) {
+      // A browser runs the timers of a background tab as seldom as once a minute. The time alone would then close a
+      // connection whose last heartbeat the server answered, and the others would see the person as gone.
+      if (this.awaitingAnswer && Date.now() - this.lastMessageAt > this.options.idleTimeoutMs) {
         this.socket.close(4000);
         return;
       }
-      if (this.status === 'open')
-        this.socket.send(JSON.stringify({ type: 'heartbeat' } satisfies ClientMessage));
+      this.sendHeartbeat();
     }, this.options.heartbeatMs);
   }
 

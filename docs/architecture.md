@@ -187,8 +187,9 @@ Every member is a player, so what a member may do depends on the characters they
 
 | Question | Function | In a game with no referee |
 | --- | --- | --- |
-| Who gives a member's orders? | `checkMayOrder` | The user in the seat that `orderSeat` names. Any member of the game when the seat is empty, or when `orderSeat` returns `null`, as it does for a deserting retainer after a fight. |
-| Who acts for the party? | `checkMayActForParty` | Anyone who may give the orders of at least one living party member. |
+| Who gives a member's orders? | `checkMayOrder` | The user in the seat that `orderSeat` names. Any member of the game when the seat is empty, or when `orderSeat` returns `null`, as it does for a deserting retainer after a fight. While the seat's user is [away](#people-who-are-away), any member who is present. |
+| Who acts for the party? | `checkMayActForParty` | Anyone who may give the orders of at least one living party member, including someone who stands in for a player who is away. |
+| Who takes control of a companion or dismisses a retainer? | `checkMayDecideFor` | The member's player, or any member of the game when the member has no player. Nobody does it in place of a player who is away. |
 | Who takes a member out of the party? | `checkMayRemoveMember` | The member's player, or any member of the game when the character has no player. The limits on where and when are the same as at a refereed table. |
 | Who gives a character to someone? | `checkMayHandOver` | The character's player gives it to another member of the game. When it has no player, any member takes it for themselves. |
 | Who manages the game? | `checkMayManage` | Any member with a character on the roster starts the game. Before the start, any member changes the rules and the order of the roster. Any member replaces the invite code at any time. Only the starter removes a person or deletes the game. |
@@ -209,6 +210,41 @@ When a member leaves or is removed, their characters stay in the party with no p
 A start, a change to the roster, and a change to the rules each take the table's lock, because any member may send one while another member starts the game. A member can leave while their request waits for the lock, so the server checks the membership again before it does this work.
 
 `apps/server/test/no-referee-authority.test.ts` sends each action as the starter, another player, a member with no character, and a user outside the game.
+
+### People who are away
+
+A game with no referee continues when someone leaves the screen. While a person is *away*, any member of the game who is present may give the orders of that person's characters. `AwayService` in `apps/server/src/away.ts` decides who is away. A person is away for one of three reasons:
+
+| Reason | Begins | Ends |
+| --- | --- | --- |
+| They stepped away | When they send `PUT /api/tables/{table_id}/away` with `away: true` | When they send it with `away: false` |
+| Their browser is gone | 30 seconds after the server last heard from any of their browsers | When a browser of theirs connects or answers, or they send an order |
+| They do nothing while the game waits for them | 2 minutes after their last input in any tab | When a tab reports new input, or they send an order |
+
+A tab reports the time since the last input in each heartbeat, and the server pings each socket every 10 seconds, so it also notices a network that fails without closing the socket. The game waits for a person when one of these is true and another member of the game is present:
+
+- **In a battle without a grid:** one of their members has no declaration, or has one that `bxapi` refuses, and another person who is present has nothing left to declare.
+- **In a battle on a grid:** one of their members is acting.
+- **Anywhere in the game:** they can act for the party, another person who is present can't, and everyone who can has done nothing for 2 minutes. This happens when a player's character is dead and the friends who still have characters left a tab open.
+
+When several people do nothing, the server marks the one who has been idle longest first and leaves one person present. A person who is the only member of a game is never away.
+
+The five-minute limit covers a person who is present and doesn't declare. When a round has waited five minutes in a row for a member, any member of the game who is present may give that member's orders until the round ends. The player isn't away, can still change the order, and ends the wait by declaring. On a grid, the wait starts again each time the member acts. Without a grid, it starts again when nobody else who is present has finished declaring. The limit doesn't cover orders outside the round, and nobody holds for the member with the request described below.
+
+Someone who stands in may give any order the player could give, including one that gives away items from the character's pack. They can't give the character to someone, take it, remove a member from the party, take control of a companion, or dismiss a retainer. A person who stepped away gives only their own characters' orders until they come back, and can't take a character that has no player.
+
+`checkMayOrder` applies these rules under the table's lock. The server records a person's return before their request or connection waits for the lock, so the person wins over an order that someone else sent earlier and that still waits. An order that the server already accepted stays, and the player may change a declaration until the round resolves.
+
+Every order given in someone's place has two names:
+
+- **A command:** the feed entry has the sender in `user_id` and the player in `for_user_id`.
+- **A declaration:** `declared_by` has the sender and `declared_for` has the player. Database layout version 19 adds the `for_user_id` columns that store it. The feed entry of the round lists these declarations in `stood_in`.
+
+`POST /api/tables/{table_id}/game/declarations/hold-for-away` declares `hold` for each member whom the round waits for and whose player is away, or who has no player. It never declares for a member whose player is present.
+
+The server keeps absences in memory. After a restart, nobody has stepped away, each person has 30 seconds to connect, and each round's five minutes start again. `AwayService.here` returns the members of the game who are present, for a decision that everyone present has to agree on.
+
+`apps/server/test/no-referee-away.test.ts` tests each reason with a clock that the test moves, and plays battles to their end after each kind of absence.
 
 ### Ready-made parties
 
@@ -253,7 +289,7 @@ The game is won in the mode `victory` and lost in the mode `game_over`. It's als
 
 ### What a list and an invite show
 
-Home lists games without reading any of them from `bxapi`. With each accepted command, and whenever it loads a session, the server stores the place, the clock, the party, and the result in the game's record in `tables.game_json`. `GET /api/tables` builds each game's `card` from that record. `members.last_played_at` is when the person was last connected to the game, or acted in it, while someone acted.
+Home lists games without reading any of them from `bxapi`. With each accepted command, and whenever it loads a session, the server stores the place, the clock, the party, and the result in the game's record in `tables.game_json`. `GET /api/tables` builds each game's `card` from that record. `members.last_played_at` is when the person last acted in the game, or was connected to it and not away while someone acted. What a stand-in does for them doesn't count.
 
 Anyone who has the invite code can read `game` in the answer of `POST /api/rejoin/lookup`: the adventure's fields that a player may read before play, the names of the people, the names and classes of the living party, and the phase. The server copies each field by name.
 
@@ -263,7 +299,7 @@ A person can create a profile with no name and play alone, and the profile's `na
 
 ### Starting again
 
-`POST /api/tables/{table_id}/again` makes a new game after a finished one, with the same adventure, rules, people, and size of a ready-made party, and an empty roster. Any member may send it, and becomes the starter of the new game. The finished game stays as it is, and `tables.next_table_id` refers to the new one. Every member of both games then receives `next_game` in the finished game's `table` message, so an open end screen can offer the new game. A second request from someone in the new game answers with that game until it's finished too. Someone who left the new game, or was removed from it, gets a game with nobody else in it, and `next_table_id` stays as it is, so nobody can put people into one game after another.
+`POST /api/tables/{table_id}/again` makes a new game after a finished one, with the same adventure, rules, people, and size of a ready-made party, and an empty roster. Someone who is away is in the new game too. Any member may send the request, and becomes the starter of the new game. The finished game stays as it is, and `tables.next_table_id` refers to the new one. Every member of both games then receives `next_game` in the finished game's `table` message, so an open end screen can offer the new game. A second request from someone in the new game answers with that game until it's finished too. Someone who left the new game, or was removed from it, gets a game with nobody else in it, and `next_table_id` stays as it is, so nobody can put people into one game after another.
 
 The request takes the finished game's lock. While it runs, nobody can delete that game, so an adventure that its owner removed keeps its document until the new game refers to it.
 

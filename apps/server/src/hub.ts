@@ -88,6 +88,11 @@ export class Hub {
     if (!this.isOnline(connection.tableId, connection.userId)) this.onPresence(connection.tableId);
   }
 
+  /** The tables that someone is connected to. */
+  tables(): string[] {
+    return [...this.byTable.keys()];
+  }
+
   /**
    * Lists who is connected to a table.
    *

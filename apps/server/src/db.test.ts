@@ -7,11 +7,17 @@ import { USER_COLORS } from '@bxvtt/shared/protocol';
 import { Database, SCHEMA_VERSION } from './db';
 import { standardRuleset } from './rulesets';
 
-/** Takes out what layout version 19 added. */
-const UNDO_VERSION_19 = `
+/** Takes out what layout version 20 added. */
+const UNDO_VERSION_20 = `
   ALTER TABLE members DROP COLUMN last_played_at;
   ALTER TABLE tables DROP COLUMN last_connected_at;
   ALTER TABLE tables DROP COLUMN next_table_id;
+`;
+
+/** Takes a new database back to layout version 18, before anyone stood in for another. */
+const UNDO_VERSION_19 = `${UNDO_VERSION_20}
+  ALTER TABLE declarations DROP COLUMN for_user_id;
+  ALTER TABLE tactical_declarations DROP COLUMN for_user_id;
 `;
 
 /** Takes a new database back to layout version 17, before ready-made parties. */
@@ -460,17 +466,37 @@ describe('the database layout', () => {
     db.close();
   });
 
-  it('counts a version 18 database as connected to at its upgrade, and forgets a next game that is deleted', () => {
+  it('adds whom a declaration is for to a version 18 database, and keeps its declarations', () => {
     new Database(dir).close();
     const raw = new DatabaseSync(join(dir, 'bxvtt.db'));
     raw.exec(`${UNDO_VERSION_19}
+      INSERT INTO users (id, name, color, token_hash, created_at) VALUES ('usr_1', 'Rhea', '#e69f00', 'h', 'now');
+      INSERT INTO tables (id, name, invite_code, created_by, created_at, party_control, auto_resolve, autosave)
+        VALUES ('tbl_1', 'Barrow', 'code', 'usr_1', 'now', 'anyone', 1, 1);
+      INSERT INTO declarations (table_id, session_id, member_id, round, declaration_json, user_id, updated_at)
+        VALUES ('tbl_1', 'ses_1', 'character-0001', 0, '{}', 'usr_1', 'now');
+      PRAGMA user_version = 18;`);
+    raw.close();
+    const db = new Database(dir);
+    expect(db.get('PRAGMA user_version')).toEqual({ user_version: SCHEMA_VERSION });
+    expect(db.get('SELECT user_id, for_user_id FROM declarations')).toEqual({
+      user_id: 'usr_1',
+      for_user_id: null,
+    });
+    db.close();
+  });
+
+  it('counts a version 19 database as connected to at its upgrade, and forgets a next game that is deleted', () => {
+    new Database(dir).close();
+    const raw = new DatabaseSync(join(dir, 'bxvtt.db'));
+    raw.exec(`${UNDO_VERSION_20}
       INSERT INTO users (id, name, color, token_hash, created_at) VALUES ('usr_1', 'Rhea', '#e69f00', 'h', 'now');
       INSERT INTO tables (id, name, invite_code, created_by, created_at, party_control, auto_resolve, autosave,
         refereed, adventure_id)
         VALUES ('tbl_1', 'Barrow', 'code', 'usr_1', '2026-01-01T00:00:00Z', 'anyone', 1, 1, 0, 'builtin-barrow'),
           ('tbl_2', 'Barrow', 'code2', 'usr_1', '2026-01-01T00:00:00Z', 'anyone', 1, 1, 0, 'builtin-barrow');
       INSERT INTO members (table_id, user_id, role, joined_at) VALUES ('tbl_1', 'usr_1', 'player', 'now');
-      PRAGMA user_version = 18;`);
+      PRAGMA user_version = 19;`);
     raw.close();
     const db = new Database(dir);
     expect(db.get('PRAGMA user_version')).toEqual({ user_version: SCHEMA_VERSION });

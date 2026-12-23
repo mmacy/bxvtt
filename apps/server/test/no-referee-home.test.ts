@@ -177,6 +177,24 @@ describe("a game's card", () => {
     expect(JSON.stringify(inside)).not.toContain('SECRET');
   });
 
+  it('counts nobody who is away as playing, even when a friend stands in for them', async () => {
+    const id = await begin();
+    const [here, there] = [await connect(server, alice, id), await connect(server, bob, id)];
+    const longAgo = '2026-01-01T00:00:00Z';
+    server.server.ctx.db.run('UPDATE members SET last_played_at = ? WHERE table_id = ?', longAgo, id);
+    await bob.client.setAway(id, true);
+    await must(id, { command_type: 'unequip_item', character_id: ODO, item_id: 'sword' });
+    const card = (await listed(bob, id)).card;
+    expect(card?.last_played_at).toBe(longAgo);
+    expect(card?.party).toEqual((await listed(alice, id)).card?.party);
+    expect((await listed(alice, id)).card?.last_played_at).not.toBe(longAgo);
+    await bob.client.setAway(id, false);
+    await must(id, { command_type: 'enter_dungeon', dungeon_id: 'mill' });
+    expect((await listed(bob, id)).card?.last_played_at).not.toBe(longAgo);
+    here.close();
+    there.close();
+  });
+
   it('is only on a game with no referee', async () => {
     const table = await createTable(alice, []);
     expect(await listed(alice, table.id)).not.toHaveProperty('card');
@@ -330,6 +348,10 @@ describe('a game with no player character left', () => {
     });
     expect(await listed(alice, id)).toMatchObject({ phase: 'finished', game: { result: 'lost' } });
     await received(ws, 'table', (message) => message.table.phase === 'finished');
+    // The feed says no more about who comes and goes, as when the game service ends a game.
+    await bob.client.setAway(id, true);
+    const { entries } = await alice.client.getFeed(id, { limit: 200 });
+    expect(entries.some((entry) => entry.kind === 'system' && entry.code === 'member_away')).toBe(false);
     ws.close();
     await server.server.ctx.game.saves.restore(id, await alice.client.me(), save.id);
     expect(await listed(alice, id)).toMatchObject({ phase: 'playing', game: { result: null } });
@@ -468,6 +490,21 @@ describe('starting again', () => {
     const [third, fourth] = await Promise.all([alice.client.startAgain(id), bob.client.startAgain(id)]);
     expect(third.id).not.toBe(first.id);
     expect(fourth.id).toBe(third.id);
+  });
+
+  it('takes along a friend who is away', async () => {
+    const id = await begin();
+    const [here, there] = [await connect(server, alice, id), await connect(server, bob, id)];
+    await bob.client.setAway(id, true);
+    for (const member of [WREN, ODO]) await kill(id, member);
+    const again = await alice.client.startAgain(id);
+    expect(again.members.map((member) => member.user_id)).toEqual(expect.arrayContaining([alice.id, bob.id]));
+    expect((await bob.client.getTable(id)).next_game?.table_id).toBe(again.id);
+    // Being away from the old game says nothing about the new one.
+    expect((await bob.client.startAgain(id)).id).toBe(again.id);
+    expect((await bob.client.setAway(again.id, false)).away).toEqual([]);
+    here.close();
+    there.close();
   });
 
   it('puts nobody into another game for someone who is no longer in the next one', async () => {

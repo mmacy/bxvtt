@@ -446,14 +446,15 @@ export class TableStore {
   }
 
   /**
-   * Notes that people played a game with no referee now: whoever acted, and everyone connected to it.
+   * Notes that people played a game with no referee now: whoever acted, and everyone connected to it who isn't away.
    *
    * @param tableId - The table ID.
    * @param actorId - The person who acted, or `null` when nobody did.
    */
   notePlayed(tableId: string, actorId: string | null): void {
     if (this.isRefereed(tableId)) return;
-    const people = new Set(this.ctx.hub.presence(tableId).online);
+    const { online } = this.ctx.hub.presence(tableId);
+    const people = new Set(online.filter((userId) => !this.ctx.away.isAway(tableId, userId)));
     if (actorId !== null) people.add(actorId);
     this.db.run(
       `UPDATE members SET last_played_at = ?
@@ -844,6 +845,7 @@ export class TableStore {
         userId,
       );
     });
+    this.ctx.away.forgetMember(tableId, userId);
     // A request to come back as the member, or one only the member could have approved, has nobody to use it.
     this.ctx.rejoin.membersChanged(tableId);
   }

@@ -2,6 +2,29 @@ import { isIP } from 'node:net';
 import type { IncomingHttpHeaders } from 'node:http';
 import type { RateLimit } from './config';
 
+/** Tells the time and repeats work, so a test can move time forward by hand. */
+export interface Clock {
+  /** The time now, in milliseconds since the epoch. */
+  now: () => number;
+  /**
+   * Repeats work until the returned function is called.
+   *
+   * @param ms - The time between two runs.
+   * @param work - The work.
+   */
+  every: (ms: number, work: () => void) => () => void;
+}
+
+/** The computer's clock. Its timers don't keep the process running. */
+export const SYSTEM_CLOCK: Clock = {
+  now: () => Date.now(),
+  every: (ms, work) => {
+    const timer = setInterval(work, ms);
+    timer.unref();
+    return () => clearInterval(timer);
+  },
+};
+
 /**
  * Serializes async work by key, so the commands for one table run one at a time in arrival order.
  */
