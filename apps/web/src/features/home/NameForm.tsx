@@ -16,13 +16,16 @@ export interface NameFormProps {
 }
 
 /**
- * The first-run form: the visitor picks the display name the table sees, and the browser stores the new user.
+ * The form where a person picks the display name the table sees. It makes a user for a visitor, and names the one that the
+ * browser already has.
  * After the server forgot a stored user, it explains that and prefills the old name. After a referee let the user
  * back in from another browser, it explains how to come back in here instead, and leaves the name empty, so
  * nobody makes a second member with the same name by accident.
  */
 export function NameForm({ title, description, submitLabel, onInvitePage = false }: NameFormProps) {
+  const user = useIdentity((s) => s.user);
   const create = useIdentity((s) => s.create);
+  const update = useIdentity((s) => s.update);
   const notice = useIdentity((s) => s.notice);
   const lastName = useIdentity((s) => s.lastName);
   const [name, setName] = useState(notice === 'retired' ? '' : (lastName ?? ''));
@@ -45,7 +48,8 @@ export function NameForm({ title, description, submitLabel, onInvitePage = false
     setBusy(true);
     setError(null);
     try {
-      await create(trimmed);
+      if (user === null) await create(trimmed);
+      else await update({ name: trimmed });
     } catch (problem) {
       const message = describeProblem(problem);
       setError(`${message.title}. ${message.detail}`);

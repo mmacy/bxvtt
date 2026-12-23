@@ -17,6 +17,8 @@ export function JoinPage() {
   const navigate = useNavigate();
   const status = useIdentity((s) => s.status);
   const token = useIdentity((s) => s.token);
+  // The people at the table see the name, so a person who has played alone without one picks it before they join.
+  const named = useIdentity((s) => s.user !== null && s.user.name !== '');
   const forget = useIdentity((s) => s.forget);
   const [problem, setProblem] = useState<ProblemMessage | null>(null);
   const attempted = useRef<string | null>(null);
@@ -42,7 +44,7 @@ export function JoinPage() {
   const returning = lookup !== null && lookup.game === undefined && lookup.members.length > 0;
 
   useEffect(() => {
-    if (status !== 'ready' || token === null) return;
+    if (status !== 'ready' || token === null || !named) return;
     const key = `${token}:${code}`;
     if (attempted.current === key) return;
     attempted.current = key;
@@ -57,15 +59,15 @@ export function JoinPage() {
           else setProblem(describeProblem(error));
         },
       );
-  }, [status, token, code, navigate, forget]);
+  }, [status, token, named, code, navigate, forget]);
 
   return (
     <PageLayout width="narrow" headerActions={<ProfileMenu />} footer={<SiteInfo />}>
       <div className={styles.joinWrap}>
-        {status === 'anonymous' && !rejoining && (
+        {(status === 'anonymous' || (status === 'ready' && !named)) && !rejoining && (
           <Card padding="lg">
             <NameForm
-              title={returning ? "I'm new here" : "You're invited to a table"}
+              title={status === 'anonymous' && returning ? "I'm new here" : "You're invited to a table"}
               description="Choose a display name to join the table."
               submitLabel="Join table"
               onInvitePage
@@ -81,7 +83,7 @@ export function JoinPage() {
             your characters in this browser, with no account required.
           </p>
         )}
-        {status !== 'anonymous' && problem === null && (
+        {status !== 'anonymous' && (named || status === 'unknown') && problem === null && (
           <div className={styles.joining} role="status">
             <Spinner size={32} label="" />
             <p>Joining table</p>

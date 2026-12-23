@@ -79,7 +79,9 @@ test.describe('rules reference', () => {
 
     // On the home page, outside any table, the header's button opens the book and an entry reads in full.
     await ruth.page.goto('/');
-    await expect(ruth.page.getByRole('heading', { name: 'Your tables', level: 1 })).toBeVisible();
+    await expect(
+      ruth.page.getByRole('heading', { name: 'Play a B/X adventure tonight.', level: 1 }),
+    ).toBeVisible();
     await ruth.page.getByRole('button', { name: 'Rules reference' }).click();
     await expect(book(ruth.page)).toBeVisible();
     await book(ruth.page).getByRole('combobox', { name: 'Search the rules' }).fill('goblin');

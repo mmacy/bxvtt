@@ -1,8 +1,9 @@
 /**
  * Who the person at this browser is: their bxvtt user and secret token, kept in `localStorage`.
  *
- * bxvtt has no passwords. The first time someone opens the app, they pick a display name, the server creates a
- * user, and the browser stores the token. {@link useIdentity} exposes the user and the actions that change it.
+ * bxvtt has no passwords. The first time someone does something the server keeps for them, such as starting a game, the
+ * server creates a user, and the browser stores the token. The user needs a name only when someone else sees it.
+ * {@link useIdentity} exposes the user and the actions that change it.
  */
 import { isProblem } from '@bxvtt/shared/client';
 import type { UpdateUserRequest, User } from '@bxvtt/shared/protocol';
@@ -12,8 +13,8 @@ import { STORAGE_KEYS, readStored, writeStored } from './storage';
 
 /**
  * - `unknown`: the stored token hasn't been read yet.
- * - `anonymous`: no user yet. Show the first-run name form.
- * - `ready`: a user and token are stored. `user` is set.
+ * - `anonymous`: no user yet. The person can read the first page and the adventures.
+ * - `ready`: a user and token are stored. `user` is set, and its `name` is empty until the person chooses one.
  */
 export type IdentityStatus = 'unknown' | 'anonymous' | 'ready';
 
@@ -53,11 +54,19 @@ export interface IdentityState {
   /** Reads the stored identity and checks it with the server. Call once at startup. */
   load: () => Promise<void>;
   /**
-   * Creates a user with a display name and stores the token.
+   * Creates a user and stores the token.
    *
+   * @param name - The display name. Without one, the user has none until {@link IdentityState.update} sets it.
    * @throws The API error, for the form to show.
    */
-  create: (name: string) => Promise<User>;
+  create: (name?: string) => Promise<User>;
+  /**
+   * The signed-in user, or a new one with no name for a visitor. Call it before a request that needs a user, when the
+   * person asks for the thing and not when a page opens. Calls that overlap make one user.
+   *
+   * @throws The API error, for the caller to show.
+   */
+  ensure: () => Promise<User>;
   /**
    * Changes the display name, the color, or both.
    *
@@ -67,13 +76,13 @@ export interface IdentityState {
   /** Forgets the stored user, for example after the server answers 401 to the stored token. */
   forget: (notice?: IdentityNotice) => void;
   /**
-   * Signs this browser out. The browser forgets the user at once, so the app shows the first-run name form, and the
+   * Signs this browser out. The browser forgets the user at once, so the app shows the first page, and the
    * server stops accepting its token. The user stays at their tables and signed in to their other browsers. If the server can't be reached, the browser
    * forgets the user anyway.
    */
   signOut: () => Promise<void>;
   /**
-   * Deletes the user on the server, and then forgets them here, so the app shows the first-run name form.
+   * Deletes the user on the server, and then forgets them here, so the app shows the first page.
    *
    * @throws The API error, such as `last_referee`, for the caller to show. The user stays signed in then.
    */
@@ -100,6 +109,9 @@ function readIdentity(): StoredIdentity | null {
 }
 
 let followingOtherTabs = false;
+
+/** The request that makes a user with no name, while it's on its way. */
+let making: Promise<User> | null = null;
 
 /**
  * Follows the identity in this browser's other tabs, which share `localStorage`: when another tab signs out,
@@ -172,11 +184,22 @@ export const useIdentity = create<IdentityState>()((set, get) => ({
   },
 
   create: async (name) => {
-    const { user, token } = await getApi().createUser(name.trim());
+    const { user, token } = await getApi().createUser(name?.trim());
     getApi().setToken(token);
     writeStored(STORAGE_KEYS.identity, { token, user });
     set({ status: 'ready', user, token, notice: null, lastName: user.name });
     return user;
+  },
+
+  ensure: () => {
+    const { user } = get();
+    if (user !== null) return Promise.resolve(user);
+    making ??= get()
+      .create()
+      .finally(() => {
+        making = null;
+      });
+    return making;
   },
 
   update: async (body) => {
@@ -223,7 +246,7 @@ export const useIdentity = create<IdentityState>()((set, get) => ({
 }));
 
 /**
- * Forgets the stored user without a notice or a name to prefill, so the name form looks as it does on a first
+ * Forgets the stored user without a notice or a name to prefill, so the first page looks as it does on a first
  * visit. The person chose to leave, so the app doesn't offer their old name back.
  */
 function clear(set: (state: Partial<IdentityState>) => void): void {
@@ -232,7 +255,7 @@ function clear(set: (state: Partial<IdentityState>) => void): void {
   set({ status: 'anonymous', user: null, token: null, notice: null, lastName: null });
 }
 
-/** The signed-in user, or `null` before the first-run name form. */
+/** The signed-in user, or `null` for a visitor. */
 export function useCurrentUser(): User | null {
   return useIdentity((state) => state.user);
 }

@@ -108,7 +108,7 @@ export function SignOutDialog({ open, onOpenChange }: ProfileDialogProps) {
       confirmLabel="Sign out"
       onConfirm={confirm}
     >
-      <SignOutDetails tables={tables} name={user.name} />
+      <SignOutDetails tables={tables} name={user.name === '' ? 'yourself' : user.name} />
     </ConfirmDialog>
   );
 }
@@ -210,7 +210,7 @@ export function DeleteProfileDialog({ open, onOpenChange }: ProfileDialogProps) 
       open={open}
       onOpenChange={onOpenChange}
       title="Delete your profile?"
-      description={`This deletes ${user.name} and every character you made, and takes you out of every table. You can't undo this.`}
+      description={`This deletes ${user.name === '' ? 'your profile' : user.name} and every character you made, and takes you out of every table. You can't undo this.`}
       confirmLabel="Delete profile"
       tone="danger"
       onConfirm={confirm}

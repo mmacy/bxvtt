@@ -39,7 +39,9 @@ export function ProfileForm({ onDone }: { onDone?: () => void }) {
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     const trimmed = name.trim();
-    const invalid = displayStringProblem(trimmed, LIMITS.userName);
+    // A person who has no name yet can still change their color.
+    const invalid =
+      trimmed === '' && user.name === '' ? null : displayStringProblem(trimmed, LIMITS.userName);
     if (invalid !== null) {
       setError(invalid);
       return;
@@ -158,10 +160,14 @@ function ProfilePopover({
           <button type="button" className={styles.profileTrigger}>
             <Avatar name={user.name} color={user.color} size="sm" decorative />
             {/* The comma shares the name's element, so the name reads "Ruth, your profile" with no space before it. */}
-            <span className={`${styles.profileName} ${styles.narrowHidden}`}>
-              {user.name}
-              <span className="visually-hidden-inline">, your profile</span>
-            </span>
+            {user.name === '' ? (
+              <span className="visually-hidden-inline">Your profile</span>
+            ) : (
+              <span className={`${styles.profileName} ${styles.narrowHidden}`}>
+                {user.name}
+                <span className="visually-hidden-inline">, your profile</span>
+              </span>
+            )}
           </button>
         </Tooltip>
       }

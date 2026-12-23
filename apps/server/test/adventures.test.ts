@@ -289,6 +289,14 @@ describe('adventures, rules, and generators', () => {
     expect((await fetch(`${server.url}/api/rules/license/x`)).status).toBe(401);
   });
 
+  it('serves the settings of a rolled dungeon without a token', async () => {
+    const response = await fetch(`${server.url}/api/rules/tables/dungeon-design?limit=1`);
+    expect(response.status).toBe(200);
+    const { settings } = (await response.json()) as { settings: { id: string; name: string }[] };
+    expect(settings.length).toBeGreaterThan(1);
+    expect((await fetch(`${server.url}/api/rules/tables/combat`)).status).toBe(401);
+  });
+
   it('runs the generators for referees only', async () => {
     const treasure = await referee.client.generate<{ seed: number }>(tableId, 'treasure', {
       treasure_type: 'C',

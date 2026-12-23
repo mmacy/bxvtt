@@ -204,6 +204,11 @@ export function registerRulesRoutes(app: FastifyInstance, ctx: Context): void {
   // choose a name. It takes no query, so every request shares one cache entry.
   app.get('/api/rules/license', async (request, reply) => sendRules(request, reply, 'license'));
 
+  // A visitor chooses a setting in the form that rolls a dungeon, before the server makes a user for them.
+  app.get('/api/rules/tables/dungeon-design', async (request, reply) =>
+    sendRules(request, reply, 'tables/dungeon-design'),
+  );
+
   app.get('/api/rules/*', async (request, reply) => {
     ctx.auth.user(request);
     const [rawPath = '', rawQuery = ''] = request.url.slice('/api/rules/'.length).split('?');

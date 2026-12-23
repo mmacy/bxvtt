@@ -129,7 +129,7 @@ function announce() {
   console.log(`  Host key (needed to create a table): ${hostKey}`);
   console.log(`  Run your own table at http://127.0.0.1:${port}, so your sign-in survives the next session.`);
   console.log(
-    '  Players open the shared address and paste your invite link into "Join a table". They need no key.',
+    '  Players open the shared address and paste your invite link into "Open a link". They need no key.',
   );
   console.log('  Press Ctrl+C to stop sharing.');
   console.log('');
