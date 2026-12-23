@@ -144,6 +144,7 @@ export function registerWebSocket(app: FastifyInstance, ctx: Context): void {
       if (connection !== null) ctx.away.heard(connection.tableId, connection.userId);
     });
     let user: User | null = null;
+    let forgetConnection: (() => void) | null = null;
     const messages = new RateLimiter({ capacity: 40, windowMs: 2000 });
     const pings = new RateLimiter({ capacity: 5, windowMs: 2000 });
     const resyncs = new RateLimiter({ capacity: 3, windowMs: 10_000 });
@@ -174,9 +175,9 @@ export function registerWebSocket(app: FastifyInstance, ctx: Context): void {
     const fail = (code: string, detail: string) => send({ type: 'error', code, detail });
 
     const authenticate = async (token: string, tableId: string, feedAfter: number | undefined) => {
-      let found: User | null;
+      let signedIn: ReturnType<typeof ctx.auth.authenticate>;
       try {
-        found = ctx.auth.authenticate(token, request.clientIp);
+        signedIn = ctx.auth.authenticate(token, request.clientIp);
       } catch (error) {
         if (error instanceof ApiError && error.code === 'token_retired') {
           fail('token_retired', error.message);
@@ -187,7 +188,8 @@ export function registerWebSocket(app: FastifyInstance, ctx: Context): void {
         socket.close(WS_CLOSE_CODES.rate_limited, 'rate limited');
         return;
       }
-      if (found === null || ctx.tables.roleOf(tableId, found.id) === null) {
+      const found = signedIn?.user ?? null;
+      if (signedIn === null || found === null || ctx.tables.roleOf(tableId, found.id) === null) {
         fail('unauthorized', 'Invalid sign-in token, or you are not a member of this table.');
         socket.close(WS_CLOSE_CODES.auth_failed, 'auth failed');
         return;
@@ -200,9 +202,15 @@ export function registerWebSocket(app: FastifyInstance, ctx: Context): void {
       user = found;
       // Before the hub tells the others, so they hear that the person is back.
       ctx.away.connected(tableId, found.id, socket);
-      connection = ctx.hub.add(socket, tableId, found.id);
+      const added = ctx.hub.add(socket, tableId, found.id);
+      connection = added;
+      // Signing this browser out closes the connection, as if the token were wrong.
+      forgetConnection = ctx.signIns.connected(signedIn.signInId, () => {
+        socket.close(WS_CLOSE_CODES.auth_failed, 'signed out');
+        ctx.hub.remove(added);
+      });
       ctx.rejoin.memberOnline(tableId, found.id);
-      await deliverSnapshot(connection, found, feedAfter);
+      await deliverSnapshot(added, found, feedAfter);
     };
 
     const deliverSnapshot = async (target: Connection, owner: User, feedAfter: number | undefined) => {
@@ -224,6 +232,8 @@ export function registerWebSocket(app: FastifyInstance, ctx: Context): void {
     };
 
     socket.on('message', (data: RawData, isBinary: boolean) => {
+      // A client that ignores the server's close frame can go on sending for a while, for example after it was signed out.
+      if (socket.readyState !== socket.OPEN) return;
       const size = Array.isArray(data) ? data.reduce((sum, part) => sum + part.length, 0) : data.byteLength;
       if (isBinary || size > LIMITS.wsMessageBytes) {
         socket.close(WS_CLOSE_CODES.message_too_large, 'message too large or binary');
@@ -296,6 +306,7 @@ export function registerWebSocket(app: FastifyInstance, ctx: Context): void {
       settle();
       clearTimeout(authTimer);
       sockets.delete(socket);
+      forgetConnection?.();
       if (connection === null) return;
       // A socket that closed with no close frame was lost, perhaps some time ago.
       ctx.away.disconnected(connection.tableId, connection.userId, socket, code !== LOST);

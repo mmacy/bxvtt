@@ -124,6 +124,10 @@ const FIXED: Record<string, ProblemText> = {
     title: "That invite code isn't valid",
     detail: 'Check the link or code, or ask the referee for the current invite link.',
   },
+  return_link_invalid: {
+    title: "That return link doesn't work",
+    detail: 'Copy a new one in a browser where you still play.',
+  },
   last_referee: {
     title: 'Every table must have at least one referee',
     detail: 'Make another member a referee before stepping down.',

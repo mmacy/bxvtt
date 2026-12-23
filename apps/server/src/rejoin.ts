@@ -60,7 +60,7 @@ function stamp(ms: number): string {
 /**
  * Rejoin requests: a returning visitor with an invite code asks to be one of a table's offline members again, and a
  * referee approves. See the protocol's `rejoin.ts` for the flow. On approval the server gives the existing user a
- * new token and makes the old one useless, so the visitor gets the member's seats, characters, and roles.
+ * new token and ends the sign-in of every other browser, so the visitor gets the member's seats, characters, and roles.
  */
 export class RejoinService {
   private readonly requests = new Map<string, PendingRejoin>();
@@ -292,7 +292,7 @@ export class RejoinService {
     if (pending.state === 'approved') {
       // The claim: only now does the member get a new token and lose the old one, because only now is a browser
       // there to take it.
-      answer.token = this.ctx.users.rotateToken(pending.userId);
+      answer.token = this.ctx.signIns.replaceAll(pending.userId);
       answer.user = this.ctx.users.get(pending.userId);
       pending.state = 'claimed';
       this.ctx.hub.closeUserEverywhere(pending.userId);
@@ -480,8 +480,8 @@ export class RejoinService {
   }
 
   /**
-   * Approves a request: the member gets a new token, which the visitor's next poll returns, and the old token
-   * stops working. The member's connections close with `auth_failed`.
+   * Approves a request: the member gets a new token, which the visitor's next poll returns, and the
+   * member's other tokens stop working. The member's connections close with `auth_failed`.
    *
    * @param tableId - The table.
    * @param requestId - The request.

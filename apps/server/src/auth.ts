@@ -1,6 +1,8 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { User } from '@bxvtt/shared/protocol';
 import { ApiError } from './errors';
+import { hashToken } from './ids';
+import type { SignIns } from './sign-ins';
 import type { UserStore } from './users';
 import type { RateLimiter } from './util';
 import { addressKey, clientAddress, requestPath } from './util';
@@ -9,6 +11,8 @@ declare module 'fastify' {
   interface FastifyRequest {
     /** The user the bearer token belongs to, or `null` before authentication and on public routes. */
     user: User | null;
+    /** The ID of the sign-in the bearer token belongs to, or `null` when `user` is. */
+    signInId: string | null;
     /** The address of the person behind the request. */
     clientIp: string;
   }
@@ -23,6 +27,8 @@ const PUBLIC_ROUTES = new Set([
   'POST /api/users',
   'POST /api/rejoin/lookup',
   'POST /api/rejoin',
+  'POST /api/return-links/lookup',
+  'POST /api/return-links/sign-in',
 ]);
 
 /** The routes that answer a visitor with no token, and that check a token when the request has one. */
@@ -38,28 +44,31 @@ const PUBLIC_PATTERNS = [/^POST \/api\/rejoin\/[^/]+\/(?:status|cancel)$/];
 
 /**
  * Checks bearer tokens. Every route under `/api` except the health check, the license of the rules content, user
- * creation, the list of the server's adventures, and the rejoin requests of a visitor needs one. Failed attempts count against a per-address limit,
- * and an address over the limit gets 429 for a bad token.
+ * creation, the list of the server's adventures, the rejoin requests of a visitor, and opening a return link needs one.
+ * Failed attempts count against a per-address limit, and an address over the limit gets 429 for a bad token.
  */
 export class Auth {
   /**
    * @param users - The user store.
+   * @param signIns - The browsers where each user is signed in.
    * @param failedAuth - The limiter for failed attempts, by address.
    * @param userWrites - The limiter for requests that change something, by user.
    */
   constructor(
     private readonly users: UserStore,
+    private readonly signIns: SignIns,
     private readonly failedAuth: RateLimiter,
     private readonly userWrites: RateLimiter,
   ) {}
 
   /**
-   * Adds the hook that resolves `request.clientIp` and `request.user`.
+   * Adds the hooks that resolve `request.clientIp` and `request.user`.
    *
    * @param app - The Fastify instance.
    */
   register(app: FastifyInstance): void {
     app.decorateRequest('user', null);
+    app.decorateRequest('signInId', null);
     app.decorateRequest('clientIp', '');
     app.addHook('onRequest', async (request) => {
       request.clientIp = clientAddress(request.socket.remoteAddress, request.headers);
@@ -71,23 +80,23 @@ export class Auth {
       if (header === undefined && OPTIONAL_ROUTES.has(route)) return;
       const match = typeof header === 'string' ? /^Bearer\s+(\S+)$/i.exec(header) : null;
       const token = match?.[1];
-      const user = token === undefined ? null : this.authenticate(token, request.clientIp);
-      if (user === null) {
-        throw new ApiError(
-          'unauthorized',
-          'Send your user token as Authorization: Bearer <token>.',
-          {},
-          {
-            headers: { 'WWW-Authenticate': 'Bearer' },
-          },
-        );
-      }
+      const found = token === undefined ? null : this.authenticate(token, request.clientIp);
+      if (found === null) throw tokenNeeded();
+      const { user } = found;
       request.user = user;
+      request.signInId = found.signInId;
       if (request.method !== 'GET' && request.method !== 'HEAD') {
         const retry = this.userWrites.take(user.id);
         if (retry > 0)
           throw rateLimited('You are making changes too quickly. Wait a moment and try again.', retry);
       }
+    });
+    // The check above runs before the body arrives, and a client can send the body as late as it likes. A sign-in that
+    // ended in between must not change anything, such as make a return link after the person ended all of theirs.
+    app.addHook('preHandler', async (request) => {
+      const id = request.signInId;
+      if (id === null || this.signIns.isActive(id)) return;
+      throw this.signIns.isRetired(id) ? tokenRetired() : tokenNeeded();
     });
   }
 
@@ -96,22 +105,16 @@ export class Auth {
    *
    * @param token - The token.
    * @param address - The client's address.
-   * @returns The user, or `null` for an unknown token.
+   * @returns The user and the ID of the browser's sign-in, or `null` for an unknown token.
    * @throws ApiError `rate_limited` when the address has failed too often.
    */
-  authenticate(token: string, address: string): User | null {
+  authenticate(token: string, address: string): { user: User; signInId: string } | null {
     const key = addressKey(address);
     const blocked = this.failedAuth.peek(key);
-    const user = token.length <= 200 ? this.users.byToken(token) : null;
-    if (user !== null) return user;
-    if (token.length <= 200 && this.users.isRetired(token)) {
-      throw new ApiError(
-        'token_retired',
-        'A referee approved a rejoin request for this member in another browser, so this sign-in is no longer active.',
-        {},
-        { headers: { 'WWW-Authenticate': 'Bearer' } },
-      );
-    }
+    const signIn = token.length <= 200 ? this.signIns.find(token) : null;
+    const user = signIn === null ? null : this.users.get(signIn.userId);
+    if (signIn !== null && user !== null) return { user, signInId: signIn.id };
+    if (token.length <= 200 && this.signIns.isRetired(hashToken(token))) throw tokenRetired();
     if (blocked > 0)
       throw rateLimited('Too many failed sign-in attempts from this IP address. Try again later.', blocked);
     this.failedAuth.take(key);
@@ -129,6 +132,26 @@ export class Auth {
       throw new ApiError('unauthorized', 'Sign in with a valid user token to access this route.');
     return request.user;
   }
+}
+
+/** Builds the problem for a request with no token, or with one that doesn't work. */
+function tokenNeeded(): ApiError {
+  return new ApiError(
+    'unauthorized',
+    'Send your user token as Authorization: Bearer <token>.',
+    {},
+    { headers: { 'WWW-Authenticate': 'Bearer' } },
+  );
+}
+
+/** Builds the problem for a token that a rejoin retired. */
+function tokenRetired(): ApiError {
+  return new ApiError(
+    'token_retired',
+    'A referee approved a rejoin request for this member in another browser, so this sign-in is no longer active.',
+    {},
+    { headers: { 'WWW-Authenticate': 'Bearer' } },
+  );
 }
 
 /**

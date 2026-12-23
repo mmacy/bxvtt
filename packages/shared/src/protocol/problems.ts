@@ -11,7 +11,7 @@ export const PROBLEM_CODES = {
   unauthorized: 401,
   /**
    * 401: the token was this member's, but a referee let the member back in from another browser, which got a new
-   * token. A retired token never works again. Tell the person they are signed in elsewhere now.
+   * token and ended every other sign-in. A retired token never works again. Tell the person they are signed in elsewhere now.
    */
   token_retired: 401,
   /** 403: the user isn't allowed to do this, for example a player sending another member's command. `detail` says why. */
@@ -28,6 +28,8 @@ export const PROBLEM_CODES = {
   not_found: 404,
   /** 404: the invite code matches no table. */
   invite_invalid: 404,
+  /** 404: the return link is wrong, or its maker turned it off, made too many since, or deleted their profile. */
+  return_link_invalid: 404,
   /** 405: the path exists, but not with that method. */
   method_not_allowed: 405,
   /**

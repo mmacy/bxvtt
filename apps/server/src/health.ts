@@ -225,10 +225,10 @@ export function registerHealthRoute(app: FastifyInstance, ctx: Context): void {
     const header = request.headers.authorization;
     const token = typeof header === 'string' ? /^Bearer\s+(\S+)$/i.exec(header)?.[1] : undefined;
     // A token is optional here, so a wrong one counts as none and not as a failed sign-in.
-    const user = token !== undefined && token.length <= 200 ? ctx.users.byToken(token) : null;
+    const signIn = token !== undefined && token.length <= 200 ? ctx.signIns.find(token) : null;
     return reply
       .status(health.bxapi.reachable ? 200 : 503)
-      .send(user === null ? publicHealth(health) : health);
+      .send(signIn === null ? publicHealth(health) : health);
   });
 }
 
