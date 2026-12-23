@@ -1014,3 +1014,12 @@
 .unnamed .lines {
   padding-left: 0;
 }
+
+/* Who gave an order in a round in place of the member's player. */
+.credits {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}

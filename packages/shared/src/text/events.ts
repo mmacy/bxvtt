@@ -389,7 +389,7 @@ const NPC_PARTY_LEVELS: Record<string, string> = { basic: 'low-level', expert: '
  * The items and coins an event moved: `a rope, 3 gold pieces, and 4 silver pieces`. The coins come from the
  * event's exact `coins` when it has them, and otherwise from `coins_gp_value`, the worth in whole gold pieces.
  */
-function goodsText(
+export function goodsText(
   itemIds: readonly string[],
   coins: Coins | null | undefined,
   gp: number,

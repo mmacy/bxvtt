@@ -89,6 +89,10 @@ export interface TableUiState {
   paletteOpen: boolean;
   setPaletteOpen: (open: boolean) => void;
 
+  /** Whether the dialog with the invite link is open, in a game with no referee. */
+  inviteOpen: boolean;
+  setInviteOpen: (open: boolean) => void;
+
   /** Closes everything, when the user leaves a table. */
   reset: () => void;
 }
@@ -106,6 +110,7 @@ const CLOSED = {
   seatsOpen: false,
   shortcutsOpen: false,
   paletteOpen: false,
+  inviteOpen: false,
 } as const;
 
 export const useTableUi = create<TableUiState>()((set) => ({
@@ -135,5 +140,6 @@ export const useTableUi = create<TableUiState>()((set) => ({
   setSeatsOpen: (open) => set({ seatsOpen: open }),
   setShortcutsOpen: (open) => set({ shortcutsOpen: open }),
   setPaletteOpen: (open) => set({ paletteOpen: open }),
+  setInviteOpen: (open) => set({ inviteOpen: open }),
   reset: () => set({ ...CLOSED }),
 }));

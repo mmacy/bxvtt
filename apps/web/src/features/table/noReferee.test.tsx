@@ -124,7 +124,8 @@ describe('a game with no referee, for friends', () => {
   it('has names, a message box, and four tools that go away with a second press', async () => {
     const { user } = renderWithTable(<PlayShell />, { snapshot: gameSnapshot(false) });
     expect(screen.getByRole('textbox', { name: 'Message your friends' })).toBeInTheDocument();
-    expect(screen.getAllByText('Yours').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('You').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Yours')).toBeNull();
     const tools = screen.getByRole('toolbar', { name: 'Map tools' });
     expect(within(tools).getAllByRole('button')).toHaveLength(4);
     const draw = within(tools).getByRole('button', { name: 'Draw' });

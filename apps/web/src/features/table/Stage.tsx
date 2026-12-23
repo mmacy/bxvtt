@@ -8,6 +8,8 @@ import {
   type RefObject,
 } from 'react';
 import {
+  hasSteppedAway,
+  usePermissionContext,
   formatShortcut,
   useCombatStage,
   useMapBus,
@@ -31,6 +33,7 @@ import {
   useBoardOpen,
 } from '@/features/combat';
 import { PlaceNewsAnnouncer, ScenePanel } from '@/features/explore';
+import { AwayBar } from '@/features/friends';
 import { SetOutCard, TownStage, useFocusAcrossTown, useSquareOnArrival } from '@/features/town';
 import { ConnectionBanner } from './ConnectionBanner';
 import { EndScreen } from './EndScreen';
@@ -197,10 +200,12 @@ export function Stage() {
   const noReferee = useNoReferee();
   // A summary that fills the stage takes the notice in, so neither covers the other.
   const noticeInSummary = noReferee && lastStanding && aftermath !== null && (phone || !boardStays);
-  // On a phone, a question for this person takes the top of the stage too, so the room's card can't cover it.
+  // On a phone, the bar of a person who stepped away, or a question for this person, takes the top of the stage too, so the
+  // room's card can't cover it.
   const asked = useQuestionShown();
+  const steppedAway = hasSteppedAway(usePermissionContext());
   const standingOnTop = lastStanding && !noticeInSummary;
-  const noticeOnTop = standingOnTop || asked;
+  const noticeOnTop = standingOnTop || steppedAway || asked;
   const topHeight = useHeight(top, noticeOnTop);
   const boardOpen = useBoardOpen();
   // A referee picks a place on the map, so the board and the summary make way for it.
@@ -257,6 +262,7 @@ export function Stage() {
           )}
         >
           <ConnectionBanner floating />
+          <AwayBar className={styles.floatingBanner} />
           <RejoinPrompt />
           <SetOutCard className={styles.floatingBanner} />
           <PickPrompt />

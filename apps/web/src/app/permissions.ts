@@ -15,14 +15,25 @@
  * - A declaration: the user who gives the member's orders, or a referee. In a game with no referee, anyone here while
  *   that user is away or the round has waited long for the member.
  * - Resolving a round: whoever may send party commands. Resolving early is for referees.
+ *
+ * In a game with no referee nobody has a role that the others lack. A person orders the characters they play and those
+ * characters' followers, and whoever is here orders the rest: the members nobody plays, and the members whose player is
+ * away. Someone who stepped away orders only their own. Anyone who may order a living member acts for the party. The
+ * server decides with the same functions, `rulingOnOrder`, `rulingOnLasting`, and `rulingForParty`.
  */
 import {
+  LASTING_COMMANDS,
   membersOrderedBy,
   orderedBy,
   orderSeat,
   partyIsFull,
+  rulingForParty,
+  rulingOnLasting,
+  rulingOnOrder,
   type AwayPerson,
   type GameState,
+  type OrderRuling,
+  type OrdersQuestion,
   type Role,
   type TableSettings,
 } from '@bxvtt/shared/protocol';
@@ -61,12 +72,25 @@ export type Permission = { allowed: true; reason: null } | { allowed: false; rea
 const ALLOWED: Permission = { allowed: true, reason: null };
 
 const NO_CHARACTER = 'You have no character in the party.';
+/** The same in a game with no referee, where only a living character's player acts for the party. */
+const NO_LIVING_CHARACTER = 'You have no living character in the party.';
 
 function deny(reason: string): Permission {
   return { allowed: false, reason };
 }
 
 const NO_GAME = deny('No game is running.');
+
+/** Why nobody can act before a game with no referee begins, and after it ends. */
+const NOT_BEGUN = deny("The adventure hasn't begun.");
+const ADVENTURE_OVER = 'The adventure is over.';
+
+/** Why someone who stepped away from a game with no referee can't give the orders of a member who isn't theirs. */
+const STEPPED_AWAY = deny('You stepped away, so you can give orders only for your own characters.');
+
+function noGame(ctx: PermissionContext): Permission {
+  return ctx.noReferee === true ? NOT_BEGUN : NO_GAME;
+}
 
 function memberName(ctx: PermissionContext, memberId: string): string {
   return (
@@ -107,8 +131,10 @@ export function orderedMemberIds(ctx: PermissionContext): string[] {
  */
 export function canControlMember(ctx: PermissionContext, memberId: string): Permission {
   const game = ctx.game;
-  if (game === null) return NO_GAME;
+  if (game === null) return noGame(ctx);
   if (isReferee(ctx)) return ALLOWED;
+  if (ctx.noReferee === true)
+    return permissionOf(ctx, game, rulingOnOrder(ordersQuestion(ctx, game), memberId, false), memberId);
   const orders = orderSeat(game.view, memberId);
   // Someone who takes orders from another character, or from the referee alone, has no seat of their own.
   const follows = orders !== null && orders !== memberId;
@@ -119,6 +145,84 @@ export function canControlMember(ctx: PermissionContext, memberId: string): Perm
   if (follows) return deny(`${name} takes orders from ${memberName(ctx, orders)}.`);
   if (seat === undefined || seat.user_id === null) return deny(`Nobody plays ${name}.`);
   return deny(`${userName(ctx, seat.user_id) ?? 'Someone else'} plays ${name}.`);
+}
+
+/** Whether the user stepped away from a game with no referee, and hasn't come back. */
+export function hasSteppedAway(ctx: PermissionContext): boolean {
+  return (ctx.away ?? []).some((person) => person.user_id === ctx.userId && person.stepped_away);
+}
+
+/** What the shared rules of a game with no referee ask about: this game, and the user. */
+function ordersQuestion(ctx: PermissionContext, game: GameState): OrdersQuestion {
+  return {
+    view: game.view,
+    seats: game.seats,
+    userId: ctx.userId ?? '',
+    steppedAway: hasSteppedAway(ctx),
+    isAway: (userId) => (ctx.away ?? []).some((person) => person.user_id === userId),
+    waitedLong: (memberId) => (ctx.longWaits ?? []).includes(memberId),
+  };
+}
+
+/** What a ruling means for a control, with the reason for a disabled one. */
+function permissionOf(
+  ctx: PermissionContext,
+  game: GameState,
+  ruling: OrderRuling,
+  memberId = '',
+): Permission {
+  if (ruling.allowed) return ALLOWED;
+  switch (ruling.because) {
+    case 'stepped_away':
+      return STEPPED_AWAY;
+    case 'played':
+      return othersMember(ctx, game, ruling.playerId, memberId);
+    case 'no_living_member':
+      return deny(NO_LIVING_CHARACTER);
+  }
+}
+
+/** Why the user can't give the orders of a member whom another person orders. */
+function othersMember(ctx: PermissionContext, game: GameState, player: string, memberId: string): Permission {
+  const name = memberName(ctx, memberId);
+  const playerName = userName(ctx, player) ?? 'Someone else';
+  const leader = orderSeat(game.view, memberId);
+  if (leader === null || leader === memberId) return deny(`${playerName} plays ${name}.`);
+  const leaderName = memberName(ctx, leader);
+  return deny(`${name} takes orders from ${leaderName}, and ${playerName} plays ${leaderName}.`);
+}
+
+/**
+ * Whether the user may decide something about a member that lasts, such as letting a retainer go: they give the member's
+ * orders or, in a game with no referee, nobody plays the member. Standing in for a player who is away isn't enough.
+ *
+ * @param ctx - The permission context.
+ * @param memberId - The party member.
+ */
+export function mayDecideFor(ctx: PermissionContext, memberId: string): Permission {
+  const { game } = ctx;
+  if (ctx.noReferee !== true || game === null) return canControlMember(ctx, memberId);
+  return permissionOf(ctx, game, rulingOnLasting(ordersQuestion(ctx, game), memberId), memberId);
+}
+
+/** {@link canActForParty} in a game with no referee: anyone who may give a living member's orders. */
+function mayActInGame(ctx: PermissionContext, game: GameState): Permission {
+  return permissionOf(ctx, game, rulingForParty(ordersQuestion(ctx, game)));
+}
+
+/**
+ * The party members whose orders the user may give now in a game with no referee: their own first, and then the members
+ * they stand in for. Both parts are in the party's order.
+ *
+ * @param ctx - The permission context.
+ */
+export function orderableMemberIds(ctx: PermissionContext): string[] {
+  const own = orderedMemberIds(ctx);
+  if (ctx.noReferee !== true || ctx.game === null) return own;
+  const others = ctx.game.view.party
+    .map((member) => member.id)
+    .filter((id) => !own.includes(id) && canControlMember(ctx, id).allowed);
+  return [...own, ...others];
 }
 
 function inParty(game: GameState, memberId: string): boolean {
@@ -134,8 +238,9 @@ function inParty(game: GameState, memberId: string): boolean {
  */
 export function canActForParty(ctx: PermissionContext, phrase = 'act for the party'): Permission {
   const game = ctx.game;
-  if (game === null) return NO_GAME;
+  if (game === null) return noGame(ctx);
   if (isReferee(ctx)) return ALLOWED;
+  if (ctx.noReferee === true) return mayActInGame(ctx, game);
   // The table setting decides, as on the server. `null` there means no caller.
   const callerId = ctx.settings !== null ? ctx.settings.caller_user_id : game.caller_user_id;
   if (callerId !== null && callerId === ctx.userId) return ALLOWED;
@@ -180,7 +285,7 @@ const ADDS_MEMBER: readonly string[] = ['add_member', 'join_party'];
 
 /** Why a command that isn't in `game.commands` can't be sent, from the command catalog when it has loaded. */
 function notLegal(ctx: PermissionContext, game: GameState, commandType: string): Permission {
-  if (game.ended) return deny('The game has ended.');
+  if (game.ended) return deny(ctx.noReferee === true ? ADVENTURE_OVER : 'The game has ended.');
   const phrase = commandInfo(commandType).phrase;
   const entry = ctx.catalog?.find((command) => command.command_type === commandType);
   if (entry !== undefined) {
@@ -210,9 +315,9 @@ export function canSendCommand(
   act?: string,
 ): Permission {
   const game = ctx.game;
-  if (game === null) return NO_GAME;
+  if (game === null) return noGame(ctx);
   // The game service still takes orders from deserters, but the game is lost, and the end screen has every choice left.
-  if (game.last_standing?.kind === 'deserters') return deny('The adventure is over.');
+  if (game.last_standing?.kind === 'deserters') return deny(ADVENTURE_OVER);
   const command = game.commands.find((candidate) => candidate.command_type === commandType);
   if (command === undefined) return notLegal(ctx, game, commandType);
   const phrase = act ?? commandInfo(commandType).phrase;
@@ -228,10 +333,20 @@ export function canSendCommand(
       }
       return ALLOWED;
     case 'member':
-      if (memberId === undefined)
+      if (memberId === undefined) {
+        if (ctx.noReferee === true) return mayActInGame(ctx, game);
         return isReferee(ctx) || seatedMemberIds(ctx).length > 0 ? ALLOWED : deny(NO_CHARACTER);
-      return canControlMember(ctx, memberId);
+      }
+      // The temple's patient does nothing, so whoever acts for the party pays for anyone's healing.
+      if (ctx.noReferee === true && commandType === 'purchase_healing' && mayActInGame(ctx, game).allowed)
+        return ALLOWED;
+      return LASTING_COMMANDS.has(commandType)
+        ? mayDecideFor(ctx, memberId)
+        : canControlMember(ctx, memberId);
     case 'party':
+      // A party command that names a member in the member's field, such as the end of one turn on a grid, is theirs.
+      if (ctx.noReferee === true && command.member_field !== null && memberId !== undefined)
+        return canControlMember(ctx, memberId);
       return canActForParty(ctx, phrase);
   }
 }
@@ -245,12 +360,10 @@ export function canSendCommand(
  * @param memberId - The party member.
  */
 export function canStandIn(ctx: PermissionContext, memberId: string): boolean {
-  const { game, userId, away = [], longWaits = [] } = ctx;
+  const { game, userId } = ctx;
   if (ctx.noReferee !== true || game === null || userId === null || !inParty(game, memberId)) return false;
-  if (away.some((person) => person.user_id === userId && person.stepped_away)) return false;
-  const player = orderedBy(game.view, game.seats, memberId);
-  if (player === userId) return false;
-  return player === null || away.some((person) => person.user_id === player) || longWaits.includes(memberId);
+  if (orderedBy(game.view, game.seats, memberId) === userId) return false;
+  return rulingOnOrder(ordersQuestion(ctx, game), memberId, true).allowed;
 }
 
 /**

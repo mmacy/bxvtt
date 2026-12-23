@@ -1,154 +1,20 @@
-import { LIMITS, type Member, type TableDetail } from '@bxvtt/shared/protocol';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
-import {
-  describeProblem,
-  displayStringProblem,
-  getApi,
-  underTitle,
-  useFocusRescue,
-  useIdentity,
-  useTableStoreApi,
-  useTableUser,
-} from '@/app';
-import { copyInviteLink, inviteLink, useTableRequest } from '@/features/lobby';
-import {
-  Avatar,
-  Button,
-  ConfirmDialog,
-  CopyField,
-  DropdownMenu,
-  Field,
-  IconButton,
-  Panel,
-  PlayerChip,
-  TextInput,
-} from '@/ui';
+import type { Member, TableDetail } from '@bxvtt/shared/protocol';
+import { useRef, useState } from 'react';
+import { useTableUser } from '@/app';
+import { Invite, RemovePersonDialog, removeItem } from '@/features/friends';
+import { Avatar, DropdownMenu, IconButton, Panel, PlayerChip } from '@/ui';
 import { characterLine } from './party';
 import styles from './party.module.css';
-
-/**
- * Asks for the person's name, once, before their friends see it. The server sends the invite code only to a person with
- * a name, so the form names them, reads the code, and copies the link.
- */
-function NameForLink({ table }: { table: TableDetail }) {
-  const store = useTableStoreApi();
-  const update = useIdentity((s) => s.update);
-  const [name, setName] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const input = useRef<HTMLInputElement>(null);
-  // The person pressed the button that this form replaces, so focus moves to its field.
-  useEffect(() => input.current?.focus(), []);
-
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    if (busy) return;
-    const trimmed = name.trim();
-    const invalid = trimmed === '' ? 'Enter your name.' : displayStringProblem(trimmed, LIMITS.userName);
-    setError(invalid);
-    if (invalid !== null) {
-      input.current?.focus();
-      return;
-    }
-    setBusy(true);
-    try {
-      await update({ name: trimmed });
-      const named = await getApi().getTable(table.id);
-      if (named.invite_code !== undefined) await copyInviteLink(named.invite_code);
-      // The link takes the form's place.
-      store.getState().receiveTable(named);
-    } catch (problem) {
-      setError(underTitle(describeProblem(problem)));
-      setBusy(false);
-    }
-  };
-
-  return (
-    <form className={styles.nameForm} onSubmit={(event) => void submit(event)} noValidate>
-      <Field label="Your name" hint="Your friends see this name." error={error ?? undefined}>
-        <TextInput
-          ref={input}
-          value={name}
-          autoComplete="nickname"
-          maxLength={LIMITS.userName}
-          onChange={(event) => setName(event.target.value)}
-        />
-      </Field>
-      <Button type="submit" variant="secondary" icon="copy" loading={busy}>
-        Copy link
-      </Button>
-    </form>
-  );
-}
-
-/** The invite link, or the way to one for a person who has no name yet. */
-function Invite({ table }: { table: TableDetail }) {
-  const request = useTableRequest();
-  const [naming, setNaming] = useState(false);
-  const [replacing, setReplacing] = useState(false);
-  const code = table.invite_code;
-  // The name form goes once the person has a name, and focus moves to the link.
-  const rescue = useFocusRescue();
-
-  const replace = async () => {
-    await request(() => getApi().regenerateInviteCode(table.id), {
-      success: 'Invite link replaced',
-      errorTitle: "Couldn't replace the invite link",
-    });
-  };
-
-  return (
-    <div ref={rescue} data-invite="" className={styles.invite}>
-      <p className={styles.muted}>Anyone with this link can join.</p>
-      {code !== undefined ? (
-        <>
-          <CopyField
-            value={inviteLink(code)}
-            label="Invite link"
-            copyLabel="Copy link"
-            onCopy={() => void copyInviteLink(code)}
-          />
-          <Button size="sm" variant="ghost" icon="refresh" onClick={() => setReplacing(true)}>
-            Replace link
-          </Button>
-          <ConfirmDialog
-            open={replacing}
-            onOpenChange={setReplacing}
-            title="Replace the invite link?"
-            description="The current link stops working."
-            confirmLabel="Replace link"
-            onConfirm={replace}
-          />
-        </>
-      ) : naming ? (
-        <NameForLink table={table} />
-      ) : (
-        <Button variant="secondary" icon="copy" onClick={() => setNaming(true)}>
-          Copy link
-        </Button>
-      )}
-    </div>
-  );
-}
 
 /** The people in the game with what each has in the party, and the invite link. A person alone sees only the link. */
 export function FriendsPanel({ table }: { table: TableDetail }) {
   const me = useTableUser()?.id ?? null;
-  const request = useTableRequest();
   const [removing, setRemoving] = useState<Member | null>(null);
   const panel = useRef<HTMLDivElement>(null);
   /** Where focus goes when the question closes. The button that opened it goes with the person who was removed. */
   const afterRemoval = useRef<HTMLElement | null>(null);
   const friends = table.members.length > 1;
   const starter = me !== null && table.created_by === me;
-
-  const remove = async (member: Member) => {
-    const result = await request(() => getApi().removeMember(table.id, member.user_id), {
-      errorTitle: `Couldn't remove ${member.name}`,
-    });
-    if (result.ok)
-      afterRemoval.current = panel.current?.querySelector<HTMLElement>('[data-invite] button') ?? null;
-  };
 
   return (
     <Panel title={friends ? 'Friends' : 'Invite friends'}>
@@ -178,14 +44,7 @@ export function FriendsPanel({ table }: { table: TableDetail }) {
                         size="sm"
                       />
                     }
-                    items={[
-                      {
-                        label: 'Remove from game',
-                        icon: 'log-out',
-                        danger: true,
-                        onSelect: () => setRemoving(member),
-                      },
-                    ]}
+                    items={[removeItem(() => setRemoving(member))]}
                   />
                 )}
               </li>
@@ -194,21 +53,15 @@ export function FriendsPanel({ table }: { table: TableDetail }) {
         )}
         <Invite table={table} />
       </div>
-      {removing !== null && (
-        <ConfirmDialog
-          open
-          onOpenChange={(open) => !open && setRemoving(null)}
-          title={`Remove ${removing.name} from the game?`}
-          description={`${removing.name}'s characters stay in the party, and anyone can play them. The current invite link stops working.`}
-          confirmLabel="Remove"
-          tone="danger"
-          returnFocus={afterRemoval}
-          onConfirm={async () => {
-            await remove(removing);
-            setRemoving(null);
-          }}
-        />
-      )}
+      <RemovePersonDialog
+        table={table}
+        member={removing}
+        onClose={() => setRemoving(null)}
+        onRemoved={() => {
+          afterRemoval.current = panel.current?.querySelector<HTMLElement>('[data-invite] button') ?? null;
+        }}
+        returnFocus={afterRemoval}
+      />
     </Panel>
   );
 }

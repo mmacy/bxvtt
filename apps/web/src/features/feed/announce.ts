@@ -1,4 +1,4 @@
-import type { FeedEntry } from '@bxvtt/shared/protocol';
+import type { FeedEntry, GameEntry } from '@bxvtt/shared/protocol';
 import type { TextContext } from '@bxvtt/shared/text';
 import { rollSentence } from './model/dice';
 import { markupText, parseMarkup } from './model/markup';
@@ -61,6 +61,8 @@ export function announcementFor(
     case 'roll':
       return clip(`${entry.secret ? 'Secret roll. ' : ''}${rollSentence(name, entry)}`);
     case 'system': {
+      // A notice on every screen says it.
+      if (entry.code === 'member_away') return null;
       // The start divider reads its title, the adventure's name, above the line.
       const title = startedAdventureName(entry);
       const sentence = systemSentence(entry, options.nameOf, options.ctx, options.alone);
@@ -86,4 +88,23 @@ export function announcementFor(
       return clip(lines.map((line) => line.text).join(' '));
     }
   }
+}
+
+/**
+ * The story's first line that matters for what a friend did, for the line beside the actions, or `null` when the reader
+ * sees none.
+ *
+ * @param entry - The friend's entry.
+ * @param ctx - The text context.
+ */
+export function storyLine(entry: GameEntry, ctx: TextContext): string | null {
+  const lines = narrateEntry(entry, ctx, { lens: false }).items.flatMap((item) =>
+    item.kind === 'line' ? [item.line] : [],
+  );
+  return (lines.find((line) => line.weight !== 'minor') ?? lines[0])?.text ?? null;
+}
+
+/** The text of a message as a sentence with no marks, or `null` for an entry that isn't a message. */
+export function messageText(entry: FeedEntry): string | null {
+  return entry.kind === 'chat' ? clip(markupText(parseMarkup(entry.text))) : null;
 }
