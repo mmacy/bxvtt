@@ -1003,8 +1003,8 @@ export class BxvttClient {
    * Adds a dungeon that {@link BxvttClient.rollDungeon} returned to the table. Referee only.
    *
    * @param tableId - The table ID.
-   * @param rolled - The document and stocking, as the roll returned them.
-   * @param hostKey - The host key, when the server needs one.
+   * @param rolled - The dungeon, as the roll returned it.
+   * @param hostKey - The host key, which a server that has one needs only for a dungeon whose seal it doesn't accept.
    * @throws BxvttProblemError `host_key_required` for a missing or wrong key.
    */
   addRolledDungeon(tableId: string, rolled: RolledDungeon, hostKey?: string): Promise<AdventureListing> {

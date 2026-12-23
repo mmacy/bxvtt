@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { createHash } from 'node:crypto';
+import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { readdir, readFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { z } from 'zod';
@@ -36,7 +36,7 @@ import type { Row } from './db';
 import { json, num, str, strOrNull } from './db';
 import { ApiError, notFound, parseBody } from './errors';
 import { hostKeyHeader, requireHostKey } from './host-key';
-import { now } from './ids';
+import { now, secretsEqual } from './ids';
 import { finishUpload, JsonBody, sendJsonBody } from './web';
 import { countOf } from './util';
 import { buildStocking, defaultDungeonName, settingName } from './stocking';
@@ -960,9 +960,26 @@ export class AdventureCatalog {
     const response = await this.generate(choices, taken, requestId);
     const stocking = buildStocking(response, await this.trapNames());
     const document = AdventureDocument.parse(response.document);
-    if (!choices.unread) return { rolled: { document, stocking } };
+    if (!choices.unread) return { rolled: { document, stocking, seal: this.seal(document) } };
     const info = await callBxapi(() => this.ctx.bxapi.post<AdventureInfo>('/v1/adventures', document));
     return { listing: this.store(tableId, user, info, { stocking, unread: true }) };
+  }
+
+  private readonly sealKey = randomBytes(32);
+
+  /** A keyed hash of a document that bxapi wrote, which only this run of the server can make. */
+  private seal(document: RolledDungeonType['document']): string {
+    return createHmac('sha256', this.sealKey).update(JSON.stringify(document)).digest('base64url');
+  }
+
+  /**
+   * Whether a rolled dungeon's document is one that bxapi wrote, unchanged. A document rolled before the server
+   * restarted counts as changed.
+   *
+   * @param rolled - The dungeon, as the browser sent it back.
+   */
+  isSealed(rolled: RolledDungeonType): boolean {
+    return rolled.seal !== undefined && secretsEqual(rolled.seal, this.seal(rolled.document));
   }
 
   /**
@@ -1316,8 +1333,11 @@ export function registerAdventureRoutes(app: FastifyInstance, ctx: Context): voi
 
   app.post('/api/tables/:tableId/adventures/rolled', fileRoute, async (request, reply) => {
     const { tableId } = TableParams.parse(request.params);
-    const user = requireFileSender(request, tableId);
-    const listing = await ctx.adventures.addRolled(tableId, user, parseBody(RolledDungeon, request));
+    const user = ctx.auth.user(request);
+    ctx.tables.requireReferee(tableId, user);
+    const rolled = parseBody(RolledDungeon, request);
+    if (!ctx.adventures.isSealed(rolled)) requireFileSender(request, tableId);
+    const listing = await ctx.adventures.addRolled(tableId, user, rolled);
     ctx.feed.refereeNotice(tableId, user.id, 'adventure_uploaded', {
       adventure_id: listing.id,
       name: listing.info.name,

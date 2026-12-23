@@ -98,6 +98,8 @@ bxvtt/deploy/install.sh
 
 The bxapi container can use at most 2 GB of memory and no swap. When it reaches the limit, the kernel stops bxapi, and systemd starts it again and restarts bxvtt. Browsers reconnect without a reload. The limit protects the rest of the server from an adventure file that makes bxapi use gigabytes of memory (see [Security and trust model](security.md#what-bxvtt-does-not-protect-against)).
 
+The hourly update replaces the images only, not the unit files. To get the limit on a server that you installed from release 0.24.0 or earlier, update your copy of the repository to a later release, and then run `bxvtt/deploy/install.sh` again. The script keeps your settings, keys, and data, and restarts both containers.
+
 On a server with less than 4 GB of memory, lower the limit. If bxapi reaches the limit in normal play, raise it. A bxapi that had answered automated tests for 14 hours used about 500 MB, so don't set the limit below 1 GB.
 
 1. Create a drop-in file with the new limit. Replace `3G` with yours:

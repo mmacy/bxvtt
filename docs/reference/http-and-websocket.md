@@ -348,7 +348,7 @@ A level whose `wandering.table` is `null` rolls its wandering monster checks on 
 
 `POST /api/tables/{t}/adventures/validate` checks an adventure document with `bxapi` and stores nothing. Only a referee of the table can call it, and a player gets `403 referee_required`. A body that isn't a JSON object with a `kind` gets `422 validation_error`, and the server doesn't send it to `bxapi`.
 
-On a server with a host key, this route, `POST /api/tables/{t}/adventures`, and `POST /api/tables/{t}/adventures/rolled` need the key in the `X-Host-Key` header, percent-encoded as `encodeURIComponent` does it. A missing or wrong key gets `403 host_key_required` with `add_adventure` in `act`. `POST /api/tables/{t}/adventures/roll` needs no key, because `bxapi` writes the document.
+On a server with a host key, this route and `POST /api/tables/{t}/adventures` need the key in the `X-Host-Key` header, percent-encoded as `encodeURIComponent` does it. A missing or wrong key gets `403 host_key_required` with `add_adventure` in `act`. `POST /api/tables/{t}/adventures/roll` needs no key, because `bxapi` writes the document. Its response has a `seal`, a keyed hash of the document. `POST /api/tables/{t}/adventures/rolled` needs no key when the dungeon comes back with its seal and an unchanged document. Otherwise it needs the key, as the other two routes do. A seal stops working when the server restarts.
 
 When `bxapi` accepts the file, the response has `valid: true`, the adventure's `AdventureInfo` in `adventure`, and `referee_text`, the same counts a referee's listing has, which the server counts from the `payload` of the file you sent. `POST /api/tables/{t}/adventures` returns the same counts in its listing, counted from the file it stored.
 

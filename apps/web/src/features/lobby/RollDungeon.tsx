@@ -4,6 +4,7 @@
  */
 import type { AdventureSize } from '@bxvtt/shared/bxapi';
 import type { AdventureListing, RolledDungeon, StockingLevel, StockingRoom } from '@bxvtt/shared/protocol';
+import { isProblem } from '@bxvtt/shared/client';
 import { count, wanderingCheckLine } from '@bxvtt/shared/text';
 import {
   useEffect,
@@ -564,6 +565,8 @@ export function RollDungeonDialog({ tableId, open, onOpenChange, onAdded }: Roll
     setProblem(null);
     try {
       const value = await request();
+      // The referee closed the dialog that asks for the host key.
+      if (value === null && attempt.current === mine) refocus.current = pressed;
       return attempt.current === mine ? value : null;
     } catch (error) {
       if (attempt.current === mine) {
@@ -596,9 +599,16 @@ export function RollDungeonDialog({ tableId, open, onOpenChange, onAdded }: Roll
 
   const add = async () => {
     if (rolled === null) return;
-    const listing = await attemptRequest('add', () =>
-      withHostKey('add_adventure', (key) => getApi().addRolledDungeon(tableId, rolled, key)),
-    );
+    const send = (key?: string) => getApi().addRolledDungeon(tableId, rolled, key);
+    const listing = await attemptRequest('add', async () => {
+      try {
+        return await send();
+      } catch (error) {
+        // The server knows a dungeon that it rolled, but not after a restart.
+        if (!isProblem(error, 'host_key_required')) throw error;
+        return withHostKey('add_adventure', send);
+      }
+    });
     if (listing === null) return;
     changeOpen(false);
     onAdded(listing);

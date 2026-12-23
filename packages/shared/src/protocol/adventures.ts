@@ -209,10 +209,14 @@ export type Stocking = z.infer<typeof Stocking>;
  * A rolled dungeon: its adventure document and its stocking. The response of a roll that isn't unread, of
  * `GET .../adventures/{adventure_id}/stocking`, and of `POST .../adventures/{adventure_id}/read`, and the body of
  * `POST /api/tables/{table_id}/adventures/rolled`. Referee only.
+ *
+ * The response of a roll has a `seal`, which shows the server that the document comes back unchanged. On a server with a
+ * host key, a dungeon with no seal, or with one from before the server restarted, needs the key.
  */
 export const RolledDungeon = z.object({
   document: AdventureDocument,
   stocking: Stocking,
+  seal: z.string().max(100).optional(),
 });
 /** A rolled dungeon. */
 export type RolledDungeon = z.infer<typeof RolledDungeon>;

@@ -105,7 +105,7 @@ If storage reaches 100%, `bxapi` rejects writes and bxvtt returns HTTP 507 `bxap
 
 An adventure file made of invalid values can make `bxapi` use gigabytes of memory before it refuses the file, about 2.4 GB for each megabyte of the file. bxvtt accepts files up to 8 MB, so one file can use all the memory of the computer. The problem is known and open in [osrlib-python#979](https://github.com/mmacy/osrlib-python/issues/979), and no version of `bxapi` fixes it.
 
-- **Set `BXVTT_HOST_KEY`:** Only people who have the key can then add an adventure, at a table or for a game with no referee. `npm run share` sets a key by itself.
+- **Set `BXVTT_HOST_KEY`:** Only people who have the key can then send an adventure file, at a table or for a game with no referee. `npm run share` sets a key by itself.
 - **Limit the memory of `bxapi`:** The [container setup](containers.md#change-the-memory-limit) limits it to 2 GB and restarts it when it reaches the limit. On Linux with systemd, you can start `bxapi` from its checkout with the same limit:
 
   ```sh

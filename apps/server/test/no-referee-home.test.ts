@@ -704,6 +704,8 @@ describe('the host key', () => {
       await host.client.setMemberRole(table.id, friend.id, 'referee');
 
       const rolled = await friend.client.rollDungeon(table.id, { town: 'Hollin', unread: false });
+      const { seal: _seal, ...unsealed } = rolled;
+      const changed = { ...rolled, document: { ...rolled.document, extra: {} } };
       const recorded = recordBxapi(guarded);
       for (const [key, reason] of [
         [undefined, 'key_missing'],
@@ -712,7 +714,8 @@ describe('the host key', () => {
         for (const request of [
           friend.client.validateAdventure(table.id, file, key),
           friend.client.uploadAdventure(table.id, file, key),
-          friend.client.addRolledDungeon(table.id, rolled, key),
+          friend.client.addRolledDungeon(table.id, unsealed, key),
+          friend.client.addRolledDungeon(table.id, changed, key),
         ])
           expect(await refused(request)).toMatchObject({
             code: 'host_key_required',
@@ -724,8 +727,9 @@ describe('the host key', () => {
 
       expect((await friend.client.validateAdventure(table.id, file, 'right')).valid).toBe(true);
       expect((await friend.client.uploadAdventure(table.id, file, 'right')).source).toBe('uploaded');
-      expect((await friend.client.addRolledDungeon(table.id, rolled, 'right')).source).toBe('rolled');
-      // bxapi writes the document of a dungeon that nobody read, so it needs no key.
+      expect((await friend.client.addRolledDungeon(table.id, unsealed, 'right')).source).toBe('rolled');
+      // bxapi wrote these documents, so they need no key.
+      expect((await friend.client.addRolledDungeon(table.id, rolled)).source).toBe('rolled');
       const unread = await friend.client.rollDungeon(table.id, { town: 'Hollin', unread: true });
       expect(unread.unread).toBe(true);
     } finally {
@@ -740,10 +744,16 @@ describe('the host key', () => {
     );
     try {
       const { client } = await createUser(guarded, 'Eve');
-      const file: unknown = JSON.parse(millFile);
-      for (let guess = 0; guess < 2; guess += 1)
-        expect((await refused(client.addPlayableAdventure(file, 'wrong'))).code).toBe('host_key_required');
+      const millDocument = JSON.parse(millFile) as { kind: string };
+      const file: unknown = millDocument;
+      const table = await client.createTable({ name: 'Keyed', host_key: 'right' });
+      expect((await refused(client.addPlayableAdventure(file, 'wrong'))).code).toBe('host_key_required');
+      expect((await refused(client.validateAdventure(table.id, millDocument, 'wrong'))).code).toBe(
+        'host_key_required',
+      );
       for (const request of [
+        client.validateAdventure(table.id, millDocument, 'right'),
+        client.uploadAdventure(table.id, millDocument, 'right'),
         client.addPlayableAdventure(file, 'right'),
         client.rollPlayableAdventure({ town: 'Hollin' }, 'right'),
         client.createTable({ kind: 'no_referee', adventure_id: MILL, host_key: 'right' }),
