@@ -540,9 +540,9 @@ const IN_BATTLE: Row[] = [
   [
     'holds for everyone else',
     (user, { id }) => user.client.resolveRound(id, true),
-    'The round resolves when every character who can act has declared.',
-    'The round resolves when every character who can act has declared.',
-    'The round resolves when every character who can act has declared.',
+    'Not everyone has declared.',
+    'Not everyone has declared.',
+    'Not everyone has declared.',
     none,
   ],
 ];

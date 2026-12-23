@@ -16,7 +16,7 @@ import { CHANGED_BEFORE } from './game-words';
 import { checkHere, personName } from './game/authority';
 import type { LiveGame } from './game/service';
 import type { Connection } from './hub';
-import { RateLimiter } from './util';
+import { RateLimiter, waitFor } from './util';
 
 /** How long a notice stays when the person's browser doesn't renew it. Each step of a walk renews the walk's notice. */
 export const ACTIVITY_MS = 10_000;
@@ -40,7 +40,7 @@ export function invalidWalk(): ApiError {
  * @param seconds - The wait.
  */
 export function actingTooFast(seconds: number): string {
-  return `You're acting too quickly. Wait ${seconds} ${seconds === 1 ? 'second' : 'seconds'}.`;
+  return `You're acting too quickly. ${waitFor(seconds)}`;
 }
 
 /** What one person is in the middle of. */

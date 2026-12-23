@@ -16,7 +16,7 @@ import { newTableSettings } from './rulesets';
 import { ApiError, parseBody } from './errors';
 import { clearOwnerFromSaves } from './game/seats';
 import { newId, now } from './ids';
-import { rateLimited } from './auth';
+import { tooFast } from './auth';
 import { HEIR } from './places';
 import type { SignIns } from './sign-ins';
 import { addressKey } from './util';
@@ -374,8 +374,7 @@ function deleteUserRows(db: Database, userId: string): ReplacedReferences {
 export function registerUserRoutes(app: FastifyInstance, ctx: Context): void {
   app.post('/api/users', async (request, reply) => {
     const retry = ctx.limits.createUser.take(addressKey(request.clientIp));
-    if (retry > 0)
-      throw rateLimited('Too many accounts created from this IP address. Try again later.', retry);
+    if (retry > 0) throw tooFast('Too many new profiles.', retry);
     const body = parseBody(CreateUserRequest, request);
     const created = ctx.users.create(body.name ?? '');
     request.log.info({ user: created.user.id }, 'user created');

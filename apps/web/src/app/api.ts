@@ -106,15 +106,12 @@ const UNEXPECTED: ProblemText = {
 
 /** An action that came after someone else's. */
 const MOVED_ON: ProblemText = {
-  title: 'The table changed',
-  detail: 'Someone acted just before you. Check the updated table and try again.',
+  title: 'The table changed before you acted',
+  detail: '',
 };
 
 const FIXED: Record<string, ProblemText> = {
-  bad_request: {
-    title: "The server couldn't process that request",
-    detail: 'Reload the page and try again.',
-  },
+  bad_request: { title: "That didn't work", detail: 'Reload the page.' },
   unauthorized: {
     title: 'This browser is signed out',
     detail: 'Open your return link.',
@@ -127,20 +124,14 @@ const FIXED: Record<string, ProblemText> = {
     title: 'This browser is signed out',
     detail: 'A referee let you rejoin from another browser. Keep playing there.',
   },
-  referee_required: { title: 'Only a referee can do that', detail: 'Ask the referee at your table.' },
+  referee_required: { title: 'Only a referee can do that', detail: '' },
   name_required: {
     title: 'Choose your name first',
     detail: 'Other players see this name.',
   },
-  host_key_required: {
-    title: 'Host key required to create a table',
-    detail: 'Enter the host key from the server host.',
-  },
-  referee_command: { title: 'Only a referee can do that', detail: 'Ask the referee at your table.' },
-  not_found: {
-    title: "That's no longer here",
-    detail: 'Someone might have removed it. Reload the page to see the table as it is now.',
-  },
+  host_key_required: { title: 'Creating a table needs the host key', detail: 'Ask the server host for it.' },
+  referee_command: { title: 'Only a referee can do that', detail: '' },
+  not_found: { title: "That's no longer here", detail: 'Reload the page.' },
   invite_invalid: {
     title: "That invite link doesn't work",
     detail: 'Ask whoever invited you for a new one.',
@@ -149,18 +140,12 @@ const FIXED: Record<string, ProblemText> = {
     title: "That return link doesn't work",
     detail: 'Copy a new one in a browser where you still play.',
   },
-  last_referee: {
-    title: 'Every table must have at least one referee',
-    detail: 'Make another member a referee before stepping down.',
-  },
+  last_referee: { title: 'Every table needs a referee', detail: 'Make another member a referee first.' },
   game_active: {
     title: 'A game is in progress',
     detail: 'Ask the referee to end the game first.',
   },
-  no_game: {
-    title: 'No game is in progress',
-    detail: 'Ask the referee to start a game from the lobby.',
-  },
+  no_game: { title: 'No game is in progress', detail: '' },
   game_missing: {
     title: "The game can't be loaded",
     detail: "The game service no longer has this table's game.",
@@ -169,101 +154,61 @@ const FIXED: Record<string, ProblemText> = {
     title: "The game can't be loaded",
     detail: "The game service can't read this game.",
   },
-  duplicate_character: {
-    title: 'That character is already in the party',
-    detail: 'Choose a different character.',
-  },
-  roster_empty: {
-    title: 'The party is empty',
-    detail: 'Add at least one character before starting the game.',
-  },
+  duplicate_character: { title: 'That character is already in the party', detail: '' },
+  roster_empty: { title: 'The party has no characters', detail: '' },
   revision_conflict: MOVED_ON,
   walk_stopped: MOVED_ON,
   stale_version: {
     title: 'Someone else saved these notes first',
     detail: 'You are viewing their latest changes now. Apply your edit again.',
   },
-  not_in_battle: {
-    title: "The party isn't in battle",
-    detail: 'You can declare actions only during a battle round.',
-  },
-  not_a_declarer: {
-    title: "That character can't declare an action this round",
-    detail: 'Choose a character who can act this round.',
-  },
-  declarations_incomplete: {
-    title: 'Not everyone has declared an action',
-    detail: 'Wait for every eligible character to declare, or ask the referee to resolve the round early.',
-  },
-  use_declarations: {
-    title: 'Declare actions for the round first',
-    detail: 'Declare an action for each character, then resolve the round.',
-  },
+  not_in_battle: { title: "The party isn't in a battle", detail: '' },
+  not_a_declarer: { title: "That character can't act this round", detail: '' },
+  declarations_incomplete: { title: 'Not everyone has declared', detail: '' },
+  use_declarations: { title: 'Declare actions for the round first', detail: '' },
   ability_roll_used: {
-    title: 'You already used this ability roll',
-    detail: 'Roll new ability scores to create another character.',
+    title: 'You already made a character from these ability scores',
+    detail: 'Roll new ones to make another.',
   },
   ability_roll_locked: {
-    title: 'Your class is fixed for these ability scores',
-    detail:
-      'You rolled hit points for these ability scores, which fixed your class. To play another class, roll new ability scores.',
+    title: 'Your class is fixed',
+    detail: 'You already rolled hit points. To play another class, roll new ability scores.',
   },
   ability_rerolls_used: {
     title: "You've used all your rerolls",
-    detail: 'Continue with the ability scores you rolled last, or ask the referee to allow another reroll.',
+    detail: 'Ask the referee for another reroll.',
   },
-  ability_roll_superseded: {
-    title: 'You rolled newer ability scores',
-    detail: 'Only your newest ability scores count, so continue with those.',
-  },
-  hit_points_not_rolled: {
-    title: 'Roll your hit points first',
-    detail: 'You roll your starting gold after your hit points.',
-  },
-  gold_not_rolled: {
-    title: 'Roll your starting gold first',
-    detail: 'Roll your starting gold so you know how much you can spend, then choose your equipment.',
-  },
+  ability_roll_superseded: { title: 'You rolled newer ability scores', detail: 'Only the newest count.' },
+  hit_points_not_rolled: { title: 'Roll your hit points first', detail: '' },
+  gold_not_rolled: { title: 'Roll your starting gold first', detail: '' },
   version_unsupported: {
-    title: 'This server does not support that file version',
-    detail: 'Ask the server host to update the game service, or export the file in an older format.',
+    title: 'This file was made for a newer version of the game service',
+    detail: 'Ask the server host to update it.',
   },
   session_busy: { title: 'The table is busy', detail: 'Wait a moment and try again.' },
   adventure_unread: {
     title: 'This dungeon is unread',
     detail: 'Open its stocking from its card and confirm that you want to read it.',
   },
-  adventure_read_only: {
-    title: "Built-in adventures can't be deleted",
-    detail: 'You can delete only adventures uploaded to this table.',
-  },
+  adventure_read_only: { title: "Built-in adventures can't be deleted", detail: '' },
   content_too_large: {
     title: 'That file or message is too large',
     detail: 'An adventure file can be up to 8 MB, and anything else you send can be up to 64 KB.',
   },
-  unsupported_media_type: {
-    title: 'Unsupported request format',
-    detail: 'Reload the page and try again.',
-  },
+  unsupported_media_type: { title: "That didn't work", detail: 'Reload the page.' },
   validation_error: {
     title: 'Check what you entered',
     detail: "One of these values isn't accepted.",
   },
-  unknown_command: {
-    title: "That action isn't recognized",
-    detail: 'Reload the page. The server might have been updated.',
-  },
-  party_invalid: {
-    title: "These characters can't form a party",
-    detail: 'Check the roster and try again.',
-  },
+  unknown_command: { title: "That action isn't recognized", detail: 'Reload the page.' },
+  party_invalid: { title: "These characters can't form a party", detail: '' },
   internal_error: {
     title: 'Something went wrong on the server',
     detail: 'If it keeps happening, contact the server host.',
     retry: true,
   },
   bxapi_error: {
-    title: 'The game server returned an unexpected response',
+    title: 'The game service returned an unexpected response',
     detail: 'If it keeps happening, contact the server host.',
     retry: true,
   },
@@ -279,34 +224,27 @@ const FIXED: Record<string, ProblemText> = {
   restore_pending: { title: "Couldn't restore the save", detail: 'Wait a moment and try again.' },
   bxapi_unavailable: {
     title: "Can't reach the game service",
-    detail:
-      "The server can't reach the game service. Ask the server host to start the game service, then try again.",
+    detail: "Ask the server host to check that it's running.",
   },
   bxapi_outdated: {
     title: 'The game service is out of date',
-    detail: "Games can't run until it's updated. Ask the server host to update the game service.",
+    detail: "Games can't run until the server host updates it.",
   },
   bxapi_storage_full: {
     title: 'Server storage is full',
     detail:
-      "You can't create characters, start games, make moves, or save until space is freed. A referee can delete unused tables and old saves, or ask the server host to raise the storage limit.",
+      "Nobody can play or save until there's room. A referee can delete tables and saves, or ask the server host to raise the limit.",
   },
-  method_not_allowed: {
-    title: 'The server rejected that request method',
-    detail: 'Reload the page. The server might have been updated.',
-  },
+  method_not_allowed: { title: "That didn't work", detail: 'Reload the page.' },
   server_unavailable: {
     title: "The bxvtt server isn't responding",
-    detail: 'It might be starting or restarting. Wait a few seconds and try again.',
+    detail: 'Wait a few seconds and try again.',
   },
   invalid_response: {
     title: 'Received an unreadable response from the server',
     detail: 'Reload the page. If it keeps happening, check that this address points to your bxvtt server.',
   },
-  character_invalid: {
-    title: "Those character choices aren't valid",
-    detail: 'Review your choices and try again.',
-  },
+  character_invalid: { title: "Those character choices aren't valid", detail: '' },
   rejoin_member_online: {
     title: 'That member is at the table now',
     detail: "If that's you in another browser, keep playing there.",
@@ -334,33 +272,21 @@ const IN_GAME: Record<string, ProblemText> = {
   referee_required: UNKNOWN_PROBLEM,
   referee_command: UNKNOWN_PROBLEM,
   name_required: { title: 'Choose your name first', detail: 'Your friends see this name.' },
-  not_found: {
-    title: "That's no longer here",
-    detail: 'Reload the page to see the game as it is now.',
-  },
   game_active: { title: 'A game is in progress', detail: 'Finish that game or delete it first.' },
-  no_game: { title: "The adventure hasn't begun yet", detail: '' },
+  no_game: { title: "The adventure hasn't begun", detail: '' },
   game_missing: {
     title: "The game can't be loaded",
     detail: 'The game service no longer has this game.',
   },
   revision_conflict: { title: 'The game changed before you acted', detail: '' },
-  declarations_incomplete: {
-    title: 'Not everyone has declared',
-    detail: 'The round resolves when every character who can act has declared.',
-  },
   ability_rerolls_used: {
     title: "You've used all your rerolls",
-    detail: 'Continue with the ability scores you rolled last.',
+    detail: '',
   },
   session_busy: { title: 'The game is busy', detail: 'Wait a moment and try again.' },
   adventure_read_only: {
     title: "You can't remove this adventure",
     detail: "It's included with bxvtt.",
-  },
-  party_invalid: {
-    title: "These characters can't form a party",
-    detail: 'Check the party and try again.',
   },
   save_unreadable: {
     title: "This save can't be restored",
@@ -370,11 +296,7 @@ const IN_GAME: Record<string, ProblemText> = {
   bxapi_storage_full: {
     title: 'Server storage is full',
     detail:
-      "You can't create characters, start games, make moves, or save until space is freed. Delete games and saves you no longer need, or ask the server host to raise the storage limit.",
-  },
-  rejoin_not_pending: {
-    title: 'That request has ended',
-    detail: '',
+      "Nobody can play or save until there's room. Delete games and saves you don't need, or ask the server host to raise the limit.",
   },
   rejoin_no_approver: {
     title: 'Nobody is here to let you in',
@@ -581,8 +503,8 @@ function describeKnownProblem(problem: Problem, options: DescribeOptions): Probl
       ),
     };
   }
-  // The server writes these details for a person: a seat check ("Only the player in Brenna's seat..."), a
-  // quota ("You have 200 characters, the most this server keeps..."), or a full level of annotations.
+  // The server writes these details for a person: a seat check ("Ruth plays Brenna."), a
+  // quota ("You can keep 200 characters. Delete one first."), or a full level of annotations.
   if (code === 'forbidden') {
     return { code, title: "You can't do that here", detail: problem.detail };
   }

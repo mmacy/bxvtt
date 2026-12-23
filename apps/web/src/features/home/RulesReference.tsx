@@ -1,6 +1,6 @@
 import { Suspense, lazy, useState } from 'react';
 import { NoTableProvider, formatShortcut, useAction, useShortcut, useTableUi } from '@/app';
-import { Button } from '@/ui';
+import { Button, useMediaQuery } from '@/ui';
 import styles from './home.module.css';
 
 // The compendium is large, so it loads the first time someone opens it.
@@ -23,14 +23,15 @@ export function RulesReference({ away = false }: RulesReferenceProps) {
   const setOpen = useTableUi((s) => s.setCompendiumOpen);
   const openCompendium = useTableUi((s) => s.openCompendium);
   const toggle = useTableUi((s) => s.toggleCompendium);
+  const iconOnly = useMediaQuery('(max-width: 480px)');
   // The compendium loads every catalog shortly after it mounts, so it mounts on first use.
   const [used, setUsed] = useState(open);
   if (open && !used) setUsed(true);
 
-  useShortcut({ id: 'page.compendium', keys: 'b', label: 'Open or close the rules reference', run: toggle });
+  useShortcut({ id: 'page.compendium', keys: 'b', label: 'Rules reference', run: toggle });
   useAction({
     id: 'page.compendium',
-    label: 'Open the rules reference',
+    label: 'Rules reference',
     icon: 'book',
     shortcut: 'b',
     run: () => openCompendium(),
@@ -49,6 +50,7 @@ export function RulesReference({ away = false }: RulesReferenceProps) {
         icon="book"
         shortcut={formatShortcut('b')}
         className={styles.rulesButton}
+        tooltip={iconOnly ? 'Rules reference' : undefined}
         onClick={() => openCompendium()}
       >
         {/* At phone width the header shows the book alone, and the name stays for assistive technology. */}

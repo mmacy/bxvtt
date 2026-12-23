@@ -100,9 +100,9 @@ export function useTableExitFor(
       : []),
   ];
 
-  const exit = async (work: () => Promise<void>, success: string, errorTitle: string) => {
+  const exit = async (work: () => Promise<void>, errorTitle: string) => {
     onExiting(true);
-    const result = await run(work, { success, errorTitle });
+    const result = await run(work, { errorTitle });
     if (result.ok) navigate('/', { replace: true });
     else onExiting(false);
   };
@@ -138,12 +138,10 @@ export function useTableExitFor(
             open={open === 'leave'}
             onOpenChange={close}
             title="Leave this game?"
-            description="Your characters stay in the party, and anyone can play them. To come back, you need the invite link from a friend."
+            description="Your characters stay in the party, and anyone can play them."
             confirmLabel="Leave game"
             tone="danger"
-            onConfirm={() =>
-              exit(() => getApi().leaveTable(table.id), 'You left the game', "Couldn't leave the game")
-            }
+            onConfirm={() => exit(() => getApi().leaveTable(table.id), "Couldn't leave the game")}
           />
           <ConfirmDialog
             open={open === 'delete'}
@@ -151,8 +149,8 @@ export function useTableExitFor(
             title="Delete this game?"
             description={
               alone
-                ? `This deletes your game of ${table.name}, with its saves and notes. You can't undo this.`
-                : "This deletes the game for everyone, with its saves, messages, and notes. You can't undo this."
+                ? `This deletes your game of ${table.name}, with its saves and notes.`
+                : 'This deletes the game for everyone, with its saves, messages, and notes.'
             }
             confirmLabel="Delete game"
             tone="danger"
@@ -160,7 +158,6 @@ export function useTableExitFor(
               exit(
                 // Someone who didn't start the game deletes it by leaving, once nobody else is in it.
                 () => (game.starter ? getApi().deleteTable(table.id) : getApi().leaveTable(table.id)),
-                'Game deleted',
                 "Couldn't delete the game",
               )
             }
@@ -170,14 +167,8 @@ export function useTableExitFor(
       open: setOpen,
     };
   }
-  const leave = () =>
-    exit(
-      () => getApi().leaveTable(table.id),
-      kind === 'deletes' ? `You left and deleted ${table.name}` : `You left ${table.name}`,
-      "Couldn't leave the table",
-    );
-  const remove = () =>
-    exit(() => getApi().deleteTable(table.id), `You deleted ${table.name}`, "Couldn't delete the table");
+  const leave = () => exit(() => getApi().leaveTable(table.id), "Couldn't leave the table");
+  const remove = () => exit(() => getApi().deleteTable(table.id), "Couldn't delete the table");
 
   const dialogs = (
     <>

@@ -14,10 +14,9 @@ function useTableUpdate() {
   const store = useTableStoreApi();
   const { run, pending } = useApiAction();
   const tableId = table?.id ?? null;
-  const update = async (body: UpdateTableRequest, success?: string) => {
+  const update = async (body: UpdateTableRequest) => {
     if (tableId === null) return;
     const result = await run(() => getApi().updateTable(tableId, body), {
-      success,
       errorTitle: "Couldn't change the table settings",
     });
     if (result.ok) store.getState().receiveTable(result.value);
@@ -54,7 +53,7 @@ export function TableNameForm() {
     const invalid = displayStringProblem(trimmed, LIMITS.tableName);
     if (invalid !== null) return invalid;
     sending.current = trimmed;
-    void update({ name: trimmed }, 'Table renamed').finally(() => {
+    void update({ name: trimmed }).finally(() => {
       if (sending.current === trimmed) sending.current = null;
     });
     return null;

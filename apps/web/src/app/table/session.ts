@@ -51,14 +51,11 @@ function subscribeSessions(listener: () => void): () => void {
 /** What a game with no referee says of an act that came too late. */
 export const GAME_CHANGED = 'The game changed before you acted.';
 
-/** What a table with a referee says. The start of a game has no notice, because the town is on the screen. */
-const NOTICE_TEXT: Record<string, { title: string; description?: string }> = {
-  table_changed: {
-    title: 'The table changed',
-    description: 'Someone acted just before you. Check the updated table and try again.',
-  },
-  game_restored: { title: 'The referee restored a save' },
-  game_ended: { title: 'The referee ended the game' },
+/** The notices that a table with a referee shows. */
+const NOTICE_TEXT: Record<string, string> = {
+  table_changed: 'The table changed before you acted',
+  game_restored: 'The referee restored a save',
+  game_ended: 'The referee ended the game',
 };
 
 /**
@@ -66,13 +63,10 @@ const NOTICE_TEXT: Record<string, { title: string; description?: string }> = {
  * it goes in the line beside the actions while that line is on screen.
  *
  * @param code - The notice's code.
- * @param options - Whether the game has no referee, whether one person has it to themselves, and the server's sentence, which
- *   friends see when one of them restores a save.
+ * @param options - Whether the game has no referee, and the server's sentence, which friends
+ *   see when one of them restores a save.
  */
-export function announceNotice(
-  code: string,
-  options: { noReferee?: boolean; alone?: boolean; detail?: string } = {},
-): void {
+export function announceNotice(code: string, options: { noReferee?: boolean; detail?: string } = {}): void {
   const id = `notice-${code}`;
   if (options.noReferee === true) {
     if (code === 'table_changed') {
@@ -81,13 +75,12 @@ export function announceNotice(
       else toast.info(GAME_CHANGED, { id });
       return;
     }
-    if (code === 'game_restored')
-      toast.info(options.alone === true ? 'Save restored' : (options.detail ?? 'Save restored'), { id });
+    // The server names who restored the save, except to someone who plays alone.
+    if (code === 'game_restored') toast.info(options.detail ?? 'Save restored', { id });
     return;
   }
   const text = NOTICE_TEXT[code];
-  if (text === undefined) return;
-  toast.info(text.title, { description: text.description, id });
+  if (text !== undefined) toast.info(text, { id });
 }
 
 /** The events that show that a person is using the page. */
@@ -128,11 +121,7 @@ function openSession(tableId: string, token: string): Entry {
     if (message.type === 'notice') {
       const { table } = store.getState();
       const noReferee = table?.kind === 'no_referee';
-      announceNotice(message.code, {
-        noReferee,
-        alone: noReferee && table.members.length < 2,
-        detail: message.detail,
-      });
+      announceNotice(message.code, { noReferee, detail: message.detail });
     }
     if (message.type === 'restore_question' && message.ended !== null) {
       const { table, user } = store.getState();

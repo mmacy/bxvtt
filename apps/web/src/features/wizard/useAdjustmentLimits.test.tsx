@@ -126,7 +126,7 @@ describe('useAdjustmentLimits', () => {
         code: 'server_unavailable',
         detail: 'The server is unavailable.',
       } as Problem),
-      "The bxvtt server isn't responding. It might be starting or restarting. Wait a few seconds and try again.",
+      "The bxvtt server isn't responding. Wait a few seconds and try again.",
     ],
     [
       'a network error',

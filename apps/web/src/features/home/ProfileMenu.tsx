@@ -1,7 +1,7 @@
 import { LIMITS, USER_COLORS, type UserColor } from '@bxvtt/shared/protocol';
 import { useState, type FormEvent } from 'react';
 import { describeProblem, displayStringProblem, useIdentity } from '@/app';
-import { Avatar, Button, Field, Popover, TextInput, Tooltip } from '@/ui';
+import { Avatar, Button, Field, Popover, TextInput, Tooltip, useMediaQuery } from '@/ui';
 import { DeleteProfileDialog, SignOutDialog } from './ProfileDialogs';
 import { ReturnLinkDialog } from './ReturnLinkDialog';
 import { SoundMotionDialog } from './SoundMotionDialog';
@@ -146,7 +146,11 @@ function ProfilePopover({
   onShow: (dialog: ProfileDialog) => void;
 }) {
   const user = useIdentity((s) => s.user);
+  const narrow = useMediaQuery('(max-width: 480px)');
+  const [tip, setTip] = useState(false);
   if (user === null) return null;
+  // The button shows its name beside the avatar, except on a narrow screen and for a person with no name.
+  const avatarOnly = narrow || user.name === '';
   return (
     <Popover
       open={open}
@@ -157,18 +161,20 @@ function ProfilePopover({
       trigger={
         // The button takes its name from its text, "Ruth, your profile", which starts with the name a speech-input
         // user sees. The avatar's initial is hidden from assistive technology.
-        <button type="button" className={styles.profileTrigger}>
-          <Avatar name={user.name} color={user.color} size="sm" decorative />
-          {/* The comma shares the name's element, so the name reads "Ruth, your profile" with no space before it. */}
-          {user.name === '' ? (
-            <span className="visually-hidden-inline">Your profile</span>
-          ) : (
-            <span className={`${styles.profileName} ${styles.narrowHidden}`}>
-              {user.name}
-              <span className="visually-hidden-inline">, your profile</span>
-            </span>
-          )}
-        </button>
+        <Tooltip content="Profile" describe={false} open={avatarOnly && tip} onOpenChange={setTip}>
+          <button type="button" className={styles.profileTrigger}>
+            <Avatar name={user.name} color={user.color} size="sm" decorative />
+            {/* The comma shares the name's element, so the name reads "Ruth, your profile" with no space before it. */}
+            {user.name === '' ? (
+              <span className="visually-hidden-inline">Your profile</span>
+            ) : (
+              <span className={`${styles.profileName} ${styles.narrowHidden}`}>
+                {user.name}
+                <span className="visually-hidden-inline">, your profile</span>
+              </span>
+            )}
+          </button>
+        </Tooltip>
       }
     >
       <ProfileForm onDone={() => onOpenChange(false)} />
