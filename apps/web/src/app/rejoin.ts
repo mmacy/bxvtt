@@ -12,16 +12,20 @@
 import { isProblem } from '@bxvtt/shared/client';
 import type { RejoinRequestSummary } from '@bxvtt/shared/protocol';
 import { useCallback } from 'react';
+import { create } from 'zustand';
 import { getApi } from './api';
 import { useApiAction } from './commands';
 import { useTableStore, useTableStoreApi } from './table/context';
 
-/** The table's pending rejoin requests, oldest first. Referees only: a player always gets an empty list. */
+/**
+ * The table's pending rejoin requests, oldest first. At a table with a referee, a player gets an empty list. In a game with
+ * no referee, everyone gets them.
+ */
 export function useRejoinRequests(): RejoinRequestSummary[] {
   return useTableStore((s) => s.rejoinRequests);
 }
 
-/** Approves or declines a pending rejoin request, and keeps the list the server returns. Referees only. */
+/** Approves or declines a pending rejoin request, and keeps the list the server returns. */
 export function useDecideRejoin(): {
   approve: (requestId: string) => Promise<boolean>;
   decline: (requestId: string) => Promise<boolean>;
@@ -29,18 +33,27 @@ export function useDecideRejoin(): {
 } {
   const store = useTableStoreApi();
   const { run, pending } = useApiAction();
+  const noReferee = useTableStore((s) => s.table?.kind === 'no_referee');
   const decide = useCallback(
     async (requestId: string, approve: boolean) => {
-      const { tableId } = store.getState();
+      const { tableId, rejoinRequests } = store.getState();
+      const name = rejoinRequests.find((request) => request.id === requestId)?.name;
+      const errorTitle = noReferee
+        ? approve
+          ? name && `Couldn't let ${name} in`
+          : "Couldn't decline the request"
+        : approve
+          ? "Couldn't approve rejoin request"
+          : "Couldn't decline rejoin request";
       const result = await run(
         () =>
           approve ? getApi().approveRejoin(tableId, requestId) : getApi().declineRejoin(tableId, requestId),
-        { errorTitle: approve ? "Couldn't approve rejoin request" : "Couldn't decline rejoin request" },
+        { errorTitle },
       );
       if (result.ok) store.setState({ rejoinRequests: result.value.items });
       return result.ok;
     },
-    [store, run],
+    [store, run, noReferee],
   );
   return {
     approve: useCallback((requestId: string) => decide(requestId, true), [decide]),
@@ -48,6 +61,14 @@ export function useDecideRejoin(): {
     pending,
   };
 }
+
+/**
+ * The game that a friend let this browser in to, until the person closes the banner that says what came with the place. It
+ * lives as long as the page, so the banner shows once.
+ */
+export const useCameBack = create<{ tableId: string | null; note: (tableId: string | null) => void }>()(
+  (set) => ({ tableId: null, note: (tableId) => set({ tableId }) }),
+);
 
 function cancelPath(requestId: string): string {
   return `/api/rejoin/${encodeURIComponent(requestId)}/cancel`;

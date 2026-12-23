@@ -1,23 +1,29 @@
 import { Suspense, useEffect, useState, type ReactNode } from 'react';
-import { Navigate, Link as RouterLink, useParams } from 'react-router-dom';
+import { Navigate, Link as RouterLink, useNavigate, useParams } from 'react-router-dom';
 import {
   TableProvider,
   getApi,
-  isRetiredToken,
-  isSignedOut,
   SiteInfo,
   useCombatStage,
   useIdentity,
   useMapBus,
   useTableSession,
   useTableStore,
+  useTableStoreApi,
   useTableUi,
   type RemovedReason,
   type TableData,
 } from '@/app';
 import { Button, Card, EmptyState, PageLayout, Skeleton, Spinner } from '@/ui';
 import { useTownUi } from '@/features/town/townUi';
-import { NameForm, ProfileMenu, homeNoticeState, type HomeNotice } from '@/features/home';
+import {
+  MovedPlaceScreen,
+  NotInGame,
+  NameForm,
+  ProfileMenu,
+  homeNoticeState,
+  type HomeNotice,
+} from '@/features/home';
 import { ConnectionBanner } from './ConnectionBanner';
 import { GameMissing } from './GameMissing';
 import { LoadingScreen } from './LoadingScreen';
@@ -101,46 +107,27 @@ export function tableDeletedNotice(state: Pick<TableData, 'table' | 'user'>): Ho
 }
 
 /**
- * What to show when the server refused the connection: a sign-in that another browser took over, a forgotten
- * user, or a table the user isn't at.
- *
- * @param wasOpen - Whether this browser was at the table before the server closed the connection. A referee who
- *   lets this member back in from another browser retires this browser's token, and the server closes its
- *   connection then.
+ * What to show when the server refused the connection. For a sign-in that ended, `TablePage` says why once the server has
+ * answered. Otherwise it's a table the user isn't at.
  */
-function AuthFailed({ wasOpen }: { wasOpen: boolean }) {
-  const forget = useIdentity((s) => s.forget);
+function AuthFailed() {
   const [checked, setChecked] = useState(false);
-  const [retired, setRetired] = useState(false);
   useEffect(() => {
     let cancelled = false;
+    const { token, noteSignedOut } = useIdentity.getState();
     getApi()
       .me()
-      .then(
-        () => !cancelled && setChecked(true),
-        (error: unknown) => {
-          if (cancelled) return;
-          // The server says so with `token_retired`. A connection that was open and closed then is the same case.
-          if (isRetiredToken(error)) forget('retired');
-          else if (isSignedOut(error) && wasOpen) setRetired(true);
-          else if (isSignedOut(error)) forget('forgotten');
-          setChecked(true);
-        },
-      );
+      .catch((error: unknown) => {
+        // The page then says why the sign-in ended. Another tab can have forgotten the user meanwhile, without the reason.
+        noteSignedOut(error, token);
+      })
+      .finally(() => !cancelled && setChecked(true));
     return () => {
       cancelled = true;
     };
-  }, [forget, wasOpen]);
-  if (!checked) return <Spinner size={24} label="Checking the table" />;
-  if (retired) return <RetiredSignIn />;
-  return (
-    <EmptyState
-      icon="lock"
-      title="You aren't at this table"
-      description="This table doesn't exist, or you aren't a member. Open an invite link from the referee to join."
-      action={<HomeButton />}
-    />
-  );
+  }, []);
+  if (!checked) return <Spinner size={24} label="Checking the game" />;
+  return <NotInGame />;
 }
 
 function TableScreen() {
@@ -148,6 +135,7 @@ function TableScreen() {
   const status = useTableStore((s) => s.status);
   const closeReason = useTableStore((s) => s.closeReason);
   const removed = useTableStore((s) => s.removed);
+  const removedBy = useTableStore((s) => s.removedBy);
   const exitRequested = useTableStore((s) => s.exitRequested);
   const table = useTableStore((s) => s.table);
   const user = useTableStore((s) => s.user);
@@ -156,15 +144,46 @@ function TableScreen() {
   // A finished game keeps its last screen.
   const playing = useTableStore((s) => s.table !== null && s.table.phase !== 'lobby');
   const tableId = useTableStore((s) => s.tableId);
+  const store = useTableStoreApi();
+  const navigate = useNavigate();
 
   // The user's own leave or delete navigates home when its request answers. The removal can arrive first.
   if (removed !== null && exitRequested) return <Navigate to="/" replace />;
   if (removed === 'table_deleted') {
     return <Navigate to="/" replace state={homeNoticeState(tableDeletedNotice({ table, user }))} />;
   }
-  // The person's place moved to another browser, or its owner took it back.
-  if (removed === 'moved' || removed === 'taken_back') return <Navigate to="/" replace />;
-  if (removed !== null) {
+  // The person's place moved to another browser. Once they take it back, the game opens again.
+  if (removed === 'moved' && status === 'closed') {
+    return (
+      <Centered>
+        <MovedPlaceScreen
+          tableId={tableId}
+          name={table?.name}
+          onTakenBack={() => store.getState().reconnect()}
+          onSettled={() => navigate('/')}
+        />
+      </Centered>
+    );
+  }
+  if (removed === 'taken_back') {
+    // The server sends the name of whoever took the place back.
+    if (!removedBy) return <Navigate to="/" replace />;
+    return (
+      <Centered>
+        <EmptyState
+          icon="users"
+          title={`${removedBy} took this place back in another browser.`}
+          titleAs="h1"
+          action={
+            <Button asChild variant="primary" icon="home">
+              <RouterLink to="/">Home</RouterLink>
+            </Button>
+          }
+        />
+      </Centered>
+    );
+  }
+  if (removed !== null && removed !== 'moved') {
     const text = REMOVED_TEXT[removed];
     return (
       <Centered>
@@ -180,7 +199,7 @@ function TableScreen() {
   if (status === 'closed' && closeReason === 'auth_failed') {
     return (
       <Centered>
-        <AuthFailed wasOpen={ready} />
+        <AuthFailed />
       </Centered>
     );
   }
@@ -270,6 +289,7 @@ export function TablePage() {
   const status = useIdentity((s) => s.status);
   const token = useIdentity((s) => s.token);
   const notice = useIdentity((s) => s.notice);
+  const ended = useIdentity((s) => s.ended);
   if (status === 'unknown') {
     return (
       <Centered>
@@ -281,6 +301,23 @@ export function TablePage() {
     return (
       <Centered>
         <RetiredSignIn />
+      </Centered>
+    );
+  }
+  if (status === 'anonymous' && ended !== null) {
+    return (
+      <Centered>
+        <EmptyState
+          icon="log-out"
+          title={ended.title}
+          titleAs="h1"
+          description={ended.detail}
+          action={
+            <Button asChild variant="primary" icon="home">
+              <RouterLink to="/">Home</RouterLink>
+            </Button>
+          }
+        />
       </Centered>
     );
   }

@@ -203,8 +203,8 @@ test.describe('resilience', () => {
 
     // A reload doesn't bring Sam back in.
     await sam.page.reload();
-    await expect(sam.page.getByText("You aren't at this table")).toBeVisible();
-    await sam.page.getByRole('link', { name: 'Go to your tables' }).click();
+    await expect(sam.page.getByText("You aren't in this game")).toBeVisible();
+    await sam.page.getByRole('main').getByRole('link', { name: 'Home' }).click();
     await expect(sam.page.getByRole('link', { name: /Test table/ })).toHaveCount(0);
   });
 

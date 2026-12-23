@@ -69,6 +69,8 @@ export const InvitedGame = z.strictObject({
   /** The living members of the party, in marching order. Before the start, the characters on the roster. */
   party: z.array(PartyMemberSummary.omit({ dead: true })),
   phase: TablePhase,
+  /** What the party is doing, as `GameSummary` has it. `null` before the start, and for a game that can't be loaded. */
+  mode: z.string().nullable(),
 });
 /** What anyone with the invite code of a `no_referee` game may know about it. */
 export type InvitedGame = z.infer<typeof InvitedGame>;

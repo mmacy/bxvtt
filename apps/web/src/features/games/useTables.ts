@@ -1,4 +1,4 @@
-import type { TableSummary } from '@bxvtt/shared/protocol';
+import type { MovedPlace, TableList, TableSummary } from '@bxvtt/shared/protocol';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { describeProblem, getApi, underTitle, useIdentity } from '@/app';
 import { sortTables, type SortedTables } from './games';
@@ -7,6 +7,8 @@ import { sortTables, type SortedTables } from './games';
 export interface TablesState {
   /** The tables, or `null` until they load. A visitor has none. */
   tables: SortedTables | null;
+  /** The person's places in games that moved to another browser, until the person answers each one. */
+  moved: readonly MovedPlace[];
   /** Why they didn't load, or `null`. */
   error: string | null;
   reload: () => void;
@@ -18,7 +20,7 @@ export function useTables(): TablesState {
   const token = useIdentity((s) => s.token);
   const [answer, setAnswer] = useState<{
     token: string;
-    items: TableSummary[] | null;
+    list: TableList | null;
     error: string | null;
   } | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -34,11 +36,11 @@ export function useTables(): TablesState {
     getApi()
       .listTables()
       .then(
-        (list) => !cancelled && setAnswer({ token, items: list.items, error: null }),
+        (list) => !cancelled && setAnswer({ token, list, error: null }),
         (problem: unknown) => {
-          if (cancelled) return;
+          if (cancelled || useIdentity.getState().noteSignedOut(problem, token)) return;
           const error = underTitle(describeProblem(problem));
-          setAnswer((last) => ({ token, items: last?.token === token ? last.items : null, error }));
+          setAnswer((last) => ({ token, list: last?.token === token ? last.list : null, error }));
         },
       );
     return () => {
@@ -52,9 +54,10 @@ export function useTables(): TablesState {
   }, [reload]);
 
   const mine = answer !== null && answer.token === token ? answer : null;
-  const items = mine?.items ?? (visited || status === 'anonymous' ? NONE : null);
+  const items = mine?.list?.items ?? (visited || status === 'anonymous' ? NONE : null);
   const tables = useMemo(() => (items === null ? null : sortTables(items)), [items]);
-  return { tables, error: mine?.error ?? null, reload };
+  return { tables, moved: mine?.list?.moved ?? NO_MOVES, error: mine?.error ?? null, reload };
 }
 
 const NONE: TableSummary[] = [];
+const NO_MOVES: MovedPlace[] = [];

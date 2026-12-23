@@ -52,7 +52,7 @@ describe('JoinPage', () => {
     api.joinTable.mockResolvedValue(table);
     renderJoin(api);
     const user = userEvent.setup();
-    await user.type(screen.getByRole('textbox', { name: 'Your name' }), 'Sam');
+    await user.type(await screen.findByRole('textbox', { name: 'Your name' }), 'Sam');
     await user.click(screen.getByRole('button', { name: 'Join table' }));
     expect(await screen.findByText(`At table ${table.id}`)).toBeInTheDocument();
     expect(api.createUser).toHaveBeenCalledWith('Sam');
@@ -68,7 +68,7 @@ describe('JoinPage', () => {
     renderJoin(api);
     const user = userEvent.setup();
     expect(api.joinTable).not.toHaveBeenCalled();
-    await user.type(screen.getByRole('textbox', { name: 'Your name' }), 'Sam');
+    await user.type(await screen.findByRole('textbox', { name: 'Your name' }), 'Sam');
     await user.click(screen.getByRole('button', { name: 'Join table' }));
     expect(await screen.findByText(`At table ${table.id}`)).toBeInTheDocument();
     expect(api.updateMe).toHaveBeenCalledWith({ name: 'Sam' });
@@ -78,7 +78,7 @@ describe('JoinPage', () => {
   it('stops a name with a text direction mark before it reaches the server', async () => {
     renderJoin(api);
     const user = userEvent.setup();
-    await user.type(screen.getByRole('textbox', { name: 'Your name' }), 'Sam‮');
+    await user.type(await screen.findByRole('textbox', { name: 'Your name' }), 'Sam‮');
     await user.click(screen.getByRole('button', { name: 'Join table' }));
     expect(await screen.findByText(/text direction marks/)).toBeInTheDocument();
     expect(api.createUser).not.toHaveBeenCalled();
@@ -96,8 +96,8 @@ describe('JoinPage', () => {
       }),
     );
     renderJoin(api);
-    expect(await screen.findByText("That invite code isn't valid")).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Go to your tables' })).toBeInTheDocument();
+    expect(await screen.findByText("That invite link doesn't work")).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Home' })).toBeInTheDocument();
   });
 });
 

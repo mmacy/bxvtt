@@ -1,0 +1,211 @@
+/**
+ * Getting into a friend's game with no referee, and back to your own games from another browser: the invite link, the return
+ * link, signing out other browsers, and coming back through a friend.
+ */
+import type { Page } from '@playwright/test';
+import { describeViolations, seriousViolations } from './support/a11y';
+import { expect, sdkClient, test, type Actor, type Crew } from './support/fixtures';
+
+const BELL = 'The Drowned Bell';
+
+/** A game that the person starts, by the people who are in it. */
+async function gameOf(host: Actor, ...friends: Actor[]) {
+  const table = await host.client.createTable({
+    kind: 'no_referee',
+    adventure_id: 'sample:the-drowned-bell',
+  });
+  for (const friend of friends) await friend.client.joinTable(table.invite_code);
+  return { id: table.id, path: `/tables/${table.id}`, invite: `/join/${table.invite_code}` };
+}
+
+/** Opens the return link's dialog on the page and reads the link. */
+async function readLink(page: Page, name: string): Promise<string> {
+  await page.getByRole('button', { name: `${name}, your profile` }).click();
+  await page.getByRole('button', { name: 'Return link' }).click();
+  const field = page.getByRole('dialog', { name: 'Your return link' }).getByRole('textbox');
+  await expect(field).toHaveValue(/\/return#bxr_/);
+  return field.inputValue();
+}
+
+/** Opens a return link in a new browser and continues. */
+async function openLink(crew: Crew, name: string, link: string): Promise<Actor> {
+  const visitor = await crew.person(`${name} in a new browser`, { signedIn: false });
+  await visitor.page.goto(link);
+  await visitor.page.getByRole('button', { name: `Continue as ${name}` }).click();
+  await expect(visitor.page.getByRole('button', { name: `${name}, your profile` })).toBeVisible();
+  return visitor;
+}
+
+async function expectAccessible(page: Page, label: string): Promise<void> {
+  expect(describeViolations(await seriousViolations(page, test.info(), label))).toEqual([]);
+}
+
+test('a friend joins a game by its link, with a name or without one', async ({ crew }) => {
+  const ana = await crew.person('Ana');
+  const game = await gameOf(ana);
+  const { page } = await crew.person('Ben', { signedIn: false });
+  await page.goto(game.invite);
+  await expect(page.getByRole('heading', { level: 1, name: BELL })).toBeVisible();
+  await expect(page.getByText("You're invited to play")).toBeVisible();
+  await expect(page.getByText('With Ana')).toBeVisible();
+  await expect(page.getByText('Not started')).toBeVisible();
+  await expectAccessible(page, 'invite');
+  await page.getByRole('textbox', { name: 'Your name' }).fill('Ben');
+  await page.getByRole('button', { name: 'Join the game' }).click();
+  await expect(page).toHaveURL(new RegExp(`${game.path}$`));
+  expect((await ana.client.getTable(game.id)).members.map((member) => member.name).sort()).toEqual([
+    'Ana',
+    'Ben',
+  ]);
+  // A person with a name joins with one press.
+  const cy = await crew.person('Cy');
+  await cy.page.goto(game.invite);
+  await expect(cy.page.getByText('With Ana and Ben')).toBeVisible();
+  await cy.page.getByRole('button', { name: 'Join as Cy' }).click();
+  await expect(cy.page).toHaveURL(new RegExp(`${game.path}$`));
+});
+
+test('a return link brings a person their games, until they turn it off', async ({ crew }) => {
+  const ana = await crew.person('Ana');
+  await gameOf(ana);
+  await ana.page.goto('/');
+  const link = await readLink(ana.page, 'Ana');
+  await expectAccessible(ana.page, 'return-link');
+  const { page } = await openLink(crew, 'Ana', link);
+  await expect(page.getByRole('article', { name: BELL })).toBeVisible();
+
+  const dialog = ana.page.getByRole('dialog', { name: 'Your return link' });
+  await dialog.getByRole('button', { name: 'Replace link' }).click();
+  await ana.page
+    .getByRole('alertdialog', { name: 'Replace your return link?' })
+    .getByRole('button', { name: 'Replace link' })
+    .click();
+  await expect(dialog.getByRole('textbox')).not.toHaveValue(link);
+  await expect(dialog.getByRole('textbox')).toHaveValue(/\/return#bxr_/);
+  crew.allowIssues(/404/);
+  const late = await crew.person('Late', { signedIn: false });
+  await late.page.goto(link);
+  await expect(late.page.getByText("That return link doesn't work")).toBeVisible();
+  await expect(late.page.getByRole('textbox', { name: 'Return link' })).toBeVisible();
+  await expectAccessible(late.page, 'return-page');
+  // The browser that is signed in already stays signed in.
+  await page.reload();
+  await expect(page.getByRole('article', { name: BELL })).toBeVisible();
+});
+
+test('signing out other browsers ends the other one, which says so', async ({ crew }) => {
+  const ana = await crew.person('Ana');
+  await gameOf(ana);
+  await ana.page.goto('/');
+  const other = await openLink(crew, 'Ana', await readLink(ana.page, 'Ana'));
+  crew.allowIssues(/401/);
+  await ana.page.getByRole('button', { name: 'Sign out other browsers' }).click();
+  await ana.page
+    .getByRole('alertdialog', { name: 'Sign out other browsers?' })
+    .getByRole('button', { name: 'Sign out other browsers' })
+    .click();
+  await expect(ana.page.getByText('1 other browser signed out').first()).toBeVisible();
+  // The next request says so, without a reload.
+  await other.page.getByRole('link', { name: `Continue ${BELL}` }).click();
+  await expect(other.page.getByText('This browser is signed out')).toBeVisible();
+  await expect(other.page.getByText(/^Another browser signed this one out\./)).toBeVisible();
+  await ana.page.reload();
+  await expect(ana.page.getByRole('article', { name: BELL })).toBeVisible();
+});
+
+test('a person comes back through a friend, and the first browser takes the place back', async ({ crew }) => {
+  const ana = await crew.person('Ana');
+  const ben = await crew.person('Ben');
+  const game = await gameOf(ana, ben);
+  await ana.page.goto(game.path);
+  await expect(ana.page.getByRole('heading', { level: 1, name: BELL })).toBeVisible();
+  const { page } = await crew.person('Ben in a new browser', { signedIn: false });
+  await page.goto(game.invite);
+  await page.getByRole('button', { name: "I'm already in" }).click();
+  await page.getByRole('button', { name: 'Come back as Ben' }).click();
+  await expect(page.getByRole('heading', { name: 'Waiting to come back as Ben' })).toBeVisible();
+  await expect(page.getByText(/^A friend is playing now/)).toBeVisible();
+  const card = ana.page.getByRole('region', { name: 'People asking to come back' });
+  await expect(card).toContainText('Someone wants to come back as Ben from another browser.');
+  await expectAccessible(ana.page, 'come-back-card');
+  await card.getByRole('button', { name: 'Let Ben in' }).click();
+  await expect(page).toHaveURL(new RegExp(`${game.path}$`), { timeout: 15_000 });
+  await expect(page.getByText(/^You're back in this game\./)).toBeVisible();
+
+  // The first browser hears of it on home and at the game.
+  const moved = `Someone in another browser has your place in ${BELL}.`;
+  await ben.page.goto('/');
+  await expect(ben.page.getByText(moved)).toBeVisible();
+  await expect(ben.page.getByRole('button', { name: 'That was me' })).toBeVisible();
+  await ben.page.goto(game.path);
+  await expect(ben.page.getByRole('heading', { name: moved })).toBeVisible();
+  await ben.page.getByRole('button', { name: 'Take it back' }).click();
+  await expect(ben.page.getByRole('heading', { level: 1, name: BELL })).toBeVisible();
+  await expect(page.getByText('Ben took this place back in another browser.')).toBeVisible();
+  await page.getByRole('main').getByRole('link', { name: 'Home' }).click();
+  await expect(page).toHaveURL(/\/$/);
+});
+
+test('a person who says that the move was right loses the place in the first browser', async ({ crew }) => {
+  const ana = await crew.person('Ana');
+  const ben = await crew.person('Ben');
+  const game = await gameOf(ana, ben);
+  await ana.page.goto(game.path);
+  await ben.page.goto(game.path);
+  await expect(ben.page.getByRole('heading', { level: 1, name: BELL })).toBeVisible();
+  await ben.page.goto('/');
+  const visitor = sdkClient();
+  const code = game.invite.slice('/join/'.length);
+  await expect
+    .poll(async () => (await visitor.lookupRejoin(code)).members.map((member) => member.name))
+    .toEqual(['Ben']);
+  await visitor.requestRejoin(code, ben.id);
+  await ana.page.getByRole('button', { name: 'Let Ben in' }).click();
+  await ben.page.reload();
+  await ben.page.getByRole('button', { name: 'That was me' }).click();
+  await expect(ben.page.getByRole('button', { name: 'That was me' })).toHaveCount(0);
+  await expect(ben.page.getByText(BELL, { exact: true })).toHaveCount(1);
+  await ben.page.goto(game.path);
+  await expect(ben.page.getByRole('heading', { name: "You aren't in this game" })).toBeVisible();
+});
+
+test('no request address, console line, address, or store has the secret of a return link', async ({
+  crew,
+}) => {
+  const ana = await crew.person('Ana');
+  const { secret } = await ana.client.createReturnLink();
+  const { page } = await crew.person('Visitor', { signedIn: false });
+  const seen: string[] = [];
+  const bodies: string[] = [];
+  page.on('request', (request) => {
+    seen.push(request.url(), JSON.stringify(request.headers()));
+    if (request.postData()?.includes(secret)) bodies.push(new URL(request.url()).pathname);
+  });
+  page.on('console', (message) => seen.push(message.text()));
+  page.on('framenavigated', (frame) => {
+    // The address that the browser opened has the secret. Every one after it doesn't.
+    if (!frame.url().includes('#')) seen.push(frame.url());
+  });
+  await page.goto('/');
+  await page.getByRole('textbox', { name: 'Link' }).fill(`https://old.example/return#${secret}`);
+  await page.getByRole('button', { name: 'Open', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Play as Ana in this browser?' })).toBeVisible();
+  await expect(page).toHaveURL(/\/return$/);
+  // A reload forgets the link, and the page asks for it.
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Paste your return link' })).toBeVisible();
+
+  await page.goto(`/return#${secret}`);
+  await expect(page.getByRole('heading', { name: 'Play as Ana in this browser?' })).toBeVisible();
+  await expect(page).toHaveURL(/\/return$/);
+  const kept = () =>
+    page.evaluate(() =>
+      JSON.stringify([location.href, history.state, { ...localStorage }, { ...sessionStorage }]),
+    );
+  expect(await kept()).not.toContain(secret);
+  await page.getByRole('button', { name: 'Continue as Ana' }).click();
+  await expect(page.getByRole('button', { name: 'Ana, your profile' })).toBeVisible();
+  expect(await kept()).not.toContain(secret);
+  expect(seen.filter((text) => text.includes(secret))).toEqual([]);
+  expect(new Set(bodies)).toEqual(new Set(['/api/return-links/lookup', '/api/return-links/sign-in']));
+});

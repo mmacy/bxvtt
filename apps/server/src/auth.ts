@@ -171,7 +171,7 @@ export class Auth {
     if (blocked > 0)
       throw rateLimited(
         // Waiting doesn't bring the sign-in back, so the sentence is the one for a sign-in that the server doesn't have.
-        'Your sign-in expired. Choose your name on the home page to continue.',
+        'This browser is signed out. Open your return link to play here again.',
         blocked,
         'unauthorized',
       );

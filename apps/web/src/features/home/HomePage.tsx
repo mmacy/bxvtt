@@ -9,9 +9,13 @@ import type { TableSummary } from '@bxvtt/shared/protocol';
 import { CreateTable } from './CreateTable';
 import { HealthBanner } from './HealthBanner';
 import { readHomeNotice } from './homeNotice';
+import { MovedPlaceRow } from './MovedPlace';
 import { OpenLink } from './OpenLink';
 import { ProfileMenu } from './ProfileMenu';
+import { useReturnHint, useReturnHintDone } from './returnHint';
+import { CopyReturnLink } from './ReturnLinkDialog';
 import { RulesReference } from './RulesReference';
+import { SignedOutNotice } from './SignedOutNotice';
 import { TableRow } from './TableRow';
 import styles from './home.module.css';
 
@@ -31,7 +35,7 @@ function Intro() {
 }
 
 /** The person's games that go on, and the refereed tables where they play. */
-function YourGames({ tables, error, reload }: TablesState) {
+function YourGames({ tables, moved, error, reload }: TablesState) {
   const [newest, ...others] = tables?.games ?? [];
   const playing = tables?.playing ?? [];
   return (
@@ -52,6 +56,9 @@ function YourGames({ tables, error, reload }: TablesState) {
           {error}
         </Banner>
       )}
+      {moved.map((place) => (
+        <MovedPlaceRow key={place.table_id} place={place} onAnswered={reload} />
+      ))}
       {newest !== undefined && <NewestGame game={newest} onGone={reload} />}
       {others.length > 0 && <GameRows games={others} onGone={reload} />}
       {playing.length > 0 && <TableRows tables={playing} onGone={reload} />}
@@ -148,24 +155,21 @@ function Referee({ tables, onGone }: { tables: readonly TableSummary[]; onGone: 
   );
 }
 
-/** Why this browser has no user anymore, when it had one. */
-function SignedOutNotice() {
-  const notice = useIdentity((s) => s.notice);
-  if (notice === 'forgotten')
-    return (
-      <Banner tone="info" title="This browser is signed out">
-        Open your return link to get back to your games.
-      </Banner>
-    );
-  if (notice === 'retired')
-    return (
-      <Banner tone="info" title="You signed in from another browser">
-        A referee approved your rejoin request in another browser, which signed this browser out. Keep playing
-        in that browser, or open the table invite link here and choose &quot;I&apos;ve played at this table
-        before&quot;.
-      </Banner>
-    );
-  return null;
+/** One line that tells a person how to play from another browser, until they copy a link or close it. */
+function ReturnHint({ userId }: { userId: string }) {
+  const done = useReturnHintDone(userId);
+  if (done) return null;
+  return (
+    <Banner
+      tone="info"
+      icon="link"
+      announce="none"
+      actions={<CopyReturnLink />}
+      onDismiss={() => useReturnHint.getState().finish(userId)}
+    >
+      To play from another browser, copy your return link.
+    </Banner>
+  );
 }
 
 /** News that another page sent here, such as a table that its referee deleted. */
@@ -192,9 +196,16 @@ function HomeNoticeBanner() {
 export function HomePage() {
   const status = useIdentity((s) => s.status);
   const state = useTables();
-  const { tables, error, reload } = state;
+  const userId = useIdentity((s) => s.user?.id);
+  const { tables, moved, error, reload } = state;
   const returning =
-    error !== null || (tables !== null && (tables.games.length > 0 || tables.playing.length > 0));
+    error !== null ||
+    moved.length > 0 ||
+    (tables !== null && (tables.games.length > 0 || tables.playing.length > 0));
+  // The hint waits for the person's first game to begin.
+  const begun = [...(tables?.games ?? []), ...(tables?.finished ?? [])].some(
+    (game) => game.phase !== 'lobby',
+  );
   const playing = new Set(tables?.games.map((game) => game.card.adventure_id));
   return (
     <PageLayout
@@ -219,6 +230,7 @@ export function HomePage() {
             ) : (
               <Intro />
             )}
+            {userId !== undefined && begun && <ReturnHint key={userId} userId={userId} />}
             <Shelf playing={playing} />
             {tables !== null && tables.finished.length > 0 && (
               <section className={styles.section} aria-labelledby="finished-title">

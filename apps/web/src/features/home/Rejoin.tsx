@@ -1,6 +1,6 @@
 import { isProblem } from '@bxvtt/shared/client';
 import type { RejoinCancelReason, RejoinCandidate, RejoinTicket } from '@bxvtt/shared/protocol';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   cancelRejoin,
@@ -8,9 +8,11 @@ import {
   describeProblem,
   getApi,
   isTransientFailure,
+  useCameBack,
   useIdentity,
 } from '@/app';
 import { Avatar, Banner, Button, Card, Spinner } from '@/ui';
+import { GAME_WORDS, TABLE_WORDS, type RejoinText, type RejoinWords } from './rejoinWords';
 import styles from './home.module.css';
 
 /**
@@ -30,105 +32,63 @@ type Step =
   | { kind: 'asking'; member: RejoinCandidate }
   | { kind: 'waiting'; member: RejoinCandidate; ticket: RejoinTicket }
   | { kind: 'stopping'; member: RejoinCandidate }
-  | { kind: 'ended'; title: string; detail: string };
+  | ({ kind: 'ended' } & RejoinText);
 
 function clockTime(iso: string): string {
   return new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 }
 
-/** Why the server cancelled a request, in words for the player, by the cause the server gave. */
-function cancelledText(
-  reason: RejoinCancelReason | null | undefined,
-  name: string,
-): { title: string; detail: string } {
-  switch (reason) {
-    case 'member_returned':
-      return {
-        title: `${name} is back at the table`,
-        detail: `If you're signed in as ${name} in another browser, keep playing there.`,
-      };
-    case 'member_left':
-      return {
-        title: `${name} is no longer at the table`,
-        detail: 'Enter a new name above to join as a new member.',
-      };
-    case 'no_referee':
-      return {
-        title: 'No referee can let you in',
-        detail: 'Send a new request when a referee is at the table.',
-      };
-    default:
-      return {
-        title: 'Your rejoin request ended',
-        detail: `${name} came back to the table or left it, or no referee is left to let you in.`,
-      };
-  }
-}
-
-/** Why a request ended, in words for the player, with what to do next. */
+/** Why a request ended, in words for the visitor, with what to do next. */
 function endedText(
+  words: RejoinWords,
   status: string,
   name: string,
   reason?: RejoinCancelReason | null,
-): { title: string; detail: string } {
+): RejoinText {
   switch (status) {
     case 'declined':
-      return {
-        title: `The referee declined your request to rejoin as ${name}`,
-        detail:
-          'Ask the referee if that was a mistake and try again, or enter a new name above to join as a new member.',
-      };
+      return words.declined(name);
     case 'expired':
-      return {
-        title: 'Your rejoin request expired',
-        detail: 'Rejoin requests last 5 minutes. Send a new request when a referee is at the table.',
-      };
+      return words.expired;
     case 'cancelled':
-      return cancelledText(reason, name);
+      return words.cancelled(reason, name);
     default:
-      return {
-        title: 'This rejoin request was already used',
-        detail: 'Keep playing in the browser where you rejoined, or send a new rejoin request here.',
-      };
+      return words.used;
   }
 }
 
-/** What the page says when the server ended the request because the page didn't check in for a while. */
-const AWAY_TEXT = {
-  title: 'Your rejoin request timed out',
-  detail:
-    'Your browser stopped checking in, for example while your device was asleep. Send a new rejoin request to try again.',
-};
 /** How long without a successful poll before a `cancelled` answer most likely means the server gave up on the page. */
 const AWAY_AFTER_MS = 18_000;
-
-/** What the page says when the browser left the page while waiting and then came back to it. */
-const LEFT_TEXT = {
-  title: 'Your rejoin request ended when you left this page',
-  detail: 'Send a new rejoin request, and keep this page open while you wait.',
-};
 
 export interface RejoinProps {
   /** The invite code from the link. */
   inviteCode: string;
   /** The members who are offline now, from `lookupRejoin`. The component reads them again when a request ends. */
   members: RejoinCandidate[];
+  /**
+   * Whether the invite is to a game with no referee. A friend answers there, and the visitor gets the member's place on a
+   * profile of their own. The page then shows this inside its card, and the list opens from a button.
+   */
+  game?: boolean;
   /** Called when the visitor starts or stops a request, so the page can hide the "new here" path meanwhile. */
   onActiveChange?: (active: boolean) => void;
 }
 
 /**
- * "I've played at this table before": a returning player picks the member they were, waits while a referee lets
- * them in, and lands on the table as that member. The table's address changes when the host starts a new tunnel,
+ * "I've played at this table before", or "I'm already in" for a game with no referee: a returning player picks the
+ * member they were, waits while a referee or a friend lets them in, and lands on the table as that member. The
+ * table's address changes when the host starts a new tunnel,
  * and the browser keeps a sign-in for one address, so a returning player arrives as a stranger.
  *
  * A request ends on the server whenever the page stops waiting: "Stop waiting" cancels it, and so do leaving the
  * page and closing the tab, so the referee never lets in somebody who has gone.
  */
-export function Rejoin({ inviteCode, members, onActiveChange }: RejoinProps) {
+export function Rejoin({ inviteCode, members, game = false, onActiveChange }: RejoinProps) {
+  const words = game ? GAME_WORDS : TABLE_WORDS;
   const navigate = useNavigate();
   const adopt = useIdentity((s) => s.adopt);
   const [step, setStep] = useState<Step>({ kind: 'choose' });
+  const [open, setOpen] = useState(!game);
   const [hiccup, setHiccup] = useState(false);
   // The members to offer. A request that ends reads them again, so a member who left drops off the list.
   const [candidates, setCandidates] = useState(members);
@@ -174,7 +134,7 @@ export function Rejoin({ inviteCode, members, onActiveChange }: RejoinProps) {
       if (!event.persisted || !leftWhileWaiting) return;
       leftWhileWaiting = false;
       attempt.current += 1;
-      setStep({ kind: 'ended', ...LEFT_TEXT });
+      setStep({ kind: 'ended', ...words.left });
     };
     window.addEventListener('pagehide', onHide);
     window.addEventListener('pageshow', onShow);
@@ -186,9 +146,9 @@ export function Rejoin({ inviteCode, members, onActiveChange }: RejoinProps) {
       live.current = null;
       if (ticket !== null) void cancelRejoin(ticket.request_id, ticket.secret).catch(() => undefined);
     };
-  }, []);
+  }, [words]);
 
-  // Poll while a referee decides. A failure that may pass (a dropped connection, a restarting server) keeps the
+  // Poll while someone decides. A failure that may pass (a dropped connection, a restarting server) keeps the
   // page waiting and asks again after a longer pause. Only the server's answer or the request's end stops it.
   const waitingTicket = step.kind === 'waiting' ? step.ticket : null;
   const waitingMember = step.kind === 'waiting' ? step.member : null;
@@ -212,9 +172,12 @@ export function Rejoin({ inviteCode, members, onActiveChange }: RejoinProps) {
         lastContact = Date.now();
         failures = 0;
         setHiccup(false);
-        if (status.status === 'approved' && status.token !== null && status.user !== null) {
+        // In a game with no referee, the place is on the profile that this browser asked with, so there's no new token.
+        const token = status.token ?? (game ? useIdentity.getState().token : null);
+        if (status.status === 'approved' && token !== null && status.user !== null) {
           live.current = null;
-          adopt(status.token, status.user);
+          adopt(token, status.user);
+          if (game) useCameBack.getState().note(status.table_id);
           navigate(`/tables/${status.table_id}`, { replace: true });
           return;
         }
@@ -222,8 +185,12 @@ export function Rejoin({ inviteCode, members, onActiveChange }: RejoinProps) {
           timer = setTimeout(() => void poll(), REJOIN_POLL_MS);
           return;
         }
-        if (status.status === 'cancelled' && away) end({ kind: 'ended', ...AWAY_TEXT });
-        else end({ kind: 'ended', ...endedText(status.status, waitingMember.name, status.cancel_reason) });
+        if (status.status === 'cancelled' && away) end({ kind: 'ended', ...words.asleep });
+        else
+          end({
+            kind: 'ended',
+            ...endedText(words, status.status, waitingMember.name, status.cancel_reason),
+          });
       } catch (error) {
         if (stopped) return;
         if (!isTransientFailure(error)) {
@@ -232,7 +199,7 @@ export function Rejoin({ inviteCode, members, onActiveChange }: RejoinProps) {
           return;
         }
         if (Date.now() > expiresAt + EXPIRY_GRACE_MS) {
-          end({ kind: 'ended', ...endedText('expired', waitingMember.name) });
+          end({ kind: 'ended', ...endedText(words, 'expired', waitingMember.name) });
           return;
         }
         failures += 1;
@@ -248,14 +215,17 @@ export function Rejoin({ inviteCode, members, onActiveChange }: RejoinProps) {
       stopped = true;
       clearTimeout(timer);
     };
-  }, [waitingTicket, waitingMember, adopt, navigate]);
+  }, [waitingTicket, waitingMember, adopt, navigate, game, words]);
 
   const ask = async (member: RejoinCandidate) => {
     attempt.current += 1;
     const mine = attempt.current;
     setStep({ kind: 'asking', member });
+    const { token } = useIdentity.getState();
     try {
       const ticket = await getApi().requestRejoin(inviteCode, member.user_id);
+      // The server makes a profile for a visitor who has none, and returns its token only here.
+      if (ticket.token !== undefined && ticket.user !== undefined) adopt(ticket.token, ticket.user);
       if (attempt.current !== mine) {
         // The visitor stopped waiting, or left, before the server answered.
         void cancelRejoin(ticket.request_id, ticket.secret).catch(() => undefined);
@@ -265,13 +235,15 @@ export function Rejoin({ inviteCode, members, onActiveChange }: RejoinProps) {
       setHiccup(false);
       setStep({ kind: 'waiting', member, ticket });
     } catch (error) {
+      // The next request goes without the sign-in that the server refused.
+      if (game) useIdentity.getState().noteSignedOut(error, token);
       if (attempt.current !== mine) return;
       const message = describeProblem(error);
       setStep({ kind: 'ended', title: message.title, detail: message.detail });
     }
   };
 
-  // "Stop waiting" ends the request on the server first, so the referee's prompt drops it, and then resets.
+  // "Stop waiting" ends the request on the server first, so the prompt at the table drops it, and then resets.
   const stop = async (member: RejoinCandidate) => {
     attempt.current += 1;
     const ticket = live.current;
@@ -288,21 +260,21 @@ export function Rejoin({ inviteCode, members, onActiveChange }: RejoinProps) {
     const ticket = step.kind === 'waiting' ? step.ticket : null;
     const { member } = step;
     return (
-      <Card padding="lg">
+      <Frame card={!game}>
         <section className={styles.rejoin} aria-labelledby="rejoin-waiting" aria-live="polite">
           <h2 id="rejoin-waiting" className={styles.cardTitle}>
-            Waiting to rejoin as {member.name}
+            {words.waiting(member.name)}
           </h2>
           <div className={styles.rejoinWait}>
             <Spinner size={20} label="" />
             <p className={styles.cardLead}>
               {step.kind === 'stopping'
-                ? 'Cancelling your rejoin request.'
+                ? words.stopping
                 : ticket === null
-                  ? 'Sending your rejoin request.'
+                  ? words.asking
                   : ticket.approvers_online > 0
-                    ? `A referee is online now. Let them know it's you by voice or message so they can approve your rejoin request.`
-                    : 'No referee is online right now. They will see your rejoin request when they open the table.'}
+                    ? words.someone
+                    : words.nobody}
             </p>
           </div>
           {ticket !== null && hiccup && (
@@ -311,48 +283,84 @@ export function Rejoin({ inviteCode, members, onActiveChange }: RejoinProps) {
             </p>
           )}
           {ticket !== null && (
-            <p className={styles.rejoinNote}>
-              Your rejoin request expires at {clockTime(ticket.expires_at)}. Keep this page open.
-            </p>
+            <p className={styles.rejoinNote}>{words.until(clockTime(ticket.expires_at))}</p>
           )}
-          <Button variant="ghost" loading={step.kind === 'stopping'} onClick={() => void stop(member)}>
-            Stop waiting
+          <Button
+            variant="ghost"
+            className={game ? styles.rejoinCancel : undefined}
+            loading={step.kind === 'stopping'}
+            onClick={() => void stop(member)}
+          >
+            {words.stop}
           </Button>
         </section>
-      </Card>
+      </Frame>
     );
   }
 
+  const banner = step.kind === 'ended' && (
+    <Banner tone="warning" title={step.title}>
+      {step.detail}
+    </Banner>
+  );
+  const list = candidates.length > 0 && (
+    <ul className={styles.rejoinList} aria-label={words.list}>
+      {candidates.map((member) => (
+        <li key={member.user_id}>
+          <Button variant="secondary" block onClick={() => void ask(member)}>
+            <span className={styles.rejoinMember}>
+              <Avatar name={member.name} color={member.color} size="xs" decorative />
+              {game ? (
+                `${words.as} ${member.name}`
+              ) : (
+                <>
+                  <span className="visually-hidden">{words.as}</span> {member.name}
+                </>
+              )}
+            </span>
+          </Button>
+        </li>
+      ))}
+    </ul>
+  );
+  if (game) {
+    return (
+      <div className={styles.rejoin}>
+        {banner}
+        {candidates.length > 0 && (
+          <Button
+            variant="ghost"
+            className={styles.rejoinOpen}
+            aria-expanded={open}
+            onClick={() => setOpen(!open)}
+          >
+            {words.title}
+          </Button>
+        )}
+        {open && candidates.length > 0 && (
+          <>
+            <p className={styles.rejoinLead}>{words.lead}</p>
+            {list}
+          </>
+        )}
+      </div>
+    );
+  }
   return (
     <Card padding="lg">
       <section className={styles.rejoin} aria-labelledby="rejoin-title">
         <h2 id="rejoin-title" className={styles.cardTitle}>
-          I've played at this table before
+          {words.title}
         </h2>
-        <p className={styles.cardLead}>
-          If you played here in another browser or session, select your name to send a rejoin request. Once a
-          referee approves it, you keep your characters and your seat.
-        </p>
-        {step.kind === 'ended' && (
-          <Banner tone="warning" title={step.title}>
-            {step.detail}
-          </Banner>
-        )}
-        {candidates.length > 0 && (
-          <ul className={styles.rejoinList} aria-label="Members who can rejoin">
-            {candidates.map((member) => (
-              <li key={member.user_id}>
-                <Button variant="secondary" block onClick={() => void ask(member)}>
-                  <span className={styles.rejoinMember}>
-                    <Avatar name={member.name} color={member.color} size="xs" decorative />
-                    <span className="visually-hidden">Rejoin as</span> {member.name}
-                  </span>
-                </Button>
-              </li>
-            ))}
-          </ul>
-        )}
+        <p className={styles.cardLead}>{words.lead}</p>
+        {banner}
+        {list}
       </section>
     </Card>
   );
+}
+
+/** The card around the wait, for a page that has no card of its own. */
+function Frame({ card, children }: { card: boolean; children: ReactNode }) {
+  return card ? <Card padding="lg">{children}</Card> : children;
 }

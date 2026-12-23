@@ -242,6 +242,7 @@
 .formActions {
   display: flex;
   justify-content: flex-end;
+  gap: var(--space-2);
 }
 
 /* Join and not found */
@@ -258,6 +259,133 @@
   color: var(--color-text-muted);
 }
 
+/* The invite to a game with no referee */
+.invite {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-10);
+}
+
+.inviteText {
+  display: grid;
+  gap: var(--space-5);
+  min-width: 0;
+}
+
+.inviteKicker {
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  color: var(--color-text-muted);
+}
+
+.inviteHead {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.invitePeople {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin: 0;
+  font-weight: var(--weight-semibold);
+  color: var(--color-text-strong);
+}
+
+/* The author's line breaks stay. */
+.inviteLede {
+  margin: 0;
+  max-width: var(--measure-prose);
+  line-height: var(--leading-relaxed);
+  white-space: pre-line;
+}
+
+.inviteParty {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.inviteAvatars {
+  display: inline-flex;
+  gap: var(--space-1);
+}
+
+.inviteMembers {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3) var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.inviteMembers li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.inviteMember {
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.inviteMember strong {
+  color: var(--color-text-strong);
+}
+
+.inviteMember span {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.inviteJoin {
+  display: grid;
+  gap: var(--space-3);
+  justify-items: start;
+  padding-top: var(--space-5);
+  border-top: var(--border-hair) solid var(--color-border);
+}
+
+.inviteJoin > * {
+  width: 100%;
+}
+
+.nameRow {
+  display: flex;
+  gap: var(--space-3);
+}
+
+.nameRow > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+@media (max-width: 720px) {
+  .invite,
+  .inviteMembers {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .invite {
+    gap: var(--space-5);
+  }
+
+  .nameRow {
+    flex-direction: column;
+  }
+
+  .nameRow > :first-child {
+    flex: none;
+  }
+}
+
 @media (max-width: 900px) {
   .homeGrid {
     grid-template-columns: minmax(0, 1fr);
@@ -272,6 +400,16 @@
 .rejoin {
   display: grid;
   gap: var(--space-3);
+}
+
+.rejoinCancel,
+.rejoinOpen {
+  justify-self: start;
+}
+
+.rejoinLead {
+  margin: 0;
+  color: var(--color-text-muted);
 }
 
 .rejoinList {

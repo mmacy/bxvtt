@@ -97,7 +97,7 @@ export class RejoinService {
     if (row === undefined) {
       throw new ApiError(
         'invite_invalid',
-        "That invite code doesn't match any table. Check the code with your referee.",
+        "That invite link doesn't work. Check it with the person who invited you.",
       );
     }
     return { id: str(row, 'id'), name: str(row, 'name') };
@@ -166,6 +166,7 @@ export class RejoinService {
   private async invitedGame(tableId: string): Promise<InvitedGame> {
     const { tables, personalAdventures } = this.ctx;
     const adventureId = strOrNull(tables.row(tableId) ?? { adventure_id: null }, 'adventure_id');
+    const game = tables.game(tableId)?.record;
     return {
       adventure: adventureId === null ? null : await personalAdventures.invited(tableId, adventureId),
       people: tables.people(tableId).flatMap(({ name }) => (name.trim() === '' ? [] : [name])),
@@ -174,6 +175,7 @@ export class RejoinService {
         .filter((member) => !member.dead)
         .map(({ name, class_id, class_name }) => ({ name, class_id, class_name })),
       phase: tables.phase(tableId),
+      mode: game === undefined || game.missing === true ? null : game.mode,
     };
   }
 

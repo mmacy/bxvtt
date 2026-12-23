@@ -3,6 +3,7 @@ import { useState, type FormEvent } from 'react';
 import { describeProblem, displayStringProblem, useIdentity } from '@/app';
 import { Avatar, Button, Field, Popover, TextInput, Tooltip, toast } from '@/ui';
 import { DeleteProfileDialog, SignOutDialog } from './ProfileDialogs';
+import { ReturnLinkDialog } from './ReturnLinkDialog';
 import { SoundMotionDialog } from './SoundMotionDialog';
 import styles from './home.module.css';
 import profileStyles from './profile.module.css';
@@ -106,11 +107,11 @@ export function ProfileForm({ onDone }: { onDone?: () => void }) {
 }
 
 /** A dialog that a button in the profile popover opens. */
-type ProfileDialog = 'sound' | 'sign-out' | 'delete';
+type ProfileDialog = 'return' | 'sound' | 'sign-out' | 'delete';
 
 /**
- * The user's avatar in the page header, which opens the profile form and the buttons that open the sound and motion
- * settings, sign out, and delete the profile. Each button closes the menu and opens its dialog.
+ * The user's avatar in the page header, which opens the profile form and the buttons that open the return link and
+ * the sound and motion settings, sign out, and delete the profile. Each button closes the menu and opens its dialog.
  */
 export function ProfileMenu() {
   const user = useIdentity((s) => s.user);
@@ -128,6 +129,7 @@ export function ProfileMenu() {
   return (
     <>
       <ProfilePopover open={open} onOpenChange={setOpen} onShow={show} />
+      <ReturnLinkDialog {...dialogProps('return')} />
       <SoundMotionDialog {...dialogProps('sound')} />
       <SignOutDialog {...dialogProps('sign-out')} />
       <DeleteProfileDialog {...dialogProps('delete')} />
@@ -174,6 +176,9 @@ function ProfilePopover({
     >
       <ProfileForm onDone={() => onOpenChange(false)} />
       <div className={profileStyles.actions}>
+        <Button size="sm" variant="ghost" icon="link" onClick={() => onShow('return')}>
+          Return link
+        </Button>
         <Button size="sm" variant="ghost" icon="sound" onClick={() => onShow('sound')}>
           Sound and motion
         </Button>

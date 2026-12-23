@@ -4,13 +4,25 @@
  * Features never call `fetch`. They call a method of {@link getApi} (or a hook in `app/` that does), and pass
  * any error to {@link describeProblem} or {@link reportError}.
  */
-import { BxvttClient, isProblem } from '@bxvtt/shared/client';
+import { BxvttClient, isProblem, type BxvttProblemError } from '@bxvtt/shared/client';
 import { displayString, type Problem, type ProblemAct } from '@bxvtt/shared/protocol';
 import { describeRejectionsText, diceIssueText } from '@bxvtt/shared/text';
 import { toast } from '@/ui';
 import { toParamMap } from './params';
 
-let client = new BxvttClient();
+/** Hears of every request that the server refused, with the token that the request had. */
+type ProblemListener = (error: BxvttProblemError, token: string | null) => void;
+let problemListener: ProblemListener | null = null;
+
+let client = new BxvttClient({ onProblem: (error, token) => problemListener?.(error, token) });
+
+/**
+ * Sets the one listener for the problems of every request, whichever feature sent it. The identity uses it to learn that the
+ * browser's sign-in ended.
+ */
+export function listenForProblems(listener: ProblemListener): void {
+  problemListener = listener;
+}
 
 /** The shared {@link BxvttClient}. It sends the stored user token with every request. */
 export function getApi(): BxvttClient {
@@ -104,8 +116,8 @@ const FIXED: Record<string, ProblemText> = {
     detail: 'Reload the page and try again.',
   },
   unauthorized: {
-    title: 'Your sign-in expired',
-    detail: 'Choose your name on the home page to continue.',
+    title: 'This browser is signed out',
+    detail: 'Open your return link to play here again.',
   },
   signed_out_elsewhere: {
     title: 'This browser is signed out',
@@ -132,8 +144,8 @@ const FIXED: Record<string, ProblemText> = {
     detail: 'Someone might have removed it. Reload the page to see the table as it is now.',
   },
   invite_invalid: {
-    title: "That invite code isn't valid",
-    detail: 'Check the link or code, or ask the referee for the current invite link.',
+    title: "That invite link doesn't work",
+    detail: 'Check the link, or ask the person who invited you for a new one.',
   },
   return_link_invalid: {
     title: "That return link doesn't work",

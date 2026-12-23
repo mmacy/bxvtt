@@ -23,7 +23,7 @@ const LicensePage = lazy(() =>
  * - `/`: the first page, with the person's games and tables, the adventures, and the field that opens a link.
  * - `/adventures/:adventureId`: what a player may read about an adventure, and the button that starts it.
  * - `/return`: where a return link leads. The link's secret is after `#`, and never in the path.
- * - `/join/:code`: joins a table by its invite link, asking a new visitor for a name first.
+ * - `/join/:code`: what an invite link is for, and joining it, asking a new visitor for a name first.
  * - `/tables/:tableId`: the table's lobby before the game starts, and the play screen after.
  * - `/license`: the Open Game License of the rules content, which every screen links to.
  * - `/kit` and `/kit/table`: the design system gallery and the table layout mock, for development.

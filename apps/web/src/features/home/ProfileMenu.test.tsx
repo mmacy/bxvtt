@@ -1,14 +1,18 @@
 import { BxvttProblemError } from '@bxvtt/shared/client';
 import type { Member, TableDetail, TableSummary, User } from '@bxvtt/shared/protocol';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { setApi, STORAGE_KEYS, useIdentity } from '@/app';
 import { createFakeApi, resetAppState, type FakeApi } from '@/app/testing/renderWithTable';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
+import { keepHostKey, readHostKey } from '@/features/adventures/hostKey';
+import { gameSummary, person } from '@/features/games/testing';
 import { KitProvider } from '@/ui';
 import { ProfileMenu } from './ProfileMenu';
+
+const SECRET = `bxr_${'s'.repeat(43)}`;
 
 const sam: User = {
   id: 'usr_bbbbbbbbbbbbbbbbbbbbbb',
@@ -101,33 +105,24 @@ describe('ProfileMenu', () => {
   });
 
   describe('sign out', () => {
-    it('says which tables Sam can come back to, then forgets him and goes home', async () => {
-      const moor = summary('Moor', {});
-      const ford = summary('Ford', { role: 'referee', member_count: 2 });
-      api.listTables.mockResolvedValue({ items: [moor, ford] });
-      api.getTable.mockResolvedValue(detail(ford, [member('Pip', 'player')]));
+    it('signs Sam out, forgets the host key, and goes home', async () => {
+      api.listTables.mockResolvedValue({ items: [gameSummary()] });
       api.signOut.mockResolvedValue(undefined);
+      keepHostKey('sesame');
       renderMenu(api);
       await openMenuItem('Sign out');
-
       const dialog = await screen.findByRole('alertdialog', { name: 'Sign out of this browser?' });
-      const back = await within(dialog).findByRole('list', { name: 'Tables you can come back to' });
-      expect(within(back).getByText('Moor')).toBeInTheDocument();
-      const stuck = within(dialog).getByRole('list', { name: "Tables you can't come back to" });
-      expect(within(stuck).getByText('Ford')).toBeInTheDocument();
-      expect(
-        within(dialog).getByText(/make another member a referee .+ or delete the table from its table menu/),
-      ).toBeInTheDocument();
-
+      expect(within(dialog).getByText(/^Your games and characters stay as they are/)).toBeInTheDocument();
       await userEvent.click(within(dialog).getByRole('button', { name: 'Sign out' }));
       expect(await screen.findByText('Home page')).toBeInTheDocument();
       expect(api.signOut).toHaveBeenCalledTimes(1);
       expect(useIdentity.getState()).toMatchObject({ status: 'anonymous', notice: null, lastName: null });
       expect(localStorage.getItem(STORAGE_KEYS.identity)).toBeNull();
+      expect(readHostKey()).toBeNull();
     });
 
-    it('says there is no way back for a user at no table, and works from the keyboard', async () => {
-      api.listTables.mockResolvedValue({ items: [] });
+    it('names the tables too at a table with a referee, and works from the keyboard', async () => {
+      api.listTables.mockResolvedValue({ items: [summary('Moor', {})] });
       renderMenu(api);
       const keys = user();
       await keys.tab();
@@ -136,15 +131,61 @@ describe('ProfileMenu', () => {
       screen.getByRole('button', { name: 'Sign out' }).focus();
       await keys.keyboard('{Enter}');
       const dialog = await screen.findByRole('alertdialog', { name: 'Sign out of this browser?' });
-      const text = await within(dialog).findByText(/You aren't at any table/);
-      // Nobody can reach the profile after this, so the dialog points to the way to remove it.
-      expect(text).toHaveTextContent(/cancel and choose Delete profile instead/);
+      expect(
+        await within(dialog).findByText(/^Your games, tables, and characters stay as they are/),
+      ).toBeInTheDocument();
       // Focus starts on Cancel, so Enter there keeps Sam signed in.
       expect(within(dialog).getByRole('button', { name: 'Cancel' })).toHaveFocus();
       await keys.keyboard('{Enter}');
       expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
       expect(useIdentity.getState().status).toBe('ready');
       expect(api.signOut).not.toHaveBeenCalled();
+    });
+
+    it('copies one return link, and shows it in a field when the browser refuses to copy', async () => {
+      api.listTables.mockResolvedValue({ items: [] });
+      api.createReturnLink.mockResolvedValue({ secret: SECRET });
+      const keys = user();
+      const write = vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValueOnce(new Error('denied'));
+      renderMenu(api);
+      await openMenuItem('Sign out');
+      const dialog = await screen.findByRole('alertdialog', { name: 'Sign out of this browser?' });
+      await keys.click(within(dialog).getByRole('button', { name: 'Copy link' }));
+      const field = await within(dialog).findByRole('textbox', { name: 'Return link' });
+      expect(field).toHaveValue(`${window.location.origin}/return#${SECRET}`);
+      expect(field).toHaveFocus();
+      await keys.click(within(dialog).getByRole('button', { name: 'Copy link' }));
+      expect(await screen.findAllByText('Return link copied')).not.toHaveLength(0);
+      expect(write).toHaveBeenCalledTimes(2);
+      expect(api.createReturnLink).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('the return link', () => {
+    it('makes a link, replaces it, and signs out the other browsers', async () => {
+      const secrets = ['a', 'b', 'c'].map((letter) => `bxr_${letter.repeat(43)}`);
+      for (const secret of secrets) api.createReturnLink.mockResolvedValueOnce({ secret });
+      api.turnOffReturnLinks.mockResolvedValue(undefined);
+      api.revokeReturnLinks.mockResolvedValue({ signed_out: 1 });
+      renderMenu(api);
+      await openMenuItem('Return link');
+      const dialog = await screen.findByRole('dialog', { name: 'Your return link' });
+      const field = within(dialog).getByRole('textbox', { name: 'Return link' });
+      await waitFor(() => expect(field).toHaveValue(`${window.location.origin}/return#${secrets[0]}`));
+      expect(within(dialog).getByText('Links you copied before still work.')).toBeInTheDocument();
+
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Replace link' }));
+      const replace = await screen.findByRole('alertdialog', { name: 'Replace your return link?' });
+      await userEvent.click(within(replace).getByRole('button', { name: 'Replace link' }));
+      await waitFor(() => expect(field).toHaveValue(`${window.location.origin}/return#${secrets[1]}`));
+      expect(api.turnOffReturnLinks).toHaveBeenCalledTimes(1);
+      expect(within(dialog).queryByText('Links you copied before still work.')).toBeNull();
+
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Sign out other browsers' }));
+      const others = await screen.findByRole('alertdialog', { name: 'Sign out other browsers?' });
+      await userEvent.click(within(others).getByRole('button', { name: 'Sign out other browsers' }));
+      expect(await screen.findAllByText('1 other browser signed out')).not.toHaveLength(0);
+      await waitFor(() => expect(field).toHaveValue(`${window.location.origin}/return#${secrets[2]}`));
     });
   });
 
@@ -170,6 +211,26 @@ describe('ProfileMenu', () => {
       expect(api.deleteMe).toHaveBeenCalledTimes(1);
       expect(await screen.findAllByText('Profile deleted')).not.toHaveLength(0);
       expect(useIdentity.getState()).toMatchObject({ status: 'anonymous', notice: null, lastName: null });
+    });
+
+    it('tells a person with games what happens to each, and forgets the host key', async () => {
+      const alone = gameSummary({ id: 'tbl_1', name: 'The Mill' });
+      const shared = gameSummary({ id: 'tbl_2', name: 'The Weir', people: [person('Ana'), person('Sam')] });
+      api.listTables.mockResolvedValue({ items: [alone, shared] });
+      api.deleteMe.mockResolvedValue(undefined);
+      keepHostKey('sesame');
+      renderMenu(api);
+      await openMenuItem('Delete profile');
+      const dialog = await screen.findByRole('alertdialog', { name: 'Delete your profile?' });
+      const deleted = await within(dialog).findByRole('list', { name: /^Only you play these games/ });
+      expect(within(deleted).getByText('The Mill')).toBeInTheDocument();
+      const left = within(dialog).getByRole('list', { name: 'You leave these games:' });
+      expect(within(left).getByText('The Weir')).toBeInTheDocument();
+      expect(within(dialog).getByText(/takes you out of every game/)).toBeInTheDocument();
+      expect(within(dialog).queryByText(/referee/)).toBeNull();
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Delete profile' }));
+      expect(await screen.findByText('Home page')).toBeInTheDocument();
+      expect(readHostKey()).toBeNull();
     });
 
     it('explains why the only referee of a table with players has to wait, with no delete button', async () => {

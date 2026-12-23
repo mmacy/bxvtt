@@ -206,16 +206,14 @@ test.describe('rejoining a table', () => {
     await openTable(sam.page, path);
     const before = await storedIdentity(sam.page);
 
-    // The dialog says how Sam gets back to this table before he confirms, from the keyboard.
+    // The dialog says what stays, and Sam confirms from the keyboard.
     await sam.page.getByRole('button', { name: 'Sam, your profile' }).focus();
     await sam.page.keyboard.press('Enter');
     await sam.page.getByRole('button', { name: 'Sign out' }).focus();
     await sam.page.keyboard.press('Enter');
     const confirm = sam.page.getByRole('alertdialog', { name: 'Sign out of this browser?' });
-    await expect(confirm.getByRole('list', { name: 'Tables you can come back to' })).toContainText(
-      'Round trip',
-    );
-    await expect(confirm).toContainText(`choose "I've played at this table before"`);
+    await expect(confirm).toContainText('Your games, tables, and characters stay as they are');
+    await expect(confirm.getByRole('button', { name: 'Copy link' })).toBeVisible();
     await screenshot(sam.page, 'sign-out-confirm');
     await confirm.getByRole('button', { name: 'Sign out' }).click();
 
@@ -226,7 +224,7 @@ test.describe('rejoining a table', () => {
     await expect(ruth.page.getByText('1 of 2 online')).toBeVisible();
     await expect(sdkClient(before.token).me()).rejects.toThrow();
 
-    // The way back the dialog promised works: Sam asks through the invite link, and Ruth lets him in.
+    // Sam copied no return link, so he comes back through the referee: he asks through the invite link, and Ruth lets him in.
     await sam.page.goto(`/join/${table.invite_code}`);
     await askToComeBack(sam.page);
     await requests(ruth.page).getByRole('button', { name: 'Approve' }).click();
@@ -488,7 +486,7 @@ test.describe('rejoining a table', () => {
     );
     crew.allowIssues(/401|Unauthorized/);
     await old.page.goto(table.path);
-    await expect(old.page.getByText('Choose your name to continue')).toHaveCount(0);
+    await expect(old.page.getByText('This browser is signed out')).toHaveCount(0);
     await expect(old.page.getByText(/signed in to this table from another browser/)).toBeVisible();
   });
 });

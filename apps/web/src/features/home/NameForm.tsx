@@ -2,6 +2,7 @@ import { LIMITS } from '@bxvtt/shared/protocol';
 import { useId, useState, type FormEvent } from 'react';
 import { describeProblem, displayStringProblem, useIdentity } from '@/app';
 import { Banner, Button, Field, TextInput } from '@/ui';
+import { SignedOutNotice } from './SignedOutNotice';
 import styles from './home.module.css';
 
 export interface NameFormProps {
@@ -18,7 +19,7 @@ export interface NameFormProps {
 /**
  * The form where a person picks the display name the table sees. It makes a user for a visitor, and names the one that the
  * browser already has.
- * After the server forgot a stored user, it explains that and prefills the old name. After a referee let the user
+ * After this browser was signed out, it says so and prefills the old name. After a referee let the user
  * back in from another browser, it explains how to come back in here instead, and leaves the name empty, so
  * nobody makes a second member with the same name by accident.
  */
@@ -37,7 +38,7 @@ export function NameForm({ title, description, submitLabel, onInvitePage = false
     event.preventDefault();
     const trimmed = name.trim();
     if (trimmed === '') {
-      setError('Enter your display name.');
+      setError('Enter your name.');
       return;
     }
     const invalid = displayStringProblem(trimmed, LIMITS.userName);
@@ -63,11 +64,7 @@ export function NameForm({ title, description, submitLabel, onInvitePage = false
         {title}
       </h2>
       {description && <p className={styles.formLead}>{description}</p>}
-      {notice === 'forgotten' && (
-        <Banner tone="info" title="Choose your name to continue">
-          Your previous sign-in is no longer stored on this server. Enter a name to create a new sign-in.
-        </Banner>
-      )}
+      {notice !== 'retired' && <SignedOutNotice invite={onInvitePage} />}
       {notice === 'retired' && (
         <Banner tone="info" title="You signed in from another browser">
           A referee approved a rejoin request for {lastName ?? 'you'} in another browser, which signed this

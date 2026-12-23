@@ -93,8 +93,7 @@ export function CreateTable() {
     const trimmed = name.trim();
     const chosen = person.trim();
     if (nameless) {
-      const wrong =
-        chosen === '' ? 'Enter your display name.' : displayStringProblem(chosen, LIMITS.userName);
+      const wrong = chosen === '' ? 'Enter your name.' : displayStringProblem(chosen, LIMITS.userName);
       setPersonError(wrong);
       if (wrong !== null) {
         personInput.current?.focus();

@@ -62,6 +62,8 @@ A link works in any number of browsers until its maker turns their links off, wh
 
 Deleting a user also deletes their sign-ins and return links. The server refuses both from the moment the deletion starts, and accepts them again if it fails. `sign-ins.ts` doesn't depend on return links.
 
+In the browser, any request can be the first to learn that a sign-in ended. `BxvttClient` reports each problem to its `onProblem` option, and `apps/web/src/app/identity.ts` then forgets the user and keeps the reason, which the home page, the invite page, and the page of a table show.
+
 In a game with no referee, a person can also come back through a friend, without their old sign-in. See [Coming back through a friend](#coming-back-through-a-friend).
 
 ## Command authorization
@@ -420,7 +422,7 @@ The game is won in the mode `victory` and lost in the mode `game_over`. It's als
 
 Home lists games without reading any of them from `bxapi`. With each accepted command, and whenever it loads a session, the server stores the place, the clock, the party, and the result in the game's record in `tables.game_json`. `GET /api/tables` builds each game's `card` from that record. `members.last_played_at` is when the person last acted in the game, or was connected to it and not away while someone acted. What a stand-in does for them doesn't count.
 
-Anyone who has the invite code can read `game` in the answer of `POST /api/rejoin/lookup`: the adventure's fields that a player may read before play, the names of the people, the names and classes of the living party, and the phase. The server copies each field by name.
+Anyone who has the invite code can read `game` in the answer of `POST /api/rejoin/lookup`: the adventure's fields that a player may read before play, the names of the people, the names and classes of the living party, the phase, and what the party is doing. The server copies each field by name.
 
 ### A person with no name
 
@@ -478,7 +480,7 @@ See [HTTP API, WebSocket, and SDK](reference/http-and-websocket.md) for the comp
 
 ## Game lifecycle
 
-1. **Home (`/` and `/join/:code`):** Users create a browser identity, create or join tables, or request to rejoin an existing table seat after a tunnel URL or browser change.
+1. **Home (`/` and `/join/:code`):** Users create a browser identity, create or join tables, or request to rejoin an existing table seat after a tunnel URL or browser change. The invite link of a game with no referee shows the game before anyone joins it. `/return` opens a return link: it takes the secret out of the address before it sends any request, keeps it in memory only, and asks for the link again after a reload.
 2. **Lobby:** Players roll or attach stored characters; the referee picks or uploads an adventure, adjusts the table settings, orders the roster, and starts a new `bxapi` session (or restores an existing save).
 3. **Active session:** The play shell adapts to `game.mode`: `town`, `exploring`, `encounter`, `battle`, `tactical`, `game_over`, and `victory`.
 4. **Saves and lobby return:** Manual saves and automatic milestone saves (`autosave`) persist in `bxapi`. Each save also records the table's seats, so restoring a save creates a fresh `bxapi` session from that snapshot and puts the recorded seats back by member ID; ending a game returns the table to its lobby while retaining all saves.

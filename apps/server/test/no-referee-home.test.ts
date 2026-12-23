@@ -388,6 +388,7 @@ describe('the invite page', () => {
           { name: 'Odo', class_id: 'fighter', class_name: 'Fighter' },
         ],
         phase: 'lobby',
+        mode: null,
       },
     };
     const answer = await look(invite_code);
@@ -402,6 +403,7 @@ describe('the invite page', () => {
     expect((await look(invite_code)).game).toMatchObject({
       party: [{ name: 'Wren' }],
       phase: 'playing',
+      mode: 'town',
     });
     expect((await look(invite_code)).game?.party).toHaveLength(1);
   });
