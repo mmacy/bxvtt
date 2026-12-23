@@ -9,6 +9,7 @@ import { useCombatStage } from '@/app/combatStage';
 import { ActionBar } from '@/ui';
 import { BattleBoard } from './BattleBoard';
 import { CombatActions } from './CombatActions';
+import { MeetingAnnouncer } from './encounterEnd';
 import { EncounterPanel } from './EncounterPanel';
 import { acceptAll } from './judge.fixtures';
 import { resetJudgements } from './judge';
@@ -136,6 +137,36 @@ describe('the opening of an encounter', () => {
     expect(openingFrom([met]).monstersSurprised).toBe(true);
     const after = { ...entryAfter(snapshot), seq: met.seq + 1, revision: met.revision + 1 };
     expect(openingFrom([met, after]).monstersSurprised).toBe(false);
+  });
+});
+
+describe('the meeting, read out', () => {
+  it('waits for no game state, and goes when the encounter is over', () => {
+    const snapshot = alone('encounter');
+    const met = snapshot.game;
+    const exploring = fixtureSnapshot('exploring', 'player').game;
+    if (!met || !exploring) throw new Error('The fixture has no game.');
+    snapshot.game = { ...exploring, session_id: met.session_id };
+    const { store, container } = renderWithTable(<MeetingAnnouncer />, { snapshot, api: fakeApi() });
+    const entry = entryAfter(snapshot, {
+      events: [
+        { event_type: 'encounter_started', code: 'encounter.started', monster_name: 'goblin', count: 2 },
+      ] as never,
+    });
+    const read = () => container.querySelector('[aria-live="polite"]')?.textContent ?? '';
+    const receive = (message: Parameters<ReturnType<typeof store.getState>['receive']>[0]) =>
+      act(() => store.getState().receive(message));
+    receive({ type: 'feed', entry });
+    // Another entry, such as an autosave's, can come before the game that has the encounter.
+    receive({ type: 'feed', entry: { ...entryAfter(snapshot), seq: entry.seq + 1 } });
+    expect(read()).toMatch(/goblin/);
+    receive({ type: 'game', game: { ...met, revision: entry.revision + 1 } });
+    expect(read()).toMatch(/goblin/);
+    receive({
+      type: 'game',
+      game: { ...exploring, session_id: met.session_id, revision: entry.revision + 2 },
+    });
+    expect(read()).toBe('');
   });
 });
 

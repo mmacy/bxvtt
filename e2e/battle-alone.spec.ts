@@ -99,13 +99,14 @@ for (const { size, height } of [
     // Every row that waits stays in view while one member's choices are open.
     await page.keyboard.press('2');
     await expect(board.getByRole('region', { name: /^Declare for / })).toBeVisible();
-    const edge = await board.boundingBox();
+    const foot = await board.locator('> footer').boundingBox();
     const standing = (await client.getGame(tableId)).view.party.filter((member) => member.current_hp > 0);
     for (const { name } of standing) {
       const row = await declarationRow(page, name).boundingBox();
-      const bottom = (edge?.y ?? 0) + (edge?.height ?? 0);
-      // The first line of the row, with its button.
-      expect((row?.y ?? Infinity) + 30, `${name}'s row is in view`).toBeLessThanOrEqual(bottom);
+      expect(
+        (row?.y ?? Infinity) + (row?.height ?? 0),
+        `${name}'s row is above the footer`,
+      ).toBeLessThanOrEqual((foot?.y ?? 0) + 1);
     }
     await page.screenshot({ path: test.info().outputPath(`board-${size}-choices.png`) });
   });

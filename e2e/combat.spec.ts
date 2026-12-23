@@ -237,7 +237,9 @@ test.describe('encounters', () => {
     const distance = async () => /(\d+) feet away/.exec(await goblinCard.innerText())?.[1];
     const first = await distance();
 
-    // A round of running: the strip plays it, and the panel keeps the round before until the playback rests.
+    // A round of running, with the column folded: the panel over the map plays it, and keeps the round before until the
+    // playback rests. Beside the story, the story tells the round and nothing plays.
+    await sam.page.getByRole('button', { name: 'Collapse the room and story' }).click();
     await panel
       .getByRole('list', { name: 'Encounter actions' })
       .getByRole('button', { name: 'Keep running' })
@@ -387,7 +389,7 @@ test.describe('waiting on indifferent monsters', () => {
     return { ruth, sam, ann, tableId };
   }
 
-  test('the encounter panel says what a wait did, for the caller and the other player (R-517)', async ({
+  test('the story beside the encounter says what a wait did, for the caller and the other player (R-517)', async ({
     crew,
   }) => {
     const { sam, ann, tableId } = await countingRoom(crew);
@@ -398,7 +400,9 @@ test.describe('waiting on indifferent monsters', () => {
       .click();
     await waitForGame(sam.client, tableId, (game) => game.revision > before, 'the wait to apply');
     for (const actor of [sam, ann])
-      await expect(encounterPanel(actor.page)).toContainText(/The party waits\. \S/);
+      await expect(
+        actor.page.getByRole('region', { name: 'Story' }).getByText(/The party waits\. \S/),
+      ).toBeVisible();
     await shot(ann.page, 'wait-indifferent');
   });
 
@@ -1700,7 +1704,7 @@ test('a round plays with the whole track and strip in view, however far down the
   const game = await meetGoblinsUpTheCorridor({ ruth, tableId });
   await send(sam.client, tableId, { command_type: 'engage_battle' });
   const { page } = sam;
-  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.setViewportSize({ width: 1440, height: 700 });
   await openTable(page, setup.path);
   const board = battleBoard(page);
   const inView = async () => {
@@ -1850,8 +1854,8 @@ test.describe('the end of a battle (#86)', () => {
     // Sam's second tab didn't wait for him: its playback ended, and it shows the summary.
     const secondSummary = second.getByRole('region', { name: 'The goblins are beaten' });
     await expect(secondSummary).toBeVisible({ timeout: 30_000 });
-    // The summary moved focus to Replay last round, not Sam, so its tooltip stays shut and leaves the summary clear.
-    await expect(secondSummary.getByRole('button', { name: 'Replay last round' })).toBeFocused();
+    // The summary moved focus to what to do next, which is to take what the goblins left.
+    await expect(secondSummary.getByRole('button', { name: /^(Pick up|Take)/ }).first()).toBeFocused();
     await expect(second.getByRole('tooltip')).toHaveCount(0);
     await second.close();
 
@@ -1862,21 +1866,22 @@ test.describe('the end of a battle (#86)', () => {
     await expect(annSummary.getByRole('button', { name: 'Replay last round' })).toBeVisible();
     await expect(annSummary.getByRole('button', { name: 'Pause', exact: true })).toHaveCount(0);
 
-    // Ruth skips with the action bar's Skip playback, and focus moves to Replay last round (E-19).
+    // Ruth skips with the action bar's Skip playback, and focus moves to what to do next (E-19).
     const ruthBar = ruth.page.getByRole('toolbar', { name: 'Party actions' });
     await ruthBar.getByRole('button', { name: /^Skip playback/ }).click({ timeout: 30_000 });
     await expect(
       ruth.page
         .getByRole('region', { name: 'The goblins are beaten' })
-        .getByRole('button', { name: 'Replay last round' }),
+        .getByRole('button', { name: /^(Pick up|Take)/ })
+        .first(),
     ).toBeFocused();
 
     // Sam skips with Esc. The summary takes the board's place at the board's width and stays, and focus, which
-    // was on the page, moves to Replay last round.
+    // was on the page, moves to what the goblins left.
     await sam.page.keyboard.press('Escape');
     const summary = sam.page.getByRole('region', { name: 'The goblins are beaten' });
     await expect(summary).toBeVisible();
-    await expect(summary.getByRole('button', { name: 'Replay last round' })).toBeFocused();
+    await expect(summary.getByRole('button', { name: /^(Pick up|Take)/ }).first()).toBeFocused();
     await expect(battleBoard(sam.page)).toHaveCount(0);
     await expect(sam.page.getByRole('banner').getByText('Exploring', { exact: true })).toBeVisible();
     expect(Math.round((await summary.boundingBox())?.width ?? 0)).toBe(width);
@@ -2284,7 +2289,7 @@ async function openTab(page: Page, name: string, tab: string): Promise<Locator> 
   const composer = page.getByRole('region', { name: `Declare for ${name}` });
   if ((await composer.count()) === 0)
     await declarationRow(page, name)
-      .getByRole('button', { name: /^(Actions|Change)$/ })
+      .getByRole('button', { name: /^(Actions for|Change) / })
       .click();
   await composer
     .getByRole('radiogroup', { name: `What ${name} does this round` })
@@ -2328,7 +2333,10 @@ test.describe('choosing which monster a blow lands on (spec 218, section 1)', ()
     });
     const row = declarationRow(sam.page, 'Flarg');
     await expect(row).toContainText('Attack Goblin 2 with a sword');
-    await expect(row.getByRole('button', { name: 'Change' })).toBeFocused();
+    // Tinks is next to declare, so her choices open with focus on the first one that works.
+    await expect(
+      sam.page.getByRole('region', { name: 'Declare for Tinks' }).locator('button:focus'),
+    ).toBeVisible();
     expect(Math.abs((await height()) - shut)).toBeLessThanOrEqual(1);
 
     // The trigger names the chosen goblin, and "Any goblin" takes the blow back to the group.

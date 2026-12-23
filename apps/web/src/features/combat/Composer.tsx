@@ -431,7 +431,9 @@ export function Composer({
   const refusal = current && refusals.length > 0 ? refusals.join(' ') : null;
 
   // The composer comes into view when it opens. The board scrolls so that the member's row, with its name, stays in
-  // view between the header and the footer, and the composer follows it (D-8).
+  // view between the header and the footer, and the composer follows it (D-8). Where they fit, the rows after it that wait
+  // for a declaration come into view too. The choices can grow once bxapi has judged them, so it looks again then.
+  const waits = judged.pending;
   const section = useRef<HTMLElement>(null);
   useEffect(() => {
     const node = section.current;
@@ -442,20 +444,25 @@ export function Composer({
       const box = row.getBoundingClientRect();
       const head = board.querySelector(':scope > header')?.getBoundingClientRect().bottom ?? view.top;
       const foot = board.querySelector(':scope > footer')?.getBoundingClientRect().top ?? view.bottom;
+      const top = Math.max(view.top, head);
+      const bottom = Math.min(view.bottom, foot);
+      const waiting = [...board.querySelectorAll('[data-to-declare]')].map(
+        (each) => each.closest('li')?.getBoundingClientRect().bottom ?? 0,
+      );
+      const last = Math.max(box.bottom, ...waiting);
       board.scrollTop += revealDelta(
         box.top,
-        box.bottom,
-        Math.max(view.top, head),
-        Math.min(view.bottom, foot),
+        last - box.top <= bottom - top ? last : box.bottom,
+        top,
+        bottom,
       );
       return;
     }
     node?.scrollIntoView?.({ block: 'nearest' });
-  }, []);
+  }, [waits]);
 
   // The person acts next on the first choice, so focus goes there once bxapi has said which choices are open. Until then
   // it rests on the composer, where Enter does nothing. Someone who writes in a field elsewhere keeps their place.
-  const waits = judged.pending;
   const placed = useRef(false);
   useEffect(() => {
     if (placed.current) return;

@@ -216,15 +216,18 @@ export function MeetingAnnouncer() {
   const ctx = useTextContext();
   const met = useEncounter() !== null;
   const lastSeq = feed.at(-1)?.seq ?? 0;
-  const [read, setRead] = useState({ seq: lastSeq, text: '' });
+  // The meeting's entry can arrive before the game that has the encounter, so its text waits for nothing.
+  const [read, setRead] = useState({ seq: lastSeq, text: '', met });
   if (lastSeq > read.seq) {
     const texts = feed.flatMap((entry) =>
       entry.kind === 'game' && entry.seq > read.seq ? meetingTexts(entry, ctx) : [],
     );
-    setRead({ seq: lastSeq, text: texts.length > 0 ? texts.join(' ') : met ? read.text : '' });
+    setRead({ ...read, seq: lastSeq, ...(texts.length > 0 && { text: texts.join(' ') }) });
+  } else if (met !== read.met) {
+    setRead({ ...read, met, ...(!met && { text: '' }) });
   }
   // Once the encounter is over, the region is empty, so nobody reads of creatures that are gone.
-  return <StageLiveRegion className="visually-hidden">{met ? read.text : ''}</StageLiveRegion>;
+  return <StageLiveRegion className="visually-hidden">{read.text}</StageLiveRegion>;
 }
 
 /** What a game entry says about a meeting that it holds, or nothing. */

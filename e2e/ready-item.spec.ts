@@ -74,7 +74,7 @@ async function weaponChoices(page: Page, name: string): Promise<string[]> {
   const composer = page.getByRole('region', { name: `Declare for ${name}` });
   if ((await composer.count()) === 0) {
     await declarationRow(page, name)
-      .getByRole('button', { name: /^(Actions|Change)$/ })
+      .getByRole('button', { name: /^(Actions for|Change) / })
       .click();
   }
   await composer.getByRole('radio', { name: 'Attack' }).click();
@@ -217,7 +217,7 @@ test('with readying free, a fighter readies the bow between rounds and shoots it
   await expect(battleBoard(sam.page)).toHaveAccessibleName(/^Battle, round 1/);
 
   await declarationRow(sam.page, 'Wren')
-    .getByRole('button', { name: /^(Actions|Change)$/ })
+    .getByRole('button', { name: /^(Actions for|Change) / })
     .click();
   const composer = sam.page.getByRole('region', { name: 'Declare for Wren' });
   await expect(composer.getByRole('radio', { name: 'Ready' })).toHaveCount(0);
