@@ -331,7 +331,10 @@ function transmit(
       if (isProblem(error, 'revision_conflict') && walk !== undefined) {
         // The walk says so itself, and only while it is on screen.
         await refreshGame(store);
-        return { status: 'conflict' };
+        const actedFirst = error.problem.acted_first;
+        return actedFirst === undefined
+          ? { status: 'conflict' }
+          : { status: 'conflict', walkOver: { stoppedBy: null, actedFirst } };
       }
       if (isProblem(error, 'revision_conflict')) {
         const noReferee = state.table?.kind === 'no_referee';

@@ -404,19 +404,26 @@ describe('a walk', () => {
   it('names who stopped it or acted first, and says nothing of a walk that is over', async () => {
     const { change, walk, over, store, snapshot, api } = setup();
     const friend = snapshot.table.members.find((member) => member.user_id !== snapshot.user.id);
-    const refuse = (fields: object) => () => {
-      throw new BxvttProblemError({
-        type: 'about:blank',
-        title: 'x',
-        detail: 'x',
-        status: 409,
-        code: 'walk_stopped',
-        ...fields,
-      } as never);
-    };
+    const refuse =
+      (fields: object, code = 'walk_stopped') =>
+      () => {
+        throw new BxvttProblemError({
+          type: 'about:blank',
+          title: 'x',
+          detail: 'x',
+          status: 409,
+          code,
+          ...fields,
+        } as never);
+      };
     change.push({ on: 1, answer: refuse({ stopped_by: friend?.user_id }) });
     change.push({ on: 2, answer: refuse({ acted_first: { user_id: friend?.user_id, seq: 1 } }) });
-    change.push({ on: 3, answer: refuse({}) });
+    change.push({
+      on: 3,
+      answer: refuse({ acted_first: { user_id: friend?.user_id, seq: 1 } }, 'revision_conflict'),
+    });
+    change.push({ on: 4, answer: refuse({}, 'revision_conflict') });
+    change.push({ on: 5, answer: refuse({}) });
     store.setState({ feed: [] });
     await walk();
     await over();
@@ -424,6 +431,12 @@ describe('a walk', () => {
     await walk();
     await over();
     expect(useActionLine.getState().notice).toBe(`${friend?.name} acted first.`);
+    await walk();
+    await over();
+    expect(useActionLine.getState().notice).toBe(`${friend?.name} acted first.`);
+    await walk();
+    await over();
+    expect(useActionLine.getState().notice).toBe('The game changed before you acted.');
     let answer: () => void = () => {};
     const refused = api.sendCommand.getMockImplementation();
     api.sendCommand.mockImplementationOnce(async (...step) => {
