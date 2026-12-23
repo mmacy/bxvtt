@@ -7,10 +7,13 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './support/fixtures';
 import { BELL_TEXT_MARKERS, findLeaks } from './support/privacy';
-import { ADVENTURES, enterDungeon, openTable, setupTable, waitForGame, openStory } from './support/table';
+import { ADVENTURES, enterDungeon, openTable, setupTable, waitForGame } from './support/table';
 
-/** The pane's width at its default, and the splitter's bounds at 1440 px with the dock at 380 px. */
-const PANE = { default: 520, min: 360, covered: 1440 - 52 - 380 - 2 };
+/**
+ * The pane's width at its default, and the splitter's bounds at 1440 px with the dock at 380 px and the page column
+ * folded into its strip. With the column open, 1440 px has no room for the pane.
+ */
+const PANE = { default: 520, min: 360, covered: 1440 - 52 - 52 - 380 - 2 };
 
 /** The module as a pane beside the map, which it is at 1280 px and wider. */
 const pane = (page: Page) => page.getByRole('complementary', { name: 'Adventure module' });
@@ -37,7 +40,7 @@ test('a referee reads the adventure module in the lobby and in play, and a playe
   crew,
 }) => {
   test.slow();
-  const ruth = await crew.person('Ruth', { record: true });
+  const ruth = await crew.person('Ruth', { record: true, pageCollapsed: true });
   const sam = await crew.person('Sam', { record: true });
   const { table, path } = await setupTable({
     referee: ruth,
@@ -170,7 +173,7 @@ test('in play the module is a pane beside the map from 1280 px, with a splitter,
   crew,
 }) => {
   test.slow();
-  const ruth = await crew.person('Ruth');
+  const ruth = await crew.person('Ruth', { pageCollapsed: true });
   const sam = await crew.person('Sam');
   const { path } = await setupTable({
     referee: ruth,
@@ -198,7 +201,7 @@ test('in play the module is a pane beside the map from 1280 px, with a splitter,
     expect(await width(stage)).toBe(PANE.covered - PANE.default);
     // The map and the dock stay usable: a click on either leaves the module open.
     await stage.click({ position: { x: 40, y: 40 } });
-    await openStory(page);
+    await page.getByRole('tablist', { name: 'Table panels' }).getByRole('tab', { name: 'Journal' }).click();
     await expect(module).toBeVisible();
     await page.getByRole('tablist', { name: 'Table panels' }).getByRole('tab', { name: 'Party' }).click();
     await expect(module).toBeVisible();
@@ -361,7 +364,7 @@ test('in play the module is a pane beside the map from 1280 px, with a splitter,
 test('in the lobby at 1280 px the module is a pane that keeps the adventure card near the top', async ({
   crew,
 }) => {
-  const ruth = await crew.person('Ruth');
+  const ruth = await crew.person('Ruth', { pageCollapsed: true });
   const { path } = await setupTable({ referee: ruth, start: false });
   const { page } = ruth;
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -441,7 +444,7 @@ test('in play the hooks add to the journal, and the referee’s own acts on the 
   crew,
 }) => {
   test.slow();
-  const ruth = await crew.person('Ruth');
+  const ruth = await crew.person('Ruth', { pageCollapsed: true });
   const sam = await crew.person('Sam');
   const { table, path } = await setupTable({
     referee: ruth,
@@ -498,7 +501,7 @@ test('in play the hooks add to the journal, and the referee’s own acts on the 
 test('with the module closed the lobby lays out its columns by the window, as it did before the pane', async ({
   crew,
 }) => {
-  const ruth = await crew.person('Ruth');
+  const ruth = await crew.person('Ruth', { pageCollapsed: true });
   const { path } = await setupTable({ referee: ruth, start: false });
   const { page } = ruth;
   await openTable(page, path);

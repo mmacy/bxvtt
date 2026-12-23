@@ -1,6 +1,6 @@
 # bxvtt
 
-bxvtt is a browser-based virtual tabletop for the 1981 B/X (Basic and Expert) fantasy adventure rules. A referee and players connect in their browsers to share one dungeon map, marching order, chat story, and party. The [bxapi](https://github.com/mmacy/bxapi) rules engine enforces the B/X rules, rolls every die, and stores characters, adventures, sessions, and saves, while bxvtt provides the multiplayer table around it.
+bxvtt is a browser-based virtual tabletop for the 1981 B/X (Basic and Expert) fantasy adventure rules. A referee and players connect in their browsers to share one dungeon map, marching order, chat, and party. The [bxapi](https://github.com/mmacy/bxapi) rules engine enforces the B/X rules, rolls every die, and stores characters, adventures, sessions, and saves, while bxvtt provides the multiplayer table around it.
 
 ![A party of four exploring the first level of The Drowned Bell, with the room and the story at the left, a treasure in the room, and the marching order at the right](docs/images/explore.webp)
 

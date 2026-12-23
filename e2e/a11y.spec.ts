@@ -515,7 +515,8 @@ test.describe('axe with the adventure module open', () => {
   }
 
   test('the pane beside the map, then covering it, in play', async ({ crew }, testInfo) => {
-    const staged = await stagedTable(crew, 'exploring');
+    // The pane fits beside the map at 1440 px with the page column folded.
+    const staged = await stagedTable(crew, 'exploring', { pageCollapsed: true });
     const { page } = staged.ruth;
     await openTable(page, staged.path);
     await settle(page, 'exploring');

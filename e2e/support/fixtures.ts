@@ -38,6 +38,8 @@ export interface PersonOptions {
    * fight through each row's one-click action has one in round 1. A spec about the default passes `false`.
    */
   suggestActions?: boolean;
+  /** Whether the page column with the room and the story starts folded, for a spec about a wide stage. */
+  pageCollapsed?: boolean;
 }
 
 /** One person at the table: a user, an SDK client, and a browser. */
@@ -199,6 +201,7 @@ async function newActor(browser: Browser, name: string, options: PersonOptions):
                 playbackSpeed: options.playbackSpeed ?? 'fastest',
                 startPaused: options.startPaused ?? false,
                 suggestActions: options.suggestActions ?? true,
+                pageCollapsed: options.pageCollapsed ?? false,
               }),
             },
             ...(user !== null && token !== null

@@ -3,11 +3,12 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   TOWN_PLACE,
   placeKey,
+  setPageCollapsed,
   useAction,
+  useGameMode,
   usePlaceNews,
   usePlayerTextContext,
   usePlayerView,
-  usePreferences,
   useShortcut,
   useShownMode,
 } from '@/app';
@@ -95,9 +96,9 @@ export function RoomBlock() {
   const place = usePlaceNow();
   const things = useThings();
   const mode = useShownMode();
+  const now = useGameMode();
   const text = usePlayerTextContext();
   const news = usePlaceNews((s) => s.news);
-  const setPreference = usePreferences((s) => s.set);
   const titleId = useId();
   const title = useRef<HTMLHeadingElement>(null);
   const body = useRef<HTMLDivElement>(null);
@@ -132,12 +133,14 @@ export function RoomBlock() {
       ? `You can't do this while ${met.text} ${met.plural ? 'are' : 'is'} here.`
       : null;
   const fighting = mode === 'battle' || mode === 'tactical';
+  // The view is ahead of a round that still plays, so what a fight left behind waits for the fight's end on screen.
+  const listed = things !== null && things.rows > 0 && !(fighting && now !== mode);
   const hasText = place.text.trim() !== '';
   return (
     <section className={styles.room} aria-labelledby={titleId} data-room="">
       <RoomShortcut
         run={() => {
-          setPreference('pageCollapsed', false);
+          setPageCollapsed(false);
           setFocusTitle((n) => n + 1);
         }}
       />
@@ -157,7 +160,7 @@ export function RoomBlock() {
         )}
         <PageFoldButton className={styles.roomFold} />
       </header>
-      {(hasText || (things !== null && things.rows > 0)) && (
+      {(hasText || listed) && (
         <div
           ref={body}
           className={styles.roomBody}
@@ -176,7 +179,7 @@ export function RoomBlock() {
               />
             </Parchment>
           )}
-          {things !== null && things.rows > 0 && <ThingsList things={things} blocked={blocked} />}
+          {listed && <ThingsList things={things} blocked={blocked} />}
         </div>
       )}
     </section>

@@ -16,6 +16,7 @@ export {
 export type { DescribeOptions, DisplayStringIssue, ProblemMessage } from './api';
 export { isRetiredToken, isSignedOut, useCurrentUser, useIdentity } from './identity';
 export type { IdentityState, IdentityStatus } from './identity';
+export { setPageCollapsed, usePageCollapsed } from './pageFold';
 export { DEFAULT_PREFERENCES, PLAYBACK_SPEEDS, usePreferences, useReduceMotion } from './preferences';
 export { AppKitProvider } from './AppKitProvider';
 export { DOCS_URL, LICENSE_PATH, LicenseLink, SiteInfo } from './SiteInfo';

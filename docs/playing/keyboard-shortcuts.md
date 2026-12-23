@@ -17,7 +17,7 @@ Press `?` on any screen to inspect the shortcuts active right now, or press `Ctr
 | `B` | Open or close the rules reference. |
 | `Ctrl+S` | Save the game immediately. |
 | `Alt+1`, `Alt+3` | Open the **Party** or **Journal** dock tab. In a battle on a grid, `Alt+1` opens the **Battle** tab, which replaces **Party**. |
-| `Alt+2` | Go to the story. |
+| `Alt+2` | Fold the room and story into a strip, or open them. On a phone, open the **Story** tab. |
 | `Alt+4` | Open the **Referee** dock tab (referee with the referee lens on). |
 | `Shift+L` | Turn the referee lens on or off (referee only). |
 | `Shift+M` | Open or close the adventure module (referee with the referee lens on). |

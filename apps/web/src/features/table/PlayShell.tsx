@@ -1,5 +1,6 @@
 import { Suspense, lazy, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
+  setPageCollapsed,
   getApi,
   useAction,
   useAdventureBook,
@@ -12,6 +13,7 @@ import {
   useIsReferee,
   useLensSwitch,
   usePartyLocation,
+  usePageCollapsed,
   usePreferences,
   useRefereeLens,
   useRefereePerson,
@@ -257,7 +259,7 @@ export function PlayShell() {
   const pageFits = usePageFits();
   const mode = useHeldMode();
   const compact = useCompactBattle();
-  const pageCollapsed = usePreferences((s) => s.pageCollapsed);
+  const pageCollapsed = usePageCollapsed();
   const storedTab = usePreferences((s) => s.dockTab);
   const [dockDrawerOpen, setDockDrawerOpen] = useState(false);
   // Where the dock is a drawer, a battle on the grid uses the battle sheet over the board, so the drawer has no
@@ -317,7 +319,7 @@ function PlayLayout({
   const dockCollapsed = usePreferences((s) => s.dockCollapsed);
   const bookWidth = usePreferences((s) => s.bookWidth);
   const bookCovered = usePreferences((s) => s.bookCovered);
-  const pageCollapsed = usePreferences((s) => s.pageCollapsed);
+  const pageCollapsed = usePageCollapsed();
   const setPreference = usePreferences((s) => s.set);
   const pageFits = usePageFits();
   const noReferee = useNoReferee();
@@ -369,7 +371,7 @@ function PlayLayout({
   }
   useEffect(() => {
     if (!diceOpen) return;
-    if (pageFits) setPreference('pageCollapsed', false);
+    if (pageFits) setPageCollapsed(false);
     else setPreference('dockTab', 'story');
   }, [diceOpen, pageFits, setPreference]);
 
@@ -439,7 +441,7 @@ function PlayLayout({
         topBar={<ShellTopBar />}
         page={<PlayPage />}
         pageCollapsed={pageCollapsed}
-        onPageCollapsedChange={(collapsed) => setPreference('pageCollapsed', collapsed)}
+        onPageCollapsedChange={setPageCollapsed}
         pageNote={<PageNote />}
         // The phone battle view covers the stage, and the map tools have nothing to act on.
         toolRail={
@@ -479,10 +481,7 @@ function PlayLayout({
         <DockTabShortcut key={id} tab={id} onSelect={selectTab} />
       ))}
       {pageFits && (
-        <PageShortcut
-          collapsed={pageCollapsed}
-          onToggle={() => setPreference('pageCollapsed', !pageCollapsed)}
-        />
+        <PageShortcut collapsed={pageCollapsed} onToggle={() => setPageCollapsed(!pageCollapsed)} />
       )}
       <ShellShortcuts />
       <UnreadGameLens />

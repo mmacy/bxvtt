@@ -10,7 +10,7 @@ The story tells what happens at the table, the journal keeps what the party has 
 
 ## Read the story
 
-The story is the column under the room, on the left of the play screen. It lists game events, messages, dice rolls, and notices, newest last. Press `Alt+2` to go to it from anywhere. If you folded the column, the strip counts the new entries and messages. On a phone, the story is a tab in the table panels.
+The story is the column under the room, on the left of the play screen. It lists game events, messages, dice rolls, and notices, newest last. Press `Alt+2` to fold the column into a strip or open it again. The strip counts the new entries and messages. In a window narrower than 770 pixels, the column starts folded. On a phone, the story is a tab in the table panels.
 
 What the game reports is in plain type, one line for each thing that happens. The adventure's own words are in the book's type. When several members do the same thing, one line names them all. A brass rule marks what your last action brought, and a **New entries** divider marks where you stopped reading.
 

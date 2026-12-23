@@ -124,10 +124,13 @@ export function closeEncounter(
     }
     useEncounterEnd.getState().close(afterSeq);
     if (focused === null) return;
-    // The scene panel shows once the stage renders the mode after the encounter.
+    // On a phone the scene panel shows once the stage renders the mode after the encounter. Elsewhere the room heads the
+    // page column, beside the stage.
     requestAnimationFrame(() => {
-      const title = stage?.querySelector<HTMLElement>('[data-scene-title]') ?? null;
-      if (title !== null && title.closest('[hidden]') === null) title.focus();
+      const title = [...document.querySelectorAll<HTMLElement>('[data-scene-title]')].find(
+        (each) => each.closest('[hidden]') === null,
+      );
+      if (title !== undefined) title.focus();
       else stage?.focus();
     });
   });

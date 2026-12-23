@@ -8,7 +8,7 @@ slug: /
 
 # bxvtt
 
-bxvtt is a browser-based virtual tabletop for the 1981 B/X (Basic and Expert) fantasy adventure rules. A referee and players connect from their browsers to share a dungeon map, marching order, chat story, character sheets, and rules compendium.
+bxvtt is a browser-based virtual tabletop for the 1981 B/X (Basic and Expert) fantasy adventure rules. A referee and players connect from their browsers to share a dungeon map, marching order, chat, character sheets, and rules compendium.
 
 ![A party of four exploring the first level of The Drowned Bell, with the room and the story at the left, a treasure in the room, and the marching order at the right](images/explore.webp)
 
