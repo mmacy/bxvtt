@@ -322,7 +322,8 @@ function replaceUserReferences(db: Database, userId: string): Omit<ReplacedRefer
  * 3. In the tables that remain, including tables the user left before, what the user wrote stays, but under an
  *    unassigned user ID (see {@link replaceUserReferences}).
  * 4. Their characters, their ability rolls, and the user are deleted, and their characters are deleted from bxapi
- *    too. A game in progress keeps a copy of each character, so the character stays in that game.
+ *    too. A game in progress keeps a copy of each character, so the character stays in that game. Their own adventures
+ *    are removed, and one that another person's game refers to is deleted when that game goes.
  *
  * If a leave fails, or the step that deletes the rows fails, the user's token works again and the error passes on,
  * so the user can try again. The tables the user already left stay left, and a table already deleted stays
@@ -368,6 +369,7 @@ export async function deleteUser(ctx: Context, userId: string): Promise<void> {
   for (const tableId of replaced.declarations) ctx.game.broadcastState(tableId);
   // bxapi has no ability roll deletion. A character deletion that fails is tried again later (see BxapiJanitor).
   for (const id of characterIds) await ctx.janitor.remove('character', id);
+  await ctx.personalAdventures.purge();
 }
 
 /**
@@ -407,6 +409,13 @@ function deleteUserRows(db: Database, userId: string): ReplacedReferences {
     db.run('DELETE FROM members WHERE user_id = ?', userId);
     db.run('DELETE FROM characters WHERE owner_user_id = ?', userId);
     db.run('DELETE FROM ability_rolls WHERE owner_user_id = ?', userId);
+    // Their adventures go as if they had removed them, so a game that others still play keeps its own.
+    db.run(
+      `UPDATE personal_adventures SET owner_user_id = NULL, removed_at = coalesce(removed_at, ?)
+        WHERE owner_user_id = ?`,
+      now(),
+      userId,
+    );
     // Deleting the user also deletes their retired tokens.
     db.run('DELETE FROM users WHERE id = ?', userId);
     return { ...result, rosters };

@@ -22,9 +22,11 @@ const PATHS: Record<BxapiResourceKind, string> = {
  *   restores.
  * - Resources whose deletion failed while bxapi was down, such as the saves, sessions, and uploads of a deleted
  *   table. The server remembers each one and tries again.
+ * - A person's own adventure that the person removed, once no game refers to it.
  *
  * It never deletes what a table, a save, or a user can still reach: a table's current session, a save in the
- * table's list, an uploaded adventure of a table that still exists, or a character its owner keeps.
+ * table's list, an uploaded adventure of a table that still exists, a person's own adventure that the person keeps or
+ * a game refers to, or a character its owner keeps.
  */
 export class BxapiJanitor {
   /**
@@ -85,7 +87,7 @@ export class BxapiJanitor {
    * @returns How many resources it deleted.
    */
   async sweep(): Promise<number> {
-    let deleted = 0;
+    let deleted = await this.ctx.personalAdventures.purge();
     const stale = this.ctx.db.all(
       `SELECT DISTINCT ts.table_id FROM table_sessions ts JOIN tables t ON t.id = ts.table_id
        WHERE t.session_id IS NULL OR t.session_id <> ts.session_id`,
@@ -123,7 +125,8 @@ export class BxapiJanitor {
       case 'adventure':
         return (
           this.ctx.db.get('SELECT 1 FROM adventures WHERE id = ?', id) !== undefined ||
-          this.ctx.db.get('SELECT 1 FROM samples WHERE adventure_id = ?', id) !== undefined
+          this.ctx.db.get('SELECT 1 FROM samples WHERE adventure_id = ?', id) !== undefined ||
+          this.ctx.db.get('SELECT 1 FROM personal_adventures WHERE id = ?', id) !== undefined
         );
       case 'character':
         return this.ctx.db.get('SELECT 1 FROM characters WHERE id = ?', id) !== undefined;

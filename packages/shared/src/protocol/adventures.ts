@@ -221,3 +221,74 @@ export type RolledDungeon = z.infer<typeof RolledDungeon>;
 export const GameStocking = z.object({ stocking: Stocking.nullable() });
 /** Response of `GET /api/tables/{table_id}/game/stocking`. */
 export type GameStocking = z.infer<typeof GameStocking>;
+
+/**
+ * Where an adventure that a person can play comes from: `included` with the server, `added` by the person from a file,
+ * or `rolled` by the person.
+ */
+export const PlayableSource = z.enum(['included', 'added', 'rolled']);
+/** Where an adventure that a person can play comes from. */
+export type PlayableSource = z.infer<typeof PlayableSource>;
+
+/**
+ * An adventure that a person can start a game with no referee from, with only what a player may read before play. It
+ * never says how many dungeons, levels, or rooms the adventure has. `id` is what `POST /api/tables` takes as
+ * `adventure_id`.
+ */
+export const PlayableAdventure = z.strictObject({
+  id: z.string(),
+  source: PlayableSource,
+  name: z.string(),
+  /** The author's text for the players, or `""`. */
+  description: z.string(),
+  /** The author's reasons for the party to go, as written. */
+  hooks: z.array(z.string()),
+  /** The levels and the number of characters that the adventure is for, or `null` when it states none. */
+  party: z
+    .strictObject({
+      min_level: z.number().int(),
+      max_level: z.number().int(),
+      min_size: z.number().int().nullable(),
+      max_size: z.number().int().nullable(),
+    })
+    .nullable(),
+  town: z.strictObject({ name: z.string(), description: z.string() }),
+  /** When the person added or rolled it, or `null` for an adventure that comes with the server. */
+  added_at: Timestamp.nullable(),
+  /** How many fields of the person's file the game ignores. 0 for an adventure that the person didn't add. */
+  ignored_fields: z.number().int().nonnegative(),
+});
+/** An adventure that a person can start a game with no referee from. */
+export type PlayableAdventure = z.infer<typeof PlayableAdventure>;
+
+/**
+ * Response of `GET /api/adventures`: the person's own adventures, newest first, and then the server's. Without a user
+ * token, only the server's.
+ */
+export const PlayableAdventureList = z.strictObject({ items: z.array(PlayableAdventure) });
+/** Response of `GET /api/adventures`. */
+export type PlayableAdventureList = z.infer<typeof PlayableAdventureList>;
+
+/**
+ * Response of `POST /api/adventures`. `added` is `false` when the person already has the adventure from the same file,
+ * and `adventure` is then the one they have.
+ */
+export const AddedAdventure = z.strictObject({ adventure: PlayableAdventure, added: z.boolean() });
+/** Response of `POST /api/adventures`. */
+export type AddedAdventure = z.infer<typeof AddedAdventure>;
+
+/**
+ * Why `POST /api/adventures` refused a file with `content_invalid`: the file isn't an adventure (`not_adventure`), or
+ * it's one with problems (`problems`), which `problem_count` counts.
+ */
+export const RefusedAdventureReason = z.enum(['not_adventure', 'problems']);
+/** Why `POST /api/adventures` refused a file. */
+export type RefusedAdventureReason = z.infer<typeof RefusedAdventureReason>;
+
+/**
+ * Body of `POST /api/adventures/roll`: roll a dungeon for the person who asks. The fields are those of
+ * {@link RollDungeonRequest} without `unread`, because nobody receives the dungeon's stocking.
+ */
+export const RollPlayableRequest = RollDungeonRequest.omit({ unread: true });
+/** Body of `POST /api/adventures/roll`. */
+export type RollPlayableRequest = z.input<typeof RollPlayableRequest>;

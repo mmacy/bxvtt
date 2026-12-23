@@ -689,11 +689,13 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
       }
     }
     // The server looks the adventure up before it counts, so that no other request comes between the count and the
-    // new table.
+    // new table. Nothing waits after it finds a person's own adventure, so the person can't remove it in between.
     const { name, adventureId } =
       body.kind === 'no_referee'
         ? {
-            name: (await ctx.adventures.serverAdventure(body.adventure_id)).name,
+            name:
+              ctx.personalAdventures.owned(user.id, body.adventure_id)?.name ??
+              (await ctx.adventures.serverAdventure(body.adventure_id)).name,
             adventureId: body.adventure_id,
           }
         : { name: body.name, adventureId: null };

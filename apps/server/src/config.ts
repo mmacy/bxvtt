@@ -83,6 +83,8 @@ export interface Quotas {
   savesPerTable: number;
   /** Most adventures a table may upload. */
   adventuresPerTable: number;
+  /** Most adventures of their own one user may keep. */
+  adventuresPerUser: number;
   /** Most annotations a table may have on all levels together. */
   annotationsPerTable: number;
   /** Most open WebSocket connections one user may have to one table. */
@@ -99,6 +101,7 @@ export const DEFAULT_QUOTAS: Quotas = {
   charactersPerUser: 200,
   savesPerTable: 100,
   adventuresPerTable: 20,
+  adventuresPerUser: 20,
   annotationsPerTable: 20_000,
   connectionsPerUser: 10,
   pendingSocketsPerAddress: 20,

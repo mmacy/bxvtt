@@ -25,12 +25,20 @@ const PUBLIC_ROUTES = new Set([
   'POST /api/rejoin',
 ]);
 
+/** The routes that answer a visitor with no token, and that check a token when the request has one. */
+const OPTIONAL_ROUTES = new Set([
+  'GET /api/adventures',
+  'HEAD /api/adventures',
+  'GET /api/adventures/:adventureId',
+  'HEAD /api/adventures/:adventureId',
+]);
+
 /** The routes with a path parameter that need no token: a visitor's poll of a rejoin request. */
 const PUBLIC_PATTERNS = [/^POST \/api\/rejoin\/[^/]+\/(?:status|cancel)$/];
 
 /**
  * Checks bearer tokens. Every route under `/api` except the health check, the license of the rules content, user
- * creation, and the rejoin requests of a visitor needs one. Failed attempts count against a per-address limit,
+ * creation, the list of the server's adventures, and the rejoin requests of a visitor needs one. Failed attempts count against a per-address limit,
  * and an address over the limit gets 429 for a bad token.
  */
 export class Auth {
@@ -60,6 +68,7 @@ export class Auth {
       const route = `${request.method} ${path}`;
       if (PUBLIC_ROUTES.has(route) || PUBLIC_PATTERNS.some((pattern) => pattern.test(route))) return;
       const header = request.headers.authorization;
+      if (header === undefined && OPTIONAL_ROUTES.has(route)) return;
       const match = typeof header === 'string' ? /^Bearer\s+(\S+)$/i.exec(header) : null;
       const token = match?.[1];
       const user = token === undefined ? null : this.authenticate(token, request.clientIp);

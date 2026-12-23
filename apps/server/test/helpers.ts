@@ -101,7 +101,7 @@ export async function startServer(
 
 /**
  * Deletes what a test server stored in the shared development bxapi: its tables' sessions, saves, and uploads,
- * its users' characters, and its sample uploads. Without this, test runs fill bxapi's per-client storage.
+ * its users' characters and adventures, and its sample uploads. Without this, test runs fill bxapi's per-client storage.
  *
  * @param server - The server.
  */
@@ -111,6 +111,8 @@ async function removeFromBxapi(server: Server): Promise<void> {
     for (const row of ctx.db.all('SELECT id FROM tables')) await ctx.game.deleteTable(String(row.id));
     for (const row of ctx.db.all('SELECT id FROM characters'))
       await ctx.janitor.remove('character', String(row.id));
+    for (const row of ctx.db.all('SELECT id FROM personal_adventures'))
+      await ctx.janitor.remove('adventure', String(row.id));
     for (const row of ctx.db.all('SELECT adventure_id FROM samples')) {
       await ctx.janitor.remove('adventure', String(row.adventure_id));
     }
