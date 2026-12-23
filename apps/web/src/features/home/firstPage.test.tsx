@@ -154,7 +154,7 @@ describe('the first page', () => {
     api.listTables.mockResolvedValue({ items: [gameSummary()] });
     act(() => void window.dispatchEvent(new Event('focus')));
     expect(await screen.findByText(hint)).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(screen.queryByText(hint)).toBeNull();
     expect(JSON.stringify(localStorage)).not.toContain('bxr_');
   });

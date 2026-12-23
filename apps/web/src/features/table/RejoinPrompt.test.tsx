@@ -82,7 +82,7 @@ describe('RejoinPrompt', () => {
     expect(
       screen.getByText(/^Your other games and characters are in your other browser/),
     ).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Dismiss' }));
+    await user.click(screen.getByRole('button', { name: 'Close' }));
     expect(screen.queryByText(/^Your other games and characters are in your other browser/)).toBeNull();
   });
 });
