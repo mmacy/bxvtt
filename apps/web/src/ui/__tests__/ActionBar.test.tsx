@@ -228,3 +228,64 @@ describe('an action with a brief label', () => {
     expect(show(190)).toEqual({ density: 'compact', brief: false, overflowed: 0 });
   });
 });
+
+describe('focus after an act', () => {
+  function Bar({ onPick = () => {} }: { onPick?: () => void }) {
+    return (
+      <>
+        <button type="button" data-map="">
+          Map
+        </button>
+        <ActionBar
+          aria-label="Party actions"
+          afterAct={() => document.querySelector<HTMLElement>('[data-map]')}
+        >
+          <ActionBarMenu
+            label="Search"
+            items={[
+              { type: 'submenu', label: 'Traps', items: [{ label: 'Wren', onSelect: onPick }] },
+              { label: 'Doors', onSelect: onPick },
+            ]}
+          />
+          <ActionBarItem>
+            <Button>Climb</Button>
+          </ActionBarItem>
+        </ActionBar>
+      </>
+    );
+  }
+  const search = () => screen.getByRole('button', { name: 'Search' });
+  const map = () => screen.getByRole('button', { name: 'Map' });
+
+  it('goes to the place the bar names after a choice, in a submenu too, and after a press', async () => {
+    const onPick = vi.fn();
+    const user = userEvent.setup();
+    render(<Bar onPick={onPick} />);
+    search().focus();
+    await user.keyboard('{Enter}');
+    await user.click(await screen.findByRole('menuitem', { name: 'Doors' }));
+    await waitFor(() => expect(map()).toHaveFocus());
+    search().focus();
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(screen.getByRole('menuitem', { name: 'Traps' })).toHaveFocus());
+    await user.keyboard('{ArrowRight}');
+    await waitFor(() => expect(screen.getByRole('menuitem', { name: 'Wren' })).toHaveFocus());
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(map()).toHaveFocus());
+    expect(onPick).toHaveBeenCalledTimes(2);
+    await user.click(screen.getByRole('button', { name: 'Climb' }));
+    await waitFor(() => expect(map()).toHaveFocus());
+  });
+
+  it('goes back to the button from Escape in the menu, and to the place from Escape on the button', async () => {
+    const user = userEvent.setup();
+    render(<Bar />);
+    search().focus();
+    await user.keyboard('{Enter}');
+    await screen.findByRole('menuitem', { name: 'Doors' });
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(search()).toHaveFocus());
+    await user.keyboard('{Escape}');
+    expect(map()).toHaveFocus();
+  });
+});

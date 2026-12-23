@@ -691,7 +691,7 @@ describe('ScenePanel', () => {
     const { user } = renderWithTable(<ScenePanel />, { snapshot, api });
     const rows = within(screen.getByRole('list', { name: 'Things here' })).getAllByRole('listitem');
     expect(rows[0]).toHaveTextContent('Stairs lead up.');
-    expect(rows[1]).toHaveTextContent('The way back to town is here.');
+    expect(rows[1]).toHaveTextContent('The way back to town');
     await user.click(within(rows[1] as HTMLElement).getByRole('button', { name: 'Return to town' }));
     await waitFor(() =>
       expect(api.sendCommand).toHaveBeenCalledWith(
@@ -706,7 +706,7 @@ describe('ScenePanel', () => {
     const { snapshot, game } = exploring();
     game.view.can_travel_to_town = false;
     renderWithTable(<ScenePanel />, { snapshot });
-    expect(screen.queryByText('The way back to town is here.')).toBeNull();
+    expect(screen.queryByText('The way back to town')).toBeNull();
   });
 
   it('keeps Take for a player who isn’t the caller, disabled with the reason', () => {
@@ -924,7 +924,7 @@ describe('ScenePanel', () => {
     setRoomTrap(snapshot, null);
     addNorthDoor(snapshot, { trap_state: state });
     const { user } = renderWithTable(<ScenePanel />, { snapshot });
-    const row = screen.getByText('A door to the north is closed.').closest('li');
+    const row = screen.getByText('Door to the north').closest('li');
     if (!row) throw new Error('The door has no row.');
     expect(within(row).getByText(badge)).toBeInTheDocument();
     await user.click(within(row).getByRole('button', { name: 'Door' }));
@@ -936,7 +936,7 @@ describe('ScenePanel', () => {
     setRoomTrap(snapshot, null);
     addNorthDoor(snapshot);
     renderWithTable(<ScenePanel />, { snapshot });
-    const row = screen.getByText('A door to the north is closed.').closest('li');
+    const row = screen.getByText('Door to the north').closest('li');
     if (!row) throw new Error('The door has no row.');
     expect(within(row).queryByText(/^Trap/)).toBeNull();
   });
@@ -956,7 +956,7 @@ describe('ScenePanel', () => {
     const header = screen.getByRole('heading', { name: 'Gatehouse stair' }).closest('header');
     if (!header) throw new Error('The panel has no header.');
     expect(within(header).queryByText(/^Trap/)).toBeNull();
-    const row = screen.getByText('A door to the north is closed.').closest('li');
+    const row = screen.getByText('Door to the north').closest('li');
     if (!row) throw new Error('The door has no row.');
     expect(within(row).queryByText(/^Trap/)).toBeNull();
   });
@@ -1000,7 +1000,7 @@ describe('ScenePanel', () => {
     setRoomTrap(snapshot, null);
     addNorthDoor(snapshot, { door_held: true, door_wizard_locked: true });
     const { user } = renderWithTable(<ScenePanel />, { snapshot });
-    const row = screen.getByText('A door to the north is closed.').closest('li');
+    const row = screen.getByText('Door to the north').closest('li');
     if (!row) throw new Error('The door has no row.');
     expect(within(row).getByText('Held')).toBeInTheDocument();
     expect(within(row).getByText('Wizard locked')).toBeInTheDocument();
@@ -1015,6 +1015,28 @@ describe('ScenePanel', () => {
     renderWithTable(<ScenePanel />, { snapshot });
     expect(screen.queryByText('Held')).toBeNull();
     expect(screen.queryByText('Wizard locked')).toBeNull();
+  });
+
+  it('says that a stuck door has a spike in it, in a game with no referee', () => {
+    const { snapshot, game } = exploring();
+    setRoomTrap(snapshot, null);
+    snapshot.table = { ...snapshot.table, kind: 'no_referee' };
+    addNorthDoor(snapshot, { door_wedged: true });
+    const { position } = partyCell(snapshot);
+    const { dungeon_id, level_number } = game.view.location;
+    game.door_marks = [
+      {
+        dungeon_id: dungeon_id ?? '',
+        level_number: level_number ?? 0,
+        edge: `${position[0]},${position[1]}:north`,
+        mark: 'stuck',
+      },
+    ];
+    renderWithTable(<ScenePanel />, { snapshot });
+    const row = screen.getByText('Door to the north').closest('li');
+    if (!row) throw new Error('The door has no row.');
+    expect(within(row).getByText('Stuck')).toBeInTheDocument();
+    expect(within(row).getByText('Wedged shut')).toBeInTheDocument();
   });
 
   it('lists a trap beyond an open side, with its badge unless the room’s badge shows it', () => {
@@ -1044,7 +1066,7 @@ describe('ScenePanel', () => {
     addNorthDoor(snapshot, { trap_state: 'found' });
     renderWithTable(<ScenePanel />, { snapshot });
     expect(screen.getAllByText('Trapped')).toHaveLength(1);
-    const row = screen.getByText('A door to the north is closed.').closest('li');
+    const row = screen.getByText('Door to the north').closest('li');
     if (!row) throw new Error('The door has no row.');
     expect(within(row).queryByText('Trapped')).toBeNull();
   });
@@ -2177,6 +2199,35 @@ describe('ExploreActions', () => {
     expect(within(menu).getByRole('menuitem', { name: 'Cast a spell…' })).toBeInTheDocument();
     expect(within(menu).getByRole('menuitem', { name: 'Drop items' })).toBeInTheDocument();
     expect(within(menu).queryByRole('menuitem', { name: /Move the party/ })).toBeNull();
+  });
+
+  it('keeps the same buttons on a stair, which the room has the button for and U climbs', async () => {
+    const plain = exploring();
+    const names = () => screen.getAllByRole('button').map((button) => button.textContent);
+    const first = renderWithTable(<Bar />, { snapshot: plain.snapshot });
+    const before = names();
+    first.unmount();
+    const { snapshot, game } = exploring();
+    const { level, position } = partyCell(snapshot);
+    level.transitions = [{ kind: 'stairs_up', position, side: null }];
+    const api = createFakeApi();
+    api.sendCommand.mockResolvedValue(result(game, { events: [] }));
+    const { user } = renderWithTable(
+      <>
+        <ShortcutLayer />
+        <Bar />
+      </>,
+      { snapshot, api },
+    );
+    expect(names()).toEqual(before);
+    await user.keyboard('u');
+    await waitFor(() =>
+      expect(api.sendCommand).toHaveBeenCalledWith(
+        expect.any(String),
+        { command_type: 'use_stairs' },
+        game.revision,
+      ),
+    );
   });
 
   it('returns to town with Shift+R where the player view says the party can travel', async () => {

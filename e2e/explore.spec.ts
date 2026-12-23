@@ -13,6 +13,7 @@ import type { Actor } from './support/fixtures';
 import { combatTable, encounterPanel, stepParty, walkIntoGuardroom } from './support/combat';
 import { expect, expectNoRawText, readFeedLines, test } from './support/fixtures';
 import {
+  doorRow,
   openMapMenu,
   clickSquare,
   dungeonMap,
@@ -193,9 +194,7 @@ test.describe('exploration', () => {
 
     // The party stands on the way out, so the scene panel offers the trip back to town.
     await openScene(sam.page);
-    const town = scenePanel(sam.page)
-      .getByRole('listitem')
-      .filter({ hasText: 'The way back to town is here.' });
+    const town = scenePanel(sam.page).getByRole('listitem').filter({ hasText: 'The way back to town' });
     await expect(town.getByRole('button', { name: 'Return to town' })).toBeVisible();
 
     // The map's description says what the arrow keys do (D-204), and its name leaves that out, so a screen reader
@@ -258,23 +257,23 @@ test.describe('exploration', () => {
 
     // The chapter house's south door, from the corridor below it.
     await place(12, 15, 'north');
-    await expect(scene.getByText('A door to the north is closed.')).toBeVisible();
+    await expect(doorRow(scene, 'north', 'closed')).toBeVisible();
     await pickFromMenu(door, 'Open door');
-    await expect(scene.getByText('A door to the north is open.')).toBeVisible();
+    await expect(doorRow(scene, 'north', 'open')).toBeVisible();
 
     // The chapter house's north door is stuck. Flarg forces it.
     await place(12, 9, 'south');
-    await expect(scene.getByText('A door to the south is closed.')).toBeVisible();
+    await expect(doorRow(scene, 'south', 'closed')).toBeVisible();
     await pickFromMenu(door, 'Open door');
     // The refusal shows beside the party, and the map's live region speaks the same words.
     await expect(sam.page.getByText('The door is stuck.').first()).toBeVisible();
     await expect(scene.getByText('The door is stuck.')).toBeVisible();
     for (let attempt = 0; attempt < 6; attempt += 1) {
-      if (await scene.getByText('A door to the south is open.').isVisible()) break;
+      if (await doorRow(scene, 'south', 'open').isVisible()) break;
       await pickFromMenu(door, 'Force door', /^Flarg/);
       await sam.page.waitForTimeout(500);
     }
-    await expect(scene.getByText('A door to the south is open.')).toBeVisible();
+    await expect(doorRow(scene, 'south', 'open')).toBeVisible();
 
     // The chapel's bronze doors refuse with the adventure's own words until someone carries holy water.
     await place(18, 15, 'north');
@@ -286,7 +285,7 @@ test.describe('exploration', () => {
     });
     await pickFromMenu(door, 'Open door');
     await expect(sam.page.getByText(/POUR AND ENTER/).first()).toBeVisible();
-    await expect(scene.getByText('A door to the north is closed.')).toBeVisible();
+    await expect(doorRow(scene, 'north', 'closed')).toBeVisible();
     await send(ruth.client, table.id, {
       command_type: 'grant_item',
       character_id: 'character-0004',
@@ -294,7 +293,7 @@ test.describe('exploration', () => {
       quantity: 1,
     });
     await pickFromMenu(door, 'Open door');
-    await expect(scene.getByText('A door to the north is open.')).toBeVisible();
+    await expect(doorRow(scene, 'north', 'open')).toBeVisible();
 
     const lines = await feedLines(sam.page);
     expect(lines.join('\n')).toMatch(/holy water runs away/);
@@ -314,7 +313,7 @@ test.describe('exploration', () => {
     await place(12, 15, 'north');
     await dungeonMap(sam.page).focus();
     await sam.page.keyboard.press('ArrowUp');
-    await expect(scenePanel(sam.page).getByText('A door to the north is open.')).toBeVisible();
+    await expect(doorRow(scenePanel(sam.page), 'north', 'open')).toBeVisible();
     await expectPartyAt(sam.page, 12, 15);
     await sam.page.keyboard.press('ArrowUp');
     await expectPartyAt(sam.page, 12, 14);
@@ -375,7 +374,7 @@ test.describe('exploration', () => {
     await pickFromMenu(door, 'Pick lock: Tinks');
     await expect(scene.getByText('The door is unlocked.')).toBeVisible();
     await pickFromMenu(door, 'Open door');
-    await expect(scene.getByText('A door to the south is open.')).toBeVisible();
+    await expect(doorRow(scene, 'south', 'open')).toBeVisible();
   });
 
   test('a sleeping fighter is not offered Pick lock, and a sleeping thief is named as unable to act', async ({
@@ -471,16 +470,16 @@ test.describe('exploration', () => {
     // The chapter house's east wall hides the way into the chapel.
     await placer(setup)(15, 12, 'east');
     await expect(scene.getByRole('heading', { name: 'Chapter house' })).toBeVisible();
-    await expect(scene.getByText(/A door to the east/)).toHaveCount(0);
+    await expect(doorRow(scene, 'east')).toHaveCount(0);
     const search = partyActions(sam.page).getByRole('button', { name: 'Search' });
     for (const member of ['Flarg', 'Tinks', 'Clarence', 'Mazpar']) {
-      if (await scene.getByText(/A door to the east/).isVisible()) break;
+      if (await doorRow(scene, 'east').isVisible()) break;
       await pickFromMenu(search, 'Search for secret doors', member);
       await sam.page.waitForTimeout(800);
     }
-    await expect(scene.getByText('A door to the east is closed.')).toBeVisible();
+    await expect(doorRow(scene, 'east', 'closed')).toBeVisible();
     // The referee's lens shows the same door, now found.
-    await expect(scenePanel(ruth.page).getByText('A door to the east is closed.')).toBeVisible();
+    await expect(doorRow(scenePanel(ruth.page), 'east', 'closed')).toBeVisible();
 
     const lines = await feedLines(sam.page);
     expect(lines.join('\n')).toMatch(/secret door/i);
@@ -501,8 +500,8 @@ test.describe('exploration', () => {
     await expect(scene.getByText(/A heavy hasp holds the lid shut/)).toBeVisible();
     await expect(scene.getByText('Trapped', { exact: true })).toHaveCount(0);
     await expect(take).toHaveAccessibleDescription(/A heavy hasp holds the lid shut/);
-    const treasureMenu = partyActions(sam.page).getByRole('button', { name: /^Treasure/ });
-    await expect(treasureMenu).toBeVisible();
+    // The room has the one button for it.
+    await expect(partyActions(sam.page).getByRole('button', { name: /^Treasure/ })).toHaveCount(0);
     await take.click();
     // The emptied chest stays in the scene with an "Emptied" badge, and nothing offers to take it again.
     const chest = scene.getByRole('listitem').filter({ hasText: 'A heavy hasp holds the lid shut' });
@@ -510,7 +509,6 @@ test.describe('exploration', () => {
     await expect(take).toHaveCount(0);
     await expect(scene.getByRole('button', { name: 'Take anyway' })).toHaveCount(0);
     await expect(chest.getByRole('button')).toHaveCount(0);
-    await expect(treasureMenu).toHaveCount(0);
     let lines = await feedLines(sam.page);
     expect(lines.join('\n')).toMatch(/trap/i);
     expect(lines.join('\n')).toMatch(/iron key/i);
@@ -626,25 +624,28 @@ test.describe('exploration', () => {
     await expect(satchel).toBeVisible();
     await expect(satchel.getByText('Step closer to reach it.')).toBeVisible();
     await expect(satchel.getByRole('button')).toHaveCount(0);
-    await expect(partyActions(sam.page).getByRole('button', { name: /^Treasure/ })).toHaveCount(0);
 
     await stepParty(sam.page, 'west', [1, 7]);
     await expect(satchel.getByText('Step closer to reach it.')).toHaveCount(0);
     await expect(satchel.getByRole('button', { name: 'Take', exact: true })).toBeVisible();
-    await expect(partyActions(sam.page).getByRole('button', { name: /^Treasure/ })).toBeVisible();
   });
 
   test('a nested menu at phone width keeps a gutter from both edges of the screen', async ({ crew }) => {
     const setup = await dungeonTable(crew, { seed: 4 });
-    const { sam } = setup;
+    const { sam, table } = setup;
     await placer(setup)(17, 12, 'east');
+    // A search needs light.
+    await send(sam.client, table.id, {
+      command_type: 'light_source',
+      character_id: 'character-0001',
+      item_id: 'torch',
+      until_lit: true,
+    });
     await sam.page.setViewportSize({ width: 390, height: 844 });
-    await partyActions(sam.page).getByRole('button', { name: 'More actions' }).click();
-    const treasure = sam.page.getByRole('menuitem', { name: /^Treasure/ });
-    await treasure.click();
-    const submenu = sam.page
-      .getByRole('menu')
-      .filter({ has: sam.page.getByRole('menuitem', { name: 'Take' }) });
+    await partyActions(sam.page).getByRole('button', { name: 'Search' }).click();
+    await sam.page.getByRole('menuitem', { name: 'Search for secret doors' }).click();
+    const searcher = sam.page.getByRole('menuitem', { name: 'Flarg' });
+    const submenu = sam.page.getByRole('menu').filter({ has: searcher }).last();
     // Radix places the submenu and the kit then moves it in from the edge, so the box settles a moment after it shows.
     await expect
       .poll(async () => {
@@ -654,7 +655,7 @@ test.describe('exploration', () => {
       .toBe(true);
     // The submenu now covers the item that opened it, and it stays open.
     await expect(submenu).toBeVisible();
-    await expect(submenu.getByRole('menuitem', { name: 'Take' })).toBeVisible();
+    await expect(searcher).toBeVisible();
   });
 
   test('a room trap the party springs shows as a badge beside the room’s name', async ({ crew }) => {
@@ -1231,7 +1232,7 @@ test.describe('exploration', () => {
     await sheet.getByRole('button', { name: 'Close' }).first().click();
 
     await openScene(page);
-    const door = scene.getByRole('listitem').filter({ hasText: 'A door to the north is closed.' });
+    const door = doorRow(scene, 'north', 'closed');
     await expect(door.getByText('Held', { exact: true })).toBeVisible();
     await pickFromMenu(door.getByRole('button', { name: 'Door' }), 'Open door');
     await expect(notifications(page).getByRole('paragraph')).toHaveText('Magic holds the door shut.');
@@ -1506,7 +1507,7 @@ test.describe('fleeing through a door, waking a sleeper, and fighting', () => {
       const escaped = sam.page.getByRole('region', { name: 'Escaped' });
       if (await escaped.isVisible()) await escaped.getByRole('button', { name: 'Close' }).click();
       await openScene(sam.page);
-      await expect(scenePanel(sam.page).getByText('A door to the south is wedged shut.')).toBeVisible();
+      await expect(doorRow(scenePanel(sam.page), 'south', 'wedged shut')).toBeVisible();
       const lines = await feedLines(sam.page);
       expect(lines).toContain('Tinks wedges the door to the north shut with an iron spike.');
       expect(lines).toContain('The door holds, and the party gets away.');

@@ -5,7 +5,7 @@ import {
   type TableDetail,
 } from '@bxvtt/shared/protocol';
 import { joinList } from '@bxvtt/shared/text';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import {
   SiteInfo,
@@ -57,12 +57,14 @@ function useRolls(tableId: string) {
   const request = useTableRequest();
   const [rolling, setRolling] = useState<Rolling | null>(null);
   const [failure, setFailure] = useState<RollFailure | null>(null);
+  const [partiesRolled, setPartiesRolled] = useState(0);
 
   const roll = async (what: Rolling, work: () => Promise<TableDetail>, size: number | null = null) => {
     setRolling(what);
     setFailure(null);
     const result = await request(work, { display: 'inline' });
     if (!result.ok) setFailure({ problem: refusalOf(result.problem), size });
+    else if (what === 'party') setPartiesRolled((count) => count + 1);
     setRolling(null);
   };
   const fill = (what: 'party' | 'one', body: RollPartyRequest) =>
@@ -71,6 +73,8 @@ function useRolls(tableId: string) {
   return {
     rolling,
     failure,
+    /** How many times a whole party came of a roll here. */
+    partiesRolled,
     dismiss: () => setFailure(null),
     /** Rolls until the party has this many characters. */
     rollParty: (size: number) => fill('party', { size }),
@@ -115,6 +119,12 @@ function Party({ table, banner }: { table: TableDetail; banner?: ReactNode }) {
   const joined = useJoined(table);
   const phone = useMediaQuery(PHONE_QUERY);
   const rescue = useFocusRescue();
+  const beginButton = useRef<HTMLButtonElement>(null);
+  // The button that rolled the party has gone, and the party is ready, so the next press begins.
+  const { partiesRolled } = rolls;
+  useEffect(() => {
+    if (partiesRolled > 0) beginButton.current?.focus();
+  }, [partiesRolled]);
   const usual = table.ready_made_party ?? null;
   const [size, setSize] = useState<number | null>(usual?.size ?? null);
   const [choosing, setChoosing] = useState(false);
@@ -310,13 +320,14 @@ function Party({ table, banner }: { table: TableDetail; banner?: ReactNode }) {
             rolling={rolling !== null}
             filling={rolling === 'party'}
             buttonElsewhere={buttonInBar}
+            buttonRef={beginButton}
           />
           <FriendsPanel table={table} />
         </div>
       </div>
       {buttonInBar && (
         <div className={styles.bar}>
-          <BeginButton begin={begin} rolling={rolling !== null} />
+          <BeginButton begin={begin} rolling={rolling !== null} buttonRef={beginButton} />
         </div>
       )}
 

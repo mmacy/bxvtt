@@ -18,15 +18,15 @@ test.describe('play screen shell', () => {
     await page.keyboard.press('?');
     const help = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
     await expect(help).toBeVisible();
-    await expect(help.getByRole('term').filter({ hasText: 'Search' })).toBeVisible();
+    await expect(help.getByRole('term').filter({ hasText: 'Rest' })).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(help).toBeHidden();
 
     await page.keyboard.press('ControlOrMeta+k');
     const palette = page.getByRole('dialog').filter({ has: page.getByRole('combobox') });
     await expect(palette).toBeVisible();
-    await palette.getByRole('combobox').fill('search');
-    await expect(palette.getByRole('option', { name: /Search/ }).first()).toBeVisible();
+    await palette.getByRole('combobox').fill('rest');
+    await expect(palette.getByRole('option', { name: /Rest/ }).first()).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(palette).toBeHidden();
 

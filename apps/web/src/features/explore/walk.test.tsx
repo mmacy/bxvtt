@@ -18,6 +18,7 @@ import { playerView } from '@/app/testing/views';
 import { StoryProvider } from '@/features/feed';
 import { ShellActionBar } from '@/features/table/ShellActionBar';
 import { aimAt, aimHint } from './aim';
+import { outcomeText } from './useExploreSend';
 import { knownDoors } from './doorMarks';
 import { useMapFeedback } from './feedback';
 import { useLoreStore } from './lore';
@@ -194,6 +195,36 @@ describe('a click on the map', () => {
     const past = { ...cell(3), floor: false, direction: 'east' } as unknown as MapTarget;
     expect(aimHint(aimAt(hall({ at: 2 }), past))).toBe('Open the door.');
   });
+
+  it('walks to a door from a click past it', () => {
+    const unseen = { ...cell(3), floor: false } as unknown as MapTarget;
+    const view = hall({ store: false });
+    const level = view.explored[0];
+    if (level === undefined) throw new Error('No level.');
+    level.cells = level.cells.filter(([x]) => (x ?? 0) < 3);
+    const aim = aimAt(view, unseen);
+    expect(aim?.kind === 'walk' && aim.route.map((step) => step.to[0])).toEqual([1, 2]);
+    expect(aimAt(view, { ...unseen, x: 9 } as MapTarget)).toBeNull();
+  });
+});
+
+describe('what an act did, for the line beside the actions', () => {
+  const party = fixtureSnapshot('exploring', 'player').game?.view.party ?? [];
+  const ctx = { characters: Object.fromEntries(party.map((member) => [member.id, member.name])) } as never;
+  const event = (event_type: string, code: string, fields: object = {}) =>
+    ({ event_type, code, visibility: 'player', ...fields }) as unknown as GameEvent;
+  const moved = event('party_moved', 'exploration.party.moved', { x: 1, y: 0, facing: 'east' });
+  const out = event('light', 'exploration.light.expired', { source: 'torch' });
+
+  it('has nothing for a plain step, and what interrupted any other', () => {
+    expect(outcomeText([moved], [], ctx, true)).toBeNull();
+    expect(outcomeText([moved, out], [], ctx, true)).toBe('The torch burns out.');
+  });
+
+  it('has as many results as the line holds', () => {
+    expect(outcomeText([out, out], [], ctx, false)).toBe('The torch burns out. The torch burns out.');
+    expect(outcomeText(Array(20).fill(out) as GameEvent[], [], ctx, false)?.length).toBeLessThanOrEqual(110);
+  });
 });
 
 describe('the marks on doors', () => {
@@ -315,6 +346,7 @@ describe('a walk', () => {
                 visibility: 'player',
                 x: to,
                 y: 0,
+                facing: 'east',
               },
         ] as unknown as GameEvent[],
         messages: [],
@@ -408,21 +440,36 @@ describe('a walk', () => {
     expect(useMapFeedback.getState().message?.tone).toBe('refused');
   });
 
-  it('stops when a step does more than move the party', async () => {
-    const { change, walk, over, at } = setup();
+  it('stops when a step does more than move the party, and says what, until the next input', async () => {
+    const { change, walk, over, at, store, user } = setup();
+    const holder = store.getState().game?.view.party[0];
+    if (!holder) throw new Error('No party.');
     change.push({
       on: 1,
       answer: (result) => ({
         ...result,
         events: [
           ...result.events,
-          { event_type: 'light', code: 'exploration.light.expired', visibility: 'player' } as never,
+          {
+            event_type: 'light',
+            code: 'exploration.light.expired',
+            visibility: 'player',
+            character_id: holder.id,
+            source: 'torch',
+          } as never,
         ],
       }),
     });
     await walk();
     await over();
     expect(at()).toBe(1);
+    const line = `The torch that ${holder.name} carries burns out.`;
+    expect(await screen.findByText(line)).toBeInTheDocument();
+    // Moving focus isn't an act, and pressing anything else is.
+    await user.keyboard('{Tab}');
+    expect(screen.getByText(line)).toBeInTheDocument();
+    await user.keyboard('x');
+    expect(screen.queryByText(line)).not.toBeInTheDocument();
   });
 
   it('stops when the text of the room changes', async () => {

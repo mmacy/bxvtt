@@ -338,12 +338,6 @@ describe("the Exchange button in the outfitter's cart", () => {
     expect(button).toHaveAttribute('aria-disabled', 'true');
     expect(button).toHaveAccessibleDescription('Wren has no coins.');
   });
-
-  it('is gone from the generated "Other town actions" form', async () => {
-    const { user } = setup(overloadedTown());
-    await user.click(screen.getByRole('button', { name: 'Visit The Smoked Eel' }));
-    expect(screen.queryByText('Exchange coins')).not.toBeInTheDocument();
-  });
 });
 
 describe('the exchange dialog', () => {

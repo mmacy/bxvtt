@@ -99,11 +99,11 @@ The Toll at Crookback Bridge uses open sky and darkness. See [Included and custo
 | **Listen** | `L` | Listen for sound behind a closed door adjacent to the party's square (works on any side of your square, regardless of facing). The list leaves out a character who already listened at that door, and a character who can't see or can't act. When no character can listen, the button is unavailable and says who already did. |
 | **Light** | `T` | Light a torch or lantern, set fire to dropped oil, or put out a character's light. A character with a tinder box keeps striking until the torch catches, in one action, and the story says how many tries it took. The action stops when something interrupts it, such as a monster, and the story says the tinder box didn't catch. |
 | **Rest** | `Z` | Rest for one turn, a night, or a full day inside the dungeon. |
-| **Go to** | `G` | Choose a place on the level for the party to [walk to](#walk-to-a-place-you-know). Appears when the party knows a place to go to. |
-| **Treasure** / **Dropped goods** | `Shift+G` | Appears when treasure or dropped goods are in reach. |
-| **Go down the stairs** / **Climb the stairs** | `U` | Appears when the party stands on stairs, a trapdoor, or a chute between levels. |
+| **Go to** | `G` | Choose a place on the level for the party to [walk to](#walk-to-a-place-you-know). The button is unavailable when the party knows no way to another place. |
 | **Return to town** | `Shift+R` | When the party stands on the dungeon entrance cell, the room lists it under **Things here**, and the map's menu on the party's square offers it. From anywhere else on the level, the shortcut [walks the party to the entrance](#walk-to-a-place-you-know). |
-| **Other** | `M` | Change facing, open character sheets to equip/drop/give items, reorder the party, prepare or learn spells, cast a spell, or use an item. |
+| **More** | `M` | Change facing, open character sheets to equip/drop/give items, prepare or learn spells, cast a spell, or use an item. |
+
+The room's list has the buttons for treasure, dropped goods, and stairs. `U` takes the stairs, trapdoor, or chute that the party stands on.
 
 Right-click any square, wall, or door on the map (or press `Shift+F10` with the map focused) to open a context menu with the actions valid at that spot.
 
@@ -112,7 +112,7 @@ Right-click any square, wall, or door on the map (or press `Shift+F10` with the 
 Step toward a closed door to open it (see [Move, turn, and track time](#move-turn-and-track-time)). Stand next to a door and right-click it on the map, or open the **Door** menu in the room's list, for every door action:
 
 - **Open door** or **Close door** for unlocked, unstuck doors.
-- **Force door** to have a party member shoulder a stuck door (each member's `X in 6` chance is listed).
+- **Force door** to have a party member shoulder a stuck door. The menu lists each member's `X in 6` chance, the best first.
 - **Pick lock** to have a thief attempt a locked door with thieves' tools. It stays on every closed door until the party learns the door isn't locked, because the game doesn't say whether a door has a lock. A thief who tries a door with no lock is told so. A thief who failed to pick a lock can't try it again until they gain a level, and the entry says so. The list leaves out a character who can't try, such as one without thieves' tools or one who can't see or can't act, and when none is left the entry is unavailable and says why.
 - **Listen at door** to spend a turn listening for monsters beyond. A character who already listened at this door isn't listed.
 - **Wedge shut with a spike** or **Wedge open with a spike** using iron spikes.
@@ -145,7 +145,7 @@ A treasure in reach has a **Take** button and a **More for this treasure** menu 
 - **Give all to one member** (in the **More** menu, when more than one character is alive) assigns the treasure to one character.
 - **Check for traps** lets a thief inspect a treasure that has no known trap, and **Disarm trap** lets a thief try to disarm one the party has found. Each lists only the thieves who can try. A thief who already checked this treasure or tried to disarm its trap, can't see, or can't act isn't listed, and when none is left the action stays in the menu, unavailable, with the reason.
 
-The **Treasure** menu on the action bar (`Shift+G`) lists the same actions for each treasure in reach, and **Pick up dropped goods** collects coins and gear left on the floor, such as after a fight. In the room's list, dropped goods appear as their own row, "Dropped goods lie here.", with a **Pick up** button. A second line lists what lies there, coins first, such as "30 gold pieces, 2 vials of holy water, a torch, and a potion." The map's tooltip for dropped goods lists the same things, one per line.
+`Shift+G` moves keyboard focus to the first treasure or dropped goods in the room's list. Dropped goods, such as what a fight leaves on the floor, appear as their own row, "Dropped goods lie here.", with a **Pick up** button. A second line lists what lies there, coins first, such as "30 gold pieces, 2 vials of holy water, a torch, and a potion." The map's tooltip for dropped goods lists the same things, one per line.
 
 Items read by the names the party knows. A magic item the party hasn't identified reads by what it looks like, such as "a potion", until someone identifies it. An item the party has no name for reads "something".
 

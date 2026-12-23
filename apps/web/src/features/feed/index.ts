@@ -1,5 +1,5 @@
 export { FeedPanel } from './FeedPanel';
-export { StoryProvider, useStory } from './StoryState';
+export { StoryProvider, useStory, useStoryShown } from './StoryState';
 export type { UnreadStory } from './StoryState';
 export { changedPerson } from './partyChange';
 export { useSound } from './sounds';

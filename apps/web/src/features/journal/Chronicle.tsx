@@ -3,6 +3,7 @@ import type { PlayerView } from '@bxvtt/shared/protocol';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { useStoryFeed, useGame, usePlayerView, useReduceMotion, useTableId, useTableUser } from '@/app';
 import { Badge, EmptyState, Parchment, Prose, SegmentedControl } from '@/ui';
+import { townText } from '@/features/town/services';
 import type { ChronicleOrder } from './model/storage';
 import {
   journalEntriesAfter,
@@ -162,7 +163,7 @@ export function Chronicle({
       {view.town_name !== '' && (
         <>
           <h3 className={styles.townName}>{view.town_name}</h3>
-          <Prose text={view.town_description} variant="journal" />
+          <Prose text={townText(view.town_description, view.town_services)} variant="journal" />
         </>
       )}
       {places.map((place) => (

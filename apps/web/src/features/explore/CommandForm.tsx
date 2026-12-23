@@ -413,7 +413,7 @@ function FieldInput({
         return (
           <Field
             label={text.label}
-            hint={carrier ? text.help : 'Choose a party member first.'}
+            hint={carrier ? text.help : 'Choose a party member.'}
             required={field.required}
           >
             <TextInput
@@ -452,7 +452,7 @@ function FieldInput({
           <legend className={styles.formLegend}>{text.label}</legend>
           {items.length === 0 ? (
             <p className={styles.formHint}>
-              {carrier ? `${carrier.name} isn't carrying any items.` : 'Choose a party member first.'}
+              {carrier ? `${carrier.name} isn't carrying any items.` : 'Choose a party member.'}
             </p>
           ) : (
             items.map((item) => (
@@ -803,7 +803,7 @@ function SpellListInput({ label, help, value, onChange, caster }: SpellListInput
       ? book.map((id) => ({ value: id, label: spellName(id, ctx) }))
       : groupSpells(catalog.data ?? []);
   return (
-    <Field label={label} hint={caster ? help : 'Choose a party member first.'}>
+    <Field label={label} hint={caster ? help : 'Choose a party member.'}>
       <div className={styles.spellList}>
         {chosen.length > 0 && (
           <div className={styles.spellTags}>

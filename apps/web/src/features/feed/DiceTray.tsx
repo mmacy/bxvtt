@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import { Button, Die, IconButton, Switch, TextInput, cx } from '@/ui';
 import {
   TRAY_DICE,
@@ -26,6 +26,8 @@ export interface DiceTrayProps {
   onRoll: () => void;
   onClose: () => void;
   color: string | undefined;
+  /** Called once the tray has focus. While it's here the tray takes focus, because the menu that opened it is elsewhere. */
+  onFocused?: (() => void) | undefined;
 }
 
 /** Builds a roll by tapping dice: one kind of die, a count, and a modifier, with an optional label. */
@@ -42,7 +44,25 @@ export function DiceTray({
   onRoll,
   onClose,
   color,
+  onFocused,
 }: DiceTrayProps) {
+  const diceRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (onFocused === undefined) return;
+    // The menu gives focus back to its button as it closes, so the tray takes it after that.
+    let timer = 0;
+    const attempt = (tries: number) => {
+      timer = window.setTimeout(() => {
+        if (tries < 40 && document.querySelector('[role="menu"]') !== null) attempt(tries + 1);
+        else {
+          diceRef.current?.querySelector('button')?.focus();
+          onFocused();
+        }
+      }, 50);
+    };
+    attempt(0);
+    return () => window.clearTimeout(timer);
+  }, [onFocused]);
   const labelId = useId();
   const expression = trayExpression(tray);
   const setCount = (count: number) =>
@@ -55,7 +75,7 @@ export function DiceTray({
         <p className={styles.trayTitle}>Roll dice</p>
         <IconButton icon="close" label="Close" size="sm" onClick={onClose} />
       </div>
-      <div className={styles.dice} role="group" aria-label="Add a die">
+      <div ref={diceRef} className={styles.dice} role="group" aria-label="Add a die">
         {TRAY_DICE.map((sides) => {
           const chosen = tray.sides === sides;
           const name = sides === 100 ? 'd100' : `d${sides}`;

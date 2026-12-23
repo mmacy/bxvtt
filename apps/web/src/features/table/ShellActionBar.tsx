@@ -10,7 +10,13 @@ import {
 } from '@/app';
 import { ActionBar, Avatar, StatusLine } from '@/ui';
 import { CombatActions, TacticalActions } from '@/features/combat';
-import { ExploreActions, messageDuration, useMapFeedback } from '@/features/explore';
+import {
+  ExploreActions,
+  mapCanvas,
+  messageDuration,
+  useMapFeedback,
+  useMessageLife,
+} from '@/features/explore';
 import { useStory } from '@/features/feed';
 import { useFriendNews } from '@/features/friends';
 import { TownActions } from '@/features/town';
@@ -62,6 +68,7 @@ function CallerStatus() {
 function ActionLine() {
   const noReferee = useNoReferee();
   const message = useMapFeedback((s) => s.message);
+  useMessageLife();
   const notice = useActionLine((s) => s.notice);
   const hint = useActionLine((s) => s.hint);
   const setNotice = useActionLine((s) => s.setNotice);
@@ -92,7 +99,10 @@ function ActionLine() {
     unlisted: true,
     run: endWalk,
   });
-  const said = (noReferee ? message?.text : null) ?? notice;
+  // What an act did stays on the line until the next input. Once there was time to read it, a hint or a friend's news may
+  // take the line from it.
+  const told = noReferee ? message : null;
+  const said = (told?.read === true ? null : told?.text) ?? notice;
   // What a friend did gives way to what the person did or points at. A friend's walk gives way only to what just happened,
   // such as a refusal, and keeps **Stop** beside it.
   const news = useFriendNews();
@@ -118,7 +128,7 @@ function ActionLine() {
         announce={spoken ? 'status' : 'none'}
         action={stop && { label: 'Stop', onClick: stop }}
       >
-        {friends?.text ?? said ?? hint}
+        {friends?.text ?? said ?? hint ?? told?.text}
       </StatusLine>
     </div>
   );
@@ -132,7 +142,7 @@ export function ShellActionBar() {
   const mode = useShownMode();
   const noReferee = useNoReferee();
   const bar = (
-    <ActionBar aria-label="Party actions">
+    <ActionBar aria-label="Party actions" afterAct={mode === 'exploring' ? mapCanvas : undefined}>
       {mode === 'exploring' && <ExploreActions />}
       {mode === 'town' && <TownActions />}
       {(mode === 'encounter' || mode === 'battle') && <CombatActions />}

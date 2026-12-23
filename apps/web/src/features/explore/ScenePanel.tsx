@@ -475,6 +475,15 @@ export function ScenePanel({
     setHeld(true);
     setFocusTitle((n) => n + 1);
   };
+  // `Shift` `G` asks for the panel's buttons, which a folded panel doesn't have.
+  useEffect(() => {
+    if (!drawn) return;
+    return useMapFeedback.subscribe((now, before) => {
+      if (now.sceneAsked === before.sceneAsked) return;
+      setOpen(true);
+      setHeld(true);
+    });
+  }, [drawn]);
   useEffect(() => {
     if (focusTitle === 0) return;
     // From the command palette, the palette returns focus to where it was as it closes, so the title takes focus
@@ -727,6 +736,7 @@ export function ScenePanel({
               ref={bodyRef}
               id={bodyId}
               className={styles.sceneBody}
+              data-over={overflow || tall ? '' : undefined}
               data-more={more}
               tabIndex={scrolls ? 0 : undefined}
               aria-labelledby={scrolls ? titleId : undefined}

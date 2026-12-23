@@ -131,6 +131,37 @@ describe('the line beside the actions', () => {
     expect(statusLine(container)).toHaveAttribute('data-empty');
   });
 
+  it('drops what an act did when a friend changes the game, and keeps a refusal for its reading time', () => {
+    vi.useFakeTimers();
+    try {
+      const { snapshot } = game();
+      const { container, store } = play(snapshot);
+      const friendActs = () =>
+        act(() => {
+          const { game: now } = store.getState();
+          if (now) store.setState({ game: { ...now, revision: now.revision + 1 } });
+        });
+      act(() => useMapFeedback.getState().say('Wren finds nothing.', 'info'));
+      act(() => void vi.advanceTimersByTime(20_000));
+      expect(statusLine(container)).toHaveTextContent('Wren finds nothing.');
+      friendActs();
+      expect(statusLine(container)).toHaveAttribute('data-empty');
+      act(() => useMapFeedback.getState().say('A wall blocks the way west.'));
+      friendActs();
+      expect(statusLine(container)).toHaveTextContent('A wall blocks the way west.');
+      act(() => void vi.advanceTimersByTime(7000));
+      expect(statusLine(container)).toHaveAttribute('data-empty');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('starts empty, whatever the last game left', () => {
+    useMapFeedback.getState().say('Wren finds nothing.', 'info');
+    const { container } = play(game().snapshot);
+    expect(statusLine(container)).toHaveAttribute('data-empty');
+  });
+
   it("shows a refusal over a friend's walk, with the walk's Stop beside it", async () => {
     const { snapshot, ruth } = game();
     const { container, store, user } = play(snapshot);

@@ -5,7 +5,7 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './support/fixtures';
 import { openGame } from './support/game';
-import { dungeonMap, expectPartyAt, partyActions, scenePanel } from './support/map';
+import { doorRow, dungeonMap, expectPartyAt, partyActions, scenePanel } from './support/map';
 import { gameInTheSaltHouse, tableInTheSaltHouse } from './support/salt-house';
 import { openTable, send } from './support/table';
 
@@ -219,7 +219,10 @@ test('at a table with a referee the caller walks, a door takes two inputs, and a
 
   // Pim may not move the party, so a click on a far square does nothing.
   await clickSquare(pim.page, 6, 0);
-  await expect(partyActions(pim.page).getByRole('button', { name: 'Go to' })).toHaveCount(0);
+  await expect(partyActions(pim.page).getByRole('button', { name: 'Go to' })).toHaveAttribute(
+    'aria-disabled',
+    'true',
+  );
   await expect(line(pim.page)).toHaveText('');
   await expectPartyAt(page, 0, 1);
 
@@ -229,7 +232,7 @@ test('at a table with a referee the caller walks, a door takes two inputs, and a
   await expect(line(page).getByRole('button', { name: 'Stop' })).toBeVisible();
   await expectPartyAt(page, 6, 1);
   await step(page, 'ArrowUp');
-  await expect(scenePanel(page).getByText('A door to the east is open.')).toBeVisible();
+  await expect(doorRow(scenePanel(page), 'east', 'open')).toBeVisible();
   await expectPartyAt(page, 6, 1);
   await clickSquare(page, 1, 0);
   await expectPartyAt(page, 7, 1);

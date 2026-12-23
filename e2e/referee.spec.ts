@@ -25,7 +25,7 @@ import {
   showIds,
 } from './support/referee';
 import { encounterPanel, meetGoblinsUpTheCorridor, openFeed } from './support/combat';
-import { dungeonTable, explorationParty, lightTorch, openScene, scenePanel } from './support/map';
+import { doorRow, dungeonTable, explorationParty, lightTorch, openScene, scenePanel } from './support/map';
 import {
   enterDungeon,
   openTable,
@@ -265,7 +265,7 @@ test.describe('referee tools', () => {
       kind: 'room_traps',
     });
     await openScene(sam.page);
-    const door = scene.getByText('A door to the north is closed.').locator('xpath=ancestor::li');
+    const door = doorRow(scene, 'north', 'closed');
     await expect(door.getByText('Trapped', { exact: true })).toBeVisible();
 
     // The referee disarms the room's trap, and the door reads the new state without a line in the player's feed.
@@ -598,7 +598,7 @@ test.describe('referee tools', () => {
     const { ruth, sam } = await bellTable(crew);
     await expect(sam.page.getByText('You are the caller')).toBeVisible();
     const actions = sam.page.getByRole('toolbar', { name: 'Party actions' });
-    await expect(actions.getByRole('button', { name: 'Search' })).toBeEnabled();
+    await expect(actions.getByRole('button', { name: 'Rest' })).toBeEnabled();
 
     const seats = await openFromTableMenu(ruth.page, 'Seats');
     await choose(ruth.page, seats.getByRole('combobox', { name: 'Who plays Tinks' }), /^Ruth/);
@@ -615,7 +615,7 @@ test.describe('referee tools', () => {
 
     // Sam's screen changes without a reload: Ruth calls, and Tinks is hers.
     await expect(sam.page.getByText('Ruth is the caller').first()).toBeVisible();
-    await expect(actions.getByRole('button', { name: 'Search' })).toBeDisabled();
+    await expect(actions.getByRole('button', { name: 'Rest' })).toBeDisabled();
     const order = sam.page.getByRole('list', { name: 'Marching order' });
     await expect(order.getByRole('listitem').filter({ hasText: 'Tinks' })).toContainText('Ruth');
     await expect(order.getByRole('listitem').filter({ hasText: 'Flarg' })).toContainText('Yours');

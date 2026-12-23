@@ -9,6 +9,7 @@ import type { Locator, Page } from '@playwright/test';
 import { REPO_ROOT, SCREENS_DIR } from './support/env';
 import { expect, expectNoRawText, readFeedLines, test, type Actor, type Crew } from './support/fixtures';
 import {
+  doorRow,
   dungeonTable,
   explorationParty,
   lightTorch,
@@ -167,7 +168,7 @@ test.describe('feed', () => {
     await openScene(sam.page);
     await place(15, 12, 'east');
     for (const member of ['Flarg', 'Tinks']) {
-      if (await scene.getByText(/A door to the east/).isVisible()) break;
+      if (await doorRow(scene, 'east').isVisible()) break;
       await pickFromMenu(
         partyActions(sam.page).getByRole('button', { name: 'Search' }),
         'Search for secret doors',
@@ -201,7 +202,7 @@ test.describe('feed', () => {
     await expect(take).toHaveCount(0);
     await place(18, 15, 'north');
     await pickFromMenu(scene.getByRole('button', { name: 'Door' }), 'Open door');
-    await expect(scene.getByText('A door to the north is open.')).toBeVisible();
+    await expect(doorRow(scene, 'north', 'open')).toBeVisible();
     await send(ruth.client, table.id, {
       command_type: 'grant_coins',
       character_id: 'character-0002',
@@ -418,7 +419,7 @@ test.describe('journal', () => {
     // Walking into the kobolds' warren reveals a hidden objective of the Hand's quest.
     await placeParty(ruth.client, table.id, { dungeon: 'priory', level: 1, x: 25, y: 7, facing: 'north' });
     await pickFromMenu(scenePanel(sam.page).getByRole('button', { name: 'Door' }), 'Open door');
-    await expect(scenePanel(sam.page).getByText('A door to the north is open.')).toBeVisible();
+    await expect(doorRow(scenePanel(sam.page), 'north', 'open')).toBeVisible();
     await send(sam.client, table.id, { command_type: 'move_party', direction: 'north' });
     await expect(hand).toContainText('Learn where the brothers hid the Hand');
     await expect(

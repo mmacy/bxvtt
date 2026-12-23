@@ -51,6 +51,8 @@ export interface ActionContext {
    * lever`, in place of the command's phrase.
    */
   permission: (commandType: string, act?: string) => Permission;
+  /** The members the viewer plays, whom the menus list before a friend's. */
+  own?: readonly string[];
   /** Sends a command. */
   run: (command: GameCommand, options?: ExploreSendOptions) => void;
   /** Names for items and members, from `useTextContext`. */
@@ -65,6 +67,11 @@ function memberLabel(member: MemberView): string {
 /** The living members the viewer may name in a member command, in party order. */
 function actors(ctx: ActionContext, commandType: string): MemberView[] {
   return livingMembers(ctx.view.party).filter((member) => ctx.can(commandType, member.id));
+}
+
+/** The members with the best chance to force a door first, and members with one chance in marching order. */
+function bestOddsFirst(members: readonly MemberView[]): MemberView[] {
+  return [...members].sort((a, b) => (b.open_doors_chance ?? 0) - (a.open_doors_chance ?? 0));
 }
 
 /** Offers every member in the list, or hides the action when the list is empty. */
@@ -263,7 +270,7 @@ export function doorEntries(
         ctx,
         'Force door',
         'hand',
-        everyone(actors(ctx, 'force_door')),
+        everyone(bestOddsFirst(actors(ctx, 'force_door'))),
         (member) => ({ command_type: 'force_door', ...base, character_id: member.id }),
         undefined,
         (member) =>
@@ -367,7 +374,10 @@ export function lightEntries(ctx: ActionContext): MenuEntry[] {
   const entries: MenuEntry[] = [];
   const living = new Set(livingMembers(ctx.view.party).map((member) => member.id));
   const name = (id: string) => ctx.view.party.find((member) => member.id === id)?.name ?? 'Someone';
-  for (const light of carriedLights(ctx.view.party)) {
+  const own = (id: string) => (ctx.own?.includes(id) === false ? 1 : 0);
+  const byOwn = <T extends { memberId: string }>(lights: readonly T[]) =>
+    [...lights].sort((a, b) => own(a.memberId) - own(b.memberId));
+  for (const light of byOwn(carriedLights(ctx.view.party))) {
     if (!living.has(light.memberId) || !ctx.can('light_source', light.memberId)) continue;
     entries.push({
       label: `${name(light.memberId)} lights ${itemPhrase(resolveItemNoun(light.itemId, ctx.text, { name: light.name }))}`,
@@ -401,7 +411,7 @@ export function lightEntries(ctx: ActionContext): MenuEntry[] {
       break;
     }
   }
-  const burning = partyLight(ctx.view).lights;
+  const burning = byOwn(partyLight(ctx.view).lights);
   for (const light of burning) {
     if (!ctx.can('extinguish_source', light.memberId)) continue;
     entries.push({

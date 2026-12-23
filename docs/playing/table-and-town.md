@@ -15,7 +15,7 @@ When the referee starts or restores a game, the play screen opens for everyone a
 - **Tool rail (left):** Contains the dungeon map tools (shown while in a dungeon, and hidden during a battle on a grid) and, at the bottom, **Rules reference** (`B`). Under the rail, **Docs** opens this documentation in a new tab, **OGL** opens the Open Game License, and the lines below them show the bxvtt version, and the bxapi and osrlib versions after you sign in, each as a name over its version, such as `bxvtt` over `0.24.0`. Every other screen shows the same items on one line in its bottom left corner.
 - **Page column (left):** Shows the room or the town the party is in, with the story below it. During an encounter, the monsters and the party's choices are under the story. See [Read the story](chat-journal-compendium.md#read-the-story). **Collapse the room and story** folds it into a strip. In a window narrower than 640 pixels, the column is left out.
 - **Stage (center):** Displays the active scene for the current game mode: town services, the dungeon map, the battle board (a range track at a table that fights without a map, or a map of squares at a table that fights on a grid), or the end-of-adventure summary.
-- **Action bar (bottom):** Displays contextual actions for the current mode. The line above the actions shows who the caller is, a hint such as what a click on the map does, and a walk with its **Stop** button. The action bar is hidden after the game ends. On narrower screens, buttons condense to icons and excess items move into **More actions**.
+- **Action bar (bottom):** Displays contextual actions for the current mode. The line above the actions shows who the caller is, a hint such as what a click on the map does, and a walk with its **Stop** button. In a game with no referee, it also shows what your last action did until you act again. The action bar is hidden after the game ends. On narrower screens, buttons condense to icons and excess items move into **More actions**.
 - **Dock (right):** Contains the **Party** (`Alt+1`) and **Journal** (`Alt+3`) tabs, plus **Referee** (`Alt+4`) for referees with the referee lens enabled. During a battle on a grid, the **Battle** tab takes the place of **Party**. On a phone, the dock also has a **Story** tab.
 
 Open the **Table menu** in the top bar for **Save game** (`Ctrl+S`, or `Cmd+S` on macOS), **Saves**, **Table settings** (referees also see **Copy invite link**), **Rules reference** (`B`), **Keyboard shortcuts** (`?`), **Command palette** (`Ctrl+K` or `Cmd+K`), **Sound and motion**, **Home**, and **Leave table**. Referees also see **Seats** (to assign who controls each character), **Return to lobby**, and **Delete table**. The lobby's **Table menu** has the same items in the same order, except **Save game**, **Seats**, and **Return to lobby**, which apply only while a game runs. See [Leave or delete a table](../refereeing/lobby-and-setup.md#leave-or-delete-a-table) for what leaving and deleting do.
@@ -140,7 +140,7 @@ The card stays until you select **Close** or the party sets out. A return that b
 
 ### Places in town
 
-The town square's **Town services** card lists the places in town. Each place the adventure names has a card, and each service the party can use that the adventure doesn't name has a card with a plain name: **Outfitter**, **Temple**, **Treasure buyers**, **Inn**, or **Retainers**. A town with two temples shows two cards. Select **Visit** on a card to open its page, and select **Town square** at the top of the page to return to the square. A place that does two jobs has a button for each, such as **Buy** and **Sell** for a shop that also buys gems. A place without a page, such as a guild hall, has no **Visit** button. When the party can't use a place the adventure names, its **Visit** button is unavailable, and hover or keyboard focus shows the reason. The keyboard shortcuts open the same pages: `O` for the outfitter, `T` for the temple, `M` for the treasure buyers, `Shift+R` for the inn, and `H` for the retainers.
+The town square's **Town services** card lists the places in town. Each place the adventure names has a card, and each service the party can use that the adventure doesn't name has a card with a plain name: **Outfitter**, **Temple**, **Treasure buyers**, **Inn**, or **Retainers**. A town with two temples shows two cards. Select **Visit** on a card to open its page, and select **Town square** at the top of the page to return to the square. A place that does two jobs has a button for each, such as **Buy** and **Sell** for a shop that also buys gems. When the adventure describes a service without naming the place, its card has the plain name above the adventure's words. A line about something the party can't use, such as a well, is part of the town's description and has no card. When the party can't use a place the adventure names, its **Visit** button is unavailable, and hover or keyboard focus shows the reason. The keyboard shortcuts open the same pages: `O` for the outfitter, `T` for the temple, `M` for the treasure buyers, `Shift+R` for the inn, and `H` for the retainers.
 
 The bar under the town has the party's actions: **Rest** and **Set out**.
 
@@ -153,14 +153,14 @@ The town square's picture follows the time of day. By day the sky is blue with a
 ### Buy gear at the outfitter
 
 1. Select **Visit** on the outfitter's card (`O`).
-2. Under **Shopping for**, select the character buying equipment. Each button displays that character's available gold, and the cart shows the coins that the character carries.
+2. Under **Shopping for**, select the character buying equipment. The page opens on the first living character in marching order that you can shop for. Each button displays that character's available gold, and the cart shows the coins that the character carries.
 3. Search or filter items across **All**, **Weapons**, **Armour**, **Gear**, and **Ammunition** (prices are in gold pieces and weights are measured in coins, where 10 coins equal 1 pound). Select an item's name to inspect its stats, or select **Add** to place it in that character's cart.
 4. Optionally select **Copy to your other characters** to copy the current cart to your other living characters.
 5. Select **Buy for** that character (such as **Buy for Wren**, or **Buy all carts** when multiple characters have items queued). If a character lacks enough gold for their entire cart, `bxapi` rejects that purchase without spending anything. When the character is a retainer, select **Give coins** in the warning to give them coins from their employer, and then buy again. After buying weapons, armour, or a shield, use **Wear** or **Wield** followed by the item's name under **Equip now** on the confirmation card to equip it immediately.
 
 ![The town's outfitter page with a Town square button at the top, showing Tinks's shopping cart beside the Ready for the dungeon? checklist, with Rest and Set out in the bar below](../images/town.webp)
 
-The **Ready for the dungeon?** card starts with who is hurt or has a condition, and **Temple** opens the temple. It then checks whether the party has prepared spells (**Spells to prepare**), a light source, a tinder box, rations, and rope. **Shop** beside a line opens the outfitter with that item listed. With the **Hunger and thirst** rule on, the rations line counts only when the party's rations last a day, and otherwise names who goes hungry on the first day out of town. A **Waterskin** line follows it, which one waterskin anywhere in the party covers. These reminders are advisory and never block departure.
+The **Ready for the dungeon?** card starts with who is hurt or has a condition, and a button with the temple's name opens its page. It then checks whether the party has prepared spells (**Spells to prepare**), a light source, a tinder box, rations, and rope. **Shop** beside a line opens the outfitter with that item listed. With the **Hunger and thirst** rule on, the rations line counts only when the party's rations last a day, and otherwise names who goes hungry on the first day out of town. A **Waterskin** line follows it, which one waterskin anywhere in the party covers. These reminders are advisory and never block departure.
 
 ### Heal and recover at the temple
 
@@ -168,7 +168,7 @@ The **Ready for the dungeon?** card starts with who is hurt or has a condition, 
 2. Choose a character under **Patient**. The page opens on the first character in marching order that the temple can treat.
 3. Select **Buy** beside a temple service: **Cure light wounds**, **Cure paralysis**, **Cure serious wounds**, **Cure disease**, **Neutralize poison**, **Remove curse**, or **Raise dead**.
 
-The services the patient can use come first. A **Buy** button is unavailable when the temple can't help the patient, with the reason on hover and keyboard focus, such as "Tinks already has all their hit points." or "Flarg has been dead too long for any temple cleric to raise." The temple sends a cleric of the level each service needs, so raise dead reaches as far back as any temple cleric can.
+The services keep their order. A **Buy** button is unavailable when the temple can't help the patient, with the reason on hover and keyboard focus, such as "Tinks already has all their hit points." or "Flarg has been dead too long for any temple cleric to raise." The temple sends a cleric of the level each service needs, so raise dead reaches as far back as any temple cleric can.
 
 The whole party shares temple fees. `bxapi` charges the patient's purse first, then the other members' purses in marching order, dead members included. Each purse pays what its coins are worth in whole gold pieces, so silver, electrum, platinum, and copper count, and any value under one gold piece stays in the purse. `bxapi` refuses the purchase when the purses together hold fewer whole gold pieces than the price. A fallen character with an empty purse can still be raised when the other purses cover the fee. A **Buy** button is also unavailable when the party can't pay the price, and its reason says how much the party has. If the party has gems or jewellery, **Sell treasure** beside the service opens the treasure buyers' page.
 
@@ -197,7 +197,7 @@ Select **Rest** in the bar under the town, or **Visit** on the inn's card (`Shif
 - **Rest for a night:** Casters can prepare spells.
 - **Rest for a full day:** Casters can prepare spells. The party recovers hit points.
 
-After a rest at the inn, the page reports the hit points each character recovered. The story says when the rest ends, such as "The party rests until Day 1, 16:00." Under **Spells and gear**, each character's row shows their level and class, and for a character with spells to prepare how many spells are in the spell book and how many are memorized, such as "Level 1 magic-user, 1 in spell book, none memorized". Select **Open spells** in that row (or use the **Party** panel) to prepare spells on the character sheet. For anyone else, the button is **Open sheet**.
+At the inn, each rest is a row with a **Rest** button. The story lists the hit points each character recovered and says when the rest ends, such as "The party rests until Day 1, 16:00." Under **Spells and gear**, each character's row shows their level and class, and for a character with spells to prepare how many spells are in the spell book and how many are memorized, such as "Level 1 magic-user, 1 in spell book, none memorized". Select **Open spells** in that row (or use the **Party** panel) to prepare spells on the character sheet. For anyone else, the button is **Open sheet**.
 
 ### Hire retainers
 
@@ -234,7 +234,7 @@ When the party has less coin than it owes, **Short by** takes the place of **Lef
 
 If the party can pay what it owes but not the bonuses, such as after someone spends coins while you choose, **Pay** is unavailable until you clear a bonus.
 
-Only the caller or a referee can settle up, unless anyone with a character can act for the party. Other players see the same card with the amounts and who can pay.
+Only the caller or a referee can settle up, unless anyone with a character can act for the party. Other players see the same card with the amounts.
 
 ### Dismiss a retainer
 
