@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { BxvttClient, isProblem } from '@bxvtt/shared/client';
 import type { GameState } from '@bxvtt/shared/protocol';
 import type { TestServer, TestUser } from './helpers';
-import { createCharacter, createTable, createUser, startServer } from './helpers';
+import { connect, createCharacter, createTable, createUser, startServer, waitFor } from './helpers';
 
 const BARROW = 'builtin-barrow';
 const WREN = 'character-0001';
@@ -123,6 +123,28 @@ describe.each([
     expect(await outcome(other.sendCommand(id, ENTER, revision))).toBe('revision_conflict');
     await other.getGame(id);
     expect(await outcome(other.sendCommand(id, ENTER, revision))).toBe('ok');
+  });
+
+  it('has the number from the WebSocket alone, after a restore and after a reconnect', async () => {
+    const { id, started, restore } = await begin();
+    const other = new BxvttClient({ baseUrl: server.url, token: alice.token });
+    const sent: unknown[] = [];
+    const request = other.request.bind(other);
+    other.request = (method, path, options) => {
+      sent.push(options?.body);
+      return request(method, path, options);
+    };
+    const tab = await connect(server, { ...alice, client: other }, id);
+    const { game_number } = await restore();
+    await waitFor(() => tab.messages.some((message) => message.type === 'game' && message.game !== null));
+    expect(await outcome(other.sendCommand(id, ENTER, started.revision))).toBe('ok');
+    tab.close();
+    const { game_number: next } = await restore();
+    const again = await connect(server, { ...alice, client: other }, id);
+    expect(await outcome(other.sendCommand(id, ENTER, 0))).toBe('ok');
+    again.close();
+    expect(sent).toMatchObject([{ game_number }, { game_number: next }]);
+    expect(next).toBeGreaterThan(game_number ?? Infinity);
   });
 });
 

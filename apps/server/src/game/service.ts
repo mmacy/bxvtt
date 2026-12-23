@@ -769,6 +769,8 @@ export class GameService {
    */
   private sessionLost(tableId: string, sessionId: string): ApiError {
     this.live.delete(tableId);
+    // bxapi had it once and couldn't read it, and now there is nothing left to recover.
+    this.ctx.tables.markUnreadable(tableId, sessionId, false);
     const game = this.ctx.tables.game(tableId);
     if (game !== null && game.sessionId === sessionId && game.record.missing !== true) {
       this.ctx.log.warn(
@@ -805,7 +807,11 @@ export class GameService {
     const learned = this.ctx.tables.markUnreadable(tableId, sessionId, true);
     if (this.ctx.tables.isRefereed(tableId)) return toApiError(error);
     this.live.delete(tableId);
-    if (learned && this.ctx.tables.game(tableId)?.sessionId === sessionId) {
+    const game = this.ctx.tables.game(tableId);
+    if (learned && game?.sessionId === sessionId) {
+      // bxapi has it, so it isn't lost, such as after the host brought back bxapi's database.
+      const { missing: _missing, ...record } = game.record;
+      this.ctx.tables.setGame(tableId, { sessionId, record });
       this.ctx.tables.broadcastTable(tableId);
       this.ctx.hub.reconnectTable(tableId, 'game unreadable');
     }
@@ -1197,6 +1203,8 @@ export class GameService {
     });
     const live = this.hold(tableId, session.id, this.ctx.tables.gameNumber(tableId), parts);
     this.ctx.tables.notePlayed(tableId, null);
+    // The session the restore replaced is unreachable now. Its saves are documents of their own, so they stay.
+    await this.ctx.janitor.retireSessionsLocked(tableId);
     if (replaced !== undefined && this.ctx.tables.isUnreadable(tableId, replaced)) {
       const { name } = this.ctx.tables.detail(tableId, 'player');
       this.ctx.log.warn(
@@ -1204,8 +1212,6 @@ export class GameService {
         `The game service can't read session ${replaced} of “${name}” (${tableId}). The server left it there and moved the game to a restored save.`,
       );
     }
-    // The session the restore replaced is unreachable now. Its saves are documents of their own, so they stay.
-    await this.ctx.janitor.retireSessionsLocked(tableId);
     const name = personName(this.ctx, user.id);
     this.ctx.hub.broadcast(tableId, {
       type: 'notice',

@@ -682,6 +682,64 @@ describe('a game that the game service has but cannot read', () => {
     expect((await alice.client.restoreSave(id, save.id)).mode).toBe('town');
     expect(await kept(session)).toBe(true);
   });
+
+  it('stays also when nothing read it before the restore, or before a referee ended the game', async () => {
+    const { id } = await createTable(alice, []);
+    await alice.client.addToRoster(id, (await createCharacter(alice, 'Una', 'fighter', 21)).id);
+    await alice.client.startGame(id, { adventure_id: BARROW, seed: 1 });
+    const save = await alice.client.createSave(id, 'In town');
+    const replaced = spoil(id);
+    await alice.client.restoreSave(id, save.id);
+    expect(await kept(replaced)).toBe(true);
+    const over = spoil(id);
+    await alice.client.endGame(id);
+    // A deletion that failed earlier doesn't take it either.
+    server.server.ctx.db.run(
+      "INSERT INTO bxapi_garbage (kind, id, added_at) VALUES ('session', ?, 'now')",
+      over,
+    );
+    await server.server.ctx.janitor.sweep();
+    expect(await kept(over)).toBe(true);
+    expect(await kept(replaced)).toBe(true);
+    await alice.client.deleteTable(id);
+    expect([await kept(replaced), await kept(over)]).toEqual([false, false]);
+  });
+
+  it('is not marked, and not deleted unchecked, while the game service is only out of reach', async () => {
+    const { id } = await createTable(alice, []);
+    await alice.client.addToRoster(id, (await createCharacter(alice, 'Una', 'fighter', 21)).id);
+    await alice.client.startGame(id, { adventure_id: BARROW, seed: 1 });
+    const { bxapi, tables, janitor, game } = server.server.ctx;
+    const session = tables.game(id)?.sessionId ?? '';
+    const get = bxapi.get.bind(bxapi);
+    vi.spyOn(bxapi, 'get').mockImplementation(async (path, ...rest) => {
+      if (path.startsWith(`/v1/sessions/${session}`)) throw new BxapiUnreachable('bxapi is slow.', true);
+      return (await get(path, ...rest)) as never;
+    });
+    game['live'].delete(id);
+    expect(await outcome(alice.client.getGame(id))).toMatch(/^bxapi_unavailable:/);
+    await alice.client.endGame(id);
+    expect(tables.isUnreadable(id, session)).toBe(false);
+    expect(await kept(session)).toBe(true);
+    await janitor.sweep();
+    expect(await kept(session)).toBe(false);
+  });
+
+  it('counts as lost once the game service no longer has it', async () => {
+    const game = await begin();
+    spoil(game.id);
+    server.server.ctx.game['live'].delete(game.id);
+    expect(await outcome(alice.client.getGame(game.id))).toMatch(/^game_unreadable:/);
+    vi.restoreAllMocks();
+    const gone = { code: 'not_found', resource: 'session', detail: 'Gone.' } as never;
+    vi.spyOn(server.server.ctx.bxapi, 'get').mockRejectedValue(new BxapiProblem(404, gone, null));
+    expect(await outcome(alice.client.getGame(game.id))).toMatch(/^game_missing:/);
+    expect((await alice.client.getTable(game.id)).game).toMatchObject({ missing: true, unreadable: false });
+    vi.restoreAllMocks();
+    spoil(game.id);
+    expect(await outcome(alice.client.getGame(game.id))).toMatch(/^game_unreadable:/);
+    expect((await alice.client.getTable(game.id)).game).toMatchObject({ missing: false, unreadable: true });
+  });
 });
 
 describe('who plays whom after a restore', () => {

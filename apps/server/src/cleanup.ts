@@ -1,4 +1,4 @@
-import { BxapiProblem } from './bxapi';
+import { BxapiProblem, isMissingSession, isUnreadableSession } from './bxapi';
 import type { Context } from './context';
 import { str } from './db';
 import { now } from './ids';
@@ -62,7 +62,8 @@ export class BxapiJanitor {
   }
 
   /**
-   * Deletes the sessions of a table that its game no longer plays, except the ones that bxapi couldn't read. The caller holds the table's lock.
+   * Deletes the sessions of a table that its game no longer plays, except the ones that bxapi can't read. The caller
+   * holds the table's lock.
    *
    * @param tableId - The table ID.
    */
@@ -71,7 +72,7 @@ export class BxapiJanitor {
     const readable = 'SELECT session_id FROM table_sessions WHERE table_id = ? AND unreadable = 0';
     for (const row of this.ctx.db.all(readable, tableId)) {
       const sessionId = str(row, 'session_id');
-      if (sessionId === current) continue;
+      if (sessionId === current || !(await this.mayDelete(tableId, sessionId))) continue;
       if (await this.remove('session', sessionId)) {
         this.ctx.db.run(
           'DELETE FROM table_sessions WHERE table_id = ? AND session_id = ?',
@@ -80,6 +81,34 @@ export class BxapiJanitor {
         );
         this.ctx.db.run('DELETE FROM bxapi_garbage WHERE kind = ? AND id = ?', 'session', sessionId);
       }
+    }
+  }
+
+  /**
+   * Whether the server may delete a session that a game no longer plays. It reads the session first, because the server may
+   * have replaced it without a read since the last update of bxapi. It marks a session that bxapi can't read, and leaves
+   * one that it couldn't check to the next {@link BxapiJanitor.sweep}.
+   */
+  private async mayDelete(tableId: string, sessionId: string): Promise<boolean> {
+    try {
+      // bxapi answers for the session itself without loading it, and for its view only once it has.
+      await this.ctx.bxapi.get(`${PATHS.session}${encodeURIComponent(sessionId)}/view`);
+      return true;
+    } catch (error) {
+      if (isMissingSession(error)) return true;
+      if (isUnreadableSession(error)) {
+        this.ctx.tables.markUnreadable(tableId, sessionId, true);
+        this.ctx.log.error(
+          { err: error, table: tableId, session: sessionId },
+          'bxapi cannot read the session',
+        );
+      } else {
+        this.ctx.log.warn(
+          { err: error, table: tableId, session: sessionId },
+          'could not check a session before its deletion; will try again',
+        );
+      }
+      return false;
     }
   }
 
@@ -123,7 +152,12 @@ export class BxapiJanitor {
   private stillReachable(kind: BxapiResourceKind, id: string): boolean {
     switch (kind) {
       case 'session':
-        return this.ctx.db.get('SELECT 1 FROM tables WHERE session_id = ?', id) !== undefined;
+        return (
+          this.ctx.db.get('SELECT 1 FROM tables WHERE session_id = ?', id) !== undefined ||
+          // An earlier deletion failed, and bxapi can't read the session since.
+          this.ctx.db.get('SELECT 1 FROM table_sessions WHERE session_id = ? AND unreadable = 1', id) !==
+            undefined
+        );
       case 'save':
         return this.ctx.db.get('SELECT 1 FROM saves WHERE id = ?', id) !== undefined;
       case 'adventure':

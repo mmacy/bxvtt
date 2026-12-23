@@ -17,6 +17,17 @@ const OPENED: readonly string[] = [
   'exploration.door.opened',
   'exploration.door.forced',
   'exploration.door.knocked',
+  'exploration.door.hold_broken',
+];
+
+/**
+ * The events that end what a `locked` mark says. A door can have a lock besides the wizard lock that was dispelled, and
+ * it then has no mark until somebody tries it again.
+ */
+const NOT_LOCKED: readonly string[] = [
+  'exploration.door.unlocked',
+  'exploration.door.not_locked',
+  'exploration.door.wizard_lock_dispelled',
 ];
 
 /** The key of a cell's side in `PlayerView.explored[].edges`, where two cells share the edge between them. */
@@ -47,13 +58,14 @@ const sameDoor = (one: DoorMark, other: DoorMark): boolean =>
   isDeepStrictEqual({ ...one, mark: null }, { ...other, mark: null });
 
 /**
- * Marks the door that bxapi refused to open. A new refusal of the same door replaces its mark.
+ * Marks the door that bxapi refused to open. A new refusal of the same door replaces its mark, and a refusal to force a
+ * door because it isn't stuck takes a `stuck` mark away.
  *
  * @param marks - The marks so far.
  * @param view - The player view that the command acted on, which has to show the door.
  * @param command - The refused command. Its `direction` is the side of the party's cell that the door is on.
  * @param rejections - bxapi's reasons.
- * @returns The marks, which are the same array when nothing changed.
+ * @returns The marks after the refusal.
  */
 export function markRefusedDoor(
   marks: readonly DoorMark[],
@@ -62,10 +74,15 @@ export function markRefusedDoor(
   rejections: readonly Rejection[],
 ): readonly DoorMark[] {
   const mark = rejections.map(({ code }) => REFUSED[code]).find((each) => each !== undefined);
+  const notStuck = rejections.some(({ code }) => code === 'exploration.door.not_stuck');
   const { dungeon_id, level_number, position } = view.location;
-  if (mark === undefined || dungeon_id == null || level_number == null || position == null) return marks;
+  if (dungeon_id == null || level_number == null || position == null) return marks;
   const edge = edgeKey(position[0], position[1], (command as Record<string, unknown>).direction);
   if (edge === null) return marks;
+  if (mark === undefined) {
+    const stuck: DoorMark = { dungeon_id, level_number, edge, mark: 'stuck' };
+    return notStuck ? marks.filter((each) => !isDeepStrictEqual(each, stuck)) : marks;
+  }
   const door: DoorMark = { dungeon_id, level_number, edge, mark };
   const shown = edgeOf(view, door);
   if (shown?.kind !== 'door' || shown.door_open === true) return marks;
@@ -85,7 +102,7 @@ export function withoutOpenDoors(marks: readonly DoorMark[], view: PlayerView): 
 
 /**
  * Takes the marks off the doors that a command opened, also when a door is shut again by the end of it, and a `locked`
- * mark off a door that somebody unlocked.
+ * mark off a door that somebody unlocked or found to have no lock.
  *
  * @param marks - The marks so far.
  * @param before - The player view before the command. A door event names no level, so it is the party's level then.
@@ -100,7 +117,7 @@ export function afterDoorEvents(
   return events.reduce<readonly DoorMark[]>((left, event) => {
     const { x, y, direction } = event as Record<string, unknown>;
     if (event.event_type !== 'door' || typeof x !== 'number' || typeof y !== 'number') return left;
-    const unlocked = event.code === 'exploration.door.unlocked';
+    const unlocked = NOT_LOCKED.includes(event.code);
     if (!unlocked && !OPENED.includes(event.code)) return left;
     const edge = edgeKey(x, y, direction);
     return left.filter(
