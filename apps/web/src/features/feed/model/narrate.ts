@@ -11,6 +11,8 @@ import {
   facingLabel,
   groupsAudience,
   idKind,
+  joinList,
+  memberName,
   type EventLine,
   type TextContext,
 } from '@bxvtt/shared/text';
@@ -158,7 +160,7 @@ export function narrateEntry(entry: GameEntry, base: TextContext, options: { len
   // The same holds for journal entries: the handout shows the event's own text and speaker.
   const journals = lineJournals(visibleEvents(reader, options.lens));
   let headline: string | null = null;
-  const lines: NarratedLine[] = [];
+  let lines: NarratedLine[] = [];
   described.forEach((original, index) => {
     let line = original;
     const round = ROUND.exec(line.text);
@@ -184,6 +186,7 @@ export function narrateEntry(entry: GameEntry, base: TextContext, options: { len
   });
 
   const items: NarrationItem[] = [];
+  lines = joinMemberLines(lines, ctx);
   for (let index = 0; index < lines.length; index += 1) {
     const line = lines[index];
     if (line === undefined) continue;
@@ -220,6 +223,95 @@ export function narrateEntry(entry: GameEntry, base: TextContext, options: { len
     refereeOnly: lines.length > 0 && lines.every((line) => line.visibility === 'referee'),
     text: [headline ?? '', ...lines.map((line) => line.text)].join(' '),
   };
+}
+
+/** Words that tell a sentence about one person, which a sentence about several can't keep. */
+const SINGULAR =
+  /\b(?:he|she|it|him|his|her|hers|its|they|them|their|theirs|who|whose|himself|herself|itself)\b/i;
+
+/**
+ * The plural of a verb in the third person singular, such as `lose` for `loses`, or `null` for a word that isn't one.
+ */
+function pluralVerb(verb: string): string | null {
+  const irregular: Record<string, string> = { has: 'have', is: 'are', was: 'were', goes: 'go', does: 'do' };
+  const known = irregular[verb];
+  if (known !== undefined) return known;
+  if (!/^[a-z]{2,}s$/.test(verb) || verb.endsWith('ss')) return null;
+  if (/(?:ss|sh|ch|x|zz)es$/.test(verb)) return verb.slice(0, -2);
+  if (/[^aeiou]ies$/.test(verb)) return `${verb.slice(0, -3)}y`;
+  return verb.slice(0, -1);
+}
+
+/**
+ * A line of one member as the verb and the rest after the member's name, or `null` for a line that can't join others:
+ * one with a detail, a text of its own, or a sentence that would need more than its first verb changed.
+ */
+function memberSentence(
+  line: NarratedLine,
+  ctx: TextContext,
+): { name: string; verb: string; rest: string } | null {
+  const [memberId] = line.actorIds;
+  if (line.actorIds.length !== 1 || memberId === undefined || ctx.members[memberId] === undefined)
+    return null;
+  if (line.weight === 'critical' || line.weight === 'milestone') return null;
+  if (line.detail !== undefined || line.refereeDetail !== undefined) return null;
+  if (line.place !== undefined || line.journal !== undefined) return null;
+  const name = memberName(memberId, ctx);
+  const match = line.text.startsWith(`${name} `)
+    ? /^(\S+)( .*)?\.$/.exec(line.text.slice(name.length + 1))
+    : null;
+  if (match === null) return null;
+  const rest = match[2] ?? '';
+  const verb = pluralVerb(match[1] ?? '');
+  // A second clause or sentence can have a verb of its own.
+  if (verb === null || /[.,;:]|\band\b/.test(rest) || SINGULAR.test(rest)) return null;
+  return { name, verb, rest };
+}
+
+/**
+ * Joins lines that follow each other and differ only in the member: "Jory Wainwright, Nell Puddlewick, and Brisa
+ * Holloway each lose 1 gold piece." The names keep the marching order.
+ */
+function joinMemberLines(lines: readonly NarratedLine[], ctx: TextContext): NarratedLine[] {
+  const order = Object.keys(ctx.members);
+  const joined: NarratedLine[] = [];
+  let index = 0;
+  while (index < lines.length) {
+    const first = lines[index];
+    if (first === undefined) break;
+    index += 1;
+    const said = memberSentence(first, ctx);
+    if (said === null) {
+      joined.push(first);
+      continue;
+    }
+    const run = [{ id: first.actorIds[0] ?? '', name: said.name }];
+    for (let next = lines[index]; next !== undefined; next = lines[index]) {
+      const other = memberSentence(next, ctx);
+      const same =
+        other !== null &&
+        other.verb === said.verb &&
+        other.rest === said.rest &&
+        next.code === first.code &&
+        next.tone === first.tone &&
+        next.visibility === first.visibility &&
+        !run.some((member) => member.id === next?.actorIds[0]);
+      if (!same) break;
+      run.push({ id: next.actorIds[0] ?? '', name: other.name });
+      index += 1;
+    }
+    if (run.length === 1) {
+      joined.push(first);
+      continue;
+    }
+    run.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+    joined.push({
+      ...first,
+      text: `${joinList(run.map((member) => member.name))} each ${said.verb}${said.rest}.`,
+      actorIds: run.map((member) => member.id),
+    });
+  }
+  return joined;
 }
 
 /** The place of each `location_entered` event, in order. */

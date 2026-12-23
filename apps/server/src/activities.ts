@@ -293,7 +293,7 @@ export class ActivityService {
     return new ApiError(
       'walk_stopped',
       actedFirst !== undefined
-        ? CHANGED_BEFORE.named
+        ? CHANGED_BEFORE
         : name === null
           ? 'The walk stopped.'
           : `${name} stopped the walk.`,

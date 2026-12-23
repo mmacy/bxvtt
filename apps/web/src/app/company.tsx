@@ -43,6 +43,7 @@ import { ConfirmDialog, PlayerChip, TokenPortrait, cx, type TokenSize, type Toke
 import { memberClassName, tokenClass } from './display';
 import { usePlayerView, useRefereeState, useSeats } from './table/hooks';
 import { useTableStore } from './table/context';
+import { useAlone } from './table/hooks';
 import { YoursBadge } from './YoursBadge';
 import styles from './company.module.css';
 
@@ -247,8 +248,10 @@ export interface OrdersMarkProps {
  */
 export function OrdersMark({ id, person, className }: OrdersMarkProps) {
   const live = usePerson(id);
+  const alone = useAlone();
   const shown = person ?? live;
-  if (shown === null || shown.deserting) return null;
+  // Alone, everyone's orders come from one person, so a mark would tell nothing apart.
+  if (shown === null || shown.deserting || (alone && shown.orderSeat !== null)) return null;
   if (shown.yours)
     return (
       <span className={cx(styles.orders, className)}>
@@ -295,7 +298,8 @@ function ordersPhrase(person: CompanyEntry): string {
  * @param person - The person.
  * @param options - `newLevel` adds "new level" after the class. `notes` go after the conditions, such as a light the
  *   person carries. Write each as it reads inside a sentence. `secretHp` is the hit points of a companion whom the
- *   referee controls, for a referee with the lens on.
+ *   referee controls, for a referee with the lens on. `alone` leaves out whose orders the person follows, for a reader
+ *   who has the game to themselves.
  */
 export function rowDescription(
   person: CompanyEntry,
@@ -303,10 +307,12 @@ export function rowDescription(
     newLevel = false,
     notes = [],
     secretHp = null,
+    alone = false,
   }: {
     newLevel?: boolean;
     notes?: readonly string[];
     secretHp?: { current: number; max: number } | null;
+    alone?: boolean;
   } = {},
 ): string {
   const { member } = person;
@@ -314,7 +320,7 @@ export function rowDescription(
   const kind = kindPhrase(person);
   const conditions = [...new Set(shown.conditions)].filter((condition) => condition !== 'dead');
   const details = [
-    ordersPhrase(person),
+    ...(alone && !person.deserting ? [] : [ordersPhrase(person)]),
     classAndLevel(member?.level ?? 0, classInSentence(memberClassName(shown))),
     ...(newLevel ? ['new level'] : []),
     ...(kind === null ? [] : [kind]),

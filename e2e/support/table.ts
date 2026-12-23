@@ -5,7 +5,7 @@
 import type { BxvttClient } from '@bxvtt/shared/client';
 import type { Command, GameState, StoredCharacter, UpdateTableRequest } from '@bxvtt/shared/protocol';
 import { RefereeTableDetail } from '@bxvtt/shared/protocol';
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import type { Actor } from './fixtures';
 
 /** The adventure IDs of the table's adventure list. */
@@ -213,6 +213,29 @@ export async function openTable(page: Page, path: string): Promise<void> {
   // page as part of the snapshot, as history, and not as news (#29).
   await expect(page.getByText('Opening the table')).toHaveCount(0, { timeout: 20_000 });
   await expect(page.getByText(/connecting|reconnecting/i)).toHaveCount(0, { timeout: 20_000 });
+}
+
+/**
+ * Brings the story into view and returns its list: under the room in the page column, or behind the **Story** tab of the
+ * drawer on a phone, which this opens.
+ */
+export async function openStory(page: Page): Promise<Locator> {
+  if ((page.viewportSize()?.width ?? 0) < 640) {
+    const drawer = page.getByRole('button', { name: /^Open (table )?panels$/ });
+    if (await drawer.isVisible()) await drawer.click();
+    await page.getByRole('tab', { name: /^Story/ }).click();
+  }
+  const expand = page.getByRole('button', { name: 'Expand the room and story' });
+  if (await expand.isVisible()) await expand.click();
+  const story = page.getByRole('region', { name: 'Story' });
+  await expect(story).toBeVisible();
+  return story;
+}
+
+/** Chooses what the story lists, such as `Rolls`. */
+export async function filterStory(page: Page, name: string): Promise<void> {
+  await page.getByRole('button', { name: /^Filter the story/ }).click();
+  await page.getByRole('menuitemradio', { name, exact: true }).click();
 }
 
 /** Waits until the SDK reads a game state that passes a test. */

@@ -142,9 +142,19 @@ export type ErrorResult = { status: 'error'; message: string; problem: ProblemMe
 
 function errorResult(error: unknown, display: RefusalDisplay): ErrorResult {
   const problem = describeProblem(error);
-  if (display === 'toast' && !hasOwnScreen(problem))
+  if (display === 'toast' && !hasOwnScreen(problem) && !gameMovedOn(error))
     toast.error(problem.title, { description: problem.detail, id: `problem-${problem.code}` });
-  return { status: 'error', message: `${problem.title}. ${problem.detail}`, problem };
+  return { status: 'error', message: `${problem.title}. ${problem.detail}`.trim(), problem };
+}
+
+/**
+ * Whether an act in a game with no referee came too late, which its own notice says. The server sends that notice beside
+ * most of these refusals, so an error toast would say it twice.
+ */
+function gameMovedOn(error: unknown): boolean {
+  if (!isProblem(error, 'revision_conflict') || error.problem.no_referee !== true) return false;
+  announceNotice('table_changed', { noReferee: true });
+  return true;
 }
 
 /** Keeps the latest value in a ref, for callbacks that must not change identity. */
@@ -294,9 +304,11 @@ function transmit(
       return { status: 'accepted', result };
     } catch (error) {
       if (isProblem(error, 'revision_conflict')) {
-        // A battle on the grid answers in its own words, because the player chose from a state that has moved on.
-        if (game.mode === 'tactical') toast.info(TACTICAL_CONFLICT, { id: 'command-conflict' });
-        else announceNotice('table_changed', { noReferee: state.table?.kind === 'no_referee' });
+        const noReferee = state.table?.kind === 'no_referee';
+        // At a table with a referee, a battle on the grid answers in its own words, because the player chose from a
+        // state that has moved on.
+        if (game.mode === 'tactical' && !noReferee) toast.info(TACTICAL_CONFLICT, { id: 'command-conflict' });
+        else announceNotice('table_changed', { noReferee });
         await refreshGame(store);
         return { status: 'conflict' };
       }
@@ -659,7 +671,7 @@ export function useApiAction(): {
         return { ok: true, value };
       } catch (error) {
         const problem = describeProblem(error);
-        if ((options.display ?? 'toast') === 'toast' && !hasOwnScreen(problem)) {
+        if ((options.display ?? 'toast') === 'toast' && !hasOwnScreen(problem) && !gameMovedOn(error)) {
           // A refused document has its own sentence, and the title above it would only repeat it.
           const repeats = options.errorTitle === undefined || problem.engineDetail !== undefined;
           toast.error(options.errorTitle ?? problem.title, {

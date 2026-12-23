@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { AdventureDocument } from '@bxvtt/shared/protocol';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { REPO_ROOT, SCREENS_DIR } from './support/env';
 import { expect, expectNoRawText, readFeedLines, test, type Actor, type Crew } from './support/fixtures';
 import {
@@ -18,12 +18,20 @@ import {
   scenePanel,
 } from './support/map';
 import { combatTable, encounterPanel, walkIntoGuardroom } from './support/combat';
-import { enterDungeon, openTable, placeParty, send, setupTable } from './support/table';
+import {
+  enterDungeon,
+  openTable,
+  placeParty,
+  send,
+  setupTable,
+  openStory,
+  filterStory,
+} from './support/table';
 
 /** Opens the feed tab. */
 async function openFeed(page: Page): Promise<void> {
-  await page.getByRole('tab', { name: /^Feed/ }).click();
-  await expect(page.getByRole('region', { name: 'Feed entries' })).toBeVisible();
+  await openStory(page);
+  await expect(page.getByRole('region', { name: 'Story' })).toBeVisible();
 }
 
 /** Opens the journal tab at one of its sections. */
@@ -44,7 +52,7 @@ async function post(page: Page, text: string): Promise<void> {
 
 /** The feed entries region. */
 function feed(page: Page) {
-  return page.getByRole('region', { name: 'Feed entries' });
+  return page.getByRole('region', { name: 'Story' });
 }
 
 /** A table in town with a referee and two players, each player with one character, and every page open. */
@@ -224,11 +232,8 @@ test.describe('feed', () => {
       // A referee's placement on the level the party is on reads as the referee's (spec 218, R-26).
       expect(lines).toContain('The referee places the party, facing east.');
       // Each filter shows only its kind of entry and still reads as sentences.
-      for (const filter of ['Game', 'Chat', 'Rolls', 'All']) {
-        await person.page
-          .getByRole('radiogroup', { name: 'Filter feed' })
-          .getByRole('radio', { name: filter })
-          .click();
+      for (const filter of ['Messages', 'Rolls', 'All']) {
+        await filterStory(person.page, filter);
         expectNoRawText(await readFeedLines(person.page), `${person.name}'s ${filter} filter`);
       }
     }
@@ -271,18 +276,19 @@ test.describe('feed', () => {
       // The adventure's description shows once, under the start divider (F-03).
       await expect(list.getByText(/^On still nights, the people of Hollin Ferry/)).toHaveCount(1);
       // Entering the dungeon shows the dungeon's and the level's texts, each under its name, and going down shows
-      // the new level's text with no heading, because its line names it. Climbing back up is a return (F-04, F-05).
-      const sheets = list.getByRole('group', { name: 'Players read' });
-      await expect(sheets).toHaveCount(2);
-      await expect(sheets.first().getByRole('heading', { level: 3 })).toHaveText([
+      // the new level's text under the level's name. Climbing back up is a return (F-04, F-05).
+      const words = arrivalWords(list);
+      await expect(words.getByRole('heading', { level: 3 })).toHaveText([
         "The priory on Corvane's Holm",
         'The Undercroft',
+        'Gatehouse stair',
+        'The Crypts',
+        'Foot of the night stair',
       ]);
-      await expect(sheets.first()).toContainText('Low vaults of grey stone run under the ruined cloister');
-      await expect(sheets.nth(1).getByRole('heading')).toHaveCount(0);
-      await expect(sheets.nth(1)).toContainText('These are the crypts of the priory');
+      await expect(words.nth(1)).toContainText('Low vaults of grey stone run under the ruined cloister');
+      await expect(words.nth(3)).toContainText('These are the crypts of the priory');
 
-      // A room's line opens to the room's level and its text (F-06, F-07).
+      // A room's line opens to the room's level (F-06, F-07).
       const room = list.getByRole('button', { name: 'The party enters the gatehouse stair.' });
       await room.click();
       await expect(room).toHaveAttribute('aria-expanded', 'true');
@@ -291,27 +297,34 @@ test.describe('feed', () => {
       await expect(
         detail.getByText("The Undercroft, a level of the priory on Corvane's Holm."),
       ).toBeVisible();
-      await expect(
-        detail.getByText(/^A flight of worn steps runs down from the roofless gatehouse/),
-      ).toBeVisible();
+      // The first entry sets the room's text out under the line, so the detail doesn't repeat it.
+      await expect(words.nth(2)).toContainText(
+        'A flight of worn steps runs down from the roofless gatehouse',
+      );
+      await expect(detail.getByText(/^A flight of worn steps/)).toHaveCount(0);
     }
 
-    // The find matches the text on a sheet and marks it.
-    await sam.page.getByRole('button', { name: 'Search feed' }).click();
-    await sam.page.getByRole('searchbox', { name: 'Search loaded entries' }).fill('laid to rest');
-    const sheet = feed(sam.page).getByRole('group', { name: 'Players read' });
-    await expect(sheet).toHaveCount(1);
-    await expect(sheet.locator('mark')).toHaveText('laid to rest');
+    // The search matches the adventure's words and marks them.
+    await sam.page.getByRole('button', { name: 'Search the story' }).click();
+    await sam.page.getByRole('searchbox', { name: 'Search the story' }).fill('laid to rest');
+    await expect(feed(sam.page).locator('mark')).toHaveText('laid to rest');
 
     // A reload shows the same rows.
     await sam.page.reload();
     await openFeed(sam.page);
-    const reloaded = feed(sam.page).getByRole('group', { name: 'Players read' });
-    await expect(reloaded).toHaveCount(2);
-    await expect(reloaded.nth(1)).toContainText('These are the crypts of the priory');
+    const reloaded = arrivalWords(feed(sam.page));
+    await expect(reloaded).toHaveCount(5);
+    await expect(reloaded.nth(3)).toContainText('These are the crypts of the priory');
     expectNoRawText(await readFeedLines(sam.page), "Sam's feed");
   });
 });
+
+/** The texts of the dungeons, levels, and rooms in the story. Each has a heading with the place's name. */
+function arrivalWords(story: Locator): Locator {
+  return story
+    .locator('[data-adventure-words]')
+    .filter({ has: story.page().getByRole('heading', { level: 3 }) });
+}
 
 /**
  * The Drowned Bell with texts for the players on the priory and two of its levels, the second of them unnamed, and
@@ -489,10 +502,7 @@ test("the Rolls tab lists the fight's rolls, and a player reads a monster's roll
   }
   await post(ruth.page, '/roll 1d20 for the weather');
   for (const actor of [sam, ruth]) {
-    await actor.page
-      .getByRole('radiogroup', { name: 'Filter feed' })
-      .getByRole('radio', { name: 'Rolls' })
-      .click();
+    await filterStory(actor.page, 'Rolls');
   }
 
   // Sam sees every roll by default: the referee's open roll, the initiative, and the goblins' attacks.
@@ -544,6 +554,6 @@ test('entering the dungeon writes the landing to the journal and the feed', asyn
   ).toBeVisible();
   await openFeed(sam.page);
   await expect(feed(sam.page).getByText(/a bell tolls once/)).toBeVisible();
-  // The autosave line reads as one sentence (D-208).
-  await expect(feed(sam.page).getByText("Autosaved: entered the priory on Corvane's Holm.")).toBeVisible();
+  // The save the game just made has no line of its own.
+  await expect(feed(sam.page).getByText(/autosave/i)).toHaveCount(0);
 });

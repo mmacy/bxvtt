@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ShownModeProvider, useCombatStage, useHeldMode } from '@/app';
 import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
+import { StoryProvider } from '../../feed';
 import { Stage } from '../../table/Stage';
 import { installCanvas } from './board/testSupport';
 import { resetPickState, usePickState } from './pick';
@@ -71,6 +72,15 @@ function round(role: 'player' | 'referee' = 'player', api = createFakeApi()) {
   api.sendCommand.mockResolvedValue(accepted(snapshot.game as GameState));
   useTacticalUi.setState({ selected: 'character-0001' });
   return { api, snapshot };
+}
+
+/** The stage with the story folded away, as the play screen has it. */
+function StoryStage() {
+  return (
+    <StoryProvider visible={false}>
+      <Stage />
+    </StoryProvider>
+  );
 }
 
 describe('the board in a round', () => {
@@ -200,7 +210,7 @@ function HeldStage() {
   const mode = useHeldMode();
   return (
     <ShownModeProvider mode={mode}>
-      <Stage />
+      <StoryStage />
     </ShownModeProvider>
   );
 }
@@ -238,7 +248,7 @@ function letGo(game: GameState, seq: number) {
 describe('the end of the battle', () => {
   it('closes with no summary when the referee breaks the battle off before a round resolves', async () => {
     const snapshot = fixtureSnapshot('tactical-declare', 'player');
-    const { store } = renderWithTable(<Stage />, { snapshot });
+    const { store } = renderWithTable(<StoryStage />, { snapshot });
     expect(screen.getByRole('application', { name: BOARD })).toBeInTheDocument();
     const after = afterBattle(store.getState().game as GameState);
     act(() => {
@@ -256,7 +266,7 @@ describe('the end of the battle', () => {
 
   it('shows the summary once when the board leaves with the battle, and leaves it closed after the person closes it', async () => {
     const { api, snapshot } = round();
-    const { store } = renderWithTable(<Stage />, { snapshot, api });
+    const { store } = renderWithTable(<StoryStage />, { snapshot, api });
     const shown = vi.spyOn(useCombatStage.getState(), 'showAftermath');
     act(() => store.getState().receiveGame(afterBattle(store.getState().game as GameState)));
     await waitFor(() => expect(useCombatStage.getState().aftermath).not.toBeNull());

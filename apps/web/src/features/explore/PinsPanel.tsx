@@ -98,6 +98,7 @@ export function PinsPanel({
     setOpen(false);
     action();
   };
+  if (!button && !open) return null;
   return (
     <div className={styles.pinsRoot}>
       {button && (

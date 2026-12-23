@@ -29,7 +29,8 @@ export function searchText(
     roomText?: RoomTextOf;
   },
 ): string {
-  const author = options.nameOf(entry.user_id);
+  // A search finds only what the entry shows, and an entry without a name shows none.
+  const author = options.alone === true ? '' : options.nameOf(entry.user_id);
   switch (entry.kind) {
     case 'chat':
       return `${author} ${markupText(parseMarkup(entry.text))}`;

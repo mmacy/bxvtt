@@ -9,7 +9,14 @@
 import type { Rejection } from '@bxvtt/shared/bxapi';
 import { describeEvents, isPlayerVisible, type TextContext } from '@bxvtt/shared/text';
 import { useCallback, useEffect, useRef } from 'react';
-import { useSendCommand, useTableStoreApi, useTextContext, type GameCommand, type SendResult } from '@/app';
+import {
+  useNoReferee,
+  useSendCommand,
+  useTableStoreApi,
+  useTextContext,
+  type GameCommand,
+  type SendResult,
+} from '@/app';
 import { toast } from '@/ui';
 import { useMapFeedback } from './feedback';
 import { learnFromEvents, learnFromRefusal, useLoreStore } from './lore';
@@ -81,6 +88,7 @@ export function useExploreSend(): {
   const say = useMapFeedback((s) => s.say);
   const bumpInto = useMapFeedback((s) => s.bumpInto);
   const ctx = useTextContext();
+  const noReferee = useNoReferee();
   const ctxRef = useRef(ctx);
   useEffect(() => {
     ctxRef.current = ctx;
@@ -90,8 +98,10 @@ export function useExploreSend(): {
     async (command: GameCommand, options: ExploreSendOptions = {}): Promise<SendResult> => {
       const before = store.getState().game;
       const onMap = options.feedback === 'map';
+      // A game with no referee keeps a line beside the actions, so a refusal goes there instead of a toast.
+      const onLine = noReferee && !onMap && options.feedback !== 'inline';
       const result = await innerSend(command, {
-        display: onMap || options.feedback === 'inline' ? 'inline' : 'toast',
+        display: onMap || onLine || options.feedback === 'inline' ? 'inline' : 'toast',
         repeatable: options.repeatable,
       });
       if (before === null) return result;
@@ -102,6 +112,7 @@ export function useExploreSend(): {
         updateLore(tableId, sessionId, (lore) =>
           learnFromRefusal(lore, command, result.rejections, location),
         );
+        if (onLine) say(result.message);
         if (onMap) {
           const refusal = result.sentences[0] ?? result.message;
           // A door's refusal can carry its author's words, such as what the door asks for, which it states in
@@ -123,12 +134,14 @@ export function useExploreSend(): {
           learnFromEvents(lore, result.result.events, location, command),
         );
         if (!result.result.events.some((event) => isPlayerVisible(event))) {
-          toast.info(options.nothingText ?? NOTHING_HAPPENS, { id: 'explore-nothing' });
+          const nothing = options.nothingText ?? NOTHING_HAPPENS;
+          if (noReferee) say(nothing, 'info');
+          else toast.info(nothing, { id: 'explore-nothing' });
         } else if (!QUIET_COMMANDS.has(command.command_type)) {
           const line = outcomeLine(result.result.events, result.result.messages, ctxRef.current);
           if (line) say(line, 'info');
         }
-      } else if (result.status === 'error' && onMap) {
+      } else if (result.status === 'error' && (onMap || onLine)) {
         toast.error(result.problem.title, {
           description: result.problem.detail,
           id: `problem-${result.problem.code}`,
@@ -136,7 +149,7 @@ export function useExploreSend(): {
       }
       return result;
     },
-    [innerSend, store, updateLore, say, bumpInto, ctxRef],
+    [innerSend, store, updateLore, say, bumpInto, ctxRef, noReferee],
   );
 
   return { send, pending: inner.pending, pendingType: inner.pendingType };

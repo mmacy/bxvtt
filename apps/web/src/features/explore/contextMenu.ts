@@ -27,9 +27,11 @@ import { doorLoreKey } from './levels';
 import type { DoorLore } from './lore';
 
 export interface MenuTools {
-  ping: (point: Point) => void;
+  /** Left out for a person alone, who has nobody to ping. */
+  ping?: (point: Point) => void;
   pin: (point: Point) => void;
-  measureFrom: (cell: { x: number; y: number }) => void;
+  /** Left out for a person alone. */
+  measureFrom?: (cell: { x: number; y: number }) => void;
   move: (direction: Direction) => void;
 }
 
@@ -183,10 +185,15 @@ export function mapMenuEntries(input: MapMenuInput): MenuEntry[] {
   }
 
   // The table's tools.
+  const { ping, measureFrom } = tools;
   groups.push([
-    { label: 'Ping here', icon: 'ping', onSelect: () => tools.ping(world) },
-    { label: 'Add pin here', icon: 'flag', onSelect: () => tools.pin(world) },
-    { label: 'Measure from here', icon: 'ruler', onSelect: () => tools.measureFrom(cell) },
+    ...(ping === undefined
+      ? []
+      : [{ label: 'Ping here', icon: 'ping' as const, onSelect: () => ping(world) }]),
+    { label: 'Add a pin', icon: 'flag', onSelect: () => tools.pin(world) },
+    ...(measureFrom === undefined
+      ? []
+      : [{ label: 'Measure from here', icon: 'ruler' as const, onSelect: () => measureFrom(cell) }]),
   ]);
 
   // The referee's map actions.

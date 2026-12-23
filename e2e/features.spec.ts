@@ -9,7 +9,7 @@ import type { AdventureDocument } from '@bxvtt/shared/protocol';
 import { REPO_ROOT, SCREENS_DIR } from './support/env';
 import { expect, readFeedLines, test } from './support/fixtures';
 import { dungeonMap, openScene, scenePanel } from './support/map';
-import { enterDungeon, openTable, send, setupTable } from './support/table';
+import { enterDungeon, openTable, send, setupTable, openStory } from './support/table';
 
 function sluiceHouse(): AdventureDocument {
   return JSON.parse(
@@ -62,8 +62,8 @@ test.describe('features the party works', () => {
     // The trigger opened the sluice, and the latest view's text says so. No event reports the change.
     await expect(scene.getByText('Water roars down the race, and the great wheel turns.')).toBeVisible();
     await expect(lever).toContainText('An iron lever lies flat beside the open sluice gate.');
-    await sam.page.getByRole('tab', { name: /^Feed/ }).click();
-    const feed = sam.page.getByRole('region', { name: 'Feed entries' });
+    await openStory(sam.page);
+    const feed = sam.page.getByRole('region', { name: 'Story' });
     await expect(feed.getByText('Pull the lever', { exact: true })).toBeVisible();
     // The heading names the act, so no line repeats it.
     const lines = await readFeedLines(sam.page);
@@ -83,7 +83,7 @@ test.describe('features the party works', () => {
     await openScene(sam.page);
     await expect(wind).not.toHaveAttribute('aria-disabled', 'true');
     await wind.click();
-    await sam.page.getByRole('tab', { name: /^Feed/ }).click();
+    await openStory(sam.page);
     await expect(feed.getByText('Wind the winch', { exact: true })).toBeVisible();
     await expect(feed.getByText("Flarg parts with the miller's seal.")).toBeVisible();
     await expect(feed.getByText('The seal snaps off in the lock, and the winch turns.')).toBeVisible();

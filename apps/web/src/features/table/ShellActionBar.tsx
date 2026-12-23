@@ -1,7 +1,8 @@
-import { useCaller, useShownMode, useTableSettings } from '@/app';
-import { ActionBar, Avatar, Tooltip } from '@/ui';
+import { useEffect, useLayoutEffect } from 'react';
+import { useActionLine, useCaller, useNoReferee, useShownMode, useTableSettings } from '@/app';
+import { ActionBar, Avatar, StatusLine, Tooltip } from '@/ui';
 import { CombatActions, TacticalActions } from '@/features/combat';
-import { ExploreActions } from '@/features/explore';
+import { ExploreActions, messageDuration, useMapFeedback } from '@/features/explore';
 import styles from './table.module.css';
 
 /**
@@ -49,17 +50,58 @@ function CallerStatus() {
 }
 
 /**
+ * The line beside the actions: what just happened, such as a refusal, or what the control under the pointer does. It
+ * stays mounted while it is empty, so a screen reader hears the next refusal. The newest of the two things that happened
+ * takes the line from the other.
+ */
+function ActionLine() {
+  const message = useMapFeedback((s) => s.message);
+  const notice = useActionLine((s) => s.notice);
+  const hint = useActionLine((s) => s.hint);
+  const setNotice = useActionLine((s) => s.setNotice);
+  const setOnScreen = useActionLine((s) => s.setOnScreen);
+  useLayoutEffect(() => {
+    setOnScreen(true);
+    return () => setOnScreen(false);
+  }, [setOnScreen]);
+  useEffect(() => {
+    if (message !== null) setNotice(null);
+  }, [message, setNotice]);
+  useEffect(() => {
+    if (notice === null) return;
+    const feedback = useMapFeedback.getState();
+    if (feedback.message !== null) feedback.clear(feedback.message.id);
+    const timer = setTimeout(() => setNotice(null), messageDuration(notice));
+    return () => clearTimeout(timer);
+  }, [notice, setNotice]);
+  const said = message?.text ?? notice;
+  return (
+    <div className={styles.actionLine}>
+      <StatusLine announce={said === null ? 'none' : 'status'}>{said ?? hint}</StatusLine>
+    </div>
+  );
+}
+
+/**
  * The action bar under the stage, filled by the feature for the mode the screen shows, which stays `battle` while
  * the last round of a battle plays back. The play screen hides the bar in town, where the square's cards and the
  * town's shortcuts do its work.
  */
 export function ShellActionBar() {
   const mode = useShownMode();
-  return (
-    <ActionBar aria-label="Party actions" status={<CallerStatus />}>
+  const noReferee = useNoReferee();
+  const bar = (
+    <ActionBar aria-label="Party actions" status={noReferee ? undefined : <CallerStatus />}>
       {mode === 'exploring' && <ExploreActions />}
       {(mode === 'encounter' || mode === 'battle') && <CombatActions />}
       {mode === 'tactical' && <TacticalActions />}
     </ActionBar>
+  );
+  if (!noReferee) return bar;
+  return (
+    <div className={styles.actions}>
+      <ActionLine />
+      {bar}
+    </div>
   );
 }

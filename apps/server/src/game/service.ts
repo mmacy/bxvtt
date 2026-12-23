@@ -2,7 +2,6 @@ import { createHash, randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import type { CommandOutcome, RefereeView, SessionCommands, SessionInfo } from '@bxvtt/shared/bxapi';
 import type {
-  ActedFirst,
   AddMemberRequest,
   Arrival,
   Command,
@@ -1400,7 +1399,7 @@ export class GameService {
     const first = this.ctx.tables.isRefereed(live.tableId)
       ? null
       : firstToAct(this.ctx, live, expected, userId);
-    throw new ApiError('revision_conflict', this.changedFirst(live.tableId, first), {
+    throw new ApiError('revision_conflict', this.changedFirst(live.tableId), {
       revision: live.revision,
       ...(first === null ? {} : { acted_first: first }),
     });
@@ -1925,13 +1924,12 @@ export class GameService {
    * Why an action that lost a race wasn't applied.
    *
    * @param tableId - The table ID.
-   * @param first - Whose command came first, when the refusal says so.
    */
-  private changedFirst(tableId: string, first: ActedFirst | null = null): string {
+  private changedFirst(tableId: string): string {
     return this.ctx.tables.words(
       tableId,
       'The table updated before your action went through. Check the current state and try again.',
-      first === null ? CHANGED_BEFORE.unnamed : CHANGED_BEFORE.named,
+      CHANGED_BEFORE,
     );
   }
 
@@ -1949,7 +1947,7 @@ export class GameService {
         detail: this.ctx.tables.words(
           tableId,
           "Someone acted first, so your action wasn't applied.",
-          CHANGED_BEFORE.unnamed,
+          CHANGED_BEFORE,
         ),
       }),
       userId,

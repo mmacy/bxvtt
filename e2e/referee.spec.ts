@@ -34,6 +34,7 @@ import {
   setupTable,
   waitForGame,
   type SetupResult,
+  openStory,
 } from './support/table';
 
 interface Table extends SetupResult {
@@ -191,7 +192,7 @@ test.describe('referee tools', () => {
     await expect(ruthScene.getByText(note)).toHaveCount(0);
 
     // Sam stands in the same room and reads the altar's description, but not the notes.
-    const scene = sam.page.getByRole('region', { name: 'Scene panel' });
+    const scene = scenePanel(sam.page);
     await expect(scene.getByRole('heading', { name: 'Chapel of Saint Corvane' })).toBeVisible();
     await expect(scene.getByText(new RegExp(description))).toBeVisible();
     await expect(sam.page.getByText(note)).toHaveCount(0);
@@ -509,8 +510,8 @@ test.describe('referee tools', () => {
     const log = await openRefereeSection(ruth.page, 'log');
     await expect(log.getByText(/three eels/)).toBeVisible();
     // A note behind the screen never reaches the player's feed.
-    await sam.page.getByRole('tab', { name: /^Feed/ }).click();
-    await expect(sam.page.getByRole('region', { name: 'Feed entries' })).not.toContainText('three eels');
+    await openStory(sam.page);
+    await expect(sam.page.getByRole('region', { name: 'Story' })).not.toContainText('three eels');
   });
 
   test('hover help says what a control does and why a command is unavailable in this mode', async ({
@@ -590,7 +591,7 @@ test.describe('referee tools', () => {
     );
     // Sam's open page follows the table to the restored game.
     await expect(sam.page.getByText('The party is at 14, 23')).toBeAttached();
-    await expect(sam.page.getByRole('region', { name: 'Scene panel' })).toContainText('Gatehouse stair');
+    await expect(scenePanel(sam.page)).toContainText('Gatehouse stair');
   });
 
   test('a seat and the caller change for the player at once', async ({ crew }) => {
@@ -637,7 +638,7 @@ test.describe('referee tools', () => {
 
     await ruth.client.updateTable(tableId, { settings: { caller_user_id: null } });
     await expect(sam.page.getByText('No caller', { exact: true })).toBeVisible();
-    await sam.page.setViewportSize({ width: 1440, height: 900 });
+    await sam.page.setViewportSize({ width: 1800, height: 900 });
     await expect(sam.page.getByText('No caller', { exact: true })).toBeHidden();
     await expect(sam.page.getByText('No caller. The referee moves the party.')).toBeVisible();
   });
@@ -1010,7 +1011,7 @@ test.describe('room text and notes', () => {
     ).toHaveAttribute('aria-expanded', 'true');
 
     // Sam stands in the chapel and reads its text, but never receives its notes.
-    await expect(sam.page.getByRole('region', { name: 'Scene panel' })).toContainText('A narrow chapel');
+    await expect(scenePanel(sam.page)).toContainText('A narrow chapel');
     expect(await sam.page.content()).not.toContain('keeps the chapel key under the third pew');
   });
 });
@@ -1042,8 +1043,8 @@ test.describe('Now follows the party', () => {
     await expect(dungeonBlock.getByText('Referee notes')).toHaveCount(0);
     await expect(now.getByRole('region', { name: 'The Undercroft' })).toContainText(levelNotes);
     await screenshot(ruth.page, 'referee-now-arrival');
-    // Sam reads the same texts in his scene panel, and never the notes.
-    await expect(scenePanel(sam.page)).toContainText(
+    // Sam reads the same texts in the story, and never the notes.
+    await expect(await openStory(sam.page)).toContainText(
       "Corvane's Holm is a low island of reeds and fallen walls",
     );
     expect(await sam.page.content()).not.toContain(notes);
