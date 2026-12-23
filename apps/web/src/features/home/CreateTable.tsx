@@ -10,6 +10,7 @@ import {
   useIdentity,
   useTableDefaults,
 } from '@/app';
+import { keepHostKey } from '@/features/adventures/hostKey';
 import { Button, Card, ConfirmDialog, Field, LinkButton, TextInput } from '@/ui';
 import styles from './home.module.css';
 
@@ -119,6 +120,8 @@ export function CreateTable() {
         name: trimmed,
         ...(needsKey && hostKey.trim() !== '' ? { host_key: hostKey.trim() } : {}),
       });
+      // Uploading an adventure at the table needs the key too.
+      if (needsKey && hostKey.trim() !== '') keepHostKey(hostKey.trim());
       navigate(`/tables/${table.id}`);
     } catch (problem) {
       if (isProblem(problem, 'host_key_required')) {

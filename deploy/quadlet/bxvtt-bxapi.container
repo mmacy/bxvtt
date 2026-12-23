@@ -32,6 +32,12 @@ Notify=healthy
 [Service]
 ExecStartPre=/usr/bin/podman run --rm --pull=never --network=none --user=0 --cap-drop=all --security-opt=no-new-privileges --read-only --volume=%h/.local/share/bxvtt:/state:z ghcr.io/mmacy/bxvtt-bxapi:stable bxvtt-backup --dest /state/backups /state/data/bxvtt.db /state/bxapi/bxapi.db
 Restart=on-failure
+# The most memory bxapi can use. An adventure file of invalid values can make bxapi use gigabytes, and without a limit
+# the whole server runs out (https://github.com/mmacy/osrlib-python/issues/979). At the limit the kernel stops bxapi, and
+# Restart starts it again. Without the swap limit, bxapi would go on into swap. To change the limit, add a drop-in file
+# as docs/hosting/containers.md describes, because install.sh replaces this file.
+MemoryMax=2G
+MemorySwapMax=0
 TimeoutStartSec=120
 
 [Install]

@@ -1,5 +1,5 @@
 import { BxvttProblemError } from '@bxvtt/shared/client';
-import type { TableSummary, User } from '@bxvtt/shared/protocol';
+import type { Health, TableSummary, User } from '@bxvtt/shared/protocol';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { resetMyCharacters, setApi, useIdentity } from '@/app';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { createFakeApi, type FakeApi } from '@/app/testing/renderWithTable';
+import { readHostKey } from '@/features/adventures/hostKey';
 import { gameSummary, person, refereedSummary } from '@/features/games/testing';
 import { KitProvider } from '@/ui';
 import { HomePage } from './HomePage';
@@ -174,6 +175,26 @@ describe('the first page', () => {
     await user.click(screen.getByRole('button', { name: 'Create table' }));
     await waitFor(() => expect(api.createTable).toHaveBeenCalledWith({ name: 'Thursday' }));
     expect(api.createUser).toHaveBeenCalledWith('Ana');
+  });
+
+  it('keeps the host key once the server creates a table with it, and not after a refusal', async () => {
+    renderFor(ana);
+    api.health.mockResolvedValue({ status: 'ok', host_key_required: true } as Health);
+    api.createTable.mockRejectedValueOnce(refusal(403, 'host_key_required'));
+    const { table } = fixtureSnapshot('lobby', 'referee');
+    api.createTable.mockResolvedValue({ ...table, invite_code: 'ABCDE-FGHJK-MNPQR-STVWX' });
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Referee a table' }));
+    await user.type(screen.getByRole('textbox', { name: 'Table name' }), 'Thursday');
+    await user.type(await screen.findByLabelText('Host key'), 'wrong');
+    await user.click(screen.getByRole('button', { name: 'Create table' }));
+    expect(await screen.findByText(/^That host key isn't right/)).toBeInTheDocument();
+    expect(readHostKey()).toBeNull();
+    await user.clear(screen.getByLabelText('Host key'));
+    await user.type(screen.getByLabelText('Host key'), 'right');
+    await user.click(screen.getByRole('button', { name: 'Create table' }));
+    await waitFor(() => expect(readHostKey()).toBe('right'));
+    expect(api.createTable).toHaveBeenLastCalledWith({ name: 'Thursday', host_key: 'right' });
   });
 
   it('offers to leave a game that a friend started, and to delete one of your own', async () => {

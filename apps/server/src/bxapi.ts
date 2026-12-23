@@ -3,6 +3,7 @@ import type { PlayableSource, ProblemReason, ValidationIssue } from '@bxvtt/shar
 import { DiceLimits } from '@bxvtt/shared/protocol';
 import { ApiError } from './errors';
 import { BUSY } from './game-words';
+import { KeyedMutex } from './util';
 
 /** A problem document bxapi returned. */
 export interface BxapiProblemBody {
@@ -89,10 +90,19 @@ const PASS_THROUGH_CODES = new Set([
 ]);
 
 /**
+ * The largest body that the client sends while another body is on its way. bxapi can use 1 KB of memory or more for each
+ * byte of a body of invalid values, and one person can send a hundred requests at once. Few requests in play are larger.
+ */
+const SMALL_BODY_BYTES = 4096;
+
+/**
  * A client for bxapi. It's the only code that calls bxapi. It sends the referee key, when one is set, and turns
  * failures into {@link BxapiProblem} and {@link BxapiUnreachable}.
  */
 export class BxapiClient {
+  /** Sends the bodies larger than {@link SMALL_BODY_BYTES} one at a time, whoever they come from. */
+  private readonly largeBodies = new KeyedMutex();
+
   /**
    * @param baseUrl - bxapi's base URL.
    * @param key - A referee key, or `null` for anonymous mode.
@@ -126,10 +136,22 @@ export class BxapiClient {
     let body: string | undefined = options.rawBody;
     if (body === undefined && options.body !== undefined) body = JSON.stringify(options.body);
     if (body !== undefined) headers['Content-Type'] = 'application/json';
+    const send = () => this.send(url, { method, headers, body }, path);
+    return body !== undefined && Buffer.byteLength(body) > SMALL_BODY_BYTES
+      ? this.largeBodies.run('large', send)
+      : send();
+  }
+
+  /** Sends a request and reads the whole answer. The time limit starts here, after any wait for other large bodies. */
+  private async send(
+    url: URL,
+    init: { method: string; headers: Record<string, string>; body: string | undefined },
+    path: string,
+  ): Promise<BxapiRawResponse> {
     let response: Response;
     const started = Date.now();
     try {
-      response = await fetch(url, { method, headers, body, signal: AbortSignal.timeout(this.timeoutMs) });
+      response = await fetch(url, { ...init, signal: AbortSignal.timeout(this.timeoutMs) });
     } catch (error) {
       throw toUnreachable(error);
     }
@@ -140,7 +162,10 @@ export class BxapiClient {
     } catch (error) {
       if (response.ok) throw toUnreachable(error);
     }
-    this.log.debug({ method, path, status: response.status, ms: Date.now() - started }, 'bxapi request');
+    this.log.debug(
+      { method: init.method, path, status: response.status, ms: Date.now() - started },
+      'bxapi request',
+    );
     return { status: response.status, headers: response.headers, body: parsed };
   }
 

@@ -1,5 +1,5 @@
-import type { AdventureListing, AdventureProblem, AdventureValidation } from '@bxvtt/shared/protocol';
-import { screen, within } from '@testing-library/react';
+import type { AdventureListing, AdventureProblem, AdventureValidation, Health } from '@bxvtt/shared/protocol';
+import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
@@ -252,6 +252,46 @@ describe('choosing a file', () => {
       'This file is damaged',
     ]);
     expect(api.validateAdventure).not.toHaveBeenCalled();
+  });
+
+  it('asks for the host key when the server needs one, and sends it with the check and the upload', async () => {
+    localStorage.clear();
+    const api = createFakeApi();
+    api.health.mockResolvedValue({ status: 'ok', host_key_required: true } as Health);
+    api.validateAdventure.mockResolvedValue({ valid: true, adventure: INFO });
+    api.uploadAdventure.mockResolvedValue({ id: 'adv_1' } as AdventureListing);
+    const { container, user } = renderWithTable(
+      <AdventurePicker
+        tableId="table-1"
+        adventures={[]}
+        error={null}
+        selectedId={null}
+        onSelect={vi.fn()}
+        onChanged={vi.fn(() => Promise.resolve())}
+      />,
+      { api, snapshot: fixtureSnapshot('lobby', 'referee') },
+    );
+    const input = container.querySelector('input[type="file"]');
+    if (!(input instanceof HTMLInputElement)) throw new Error('No file input.');
+    const file = () => new File(['{"kind": "adventure"}'], 'cellar.json');
+
+    await user.upload(input, file());
+    await user.click(
+      within(await screen.findByRole('dialog', { name: 'Host key' })).getByRole('button', { name: 'Cancel' }),
+    );
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(api.validateAdventure).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Upload an adventure' })).toBeEnabled();
+
+    await user.upload(input, file());
+    const dialog = await screen.findByRole('dialog', { name: 'Host key' });
+    await user.type(within(dialog).getByLabelText('Host key'), 'right{Enter}');
+    await user.click(await screen.findByRole('button', { name: 'Add adventure' }));
+    await waitFor(() =>
+      expect(api.uploadAdventure).toHaveBeenCalledWith('table-1', { kind: 'adventure' }, 'right'),
+    );
+    expect(api.validateAdventure).toHaveBeenCalledWith('table-1', { kind: 'adventure' }, 'right');
+    localStorage.clear();
   });
 
   it('has one button to upload a file and another to add the checked one', async () => {
