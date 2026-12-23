@@ -2,7 +2,7 @@
  * Quick kits: a shopping list for each class, in the order a new adventurer buys. A kit is a suggestion. The
  * server still checks every purchase and every item to equip when the character is made.
  */
-import type { EquipmentSummary } from '@bxvtt/shared/bxapi';
+import type { EquipmentSummary } from '../bxapi';
 import {
   capitalizeFirst,
   emptyContext,
@@ -10,7 +10,7 @@ import {
   itemLabel,
   itemPhrase,
   resolveItemNoun,
-} from '@bxvtt/shared/text';
+} from '../text';
 
 /**
  * One line of a kit: the first option the purse covers is bought. A line with `with` is a launcher and its

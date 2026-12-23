@@ -198,15 +198,40 @@ Other requests follow these rules:
 - **Rules:** a member may change `ruleset`, `ability_score_rerolls`, and `sub_par_restart` until the game starts. The other settings and the name never change, and nobody changes the rules after the start.
 - **Characters before the start:** the roster entry's `owner_user_id` is the user who plays the character. `PUT /api/tables/{table_id}/roster/{entry_id}/player` changes it. An entry whose owner has left the game has no player.
 - **Characters during the game:** `PUT /api/tables/{table_id}/game/seats/{member_id}` changes the seat. A retainer or a companion takes orders from the seat of the character it follows, so it goes with that character. A user who brings a stored character into a game in progress plays it.
+- **Ready-made characters:** any member may fill the party before the start, or roll one character for themselves in `town` during play, and plays the characters they roll. A member may replace the ready-made characters that they play or that have no player. See [Ready-made parties](#ready-made-parties).
+- **Deleting a character:** the person who made a stored character can't delete it while another person plays it in the game.
 - **Sheets:** any member may read the stored character behind each roster entry with `GET /api/characters/{character_id}`.
 - **Saves:** any member saves. The user who made a save renames or deletes it, and any member may once that user has left. Any member may also rename or delete an autosave, because `created_by` is `null`.
 - **Referee routes:** every other route for a referee refuses the members with `referee_required`, including the one that restores a save.
 
-When a member leaves or is removed, their characters stay in the party with no player. If the member was the starter, the member who joined earliest becomes the starter. When the last member leaves, the server deletes the game and its saves. When a user deletes their profile, the characters they made leave the rosters, and a character that another user gave them returns to that user.
+When a member leaves or is removed, their characters stay in the party with no player. If the member was the starter, the member who joined earliest becomes the starter. When the last member leaves, the server deletes the game and its saves. When a user deletes their profile, the characters they made leave the rosters, and a character that another user gave them returns to that user. The ready-made characters they rolled stay in the game.
 
 A start, a change to the roster, and a change to the rules each take the table's lock, because any member may send one while another member starts the game. A member can leave while their request waits for the lock, so the server checks the membership again before it does this work.
 
 `apps/server/test/no-referee-authority.test.ts` sends each action as the starter, another player, a member with no character, and a user outside the game.
+
+### Ready-made parties
+
+One request fills the party of a game with no referee, so a person can start play without making a character by hand. `apps/server/src/ready-made.ts` makes each character with the steps of the wizard's **Roll everything**:
+
+1. `bxapi` rolls the ability scores under the game's ruleset. The server never rerolls them.
+2. The server chooses a class that the party lacks from the classes `bxapi` allows for the scores. When `bxapi`'s preview shows a penalty to experience for the class, the server tries the next one, and it accepts a penalty only when every choice has one.
+3. The same preview states the hit points and the starting gold.
+4. A magic-user or an elf gets a random first spell from the class's list. `bxapi`'s refusal of a preview without spells states how many the class needs.
+5. The server buys the class's kit with the gold and chooses a name that nobody else in the party has.
+6. `bxapi` creates the character, and refuses it if a choice breaks a rule.
+
+The class mix, the kits, and the names are bxvtt's choices and not rules of the game. The wizard and the server share them through `@bxvtt/shared/creation`. Every ready-made character is first level, because `bxapi` creates no other. No spell is memorized and no torch is lit.
+
+`readyMadeSize` decides how many characters the party has: the adventure's `min_size`, or 6 when it states none, lowered to its `max_size`. It never exceeds the 20 places on the roster. The server stores the size in `tables.ready_made_size` when the game is created and sends it as `TableDetail.ready_made_party`, so the browser never works it out.
+
+The server makes the characters one at a time under the table's lock and sends the table after each. When one fails, the ones before it stay, and the same request again makes the rest. To replace a character, the server makes the new one before it deletes the old one, so a failure never makes the party smaller.
+
+A ready-made character belongs to its game. Its row in `characters` has the game's ID in `table_id`, a column that database layout version 18 adds, with these effects:
+
+- It isn't in the list of the person who rolled it, doesn't count toward their limit on characters, and can't join another game.
+- The server deletes it, in `bxapi` too, when it is replaced, when it leaves the roster, and when the game is deleted.
+- It stays when the person who rolled it leaves the game or deletes their profile.
 
 ### The test of the guarantee
 

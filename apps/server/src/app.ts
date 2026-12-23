@@ -26,6 +26,7 @@ import { Hub } from './hub';
 import { registerNotesRoutes } from './notes';
 import { assertNoRefereeData, registerRefereeDataCheck, withoutEngineDetail } from './referee-data';
 import { PersonalAdventures, registerPersonalAdventureRoutes } from './personal-adventures';
+import { ReadyMadeParties, registerReadyMadeRoutes } from './ready-made';
 import { registerRejoinRoutes, RejoinService } from './rejoin';
 import { registerRulesRoutes, RulesCache } from './rules';
 import { registerRulesetRoutes } from './rulesets';
@@ -172,6 +173,7 @@ export async function createServer(config: Config): Promise<Server> {
   ctx.adventures = new AdventureCatalog(ctx);
   ctx.personalAdventures = new PersonalAdventures(ctx);
   ctx.game = new GameService(ctx);
+  ctx.readyMade = new ReadyMadeParties(ctx);
   ctx.rejoin = new RejoinService(ctx);
   ctx.janitor = new BxapiJanitor(ctx);
 
@@ -253,6 +255,7 @@ export async function createServer(config: Config): Promise<Server> {
   registerCatalogRoutes(app, ctx);
   registerAdventureRoutes(app, ctx);
   registerPersonalAdventureRoutes(app, ctx);
+  registerReadyMadeRoutes(app, ctx);
   registerGameRoutes(app, ctx);
   registerBattleRoutes(app, ctx);
   registerTacticalRoutes(app, ctx);

@@ -8,7 +8,7 @@ Read `docs/architecture.md` before you change anything. It describes the process
 
 | Path | Contents |
 | --- | --- |
-| `packages/shared` | Code that the server and the browser both import: bxapi types (`bxapi/`), the bxvtt protocol (`protocol/`), and text for game events and refusals (`text/`). Import a directory as `@bxvtt/shared/<directory>`. |
+| `packages/shared` | Code that the server and the browser both import: bxapi types (`bxapi/`), the bxvtt protocol (`protocol/`), text for game events and refusals (`text/`), and bxvtt's own choices for new characters, such as kits and names (`creation/`). Import a directory as `@bxvtt/shared/<directory>`. |
 | `apps/server` | The bxvtt server: a Fastify application that calls bxapi, stores table data in SQLite, and pushes updates over a WebSocket. |
 | `apps/web` | The browser client: React, Vite, and a canvas map renderer. |
 | `adventures` | Sample adventure documents that the server offers to every table. |

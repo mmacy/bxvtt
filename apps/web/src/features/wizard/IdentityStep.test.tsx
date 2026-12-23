@@ -3,7 +3,7 @@ import { screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { renderWithTable } from '@/app/testing/renderWithTable';
 import { IdentityStep } from './IdentityStep';
-import type { ClassMagic } from './tables';
+import type { ClassMagic } from '@bxvtt/shared/creation';
 
 const LANGUAGES = [
   { id: 'dwarvish', name: 'Dwarvish', choosable: true },

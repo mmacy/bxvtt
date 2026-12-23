@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import type { CharacterSummary, StoredCharacter, User } from '@bxvtt/shared/protocol';
+import type { CharacterSummary, CreationRules, StoredCharacter, User } from '@bxvtt/shared/protocol';
 import {
   AbilityRollRequest,
   AdjustmentLimitsQuery,
@@ -15,6 +15,7 @@ import { callBxapi } from './bxapi';
 import { CharacterChecker } from './character-check';
 import { creationRulesOf } from './rulesets';
 import { bxapiChoices, StartingRollKeeper } from './starting-rolls';
+import { onlyPlayerRemoves } from './tables';
 import type { Context } from './context';
 import type { Row } from './db';
 import { num, str } from './db';
@@ -38,17 +39,89 @@ export class CharacterStore {
   constructor(private readonly ctx: Context) {}
 
   /**
-   * Reads a character's summary if the user owns it.
+   * Reads a character's summary if the user owns it. A ready-made character belongs to its game, so its maker owns it
+   * only there.
    *
    * @param characterId - The character ID.
    * @param userId - The user ID.
+   * @param tableId - The table that the character is for, or `null` for none.
    * @returns The summary row, or `null`.
    */
-  owned(characterId: string, userId: string): Row | null {
+  owned(characterId: string, userId: string, tableId: string | null = null): Row | null {
     return (
-      this.ctx.db.get('SELECT * FROM characters WHERE id = ? AND owner_user_id = ?', characterId, userId) ??
-      null
+      this.ctx.db.get(
+        'SELECT * FROM characters WHERE id = ? AND owner_user_id = ? AND (table_id IS NULL OR table_id = ?)',
+        characterId,
+        userId,
+        tableId,
+      ) ?? null
     );
+  }
+
+  /**
+   * Counts the characters that count toward a user's limit, which ready-made ones don't.
+   *
+   * @param userId - The user ID.
+   */
+  count(userId: string): number {
+    const row = this.ctx.db.get(
+      'SELECT count(*) AS n FROM characters WHERE owner_user_id = ? AND table_id IS NULL',
+      userId,
+    );
+    return row === undefined ? 0 : num(row, 'n');
+  }
+
+  /**
+   * Records a character that bxapi stored.
+   *
+   * @param character - bxapi's character.
+   * @param ownerId - The user who made it.
+   * @param rules - The creation rules it was made under.
+   * @param tableId - The game that a ready-made character belongs to, or `null` for a character of the user's own.
+   */
+  record(character: StoredCharacter, ownerId: string, rules: CreationRules, tableId: string | null): void {
+    this.ctx.db.run(
+      `INSERT INTO characters
+         (id, owner_user_id, name, class_id, level, max_hp, created_at, creation_rules_json, table_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      character.id,
+      ownerId,
+      character.name,
+      character.class_id,
+      character.level,
+      character.character.max_hp,
+      character.created_at,
+      JSON.stringify(rules),
+      tableId,
+    );
+  }
+
+  /**
+   * Deletes a ready-made character and its roster entry, here and in bxapi. It leaves a character of a user's own
+   * alone.
+   *
+   * @param characterId - The character ID.
+   */
+  async discardReadyMade(characterId: string): Promise<void> {
+    const { db, janitor } = this.ctx;
+    const gone = db.transaction(() => {
+      if (db.run('DELETE FROM characters WHERE id = ? AND table_id IS NOT NULL', characterId) === 0)
+        return false;
+      db.run('DELETE FROM roster WHERE character_id = ?', characterId);
+      return true;
+    });
+    if (gone) await janitor.remove('character', characterId);
+  }
+
+  /**
+   * Deletes every ready-made character of a game that is about to be deleted.
+   *
+   * @param tableId - The game's table ID.
+   */
+  async discardAllReadyMade(tableId: string): Promise<void> {
+    for (const row of this.ctx.db.all('SELECT id FROM characters WHERE table_id = ?', tableId)) {
+      await this.discardReadyMade(str(row, 'id'));
+    }
   }
 
   /**
@@ -70,13 +143,17 @@ export class CharacterStore {
   }
 
   /**
-   * Lists a user's characters, newest first.
+   * Lists a user's characters, newest first. Ready-made ones belong to their games and aren't among them.
    *
    * @param userId - The user ID.
    */
   list(userId: string): CharacterSummary[] {
     return this.ctx.db
-      .all('SELECT * FROM characters WHERE owner_user_id = ? ORDER BY created_at DESC, rowid DESC', userId)
+      .all(
+        `SELECT * FROM characters WHERE owner_user_id = ? AND table_id IS NULL
+          ORDER BY created_at DESC, rowid DESC`,
+        userId,
+      )
       .map((row) => ({
         id: str(row, 'id'),
         name: str(row, 'name'),
@@ -94,7 +171,7 @@ export class CharacterStore {
  * @param ctx - The server's services.
  * @param seed - The seed from the request.
  */
-function checkSeed(ctx: Context, seed: number | undefined): void {
+export function checkSeed(ctx: Context, seed: number | undefined): void {
   if (seed !== undefined && !ctx.config.allowCharacterSeeds) {
     throw new ApiError('forbidden', 'Custom dice seeds for character creation are disabled on this server.');
   }
@@ -203,10 +280,7 @@ export function registerCharacterRoutes(app: FastifyInstance, ctx: Context): voi
   app.post('/api/characters', async (request, reply) => {
     const user = ctx.auth.user(request);
     const body = parseBody(CharacterRequest, request);
-    const owned = num(
-      db.get('SELECT count(*) AS n FROM characters WHERE owner_user_id = ?', user.id) ?? { n: 0 },
-      'n',
-    );
+    const owned = ctx.characters.count(user.id);
     if (owned >= ctx.config.quotas.charactersPerUser) {
       throw new ApiError(
         'forbidden',
@@ -226,18 +300,7 @@ export function registerCharacterRoutes(app: FastifyInstance, ctx: Context): voi
       ),
     );
     db.transaction(() => {
-      db.run(
-        `INSERT INTO characters (id, owner_user_id, name, class_id, level, max_hp, created_at, creation_rules_json)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-        character.id,
-        user.id,
-        character.name,
-        character.class_id,
-        character.level,
-        character.character.max_hp,
-        character.created_at,
-        JSON.stringify(creationRulesOf(record.rules)),
-      );
+      ctx.characters.record(character, user.id, creationRulesOf(record.rules), null);
       abilityRolls.markUsed(record, character.id);
     });
     request.log.info({ character: character.id, user: user.id }, 'character created');
@@ -275,13 +338,18 @@ export function registerCharacterRoutes(app: FastifyInstance, ctx: Context): voi
       tableIds.filter((tableId) => ctx.tables.game(tableId) !== null || !ctx.tables.isRefereed(tableId)),
       async () => {
         for (const tableId of tableIds) {
-          const inParty = ctx.tables
-            .roster(tableId)
-            .find((entry) => entry.character_id === characterId && entry.member_id != null);
-          if (inParty !== undefined) {
+          const entry = ctx.tables.roster(tableId).find((each) => each.character_id === characterId);
+          if (entry === undefined) continue;
+          const memberId = entry.member_id ?? null;
+          // In a game with no referee, the person who made the character may have given it to someone.
+          if (!ctx.tables.isRefereed(tableId) && entry.left_game !== true) {
+            const playerId = ctx.tables.playerOf(tableId, entry.owner_user_id, memberId);
+            if (playerId !== null && playerId !== user.id) throw onlyPlayerRemoves(ctx, playerId, entry.name);
+          }
+          if (memberId !== null) {
             throw new ApiError(
               'game_active',
-              await ctx.game.inPartyRefusal(tableId, user, inParty.member_id ?? '', inParty.name, true),
+              await ctx.game.inPartyRefusal(tableId, user, memberId, entry.name, true),
             );
           }
         }

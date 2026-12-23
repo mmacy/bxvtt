@@ -16,7 +16,7 @@ import { CatalogProse } from '../compendium/Parts';
 import { spellDuration, spellRange } from '../sheet/spellText';
 import { spellLines, spellTexts } from '../sheet/SpellProse';
 import { ALIGNMENTS, type Alignment } from './draft';
-import type { ClassMagic } from './tables';
+import type { ClassMagic } from '@bxvtt/shared/creation';
 import { RuleLink } from '../sheet/RuleLink';
 import styles from './wizard.module.css';
 import { useSpellDetail } from '../sheet/catalogs';

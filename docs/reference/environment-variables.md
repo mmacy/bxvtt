@@ -73,7 +73,7 @@ Defined in `packages/shared/src/protocol/common.ts` (`LIMITS`) and `apps/server/
 | Adventure JSON body (`adventureBodyBytes`) | 8 MiB (`8,388,608` bytes) |
 | WebSocket client frame (`wsMessageBytes`) | 16 KiB (`16,384` bytes) |
 | WebSocket outbound buffer (`MAX_BUFFERED_BYTES`) | 8 MiB (`8,388,608` bytes) |
-| Tables per user (created and still refereed by that user) / characters per user | 50 tables / 200 characters |
+| Tables per user (created and still refereed by that user) / characters per user | 50 tables / 200 characters, without [ready-made ones](http-and-websocket.md#ready-made-parties) |
 | Roster entries / uploaded adventures per table | 20 roster entries / 20 uploaded adventures |
 | Adventures of their own per user | 20 |
 | Saves per table | 100 manual saves + 10 newest autosaves |
