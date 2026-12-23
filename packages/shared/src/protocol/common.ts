@@ -165,3 +165,16 @@ export type LevelRef = z.infer<typeof LevelRef>;
 
 /** A map coordinate in cells. Fractions place a mark inside a cell. */
 export const MapCoordinate = z.number().finite().min(-LIMITS.mapCoordinate).max(LIMITS.mapCoordinate);
+
+/**
+ * The number of the game that a table plays: `GameState.game_number`. Each restore of a save gives the table a higher
+ * one. An order sends the number of the game it was made for, and when the table has moved to another
+ * game since, the server answers 409 `revision_conflict` and does nothing. The revision can't tell the two games apart,
+ * because it starts at 0 again after a restore. An order with no number is for the game that is on when it arrives.
+ */
+export const GameNumber = z.number().int().min(0);
+
+/** Query of an order that has no body, such as `DELETE /api/tables/{table_id}/game/declarations/{member_id}`. */
+export const OrderQuery = z.strictObject({ game_number: z.coerce.number().pipe(GameNumber).optional() });
+/** Query of an order that has no body. */
+export type OrderQuery = z.infer<typeof OrderQuery>;

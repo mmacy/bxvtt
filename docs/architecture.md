@@ -314,11 +314,15 @@ The server restores in this order, under the table's lock:
 1. `bxapi` restores the save into a new session, and the server reads everything it needs from that session.
 2. The server saves the current moment as an autosave, so the people can undo the restore. The limit on autosaves never removes the save being restored, or one that an open question is about, so a game can have more autosaves than the limit until the server makes the next one. The autosave's label is "Autosave: Before a restore".
 3. The seats recorded in the save decide who plays each character, and the roster follows them.
-4. The game moves to the new session. Every browser in the game gets a `game_restored` notice except the one that asked for the restore.
+4. The game moves to the new session. Every browser in the game gets a `game_restored` notice. In a game with one member, the browser that asked for the restore gets none.
 
-When step 1 or 2 fails, the server deletes the new session and the game stays as it was. The server skips step 2 for a finished game, and for a game that `bxapi` no longer has.
+When step 1 or 2 fails, the server deletes the new session and the game stays as it was. The server skips step 2 for a finished game, and for a game that `bxapi` no longer has or can't read.
 
-The server refuses an order that was waiting for the lock during the restore, with `revision_conflict`. The sender chose it for the game that was replaced, and `expected_revision` can't show that, because every restored session starts at revision 0. `GameService.lockedOrder` makes this check.
+A game can become unreadable when `bxapi`'s rules engine is updated. The server then marks the session in `table_sessions.unreadable`, and `BxapiJanitor` never deletes a marked session, at any table, because the host may still recover it. Before `BxapiJanitor` deletes any session that a game no longer plays, it asks `bxapi` to load the session. It marks the session when `bxapi` can't read it, and tries again at the next cleanup when `bxapi` doesn't answer. When a restore replaces an unreadable session, the server's log states its ID. The server deletes the session only when somebody deletes the table, and it removes the mark when `bxapi` can read the session again.
+
+The server refuses an order that a person made for the game before the restore, with `revision_conflict`. `expected_revision` can't identify that game, because every restored session starts at revision 0. Each restore therefore adds one to `tables.game_number`, at every table. `GameState.game_number` contains the number, and `BxvttClient` sends the last one it received with every order. The browser drops an action that was waiting to be sent when a restore arrived, and ignores a late response from the game before the restore. `GameService.lockedOrder` compares the two under the table's lock. The number is optional in a request. Without it, a game with no referee still refuses an order that arrived before the restore and waited for it, and a table with a referee doesn't make the check.
+
+The marks on doors that wouldn't open go back to the ones that the save was made with (see [Marks on doors](#marks-on-doors)).
 
 The roster follows the seats by these rules:
 
@@ -327,6 +331,18 @@ The roster follows the seats by these rules:
 - **A stored character that joined after the save:** it stays on the roster, outside the party. Its player is the person who made it, or whoever has that person's place now. The player can bring it into the party again.
 
 `apps/server/test/no-referee-restore.test.ts` tests each way a question ends, a failed autosave, and the roster after a restore.
+
+### Marks on doors
+
+In a game with no referee, a door that `bxapi` refuses to open gets a mark for everyone, so nobody has to remember which doors the party tried. `apps/server/src/game/door-marks.ts` sets and removes the marks, and `GameState.door_marks` sends them to every member.
+
+- **Set:** only when `bxapi` refuses a command with `exploration.door.stuck` or `exploration.door.locked`, for a door that the player view shows shut. A door that refuses in a battle on a grid gets no mark, because that order names a side of a member's square and not of the party's cell. A failed try to force a door is an event and not a refusal, so it sets no mark. The server never works out a mark from anything else, because `bxapi` alone knows the rules for doors.
+- **Removed:** when a door event or the player view says that the door is open. A `locked` mark also goes when an event says that somebody unlocked the door, dispelled its wizard lock, or found that it has no lock. A `stuck` mark also goes when `bxapi` refuses to force the door because it isn't stuck.
+- **Stored:** in the table's game record, and with each save in `saves.door_marks_json`.
+
+A restore brings back the marks that the save was made with. The doors go back to how they were at that moment, so a later mark could be on a door that the restored party never tried, and a door that opened later is shut again. A save from before the server recorded marks has none.
+
+A table with a referee has no marks from the server. In every game, the browser also remembers what it learned about doors for one sitting (`apps/web/src/features/explore/lore.ts`), and no screen reads `door_marks` yet.
 
 ### Coming back through a friend
 
@@ -454,9 +470,9 @@ A game's start hour never changes, so the server can read it into a record that 
 
 `packages/shared/src/protocol` defines every HTTP payload and WebSocket message as a zod schema, and `@bxvtt/shared/client` wraps them in `BxvttClient` and `TableConnection`.
 
-- **HTTP (`/api`)** handles request-response mutations and queries, returning RFC 9457 `application/problem+json` documents with stable `code` strings on errors. Commands include `expected_revision` and an `Idempotency-Key` so concurrent clicks cannot apply against stale state; the losing request receives `409 revision_conflict` and a `table_changed` notice.
+- **HTTP (`/api`)** handles request-response mutations and queries, returning RFC 9457 `application/problem+json` documents with stable `code` strings on errors. Commands include `expected_revision`, the `game_number` that [each restore changes](#restoring-by-agreement), and an `Idempotency-Key` so concurrent clicks cannot apply against stale state; the losing request receives `409 revision_conflict` and a `table_changed` notice.
 - **WebSocket (`/ws`)** delivers live state pushes and lightweight signals. After opening a socket, the client authenticates with an `auth` frame (`token`, `table_id`, and optional `feed_after`) and receives a complete role-filtered `snapshot`. Subsequent state frames (`presence`, `table`, `game`, `declarations`, `tactical`, `annotations`, `notes`, and `rejoin_requests`) replace their respective slice wholesale, `feed` frames append one new `FeedEntry` by `seq`, and signal frames (`ping`, `notice`, `heartbeat`, `error`, and `removed`) report ephemeral events, allowing automatic recovery on reconnect or `resync`.
-- **A game the server can't load:** A snapshot of a table in play needs its `bxapi` session. When the server can't build one, it sends an `error` frame and closes the socket. The code says whether the cause ends by itself (`bxapi_unavailable`, `bxapi` is unreachable, and the client reconnects with backoff) or never does (`game_missing`, `bxapi` no longer has the session, and the client stops and offers the member a way to leave, delete, or try again). The server records the second case in the table's game summary (`missing`), so the table list shows it without opening the table, and the leave, delete, and end-game routes work without the session. In a game with no referee, a missing session closes no socket: the snapshot has `game: null`, so the members stay connected and can agree to restore a save.
+- **A game the server can't load:** A snapshot of a table in play needs its `bxapi` session. When the server can't build one, it sends an `error` frame and closes the socket. The code says whether the cause ends by itself (`bxapi_unavailable`, `bxapi` is unreachable, and the client reconnects with backoff) or never does (`game_missing`, `bxapi` no longer has the session, and the client stops and offers the member a way to leave, delete, or try again). The server records the second case in the table's game summary (`missing`), so the table list shows it without opening the table, and the leave, delete, and end-game routes work without the session. In a game with no referee, a missing session closes no socket: the snapshot has `game: null`, so the members stay connected and can agree to restore a save. A game with no referee that `bxapi` has but can't read works the same way, with the code `game_unreadable` and the mark `unreadable`.
 
 See [HTTP API, WebSocket, and SDK](reference/http-and-websocket.md) for the complete endpoint and message tables.
 

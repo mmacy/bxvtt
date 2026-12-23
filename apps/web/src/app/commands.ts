@@ -163,6 +163,8 @@ const PLACE_FIELDS = ['direction', 'x', 'y', 'feature_id'] as const;
 
 /** What the player saw when they chose an action, to tell whether it still fits when it would send. */
 interface Situation {
+  /** Which of the table's games it was. A restore of a save starts another. */
+  gameNumber: number | null;
   mode: string | null;
   /** The party's cell, or `null` in town. */
   cell: string | null;
@@ -174,6 +176,7 @@ function situationOf(store: TableStore, commandType: string): Situation {
   const game = store.getState().game;
   const location = game?.view.location;
   return {
+    gameNumber: game?.game_number ?? null,
     mode: game?.mode ?? null,
     cell:
       location?.kind === 'dungeon'
@@ -199,6 +202,7 @@ const MODE_CHANGES: Record<string, string> = {
  * @param ctx - The text context of the game state now, which names the groups of an encounter that began.
  */
 function staleReason(command: GameCommand, then: Situation, now: Situation, ctx: TextContext): string | null {
+  if (now.gameNumber !== then.gameNumber) return 'the situation changed';
   if (now.mode !== then.mode) {
     if (now.mode === 'encounter') return `${encounterAudience(ctx).text} appeared`;
     return MODE_CHANGES[now.mode ?? ''] ?? 'the situation changed';
@@ -370,8 +374,8 @@ function pump(store: TableStore, lane: Lane): void {
  * - A deliberate action (the default) never drops silently. While another command is in flight or the client
  *   paces commands, it waits in a short queue and sends in order with the revision of that moment. The same
  *   command twice, such as a double click, waits once. A waiting action that no longer fits when its turn comes
- *   (the mode changed, bxapi no longer lists it, or the party moved to another cell and the command names a
- *   direction, cell, or feature), or that waited longer than {@link QUEUED_COMMAND_MAX_WAIT_MS}, is dropped
+ *   (someone restored a save, the mode changed, bxapi no longer lists it, or the party moved to another cell and the
+ *   command names a direction, cell, or feature), or that waited longer than {@link QUEUED_COMMAND_MAX_WAIT_MS}, is dropped
  *   with one calm line.
  * - A repeatable input (`{ repeatable: true }`), such as a held movement key, is dropped without a word while
  *   another command is in flight, while actions wait, or while the client paces commands.

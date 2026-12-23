@@ -174,6 +174,8 @@ A table in play needs its `bxapi` session for its game state, so the server can'
 
 In a game with no referee, `game_missing` doesn't close the socket. The server sends a `snapshot` with `game: null` and `table.game.missing: true`, so the members stay connected and can restore a save. When `bxapi` has the session again, or a restore replaces it, every member receives the new `table` and `game`.
 
+The same applies to a game with no referee that `bxapi` has but can't read, for example after an update of its rules engine. `bxapi` answers `session_unreadable`, game requests answer `502 game_unreadable`, and `table.game.unreadable` is `true`. A table with a referee gets `bxapi_unavailable` on the WebSocket and `502 bxapi_error` over HTTP, and has no mark.
+
 Both causes reach every member with the same code and `detail`, and neither names the session or `bxapi`'s answer. The table routes that don't need the session still work in both cases: `GET /tables/{t}`, `POST /tables/{t}/leave`, `DELETE /tables/{t}` (a session that `bxapi` doesn't have counts as deleted, and one it can't reach is deleted later), and `DELETE /tables/{t}/game`, which returns the table to its lobby with its saves. The lobby opens even after a full reset of `bxapi` that also took the saves and the roster's characters. A deleted table stops counting toward its creator's table limit at once.
 
 ### Tables, members, roster, and characters
@@ -313,7 +315,9 @@ A `PlayableAdventure` has only these fields:
 
 On a server with a host key, `POST /api/adventures` and `POST /api/adventures/roll` need it in the `X-Host-Key` header, percent-encoded as `encodeURIComponent` does it. A missing or wrong key gets `403 host_key_required`. Its [reason](#reasons-and-names-in-a-refusal) tells the two apart.
 
-`POST /api/adventures` takes the parsed JSON file as its body, up to 8 MiB. When it refuses a file, the response never says where a problem is:
+Every route that takes an adventure file accepts up to 8 MiB. When a file is larger, the server reads the rest of the upload, for at most 10 seconds, before it answers `413 content_too_large`. An earlier answer could close the connection before the client reads it.
+
+`POST /api/adventures` takes the parsed JSON file as its body. When it refuses a file, the response never says where a problem is:
 
 | Refusal | Problem |
 | --- | --- |
@@ -387,9 +391,9 @@ Clients send `auth` as their first frame within 10 seconds of connecting. `Table
 | Server to client | `activities` | `activities`: what the others in a game with no referee are doing. It replaces the client's list. |
 | Server to client | `walk_stopped` | `walk_id` of the recipient's walk, and `user_id` of the person who stopped it. |
 | Server to client | `restore_question` | `question`, the open `RestoreQuestion` or `null`, and `ended`, which states how the last one ended. Games with no referee only. See [Restoring by agreement](#restoring-by-agreement). |
-| Server to client | `notice` | `code` (`table_changed`, `game_restored`, `game_started`, or `game_ended`) and `detail`. In a game with no referee, the browser that asked for a restore doesn't receive `game_restored`. |
+| Server to client | `notice` | `code` (`table_changed`, `game_restored`, `game_started`, or `game_ended`) and `detail`. In a game with no referee that has one member, the browser that asked for a restore doesn't receive `game_restored`. |
 | Server to client | `heartbeat` | `server_time`. |
-| Server to client | `error` | `code` and `detail` when a client frame fails validation or rate limits, or before the server closes a socket whose snapshot it can't build (`bxapi_unavailable`, `bxapi_outdated`, or `game_missing`; see [A game that can't be loaded](#a-game-that-cant-be-loaded)). When the client sends one kind of frame too often, `refused` has that kind (`activity`, `stop_walk`, `ping`, or `resync`), and `retry_after` has the seconds to wait. |
+| Server to client | `error` | `code` and `detail` when a client frame fails validation or rate limits, or before the server closes a socket whose snapshot it can't build (`bxapi_unavailable`, `bxapi_outdated`, or `game_missing`; see [A game that can't be loaded](#a-game-that-cant-be-loaded)). When the client sends one kind of frame too often, `refused` has that kind (`activity`, `stop_walk`, `ping`, or `resync`), and `retry_after` has the seconds to wait. When an IP address sends too many tokens that don't work, the answer to `auth` is `rate_limited` with `retry_after` and `reason: "unauthorized"`. |
 | Server to client | `removed` | `reason` (`left`, `kicked`, `table_deleted`, or, in a game with no referee, `moved` or `taken_back`), followed by socket closure. `taken_back` comes with the `name` of the person who took the place back. |
 
 ### WebSocket close codes (`WS_CLOSE_CODES`)
@@ -421,7 +425,7 @@ Every HTTP error returns an RFC 9457 `application/problem+json` object containin
 - **422:** `validation_error` (includes `errors`, each with `path` and `message`; an error about a command's dice also has a `type`, `dice_invalid` or `dice_out_of_range`, and the second has `ctx` with the `highest` roll, the `limit`, and the `minimum`, and `diceIssueText` from `@bxvtt/shared/text` words both), `unknown_command`, `content_invalid` (when `bxapi` refuses an adventure that a referee checks, uploads, or starts a game from, or a save that a referee restores, `detail` says who fixes the file, and `engine_detail` contains `bxapi`'s own message, cut to 1,000 characters; an invalid `AdventureValidation` has the same two members, and its list of problems is described in [Checking an adventure file](#checking-an-adventure-file)), `character_invalid` (includes `rejections` or `field`/`index`/`id`), `party_invalid`
 - **429:** `rate_limited` (includes `retry_after`, the seconds to wait, which the `Retry-After` header also has)
 - **500:** `internal_error`
-- **502:** `bxapi_error`, `save_unreadable` (`bxapi` can't read the save to restore, because its rules engine was updated after the save was made), `invalid_response` (synthesized by SDK when a 2xx body is not JSON)
+- **502:** `bxapi_error`, `game_unreadable` (`bxapi` has the game but can't read it, in a game with no referee; see [A game that can't be loaded](#a-game-that-cant-be-loaded)), `save_unreadable` (`bxapi` can't read the save to restore, because its rules engine was updated after the save was made), `invalid_response` (synthesized by SDK when a 2xx body is not JSON)
 - **503:** `restore_not_saved` (the server couldn't save the current moment before a restore, so nothing changed), `bxapi_unavailable` (the server can't reach `bxapi`), `bxapi_outdated` (`bxapi` is older than 0.24.0 or runs an `osrlib` older than 2.36.0, so the server serves no game and rolls no ability scores until the host updates it; the WebSocket `error` message uses the same code), `server_unavailable` (synthesized by SDK when a proxy/tunnel returns non-JSON 502/503/504)
 - **507:** `bxapi_storage_full` (includes `used_bytes` and `max_bytes`)
 
@@ -436,6 +440,7 @@ One `code` can cover several causes. For the causes in this table, the problem h
 | `adventure_added` | `content_invalid` | `bxapi` refuses to start the game with an adventure that a person added from a file. | None |
 | `adventure_rolled` | `content_invalid` | `bxapi` refuses to start the game with a dungeon that a person rolled. | None |
 | `adventure_included` | `content_invalid` | `bxapi` refuses to start the game with an adventure included with bxvtt. The server host has to update bxvtt. | None |
+| `roll_refused` | `content_invalid` | `bxapi` refuses to store a dungeon that a person just rolled for their own adventures. | None |
 | `key_missing` | `host_key_required` | The request has no host key. | `act` |
 | `key_wrong` | `host_key_required` | The host key is wrong. | `act` |
 | `starter_only` | `forbidden` | Only the person whose game it is can remove someone or delete the game. | `act`, and `name` of that person |
@@ -443,7 +448,7 @@ One `code` can cover several causes. For the causes in this table, the problem h
 | `not_offered` | `forbidden` | The request isn't one that the person can make, such as an answer to a question they asked themselves. | None |
 | `person_gone` | `validation_error` | The person who would get the character has left the game. | `name`, or `null` when the server has no name |
 | `seed_not_allowed` | `validation_error` | The request to start a game with no referee has a `seed`, and the server doesn't accept one. | `errors` |
-| `played_in_game` | `forbidden` | Another person plays the character that the sender wants to delete. | `character`, `game`, and `name`, or `null` when the server has no name |
+| `played_in_game` | `forbidden` | Another person plays the character that the sender wants to delete. | `character`, `game`, and `name`, or `null` when the server has no name or the sender isn't in that game |
 | `party_room` | `forbidden` | The party of a game with no referee has too few places left. | `places`, the number left |
 | `marks_full` | `content_too_large` | The table has as many map annotations as the server keeps. | None |
 | `rolling_fast` | `rate_limited` | A person in a game with no referee rolls characters too quickly. | `retry_after` |
@@ -597,6 +602,29 @@ Neither member is present when the walk ended in another way, such as after a re
 A `revision_conflict` has the same `acted_first` for the first command that someone else sent after `expected_revision`, and no such member when the server can't name one, such as when only the sender acted since or the game was restored. One person can send 20 notices, new walks, and stops in 10 seconds. After that the server answers `rate_limited`.
 
 The feed gets an `action_refused` notice when the game refuses something that a person tried for the party. The entry's `user_id` is the person, and `params.command_type` is the command. `rejections` has the reasons, each with a `code` and `params`, and `names` has the names for their IDs, in the form of a `game` entry's `names`. To get the sentence, call `describeRecordedRejections` from `@bxvtt/shared/text`. It uses the third person and gives no advice, unlike the sentence that `describeRejections` writes for the person who tried. The server leaves out a reason that has no such sentence, such as a step into a wall, and adds no notice when none is left. It also adds none while only one person is in the game.
+
+### Marks on doors
+
+`GameState.door_marks` lists the doors that wouldn't open for the party, in a game with no referee. It's `[]` when there are none, and absent at a table with a referee. Each `DoorMark` has these members:
+
+- **`dungeon_id`** and **`level_number`:** the door's level.
+- **`edge`:** the door's key in the `edges` of that level in `view.explored`, such as `4,7:north`.
+- **`mark`:** `stuck` or `locked`, as `bxapi`'s refusal said.
+
+When a refusal changes the marks, every member receives a new `game` frame with the same `revision`. [Marks on doors](../architecture.md#marks-on-doors) in the architecture document states when a mark goes away.
+
+### An order names its game
+
+A restore starts the revision at 0 again, at a table with a referee too, so an old `expected_revision` can match the restored game by accident. `GameState.game_number` tells the two games apart: each restore gives the table a higher number. An order can send the number back as `game_number`. When the table has moved to another number, the server does nothing and answers `409 revision_conflict` with the `revision` of the game that is on, and the user receives the new state.
+
+| Orders | Where `game_number` goes |
+| --- | --- |
+| `POST …/game/commands`, `POST …/game/members`, `POST …/game/members/roll`, `POST …/game/members/{member_id}/remove`, `PUT …/game/seats/{member_id}` | Body |
+| `PUT …/game/declarations/{member_id}`, `POST …/game/declarations/resolve`, `POST …/game/declarations/hold-for-away` | Body |
+| `PUT …/game/tactical/declarations/{member_id}`, `POST …/game/tactical/round` | Body |
+| `DELETE …/game/declarations/{member_id}`, `DELETE …/game/tactical/declarations/{member_id}` | Query string |
+
+`game_number` is optional, and an order without it runs in the game that is on. `BxvttClient` adds it to every order by itself. It learns the number from each `GameState` in a response, and from the WebSocket when you pass it to the connection: `new TableConnection({ token, tableId, client })`. A client that reads the game only over HTTP isn't told about a restore, so its next order gets a `revision_conflict`. Call `getGame` again before you send another order. Until then, the client still sends the old number.
 
 ### Restoring by agreement
 

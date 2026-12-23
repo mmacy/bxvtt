@@ -201,6 +201,7 @@ export async function connect(server: TestServer, user: TestUser, tableId: strin
     url: server.wsUrl,
     token: user.token,
     tableId,
+    client: user.client,
     reconnectInitialMs: 50,
     reconnectMaxMs: 500,
   });

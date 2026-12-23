@@ -1,7 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { createHash } from 'node:crypto';
-import type { Readable } from 'node:stream';
-import { finished } from 'node:stream/promises';
 import { z } from 'zod';
 import type {
   AddedAdventure,
@@ -21,6 +19,7 @@ import { ApiError, notFound, parseBody } from './errors';
 import { hostKeyHeader, requireHostKey } from './host-key';
 import { now } from './ids';
 import { KeyedMutex } from './util';
+import { finishUpload } from './web';
 
 /** What bxapi answers for a stored adventure: its info, and the fields of the document that the game ignores. */
 type StoredAdventure = AdventureInfo & { unknown_fields?: unknown; unknown_field_count?: number };
@@ -497,16 +496,6 @@ export class PersonalAdventures {
   }
 }
 
-/** The longest that the server reads on through a file it already refused. */
-const REFUSED_UPLOAD_MS = 10_000;
-
-/** Reads the rest of a request's body and drops it, until it ends, the connection closes, or the time is up. */
-async function restOf(body: Readable): Promise<void> {
-  body.resume();
-  // A sender who goes away, or who takes too long, gets the same answer.
-  await finished(body, { signal: AbortSignal.timeout(REFUSED_UPLOAD_MS) }).catch(() => undefined);
-}
-
 /** The SHA-256 hash of a document. */
 function hashOf(document: string): string {
   return createHash('sha256').update(document).digest('hex');
@@ -541,8 +530,7 @@ export function registerPersonalAdventureRoutes(app: FastifyInstance, ctx: Conte
       bodyLimit: LIMITS.adventureBodyBytes,
       // What this throws goes on to the server's error handler.
       errorHandler: async (error, request) => {
-        // Answering in the middle of an upload can close the connection before the browser reads the refusal.
-        if (!request.raw.readableEnded) await restOf(request.raw);
+        await finishUpload(request);
         throw bodyError(error);
       },
     },

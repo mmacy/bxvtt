@@ -10,6 +10,7 @@ import type {
   CommandResult,
   EntryNames,
   GameEvent,
+  DoorMark,
   GameState,
   LegalCommand,
   PlayerView,
@@ -43,6 +44,7 @@ import {
   callBxapi,
   callBxapiWithDocument,
   isMissingSession,
+  isUnreadableSession,
   pointsAtParty,
   toApiError,
   toDocumentError,
@@ -92,12 +94,15 @@ import {
 import { firstArrival, nextArrival, startsStretch, stillArriving } from './arrivals';
 import type { LabelBook } from './labels';
 import { dungeonNames, entryNames, itemNames, learnLabels, levelNames, newLabelBook } from './labels';
+import { afterDoorEvents, markRefusedDoor, withoutOpenDoors } from './door-marks';
 import { gameProgress, lastStanding } from './progress';
 
 /** What the server holds in memory about a table's game, at one revision. */
 export interface LiveGame {
   tableId: string;
   sessionId: string;
+  /** The number of the game at the table, for `GameState.game_number`. */
+  number: number;
   revision: number;
   mode: string;
   ended: boolean;
@@ -307,24 +312,35 @@ export class GameService {
   }
 
   /**
-   * Runs a person's order as {@link GameService.locked} does. In a game with no referee, it refuses an order that waited
-   * while a restore moved the game to another session. The order was for the game that the restore replaced, and its
-   * revision can't tell, because every restored session starts at revision 0.
+   * Runs a person's order as {@link GameService.locked} does, and refuses one that was made for another game than the
+   * table's. A restore of a save starts the revision at 0 again, so the revision alone can't tell the two games apart.
+   *
+   * An order with no number runs in whatever game a refereed table has. In a game with no referee, it is for the session
+   * that was on when it arrived, so the server refuses it when a restore ran while it waited.
    *
    * @param tableId - The table ID.
    * @param userId - The person, who hears about the conflict.
+   * @param madeFor - The number of the game that the order was made for, if it said.
    * @param fn - The work.
-   * @throws ApiError `revision_conflict` when the game was restored in the meantime, and `not_found` when the person is no
-   *   longer in the game with no referee.
+   * @throws ApiError `revision_conflict` when the table has another game, and `not_found` when the person is no longer in
+   *   the game with no referee.
    */
-  lockedOrder<T>(tableId: string, userId: string, fn: () => Promise<T>): Promise<T> {
-    if (this.ctx.tables.isRefereed(tableId)) return this.locked(tableId, fn);
-    const sentTo = this.ctx.tables.game(tableId)?.sessionId;
+  lockedOrder<T>(
+    tableId: string,
+    userId: string,
+    madeFor: number | undefined,
+    fn: () => Promise<T>,
+  ): Promise<T> {
+    const { tables } = this.ctx;
+    const arrivedIn = tables.isRefereed(tableId) ? undefined : tables.game(tableId)?.sessionId;
     return this.locked(tableId, async () => {
       // The person may have left while the order waited, or their place may have moved to someone else.
-      if (this.ctx.tables.roleOf(tableId, userId) === null) notFound('table', tableId);
-      const now = this.ctx.tables.game(tableId)?.sessionId;
-      if (sentTo !== undefined && now !== undefined && now !== sentTo) {
+      if (!tables.isRefereed(tableId) && tables.roleOf(tableId, userId) === null) notFound('table', tableId);
+      const sessionId = tables.game(tableId)?.sessionId;
+      const replaced =
+        (madeFor !== undefined && madeFor !== tables.gameNumber(tableId)) ||
+        (arrivedIn !== undefined && arrivedIn !== sessionId);
+      if (sessionId !== undefined && replaced) {
         const live = await this.require(tableId);
         this.notifyConflict(tableId, userId);
         throw new ApiError('revision_conflict', this.changedFirst(tableId), { revision: live.revision });
@@ -399,21 +415,17 @@ export class GameService {
    * @param sessionId - The session ID.
    */
   async load(tableId: string, sessionId: string): Promise<LiveGame> {
+    // Before the read, so a table that moves to another game meanwhile never gives this one its number.
+    const number = this.ctx.tables.gameNumber(tableId);
     let parts: SessionParts;
     try {
       parts = await this.readParts(sessionId);
     } catch (error) {
       if (isMissingSession(error)) throw this.sessionLost(tableId, sessionId);
-      if (error instanceof BxapiProblem && error.code === 'session_unreadable') {
-        // Asking again doesn't help: bxapi's osrlib can't load what the session stored.
-        this.ctx.log.error(
-          { err: error, table: tableId, session: sessionId },
-          'bxapi cannot read the session',
-        );
-      }
+      if (isUnreadableSession(error)) throw this.sessionUnreadable(tableId, sessionId, error);
       throw toApiError(error);
     }
-    return this.hold(tableId, sessionId, parts);
+    return this.hold(tableId, sessionId, number, parts);
   }
 
   /**
@@ -432,7 +444,7 @@ export class GameService {
   }
 
   /** Takes a session that the server just read into memory. */
-  private hold(tableId: string, sessionId: string, parts: SessionParts): LiveGame {
+  private hold(tableId: string, sessionId: string, number: number, parts: SessionParts): LiveGame {
     const { info, view, commands, refereeView } = parts;
     this.noteSessionFound(tableId, sessionId);
     const previous = this.live.get(tableId);
@@ -440,6 +452,7 @@ export class GameService {
     const live: LiveGame = {
       tableId,
       sessionId,
+      number,
       revision: Math.max(info.revision, commands.revision),
       mode: view.mode,
       ended: info.ended,
@@ -654,12 +667,31 @@ export class GameService {
       ? undefined
       : gameProgress(mode, view, record.progress, now());
     const next = { ...record, mode, ended, ...(progress === undefined ? {} : { progress }) };
+    if (next.door_marks !== undefined) next.door_marks = withoutOpenDoors(next.door_marks, view);
     if (!isDeepStrictEqual(next, record)) this.ctx.tables.setGame(tableId, { sessionId, record: next });
     return (
       record.mode !== mode ||
       record.ended !== ended ||
       record.progress?.finished?.at !== progress?.finished?.at
     );
+  }
+
+  /**
+   * Changes the marks on the doors of a game with no referee. The caller holds the table's lock.
+   *
+   * @param live - The game.
+   * @param change - Returns the new marks for the ones so far.
+   * @returns Whether they changed.
+   */
+  private markDoors(live: LiveGame, change: (marks: readonly DoorMark[]) => readonly DoorMark[]): boolean {
+    const { tableId, sessionId } = live;
+    const game = this.ctx.tables.game(tableId);
+    if (game === null || game.sessionId !== sessionId || this.ctx.tables.isRefereed(tableId)) return false;
+    const marks = game.record.door_marks ?? [];
+    const door_marks = change(marks);
+    if (isDeepStrictEqual(door_marks, marks)) return false;
+    this.ctx.tables.setGame(tableId, { sessionId, record: { ...game.record, door_marks } });
+    return true;
   }
 
   /**
@@ -739,6 +771,8 @@ export class GameService {
    */
   private sessionLost(tableId: string, sessionId: string): ApiError {
     this.live.delete(tableId);
+    // bxapi had it once and couldn't read it, and now there is nothing left to recover.
+    this.ctx.tables.markUnreadable(tableId, sessionId, false);
     const game = this.ctx.tables.game(tableId);
     if (game !== null && game.sessionId === sessionId && game.record.missing !== true) {
       this.ctx.log.warn(
@@ -761,20 +795,52 @@ export class GameService {
   }
 
   /**
-   * Clears the note that bxapi lost a table's session, when bxapi has it again, for example after the host restored
-   * bxapi's database from a backup.
+   * Notes that bxapi has a table's session but can't read it, so the server never deletes the session while the table
+   * exists. The members of a game with no referee see it as `GameSummary.unreadable`, and stay together to restore a save, as
+   * after {@link GameService.sessionLost}. A table with a referee sees the failure as any other of bxapi's.
+   *
+   * @param tableId - The table ID.
+   * @param sessionId - The session bxapi can't read.
+   * @param error - bxapi's answer.
+   * @returns The error to throw.
+   */
+  private sessionUnreadable(tableId: string, sessionId: string, error: unknown): unknown {
+    this.ctx.log.error({ err: error, table: tableId, session: sessionId }, 'bxapi cannot read the session');
+    const learned = this.ctx.tables.markUnreadable(tableId, sessionId, true);
+    if (this.ctx.tables.isRefereed(tableId)) return toApiError(error);
+    this.live.delete(tableId);
+    const game = this.ctx.tables.game(tableId);
+    if (learned && game?.sessionId === sessionId) {
+      // bxapi has it, so it isn't lost, such as after the host brought back bxapi's database.
+      const { missing: _missing, ...record } = game.record;
+      this.ctx.tables.setGame(tableId, { sessionId, record });
+      this.ctx.tables.broadcastTable(tableId);
+      this.ctx.hub.reconnectTable(tableId, 'game unreadable');
+    }
+    return new ApiError(
+      'game_unreadable',
+      "The game service has this game but can't read it, and the server's log says where it is. Restore a save to play on, or ask the server host to recover it.",
+    );
+  }
+
+  /**
+   * Clears the note that bxapi lost a table's session or couldn't read it, when bxapi answers for it again, for example
+   * after the host restored bxapi's database from a backup.
    *
    * @param tableId - The table ID.
    * @param sessionId - The session bxapi answered for.
    */
   private noteSessionFound(tableId: string, sessionId: string): void {
     const game = this.ctx.tables.game(tableId);
-    if (game === null || game.sessionId !== sessionId || game.record.missing !== true) return;
-    const { missing: _missing, ...record } = game.record;
-    this.ctx.tables.setGame(tableId, { sessionId, record });
+    if (game === null || game.sessionId !== sessionId) return;
+    const refereed = this.ctx.tables.isRefereed(tableId);
+    const readAgain = this.ctx.tables.markUnreadable(tableId, sessionId, false) && !refereed;
+    const { missing, ...record } = game.record;
+    if (missing === true) this.ctx.tables.setGame(tableId, { sessionId, record });
+    else if (!readAgain) return;
     this.ctx.tables.broadcastTable(tableId);
     // The people in a game with no referee stayed connected to it while it was gone.
-    if (!this.ctx.tables.isRefereed(tableId)) this.broadcastState(tableId);
+    if (!refereed) this.broadcastState(tableId);
   }
 
   /**
@@ -792,6 +858,7 @@ export class GameService {
       );
     } catch (error) {
       if (isMissingSession(error)) throw this.sessionLost(live.tableId, live.sessionId);
+      if (isUnreadableSession(error)) throw this.sessionUnreadable(live.tableId, live.sessionId, error);
       throw toApiError(error);
     }
     if (live.revision === revision) {
@@ -832,6 +899,7 @@ export class GameService {
       mode: live.mode,
       ended: live.ended,
       revision: live.revision,
+      game_number: live.number,
       view: live.view,
       commands,
       seats: readSeats(this.ctx.db, live.tableId, live.sessionId),
@@ -843,7 +911,9 @@ export class GameService {
       // The game's rules go to every member. Nothing else of the referee view does.
       ruleset: live.ruleset,
       max_party_size: this.ctx.engine.maxPartySize,
-      ...(this.ctx.tables.isRefereed(live.tableId) ? {} : { last_standing: lastStanding(live.view) }),
+      ...(this.ctx.tables.isRefereed(live.tableId)
+        ? {}
+        : { last_standing: lastStanding(live.view), door_marks: [...(game?.record.door_marks ?? [])] }),
     };
   }
 
@@ -1136,11 +1206,13 @@ export class GameService {
     parts: SessionParts,
     signInId: string | null = null,
   ): Promise<LiveGame> {
+    const replaced = this.ctx.tables.game(tableId)?.sessionId;
     this.ctx.db.transaction(() => {
       this.ctx.tables.setGame(tableId, {
         sessionId: session.id,
         record: { ...record, mode: session.mode, ended: session.ended, started_at: now() },
       });
+      this.ctx.tables.renumberGame(tableId);
       this.ctx.db.run(
         'INSERT INTO table_sessions (table_id, session_id, restored_from, created_at) VALUES (?, ?, ?, ?)',
         tableId,
@@ -1151,10 +1223,17 @@ export class GameService {
       this.ctx.db.run('DELETE FROM declarations WHERE table_id = ?', tableId);
       this.ctx.db.run('DELETE FROM tactical_declarations WHERE table_id = ?', tableId);
     });
-    const live = this.hold(tableId, session.id, parts);
+    const live = this.hold(tableId, session.id, this.ctx.tables.gameNumber(tableId), parts);
     this.ctx.tables.notePlayed(tableId, null);
     // The session the restore replaced is unreachable now. Its saves are documents of their own, so they stay.
     await this.ctx.janitor.retireSessionsLocked(tableId);
+    if (replaced !== undefined && this.ctx.tables.isUnreadable(tableId, replaced)) {
+      const { name } = this.ctx.tables.detail(tableId, 'player');
+      this.ctx.log.warn(
+        { table: tableId, session: replaced },
+        `The game service can't read session ${replaced} of “${name}” (${tableId}). The server left it there and moved the game to a restored save.`,
+      );
+    }
     const refereed = this.ctx.tables.isRefereed(tableId);
     // Nobody else hears of what a person who plays alone did, so the sentence names nobody.
     const alone = !refereed && this.ctx.tables.members(tableId).length < 2;
@@ -1219,7 +1298,7 @@ export class GameService {
     if (role !== 'referee' && info.class !== 'referee' && 'source' in command) {
       throw new ApiError('referee_required', "Only a referee can set a command's source.");
     }
-    return this.lockedOrder(tableId, user.id, async () => {
+    return this.lockedOrder(tableId, user.id, request.game_number, async () => {
       const live = await this.require(tableId);
       this.checkRevision(live, request.expected_revision, user.id);
       const sessionPlays =
@@ -1246,11 +1325,14 @@ export class GameService {
         this.ctx.activities.step(live, user, walk, signInId);
       }
       const outcome = await this.executeLocked(live, command, requestId, user.id);
+      const marked =
+        !outcome.accepted &&
+        this.markDoors(live, (marks) => markRefusedDoor(marks, live.view, command, outcome.rejections));
       if (!outcome.accepted) {
         if (walk !== undefined) this.ctx.activities.end(tableId, user.id);
         this.refusals.share(live, user.id, command, info, outcome.rejections);
       }
-      return this.settleLocked(live, role, outcome, {
+      const result = await this.settleLocked(live, role, outcome, {
         userId: user.id,
         commandType: command.command_type,
         class: info.class,
@@ -1258,6 +1340,9 @@ export class GameService {
         forUserId,
         ...(walk === undefined ? {} : { walkId: walk.id }),
       });
+      // A refusal changes nothing else, so nobody else hears of it by themselves.
+      if (marked) await this.pushStateLocked(tableId);
+      return result;
     });
   }
 
@@ -1349,7 +1434,7 @@ export class GameService {
     requestId: string,
   ): Promise<CommandResult> {
     this.ctx.away.ordered(tableId, user.id);
-    return this.lockedOrder(tableId, user.id, async () => {
+    return this.lockedOrder(tableId, user.id, request.game_number, async () => {
       const live = await this.require(tableId);
       this.checkRevision(live, request.expected_revision, user.id);
       const owned = this.ctx.characters.owned(request.character_id, user.id, tableId);
@@ -1450,7 +1535,7 @@ export class GameService {
     requestId: string,
   ): Promise<CommandResult> {
     this.ctx.away.ordered(tableId, user.id);
-    return this.lockedOrder(tableId, user.id, async () => {
+    return this.lockedOrder(tableId, user.id, request.game_number, async () => {
       const live = await this.require(tableId);
       this.checkRevision(live, request.expected_revision, user.id);
       if (role !== 'referee') this.checkPlayerRemoval(live, user, memberId);
@@ -1492,11 +1577,18 @@ export class GameService {
    * @param user - The person who gives or takes the character.
    * @param memberId - The party member, a player character.
    * @param toUserId - Who plays the character from now on.
+   * @param madeFor - The number of the game that the person acted on, if they said.
    * @returns Every seat after the change.
    */
-  async handOver(tableId: string, user: User, memberId: string, toUserId: string | null): Promise<Seat[]> {
+  async handOver(
+    tableId: string,
+    user: User,
+    memberId: string,
+    toUserId: string | null,
+    madeFor: number | undefined,
+  ): Promise<Seat[]> {
     this.ctx.away.ordered(tableId, user.id);
-    return this.lockedOrder(tableId, user.id, async () => {
+    return this.lockedOrder(tableId, user.id, madeFor, async () => {
       const live = await this.require(tableId);
       const seat = readSeats(this.ctx.db, tableId, live.sessionId).find(
         (each) => each.member_id === memberId,
@@ -1758,6 +1850,7 @@ export class GameService {
         }
         if (!(error instanceof BxapiProblem)) throw error;
         if (isMissingSession(error)) throw this.sessionLost(live.tableId, live.sessionId);
+        if (isUnreadableSession(error)) throw this.sessionUnreadable(live.tableId, live.sessionId, error);
         switch (error.code) {
           case 'revision_conflict':
             await this.conflictLocked(live, userId);
@@ -1939,6 +2032,7 @@ export class GameService {
     await this.refreshLegal(live);
     const rosterChanged = this.reconcileRoster(live.tableId, live.sessionId, live.view, previous);
     this.ctx.tables.notePlayed(live.tableId, meta.userId);
+    this.markDoors(live, (marks) => afterDoorEvents(marks, previous, forPlayers.events));
     if (this.recordState(live)) this.ctx.tables.broadcastTable(live.tableId);
     // What the referee does with a member whom only the referee orders reaches the players as a referee command does:
     // through its events alone. The command's type can say what the players don't see, as `prepare_spells` does for a

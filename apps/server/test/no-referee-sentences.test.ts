@@ -292,7 +292,8 @@ describe('every refusal in a game with no referee', () => {
     await must(alice, id, { command_type: 'enter_dungeon', dungeon_id: 'mill' });
     await alice.client.leaveTable(id);
     // Nobody plays Wren, and Bob has the game now.
-    checkWords(await refuseAll(id, FIGHT, WREN, [cass]));
+    const inPlay = FIGHT.filter((body) => !JSON.stringify(body).includes('travel_to_town'));
+    checkWords(await refuseAll(id, inPlay, WREN, [cass]));
     for (const member of [WREN, 'character-0002']) await kill(id, member, bob);
     expect((await bob.client.getTable(id)).phase).toBe('finished');
     // Cass has no character, and Bob's is dead.

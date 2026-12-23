@@ -684,6 +684,8 @@ describe('a place that moves in the middle of something', () => {
     await cass.client.leaveTable(game.id);
     const { question } = await alice.client.askToRestore(game.id, early.id);
     await visitor.client.answerRestore(game.id, question?.id ?? '', 'agree');
+    // Alice has no WebSocket here, so her client hears of the restored game only when it reads it.
+    await alice.client.getGame(game.id);
     expect(await playerOf(alice, game.id, odoId)).toBe(visitor.id);
     expect(await outcome(alice.client.addGameMember(game.id, odoId))).toMatch(NOT_IN);
     expect((await visitor.client.addGameMember(game.id, odoId)).accepted).toBe(true);

@@ -10,8 +10,13 @@ import { standardRuleset } from './rulesets';
 import { SignIns } from './sign-ins';
 import { SYSTEM_CLOCK } from './util';
 
+/** Takes a new database back to layout version 23, before games had numbers, and unreadable sessions and doors had marks. */
+const UNDO_VERSION_24 = `ALTER TABLE tables DROP COLUMN game_number;
+  ALTER TABLE table_sessions DROP COLUMN unreadable;
+  ALTER TABLE saves DROP COLUMN door_marks_json;`;
+
 /** Takes a new database back to layout version 22, before a place in a game could move. */
-const UNDO_VERSION_23 = `
+const UNDO_VERSION_23 = `${UNDO_VERSION_24}
   DROP TABLE moved_places;
   ALTER TABLE user_tokens DROP COLUMN last_used_at;
   ALTER TABLE retired_tokens DROP COLUMN ended_by;
@@ -559,6 +564,23 @@ describe('the database layout', () => {
       { id: 'usr_2', token_hash: 'usr_2' },
     ]);
     back.close();
+  });
+
+  it('starts the games of a version 23 database at number 0', () => {
+    new Database(dir).close();
+    const older = new DatabaseSync(join(dir, 'bxvtt.db'));
+    older.exec(`${UNDO_VERSION_24}
+      INSERT INTO users (id, name, color, token_hash, created_at) VALUES ('usr_1', 'Rhea', '#e69f00', 'h', 'now');
+      INSERT INTO tables (id, name, invite_code, created_by, created_at, party_control, auto_resolve, autosave, session_id)
+        VALUES ('tbl_1', 'Table', 'A', 'usr_1', 'now', 'anyone', 1, 1, 'ses_1');
+      PRAGMA user_version = 23;`);
+    older.close();
+    const db = new Database(dir);
+    expect(db.get('SELECT session_id, game_number FROM tables')).toEqual({
+      session_id: 'ses_1',
+      game_number: 0,
+    });
+    db.close();
   });
 
   it('keeps the kind of a table, and refuses a referee in a game that has none', () => {

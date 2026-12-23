@@ -68,3 +68,47 @@ describe('BxvttClient.getSessionSpell', () => {
     expect(spell.name).toBe('ember dart');
   });
 });
+
+describe('the game that an order names', () => {
+  const state = (game_number: number) => ({ table_id: 'tbl_1', game_number, revision: 0 });
+
+  /** A client that records its requests and answers each with the next of some bodies. */
+  const recording = (...answers: unknown[]) => {
+    const sent: { url: string; body: unknown }[] = [];
+    const client = new BxvttClient({
+      baseUrl: 'http://127.0.0.1:1',
+      fetch: async (url, init) => {
+        sent.push({
+          url: String(url),
+          body: init?.body === undefined ? null : JSON.parse(String(init.body)),
+        });
+        return new Response(JSON.stringify(answers.shift() ?? null), { status: 200 });
+      },
+    });
+    return { client, sent };
+  };
+  const rest = { command_type: 'rest' };
+
+  it('is the one of the newest state, from a response or the WebSocket, for that table alone', async () => {
+    const { client, sent } = recording(null, state(3), { game: state(4) }, state(3), null, null);
+    await client.sendCommand('tbl_1', rest);
+    await client.getGame('tbl_1');
+    await client.sendCommand('tbl_1', rest);
+    // A response from before the restore arrives late.
+    await client.getGame('tbl_1');
+    await client.clearDeclaration('tbl_1', 'character-0001');
+    await client.sendCommand('tbl_2', rest);
+    client.noteGame(state(5));
+    await client.setSeat('tbl_1', 'character-0001', null);
+    expect(sent.map(({ body }) => body)).toEqual([
+      { command: rest },
+      null,
+      { command: rest, game_number: 3 },
+      null,
+      null,
+      { command: rest },
+      { user_id: null, game_number: 5 },
+    ]);
+    expect(sent[4]?.url).toMatch(/character-0001\?game_number=4$/);
+  });
+});

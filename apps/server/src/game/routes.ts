@@ -180,8 +180,8 @@ export function registerGameRoutes(app: FastifyInstance, ctx: Context): void {
     const user = ctx.auth.user(request);
     if (!tables.isRefereed(tableId)) {
       tables.requireMember(tableId, user);
-      const { user_id } = parseBody(UpdateSeatRequest, request);
-      return { items: await game.handOver(tableId, user, memberId, user_id) };
+      const { user_id, game_number } = parseBody(UpdateSeatRequest, request);
+      return { items: await game.handOver(tableId, user, memberId, user_id, game_number) };
     }
     tables.requireReferee(tableId, user);
     const body = parseBody(UpdateSeatRequest, request);
@@ -190,7 +190,7 @@ export function registerGameRoutes(app: FastifyInstance, ctx: Context): void {
         errors: [{ path: ['user_id'], message: 'User is not a member of this table.' }],
       });
     }
-    return game.locked(tableId, async () => {
+    return game.lockedOrder(tableId, user.id, body.game_number, async () => {
       const live = await game.require(tableId);
       const changed = ctx.db.run(
         'UPDATE seats SET user_id = ? WHERE table_id = ? AND session_id = ? AND member_id = ? AND player_character = 1',

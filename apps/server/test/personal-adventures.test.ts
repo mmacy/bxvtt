@@ -328,7 +328,6 @@ describe('the adventures that belong to a person', () => {
   it('says nothing of what the game service says when a roll fails', async () => {
     const { bxapi } = server.server.ctx;
     const detail = 'The Glazed Vault refers to kiln_wight.';
-    const members = PROBLEM_MEMBERS.filter((each) => each !== 'reason');
     const roll = () => refused(alice.client.rollPlayableAdventure({ town: 'Hollin' }));
     const before = await ownIds(alice);
     alice.received.length = 0;
@@ -349,13 +348,14 @@ describe('the adventures that belong to a person', () => {
       failures.push(await roll());
       vi.restoreAllMocks();
       for (const failure of failures) {
-        expect(failure.code).toBe('content_invalid');
-        expect(Object.keys(failure).sort()).toEqual(members);
+        expect(failure).toMatchObject({ code: 'content_invalid', reason: 'roll_refused' });
+        expect(Object.keys(failure).sort()).toEqual(PROBLEM_MEMBERS);
       }
     }
     // The service's own words for a setting it doesn't have stay out too.
     const unknown = await refused(alice.client.rollPlayableAdventure({ town: 'Hollin', setting: 'kiln' }));
-    expect(Object.keys(unknown).sort()).toEqual(members);
+    expect(unknown.reason).toBe('roll_refused');
+    expect(Object.keys(unknown).sort()).toEqual(PROBLEM_MEMBERS);
     expect(alice.received.join()).not.toMatch(/Glazed Vault|kiln_wight|must be None/);
     expect(await ownIds(alice)).toEqual(before);
   });

@@ -188,12 +188,14 @@ export function initialTableData(tableId: string): TableData {
 }
 
 /**
- * Picks the game state to keep: the incoming one, unless it is an older revision of the same session. A seat
- * or caller change arrives at the same revision, so an equal revision replaces the game.
+ * Picks the game state to keep: the incoming one, unless it is an older revision of the same session, or a late answer
+ * from the game before a restore. A seat or caller change arrives at the same revision, so an equal revision replaces the
+ * game.
  */
 export function newerGame(current: GameState | null, incoming: GameState | null): GameState | null {
   if (incoming === null || current === null) return incoming;
-  if (incoming.session_id !== current.session_id) return incoming;
+  if (incoming.session_id !== current.session_id)
+    return (incoming.game_number ?? 0) < (current.game_number ?? 0) ? current : incoming;
   return incoming.revision >= current.revision ? incoming : current;
 }
 
