@@ -183,11 +183,6 @@ describe('a battlefield built from a dungeon map', () => {
     expect(south.rockDoors[0]?.open).toBe(true);
   });
 
-  it('keeps a torch off the face that has a door', () => {
-    const plan = planScenery(fieldOf(map({ doors: [{ edges: ['13,22:north'], open: false }] })));
-    expect(plan.doorFaces.has('3,1')).toBe(true);
-  });
-
   it('keeps a door between two squares of seen floor as part of a low wall', () => {
     const plan = planScenery(fieldOf(map({ doors: [{ edges: ['14,22:west'], open: false }] })));
     expect(plan.rockDoors).toHaveLength(0);

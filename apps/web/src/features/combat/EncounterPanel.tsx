@@ -117,18 +117,19 @@ export function EncounterPanel({ docked = false }: { docked?: boolean }) {
   // An encounter that ends with no battle in a parley, an evasion, a departure, a turning, or an escape closes, and
   // the page goes back to the room. Every other end, such as a battle that turned into a chase or a victory with
   // no battle, shows its summary.
-  // A layout cleanup runs while the panel is still in the page, so it can tell whether focus was inside it.
+  // A layout cleanup runs while the panel is still in the page, so it can tell whether focus was inside it. A list that a
+  // choice opened is outside the panel's element, and still has focus when the server answers before the list has closed.
+  // React's focus events reach the panel from there too.
+  const lastFocus = useRef<Element | null>(null);
   useLayoutEffect(() => {
     const afterSeq = store.getState().modeStartSeq;
     openEncounter();
     return () => {
       const { game } = store.getState();
       if (game?.mode !== 'exploring' && game?.mode !== 'town') return;
-      closeEncounter(
-        store,
-        afterSeq,
-        document.activeElement?.closest<HTMLElement>('[data-encounter-panel]') ?? null,
-      );
+      const active = document.activeElement;
+      const had = lastFocus.current !== null && (active === lastFocus.current || active === document.body);
+      closeEncounter(store, afterSeq, had && active instanceof HTMLElement ? active : null);
     };
   }, [store]);
 
@@ -143,6 +144,9 @@ export function EncounterPanel({ docked = false }: { docked?: boolean }) {
 
   return (
     <div
+      onFocus={(event) => {
+        lastFocus.current = event.target;
+      }}
       className={docked ? styles.met : cx(styles.board, styles.metCard)}
       data-encounter-panel=""
       role="region"

@@ -115,7 +115,7 @@ function monster(
     side: 'monsters',
     name: `${family.replaceAll('_', ' ')} ${number}`,
     badge: String(number),
-    sprite: spriteFor({ side: 'monsters', familyId: family }),
+    sprite: spriteFor({ side: 'monsters', familyId: family, initials: family.charAt(0).toUpperCase() }),
     hp: { current: 5, max: 5 },
     able: true,
     ...extra,

@@ -20,11 +20,11 @@ describe('the confirmations', () => {
 
   it('lists the members who can still act when the party ends its turn', () => {
     expect(endPartyTurn(['Brenna', 'Wren', 'Osric']).body).toBe(
-      'Brenna, Wren, and Osric can still act this round.',
+      "Brenna, Wren, and Osric won't get to act this round.",
     );
   });
 
-  it('says what each member left behind in a passed phase can still do', () => {
+  it('says what each member left behind in a passed phase loses', () => {
     const c = endPhases(
       [
         { phase: 'movement', names: ['Brenna'] },
@@ -33,15 +33,13 @@ describe('the confirmations', () => {
       'Cast',
     );
     expect(c.title).toBe('End the movement and missile fire phases?');
-    expect(c.body).toBe(
-      "Brenna hasn't moved. Wren can still shoot. This ends the phase for the whole party.",
-    );
+    expect(c.body).toBe("Brenna won't get to move. Wren won't get to shoot.");
     expect(c.confirm).toBe('Cast');
   });
 
-  it('words the movement sentence for one member or for several, and the others the same for both', () => {
+  it('names one member or several', () => {
     const one = endPhases([{ phase: 'movement', names: ['Brenna'] }], 'Attack');
-    expect(one.body).toBe("Brenna hasn't moved. This ends the phase for the whole party.");
+    expect(one.body).toBe("Brenna won't get to move.");
     const many = endPhases(
       [
         { phase: 'movement', names: ['Brenna', 'Wren'] },
@@ -51,7 +49,7 @@ describe('the confirmations', () => {
       'Throw',
     );
     expect(many.body).toBe(
-      "Brenna and Wren haven't moved. Osric and Tamsin can still shoot. Osric can still use magic. This ends the phase for the whole party.",
+      "Brenna and Wren won't get to move. Osric and Tamsin won't get to shoot. Osric won't get to use magic.",
     );
     expect(many.confirm).toBe('Throw');
   });
@@ -63,7 +61,9 @@ describe('the confirmations', () => {
 
   it("lists what is left of a member's turn", () => {
     const work = { movement: true, missiles: false, spells: true, melee: true };
-    expect(endTurn('Osric', work).body).toBe('Osric can still move, use magic, and attack in melee.');
+    expect(endTurn('Osric', work).body).toBe(
+      "Osric won't get to move, use magic, or attack in melee this round.",
+    );
   });
 
   it('asks before turning with no undead in view and before using an unknown item', () => {

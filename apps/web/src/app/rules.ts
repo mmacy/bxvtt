@@ -107,15 +107,19 @@ export function loadCatalog<T>(key: string, load: () => Promise<T>): Promise<T> 
   const pending = inflight.get(key);
   if (pending !== undefined) return pending as Promise<T>;
   setEntry(key, { status: 'loading', data: null, error: null });
-  const promise = load().then(
+  // The answer to a request from before the cache was emptied is dropped, so it can't stand in for the new request's.
+  const settle = (entry: Parameters<typeof setEntry>[1]) => {
+    if (inflight.get(key) !== promise) return;
+    inflight.delete(key);
+    setEntry(key, entry);
+  };
+  const promise: Promise<T> = load().then(
     (data) => {
-      inflight.delete(key);
-      setEntry(key, { status: 'ready', data, error: null });
+      settle({ status: 'ready', data, error: null });
       return data;
     },
     (error: unknown) => {
-      inflight.delete(key);
-      setEntry(key, { status: 'error', data: null, error: describeProblem(error) });
+      settle({ status: 'error', data: null, error: describeProblem(error) });
       throw error;
     },
   );

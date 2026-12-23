@@ -4,7 +4,7 @@
  * reads the same sentence wherever it shows.
  */
 import { joinList, memberName } from '@bxvtt/shared/text';
-import { useCaller, useCanActForParty, useIsReferee, useTextContext } from '@/app';
+import { useCaller, useCanActForParty, useIsReferee, useNoReferee, useTextContext } from '@/app';
 import { actsWithoutOrders } from '../confusion';
 import { useFrame } from './frame';
 import { useMyCombatants, useShownPeople, useTacticalSlice, useTacticalView } from './hooks';
@@ -35,8 +35,12 @@ export function useWaitingForOthers(): string | null {
   return `Waiting for ${joinList([...byOwner].map(([owner, members]) => `${owner} (${joinList(members)})`))}.`;
 }
 
-/** Who may start the round, for a person who can't: "Waiting for Sam or the referee to start round 2." */
-export function waitingToStart(callerName: string | null, round: number): string {
+/**
+ * Who may start the round, for a person who can't: "Waiting for Sam or the referee to start round 2." In a game with no
+ * referee that is everyone with a living character, so it names nobody.
+ */
+export function waitingToStart(callerName: string | null, round: number, noReferee = false): string {
+  if (noReferee) return `Waiting for round ${round} to start.`;
   return callerName
     ? `Waiting for ${callerName} or the referee to start round ${round}.`
     : `Waiting for the referee to start round ${round}.`;
@@ -49,6 +53,7 @@ export function useStatusSentence(): string | null {
   const ctx = useTextContext();
   const actForParty = useCanActForParty();
   const caller = useCaller();
+  const noReferee = useNoReferee();
   const waiting = useWaitingForOthers();
   const account = useFrame((s) => s.account);
   const selected = useTacticalUi((s) => s.selected);
@@ -59,7 +64,7 @@ export function useStatusSentence(): string | null {
   const round = roundToShow(view);
   if (!view.round_open) {
     if (actForParty.allowed) return null;
-    return waitingToStart(caller.member?.name ?? null, round);
+    return waitingToStart(caller.member?.name ?? null, round, noReferee);
   }
   if (
     selected !== null &&

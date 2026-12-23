@@ -1,6 +1,6 @@
 /**
  * The figures of a battle on the grid, from the party's view of it. A party member's figure comes from the member's
- * class, and a monster's from its family. A monster's name comes from `creatureNames`, and its hit points go on the
+ * class, and a monster's from its family, or a counter with its initials when it has no figure. A monster's name comes from `creatureNames`, and its hit points go on the
  * token only for a referee with the lens on: the token's `hp` is whatever this module passes, and a player's board
  * never gets a monster's.
  */
@@ -14,6 +14,7 @@ import type {
 } from '@bxvtt/shared/bxapi';
 import type { RefereeState } from '@bxvtt/shared/protocol';
 import { creatureNames } from '@bxvtt/shared/text';
+import { initialsForName } from '@/ui';
 import { sheetOfCompanion } from '../model';
 import { spriteFor, type BoardToken, type Facing } from './board';
 
@@ -120,7 +121,7 @@ export function monsterLook(
     sprite: spriteFor({
       side: 'monsters',
       familyId: group?.family_id ?? undefined,
-      categories: group?.categories ?? undefined,
+      initials: initialsForName(group?.label ?? 'Monster'),
     }),
     size: tokenSize(hitDiceOf?.(group?.family_id ?? undefined)),
   };
@@ -215,7 +216,7 @@ export function tacticalTokens(input: TokenInput): BoardToken[] {
       sprite: spriteFor({
         side: 'monsters',
         familyId: family,
-        categories: instance.template.categories,
+        initials: initialsForName(templateName(instance)),
       }),
       size: tokenSize(hitDiceOf?.(family)),
       hp: { current: instance.current_hp, max: instance.max_hp },

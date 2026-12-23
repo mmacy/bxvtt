@@ -31,6 +31,7 @@ export {
   canDeclare,
   canResolveRound,
   canSendCommand,
+  canStandIn,
   isReferee,
   orderedMemberIds,
   partyFullReason,
@@ -183,6 +184,10 @@ export { STORAGE_KEYS, readStored, scopedStorage, writeStored } from './storage'
 export type { ScopedStorage, StorageArea } from './storage';
 export { toParamMap } from './params';
 export { useCombatStage } from './combatStage';
+export { markOpeningPlayed, playedOpening } from './battleOpening';
+export { ShownGameProvider, useBoardBehind, useShownGame } from './shownGame';
+export { storyFeed, useHoldStory, useStoryFeed, useStoryHold, wholeEntry } from './storyHold';
+export type { StoryFeed, StoryHold } from './storyHold';
 export { battleRound, useBattleRound } from './battle';
 export {
   cancelRejoin,

@@ -39,7 +39,7 @@ export function endPartyTurn(names: readonly string[]): Draft {
   return {
     id: 'C2',
     title: "End the party's turn?",
-    body: `${joinList(names)} can still act this round.`,
+    body: `${joinList(names)} won't get to act this round.`,
     confirm: "End the party's turn",
   };
 }
@@ -51,17 +51,16 @@ const PHASE_NAMES: Record<Phase, string> = {
   melee: 'melee',
 };
 
-/** What a member left in a passed phase can still do, as the sentence says it. */
+/** What a member left in a passed phase loses, as the sentence says it. */
 function passedSentence(phase: Phase, names: readonly string[]): string {
   const list = joinList(names);
-  const many = names.length > 1;
   switch (phase) {
     case 'movement':
-      return `${list} ${many ? "haven't" : "hasn't"} moved.`;
+      return `${list} won't get to move.`;
     case 'missiles':
-      return `${list} can still shoot.`;
+      return `${list} won't get to shoot.`;
     case 'spells':
-      return `${list} can still use magic.`;
+      return `${list} won't get to use magic.`;
     case 'melee':
       // Melee is the last phase, so no action passes it.
       return '';
@@ -82,10 +81,10 @@ export function endPhases(
   return {
     id: 'C3',
     title: `End the ${joinList(names)} ${names.length === 1 ? 'phase' : 'phases'}?`,
-    body: [
-      ...passed.map((entry) => passedSentence(entry.phase, entry.names)).filter((text) => text !== ''),
-      'This ends the phase for the whole party.',
-    ].join(' '),
+    body: passed
+      .map((entry) => passedSentence(entry.phase, entry.names))
+      .filter((text) => text !== '')
+      .join(' '),
     confirm: verb,
   };
 }
@@ -111,7 +110,7 @@ export function endTurn(name: string, work: Work): Draft {
   return {
     id: 'C5',
     title: `End ${name}'s turn?`,
-    body: `${name} can still ${joinList(list)}.`,
+    body: `${name} won't get to ${joinList(list, 'or')} this round.`,
     confirm: 'End turn',
   };
 }

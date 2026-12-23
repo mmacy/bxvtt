@@ -8,7 +8,7 @@ import type { TacticalDeclarationBody } from '@bxvtt/shared/protocol';
 import { battleMoveLabel, itemNoun, spellFormName } from '@bxvtt/shared/text';
 import { useEffect, useRef, useState } from 'react';
 import { Accordion, Badge, Button, Field, IconButton, Select, cx, type SelectOption } from '@/ui';
-import { useIsReferee, useTextContext, type CompanyEntry } from '@/app';
+import { useIsReferee, useNoReferee, useTextContext, type CompanyEntry } from '@/app';
 import { mightNotHappen } from '../confusion';
 import { isConfused, type BattlePerson } from '../people';
 import { refusalTexts } from '../model';
@@ -30,23 +30,15 @@ import {
   partyOnField,
   roundToShow,
 } from './model';
-import { useTacticalUi } from './state';
+import { bodyOf } from './autoRound';
+import { GuardSelect } from './GuardSelect';
+import { useTacticalUi, type GazeGuard } from './state';
 import styles from './tactical.module.css';
 
 const NONE = 'none';
 
 function capital(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
-}
-
-/** The body that stores a declaration as it stands, without the member's id. */
-function bodyOf(declaration: TacticalDeclaration | undefined): TacticalDeclarationBody {
-  if (!declaration) return {};
-  return Object.fromEntries(
-    Object.entries(declaration).filter(
-      ([key, value]) => key !== 'character_id' && value != null && value !== false,
-    ),
-  );
 }
 
 /** Whether a guard against a gaze is all that the person can declare. */
@@ -69,6 +61,7 @@ function DeclareFields({
   disabled: boolean;
 }) {
   const ctx = useTextContext();
+  const noReferee = useNoReferee();
   const current = bodyOf(declaration);
 
   const cast: SelectOption[] = [
@@ -123,17 +116,10 @@ function DeclareFields({
     onChange(next);
   };
 
-  const guards: SelectOption[] = [
-    { value: NONE, label: 'No guard' },
-    ...option.gaze_defenses.map((guard) => ({
-      value: guard,
-      label: guard === 'mirror' ? 'Use a mirror' : 'Avert eyes',
-    })),
-  ];
-  const setGuard = (value: string) => {
+  const setGuard = (guard: GazeGuard | null) => {
     const next: TacticalDeclarationBody = { ...current };
     delete next.gaze_defense;
-    if (value === 'avert_eyes' || value === 'mirror') next.gaze_defense = value;
+    if (guard !== null) next.gaze_defense = guard;
     onChange(next);
   };
 
@@ -175,7 +161,7 @@ function DeclareFields({
           />
         </Field>
       )}
-      {option.gaze_defenses.length > 0 && (
+      {!noReferee && option.gaze_defenses.length > 0 && (
         <Accordion
           size="compact"
           items={[
@@ -183,13 +169,12 @@ function DeclareFields({
               value: 'gaze',
               title: 'Guard against a gaze',
               content: (
-                <Select
-                  size="sm"
-                  options={guards}
-                  value={declaration?.gaze_defense ?? NONE}
-                  onValueChange={setGuard}
+                <GuardSelect
+                  name={member.name}
+                  guards={option.gaze_defenses}
+                  value={declaration?.gaze_defense ?? null}
+                  onChange={setGuard}
                   disabled={disabled}
-                  aria-label={`Guard against a gaze, ${member.name}`}
                 />
               ),
             },
@@ -228,6 +213,9 @@ function DeclareRow({
   const { state, fresh } = useTacticalSlice();
   const mine = useMyCombatants();
   const isReferee = useIsReferee();
+  // With no referee, the guard is a lasting choice in the turn panel, so it's nothing to decide here.
+  const noReferee = useNoReferee();
+  const setGuard = useTacticalUi((s) => s.setGuard);
   const ctx = useTextContext();
   const declare = useDeclareCommands();
   const row = useRef<HTMLLIElement>(null);
@@ -259,7 +247,7 @@ function DeclareRow({
   const status = declarationState(declaration);
   const something = hasSomethingToDeclare(option);
   // A member whose only choice is a guard against a gaze has nothing to decide, so the row shows the guard alone.
-  const onlyGuard = guardsOnly(option, member);
+  const onlyGuard = !noReferee && guardsOnly(option, member);
   const refusal = refusalTexts(state.refusals, ctx).byMember[member.id]?.[0];
   const yours = mine.includes(member.id);
   const waiting = declare.pending || !fresh;
@@ -279,6 +267,7 @@ function DeclareRow({
   const clear = () => {
     // Without the declaration, a confused member's card would close under the person who uses it.
     if (confused) onOpen();
+    if (noReferee) setGuard(member.id, null);
     void declare.clear(member.id);
   };
   const nothing = async () => {
@@ -402,7 +391,7 @@ function DeclareRow({
     yours &&
     option &&
     (status !== 'nothing' || editing || onlyGuard || confused) &&
-    (something || option.gaze_defenses.length > 0);
+    (something || (!noReferee && option.gaze_defenses.length > 0));
   return (
     <li ref={row} className={styles.declareRow} aria-label={member.name}>
       {header()}
@@ -464,6 +453,7 @@ export function DeclareStep({ fighters }: { fighters: readonly BattlePerson[] })
   const view = useTacticalView();
   const people = useShownPeople();
   const mine = useMyCombatants();
+  const noReferee = useNoReferee();
   const [opened, setOpened] = useState<readonly string[]>([]);
   const { state } = useTacticalSlice();
   if (view === null) return null;
@@ -496,7 +486,9 @@ export function DeclareStep({ fighters }: { fighters: readonly BattlePerson[] })
       short: line && !open,
       // The person opens the line into the card and closes it again, when the card has something to choose.
       opens:
-        line && mine.includes(person.id) && (hasSomethingToDeclare(option) || guardsOnly(option, person)),
+        line &&
+        mine.includes(person.id) &&
+        (hasSomethingToDeclare(option) || (!noReferee && guardsOnly(option, person))),
     };
   };
   const chevrons = members.some(({ person }) => !person.dead && layoutOf(person).opens);

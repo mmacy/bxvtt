@@ -1,7 +1,7 @@
 import type { ChatEntry, GameEntry, SystemEntry } from '@bxvtt/shared/protocol';
 import { formatClockReading, formatElapsedIn, formatGameClock, joinList } from '@bxvtt/shared/text';
 import { memo, useId, useMemo, useState } from 'react';
-import { Avatar, Icon, Parchment, Prose, cx } from '@/ui';
+import { Avatar, Button, Icon, Parchment, Prose, cx } from '@/ui';
 import { JournalHandout } from '@/features/journal';
 import { arrivalPlaces, isFirstEntry, roomKey, startDescription, type SheetPlace } from './model/arrival';
 import { parseMarkup } from './model/markup';
@@ -424,6 +424,35 @@ function Cluster({ item, seq }: { item: Extract<NarrationItem, { kind: 'cluster'
   );
 }
 
+/** What the whole party got, with each member's share folded under it. */
+function Shares({ item, entry }: { item: Extract<NarrationItem, { kind: 'shares' }>; entry: GameEntry }) {
+  const [open, setOpen] = useState(false);
+  const listId = useId();
+  return (
+    <li>
+      <ul className={styles.blockLines}>
+        <LineView line={item.line} entry={entry} />
+      </ul>
+      <Button
+        size="sm"
+        variant="ghost"
+        iconEnd={open ? 'chevron-up' : 'chevron-down'}
+        aria-label={open ? 'Collapse shares' : 'Expand shares'}
+        aria-expanded={open}
+        aria-controls={listId}
+        onClick={() => setOpen((value) => !value)}
+      >
+        Shares
+      </Button>
+      <ul id={listId} className={styles.clusterList} hidden={!open}>
+        {item.shares.map((line) => (
+          <LineView key={line.key} line={line} />
+        ))}
+      </ul>
+    </li>
+  );
+}
+
 function ActorHeading({
   userId,
   label,
@@ -562,6 +591,16 @@ function EntryLines({ entry }: { entry: GameEntry }) {
             entry={entry}
             {...(item.line.key === sheetLine ? { sheet } : {})}
           />
+        ) : item.kind === 'shares' ? (
+          <Shares key={item.key} item={item} entry={entry} />
+        ) : item.kind === 'trap' ? (
+          <li key={item.key} className={styles.trapBlock}>
+            <ul className={styles.blockLines}>
+              {item.lines.map((line) => (
+                <LineView key={line.key} line={line} entry={entry} />
+              ))}
+            </ul>
+          </li>
         ) : (
           <Cluster key={item.key} item={item} seq={entry.seq} />
         ),

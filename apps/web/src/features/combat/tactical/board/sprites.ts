@@ -502,22 +502,22 @@ const MONSTER_SHAPES: readonly (readonly [ShapeName, RegExp])[] = (
     ['dwarf', 'dwarf'],
     ['elf', 'elf dryad nixie'],
     ['halfling', 'halfling gnome'],
+    // Four-legged animals, and what looks like one.
+    [
+      'beast',
+      'bear dog boar camel swine wolf warg horse mule elephant mastodon rhinoceros titanothere unicorn',
+    ],
+    ['beast', 'ferret weasel shrew rat lion tiger panther gorgon hellhound herd_animal warp_beast'],
+    ['beast', 'werebear wereboar wererat weretiger werewolf'],
   ] as const
 ).map(([shape, words]) => [shape, new RegExp(`(?:^|_)(?:${words.replaceAll(' ', '|')})(?:_|$)`)] as const);
 
 /**
  * The shape of the figure for a monster, from the words of its family id, such as `hill_giant`, or `undefined` when
- * no word matches. A person with no word of their own falls back to the humanoid, and anything else to the beast.
+ * no word matches. A creature with no figure is drawn as a counter with its initials, and never as a guess.
  */
 export function monsterShapeOf(familyId: string): ShapeName | undefined {
   return MONSTER_SHAPES.find(([, pattern]) => pattern.test(familyId))?.[0];
-}
-
-/** The shape a monster is drawn with, as `spriteFor` chooses it. */
-export function monsterShape(familyId: string, categories?: readonly string[]): ShapeName {
-  const shape = monsterShapeOf(familyId);
-  if (shape === 'humanoid' || (!shape && categories?.includes('person'))) return 'humanoid';
-  return shape ?? 'beast';
 }
 
 /** The shape a party member is drawn with. A class with no figure of its own is drawn as a fighter. */
@@ -600,8 +600,7 @@ function classLook(classId: string | undefined): Look {
   };
 }
 
-function monsterLook(familyId: string, categories: readonly string[] | undefined): Look {
-  const shape = monsterShape(familyId, categories);
+function monsterLook(familyId: string, shape: ShapeName): Look {
   const [hue, strength] = tintOf(familyId);
   if (isClassShape(shape)) {
     const clothes = at(CLOTHES, hashOf(familyId) % CLOTHES.length);
@@ -710,25 +709,71 @@ function paint(shape: ShapeName, palette: Palette): Sprite {
   return { figure, dim, flash, top };
 }
 
+/** The sides of the round counter for a creature with no figure, in units of the art. */
+const COUNTER_SIZE = 18;
+
+/** A plain round counter with a creature's initials. */
+function paintCounter(initials: string): Sprite {
+  const draw = (rim: string, face: string, ink: string): OffscreenCanvas => {
+    const canvas = new OffscreenCanvas(COUNTER_SIZE, COUNTER_SIZE);
+    const context = context2d(canvas);
+    const middle = (COUNTER_SIZE - 1) / 2;
+    for (let y = 0; y < COUNTER_SIZE; y++) {
+      for (let x = 0; x < COUNTER_SIZE; x++) {
+        const far = Math.hypot(x - middle, y - middle);
+        if (far > COUNTER_SIZE / 2) continue;
+        context.fillStyle = far > COUNTER_SIZE / 2 - 1 ? OUTLINE : far > COUNTER_SIZE / 2 - 2 ? rim : face;
+        context.fillRect(x, y, 1, 1);
+      }
+    }
+    const letters = new OffscreenCanvas(COUNTER_SIZE, COUNTER_SIZE);
+    const pen = context2d(letters);
+    pen.font = `bold ${initials.length > 1 ? 9 : 12}px sans-serif`;
+    pen.textAlign = 'center';
+    pen.textBaseline = 'middle';
+    pen.fillStyle = ink;
+    pen.fillText(initials, COUNTER_SIZE / 2, COUNTER_SIZE / 2 + 1);
+    context.drawImage(letters, 0, 0);
+    return canvas;
+  };
+  return {
+    figure: draw('#cfc6b4', '#4a4450', '#f3ecdc'),
+    dim: draw('#6d675f', '#2b2830', '#8d877b'),
+    flash: draw('#ffffff', '#ffffff', '#ffffff'),
+    top: 0,
+    counter: true,
+  };
+}
+
 const cache = new Map<string, Sprite>();
 
 /** Who a figure is, for choosing its picture. */
 export type SpriteWho =
-  | { side: 'party'; classId?: string }
-  | { side: 'monsters'; familyId?: string; categories?: readonly string[] };
+  { side: 'party'; classId?: string } | { side: 'monsters'; familyId?: string; initials: string };
 
 /**
  * Return the figure for a combatant: a small canvas that faces east, a darker copy, its shape in white, and the first
  * row of the canvas that the figure reaches. A party member's figure comes from their class. A monster's comes from
- * the words of its family id, tinted by those words, and from its categories when no word matches.
+ * the words of its family id, tinted by those words. A monster with no word of its own gets a counter with its initials.
  */
 export function spriteFor(who: SpriteWho): Sprite {
-  const id = who.side === 'party' ? `class:${who.classId}` : `monster:${who.familyId}`;
+  const shape = who.side === 'party' ? undefined : monsterShapeOf(who.familyId ?? '');
+  const id =
+    who.side === 'party'
+      ? `class:${who.classId}`
+      : shape === undefined
+        ? `counter:${who.initials}`
+        : `monster:${who.familyId}`;
   let sprite = cache.get(id);
   if (!sprite) {
-    const look =
-      who.side === 'party' ? classLook(who.classId) : monsterLook(who.familyId ?? 'unknown', who.categories);
-    sprite = paint(look.shape, look.palette);
+    if (who.side === 'monsters' && shape === undefined) sprite = paintCounter(who.initials);
+    else {
+      const look =
+        who.side === 'party' || shape === undefined
+          ? classLook(who.side === 'party' ? who.classId : undefined)
+          : monsterLook(who.familyId ?? '', shape);
+      sprite = paint(look.shape, look.palette);
+    }
     cache.set(id, sprite);
   }
   return sprite;

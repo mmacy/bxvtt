@@ -959,10 +959,10 @@ describe('resolveRoundReason', () => {
     ).toBe('Brenna and Wren need different actions first.');
   });
 
-  it('says the round resolves by itself with automatic resolution on', () => {
+  it('says what the round waits for with automatic resolution on', () => {
     expect(
       resolveRoundReason({ canResolve: allowed, canResolveEarly: early, auto: true, waiting: ['Wren'] }),
-    ).toBe('The round resolves by itself once everyone has declared.');
+    ).toBe('The round resolves when everyone has declared.');
   });
 
   it('tells a caller to wait, and a referee to resolve now, while someone has not declared', () => {
@@ -976,7 +976,7 @@ describe('resolveRoundReason', () => {
         auto: false,
         waiting: ['character-0003', 'character-0004'],
       }),
-    ).toBe('Not everyone has declared yet. Choose Resolve now on the battle board to go ahead.');
+    ).toBe('Not everyone has declared.');
   });
 
   it('gives no reason once everyone has declared', () => {
@@ -1722,3 +1722,56 @@ describe('focus as an encounter begins', () => {
     expect(document.body).toHaveFocus();
   });
 });
+
+describe('focus as an encounter ends', () => {
+  function Screen() {
+    const met = useGameMode() === 'encounter';
+    return met ? (
+      <EncounterPanel />
+    ) : (
+      <h2 tabIndex={-1} data-scene-title="">
+        Gatehouse stair
+      </h2>
+    );
+  }
+
+  it('goes to the room when the party gets away while the list of ways to flee still has it', async () => {
+    const api = createFakeApi();
+    stubRules(api);
+    const snapshot = fixtureSnapshot('encounter', 'player');
+    const game = snapshot.game as GameState;
+    const seq = (snapshot.feed.entries.at(-1)?.seq ?? 0) + 1;
+    const { user, store } = renderWithTable(<Screen />, { snapshot, api });
+    await user.click(screen.getByRole('button', { name: 'Flee' }));
+    const menu = await screen.findByRole('listbox', { name: 'How to flee' });
+    await waitFor(() => expect(menu.closest('[role="dialog"]')).toContainElement(focused()));
+    const revision = game.revision + 1;
+    act(() => {
+      store.getState().receive({ type: 'game', game: { ...game, mode: 'exploring', revision } });
+      store.getState().receive({
+        type: 'feed',
+        entry: {
+          ...snapshot.feed.entries.at(-1),
+          id: 'fled',
+          seq,
+          revision,
+          kind: 'game',
+          events: [
+            {
+              event_type: 'encounter_ended',
+              code: 'encounter.ended',
+              visibility: 'player',
+              outcome: 'evaded',
+            },
+          ],
+          messages: [],
+        } as unknown as FeedEntry,
+      });
+    });
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Gatehouse stair' })).toHaveFocus());
+  });
+});
+
+function focused(): HTMLElement {
+  return document.activeElement as HTMLElement;
+}

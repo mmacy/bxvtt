@@ -140,7 +140,7 @@ describe('restoring a save during a game with no referee', () => {
   it('confirms when the only friend is away', async () => {
     const { user } = renderWithTable(<SavesDialog open onOpenChange={() => {}} />, {
       snapshot: game({ alone: false }),
-      data: { away: ['usr_ben'] },
+      data: { away: [{ user_id: 'usr_ben', since: new Date().toISOString(), stepped_away: false }] },
       api: api(),
     });
     await user.click(await screen.findByRole('button', { name: /^Restore.*At the font/ }));

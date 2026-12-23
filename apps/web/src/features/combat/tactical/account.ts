@@ -33,6 +33,14 @@ function hitPoints(amount: number): string {
   return `${amount} ${amount === 1 ? 'hit point' : 'hit points'}`;
 }
 
+/** The events of a turn in which a monster neither moves, attacks, nor casts. */
+const STANDING: ReadonlySet<string> = new Set([
+  'tactical_turn',
+  'tactical_round',
+  'encounter_started',
+  'hit_points_reported',
+]);
+
 /** Whether an event shows a monster taking its turn: it starts one, moves, or attacks. */
 export function monsterActed(event: GameEvent): boolean {
   if (event.event_type === 'tactical_turn' || event.event_type === 'combatant_moved')
@@ -106,7 +114,7 @@ export function hitPointsLost(parts: readonly AccountPart[]): Map<string, number
 /**
  * The lines of the account for the events of one or more commands, in the order the spec gives, leaving out a line
  * with nothing to say. It is empty when no monster acted in the events, and says "No one in the party was hurt." when
- * they acted and nothing happened to the party. The events that open a battle with the monsters' free round, after
+ * they acted and nothing happened to the party, or that they did nothing when they only stood there. The events that open a battle with the monsters' free round, after
  * they surprised the party, start with a line that says so.
  *
  * What a confused member did to a fellow member isn't the monsters' doing, so the account leaves it out: the damage, a
@@ -120,6 +128,7 @@ export function monstersAccount(parts: readonly AccountPart[], ctx: TextContext)
   if (!events.some(monsterActed)) return [];
   let attacks = 0;
   let hits = 0;
+  let absorbed = 0;
   const attackers: string[] = [];
   const lost = hitPointsLost(parts);
   const died: string[] = [];
@@ -144,6 +153,9 @@ export function monstersAccount(parts: readonly AccountPart[], ctx: TextContext)
           // A blow on a helpless member is `combat.attack.auto_hit`, so every code but a miss is a hit.
           if (event.code !== 'combat.attack.missed') hits += 1;
         }
+        break;
+      case 'damage_absorbed':
+        if (isMonster(event.attacker_id) && isMember(event.target_id)) absorbed += 1;
         break;
       case 'death':
         if (
@@ -175,13 +187,20 @@ export function monstersAccount(parts: readonly AccountPart[], ctx: TextContext)
   const lines: string[] = [];
   if (surprised) lines.push("The party was surprised and couldn't act in the first round.");
   const [attacker] = attackers;
+  // Every blow that landed did nothing, because nothing the monsters have can harm whom they struck.
+  const vain = hits > 0 && absorbed >= hits;
   if (attacks === 1 && attacker !== undefined) {
     lines.push(
-      `${capitalizeFirst(entityName(attacker, ctx))} attacked and ${hits === 1 ? 'hit' : 'missed'}.`,
+      `${capitalizeFirst(entityName(attacker, ctx))} attacked and ${vain ? 'had no effect' : hits === 1 ? 'hit' : 'missed'}.`,
     );
   } else if (attacks > 1) {
-    const landed =
-      hits === 0 ? 'missed every time' : hits === attacks ? 'hit every time' : `hit ${times(hits)}`;
+    const landed = vain
+      ? 'had no effect'
+      : hits === 0
+        ? 'missed every time'
+        : hits === attacks
+          ? 'hit every time'
+          : `hit ${times(hits)}`;
     const groups = attackers.flatMap((id) => ctx.monsters[id]?.groupId ?? []);
     lines.push(
       `${capitalizeFirst(groupsAudience(groups, ctx).text)} attacked ${times(attacks)} and ${landed}.`,
@@ -202,5 +221,13 @@ export function monstersAccount(parts: readonly AccountPart[], ctx: TextContext)
   for (const id of disrupted) lines.push(`${memberName(id, ctx)}'s spell was disrupted.`);
   lines.push(...afflicted, ...left);
   const harmed = lines.length > (surprised ? 1 : 0);
-  return harmed || fellowHurt ? lines : [...lines, 'No one in the party was hurt.'];
+  if (harmed || fellowHurt) return lines;
+  const idle = events.flatMap((event) =>
+    event.event_type === 'tactical_turn' && isMonster(event.combatant_id) ? [event.combatant_id] : [],
+  );
+  if (idle.length > 0 && events.every((event) => STANDING.has(event.event_type))) {
+    const groups = idle.flatMap((id) => ctx.monsters[id]?.groupId ?? []);
+    return [...lines, `${capitalizeFirst(groupsAudience(groups, ctx).text)} did nothing.`];
+  }
+  return [...lines, 'No one in the party was hurt.'];
 }

@@ -99,7 +99,8 @@ function whenEntryArrives(
  * arrive after the game state and can hold a whole battle, as when the monsters' morale breaks as the battle begins.
  *
  * @param afterSeq - The feed `seq` the encounter began after, so the announcement reads this encounter's end.
- * @param focused - The panel's root when focus is inside the panel, while the panel is still in the page, or `null`.
+ * @param focused - What has focus, while the panel is still in the page, when the panel or a list it opened had it, or
+ *   `null`.
  * @param aftermath - What the summary needs from the battle board, when the board is what closed.
  */
 export function closeEncounter(

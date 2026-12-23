@@ -35,6 +35,7 @@ function playingBeat(beat: Beat): PlaybackView {
       events: [],
       beats: [beat],
       states: [],
+      storyCuts: [0],
       start: null,
       before: null,
       digest: digestRound([], () => null),
@@ -44,6 +45,7 @@ function playingBeat(beat: Beat): PlaybackView {
     beatIndex: 0,
     track: null,
     last: null,
+    done: 0,
     playing: true,
     paused: true,
     canStepBack: false,
@@ -209,22 +211,19 @@ describe('foldLines', () => {
 });
 
 describe('a beat too long for the strip (#94)', () => {
-  const long = [
-    line('One.', 'Rolled 16 +2 = 18.'),
-    line('Two.'),
-    line('Three.'),
-    line('Four.'),
-    line('Five.'),
-  ];
+  const long = [line('One.'), line('Two.'), line('Three.'), line('Four.'), line('Five.')];
+
+  beforeEach(() => {
+    box = 3 * LINE;
+  });
 
   it('shows the first line, the lines that fit, and folds the rest into a count', () => {
     renderStrip(playingBeat(beatOf(long)));
-    // Five lines don't fit a box of four: Three folds into the count, which becomes "And 3 more.".
+    // The three lines and the count don't fit a box of three: Three folds into the count, which becomes "And 3 more.".
     const live = screen.getByRole('status');
     expect(within(live).getByText('One.')).not.toHaveClass('visually-hidden');
     expect(within(live).getByText('Two.')).not.toHaveClass('visually-hidden');
     expect(within(live).getByText('And 3 more.')).toHaveAttribute('aria-hidden', 'true');
-    expect(within(live).getByText('Rolled 16 +2 = 18.')).not.toHaveClass('visually-hidden');
   });
 
   it('keeps the whole beat in the live region for a screen reader', () => {
@@ -236,12 +235,12 @@ describe('a beat too long for the strip (#94)', () => {
     const read = [...live.querySelectorAll('p')]
       .filter((p) => p.closest('[aria-hidden="true"]') === null)
       .map((p) => p.textContent?.trim());
-    expect(read).toEqual(['One.', 'Two.', 'Three.', 'And 2 more.', 'Rolled 16 +2 = 18.']);
+    expect(read).toEqual(['One.', 'Two.', 'Three.', 'And 2 more.']);
   });
 
-  it('folds every line after the first when only the first line and its dice fit', () => {
-    box = 3 * LINE;
-    renderStrip(playingBeat(beatOf([line('One.', 'Rolled 3 +0 = 3.'), line('Two.'), line('Three.')])));
+  it('folds every line after the first when only the first line and the count fit', () => {
+    box = 2 * LINE;
+    renderStrip(playingBeat(beatOf([line('One.'), line('Two.'), line('Three.')])));
     const live = screen.getByRole('status');
     expect(within(live).getByText('And 2 more.')).toHaveAttribute('aria-hidden', 'true');
     expect(within(live).getByText('Two.')).toHaveClass('visually-hidden');
@@ -249,6 +248,7 @@ describe('a beat too long for the strip (#94)', () => {
   });
 
   it('leaves a beat that fits as it is', () => {
+    box = 4 * LINE;
     renderStrip(playingBeat(beatOf([line('One.'), line('Two.'), line('Three.'), line('Four.')])));
     const live = screen.getByRole('status');
     expect(within(live).getByText('And 1 more.')).not.toHaveAttribute('aria-hidden');
@@ -263,13 +263,13 @@ describe('a beat too long for the strip (#94)', () => {
   });
 
   it('folds again when a resize wraps the lines of a beat that fitted', () => {
-    // Five lines fit a box of six. The window narrows, the lines wrap onto more rows, and the box and its lines
+    // Four lines fit a box of five. The window narrows, the lines wrap onto more rows, and the box and its lines
     // resize in the same pass.
-    box = 6 * LINE;
+    box = 5 * LINE;
     renderWatched(playingBeat(beatOf(long)));
     const live = screen.getByRole('status');
     expect(live.querySelectorAll('.visually-hidden')).toHaveLength(0);
-    box = 4 * LINE;
+    box = 3 * LINE;
     boxWidth = 250;
     resized();
     expect(within(live).getByText('And 3 more.')).toHaveAttribute('aria-hidden', 'true');
@@ -281,7 +281,7 @@ describe('a beat too long for the strip (#94)', () => {
     // resize notification.
     renderWatched(playingBeat(beatOf(long)));
     const live = screen.getByRole('status');
-    box = 6 * LINE;
+    box = 5 * LINE;
     reported();
     expect(within(live).getByText('And 3 more.')).toHaveAttribute('aria-hidden', 'true');
     nextFrame();
@@ -293,11 +293,11 @@ describe('a beat too long for the strip (#94)', () => {
     const live = screen.getByRole('status');
     expect(within(live).getByText('And 3 more.')).toHaveAttribute('aria-hidden', 'true');
     // A taller box and nothing else changes, as when a late font narrows the text.
-    box = 6 * LINE;
+    box = 5 * LINE;
     resized();
     expect(within(live).getByText('And 2 more.')).not.toHaveAttribute('aria-hidden');
     expect(live.querySelectorAll('.visually-hidden')).toHaveLength(0);
-    box = 3 * LINE;
+    box = 2 * LINE;
     resized();
     expect(within(live).getByText('And 4 more.')).toHaveAttribute('aria-hidden', 'true');
   });
@@ -323,9 +323,9 @@ describe('the last round’s summary', () => {
     box = 4 * LINE;
     renderWatched(resting());
     const live = screen.getByRole('status');
-    // The label and the count take two lines, so two of the five chips fit.
+    // The label takes a line and the count another, so two of the five chips fit.
     expect(within(live).getByText('And 3 more.')).toHaveAttribute('aria-hidden', 'true');
-    const chips = [...live.querySelectorAll('li')];
+    const chips = [...live.querySelectorAll('li:not([aria-hidden])')];
     expect(chips).toHaveLength(5);
     expect(chips.filter((c) => c.classList.contains('visually-hidden'))).toHaveLength(3);
     expect(chips[0]).not.toHaveClass('visually-hidden');
@@ -345,7 +345,7 @@ describe('the last round’s summary', () => {
   it('keeps every chip in the live region for a screen reader', () => {
     renderWatched(resting());
     const live = screen.getByRole('status');
-    const read = [...live.querySelectorAll('li')].map((c) => c.textContent);
+    const read = [...live.querySelectorAll('li:not([aria-hidden])')].map((c) => c.textContent);
     expect(read).toEqual([
       'The party acted first',
       '4 damage dealt',
@@ -353,7 +353,7 @@ describe('the last round’s summary', () => {
       '2 hit points healed',
       expect.stringMatching(/ fell$/),
     ]);
-    expect(live.querySelector('[aria-hidden="true"]')).toHaveTextContent('And 3 more.');
+    expect(live.querySelector('li[aria-hidden]')).toHaveTextContent('And 3 more.');
   });
 
   it('shows every chip when they fit', () => {

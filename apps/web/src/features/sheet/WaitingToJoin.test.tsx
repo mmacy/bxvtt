@@ -1,8 +1,8 @@
 import { BxvttProblemError } from '@bxvtt/shared/client';
 import type { CommandResult, RosterEntry } from '@bxvtt/shared/protocol';
 import { act, screen, waitFor, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
-import { resetMyCharacters, useCombatStage } from '@/app';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { resetMyCharacters, useCombatStage, useStoryHold } from '@/app';
 import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
 import { hasNoLivingCharacter, waitingEntries } from './joinGame';
@@ -240,6 +240,8 @@ describe('Waiting to join, for a player', () => {
 });
 
 describe('Waiting to join, while a battle plays back', () => {
+  afterEach(() => useStoryHold.setState({ hold: null }));
+
   /** Sam's browser in a battle, then a push that kills every member in Sam's seats. */
   function killSamsMembers(): ReturnType<typeof renderWithTable> {
     const rendered = renderWithTable(<PartyPanel />, { snapshot: fixtureSnapshot('battle', 'player') });
@@ -248,6 +250,9 @@ describe('Waiting to join, while a battle plays back', () => {
     const mine = new Set(
       game.seats.filter((seat) => seat.user_id === rendered.snapshot.user?.id).map((s) => s.member_id),
     );
+    // The board on screen has told the start of the battle already.
+    const done = rendered.snapshot.feed.entries.at(-1)?.seq ?? 0;
+    act(() => useStoryHold.getState().setHold({ plays: () => true, done, partial: null }));
     act(() => useCombatStage.getState().setPlaying(true));
     act(() =>
       rendered.store.getState().receiveGame({

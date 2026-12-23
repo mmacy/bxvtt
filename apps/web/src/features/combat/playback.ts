@@ -877,6 +877,27 @@ export function sliceBeats(events: readonly AnyEvent[]): AnyEvent[][] {
   return slices;
 }
 
+/**
+ * How many of an entry's events the story has once the board has shown the first `shown` of them: the same number, or
+ * fewer where that would split a beat, so a blow never reads without the harm it did.
+ *
+ * @param events - The events as the viewer has them.
+ * @param shown - How many of them the board has shown.
+ */
+export function wholeBeats(events: readonly AnyEvent[], shown: number): number {
+  const placeOf = new Map(events.map((event, index) => [event, index]));
+  const kept = events.filter(
+    (event) => !QUIET_EVENTS.has(event.event_type) && !SILENT_EVENT_TYPES.has(event.event_type),
+  );
+  for (const slice of sliceBeats(kept)) {
+    const [first] = slice;
+    const last = slice.at(-1);
+    const from = first === undefined ? shown : (placeOf.get(first) ?? shown);
+    if (from < shown && last !== undefined && (placeOf.get(last) ?? 0) >= shown) return from;
+  }
+  return shown;
+}
+
 export interface BeatOptions {
   /** Keep referee-only events. Only for a referee with the lens on. */
   includeReferee: boolean;

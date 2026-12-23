@@ -11,6 +11,7 @@ import {
   formatShortcut,
   useCombatStage,
   useMapBus,
+  useNoReferee,
   usePartyLocation,
   useShortcut,
   useShownMode,
@@ -21,6 +22,7 @@ import {
   BattleBoard,
   EncounterEndAnnouncer,
   EncounterPanel,
+  FightLastStanding,
   MeetingAnnouncer,
   RestoreAftermath,
   TacticalStage,
@@ -74,6 +76,26 @@ function useHoldJournal(covers: boolean): boolean {
   return covers || held;
 }
 
+/**
+ * Moves focus into the fight when a battle starts and focus was on a control that went with the encounter, so a
+ * keyboard user goes on from the board instead of from the top of the page. Opening the page in a battle moves nothing.
+ */
+function useFocusOnBattle(mode: string | null) {
+  const before = useRef(mode);
+  useEffect(() => {
+    const from = before.current;
+    before.current = mode;
+    const starts = (mode === 'battle' || mode === 'tactical') && from !== mode && from !== null;
+    if (!starts) return;
+    // What had focus is gone, or lies under the board, where nothing can have it.
+    const focused = document.activeElement ?? document.body;
+    if (focused !== document.body && focused.closest('[inert]') === null) return;
+    document
+      .querySelector<HTMLElement>('[data-battle-board], [data-tactical-stage] [tabindex="0"]')
+      ?.focus({ preventScroll: true });
+  }, [mode]);
+}
+
 /** The prompt of an open map pick, with a cancel button. Escape cancels it too. */
 function PickPrompt() {
   const pick = useMapBus((s) => s.pick);
@@ -99,9 +121,22 @@ function PickPrompt() {
 
 /**
  * The after-fight slot: what the combat feature put in `useCombatStage().aftermath`, such as the summary of a
- * finished fight. It shows at the bottom center in every mode that follows a fight, and a new fight clears it.
+ * finished fight. It fills the stage, or lies over the foot of a battle grid, in every mode that follows a fight, and a new fight clears it.
  */
-function AftermathSlot({ mode, phone }: { mode: string | null; phone: boolean }) {
+function AftermathSlot({
+  mode,
+  phone,
+  onGrid,
+  picking,
+  notice,
+}: {
+  mode: string | null;
+  phone: boolean;
+  onGrid: boolean;
+  picking: boolean;
+  /** Whether the notice that no player character is standing goes above the summary. */
+  notice: boolean;
+}) {
   const aftermath = useCombatStage((s) => s.aftermath);
   const close = useCombatStage((s) => s.closeAftermath);
   const fighting = mode === 'encounter' || mode === 'battle' || mode === 'tactical';
@@ -109,9 +144,20 @@ function AftermathSlot({ mode, phone }: { mode: string | null; phone: boolean })
     if (fighting && aftermath !== null) close();
   }, [fighting, aftermath, close]);
   if (fighting || aftermath === null) return null;
-  // On a phone the summary fills the same frame as the battle it follows.
+  // The summary takes the frame of the battle it follows.
   return (
-    <div className={phone ? styles.overlayFull : styles.overlayBottom} data-slot="aftermath">
+    <div
+      className={
+        phone
+          ? cx(styles.overlayFull, notice && styles.withNotice)
+          : onGrid
+            ? styles.overlayBottom
+            : cx(styles.overlayBoard, notice && styles.withNotice, picking && styles.overlayAway)
+      }
+      inert={!phone && !onGrid && picking}
+      data-slot="aftermath"
+    >
+      {notice && <LastStanding />}
       {aftermath}
     </div>
   );
@@ -122,8 +168,9 @@ function AftermathSlot({ mode, phone }: { mode: string | null; phone: boolean })
  * the scene's and the encounter's, and the end screen after the game ends.
  *
  * Overlay slots: a card over the stage goes in the top slot with the prompts, the scene panel sits in the top corner on
- * a phone, where the screen has no page column, and the battle board, the after-fight slot, and a phone's encounter
- * panel sit at the bottom center, above the action bar. Each slot positions its feature, and the
+ * a phone, where the screen has no page column, and a phone's encounter panel sits at the bottom center, above the action
+ * bar. The battle board and the after-fight slot fill the stage, and a collapsed board sits at the bottom center. Each slot
+ * positions its feature, and the
  * feature sizes itself.
  *
  * The stage follows the shown mode, which holds a fight on screen while the round that ended the game plays back.
@@ -140,18 +187,29 @@ export function Stage() {
   const pageFits = usePageFits();
   const mapShown = useBattleMapShown();
   const momentsShown = useMomentsShown();
-  const top = useRef<HTMLDivElement>(null);
-  // In town the notice is the first thing in the town's content instead, where it covers nothing.
-  const lastStanding = useLastStanding() !== null && mode === 'exploring' && location?.kind === 'dungeon';
-  // On a phone, a question for this person takes the top of the stage too, so the room's card can't cover it.
-  const asked = useQuestionShown();
-  const notice = lastStanding || asked;
-  const topHeight = useHeight(top, notice);
   // The board of a battle on the grid stays under its summary until the summary closes.
   const ended = useTacticalUi((s) => s.ended);
   const setEnded = useTacticalUi((s) => s.setEnded);
   const boardStays = mode !== 'tactical' && ended !== false;
+  const top = useRef<HTMLDivElement>(null);
+  // In town the notice is the first thing in the town's content instead, where it covers nothing.
+  const lastStanding = useLastStanding() && mode === 'exploring' && location?.kind === 'dungeon';
+  const noReferee = useNoReferee();
+  // A summary that fills the stage takes the notice in, so neither covers the other.
+  const noticeInSummary = noReferee && lastStanding && aftermath !== null && (phone || !boardStays);
+  // On a phone, a question for this person takes the top of the stage too, so the room's card can't cover it.
+  const asked = useQuestionShown();
+  const standingOnTop = lastStanding && !noticeInSummary;
+  const noticeOnTop = standingOnTop || asked;
+  const topHeight = useHeight(top, noticeOnTop);
   const boardOpen = useBoardOpen();
+  // A referee picks a place on the map, so the board and the summary make way for it.
+  const picking = useMapBus((s) => s.pick) !== null;
+  const summaryCovers =
+    aftermath !== null && !boardStays && mode !== 'encounter' && mode !== 'battle' && mode !== 'tactical';
+  // Nothing under a board that fills the stage may take focus.
+  const covered = !picking && ((mode === 'battle' && boardOpen) || summaryCovers);
+  useFocusOnBattle(mode);
   const holdJournal = useHoldJournal(
     (mode === 'battle' && boardOpen) || mode === 'tactical' || boardStays || aftermath !== null,
   );
@@ -175,7 +233,7 @@ export function Stage() {
   const sceneOnStage = !inTown && mode === 'exploring' && !(phone && aftermath !== null);
   return (
     <div className={styles.stageRoot}>
-      <div className={styles.stageBase}>
+      <div className={styles.stageBase} inert={covered}>
         {mode === 'tactical' || boardStays ? (
           <TacticalStage />
         ) : inTown ? (
@@ -194,15 +252,16 @@ export function Stage() {
           className={cx(
             styles.overlayTop,
             !inTown && styles.overlayBelowChrome,
-            ((momentsShown && !cardsInPage) || notice) && styles.overlaySpan,
-            notice && styles.overlayNotice,
+            ((momentsShown && !cardsInPage) || noticeOnTop) && styles.overlaySpan,
+            noticeOnTop && styles.overlayNotice,
           )}
         >
           <ConnectionBanner floating />
           <RejoinPrompt />
           <SetOutCard className={styles.floatingBanner} />
           <PickPrompt />
-          {lastStanding && <LastStanding />}
+          {standingOnTop && <LastStanding />}
+          {(mode === 'encounter' || mode === 'tactical') && <FightLastStanding />}
           {!cardsInPage && <Moments place="map" holdJournal={holdJournal} />}
         </div>
         <MomentsNews holdJournal={holdJournal} />
@@ -212,12 +271,14 @@ export function Stage() {
             place. On a phone the fight's summary fills the stage, so the scene card shows after Close. */}
         <div
           className={
-            sceneOnStage && !pageFits ? cx(styles.overlayCorner, notice && styles.underNotice) : undefined
+            sceneOnStage && !pageFits
+              ? cx(styles.overlayCorner, noticeOnTop && styles.underNotice)
+              : undefined
           }
-          style={notice ? ({ '--stage-top-height': `${topHeight}px` } as CSSProperties) : undefined}
+          style={noticeOnTop ? ({ '--stage-top-height': `${topHeight}px` } as CSSProperties) : undefined}
           hidden={!sceneOnStage}
         >
-          <ScenePanel docked={pageFits} onStage={sceneOnStage} underNotice={notice} />
+          <ScenePanel docked={pageFits} onStage={sceneOnStage} underNotice={noticeOnTop} />
         </div>
         {/* Where the page column fits, it has the encounter. */}
         {mode === 'encounter' && !pageFits && (
@@ -230,8 +291,14 @@ export function Stage() {
             stay. */}
         {mode === 'battle' && (
           <div
-            className={phone ? cx(styles.overlayFull, mapShown && styles.overlayAway) : styles.overlayBottom}
-            inert={phone && mapShown}
+            className={
+              phone
+                ? cx(styles.overlayFull, mapShown && styles.overlayAway)
+                : boardOpen
+                  ? cx(styles.overlayBoard, picking && styles.overlayAway)
+                  : styles.overlayBottom
+            }
+            inert={phone ? mapShown : boardOpen && picking}
           >
             <BattleBoard />
           </div>
@@ -241,7 +308,13 @@ export function Stage() {
             <BackToBattle />
           </div>
         )}
-        <AftermathSlot mode={mode} phone={phone} />
+        <AftermathSlot
+          mode={mode}
+          phone={phone}
+          onGrid={boardStays}
+          picking={picking}
+          notice={noticeInSummary}
+        />
         <RestoreAftermath />
         <EncounterEndAnnouncer />
         <MeetingAnnouncer />

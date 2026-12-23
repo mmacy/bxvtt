@@ -6,7 +6,7 @@
  */
 import type { MemberView, SuppliesView } from '@bxvtt/shared/bxapi';
 import { ROUNDS_PER_TURN, count, joinList } from '@bxvtt/shared/text';
-import { useHungerRule, usePartyDaylit, usePlayerView } from '@/app';
+import { useHungerRule, usePartyDaylit, usePlayerView, useShownGame } from '@/app';
 import { Badge, Popover, SectionLabel, Tooltip, type BadgeTone } from '@/ui';
 import { useShownClock } from './clock';
 import styles from './table.module.css';
@@ -173,7 +173,7 @@ const HIDDEN_MODES: readonly string[] = ['game_over', 'victory'];
 
 /** The supply badges from the player view, or nothing when the view states no supplies. */
 function SupplyBadges({ popover = false }: { popover?: boolean }) {
-  const view = usePlayerView();
+  const { view } = useShownGame();
   const hunger = useHungerRule();
   // During a battle's playback, the clock shows the moment on the board, and the light warning follows it.
   const daylit = usePartyDaylit(useShownClock()?.daytime);

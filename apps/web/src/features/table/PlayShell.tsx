@@ -6,6 +6,7 @@ import {
   useAction,
   useAdventureBook,
   useApiAction,
+  ShownGameProvider,
   ShownModeProvider,
   useAlone,
   useNoReferee,
@@ -278,16 +279,18 @@ export function PlayShell() {
   const tab: DockTabId = battleSheet && known === 'party' ? (pageFits ? 'journal' : 'story') : known;
   return (
     <ShownModeProvider mode={mode}>
-      <StoryProvider visible={pageFits ? !pageCollapsed : dockDrawerOpen && tab === 'story'}>
-        <PlayLayout
-          mode={mode}
-          tab={tab}
-          battleSheet={battleSheet}
-          compact={compact}
-          dockDrawerOpen={dockDrawerOpen}
-          onDockDrawerOpenChange={setDockDrawerOpen}
-        />
-      </StoryProvider>
+      <ShownGameProvider>
+        <StoryProvider visible={pageFits ? !pageCollapsed : dockDrawerOpen && tab === 'story'}>
+          <PlayLayout
+            mode={mode}
+            tab={tab}
+            battleSheet={battleSheet}
+            compact={compact}
+            dockDrawerOpen={dockDrawerOpen}
+            onDockDrawerOpenChange={setDockDrawerOpen}
+          />
+        </StoryProvider>
+      </ShownGameProvider>
     </ShownModeProvider>
   );
 }

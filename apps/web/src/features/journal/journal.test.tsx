@@ -6,6 +6,7 @@ import { fixtureSnapshot, type FixtureRole, type Snapshot } from '@/app/testing/
 import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
 import { exploredLevel } from '@/app/testing/views';
 import { JournalPanel } from './JournalPanel';
+import { PartyQuests } from './PartyQuests';
 import { initialNotesState, notesReducer, type NotesState } from './model/notes';
 import { buildQuestLog, foldQuestEvents, questChange } from './model/quests';
 
@@ -489,5 +490,42 @@ describe('the chronicle’s opening', () => {
     );
     expect(headings()).toEqual(['h2 The Drowned Bell', 'h3 Hollin Ferry', 'h3 The Old Saltworks']);
     expect(screen.queryByText('A round tower.')).not.toBeInTheDocument();
+  });
+});
+
+describe('the quests under the party', () => {
+  function shown(kind: 'no_referee' | 'refereed') {
+    const snapshot = exploringSnapshot();
+    if (snapshot.table) snapshot.table.kind = kind;
+    const objective = (id: string, name: string, state: string) => ({ id, name, state });
+    const quest = (done: boolean) =>
+      ({
+        id: 'thumbs',
+        name: 'Break the Red Thumbs',
+        status: 'active',
+        objectives: [
+          objective('ear', 'Kill Gashnak One-Ear', done ? 'complete' : 'revealed'),
+          objective('back', 'Go back to the ferry', 'revealed'),
+        ],
+      }) as never;
+    if (snapshot.game) snapshot.game.view.quests = [quest(false)];
+    const rendered = renderWithTable(<PartyQuests />, { snapshot });
+    const game = rendered.store.getState().game;
+    if (!game) throw new Error('The fixture has no game.');
+    act(() => rendered.store.setState({ game: { ...game, view: { ...game.view, quests: [quest(true)] } } }));
+    return rendered;
+  }
+
+  it("marks a quest's next step until the reader's next input", async () => {
+    const { user } = shown('no_referee');
+    expect(screen.getByText('Go back to the ferry')).toBeInTheDocument();
+    expect(screen.getByText('New')).toBeInTheDocument();
+    await user.keyboard('x');
+    expect(screen.queryByText('New')).not.toBeInTheDocument();
+  });
+
+  it('marks nothing at a table with a referee', () => {
+    shown('refereed');
+    expect(screen.queryByText('New')).not.toBeInTheDocument();
   });
 });

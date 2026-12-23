@@ -2,7 +2,7 @@ import { useState } from 'react';
 import {
   getApi,
   useApiAction,
-  useBattleRound,
+  battleRound,
   useCombatStage,
   useIsReferee,
   useLensSwitch,
@@ -12,6 +12,7 @@ import {
   useNoReferee,
   usePlayerView,
   usePreferences,
+  useShownGame,
   useTableDetail,
 } from '@/app';
 import {
@@ -51,7 +52,7 @@ export function ShellTopBar() {
   const table = useTableDetail();
   const mode = useShownMode();
   const view = usePlayerView();
-  const battleRoundNow = useBattleRound();
+  const { view: shown } = useShownGame();
   const playing = useCombatStage((s) => s.playing);
   const moment = useCombatStage((s) => s.moment);
   const clock = useShownClock();
@@ -84,7 +85,7 @@ export function ShellTopBar() {
 
   // While combat plays back, the round and the clock follow the playback, so they never run ahead of the board.
   // Otherwise the round is the one the party is declaring for, as the battle board shows it.
-  const round = playing && moment !== null ? moment.round : battleRoundNow;
+  const round = playing && moment !== null ? moment.round : battleRound(shown?.encounter);
   return (
     <>
       <TableTopBar

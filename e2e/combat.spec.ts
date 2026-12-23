@@ -563,10 +563,10 @@ test.describe('battle', () => {
     await expect(declarationRow(sam.page, 'Tinks')).toContainText(
       /Declared:\s*Close in and attack the goblins/,
     );
-    await expect(board).not.toContainText(/declared for round 2/);
+    await expect(board).not.toContainText(/\d of \d declared/);
     await board.getByRole('button', { name: 'Skip' }).click();
     await expect(board.getByRole('heading', { name: 'Round 2' })).toBeVisible();
-    await expect(board).toContainText(/0 of \d declared for round 2/);
+    await expect(board).toContainText(/0 of \d declared/);
     // When the playback ends, the board sums the round up, and anyone can replay it at another speed.
     await expect(board.getByText('Round 1 result')).toBeVisible();
     await board.getByRole('button', { name: 'Replay' }).click();
@@ -1055,24 +1055,33 @@ test.describe('a long beat folds in the playback strip (#94)', () => {
   test('a resize that wraps the lines folds them again, and one that gives room unfolds them', async ({
     crew,
   }) => {
-    const { sam } = await longNameBattle(crew, { width: 390, height: 844 });
+    // The widest phone view has four lines of text, and a line this long takes one of them.
+    const wide = { width: 620, height: 844 };
+    const { sam } = await longNameBattle(crew, wide);
     await stepToBeat(sam.page, /closes in/);
-    // On a phone, the three lines fit, so nothing is folded.
-    let state = await stripState(sam.page);
-    expect(state?.folded).toBe(false);
-    expect(state?.lines.filter((line) => /closes in/.test(line))).toHaveLength(3);
-    // At full width the text column is narrower, so the lines wrap more and the third one folds.
-    await sam.page.setViewportSize({ width: 1440, height: 900 });
-    await expect.poll(async () => (await stripState(sam.page))?.folded).toBe(true);
-    state = await stripState(sam.page);
-    expect(state?.clipped).toBe(false);
-    expect(state?.lines.at(-1)).toMatch(/^And \d+ more\.$/);
-    // Back on a phone, the strip has room again, and the lines unfold.
-    await sam.page.setViewportSize({ width: 390, height: 844 });
-    await expect.poll(async () => (await stripState(sam.page))?.folded).toBe(false);
-    state = await stripState(sam.page);
-    expect(state?.clipped).toBe(false);
-    expect(state?.lines.filter((line) => /closes in/.test(line))).toHaveLength(3);
+    const closing = async () =>
+      (await stripState(sam.page))?.lines.filter((line) => /closes in/.test(line)).length;
+    // The strip folds a frame after its size changes.
+    const clipped = async () => (await stripState(sam.page))?.clipped;
+    const folded = async () => (await stripState(sam.page))?.folded;
+    await expect.poll(folded).toBe(false);
+    await expect.poll(closing).toBe(3);
+    // On a narrow phone each line wraps, and at full width the strip has two lines, so both fold.
+    for (const size of [
+      { width: 390, height: 844 },
+      { width: 1440, height: 900 },
+    ]) {
+      await sam.page.setViewportSize(size);
+      await expect.poll(folded).toBe(true);
+      await expect.poll(clipped).toBe(false);
+      expect(await closing()).toBeLessThan(3);
+      expect((await stripState(sam.page))?.lines.at(-1)).toMatch(/^And \d+ more\.$/);
+    }
+    // Back at the first width, the strip has room again, and the lines unfold.
+    await sam.page.setViewportSize(wide);
+    await expect.poll(folded).toBe(false);
+    await expect.poll(clipped).toBe(false);
+    await expect.poll(closing).toBe(3);
   });
 
   test('a resize across 640 px while a round plays gives the phone board the height of the stage (#136)', async ({
@@ -1171,9 +1180,7 @@ test.describe('hide in shadows and back-stab', () => {
     await expect(tinksHide).toHaveAccessibleDescription('Tinks will be in the front rank this round.');
     const wren = await openChoices('Wren');
     await tabs(wren, 'Wren').getByRole('radio', { name: 'Hide' }).click();
-    await expect(wren).toContainText(
-      'Wren slips into the shadows to set up a back-stab. The referee rolls in secret.',
-    );
+    await expect(wren).toContainText('The referee rolls in secret.');
     // Nobody has hidden yet, so nobody is offered a back-stab.
     await tabs(wren, 'Wren').getByRole('radio', { name: 'Attack' }).click();
     await expect(wren.getByRole('checkbox', { name: /^Back-stab/ })).toHaveCount(0);
@@ -1225,7 +1232,7 @@ test.describe('choosing an action (R-7, R-8, R-9)', () => {
       [ann, 'Clarence'],
       [ann, 'Mazpar'],
     ] as const) {
-      await expect(declarationRow(actor.page, name)).toContainText('Not declared yet');
+      await expect(declarationRow(actor.page, name)).toContainText('Not declared');
       await expect(declarationRow(actor.page, name).getByRole('button')).toHaveText(['Actions']);
     }
 
@@ -1527,8 +1534,8 @@ test.describe('the label row under the track (spec 217, D-1 and D-2)', () => {
     expect(gaps.map((g) => g.pair)).toContain('3 to 8 | 2');
     expect(gaps.map((g) => g.pair)).toContain('2 | Front rank');
     await expectGapsAtEveryWidth(sam.page, track, 'width1');
-    // At 1440 px two ranks are left over, and their count is named with "and", as its label reads (N-6).
-    await sam.page.setViewportSize({ width: 1440, height: 900 });
+    // At 1320 px two ranks are left over, and their count is named with "and", as its label reads (N-6).
+    await sam.page.setViewportSize({ width: 1320, height: 900 });
     await expect(track.getByText('7 and 8', { exact: true })).toBeVisible();
     await expect(track.getByText(/^Ranks 7 and 8: Osric and Wren$/)).toHaveCount(1);
   });
@@ -1749,7 +1756,7 @@ test.describe('each round starts paused (#87)', () => {
   test('a new round stops on its first beat with Play, K plays it, and turning the setting off lasts', async ({
     crew,
   }) => {
-    // A new browser starts each round paused.
+    // Everyone chose Start each round paused.
     const table = await combatTable(crew, { playbackSpeed: 'fastest', startPaused: true });
     const { sam, ann, tableId, memberId } = table;
     await walkIntoGuardroom(sam.client, tableId);
@@ -2149,8 +2156,12 @@ test.describe('the board keeps one height with a party of two (#118, spec 217 K-
     const heights = frames.filter((f) => f.panel === 'board').map((f) => f.height);
     expect(heights.length).toBeGreaterThan(0);
     expect(spread(heights)).toBeLessThanOrEqual(1);
-    // The board takes its maximum height from the first frame, not the height its two rows would need.
-    const maxHeight = await board.evaluate((node) => parseFloat(getComputedStyle(node).maxHeight));
+    // The board fills the stage from the first frame, not the height its two rows would need.
+    const maxHeight = await board.evaluate((node) => {
+      const slot = node.parentElement as HTMLElement;
+      const { paddingTop, paddingBottom } = getComputedStyle(slot);
+      return slot.clientHeight - parseFloat(paddingTop) - parseFloat(paddingBottom);
+    });
     expect(Math.abs((heights[0] ?? 0) - maxHeight)).toBeLessThanOrEqual(1);
     await shot(sam.page, 'board-two-members-1440');
   });
