@@ -103,7 +103,7 @@ If storage reaches 100%, `bxapi` rejects writes and bxvtt returns HTTP 507 `bxap
 
 ## Turn off the bxapi request limit
 
-By default, `bxapi` answers 600 requests per minute from each client and refuses the rest. bxvtt is one client for every game on your server, and a party that walks without stopping can use the whole limit by itself. Set `BXAPI_RATE_LIMIT_PER_MINUTE=0` when you start `bxapi`, as the commands on this page do. The container setup already sets it.
+By default, `bxapi` answers 600 requests per minute from each client and refuses the rest. bxvtt is one client for every game on your server, and a party that walks without stopping can use the whole limit by itself. Set `BXAPI_RATE_LIMIT_PER_MINUTE=0` when you start `bxapi`, as the commands on this page do. If you use the [containers](containers.md), you have nothing to do, because the `bxvtt-bxapi` image sets it.
 
 ## Limit the memory bxapi uses
 

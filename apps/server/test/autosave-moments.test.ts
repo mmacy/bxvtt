@@ -6,7 +6,9 @@
 import { readFile } from 'node:fs/promises';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Command, GameState, SaveEntry } from '@bxvtt/shared/protocol';
+import { BxapiProblem } from '../src/bxapi';
 import { BxapiJanitor } from '../src/cleanup';
+import { BUSY } from '../src/game-words';
 import type { TestServer, TestUser } from './helpers';
 import { createUser, recordBxapi, startServer } from './helpers';
 
@@ -294,6 +296,67 @@ describe('the save from before a command, when things go wrong', () => {
     }
     expect(held()).toEqual([]);
     expect(await labels(id)).toEqual(["Autosave: Entered the priory on Corvane's Holm"]);
+    await send(id, NORTH);
+  });
+
+  /** Has the game service refuse some requests as one too many in a minute, while `run` runs. */
+  const limited = async <T>(refused: (method: string, path: string) => boolean, run: () => Promise<T>) => {
+    const { bxapi } = server.server.ctx;
+    const request = bxapi.request.bind(bxapi);
+    let refusals = 0;
+    const spy = vi.spyOn(bxapi, 'request').mockImplementation(async (method, path, options) => {
+      if (!refused(method, path)) return (await request(method, path, options)) as never;
+      refusals += 1;
+      throw new BxapiProblem(429, { code: 'rate_limited', detail: 'Too many requests.', status: 429 }, 0);
+    });
+    try {
+      return { result: await run(), refusals };
+    } finally {
+      spy.mockRestore();
+    }
+  };
+
+  it('is left out, and the command goes on, when the game service has had too many requests', async () => {
+    const id = await begin(MEETING);
+    await enter(id);
+    const { result, refusals } = await limited(
+      (method, path) => method === 'POST' && path.endsWith('/saves'),
+      () => alice.client.sendCommand(id, NORTH),
+    );
+    expect(refusals).toBeGreaterThan(0);
+    expect(result.accepted).toBe(true);
+    expect(held()).toEqual([]);
+  });
+
+  it('waits for the next cleanup, and the command goes on, when its deletion is one request too many', async () => {
+    const id = await begin(MEETING);
+    await enter(id);
+    const { result, refusals } = await limited(
+      (method) => method === 'DELETE',
+      () => alice.client.sendCommand(id, NORTH),
+    );
+    expect(refusals).toBeGreaterThan(0);
+    expect(result.accepted).toBe(true);
+    const [left] = held();
+    expect(left).toBeDefined();
+    await server.server.ctx.janitor.sweep();
+    expect(await stored(left ?? '')).toBe(false);
+    expect(held()).toEqual([]);
+  });
+
+  it('goes, and the person hears that the game is busy, when the command is one request too many', async () => {
+    const id = await begin(MEETING);
+    const before = await enter(id);
+    await limited(
+      (method, path) => method === 'POST' && path.endsWith('/commands'),
+      async () => {
+        await expect(alice.client.sendCommand(id, NORTH)).rejects.toMatchObject({
+          problem: { code: 'session_busy', detail: BUSY.game },
+        });
+      },
+    );
+    expect(held()).toEqual([]);
+    expect((await alice.client.getGame(id)).revision).toBe(before.revision);
     await send(id, NORTH);
   });
 

@@ -112,7 +112,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
-- **The bxapi request limit (`deploy`):** The container setup turns off the limit of 600 requests per minute in `bxapi`, which a long walk could reach. If you installed the containers before this release, run `deploy/install.sh` again. If you start `bxapi` yourself, set `BXAPI_RATE_LIMIT_PER_MINUTE=0`.
+- **The bxapi request limit (`deploy`):** The `bxvtt-bxapi` image turns off the limit of 600 requests per minute in `bxapi`, which a long walk could reach. An installed server gets the new image with its hourly update, so you have nothing to do. If you run `bxapi` without containers, set `BXAPI_RATE_LIMIT_PER_MINUTE=0`.
 - **The map after a restore from a battle (`@bxvtt/web`):** At every table, the map shows at once when a restore leaves a battle. An empty panel covered it and took every click.
 - **The save from before a battle (`@bxvtt/server`):** The autosave named **Before the battle** restores the moment before the action that started the fight. It restored the battle itself.
 - **The summary after a restore (`@bxvtt/web`):** The summary of a fight counts only what happened in the game you restored. It listed members who fell before the restore. After a restore into a battle or an encounter, the board, the monsters, and the last result are those of the restored game.

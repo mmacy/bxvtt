@@ -19,8 +19,6 @@ DropCapability=ALL
 NoNewPrivileges=true
 ReadOnly=true
 Environment=BXAPI_PORT=8641
-# bxvtt is the only client, for every game at once, so a limit per client would stop a walk in a busy game.
-Environment=BXAPI_RATE_LIMIT_PER_MINUTE=0
 Secret=bxvtt-bxapi-keys,type=env,target=BXAPI_API_KEYS
 Volume=%h/.local/share/bxvtt/bxapi:/data:z
 HealthCmd=python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8641/health', timeout=4)"
