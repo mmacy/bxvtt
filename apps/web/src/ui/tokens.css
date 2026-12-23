@@ -152,6 +152,8 @@
   --control-sm: 28px;
   --control-md: 32px;
   --control-lg: 40px;
+  /* The least height and width of a control that a thumb presses. */
+  --control-touch: 44px;
   --topbar-height: 44px;
   --rail-width: 52px;
   --actionbar-height: 52px;

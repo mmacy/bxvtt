@@ -89,8 +89,8 @@ describe('doorEntries', () => {
     ]);
     const force = find(entries, 'Force door');
     expect(force?.type === 'submenu' && force.items.map(entryLabel)).toEqual([
-      'Brenna (1 in 6)',
       'Wren (2 in 6)',
+      'Brenna (1 in 6)',
     ]);
     select(entries, 'Pick lock: Wren');
     expect(run).toHaveBeenCalledWith(

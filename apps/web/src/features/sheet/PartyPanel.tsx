@@ -254,7 +254,7 @@ export function PartyPanel() {
   return (
     <div className={styles.panel}>
       <PartySupplies />
-      {(view?.fatigued || view?.exhausted || deprived.length > 0 || cantMove) && (
+      {!ended && (view?.fatigued || view?.exhausted || deprived.length > 0 || cantMove) && (
         <section className={styles.partyState} aria-label="Party conditions">
           {(view?.fatigued || view?.exhausted || deprived.length > 0 || cantMove) && (
             <div className={styles.stateRow}>
@@ -411,6 +411,10 @@ export function PartyPanel() {
                   effects={(view?.effects ?? []).filter(
                     (e) => e.character_id === person.id && e.kind !== 'light',
                   )}
+                  partyStates={[
+                    ...(view?.exhausted ? ['exhausted'] : []),
+                    ...(view?.fatigued ? ['fatigue', 'fatigued'] : []),
+                  ]}
                   onOpen={() => openSheet(person.id)}
                 />
                 {person.deserting && (
@@ -560,6 +564,8 @@ interface PersonRowProps {
   /** The light the person carries, when one burns. */
   light: MemberLight | null;
   effects: Array<{ kind: string; remaining_rounds: number | null }>;
+  /** The conditions and effects that the panel's head shows for the whole party. */
+  partyStates: readonly string[];
   /** Whether the viewer sees the person's "New level" badge. */
   newLevel: boolean;
   onOpen: () => void;
@@ -599,6 +605,7 @@ function PersonRow({
   secretHp,
   light,
   effects: listed,
+  partyStates,
   newLevel,
   onOpen,
 }: PersonRowProps) {
@@ -608,8 +615,11 @@ function PersonRow({
   const { member, dead } = person;
   const shown = member ?? person.companion;
   const follower = person.kind !== 'player_character';
-  const conditions = uniqueConditions(shown.conditions).filter((c) => c !== 'dead');
-  const effects = effectsBesideConditions(listed, conditions);
+  // The panel's head says once that the party is tired, and nothing but death matters on a dead character.
+  const conditions = dead ? [] : uniqueConditions(shown.conditions).filter((c) => !partyStates.includes(c));
+  const effects = dead
+    ? []
+    : effectsBesideConditions(listed, shown.conditions).filter((e) => !partyStates.includes(e.kind));
   const detailId = useId();
   const hp = member === null ? secretHp : { current: member.current_hp, max: member.max_hp };
   // The controls that move someone leave no room for the bar or the shield.

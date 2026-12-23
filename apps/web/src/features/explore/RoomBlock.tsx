@@ -14,6 +14,7 @@ import {
   useShownMode,
 } from '@/app';
 import { Badge, PageFoldButton, Parchment, Prose, StageLiveRegion, useScrolls } from '@/ui';
+import { townText } from '@/features/town/services';
 import { useDungeonNames } from './hooks';
 import { playerLevelNames, qualifiedLevelLabel } from './levelNames';
 import { ThingsList, treasureTrapBadge, useThings, type Things } from './SceneThings';
@@ -45,7 +46,7 @@ function usePlaceNow(): PlaceNow | null {
       key: TOWN_PLACE,
       name: view.town_name,
       inSentence: view.town_name,
-      text: view.town_description,
+      text: townText(view.town_description, view.town_services),
     };
   if (things === null) return null;
   const { here } = things;

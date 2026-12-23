@@ -9,6 +9,7 @@ import {
   type TextContext,
 } from '@bxvtt/shared/text';
 import { memo, useId, useMemo, useState } from 'react';
+import { useAlone } from '@/app';
 import { Avatar, Button, Icon, Parchment, Prose, cx } from '@/ui';
 import { JournalHandout } from '@/features/journal';
 import { arrivalPlaces, isFirstEntry, roomKey, startDescription, type SheetPlace } from './model/arrival';
@@ -652,6 +653,7 @@ const CommandBlock = memo(function CommandBlock({ row }: { row: Extract<FeedRow,
   if (first === undefined || last === undefined) return null;
   const named = !view.alone;
   const headingId = `feed-${first.seq}`;
+  const alone = useAlone();
   let label = commandLabel(first, view.ctx, view.lens);
   if (label === null && isRefereeCommand(first)) label = 'Referee action';
   const parts = view.hiddenOnly ? row.parts.filter((part) => part.kind === 'entry') : row.parts;
@@ -671,7 +673,7 @@ const CommandBlock = memo(function CommandBlock({ row }: { row: Extract<FeedRow,
           </span>
           <span className={styles.gameMeta}>
             <GameClock entry={last} />
-            <Time iso={last.created_at} />
+            {!alone && <Time iso={last.created_at} />}
           </span>
         </header>
       ) : (

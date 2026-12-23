@@ -70,8 +70,10 @@ const renderRow = (row: FeedRow) => <FeedRowView row={row} />;
  * The story: what the adventure says, what the game did, and what people write, with a message box when there is someone
  * to write to. It sits under the room in the page column, and in the dock's drawer on a phone. Its state is in the
  * {@link StoryProvider} above the layout.
+ *
+ * @param props.inTab - Whether it's in a tab named **Story**, which stands for its heading on screen.
  */
-export function FeedPanel() {
+export function FeedPanel({ inTab = false }: { inTab?: boolean }) {
   const tableId = useTableId();
   const store = useTableStoreApi();
   const { entries: feed, settled, partial } = useStoryFeed();
@@ -352,7 +354,7 @@ export function FeedPanel() {
     <FeedViewProvider value={view}>
       <div className={styles.panel}>
         <div className={styles.toolbar}>
-          <h2 className={styles.heading}>Story</h2>
+          <h2 className={inTab ? 'visually-hidden' : styles.heading}>Story</h2>
           <DropdownMenu
             align="end"
             items={filters.map((option) => ({

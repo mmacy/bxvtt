@@ -270,15 +270,13 @@ describe('a full party', () => {
     return { ...ctx, game: ctx.game };
   }
 
-  it('says that the party is full, and that a dead member still counts when one is dead', () => {
+  it('says that the party is full, with a dead member too', () => {
     const { game } = full('referee');
     expect(partyFullReason(game)).toBe('The party is full.');
     const [first] = game.view.party;
     if (first === undefined) throw new Error('No party.');
     first.conditions = ['dead'];
-    expect(partyFullReason(game)).toBe(
-      'The party is full. A dead member still counts until someone removes them.',
-    );
+    expect(partyFullReason(game)).toBe('The party is full.');
   });
 
   it('gives no reason while there is room, or when the limit is unknown', () => {

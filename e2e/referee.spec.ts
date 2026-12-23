@@ -25,7 +25,7 @@ import {
   showIds,
 } from './support/referee';
 import { encounterPanel, meetGoblinsUpTheCorridor, openFeed } from './support/combat';
-import { dungeonTable, explorationParty, lightTorch, openScene, scenePanel } from './support/map';
+import { doorRow, dungeonTable, explorationParty, lightTorch, openScene, scenePanel } from './support/map';
 import {
   enterDungeon,
   openTable,
@@ -265,7 +265,7 @@ test.describe('referee tools', () => {
       kind: 'room_traps',
     });
     await openScene(sam.page);
-    const door = scene.getByText('A door to the north is closed.').locator('xpath=ancestor::li');
+    const door = doorRow(scene, 'north', 'closed');
     await expect(door.getByText('Trapped', { exact: true })).toBeVisible();
 
     // The referee disarms the room's trap, and the door reads the new state without a line in the player's feed.

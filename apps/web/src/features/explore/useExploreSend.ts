@@ -60,6 +60,37 @@ export function outcomeLine(
   return (lines.find((line) => !OUTCOME_SKIPS.has(line.category)) ?? lines[0])?.text ?? null;
 }
 
+/** The most text that two lines beside the actions hold on a phone, in characters. */
+const LINE_ROOM = 110;
+
+/**
+ * What an accepted command did, for the line beside the actions in a game with no referee: every line that isn't about
+ * time passing, as far as the line has room, such as a trap and the damage it does.
+ *
+ * @param step - Whether the command was a step, whose move and door the map shows. The rest of what it did counts.
+ * @returns The text, or `null` when a step did nothing else.
+ */
+export function outcomeText(
+  events: Parameters<typeof describeEvents>[0],
+  messages: readonly string[],
+  ctx: TextContext,
+  step: boolean,
+): string | null {
+  const lines = describeEvents(events, ctx, { only: 'player', messages: [...messages] });
+  const told = lines.filter(
+    (line) =>
+      !OUTCOME_SKIPS.has(line.category) &&
+      !(step && (line.category === 'movement' || line.category === 'door' || line.category === 'encounter')),
+  );
+  if (told.length === 0) return step ? null : (lines[0]?.text ?? null);
+  let text = '';
+  for (const line of told) {
+    if (text !== '' && text.length + line.text.length >= LINE_ROOM) break;
+    text = text === '' ? line.text : `${text} ${line.text}`;
+  }
+  return text;
+}
+
 /** The first sentence of a refusal, which is enough beside the party: `A wall blocks the way west.` */
 export function firstSentence(text: string): string {
   const match = /^.*?[.!?](?=\s|$)/.exec(text);
@@ -132,14 +163,21 @@ export function useExploreSend(): {
           learnFromEvents(lore, result.result.events, location, command),
         );
         // The map shows a door that opens, and the story tells the rest.
-        const shownAlready =
-          options.walk !== undefined || (noReferee && isPlainStep(result.result.events, () => false));
+        const quiet = QUIET_COMMANDS.has(command.command_type) || options.walk !== undefined;
+        const shownAlready = noReferee
+          ? isPlainStep(result.result.events, () => quiet)
+          : options.walk !== undefined;
         if (shownAlready) return result;
         if (!result.result.events.some((event) => isPlayerVisible(event))) {
           const nothing = options.nothingText ?? NOTHING_HAPPENS;
           if (noReferee) say(nothing, 'info');
           else toast.info(nothing, { id: 'explore-nothing' });
-        } else if (!QUIET_COMMANDS.has(command.command_type)) {
+        } else if (noReferee) {
+          // A step that a trap or a dying torch interrupts says so, which is also why a walk stopped there. A meeting has
+          // its own place on screen.
+          const line = outcomeText(result.result.events, result.result.messages, ctxRef.current, quiet);
+          if (line !== null && (!quiet || result.result.game.mode === 'exploring')) say(line, 'info');
+        } else if (!quiet) {
           const line = outcomeLine(result.result.events, result.result.messages, ctxRef.current);
           if (line) say(line, 'info');
         }

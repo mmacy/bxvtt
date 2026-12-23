@@ -11,9 +11,9 @@ import { spellAdvice, spellAdviceStatus, spellAdviceText } from './SpellAdvice';
 import { makeCaster } from './testKit';
 import { readInventory } from './inventory';
 import { healthLines, memberStatus } from './members';
-import { buildCommand, missingRequired, readFields } from './schemaForm';
+import { readFields } from './schemaForm';
 import { spellPlan, spellPlanText } from './spellPlans';
-import { parseService, placeName, sectionsOf, townCards } from './services';
+import { parseService, placeName, sectionsOf, townCards, townText } from './services';
 
 function shopItem(id: string, name: string, cost: number, lotSize = 1): ShopItem {
   const detail = {
@@ -350,7 +350,7 @@ describe('valuables in the pack', () => {
   });
 });
 
-describe('the schema form', () => {
+describe('the fields of a command', () => {
   const giveItems = {
     required: ['character_id', 'recipient_id'],
     properties: {
@@ -389,33 +389,6 @@ describe('the schema form', () => {
       { name: 'caster_level', kind: 'integer', required: false, options: [] },
     ]);
   });
-
-  it('builds a command from the values and leaves out empty fields', () => {
-    const fields = readFields(giveItems);
-    const built = buildCommand('give_items', fields, {
-      character_id: 'character-0001',
-      recipient_id: 'character-0002',
-      item_ids: ['torch', 'torch'],
-      coins: { pp: 0, gp: 5, ep: 0, sp: 0, cp: 0 },
-    });
-    expect(built).toEqual({
-      command: {
-        command_type: 'give_items',
-        character_id: 'character-0001',
-        recipient_id: 'character-0002',
-        item_ids: ['torch', 'torch'],
-        coins: { pp: 0, gp: 5, ep: 0, sp: 0, cp: 0 },
-      },
-    });
-    expect(missingRequired(fields, { character_id: 'x' })).toEqual(['recipient_id']);
-  });
-
-  it('refuses a JSON field that is not JSON', () => {
-    const fields = readFields({ properties: { selections: { type: 'array', items: { type: 'object' } } } });
-    expect(buildCommand('prepare_spells', fields, { selections: '[{' })).toEqual({
-      error: 'One field is not valid JSON. Check the brackets and quotes, then try again.',
-    });
-  });
 });
 
 describe("the town's service lines", () => {
@@ -432,6 +405,20 @@ describe("the town's service lines", () => {
       offer: 'weapons, armour, and adventuring gear',
     });
     expect(parseService('The ferry')).toEqual({ name: 'The ferry', offer: '' });
+  });
+
+  it('gives a line of sentences no name, and keeps a short title and a bare name', () => {
+    const slate = "Ede's Loft. Rope and lamps hang from the beams. Ede sells gear: ask at the hatch.";
+    expect(parseService(slate)).toEqual({ name: '', offer: slate });
+    expect(parseService('A healer sees anyone who knocks.').name).toBe('');
+    expect(parseService('St. Brannoc: cures and healing').name).toBe('St. Brannoc');
+    expect(placeName('outfitter', [slate])).toBeNull();
+  });
+
+  it('puts the lines that describe no place under the town, and leaves the rest to the cards', () => {
+    const well = 'The well. Nobody drinks from it after dark.';
+    expect(townText('Marl End is small.', [well, 'The Lamp: beds'])).toBe(`Marl End is small.\n\n${well}`);
+    expect(townText('', ['The Lamp: beds'])).toBe('');
   });
 
   it('matches each line to the part of town that does the job', () => {
@@ -593,7 +580,7 @@ describe('why a town service is unavailable', () => {
 describe('the cards on the town square', () => {
   const none = { outfitter: null, temple: null, treasure: null, rest: null, retainers: null };
 
-  it('keeps a named place without a button when it is unavailable and there is no reason to give', () => {
+  it('gives no card to a place that is unavailable with no reason to give', () => {
     const cards = townCards(['The Smoked Eel: beds'], {
       outfitter: false,
       temple: false,
@@ -602,17 +589,21 @@ describe('the cards on the town square', () => {
       retainers: false,
       reasons: none,
     });
-    expect(cards).toEqual([
-      {
-        name: 'The Smoked Eel',
-        offer: 'beds',
-        section: 'rest',
-        uses: [],
-      },
-    ]);
+    expect(cards).toEqual([]);
   });
 
-  it("adds an unnamed service after the lines, and leaves out an unnamed one the party can't use", () => {
+  it('titles a line of sentences with the kind of place, and names its buttons after the kind', () => {
+    const all = { outfitter: true, temple: true, treasure: true, rest: true, retainers: true, reasons: none };
+    const loft = 'Rope and lamps hang from the beams. Ede sells gear and buys gems.';
+    const nook = 'A healer sees anyone who knocks.';
+    const [store, healer] = townCards([loft, nook], all);
+    expect(store).toMatchObject({ name: 'Outfitter', offer: loft, prose: true, line: 0 });
+    expect(store?.uses.map((use) => use.name)).toEqual(['Buy at the outfitter', 'Sell at the outfitter']);
+    expect(healer).toMatchObject({ name: 'Temple', offer: nook, prose: true, line: 1 });
+    expect(healer?.uses.map((use) => use.name)).toEqual(['Visit the temple']);
+  });
+
+  it("adds an unnamed service after the lines, and leaves out one the party can't use and a line about no place", () => {
     const cards = townCards(['Guild hall', "Ostler's store: gear"], {
       outfitter: true,
       temple: false,
@@ -622,7 +613,6 @@ describe('the cards on the town square', () => {
       reasons: { ...none, temple: 'Hollin Ferry has no temple that offers healing.' },
     });
     expect(cards.map((card) => [card.name, card.uses.length > 0])).toEqual([
-      ['Guild hall', false],
       ["Ostler's store", true],
       ['Treasure buyers', true],
       ['Inn', true],

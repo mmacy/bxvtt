@@ -65,6 +65,19 @@ export function scenePanel(page: Page): Locator {
 }
 
 /**
+ * A door's row among the things here.
+ *
+ * @param scene - The panel or the room, from `scenePanel`.
+ * @param side - The side of the party's square.
+ * @param state - What its badge says, or nothing for any state. A game with no referee marks a shut door that is stuck or
+ *   locked so, and those count as shut.
+ */
+export function doorRow(scene: Locator, side: string, state?: 'closed' | 'open' | 'wedged shut'): Locator {
+  const badge = state === undefined ? '' : state === 'closed' ? '\\s*(Closed|Stuck|Locked)' : `\\s*${state}`;
+  return scene.getByRole('listitem').filter({ hasText: new RegExp(`Door to the ${side}${badge}`, 'i') });
+}
+
+/**
  * Opens the scene panel when it is folded. Expand holds it open until the reader presses Collapse. A panel that is
  * already open because it opened by itself isn't held, and it folds on a step the reader sends inside the same place
  * or on a press on the map. A referee with the lens on opens it by hand.

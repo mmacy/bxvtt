@@ -2,13 +2,17 @@
  * Short messages that appear on the map beside the party, such as a refused move, instead of a toast. A new
  * message replaces the last one, so holding an arrow key against a wall shows one calm line, not a stack.
  */
+import { useEffect } from 'react';
 import { create } from 'zustand';
+import { useNoReferee } from '@/app';
 import type { Direction, Rect } from '@/map';
 
 export interface MapMessage {
   id: number;
   text: string;
   tone: 'refused' | 'info';
+  /** Whether the reader has had time to read it, so a hint or a friend's news may take the line from it. */
+  read: boolean;
 }
 
 /** Where the open scene panel is, in the stage's coordinates, and whether "Show more" has made it tall. */
@@ -29,6 +33,8 @@ interface FeedbackState {
   say: (text: string, tone?: MapMessage['tone']) => void;
   bumpInto: (direction: Direction) => void;
   clear: (id: number) => void;
+  /** Marks a message as read. */
+  markRead: (id: number) => void;
 }
 
 let counter = 0;
@@ -45,7 +51,7 @@ export const useMapFeedback = create<FeedbackState>()((set, get) => ({
   },
   say: (text, tone = 'refused') => {
     counter += 1;
-    set({ message: { id: counter, text, tone } });
+    set({ message: { id: counter, text, tone, read: false } });
   },
   bumpInto: (direction) => {
     counter += 1;
@@ -54,11 +60,57 @@ export const useMapFeedback = create<FeedbackState>()((set, get) => ({
   clear: (id) => {
     if (get().message?.id === id) set({ message: null });
   },
+  markRead: (id) => {
+    const { message } = get();
+    if (message?.id === id) set({ message: { ...message, read: true } });
+  },
 }));
 
 /** How long a map message stays, in milliseconds: long enough to read, from 2.6 to 7 seconds. */
 export function messageDuration(text: string): number {
   return Math.min(7000, Math.max(2600, text.length * 60));
+}
+
+/** Keys that move focus or only change another key, so pressing one isn't the person's next act. */
+const NOT_AN_ACT: ReadonlySet<string> = new Set(['Tab', 'Shift', 'Control', 'Alt', 'Meta']);
+
+/**
+ * Takes a message away. At a table with a referee it goes once there was time to read it. In a game with no referee, where
+ * the message is in the line beside the actions, it stays until the person's next input, because on a phone the line is the
+ * one place on screen that says it. A refusal also stays for its reading time, so a key held against a wall shows one calm
+ * line. Whatever shows the messages calls this.
+ */
+export function useMessageLife(): void {
+  const message = useMapFeedback((s) => s.message);
+  const clear = useMapFeedback((s) => s.clear);
+  const markRead = useMapFeedback((s) => s.markRead);
+  const noReferee = useNoReferee();
+  const id = message?.id ?? null;
+  const text = message?.text ?? '';
+  const refused = message?.tone === 'refused';
+  useEffect(() => {
+    if (id === null) return;
+    let read = false;
+    let acted = false;
+    const timer = setTimeout(() => {
+      read = true;
+      if (acted || !noReferee) clear(id);
+      else markRead(id);
+    }, messageDuration(text));
+    if (!noReferee) return () => clearTimeout(timer);
+    const act = (event: Event) => {
+      if (event instanceof KeyboardEvent && NOT_AN_ACT.has(event.key)) return;
+      acted = true;
+      if (read || !refused) clear(id);
+    };
+    document.addEventListener('pointerdown', act, true);
+    document.addEventListener('keydown', act, true);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('pointerdown', act, true);
+      document.removeEventListener('keydown', act, true);
+    };
+  }, [id, text, refused, noReferee, clear, markRead]);
 }
 
 function sameRect(a: SceneRect, b: SceneRect): boolean {

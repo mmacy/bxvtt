@@ -163,6 +163,7 @@ function PileRow({ here, take, ctx }: { here: Here; take: TakeState; ctx: Action
     <Button
       size="sm"
       variant="secondary"
+      data-treasure-act=""
       aria-label="Pick up dropped goods"
       aria-describedby={contents === '' ? undefined : contentsId}
       disabled={!take.permission.allowed}
@@ -229,6 +230,7 @@ function TreasureRow({
           <Button
             size="sm"
             variant="secondary"
+            data-treasure-act=""
             aria-describedby={descriptionId}
             disabled={guarded !== null || !take.permission.allowed}
             disabledReason={guarded ?? take.permission.reason}
@@ -441,7 +443,7 @@ export function ThingsList({ things, blocked = null }: { things: Things; blocked
             ) : undefined
           }
         >
-          The way back to town is here.
+          The way back to town
         </Row>
       )}
       {passages.map((passage) => (
@@ -498,14 +500,21 @@ export function ThingsList({ things, blocked = null }: { things: Things; blocked
             <span className={styles.sceneLine}>
               {/* The strings give a screen reader the mark and the door as one name. */}
               {mark && <span className={styles.srOnly}>{`${doorStateLabel(mark)} door to the ${name}`}</span>}
-              <span aria-hidden={mark ? true : undefined}>
-                A door to the {name} is{' '}
-                {door.open ? (door.wedged ? 'wedged open' : 'open') : door.wedged ? 'wedged shut' : 'closed'}.
-              </span>
-              {mark && (
+              <span aria-hidden={mark ? true : undefined}>{`Door to the ${name}`}</span>
+              {mark ? (
                 <span aria-hidden="true">
                   <Badge tone="warning">{doorStateLabel(mark)}</Badge>
                 </span>
+              ) : (
+                <Badge tone="neutral">
+                  {door.open
+                    ? door.wedged
+                      ? 'Wedged open'
+                      : 'Open'
+                    : door.wedged
+                      ? 'Wedged shut'
+                      : 'Closed'}
+                </Badge>
               )}
               {door.held && <Badge tone="magic">Held</Badge>}
               {door.wizardLocked && <Badge tone="magic">Wizard locked</Badge>}

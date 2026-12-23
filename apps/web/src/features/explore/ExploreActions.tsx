@@ -9,11 +9,11 @@ import {
   usePermissionContext,
   useShortcut,
   useTableUi,
-  type ActionDefinition,
+  setPageCollapsed,
   useAlone,
   useTableStoreApi,
 } from '@/app';
-import { ActionBarDivider, ActionBarItem, ActionBarMenu, Button, type IconName, type MenuEntry } from '@/ui';
+import { ActionBarDivider, ActionBarMenu, type IconName, type MenuEntry } from '@/ui';
 import {
   doorEntries,
   entryLabel,
@@ -22,7 +22,6 @@ import {
   lightUnavailableReason,
   restEntries,
   searchEntries,
-  stairsEntries,
   stairsHere,
   transitionAction,
   treasureEntries,
@@ -53,6 +52,13 @@ function onlyDisabledReason(entries: readonly MenuEntry[]): string | null {
   if (entries.length !== 1 || only === undefined) return null;
   if (only.type !== undefined && only.type !== 'item' && only.type !== 'submenu') return null;
   return only.disabled === true ? (only.disabledReason ?? null) : null;
+}
+
+/** The reason that every entry is disabled for, when they all share one, so the button says it once. */
+function sharedReason(entries: readonly MenuEntry[]): string | null {
+  const reasons = new Set(entries.map((entry) => onlyDisabledReason([entry])));
+  const [reason] = reasons;
+  return reasons.size === 1 ? (reason ?? null) : null;
 }
 
 /**
@@ -144,34 +150,35 @@ function MenuAction({ id, label, icon, keys, items, reason, emptyReason, loading
   );
 }
 
-interface DirectActionProps {
+/** A key, and the palette's entry, for an act whose one button is in the room: `U` for the stairs the party stands on. */
+function RoomKey({
+  id,
+  label,
+  icon,
+  keys,
+  run,
+}: {
   id: string;
   label: string;
   icon: IconName;
-  keys?: string;
+  keys: string;
   run: () => void;
-  loading?: boolean;
+}) {
+  const definition = { id, label, group: 'Party' };
+  useShortcut({ ...definition, keys, run });
+  useAction({ ...definition, icon, shortcut: keys, run });
+  return null;
 }
 
-/** An action bar button that acts at once. */
-function DirectAction({ id, label, icon, keys, run, loading }: DirectActionProps) {
-  useShortcut({ id, keys: keys ?? '', label, group: 'Party', enabled: keys !== undefined, run });
-  const definition: ActionDefinition = { id, label, group: 'Party', icon, shortcut: keys, run };
-  useAction(definition);
-  return (
-    <ActionBarItem>
-      <Button
-        size="sm"
-        variant="secondary"
-        icon={icon}
-        loading={loading}
-        shortcut={keys ? formatShortcut(keys) : undefined}
-        onClick={run}
-      >
-        {label}
-      </Button>
-    </ActionBarItem>
-  );
+/** Shows the room and puts focus on the first button of the treasure or the goods in it, once no dialog is open. */
+function focusTreasure(tries = 0): void {
+  setPageCollapsed(false);
+  requestAnimationFrame(() => {
+    const button = document.querySelector<HTMLElement>('[data-treasure-act]');
+    if (tries < 60 && (button === null || document.querySelector('[role="dialog"]') !== null))
+      focusTreasure(tries + 1);
+    else button?.focus();
+  });
 }
 
 /**
@@ -186,8 +193,8 @@ function TownKey({ enabled, run }: { enabled: boolean; run: () => void }) {
 }
 
 /**
- * The action bar in `exploring` mode: search, listen, light, rest, and, when they apply here, treasure, stairs, and
- * **Go to**. "Other" lists every other legal command, each with a form built from its schema.
+ * The action bar in `exploring` mode: search, listen, light, rest, and **Go to**. The buttons never come or go, so
+ * they keep their places and their labels. What lies on the party's square has its buttons in the room. "Other" lists every other legal command, each with a form built from its schema.
  */
 export function ExploreActions() {
   const ctx = useActionContext();
@@ -283,8 +290,7 @@ export function ExploreActions() {
   const light = lightEntries(ctx);
   const rest = restEntries(ctx);
   // While the summary of a fight is open, picking up is there and nowhere else.
-  const treasure = inSummary ? [] : treasureEntries(ctx);
-  const stairs = stairsEntries(ctx);
+  const treasure = !inSummary && treasureEntries(ctx).length > 0;
   const [transition] = stairsHere(ctx.here);
   const hasDoor = doorsHere(ctx.view).some((door) => !door.open);
 
@@ -296,7 +302,7 @@ export function ExploreActions() {
         icon="search"
         keys="s"
         items={search}
-        reason={searchPermission.allowed ? null : searchPermission.reason}
+        reason={searchPermission.allowed ? sharedReason(search) : searchPermission.reason}
         emptyReason="No one in the party can search."
         loading={pendingType === 'search'}
       />
@@ -337,34 +343,33 @@ export function ExploreActions() {
         reason={restPermission.allowed ? null : restPermission.reason}
         loading={pendingType === 'rest'}
       />
-      {(treasure.length > 0 || stairs.length > 0 || places.length > 0) && <ActionBarDivider />}
-      {treasure.length > 0 && (
-        <MenuAction
+      <ActionBarDivider />
+      <MenuAction
+        id="explore.goto"
+        label="Go to"
+        icon="route"
+        keys="g"
+        items={places}
+        reason={canWalk ? null : ctx.permission('move_party').reason}
+        emptyReason="The party knows no other place."
+      />
+      {treasure && (
+        <RoomKey
           id="explore.treasure"
           label={treasureMenuLabel(ctx.here)}
           icon="chest"
           keys="shift+g"
-          items={treasure}
-          reason={null}
-          loading={
-            pendingType === 'take_treasure' ||
-            pendingType === 'inspect_treasure' ||
-            pendingType === 'remove_treasure_trap'
-          }
+          run={() => focusTreasure()}
         />
       )}
-      {stairs.length > 0 && transition && (
-        <DirectAction
+      {transition && ctx.can('use_stairs') && (
+        <RoomKey
           id="explore.stairs"
           label={transitionAction(transition)}
           icon={transition.kind === 'stairs_up' ? 'arrow-up' : 'stairs'}
           keys="u"
           run={() => ctx.run({ command_type: 'use_stairs' })}
-          loading={pendingType === 'use_stairs'}
         />
-      )}
-      {places.length > 0 && (
-        <MenuAction id="explore.goto" label="Go to" icon="route" keys="g" items={places} reason={null} />
       )}
       <TownKey
         enabled={canTravel || out !== null}

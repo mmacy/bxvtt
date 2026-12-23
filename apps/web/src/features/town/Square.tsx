@@ -4,7 +4,7 @@ import type { Homecoming } from './homecoming';
 import { OverloadNotice } from './OverloadNotice';
 import { ReturnCard } from './ReturnCard';
 import { SettleBanner } from './SettleBanner';
-import { SpellBanner, hasSpellAdvice, useSpellAdvice } from './SpellAdvice';
+import { SpellBanner } from './SpellAdvice';
 import styles from './TownStage.module.css';
 
 /**
@@ -20,8 +20,6 @@ export function Square({
   homecoming: Homecoming | null;
   onCloseReturn: () => void;
 }) {
-  // The banner states the spell advice, so the checklist below names it without repeating it.
-  const spellBanner = hasSpellAdvice(useSpellAdvice());
   // A card or a banner that goes with the focus in it hands the focus on.
   const rescue = useFocusRescue();
   return (
@@ -31,7 +29,7 @@ export function Square({
       <SettleBanner />
       <SpellBanner />
       <ServicesPanel />
-      <ChecklistPanel spellBanner={spellBanner} />
+      <ChecklistPanel />
     </div>
   );
 }

@@ -111,7 +111,7 @@ describe("the return's card", () => {
     const card = returnCard();
     expect(within(card).getByText('From treasure').nextSibling).toHaveTextContent('900');
     expect(within(card).getByText('From monsters').nextSibling).toHaveTextContent('45');
-    expect(within(card).getByText('Wren gains 247 experience points.')).toBeInTheDocument();
+    expect(within(card).getByText('Wren gains 247 XP.')).toBeInTheDocument();
     expect(within(card).getByText('Fallen')).toBeInTheDocument();
     expect(within(card).getByText('Osric')).toBeInTheDocument();
     expect(within(card).queryByText(/hurt/)).not.toBeInTheDocument();
@@ -205,7 +205,7 @@ describe('the temple for a party that is home hurt', () => {
     member(snapshot, 'Wren').current_hp = 1;
     giveValuables(snapshot, 'Brenna', [{ id: 'gem-1', kind: 'gem', name: 'Ruby', value: 50 }]);
     const { user } = setup(snapshot);
-    await user.click(screen.getByRole('button', { name: 'Temple' }));
+    await user.click(screen.getByRole('button', { name: 'Temple of the Lantern' }));
     const patients = await screen.findByRole('group', { name: 'Patient' });
     const [brenna, wren] = within(patients).getAllByRole('button');
     // The patients keep the marching order.
@@ -225,7 +225,7 @@ describe('the temple for a party that is home hurt', () => {
     gameOf(snapshot).view.town_healing_funds_gp = 5;
     member(snapshot, 'Wren').current_hp = 1;
     const { user } = setup(snapshot);
-    await user.click(screen.getByRole('button', { name: 'Temple' }));
+    await user.click(screen.getByRole('button', { name: 'Temple of the Lantern' }));
     await screen.findByRole('group', { name: 'Patient' });
     expect(screen.queryByRole('button', { name: 'Sell treasure' })).not.toBeInTheDocument();
   });

@@ -50,16 +50,10 @@ export interface TownUiState {
   clearCart: (memberId: string) => void;
   /** Copies a member's cart to other members, replacing theirs. */
   copyCart: (fromId: string, toIds: readonly string[]) => void;
-  /** What the last rest did, for the rest page to show. */
-  restReport: RestReport | null;
-  setRestReport: (report: RestReport | null) => void;
+  /** Why the last rest was refused, for the rest page to show, or `null` when it wasn't. */
+  restError: string | null;
+  setRestError: (error: string | null) => void;
   reset: () => void;
-}
-
-/** The outcome of a rest: the lines that describe what happened, or the reason it was refused. */
-export interface RestReport {
-  lines: string[];
-  error: string | null;
 }
 
 const INITIAL = {
@@ -72,7 +66,7 @@ const INITIAL = {
   leaveOpen: false,
   buyerId: null,
   outfitterSearch: '',
-  restReport: null,
+  restError: null,
   carts: {},
 } as const;
 
@@ -96,7 +90,7 @@ export const useTownUi = create<TownUiState>()((set) => ({
   setLeaveOpen: (leaveOpen) => set({ leaveOpen }),
   setBuyerId: (buyerId) => set({ buyerId }),
   setOutfitterSearch: (outfitterSearch) => set({ outfitterSearch }),
-  setRestReport: (restReport) => set({ restReport }),
+  setRestError: (restError) => set({ restError }),
   setLots: (memberId, itemId, lots) =>
     set((state) => {
       const { [itemId]: _removed, ...rest } = state.carts[memberId] ?? {};

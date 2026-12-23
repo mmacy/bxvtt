@@ -3,7 +3,9 @@ import {
   cloneElement,
   createContext,
   isValidElement,
+  useCallback,
   useContext,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -35,6 +37,8 @@ interface MenuRecord {
 interface ActionBarContextValue {
   /** Records a menu item's entries under its button, and returns the function that removes them. */
   register: (element: HTMLElement, record: MenuRecord) => () => void;
+  /** Moves focus on after an act, when the bar was given somewhere for it to go. */
+  moveOn: () => void;
 }
 
 const ActionBarContext = createContext<ActionBarContextValue | null>(null);
@@ -200,7 +204,29 @@ export interface ActionBarProps {
   status?: ReactNode;
   /** The accessible name of the overflow menu's button. Defaults to "More actions". */
   moreLabel?: string;
+  /**
+   * Finds what takes focus after an act from the bar: a press on a button, or a choice from a menu. Pass it where the
+   * arrow keys do something else on the stage, such as move the party. An act that opens a dialog, a key or a click
+   * elsewhere, and Escape in a menu leave focus alone, and Escape on a button takes focus there.
+   */
+  afterAct?: () => HTMLElement | null;
   children: ReactNode;
+}
+
+/** A menu's entries, with a step before each choice. */
+function withStep(items: readonly MenuEntry[], step: () => void): MenuEntry[] {
+  return items.map((entry): MenuEntry => {
+    if (entry.type === 'submenu') return { ...entry, items: withStep(entry.items, step) };
+    if (entry.type !== undefined && entry.type !== 'item') return entry;
+    const { onSelect } = entry;
+    return {
+      ...entry,
+      onSelect: () => {
+        step();
+        onSelect?.();
+      },
+    };
+  });
 }
 
 /**
@@ -212,6 +238,7 @@ export interface ActionBarProps {
 export function ActionBar({
   status,
   moreLabel = 'More actions',
+  afterAct,
   children,
   'aria-label': ariaLabel,
 }: ActionBarProps) {
@@ -222,8 +249,26 @@ export function ActionBar({
   const [overflowed, setOverflowed] = useState<HTMLElement[]>([]);
   const [moreItems, setMoreItems] = useState<MenuEntry[]>([]);
 
+  const target = useRef(afterAct);
+  useEffect(() => {
+    target.current = afterAct;
+  }, [afterAct]);
+  const moveOn = useCallback(() => {
+    // The menu gives focus back to its button first, and a dialog that the act opened takes it.
+    setTimeout(() => {
+      const active = document.activeElement;
+      const left =
+        active !== null && active !== document.body && !(itemsRef.current?.contains(active) ?? false);
+      if (left || document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"]') !== null)
+        return;
+      target.current?.()?.focus({ preventScroll: true });
+    });
+  }, []);
+  const chose = useRef(false);
+
   const context = useMemo<ActionBarContextValue>(
     () => ({
+      moveOn,
       register: (element, record) => {
         menus.current.set(element, record);
         return () => {
@@ -231,7 +276,7 @@ export function ActionBar({
         };
       },
     }),
-    [],
+    [moveOn],
   );
 
   useLayoutEffect(() => {
@@ -288,14 +333,28 @@ export function ActionBar({
     <ActionBarContext.Provider value={context}>
       <div ref={barRef} className={styles.actionBar}>
         {status && <div className={styles.actionStatus}>{status}</div>}
-        <Toolbar.Root ref={itemsRef} aria-label={ariaLabel} className={styles.actionItems}>
+        <Toolbar.Root
+          ref={itemsRef}
+          aria-label={ariaLabel}
+          className={styles.actionItems}
+          onKeyDown={(event) => {
+            // An open menu's keys arrive here through React, from outside the bar.
+            if (event.key !== 'Escape' || !(event.target instanceof Node)) return;
+            if (event.currentTarget.contains(event.target))
+              target.current?.()?.focus({ preventScroll: true });
+          }}
+        >
           {children}
           <DropdownMenu
             side="top"
             align="end"
             items={moreItems}
             onOpenChange={(open) => {
-              if (open) setMoreItems(listOverflow());
+              if (open) setMoreItems(withStep(listOverflow(), () => (chose.current = true)));
+            }}
+            onClosed={() => {
+              if (chose.current) moveOn();
+              chose.current = false;
             }}
             trigger={
               <Toolbar.Button asChild>
@@ -341,6 +400,7 @@ export interface ActionBarItemProps {
 
 /** Wraps a Button so it joins the ActionBar's arrow-key navigation. */
 export function ActionBarItem({ keepLabel = false, shortLabel, briefLabel, children }: ActionBarItemProps) {
+  const bar = useContext(ActionBarContext);
   const less = shortLabel ?? briefLabel;
   const button =
     less !== undefined && isValidElement<{ children?: ReactNode }>(children)
@@ -358,6 +418,9 @@ export function ActionBarItem({ keepLabel = false, shortLabel, briefLabel, child
   return (
     <Toolbar.Button
       asChild
+      onClick={(event) => {
+        if (event.currentTarget.getAttribute('aria-disabled') !== 'true') bar?.moveOn();
+      }}
       {...((keepLabel || shortLabel !== undefined) && { [KEEP_LABEL]: '' })}
       {...(shortLabel === undefined && briefLabel !== undefined && { [BRIEF_LABEL]: '' })}
     >
@@ -425,6 +488,7 @@ export function ActionBarMenu({
     return bar.register(element, { label, icon, items, disabled, disabledReason });
   }, [bar, label, icon, items, disabled, disabledReason]);
 
+  const chose = useRef(false);
   const unavailable = disabled && typeof disabledReason === 'string' && disabledReason !== '';
 
   const button = (
@@ -471,8 +535,12 @@ export function ActionBarMenu({
           align={align}
           sideOffset={4}
           collisionPadding={MENU_GUTTER}
+          onCloseAutoFocus={() => {
+            if (chose.current) bar?.moveOn();
+            chose.current = false;
+          }}
         >
-          {renderDropdownEntries(items)}
+          {renderDropdownEntries(withStep(items, () => (chose.current = true)))}
         </DropdownPrimitive.Content>
       </DropdownPrimitive.Portal>
     </DropdownPrimitive.Root>

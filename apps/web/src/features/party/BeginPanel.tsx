@@ -1,5 +1,5 @@
 import type { PlayableAdventure, TableDetail } from '@bxvtt/shared/protocol';
-import { useId, useState } from 'react';
+import { useId, useState, type Ref } from 'react';
 import {
   describeProblem,
   getApi,
@@ -77,14 +77,17 @@ export function BeginButton({
   begin,
   rolling,
   describedBy,
+  buttonRef,
 }: {
   begin: Begin;
   /** Whether the person is rolling characters. A roll that fails partway leaves a party that they haven't seen yet. */
   rolling: boolean;
   describedBy?: string;
+  buttonRef?: Ref<HTMLButtonElement>;
 }) {
   return (
     <Button
+      ref={buttonRef}
       variant="primary"
       size="lg"
       icon="play"
@@ -107,6 +110,7 @@ export function BeginPanel({
   rolling,
   filling,
   buttonElsewhere,
+  buttonRef,
 }: {
   table: TableDetail;
   adventure: PlayableAdventure | null;
@@ -117,6 +121,7 @@ export function BeginPanel({
   filling: boolean;
   /** Whether the button is in the bar at the bottom of a phone, so the panel has none. */
   buttonElsewhere: boolean;
+  buttonRef?: Ref<HTMLButtonElement>;
 }) {
   const starting = useStartingRulesets();
   const openRules = useTableUi((s) => s.setSettingsOpen);
@@ -141,7 +146,12 @@ export function BeginPanel({
         </Banner>
       )}
       {!buttonElsewhere && (
-        <BeginButton begin={begin} rolling={rolling} describedBy={block === null ? undefined : reasonId} />
+        <BeginButton
+          begin={begin}
+          rolling={rolling}
+          buttonRef={buttonRef}
+          describedBy={block === null ? undefined : reasonId}
+        />
       )}
       {block !== null && (
         <p id={reasonId} className={styles.reason}>

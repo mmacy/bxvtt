@@ -727,6 +727,7 @@ export function ScenePanel({
               ref={bodyRef}
               id={bodyId}
               className={styles.sceneBody}
+              data-over={overflow || tall ? '' : undefined}
               data-more={more}
               tabIndex={scrolls ? 0 : undefined}
               aria-labelledby={scrolls ? titleId : undefined}

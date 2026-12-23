@@ -81,7 +81,6 @@ export function usePurchase(items: readonly ShopItem[]) {
           only: 'player',
         }).map((line) => line.text);
         useTownUi.getState().clearCart(member.id);
-        setProblems((previous) => previous.filter((problem) => problem.memberId !== member.id));
         setReports((previous) => [
           {
             id: nextReportId++,
@@ -99,6 +98,7 @@ export function usePurchase(items: readonly ShopItem[]) {
           ...previous.filter((report) => report.memberId !== member.id),
         ]);
       } else if (result.status === 'refused' || result.status === 'error' || result.status === 'skipped') {
+        setReports((previous) => previous.filter((report) => report.memberId !== member.id));
         setProblems((previous) => [
           ...previous.filter((problem) => problem.memberId !== member.id),
           {
@@ -116,6 +116,8 @@ export function usePurchase(items: readonly ShopItem[]) {
 
   const buy = useCallback(
     async (memberIds: readonly string[]): Promise<void> => {
+      // A refusal is about the last try, so it goes with the next one, whoever buys.
+      setProblems([]);
       for (const [index, id] of memberIds.entries()) {
         const member = party.find((candidate) => candidate.id === id);
         if (member === undefined) continue;
@@ -132,6 +134,10 @@ export function usePurchase(items: readonly ShopItem[]) {
   const clearProblem = useCallback((memberId: string) => {
     setProblems((previous) => previous.filter((problem) => problem.memberId !== memberId));
   }, []);
+  /** Clears every refusal but one member's, for a viewer who turns to that member. */
+  const keepProblem = useCallback((memberId: string) => {
+    setProblems((previous) => previous.filter((problem) => problem.memberId === memberId));
+  }, []);
 
   return {
     buy,
@@ -140,5 +146,6 @@ export function usePurchase(items: readonly ShopItem[]) {
     problems: problems.filter((problem) => stands(problem, party)),
     dismiss,
     clearProblem,
+    keepProblem,
   };
 }

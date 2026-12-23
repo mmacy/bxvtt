@@ -5,7 +5,7 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './support/fixtures';
 import { openGame } from './support/game';
-import { dungeonMap, expectPartyAt, partyActions, scenePanel } from './support/map';
+import { doorRow, dungeonMap, expectPartyAt, partyActions, scenePanel } from './support/map';
 import { gameInTheSaltHouse, tableInTheSaltHouse } from './support/salt-house';
 import { openTable, send } from './support/table';
 
@@ -229,7 +229,7 @@ test('at a table with a referee the caller walks, a door takes two inputs, and a
   await expect(line(page).getByRole('button', { name: 'Stop' })).toBeVisible();
   await expectPartyAt(page, 6, 1);
   await step(page, 'ArrowUp');
-  await expect(scenePanel(page).getByText('A door to the east is open.')).toBeVisible();
+  await expect(doorRow(scenePanel(page), 'east', 'open')).toBeVisible();
   await expectPartyAt(page, 6, 1);
   await clickSquare(page, 1, 0);
   await expectPartyAt(page, 7, 1);

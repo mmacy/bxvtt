@@ -51,13 +51,6 @@
   max-width: min(100%, 58ch);
 }
 
-.eyebrow {
-  margin: 0;
-  color: var(--color-text-muted);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-medium);
-}
-
 .name {
   margin: 0;
   color: var(--color-text-strong);
@@ -85,17 +78,31 @@
 
 @container town (max-width: 760px) {
   .masthead:not(.compact) {
-    padding: var(--space-6) var(--space-4) var(--space-4);
-    min-height: 200px;
+    padding: 0 0 var(--space-4);
+    min-height: 0;
     flex-direction: column;
-    align-items: flex-start;
-    justify-content: flex-end;
+    align-items: stretch;
+    justify-content: flex-start;
     gap: var(--space-3);
   }
 
+  /* The picture is above the words, so no words lie on its sky. */
+  .masthead:not(.compact) .scene {
+    position: relative;
+    height: 128px;
+    mask-image: linear-gradient(to bottom, #000 72%, transparent);
+  }
+
+  .masthead:not(.compact) .shade {
+    display: none;
+  }
+
+  .masthead:not(.compact) .content {
+    padding-inline: var(--space-4);
+  }
+
   .masthead.pictureOnly:not(.compact) {
-    min-height: 128px;
-    padding: var(--space-4);
+    padding: 0;
   }
 
   .masthead:not(.compact) .name {

@@ -24,6 +24,13 @@
 
 /* A hint inside a control paints its key with generated content, so the key stays out of the control's text,
  * its accessible name, and copied text. */
+@media (hover: none) and (pointer: coarse) {
+  /* A touch screen has no keys to press. */
+  .chord[data-kbd-hint] {
+    display: none;
+  }
+}
+
 .painted::before {
   content: attr(data-key);
 }

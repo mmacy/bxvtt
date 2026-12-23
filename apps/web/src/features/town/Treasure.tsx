@@ -3,7 +3,7 @@ import { describeEvents, formatCoins, formatGold, joinList } from '@bxvtt/shared
 import { useMemo, useState } from 'react';
 import { PersonToken, shortClassLine, useFocusRescue, useParty, useSendCommand, useTextContext } from '@/app';
 import { Badge, Banner, Button, Checkbox, CoinPurse, EmptyState, Icon, Panel } from '@/ui';
-import { usePartyAccess, usePlaceTitle } from './hooks';
+import { usePartyAccess, usePlace } from './hooks';
 import { readInventory, totalValue, type Valuable } from './inventory';
 import { OverloadNotice } from './OverloadNotice';
 import { membersOverloadedBySale } from './overload';
@@ -53,7 +53,7 @@ export function Treasure() {
   const all = holders.flatMap((holder) => holder.valuables);
   const live = new Set(all.map((valuable) => valuable.instanceId));
   const chosen = all.filter((valuable) => picked.has(valuable.instanceId) && live.has(valuable.instanceId));
-  const title = usePlaceTitle('treasure');
+  const place = usePlace('treasure');
   // The members a sale could leave unable to move: the selection, and everything.
   const selectedWarned = chosen.length > 0 ? membersOverloadedBySale(party, holders, picked) : [];
   const everythingWarned = membersOverloadedBySale(party, holders, null);
@@ -87,7 +87,7 @@ export function Treasure() {
 
   return (
     <div ref={rescue} className={styles.treasure}>
-      <PlaceHeader icon="gem" title={title} />
+      <PlaceHeader icon="gem" {...place} />
 
       {!access.allowed && <Banner tone="info">{access.explanation}</Banner>}
 
