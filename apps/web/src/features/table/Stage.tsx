@@ -21,6 +21,7 @@ import {
   BattleBoard,
   EncounterEndAnnouncer,
   EncounterPanel,
+  MeetingAnnouncer,
   RestoreAftermath,
   TacticalStage,
   useTacticalUi,
@@ -230,6 +231,7 @@ export function Stage() {
         <AftermathSlot mode={mode} phone={phone} />
         <RestoreAftermath />
         <EncounterEndAnnouncer />
+        <MeetingAnnouncer />
       </div>
     </div>
   );

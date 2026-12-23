@@ -41,6 +41,24 @@ const TAKE = {
   },
 };
 
+/** What the dead member carries for the tests of the whole list, in the shape bxapi sends it. */
+const LADEN = {
+  worn_armour: {
+    instance_type: 'item',
+    template: { id: 'chainmail', name: 'Chainmail', item_type: 'armour' },
+    quantity: 1,
+  },
+  wielded: [
+    { instance_type: 'item', template: { id: 'dagger', name: 'Dagger', item_type: 'weapon' }, quantity: 1 },
+  ],
+  items: [
+    { instance_type: 'item', template: { id: 'dagger', name: 'Dagger', item_type: 'weapon' }, quantity: 1 },
+    { instance_type: 'magic_item', instance_id: 'magic-item-0001', name: 'Arrows +1', quantity: 14 },
+    { instance_type: 'magic_item', instance_id: 'magic-item-0002', name: 'Shield -2, cursed', stuck: true },
+  ],
+  valuables: [{ instance_type: 'valuable', instance_id: 'valuable-0001', kind: 'gem', name: 'Ruby' }],
+};
+
 /** A snapshot whose first member is dead with two torches, and whose others can take from them. */
 function deadFirst(name: 'exploring' | 'town') {
   const snapshot = fixtureSnapshot(name, 'referee');
@@ -98,6 +116,35 @@ describe('the exploring command form', () => {
         character_id: taker.id,
         from_id: dead.id,
         item_ids: ['torch', 'torch'],
+      }),
+      expect.any(Number),
+    );
+  });
+
+  it('takes worn items, magic items, and valuables, and names a bundle of magic arrows once', async () => {
+    const { snapshot, dead, taker } = deadFirst('exploring');
+    dead.inventory = structuredClone(LADEN);
+    const { api, user } = renderWithTable(<CommandFormDialog commandType="take_items" onClose={() => {}} />, {
+      snapshot,
+      api: apiFor(TAKE),
+    });
+    api.sendCommand.mockResolvedValue({ accepted: false, rejections: [], events: [], messages: [] } as never);
+    const dialog = await screen.findByRole('dialog');
+    const [acting, source] = await within(dialog).findAllByRole('combobox');
+    await user.click(acting as HTMLElement);
+    await user.click(await screen.findByRole('option', { name: taker.name }));
+    await user.click(source as HTMLElement);
+    await user.click(await screen.findByRole('option', { name: dead.name }));
+    const cursed = await within(dialog).findByRole('checkbox', { name: 'Shield -2, cursed' });
+    expect(cursed).toBeDisabled();
+    expect(cursed).toHaveAccessibleDescription('No one can take it until the curse is lifted.');
+    for (const name of ['Chainmail', '2 daggers', 'Arrows +1', 'Ruby'])
+      await user.click(within(dialog).getByRole('checkbox', { name }));
+    await user.click(within(dialog).getByRole('button', { name: 'Take' }));
+    expect(api.sendCommand).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({
+        item_ids: ['chainmail', 'dagger', 'dagger', 'magic-item-0001', 'valuable-0001'],
       }),
       expect.any(Number),
     );

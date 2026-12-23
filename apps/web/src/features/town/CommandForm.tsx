@@ -22,6 +22,7 @@ import {
 import {
   Banner,
   Button,
+  Checkbox,
   Combobox,
   Field,
   IconButton,
@@ -33,7 +34,7 @@ import {
   Textarea,
 } from '@/ui';
 import { buildCommand, missingRequired, readFields, type FieldSpec, type FieldValue } from './schemaForm';
-import { takeSources } from '../sheet/take';
+import { goodsOf, stuckReason, takeSources } from '../sheet/take';
 import { readInventory } from './inventory';
 import { useShoppers } from './hooks';
 import styles from './CommandForm.module.css';
@@ -100,20 +101,10 @@ export function CommandForm({ commandType }: { commandType: string }) {
     delete values.item_ids;
   }
   const owner = party.find((member) => member.id === values[goodsField]) ?? null;
-  const inventory = owner ? readInventory(owner) : null;
-  const ownedItems = inventory?.items.filter((item) => item.itemType !== 'magic_item' || item.id) ?? [];
-  // A member who takes another's goods can take the gems and jewellery too.
-  const goods =
-    goodsField === 'from_id'
-      ? [
-          ...ownedItems,
-          ...(inventory?.valuables ?? []).map((piece) => ({
-            id: piece.instanceId,
-            name: piece.name,
-            quantity: 1,
-          })),
-        ]
-      : ownedItems;
+  const ownedItems = owner
+    ? readInventory(owner).items.filter((item) => item.itemType !== 'magic_item' || item.id)
+    : [];
+  const goods = owner ? goodsOf(owner, ctx) : [];
 
   const submit = async () => {
     setOutcome(null);
@@ -175,21 +166,33 @@ export function CommandForm({ commandType }: { commandType: string }) {
         <ul className={styles.items}>
           {goods.map((item) => {
             const count = chosen.filter((id) => id === item.id).length;
+            const choose = (next: number) =>
+              set(field.name, [
+                ...chosen.filter((id) => id !== item.id),
+                ...Array.from({ length: next }, () => item.id),
+              ]);
             return (
-              <li key={`${item.id}-${item.name}`} className={styles.itemRow}>
-                <span>{item.name}</span>
-                <NumberInput
-                  value={count}
-                  min={0}
-                  max={item.quantity}
-                  aria-label={`How many ${item.name} to ${goodsField === 'from_id' ? 'take' : 'hand over'}`}
-                  onChange={(next) =>
-                    set(field.name, [
-                      ...chosen.filter((id) => id !== item.id),
-                      ...Array.from({ length: next ?? 0 }, () => item.id),
-                    ])
-                  }
-                />
+              <li key={item.id} className={styles.itemRow}>
+                {item.quantity > 1 ? (
+                  <>
+                    <span>{item.name}</span>
+                    <NumberInput
+                      value={count}
+                      min={0}
+                      max={item.quantity}
+                      aria-label={`How many ${item.units} to ${goodsField === 'from_id' ? 'take' : 'hand over'}`}
+                      onChange={(next) => choose(next ?? 0)}
+                    />
+                  </>
+                ) : (
+                  <Checkbox
+                    label={item.name}
+                    description={stuckReason(item)}
+                    disabled={item.stuck}
+                    checked={count > 0}
+                    onCheckedChange={(checked) => choose(checked ? 1 : 0)}
+                  />
+                )}
               </li>
             );
           })}

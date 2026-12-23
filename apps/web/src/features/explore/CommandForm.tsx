@@ -15,7 +15,6 @@ import {
   resolveItemNoun,
   spellName,
   squareAxisLabels,
-  type TextContext,
 } from '@bxvtt/shared/text';
 import { useMemo, useState } from 'react';
 import {
@@ -44,8 +43,7 @@ import {
   type SelectGroup,
   type SelectOption,
 } from '@/ui';
-import { equippedEntries, readInventory } from '../sheet/model';
-import { stuckReason, takeSources } from '../sheet/take';
+import { goodsOf, stuckReason, takeSources } from '../sheet/take';
 import { cacheMenuName } from './actions';
 import { useActionContext } from './hooks';
 import { packItems } from './party';
@@ -307,27 +305,6 @@ interface FieldInputProps {
   parent?: string;
 }
 
-/** Everything a member carries, one row for each kind of item, worn and wielded items first. */
-function goodsOf(
-  member: MemberView,
-  ctx: TextContext,
-): Array<{ id: string; name: string; quantity: number; stuck: boolean }> {
-  const inventory = readInventory(member.inventory, ctx);
-  const goods = new Map<string, { id: string; name: string; quantity: number; stuck: boolean }>();
-  for (const entry of [...equippedEntries(inventory), ...inventory.pack, ...inventory.valuables]) {
-    const known = goods.get(entry.commandId);
-    if (known) known.quantity += entry.quantity;
-    else
-      goods.set(entry.commandId, {
-        id: entry.commandId,
-        name: entry.name,
-        quantity: entry.quantity,
-        stuck: entry.stuck,
-      });
-  }
-  return [...goods.values()];
-}
-
 function memberOptions(
   party: readonly MemberView[],
   filter: (member: MemberView) => boolean,
@@ -481,7 +458,7 @@ function FieldInput({
             items.map((item) => (
               <Checkbox
                 key={item.id}
-                label={itemLabel(resolveItemNoun(item.id, ctx, { name: item.name }), item.quantity)}
+                label={item.name}
                 description={stuckReason(item)}
                 disabled={item.stuck}
                 checked={chosen.includes(item.id)}

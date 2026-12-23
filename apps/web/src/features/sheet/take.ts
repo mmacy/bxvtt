@@ -4,6 +4,8 @@
  * that pair now. Nothing here decides who may take from whom.
  */
 import type { MemberView, Rejection } from '@bxvtt/shared/bxapi';
+import { itemLabel, resolveItemNoun, type TextContext } from '@bxvtt/shared/text';
+import { equippedEntries, readInventory } from './model';
 
 /**
  * The codes that state a fact about the member the goods come from, and so mean the member can't hand them over.
@@ -70,6 +72,42 @@ export function takeSources(
       : takers[takerId]?.length === 0;
   });
   return accepted.length > 0 ? accepted : others;
+}
+
+/** One kind of thing a member carries, as a form that hands goods over lists it. */
+export interface Goods {
+  /** The ID that `give_items` and `take_items` take. */
+  id: string;
+  /** What the row shows, which states the whole stack, such as `2 torches`. */
+  name: string;
+  /** What one unit is called in the plural, for a count control: "torches". */
+  units: string;
+  /** How many units change hands one at a time: 1 for a magic item, a gem, or a piece of jewellery. */
+  quantity: number;
+  /** Whether a curse holds the item to the member now. */
+  stuck: boolean;
+}
+
+/**
+ * Everything a member carries, worn and wielded items first, with one row for each ID. bxapi reads a mundane item's ID
+ * once for each unit. The ID of a magic item, a gem, or a piece of jewellery names the whole thing, a bundle of magic
+ * arrows included, and bxapi refuses a command that names it twice.
+ *
+ * @param member - A member of `PlayerView.party`.
+ * @param ctx - The table's text context.
+ */
+export function goodsOf(member: MemberView, ctx: TextContext): Goods[] {
+  const inventory = readInventory(member.inventory, ctx);
+  const goods = new Map<string, Goods>();
+  for (const entry of [...equippedEntries(inventory), ...inventory.pack, ...inventory.valuables]) {
+    const { commandId: id, units, stuck } = entry;
+    const single = entry.kind !== 'item';
+    const quantity = single ? 1 : (goods.get(id)?.quantity ?? 0) + entry.quantity;
+    const template = entry.template?.name;
+    const noun = resolveItemNoun(id, ctx, { name: typeof template === 'string' ? template : undefined });
+    goods.set(id, { id, name: single ? entry.name : itemLabel(noun, quantity), units, quantity, stuck });
+  }
+  return [...goods.values()];
 }
 
 /**

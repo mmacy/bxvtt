@@ -2198,6 +2198,28 @@ describe('taking from a member who can not hand over', () => {
     });
   });
 
+  it('takes a bundle of magic arrows whole, because the bundle has one ID', async () => {
+    const api = createFakeApi();
+    const snapshot = deadBrenna({ 'character-0002': [] });
+    api.sendCommand.mockResolvedValue(accepted(snapshot));
+    const brenna = snapshot.game?.view.party[0];
+    if (!brenna) throw new Error('No Brenna.');
+    const arrows = {
+      instance_type: 'magic_item',
+      instance_id: 'magic-item-0001',
+      name: 'Arrows +1',
+      quantity: 14,
+    };
+    Object.assign(brenna.inventory, { items: [arrows] });
+    const { user } = await openInventory(snapshot, api);
+    await user.click(screen.getByRole('button', { name: 'Take' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Take from Brenna' });
+    await user.click(within(dialog).getByRole('checkbox', { name: /^Arrows \+1/ }));
+    await user.click(within(dialog).getByRole('button', { name: 'Take' }));
+    await waitFor(() => expect(api.sendCommand).toHaveBeenCalled());
+    expect(api.sendCommand.mock.calls[0]?.[1]).toMatchObject({ item_ids: ['magic-item-0001'] });
+  });
+
   it('says no one can take an item whose curse holds the member, without naming the item twice', async () => {
     const snapshot = deadBrenna({ 'character-0002': [] });
     const brenna = snapshot.game?.view.party[0];

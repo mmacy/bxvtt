@@ -15,9 +15,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - **Hits that need no roll (`@bxvtt/web`):** In a battle on a grid, the board no longer shows **Miss** for a blow that lands without a roll, such as one on a sleeping creature. A blow that lands and can't harm its target shows **No effect**.
-- **The summary of a fight (`@bxvtt/web`):** The summary leaves out the journal entry that the adventure adds when the party first meets the creatures. It showed that entry over a beaten creature. A screen reader now hears the entry when it arrives.
+- **The summary of a fight (`@bxvtt/web`):** The summary leaves out the journal entry that the adventure adds when the party first meets the creatures. It showed that entry over a beaten creature. The stage reads the entry to a screen reader when it arrives, also after the reader's own move and while the feed is hidden.
 - **Services in town (`@bxvtt/web`):** The square offers every service the party can use, whatever the town's text names. A town whose text named only a smith, or one shop with two trades, lost its outfitter.
-- **Taking from a member who can't act (`@bxvtt/web`):** **Take items from a member** offers the members whose goods can be taken, a dead member included, and lists what that member carries. It refused a dead member and listed the taker's own goods. A stack you select goes over whole.
+- **Taking from a member who can't act (`@bxvtt/web`):** **Take items from a member** offers the members whose goods can be taken, a dead member included, and lists what that member carries. It refused a dead member and listed the taker's own goods. A stack you select goes over whole. In town, an item that a curse holds to the member can't be chosen, and the form says why.
+- **Bundles of magic arrows (`@bxvtt/web`):** The forms and the character sheet hand over a bundle of magic arrows or bolts whole. They let you choose how many, and `bxapi` refused any number above one.
 - **Names in the Seats dialog (`@bxvtt/web`):** The menus no longer cover the characters' names.
 - **Counts during playback (`@bxvtt/web`):** When a monster dies, its conditions leave its group's counts. Two wolves could show "3 asleep".
 - **Steps into a wall (`@bxvtt/web`):** The map no longer offers a step through a wall that the party knows.

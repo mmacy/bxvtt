@@ -10,7 +10,7 @@ import { createFakeApi, renderWithTable, type FakeApi } from '@/app/testing/rend
 import { CombatActions, resolveRoundReason } from './CombatActions';
 import { MIREL, withCompany } from './company.fixtures';
 import { EncounterPanel } from './EncounterPanel';
-import { EncounterEndAnnouncer } from './encounterEnd';
+import { EncounterEndAnnouncer, MeetingAnnouncer } from './encounterEnd';
 import { spawnMissing } from './RefereeTools';
 import { resetCombatMemory } from './memory';
 import { resetQuickActions } from './quick';
@@ -1457,5 +1457,55 @@ describe('Drop items', () => {
       expect.objectContaining({ command_type: 'drop_items', item_ids: ['rope_50ft'] }),
       expect.any(Number),
     );
+  });
+});
+
+describe('the journal entry of a first meeting', () => {
+  function meeting(seq: number, userId: string | null, text: string, type = 'encounter_started'): FeedEntry {
+    return {
+      seq,
+      created_at: '2026-12-13T18:46:00Z',
+      user_id: userId,
+      visibility: 'everyone',
+      to: [],
+      kind: 'game',
+      command_type: 'move_party',
+      revision: 1,
+      session_id: 'session',
+      events: [
+        { event_type: type, code: 'test', visibility: 'player' },
+        {
+          event_type: 'journal_entry_added',
+          code: 'test',
+          visibility: 'player',
+          rounds: 1,
+          text,
+          speaker: null,
+        },
+      ],
+      messages: [],
+    } as unknown as FeedEntry;
+  }
+
+  it("is read once to the player whose move met the creatures, and an older one isn't read", () => {
+    const snapshot = fixtureSnapshot('encounter', 'player');
+    const last = snapshot.feed.entries.at(-1)?.seq ?? 0;
+    snapshot.feed.entries.push(meeting(last + 1, null, 'An old meeting.'));
+    const { container, store } = renderWithTable(<MeetingAnnouncer />, { snapshot });
+    const region = container.querySelector('[aria-live="polite"]');
+    expect(region).toBeEmptyDOMElement();
+    const self = store.getState().user?.id ?? null;
+    act(() =>
+      store
+        .getState()
+        .receive({ type: 'feed', entry: meeting(last + 2, self, 'The heap of rags breathes.') }),
+    );
+    expect(region).toHaveTextContent(/^Journal entry\. The heap of rags breathes\.$/);
+    act(() =>
+      store
+        .getState()
+        .receive({ type: 'feed', entry: meeting(last + 3, self, 'The rags lie still.', 'encounter_ended') }),
+    );
+    expect(region).not.toHaveTextContent('The rags lie still.');
   });
 });

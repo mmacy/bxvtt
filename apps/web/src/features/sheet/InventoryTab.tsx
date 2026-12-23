@@ -591,9 +591,12 @@ export function TransferDialog({
     mode
   ];
 
-  /** One row of a list of goods: a count, or a checkbox for a worn item or one with no count to choose. */
+  /**
+   * One row of a list of goods: a count, or a checkbox for a worn item or one with no count to choose. A bundle of magic
+   * arrows has one ID, so it changes hands whole.
+   */
   const pickRow = (entry: InventoryEntry, onlyOne: boolean) =>
-    entry.quantity > 1 || (entry.kind === 'item' && !onlyOne) ? (
+    entry.kind === 'item' && (entry.quantity > 1 || !onlyOne) ? (
       <li key={entry.key} className={styles.pickRow}>
         <span className={styles.pickName}>
           <EntryName entry={entry} />
