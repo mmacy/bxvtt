@@ -55,7 +55,7 @@ export function NewPinDialog({ open, referee, onCancel, onSave }: NewPinDialogPr
           : noReferee
             ? alone
               ? undefined
-              : 'Everyone in the game can see this pin and its note on this level.'
+              : 'Everyone can see this pin.'
             : 'Everyone at the table can see this pin and its note on this level.'
       }
       size="sm"

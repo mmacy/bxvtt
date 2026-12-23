@@ -161,7 +161,7 @@ export function parseComposer(
       return {
         kind: 'error',
         message: options.noReferee
-          ? 'Every roll in this game is open. Remove "secret" to roll.'
+          ? 'Every roll in this game is open.'
           : 'Only referees can roll in secret. Remove "secret" to roll openly.',
       };
     }
@@ -182,7 +182,7 @@ export function parseComposer(
       return {
         kind: 'error',
         message: options.noReferee
-          ? 'No one in the game has that name. Check the spelling, or choose someone from the whisper menu.'
+          ? 'No one in the game has that name.'
           : 'No one at the table has that name. Check the spelling or choose someone from the whisper menu.',
       };
     }

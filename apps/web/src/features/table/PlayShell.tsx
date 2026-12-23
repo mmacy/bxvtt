@@ -258,6 +258,12 @@ export function PlayShell() {
   const lens = useRefereeLens();
   const pageFits = usePageFits();
   const mode = useHeldMode();
+  const noReferee = useNoReferee();
+  // The page that Begin the adventure was on goes, and the browser drops focus on the body.
+  useEffect(() => {
+    if (!noReferee || document.activeElement !== document.body) return;
+    document.querySelector<HTMLElement>('main')?.focus();
+  }, [noReferee]);
   const compact = useCompactBattle();
   const pageCollapsed = usePageCollapsed();
   const storedTab = usePreferences((s) => s.dockTab);

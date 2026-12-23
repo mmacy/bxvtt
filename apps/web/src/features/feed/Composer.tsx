@@ -387,11 +387,7 @@ export function Composer({ onPosted, insert }: ComposerProps) {
                     <IconButton
                       icon="whisper"
                       label="Whisper"
-                      tooltip={
-                        noReferee
-                          ? 'Whisper to one or more friends'
-                          : 'Whisper to one or more people at the table'
-                      }
+                      tooltip={noReferee ? 'Whisper' : 'Whisper to one or more people at the table'}
                       pressed={whispering}
                       size="sm"
                       disabled={recipients.length === 0}

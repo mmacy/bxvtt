@@ -43,6 +43,12 @@ function restoredSentence(entry: SystemEntry, lead: string): string {
     : `${lead} the save “${label}”.`;
 }
 
+/** The sentence for a restored save in a game with no referee. A game's own save loses the word that marks it. */
+function restoredInGame(entry: SystemEntry, lead: string): string {
+  const label = param(entry, 'label');
+  return label === null ? `${lead} a save.` : `${lead} “${label.replace(AUTOSAVE_PREFIX, '')}”.`;
+}
+
 /** What a notice says in a game with no referee, or `null` where it says what it says at a table. */
 function gameSentence(entry: SystemEntry, nameOf: NameOf, ctx: TextContext, alone: boolean): string | null {
   const actor = nameOf(entry.user_id);
@@ -60,7 +66,7 @@ function gameSentence(entry: SystemEntry, nameOf: NameOf, ctx: TextContext, alon
       // Alone, the divider above has everything there is to say.
       return alone ? '' : `${actor} began the adventure.`;
     case 'save_restored':
-      return alone ? restoredSentence(entry, 'Play continues from') : null;
+      return restoredInGame(entry, alone ? 'Play continues from' : `${actor} restored`);
     case 'seat_changed': {
       const userId = param(entry, 'user_id');
       if (userId === null) return null;

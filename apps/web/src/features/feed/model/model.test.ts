@@ -677,14 +677,21 @@ describe('notices in a game with no referee', () => {
     expect(say('game_started', {})).toBe('Ruth began the adventure.');
   });
 
+  it('names the friend who restored a save', () => {
+    expect(say('save_restored', {})).toBe('Ruth restored a save.');
+    expect(say('save_restored', { label: 'Autosave: Entered the priory' })).toBe(
+      'Ruth restored “Entered the priory”.',
+    );
+  });
+
   it('names nobody to a person who plays alone', () => {
     expect(say('game_started', {}, true)).toBe('');
     expect(say('save_restored', {}, true)).toBe('Play continues from a save.');
     expect(say('save_restored', { label: 'Before the crypt' }, true)).toBe(
-      'Play continues from the save “Before the crypt”.',
+      'Play continues from “Before the crypt”.',
     );
     expect(say('save_restored', { label: 'Autosave: Entered the priory' }, true)).toBe(
-      'Play continues from an autosave: entered the priory.',
+      'Play continues from “Entered the priory”.',
     );
   });
 });
