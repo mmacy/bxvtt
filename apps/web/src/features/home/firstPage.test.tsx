@@ -1,0 +1,141 @@
+import type { TableSummary, User } from '@bxvtt/shared/protocol';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { resetMyCharacters, setApi, useIdentity } from '@/app';
+import { fixtureSnapshot } from '@/app/testing/fixtures';
+import { createFakeApi, type FakeApi } from '@/app/testing/renderWithTable';
+import { gameSummary, person, refereedSummary } from '@/features/games/testing';
+import { KitProvider } from '@/ui';
+import { HomePage } from './HomePage';
+
+const ana: User = {
+  id: person('Ana').user_id,
+  name: 'Ana',
+  color: '#3fa7d6',
+  created_at: '2026-11-22T05:00:00Z',
+};
+const HEADLINE = 'Play a B/X adventure tonight.';
+
+let api: FakeApi;
+beforeEach(() => {
+  localStorage.clear();
+  resetMyCharacters();
+  api = createFakeApi();
+  setApi(api);
+  api.health.mockResolvedValue({
+    status: 'ok',
+    version: '0.24.0',
+    uptime_seconds: 1,
+    bxapi: { reachable: true, outdated: false, meta: null, error: null },
+  });
+  api.listPlayableAdventures.mockResolvedValue({ items: [] });
+  api.listCharacters.mockResolvedValue({ items: [] });
+  api.getTableDefaults.mockResolvedValue({ defaults: null });
+});
+
+function renderFor(user: User | null, tables: TableSummary[] = []) {
+  api.listTables.mockResolvedValue({ items: tables });
+  useIdentity.setState({
+    status: user === null ? 'anonymous' : 'ready',
+    user,
+    token: user === null ? null : 'bxt_ana',
+    notice: null,
+    lastName: null,
+  });
+  render(
+    <KitProvider>
+      <MemoryRouter>
+        <HomePage />
+      </MemoryRouter>
+    </KitProvider>,
+  );
+}
+
+describe('the first page', () => {
+  it('shows a visitor what bxvtt is, and makes no profile for reading', async () => {
+    renderFor(null);
+    expect(screen.getByRole('heading', { level: 1, name: HEADLINE })).toBeInTheDocument();
+    expect(await screen.findByText('No adventures yet')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Referee a table' })).toBeInTheDocument();
+    expect(api.createUser).not.toHaveBeenCalled();
+    expect(api.listTables).not.toHaveBeenCalled();
+  });
+
+  it('puts the games of a person who comes back first, with the last one played as the large card', async () => {
+    renderFor(ana, [
+      gameSummary({ id: 'tbl_1', name: 'The Old Game', played: '2026-12-01T10:00:00Z' }),
+      gameSummary({
+        id: 'tbl_2',
+        name: 'The New Game',
+        played: '2026-12-10T10:00:00Z',
+        people: [person('Ana'), person('Ben')],
+        party: [
+          { name: 'Wren', class_id: 'fighter', class_name: 'Fighter', dead: false },
+          { name: 'Garrick', class_id: 'thief', class_name: 'Thief', dead: true },
+        ],
+      }),
+    ]);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Your games' })).toBeInTheDocument();
+    const card = within(screen.getByRole('article', { name: 'The New Game' }));
+    expect(card.getByText('The drowned chapel')).toBeInTheDocument();
+    expect(card.getByText('With Ben')).toBeInTheDocument();
+    expect(card.getAllByRole('listitem').map((item) => item.textContent)).toEqual(['Wren', 'Garrick, dead']);
+    expect(screen.getByRole('link', { name: 'Continue The Old Game' })).toHaveAttribute(
+      'href',
+      '/tables/tbl_1',
+    );
+  });
+
+  it('keeps the headline for a person whose games are finished or who only referees', async () => {
+    renderFor(ana, [
+      gameSummary({ id: 'tbl_1', phase: 'finished', result: 'lost' }),
+      refereedSummary({ id: 'tbl_2', role: 'referee' }),
+    ]);
+    expect(await screen.findByRole('heading', { name: 'Finished games' })).toBeInTheDocument();
+    expect(screen.getByText('Lost')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: HEADLINE })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Tables you referee' })).toBeInTheDocument();
+  });
+
+  it("says that this browser's sign-in ended", () => {
+    renderFor(null);
+    useIdentity.setState({ notice: 'forgotten' });
+    return waitFor(() => expect(screen.getByText('This browser is signed out')).toBeInTheDocument());
+  });
+
+  it('asks a visitor for a name with the first table, and makes the profile with it', async () => {
+    renderFor(null);
+    const { table } = fixtureSnapshot('lobby', 'referee');
+    api.createUser.mockResolvedValue({ user: ana, token: 'bxt_ana' });
+    api.createTable.mockResolvedValue({ ...table, invite_code: 'ABCDE-FGHJK-MNPQR-STVWX' });
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Create a table' }));
+    expect(screen.getByRole('textbox', { name: 'Your name' })).toHaveFocus();
+    await user.type(screen.getByRole('textbox', { name: 'Table name' }), 'Thursday');
+    await user.click(screen.getByRole('button', { name: 'Create table' }));
+    expect(api.createUser).not.toHaveBeenCalled();
+    await user.type(screen.getByRole('textbox', { name: 'Your name' }), 'Ana');
+    await user.click(screen.getByRole('button', { name: 'Create table' }));
+    await waitFor(() => expect(api.createTable).toHaveBeenCalledWith({ name: 'Thursday' }));
+    expect(api.createUser).toHaveBeenCalledWith('Ana');
+  });
+
+  it('offers to leave a game that a friend started, and to delete one of your own', async () => {
+    const people = [person('Ana'), person('Ben')];
+    renderFor(ana, [gameSummary({ id: 'tbl_1', people })]);
+    const { table } = fixtureSnapshot('lobby', 'player');
+    api.getTable.mockResolvedValue({ ...table, created_by: person('Ben').user_id });
+    api.leaveTable.mockResolvedValue(undefined);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /^More actions for/ }));
+    expect(screen.queryByRole('menuitem', { name: 'Delete game' })).toBeNull();
+    await user.click(await screen.findByRole('menuitem', { name: 'Leave game' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'Leave this game?' });
+    await user.click(within(dialog).getByRole('button', { name: 'Leave game' }));
+    await waitFor(() => expect(api.leaveTable).toHaveBeenCalledWith('tbl_1'));
+    // The list loads again without the game.
+    await waitFor(() => expect(api.listTables).toHaveBeenCalledTimes(2));
+  });
+});

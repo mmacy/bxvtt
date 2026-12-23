@@ -1,0 +1,218 @@
+import { BxvttProblemError } from '@bxvtt/shared/client';
+import { LIMITS, type Health, type PlayableAdventure, type Problem, type User } from '@bxvtt/shared/protocol';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, Route, Routes, useParams } from 'react-router-dom';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { setApi, useIdentity } from '@/app';
+import { fixtureSnapshot } from '@/app/testing/fixtures';
+import { createFakeApi, type FakeApi } from '@/app/testing/renderWithTable';
+import { KitProvider } from '@/ui';
+import { AdventurePage } from './AdventurePage';
+import { addProblem, readAdventureFile, rollProblem } from './addProblems';
+import { Shelf } from './Shelf';
+
+function refusal(problem: Partial<Problem> & Pick<Problem, 'code'>): BxvttProblemError {
+  return new BxvttProblemError({ type: 'about:blank', title: '', status: 422, detail: '', ...problem });
+}
+
+const reeds: PlayableAdventure = {
+  id: 'sample:reeds',
+  source: 'included',
+  name: 'The Lantern in the Reeds',
+  description: 'A lantern burns every night.',
+  hooks: ['The eel catchers pay for a quiet marsh.'],
+  party: { min_level: 1, max_level: 1, min_size: 1, max_size: 4 },
+  town: { name: 'Sallow End', description: 'Nine houses on stilts.' },
+  added_at: null,
+  ignored_fields: 0,
+};
+const nobody: User = {
+  id: 'usr_bbbbbbbbbbbbbbbbbbbbbb',
+  name: '',
+  color: '#3fa7d6',
+  created_at: '2026-11-22T05:00:00Z',
+};
+const health: Health = {
+  status: 'ok',
+  version: '0.24.0',
+  uptime_seconds: 1,
+  host_key_required: false,
+  bxapi: { reachable: true, outdated: false, meta: null, error: null },
+};
+const { table } = fixtureSnapshot('lobby', 'player');
+const created = { ...table, id: 'tbl_new', invite_code: 'ABCDE-FGHJK-MNPQR-STVWX' };
+
+let api: FakeApi;
+beforeEach(() => {
+  localStorage.clear();
+  api = createFakeApi();
+  setApi(api);
+  api.health.mockResolvedValue(health);
+  api.listPlayableAdventures.mockResolvedValue({ items: [reeds] });
+  api.getPlayableAdventure.mockResolvedValue(reeds);
+  api.listTables.mockResolvedValue({ items: [] });
+  api.createUser.mockResolvedValue({ user: nobody, token: 'bxt_new' });
+  useIdentity.setState({ status: 'anonymous', user: null, token: null, notice: null, lastName: null });
+});
+
+function TableStub() {
+  return <p>At table {useParams().tableId}</p>;
+}
+
+function renderAt(path: string) {
+  render(
+    <KitProvider>
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route path="/" element={<Shelf playing={new Set()} />} />
+          <Route path="/adventures/:adventureId" element={<AdventurePage />} />
+          <Route path="/tables/:tableId" element={<TableStub />} />
+        </Routes>
+      </MemoryRouter>
+    </KitProvider>,
+  );
+  return userEvent.setup();
+}
+const PAGE = `/adventures/${encodeURIComponent(reeds.id)}`;
+
+describe('addProblem', () => {
+  const words = (error: unknown) => {
+    const { title, text } = addProblem(error, 'reeds.json');
+    return title === undefined ? text : `${title} / ${text}`;
+  };
+  it.each<[Partial<Problem> & Pick<Problem, 'code'>, string]>([
+    [{ code: 'bad_request' }, 'This file is damaged or incomplete / Get a new copy and try again.'],
+    [{ code: 'content_too_large' }, "This file is larger than 8 MB, so it can't be added."],
+    [{ code: 'content_invalid', reason: 'not_adventure' }, "This file isn't an adventure."],
+    [
+      { code: 'content_invalid', reason: 'problems', problem_count: 4 },
+      "This adventure can't be played / It has 4 problems. Ask its author for a corrected copy.",
+    ],
+    [
+      { code: 'content_invalid', reason: 'problems', problem_count: 1 },
+      "This adventure can't be played / It has 1 problem. Ask its author for a corrected copy.",
+    ],
+    [
+      { code: 'version_unsupported' },
+      'reeds.json was made for a newer version of the game service. Ask the server host to update the game service.',
+    ],
+    [{ code: 'forbidden' }, "You can't keep more adventures. Remove one to add another."],
+  ])('words %o', (problem, text) => {
+    expect(words(refusal(problem))).toBe(text);
+  });
+
+  it("never shows the game service's own message", () => {
+    const text = JSON.stringify(
+      ['not_adventure', 'problems', undefined].map((reason) =>
+        addProblem(refusal({ code: 'content_invalid', reason, engine_detail: 'dungeons.0: bad' }), 'a.json'),
+      ),
+    );
+    expect(text).not.toContain('dungeons.0');
+  });
+});
+
+describe('rollProblem', () => {
+  it('asks for another roll when the game refuses its own dungeon', () => {
+    expect(rollProblem(refusal({ code: 'content_invalid' })).text).toBe(
+      "The game rolled a dungeon it can't play. Roll again, and tell the server host if it keeps happening.",
+    );
+  });
+});
+
+describe('readAdventureFile', () => {
+  const file = (text: string) => new File([text], 'a.json');
+  it('stops a file that is too large, cut short, or something else', async () => {
+    const large = file('{}');
+    Object.defineProperty(large, 'size', { value: LIMITS.adventureBodyBytes + 1 });
+    expect(await readAdventureFile(large)).toMatchObject({
+      ok: false,
+      problem: { text: /larger than 8 MB/ },
+    });
+    expect(await readAdventureFile(file('{"kind": "adv'))).toMatchObject({
+      ok: false,
+      problem: { title: 'This file is damaged or incomplete' },
+    });
+    expect(await readAdventureFile(file('[1]'))).toMatchObject({
+      ok: false,
+      problem: { text: "This file isn't an adventure." },
+    });
+  });
+});
+
+describe('adding an adventure', () => {
+  it('makes no profile for a file that the browser refuses, and one for a file that it sends', async () => {
+    const user = renderAt('/');
+    const input = screen.getByLabelText<HTMLInputElement>('Add an adventure', { selector: 'input' });
+    await user.upload(input, new File(['{"kind'], 'cut.json', { type: 'application/json' }));
+    expect(await screen.findByText('This file is damaged or incomplete')).toBeInTheDocument();
+    expect(api.createUser).not.toHaveBeenCalled();
+
+    const added = { ...reeds, id: 'adv_1', source: 'added' as const, added_at: '2026-12-01T10:00:00Z' };
+    api.addPlayableAdventure.mockResolvedValue({ adventure: added, added: true });
+    api.getPlayableAdventure.mockResolvedValue(added);
+    await user.upload(input, new File(['{"kind":"adventure"}'], 'ok.json', { type: 'application/json' }));
+    expect(await screen.findByRole('heading', { level: 1, name: reeds.name })).toBeInTheDocument();
+    expect(api.createUser).toHaveBeenCalledTimes(1);
+    expect(api.createUser).toHaveBeenCalledWith(undefined);
+    expect(api.addPlayableAdventure).toHaveBeenCalledWith({ kind: 'adventure' }, undefined);
+  });
+});
+
+describe('Play', () => {
+  it('makes a profile with no name and opens the game', async () => {
+    api.createTable.mockResolvedValue(created);
+    const user = renderAt(PAGE);
+    const play = await screen.findByRole('button', { name: 'Play' });
+    expect(api.createUser).not.toHaveBeenCalled();
+    await user.click(play);
+    expect(await screen.findByText('At table tbl_new')).toBeInTheDocument();
+    expect(api.createUser).toHaveBeenCalledTimes(1);
+    expect(api.createTable).toHaveBeenCalledWith({ kind: 'no_referee', adventure_id: reeds.id });
+  });
+
+  it('asks for the host key, asks again after a wrong one, and keeps the right one', async () => {
+    api.health.mockResolvedValue({ ...health, host_key_required: true });
+    api.createTable
+      .mockRejectedValueOnce(refusal({ code: 'host_key_required', status: 403 }))
+      .mockResolvedValue(created);
+    const user = renderAt(PAGE);
+    await user.click(await screen.findByRole('button', { name: 'Play' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Starting a game here needs the host key' });
+    expect(api.createTable).not.toHaveBeenCalled();
+    expect(api.createUser).not.toHaveBeenCalled();
+    const field = within(dialog).getByLabelText('Host key');
+    await user.type(field, 'wrong{Enter}');
+    expect(
+      await within(dialog).findByText("That host key isn't right. Check it with the server host."),
+    ).toBeInTheDocument();
+    await user.clear(field);
+    await user.type(field, 'right{Enter}');
+    expect(await screen.findByText('At table tbl_new')).toBeInTheDocument();
+    expect(api.createTable).toHaveBeenLastCalledWith({
+      kind: 'no_referee',
+      adventure_id: reeds.id,
+      host_key: 'right',
+    });
+    expect(localStorage.getItem('bxvtt.host.key')).toBe('"right"');
+  });
+
+  it('starts nothing when the person closes the host key dialog', async () => {
+    api.health.mockResolvedValue({ ...health, host_key_required: true });
+    const user = renderAt(PAGE);
+    await user.click(await screen.findByRole('button', { name: 'Play' }));
+    await user.click(await screen.findByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.getByRole('button', { name: 'Play' })).toBeEnabled();
+    expect(api.createTable).not.toHaveBeenCalled();
+  });
+
+  it('says that an adventure is not among yours', async () => {
+    api.getPlayableAdventure.mockRejectedValue(refusal({ code: 'not_found', status: 404 }));
+    renderAt('/adventures/adv_gone');
+    expect(
+      await screen.findByRole('heading', { name: "This adventure isn't in your adventures." }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Home' })).toHaveAttribute('href', '/');
+  });
+});

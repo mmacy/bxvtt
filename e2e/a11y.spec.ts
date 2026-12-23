@@ -32,12 +32,14 @@ async function settle(page: Page, stage: Stage): Promise<void> {
 }
 
 test.describe('axe finds no serious or critical violations', () => {
-  test('home, first run', async ({ crew }, testInfo) => {
+  test('home, new visitor', async ({ crew }, testInfo) => {
     const visitor = await crew.person('Visitor', { signedIn: false });
     await visitor.page.goto('/');
-    await expect(visitor.page.getByRole('form', { name: 'Choose your name' })).toBeVisible();
-    await shoot(visitor.page, 'home-first-run');
-    expect(describeViolations(await seriousViolations(visitor.page, testInfo, 'home-first-run'))).toEqual([]);
+    await expect(
+      visitor.page.getByRole('heading', { name: 'Play a B/X adventure tonight.', level: 1 }),
+    ).toBeVisible();
+    await shoot(visitor.page, 'home-visitor');
+    expect(describeViolations(await seriousViolations(visitor.page, testInfo, 'home-visitor'))).toEqual([]);
   });
 
   test('home with tables', async ({ crew }, testInfo) => {
@@ -393,22 +395,24 @@ test.describe('keyboard', () => {
     const visitor = await crew.person('Visitor', { signedIn: false });
     const { page } = visitor;
     await page.goto('/');
-    const name = page.getByRole('textbox', { name: 'Your name' });
-    await expect(name).toBeVisible();
+    const create = page.getByRole('button', { name: 'Create a table' });
+    await expect(page.getByRole('link', { name: 'The Drowned Bell' })).toBeVisible();
     const order: string[] = [];
     for (
       let press = 0;
-      press < 6 && !(await name.evaluate((element) => element === document.activeElement));
+      press < 15 && !(await create.evaluate((element) => element === document.activeElement));
       press += 1
     ) {
       await page.keyboard.press('Tab');
       order.push(await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 80) ?? ''));
     }
-    await expect(name, `focus went to: ${order.join(' | ')}`).toBeFocused();
-    await page.keyboard.type('Keyboard Kate');
+    await expect(create, `focus went to: ${order.join(' | ')}`).toBeFocused();
     await page.keyboard.press('Enter');
-    await expect(page.getByRole('heading', { name: 'Your tables', level: 1 })).toBeVisible();
-    await page.getByRole('textbox', { name: 'Table name' }).focus();
+    // The form takes the button's place, and focus is in its first field.
+    await expect(page.getByRole('textbox', { name: 'Your name' })).toBeFocused();
+    await page.keyboard.type('Keyboard Kate');
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('textbox', { name: 'Table name' })).toBeFocused();
     await page.keyboard.type('Keys only');
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL(/\/tables\/tbl_/);

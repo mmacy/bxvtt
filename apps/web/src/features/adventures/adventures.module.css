@@ -1,0 +1,172 @@
+.form {
+  display: grid;
+  gap: var(--space-4);
+}
+
+/* The adventures on the first page */
+.shelf {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.shelfHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.shelfTitle {
+  margin: 0;
+  font-family: var(--font-display);
+  font-variation-settings: var(--font-display-plain);
+  font-size: var(--text-2xl);
+  font-weight: var(--weight-semibold);
+  color: var(--color-text-strong);
+}
+
+.shelfHead .shelfTitle {
+  margin-inline-end: auto;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The adventure's page */
+.page {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-10);
+  padding-block: var(--space-8) var(--space-12);
+}
+
+.side {
+  position: sticky;
+  top: var(--space-6);
+  display: grid;
+  grid-template-columns: 300px;
+  gap: var(--space-4);
+}
+
+.actions {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.source {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.source p {
+  margin: 0;
+}
+
+.text {
+  display: grid;
+  gap: var(--space-6);
+  max-width: var(--measure-prose);
+  min-width: 0;
+}
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: var(--space-1-5);
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+  text-decoration: none;
+}
+
+.back:hover {
+  color: var(--color-text-strong);
+}
+
+/* The author's line breaks stay. */
+.lede,
+.block p,
+.hooks li {
+  white-space: pre-line;
+}
+
+.lede {
+  margin: 0;
+  font-family: var(--font-display);
+  font-variation-settings: var(--font-display-plain);
+  font-size: var(--text-xl);
+  line-height: var(--leading-relaxed);
+  color: var(--color-text-strong);
+}
+
+.block {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.block p {
+  margin: 0;
+  line-height: var(--leading-relaxed);
+}
+
+.hooks {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hooks li {
+  padding-inline-start: var(--space-4);
+  border-inline-start: var(--border-thick) solid var(--color-border-accent);
+  line-height: var(--leading-relaxed);
+}
+
+@media (max-width: 720px) {
+  .shelfHead .shelfTitle {
+    flex: 1 0 100%;
+  }
+
+  .cards,
+  .page {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .page {
+    gap: var(--space-5);
+    padding-block: var(--space-5) var(--space-8);
+  }
+
+  .side {
+    position: static;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* The page's buttons stay in a bar at the bottom of the screen, and the footer ends above it. */
+  :global(body):has(.actions) {
+    padding-bottom: var(--space-16);
+  }
+
+  .actions {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: var(--z-raised);
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    padding: var(--space-3) var(--space-4);
+    border-top: var(--border-hair) solid var(--color-border);
+    background: var(--color-bg-app);
+  }
+}

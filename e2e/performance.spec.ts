@@ -194,7 +194,7 @@ test.describe('performance', () => {
     const { page } = visitor;
     const started = Date.now();
     await page.goto('/');
-    await expect(page.getByRole('textbox', { name: 'Your name' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'The Drowned Bell' })).toBeVisible();
     const readyMs = Date.now() - started;
     const scripts = await page.evaluate(() =>
       performance

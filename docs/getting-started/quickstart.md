@@ -77,8 +77,9 @@ A healthy server returns JSON beginning with `{"status":"ok"`.
 ## 5. Create your first table
 
 1. Open [http://127.0.0.1:8660](http://127.0.0.1:8660) in your browser.
-2. Under **Choose your name**, enter the display name others at the table should see and select **Continue**. Your browser saves a sign-in token locally, with no password required.
-3. Under **Create a table**, enter a name such as `Thursday at the Drowned Bell` and select **Create table**.
+2. Under **Referee a table**, select **Create a table**.
+3. Under **Your name**, enter the name that your players see. Your browser saves a sign-in token, and you need no password.
+4. Under **Table name**, enter a name such as `Thursday at the Drowned Bell` and select **Create table**.
 
 You enter the lobby as the table's referee, with *The Drowned Bell* selected by default. A **table** is your group's persistent room (retaining members, notes, and saves across sessions), whereas a **game** is one active run of an adventure at that table.
 

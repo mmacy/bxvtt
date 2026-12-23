@@ -24,27 +24,11 @@ import {
   cx,
   toast,
 } from '@/ui';
+import { partyRecommendation } from './partyLine';
 import { RefusedAdventure } from './RefusedAdventure';
 import { RollDungeonDialog, StockingDialog } from './RollDungeon';
 import styles from './lobby.module.css';
 import uploadStyles from './UploadBanner.module.css';
-
-/** "For 3 to 6 characters of level 1", from an adventure's party recommendation. */
-export function partyRecommendation(info: AdventureListing['info']): string | null {
-  const party = info.party;
-  if (party === null) return null;
-  const levels =
-    party.min_level === party.max_level
-      ? `level ${party.min_level}`
-      : `levels ${party.min_level} to ${party.max_level}`;
-  const min = party.min_size ?? null;
-  const max = party.max_size ?? null;
-  let size = 'characters';
-  if (min !== null && max !== null) size = min === max ? `${min} characters` : `${min} to ${max} characters`;
-  else if (min !== null) size = `${min} or more characters`;
-  else if (max !== null) size = `up to ${max} characters`;
-  return `For ${size} of ${levels}`;
-}
 
 const SOURCE_LABEL: Record<AdventureListing['source'], string> = {
   builtin: 'Built-in',

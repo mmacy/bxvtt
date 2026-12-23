@@ -139,18 +139,7 @@ function Overview({
   inJournal: readonly number[] | null;
 }) {
   const { adventure } = book;
-  // `partyRecommendation` reads only `party`; the rest of the listing's shape comes from the document.
-  const party = partyRecommendation({
-    name: text(adventure.name),
-    description: text(adventure.description),
-    hooks: [...list(adventure.hooks)],
-    party: adventure.party ?? null,
-    town: { name: text(adventure.town.name), description: text(adventure.town.description) },
-    dungeons: [],
-    id: null,
-    builtin: false,
-    created_at: null,
-  });
+  const party = partyRecommendation({ party: adventure.party ?? null });
   const hooks = list(adventure.hooks).flatMap((hook, index) => (written(hook) ? [{ hook, index }] : []));
   return (
     <>

@@ -16,21 +16,14 @@ test.describe('first run and lobby', () => {
     const ruth = await crew.person('Ruth', { signedIn: false });
     const { page } = ruth;
     await page.goto('/');
-    const form = page.getByRole('form', { name: 'Choose your name' });
-    await expect(form).toBeVisible();
-
-    // An empty name can't continue.
-    await form.getByRole('button', { name: 'Continue' }).click();
-    await expect(page.getByRole('textbox', { name: 'Your name' })).toHaveAttribute('aria-invalid', 'true');
-
-    await page.getByRole('textbox', { name: 'Your name' }).fill('Ruth');
-    await form.getByRole('button', { name: 'Continue' }).click();
-    await expect(page.getByRole('heading', { name: 'Your tables', level: 1 })).toBeVisible();
-    // The name has no stray space before the comma (R-101).
-    await expect(page.getByRole('button', { name: 'Ruth, your profile', exact: true })).toBeVisible();
-    await expectSiteInfo(page);
-
+    await page.getByRole('button', { name: 'Create a table' }).click();
     await page.getByRole('textbox', { name: 'Table name' }).fill('Thursday at the bell');
+
+    // Players see the referee's name, so an empty one can't continue.
+    await page.getByRole('button', { name: 'Create table' }).click();
+    await expect(page.getByRole('textbox', { name: 'Your name' })).toHaveAttribute('aria-invalid', 'true');
+    await page.getByRole('textbox', { name: 'Your name' }).fill('Ruth');
+    await expectSiteInfo(page);
     await page.getByRole('button', { name: 'Create table' }).click();
     await expect(page).toHaveURL(/\/tables\/tbl_/);
     await expect(page.getByRole('heading', { name: 'Thursday at the bell', level: 1 })).toBeVisible();
@@ -42,6 +35,8 @@ test.describe('first run and lobby', () => {
     await expect(page.getByRole('heading', { name: 'Thursday at the bell', level: 1 })).toBeVisible();
     await page.getByRole('link', { name: 'Your tables' }).click();
     await expect(page.getByRole('link', { name: /Thursday at the bell/ })).toBeVisible();
+    // The name has no stray space before the comma (R-101).
+    await expect(page.getByRole('button', { name: 'Ruth, your profile', exact: true })).toBeVisible();
   });
 
   test('the lobby fits a phone-width screen', async ({ crew }) => {
@@ -162,7 +157,9 @@ test.describe('first run and lobby', () => {
     // Both land on the table list, which no longer has the table, and Sam learns who deleted it.
     for (const page of [ruth.page, sam.page]) {
       await expect(page).toHaveURL(/\/$/);
-      await expect(page.getByRole('heading', { name: 'Your tables', level: 1 })).toBeVisible();
+      await expect(
+        page.getByRole('heading', { name: 'Play a B/X adventure tonight.', level: 1 }),
+      ).toBeVisible();
       await expect(page.getByRole('link', { name: /Doomed table/ })).toHaveCount(0);
     }
     await expect(
@@ -250,11 +247,12 @@ test.describe('first run and lobby', () => {
     await screenshot(sam.page, 'delete-profile-confirm');
     await confirm.getByRole('button', { name: 'Delete profile' }).click();
 
-    // Sam lands on the first-run form with no notice and no name to reuse.
+    // Sam lands on the first page with no notice.
     await expect(sam.page).toHaveURL(/\/$/);
-    await expect(sam.page.getByRole('form', { name: 'Choose your name' })).toBeVisible();
-    await expect(sam.page.getByRole('textbox', { name: 'Your name' })).toHaveValue('');
-    await expect(sam.page.getByText('Choose your name to continue')).toHaveCount(0);
+    await expect(
+      sam.page.getByRole('heading', { name: 'Play a B/X adventure tonight.', level: 1 }),
+    ).toBeVisible();
+    await expect(sam.page.getByText('This browser is signed out')).toHaveCount(0);
     expect(await sam.page.evaluate(() => localStorage.getItem('bxvtt.identity'))).toBeNull();
 
     // Ruth sees Sam and Flarg go, and Sam's own table is gone.

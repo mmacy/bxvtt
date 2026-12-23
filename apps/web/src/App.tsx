@@ -1,7 +1,8 @@
 import { Suspense, lazy, useEffect } from 'react';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { AppKitProvider, ShortcutLayer, useIdentity } from '@/app';
-import { HomePage, JoinPage, NotFoundPage } from '@/features/home';
+import { AdventurePage } from '@/features/adventures';
+import { HomePage, JoinPage, NotFoundPage, ReturnPage } from '@/features/home';
 // A direct import, because the shell's barrel also exports the play screen, which loads on demand.
 import { LoadingScreen } from '@/features/table/LoadingScreen';
 import { TablePagePart } from '@/features/table/parts';
@@ -19,7 +20,9 @@ const LicensePage = lazy(() =>
 /**
  * The app's routes:
  *
- * - `/`: home, with first-run name entry, the user's tables, and creating and joining a table.
+ * - `/`: the first page, with the person's games and tables, the adventures, and the field that opens a link.
+ * - `/adventures/:adventureId`: what a player may read about an adventure, and the button that starts it.
+ * - `/return`: where a return link leads. The link's secret is after `#`, and never in the path.
  * - `/join/:code`: joins a table by its invite link, asking a new visitor for a name first.
  * - `/tables/:tableId`: the table's lobby before the game starts, and the play screen after.
  * - `/license`: the Open Game License of the rules content, which every screen links to.
@@ -37,6 +40,8 @@ export function App() {
         <ErrorBoundary area="This page">
           <Routes>
             <Route path="/" element={<HomePage />} />
+            <Route path="/adventures/:adventureId" element={<AdventurePage />} />
+            <Route path="/return" element={<ReturnPage />} />
             <Route path="/join/:code" element={<JoinPage />} />
             <Route
               path="/tables/:tableId"

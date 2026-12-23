@@ -9,7 +9,7 @@ import { createFakeApi, type FakeApi } from '@/app/testing/renderWithTable';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { settingsFileOf } from '@bxvtt/shared/protocol';
 import { KitProvider } from '@/ui';
-import { HomePage, parseInvite } from './HomePage';
+import { HomePage } from './HomePage';
 import { JoinPage } from './JoinPage';
 
 const sam: User = {
@@ -38,14 +38,6 @@ function renderJoin(api: FakeApi, code = 'ABCDE-FGHIJ-KLMNO-PQRST') {
   );
 }
 
-describe('parseInvite', () => {
-  it('reads a code from a pasted link or the code itself', () => {
-    expect(parseInvite('https://table.example/join/ABCDE-FGHIJ?x=1')).toBe('ABCDE-FGHIJ');
-    expect(parseInvite('  abcde-fghij ')).toBe('abcde-fghij');
-    expect(parseInvite('   ')).toBeNull();
-  });
-});
-
 describe('JoinPage', () => {
   let api: FakeApi;
   beforeEach(() => {
@@ -66,6 +58,21 @@ describe('JoinPage', () => {
     expect(api.createUser).toHaveBeenCalledWith('Sam');
     expect(api.joinTable).toHaveBeenCalledTimes(1);
     expect(api.joinTable).toHaveBeenCalledWith('ABCDE-FGHIJ-KLMNO-PQRST');
+  });
+
+  it('names a person who played alone without a name before they join, and makes no second profile', async () => {
+    const table: TableDetail = fixtureSnapshot('lobby', 'player').table;
+    useIdentity.setState({ status: 'ready', user: { ...sam, name: '' }, token: 'bxt_sam' });
+    api.updateMe.mockResolvedValue(sam);
+    api.joinTable.mockResolvedValue(table);
+    renderJoin(api);
+    const user = userEvent.setup();
+    expect(api.joinTable).not.toHaveBeenCalled();
+    await user.type(screen.getByRole('textbox', { name: 'Your name' }), 'Sam');
+    await user.click(screen.getByRole('button', { name: 'Join table' }));
+    expect(await screen.findByText(`At table ${table.id}`)).toBeInTheDocument();
+    expect(api.updateMe).toHaveBeenCalledWith({ name: 'Sam' });
+    expect(api.createUser).not.toHaveBeenCalled();
   });
 
   it('stops a name with a text direction mark before it reaches the server', async () => {
@@ -109,6 +116,7 @@ describe('HomePage', () => {
       bxapi: { reachable: true, outdated: false, meta: null, error: null },
     });
     api.listTables.mockResolvedValue({ items: [] });
+    api.listPlayableAdventures.mockResolvedValue({ items: [] });
     api.listCharacters.mockResolvedValue({ items: [] });
     api.getTableDefaults.mockResolvedValue({
       defaults: settingsFileOf(fixtureSnapshot('lobby', 'referee').table.settings),
@@ -124,6 +132,7 @@ describe('HomePage', () => {
       </KitProvider>,
     );
     const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Create a table' }));
     await user.click(await screen.findByRole('button', { name: 'Clear default' }));
     const confirm = await screen.findByRole('alertdialog', { name: 'Clear your default settings?' });
     await user.click(within(confirm).getByRole('button', { name: 'Clear default' }));
@@ -142,6 +151,7 @@ describe('HomePage', () => {
       bxapi: { reachable: true, outdated: false, meta: null, error: null },
     });
     api.listTables.mockResolvedValue({ items: [] });
+    api.listPlayableAdventures.mockResolvedValue({ items: [] });
     api.listCharacters.mockResolvedValue({ items: [] });
     api.getTableDefaults.mockResolvedValue({
       defaults: settingsFileOf(fixtureSnapshot('lobby', 'referee').table.settings),
@@ -165,6 +175,7 @@ describe('HomePage', () => {
       </KitProvider>,
     );
     const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Create a table' }));
     await user.click(await screen.findByRole('button', { name: 'Clear default' }));
     const confirm = await screen.findByRole('alertdialog', { name: 'Clear your default settings?' });
     await user.click(within(confirm).getByRole('button', { name: 'Clear default' }));

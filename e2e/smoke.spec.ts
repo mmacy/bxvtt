@@ -157,8 +157,8 @@ test('a referee and two players play The Toll at Crookback Bridge from table cre
 
   await test.step('the referee picks a name and creates a table', async () => {
     await ruth.page.goto('/');
+    await ruth.page.getByRole('button', { name: 'Create a table' }).click();
     await ruth.page.getByRole('textbox', { name: 'Your name' }).fill('Ruth');
-    await ruth.page.getByRole('button', { name: 'Continue' }).click();
     await ruth.page.getByRole('textbox', { name: 'Table name' }).fill('Crookback night');
     await ruth.page.getByRole('button', { name: 'Create table' }).click();
     await expect(ruth.page.getByRole('heading', { name: 'Crookback night', level: 1 })).toBeVisible();

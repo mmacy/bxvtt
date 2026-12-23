@@ -12,8 +12,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- **A home page for play with no referee (`@bxvtt/web`):** The home page lists adventures that you can play alone or with friends. A visitor reads them without choosing a name.
+  - **An adventure's page:** It has the description, the reasons to go, the party that the adventure suits, and the town. **Play** starts a game. A server with a host key asks for the key once in each browser.
+  - **Your games:** Each unfinished game shows where the party is, the time in the game, the party with its dead, and who plays with you. The game you played last comes first, and **Finished games** says which ones you won.
+  - **Your own adventures:** **Add an adventure** takes a file, and says why when the game can't use it. **Roll a dungeon** makes one with dice and doesn't tell you what's in it.
+
 ### Changed
 
+- **The home page (`@bxvtt/web`):** **Open a link** takes the place of **Join a table**. **Create a table** opens the form for a new table, and asks for your name if you haven't chosen one. The tables where you're the referee are under **Tables you referee**, and the ones where you play are under **Your games**.
+- **Dungeon settings (`@bxvtt/server`):** `GET /api/rules/tables/dungeon-design` needs no token, because a visitor chooses a setting before they have a profile.
 - **Visitor addresses behind a proxy (`@bxvtt/server`):** If you run bxvtt behind your own proxy or a named Cloudflare Tunnel, set the new `BXVTT_TRUSTED_PROXY` to `cloudflare` or `x-forwarded-for`. The server uses a forwarded address for its limits on attempts only when this setting names the proxy. Without it, everyone behind the proxy shares one address. `npm run share` sets it for you.
 - **The limit of 20 signed-in browsers (`@bxvtt/server`):** Signing in at one more browser signs out the one you haven't used for the longest time. It signed out the one that signed in first.
 - **A browser signed out from another one (`@bxvtt/web`):** The browser says whether another browser signed it out or you signed in on too many browsers, and how to get back to your games.

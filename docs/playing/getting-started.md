@@ -9,12 +9,28 @@ sidebar_position: 1
 
 You play bxvtt in any current desktop browser with a window at least 820 pixels wide. You do not install software or create a password-protected account.
 
+## Play with no referee
+
+The home page lists adventures that you can play alone or with friends, with nobody as the referee. You can read about them without a profile.
+
+1. Under **Adventures**, select an adventure to read what it's about and why your party would go.
+2. Select **Play**. If the server asks for the host key, get it from the person who runs the server. Your browser remembers it.
+
+Your games are at the top of the home page when you come back, and **Continue** opens one. To delete a game that you started, or to leave one that a friend started, open the menu on its card.
+
+You can add adventures of your own:
+
+- **From a file:** Select **Add an adventure** and choose a `.json` adventure file of up to 8 MB. If the game can't use the file, the page says why.
+- **From the dice:** Select **Roll a dungeon**, name the town where the party starts, and select **Roll**. **Show more** has the size, the dungeon level, and the setting. The page doesn't say what the dice put in the dungeon.
+
+You can keep 20 adventures of your own. To remove one, open its page and select **Remove adventure** in its menu. Games that you already started from it go on.
+
 ## Join a table
 
 How you join depends on what your referee sent you:
 
 - **Direct invite link:** Open the link (ending in `/join/...`), enter your display name under **You're invited to a table** (or **I'm new here**), and select **Join table**.
-- **Separate server URL and invite link or code (first-time players only):** Open the server URL, enter your display name under **Choose your name**, and select **Continue**. Paste the invite link or 20-character code into **Join a table** and select **Join table** to open the table immediately.
+- **Separate server URL and invite link or code (first-time players only):** Open the server URL. Under **Open a link**, paste the invite link or the 20-character code and select **Open**. Then enter your display name and select **Join table**.
 
 Your browser saves a secret user token for that server's web address (origin). Keep using the same browser on the same device so bxvtt recognizes you automatically.
 
@@ -22,9 +38,9 @@ Your browser saves a secret user token for that server's web address (origin). K
 
 If your host uses `npm run share`, the public `trycloudflare.com` URL changes between sessions. Because your browser ties your sign-in token to the previous web address, the new URL will not recognize you automatically. The same happens if you switch computers, switch browsers, or clear site data.
 
-Do not pick a name on the server's home page or under **I'm new here**, which creates a separate duplicate profile. Reclaim your existing member identity instead:
+Do not start a game or create a table on the server's home page, or pick a name under **I'm new here**. Each of these creates a separate duplicate profile. Reclaim your existing member identity instead:
 
-1. Open the full `/join/...` invite link on the new server URL directly (before entering a name on the home page).
+1. Open the full `/join/...` invite link on the new server URL directly.
 2. Under **I've played at this table before**, select your previous name.
 3. Keep the **Waiting to rejoin as** page (followed by your name) open and let your referee know by voice or chat. Your request remains active for up to 5 minutes while the page stays open, and **Stop waiting** cancels it immediately.
 4. Once a referee selects **Approve**, your browser receives a new sign-in token and opens the table with all of your characters, seats, and permissions intact.

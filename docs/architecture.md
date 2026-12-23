@@ -25,7 +25,7 @@ Because `bxapi` runs locally against a SQLite database, the bxvtt server runs al
 
 The bxvtt server treats every incoming request as untrusted:
 
-- Every API route except `GET /api/health`, `GET /api/rules/license`, `GET /api/adventures`, `GET /api/adventures/{id}`, `POST /api/users`, the unauthenticated rejoin endpoints, and the two endpoints that open a [return link](#sign-ins-and-return-links) requires a bearer token, and non-members receive HTTP 404 on table routes.
+- Every API route except `GET /api/health`, `GET /api/rules/license`, `GET /api/rules/tables/dungeon-design`, `GET /api/adventures`, `GET /api/adventures/{id}`, `POST /api/users`, the unauthenticated rejoin endpoints, and the two endpoints that open a [return link](#sign-ins-and-return-links) requires a bearer token, and non-members receive HTTP 404 on table routes.
 - Invite codes contain 100 bits of entropy, and IP-based token buckets rate-limit user creation, invite attempts, rejoin requests, return link attempts, and host-key checks.
 - At a refereed table, only referees receive the invite code. The server builds each table description for the recipient's current role, so a player's responses and WebSocket messages leave out `invite_code`. A player still knows the code they joined with, so this keeps from players only a code that a referee replaced after they joined. In a [game with no referee](#games-with-no-referee), every member who has a name receives the code.
 - Setting `BXVTT_HOST_KEY` restricts creating a table, starting a finished game again, and adding or rolling an adventure of one's own to callers who supply that key (`npm run share` sets one automatically), while players join existing tables with an invite code alone.
@@ -471,7 +471,7 @@ apps/web/src/
   ui/         design system: CSS tokens, typography, icons, accessible component kit, /kit gallery
   map/        HTML canvas dungeon renderer: tile cache, themes, lighting, annotations, ruler, keyboard cursor
   app/        router, API client, WebSocket store sync, permission hooks, command queue, shortcuts
-  features/   screen modules: home, lobby, table, wizard, sheet, town, explore,
+  features/   screen modules: home, games, adventures, lobby, table, wizard, sheet, town, explore,
               combat, feed, journal, compendium, referee
               (combat/tactical: the battle on a grid, with its canvas board in board/)
 ```

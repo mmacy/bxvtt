@@ -1,0 +1,30 @@
+.fieldset {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.legend {
+  margin-bottom: var(--space-2);
+  padding: 0;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  color: var(--color-text);
+}
+
+/* The line under the size control. Without its text it takes no space, though it stays for a screen reader to watch. */
+.sizeLine {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-text-subtle);
+}
+
+.sizeLine:empty {
+  position: absolute;
+}
+
+.moreLink {
+  justify-self: start;
+}

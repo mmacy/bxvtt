@@ -1,6 +1,7 @@
 import type { StockingLevel, StockingRoom } from '@bxvtt/shared/protocol';
 import { describe, expect, it } from 'vitest';
-import { roomNotes, settingLabel, stockingCounts } from './stocking';
+import { settingLabel } from './rollValues';
+import { roomNotes, stockingCounts } from './stocking';
 
 function room(overrides: Partial<StockingRoom>): StockingRoom {
   return {
