@@ -7,6 +7,7 @@ import { LIMITS } from '@bxvtt/shared/protocol';
 import { AdventureCatalog, registerAdventureRoutes } from './adventures';
 import { registerAnnotationRoutes } from './annotations';
 import { Auth } from './auth';
+import { AwayService, registerAwayRoutes } from './away';
 import { registerCatalogRoutes } from './catalogs';
 import { BxapiJanitor } from './cleanup';
 import { BxapiClient } from './bxapi';
@@ -155,7 +156,7 @@ export async function createServer(config: Config): Promise<Server> {
   ctx.tables = new TableStore(ctx);
   ctx.hub = new Hub(
     (tableId, userId) => ctx.tables.roleOf(tableId, userId),
-    (tableId) => ctx.hub.broadcast(tableId, { type: 'presence', presence: ctx.hub.presence(tableId) }),
+    (tableId) => ctx.away.announce(tableId),
     (tableId, message) => {
       if (ctx.tables.isRefereed(tableId)) return true;
       try {
@@ -168,6 +169,8 @@ export async function createServer(config: Config): Promise<Server> {
       }
     },
   );
+  ctx.away = new AwayService(ctx);
+  app.addHook('onClose', async () => ctx.away.close());
   ctx.characters = new CharacterStore(ctx);
   ctx.feed = new FeedStore(ctx);
   ctx.adventures = new AdventureCatalog(ctx);
@@ -264,6 +267,7 @@ export async function createServer(config: Config): Promise<Server> {
   registerAnnotationRoutes(app, ctx);
   registerNotesRoutes(app, ctx);
   registerRejoinRoutes(app, ctx);
+  registerAwayRoutes(app, ctx);
   registerWebSocket(app, ctx);
 
   // Clean up what bxapi no longer needs, at startup and every hour, without holding up the start.

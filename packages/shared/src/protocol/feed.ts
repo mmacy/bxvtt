@@ -217,6 +217,17 @@ export const HitPointsBefore = z.object({
 /** A party member's hit points before a command. */
 export type HitPointsBefore = z.infer<typeof HitPointsBefore>;
 
+/** A declaration that one person made for a member whom another person plays. */
+export const StoodIn = z.object({
+  member_id: z.string(),
+  /** Who declared. */
+  user_id: UserId,
+  /** Who plays the member. */
+  for_user_id: UserId,
+});
+/** A declaration that one person made for a member whom another person plays. */
+export type StoodIn = z.infer<typeof StoodIn>;
+
 /**
  * The result of an accepted command. `events` and `messages` are projected for the reader: a player's copy
  * holds only player events. `command_type` is `null` in a player's copy of a referee command, and of any
@@ -259,6 +270,16 @@ export const GameEntry = FeedEntryBase.extend({
    * the type so that older fixtures still compile.
    */
   actor_id: z.string().nullable().optional(),
+  /**
+   * In a game with no referee, the player of `actor_id` when someone else gave the order: the entry's user stood in for
+   * them. Missing when the entry's user plays the member, and when the member has no player.
+   */
+  for_user_id: UserId.optional(),
+  /**
+   * In a game with no referee, the declarations of the round that someone made for another player's member. Missing on an
+   * entry with none.
+   */
+  stood_in: z.array(StoodIn).optional(),
   /**
    * The experience each member really gained by the command, by member ID, from the player view before and after
    * it: only members whose experience changed. osrlib's `xp_awarded` states the award before a cap (one award
@@ -306,7 +327,10 @@ export const GameEntry = FeedEntryBase.extend({
  * and the entry's user is who acted. `adventure_uploaded` (referees only) has the `params` `adventure_id` and `name`
  * of an adventure the entry's user added, and `source` `"rolled"` when the user rolled it as a dungeon. A notice
  * stored before `source` existed has none and reads as an upload. `stocking_read` (referees only) has the `params` `adventure_id` and `name` of a
- * rolled dungeon whose stocking the entry's user read, which ends its being unread.
+ * rolled dungeon whose stocking the entry's user read, which ends its being unread. In a game with no referee,
+ * `member_away` and `member_back` say that the user in `params.user_id` is away or is back. `member_away` has
+ * `characters`, the names of the living members whose orders the others may give now, such as "Garrick and Wren", or no
+ * such param when the user has none.
  */
 export const SystemNoticeCode = z.enum([
   'member_joined',
@@ -325,6 +349,8 @@ export const SystemNoticeCode = z.enum([
   'character_withdrawn',
   'character_declined',
   'stocking_read',
+  'member_away',
+  'member_back',
 ]);
 /** What a system notice reports. */
 export type SystemNoticeCode = z.infer<typeof SystemNoticeCode>;

@@ -7,8 +7,14 @@ import { USER_COLORS } from '@bxvtt/shared/protocol';
 import { Database, SCHEMA_VERSION } from './db';
 import { standardRuleset } from './rulesets';
 
-/** Takes out what layout version 18 added. */
-const UNDO_VERSION_18 = `
+/** Takes out what layout version 19 added. */
+const UNDO_VERSION_19 = `
+  ALTER TABLE declarations DROP COLUMN for_user_id;
+  ALTER TABLE tactical_declarations DROP COLUMN for_user_id;
+`;
+
+/** Takes a new database back to layout version 17, before ready-made parties. */
+const UNDO_VERSION_18 = `${UNDO_VERSION_19}
   DROP INDEX characters_by_table;
   ALTER TABLE characters DROP COLUMN table_id;
   ALTER TABLE tables DROP COLUMN ready_made_size;
@@ -450,6 +456,26 @@ describe('the database layout', () => {
     ]);
     // A character from before belongs to the person who made it.
     expect(db.get('SELECT table_id FROM characters')).toEqual({ table_id: null });
+    db.close();
+  });
+
+  it('adds whom a declaration is for to a version 18 database, and keeps its declarations', () => {
+    new Database(dir).close();
+    const raw = new DatabaseSync(join(dir, 'bxvtt.db'));
+    raw.exec(`${UNDO_VERSION_19}
+      INSERT INTO users (id, name, color, token_hash, created_at) VALUES ('usr_1', 'Rhea', '#e69f00', 'h', 'now');
+      INSERT INTO tables (id, name, invite_code, created_by, created_at, party_control, auto_resolve, autosave)
+        VALUES ('tbl_1', 'Barrow', 'code', 'usr_1', 'now', 'anyone', 1, 1);
+      INSERT INTO declarations (table_id, session_id, member_id, round, declaration_json, user_id, updated_at)
+        VALUES ('tbl_1', 'ses_1', 'character-0001', 0, '{}', 'usr_1', 'now');
+      PRAGMA user_version = 18;`);
+    raw.close();
+    const db = new Database(dir);
+    expect(db.get('PRAGMA user_version')).toEqual({ user_version: SCHEMA_VERSION });
+    expect(db.get('SELECT user_id, for_user_id FROM declarations')).toEqual({
+      user_id: 'usr_1',
+      for_user_id: null,
+    });
     db.close();
   });
 

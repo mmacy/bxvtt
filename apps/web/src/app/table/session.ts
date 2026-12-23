@@ -77,6 +77,9 @@ export function announceNotice(code: string): void {
   show(text.title, { description: text.description, id: `notice-${code}` });
 }
 
+/** The events that show that a person is using the page. */
+const INPUT_EVENTS = ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart'] as const;
+
 function openSession(tableId: string, token: string): Entry {
   const connection = new TableConnection({ token, tableId });
   let lastResync = 0;
@@ -109,6 +112,11 @@ function openSession(tableId: string, token: string): Entry {
     }
     if (message.type === 'notice') announceNotice(message.code);
   });
+  // A game with no referee tells who is away by how long ago each person did something.
+  const noteInput = () => connection.noteInput();
+  noteInput();
+  for (const event of INPUT_EVENTS)
+    window.addEventListener(event, noteInput, { passive: true, capture: true });
   connection.connect();
 
   const session: TableSession = { tableId, store, connection };
@@ -119,6 +127,7 @@ function openSession(tableId: string, token: string): Entry {
     dispose: () => {
       offStatus();
       offAny();
+      for (const event of INPUT_EVENTS) window.removeEventListener(event, noteInput, { capture: true });
       for (const timer of pingTimers) clearTimeout(timer);
       connection.close();
     },

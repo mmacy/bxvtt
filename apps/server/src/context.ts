@@ -1,6 +1,7 @@
 import type { FastifyBaseLogger } from 'fastify';
 import type { AdventureCatalog } from './adventures';
 import type { Auth } from './auth';
+import type { AwayService } from './away';
 import type { BxapiClient } from './bxapi';
 import type { CharacterStore } from './characters';
 import type { BxapiJanitor } from './cleanup';
@@ -31,6 +32,8 @@ export interface Context {
   characters: CharacterStore;
   feed: FeedStore;
   hub: Hub;
+  /** Who is away from each game with no referee. */
+  away: AwayService;
   rules: RulesCache;
   /** The adventures that a table can play. */
   adventures: AdventureCatalog;

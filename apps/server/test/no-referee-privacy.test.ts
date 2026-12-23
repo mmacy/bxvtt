@@ -39,6 +39,7 @@ const ROUTES: Record<string, 'member' | 'starter' | 'referee'> = {
   'DELETE /api/tables/:tableId': 'starter',
   'POST /api/tables/:tableId/invite-code': 'member',
   'POST /api/tables/:tableId/leave': 'member',
+  'PUT /api/tables/:tableId/away': 'member',
   'PATCH /api/tables/:tableId/members/:userId': 'referee',
   'DELETE /api/tables/:tableId/members/:userId': 'starter',
   'POST /api/tables/:tableId/roster': 'member',
@@ -79,6 +80,7 @@ const ROUTES: Record<string, 'member' | 'starter' | 'referee'> = {
   'POST /api/tables/:tableId/game/declarations/preview': 'member',
   'POST /api/tables/:tableId/game/declarations/check': 'member',
   'POST /api/tables/:tableId/game/declarations/resolve': 'member',
+  'POST /api/tables/:tableId/game/declarations/hold-for-away': 'member',
   'GET /api/tables/:tableId/game/tactical': 'member',
   'PUT /api/tables/:tableId/game/tactical/declarations/:memberId': 'member',
   'DELETE /api/tables/:tableId/game/tactical/declarations/:memberId': 'member',
@@ -410,6 +412,9 @@ describe('what the members of a game with no referee receive', () => {
           },
         ]);
         await alice.client.getDeclarations(tableId);
+        await bob.client.setAway(tableId, true);
+        await alice.client.holdForAway(tableId, 0);
+        await bob.client.setAway(tableId, false);
         // The round doesn't resolve by itself this time, so a member resolves it.
         vi.spyOn(server.server.ctx.game, 'executeLocked').mockRejectedValueOnce(new Error('No answer.'));
       }

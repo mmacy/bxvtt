@@ -635,6 +635,7 @@ export class TableStore {
         userId,
       );
     });
+    this.ctx.away.forgetMember(tableId, userId);
     // A request to come back as the member, or one only the member could have approved, has nobody to use it.
     this.ctx.rejoin.membersChanged(tableId);
   }

@@ -99,6 +99,14 @@ export function systemSentence(entry: SystemEntry, nameOf: NameOf, ctx: TextCont
       return `${actor} withdraws ${param(entry, 'name') ?? 'a character'}.`;
     case 'character_declined':
       return `${actor} declines ${param(entry, 'name') ?? 'a character'}.`;
+    case 'member_away': {
+      const characters = param(entry, 'characters');
+      return characters === null
+        ? `${subject} is away.`
+        : `${subject} is away. Anyone here can give orders for ${characters}.`;
+    }
+    case 'member_back':
+      return `${subject} is back.`;
     case 'caller_changed':
       return param(entry, 'user_id') === null
         ? 'The party no longer has a caller.'

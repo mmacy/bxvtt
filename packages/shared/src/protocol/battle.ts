@@ -169,6 +169,11 @@ export const DeclarationsState = z.object({
   /** Who saved each declaration, keyed by member ID. */
   declared_by: z.record(z.string(), UserId),
   /**
+   * Whom each declaration was made for, by member ID, when someone other than the member's player made it in a game with
+   * no referee. Missing when nobody stood in for anyone.
+   */
+  declared_for: z.record(z.string(), UserId).optional(),
+  /**
    * Why the session would refuse the stored declarations, from bxapi's battle round preview, or an empty list
    * when it would accept them. A refused declaration stays stored, because whether it works can depend on the
    * moves the others declare. The server previews the stored declarations whenever it builds this state, so
@@ -371,6 +376,18 @@ export const ResolveRoundRequest = z.strictObject({
 });
 /** Body of `POST /api/tables/{table_id}/game/declarations/resolve`. */
 export type ResolveRoundRequest = z.infer<typeof ResolveRoundRequest>;
+
+/**
+ * Body of `POST /api/tables/{table_id}/game/declarations/hold-for-away`, in a game with no referee. Anyone who is here
+ * may send it. The server declares `hold` for each member who has no declaration, or one that bxapi would refuse, and
+ * whose player is away or who has no player. It never declares for a member whose player is here. Pass the `round` of the
+ * state the user acted on, so a second click can't declare for the next round.
+ */
+export const HoldForAwayRequest = z.strictObject({
+  round: z.number().int().min(0).optional(),
+});
+/** Body of `POST /api/tables/{table_id}/game/declarations/hold-for-away`. */
+export type HoldForAwayRequest = z.infer<typeof HoldForAwayRequest>;
 
 /**
  * Response of `POST /api/tables/{table_id}/game/declarations/resolve`. When bxapi refuses the round, `accepted`

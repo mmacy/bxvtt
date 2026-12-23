@@ -133,6 +133,7 @@ Both causes reach every member with the same code and `detail`, and neither name
 | `DELETE /tables/{t}` | `deleteTable(tableId)` | Referee | `204` |
 | `POST /tables/{t}/invite-code` | `regenerateInviteCode(tableId)` | Referee | `RefereeTableDetail` |
 | `POST /join` | `joinTable(code)` | User (rate-limited) | `TableDetail` |
+| `PUT /tables/{t}/away` | `setAway(tableId, away)` | Member of a game with no referee, for themselves | `Presence`. `404 not_found` at a refereed table. See [People who are away](#people-who-are-away). |
 | `POST /tables/{t}/leave` | `leaveTable(tableId)` | Table member (except sole referee while others remain) | `204` |
 | `PATCH /tables/{t}/members/{user_id}` | `setMemberRole(tableId, userId, role)` | Referee | `TableDetail` |
 | `DELETE /tables/{t}/members/{user_id}` | `removeMember(tableId, userId)` | Referee | `TableDetail` |
@@ -197,6 +198,7 @@ Every route that answers with a `TableDetail` builds it for the caller's role af
 | `POST /tables/{t}/game/declarations/check` | `checkDeclaration(tableId, memberId, declaration)` | The user who gives the member's orders, or a referee | `DeclarationCheck` |
 | `POST /tables/{t}/game/declarations/resolve` | `resolveRound(tableId, fillWithHold?)` | Party-command sender (early fill requires referee) | `ResolveRoundResult` |
 | `GET /tables/{t}/game/battle-end` | `getBattleEnd(tableId)` | Table member | `BattleEnd` (the player view's encounter and party just before the command that ended the last battle, while that command is the game's newest) or `null`. The server holds it in memory, so it is `null` after a restart. |
+| `POST /tables/{t}/game/declarations/hold-for-away` | `holdForAway(tableId, round?)` | Member of a game with no referee who is present | `DeclarationsState`. `404 not_found` at a refereed table. See [People who are away](#people-who-are-away). |
 | `GET /tables/{t}/game/tactical` | `getTactical(tableId)` | Table member | `TacticalState` or `null` outside a tactical battle |
 | `PUT /tables/{t}/game/tactical/declarations/{member_id}` | `declareTactical(tableId, memberId, decl)` | The user who gives the member's orders, or a referee | `TacticalState`. `{}` is a valid declaration. |
 | `DELETE /tables/{t}/game/tactical/declarations/{member_id}` | `clearTacticalDeclaration(tableId, memberId)` | The user who gives the member's orders, or a referee | `TacticalState` |
@@ -294,11 +296,11 @@ Clients send `auth` as their first frame within 10 seconds of connecting. `Table
 | Direction | `type` | Payload fields |
 | --- | --- | --- |
 | Client to server | `auth` | `token`, `table_id`, optional `feed_after` (`seq` cursor). |
-| Client to server | `heartbeat` | Empty keepalive frame (sent every 20 seconds by `TableConnection`). |
+| Client to server | `heartbeat` | Keepalive frame (sent every 20 seconds by `TableConnection`), with the optional `idle_ms`, the milliseconds since the last input in the tab. |
 | Client to server | `ping` | `dungeon_id`, `level_number`, `x`, `y` cell coordinates. |
 | Client to server | `resync` | Optional `feed_after`; requests a fresh `snapshot`. |
 | Server to client | `snapshot` | `user`, `role`, `table`, `presence`, `game`, `declarations`, `tactical`, `feed`, `annotations`, `notes`, `server_time`, and `rejoin_requests` (referees only). |
-| Server to client | `presence` | `presence.online` list of connected user IDs. |
+| Server to client | `presence` | `presence.online` list of connected user IDs. A game with no referee also has `presence.away` and `presence.long_waits`. |
 | Server to client | `table` | Complete updated `TableDetail`, built for the recipient's current role (`invite_code` for referees only). |
 | Server to client | `game` | Complete role-projected `GameState`, or `null` in the lobby. |
 | Server to client | `feed` | Single new `FeedEntry` visible to the recipient. |
@@ -442,6 +444,27 @@ A full party gives `422 party_invalid` for `offer_retainer` and `join_party`, as
 - **Who may remove:** a referee may remove any member. A player may remove only a player character in their own seat, in `town`, or while `exploring` when the member has `dead` in `conditions`. A player may also remove a dead retainer or companion whose orders they gave, but not a living one, because a retainer leaves with `dismiss_retainer`. `remove_member` is a referee command, so the server checks these conditions and then sends it for the player. Any other request from a player gets `403 forbidden` with a sentence, such as "You can retire a character only in town.", and the server sends nothing to `bxapi`.
 - **What `bxapi` checks:** the mode for a referee, `give_to`, the last member standing, and an item the adventure needs. Its refusal comes back as `accepted: false` with the rejections, such as `party.remove.same_member` or `party.remove.carries_quest_item`, and nothing changes.
 - **What the table receives:** the same as for an accepted `remove_member` command. The seat goes with the member, the roster entry gets `left_game: true`, and the feed shows `member_removed`, written in the sender's name.
+
+### People who are away
+
+In a game with no referee, `Presence` states who is away and whose orders anyone may give. [People who are away](../architecture.md#people-who-are-away) in the architecture document states the rules. Every member receives a new `presence` frame when one of these lists changes, and the `snapshot` has the same object:
+
+- **`away`:** a list of `{ user_id, since, stepped_away }`. `since` is when the absence began. `stepped_away` is `true` for a person who chose to step away, and only `PUT /api/tables/{t}/away` with `{ "away": false }` ends that. A person can be in `online` and `away` at once, or in neither.
+- **`long_waits`:** the IDs of members for whom the open round has waited five minutes, although their player is present. Anyone present may give their orders until the round ends.
+
+A refereed table's `Presence` has neither field.
+
+Call `noteInput()` on `TableConnection` when the page opens and each time the person moves the pointer, presses a key, or touches the page. Its heartbeats then have `idle_ms`. When the server lists the person as away because their browser was gone or they did nothing, the next call sends a heartbeat at once, which ends the absence. A tab that never reports `idle_ms` counts as one in use.
+
+An order for a member whose player is present gets `403 forbidden` with a sentence such as "Bob plays Odo." Orders in place of a player add these fields, and each one is absent when nobody stood in:
+
+- **`for_user_id`** on a game feed entry: the player of `actor_id`, when the entry's `user_id` stood in for them.
+- **`declared_for`** in `DeclarationsState` and `TacticalState`: the player each declaration was made for, by member ID, beside `declared_by`.
+- **`stood_in`** on the feed entry of a resolved battle round or an opened tactical round: a list of `{ member_id, user_id, for_user_id }`.
+
+`POST /api/tables/{t}/game/declarations/hold-for-away` takes an optional `round`, the `round` of the `DeclarationsState` that the user acted on, and answers `409 revision_conflict` when another round is open. It stores `hold` for each member who has no declaration, or one that `bxapi` refuses, and whose player is away or who has no player. A member whose hold `bxapi` refuses and who can retreat, such as a deserting retainer, retreats instead. The round then resolves if every declarer has declared.
+
+The feed gets a `member_away` notice when a person becomes away during a game and a `member_back` notice when they return, at most one of each for a person in 2 minutes. `params.user_id` identifies the person. `params.characters` on `member_away` has the names of the living members whose orders the others may give, such as "Garrick and Wren", and is absent when there are none.
 
 ### Battle round preview and refusals
 

@@ -38,6 +38,7 @@ import type {
   TacticalDeclarationBody,
   TacticalState,
   PreviewCandidate,
+  Presence,
   PreviewCandidatesResult,
   DiceRollRequest,
   DiceRollResponse,
@@ -367,6 +368,16 @@ export class BxvttClient {
    */
   async leaveTable(tableId: string): Promise<void> {
     await this.request('POST', `/api/tables/${enc(tableId)}/leave`);
+  }
+
+  /**
+   * Steps away from a game with no referee, so the others may give the orders of the user's characters, or comes back.
+   *
+   * @param tableId - The table ID.
+   * @param away - `true` to step away, and `false` to come back.
+   */
+  setAway(tableId: string, away: boolean): Promise<Presence> {
+    return this.request('PUT', `/api/tables/${enc(tableId)}/away`, { body: { away } });
   }
 
   /**
@@ -1230,6 +1241,19 @@ export class BxvttClient {
   resolveRound(tableId: string, fillWithHold = false): Promise<ResolveRoundResult> {
     return this.request('POST', `/api/tables/${enc(tableId)}/game/declarations/resolve`, {
       body: { fill_with_hold: fillWithHold },
+    });
+  }
+
+  /**
+   * Declares `hold` in a game with no referee for each member who hasn't declared and whose player is away, or who has no
+   * player. The round then resolves if everyone has declared.
+   *
+   * @param tableId - The table ID.
+   * @param round - The round the user acted on, as `DeclarationsState.round` states it.
+   */
+  holdForAway(tableId: string, round?: number): Promise<DeclarationsState> {
+    return this.request('POST', `/api/tables/${enc(tableId)}/game/declarations/hold-for-away`, {
+      body: round === undefined ? {} : { round },
     });
   }
 

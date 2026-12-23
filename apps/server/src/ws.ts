@@ -13,8 +13,12 @@ import { addressKey, RateLimiter } from './util';
 
 /** How long a client has to send its `auth` message after the socket opens. */
 const AUTH_TIMEOUT_MS = 10_000;
-/** How often the server pings each socket, and how long a socket may go without answering. */
-const PING_INTERVAL_MS = 30_000;
+/** The close code of a socket that ended with no close frame from the browser. */
+const LOST = 1006;
+/** How often the server pings each socket. The answers say that the person's browser is still there. */
+const PING_INTERVAL_MS = 10_000;
+/** The server drops a socket that answered no ping over this many of them. */
+const PINGS_BEFORE_DROP = 3;
 
 /**
  * Decides whether a WebSocket handshake's `Origin` may connect: the server's own origin, any `localhost` or
@@ -65,7 +69,7 @@ export async function buildSnapshot(
       user,
       role,
       table: ctx.tables.detail(tableId, role),
-      presence: ctx.hub.presence(tableId),
+      presence: ctx.away.presence(tableId),
       game,
       declarations: live === null ? null : await ctx.game.battle.state(live, role),
       tactical: live === null ? null : await ctx.game.tactical.state(live, role),
@@ -105,13 +109,16 @@ export async function buildSnapshot(
 export function registerWebSocket(app: FastifyInstance, ctx: Context): void {
   const alive = new WeakMap<WebSocket, boolean>();
   const sockets = new Set<WebSocket>();
+  let pings = 0;
   const pinger = setInterval(() => {
+    const check = pings % PINGS_BEFORE_DROP === 0;
+    pings += 1;
     for (const socket of sockets) {
-      if (alive.get(socket) === false) {
+      if (check && alive.get(socket) === false) {
         socket.terminate();
         continue;
       }
-      alive.set(socket, false);
+      if (check) alive.set(socket, false);
       socket.ping();
     }
   }, PING_INTERVAL_MS);
@@ -131,8 +138,11 @@ export function registerWebSocket(app: FastifyInstance, ctx: Context): void {
   app.get(WS_PATH, { websocket: true, preValidation: checkOrigin }, (socket, request) => {
     sockets.add(socket);
     alive.set(socket, true);
-    socket.on('pong', () => alive.set(socket, true));
     let connection: Connection | null = null;
+    socket.on('pong', () => {
+      alive.set(socket, true);
+      if (connection !== null) ctx.away.heard(connection.tableId, connection.userId);
+    });
     let user: User | null = null;
     const messages = new RateLimiter({ capacity: 40, windowMs: 2000 });
     const pings = new RateLimiter({ capacity: 5, windowMs: 2000 });
@@ -188,6 +198,8 @@ export function registerWebSocket(app: FastifyInstance, ctx: Context): void {
         return;
       }
       user = found;
+      // Before the hub tells the others, so they hear that the person is back.
+      ctx.away.connected(tableId, found.id, socket);
       connection = ctx.hub.add(socket, tableId, found.id);
       ctx.rejoin.memberOnline(tableId, found.id);
       await deliverSnapshot(connection, found, feedAfter);
@@ -254,6 +266,7 @@ export function registerWebSocket(app: FastifyInstance, ctx: Context): void {
           fail('bad_request', 'The connection is already authenticated.');
           return;
         case 'heartbeat':
+          ctx.away.reported(current.tableId, current.userId, socket, message.idle_ms);
           send({ type: 'heartbeat', server_time: now() });
           return;
         case 'resync':
@@ -279,11 +292,14 @@ export function registerWebSocket(app: FastifyInstance, ctx: Context): void {
       }
     });
 
-    socket.on('close', () => {
+    socket.on('close', (code) => {
       settle();
       clearTimeout(authTimer);
       sockets.delete(socket);
-      if (connection !== null) ctx.hub.remove(connection);
+      if (connection === null) return;
+      // A socket that closed with no close frame was lost, perhaps some time ago.
+      ctx.away.disconnected(connection.tableId, connection.userId, socket, code !== LOST);
+      ctx.hub.remove(connection);
     });
   });
 }
