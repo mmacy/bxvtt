@@ -197,7 +197,7 @@ describe('the notice that the party can’t move', () => {
     expect(card.getByRole('button', { name: 'Lighten purse for Osric' })).toBeInTheDocument();
   });
 
-  it('moves focus to the next row when a row goes, and stays on the square when the last one does', async () => {
+  it('moves focus to the next row when a row goes, and to the next heading when the last one does', async () => {
     const { api, user, game, store } = setup(overloadedTown('referee'));
     const free = (name: string) => {
       const next = structuredClone(store.getState().game ?? game);
@@ -214,7 +214,7 @@ describe('the notice that the party can’t move', () => {
     await waitFor(() => expect(card.getByRole('button', { name: 'Lighten purse for Osric' })).toHaveFocus());
     await user.click(card.getByRole('button', { name: 'Lighten purse for Osric' }));
     await waitFor(() => expect(screen.queryByText("The party can't move")).not.toBeInTheDocument());
-    await waitFor(() => expect(document.body).not.toHaveFocus());
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Town services' })).toHaveFocus());
   });
 
   it('spins only the row that runs, and disables the others while it does', async () => {

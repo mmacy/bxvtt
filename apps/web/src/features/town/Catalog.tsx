@@ -1,7 +1,7 @@
 /** The outfitter's catalog: search, a type filter, sortable columns, and a way to put lots in the cart. */
 import { capitalizeFirst, formatGold, itemTypeLabel, resolveItemNoun } from '@bxvtt/shared/text';
 import { useTextContext } from '@/app';
-import { useMemo, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Banner,
   Button,
@@ -47,6 +47,61 @@ function matches(item: ShopItem, query: string): boolean {
     .split(/\s+/)
     .filter(Boolean)
     .every((word) => haystack.includes(word));
+}
+
+/**
+ * How many of an item the cart has: **Add**, or the count with a button on each side. **Add** and the buttons take each
+ * other's place, so focus moves to the one that replaces the button the reader pressed.
+ */
+function CartCell({ item, lots, onLots }: { item: ShopItem; lots: number; onLots: (lots: number) => void }) {
+  const ctx = useTextContext();
+  const next = useRef<HTMLButtonElement>(null);
+  const pressed = useRef(false);
+  const empty = lots === 0;
+  useLayoutEffect(() => {
+    if (pressed.current) next.current?.focus();
+    pressed.current = false;
+  }, [empty]);
+  const change = (count: number) => {
+    pressed.current = (count === 0) !== empty;
+    onLots(count);
+  };
+  const name = item.summary.name;
+  if (empty)
+    return (
+      <Button
+        ref={next}
+        size="sm"
+        variant="ghost"
+        icon="plus"
+        aria-label={`Add ${name} to the cart`}
+        onClick={() => change(1)}
+      >
+        Add
+      </Button>
+    );
+  const bundle = lotSize(item) > 1;
+  const noun = resolveItemNoun(item.summary.id, ctx, { name });
+  return (
+    <span className={styles.stepper} role="group" aria-label={`${capitalizeFirst(noun.many)} in the cart`}>
+      <IconButton
+        icon="minus"
+        size="sm"
+        label={bundle ? `Remove one lot of ${noun.many}` : `Remove one ${noun.one}`}
+        onClick={() => change(lots - 1)}
+      />
+      <span className={styles.count} aria-live="polite">
+        {lots}
+      </span>
+      <IconButton
+        ref={next}
+        icon="plus"
+        size="sm"
+        label={bundle ? `Add one lot of ${noun.many}` : `Add one ${noun.one}`}
+        onClick={() => change(lots + 1)}
+      />
+    </span>
+  );
 }
 
 export function Catalog({
@@ -127,45 +182,7 @@ export function Catalog({
       width: '132px',
       cell: (item) => {
         const lots = cart[item.summary.id] ?? 0;
-        const name = item.summary.name;
-        const bundle = lotSize(item) > 1;
-        if (lots === 0) {
-          return (
-            <Button
-              size="sm"
-              variant="ghost"
-              icon="plus"
-              aria-label={`Add ${name} to the cart`}
-              onClick={() => onLots(item.summary.id, 1)}
-            >
-              Add
-            </Button>
-          );
-        }
-        const noun = resolveItemNoun(item.summary.id, ctx, { name });
-        return (
-          <span
-            className={styles.stepper}
-            role="group"
-            aria-label={`${capitalizeFirst(noun.many)} in the cart`}
-          >
-            <IconButton
-              icon="minus"
-              size="sm"
-              label={bundle ? `Remove one lot of ${noun.many}` : `Remove one ${noun.one}`}
-              onClick={() => onLots(item.summary.id, lots - 1)}
-            />
-            <span className={styles.count} aria-live="polite">
-              {lots}
-            </span>
-            <IconButton
-              icon="plus"
-              size="sm"
-              label={bundle ? `Add one lot of ${noun.many}` : `Add one ${noun.one}`}
-              onClick={() => onLots(item.summary.id, lots + 1)}
-            />
-          </span>
-        );
+        return <CartCell item={item} lots={lots} onLots={(next) => onLots(item.summary.id, next)} />;
       },
     },
   ];

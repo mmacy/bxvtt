@@ -8,7 +8,7 @@ import {
   healingServiceLabel,
 } from '@bxvtt/shared/text';
 import type { MemberView, PlayerView } from '@bxvtt/shared/bxapi';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import {
   canSendCommand,
   toParamMap,
@@ -20,7 +20,7 @@ import {
 } from '@/app';
 import { Badge, Banner, Button, CoinPurse, ConditionChip, EmptyState, HpBar, Panel } from '@/ui';
 import { readInventory, readPurse } from './inventory';
-import { memberStatus, neediestFirst } from './members';
+import { memberStatus } from './members';
 import { MemberChooser, PlaceHeader } from './parts';
 import { usePlaceTitle, useTownServices } from './hooks';
 import { useTownUi } from './townUi';
@@ -93,7 +93,6 @@ export function Temple() {
   const permissionContext = usePermissionContext();
   const ctx = useTextContext();
   const { send, pending } = useSendCommand();
-  // Each visit opens on the member who needs the temple most.
   const [patientId, setPatientId] = useState<string | null>(null);
   const setSection = useTownUi((s) => s.setSection);
   const services = useTownServices();
@@ -104,12 +103,16 @@ export function Temple() {
   } | null>(null);
 
   const prices = view?.town_healing_prices ?? {};
-  const ordered = useMemo(() => neediestFirst(party), [party]);
   const canAct = (member: MemberView) => canSendCommand(permissionContext, 'purchase_healing', member.id);
+  // The view says whom the temple can treat, and nothing says who needs it most. So each visit opens on the first member in
+  // marching order whom the temple can treat.
+  const canTreat = (member: MemberView) =>
+    serviceRows(view, member.id).some((row) => row.rejections?.length === 0);
   const patient =
-    ordered.find((member) => member.id === patientId) ??
-    ordered.find((member) => canAct(member).allowed) ??
-    ordered[0] ??
+    party.find((member) => member.id === patientId) ??
+    party.find((member) => canAct(member).allowed && canTreat(member)) ??
+    party.find((member) => canAct(member).allowed) ??
+    party[0] ??
     null;
   const funds = view?.town_healing_funds_gp ?? null;
 
@@ -168,7 +171,7 @@ export function Temple() {
         <span className={styles.label}>Patient</span>
         <MemberChooser
           label="Patient"
-          members={ordered}
+          members={party}
           value={patient.id}
           onChange={setPatientId}
           meta={(member) => {

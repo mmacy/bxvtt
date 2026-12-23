@@ -28,37 +28,6 @@ export function memberStatus(member: MemberView): MemberStatus {
   };
 }
 
-/** Lower numbers sort first: the dead, then the afflicted, then the hurt, then everyone else. */
-function urgency(member: MemberView): number {
-  const status = memberStatus(member);
-  if (status.dead) return 0;
-  if (status.afflictions.length > 0) return 1;
-  if (status.hurt) return 2;
-  return 3;
-}
-
-function lostHitPoints(member: MemberView): number {
-  return memberStatus(member).hurt ? member.max_hp - member.current_hp : 0;
-}
-
-/**
- * Orders members for the temple: the dead, the afflicted, and the hurt come first. Among the hurt, whoever lost the most
- * hit points comes first, and marching order breaks ties.
- *
- * @param party - The party in marching order.
- */
-export function neediestFirst(party: readonly MemberView[]): MemberView[] {
-  return party
-    .map((member, index) => ({ member, index }))
-    .sort(
-      (a, b) =>
-        urgency(a.member) - urgency(b.member) ||
-        lostHitPoints(b.member) - lostHitPoints(a.member) ||
-        a.index - b.index,
-    )
-    .map((entry) => entry.member);
-}
-
 /** The conditions whose label doesn't follow "is", as the feed words them. */
 const IS_WORDS: Record<string, string> = { lycanthropy_incubation: 'infected with lycanthropy' };
 
@@ -74,12 +43,11 @@ function stateSentence(names: readonly string[], state: string): string {
  * of a sentence are in marching order.
  *
  * @param party - The party in marching order.
- * @param options - `dead: false` leaves the dead out, where they're listed beside the sentences.
  */
-export function healthLines(party: readonly MemberView[], { dead = true } = {}): string[] {
+export function healthLines(party: readonly MemberView[]): string[] {
   const states = new Map<string, string[]>();
   const add = (state: string, name: string) => states.set(state, [...(states.get(state) ?? []), name]);
-  if (dead) for (const member of party) if (memberStatus(member).dead) add('dead', member.name);
+  for (const member of party) if (memberStatus(member).dead) add('dead', member.name);
   const living = party.filter((member) => !memberStatus(member).dead);
   for (const member of living)
     for (const condition of member.conditions)

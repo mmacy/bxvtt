@@ -5,7 +5,7 @@ import { PrepareSpellsDialog } from '@/features/sheet';
 import { useRest, type StepResult } from './RestAndPrepare';
 import type { SpellPlan } from './spellPlans';
 
-const DONE: StepResult = { ok: true, lines: [] };
+const DONE: StepResult = { ok: true };
 
 /** A caster whose spells the reader is choosing. */
 interface Choosing {

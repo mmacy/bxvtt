@@ -109,13 +109,12 @@ Between trips into the dungeon, each player buys and equips gear for their chara
 
 ### Come home
 
-When the party returns from the dungeon, everyone arrives on the town square, whatever page they left from. The card at the top of the square, such as **Back in Hollin Ferry**, has up to three parts:
+When the party returns from the dungeon, everyone arrives on the town square, whatever page they left from. The card at the top of the square, such as **Back in Hollin Ferry**, has up to two parts:
 
 - **Experience:** How much came from treasure and from monsters, and what each member gained. A member who gained a level has a badge, such as **Level 2**. Select it to read what the level brought.
-- **Fallen:** Who died.
-- One sentence for each condition, such as "Clarence is diseased.", and one for who is hurt.
+- **Fallen:** Who is dead.
 
-The card stays until you select **Close** or the party sets out.
+The card stays until you select **Close** or the party sets out. A return that brought no experience, with everyone alive, has no card. **Ready for the dungeon?**, lower on the square, says who is hurt or has a condition.
 
 ### Places in town
 
@@ -144,7 +143,7 @@ The **Ready for the dungeon?** card starts with who is hurt or has a condition, 
 ### Heal and recover at the temple
 
 1. Select **Visit** on the temple's card (`T`).
-2. Choose a character under **Patient**. The page opens on the character who needs the temple most.
+2. Choose a character under **Patient**. The page opens on the first character in marching order that the temple can treat.
 3. Select **Buy** beside a temple service: **Cure light wounds**, **Cure paralysis**, **Cure serious wounds**, **Cure disease**, **Neutralize poison**, **Remove curse**, or **Raise dead**.
 
 The services the patient can use come first. A **Buy** button is unavailable when the temple can't help the patient, with the reason on hover and keyboard focus, such as "Tinks already has all their hit points." or "Flarg has been dead too long for any temple cleric to raise." The temple sends a cleric of the level each service needs, so raise dead reaches as far back as any temple cleric can.
@@ -161,7 +160,7 @@ When a sale could leave a member carrying too much to move, a line under **Selec
 
 Coins weigh the same whatever their metal, so changing many small coins into a few large ones lightens a purse. Exchanging works only in town.
 
-- **Lighten purse:** When a member carries too much to move, the town square and the treasure buyers' page show **The party can't move**, with a row for each overloaded member and a **Lighten purse** button for each member you play. The button changes every coin in that member's purse into the fewest coins of the same value. When **Lighten purse** can't free a member, the row says that the coins are now (or already) the fewest they can be and offers **Open inventory**, because giving coins or gear to a member who can carry more is the next step. A member who is overloaded by gear alone has no coins to exchange, so the row offers **Open inventory** from the start. After you choose a button with the keyboard and its row goes away, focus moves to the next row's button, or to the next control on the page when no row is left.
+- **Lighten purse:** When a member carries too much to move, the town square and the treasure buyers' page show **The party can't move**, with a row for each overloaded member and a **Lighten purse** button for each member you play. The button changes every coin in that member's purse into the fewest coins of the same value. When **Lighten purse** can't free a member, the row says that the coins are now (or already) the fewest they can be and offers **Open inventory**, because giving coins or gear to a member who can carry more is the next step. A member who is overloaded by gear alone has no coins to exchange, so the row offers **Open inventory** from the start. After you choose a button with the keyboard and its row goes away, focus moves to the next row's button, or to the next heading on the page when no row is left.
 - **Exchange:** Select **Exchange** beside the coins in the outfitter's cart, for the character you shop for, or beside **Treasure** on the character sheet, to choose which coins to change and what to change them into. The dialog starts with the whole purse chosen and **Fewest coins** selected. When the coins don't exchange into a whole number of the coin you choose, the dialog says so and offers the amount that does, such as **Exchange 10 gp**.
 
 A referee can exchange coins for any member. A player can exchange coins only for the members they play.
@@ -176,7 +175,7 @@ Select **Rest** in the bar under the town, or **Visit** on the inn's card (`Shif
 - **Rest for a night:** Casters can prepare spells.
 - **Rest for a full day:** Casters can prepare spells. The party recovers hit points.
 
-After a rest at the inn, the page reports the hit points each character recovered. The story says when the rest ends, such as "The party rests until 16:00." Under **Spells and gear**, each character's row shows their level and class, and for a character with spells to prepare how many spells are in the spell book and how many are memorized, such as "Level 1 magic-user, 1 in spell book, none memorized". Select **Open spells** in that row (or use the **Party** panel) to prepare spells on the character sheet. For anyone else, the button is **Open sheet**.
+After a rest at the inn, the page reports the hit points each character recovered. The story says when the rest ends, such as "The party rests until Day 1, 16:00." Under **Spells and gear**, each character's row shows their level and class, and for a character with spells to prepare how many spells are in the spell book and how many are memorized, such as "Level 1 magic-user, 1 in spell book, none memorized". Select **Open spells** in that row (or use the **Party** panel) to prepare spells on the character sheet. For anyone else, the button is **Open sheet**.
 
 ### Hire retainers
 

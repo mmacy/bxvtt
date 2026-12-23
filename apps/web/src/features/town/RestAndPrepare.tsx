@@ -41,7 +41,7 @@ export function describeChanges(before: PlayerView | null, after: PlayerView): s
 }
 
 /** What came of a rest or a preparation. `message` is the reason it failed, or `null` when a notice already says it. */
-export type StepResult = { ok: true; lines: string[] } | { ok: false; message: string | null };
+export type StepResult = { ok: true } | { ok: false; message: string | null };
 
 /**
  * Sends `rest` and records what happened for the rest page.
@@ -57,12 +57,18 @@ export function useRest(): { rest: (kind: string) => Promise<StepResult>; pendin
     async (kind: string): Promise<StepResult> => {
       const result = await send({ command_type: 'rest', kind }, { display: 'inline' });
       if (result.status === 'accepted') {
-        const lines = describeEvents(result.result.events, ctx, {
-          messages: result.result.messages,
-          only: 'player',
-        }).map((line) => line.text);
-        setReport({ changes: describeChanges(before, result.result.game.view), lines, error: null });
-        return { ok: true, lines };
+        const { view } = result.result.game;
+        // The clock after the rest, so the line says when it ended, as the story does.
+        const lines = describeEvents(
+          result.result.events,
+          { ...ctx, entryRounds: view.clock_rounds },
+          {
+            messages: result.result.messages,
+            only: 'player',
+          },
+        ).map((line) => line.text);
+        setReport({ changes: describeChanges(before, view), lines, error: null });
+        return { ok: true };
       }
       if (result.status === 'conflict') return { ok: false, message: null };
       setReport({ changes: [], lines: [], error: result.message });

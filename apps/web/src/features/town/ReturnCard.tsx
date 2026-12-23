@@ -4,7 +4,7 @@ import { PersonToken, useParty, usePlayerView } from '@/app';
 import { Badge, Button, Card, Icon, SectionLabel } from '@/ui';
 import { LevelGainRows } from '@/features/sheet';
 import type { Homecoming, MemberGain } from './homecoming';
-import { healthLines, memberStatus } from './members';
+import { memberStatus } from './members';
 import styles from './ReturnCard.module.css';
 
 /** One member's experience. The badge of a member who gained a level opens what the level brought. */
@@ -41,8 +41,9 @@ function GainRow({ gain }: { gain: MemberGain }) {
 }
 
 /**
- * What the party's return to town brought: the experience and where it came from, the levels, the dead, and who is hurt or
- * has a condition. It's the first thing on the square until the reader closes it or the party sets out.
+ * What the party's return to town brought: the experience and where it came from, the levels, and the dead. It's the first
+ * thing on the square until the reader closes it or the party sets out. A return that brought none of these has no card.
+ * The checklist on the same page says who is hurt or has a condition, beside the way to the temple.
  */
 export function ReturnCard({ homecoming, onClose }: { homecoming: Homecoming; onClose: () => void }) {
   const view = usePlayerView();
@@ -50,12 +51,13 @@ export function ReturnCard({ homecoming, onClose }: { homecoming: Homecoming; on
   const titleId = useId();
   const { sources, gains, clockRounds, startHour } = homecoming;
   const fallen = party.filter((member) => memberStatus(member).dead);
-  const health = healthLines(party, { dead: false });
   const rows = [
     ['From treasure', sources?.treasure ?? 0],
     ['From monsters', sources?.monsters ?? 0],
   ] as const;
   const earned = rows.filter(([, amount]) => amount > 0);
+  const experience = earned.length > 0 || gains.length > 0;
+  if (!experience && fallen.length === 0) return null;
   return (
     <section aria-labelledby={titleId} data-return-card="">
       <Card className={styles.card}>
@@ -70,7 +72,7 @@ export function ReturnCard({ homecoming, onClose }: { homecoming: Homecoming; on
             Close
           </Button>
         </div>
-        {(earned.length > 0 || gains.length > 0) && (
+        {experience && (
           <div className={styles.part}>
             <SectionLabel>Experience</SectionLabel>
             <dl className={styles.sources}>
@@ -101,11 +103,6 @@ export function ReturnCard({ homecoming, onClose }: { homecoming: Homecoming; on
             </ul>
           </div>
         )}
-        {health.map((line) => (
-          <p key={line} className={styles.health}>
-            {line}
-          </p>
-        ))}
       </Card>
     </section>
   );

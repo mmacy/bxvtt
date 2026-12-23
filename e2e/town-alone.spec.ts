@@ -33,7 +33,9 @@ test('a person alone comes home hurt, heals, sells, buys, rests, readies a spell
   await test.step('the card shows what the trip brought until it is closed', async () => {
     await expect(back(page)).toContainText('From treasure');
     await expect(back(page)).not.toContainText('From monsters');
-    await expect(back(page)).toContainText('Clarence is hurt.');
+    // The checklist says who is hurt, beside the way to the temple, so the card doesn't.
+    await expect(back(page)).not.toContainText('hurt');
+    await expect(main(page).getByText('Clarence is hurt.')).toHaveCount(1);
     await back(page).getByRole('button', { name: 'Close' }).click();
     await expect(back(page)).toHaveCount(0);
     await page.reload();
@@ -64,7 +66,8 @@ test('a person alone comes home hurt, heals, sells, buys, rests, readies a spell
       .getByRole('group', { name: 'Shopping for' })
       .getByRole('button', { name: /^Lucan Merrow/ })
       .click();
-    await page.getByRole('button', { name: 'Add Rope (50’) to the cart' }).click();
+    await page.getByRole('button', { name: 'Add Rope (50’) to the cart' }).press('Enter');
+    await expect(page.getByRole('button', { name: /^Add one .*rope/ })).toBeFocused();
     await page.getByRole('button', { name: 'Buy for Lucan Merrow' }).click();
     await expect(story(page).getByText(/^Lucan Merrow buys /)).toBeVisible();
     await page.getByRole('button', { name: 'Back to the town square' }).click();
@@ -105,7 +108,7 @@ test('a party that is sick and can’t pay the temple rests, readies a spell, an
   const { page } = wren;
   const { tableId } = await homeFromTheBarrow('sick', wren);
   await openGame(page, tableId);
-  await expect(back(page)).toContainText('Clarence and 3 others are diseased.');
+  await expect(main(page).getByText('Clarence and 3 others are diseased. Clarence is hurt.')).toHaveCount(1);
 
   await main(page).getByRole('button', { name: 'Temple', exact: true }).click();
   const cure = page.getByRole('button', { name: 'Buy cure disease for Clarence' });
@@ -166,6 +169,7 @@ for (const width of [1440, 1100, 770, 390]) {
     await openGame(page, tableId);
     await expect(back(page)).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Marl End', exact: true })).toHaveCount(1);
+    await expect(page.getByText('Six houses and a shrine stand round a duck pond.')).toHaveCount(1);
     await expect(setOut(page)).toBeInViewport({ ratio: 1 });
     await page.getByRole('button', { name: `Buy at ${PLACES.shop}` }).click();
     // The whole row fits, so the button that adds an item is on screen.

@@ -31,8 +31,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 
 - **The town (`@bxvtt/web`):** The town has one column beside the room and the story, and a bar with **Rest** and **Set out** under it.
-  - **Coming home:** A card on the town square shows the experience the trip brought, new levels, the dead, and who is hurt. The town's **Leave town**, **Quests and journal**, and **Recently in town** cards are gone, because the bar, the journal, and the story have what they had.
-  - **The temple:** The page opens on the character who needs it most. **Sell treasure** beside a service that the party can't pay for opens the treasure buyers' page.
+  - **Coming home:** A card on the town square shows the experience the trip brought, new levels, and the dead. The town's **Leave town**, **Quests and journal**, and **Recently in town** cards are gone, because the bar, the journal, and the story have what they had.
+  - **The temple:** The page opens on the first character that the temple can treat, and lists the party in marching order. **Sell treasure** beside a service that the party can't pay for opens the treasure buyers' page.
   - **Spells:** **Rest and prepare** rests the party for a night and prepares its spells. **Prepare spells first** does the same as the party sets out.
   - **Friends:** In a game with no referee, the **Set out** dialog names each friend who has a place in town open, and a friend who was in one sees who set out.
 - **The home page (`@bxvtt/web`):** **Open a link** takes the place of **Join a table**. **Referee a table** opens the form for a new table, and asks for your name if you haven't chosen one. The tables where you're the referee are under **Tables you referee**, and the ones where you play are under **Your games**.
@@ -57,6 +57,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- **Focus in the outfitter (`@bxvtt/web`):** After you press **Add**, keyboard focus moves to the button that adds one more. It went back to the top of the page.
 - **Actions cut off on a narrow screen (`@bxvtt/web`):** The first button of the party's actions is no longer cut off at some window widths.
 - **Hits that need no roll (`@bxvtt/web`):** In a battle on a grid, the board no longer shows **Miss** for a blow that lands without a roll, such as one on a sleeping creature. A blow that lands and can't harm its target shows **No effect**.
 - **The summary of a fight (`@bxvtt/web`):** The summary leaves out the journal entry that the adventure adds when the party first meets the creatures. It showed that entry over a beaten creature. The stage reads the entry to a screen reader when it arrives, also after the reader's own move and while the feed is hidden.

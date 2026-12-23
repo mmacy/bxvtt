@@ -245,7 +245,7 @@ export function PurchaseCard({ report, onDismiss }: { report: PurchaseReport; on
     <section className={styles.report} aria-label={`${report.memberName}'s purchase`}>
       <header className={styles.reportHead}>
         <h3 className={styles.reportTitle}>{`${report.memberName} bought`}</h3>
-        <IconButton icon="close" size="sm" label="Dismiss purchase" onClick={onDismiss} />
+        <IconButton icon="close" size="sm" label="Close" onClick={onDismiss} />
       </header>
       <ul className={styles.reportLines}>
         {report.lines.map((line) => (

@@ -11,7 +11,7 @@ import { describeChanges } from './RestAndPrepare';
 import { spellAdvice, spellAdviceStatus, spellAdviceText } from './SpellAdvice';
 import { makeCaster } from './testKit';
 import { readInventory } from './inventory';
-import { healthLines, neediestFirst, memberStatus } from './members';
+import { healthLines, memberStatus } from './members';
 import { buildCommand, missingRequired, readFields } from './schemaForm';
 import { spellPlan, spellPlanText } from './spellPlans';
 import { parseService, placeName, sectionsOf, townCards } from './services';
@@ -283,7 +283,7 @@ describe('the sentences about health', () => {
     expect(healthLines(members)).toEqual(['Brenna and 2 others are diseased.']);
   });
 
-  it('says who is dead, and leaves the dead out of every other sentence and out where they are listed', () => {
+  it('says who is dead, and leaves the dead out of every other sentence', () => {
     const members = party();
     const [brenna, wren] = members;
     if (!brenna || !wren) throw new Error('The fixture party changed.');
@@ -291,30 +291,20 @@ describe('the sentences about health', () => {
     brenna.current_hp = 0;
     wren.conditions = ['lycanthropy_incubation'];
     expect(healthLines(members)).toEqual(['Brenna is dead.', 'Wren is infected with lycanthropy.']);
-    expect(healthLines(members, { dead: false })).toEqual(['Wren is infected with lycanthropy.']);
   });
 });
 
 describe('members', () => {
-  it('puts whoever lost the most hit points first among the hurt', () => {
+  it('tells the dead, the hurt, and those with a condition apart', () => {
     const party = structuredClone(fixtureSnapshot('town', 'player').game?.view.party ?? []);
-    const [brenna, wren] = party;
-    if (!brenna || !wren) throw new Error('The fixture party changed.');
-    Object.assign(brenna, { max_hp: 8, current_hp: 7 });
-    Object.assign(wren, { max_hp: 8, current_hp: 2 });
-    expect(neediestFirst(party).map((member) => member.name)).toEqual(['Wren', 'Brenna', 'Osric', 'Tamsin']);
-  });
-
-  it('puts the dead, then the afflicted, then the hurt before everyone else', () => {
-    const party = structuredClone(fixtureSnapshot('town', 'player').game?.view.party ?? []);
-    const [brenna, wren, osric, tamsin] = party;
-    if (!brenna || !wren || !osric || !tamsin) throw new Error('The fixture party changed.');
+    const [, wren, osric, tamsin] = party;
+    if (!wren || !osric || !tamsin) throw new Error('The fixture party changed.');
     wren.current_hp = 1;
     osric.conditions = ['poisoned'];
     tamsin.conditions = ['dead'];
-    expect(neediestFirst(party).map((member) => member.name)).toEqual(['Tamsin', 'Osric', 'Wren', 'Brenna']);
     expect(memberStatus(wren)).toMatchObject({ hurt: true, dead: false });
     expect(memberStatus(osric).afflictions).toEqual(['Poisoned']);
+    expect(memberStatus(tamsin)).toMatchObject({ hurt: false, dead: true });
   });
 
   it('names a member’s class as the view states it, and from the catalog for an older view', () => {

@@ -315,8 +315,10 @@ export function useDraftUpkeep(): void {
 
 /**
  * Shows the town square when the game's mode changes to `town` from another mode, as when the party returns from the
- * dungeon, so everyone at the table arrives on the square with its news, whatever page they left from. It changes the page as the game state arrives, before the town renders, so focus stays where it is:
- * the arrival isn't the viewer's own navigation. Mount it where it stays mounted for the whole game.
+ * dungeon, so everyone at the table arrives on the square with its news, whatever page they left from. It also closes a
+ * **Set out** dialog that was open when someone else set out. It changes the page as the game state arrives, before the
+ * town renders, so focus stays where it is: the arrival isn't the viewer's own navigation. Mount it where it stays mounted
+ * for the whole game.
  */
 export function useSquareOnArrival(): void {
   const store = useTableStoreApi();
@@ -325,8 +327,9 @@ export function useSquareOnArrival(): void {
       store.subscribe((state, previous) => {
         const mode = state.game?.mode ?? null;
         const before = previous.game?.mode ?? null;
-        if (mode === 'town' && before !== null && before !== 'town')
-          useTownUi.getState().setSection('square', null, null);
+        if (mode !== 'town' || before === null || before === 'town') return;
+        useTownUi.getState().setSection('square', null, null);
+        useTownUi.getState().setLeaveOpen(false);
       }),
     [store],
   );
@@ -383,11 +386,16 @@ export function useShareOpenPlace(section: TownSection): void {
   }, [store, shares, section, service]);
 }
 
-/** What to call a place that no line of the town's text names, after "is in". */
-const UNNAMED: Partial<Record<ServiceSection, string>> = {
+/**
+ * What to call a place that no line of the town's text names, after "is in". `null` for people for hire, who are in no
+ * place of their own.
+ */
+const UNNAMED: Record<ServiceSection, string | null> = {
   outfitter: 'the outfitter',
   temple: 'the temple',
+  treasure: 'a shop',
   rest: 'the inn',
+  retainers: null,
 };
 
 /** A line for each friend who has a place in town open, such as "Ben is in Ostler's store." */
@@ -403,11 +411,8 @@ export function useFriendsInPlaces(): string[] {
         const line = view?.town_services[activity.service ?? -1];
         const name = line === undefined ? '' : parseService(line).name;
         // "Widow Marl, moneychanger" names a person, and nobody is in one.
-        const place =
-          name !== '' && !name.includes(',')
-            ? nameInSentence(name)
-            : (UNNAMED[activity.place] ?? (view?.town_name || 'town'));
-        return [`${friend.name} is in ${place}.`];
+        const place = name !== '' && !name.includes(',') ? nameInSentence(name) : UNNAMED[activity.place];
+        return place === null ? [] : [`${friend.name} is in ${place}.`];
       }),
     [activities, members, view],
   );
