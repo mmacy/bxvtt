@@ -18,6 +18,7 @@ import type { DeclarationBody, PreviewCandidate } from '@bxvtt/shared/protocol';
 import { describeRejection, groupName, type TextContext } from '@bxvtt/shared/text';
 import { useEffect, useState } from 'react';
 import { getApi, toParamMap, useTableId } from '@/app';
+import { useMemorySession } from './useSnapshots';
 import { candidate, FAILED_ANSWER_MS, judgeCandidates, sharedAnswer, type PreviewCandidates } from './judge';
 import {
   afterTheMove,
@@ -580,7 +581,8 @@ export function useQuickActions(
   scene: Omit<DeclarationScene, 'memberId'> = NO_SCENE,
 ): QuickAnswer {
   const tableId = useTableId();
-  const key = `${tableId}|${state}|${JSON.stringify(lists)}`;
+  // A restored save starts at revision 0 again, so the session tells its answers from the game's before.
+  const key = `${useMemorySession()}|${state}|${JSON.stringify(lists)}`;
   const [answer, setAnswer] = useState<{ key: string; picked: Record<string, QuickAction | null> } | null>(
     null,
   );

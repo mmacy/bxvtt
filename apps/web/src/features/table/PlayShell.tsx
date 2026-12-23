@@ -299,11 +299,13 @@ export function PlayShell() {
 
 /** The page column: the place the party is in, then the story, and in an encounter whom the party meets. */
 function PlayPage({ mode }: { mode: string | null }) {
+  // A restored save is another session, so the encounter starts anew with it.
+  const session = useTableStore((s) => s.game?.session_id);
   return (
     <div className={styles.page}>
       {panel('The room', <RoomBlock />)}
       <div className={styles.pageStory}>{panel('The story', <FeedPanel />)}</div>
-      {mode === 'encounter' && panel('The encounter', <EncounterPanel docked />)}
+      {mode === 'encounter' && panel('The encounter', <EncounterPanel key={session} docked />)}
     </div>
   );
 }

@@ -101,7 +101,12 @@ export function Aftermath({
   const onGrid = useTacticalUi((s) => s.ended !== false);
   const here = useHere();
   const lens = useRefereeLens();
-  const accept = useCallback((entry: GameEntry) => entry.revision === endRevision, [endRevision]);
+  const sessionId = useGame()?.session_id;
+  const [foughtIn] = useState(sessionId);
+  const accept = useCallback(
+    (entry: GameEntry) => entry.revision === endRevision && entry.session_id === foughtIn,
+    [endRevision, foughtIn],
+  );
   const playback = usePlayback(
     played ? { afterSeq, accept, history: true, historyFrom: afterSeq } : { afterSeq, accept },
   );
@@ -111,7 +116,7 @@ export function Aftermath({
   usePublishPlayback(playback, useParty());
   // Once played, the last entry is the history the summary starts from, at `afterSeq` itself.
   const end = feed.find(
-    (e) => e.kind === 'game' && e.revision === endRevision && (played ? e.seq >= afterSeq : e.seq > afterSeq),
+    (e) => e.kind === 'game' && accept(e) && (played ? e.seq >= afterSeq : e.seq > afterSeq),
   );
   const summary = useMemo(() => {
     if (!end) return null;
@@ -131,8 +136,6 @@ export function Aftermath({
   const place = usePartyPlace();
   const [stood] = useState(place);
   // A restore puts another game in its place, where this fight may never have been.
-  const sessionId = useGame()?.session_id;
-  const [foughtIn] = useState(sessionId);
   const moved = place !== stood || sessionId !== foughtIn;
   useEffect(() => {
     if (moved || (mode !== 'exploring' && mode !== 'town')) onClose();
@@ -598,6 +601,7 @@ export function battleJustEnded(state: ReturnType<TableStore['getState']>): bool
   return (
     newest !== undefined &&
     newest.kind === 'game' &&
+    newest.session_id === game.session_id &&
     newest.revision === game.revision &&
     newest.events.some((e) => e.event_type === 'battle_ended') &&
     // A battle that closed quietly before a round resolved, as when the referee broke it off, has no summary.
@@ -621,11 +625,12 @@ export function RestoreAftermath() {
   const feed = useFeed();
   const checked = useRef(false);
   const ready = game !== null && feed.length > 0;
+  const sessionId = game?.session_id ?? '';
   useEffect(() => {
     if (!ready || checked.current) return;
     checked.current = true;
     if (!battleJustEnded(store.getState())) return;
-    const tableId = store.getState().tableId;
+    const { tableId } = store.getState();
     const show = () => {
       if (useCombatStage.getState().aftermath === null && battleJustEnded(store.getState()))
         showAftermath(store, { played: true, restored: true });
@@ -639,7 +644,7 @@ export function RestoreAftermath() {
       .then((end) => {
         if (end !== null && end.end_revision === store.getState().game?.revision)
           recordSnapshot({
-            tableId,
+            sessionId,
             revision: end.revision,
             encounter: end.encounter,
             party: end.party,
@@ -655,6 +660,6 @@ export function RestoreAftermath() {
         clearTimeout(timer);
         show();
       });
-  }, [ready, store]);
+  }, [ready, sessionId, store]);
   return null;
 }

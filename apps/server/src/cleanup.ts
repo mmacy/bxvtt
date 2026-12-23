@@ -31,6 +31,9 @@ const PATHS: Record<BxapiResourceKind, string> = {
  * a game refers to, or a character its owner keeps.
  */
 export class BxapiJanitor {
+  /** The resources from {@link BxapiJanitor.hold} that something still uses. */
+  private readonly held = new Set<string>();
+
   /**
    * @param ctx - The server's services.
    */
@@ -51,14 +54,45 @@ export class BxapiJanitor {
     } catch (error) {
       if (error instanceof BxapiProblem && error.code === 'not_found') return true;
       this.ctx.log.warn({ err: error, kind, id }, 'could not delete a bxapi resource; will try again');
-      this.ctx.db.run(
-        'INSERT OR IGNORE INTO bxapi_garbage (kind, id, added_at) VALUES (?, ?, ?)',
-        kind,
-        id,
-        now(),
-      );
+      this.remember(kind, id);
       return false;
     }
+  }
+
+  /**
+   * Remembers a resource that is needed only for a moment, so the first sweep after the server stops in that moment deletes
+   * it. Call {@link BxapiJanitor.release} when the moment is over.
+   *
+   * @param kind - The kind of resource.
+   * @param id - Its ID.
+   */
+  hold(kind: BxapiResourceKind, id: string): void {
+    this.held.add(id);
+    this.remember(kind, id);
+  }
+
+  /**
+   * Ends a {@link BxapiJanitor.hold}. It deletes the resource, unless something in bxvtt now refers to it.
+   *
+   * @param kind - The kind of resource.
+   * @param id - Its ID.
+   */
+  async release(kind: BxapiResourceKind, id: string): Promise<void> {
+    this.held.delete(id);
+    if (this.stillReachable(kind, id) || (await this.remove(kind, id))) this.unremember(kind, id);
+  }
+
+  private remember(kind: BxapiResourceKind, id: string): void {
+    this.ctx.db.run(
+      'INSERT OR IGNORE INTO bxapi_garbage (kind, id, added_at) VALUES (?, ?, ?)',
+      kind,
+      id,
+      now(),
+    );
+  }
+
+  private unremember(kind: BxapiResourceKind, id: string): void {
+    this.ctx.db.run('DELETE FROM bxapi_garbage WHERE kind = ? AND id = ?', kind, id);
   }
 
   /**
@@ -79,7 +113,7 @@ export class BxapiJanitor {
           tableId,
           sessionId,
         );
-        this.ctx.db.run('DELETE FROM bxapi_garbage WHERE kind = ? AND id = ?', 'session', sessionId);
+        this.unremember('session', sessionId);
       }
     }
   }
@@ -134,11 +168,9 @@ export class BxapiJanitor {
     for (const row of this.ctx.db.all('SELECT kind, id FROM bxapi_garbage')) {
       const kind = str(row, 'kind') as BxapiResourceKind;
       const id = str(row, 'id');
-      if (this.stillReachable(kind, id)) {
-        this.ctx.db.run('DELETE FROM bxapi_garbage WHERE kind = ? AND id = ?', kind, id);
-        continue;
-      }
-      this.ctx.db.run('DELETE FROM bxapi_garbage WHERE kind = ? AND id = ?', kind, id);
+      if (this.held.has(id)) continue;
+      this.unremember(kind, id);
+      if (this.stillReachable(kind, id)) continue;
       if (await this.remove(kind, id)) deleted += 1;
     }
     return deleted;

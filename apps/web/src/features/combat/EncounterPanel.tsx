@@ -141,7 +141,8 @@ export function EncounterPanel({ docked = false }: { docked?: boolean }) {
   if (encounter === null) return null;
   // While a round plays back, the heading, the cards, and the banners show the encounter as it stood before that
   // round, so nothing here runs ahead of the playback. The party's choices read the live view, so the table can act.
-  const before = playback.current !== null ? snapshotBefore(tableId, playback.current.revision) : null;
+  const before =
+    playback.current !== null ? snapshotBefore(sessionId ?? '', playback.current.revision) : null;
   const shown = before?.encounter ?? encounter;
   const gap = shown.pursuit_gap_feet;
   const chase = gap !== null && gap !== undefined;

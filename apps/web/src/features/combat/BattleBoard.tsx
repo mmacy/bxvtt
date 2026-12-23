@@ -39,7 +39,7 @@ import {
   useDeclarations,
   useEncounter,
   useFeed,
-  useGame,
+  playedFeed,
   useFullEquipmentCatalog,
   useIsReferee,
   useIsYours,
@@ -53,7 +53,6 @@ import {
   useRefereeState,
   useRevision,
   useSendDeclaration,
-  useTableId,
   useTableSettings,
   useTableStoreApi,
   useTextContext,
@@ -122,7 +121,7 @@ import { useCombatUi } from './state';
 import { usePlayback, usePlaybackStory, usePublishPlayback } from './usePlayback';
 import { FightLastStanding } from './FightLastStanding';
 import { useOrderGiver, useRoundWaitLine, useWaitingFor, waitingNames } from './waiting';
-import { useRecordSnapshots } from './useSnapshots';
+import { useMemorySession, useRecordSnapshots } from './useSnapshots';
 import styles from './combat.module.css';
 
 const BATTLE_EVENTS = new Set([
@@ -328,13 +327,14 @@ export function BattleBoard() {
   const viewEncounter = useEncounter();
   // The battle, while one runs. A pursuit after the party flees is an encounter, not a battle.
   const liveEncounter = viewEncounter?.in_battle ? viewEncounter : null;
-  const tableId = useTableId();
+  const sessionId = useMemorySession();
   // When the round that ends the battle resolves, the view has no battle any more, but the shell keeps the board
   // on screen while that round plays back. The board then shows the battle as it last stood.
   const lastBattle = useCombatMemory(
     (s) =>
-      s.snapshots.filter((snap) => snap.tableId === tableId && snap.encounter?.in_battle === true).at(-1) ??
-      null,
+      s.snapshots
+        .filter((snap) => snap.sessionId === sessionId && snap.encounter?.in_battle === true)
+        .at(-1) ?? null,
   );
   const encounter = liveEncounter ?? lastBattle?.encounter ?? null;
   const party = useParty();
@@ -380,18 +380,18 @@ export function BattleBoard() {
     // `round` is bxapi's count of resolved rounds, so `previous` is round `round`, and the stored declarations are
     // for round `round + 1`, the one being declared (N-1).
     const round = declarations.round ?? 0;
-    if (declarations.previous) rememberDeclarations(tableId, round, declarations.previous);
+    if (declarations.previous) rememberDeclarations(sessionId, round, declarations.previous);
     const bodies: Record<string, DeclarationBody> = {};
     for (const [memberId, declaration] of Object.entries(declarations.declarations))
       bodies[memberId] = declarationBody(declaration);
-    rememberDeclarations(tableId, round + 1, bodies);
-  }, [declarations, tableId]);
+    rememberDeclarations(sessionId, round + 1, bodies);
+  }, [declarations, sessionId]);
 
   const rememberedDeclarations = useCombatMemory((s) => s.declarations);
   const feed = useFeed();
   const battleStart = useMemo(
     () =>
-      feed
+      playedFeed(feed)
         .filter((e) => e.kind === 'game' && e.events.some((ev) => ev.event_type === 'battle_started'))
         .at(-1)?.seq ?? 0,
     [feed],
@@ -417,9 +417,10 @@ export function BattleBoard() {
   const accept = useCallback(
     (entry: GameEntry) =>
       isRound(entry) &&
+      entry.session_id === sessionId &&
       (revision === null || entry.revision <= revision) &&
       (!waitForDeclarations || entry.revision <= (declaredHigh ?? 0)),
-    [revision, waitForDeclarations, declaredHigh],
+    [sessionId, revision, waitForDeclarations, declaredHigh],
   );
   const afterSeq = useOpening();
   const playback = usePlayback({
@@ -511,7 +512,6 @@ export function BattleBoard() {
   // When the battle ends and its last round has played, the summary takes the board's place over the map. A battle
   // that ends before a round resolves, as when the referee breaks it off, closes as an encounter with no battle does.
   // A layout cleanup runs while the board is still in the page, so it can tell whether focus was inside it.
-  const sessionId = useGame()?.session_id ?? null;
   useLayoutEffect(() => {
     const afterSeq = store.getState().modeStartSeq;
     openEncounter();
@@ -642,7 +642,7 @@ export function BattleBoard() {
     if (lockedRound === null) return null;
     if (declarations?.previous && (declarations.round ?? 0) === lockedRound)
       return declarations.previous[memberId] ?? null;
-    const remembered = rememberedDeclarations[`${tableId}:${memberId}`];
+    const remembered = rememberedDeclarations[`${sessionId}:${memberId}`];
     return remembered?.round === lockedRound ? remembered.declaration : null;
   };
   // Who declared in the round on screen in place of a member's own player.

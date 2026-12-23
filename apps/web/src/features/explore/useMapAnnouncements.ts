@@ -5,7 +5,7 @@
 import type { Annotation, FeedEntry, GameEvent } from '@bxvtt/shared/protocol';
 import { describeEvent, emptyContext } from '@bxvtt/shared/text';
 import { useState } from 'react';
-import { useFeed, useMembers, usePings, useTableUser } from '@/app';
+import { playedFeed, useFeed, useMembers, usePings, useTableUser } from '@/app';
 import { pingText, type LevelNames, type LevelPlace } from './levelNames';
 
 /** A dawn or dusk to announce: its feed line, and whether it is day after it. */
@@ -121,7 +121,7 @@ export function useMapAnnouncements({
   }
   if (seenSeq !== latestSeq) {
     // The first load of the feed is history, not news.
-    const change = seenSeq === 0 ? null : daylightChange(feed, seenSeq);
+    const change = seenSeq === 0 ? null : daylightChange(playedFeed(feed), seenSeq);
     if (change !== null) setPendingDaylight(change);
     setSeenSeq(latestSeq);
   }

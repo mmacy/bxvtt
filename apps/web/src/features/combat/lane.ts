@@ -5,7 +5,7 @@
 import type { GameEntry } from '@bxvtt/shared/protocol';
 import { countedLabel, formatFeet } from '@bxvtt/shared/text';
 import { useMemo } from 'react';
-import { playedFeed, useFeed, usePlayerView, useTableId } from '@/app';
+import { playedFeed, useFeed, usePlayerView } from '@/app';
 import { useCombatMemory, type CombatSnapshot } from './memory';
 import type { TrackGroup, TrackState } from './playback';
 
@@ -46,38 +46,37 @@ export function useLaneRows(): number {
 /** The members standing when the battle started, or not dead when this browser first looked. */
 function useMemberRows(): number {
   const feed = useFeed();
-  const tableId = useTableId();
   const view = usePlayerView();
   const snapshots = useCombatMemory((s) => s.snapshots);
-  const startRevision = useMemo(
+  const start = useMemo(
     () =>
       playedFeed(feed)
         .filter(
           (e): e is GameEntry =>
             e.kind === 'game' && e.events.some((ev) => ev.event_type === 'battle_started'),
         )
-        .at(-1)?.revision ?? null,
+        .at(-1) ?? null,
     [feed],
   );
-  const key = `${tableId}:${startRevision ?? 'none'}`;
+  const key = start === null ? null : `${start.session_id}:${start.revision}`;
   const atStart =
-    startRevision === null
+    start === null
       ? undefined
-      : snapshots.find((s) => s.tableId === tableId && s.revision === startRevision);
+      : snapshots.find((s) => s.sessionId === start.session_id && s.revision === start.revision);
   // The count from the battle's start wins, and is kept once the snapshot leaves the combat memory.
-  if (atStart) {
+  if (key !== null && atStart) {
     const rows = Math.max(1, standing(atStart));
     known.set(key, rows);
     return rows;
   }
-  const remembered = known.get(key);
+  const remembered = key === null ? undefined : known.get(key);
   if (remembered !== undefined) return remembered;
   const alive = [
     ...(view?.party ?? []).filter((member) => !member.conditions.includes('dead')),
     ...(view?.companions ?? []).filter((companion) => !companion.dead),
   ];
   const rows = Math.max(1, alive.length);
-  if (startRevision !== null) known.set(key, rows);
+  if (key !== null) known.set(key, rows);
   return rows;
 }
 

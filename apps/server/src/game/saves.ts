@@ -296,7 +296,9 @@ export class SaveService {
     if (live.mode !== 'exploring' && commandType !== 'enter_dungeon') return null;
     if (!this.ctx.tables.settings(live.tableId).autosave) return null;
     try {
-      return await this.takeLocked(live, null);
+      const taken = await this.takeLocked(live, null);
+      this.ctx.janitor.hold('save', taken.info.id);
+      return taken;
     } catch (error) {
       this.ctx.log.warn({ err: error, table: live.tableId }, 'could not save before a command');
       return null;
@@ -309,9 +311,7 @@ export class SaveService {
    * @param taken - The save, or `null` for none.
    */
   async releaseLocked(taken: TakenSave | null): Promise<void> {
-    if (taken === null || this.ctx.db.get('SELECT 1 FROM saves WHERE id = ?', taken.info.id) !== undefined)
-      return;
-    await this.ctx.janitor.remove('save', taken.info.id);
+    if (taken !== null) await this.ctx.janitor.release('save', taken.info.id);
   }
 
   /**

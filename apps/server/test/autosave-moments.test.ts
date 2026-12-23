@@ -6,6 +6,7 @@
 import { readFile } from 'node:fs/promises';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Command, GameState, SaveEntry } from '@bxvtt/shared/protocol';
+import { BxapiJanitor } from '../src/cleanup';
 import type { TestServer, TestUser } from './helpers';
 import { createUser, recordBxapi, startServer } from './helpers';
 
@@ -13,6 +14,7 @@ const BELL = 'sample:the-drowned-bell';
 const NORTH: Command = { command_type: 'move_party', direction: 'north' };
 const AMBUSH = 3;
 const MEETING = 7;
+const FIGHT = "Before the battle in the priory on Corvane's Holm, level 1";
 
 let server: TestServer;
 let alice: TestUser;
@@ -191,6 +193,152 @@ describe('the save from before a command', () => {
       spy.mockRestore();
     }
     expect(await labels(id)).toEqual(kept);
+  });
+});
+
+describe('a restored save from before a battle', () => {
+  it('has the same dice each time', async () => {
+    const id = await begin(AMBUSH);
+    await enter(id);
+    await send(id, NORTH);
+    await send(id, NORTH);
+    const step = async () => {
+      const result = await alice.client.sendCommand(id, NORTH);
+      return { events: result.events, hitPoints: result.game.view.party.map((member) => member.current_hp) };
+    };
+    const first = await step();
+    for (let time = 0; time < 2; time += 1) {
+      await restore(id, FIGHT);
+      expect(await step()).toEqual(first);
+    }
+  });
+
+  it('has the arrival that the players were reading before the command', async () => {
+    const id = await begin(AMBUSH);
+    const entered = await enter(id);
+    expect(entered.arrival?.dungeon).not.toBeNull();
+    // The guardroom's own arrival comes with the command that the save is from before.
+    await send(id, NORTH);
+    const before = await send(id, NORTH);
+    await send(id, NORTH);
+    expect((await restore(id, FIGHT)).arrival).toEqual(before.arrival);
+  });
+});
+
+describe('a battle that a referee command opens', () => {
+  const GOBLINS: Command = {
+    command_type: 'spawn_monsters',
+    template_id: 'goblin',
+    count_fixed: 2,
+    distance_feet: 20,
+    aware: true,
+    party_aware: true,
+    stance: 'attacks',
+  };
+
+  it('leaves a save from before the monsters came', async () => {
+    const id = await begin(MEETING);
+    const before = await enter(id);
+    expect((await force(id, GOBLINS)).mode).toBe('battle');
+    const [save] = await autosaves(id);
+    expect(save?.label).toMatch(/^Autosave: Before the battle/);
+    const { game } = await alice.client.askToRestore(id, save?.id ?? '');
+    expect(game && moment(game)).toEqual(moment(before));
+  });
+});
+
+describe('the save from before a command, when things go wrong', () => {
+  const held = () =>
+    server.server.ctx.db.all("SELECT id FROM bxapi_garbage WHERE kind = 'save'").map((row) => String(row.id));
+  const stored = async (saveId: string): Promise<boolean> =>
+    server.server.ctx.bxapi.get(`/v1/saves/${saveId}`).then(
+      () => true,
+      () => false,
+    );
+  const capture = async (id: string) => {
+    const { game } = server.server.ctx;
+    const taken = await game.saves.captureLocked(await game.require(id), 'move_party');
+    if (taken === null) throw new Error('The game service made no save.');
+    return taken;
+  };
+
+  it('goes at the next start when the server stops before it can delete it', async () => {
+    const id = await begin(MEETING);
+    await enter(id);
+    const { info } = await capture(id);
+    expect(held()).toEqual([info.id]);
+    // The hourly cleanup of the same server leaves a save that a command is using.
+    await server.server.ctx.janitor.sweep();
+    expect(await stored(info.id)).toBe(true);
+    // A new server knows only what the database says.
+    await new BxapiJanitor(server.server.ctx).sweep();
+    expect(await stored(info.id)).toBe(false);
+    expect(held()).toEqual([]);
+  });
+
+  it('goes when the command fails half way', async () => {
+    const id = await begin(MEETING);
+    await enter(id);
+    const { bxapi } = server.server.ctx;
+    const request = bxapi.request.bind(bxapi);
+    const recorder = recordBxapi(server);
+    const spy = vi.spyOn(bxapi, 'request').mockImplementation(async (method, path, options) => {
+      if (path.endsWith('/commands') && method === 'POST') throw new Error('No.');
+      return (await request(method, path, options)) as never;
+    });
+    try {
+      await expect(alice.client.sendCommand(id, NORTH)).rejects.toThrow();
+    } finally {
+      spy.mockRestore();
+      recorder.stop();
+    }
+    expect(held()).toEqual([]);
+    expect(await labels(id)).toEqual(["Autosave: Entered the priory on Corvane's Holm"]);
+    await send(id, NORTH);
+  });
+
+  it('keeps one save for one battle when two friends act together', async () => {
+    const bob = await createUser(server, 'Bob');
+    const { id, invite_code: code } = await alice.client.createTable({
+      kind: 'no_referee',
+      adventure_id: BELL,
+    });
+    await bob.client.joinTable(code);
+    await alice.client.rollParty(id, { seed: 41 });
+    await alice.client.startGame(id, { adventure_id: BELL, seed: AMBUSH });
+    await enter(id);
+    await send(id, NORTH);
+    const before = await send(id, NORTH);
+    const answers = await Promise.allSettled([
+      alice.client.sendCommand(id, NORTH, before.revision),
+      bob.client.sendCommand(id, NORTH, before.revision),
+    ]);
+    expect(answers.filter((answer) => answer.status === 'fulfilled')).toHaveLength(1);
+    const fights = (await autosaves(id)).filter((save) => save.label?.includes('Before the battle'));
+    expect(fights).toHaveLength(1);
+    expect(fights[0]).toMatchObject({ mode: 'exploring', clock: { rounds: before.view.clock_rounds } });
+    expect(held()).toEqual([]);
+  });
+
+  it("never counts against a person's own saves, or pushes one out", async () => {
+    const id = await begin(AMBUSH);
+    await enter(id);
+    const { quotas } = server.server.ctx.config;
+    const most = quotas.savesPerTable;
+    quotas.savesPerTable = 1;
+    try {
+      const own = await alice.client.createSave(id, 'Mine');
+      await send(id, NORTH);
+      await send(id, NORTH);
+      expect((await send(id, NORTH)).mode).toBe('battle');
+      const saves = (await alice.client.listSaves(id)).items;
+      expect(saves.map((save) => save.id)).toContain(own.id);
+      expect(saves[0]?.label).toBe(`Autosave: ${FIGHT}`);
+      await alice.client.deleteSave(id, own.id);
+      await alice.client.createSave(id, 'Another');
+    } finally {
+      quotas.savesPerTable = most;
+    }
   });
 });
 

@@ -299,15 +299,16 @@ function presenceOf(presence: Presence): Pick<TableData, 'online' | 'away' | 'lo
 let noticeCounter = 0;
 
 /**
- * The `modeStartSeq` after a new game state: the newest entry of `feed` when the mode changed or this is the
- * first snapshot's game, and the old value otherwise.
+ * The `modeStartSeq` after a new game state: the newest entry of `feed` when the mode changed, when a restore put another
+ * session on screen, or when this is the first snapshot's game, and the old value otherwise.
  */
 function modeStartSeq(
   state: Pick<TableData, 'game' | 'modeStartSeq' | 'ready'>,
   game: GameState | null,
   feed: readonly FeedEntry[],
 ): number {
-  if (state.ready && state.game?.mode === game?.mode) return state.modeStartSeq;
+  const same = state.game?.mode === game?.mode && state.game?.session_id === game?.session_id;
+  if (state.ready && same) return state.modeStartSeq;
   return feed.at(-1)?.seq ?? 0;
 }
 

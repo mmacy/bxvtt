@@ -23,12 +23,12 @@ import {
   useRefereeLens,
   useRefereeState,
   useStoryHold,
-  useTableId,
   useTextContext,
   type PlaybackMemberState,
   type PlaybackSpeed,
 } from '@/app';
 import { learnMonsterGroups, snapshotBefore, useCombatMemory, type CombatSnapshot } from './memory';
+import { useMemorySession } from './useSnapshots';
 import {
   beatDuration,
   buildBeats,
@@ -64,7 +64,7 @@ import {
  * the round's declarations and events revealed, or the encounter's only group.
  */
 export function useMonsterLookup(): MonsterGroupLookup {
-  const tableId = useTableId();
+  const sessionId = useMemorySession();
   const referee = useRefereeState();
   const encounter = useEncounter();
   const learned = useCombatMemory((s) => s.monsterGroups);
@@ -80,7 +80,7 @@ export function useMonsterLookup(): MonsterGroupLookup {
     }
     const groups = encounter?.groups ?? [];
     return (monsterId: string) => {
-      const known = exact.get(monsterId) ?? learned[`${tableId}:${monsterId}`];
+      const known = exact.get(monsterId) ?? learned[`${sessionId}:${monsterId}`];
       if (known) return known;
       if (groups.length === 1) return groups[0]?.id ?? null;
       const label = ctx.monsters[monsterId]?.label;
@@ -90,7 +90,7 @@ export function useMonsterLookup(): MonsterGroupLookup {
       }
       return null;
     };
-  }, [referee, encounter, learned, tableId, ctx]);
+  }, [referee, encounter, learned, sessionId, ctx]);
 }
 
 /** One beat for each line, for an entry the text layer narrates as a whole. */
@@ -108,13 +108,13 @@ function linesToBeats(lines: readonly EventLine[]): Beat[] {
 }
 
 /** The group each member last declared against, from the remembered declarations. */
-function declaredGroups(tableId: string): Record<string, { target_group_id?: string | null }> {
+function declaredGroups(sessionId: string): Record<string, { target_group_id?: string | null }> {
   const memory = useCombatMemory.getState().declarations;
   const declared: Record<string, { target_group_id?: string | null }> = {};
   for (const [key, value] of Object.entries(memory)) {
     const at = key.lastIndexOf(':');
     const member = key.slice(at + 1);
-    if (key.slice(0, at) === tableId && idKind(member) === 'character')
+    if (key.slice(0, at) === sessionId && idKind(member) === 'character')
       declared[member] = value.declaration as { target_group_id?: string | null };
   }
   return declared;
@@ -195,7 +195,7 @@ export interface PlaybackItem {
    * The encounter and the party as the viewer last saw them before the entry's command, or `null` when unknown. It
    * has the referee state only for a referee with the lens on.
    */
-  before: Omit<CombatSnapshot, 'tableId' | 'revision'> | null;
+  before: Omit<CombatSnapshot, 'sessionId' | 'revision'> | null;
   digest: RoundDigest;
   /** The game clock, in rounds, before the entry's command ran, when the feed recorded it. */
   clockBefore: number | null;
@@ -264,7 +264,6 @@ export interface PlaybackOptions {
  */
 export function usePlayback(options: PlaybackOptions): PlaybackView {
   const feed = useFeed();
-  const tableId = useTableId();
   const reduce = useReduceMotion();
   const lens = useRefereeLens();
   const ctx = useTextContext();
@@ -293,10 +292,9 @@ export function usePlayback(options: PlaybackOptions): PlaybackView {
 
   // What the round's attacks and spells reveal about which monster is in which group.
   useEffect(() => {
-    const declared = declaredGroups(tableId);
-    for (const entry of entries)
-      learnMonsterGroups(tableId, monsterGroupsFromRound(entry.events as AnyEvent[], declared));
-  }, [entries, tableId]);
+    for (const { session_id: sessionId, events } of entries)
+      learnMonsterGroups(sessionId, monsterGroupsFromRound(events as AnyEvent[], declaredGroups(sessionId)));
+  }, [entries]);
 
   // The view after an entry arrives in a state frame after the entry itself, so the items read the snapshots and
   // build again when one lands: a group that came into sight then takes its conditions from that view.
@@ -319,11 +317,12 @@ export function usePlayback(options: PlaybackOptions): PlaybackView {
               ...redactForPlayers(original.events, original.messages, isMember, isHidden),
             };
         const events = entry.events as AnyEvent[];
-        const snapshot = snapshotBefore(tableId, entry.revision);
+        const snapshot = snapshotBefore(entry.session_id, entry.revision);
         const before = snapshot && { ...snapshot, referee: lens ? snapshot.referee : null };
         const groups = before?.encounter?.groups ?? [];
-        const pairs = roundMonsterGroups(groups, events, declaredGroups(tableId));
-        const after = snapshots.find((s) => s.tableId === tableId && s.revision === entry.revision) ?? null;
+        const pairs = roundMonsterGroups(groups, events, declaredGroups(entry.session_id));
+        const after =
+          snapshots.find((s) => s.sessionId === entry.session_id && s.revision === entry.revision) ?? null;
         const local = (id: string) => {
           const known = pairs.get(id) ?? lookup(id);
           if (known) return known;
@@ -392,7 +391,7 @@ export function usePlayback(options: PlaybackOptions): PlaybackView {
               .at(-1) ?? null,
         };
       }),
-    [entries, ctx, lens, lookup, tableId, feed, snapshots],
+    [entries, ctx, lens, lookup, feed, snapshots],
   );
 
   // The tape: the entries that have something to play, oldest first.

@@ -7,10 +7,11 @@ import {
   joinList,
 } from '@bxvtt/shared/text';
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { tokenClass, useTableId, useTextContext } from '@/app';
+import { tokenClass, useTextContext } from '@/app';
 import { breakpoints, cx, Icon, TokenPortrait, useMediaQuery } from '@/ui';
 import { groupStateText } from './lane';
 import { useCombatMemory } from './memory';
+import { useMemorySession } from './useSnapshots';
 import { countBadge, countedGroup, groupHeading, theGroup, type GroupLabels } from './names';
 import type { Pop, TrackGroup, TrackMember, TrackState } from './playback';
 import { fitTray, LEAVER_ROW, splitLeavers } from './tray';
@@ -577,17 +578,17 @@ export function RangeTrack({
   over = false,
 }: RangeTrackProps) {
   // How many each group had at its largest, so a group that was all slain is named in the right number.
-  const tableId = useTableId();
+  const sessionId = useMemorySession();
   const ctx = useTextContext();
   const snapshots = useCombatMemory((s) => s.snapshots);
   const peaks = useMemo(() => {
     const map: Record<string, number> = {};
     for (const snapshot of snapshots) {
-      if (snapshot.tableId !== tableId) continue;
+      if (snapshot.sessionId !== sessionId) continue;
       for (const g of snapshot.encounter?.groups ?? []) map[g.id] = Math.max(map[g.id] ?? 0, g.count);
     }
     return map;
-  }, [snapshots, tableId]);
+  }, [snapshots, sessionId]);
   // Below the phone breakpoint the ruler labels every other tick, so its labels never run together.
   const phone = useMediaQuery(`(max-width: ${breakpoints.phone - 1}px)`);
   // The lane's width in pixels, to tell when two groups' labels would meet.

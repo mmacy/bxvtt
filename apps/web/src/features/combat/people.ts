@@ -33,7 +33,7 @@ export interface BattlePerson {
 }
 
 /** The party as an earlier view had it, for a board that shows a round from its start. */
-export type HeldParty = Omit<CombatSnapshot, 'tableId' | 'revision'>;
+export type HeldParty = Omit<CombatSnapshot, 'sessionId' | 'revision'>;
 
 /** The whole party from a held view, or from the live one with `null`. */
 function useFighters(held: HeldParty | null): readonly CompanyEntry[] {
