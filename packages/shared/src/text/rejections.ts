@@ -845,7 +845,7 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
     { text: "{character|member} can't move along that path." },
   ],
   'tactical.move.in_melee':
-    "{character|member} is in melee with {enemy|entity} and didn't declare a fighting withdrawal or a retreat.",
+    "{character|member} is in melee with {enemy|entity} and can't move away this round.",
   'tactical.move.nearer_enemy':
     "{character|member} is moving away from {enemy|entity} this round and can't step closer to it.",
   'tactical.move.no_clear_path': 'That move would leave {character|member} still next to {enemy|entity}.',

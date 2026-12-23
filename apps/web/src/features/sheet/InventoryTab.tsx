@@ -48,7 +48,7 @@ import { effectLabel, effectRemaining, useMemberCommand } from './actions';
 import { ItemDetailButton } from './ItemDetail';
 import { ExchangeButton } from '../town/ExchangeDialog';
 import { LoadSection } from './LoadSection';
-import { takeStanding } from './take';
+import { stuckReason, takeStanding } from './take';
 import { RuleLink } from './RuleLink';
 import { UsageChoice } from './SpellsTab';
 import { SpellTargets, targetsReason, usageChosenTargets, usageTargets } from './spellTargets';
@@ -122,14 +122,6 @@ function EntryName({ entry, link = false }: { entry: InventoryEntry; link?: bool
 interface TabProps {
   member: MemberView;
   model: SheetModel;
-}
-
-/**
- * Why no one can take an item off a member while its curse holds them, or `null` for an item the curse doesn't hold.
- * The take dialog shows it under the item's name, and the taker is the dialog's choice, so the line names neither.
- */
-function stuckReason(entry: InventoryEntry): string | null {
-  return entry.stuck ? 'No one can take it until the curse is lifted.' : null;
 }
 
 /** What each control a curse blocks does, in its reason. */
@@ -599,9 +591,12 @@ export function TransferDialog({
     mode
   ];
 
-  /** One row of a list of goods: a count, or a checkbox for a worn item or one with no count to choose. */
+  /**
+   * One row of a list of goods: a count, or a checkbox for a worn item or one with no count to choose. A bundle of magic
+   * arrows has one ID, so it changes hands whole.
+   */
   const pickRow = (entry: InventoryEntry, onlyOne: boolean) =>
-    entry.quantity > 1 || (entry.kind === 'item' && !onlyOne) ? (
+    entry.kind === 'item' && (entry.quantity > 1 || !onlyOne) ? (
       <li key={entry.key} className={styles.pickRow}>
         <span className={styles.pickName}>
           <EntryName entry={entry} />

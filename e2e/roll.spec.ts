@@ -562,7 +562,7 @@ test.describe('roll a dungeon', () => {
     await ruth.page.getByRole('button', { name: 'Unknown fields' }).click();
     await expect(ruth.page.getByText('The game ignores these fields.')).toBeVisible();
     await expect(ruth.page.getByText('hookz', { exact: true })).toBeVisible();
-    await ruth.page.getByRole('button', { name: 'Upload', exact: true }).click();
+    await ruth.page.getByRole('button', { name: 'Add adventure' }).click();
     await expect(
       ruth.page
         .getByRole('radiogroup', { name: 'Adventure' })

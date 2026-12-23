@@ -65,7 +65,8 @@ type UploadState =
   | { kind: 'checking'; fileName: string }
   | {
       kind: 'invalid';
-      fileName: string;
+      /** The file's name, or nothing when the message is about the file without naming it. */
+      fileName?: string | undefined;
       title: string;
       detail: string;
       engineDetail?: string | undefined;
@@ -203,9 +204,8 @@ export function AdventurePicker({
     } catch {
       setUpload({
         kind: 'invalid',
-        fileName,
-        title: "That file isn't valid JSON",
-        detail: 'Choose an adventure JSON file exported from osr-editor or osr-forge.',
+        title: 'This file is damaged or incomplete',
+        detail: 'Get a new copy and try again.',
       });
       return;
     }
@@ -270,7 +270,7 @@ export function AdventurePicker({
     if (upload.kind !== 'valid') return;
     const result = await run(() => getApi().uploadAdventure(tableId, upload.document), {
       success: `${upload.info.name} is ready to play`,
-      errorTitle: "Couldn't upload the adventure",
+      errorTitle: "Couldn't add the adventure",
     });
     if (result.ok) {
       setUpload({ kind: 'idle' });
@@ -494,7 +494,7 @@ export function AdventurePicker({
         <Banner tone="warning" title={upload.title} onDismiss={() => setUpload({ kind: 'idle' })}>
           {unknownBadge(upload.unknown)}
           <p className={styles.bannerLine}>
-            {upload.fileName}: {upload.detail}
+            {upload.fileName === undefined ? upload.detail : `${upload.fileName}: ${upload.detail}`}
           </p>
           {upload.engineDetail !== undefined && <FullMessage message={upload.engineDetail} />}
           {upload.unknown !== undefined && <UnknownFieldsBlock unknown={upload.unknown} />}
@@ -541,11 +541,11 @@ export function AdventurePicker({
               <Button
                 size="sm"
                 variant="secondary"
-                icon="upload"
+                icon="plus"
                 loading={pending}
                 onClick={() => void confirmUpload()}
               >
-                Upload
+                Add adventure
               </Button>
             </>
           }

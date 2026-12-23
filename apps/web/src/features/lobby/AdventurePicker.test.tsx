@@ -236,6 +236,38 @@ describe('the banner for a valid file', () => {
   });
 });
 
+describe('choosing a file', () => {
+  it('says that a file cut short is damaged, and never sends it to be checked', async () => {
+    const api = createFakeApi();
+    const { container, user } = renderWithTable(
+      <AdventurePicker
+        tableId="table-1"
+        adventures={[]}
+        error={null}
+        selectedId={null}
+        onSelect={vi.fn()}
+        onChanged={vi.fn(() => Promise.resolve())}
+      />,
+      { api, snapshot: fixtureSnapshot('lobby', 'referee') },
+    );
+    const input = container.querySelector('input[type="file"]');
+    if (!(input instanceof HTMLInputElement)) throw new Error('No file input.');
+    await user.upload(input, new File(['{"kind": "adventure", "payl'], 'cellar.json'));
+    const banner = await screen.findByRole('alert');
+    expect(Array.from(banner.querySelectorAll('p')).map((line) => line.textContent)).toEqual([
+      'This file is damaged or incomplete',
+      'Get a new copy and try again.',
+    ]);
+    expect(api.validateAdventure).not.toHaveBeenCalled();
+  });
+
+  it('has one button to upload a file and another to add the checked one', async () => {
+    await check({ valid: true, adventure: INFO });
+    expect(screen.getAllByRole('button', { name: /upload/i })).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Add adventure' })).toBeEnabled();
+  });
+});
+
 describe('an adventure card', () => {
   it('names its radio by the adventure and its badges, and describes it with the rest of the card', () => {
     const listing: AdventureListing = {

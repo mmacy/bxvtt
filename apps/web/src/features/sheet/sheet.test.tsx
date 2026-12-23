@@ -193,6 +193,20 @@ describe('effectsBesideConditions', () => {
     expect(effectsBesideConditions([timed], ['asleep'])).toEqual([timed]);
   });
 
+  it("leaves out a trap's effect and a monster's disease beside the condition that each one gave", () => {
+    const effects = [
+      { kind: 'trap_diseased', remaining_rounds: null },
+      { kind: 'disease', remaining_rounds: null },
+    ];
+    expect(effectsBesideConditions(effects, ['diseased'])).toEqual([]);
+  });
+
+  it("names a trap's timed effect for its condition", () => {
+    const timedTrap = { kind: 'trap_paralysed', remaining_rounds: 30 };
+    expect(effectsBesideConditions([timedTrap], ['paralysed'])).toEqual([timedTrap]);
+    expect(effectLabel('trap_paralysed')).toBe('Paralysed');
+  });
+
   it('keeps an effect when the member shows no such condition', () => {
     expect(effectsBesideConditions([bare], [])).toEqual([bare]);
   });
@@ -2182,6 +2196,28 @@ describe('taking from a member who can not hand over', () => {
       item_ids: ['leather', 'torch'],
       coins: { gp: 1 },
     });
+  });
+
+  it('takes a bundle of magic arrows whole, because the bundle has one ID', async () => {
+    const api = createFakeApi();
+    const snapshot = deadBrenna({ 'character-0002': [] });
+    api.sendCommand.mockResolvedValue(accepted(snapshot));
+    const brenna = snapshot.game?.view.party[0];
+    if (!brenna) throw new Error('No Brenna.');
+    const arrows = {
+      instance_type: 'magic_item',
+      instance_id: 'magic-item-0001',
+      name: 'Arrows +1',
+      quantity: 14,
+    };
+    Object.assign(brenna.inventory, { items: [arrows] });
+    const { user } = await openInventory(snapshot, api);
+    await user.click(screen.getByRole('button', { name: 'Take' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Take from Brenna' });
+    await user.click(within(dialog).getByRole('checkbox', { name: /^Arrows \+1/ }));
+    await user.click(within(dialog).getByRole('button', { name: 'Take' }));
+    await waitFor(() => expect(api.sendCommand).toHaveBeenCalled());
+    expect(api.sendCommand.mock.calls[0]?.[1]).toMatchObject({ item_ids: ['magic-item-0001'] });
   });
 
   it('says no one can take an item whose curse holds the member, without naming the item twice', async () => {

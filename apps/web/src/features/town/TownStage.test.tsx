@@ -135,13 +135,34 @@ describe('the town square', () => {
     expect(screen.getByRole('heading', { level: 2, name: 'Inn' })).toHaveFocus();
   });
 
-  it("shows no card for a service the town's text leaves out", () => {
+  it("offers every service the party can use when the town's text names only a smith", () => {
     const snapshot = fixtureSnapshot('town', 'player');
     if (!snapshot.game) throw new Error('No game.');
     snapshot.game.view.town_services = ["Hob Tanner's smithy and store: weapons, armour, and gear"];
     setup(snapshot);
-    // The text names a smith and no buyer or temple, so only the smith and the unnamed inn show.
-    expect(visitNames()).toEqual(["Visit Hob Tanner's smithy and store", 'Visit the inn']);
+    expect(visitNames()).toEqual([
+      "Visit Hob Tanner's smithy and store",
+      'Visit the temple',
+      'Visit the treasure buyers',
+      'Visit the inn',
+    ]);
+  });
+
+  it('keeps the outfitter in a town whose one shop also buys gems', async () => {
+    const snapshot = fixtureSnapshot('town', 'player');
+    if (!snapshot.game) throw new Error('No game.');
+    snapshot.game.view.town_services = [
+      "Pell's counter: rope, lamp oil, and other gear for sale, and the owner buys gems",
+    ];
+    const { user } = setup(snapshot);
+    expect(visitNames()).toEqual([
+      "Visit Pell's counter",
+      'Visit the outfitter',
+      'Visit the temple',
+      'Visit the inn',
+    ]);
+    await user.click(screen.getByRole('button', { name: 'Visit the outfitter' }));
+    expect(screen.getByRole('heading', { level: 2, name: 'Outfitter' })).toHaveFocus();
   });
 
   it("keeps the card of a place it can't open with the reason, and a place with no page has no button", () => {
@@ -159,6 +180,7 @@ describe('the town square', () => {
     expect(visitNames()).toEqual([
       "Visit Hob Tanner's smithy and store",
       'Visit Shrine of Saint Corvane',
+      'Visit the treasure buyers',
       'Visit the inn',
     ]);
     const shrine = within(card).getByRole('button', { name: 'Visit Shrine of Saint Corvane' });
@@ -174,6 +196,8 @@ describe('the town square', () => {
     expect(visitNames()).toEqual([
       'Visit Temple of the Lantern',
       'Visit Shrine of the Shepherd',
+      'Visit the outfitter',
+      'Visit the treasure buyers',
       'Visit the inn',
     ]);
     await user.click(screen.getByRole('button', { name: 'Visit Shrine of the Shepherd' }));

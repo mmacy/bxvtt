@@ -2,7 +2,9 @@
  * The town's service lines are free text that the adventure's author wrote, such as "Ostler's store: weapons,
  * armour, and adventuring gear". This module splits a line into a name and an offer, and matches a line to the
  * part of the town that does the job by the words in it. The match only decides which card a line becomes and
- * which name heads a page. The legal commands decide what the party can do.
+ * which name heads a page. A line can describe more than one kind of place, such as a shop that also buys gems, and
+ * the match keeps one, so a kind that no line matches is never a sign that the town lacks it. The legal commands
+ * decide what the party can do.
  */
 import type { TownSection } from './townUi';
 
@@ -50,22 +52,6 @@ export function sectionOf(line: string): ServiceSection | null {
 export function placeName(section: ServiceSection, lines: readonly string[]): string | null {
   const line = lines.find((candidate) => sectionOf(candidate) === section);
   return line === undefined ? null : parseService(line).name;
-}
-
-/**
- * Whether the town's own list supports a service. A town that lists nothing, or lists only lines this module
- * can't read, supports every service its commands allow, so unusual wording never hides a real shop. A line about
- * people for hire doesn't count as a list of services: the party can look for retainers in any town.
- *
- * @param section - The section to check.
- * @param lines - `PlayerView.town_services`.
- */
-export function townListsService(section: ServiceSection, lines: readonly string[]): boolean {
-  const known = new Set(lines.map(sectionOf));
-  const readable = ['outfitter', 'temple', 'treasure'].some((candidate) =>
-    known.has(candidate as ServiceSection),
-  );
-  return lines.length === 0 || !readable || known.has(section);
 }
 
 /** The name, offer, and **Visit** button name of a place that the town's text doesn't name. */

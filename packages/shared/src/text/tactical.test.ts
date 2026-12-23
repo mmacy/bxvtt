@@ -260,7 +260,7 @@ describe('the refusals of a tactical battle', () => {
         { code: 'tactical.move.in_melee', params: { character: 'character-0001', enemy: 'monster-0001' } },
         ctx,
       ),
-    ).toBe("Wren is in melee with Goblin 1 and didn't declare a fighting withdrawal or a retreat.");
+    ).toBe("Wren is in melee with Goblin 1 and can't move away this round.");
     expect(
       describeRejection(
         {

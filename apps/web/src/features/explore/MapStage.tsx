@@ -43,6 +43,7 @@ import {
 import {
   DungeonMap,
   NO_INSET,
+  directionBetween,
   insetForPanel,
   levelKey,
   measurementText,
@@ -782,7 +783,10 @@ export function MapStage() {
             openMenu(target, info.screen, info.world);
             return;
           }
-          if (target.direction && canMove) move(target.direction);
+          // A click past a wall beside the party still sends the step, so bxapi's refusal says what is in the way.
+          const party = map?.party ?? null;
+          const direction = party && directionBetween([party.x, party.y], [target.x, target.y]);
+          if (direction && canMove) move(direction);
           else if (target.floor && canMove && partyShown)
             say('Move one square at a time. Click a square next to the party.', 'info');
         }}

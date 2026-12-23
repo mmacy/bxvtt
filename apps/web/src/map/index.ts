@@ -49,6 +49,7 @@ export {
 export {
   CELL_FEET,
   cellOfRef,
+  directionBetween,
   edgeCells,
   edgeKey,
   idOfRef,

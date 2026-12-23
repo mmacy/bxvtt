@@ -542,7 +542,8 @@
   color: var(--color-text-strong);
 }
 
-.seatSelect {
+/* The row's class makes the width win over the select's own, whichever stylesheet loads first. */
+.seatRow .seatSelect {
   width: 240px;
 }
 
@@ -556,7 +557,7 @@
     flex-basis: calc(100% - 32px - var(--space-3));
   }
 
-  .seatSelect {
+  .seatRow .seatSelect {
     width: 100%;
   }
 }

@@ -294,6 +294,17 @@ test('the seats say who a player gives orders to, and a retainer who deserts in 
   await ruth.page.getByRole('menuitem', { name: /^Seats/ }).click();
   const seats = ruth.page.getByRole('dialog', { name: 'Seats' });
   await expect(seats.getByText('Also gives orders to Wat')).toBeVisible();
+  // Each menu leaves the character's name and the line under it their room.
+  await ruth.page.setViewportSize({ width: 1440, height: 900 });
+  for (const name of ['Wren', 'Oswin']) {
+    const text = await seats.getByText(name, { exact: true }).evaluate((element) => {
+      const range = element.ownerDocument.createRange();
+      range.selectNodeContents(element);
+      return range.getBoundingClientRect().right;
+    });
+    const menu = await seats.getByRole('combobox', { name: `Who plays ${name}` }).boundingBox();
+    expect(menu?.x ?? 0, `the menu beside ${name}`).toBeGreaterThan(text);
+  }
   await expectAccessible(ruth.page, 'seats');
 
   await send(sam.client, id, { command_type: 'enter_dungeon', dungeon_id: 'toll' });

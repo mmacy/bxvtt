@@ -186,6 +186,15 @@ export function isFightEntry(feed: readonly FeedEntry[], seq: number): boolean {
 }
 
 /**
+ * Whether a game entry is the party's first meeting with the creatures of an encounter: it opens the encounter and
+ * doesn't end it. The text that the adventure adds there describes the creatures as the party finds them.
+ */
+export function isMeetingEntry(entry: Extract<FeedEntry, { kind: 'game' }>): boolean {
+  const has = (type: string) => entry.events.some((event) => event.event_type === type);
+  return has('encounter_started') && !has('encounter_ended');
+}
+
+/**
  * Whether the fight that the entry at `endSeq` ended gets a summary, as `closeEncounter` decides: a battle round
  * resolved in it, or it ended in a way that can't close quietly, such as a victory.
  *

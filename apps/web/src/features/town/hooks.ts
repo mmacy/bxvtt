@@ -18,14 +18,7 @@ import {
   useTextContext,
 } from '@/app';
 import { eventsOf, waitingToSettle } from './hiring';
-import {
-  GENERIC_PLACE,
-  parseService,
-  placeName,
-  sectionOf,
-  townListsService,
-  type ServiceSection,
-} from './services';
+import { GENERIC_PLACE, parseService, placeName, sectionOf, type ServiceSection } from './services';
 import { useTownUi } from './townUi';
 
 /** A dungeon the party can set out for. */
@@ -195,7 +188,8 @@ export interface TownServices {
 
 /**
  * Picks the reason a service is unavailable. A command that isn't legal gets the permission reason, which says
- * when the command works. A legal command that the town doesn't offer gets the sentence about the town.
+ * when the command works. A legal command that has nothing to offer here, such as healing in a town with no prices
+ * for it, gets the sentence about the town.
  *
  * @param legal - Whether the command is in the viewer's legal commands.
  * @param offered - Whether the town offers the service.
@@ -216,8 +210,8 @@ export function serviceReason(
 const RETAINER_COMMANDS = ['seek_retainers', 'offer_retainer', 'settle_retainers', 'dismiss_retainer'];
 
 /**
- * Reads which services the town offers the viewer. A service shows only when its command is legal now and the
- * viewer's role may send it, and the temple also needs prices from the town.
+ * Reads which services the town offers the viewer. A service shows whenever its command is legal now and the
+ * viewer's role may send it, whatever the town's text names, and the temple also needs prices from the town.
  */
 export function useTownServices(): TownServices {
   const commands = useLegalCommands();
@@ -229,39 +223,26 @@ export function useTownServices(): TownServices {
   const leave = useCanSend('enter_dungeon');
   const seek = useCanSend('seek_retainers');
   const prices = view?.town_healing_prices ?? {};
-  const lines = view?.town_services ?? [];
   const town = view?.town_name || 'town';
   const has = (type: string) => commands.some((command) => command.command_type === type);
-  const offersOutfitter = townListsService('outfitter', lines);
-  const offersTemple = Object.keys(prices).length > 0 && townListsService('temple', lines);
-  const offersTreasure = townListsService('treasure', lines);
+  const offersTemple = Object.keys(prices).length > 0;
   const retainers = RETAINER_COMMANDS.some(has);
   return {
-    outfitter: has('purchase_equipment') && offersOutfitter,
+    outfitter: has('purchase_equipment'),
     temple: has('purchase_healing') && offersTemple,
-    treasure: has('sell_treasure') && offersTreasure,
+    treasure: has('sell_treasure'),
     rest: has('rest'),
     retainers,
     leave: has('enter_dungeon'),
     reasons: {
-      outfitter: serviceReason(
-        has('purchase_equipment'),
-        offersOutfitter,
-        equipment.reason,
-        `Nobody in ${town} sells equipment.`,
-      ),
+      outfitter: has('purchase_equipment') ? null : equipment.reason,
       temple: serviceReason(
         has('purchase_healing'),
         offersTemple,
         healing.reason,
         `${town} has no temple that offers healing.`,
       ),
-      treasure: serviceReason(
-        has('sell_treasure'),
-        offersTreasure,
-        treasure.reason,
-        `Nobody in ${town} buys treasure.`,
-      ),
+      treasure: has('sell_treasure') ? null : treasure.reason,
       rest: has('rest') ? null : rest.reason,
       retainers: retainers ? null : seek.reason,
       leave: has('enter_dungeon') ? null : leave.reason,

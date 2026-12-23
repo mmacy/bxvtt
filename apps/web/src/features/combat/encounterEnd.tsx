@@ -17,7 +17,7 @@ import { create } from 'zustand';
 import { useFeed, useTextContext, type TableStore } from '@/app';
 import { StageLiveRegion } from '@/ui';
 import { showAftermath, type AftermathOptions } from './Aftermath';
-import { CLOSED_QUIETLY, encounterHadBattle, entryHasBattle } from './fight';
+import { CLOSED_QUIETLY, encounterHadBattle, entryHasBattle, isMeetingEntry } from './fight';
 
 type GameEntry = Extract<FeedEntry, { kind: 'game' }>;
 
@@ -153,4 +153,27 @@ export function EncounterEndAnnouncer() {
     if (text !== null) setShown({ afterSeq, text });
   }
   return <StageLiveRegion className="visually-hidden">{shown.text ?? ''}</StageLiveRegion>;
+}
+
+/**
+ * Reads the journal entry that the adventure adds as the party meets creatures, once, when it arrives. The fight's
+ * summary leaves that entry out, the journal note shows no entry of a fight that gets a summary, and the feed stays
+ * quiet when it's hidden and about the reader's own moves, so the stage reads it to everyone. An entry that was there
+ * when the page loaded stays quiet. Renders a visually hidden live region.
+ */
+export function MeetingAnnouncer() {
+  const feed = useFeed();
+  const lastSeq = feed.at(-1)?.seq ?? 0;
+  const [read, setRead] = useState({ seq: lastSeq, text: '' });
+  if (lastSeq > read.seq) {
+    const texts = feed.flatMap((entry) =>
+      entry.kind === 'game' && entry.seq > read.seq && isMeetingEntry(entry)
+        ? entry.events.flatMap((event) =>
+            event.event_type === 'journal_entry_added' && event.visibility !== 'referee' ? [event.text] : [],
+          )
+        : [],
+    );
+    setRead({ seq: lastSeq, text: texts.length > 0 ? `Journal entry. ${texts.join(' ')}` : read.text });
+  }
+  return <StageLiveRegion className="visually-hidden">{read.text}</StageLiveRegion>;
 }

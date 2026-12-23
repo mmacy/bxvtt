@@ -171,7 +171,7 @@ export function mapMenuEntries(input: MapMenuInput): MenuEntry[] {
     const direction = DIRECTIONS.find(
       (d) => cell.x === party.x + STEP[d][0] && cell.y === party.y + STEP[d][1],
     );
-    if (direction && ctx.can('move_party')) {
+    if (direction && partyEdge(ctx.view, direction)?.kind !== 'wall' && ctx.can('move_party')) {
       groups.push([
         {
           label: `Step ${directionLabel(direction).toLowerCase()}`,
