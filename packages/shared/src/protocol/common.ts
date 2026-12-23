@@ -19,6 +19,8 @@ export const LIMITS = {
   userName: 40,
   /** Longest table name, in characters. */
   tableName: 80,
+  /** Longest description, hook, or town text of an adventure that a person adds, in characters. */
+  adventureText: 10_000,
   /** Longest chat message, whisper, or dice command, in characters. */
   feedText: 2000,
   /** Most recipients of one whisper. */

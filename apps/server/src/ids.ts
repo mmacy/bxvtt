@@ -65,7 +65,11 @@ export function secretsEqual(a: string, b: string): boolean {
   return timingSafeEqual(left, right);
 }
 
-/** The current time as a UTC timestamp with whole seconds, like `2026-11-20T22:01:05Z`. */
-export function now(): string {
-  return new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+/**
+ * A time as a UTC timestamp with whole seconds, like `2026-11-20T22:01:05Z`.
+ *
+ * @param at - The time in milliseconds. Defaults to the current time.
+ */
+export function now(at = Date.now()): string {
+  return new Date(at).toISOString().replace(/\.\d{3}Z$/, 'Z');
 }

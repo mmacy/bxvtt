@@ -170,6 +170,28 @@ export function hooksInJournal(commands: readonly RefereeView['command_log'][num
 }
 
 /**
+ * Who is left in a `no_referee` game when no player character stands, as the players see it. The server decides it, so
+ * a screen works nothing out. A member stands who is neither dead nor turned to stone.
+ *
+ * - `retainer`: a retainer who isn't deserting stands, and the game goes on.
+ * - `companion`: a companion stands, and the game goes on. A companion can't become a player character, and a person can
+ *   add a character in town.
+ * - `deserters`: only deserting retainers stand. The game is finished, and lost.
+ */
+export const LastStanding = z.strictObject({
+  kind: z.enum(['retainer', 'companion', 'deserters']),
+  /** The members of that kind who stand, in marching order. */
+  member_ids: z.array(MemberId),
+  /**
+   * The retainers whom `promote_retainer` makes player characters now. Empty in a fight, because the game service
+   * accepts it only in town and while exploring.
+   */
+  may_play_on: z.array(MemberId),
+});
+/** Who is left in a `no_referee` game when no player character stands. */
+export type LastStanding = z.infer<typeof LastStanding>;
+
+/**
  * The state of a table's game for one user. The `game` WebSocket message carries the same object, so a client
  * replaces its copy with each one. Every copy has the player `view`, which states what the party perceives,
  * including item names (`item_names` and `item_names_plural`), the emptied caches (`MapFeatureView.emptied`), and
@@ -239,6 +261,11 @@ export const GameState = z.object({
    * server always sends it.
    */
   max_party_size: z.number().int().positive().nullable().optional(),
+  /**
+   * Who is left when no player character stands, or `null` while one does and when nobody is left at all. Only in a
+   * `no_referee` game.
+   */
+  last_standing: LastStanding.nullable().optional(),
 });
 /** The state of a table's game for one user. */
 export type GameState = z.infer<typeof GameState>;

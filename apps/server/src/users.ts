@@ -38,7 +38,7 @@ export class UserStore {
   /**
    * Creates a user with the next color, {@link COLOR_STEP} places along the palette from the last one.
    *
-   * @param name - The display name.
+   * @param name - The display name, or `''` for a person who hasn't chosen one.
    * @returns The user and the token, which the server never shows again.
    */
   create(name: string): { user: User; token: string } {
@@ -435,7 +435,7 @@ export function registerUserRoutes(app: FastifyInstance, ctx: Context): void {
     if (retry > 0)
       throw rateLimited('Too many accounts created from this IP address. Try again later.', retry);
     const body = parseBody(CreateUserRequest, request);
-    const created = ctx.users.create(body.name);
+    const created = ctx.users.create(body.name ?? '');
     request.log.info({ user: created.user.id }, 'user created');
     return reply.status(201).send(created);
   });

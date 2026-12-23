@@ -109,10 +109,19 @@ export const TableKind = z.enum(['refereed', 'no_referee']);
 /** The kind of a table. */
 export type TableKind = z.infer<typeof TableKind>;
 
-/** Whether the table is in its lobby or playing a game. */
-export const TablePhase = z.enum(['lobby', 'playing']);
-/** Whether the table is in its lobby or playing a game. */
+/**
+ * Where the table is: in its `lobby`, or `playing` a game. A `no_referee` game is in the `lobby` until someone starts it,
+ * never goes back, and is `finished` once it is won or lost. Restoring a save takes a `finished` game back to `playing`.
+ * A `refereed` table is never `finished`: its {@link GameSummary} says `ended`.
+ */
+export const TablePhase = z.enum(['lobby', 'playing', 'finished']);
+/** Where the table is: in its lobby, playing a game, or finished. */
 export type TablePhase = z.infer<typeof TablePhase>;
+
+/** How a `no_referee` game finished: `won` on victory, and `lost` when nobody is left to lead the party. */
+export const GameResult = z.enum(['won', 'lost']);
+/** How a `no_referee` game finished. */
+export type GameResult = z.infer<typeof GameResult>;
 
 /**
  * The short facts about a table's current game, for a table list and a lobby header. The server sends a new
@@ -131,9 +140,48 @@ export const GameSummary = z.object({
    * by itself. Optional in the type so that older fixtures still compile. This server always sends it.
    */
   missing: z.boolean().optional(),
+  /** How the game finished, or `null` while it goes on. Only in a `no_referee` game. */
+  result: GameResult.nullable().optional(),
+  /** When the game finished, or `null` while it goes on. Only in a `no_referee` game. */
+  finished_at: Timestamp.nullable().optional(),
 });
 /** The short facts about a table's current game. */
 export type GameSummary = z.infer<typeof GameSummary>;
+
+/** One member of a party in a list, as the players see them. */
+export const PartyMemberSummary = z.strictObject({
+  name: z.string(),
+  class_id: z.string(),
+  /** The class's name to show, such as `Magic-User`. */
+  class_name: z.string(),
+  dead: z.boolean(),
+});
+/** One member of a party in a list. */
+export type PartyMemberSummary = z.infer<typeof PartyMemberSummary>;
+
+/**
+ * What a `no_referee` game's card shows besides the rest of its {@link TableSummary}, whose `name` is the adventure's name
+ * and whose `game` has the mode and the result. The place, the clock, and the party are from the last state of the game
+ * that the server sent, so the list loads no game.
+ */
+export const GameCard = z.strictObject({
+  /** The adventure, as an ID from `GET /api/adventures`. */
+  adventure_id: z.string(),
+  /** Everyone in the game, the user included, by when they joined. */
+  people: z.array(z.strictObject({ user_id: UserId, name: z.string(), color: UserColor })),
+  /** The party in marching order, the dead included. Before the start, the characters on the roster. */
+  party: z.array(PartyMemberSummary),
+  /** The name of the town or the dungeon where the party is, or `null` before the start. */
+  place: z.string().nullable(),
+  /** The rounds since the game began, or `null` before the start. */
+  clock_rounds: z.number().int().nullable(),
+  /** The hour of the day at which the clock read zero, or `null` when the game doesn't state it. */
+  start_hour: z.number().int().nullable(),
+  /** When the user last played, or `null` when they never have. Being in the game while someone acts is playing. */
+  last_played_at: Timestamp.nullable(),
+});
+/** What a `no_referee` game's card shows. */
+export type GameCard = z.infer<typeof GameCard>;
 
 /** A table in the list of the user's tables. */
 export const TableSummary = z.object({
@@ -151,6 +199,8 @@ export const TableSummary = z.object({
    */
   online_count: z.number().int().optional(),
   game: GameSummary.nullable(),
+  /** What the game's card shows. Only in a `no_referee` game. */
+  card: GameCard.optional(),
   created_at: Timestamp,
 });
 /** A table in the list of the user's tables. */
@@ -173,7 +223,8 @@ export const TableDetail = z.object({
    */
   adventure_id: z.string().nullable().optional(),
   /**
-   * The invite code, grouped as `XXXXX-XXXXX-XXXXX-XXXXX`. Every member of a `no_referee` game receives it. At a
+   * The invite code, grouped as `XXXXX-XXXXX-XXXXX-XXXXX`. Every member of a `no_referee` game who has a name receives
+   * it, and one with no name receives it in the `table` message that follows the choice of a name. At a
    * `refereed` table the server sends it only to a referee and omits it for a player. A member who becomes a referee receives it in the next `table` message, and a referee who
    * becomes a player stops receiving it.
    */
@@ -183,6 +234,18 @@ export const TableDetail = z.object({
   members: z.array(Member),
   roster: z.array(RosterEntry),
   game: GameSummary.nullable(),
+  /**
+   * The game that someone made with `POST /api/tables/{table_id}/again`, when the user is in it, or `null`. Only in a
+   * `no_referee` game.
+   */
+  next_game: z
+    .strictObject({
+      table_id: TableId,
+      /** The person who started the next game. */
+      user_id: UserId,
+    })
+    .nullable()
+    .optional(),
   created_by: UserId,
   created_at: Timestamp,
 });
@@ -191,8 +254,8 @@ export type TableDetail = z.infer<typeof TableDetail>;
 
 /**
  * A table with its invite code, as a referee receives it. `POST /api/tables` and
- * `POST /api/tables/{table_id}/invite-code` answer with this shape. So does every read of a `no_referee` game, because
- * each member receives its code.
+ * `POST /api/tables/{table_id}/invite-code` answer with this shape, except that a person with no name who creates a
+ * `no_referee` game receives no code.
  */
 export const RefereeTableDetail = TableDetail.extend({ invite_code: z.string() });
 /** A table as a referee receives it, with the invite code. */
@@ -223,6 +286,14 @@ export const CreateTableRequest = z.discriminatedUnion('kind', [
 ]);
 /** Body of `POST /api/tables`. */
 export type CreateTableRequest = z.infer<typeof CreateTableRequest>;
+
+/**
+ * Body of `POST /api/tables/{table_id}/again`. `host_key` is required when the server sets `BXVTT_HOST_KEY`, as for
+ * {@link CreateTableRequest}.
+ */
+export const StartAgainRequest = z.strictObject({ host_key: z.string().max(200).optional() });
+/** Body of `POST /api/tables/{table_id}/again`. */
+export type StartAgainRequest = z.infer<typeof StartAgainRequest>;
 
 /**
  * Body of `PATCH /api/tables/{table_id}`: rename the table, change settings, or both. At a `refereed` table only a

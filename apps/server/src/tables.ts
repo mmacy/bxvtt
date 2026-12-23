@@ -1,13 +1,17 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import { classLabel } from '@bxvtt/shared/text';
 import type {
   CreationRules,
+  GameCard,
   GameSummary,
   Member,
+  PartyMemberSummary,
   Role,
   RosterEntry,
   TableDetail,
   TableKind,
+  TablePhase,
   TableSettings,
   TableSummary,
   User,
@@ -21,18 +25,21 @@ import {
   JoinTableRequest,
   ReorderRosterRequest,
   SetRosterPlayerRequest,
+  StartAgainRequest,
   UpdateMemberRequest,
   UpdateTableRequest,
 } from '@bxvtt/shared/protocol';
 import type { Context } from './context';
 import { checkMayHandOver, checkMayManage, personName } from './game/authority';
+import type { GameProgress } from './game/progress';
 import { clearOwnerFromSaves, readSeats } from './game/seats';
 import type { Row } from './db';
 import { json, num, str, strOrNull } from './db';
 import type { NewTableSettings } from './rulesets';
 import { newTableSettings } from './rulesets';
 import { ApiError, notFound, parseBody } from './errors';
-import { newId, newInviteCode, normalizeInviteCode, now, secretsEqual } from './ids';
+import { requireHostKey } from './host-key';
+import { newId, newInviteCode, normalizeInviteCode, now } from './ids';
 import { rateLimited } from './auth';
 import { addressKey } from './util';
 
@@ -69,6 +76,19 @@ export interface GameRecord {
    * Absent when it didn't.
    */
   started_unread?: boolean;
+  /**
+   * What a list shows of a game with no referee, which the server writes with each state of the game. A restore starts
+   * without it, which takes a finished game back into play. Absent at a refereed table.
+   */
+  progress?: GameProgress;
+}
+
+/** What {@link TableStore.create} stores of a game with no referee besides what every table has. */
+interface NewGame {
+  /** The adventure, as an ID from the adventure list. */
+  adventureId: string;
+  /** The people in the game besides its creator, in the order they joined. */
+  others?: readonly string[];
 }
 
 /**
@@ -94,6 +114,17 @@ function kindOf(row: Row): TableKind {
 }
 
 /**
+ * Where a table is. Only a game with no referee is ever finished.
+ *
+ * @param row - The table's row.
+ */
+function phaseOf(row: Row): TablePhase {
+  if (strOrNull(row, 'session_id') === null) return 'lobby';
+  if (kindOf(row) === 'refereed') return 'playing';
+  return json<GameRecord>(row, 'game_json').progress?.finished === undefined ? 'playing' : 'finished';
+}
+
+/**
  * The settings of a game with no referee. The settings that give someone else the referee's work, or that only a
  * referee can stand in for, have one value: anyone who gives a member's orders sends the party's commands, a battle
  * round resolves when everyone has declared, the server saves the game, and a player orders each companion.
@@ -116,6 +147,23 @@ const TableParams = z.object({ tableId: z.string() });
 const MemberParams = z.object({ tableId: z.string(), userId: z.string() });
 /** The path parameters of a roster route. */
 const RosterParams = z.object({ tableId: z.string(), entryId: z.string() });
+
+/** How long nobody may have been connected to a game that nobody used, before the server deletes it. */
+const UNUSED_GAME_MS = 24 * 60 * 60_000;
+
+/** The refusal of a new game with no referee without the host key. */
+const KEY_FOR_A_GAME = 'Enter the host key from the server host to start a game.';
+
+/**
+ * Refuses a person with no name what would show them to someone else.
+ *
+ * @param ctx - The server's services.
+ * @param user - The person.
+ * @throws ApiError `name_required` for a person with no name.
+ */
+function requireName(ctx: Context, user: User): void {
+  if (personName(ctx, user.id) === null) throw new ApiError('name_required', 'Choose your name first.');
+}
 
 /** Whether a request changes something that no game with no referee lets anyone change. */
 function changesFixedSettings({ name, settings }: UpdateTableRequest): boolean {
@@ -329,6 +377,124 @@ export class TableStore {
   }
 
   /**
+   * Lists the people in a game, by when they joined. A person with no name is one whom nobody else has seen.
+   *
+   * @param tableId - The table ID.
+   */
+  people(tableId: string): GameCard['people'] {
+    // `joined_at` has whole seconds, and the row ID keeps the order within one.
+    return this.db
+      .all(
+        `SELECT m.user_id, u.name, u.color FROM members m JOIN users u ON u.id = m.user_id
+          WHERE m.table_id = ? ORDER BY m.joined_at, m.rowid`,
+        tableId,
+      )
+      .map((row) => ({
+        user_id: str(row, 'user_id'),
+        name: str(row, 'name'),
+        color: str(row, 'color') as UserColor,
+      }));
+  }
+
+  /**
+   * The party of a game with no referee, as the server last sent it, or the characters on the roster before the start.
+   *
+   * @param tableId - The table ID.
+   */
+  party(tableId: string): PartyMemberSummary[] {
+    const game = this.game(tableId);
+    if (game !== null) return game.record.progress?.party ?? [];
+    return this.roster(tableId).map(({ name, class_id }) => ({
+      name,
+      class_id,
+      class_name: classLabel(class_id),
+      dead: false,
+    }));
+  }
+
+  /**
+   * Where a table is: gathering its party in the lobby, playing, or finished.
+   *
+   * @param tableId - The table ID.
+   */
+  phase(tableId: string): TablePhase {
+    const row = this.row(tableId);
+    return row === undefined ? 'lobby' : phaseOf(row);
+  }
+
+  /**
+   * Notes that people played a game with no referee now: whoever acted, and everyone connected to it.
+   *
+   * @param tableId - The table ID.
+   * @param actorId - The person who acted, or `null` when nobody did.
+   */
+  notePlayed(tableId: string, actorId: string | null): void {
+    if (this.isRefereed(tableId)) return;
+    const people = new Set(this.ctx.hub.presence(tableId).online);
+    if (actorId !== null) people.add(actorId);
+    this.db.run(
+      `UPDATE members SET last_played_at = ?
+        WHERE table_id = ? AND user_id IN (SELECT value FROM json_each(?))`,
+      now(),
+      tableId,
+      JSON.stringify([...people]),
+    );
+  }
+
+  /**
+   * Notes that somebody is connected to a table, or was until now.
+   *
+   * @param tableId - The table ID.
+   */
+  noteConnected(tableId: string): void {
+    this.db.run('UPDATE tables SET last_connected_at = ? WHERE id = ?', now(), tableId);
+  }
+
+  /**
+   * Whether a game with no referee was left unused: it hasn't started, it has no character on its roster, and nobody has
+   * been connected to it for a while.
+   *
+   * @param tableId - The table ID.
+   * @param since - The time since which nobody has been connected.
+   */
+  isUnused(tableId: string, since: string): boolean {
+    return (
+      this.ctx.hub.presence(tableId).online.length === 0 &&
+      this.db.get(
+        `SELECT 1 FROM tables t WHERE t.id = ? AND t.refereed = 0 AND t.session_id IS NULL AND t.game_json IS NULL
+           AND coalesce(t.last_connected_at, t.created_at) < ?
+           AND NOT EXISTS (SELECT 1 FROM roster r WHERE r.table_id = t.id)`,
+        tableId,
+        since,
+      ) !== undefined
+    );
+  }
+
+  /**
+   * Deletes the games with no referee that nobody used for a day (see {@link TableStore.isUnused}).
+   *
+   * @returns How many it deleted.
+   */
+  async removeUnused(): Promise<number> {
+    const ids = this.db
+      .all('SELECT id FROM tables WHERE refereed = 0 AND session_id IS NULL')
+      .map((row) => str(row, 'id'));
+    const since = now(Date.now() - UNUSED_GAME_MS);
+    let removed = 0;
+    for (const id of ids) {
+      // A connection that is still open counts up to now, even if the server stops before it closes.
+      if (this.ctx.hub.presence(id).online.length > 0) this.noteConnected(id);
+      if (!this.isUnused(id, since)) continue;
+      // Somebody may add a character while the deletion waits for the lock.
+      await this.ctx.game.deleteTable(id, () => !this.isUnused(id, since));
+      if (this.row(id) !== undefined) continue;
+      this.ctx.log.info({ table: id }, 'unused game deleted');
+      removed += 1;
+    }
+    return removed;
+  }
+
+  /**
    * Checks that a table's roster has room for one more character.
    *
    * @param tableId - The table ID.
@@ -405,8 +571,8 @@ export class TableStore {
   }
 
   /**
-   * Builds the description of a table for a member. At a refereed table only a referee's copy holds the invite code.
-   * In a game with no referee every member's does.
+   * Builds the description of a table for a role. At a refereed table only a referee's copy holds the invite code. In a
+   * game with no referee, {@link TableStore.detailFor} adds what depends on the member.
    *
    * @param tableId - The table ID.
    * @param role - The role of the member who receives it.
@@ -419,8 +585,8 @@ export class TableStore {
       name: str(row, 'name'),
       kind: kindOf(row),
       adventure_id: strOrNull(row, 'adventure_id'),
-      ...(role === 'referee' || kindOf(row) === 'no_referee' ? { invite_code: str(row, 'invite_code') } : {}),
-      phase: strOrNull(row, 'session_id') === null ? 'lobby' : 'playing',
+      ...(role === 'referee' ? { invite_code: str(row, 'invite_code') } : {}),
+      phase: phaseOf(row),
       settings: this.settings(tableId),
       members: this.members(tableId),
       roster: this.roster(tableId),
@@ -431,7 +597,8 @@ export class TableStore {
   }
 
   /**
-   * Builds the description of a table for a member in their current role.
+   * Builds the description of a table for a member in their current role. In a game with no referee, every member with a
+   * name receives the invite code, and a member of the game that someone made by starting again learns of it.
    *
    * @param tableId - The table ID.
    * @param userId - The member who receives it.
@@ -439,7 +606,28 @@ export class TableStore {
   detailFor(tableId: string, userId: string): TableDetail {
     const role = this.roleOf(tableId, userId);
     if (role === null) notFound('table', tableId);
-    return this.detail(tableId, role);
+    const table = this.detail(tableId, role);
+    if (table.kind === 'refereed') return table;
+    const next = this.nextGame(tableId, userId);
+    return {
+      ...table,
+      ...(personName(this.ctx, userId) === null
+        ? {}
+        : { invite_code: str(this.row(tableId) ?? {}, 'invite_code') }),
+      next_game: next === null ? null : { table_id: next, user_id: str(this.row(next) ?? {}, 'created_by') },
+    };
+  }
+
+  /**
+   * The game that someone made by starting again after this one.
+   *
+   * @param tableId - The finished game's table ID.
+   * @param userId - The person who asks.
+   * @returns Its table ID, or `null` when there is none or the person isn't in it.
+   */
+  nextGame(tableId: string, userId: string): string | null {
+    const next = strOrNull(this.row(tableId) ?? { next_table_id: null }, 'next_table_id');
+    return next === null || this.roleOf(next, userId) === null ? null : next;
   }
 
   /**
@@ -450,7 +638,7 @@ export class TableStore {
   summaries(userId: string): TableSummary[] {
     return this.db
       .all(
-        `SELECT t.*, m.role AS my_role, (SELECT count(*) FROM members x WHERE x.table_id = t.id) AS member_count
+        `SELECT t.*, m.role AS my_role, m.last_played_at AS my_last_played_at, (SELECT count(*) FROM members x WHERE x.table_id = t.id) AS member_count
          FROM tables t JOIN members m ON m.table_id = t.id WHERE m.user_id = ? ORDER BY t.created_at DESC, t.id`,
         userId,
       )
@@ -459,12 +647,28 @@ export class TableStore {
         name: str(row, 'name'),
         kind: kindOf(row),
         role: kindOf(row) === 'no_referee' ? 'player' : (str(row, 'my_role') as Role),
-        phase: strOrNull(row, 'session_id') === null ? 'lobby' : 'playing',
+        phase: phaseOf(row),
         member_count: num(row, 'member_count'),
         online_count: this.ctx.hub.presence(str(row, 'id')).online.length,
         game: this.gameSummary(row),
+        ...(kindOf(row) === 'no_referee' ? { card: this.card(row) } : {}),
         created_at: str(row, 'created_at'),
       }));
+  }
+
+  /** What the card of a game with no referee shows, from what the server stored when it last sent the game. */
+  private card(row: Row): GameCard {
+    const tableId = str(row, 'id');
+    const record = strOrNull(row, 'session_id') === null ? null : json<GameRecord>(row, 'game_json');
+    return {
+      adventure_id: str(row, 'adventure_id'),
+      people: this.people(tableId),
+      party: this.party(tableId),
+      place: record?.progress?.place ?? null,
+      clock_rounds: record?.progress?.clock_rounds ?? null,
+      start_hour: record?.start_hour ?? null,
+      last_played_at: strOrNull(row, 'my_last_played_at'),
+    };
   }
 
   /**
@@ -496,6 +700,10 @@ export class TableStore {
    */
   broadcastTable(tableId: string): void {
     if (this.row(tableId) === undefined) return;
+    if (!this.isRefereed(tableId)) {
+      this.ctx.hub.send(tableId, ({ userId }) => ({ type: 'table', table: this.detailFor(tableId, userId) }));
+      return;
+    }
     const byRole = new Map<Role, TableDetail>();
     this.ctx.hub.send(tableId, ({ role }) => {
       let table = byRole.get(role);
@@ -519,6 +727,12 @@ export class TableStore {
       ended: record.ended,
       started_at: record.started_at,
       missing: record.missing === true,
+      ...(kindOf(row) === 'no_referee'
+        ? {
+            result: record.progress?.finished?.result ?? null,
+            finished_at: record.progress?.finished?.at ?? null,
+          }
+        : {}),
     };
   }
 
@@ -529,12 +743,11 @@ export class TableStore {
    * @param user - The creator.
    * @param start - The settings the table starts with, such as the creator's default. A game with no referee takes
    *   {@link withNoReferee}'s.
-   * @param adventureId - The adventure of a game with no referee, as an ID from the adventure list, or `null` for a
-   *   refereed table.
+   * @param game - What a game with no referee has besides, or `null` for a refereed table.
    * @returns The table ID.
    */
-  create(name: string, user: User, start: NewTableSettings, adventureId: string | null): string {
-    const settings = adventureId === null ? start : withNoReferee(start);
+  create(name: string, user: User, start: NewTableSettings, game: NewGame | null): string {
+    const settings = game === null ? start : withNoReferee(start);
     const id = newId('tbl');
     const created = now();
     this.db.transaction(() => {
@@ -553,16 +766,18 @@ export class TableStore {
         JSON.stringify(settings.ruleset),
         settings.ability_score_rerolls,
         settings.sub_par_restart ? 1 : 0,
-        adventureId === null ? 1 : 0,
-        adventureId,
+        game === null ? 1 : 0,
+        game?.adventureId ?? null,
       );
-      this.db.run(
-        'INSERT INTO members (table_id, user_id, role, joined_at) VALUES (?, ?, ?, ?)',
-        id,
-        user.id,
-        adventureId === null ? 'referee' : 'player',
-        created,
-      );
+      for (const userId of [user.id, ...(game?.others ?? [])]) {
+        this.db.run(
+          'INSERT INTO members (table_id, user_id, role, joined_at) VALUES (?, ?, ?, ?)',
+          id,
+          userId,
+          game === null ? 'referee' : 'player',
+          created,
+        );
+      }
     });
     return id;
   }
@@ -693,32 +908,36 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
   app.post('/api/tables', async (request, reply) => {
     const user = ctx.auth.user(request);
     const body = parseBody(CreateTableRequest, request);
-    if (ctx.config.hostKey !== null) {
-      // The limit applies before the comparison, so an address that has guessed too often can't learn
-      // whether its next guess is right.
-      const key = addressKey(request.clientIp);
-      const blocked = ctx.limits.failedHostKey.peek(key);
-      if (blocked > 0)
-        throw rateLimited(
-          'Too many incorrect host key attempts from this IP address. Try again later.',
-          blocked,
-        );
-      if (body.host_key === undefined || !secretsEqual(body.host_key, ctx.config.hostKey)) {
-        if (body.host_key !== undefined) ctx.limits.failedHostKey.take(key);
-        throw new ApiError('host_key_required', 'Enter the host key from the server host to create a table.');
-      }
-    }
+    const noReferee = body.kind === 'no_referee';
+    requireHostKey(
+      ctx,
+      request,
+      body.host_key,
+      noReferee ? KEY_FOR_A_GAME : 'Enter the host key from the server host to create a table.',
+    );
+    // Everyone who joins a table sees its referee.
+    if (!noReferee) requireName(ctx, user);
     // The server looks the adventure up before it counts, so that no other request comes between the count and the
     // new table. Nothing waits after it finds a person's own adventure, so the person can't remove it in between.
-    const { name, adventureId } =
+    const { name, game } =
       body.kind === 'no_referee'
         ? {
             name:
               ctx.personalAdventures.owned(user.id, body.adventure_id)?.name ??
               (await ctx.adventures.serverAdventure(body.adventure_id)).name,
-            adventureId: body.adventure_id,
+            game: { adventureId: body.adventure_id },
           }
-        : { name: body.name, adventureId: null };
+        : { name: body.name, game: null };
+    requireRoom(user, noReferee);
+    // A new table starts from the creator's default settings, or from the built-in values without one.
+    const settings = ctx.tableDefaults.get(user.id) ?? newTableSettings();
+    const id = tables.create(name, user, settings, game);
+    request.log.info({ table: id, user: user.id }, 'table created');
+    return reply.status(201).send(tables.detailFor(id, user.id));
+  });
+
+  /** Refuses another table to a person who has created as many as the quota allows. */
+  const requireRoom = (user: User, noReferee: boolean): void => {
     // A table counts while its creator is still one of its referees, so every table that counts is one the
     // creator can open and delete. A creator who hands a table to another referee and leaves gets the slot back. A
     // game with no referee counts while its creator is a member.
@@ -735,19 +954,56 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
     if (created >= ctx.config.quotas.tablesPerUser) {
       throw new ApiError(
         'forbidden',
-        `You're the referee of ${created} ${created === 1 ? 'table' : 'tables'} that you created, which is the limit for one person. To make room, open a table you no longer use and choose Delete table from its table menu.`,
+        noReferee
+          ? `You already have ${created} ${created === 1 ? 'game' : 'games'} that you started, which is the limit. Delete one you no longer play.`
+          : `You're the referee of ${created} ${created === 1 ? 'table' : 'tables'} that you created, which is the limit for one person. To make room, open a table you no longer use and choose Delete table from its table menu.`,
       );
     }
-    // A new table starts from the creator's default settings, or from the built-in values without one.
-    const settings = ctx.tableDefaults.get(user.id) ?? newTableSettings();
-    const id = tables.create(name, user, settings, adventureId);
-    request.log.info({ table: id, user: user.id }, 'table created');
-    return reply.status(201).send(tables.detailFor(id, user.id));
+  };
+
+  app.post('/api/tables/:tableId/again', async (request, reply) => {
+    const { tableId } = TableParams.parse(request.params);
+    const user = ctx.auth.user(request);
+    tables.requireMember(tableId, user);
+    const body = parseBody(StartAgainRequest, request);
+    // Under the old game's lock, so nobody deletes it, and with it the last use of its adventure, before the new game
+    // refers to the adventure. The lock also gives two people who press at once the same new game.
+    return ctx.game.locked(tableId, async () => {
+      tables.requireMember(tableId, user);
+      const phase = tables.phase(tableId);
+      if (phase === 'playing')
+        throw new ApiError(
+          'game_active',
+          tables.words(tableId, 'A game is in progress at this table.', 'A game is in progress.'),
+        );
+      if (phase === 'lobby') throw tables.noGame(tableId);
+      const existing = tables.nextGame(tableId, user.id);
+      if (existing !== null && tables.phase(existing) !== 'finished')
+        return reply.status(200).send(tables.detailFor(existing, user.id));
+      requireHostKey(ctx, request, body.host_key, KEY_FOR_A_GAME);
+      const others = tables
+        .people(tableId)
+        .map((person) => person.user_id)
+        .filter((userId) => userId !== user.id);
+      if (others.length > 0) requireName(ctx, user);
+      const old = tables.row(tableId) ?? {};
+      const adventureId = str(old, 'adventure_id');
+      // The adventure of a person's own stays while this game refers to it, even one the person removed.
+      if (ctx.personalAdventures.ofGame(tableId) === null) await ctx.adventures.serverAdventure(adventureId);
+      requireRoom(user, true);
+      const id = tables.create(str(old, 'name'), user, tables.settings(tableId), { adventureId, others });
+      ctx.db.run('UPDATE tables SET next_table_id = ? WHERE id = ?', id, tableId);
+      request.log.info({ table: id, after: tableId, user: user.id }, 'game started again');
+      tables.broadcastTable(tableId);
+      return reply.status(201).send(tables.detailFor(id, user.id));
+    });
   });
 
   app.get('/api/tables/:tableId', async (request) => {
     const { tableId } = TableParams.parse(request.params);
-    return tables.detail(tableId, tables.requireMember(tableId, ctx.auth.user(request)));
+    const user = ctx.auth.user(request);
+    tables.requireMember(tableId, user);
+    return tables.detailFor(tableId, user.id);
   });
 
   app.patch('/api/tables/:tableId', async (request) => {
@@ -835,6 +1091,7 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
     const { tableId } = TableParams.parse(request.params);
     const user = ctx.auth.user(request);
     checkMayManage(ctx, tableId, user, 'replace_invite');
+    requireName(ctx, user);
     ctx.db.run('UPDATE tables SET invite_code = ? WHERE id = ?', newInviteCode(), tableId);
     tables.broadcastTable(tableId);
     return tables.detailFor(tableId, user.id);
@@ -857,6 +1114,7 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
       );
     const tableId = str(row, 'id');
     if (tables.roleOf(tableId, user.id) === null) {
+      requireName(ctx, user);
       ctx.db.run(
         "INSERT INTO members (table_id, user_id, role, joined_at) VALUES (?, ?, 'player', ?)",
         tableId,

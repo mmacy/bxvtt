@@ -9,7 +9,7 @@ import { standardRuleset } from './rulesets';
  * The version of the table layout. The server upgrades a database of an older version at startup with the
  * steps in {@link MIGRATIONS}, and refuses one of a newer version.
  */
-export const SCHEMA_VERSION = 17;
+export const SCHEMA_VERSION = 18;
 
 /** The table of monster target handles, which layout version 2 added and version 7 dropped. */
 const TARGET_HANDLES = `
@@ -277,6 +277,21 @@ CREATE UNIQUE INDEX personal_adventures_by_owner ON personal_adventures(owner_us
 CREATE INDEX tables_by_adventure ON tables(adventure_id);
 `;
 
+/**
+ * What the server keeps about the life of a game with no referee, which layout version 18 added:
+ *
+ * - `members.last_played_at` is when the person was last in the game while someone acted in it, or NULL.
+ * - `tables.last_connected_at` is when somebody was last connected. A table from an earlier version starts at the time of
+ *   the upgrade. It's NULL until somebody connects.
+ * - `tables.next_table_id` is the game that someone made by starting again.
+ */
+const GAME_HISTORY = `
+ALTER TABLE members ADD COLUMN last_played_at TEXT;
+ALTER TABLE tables ADD COLUMN last_connected_at TEXT;
+ALTER TABLE tables ADD COLUMN next_table_id TEXT REFERENCES tables(id) ON DELETE SET NULL;
+UPDATE tables SET last_connected_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now');
+`;
+
 /** The SQL that upgrades a database from the version before each key to that version. */
 const MIGRATIONS: Record<number, string> = {
   2: TARGET_HANDLES,
@@ -300,6 +315,7 @@ const MIGRATIONS: Record<number, string> = {
   15: PLAYER_CHARACTER_SEATS,
   16: TABLE_KIND,
   17: PERSONAL_ADVENTURES,
+  18: GAME_HISTORY,
 };
 
 const SCHEMA = `
@@ -444,7 +460,7 @@ CREATE TABLE samples (
   uploaded_at TEXT NOT NULL,
   PRIMARY KEY (file_name, content_hash)
 );
-${RETIRED_TOKENS}${BXAPI_GARBAGE}${STARTING_ROLLS}${VERSION_8}${PREVIOUS_DECLARATIONS}${SEAT_CHARACTERS}${SAVE_START_HOUR}${ROLLED_DUNGEONS}${TACTICAL_DECLARATIONS}${TABLE_DEFAULTS}${PLAYER_CHARACTER_SEATS}${TABLE_KIND}${PERSONAL_ADVENTURES}`;
+${RETIRED_TOKENS}${BXAPI_GARBAGE}${STARTING_ROLLS}${VERSION_8}${PREVIOUS_DECLARATIONS}${SEAT_CHARACTERS}${SAVE_START_HOUR}${ROLLED_DUNGEONS}${TACTICAL_DECLARATIONS}${TABLE_DEFAULTS}${PLAYER_CHARACTER_SEATS}${TABLE_KIND}${PERSONAL_ADVENTURES}${GAME_HISTORY}`;
 
 /** A row as `node:sqlite` returns it. */
 export type Row = Record<string, SQLInputValue>;

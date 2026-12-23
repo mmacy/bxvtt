@@ -18,7 +18,9 @@ export const PROBLEM_CODES = {
   forbidden: 403,
   /** 403: only a referee of this table may do this. */
   referee_required: 403,
-  /** 403: creating a table needs the host key, and the request had none or a wrong one. */
+  /** 403: the request would show the user to someone else, and the user has no name yet. */
+  name_required: 403,
+  /** 403: creating a table, or adding or rolling an adventure, needs the host key, and the request had none or a wrong one. */
   host_key_required: 403,
   /** 403: a player sent a referee command. Extra member: `command_type`. */
   referee_command: 403,

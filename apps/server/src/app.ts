@@ -154,7 +154,10 @@ export async function createServer(config: Config): Promise<Server> {
   ctx.tables = new TableStore(ctx);
   ctx.hub = new Hub(
     (tableId, userId) => ctx.tables.roleOf(tableId, userId),
-    (tableId) => ctx.hub.broadcast(tableId, { type: 'presence', presence: ctx.hub.presence(tableId) }),
+    (tableId) => {
+      ctx.tables.noteConnected(tableId);
+      ctx.hub.broadcast(tableId, { type: 'presence', presence: ctx.hub.presence(tableId) });
+    },
     (tableId, message) => {
       if (ctx.tables.isRefereed(tableId)) return true;
       try {

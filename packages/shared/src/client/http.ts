@@ -68,6 +68,7 @@ import type {
   SaveList,
   SeatList,
   SpellTemplate,
+  StartAgainRequest,
   StartGameRequest,
   StartingRollRequest,
   StartingRolls,
@@ -83,6 +84,7 @@ import type {
   UpdateUserRequest,
   User,
 } from '../protocol';
+import { HOST_KEY_HEADER } from '../protocol';
 
 /** A problem document that the server returned, thrown by every {@link BxvttClient} method on an error status. */
 export class BxvttProblemError extends Error {
@@ -137,6 +139,13 @@ interface RequestOptions {
   empty?: boolean;
   /** The token to send instead of the client's own. */
   token?: string;
+  /** Extra headers. */
+  headers?: Record<string, string>;
+}
+
+/** The header that carries a host key, or no header without one. */
+function hostKeyHeader(hostKey: string | undefined): Record<string, string> {
+  return hostKey === undefined ? {} : { [HOST_KEY_HEADER]: encodeURIComponent(hostKey) };
 }
 
 /**
@@ -185,7 +194,7 @@ export class BxvttClient {
     for (const [key, value] of Object.entries(options.query ?? {})) {
       if (value !== undefined) url.searchParams.set(key, String(value));
     }
-    const headers: Record<string, string> = { Accept: 'application/json' };
+    const headers: Record<string, string> = { Accept: 'application/json', ...options.headers };
     const token = options.token ?? this.token;
     if (token !== null) headers.Authorization = `Bearer ${token}`;
     let body: string | undefined;
@@ -222,9 +231,9 @@ export class BxvttClient {
   /**
    * Creates a user and stores the new token in this client.
    *
-   * @param name - The display name.
+   * @param name - The display name. Leave it out for a person who plays alone and chooses a name later.
    */
-  async createUser(name: string): Promise<CreateUserResponse> {
+  async createUser(name?: string): Promise<CreateUserResponse> {
     const result = await this.request<CreateUserResponse>('POST', '/api/users', { body: { name } });
     this.token = result.token;
     return result;
@@ -306,6 +315,19 @@ export class BxvttClient {
    */
   createTable(body: CreateTableRequest): Promise<RefereeTableDetail> {
     return this.request('POST', '/api/tables', { body });
+  }
+
+  /**
+   * Starts again after a game with no referee finished: makes a new game of the same adventure and rules, with the same
+   * people in it and an empty party. When someone did so already, it answers with that game.
+   *
+   * @param tableId - The finished game's table ID.
+   * @param body - The host key, when the server needs one.
+   * @returns The new game, which nobody has started.
+   * @throws BxvttProblemError `game_active` or `no_game` for a game that isn't finished, and `host_key_required`.
+   */
+  startAgain(tableId: string, body: StartAgainRequest = {}): Promise<TableDetail> {
+    return this.request('POST', `/api/tables/${enc(tableId)}/again`, { body });
   }
 
   /**
@@ -391,8 +413,8 @@ export class BxvttClient {
   // Rejoining a table.
 
   /**
-   * Reads what a visitor needs to ask to rejoin a table: its name and its offline members. Needs no token. Counts
-   * as an invite code attempt.
+   * Reads what a visitor needs to ask to rejoin a table: its name and its offline members. For a game with no referee,
+   * `game` also has what the invite page shows. Needs no token. Counts as an invite code attempt.
    *
    * ```ts
    * const { table_name, members } = await client.lookupRejoin(inviteCode);
@@ -883,9 +905,11 @@ export class BxvttClient {
    * the problems are.
    *
    * @param document - The parsed file, whatever it holds.
+   * @param hostKey - The host key, when the server needs one.
+   * @throws BxvttProblemError `host_key_required` for a missing or wrong key.
    */
-  addPlayableAdventure(document: unknown): Promise<AddedAdventure> {
-    return this.request('POST', '/api/adventures', { body: document });
+  addPlayableAdventure(document: unknown, hostKey?: string): Promise<AddedAdventure> {
+    return this.request('POST', '/api/adventures', { body: document, headers: hostKeyHeader(hostKey) });
   }
 
   /**
@@ -893,9 +917,11 @@ export class BxvttClient {
    * dungeon's document or its stocking.
    *
    * @param body - The name (empty to name it after its setting), town, size, top level, and setting.
+   * @param hostKey - The host key, when the server needs one.
+   * @throws BxvttProblemError `host_key_required` for a missing or wrong key.
    */
-  rollPlayableAdventure(body: RollPlayableRequest): Promise<PlayableAdventure> {
-    return this.request('POST', '/api/adventures/roll', { body });
+  rollPlayableAdventure(body: RollPlayableRequest, hostKey?: string): Promise<PlayableAdventure> {
+    return this.request('POST', '/api/adventures/roll', { body, headers: hostKeyHeader(hostKey) });
   }
 
   /**
