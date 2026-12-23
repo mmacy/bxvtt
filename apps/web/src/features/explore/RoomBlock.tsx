@@ -1,4 +1,4 @@
-import { capitalizeFirst, encounterAudience, roomName } from '@bxvtt/shared/text';
+import { areaPlace, capitalizeFirst, encounterAudience, placeInSentence, roomName } from '@bxvtt/shared/text';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   TOWN_PLACE,
@@ -24,6 +24,8 @@ interface PlaceNow {
   /** The key the marks for changed text use. */
   key: string;
   name: string;
+  /** The name inside a sentence, such as "the guardroom". */
+  inSentence: string;
   text: string;
 }
 
@@ -39,12 +41,19 @@ function usePlaceNow(): PlaceNow | null {
   );
   if (view === null) return null;
   if (view.location.kind === 'town')
-    return { key: TOWN_PLACE, name: view.town_name, text: view.town_description };
+    return {
+      key: TOWN_PLACE,
+      name: view.town_name,
+      inSentence: view.town_name,
+      text: view.town_description,
+    };
   if (things === null) return null;
   const { here } = things;
+  const level = qualifiedLevelLabel(names, here);
   return {
     key: placeKey(here.dungeonId, here.levelNumber, here.area?.id ?? null),
-    name: here.area ? roomName(here.area.name) : qualifiedLevelLabel(names, here),
+    name: here.area ? roomName(here.area.name) : level,
+    inSentence: here.area ? areaPlace(here.area.name) : placeInSentence(level),
     text: here.area?.description ?? '',
   };
 }
@@ -70,9 +79,10 @@ export function PlaceNewsAnnouncer() {
   const [said, setSaid] = useState('');
   let text = '';
   if (place !== null && news !== null && news.place === place.key) {
+    const named = place.inSentence;
     text = [
-      ...(news.text || news.changed.length > 0 ? [`The text of ${place.name} changed.`] : []),
-      ...(news.added.length > 0 ? [`Something new is in ${place.name}.`] : []),
+      ...(news.text || news.changed.length > 0 ? [`${capitalizeFirst(named)} changed.`] : []),
+      ...(news.added.length > 0 ? [`New in ${named}.`] : []),
     ].join(' ');
   }
   if (!playsOut && text !== said) setSaid(text);

@@ -43,7 +43,13 @@ export * from './table/hooks';
 export { useAdventureDocument } from './table/referee';
 export { useGameStocking } from './stocking';
 export type { GameStocking } from './stocking';
-export { PING_LIFETIME_MS, RESYNC_INTERVAL_MS, announceNotice, useTableSession } from './table/session';
+export {
+  GAME_CHANGED,
+  PING_LIFETIME_MS,
+  RESYNC_INTERVAL_MS,
+  announceNotice,
+  useTableSession,
+} from './table/session';
 export { createTableStore, dataFromSnapshot, levelKey, newerGame, reduceServerMessage } from './table/store';
 export type {
   RemovedReason,
@@ -82,6 +88,8 @@ export {
   partyHere,
   rolledTreasureNumbers,
   treasureRowText,
+  placeNews,
+  placeText,
 } from './here';
 export type { Cell, Here, HereFeature, PlaceNews, PlaceText } from './here';
 export {
@@ -208,5 +216,7 @@ export { placeKey } from './places';
 export { useReaderInput } from './readerInput';
 export { usePlaceNews, useWatchPlace } from './placeNews';
 export { useActionLine } from './actionLine';
+export { actedFirstText, newWalkId, walkStoppedText } from './walk';
+export type { OwnWalk } from './walk';
 export { arrivalPlaces, useArrival, useGameEntryAt } from './arrival';
 export type { ArrivalSheetPlace } from './arrival';
