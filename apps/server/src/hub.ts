@@ -12,6 +12,8 @@ export interface Connection {
   socket: WebSocket;
   tableId: string;
   userId: string;
+  /** The browser's sign-in. */
+  signInId: string;
   /** Messages held back until the snapshot is sent, or `null` once the connection is live. */
   pending: string[] | null;
 }
@@ -50,9 +52,10 @@ export class Hub {
    * @param socket - The socket.
    * @param tableId - The table.
    * @param userId - The user.
+   * @param signInId - The browser's sign-in.
    */
-  add(socket: WebSocket, tableId: string, userId: string): Connection {
-    const connection: Connection = { id: this.nextId++, socket, tableId, userId, pending: [] };
+  add(socket: WebSocket, tableId: string, userId: string, signInId: string): Connection {
+    const connection: Connection = { id: this.nextId++, socket, tableId, userId, signInId, pending: [] };
     const set = this.byTable.get(tableId) ?? new Set();
     const wasOnline = this.isOnline(tableId, userId);
     set.add(connection);
@@ -86,6 +89,16 @@ export class Hub {
     if (set === undefined || !set.delete(connection)) return;
     if (set.size === 0) this.byTable.delete(connection.tableId);
     if (!this.isOnline(connection.tableId, connection.userId)) this.onPresence(connection.tableId);
+  }
+
+  /**
+   * Whether a browser has a connection to a table.
+   *
+   * @param tableId - The table.
+   * @param signInId - The browser's sign-in.
+   */
+  isBrowserOnline(tableId: string, signInId: string): boolean {
+    return [...(this.byTable.get(tableId) ?? [])].some((connection) => connection.signInId === signInId);
   }
 
   /** The tables that someone is connected to. */

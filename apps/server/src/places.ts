@@ -349,11 +349,13 @@ export class Places {
     reason: 'moved' | 'taken_back',
     writeLine?: () => void,
   ): void {
-    const { away, hub, rejoin, tables, users, game } = this.ctx;
+    const { activities, away, hub, rejoin, tables, users, game } = this.ctx;
     if (fromId !== null) {
       // These two before the line in the feed, because each looks at who is a member and who is here.
       away.memberMoved(tableId, fromId, toId);
       game.restores.memberMoved(tableId, fromId, toId);
+      // A walk or an open place in town belongs to the browser that opened it, so nothing of it moves.
+      activities.end(tableId, fromId);
     }
     // Before the presence that follows says that the person is back.
     writeLine?.();

@@ -609,6 +609,24 @@ describe('notices about who is away', () => {
   });
 });
 
+describe('a notice about something the game refused', () => {
+  it('says who tried, what they tried, and why it failed', () => {
+    const refused = (command_type: string, rejections: SystemEntry['rejections']): SystemEntry => ({
+      ...system('action_refused', { command_type }),
+      rejections,
+      names: { members: { 'character-0009': 'Garrick' }, groups: {}, monsters: {}, items: {} },
+    });
+    const door = refused('open_door', [{ code: 'exploration.door.stuck', params: {} }]);
+    expect(systemSentence(door, () => 'Ruth', ctx)).toBe('Ruth tried to open a door. The door is stuck.');
+    // The entry's own names and params word it, whoever is in the party when someone reads it.
+    const params = { reason: 'overloaded', overloaded: ['character-0009'] };
+    const load = refused('move_party', [{ code: 'exploration.move.cannot_move', params }]);
+    expect(systemSentence(load, () => 'Ruth', ctx)).toBe(
+      'Ruth tried to move the party. Garrick is carrying too much to move.',
+    );
+  });
+});
+
 describe('save notices', () => {
   it('quotes a save label as a name', () => {
     const nameOf = () => 'Ruth';

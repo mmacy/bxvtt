@@ -37,6 +37,7 @@ for (const line of describeEvents(outcome.events, ctx, { messages: outcome.messa
 
 - **`line.importance`** is `minor`, `major`, or `milestone` when the text sets how much the feed emphasizes a line, and is missing otherwise.
 - **`describeRejection(rejection, ctx, { command })`** takes the type of the refused command, because `items.purchase.insufficient_funds` reads differently for `seek_retainers` than for a purchase. Always pass it for a command's refusals.
+- **`recordRejections(rejections, ctx, { command })`** returns the refusal in the form that a feed entry stores: each code, with only the params that its sentence uses. To show the entry later, add its `names` to the context and call `describeRecordedRejections(rejections, ctx)`.
 - **Names:** `ctx.applicants` names the people for hire. They leave `town_applicants` when they're hired or offended, so a feed entry records their names in `names.applicants`. `ctx.cast` names the adventure's characters for a referee.
 
 ### Turns that confusion takes

@@ -63,7 +63,7 @@ export function registerGameRoutes(app: FastifyInstance, ctx: Context): void {
     const user = ctx.auth.user(request);
     const role = tables.requireMember(tableId, user);
     const body = parseBody(CommandRequest, request);
-    return game.command(tableId, user, role, body, request.id);
+    return game.command(tableId, user, role, body, request.id, request.signInId);
   });
 
   app.post('/api/tables/:tableId/game/members', async (request) => {

@@ -333,6 +333,8 @@ export const GameEntry = FeedEntryBase.extend({
  * such param when the user has none. There, `member_rejoined` says that the entry's user let another browser in to a
  * member's place, and `params.user_id` is the profile that has the place now. `place_taken_back` says that the user in
  * `params.user_id` took their place back.
+ * In the same games, `action_refused` says that the entry's user tried something for the party and the game refused it:
+ * `command_type` is the command, and the entry has `rejections` and `names`.
  */
 export const SystemNoticeCode = z.enum([
   'member_joined',
@@ -354,6 +356,7 @@ export const SystemNoticeCode = z.enum([
   'member_away',
   'member_back',
   'place_taken_back',
+  'action_refused',
 ]);
 /** What a system notice reports. */
 export type SystemNoticeCode = z.infer<typeof SystemNoticeCode>;
@@ -363,6 +366,23 @@ export const SystemEntry = FeedEntryBase.extend({
   kind: z.literal('system'),
   code: SystemNoticeCode,
   params: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()])),
+  /**
+   * On `action_refused`, why the game refused the command. `describeRecordedRejections` from `@bxvtt/shared/text` words
+   * them with `names`.
+   */
+  rejections: z
+    .array(
+      z.object({
+        code: z.string(),
+        params: z.record(
+          z.string(),
+          z.union([z.string(), z.number(), z.array(z.union([z.string(), z.number()]))]),
+        ),
+      }),
+    )
+    .optional(),
+  /** On `action_refused`, the names for the IDs in `rejections`, as the players saw them then. */
+  names: EntryNames.optional(),
 });
 
 /** One entry of the table's feed. */

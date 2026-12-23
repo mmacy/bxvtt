@@ -19,6 +19,19 @@ export interface CommandInfo {
    * decision, and a player may not name a member whose orders only a referee gives.
    */
   helperField: string | null;
+  /** The values that the command's schema lists for its fields, such as `north`. Every other string is an ID. */
+  schemaWords: ReadonlySet<string>;
+}
+
+/** Adds the values of every `enum` and `const` in a JSON schema to a set. */
+function addSchemaWords(schema: unknown, found: Set<string>): Set<string> {
+  if (typeof schema !== 'object' || schema === null) return found;
+  for (const [key, value] of Object.entries(schema)) {
+    if (key === 'enum' || key === 'const')
+      for (const word of [value].flat()) if (typeof word === 'string') found.add(word);
+    addSchemaWords(value, found);
+  }
+  return found;
 }
 
 /**
@@ -112,7 +125,8 @@ export function classifyCommand(detail: CommandDetail): CommandInfo {
     properties?: Record<string, { type?: unknown }>;
   };
   const helperField = HELPER_FIELDS[detail.command_type] ?? null;
-  const base = { commandType: detail.command_type, kind: detail.kind, helperField };
+  const schemaWords = addSchemaWords(detail.json_schema, new Set());
+  const base = { commandType: detail.command_type, kind: detail.kind, helperField, schemaWords };
   if (detail.kind === 'referee') return { ...base, class: 'referee', memberField: null };
   if (detail.command_type === RESOLVE_ROUND || detail.command_type === OPEN_TACTICAL_ROUND) {
     return { ...base, class: 'battle', memberField: null };

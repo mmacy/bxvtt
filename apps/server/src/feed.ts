@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type {
   DiceRollResponse,
+  EntryNames,
   FeedEntry,
   FeedPage,
   FeedVisibility,
@@ -17,6 +18,7 @@ import {
   PostFeedRequest,
   redactForPlayers,
 } from '@bxvtt/shared/protocol';
+import type { RecordedRejection } from '@bxvtt/shared/text';
 import { callBxapi } from './bxapi';
 import type { Context } from './context';
 import type { Row } from './db';
@@ -127,6 +129,27 @@ export class FeedStore {
     params: Record<string, string | number | boolean | null>,
   ): void {
     this.append(tableId, { userId, visibility: 'everyone', body: { kind: 'system', code, params } });
+  }
+
+  /**
+   * Adds a notice that the game refused something a person tried for the party.
+   *
+   * @param tableId - The table ID.
+   * @param userId - The person.
+   * @param commandType - What they tried.
+   * @param rejections - Why the game refused it, from `recordRejections`.
+   * @param names - The names for the IDs in the rejections.
+   */
+  refused(
+    tableId: string,
+    userId: string,
+    commandType: string,
+    rejections: RecordedRejection[],
+    names: EntryNames,
+  ): void {
+    const params = { command_type: commandType };
+    const body = { kind: 'system', code: 'action_refused', params, rejections, names } as const;
+    this.append(tableId, { userId, visibility: 'everyone', body });
   }
 
   /**

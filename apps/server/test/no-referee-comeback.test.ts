@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { BxvttClient, isProblem } from '@bxvtt/shared/client';
 import type {
@@ -10,6 +11,7 @@ import type {
 import type { TestServer, TestUser } from './helpers';
 import {
   BXAPI_URL,
+  connect,
   createCharacter,
   createTable,
   createUser,
@@ -590,6 +592,68 @@ describe('a place that moves in the middle of something', () => {
     expect((await visitor.client.addGameMember(game.id, odoId)).accepted).toBe(true);
     await ben.client.takePlaceBack(game.id);
     expect(await seatOf(alice, game.id, ODO)).toBe(ben.id);
+  });
+
+  it('ends what the old profile was doing, which stays with its browser', async () => {
+    const game = await begin();
+    const shown = () => {
+      const heard = game.alice.messages.findLast(
+        (each) => each.type === 'activities' || each.type === 'snapshot',
+      );
+      return heard !== undefined && 'activities' in heard ? heard.activities : undefined;
+    };
+    const visitor = await letIn(game);
+    const theirs = await connect(server, visitor, game.id);
+    theirs.connection.sendActivity({ kind: 'town_place', place: 'temple', service: null });
+    await waitFor(() => shown()?.length === 1);
+    expect(shown()).toMatchObject([{ user_id: visitor.id }]);
+    await ben.client.takePlaceBack(game.id);
+    await waitFor(() => shown()?.length === 0);
+
+    // The steps of a walk come over HTTP, so a member who isn't connected can have one.
+    await must(alice, game.id, { command_type: 'enter_dungeon', dungeon_id: 'mill' });
+    await must(alice, game.id, { command_type: 'move_party', direction: 'east' });
+    const walk = {
+      id: randomUUID(),
+      dungeon_id: 'mill',
+      level_number: 1,
+      to: { kind: 'way_out' as const },
+    };
+    const step = () =>
+      ben.client.sendCommand(
+        game.id,
+        { command_type: 'move_party', direction: 'west' } as never,
+        undefined,
+        walk,
+      );
+    expect((await step()).rejections).toEqual([]);
+    await waitFor(() => shown()?.length === 1);
+    const second = await letIn(game);
+    await waitFor(() => shown()?.length === 0);
+    expect(await outcome(step())).toMatch(NOT_IN);
+    expect(server.server.ctx.activities.others(game.id, second.id)).toEqual([]);
+    // The walk is over for good, also when its owner is back.
+    await ben.client.takePlaceBack(game.id);
+    expect(await outcome(step())).toMatch(/^walk_stopped:/);
+  });
+
+  it('refuses an order that waited while the place moved', async () => {
+    const game = await begin();
+    const visitor = await letIn(game);
+    let release = (): void => undefined;
+    const { game: service } = server.server.ctx;
+    const held = service.locked(game.id, () => new Promise<void>((resolve) => (release = resolve)));
+    // Both wait for the lock, and the order comes second.
+    const back = ben.client.takePlaceBack(game.id);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const order = outcome(
+      visitor.client.sendCommand(game.id, { command_type: 'enter_dungeon', dungeon_id: 'mill' } as never),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    release();
+    await Promise.all([held, back]);
+    expect(await order).toMatch(NOT_IN);
+    expect((await alice.client.getGame(game.id)).mode).toBe('town');
   });
 
   it('takes a ready-made character along', async () => {

@@ -32,6 +32,7 @@ import {
   orderSeat,
   StartGameRequest,
   turnsEndedTogether,
+  WALK_COMMANDS,
 } from '@bxvtt/shared/protocol';
 import { clockStartHour, sessionModeWhen } from '@bxvtt/shared/text';
 import {
@@ -45,6 +46,7 @@ import {
   toApiError,
   toDocumentError,
 } from '../bxapi';
+import { invalidWalk } from '../activities';
 import type { Context } from '../context';
 import { num, str, strOrNull } from '../db';
 import { ApiError, notFound, parseWith } from '../errors';
@@ -74,6 +76,7 @@ import {
 import { checkHelper, onlyRefereeOrders, unseenGoods } from './orders';
 import { RestoreQuestions } from './restores';
 import { SaveService } from './saves';
+import { firstToAct, SharedRefusals } from './shared-refusals';
 import {
   appendSeat,
   clearLeftGame,
@@ -128,6 +131,8 @@ export interface CommandMeta {
   forUserId?: string | null;
   /** The declarations of a round that someone made for another player's member. */
   stoodIn?: StoodIn[];
+  /** The walk that the command was a step of. */
+  walkId?: string;
 }
 
 /** What the server reads of a session to hold it in memory. */
@@ -270,6 +275,8 @@ export class GameService {
   readonly battle: BattleService;
   /** The tactical battle. */
   readonly tactical: TacticalService;
+  /** What everyone hears when the game refuses a decision of the party. */
+  private readonly refusals: SharedRefusals;
   /** The saves. */
   readonly saves: SaveService;
   /** The questions about restoring a save in games with no referee. */
@@ -282,6 +289,7 @@ export class GameService {
     this.classifier = new CommandClassifier(ctx.rules);
     this.battle = new BattleService(ctx, this);
     this.tactical = new TacticalService(ctx, this);
+    this.refusals = new SharedRefusals(ctx);
     this.saves = new SaveService(ctx, this);
     this.restores = new RestoreQuestions(ctx, this.saves);
   }
@@ -304,12 +312,15 @@ export class GameService {
    * @param tableId - The table ID.
    * @param userId - The person, who hears about the conflict.
    * @param fn - The work.
-   * @throws ApiError `revision_conflict` when the game was restored in the meantime.
+   * @throws ApiError `revision_conflict` when the game was restored in the meantime, and `not_found` when the person is no
+   *   longer in the game with no referee.
    */
   lockedOrder<T>(tableId: string, userId: string, fn: () => Promise<T>): Promise<T> {
     if (this.ctx.tables.isRefereed(tableId)) return this.locked(tableId, fn);
     const sentTo = this.ctx.tables.game(tableId)?.sessionId;
     return this.locked(tableId, async () => {
+      // The person may have left while the order waited, or their place may have moved to someone else.
+      if (this.ctx.tables.roleOf(tableId, userId) === null) notFound('table', tableId);
       const now = this.ctx.tables.game(tableId)?.sessionId;
       if (sentTo !== undefined && now !== undefined && now !== sentTo) {
         const live = await this.require(tableId);
@@ -855,6 +866,7 @@ export class GameService {
    */
   async pushStateLocked(tableId: string): Promise<void> {
     const live = await this.current(tableId);
+    this.ctx.activities.review(tableId, live);
     if (live === null) {
       this.ctx.hub.broadcast(tableId, { type: 'game', game: null });
       return;
@@ -1146,6 +1158,7 @@ export class GameService {
    * @param role - The sender's role.
    * @param request - The command and the expected revision.
    * @param requestId - The request ID, for bxapi's log.
+   * @param signInId - The sign-in of the sender's browser, for the notice of a walk.
    */
   async command(
     tableId: string,
@@ -1153,6 +1166,7 @@ export class GameService {
     role: Role,
     request: CommandRequest,
     requestId: string,
+    signInId: string | null = null,
   ): Promise<CommandResult> {
     this.ctx.away.ordered(tableId, user.id);
     const command = request.command;
@@ -1196,13 +1210,23 @@ export class GameService {
           game: await this.project(live, role),
         };
       }
+      const walk = this.ctx.tables.isRefereed(tableId) ? undefined : request.walk;
+      if (walk !== undefined) {
+        if (!WALK_COMMANDS.includes(command.command_type)) throw invalidWalk();
+        this.ctx.activities.step(live, user, walk, signInId);
+      }
       const outcome = await this.executeLocked(live, command, requestId, user.id);
+      if (!outcome.accepted) {
+        if (walk !== undefined) this.ctx.activities.end(tableId, user.id);
+        this.refusals.share(live, user.id, command, info, outcome.rejections);
+      }
       return this.settleLocked(live, role, outcome, {
         userId: user.id,
         commandType: command.command_type,
         class: info.class,
         actorId: memberOf(command, info.memberField ?? 'character_id') ?? null,
         forUserId,
+        ...(walk === undefined ? {} : { walkId: walk.id }),
       });
     });
   }
@@ -1258,8 +1282,12 @@ export class GameService {
   checkRevision(live: LiveGame, expected: number | undefined, userId: string): void {
     if (expected === undefined || expected === live.revision) return;
     this.notifyConflict(live.tableId, userId);
+    const first = this.ctx.tables.isRefereed(live.tableId)
+      ? null
+      : firstToAct(this.ctx, live, expected, userId);
     throw new ApiError('revision_conflict', this.changedFirst(live.tableId), {
       revision: live.revision,
+      ...(first === null ? {} : { acted_first: first }),
     });
   }
 
@@ -1293,8 +1321,6 @@ export class GameService {
     this.ctx.away.ordered(tableId, user.id);
     return this.lockedOrder(tableId, user.id, async () => {
       const live = await this.require(tableId);
-      // The person may have left while the request waited for the lock.
-      if (!this.ctx.tables.isRefereed(tableId)) this.ctx.tables.requireMember(tableId, user);
       this.checkRevision(live, request.expected_revision, user.id);
       const owned = this.ctx.characters.owned(request.character_id, user.id, tableId);
       const listed = this.ctx.tables
@@ -1929,7 +1955,7 @@ export class GameService {
       ...(meta.forUserId == null ? {} : { for_user_id: meta.forUserId }),
       ...(meta.stoodIn === undefined || meta.stoodIn.length === 0 ? {} : { stood_in: meta.stoodIn }),
     };
-    this.ctx.feed.append(live.tableId, {
+    const seq = this.ctx.feed.append(live.tableId, {
       userId: meta.userId,
       visibility: hidden ? 'referees' : 'everyone',
       body: {
@@ -1984,6 +2010,8 @@ export class GameService {
         ...confusedTurnsField,
       },
     });
+    if (meta.class === 'party' && meta.userId !== null)
+      this.ctx.activities.acted(live.tableId, { user_id: meta.userId, seq }, meta.walkId ?? null);
     this.tellInheritedSeats(live, previous);
     // In town the caller keeps the role, because they may be about to add a character. Once the party sets out, the
     // feed tells the hand-off after the command that set out.
@@ -2037,6 +2065,8 @@ export class GameService {
       this.battle.forgetTable(tableId);
       this.tactical.forgetTable(tableId);
       this.ctx.away.forgetTable(tableId);
+      this.ctx.activities.forgetTable(tableId);
+      this.refusals.forgetTable(tableId);
       this.restores.forgetTable(tableId);
       // A deletion that fails is remembered and tried again later (see BxapiJanitor).
       for (const row of this.ctx.db.all('SELECT id FROM saves WHERE table_id = ?', tableId)) {

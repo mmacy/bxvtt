@@ -1,4 +1,5 @@
 import type { FastifyBaseLogger } from 'fastify';
+import type { ActivityService } from './activities';
 import type { AdventureCatalog } from './adventures';
 import type { Auth } from './auth';
 import type { AwayService } from './away';
@@ -41,6 +42,8 @@ export interface Context {
   hub: Hub;
   /** Who is away from each game with no referee. */
   away: AwayService;
+  /** What the people in each game with no referee are in the middle of. */
+  activities: ActivityService;
   rules: RulesCache;
   /** The adventures that a table can play. */
   adventures: AdventureCatalog;

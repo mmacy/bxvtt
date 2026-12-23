@@ -82,6 +82,8 @@ export function systemIcon(code: SystemNoticeCode): IconName {
       return 'upload';
     case 'stocking_read':
       return 'book';
+    case 'action_refused':
+      return 'warning';
     default:
       return 'info';
   }

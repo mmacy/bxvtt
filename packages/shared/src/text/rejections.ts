@@ -16,9 +16,21 @@ import type { Audience, TextContext } from './context';
 import { emptyContext, encounterAudience, groupInPlay, groupsAudience } from './context';
 import { capitalizeFirst, prettifyId } from './format';
 import { removeDashes } from './humanize';
-import { renderTemplate, type ParamMap, type Template } from './template';
+import {
+  renderTemplate,
+  templatePlaceholders,
+  templateVariants,
+  type ParamMap,
+  type Template,
+} from './template';
 
 export type Rejection = components['schemas']['Rejection'];
+
+/** A rejection as a feed entry stores it: its code, and the params that its wording uses. */
+export interface RecordedRejection {
+  code: string;
+  params: Record<string, number | string | (number | string)[]>;
+}
 
 /**
  * The param that `describeRejection` adds, with the value `yes`, while the text context's mode is `tactical`. A
@@ -1139,6 +1151,57 @@ export function describeRejection(
   const template = Object.hasOwn(REJECTION_TEMPLATES, key) ? REJECTION_TEMPLATES[key] : undefined;
   if (template === undefined) return fallbackRejectionText(rejection.code);
   return removeDashes(renderTemplate(template, withContextParams(rejection, ctx, options.command), ctx));
+}
+
+/**
+ * The rejections of an outcome as a feed entry stores them, so that {@link describeRecordedRejections} words them later
+ * as they read now. Each keeps its code and only the params that its wording uses, with the ones that the text context
+ * knows now, such as who carries too much to move.
+ *
+ * @param rejections The rejections from a command outcome.
+ * @param ctx The names and the state of the game when the command was refused.
+ * @param options What the refusal was for.
+ */
+export function recordRejections(
+  rejections: ReadonlyArray<{ code: string; params?: ParamMap | undefined }>,
+  ctx: TextContext,
+  options: DescribeRejectionOptions = {},
+): RecordedRejection[] {
+  return rejections.map((rejection) => {
+    const key = rejectionTemplateKey(rejection);
+    const template = Object.hasOwn(REJECTION_TEMPLATES, key) ? REJECTION_TEMPLATES[key] : undefined;
+    const used = new Set(
+      (template === undefined ? [] : templateVariants(template)).flatMap(({ when = [], is = {}, text }) => [
+        ...when,
+        ...Object.keys(is),
+        ...templatePlaceholders(text).map(({ name }) => name),
+      ]),
+    );
+    const params: RecordedRejection['params'] = {};
+    for (const [name, value] of Object.entries(withContextParams(rejection, ctx, options.command)))
+      if (used.has(name) && value != null) params[name] = typeof value === 'object' ? [...value] : value;
+    return { code: rejection.code, params };
+  });
+}
+
+/**
+ * Describe rejections that a feed entry recorded with {@link recordRejections}, in one paragraph.
+ *
+ * @param rejections The recorded rejections.
+ * @param ctx Names for the IDs in the params, with the entry's own names. Nothing else in it changes the words.
+ */
+export function describeRecordedRejections(
+  rejections: readonly RecordedRejection[],
+  ctx: TextContext,
+): string {
+  const lines = rejections.map(({ code, params }) => {
+    const key = rejectionTemplateKey({ code, params });
+    const template = Object.hasOwn(REJECTION_TEMPLATES, key) ? REJECTION_TEMPLATES[key] : undefined;
+    return template === undefined
+      ? fallbackRejectionText(code)
+      : removeDashes(renderTemplate(template, params, ctx));
+  });
+  return [...new Set(lines)].map(capitalizeFirst).join(' ');
 }
 
 /** Describe every rejection of an outcome, dropping repeats and joining them into a list of sentences. */

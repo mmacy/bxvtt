@@ -7,6 +7,7 @@ import { LIMITS } from '@bxvtt/shared/protocol';
 import { AdventureCatalog, registerAdventureRoutes } from './adventures';
 import { registerAnnotationRoutes } from './annotations';
 import { Auth } from './auth';
+import { ActivityService } from './activities';
 import { AwayService, registerAwayRoutes } from './away';
 import { registerCatalogRoutes } from './catalogs';
 import { BxapiJanitor } from './cleanup';
@@ -183,6 +184,8 @@ export async function createServer(config: Config): Promise<Server> {
   );
   ctx.away = new AwayService(ctx);
   app.addHook('onClose', async () => ctx.away.close());
+  ctx.activities = new ActivityService(ctx);
+  app.addHook('onClose', async () => ctx.activities.close());
   ctx.characters = new CharacterStore(ctx);
   ctx.feed = new FeedStore(ctx);
   ctx.adventures = new AdventureCatalog(ctx);

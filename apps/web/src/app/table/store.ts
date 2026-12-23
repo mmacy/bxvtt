@@ -356,8 +356,10 @@ export function reduceServerMessage(
       return { connectionError: { code: message.code, detail: message.detail } };
     case 'rejoin_requests':
       return { rejoinRequests: message.requests };
+    // No screen shows any of these yet.
+    case 'activities':
+    case 'walk_stopped':
     case 'restore_question':
-      // No screen shows it yet.
       return {};
   }
 }

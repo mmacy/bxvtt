@@ -226,7 +226,7 @@ function strings(value: unknown, into: Set<string>): Set<string> {
 /**
  * The names for the IDs that some events name.
  *
- * @param events - The events of one copy of a feed entry.
+ * @param events - The events of one copy of a feed entry, or the rejections of a refused command.
  * @param book - The session's labels.
  * @param items - The item names a player can see, from {@link itemNames}.
  * @param context - The player view after the command, the player view before it, the dungeon names, and the
@@ -237,7 +237,7 @@ function strings(value: unknown, into: Set<string>): Set<string> {
  *   what a player could already see.
  */
 export function entryNames(
-  events: readonly GameEvent[],
+  events: readonly unknown[],
   book: LabelBook,
   items: ItemNames,
   context: {

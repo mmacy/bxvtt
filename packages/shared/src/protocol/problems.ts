@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ActedFirst } from './activities';
 
 /**
  * Every problem `code` the bxvtt server returns, with the HTTP status it comes with. A client branches on
@@ -56,8 +57,16 @@ export const PROBLEM_CODES = {
   duplicate_character: 409,
   /** 409: the roster is empty, so a game can't start. */
   roster_empty: 409,
-  /** 409: the game moved on since the client's `expected_revision`. Extra member: `revision`. The server pushes the new state. */
+  /**
+   * 409: the game moved on since the client's `expected_revision`. Extra member: `revision`. The server pushes the new
+   * state. In a game with no referee, `acted_first` says whose command came first, when it was someone else's.
+   */
   revision_conflict: 409,
+  /**
+   * 409: the walk that the command is a step of is over. Extra members: `stopped_by`, the user who stopped it, or
+   * `acted_first`, the command of someone else that ended it. Neither is there when the walk ended in another way.
+   */
+  walk_stopped: 409,
   /** 409: a notes edit started from an old version. Extra member: `notes`, the current document. */
   stale_version: 409,
   /** 409: the party isn't in a battle, so there's no round to declare for. */
@@ -236,6 +245,8 @@ export const Problem = z.looseObject({
   resource: z.string().optional(),
   id: z.unknown().optional(),
   revision: z.number().int().optional(),
+  acted_first: ActedFirst.optional(),
+  stopped_by: z.string().optional(),
   retry_after: z.number().int().optional(),
   used_bytes: z.number().optional(),
   max_bytes: z.number().nullable().optional(),
