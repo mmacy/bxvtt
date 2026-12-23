@@ -33,7 +33,7 @@ import {
 import { ItemDetailBody } from '../sheet/ItemDetail';
 import { readEntry } from '../sheet/model';
 import type { CheckState } from './AdjustStep';
-import { kitLabel, type CartLine } from './kits';
+import { kitLabel, type CartLine } from '@bxvtt/shared/creation';
 import { isShield, itemIcon, lotSentence, lotSize, rowSummary, weightCoins } from './shop';
 import styles from './wizard.module.css';
 import { useFullCatalog } from '../sheet/catalogs';

@@ -1209,7 +1209,7 @@ export class GameService {
       // The person may have left while the request waited for the lock.
       if (!this.ctx.tables.isRefereed(tableId)) this.ctx.tables.requireMember(tableId, user);
       this.checkRevision(live, request.expected_revision, user.id);
-      const owned = this.ctx.characters.owned(request.character_id, user.id);
+      const owned = this.ctx.characters.owned(request.character_id, user.id, tableId);
       // A player names only their own character, so another's reads as one that doesn't exist.
       const entry =
         role === 'referee' || owned !== null
@@ -1939,6 +1939,7 @@ export class GameService {
         await this.ctx.janitor.remove('session', str(row, 'session_id'));
       }
       await this.ctx.adventures.removeAll(tableId);
+      await this.ctx.characters.discardAllReadyMade(tableId);
       this.ctx.db.run('DELETE FROM tables WHERE id = ?', tableId);
       this.ctx.rejoin.forgetTable(tableId);
       this.ctx.hub.removeUser(tableId, null, 'table_deleted');

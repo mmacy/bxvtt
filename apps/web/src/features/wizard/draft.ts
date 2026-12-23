@@ -11,7 +11,7 @@ import {
 } from '@bxvtt/shared/protocol';
 import { displayStringProblem } from '@/app';
 import { ABILITIES, isAbility, readScores, type Ability, type Scores } from './tables';
-import type { CartLine } from './kits';
+import type { CartLine } from '@bxvtt/shared/creation';
 
 /**
  * The wizard's steps, in order. The hit points and gold come after the identity, because an arcane caster's

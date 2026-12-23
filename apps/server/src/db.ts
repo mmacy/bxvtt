@@ -9,7 +9,7 @@ import { standardRuleset } from './rulesets';
  * The version of the table layout. The server upgrades a database of an older version at startup with the
  * steps in {@link MIGRATIONS}, and refuses one of a newer version.
  */
-export const SCHEMA_VERSION = 18;
+export const SCHEMA_VERSION = 19;
 
 /** The table of monster target handles, which layout version 2 added and version 7 dropped. */
 const TARGET_HANDLES = `
@@ -278,7 +278,23 @@ CREATE INDEX tables_by_adventure ON tables(adventure_id);
 `;
 
 /**
- * What the server keeps about the life of a game with no referee, which layout version 18 added:
+ * What a ready-made party needs, which layout version 18 added.
+ *
+ * - `characters.table_id` is the game with no referee that a ready-made character belongs to, and NULL for a character
+ *   that belongs to its owner. The character goes when the game does.
+ * - `tables.ready_made_size` is how many characters a ready-made party of the game has unless a person asks for
+ *   another number, and NULL at a refereed table. A game from before version 18 gets 6, as an adventure that states no
+ *   size does.
+ */
+const READY_MADE_PARTIES = `
+ALTER TABLE characters ADD COLUMN table_id TEXT REFERENCES tables(id) ON DELETE CASCADE;
+CREATE INDEX characters_by_table ON characters(table_id);
+ALTER TABLE tables ADD COLUMN ready_made_size INTEGER;
+UPDATE tables SET ready_made_size = 6 WHERE refereed = 0;
+`;
+
+/**
+ * What the server keeps about the life of a game with no referee, which layout version 19 added:
  *
  * - `members.last_played_at` is when the person was last in the game while someone acted in it, or NULL.
  * - `tables.last_connected_at` is when somebody was last connected. A table from an earlier version starts at the time of
@@ -315,7 +331,8 @@ const MIGRATIONS: Record<number, string> = {
   15: PLAYER_CHARACTER_SEATS,
   16: TABLE_KIND,
   17: PERSONAL_ADVENTURES,
-  18: GAME_HISTORY,
+  18: READY_MADE_PARTIES,
+  19: GAME_HISTORY,
 };
 
 const SCHEMA = `
@@ -460,7 +477,7 @@ CREATE TABLE samples (
   uploaded_at TEXT NOT NULL,
   PRIMARY KEY (file_name, content_hash)
 );
-${RETIRED_TOKENS}${BXAPI_GARBAGE}${STARTING_ROLLS}${VERSION_8}${PREVIOUS_DECLARATIONS}${SEAT_CHARACTERS}${SAVE_START_HOUR}${ROLLED_DUNGEONS}${TACTICAL_DECLARATIONS}${TABLE_DEFAULTS}${PLAYER_CHARACTER_SEATS}${TABLE_KIND}${PERSONAL_ADVENTURES}${GAME_HISTORY}`;
+${RETIRED_TOKENS}${BXAPI_GARBAGE}${STARTING_ROLLS}${VERSION_8}${PREVIOUS_DECLARATIONS}${SEAT_CHARACTERS}${SAVE_START_HOUR}${ROLLED_DUNGEONS}${TACTICAL_DECLARATIONS}${TABLE_DEFAULTS}${PLAYER_CHARACTER_SEATS}${TABLE_KIND}${PERSONAL_ADVENTURES}${READY_MADE_PARTIES}${GAME_HISTORY}`;
 
 /** A row as `node:sqlite` returns it. */
 export type Row = Record<string, SQLInputValue>;

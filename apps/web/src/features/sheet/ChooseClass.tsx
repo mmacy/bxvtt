@@ -18,7 +18,8 @@ import {
   type ClassDetail,
 } from '@/app';
 import { Banner, Button, Dialog, Field, RadioGroup, Select, Skeleton, TokenPortrait } from '@/ui';
-import { classMagic, spellSlotsAt } from '../wizard/tables';
+import { classMagic } from '@bxvtt/shared/creation';
+import { spellSlotsAt } from '../wizard/tables';
 import { useFullCatalog } from './catalogs';
 import { armourText, weaponText } from './classFacts';
 import { useCloseWhenGone, useReturnToPerson } from './sheetFocus';

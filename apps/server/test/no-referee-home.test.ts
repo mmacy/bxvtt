@@ -462,6 +462,33 @@ describe('starting again', () => {
     expect((await bob.client.getTable(id)).next_game?.table_id).toBe(next.id);
   });
 
+  it("keeps the size of a ready-made party, and leaves the old game's ready-made characters with it", async () => {
+    const file = JSON.parse(millFile) as { payload: Record<string, unknown> };
+    file.payload.party = { min_level: 1, max_level: 1, min_size: 2, max_size: 3 };
+    const { adventure } = await alice.client.addPlayableAdventure(file);
+    const { id } = await alice.client.createTable({ kind: 'no_referee', adventure_id: adventure.id });
+    const old = await alice.client.rollParty(id, { seed: 31 });
+    expect(old.ready_made_party?.size).toBe(2);
+    await alice.client.startGame(id, { adventure_id: adventure.id, seed: 5 });
+    for (const member of [WREN, ODO]) await kill(id, member);
+
+    const again = await alice.client.startAgain(id);
+    expect(again).toMatchObject({ roster: [], ready_made_party: old.ready_made_party });
+    const { roster } = await alice.client.rollParty(again.id, { seed: 47 });
+    expect(roster).toHaveLength(2);
+    // Each game takes its own characters with it.
+    const stored = () => server.server.ctx.db.all('SELECT id FROM characters WHERE table_id IS NOT NULL');
+    expect(stored()).toHaveLength(4);
+    await alice.client.deleteTable(id);
+    expect(stored().map((row) => row.id)).toEqual(
+      expect.arrayContaining(roster.map((entry) => entry.character_id)),
+    );
+    expect(stored()).toHaveLength(2);
+    for (const { character_id } of roster) await alice.client.getCharacter(character_id);
+    await alice.client.deleteTable(again.id);
+    expect(stored()).toEqual([]);
+  });
+
   it('plays an adventure that its owner removed, after the old game is deleted', async () => {
     const { adventure } = await bob.client.addPlayableAdventure(JSON.parse(millFile));
     const game = await bob.client.createTable({ kind: 'no_referee', adventure_id: adventure.id });
@@ -490,7 +517,7 @@ describe('a game that nobody uses', () => {
       await create(),
       await create(),
     ];
-    await alice.client.addToRoster(withCharacter.id, wren.id);
+    await alice.client.rollParty(withCharacter.id, { count: 1, seed: 31 });
     const begun = await begin();
     const refereed = await createTable(alice, []);
     // Alice looks at two of them, and leaves one.
@@ -506,6 +533,14 @@ describe('a game that nobody uses', () => {
     expect(left).not.toContain(unused.id);
     for (const { id } of [recent, watched, withCharacter, refereed, { id: begun }])
       expect(left).toContain(id);
+    const kept = (await alice.client.getTable(withCharacter.id)).roster[0];
+    expect((await alice.client.getCharacter(kept?.character_id ?? '')).id).toBe(kept?.character_id);
+
+    // Without its one character, the game goes too, and nothing of the character stays.
+    await alice.client.removeFromRoster(withCharacter.id, kept?.id ?? '');
+    await ctx.janitor.sweep();
+    expect((await refused(alice.client.getTable(withCharacter.id))).code).toBe('not_found');
+    expect(ctx.db.get('SELECT 1 FROM characters WHERE table_id IS NOT NULL')).toBeUndefined();
     there.close();
   });
 });
