@@ -9,10 +9,10 @@ const RETIRED_TOKEN_DAYS = 90;
 const USE_GAP_MS = 60 * 60_000;
 
 /**
- * What ended a sign-in, when it wasn't its own browser: `rejoin` for a referee's approval of a rejoin request, and
- * `signed_out` for the user's own request from another browser, or for one sign-in too many.
+ * What ended a sign-in, when it wasn't its own browser: `rejoin` for a referee's approval of a rejoin request, `signed_out`
+ * for the user's request from another browser, and `limit` for one sign-in too many.
  */
-export type EndedBy = 'rejoin' | 'signed_out';
+export type EndedBy = 'rejoin' | 'signed_out' | 'limit';
 
 /** One browser's sign-in. */
 export interface SignIn {
@@ -37,7 +37,7 @@ export class SignIns {
    */
   constructor(
     private readonly db: Database,
-    private readonly limit: number,
+    readonly limit: number,
     private readonly clock: Clock,
   ) {}
 
@@ -63,7 +63,7 @@ export class SignIns {
       ...others.filter((id) => this.connections.has(id)),
       ...others.filter((id) => !this.connections.has(id)),
     ];
-    for (const id of inUseFirst.slice(Math.max(0, this.limit - 1))) this.end(id, 'signed_out');
+    for (const id of inUseFirst.slice(Math.max(0, this.limit - 1))) this.end(id, 'limit');
     return token;
   }
 
@@ -143,9 +143,12 @@ export class SignIns {
    *
    * @param userId - The user ID.
    * @param keep - The ID of the sign-in that stays.
+   * @returns How many browsers it signed out.
    */
-  endOthers(userId: string, keep: string): void {
-    for (const id of this.idsOf(userId)) if (id !== keep) this.end(id, 'signed_out');
+  endOthers(userId: string, keep: string): number {
+    const others = this.idsOf(userId).filter((id) => id !== keep);
+    for (const id of others) this.end(id, 'signed_out');
+    return others.length;
   }
 
   /**
@@ -202,7 +205,8 @@ export class SignIns {
   endedBy(id: string): EndedBy | null {
     const row = this.db.get('SELECT ended_by FROM retired_tokens WHERE token_hash = ?', id);
     if (row === undefined) return null;
-    return str(row, 'ended_by') === 'signed_out' ? 'signed_out' : 'rejoin';
+    const endedBy = str(row, 'ended_by');
+    return endedBy === 'signed_out' || endedBy === 'limit' ? endedBy : 'rejoin';
   }
 
   /**

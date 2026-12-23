@@ -620,7 +620,7 @@ describe('the database layout', () => {
     expect(lastUse(first)).toBe('2026-12-23T12:01:00Z');
     const third = signIns.add('usr_1');
     expect([first, second, third].map((token) => signIns.find(token) !== null)).toEqual([true, false, true]);
-    expect(signIns.endedBy(hashToken(second))).toBe('signed_out');
+    expect(signIns.endedBy(hashToken(second))).toBe('limit');
     signIns.replaceAll('usr_1');
     expect(signIns.endedBy(hashToken(first))).toBe('rejoin');
     db.close();

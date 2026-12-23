@@ -17,6 +17,7 @@ import { ApiError, parseBody } from './errors';
 import { clearOwnerFromSaves } from './game/seats';
 import { newId, now } from './ids';
 import { rateLimited } from './auth';
+import { HEIR } from './places';
 import type { SignIns } from './sign-ins';
 import { addressKey } from './util';
 
@@ -236,7 +237,7 @@ function replaceUserReferences(db: Database, userId: string): Omit<ReplacedRefer
   // `created_by` refers to a user row, so it names a real member: the table's first referee.
   const creators = db.all('SELECT id FROM tables WHERE created_by = ?', userId).map((row) => str(row, 'id'));
   db.run(
-    `UPDATE tables SET created_by = (SELECT m.user_id FROM members m WHERE m.table_id = tables.id
+    `UPDATE tables SET created_by = (SELECT ${HEIR} FROM members m WHERE m.table_id = tables.id
        ORDER BY m.role = 'referee' DESC, m.joined_at, m.user_id LIMIT 1)
      WHERE created_by = ?`,
     userId,
@@ -314,6 +315,8 @@ export async function deleteUser(ctx: Context, userId: string): Promise<void> {
  */
 function deleteUserRows(db: Database, userId: string): ReplacedReferences {
   return db.transaction(() => {
+    // First, so that no game passes to the user as someone who could take a place back.
+    db.run('DELETE FROM moved_places WHERE user_id = ?', userId);
     const result = replaceUserReferences(db, userId);
     // A ready-made character belongs to its game and stays there, in the name of the person who has the game now.
     db.run(

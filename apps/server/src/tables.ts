@@ -43,6 +43,7 @@ import { requireHostKey } from './host-key';
 import { newId, newInviteCode, normalizeInviteCode, now } from './ids';
 import { READY_MADE_LEVEL, readyMadeSize } from './ready-made';
 import { rateLimited } from './auth';
+import { HEIR } from './places';
 import { addressKey } from './util';
 
 /** What the server remembers about a table's current game, in the `game_json` column. */
@@ -848,15 +849,16 @@ export class TableStore {
 
   /**
    * Makes the member who has been in a game longest its starter, when the starter is gone for good. A starter whose place
-   * moved to another profile can take it back, so they stay the starter.
+   * moved to another profile can take it back, so they stay the starter. When that member has someone else's place, the powers
+   * go to the person who can take the place back (see {@link HEIR}).
    *
    * @param tableId - The game's table ID.
    */
   passStarterOn(tableId: string): void {
     // `joined_at` has whole seconds, and the row ID keeps the order within one.
     this.db.run(
-      `UPDATE tables SET created_by = (SELECT user_id FROM members WHERE table_id = tables.id
-         ORDER BY joined_at, rowid LIMIT 1)
+      `UPDATE tables SET created_by = (SELECT ${HEIR} FROM members m WHERE m.table_id = tables.id
+         ORDER BY m.joined_at, m.rowid LIMIT 1)
        WHERE id = ? AND EXISTS (SELECT 1 FROM members WHERE table_id = tables.id)
          AND NOT EXISTS (SELECT 1 FROM members WHERE table_id = tables.id AND user_id = tables.created_by)
          AND NOT EXISTS (SELECT 1 FROM moved_places WHERE table_id = tables.id AND user_id = tables.created_by)`,
@@ -1036,6 +1038,11 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
       const open = next !== null && tables.phase(next) !== 'finished';
       if (open && tables.roleOf(next, user.id) !== null)
         return reply.status(200).send(tables.detailFor(next, user.id));
+      // The person's place moved before someone else started again, so the new game has it in the other browser.
+      if (open && ctx.places.claim(next, user.id) !== null) {
+        await ctx.places.takeBack(next, user);
+        return reply.status(200).send(tables.detailFor(next, user.id));
+      }
       requireHostKey(ctx, request, body.host_key, KEY_FOR_A_GAME);
       const old = tables.row(tableId) ?? {};
       const adventureId = str(old, 'adventure_id');
@@ -1058,7 +1065,10 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
         readyMadeSize: num(old, 'ready_made_size'),
         others,
       });
-      if (!open) ctx.db.run('UPDATE tables SET next_table_id = ? WHERE id = ?', id, tableId);
+      if (!open) {
+        ctx.db.run('UPDATE tables SET next_table_id = ? WHERE id = ?', id, tableId);
+        ctx.places.carryOver(tableId, id);
+      }
       request.log.info({ table: id, after: tableId, user: user.id }, 'game started again');
       tables.broadcastTable(tableId);
       return reply.status(201).send(tables.detailFor(id, user.id));

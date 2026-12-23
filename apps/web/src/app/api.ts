@@ -109,7 +109,8 @@ const FIXED: Record<string, ProblemText> = {
   },
   signed_out_elsewhere: {
     title: 'This browser is signed out',
-    detail: 'Open your return link to get back to your games.',
+    detail:
+      'Another browser signed this one out. To play here again, copy a new return link in a browser where you still play.',
   },
   token_retired: {
     title: 'You signed in from another browser',
@@ -340,6 +341,13 @@ function describeKnownProblem(problem: Problem, options: DescribeOptions): Probl
   // quota ("You have 200 characters, the most this server keeps..."), or a full level of annotations.
   if (code === 'forbidden') {
     return { code, title: "You can't do that here", detail: problem.detail };
+  }
+  if (code === 'signed_out_elsewhere' && problem.limit !== undefined) {
+    return {
+      code,
+      title: 'This browser is signed out',
+      detail: `You can be signed in on ${problem.limit} browsers at once, and this one had gone unused the longest. Open your return link to play here again.`,
+    };
   }
   // The server names the character and says what to do: "Wren is in the party. Retire Wren first."
   // For a second question about a restore, it says who asked the first: "Ana wants to restore “Camp”, saved at Day 1, 14:20."

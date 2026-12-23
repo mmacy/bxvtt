@@ -17,6 +17,7 @@ import type {
   RollMemberRequest,
   RollPartyRequest,
   ReturnLink,
+  RevokeReturnLinksResponse,
   RollPlayableRequest,
   CharacterCheck,
   CharacterCheckRequest,
@@ -319,9 +320,11 @@ export class BxvttClient {
   /**
    * Ends every return link of the user and signs them out of every other browser, for a link that leaked. Whoever has the link
    * gets no moment between the two. This client stays signed in.
+   *
+   * @returns `signed_out`, how many browsers the server signed out.
    */
-  async revokeReturnLinks(): Promise<void> {
-    await this.request('POST', '/api/users/me/return-links/revoke');
+  revokeReturnLinks(): Promise<RevokeReturnLinksResponse> {
+    return this.request('POST', '/api/users/me/return-links/revoke');
   }
 
   /**

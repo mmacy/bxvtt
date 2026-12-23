@@ -6,8 +6,19 @@ import type { Row } from './db';
 import { json, num, str, strOrNull } from './db';
 import { notFound } from './errors';
 import type { PlayedCharacter } from './game/seats';
-import { givePlayedCharacters, moveOwnerInSaves, playedBy } from './game/seats';
+import { clearOwnerFromSaves, givePlayedCharacters, moveOwnerInSaves, playedBy } from './game/seats';
 import { newId, now } from './ids';
+import { ROSTER_PLACES } from './tables';
+
+/**
+ * The person that a row `m` of `members` stands for when the starter's powers pass on: the first person who could still take
+ * the member's place back, or the member. Without it, whoever has a moved place could get the powers when the starter leaves,
+ * and delete the game before its owner returns.
+ */
+export const HEIR = `coalesce(
+  (SELECT p.user_id FROM moved_places p
+    WHERE p.table_id = m.table_id AND p.holder_user_id = m.user_id AND p.accepted_at IS NULL ORDER BY p.id LIMIT 1),
+  m.user_id)`;
 
 /** A place that moved to another profile, as the person who had it sees it. */
 interface Claim {
@@ -39,6 +50,8 @@ interface Claim {
  *   played when the place moved, and those come back too, even if someone else plays them by then.
  * - The starter of a game stays its starter. Nobody has the starter's powers until the starter takes the place back,
  *   because otherwise two friends could take them from a third.
+ * - Until the person answers, nobody can destroy what they made: the saves from before the move can't be renamed or deleted
+ *   (see {@link Places.keeperOf}), and a ready-made character that they played isn't deleted.
  *
  * A place can move more than once, and then everyone who had it has a claim. The person who had it first wins: taking a
  * place back ends every later claim to it.
@@ -223,13 +236,17 @@ export class Places {
     );
     if (claim.holderId !== null) return;
     this.dropAccepted(tableId, claim.placeId);
+    const keeper = this.keeper(tableId, claim.placeId);
+    if (keeper === null) clearOwnerFromSaves(this.db, userId, tableId);
+    else this.moveSaves(tableId, userId, keeper);
     this.ctx.tables.passStarterOn(tableId);
     this.ctx.tables.broadcastTable(tableId);
   }
 
   /**
    * Notes that a member left a game or was removed from it. A person who had the member's place before and hasn't answered
-   * can still take it back. Call it in the transaction that removes the member.
+   * can still take it back, and gets the place's saves now, because leaving clears the member's seats from them. Call it in
+   * the transaction that removes the member, before the member's seats are cleared.
    *
    * @param tableId - The game's table ID.
    * @param userId - The member.
@@ -241,12 +258,85 @@ export class Places {
       userId,
     );
     if (row === undefined) return;
-    this.dropAccepted(tableId, str(row, 'place_id'));
+    const placeId = str(row, 'place_id');
+    this.dropAccepted(tableId, placeId);
+    const keeper = this.keeper(tableId, placeId);
+    if (keeper !== null) this.moveSaves(tableId, userId, keeper);
     this.db.run(
       'UPDATE moved_places SET holder_user_id = NULL WHERE table_id = ? AND holder_user_id = ?',
       tableId,
       userId,
     );
+  }
+
+  /**
+   * The person whose save nobody may rename or delete for now, because its maker's place moved after the save was made and the
+   * maker hasn't answered. bxapi can't bring a deleted save back, so taking the place back couldn't undo it.
+   *
+   * @param tableId - The game's table ID.
+   * @param makerId - Who the save names as its maker.
+   * @param savedAt - When the save was made.
+   * @returns The person who made the save, or `null` when the usual rule applies.
+   */
+  keeperOf(tableId: string, makerId: string, savedAt: string): string | null {
+    const claim = this.openClaims(tableId).find(
+      (each) => (each.holderId === makerId || each.userId === makerId) && savedAt <= each.movedAt,
+    );
+    return claim?.userId ?? null;
+  }
+
+  /**
+   * Whether someone could still get a ready-made character back that they played when their place moved.
+   *
+   * @param characterId - The character ID.
+   */
+  keepsCharacter(characterId: string): boolean {
+    return (
+      this.db.get(
+        `SELECT 1 FROM characters c JOIN moved_places p ON p.table_id = c.table_id, json_each(p.characters_json) played
+          WHERE c.id = ? AND json_extract(played.value, '$.character_id') = c.id LIMIT 1`,
+        characterId,
+      ) !== undefined
+    );
+  }
+
+  /**
+   * Gives everyone whose place in a finished game moved the same claim in the game that someone made by starting again.
+   * The new game has the people of the old one, so it has the visitor in place of the person. Call it in the turn of the event
+   * loop that creates the game.
+   *
+   * @param fromId - The finished game's table ID.
+   * @param toId - The new game's table ID.
+   */
+  carryOver(fromId: string, toId: string): void {
+    this.db.run(
+      `INSERT INTO moved_places (place_id, table_id, user_id, holder_user_id, joined_at, characters_json, moved_at, accepted_at)
+        SELECT p.place_id, t.id, p.user_id, p.holder_user_id, t.created_at, '[]', ?, p.accepted_at
+          FROM moved_places p, tables t
+         WHERE p.table_id = ? AND t.id = ?
+           AND ((p.holder_user_id IS NULL AND p.accepted_at IS NULL)
+             OR EXISTS (SELECT 1 FROM members m WHERE m.table_id = t.id AND m.user_id = p.holder_user_id))
+         ORDER BY p.id`,
+      now(),
+      fromId,
+      toId,
+    );
+  }
+
+  /** The first person who could still take a place back, who keeps its saves while nobody has the place. */
+  private keeper(tableId: string, placeId: string): string | null {
+    return this.openClaims(tableId).find((claim) => claim.placeId === placeId)?.userId ?? null;
+  }
+
+  /** Gives the saves that a person made in a game, and their seats in every save, to someone else. */
+  private moveSaves(tableId: string, fromId: string, toId: string): void {
+    this.db.run(
+      'UPDATE saves SET created_by = ? WHERE table_id = ? AND created_by = ?',
+      toId,
+      tableId,
+      fromId,
+    );
+    moveOwnerInSaves(this.db, tableId, fromId, toId);
   }
 
   /** Ends the claims to a place of the people who said that the move was right. */
@@ -294,6 +384,8 @@ export class Places {
         userId,
         claim.joinedAt,
       );
+      const keeper = this.keeper(tableId, claim.placeId);
+      if (keeper !== null && keeper !== userId) this.moveSaves(tableId, keeper, userId);
     } else {
       this.transfer(tableId, holderId, userId);
     }
@@ -302,7 +394,11 @@ export class Places {
       // Without the `Z`, so that a save of the same second counts, whatever fraction of it the time states.
       const since = each.movedAt.replace('Z', '');
       givePlayedCharacters(db, tableId, this.sessionOf(tableId), each.characters, userId, since);
+      this.listAgain(tableId, each.characters, userId);
     }
+    // Whoever had the place in between may have started this game, and they are gone from it now.
+    for (const startedBy of [holderId, ...ended.map((each) => each.userId)])
+      db.run('UPDATE tables SET created_by = ? WHERE id = ? AND created_by = ?', userId, tableId, startedBy);
     db.run(
       'DELETE FROM moved_places WHERE table_id = ? AND place_id = ? AND id >= ?',
       tableId,
@@ -315,6 +411,24 @@ export class Places {
       tableId,
       claim.placeId,
     );
+  }
+
+  /** Puts characters back on the roster of a game that hasn't started, when someone took them off while the place was away. */
+  private listAgain(tableId: string, characters: readonly PlayedCharacter[], userId: string): void {
+    const { db, ctx } = this;
+    if (this.sessionOf(tableId) !== null) return;
+    for (const { character_id } of characters) {
+      const missing = db.get(
+        `SELECT 1 FROM characters c WHERE c.id = ? AND (c.owner_user_id = ? OR c.table_id = ?)
+            AND NOT EXISTS (SELECT 1 FROM roster r WHERE r.table_id = ? AND r.character_id = c.id)`,
+        character_id,
+        userId,
+        tableId,
+        tableId,
+      );
+      if (character_id !== null && missing !== undefined && ctx.tables.roster(tableId).length < ROSTER_PLACES)
+        ctx.tables.addRosterEntry(tableId, character_id, userId);
+    }
   }
 
   /**
@@ -330,7 +444,6 @@ export class Places {
       ['roster', 'owner_user_id'],
       // A ready-made character belongs to the game, and its maker owns it only there.
       ['characters', 'owner_user_id'],
-      ['saves', 'created_by'],
       ['declarations', 'user_id'],
       ['declarations', 'for_user_id'],
       ['tactical_declarations', 'user_id'],
@@ -338,7 +451,7 @@ export class Places {
     ] as const) {
       db.run(`UPDATE ${table} SET ${column} = ? WHERE table_id = ? AND ${column} = ?`, toId, tableId, fromId);
     }
-    moveOwnerInSaves(db, tableId, fromId, toId);
+    this.moveSaves(tableId, fromId, toId);
   }
 
   /** Tells the services and the people of a game that a place moved. */

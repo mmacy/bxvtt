@@ -141,6 +141,8 @@ export class Auth {
         return tokenRetired();
       case 'signed_out':
         return signedOutElsewhere();
+      case 'limit':
+        return signedOutElsewhere(this.signIns.limit);
       case null:
         return null;
     }
@@ -205,12 +207,16 @@ function tokenRetired(): ApiError {
 /**
  * Builds the problem for a token that stopped working because its user signed the browser out from another one, or signed
  * in at one browser too many.
+ *
+ * @param limit - The most browsers where a user can be signed in, when that ended the sign-in.
  */
-export function signedOutElsewhere(): ApiError {
+export function signedOutElsewhere(limit?: number): ApiError {
   return new ApiError(
     'signed_out_elsewhere',
-    'This browser is signed out. Open your return link to get back to your games.',
-    {},
+    limit === undefined
+      ? 'Another browser signed this one out. To play here again, copy a new return link in a browser where you still play.'
+      : `You can be signed in on ${limit} browsers at once, and this one had gone unused the longest. Open your return link to play here again.`,
+    limit === undefined ? {} : { limit },
     { headers: { 'WWW-Authenticate': 'Bearer' } },
   );
 }

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import type { Command } from '@bxvtt/shared/bxapi';
 import { BxvttClient, isProblem } from '@bxvtt/shared/client';
 import type {
   GameState,
@@ -502,6 +503,100 @@ describe('a place that a friend moved', () => {
     const next = await letIn(game, owner.id);
     await owner.client.deleteMe();
     expect(memberIds(await next.client.getTable(game.id))).toContain(next.id);
+  });
+});
+
+describe('what a person who let themselves in could try to keep', () => {
+  it('cannot delete or rename the saves from before the move, also after leaving', async () => {
+    const game = await begin();
+    const save = await ben.client.createSave(game.id, 'By Ben');
+    const second = await letIn(game);
+    const refused = 'forbidden: Ben made this save, so only Ben can rename or delete it.';
+    const tries = async (user: TestUser) => [
+      await outcome(user.client.renameSave(game.id, save.id, 'Mine')),
+      await outcome(user.client.deleteSave(game.id, save.id)),
+    ];
+    expect(await tries(second)).toEqual([refused, refused]);
+    expect(await tries(alice)).toEqual([refused, refused]);
+    await second.client.leaveTable(game.id);
+    expect(await tries(alice)).toEqual([refused, refused]);
+
+    await ben.client.takePlaceBack(game.id);
+    const { db } = server.server.ctx;
+    const stored = db.get('SELECT created_by, seats_json FROM saves WHERE id = ?', save.id);
+    expect(stored?.created_by).toBe(ben.id);
+    // Leaving clears a member's seats from every save, and these come back with the place.
+    expect(String(stored?.seats_json)).toContain(ben.id);
+    expect(await tries(alice)).toEqual([refused, refused]);
+    expect(await tries(ben)).toEqual(['ok', 'ok']);
+  });
+
+  it('leaves the saves to the other browser once the person says that it is theirs', async () => {
+    const game = await begin();
+    const save = await ben.client.createSave(game.id, 'By Ben');
+    const second = await letIn(game);
+    await ben.client.acceptMovedPlace(game.id);
+    expect(await outcome(second.client.deleteSave(game.id, save.id))).toBe('ok');
+  });
+
+  it('gives back the ready-made characters that were replaced or taken off the roster', async () => {
+    const game = await gather();
+    const { roster } = await ben.client.rollParty(game.id, { count: 2, seed: 41 });
+    const [first, last] = roster.slice(-2);
+    const second = await letIn(game);
+    await second.client.removeFromRoster(game.id, first?.id ?? '');
+    const odo = roster.find((entry) => entry.character_id === odoId);
+    await second.client.removeFromRoster(game.id, odo?.id ?? '');
+    await second.client.rollPartyAgain(game.id, { entry_id: last?.id, seed: 42 });
+    await ben.client.takePlaceBack(game.id);
+    for (const id of [first?.character_id, last?.character_id, odoId]) {
+      expect(await playerOf(ben, game.id, id ?? '')).toBe(ben.id);
+      expect(await outcome(ben.client.getCharacter(id ?? ''))).toBe('ok');
+    }
+  });
+
+  it("does not get the starter's powers when the starter leaves", async () => {
+    const game = await begin();
+    server.server.ctx.db.run(
+      "UPDATE members SET joined_at = '2020-01-01T00:00:00Z' WHERE table_id = ? AND user_id = ?",
+      game.id,
+      ben.id,
+    );
+    const second = await letIn(game);
+    await alice.client.leaveTable(game.id);
+    expect(await outcome(second.client.deleteTable(game.id))).toBe("forbidden: That didn't work.");
+    expect(await outcome(cass.client.deleteTable(game.id))).toBe("forbidden: That didn't work.");
+    await ben.client.takePlaceBack(game.id);
+    expect(await outcome(ben.client.deleteTable(game.id))).toBe('ok');
+  });
+
+  it('does not keep the place in the next game', async () => {
+    const game = await begin();
+    const second = await letIn(game);
+    for (const character_id of [WREN, ODO]) {
+      const command = { command_type: 'damage_member', character_id, amount: 1000 } as Command;
+      const user = await alice.client.me();
+      const { rejections } = await server.server.ctx.game.command(
+        game.id,
+        user,
+        'referee',
+        { command },
+        'req_force',
+      );
+      expect(rejections).toEqual([]);
+    }
+    const next = await second.client.startAgain(game.id);
+    expect(next.created_by).toBe(second.id);
+    expect(memberIds(next)).not.toContain(ben.id);
+    expect(await movedOf(ben, next.id)).toHaveLength(1);
+
+    await ben.client.takePlaceBack(game.id);
+    // Pressing the button of the old game leads to the same new game.
+    expect((await ben.client.startAgain(game.id)).id).toBe(next.id);
+    const table = await ben.client.getTable(next.id);
+    expect(memberIds(table)).toEqual(inOrder([alice.id, ben.id, cass.id]));
+    expect(table.created_by).toBe(ben.id);
+    expect(await outcome(second.client.getTable(next.id))).toMatch(NOT_IN);
   });
 });
 

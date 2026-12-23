@@ -202,7 +202,10 @@ describe('several sign-ins and return links', () => {
     await waitFor(() => server.server.ctx.hub.connectionsOf(table.id, ana.id) === 0);
     // Without the connection, the browser that signed in first and did nothing since is the next to go.
     await signIn();
-    await expect(ana.client.me()).rejects.toSatisfy((error) => isProblem(error, 'signed_out_elsewhere'));
+    // The problem says that the limit did it.
+    await expect(ana.client.me()).rejects.toMatchObject({
+      problem: { code: 'signed_out_elsewhere', limit: 20 },
+    });
     expect((await bob.client.me()).id).toBe(bob.id);
   });
 
@@ -228,7 +231,7 @@ describe('several sign-ins and return links', () => {
     const closed = new Promise((resolve) =>
       connection.onStatus((status) => status === 'closed' && resolve(0)),
     );
-    await ana.client.revokeReturnLinks();
+    expect(await ana.client.revokeReturnLinks()).toEqual({ signed_out: 1 });
     await closed;
     expect(messages.at(-1)).toMatchObject({ type: 'error', code: 'signed_out_elsewhere' });
     await refusals(server, secret);

@@ -28,6 +28,11 @@ export const ReturnLink = z.object({ secret: z.string() });
 /** Response of `POST /api/users/me/return-links`. */
 export type ReturnLink = z.infer<typeof ReturnLink>;
 
+/** Response of `POST /api/users/me/return-links/revoke`: how many other browsers the server signed out. */
+export const RevokeReturnLinksResponse = z.object({ signed_out: z.number().int() });
+/** Response of `POST /api/users/me/return-links/revoke`. */
+export type RevokeReturnLinksResponse = z.infer<typeof RevokeReturnLinksResponse>;
+
 /** Body of `POST /api/return-links/lookup` and `POST /api/return-links/sign-in`. Neither needs a token. */
 export const ReturnLinkRequest = z.strictObject({ secret: z.string().min(1).max(200) });
 /** Body of `POST /api/return-links/lookup` and `POST /api/return-links/sign-in`. */

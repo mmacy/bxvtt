@@ -225,8 +225,8 @@ export function registerWebSocket(app: FastifyInstance, ctx: Context): void {
       connection = added;
       // Signing this browser out closes the connection, as if the token were wrong.
       forgetConnection = ctx.signIns.connected(signedIn.signInId, (endedBy) => {
-        if (endedBy === 'signed_out') {
-          const { code, message } = signedOutElsewhere();
+        if (endedBy === 'signed_out' || endedBy === 'limit') {
+          const { code, message } = signedOutElsewhere(endedBy === 'limit' ? ctx.signIns.limit : undefined);
           fail(code, message);
         }
         socket.close(WS_CLOSE_CODES.auth_failed, 'signed out');

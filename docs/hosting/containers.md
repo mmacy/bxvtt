@@ -155,4 +155,11 @@ The images run under Docker or any other OCI runtime. The bxvtt image listens on
 
 The container setup serves bxvtt over plain HTTP on your local network. To let players join from the internet, put an HTTPS tunnel such as a [named Cloudflare Tunnel](running-a-server.md#use-a-permanent-address-with-a-named-tunnel) in front of port 8660, and set `BXVTT_PUBLIC_ORIGINS` in `~/.config/bxvtt/bxvtt.env` to the tunnel's `https://` address.
 
-bxvtt trusts the visitor address that a tunnel forwards only when [`BXVTT_TRUSTED_PROXY`](../reference/environment-variables.md) names the kind of tunnel and the tunnel connects from the loopback address of bxvtt's own network. A tunnel that runs on the server outside the container reaches bxvtt from the server's address instead. bxvtt then counts every tunnel visitor as one address for its rate limits, so one visitor who mistypes the host key 10 times blocks table creation for everyone for 10 minutes.
+On your local network, leave `BXVTT_TRUSTED_PROXY` unset. bxvtt receives each player's address from Podman and counts its [rate limits](security.md) by it.
+
+With a tunnel, bxvtt uses the visitor address that the tunnel forwards only when both of these are true:
+
+- **bxvtt.env names the tunnel:** Add `BXVTT_TRUSTED_PROXY=cloudflare` to `~/.config/bxvtt/bxvtt.env` for a Cloudflare Tunnel. For the other value, see [Environment variables and limits](../reference/environment-variables.md).
+- **The tunnel connects from the loopback address of the bxvtt container's network:** A `cloudflared` container that shares that network does.
+
+A tunnel that runs on the server outside the container reaches bxvtt from the server's address instead, and the setting has no effect. bxvtt then counts every tunnel visitor as one address for its rate limits, so one visitor who mistypes the host key 10 times blocks table creation for everyone for 10 minutes.

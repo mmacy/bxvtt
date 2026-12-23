@@ -83,7 +83,7 @@ All paths below sit under `/api` (for example, `GET /api/health`), and `{t}` den
 | `DELETE /users/me/table-defaults` | `clearTableDefaults()` | User | `204` |
 | `POST /users/me/return-links` | `createReturnLink()` | User | `201 ReturnLink`: `{ secret }`, shown only here |
 | `DELETE /users/me/return-links` | `turnOffReturnLinks()` | User | `204` |
-| `POST /users/me/return-links/revoke` | `revokeReturnLinks()` | User | `204` |
+| `POST /users/me/return-links/revoke` | `revokeReturnLinks()` | User | `RevokeReturnLinksResponse`: `{ signed_out }`, how many other browsers it signed out |
 | `POST /return-links/lookup` | `lookupReturnLink(secret)` | Return link secret (rate-limited) | `User`: the person whose link it is |
 | `POST /return-links/sign-in` | `signInWithReturnLink(secret)` | Return link secret (rate-limited) | `201 CreateUserResponse` (includes a new `token`) |
 | `POST /rejoin/lookup` | `lookupRejoin(code)` | Invite code (rate-limited) | `RejoinLookup`. For a game with no referee, `game` has what the invite page shows: the adventure's name, description, hooks, party, and town, the names of the people, the names and classes of the living party, and the phase. `members` leaves out people with no name there, and is empty when the game has only one member. |
@@ -162,6 +162,8 @@ The connections of the member's old browser receive `removed` with the reason `m
 - **`acceptMovedPlace(tableId)`** leaves the place where it is and takes it out of `moved`.
 
 Both answer `404 not_found` for a user who has no place to take back.
+
+Until the user calls one of them, `renameSave` and `deleteSave` answer `403 forbidden` to everyone for a save that the user made before the move. When a member starts a finished game again, `moved` lists the user's place in the new game too. The user takes each place back separately, and `startAgain(tableId)` on the old game also takes back the place in the new one.
 
 ### A game that can't be loaded
 
@@ -400,7 +402,7 @@ Clients send `auth` as their first frame within 10 seconds of connecting. `Table
 Every HTTP error returns an RFC 9457 `application/problem+json` object containing `status`, `title`, `detail`, `code`, and `request_id` (matching the `X-Request-Id` response header), wrapped as `BxvttProblemError` in the SDK:
 
 - **400:** `bad_request`
-- **401:** `unauthorized`, `token_retired`, `signed_out_elsewhere` (another browser signed this one out, or the limit of 20 browsers did)
+- **401:** `unauthorized`, `token_retired`, `signed_out_elsewhere` (another browser signed this one out, or the limit of 20 browsers did, and then the problem has `limit`)
 - **403:** `forbidden`, `referee_required`, `name_required`, `host_key_required`, `referee_command`, `adventure_read_only`
 - **404:** `not_found`, `invite_invalid`, `return_link_invalid`
 - **405:** `method_not_allowed`
