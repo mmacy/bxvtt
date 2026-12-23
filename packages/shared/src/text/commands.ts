@@ -16,7 +16,6 @@ import {
   restKindLabel,
   searchKindLabel,
   SESSION_MODE_ORDER,
-  sessionModeNow,
   sessionModeWhen,
   stanceLabel,
   timeUnitLabel,
@@ -83,35 +82,30 @@ export const COMMAND_INFO: Record<string, CommandInfo> = {
     'listen at a door',
     'Have a party member listen at a door for sounds beyond it.',
   ),
-  pick_lock: play(
-    'Pick a lock',
-    'Pick lock',
-    'pick a lock',
-    'Have a thief try to pick a locked door. This takes one turn.',
-  ),
+  pick_lock: play('Pick a lock', 'Pick lock', 'pick a lock', 'Have a thief try to pick a locked door.'),
   search: play(
     'Search',
     'Search',
     'search',
-    'Search the current area for secret doors, room traps, or construction tricks. This takes one turn.',
+    'Search the current area for secret doors, room traps, or construction tricks.',
   ),
   inspect_treasure: play(
     'Check treasure for traps',
     'Inspect',
     'check treasure for traps',
-    'Have a thief check a treasure for traps. This takes one turn.',
+    'Have a thief check a treasure for traps.',
   ),
   remove_treasure_trap: play(
     'Disarm a treasure trap',
     'Disarm',
     'disarm a treasure trap',
-    'Have a thief disarm a trap the party found on a treasure. This takes one turn.',
+    'Have a thief disarm a trap the party found on a treasure.',
   ),
   take_treasure: play(
     'Take treasure',
     'Take',
     'take treasure',
-    'Collect coins and items from a treasure or from dropped goods. This takes one turn.',
+    'Collect coins and items from a treasure or from dropped goods.',
   ),
   use_feature: play(
     'Use something here',
@@ -147,7 +141,7 @@ export const COMMAND_INFO: Record<string, CommandInfo> = {
     'Light a torch or lantern',
     'Light',
     'light a torch or lantern',
-    'Light a torch, lantern, or flask of oil. This takes one round.',
+    'Light a torch, lantern, or flask of oil.',
   ),
   extinguish_source: play(
     'Put out a light',
@@ -180,23 +174,18 @@ export const COMMAND_INFO: Record<string, CommandInfo> = {
     'learn a spell',
     "Add a spell to an arcane caster's spell book.",
   ),
-  cast_spell: play(
-    'Cast a spell',
-    'Cast',
-    'cast a spell',
-    'Cast a memorized spell outside battle. This takes one round.',
-  ),
+  cast_spell: play('Cast a spell', 'Cast', 'cast a spell', 'Cast a memorized spell outside battle.'),
   use_item: play(
     'Use a magic item',
     'Use',
     'use a magic item',
-    'Drink a potion, read a scroll, or use a wand, staff, or rod. This takes one round.',
+    'Drink a potion, read a scroll, or use a wand, staff, or rod.',
   ),
   ready_item: play(
     'Ready an item',
     'Ready',
     'ready an item',
-    'Take a weapon or shield from the pack into hand, putting away what it replaces. This takes one round.',
+    'Take a weapon or shield from the pack into hand, putting away what it replaces.',
   ),
   use_stairs: play(
     'Use the stairs',
@@ -259,7 +248,7 @@ export const COMMAND_INFO: Record<string, CommandInfo> = {
     'Turn undead',
     'Turn undead',
     'turn undead',
-    'Present a holy symbol to drive off undead monsters before a battle starts. This takes one round.',
+    'Present a holy symbol to drive off undead monsters before a battle starts.',
   ),
   resolve_battle_round: play(
     'Resolve the round',
@@ -513,7 +502,7 @@ export const COMMAND_INFO: Record<string, CommandInfo> = {
     'Settle up with retainers',
     'Settle up',
     'settle up with retainers',
-    "Pay the retainers what they're owed after an adventure, with a bonus if you like.",
+    "Pay the retainers what they're owed.",
   ),
   dismiss_retainer: play(
     'Dismiss a retainer',
@@ -625,26 +614,18 @@ export function commandInfo(type: string): CommandInfo {
  * command catalog (`allowed_modes` on a `CommandSummary`), which is the only source for them.
  *
  * ```ts
- * commandModesSentence('search', ['exploring'], 'town');
- * // "You can search only while exploring. The party is in town now."
+ * commandModesSentence('search', ['exploring']);
+ * // "You can search only while exploring."
  * ```
  *
  * @param commandType - The command, such as `search`.
  * @param allowedModes - The command's `allowed_modes` from the catalog.
- * @param mode - The session's mode now. When it is one of the allowed modes, or missing, the sentence leaves out
- *   what the party is doing now.
  */
-export function commandModesSentence(
-  commandType: string,
-  allowedModes: readonly string[],
-  mode?: string | null,
-): string {
+export function commandModesSentence(commandType: string, allowedModes: readonly string[]): string {
   const phrase = commandInfo(commandType).phrase;
   if (allowedModes.length === 0) return `You can't ${phrase} at any point in the game.`;
   const ordered = [...allowedModes].sort((a, b) => modeRank(a) - modeRank(b));
-  const when = `You can ${phrase} only ${joinList(ordered.map(sessionModeWhen), 'or')}.`;
-  if (mode === undefined || mode === null || allowedModes.includes(mode)) return when;
-  return `${when} The party ${sessionModeNow(mode)} now.`;
+  return `You can ${phrase} only ${joinList(ordered.map(sessionModeWhen), 'or')}.`;
 }
 
 function modeRank(mode: string): number {
@@ -769,10 +750,7 @@ export const COMMAND_FIELD_TEXT: Record<string, Record<string, FieldText>> = {
   },
   force_door: {
     direction: field('Door', 'Which side of the cell the stuck door is on.'),
-    character_id: field(
-      'Who forces the door',
-      'The member who tries. Strength sets the chance, so send the strongest member.',
-    ),
+    character_id: field('Who forces the door', 'The member who tries.'),
   },
   wedge_door: {
     direction: field(
@@ -782,17 +760,11 @@ export const COMMAND_FIELD_TEXT: Record<string, Record<string, FieldText>> = {
   },
   listen_at_door: {
     direction: field('Door', 'Which side of the cell the door is on.'),
-    character_id: field(
-      'Who listens',
-      'The member who listens. Each member gets one attempt at each door, so send the best listener first.',
-    ),
+    character_id: field('Who listens', 'The member who listens.'),
   },
   pick_lock: {
     direction: field('Door', 'Which side of the cell the locked door is on.'),
-    character_id: field(
-      'Who picks the lock',
-      "A thief with thieves' tools. A thief who fails can try again only after gaining a level.",
-    ),
+    character_id: field('Who picks the lock', "A thief with thieves' tools."),
   },
   search: {
     character_id: field(
@@ -939,10 +911,7 @@ export const COMMAND_FIELD_TEXT: Record<string, Record<string, FieldText>> = {
     ),
   },
   parley: {
-    character_id: field(
-      'Speaker',
-      'The member who talks. Their Charisma modifier applies, so send the best talker.',
-    ),
+    character_id: field('Speaker', 'The member who talks.'),
   },
   evade: {
     drop: field(

@@ -245,10 +245,11 @@ describe('game time', () => {
 });
 
 describe('labels', () => {
-  it('labels session modes in sentence case, each with a description', () => {
+  it('labels session modes in sentence case, and describes the ones that end a game', () => {
     expect(sessionModeLabel('game_over')).toBe('Game over');
     expect(sessionModeLabel('exploring')).toBe('Exploring');
-    for (const mode of SESSION_MODE_VALUES) expect(sessionModeDescription(mode)).toMatch(/\.$/);
+    for (const mode of SESSION_MODE_VALUES)
+      expect(sessionModeDescription(mode) !== '').toBe(mode === 'game_over' || mode === 'victory');
     expect(sessionModeLabel('hyper_mode')).toBe('Hyper mode');
   });
 

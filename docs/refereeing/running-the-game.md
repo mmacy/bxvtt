@@ -333,7 +333,7 @@ The game builds the battlefield from the dungeon map. To fight on a different on
 - **Party's square:** The square the party forms up around, facing the monsters.
 - **Monsters' square:** The square the monsters gather around.
 
-Send it during the encounter or before the first round. Once the first round is declared, the game refuses it with "The battle has started, so the battlefield can't change now." A square off the battlefield or on solid rock isn't a valid anchor. A battlefield you supply has no doors.
+Send it during the encounter or before the first round. Once the first round is declared, the game refuses it with "The battle has started." A square off the battlefield or on solid rock isn't a valid anchor. A battlefield you supply has no doors.
 
 ## Handle common table situations
 

@@ -197,7 +197,7 @@ function notLegal(ctx: PermissionContext, game: GameState, commandType: string):
     if (entry.kind === 'referee' && !isReferee(ctx)) return deny(`Only a referee can ${phrase}.`);
     if (!entry.allowed_modes.includes(game.mode)) {
       if (commandType === 'add_member') return deny(addMemberUnavailable(game.mode));
-      return deny(commandModesSentence(commandType, entry.allowed_modes, game.mode));
+      return deny(commandModesSentence(commandType, entry.allowed_modes));
     }
   }
   return deny(`You can't ${phrase} while the party ${sessionModeNow(game.mode)}.`);

@@ -888,8 +888,7 @@ describe('BattleBoard', () => {
     // The row names the hide as the button did, not as "An action", and says why it won't work.
     expect(row('Wren')).toHaveTextContent(/Won't work: Hide in shadows/);
     expect(
-      within(row('Wren')).getAllByText(/Wren will be in the front rank this round and can't hide there/)
-        .length,
+      within(row('Wren')).getAllByText(/Wren will be in the front rank this round/).length,
     ).toBeGreaterThan(0);
     await user.click(within(row('Wren')).getByRole('button', { name: 'Change' }));
     const composer = screen.getByRole('region', { name: 'Declare for Wren' });
@@ -991,9 +990,7 @@ describe('BattleBoard', () => {
     if (declarations.projection) declarations.projection.can_hide = [];
     act(() => store.getState().receive({ type: 'declarations', declarations }));
     await waitFor(() => expect(hide).toHaveAttribute('aria-disabled', 'true'));
-    expect(hide).toHaveAccessibleDescription(
-      "Wren will be in the front rank this round and can't hide there.",
-    );
+    expect(hide).toHaveAccessibleDescription('Wren will be in the front rank this round.');
     expect(within(composer).getByRole('radio', { name: 'Hide' })).toBeChecked();
   });
 

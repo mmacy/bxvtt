@@ -114,7 +114,7 @@ describe('the choices at a place', () => {
       move_rejection: { code: 'tactical.move.casting', params: { character: 'character-0002' } },
     });
     expect(noChoiceReason(casting, at({ square: [4, 4] }), 'Wren', ctx)).toBe(
-      "Wren is casting a spell this round, so they can't move.",
+      'Wren is casting a spell this round.',
     );
   });
 });

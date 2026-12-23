@@ -117,7 +117,7 @@ test.describe('town', () => {
     // Flarg has 19 gp, and plate mail costs 60 gp.
     await sam.page.getByRole('button', { name: 'Add Plate mail to the cart' }).click();
     await sam.page.getByRole('button', { name: 'Buy for Flarg' }).click();
-    await expect(sam.page.getByText(/enough|afford/i).first()).toBeVisible();
+    await expect(sam.page.getByText("You don't have 60 gp.").first()).toBeVisible();
     await expect.poll(async () => purseOf(await sam.client.getGame(table.table.id), 'Flarg')).toBe(19);
   });
 
@@ -759,7 +759,7 @@ test.describe('town', () => {
     const setOut = sam.page
       .getByRole('region', { name: 'Leave town' })
       .getByRole('button', { name: /^Set out/ });
-    await expect(setOut).toHaveAccessibleDescription(`Settle up with ${name} before the party leaves town.`);
+    await expect(setOut).toHaveAccessibleDescription(`The party hasn't settled up with ${name}.`);
     await sam.page.getByRole('button', { name: 'Settle up' }).click();
     const bonus = () => sam.page.getByRole('checkbox', { name: new RegExp(`^Bonus of .+ for ${name}$`) });
     await bonus().check();
@@ -840,7 +840,7 @@ test.describe('town', () => {
     const again = sam.page.getByRole('dialog', { name: 'Make an offer' });
     await expect(again.getByRole('button', { name: /^Tinks/ })).toHaveAttribute('aria-pressed', 'true');
     await expect(again.getByRole('button', { name: /^Flarg/ })).toHaveAccessibleDescription(
-      "Hild already turned Flarg down and won't consider another offer from them.",
+      'Hild already turned Flarg down.',
     );
     await sam.page.keyboard.press('Escape');
     await expect(people.filter({ hasText: 'Hild' })).toContainText('Refused Flarg');

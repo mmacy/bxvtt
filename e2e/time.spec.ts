@@ -137,9 +137,7 @@ test.describe('time of day', () => {
 
     await send(ruth.client, setup.table.id, { command_type: 'advance_time', n: 6, unit: 'turn' });
     await openStory(sam.page);
-    await expect(
-      sam.page.getByRole('region', { name: 'Story' }).getByText('Dusk falls, and the daylight fades.'),
-    ).toBeVisible();
+    await expect(sam.page.getByRole('region', { name: 'Story' }).getByText('Dusk falls.')).toBeVisible();
     await expect(sam.page.getByRole('img', { name: 'Open sky, night' })).toBeVisible();
     await expect(dungeonMap(sam.page)).not.toHaveAttribute('data-daylight');
     // Dusk draws the darkness, and it settles fully opaque once it has faded in.

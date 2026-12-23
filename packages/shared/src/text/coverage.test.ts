@@ -184,7 +184,13 @@ describe('rejection coverage', () => {
     expect([...DECLARATION_CODES].filter((code) => !(code in codes.rejections))).toEqual([]);
   });
 
-  it('renders every declaration code with the declaring member named and no raw ID', () => {
+  it('renders every declaration code with no raw ID, and with the declaring member unless the cause is the target', () => {
+    // These refusals give a cause that is only about the target, such as "That target is invisible."
+    const aboutTheTarget = [
+      'battle.declaration.invisible_target',
+      'items.use.target_not_allowed',
+      'session.command.member_incapacitated',
+    ];
     const ctx = { ...emptyContext(), members: { 'character-0001': { name: 'Wren' } } };
     for (const code of DECLARATION_CODES) {
       const entry = (codes.rejections as Record<string, { params: string[] }>)[code];
@@ -202,7 +208,7 @@ describe('rejection coverage', () => {
       for (const key of [...(entry?.params ?? []), ...declarationParams(code)])
         params[key] = ids[key] ?? (NUMERIC_PARAMS.has(key) ? 3 : 'elvish');
       const text = describeRejection({ code, params }, ctx);
-      expect(text, code).toContain('Wren');
+      expect(text.includes('Wren'), `${code}: ${text}`).toBe(!aboutTheTarget.includes(code));
       expect(text, code).not.toMatch(/\{|\}|undefined|NaN|\[object|\b[a-z-]+-\d{4}\b/);
       expect(text, code).not.toMatch(DASH);
     }
