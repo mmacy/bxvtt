@@ -338,6 +338,13 @@
   overflow: hidden;
 }
 
+/* On a narrow board a long first line wraps onto two, so the strip has a third for the count. */
+@container (max-width: 560px) {
+  .stripSlot {
+    --strip-lines: 3;
+  }
+}
+
 @media (max-width: 639px) {
   .stripSlot {
     --strip-lines: 4;

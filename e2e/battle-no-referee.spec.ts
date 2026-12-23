@@ -3,48 +3,31 @@
  * who is away, a battle on a grid, and what the game says once no player character is standing. The board covers the
  * map at every width, and the story never tells a round before the board has played it.
  */
-import type { BxvttClient } from '@bxvtt/shared/client';
 import type { GameState } from '@bxvtt/shared/protocol';
 import type { Page } from '@playwright/test';
-import { battleBoard, declarationRow, declareSuggested, declaring } from './support/combat';
+import { battleBoard, declarationRow, declareHold, declareSuggested, declaring } from './support/combat';
 import { expect, test } from './support/fixtures';
-import { gameInThePriory, openGame, startGameWithNoReferee } from './support/game';
+import {
+  gameInThePriory,
+  hireRetainer,
+  meetTheGoblins,
+  openGame,
+  playRound,
+  startGameWithNoReferee,
+} from './support/game';
 import { enterDungeon, send, waitForGame } from './support/table';
 
 /** With this seed, a party that attacks every round beats the two goblins. */
 const WIN_SEED = 7;
 /** With this seed, a party that attacks every round falls to the two goblins. */
-const LOSS_SEED = 1;
-/** With this seed, a retainer signs on, stays loyal after everyone else has fallen, and beats the goblins alone. */
-const LOYAL_SEED = 1;
-
-/** Walks north from the stair into the guardroom, where two goblins are. */
-async function meetTheGoblins(client: BxvttClient, tableId: string): Promise<GameState> {
-  let game = await client.getGame(tableId);
-  for (let step = 0; step < 3 && game.mode === 'exploring'; step += 1)
-    game = await send(client, tableId, { command_type: 'move_party', direction: 'north' });
-  expect(game.mode).toBe('encounter');
-  return game;
-}
+const LOSS_SEED = 5;
+/**
+ * With this seed, a retainer signs on, stays loyal after everyone else has fallen, holds for a round, and beats the
+ * goblins alone.
+ */
+const LOYAL_SEED = 54;
 
 const namesOf = (game: GameState) => game.view.party.map((member) => member.name);
-
-/** Declares for everyone who can act, and waits for the round to resolve. */
-async function playRound(
-  client: BxvttClient,
-  tableId: string,
-  holds: (memberId: string) => boolean = () => false,
-): Promise<GameState> {
-  const game = await client.getGame(tableId);
-  const group = game.view.encounter?.groups.find((candidate) => candidate.count > 0)?.id ?? '';
-  for (const id of game.view.encounter?.declarers ?? [])
-    await client.declare(
-      tableId,
-      id,
-      holds(id) ? { action: 'hold' } : { action: 'attack', target_group_id: group },
-    );
-  return waitForGame(client, tableId, (next) => next.revision > game.revision, 'the round to resolve');
-}
 
 const story = (page: Page) => page.getByRole('region', { name: 'Story' });
 
@@ -61,7 +44,7 @@ test('one person alone fights without a grid, and the story keeps pace with the 
   await expect(board.getByRole('heading', { name: 'Round 1' })).toBeVisible();
   // The button that started the battle is gone, and the board has the focus in its place.
   await expect(board).toBeFocused();
-  const footer = board.getByRole('contentinfo');
+  const footer = board.locator('> footer');
   await expect(footer).toContainText('0 of 3 declared for round 1');
   await expect(footer).not.toContainText(/Waiting for|Declare for/);
 
@@ -132,7 +115,7 @@ test('one person alone loses a battle, and the game ends', async ({ crew }) => {
   for (let round = 1; round <= 20 && game.mode === 'battle'; round += 1)
     game = await playRound(client, tableId);
   expect(game.mode).toBe('game_over');
-  await expect(page.getByRole('heading', { name: 'Total party kill' })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByRole('heading', { name: 'The party has fallen' })).toBeVisible({ timeout: 60_000 });
 });
 
 test('two friends declare, and one declares for the other who is away', async ({ crew }) => {
@@ -147,17 +130,20 @@ test('two friends declare, and one declares for the other who is away', async ({
   for (const { page } of [wren, ana]) await openGame(page, tableId);
 
   // Ana's character waits for Ana, on both screens.
-  const footer = battleBoard(wren.page).getByRole('contentinfo');
+  const footer = battleBoard(wren.page).locator('> footer');
   const own = started.view.party.filter((member) => member.id !== lent.id);
   for (const member of own) await declareSuggested(wren.page, member.name);
-  await expect(footer).toContainText(`Waiting for Ana (${lent.name}).`);
+  await expect(footer).toContainText(`Waiting for Ana to declare for ${lent.name}.`);
   await expect(declarationRow(wren.page, lent.name).getByRole('button')).toHaveCount(0);
 
   // Ana steps away, so Wren declares for them, and the round plays by itself.
   await ana.client.setAway(tableId, true);
   await expect(footer).toContainText('Ana is away');
   const before = (await wren.client.getGame(tableId)).revision;
-  expect(await declareSuggested(wren.page, lent.name)).toBe(true);
+  await declarationRow(wren.page, lent.name)
+    .getByRole('button', { name: `Declare for ${lent.name}` })
+    .click();
+  await declareHold(wren.page, lent.name);
   await waitForGame(wren.client, tableId, (game) => game.revision > before, 'the round to resolve');
   await expect(battleBoard(ana.page).getByRole('heading', { name: 'Round 2' })).toBeVisible({
     timeout: 30_000,
@@ -168,37 +154,33 @@ test('a round on a grid with nothing to declare starts by itself', async ({ crew
   const wren = await crew.person('Wren');
   const { client, page } = wren;
   const { tableId } = await gameInThePriory({ starter: wren, seed: WIN_SEED, grid: true });
-  const met = await meetTheGoblins(client, tableId);
+  await meetTheGoblins(client, tableId);
   await openGame(page, tableId);
   await page.getByRole('region', { name: 'Encounter' }).getByRole('button', { name: 'Fight' }).click();
   await expect(page.getByRole('application', { name: /^Battle board/ })).toBeVisible();
 
-  // The magic-user has a spell to choose, so round 1 waits for that choice.
+  // Nobody has a spell, a slow weapon, or a withdrawal to declare, so round 1 starts with no button for it.
   const tab = page.getByRole('tabpanel', { name: 'Battle' });
-  await expect(tab.getByRole('heading', { name: 'Declare round 1' })).toBeVisible();
-  const caster = met.view.party.find((member) => member.class_id === 'magic_user');
-  if (caster === undefined) throw new Error('The party has no magic-user.');
-  await page.getByRole('button', { name: 'Start round 1' }).click();
-  await expect(tab.getByRole('heading', { name: 'Round 1' })).toBeVisible({ timeout: 30_000 });
+  await expect(tab.getByRole('heading', { name: 'Round 1', exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole('button', { name: /^Start round/ })).toHaveCount(0);
+  expect((await client.getTactical(tableId))?.round_open).toBe(true);
+
+  // The party waits in place, the goblins act, and round 2 starts by itself too, unless a goblin now stands next to
+  // someone, who then has a withdrawal to declare.
+  await page.getByRole('button', { name: "End the party's turn" }).click();
+  const confirm = page.getByRole('alertdialog', { name: "End the party's turn?" });
+  await expect(confirm).toContainText("won't get to act this round.");
+  await confirm.getByRole('button', { name: "End the party's turn" }).click();
+  await expect(tab.getByRole('heading', { name: /^(Round|Declare round) 2$/ })).toBeVisible({
+    timeout: 60_000,
+  });
 });
 
 test('the last player character falls, and the game goes on with a loyal retainer', async ({ crew }) => {
   const wren = await crew.person('Wren');
   const { client, page } = wren;
-  const { tableId, game: town } = await startGameWithNoReferee({ starter: wren, seed: LOYAL_SEED });
-  const { view } = await send(client, tableId, { command_type: 'seek_retainers' });
-  let retainer: GameState['view']['party'][number] | undefined;
-  for (const applicant of view.town_applicants) {
-    const offer = await client.sendCommand(tableId, {
-      command_type: 'offer_retainer',
-      character_id: town.view.party[0]?.id ?? '',
-      applicant_id: applicant.id,
-      wage_cp_per_day: 100,
-      treasure_share_pct: 50,
-    });
-    retainer = offer.game.view.party.find((member) => member.kind === 'retainer');
-    if (retainer !== undefined) break;
-  }
+  const { tableId } = await startGameWithNoReferee({ starter: wren, seed: LOYAL_SEED });
+  const retainer = await hireRetainer(client, tableId);
   if (retainer === undefined) throw new Error('Nobody took the offer.');
   const { id, name } = retainer;
   await enterDungeon(client, tableId, 'priory');
@@ -206,8 +188,10 @@ test('the last player character falls, and the game goes on with a loyal retaine
   let game = await send(client, tableId, { command_type: 'engage_battle' });
   await openGame(page, tableId);
   let said = false;
+  let rested = false;
   for (let round = 1; round <= 25 && game.mode === 'battle'; round += 1) {
-    game = await playRound(client, tableId, (member) => member !== id);
+    game = await playRound(client, tableId, id, game.last_standing != null && !rested);
+    if (said) rested = true;
     if (game.mode === 'battle' && game.last_standing != null && !said) {
       said = true;
       const banner = page.getByRole('status').filter({ hasText: 'No player character is standing' });
@@ -221,6 +205,6 @@ test('the last player character falls, and the game goes on with a loyal retaine
   await dialog.getByRole('button', { name: `Play as ${name}` }).click();
   await expect(page.getByText('No player character is standing')).toHaveCount(0);
   expect((await client.getGame(tableId)).view.party.find((member) => member.id === id)?.kind).toBe(
-    'character',
+    'player_character',
   );
 });

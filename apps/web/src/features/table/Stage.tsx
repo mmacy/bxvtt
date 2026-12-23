@@ -85,7 +85,10 @@ function useFocusOnBattle(mode: string | null) {
     const from = before.current;
     before.current = mode;
     const starts = (mode === 'battle' || mode === 'tactical') && from !== mode && from !== null;
-    if (!starts || (document.activeElement ?? document.body) !== document.body) return;
+    if (!starts) return;
+    // What had focus is gone, or lies under the board, where nothing can have it.
+    const focused = document.activeElement ?? document.body;
+    if (focused !== document.body && focused.closest('[inert]') === null) return;
     document
       .querySelector<HTMLElement>('[data-battle-board], [data-tactical-stage] [tabindex="0"]')
       ?.focus({ preventScroll: true });
@@ -119,7 +122,17 @@ function PickPrompt() {
  * The after-fight slot: what the combat feature put in `useCombatStage().aftermath`, such as the summary of a
  * finished fight. It fills the stage, or lies over the foot of a battle grid, in every mode that follows a fight, and a new fight clears it.
  */
-function AftermathSlot({ mode, phone, onGrid }: { mode: string | null; phone: boolean; onGrid: boolean }) {
+function AftermathSlot({
+  mode,
+  phone,
+  onGrid,
+  picking,
+}: {
+  mode: string | null;
+  phone: boolean;
+  onGrid: boolean;
+  picking: boolean;
+}) {
   const aftermath = useCombatStage((s) => s.aftermath);
   const close = useCombatStage((s) => s.closeAftermath);
   const fighting = mode === 'encounter' || mode === 'battle' || mode === 'tactical';
@@ -130,7 +143,14 @@ function AftermathSlot({ mode, phone, onGrid }: { mode: string | null; phone: bo
   // The summary takes the frame of the battle it follows.
   return (
     <div
-      className={phone ? styles.overlayFull : onGrid ? styles.overlayBottom : styles.overlayBoard}
+      className={
+        phone
+          ? styles.overlayFull
+          : onGrid
+            ? styles.overlayBottom
+            : cx(styles.overlayBoard, picking && styles.overlayAway)
+      }
+      inert={!phone && !onGrid && picking}
       data-slot="aftermath"
     >
       {aftermath}
@@ -169,6 +189,12 @@ export function Stage() {
   const setEnded = useTacticalUi((s) => s.setEnded);
   const boardStays = mode !== 'tactical' && ended !== false;
   const boardOpen = useBoardOpen();
+  // A referee picks a place on the map, so the board and the summary make way for it.
+  const picking = useMapBus((s) => s.pick) !== null;
+  const summaryCovers =
+    aftermath !== null && !boardStays && mode !== 'encounter' && mode !== 'battle' && mode !== 'tactical';
+  // Nothing under a board that fills the stage may take focus.
+  const covered = !picking && ((mode === 'battle' && boardOpen) || summaryCovers);
   useFocusOnBattle(mode);
   const holdJournal = useHoldJournal(
     (mode === 'battle' && boardOpen) || mode === 'tactical' || boardStays || aftermath !== null,
@@ -193,7 +219,7 @@ export function Stage() {
   const sceneOnStage = !inTown && mode === 'exploring' && !(phone && aftermath !== null);
   return (
     <div className={styles.stageRoot}>
-      <div className={styles.stageBase}>
+      <div className={styles.stageBase} inert={covered}>
         {mode === 'tactical' || boardStays ? (
           <TacticalStage />
         ) : inTown ? (
@@ -253,10 +279,10 @@ export function Stage() {
               phone
                 ? cx(styles.overlayFull, mapShown && styles.overlayAway)
                 : boardOpen
-                  ? styles.overlayBoard
+                  ? cx(styles.overlayBoard, picking && styles.overlayAway)
                   : styles.overlayBottom
             }
-            inert={phone && mapShown}
+            inert={phone ? mapShown : boardOpen && picking}
           >
             <BattleBoard />
           </div>
@@ -266,7 +292,7 @@ export function Stage() {
             <BackToBattle />
           </div>
         )}
-        <AftermathSlot mode={mode} phone={phone} onGrid={boardStays} />
+        <AftermathSlot mode={mode} phone={phone} onGrid={boardStays} picking={picking} />
         <RestoreAftermath />
         <EncounterEndAnnouncer />
         <MeetingAnnouncer />

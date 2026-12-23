@@ -2,10 +2,11 @@
  * Creates and starts games with no referee through the API, so a spec about the play screen can choose the seeds and
  * skip the home page.
  */
+import type { BxvttClient } from '@bxvtt/shared/client';
 import type { GameState, RefereeTableDetail } from '@bxvtt/shared/protocol';
 import { expect, type Page } from '@playwright/test';
 import type { Actor } from './fixtures';
-import { ADVENTURES, enterDungeon } from './table';
+import { ADVENTURES, enterDungeon, send, waitForGame } from './table';
 
 /** Who plays, and what the game starts with. */
 export interface GameSetup {
@@ -54,6 +55,62 @@ export async function gameInThePriory(setup: Omit<GameSetup, 'adventure'>): Prom
   const started = await startGameWithNoReferee(setup);
   const game = await enterDungeon(setup.starter.client, started.tableId, 'priory');
   return { ...started, game };
+}
+
+/** Walks north from the stair into the guardroom, where two goblins are. */
+export async function meetTheGoblins(client: BxvttClient, tableId: string): Promise<GameState> {
+  let game = await client.getGame(tableId);
+  for (let step = 0; step < 3 && game.mode === 'exploring'; step += 1)
+    game = await send(client, tableId, { command_type: 'move_party', direction: 'north' });
+  expect(game.mode).toBe('encounter');
+  return game;
+}
+
+/**
+ * Declares for everyone who can act, and waits for the round to resolve. Whoever isn't in reach of the monsters closes
+ * in, and whoever is attacks. A retainer named in `spared` holds while anyone else stands, and for
+ * as long as `rests` says.
+ */
+export async function playRound(
+  client: BxvttClient,
+  tableId: string,
+  spared?: string,
+  rests = false,
+): Promise<GameState> {
+  const game = await client.getGame(tableId);
+  const { encounter } = game.view;
+  const group = encounter?.groups.find((candidate) => candidate.count > 0 && !candidate.fled);
+  if (group === undefined) throw new Error('Nobody is left to fight.');
+  const near = (group.distance_feet ?? 0) <= 5;
+  const others = game.view.party.some((member) => member.id !== spared && member.current_hp > 0);
+  for (const id of encounter?.declarers ?? [])
+    await client.declare(
+      tableId,
+      id,
+      id === spared && (others || rests)
+        ? { action: 'hold' }
+        : near
+          ? { action: 'attack', target_group_id: group.id }
+          : { action: 'move', move: 'close', target_group_id: group.id },
+    );
+  return waitForGame(client, tableId, (next) => next.revision > game.revision, 'the round to resolve');
+}
+
+/** Seeks a retainer in town, and offers terms to each applicant until one signs on. */
+export async function hireRetainer(client: BxvttClient, tableId: string) {
+  const { view } = await send(client, tableId, { command_type: 'seek_retainers' });
+  for (const applicant of view.town_applicants) {
+    const offer = await client.sendCommand(tableId, {
+      command_type: 'offer_retainer',
+      character_id: view.party[0]?.id ?? '',
+      applicant_id: applicant.id,
+      wage_cp_per_day: 100,
+      treasure_share_pct: 50,
+    });
+    const hired = offer.game.view.party.find((member) => member.kind === 'retainer');
+    if (hired !== undefined) return hired;
+  }
+  return undefined;
 }
 
 /** Opens a game's play screen, and waits for the party. */

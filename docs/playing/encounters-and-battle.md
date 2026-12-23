@@ -261,7 +261,7 @@ Once you have declared for all your characters, the board's footer says who the 
 Every round resolves by itself once everyone has declared, so there is no **Resolve now**. The footer depends on who plays:
 
 - **When you play alone:** The footer has the count of declared characters. From round 2 on, **Declare all** repeats everyone's last action at once.
-- **When you play with friends:** The footer also says who the round waits for, such as "Waiting for Ruth (Osric)."
+- **When you play with friends:** The footer also says who the round waits for, such as "Waiting for Ana to declare for Osric."
 - **When a friend is away, or a round has waited five minutes for them:** Anyone in the game can declare for that friend's characters. The row then credits whoever declared. A friend who comes back can change the action until the round resolves.
 
 ## Resolve the round and watch playback

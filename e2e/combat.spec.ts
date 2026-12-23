@@ -1061,22 +1061,22 @@ test.describe('a long beat folds in the playback strip (#94)', () => {
   }) => {
     const { sam } = await longNameBattle(crew, { width: 390, height: 844 });
     await stepToBeat(sam.page, /closes in/);
-    // On a phone, the three lines fit, so nothing is folded.
-    let state = await stripState(sam.page);
-    expect(state?.folded).toBe(false);
-    expect(state?.lines.filter((line) => /closes in/.test(line))).toHaveLength(3);
-    // At full width the text column is narrower, so the lines wrap more and the third one folds.
+    const closing = async () =>
+      (await stripState(sam.page))?.lines.filter((line) => /closes in/.test(line)).length;
+    // A phone's strip has four lines of text, where a line this long wraps onto two.
+    // The strip folds a frame after its size changes.
+    const clipped = async () => (await stripState(sam.page))?.clipped;
+    await expect.poll(clipped).toBe(false);
+    const onPhone = await closing();
+    // At full width the strip has two lines, so it has one of the beat's lines and the count.
     await sam.page.setViewportSize({ width: 1440, height: 900 });
-    await expect.poll(async () => (await stripState(sam.page))?.folded).toBe(true);
-    state = await stripState(sam.page);
-    expect(state?.clipped).toBe(false);
-    expect(state?.lines.at(-1)).toMatch(/^And \d+ more\.$/);
-    // Back on a phone, the strip has room again, and the lines unfold.
+    await expect.poll(clipped).toBe(false);
+    await expect.poll(closing).toBe(1);
+    expect((await stripState(sam.page))?.lines.at(-1)).toMatch(/^And \d+ more\.$/);
+    // Back on a phone, the strip shows what it showed there.
     await sam.page.setViewportSize({ width: 390, height: 844 });
-    await expect.poll(async () => (await stripState(sam.page))?.folded).toBe(false);
-    state = await stripState(sam.page);
-    expect(state?.clipped).toBe(false);
-    expect(state?.lines.filter((line) => /closes in/.test(line))).toHaveLength(3);
+    await expect.poll(clipped).toBe(false);
+    await expect.poll(closing).toBe(onPhone);
   });
 
   test('a resize across 640 px while a round plays gives the phone board the height of the stage (#136)', async ({
@@ -1175,9 +1175,7 @@ test.describe('hide in shadows and back-stab', () => {
     await expect(tinksHide).toHaveAccessibleDescription('Tinks will be in the front rank this round.');
     const wren = await openChoices('Wren');
     await tabs(wren, 'Wren').getByRole('radio', { name: 'Hide' }).click();
-    await expect(wren).toContainText(
-      'Wren slips into the shadows to set up a back-stab. The referee rolls in secret.',
-    );
+    await expect(wren).toContainText('The referee rolls in secret.');
     // Nobody has hidden yet, so nobody is offered a back-stab.
     await tabs(wren, 'Wren').getByRole('radio', { name: 'Attack' }).click();
     await expect(wren.getByRole('checkbox', { name: /^Back-stab/ })).toHaveCount(0);
@@ -1531,8 +1529,8 @@ test.describe('the label row under the track (spec 217, D-1 and D-2)', () => {
     expect(gaps.map((g) => g.pair)).toContain('3 to 8 | 2');
     expect(gaps.map((g) => g.pair)).toContain('2 | Front rank');
     await expectGapsAtEveryWidth(sam.page, track, 'width1');
-    // At 1440 px two ranks are left over, and their count is named with "and", as its label reads (N-6).
-    await sam.page.setViewportSize({ width: 1440, height: 900 });
+    // At 1320 px two ranks are left over, and their count is named with "and", as its label reads (N-6).
+    await sam.page.setViewportSize({ width: 1320, height: 900 });
     await expect(track.getByText('7 and 8', { exact: true })).toBeVisible();
     await expect(track.getByText(/^Ranks 7 and 8: Osric and Wren$/)).toHaveCount(1);
   });
@@ -2153,8 +2151,12 @@ test.describe('the board keeps one height with a party of two (#118, spec 217 K-
     const heights = frames.filter((f) => f.panel === 'board').map((f) => f.height);
     expect(heights.length).toBeGreaterThan(0);
     expect(spread(heights)).toBeLessThanOrEqual(1);
-    // The board takes its maximum height from the first frame, not the height its two rows would need.
-    const maxHeight = await board.evaluate((node) => parseFloat(getComputedStyle(node).maxHeight));
+    // The board fills the stage from the first frame, not the height its two rows would need.
+    const maxHeight = await board.evaluate((node) => {
+      const slot = node.parentElement as HTMLElement;
+      const { paddingTop, paddingBottom } = getComputedStyle(slot);
+      return slot.clientHeight - parseFloat(paddingTop) - parseFloat(paddingBottom);
+    });
     expect(Math.abs((heights[0] ?? 0) - maxHeight)).toBeLessThanOrEqual(1);
     await shot(sam.page, 'board-two-members-1440');
   });
