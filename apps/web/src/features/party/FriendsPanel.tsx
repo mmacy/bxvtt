@@ -54,7 +54,7 @@ function NameForLink({ table }: { table: TableDetail }) {
     try {
       await update({ name: trimmed });
       const named = await getApi().getTable(table.id);
-      if (named.invite_code !== undefined) await copyInviteLink(named.invite_code, null);
+      if (named.invite_code !== undefined) await copyInviteLink(named.invite_code);
       // The link takes the form's place.
       store.getState().receiveTable(named);
     } catch (problem) {
@@ -106,7 +106,7 @@ function Invite({ table }: { table: TableDetail }) {
             value={inviteLink(code)}
             label="Invite link"
             copyLabel="Copy link"
-            onCopy={() => void copyInviteLink(code, null)}
+            onCopy={() => void copyInviteLink(code)}
           />
           <Button size="sm" variant="ghost" icon="refresh" onClick={() => setReplacing(true)}>
             Replace link

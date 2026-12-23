@@ -327,7 +327,7 @@ describe('Waiting to join, for the referee', () => {
       "Tinks is under an active spell or condition and can't join the party until it ends.",
     );
     expect(screen.getByRole('button', { name: 'Add to party for Tinks' })).toBeInTheDocument();
-    await user.click(within(banner).getByRole('button', { name: 'Dismiss' }));
+    await user.click(within(banner).getByRole('button', { name: 'Close' }));
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
@@ -551,14 +551,14 @@ describe('Focus after a row goes', () => {
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Marching order' })).toHaveFocus());
   });
 
-  it('moves to the first control of the section after Dismiss', async () => {
+  it('moves to the first control of the section after Close', async () => {
     const snapshot = refereeSnapshot();
     const api = createFakeApi();
     api.addGameMember.mockResolvedValue(refused(snapshot, 'party.add.under_effects', { name: 'Tinks' }));
     const { user } = renderWithTable(<PartyPanel />, { snapshot, api });
     await user.click(screen.getByRole('button', { name: 'Add to party for Tinks' }));
     const banner = await screen.findByRole('alert');
-    await user.click(within(banner).getByRole('button', { name: 'Dismiss' }));
+    await user.click(within(banner).getByRole('button', { name: 'Close' }));
     await waitFor(() => expect(screen.getByRole('button', { name: 'Add to party for Tinks' })).toHaveFocus());
   });
 });

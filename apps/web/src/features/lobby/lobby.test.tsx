@@ -1048,7 +1048,7 @@ describe('LobbyPage', () => {
     it('offers to create a character when none is unfinished at this table', async () => {
       localStorage.setItem(draftKey(null, 'tbl_other'), unfinished);
       renderLobby();
-      expect(await screen.findByText("You haven't created any characters yet.")).toBeInTheDocument();
+      expect(await screen.findByText('You have no characters.')).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Create a character' })).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Resume character' })).toBeNull();
     });

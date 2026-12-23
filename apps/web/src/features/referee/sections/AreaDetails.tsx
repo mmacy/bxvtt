@@ -184,15 +184,9 @@ function TrapBlock({
  */
 function HiddenControl({
   found,
-  reveal,
-  hide,
   change,
 }: {
   found: boolean;
-  /** What **Reveal** does, as a tooltip. */
-  reveal: string;
-  /** What **Hide** does, as a tooltip. */
-  hide: string;
   /** The command that sets the thing found or hidden. */
   change: (found: boolean) => GameCommand;
 }) {
@@ -200,13 +194,7 @@ function HiddenControl({
   return (
     <div className={styles.keyActions}>
       <div className={styles.rowActions}>
-        <Button
-          size="sm"
-          variant="ghost"
-          disabled={busy}
-          tooltip={found ? hide : reveal}
-          onClick={() => void run(change(!found))}
-        >
+        <Button size="sm" variant="ghost" disabled={busy} onClick={() => void run(change(!found))}>
           {found ? 'Hide' : 'Reveal'}
         </Button>
       </div>
@@ -287,8 +275,6 @@ function FeatureBlock({
       {hidden && (
         <HiddenControl
           found={foundHidden}
-          reveal="Mark this treasure as found by the party"
-          hide="Mark this treasure as not found"
           change={(found) => ({
             command_type: 'set_hidden_state',
             dungeon_id: dungeonId,
@@ -435,11 +421,6 @@ export function DoorRow({
               size="sm"
               variant="ghost"
               {...buttons.state('secret')}
-              tooltip={
-                now.found
-                  ? 'Mark this secret door as not found'
-                  : 'Mark this secret door as found by the party'
-              }
               onClick={() => set('secret', { discovered: !now.found })}
             >
               {now.found ? 'Hide' : 'Reveal'}
@@ -673,10 +654,10 @@ export function AreaDetails({
                 : `Treasure type ${area.treasure.letters.join(', ')}`}
             </span>
             <Badge tone={record.generatedTreasureAreas.has(ref) ? 'neutral' : 'gold'}>
-              {record.generatedTreasureAreas.has(ref) ? 'Rolled' : 'Not rolled yet'}
+              {record.generatedTreasureAreas.has(ref) ? 'Rolled' : 'Not rolled'}
             </Badge>
           </div>
-          <p className={styles.secondaryLine}>Rolled automatically when the party first enters.</p>
+          <p className={styles.secondaryLine}>Rolled when the party first enters.</p>
         </section>
       )}
 
@@ -736,8 +717,6 @@ export function AreaDetails({
               {t.hidden && (
                 <HiddenControl
                   found={record.foundTransitions.has(transitionRef(dungeonId, level.number, t))}
-                  reveal="Mark this way as found by the party"
-                  hide="Mark this way as not found"
                   change={(found) => ({
                     command_type: 'set_hidden_state',
                     dungeon_id: dungeonId,

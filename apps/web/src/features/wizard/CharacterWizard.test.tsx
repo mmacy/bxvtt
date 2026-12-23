@@ -240,7 +240,7 @@ describe('CharacterWizard', () => {
     await user.click(screen.getByRole('button', { name: /Continue/ }));
 
     // The trade is optional, and skipping still asks the server about the choices so far.
-    await user.click(await screen.findByRole('button', { name: /Skip this step/ }));
+    await user.click(await screen.findByRole('button', { name: /^Skip$/ }));
     await user.click(await screen.findByRole('radio', { name: /Lawful/ }));
     expect(screen.queryByRole('textbox', { name: /Name/ })).toBeNull();
     await user.click(screen.getByRole('button', { name: /Continue/ }));
@@ -248,9 +248,7 @@ describe('CharacterWizard', () => {
     // The player rolls hit points, then gold, before the shop opens.
     await user.click(await screen.findByRole('button', { name: 'Roll hit points' }));
     await user.click(await screen.findByRole('button', { name: 'Roll starting gold' }));
-    expect(
-      await screen.findByText('You start with 110 gold pieces to spend on equipment.'),
-    ).toBeInTheDocument();
+    expect(await screen.findByText('You start with 110 gold pieces.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /Continue/ }));
 
     expect(await screen.findByText('110')).toBeInTheDocument();
@@ -458,7 +456,7 @@ describe('CharacterWizard', () => {
     await screen.findByText('6 hit points');
     const name = screen.getByRole('textbox', { name: /Name/ });
     await user.click(create);
-    await waitFor(() => expect(name).toHaveAccessibleDescription("This name won't work. Try another."));
+    await waitFor(() => expect(name).toHaveAccessibleDescription("This name won't work."));
     expect(name).toHaveAttribute('aria-invalid', 'true');
     expect(name).toHaveFocus();
     // The field is the one signal: no banner repeats the refusal.
@@ -590,7 +588,7 @@ describe('CharacterWizard', () => {
       const api = wizardApi();
       api.getAbilityRoll.mockRejectedValue(invalid({ code: 'not_found', status: 404 }));
       openWithoutDice(api);
-      expect(await screen.findByText('Your ability roll expired')).toBeInTheDocument();
+      expect(await screen.findByText("Couldn't find your ability scores")).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Roll ability scores' })).toBeInTheDocument();
     });
   });
@@ -630,10 +628,10 @@ describe('the hit points and gold step', () => {
   it('before any roll, says what rolling fixes and offers only the hit points', async () => {
     openOn({ step: 'hp_gold' }, wizardApi());
     const roll = await screen.findByRole('button', { name: 'Roll hit points' });
-    expect(roll).toHaveAccessibleDescription('Rolling hit points fixes your class as a fighter.');
+    expect(roll).toHaveAccessibleDescription('Rolling hit points fixes your class.');
     const gold = screen.getByRole('button', { name: 'Roll starting gold' });
     expect(gold).toHaveAttribute('aria-disabled', 'true');
-    expect(gold).toHaveAccessibleDescription('Roll your hit points before your starting gold.');
+    expect(gold).toHaveAccessibleDescription('Roll your hit points first.');
     expect(screen.getByText('d8')).toBeInTheDocument();
     expect(continueButton()).toBeNull();
   });
@@ -659,7 +657,7 @@ describe('the hit points and gold step', () => {
     await waitFor(() => expect(gold).toHaveFocus());
     await user.keyboard('{Enter}');
     expect(await screen.findByRole('group', { name: 'Starting gold roll' })).toBeInTheDocument();
-    const result = screen.getByText('You start with 110 gold pieces to spend on equipment.');
+    const result = screen.getByText('You start with 110 gold pieces.');
     await waitFor(() => expect(result).toHaveFocus());
     expect(screen.queryByRole('button', { name: /^Roll (hit points|starting gold)$/ })).toBeNull();
     expect(continueButton()).toBeEnabled();
@@ -670,9 +668,7 @@ describe('the hit points and gold step', () => {
       rolls: { status: { class_id: 'fighter', gold_rolled: true } },
     });
     openOn({ step: 'hp_gold' }, api);
-    expect(
-      await screen.findByText('You start with 110 gold pieces to spend on equipment.'),
-    ).toBeInTheDocument();
+    expect(await screen.findByText('You start with 110 gold pieces.')).toBeInTheDocument();
     expect(screen.getByText('You start with 6 hit points.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Roll (hit points|starting gold)$/ })).toBeNull();
     // The wizard reads the dice with the request that returns the rolls already made, and never rolls gold.
@@ -695,9 +691,7 @@ describe('the hit points and gold step', () => {
     expect(
       await screen.findByRole('group', { name: 'Set aside by the hit die reroll: 1 and 2' }),
     ).toBeInTheDocument();
-    expect(
-      screen.getByText('Your hit die came up 1 and 2, so you rolled again. You start with 5 hit points.'),
-    ).toBeInTheDocument();
+    expect(screen.getByText('You start with 5 hit points.')).toBeInTheDocument();
     expect(screen.getByText('On')).toBeInTheDocument();
     expect(api.rollHitPoints).toHaveBeenCalledWith('rol_test', { class_id: 'fighter' });
   });
@@ -734,13 +728,13 @@ describe('the class step after the hit points are rolled', () => {
     });
     openOn({ step: 'class', classId: 'fighter', hpReroll: false }, api);
     expect(await screen.findByText('Your class is fixed as a dwarf')).toBeInTheDocument();
-    expect(screen.getByText('You rolled hit points for these ability scores.')).toBeInTheDocument();
+    expect(screen.getByText('You rolled hit points.')).toBeInTheDocument();
     // The server's record wins over the draft in this browser.
     const dwarf = await screen.findByRole('button', { name: 'Dwarf' });
     expect(dwarf).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: 'Fighter' })).toHaveAttribute('aria-disabled', 'true');
     expect(screen.getByRole('button', { name: 'Fighter' })).toHaveAccessibleDescription(
-      /^You rolled hit points for these ability scores/,
+      /^You rolled hit points\./,
     );
     // The table's rules decide the hit die reroll, so the class step offers no choice of it.
     expect(screen.queryByRole('checkbox')).toBeNull();
@@ -779,7 +773,7 @@ describe("the table's reroll limit", () => {
     const { user } = openOn({ step: 'roll', roll: rollWith(3, 0) }, api);
     const again = await screen.findByRole('button', { name: 'Roll again' });
     expect(again).toHaveAttribute('aria-disabled', 'true');
-    expect(again).toHaveAccessibleDescription("You've used all the rerolls your table allows.");
+    expect(again).toHaveAccessibleDescription("You've used all your rerolls.");
     expect(screen.queryByText('0 left')).toBeNull();
     await user.click(screen.getByRole('button', { name: /Continue/ }));
     await screen.findByRole('heading', { name: 'Choose a class', level: 3 });
@@ -825,9 +819,7 @@ describe("the table's reroll limit", () => {
     const { user } = openOn({ step: 'review' }, api);
     await user.click(await screen.findByRole('button', { name: 'Create character' }));
     expect(await screen.findByText('You rolled newer ability scores')).toBeInTheDocument();
-    expect(
-      screen.getByText('Only your newest ability scores count, so they replace the ones you had here.'),
-    ).toBeInTheDocument();
+    expect(screen.getByText('They replace the scores you had here.')).toBeInTheDocument();
     // The wizard changed the step by itself, so it shows the new step from the top, with focus on its heading.
     const heading = screen.getByRole('heading', { name: 'Roll abilities', level: 3 });
     await waitFor(() => expect(heading).toHaveFocus());
@@ -917,7 +909,6 @@ describe("the table's reroll limit", () => {
       preferences: { motion: 'reduce' },
     });
     expect(await screen.findByText('Your earlier ability scores no longer count')).toBeInTheDocument();
-    expect(screen.getByText('This table now sets the rules for new characters.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Roll ability scores' })).toBeInTheDocument();
     expect(localStorage.getItem(legacyDraftKey(null))).toBeNull();
   });
@@ -946,9 +937,7 @@ describe('the creation house rules', () => {
     expect(
       within(strength).getByText('Strength: rolled 6, 6, 3, and 1 on 4d6 and dropped the 1.'),
     ).toBeInTheDocument();
-    expect(
-      screen.getByText('Roll 4d6 in order for each ability score, and keep the highest three.'),
-    ).toBeInTheDocument();
+    expect(screen.getByText('Roll 4d6 in order and keep the highest three.')).toBeInTheDocument();
   });
 
   it('takes the maximum hit points instead of rolling them', async () => {
@@ -971,7 +960,7 @@ describe('the creation house rules', () => {
     expect(screen.getByText('You start with 8 hit points.')).toBeInTheDocument();
   });
 
-  it('says on the review step that the table gave the maximum, without a rolled face', async () => {
+  it('gives the maximum on the review step, without a rolled face', async () => {
     const api = wizardApi({
       rolls: {
         status: { class_id: 'fighter', rules: FOUR_D6, gold_rolled: true },
@@ -979,12 +968,11 @@ describe('the creation house rules', () => {
       },
     });
     openOn({ step: 'review', roll: { ...ROLL, rules: FOUR_D6 } }, api);
-    const sentence = await screen.findByText(/Your table gives the maximum on 1d8\.$/);
-    expect(sentence).toHaveTextContent('8 hit points. Your table gives the maximum on 1d8.');
-    expect(screen.queryByText(/You rolled 3/)).toBeNull();
+    expect(await screen.findByText('8 hit points')).toBeInTheDocument();
+    expect(screen.queryByText(/rolled/)).toBeNull();
   });
 
-  it('adds the Constitution modifier to the maximum on the review step', async () => {
+  it('gives the total with the Constitution modifier on the review step', async () => {
     const scores = { ...SCORES, con: 16 };
     const roll = { ...ROLL, scores, rolls: { ...ROLL.rolls, scores }, rules: FOUR_D6 };
     const api = wizardApi({
@@ -995,10 +983,7 @@ describe('the creation house rules', () => {
     });
     api.getAbilityRoll.mockResolvedValue(roll);
     openOn({ step: 'review', roll }, api);
-    const sentence = await screen.findByText(/Your table gives the maximum on 1d8/);
-    expect(sentence).toHaveTextContent(
-      '10 hit points. Your table gives the maximum on 1d8, +2 for Constitution.',
-    );
+    expect(await screen.findByText('10 hit points')).toBeInTheDocument();
   });
 
   it('offers Start again for a sub-par roll, outside the rerolls', async () => {
@@ -1027,11 +1012,7 @@ describe('the creation house rules', () => {
     api.getAbilityRoll.mockResolvedValue(roll);
     const { user } = openOn({ step: 'class', roll }, api);
     await user.click(await screen.findByRole('button', { name: 'Start over' }));
-    expect(
-      await screen.findByText(
-        'This clears your ability scores and every choice so you can roll a new character.',
-      ),
-    ).toBeInTheDocument();
+    expect(await screen.findByText('This clears your ability scores and every choice.')).toBeInTheDocument();
   });
 });
 
@@ -1156,9 +1137,7 @@ describe('Roll everything', () => {
     await user.click(within(steps).getByRole('button', { name: /^Outfit/ }));
     expect(await screen.findByText('Added the soldier kit.')).toBeInTheDocument();
     await user.click(within(steps).getByRole('button', { name: /^Hit points and gold/ }));
-    expect(
-      await screen.findByText('You start with 110 gold pieces to spend on equipment.'),
-    ).toBeInTheDocument();
+    expect(await screen.findByText('You start with 110 gold pieces.')).toBeInTheDocument();
     await user.click(within(steps).getByRole('button', { name: /^Alignment and languages/ }));
     expect(await screen.findByRole('radio', { name: /Lawful/ })).toBeChecked();
     await user.click(within(steps).getByRole('button', { name: /^Choose a class/ }));

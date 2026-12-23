@@ -209,12 +209,14 @@ describe('Compendium pages', () => {
     expect(screen.getByRole('button', { name: 'Forward' })).toHaveAttribute('aria-disabled', 'true');
   });
 
-  it('describes a treasure type letter link by what it opens', async () => {
-    setup({ entry: { kind: 'monsters', id: 'goblin' } });
+  it('opens the treasure tables from a treasure type letter, whose link has no tooltip', async () => {
+    const { user } = setup({ entry: { kind: 'monsters', id: 'goblin' } });
     await screen.findByRole('heading', { name: 'Goblin' });
-    expect(screen.getAllByRole('button', { name: 'R' })[0]).toHaveAccessibleDescription(
-      'Show treasure type R in the treasure tables',
-    );
+    const [letter] = screen.getAllByRole('button', { name: 'R' });
+    if (letter === undefined) throw new Error('No treasure type letter.');
+    expect(letter).not.toHaveAccessibleDescription();
+    await user.click(letter);
+    expect(await screen.findByRole('heading', { name: 'Treasure', level: 2 })).toBeInTheDocument();
   });
 
   it('typesets a class with its progression table and the turning table for a cleric', async () => {

@@ -29,7 +29,6 @@ export function MembersPanel() {
 
   const setRole = async (member: Member, role: Member['role']) => {
     const result = await run(() => getApi().setMemberRole(table.id, member.user_id, role), {
-      success: role === 'referee' ? `${member.name} is now a referee` : `${member.name} is now a player`,
       errorTitle: `Couldn't change ${member.name}'s role`,
     });
     if (result.ok) store.getState().receiveTable(result.value);
@@ -38,7 +37,6 @@ export function MembersPanel() {
   const remove = async () => {
     if (removing === null) return;
     const result = await run(() => getApi().removeMember(table.id, removing.user_id), {
-      success: `${removing.name} left the table`,
       errorTitle: `Couldn't remove ${removing.name}`,
     });
     if (result.ok) store.getState().receiveTable(result.value);
@@ -113,7 +111,7 @@ export function MembersPanel() {
           if (!open) setRemoving(null);
         }}
         title={`Remove ${removing?.name ?? 'this member'} from the table?`}
-        description="This removes them from the table, removes their characters from the party, and replaces the invite link so the old link no longer works."
+        description="Their characters leave the party, and the current invite link stops working."
         confirmLabel="Remove from table"
         tone="danger"
         onConfirm={remove}

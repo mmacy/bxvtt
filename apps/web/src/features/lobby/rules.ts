@@ -189,7 +189,8 @@ export type SelectPlayRule = {
     group: PlayRuleGroup;
     key: K;
     label: string;
-    description: string;
+    /** What the choices are about, when the label and the choice's own description don't say it. */
+    description?: string;
     options: { value: Ruleset[K]; label: string; description: string }[];
   };
 }[SelectRule];
@@ -259,7 +260,7 @@ function optionsOf<K extends SelectRule>(
  * @param standard - The `standard` starting ruleset, or `undefined` before it loads.
  */
 export function playRuleDescription(rule: PlayRule, standard: StartingRuleset | undefined): string {
-  if (rule.kind !== 'number' || standard === undefined) return rule.description;
+  if (rule.kind !== 'number' || standard === undefined) return rule.description ?? '';
   return `${rule.description} The SRD's rule is ${standard.ruleset[rule.key]}%.`;
 }
 
@@ -313,7 +314,6 @@ export const RULES_FOR_PLAY: PlayRule[] = [
     group: 'optional',
     key: 'encumbrance',
     label: 'Encumbrance',
-    description: 'How carried weight affects movement rate.',
     options: [
       { value: 'none', label: 'None', description: 'Carried weight never slows a character down.' },
       {
@@ -378,7 +378,6 @@ export const RULES_FOR_PLAY: PlayRule[] = [
     group: 'retainers',
     key: 'companion_control',
     label: 'Who controls companions',
-    description: 'Who controls a companion who joins the party.',
     options: optionsOf('companion_control', {
       referee: {
         label: 'The referee',
@@ -419,7 +418,6 @@ export const RULES_FOR_PLAY: PlayRule[] = [
     group: 'house',
     key: 'combat_mode',
     label: 'Battles in dungeons',
-    description: 'How a battle in a dungeon is fought.',
     options: optionsOf('combat_mode', {
       abstract: {
         label: 'Without a map',
@@ -461,7 +459,6 @@ export const RULES_FOR_PLAY: PlayRule[] = [
     group: 'house',
     key: 'xp_award_timing',
     label: 'Experience awards',
-    description: 'When the party receives the experience it earns.',
     options: [
       {
         value: 'on_return',
@@ -471,8 +468,7 @@ export const RULES_FOR_PLAY: PlayRule[] = [
       {
         value: 'immediate',
         label: 'Right away',
-        description:
-          'Characters receive experience as soon as they earn it, which suits an adventure with no trip back to town.',
+        description: 'Characters receive experience as soon as they earn it.',
       },
     ],
   },
@@ -517,8 +513,7 @@ export const RULES_FOR_PLAY: PlayRule[] = [
     group: 'house',
     key: 'back_stab_needs_both_skills',
     label: 'Strict back-stab',
-    description:
-      'Back-stabbing from hiding requires both hide in shadows and move silently to succeed, rather than just one.',
+    description: 'A back-stab from hiding needs both hide in shadows and move silently to succeed.',
   },
   {
     kind: 'boolean',

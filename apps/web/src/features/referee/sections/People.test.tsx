@@ -238,7 +238,7 @@ describe('A companion', () => {
     await user.click(screen.getByRole('button', { name: 'Make a retainer' }));
     const submit = await screen.findByRole('button', { name: 'Make a retainer' });
     expect(screen.getByRole('group', { name: 'Make a retainer' })).toHaveAccessibleDescription(
-      'Anything you leave empty gets the usual terms.',
+      'Empty fields get the usual terms.',
     );
     await user.click(submit);
     expect(screen.getByText('Choose one.')).toBeVisible();

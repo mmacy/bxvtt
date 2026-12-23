@@ -469,7 +469,7 @@ describe('starting again', () => {
   it('makes one new game with the same people, whoever presses first', async () => {
     const id = await gather();
     await alice.client.updateTable(id, { settings: { ability_score_rerolls: 2 } });
-    expect((await refused(bob.client.startAgain(id))).detail).toBe("The adventure hasn't begun yet.");
+    expect((await refused(bob.client.startAgain(id))).detail).toBe("The adventure hasn't begun.");
     await alice.client.startGame(id, { adventure_id: MILL, seed: 5 });
     expect((await refused(bob.client.startAgain(id))).detail).toBe("The adventure isn't over.");
     for (const member of [WREN, ODO]) await kill(id, member);

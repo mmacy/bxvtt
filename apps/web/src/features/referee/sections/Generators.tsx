@@ -74,24 +74,10 @@ function ResultHeader({
       <span className={styles.rowTitle}>{title}</span>
       <span className={styles.secondary}>Seed {seed}</span>
       <span className={styles.resultActions}>
-        <Button
-          size="sm"
-          variant="secondary"
-          icon="dice"
-          disabled={pending}
-          tooltip="Roll again with a new seed"
-          onClick={onAgain}
-        >
+        <Button size="sm" variant="secondary" icon="dice" disabled={pending} onClick={onAgain}>
           Roll again
         </Button>
-        <Button
-          size="sm"
-          variant="ghost"
-          icon="redo"
-          disabled={pending}
-          tooltip={`Repeat this roll with seed ${seed} for the same result`}
-          onClick={onRepeat}
-        >
+        <Button size="sm" variant="ghost" icon="redo" disabled={pending} onClick={onRepeat}>
           Same roll
         </Button>
       </span>
@@ -112,7 +98,7 @@ function GiveCoins({ coins }: { coins: Treasure['coins'] }) {
           size="sm"
           variant="secondary"
           disabled={!member || busy}
-          disabledReason={member ? null : 'Choose a party member to give the coins to.'}
+          disabledReason={member ? null : 'Choose a party member.'}
           onClick={() => member && run({ command_type: 'grant_coins', character_id: member, coins })}
         >
           Give coins
@@ -136,7 +122,7 @@ function GiveItem({ itemId, name }: { itemId: string; name: string }) {
           size="sm"
           variant="ghost"
           disabled={!member || busy}
-          disabledReason={member ? null : `Choose a party member to give the ${name} to.`}
+          disabledReason={member ? null : 'Choose a party member.'}
           onClick={() => member && run({ command_type: 'grant_item', character_id: member, item_id: itemId })}
         >
           Give
@@ -155,7 +141,7 @@ function capital(text: string): string {
 export function TreasureView({ treasure, actions = true }: { treasure: Treasure; actions?: boolean }) {
   const hasCoins = Object.values(treasure.coins).some((n) => n > 0);
   const empty = !hasCoins && treasure.valuables.length === 0 && treasure.magic_items.length === 0;
-  if (empty) return <p className={styles.secondaryLine}>Nothing: the dice came up empty.</p>;
+  if (empty) return <p className={styles.secondaryLine}>No treasure.</p>;
   return (
     <div className={styles.form}>
       {hasCoins && (
@@ -195,8 +181,7 @@ export function TreasureView({ treasure, actions = true }: { treasure: Treasure;
           </ul>
           {actions && (
             <p className={styles.secondaryLine}>
-              Giving a magic item creates a fresh copy with newly rolled charges. Gems and jewellery have no
-              grant command, so describe them in the room instead.
+              Giving a magic item rolls its charges again. Give gems and jewellery from Quick actions.
             </p>
           )}
         </div>
@@ -291,7 +276,7 @@ function MonstersGenerator({ data }: { data: RefereeData }) {
           icon="dice"
           loading={pending}
           disabled={!monster}
-          disabledReason="Choose a monster to roll hit points for."
+          disabledReason="Choose a monster."
           onClick={() => monster && roll({ monster_id: monster, count: count ?? 1 })}
         >
           Roll hit points
@@ -368,7 +353,7 @@ function RoomGenerator({ data }: { data: RefereeData }) {
   const firstMonster = room?.encounter?.monsters[0];
   return (
     <div className={styles.form}>
-      <Field label="Dungeon level" hint="Deeper levels stock tougher monsters.">
+      <Field label="Dungeon level">
         <NumberInput value={level} min={1} max={20} onChange={setLevel} />
       </Field>
       <div className={styles.rowActions}>
@@ -377,7 +362,6 @@ function RoomGenerator({ data }: { data: RefereeData }) {
           variant="primary"
           icon="dice"
           loading={pending}
-          tooltip="Roll a room's contents and treasure for this dungeon level"
           onClick={() => roll({ level_number: level ?? 1 })}
         >
           Stock a room
@@ -461,8 +445,8 @@ function NpcPartyGenerator() {
         value={kind}
         onValueChange={setKind}
         options={[
-          { value: 'basic', label: 'Basic', description: 'Low-level adventurers' },
-          { value: 'expert', label: 'Expert', description: 'Higher-level adventurers' },
+          { value: 'basic', label: 'Basic' },
+          { value: 'expert', label: 'Expert' },
         ]}
       />
       <Field label="How many">
@@ -531,7 +515,7 @@ function NpcPartyGenerator() {
             </Button>
           </div>
           <p className={styles.secondaryLine}>
-            {available ? 'Spawns a new party of this type and size, up to 60 feet away.' : reason}
+            {available ? 'Spawns a new party, up to 60 feet away.' : reason}
           </p>
           <CommandOutcome outcome={outcome} onDismiss={clear} />
         </div>
@@ -542,11 +526,11 @@ function NpcPartyGenerator() {
 
 type Kind = 'treasure' | 'monsters' | 'room' | 'npcs';
 
-const GENERATORS: ReadonlyArray<{ value: Kind; label: string; icon: IconName; tooltip: string }> = [
-  { value: 'treasure', label: 'Treasure', icon: 'coins', tooltip: 'Roll treasure by treasure type' },
-  { value: 'monsters', label: 'Monsters', icon: 'skull', tooltip: 'Roll hit points for a group of monsters' },
-  { value: 'room', label: 'Room', icon: 'door', tooltip: "Roll a room's contents for a dungeon level" },
-  { value: 'npcs', label: 'NPCs', icon: 'users', tooltip: 'Roll a party of non-player adventurers' },
+const GENERATORS: ReadonlyArray<{ value: Kind; label: string; icon: IconName }> = [
+  { value: 'treasure', label: 'Treasure', icon: 'coins' },
+  { value: 'monsters', label: 'Monsters', icon: 'skull' },
+  { value: 'room', label: 'Room', icon: 'door' },
+  { value: 'npcs', label: 'NPCs', icon: 'users' },
 ];
 
 /** The four generators behind one switch. */
@@ -562,7 +546,6 @@ export function Generators({ data }: { data: RefereeData }) {
             variant={kind === g.value ? 'secondary' : 'ghost'}
             icon={g.icon}
             aria-pressed={kind === g.value}
-            tooltip={g.tooltip}
             onClick={() => setKind(g.value)}
           >
             {g.label}
@@ -582,8 +565,7 @@ export function Generators({ data }: { data: RefereeData }) {
         <NpcPartyGenerator />
       </div>
       <p className={styles.secondaryLine}>
-        Generator rolls don't affect the game or appear in the feed until you spawn or grant them. Use the
-        seed to repeat a roll.
+        Generator rolls don't affect the game or appear in the story until you spawn or give them.
       </p>
     </div>
   );

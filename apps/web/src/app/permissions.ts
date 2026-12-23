@@ -51,17 +51,13 @@ export type Permission = { allowed: true; reason: null } | { allowed: false; rea
 
 const ALLOWED: Permission = { allowed: true, reason: null };
 
-/** Where a referee changes who plays whom, for the second sentence of a reason. */
-const SEATS = 'A referee can change this under Seats.';
-
-/** Where a referee chooses the caller, for the second sentence of a reason. */
-const CALLER = 'A referee can change this in Table settings.';
+const NO_CHARACTER = 'You have no character in the party.';
 
 function deny(reason: string): Permission {
   return { allowed: false, reason };
 }
 
-const NO_GAME = deny('No game is running. A referee starts one from the lobby.');
+const NO_GAME = deny('No game is running.');
 
 function memberName(ctx: PermissionContext, memberId: string): string {
   return (
@@ -99,10 +95,8 @@ export function orderedMemberIds(ctx: PermissionContext): string[] {
  *
  * @param ctx - The permission context.
  * @param memberId - The party member, such as `character-0001`.
- * @param phrase - The action as an infinitive phrase from the text catalog, such as `cast a spell`, so the reason
- *   can name it. Without it, the reason says "act for" the member.
  */
-export function canControlMember(ctx: PermissionContext, memberId: string, phrase?: string): Permission {
+export function canControlMember(ctx: PermissionContext, memberId: string): Permission {
   const game = ctx.game;
   if (game === null) return NO_GAME;
   if (isReferee(ctx)) return ALLOWED;
@@ -113,15 +107,9 @@ export function canControlMember(ctx: PermissionContext, memberId: string, phras
   if (seat !== undefined && seat.user_id !== null && seat.user_id === ctx.userId) return ALLOWED;
   const name = memberName(ctx, memberId);
   if (orders === null && inParty(game, memberId)) return deny(`The referee controls ${name}.`);
-  if (follows)
-    return deny(`Only the player in ${memberName(ctx, orders)}'s seat or a referee can act for ${name}.`);
-  const action = phrase === undefined ? `act for ${name}` : `have ${name} ${phrase}`;
-  if (seat === undefined || seat.user_id === null) {
-    return deny(`Nobody plays ${name}, so only a referee can ${action}. ${SEATS}`);
-  }
-  const player = userName(ctx, seat.user_id);
-  if (player === null) return deny(`Another player plays ${name}, so only they can ${action}. ${SEATS}`);
-  return deny(`Only ${player}, who plays ${name}, can ${action}. ${SEATS}`);
+  if (follows) return deny(`${name} takes orders from ${memberName(ctx, orders)}.`);
+  if (seat === undefined || seat.user_id === null) return deny(`Nobody plays ${name}.`);
+  return deny(`${userName(ctx, seat.user_id) ?? 'Someone else'} plays ${name}.`);
 }
 
 function inParty(game: GameState, memberId: string): boolean {
@@ -144,17 +132,11 @@ export function canActForParty(ctx: PermissionContext, phrase = 'act for the par
   if (callerId !== null && callerId === ctx.userId) return ALLOWED;
   if (ctx.settings?.party_control === 'anyone') {
     if (seatedMemberIds(ctx).length > 0) return ALLOWED;
-    return deny(`Only players with a character in the party can ${phrase}. ${SEATS}`);
+    return deny(NO_CHARACTER);
   }
-  if (callerId === null) {
-    return deny(`The party has no caller, so only a referee can ${phrase}. ${CALLER}`);
-  }
+  if (callerId === null) return deny('The party has no caller.');
   const caller = userName(ctx, callerId);
-  return deny(
-    caller === null
-      ? `Only the caller can ${phrase}. ${CALLER}`
-      : `Only the caller can ${phrase}. ${caller} is the caller.`,
-  );
+  return deny(caller === null ? `Only the caller can ${phrase}.` : `${caller} is the caller.`);
 }
 
 /**
@@ -189,8 +171,7 @@ const ADDS_MEMBER: readonly string[] = ['add_member', 'join_party'];
 
 /** Why a command that isn't in `game.commands` can't be sent, from the command catalog when it has loaded. */
 function notLegal(ctx: PermissionContext, game: GameState, commandType: string): Permission {
-  if (game.ended)
-    return deny('The game has ended. A referee can return the table to the lobby to start again.');
+  if (game.ended) return deny('The game has ended.');
   const phrase = commandInfo(commandType).phrase;
   const entry = ctx.catalog?.find((command) => command.command_type === commandType);
   if (entry !== undefined) {
@@ -226,9 +207,7 @@ export function canSendCommand(
   const phrase = act ?? commandInfo(commandType).phrase;
   switch (command.class) {
     case 'battle':
-      return deny(
-        `During a battle, you don't ${phrase} directly. Declare an action for each character on the battle board instead.`,
-      );
+      return deny("In a battle, declare each character's action on the battle board.");
     case 'referee':
       if (!isReferee(ctx)) return deny(`Only a referee can ${phrase}.`);
       if (!ctx.lens) return deny(`Turn on the referee lens to ${phrase}.`);
@@ -239,10 +218,8 @@ export function canSendCommand(
       return ALLOWED;
     case 'member':
       if (memberId === undefined)
-        return isReferee(ctx) || seatedMemberIds(ctx).length > 0
-          ? ALLOWED
-          : deny(`You need a character in the party to ${phrase}. ${SEATS}`);
-      return canControlMember(ctx, memberId, phrase);
+        return isReferee(ctx) || seatedMemberIds(ctx).length > 0 ? ALLOWED : deny(NO_CHARACTER);
+      return canControlMember(ctx, memberId);
     case 'party':
       return canActForParty(ctx, phrase);
   }
@@ -255,12 +232,11 @@ export function canSendCommand(
  * @param memberId - The party member.
  */
 export function canDeclare(ctx: PermissionContext, memberId: string): Permission {
-  const control = canControlMember(ctx, memberId, 'declare an action');
+  const control = canControlMember(ctx, memberId);
   if (!control.allowed) return control;
   const declarers = ctx.game?.view.encounter?.declarers ?? [];
   const name = memberName(ctx, memberId);
-  if (!declarers.includes(memberId))
-    return deny(`${name} can't act this round, so there is no action to declare.`);
+  if (!declarers.includes(memberId)) return deny(`${name} can't act this round.`);
   return ALLOWED;
 }
 
@@ -272,11 +248,7 @@ export function canDeclare(ctx: PermissionContext, memberId: string): Permission
  */
 export function canResolveRound(ctx: PermissionContext, options: { early?: boolean } = {}): Permission {
   if (options.early) {
-    return isReferee(ctx)
-      ? ALLOWED
-      : deny(
-          'Wait until every character has declared an action. Only a referee can resolve the round sooner.',
-        );
+    return isReferee(ctx) ? ALLOWED : deny('Not everyone has declared.');
   }
   return canActForParty(ctx, commandInfo('resolve_battle_round').phrase);
 }

@@ -473,7 +473,7 @@ test.describe('the character sheet', () => {
     await rollFor(created, 'fighter');
     await next(created);
     await chooseClass(created, 'fighter');
-    await created.getByRole('button', { name: 'Skip this step' }).click();
+    await created.getByRole('button', { name: 'Skip', exact: true }).click();
     await chooseAlignment(created);
     await next(created);
     await rollHitPointsAndGold(created);

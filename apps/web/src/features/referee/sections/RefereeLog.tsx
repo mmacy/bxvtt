@@ -291,9 +291,7 @@ export function RefereeLog() {
       {error && <Banner tone="warning">{error}</Banner>}
       {shown.length === 0 ? (
         <p className={styles.secondaryLine}>
-          {scope === 'referee'
-            ? 'No referee-only events yet. Surprise, reaction, morale, and wandering monster rolls appear here.'
-            : 'No events recorded yet.'}
+          {scope === 'referee' ? 'No referee-only events.' : 'No events.'}
         </p>
       ) : (
         <ol className={styles.log} aria-label="Referee log entries">

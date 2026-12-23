@@ -267,7 +267,7 @@ function Terms({
       </Field>
       {record === null && (
         <p id={hintId} className={people.hint}>
-          Anything you leave empty gets the usual terms.
+          Empty fields get the usual terms.
         </p>
       )}
       <Field label="Loyalty" error={errors.loyalty}>

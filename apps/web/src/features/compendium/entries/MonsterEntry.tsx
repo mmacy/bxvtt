@@ -121,13 +121,7 @@ export function MonsterBody({ monster }: { monster: MonsterDetail }) {
               <span className={styles.big}>
                 <Inline
                   items={treasure.letters.map((letter) => (
-                    <EntryLink
-                      key={letter}
-                      kind="tables"
-                      id="treasure"
-                      anchor={`type-${letter}`}
-                      tooltip={`Show treasure type ${letter} in the treasure tables`}
-                    >
+                    <EntryLink key={letter} kind="tables" id="treasure" anchor={`type-${letter}`}>
                       {letter}
                     </EntryLink>
                   ))}
@@ -137,13 +131,7 @@ export function MonsterBody({ monster }: { monster: MonsterDetail }) {
                     {' ('}
                     <Inline
                       items={treasure.parenthetical.map((letter) => (
-                        <EntryLink
-                          key={letter}
-                          kind="tables"
-                          id="treasure"
-                          anchor={`type-${letter}`}
-                          tooltip={`Show lair treasure type ${letter} in the treasure tables`}
-                        >
+                        <EntryLink key={letter} kind="tables" id="treasure" anchor={`type-${letter}`}>
                           {letter}
                         </EntryLink>
                       ))}

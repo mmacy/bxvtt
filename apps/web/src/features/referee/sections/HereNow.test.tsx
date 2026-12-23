@@ -268,9 +268,7 @@ describe('adding a hook to the journal', () => {
     expect(entry).toHaveFocus();
     const from = within(dialog).getByRole('textbox', { name: 'From' });
     expect(from).toHaveValue('');
-    expect(from).toHaveAccessibleDescription(
-      'Name the speaker or source to show above the entry, or leave this blank.',
-    );
+    expect(from).toHaveAccessibleDescription('Name the speaker or source, or leave it empty.');
     expect(within(dialog).getByRole('button', { name: 'Cancel' })).toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: 'Add to journal' })).toBeInTheDocument();
   });

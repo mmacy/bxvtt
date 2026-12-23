@@ -89,7 +89,7 @@ export function TurningTable() {
   }
   if (result.error !== null)
     return <CatalogProblem title="Couldn't load the turning table" result={result} />;
-  return <PageSkeleton label="Loading the turning table" />;
+  return <PageSkeleton />;
 }
 
 /** The combat tables: attack matrix, saving throws, turning undead, reactions, and experience awards. */

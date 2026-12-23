@@ -163,7 +163,7 @@ export function TreasureTables() {
         </table>
       </Figure>
 
-      <Figure title="Unguarded treasure" id="unguarded" note="Unprotected treasure caches by dungeon level.">
+      <Figure title="Unguarded treasure" id="unguarded">
         <table className={styles.ruleTable}>
           <caption className="visually-hidden">Unguarded treasure by dungeon level</caption>
           <thead>

@@ -246,9 +246,9 @@ const BEFORE: Row[] = [
   [
     'acts before the start',
     (user, { id }) => send(user, id, { command_type: 'seek_retainers' }),
-    "The adventure hasn't begun yet.",
-    "The adventure hasn't begun yet.",
-    "The adventure hasn't begun yet.",
+    "The adventure hasn't begun.",
+    "The adventure hasn't begun.",
+    "The adventure hasn't begun.",
     none,
   ],
   [
@@ -278,9 +278,9 @@ const BEFORE: Row[] = [
   [
     'rolls a character into a game that has not begun',
     (user, { id }) => user.client.rollGameMember(id),
-    "The adventure hasn't begun yet.",
-    "The adventure hasn't begun yet.",
-    "The adventure hasn't begun yet.",
+    "The adventure hasn't begun.",
+    "The adventure hasn't begun.",
+    "The adventure hasn't begun.",
     none,
   ],
   ['leaves', (user, { id }) => user.client.leaveTable(id), 'ok', 'ok', 'ok', none],

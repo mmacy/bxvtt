@@ -326,7 +326,7 @@ test.describe('axe on the table settings', () => {
       .click();
     const dialog = sam.page.getByRole('dialog', { name: 'Create a character' });
     await dialog.getByRole('button', { name: 'Roll ability scores' }).click();
-    await expect(dialog.getByRole('region', { name: 'Classes this roll qualifies for' })).toBeVisible();
+    await expect(dialog.getByRole('region', { name: 'Classes', exact: true })).toBeVisible();
     await expect(dialog.getByRole('button', { name: 'Roll again' })).toBeVisible();
     await check(sam.page, 'wizard-4d6', '[role="dialog"]');
     expect(found).toEqual([]);
