@@ -68,6 +68,6 @@ Each run of `npm run share` produces a new `https://*.trycloudflare.com` URL. Be
 4. When a returning player opens that `/join/<code>` page, they see **I've played at this table before** listing the table's offline members. The player selects their name and keeps the waiting screen open.
 5. At the top of your lobby or play screen, a banner appears: **Someone asked to rejoin as** followed by the player's name. Confirm with the player over voice or chat that the request is theirs, then select **Approve**.
 
-As soon as the player's browser claims your approval, the server issues them a fresh token, retires their old token, and opens the table with all of their characters, seats, and permissions intact.
+As soon as the player's browser claims your approval, the server issues them a fresh token, retires the token of every other browser where they were signed in, and opens the table with all of their characters, seats, and permissions intact.
 
 If you host regular campaigns and want a permanent URL that never changes between sessions, configure a named Cloudflare tunnel on your own domain as described in [Run and maintain a server](../hosting/running-a-server.md#use-a-permanent-address-with-a-named-tunnel).

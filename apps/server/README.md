@@ -1,6 +1,6 @@
 # `@bxvtt/server`
 
-`@bxvtt/server` is the Fastify HTTP and WebSocket server between browsers and `bxapi`. It stores table state in SQLite (users, tables, memberships, seats, chat feed, notes, map annotations, retired tokens, and pending battle declarations), checks command permissions against `bxapi` schemas, calls `bxapi` with referee authority, and projects responses per recipient role. Browsers communicate exclusively with this server over `/api` and `/ws`.
+`@bxvtt/server` is the Fastify HTTP and WebSocket server between browsers and `bxapi`. It stores table state in SQLite (users, tables, memberships, seats, chat feed, notes, map annotations, sign-ins, return links, retired tokens, and pending battle declarations), checks command permissions against `bxapi` schemas, calls `bxapi` with referee authority, and projects responses per recipient role. Browsers communicate exclusively with this server over `/api` and `/ws`.
 
 Every HTTP payload and WebSocket message uses a zod schema in `@bxvtt/shared/protocol`, wrapped by `BxvttClient` and `TableConnection` in `@bxvtt/shared/client`. See [HTTP API, WebSocket, and SDK](../../docs/reference/http-and-websocket.md) for the full endpoint and message reference.
 
@@ -51,7 +51,7 @@ Relative paths resolve against the repository root.
 | `BXVTT_ALLOW_CHARACTER_SEEDS` | `false` | Allows deterministic `seed` fields when rolling abilities or creating characters in tests. |
 | `BXVTT_ALLOW_GAME_SEEDS` | `false` | Allows a `seed` when a game with no referee starts and when the server rolls its ready-made characters, in tests. Never enable on a public server. |
 
-Each HTTP request logs one JSON line with method, query-stripped path, status, duration, user ID, and client IP, never tokens or request bodies. On `SIGINT` or `SIGTERM`, the server closes WebSockets with `1001`, closes SQLite, and exits.
+Each HTTP request logs one JSON line with method, query-stripped path, status, duration, user ID, and client IP, never tokens, return link secrets, or request bodies. On `SIGINT` or `SIGTERM`, the server closes WebSockets with `1001`, closes SQLite, and exits.
 
 ## Who may do what
 
@@ -89,7 +89,8 @@ The server classifies commands from `/v1/rules/commands/{command_type}` JSON sch
 - **Wizard checking (`character-check.ts`):** Validates `POST /api/characters/check` with one `bxapi` preview (`POST /v1/ability-rolls/{roll_id}/preview`), which stores nothing and leaves the roll unused, and returns only `valid` and `problem`.
 - **Trade limits (`starting-rolls.ts`):** Answers `GET /api/ability-rolls/{roll_id}/adjustment-limits?class_id=` with `bxapi`'s `GET /v1/ability-rolls/{roll_id}/adjustment-limits`, for the user's newest open roll and, once the hit points are rolled, only the class they fixed.
 - **Starting rolls (`starting-rolls.ts`):** Rolls hit points and gold through the same preview, records the class and reroll option the hit points fixed on the `ability_rolls` row, and refuses checks, rolls, and creations that would reveal a roll the player hasn't made (`ability_roll_locked`, `gold_not_rolled`, `hit_points_not_rolled`).
-- **Rejoin flow (`rejoin.ts`):** Manages 5-minute rejoin tickets (`20s` poll abandonment timeout, `30s` approval claim window), rotating the member's token only when the polling browser claims approval and retaining retired token hashes for 90 days (`401 token_retired`).
+- **Sign-ins and return links (`sign-ins.ts`, `return-links.ts`):** `SignIns` stores one token hash per signed-in browser, and closes that browser's WebSockets when it signs out. `ReturnLinks` makes and opens the links that sign a user in from another browser, and is the only module that reads `return_links`.
+- **Rejoin flow (`rejoin.ts`):** Manages 5-minute rejoin tickets (`20s` poll abandonment timeout, `30s` approval claim window), replacing the tokens of all the member's browsers only when the polling browser claims approval and retaining retired token hashes for 90 days (`401 token_retired`).
 - **Storage cleanup (`cleanup.ts`, `health.ts`):** `BxapiJanitor` runs at startup and hourly to delete stale `bxapi` sessions and retry `bxapi_garbage` deletions; `watchStorage` logs warnings every 10 minutes above 80% quota, and quota exhaustion maps to `507 bxapi_storage_full`.
 
 For rate limits (including `40` WebSocket messages per `2` seconds, IPv6 `/64` buckets, and loopback-only proxy header trust), quotas, and security headers, see [Security and trust model](../../docs/hosting/security.md).

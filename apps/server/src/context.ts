@@ -14,7 +14,9 @@ import type { Hub } from './hub';
 import type { PersonalAdventures } from './personal-adventures';
 import type { ReadyMadeParties } from './ready-made';
 import type { RejoinService } from './rejoin';
+import type { ReturnLinks } from './return-links';
 import type { RulesCache } from './rules';
+import type { SignIns } from './sign-ins';
 import type { TableStore } from './tables';
 import type { TableDefaultsStore, UserStore } from './users';
 import type { RateLimiter } from './util';
@@ -26,6 +28,10 @@ export interface Context {
   db: Database;
   bxapi: BxapiClient;
   users: UserStore;
+  /** The browsers where each user is signed in. */
+  signIns: SignIns;
+  /** The links that sign their maker in from another browser. */
+  returnLinks: ReturnLinks;
   /** Each user's default settings for the tables they create. */
   tableDefaults: TableDefaultsStore;
   auth: Auth;
@@ -64,6 +70,8 @@ export interface Context {
     rejoin: RateLimiter;
     /** Polls of a rejoin request's status, by address. */
     rejoinPolls: RateLimiter;
+    /** Return links that don't work, by address, and sign-ins with a link, by user. */
+    returnLinks: RateLimiter;
   };
   startedAt: number;
   /**

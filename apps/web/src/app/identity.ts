@@ -60,7 +60,7 @@ export interface IdentityState {
   forget: (notice?: IdentityNotice) => void;
   /**
    * Signs this browser out. The browser forgets the user at once, so the app shows the first-run name form, and the
-   * server stops accepting the token. The user stays at their tables. If the server can't be reached, the browser
+   * server stops accepting its token. The user stays at their tables and signed in to their other browsers. If the server can't be reached, the browser
    * forgets the user anyway.
    */
   signOut: () => Promise<void>;
