@@ -1,6 +1,6 @@
 import type { PlayableAdventure } from '@bxvtt/shared/protocol';
-import { useRef, useState } from 'react';
-import { Link as RouterLink, useNavigate } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Link as RouterLink, useLocation, useNavigate } from 'react-router-dom';
 import { getApi, useIdentity } from '@/app';
 import { partyRecommendation } from '@/features/lobby/partyLine';
 import { AdventureCard, Badge, Banner, Button, EmptyState, Skeleton, cx, toast } from '@/ui';
@@ -34,6 +34,14 @@ export function Shelf({ playing, titlesPage = false }: ShelfProps) {
   const input = useRef<HTMLInputElement>(null);
   const addButton = useRef<HTMLButtonElement>(null);
 
+  // A finished game leads here with `/#adventures`. The list comes after the page, and the person's games over it do too.
+  const asked = useLocation().hash === '#adventures';
+  const title = useRef<HTMLHeadingElement>(null);
+  const loaded = adventures !== null;
+  useEffect(() => {
+    if (asked && loaded) title.current?.focus();
+  }, [asked, loaded, titlesPage]);
+
   const add = async (file: File) => {
     setProblem(null);
     setAdding(true);
@@ -61,7 +69,12 @@ export function Shelf({ playing, titlesPage = false }: ShelfProps) {
   return (
     <section className={styles.shelf} aria-labelledby="adventures-title">
       <div className={styles.shelfHead}>
-        <Title id="adventures-title" className={cx(styles.shelfTitle, titlesPage && styles.shelfPageTitle)}>
+        <Title
+          ref={title}
+          id="adventures-title"
+          tabIndex={-1}
+          className={cx(styles.shelfTitle, titlesPage && styles.shelfPageTitle)}
+        >
           Adventures
         </Title>
         <Button

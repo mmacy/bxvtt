@@ -26,6 +26,16 @@ A game you play alone or with friends has the same screen without the referee's 
 
 The tool rail has only the tools you share with friends: **Measure**, **Ping**, **Draw**, and **Erase**. Select a tool again to put it away. When you play alone, there is no rail, no message box, and no name on the story's lines. Roll your own dice with **Roll dice** under **More** in the action bar.
 
+### Restore a save in a game with no referee
+
+1. Open the **Game menu** and select **Saves**.
+2. Select **Restore** beside a save.
+3. If nobody else is in the game right now, confirm with **Restore**. Otherwise, a card asks each friend who is there to **Agree** or **Keep playing**, and you can take the question back with **Cancel**.
+
+The save is restored when every friend who was asked agrees. One refusal, or no answer, leaves the game as it is. A friend who is away isn't asked. The game saves the current moment before a restore, so you can come back to it.
+
+If the game service has lost the game or can't read it, the page says so and has a **Restore a save** button. Friends agree there in the same way, but the game can't save the current moment first.
+
 ### Sound and motion
 
 Select **Sound and motion** in the **Table menu**, or in **Profile** on the home page, the join page, or the lobby, to choose how this browser plays the table. Each change saves as you make it, and it applies only in the browser where you make it.

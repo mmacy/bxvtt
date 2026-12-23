@@ -1,14 +1,16 @@
 import { LIMITS, type SaveEntry } from '@bxvtt/shared/protocol';
-import { formatClockReading, formatElapsedIn, formatGameClock } from '@bxvtt/shared/text';
+import { formatClockReading } from '@bxvtt/shared/text';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   displayStringProblem,
   getApi,
+  useAlone,
   useApiAction,
   useFeed,
   useGame,
   useIsReferee,
   useMembers,
+  useNoReferee,
   useTableId,
   useTableSettings,
   useTableUi,
@@ -35,6 +37,7 @@ import {
   type GameMode,
   type MenuEntry,
 } from '@/ui';
+import { restoreCause, saveTitle, useRestore, whenText } from '@/features/saves';
 import styles from './SavesDialog.module.css';
 
 export interface SavesDialogProps {
@@ -54,33 +57,6 @@ const MODES: readonly GameMode[] = [
 
 function asMode(mode: string): GameMode | null {
   return (MODES as readonly string[]).includes(mode) ? (mode as GameMode) : null;
-}
-
-/** A save's name for people: its label without the server's `Autosave:` prefix, or when it was made. */
-export function saveTitle(save: SaveEntry): string {
-  if (save.label) return save.autosave ? save.label.replace(/^Autosave:\s*/, '') || 'Autosave' : save.label;
-  return `Saved ${new Date(save.created_at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}`;
-}
-
-/** When a save was made: how long ago, with the time of day for a recent save, or the date for an older one. */
-function whenText(iso: string): string {
-  const then = new Date(iso);
-  const seconds = Math.round((Date.now() - then.getTime()) / 1000);
-  if (seconds < 60) return 'just now';
-  const timeOfDay = then.toLocaleTimeString(undefined, { timeStyle: 'short' });
-  const minutes = Math.round(seconds / 60);
-  if (minutes < 60) return `${minutes === 1 ? '1 minute' : `${minutes} minutes`} ago, ${timeOfDay}`;
-  const hours = Math.round(minutes / 60);
-  if (hours < 24) return `${hours === 1 ? '1 hour' : `${hours} hours`} ago, ${timeOfDay}`;
-  return then.toLocaleDateString(undefined, { dateStyle: 'medium' });
-}
-
-/** A save's game time inside a sentence: `Day 2, 10:40`, or the elapsed time for a save with no start hour. */
-function clockInSentence(save: SaveEntry): string {
-  const startHour = save.start_hour ?? null;
-  return startHour === null
-    ? formatElapsedIn(save.clock.rounds)
-    : formatGameClock(save.clock.rounds, { startHour });
 }
 
 /** How many saves there are, and how many are autosaves: `5 saves (2 autosaves)`. */
@@ -161,6 +137,9 @@ function SaveRow({
   current,
   canManage,
   referee,
+  restorable,
+  blocked,
+  restoring,
   author,
   onRestore,
   onDelete,
@@ -170,6 +149,11 @@ function SaveRow({
   current: boolean;
   canManage: boolean;
   referee: boolean;
+  /** Whether this person may restore the save. */
+  restorable: boolean;
+  /** Why nobody can restore a save now, or `null`. */
+  blocked: string | null;
+  restoring: boolean;
   author: string | null;
   onRestore: (save: SaveEntry) => void;
   onDelete: (save: SaveEntry) => void;
@@ -271,11 +255,14 @@ function SaveRow({
         </div>
       </div>
       <div className={styles.actions}>
-        {referee && (
+        {restorable && (
           <Button
             size="sm"
             variant="secondary"
             icon="undo"
+            loading={restoring}
+            disabled={blocked !== null}
+            disabledReason={blocked ?? undefined}
             aria-label={`Restore ${saveTitle(save)}`}
             onClick={() => onRestore(save)}
           >
@@ -303,13 +290,15 @@ function SaveRow({
 
 /**
  * The table's saves, newest first, as a timeline. Any member can make a named save, and rename or delete the
- * saves they made. A referee can restore, export, rename, and delete any save. The shell opens it from the
- * table menu.
+ * saves they made. A referee can restore, export, rename, and delete any save. In a game with no referee, any member can
+ * restore a save. The shell opens it from the table menu.
  */
 export function SavesDialog({ open, onOpenChange }: SavesDialogProps) {
   const tableId = useTableId();
   const game = useGame();
   const referee = useIsReferee();
+  const noReferee = useNoReferee();
+  const alone = useAlone();
   const me = useTableUser();
   const members = useMembers();
   const settings = useTableSettings();
@@ -318,14 +307,20 @@ export function SavesDialog({ open, onOpenChange }: SavesDialogProps) {
   const { run, pending } = useApiAction();
   const [label, setLabel] = useState('');
   const [labelError, setLabelError] = useState<string | null>(null);
-  const [restoring, setRestoring] = useState<SaveEntry | null>(null);
-  const [saveFirst, setSaveFirst] = useState(true);
   const [deleting, setDeleting] = useState<SaveEntry | null>(null);
   const [filter, setFilter] = useState<'all' | 'named'>('all');
   // Why the last restore failed, shown above the list until the next attempt or until the dialog closes.
   const [restoreProblem, setRestoreProblem] = useState<ProblemMessage | null>(null);
+  const { restore, blocked, sending, dialog } = useRestore({
+    onDone: () => onOpenChange(false),
+    onProblem: setRestoreProblem,
+  });
 
   const names = useMemo(() => new Map(members.map((m) => [m.user_id, m.name])), [members]);
+  // The server checks this again. In a game with no referee, nobody made an autosave, so anyone may change it, and the same
+  // holds for the save of a person who left.
+  const mayChange = ({ created_by: maker }: SaveEntry) =>
+    referee || maker === me?.id || (noReferee && (maker === null || !names.has(maker)));
   const shown = (saves ?? []).filter((s) => filter === 'all' || !s.autosave);
   const autosaveCount = (saves ?? []).filter((s) => s.autosave).length;
 
@@ -347,36 +342,10 @@ export function SavesDialog({ open, onOpenChange }: SavesDialogProps) {
     }
   };
 
-  const restore = async () => {
-    const save = restoring;
-    if (!save) return;
-    setRestoreProblem(null);
-    if (saveFirst && game && !game.ended) {
-      const before = await run(
-        () => getApi().createSave(tableId, `Before restoring ${saveTitle(save)}`.slice(0, LIMITS.saveLabel)),
-        {
-          errorTitle: "Couldn't save the current game first",
-        },
-      );
-      if (!before.ok) return;
-    }
-    const result = await run(() => getApi().restoreSave(tableId, save.id), {
-      errorTitle: "Couldn't restore the save",
-      display: 'inline',
-    });
-    if (result.ok) {
-      setRestoring(null);
-      onOpenChange(false);
-    } else {
-      setRestoreProblem(result.problem);
-    }
-  };
-
   const remove = async () => {
     const save = deleting;
     if (!save) return;
     const result = await run(() => getApi().deleteSave(tableId, save.id), {
-      success: 'Save deleted',
       errorTitle: "Couldn't delete the save",
     });
     if (result.ok) {
@@ -403,23 +372,14 @@ export function SavesDialog({ open, onOpenChange }: SavesDialogProps) {
           {/* In the lobby no game is running, so there is nothing to save. */}
           {game && (
             <form className={styles.create} onSubmit={create}>
-              <Field
-                label="Save label"
-                hint="Optional. Add a label to find this save later."
-                error={labelError ?? undefined}
-              >
+              <Field label="Save label" error={labelError ?? undefined}>
                 <TextInput
                   value={label}
                   maxLength={LIMITS.saveLabel}
                   onChange={(e) => setLabel(e.target.value)}
                 />
               </Field>
-              <Button
-                type="submit"
-                variant="primary"
-                icon="save"
-                loading={pending && restoring === null && deleting === null}
-              >
+              <Button type="submit" variant="primary" icon="save" loading={pending && deleting === null}>
                 Save game
               </Button>
             </form>
@@ -428,9 +388,7 @@ export function SavesDialog({ open, onOpenChange }: SavesDialogProps) {
           <div className={styles.autosave}>
             <Icon name="clock" size={14} className={styles.autosaveIcon} />
             <p className={styles.autosaveText}>
-              {autosaveOn
-                ? `The game keeps its ${LIMITS.autosaves} newest autosaves.`
-                : 'Autosave is off. Only manual saves are kept.'}
+              {autosaveOn ? `The game keeps its ${LIMITS.autosaves} newest autosaves.` : 'Autosave is off.'}
             </p>
             {/* Autosave is a setting of "Running the table", where the dialog opens. */}
             {referee && (
@@ -455,7 +413,7 @@ export function SavesDialog({ open, onOpenChange }: SavesDialogProps) {
 
           {restoreProblem && (
             <Banner tone="danger" title="Couldn't restore the save">
-              <p className={styles.bannerLine}>{restoreProblem.detail}</p>
+              <p className={styles.bannerLine}>{restoreCause(restoreProblem)}</p>
               {restoreProblem.engineDetail !== undefined && (
                 <FullMessage message={restoreProblem.engineDetail} />
               )}
@@ -484,11 +442,15 @@ export function SavesDialog({ open, onOpenChange }: SavesDialogProps) {
                     <SaveRow
                       key={save.id}
                       save={save}
-                      current={game === null || save.session_id === game.session_id}
-                      canManage={referee || save.created_by === me?.id}
+                      // In a game with no referee, every save is of the one game, which a restore moves to a new session.
+                      current={noReferee || game === null || save.session_id === game.session_id}
+                      canManage={mayChange(save)}
                       referee={referee}
-                      author={save.created_by ? (names.get(save.created_by) ?? null) : null}
-                      onRestore={setRestoring}
+                      restorable={referee || noReferee}
+                      blocked={blocked}
+                      restoring={sending === save.id}
+                      author={!alone && save.created_by ? (names.get(save.created_by) ?? null) : null}
+                      onRestore={restore}
                       onDelete={setDeleting}
                       onChanged={(next) =>
                         setSaves((list) => list?.map((s) => (s.id === next.id ? next : s)) ?? list)
@@ -502,31 +464,7 @@ export function SavesDialog({ open, onOpenChange }: SavesDialogProps) {
         </div>
       </Dialog>
 
-      <ConfirmDialog
-        open={restoring !== null}
-        onOpenChange={(next) => !next && setRestoring(null)}
-        title={restoring ? `Restore “${saveTitle(restoring)}”?` : 'Restore the save?'}
-        description={
-          game
-            ? `Play continues from this save${
-                restoring ? ` (${clockInSentence(restoring)})` : ''
-              }. Everyone stays in their current character seats, and you can still return to any earlier save.`
-            : `Play continues from this save${
-                restoring ? ` (${clockInSentence(restoring)})` : ''
-              } with the saved party rather than the lobby roster. Players keep their saved characters, while the referee controls any character whose player has left.`
-        }
-        confirmLabel="Restore"
-        onConfirm={restore}
-      >
-        {game && !game.ended && (
-          <Checkbox
-            label="Save current game first"
-            description="Creates a save of this moment before restoring."
-            checked={saveFirst}
-            onCheckedChange={setSaveFirst}
-          />
-        )}
-      </ConfirmDialog>
+      {dialog}
 
       <ConfirmDialog
         open={deleting !== null}

@@ -274,7 +274,7 @@ const FIXED: Record<string, ProblemText> = {
   },
   restore_not_saved: {
     title: "Couldn't restore the save",
-    detail: "The game couldn't save this moment first, so nothing changed. Try again.",
+    detail: "The game couldn't save this moment first, so nothing changed.",
   },
   restore_pending: { title: "Couldn't restore the save", detail: 'Wait a moment and try again.' },
   bxapi_unavailable: {
@@ -654,13 +654,13 @@ export function describeProblem(error: unknown, options: DescribeOptions = {}): 
 
 /**
  * Whether the table page switches to a screen of its own for this problem, so a toast would say the same thing
- * twice. A game that the game service lost (`game_missing`) closes the table's connection, and the page shows
- * why and the way out.
+ * twice. The game service lost the game (`game_missing`), or has it and can't read it (`game_unreadable`), and the page
+ * shows why and the way out.
  *
  * @param problem - The described problem.
  */
 export function hasOwnScreen(problem: ProblemMessage): boolean {
-  return problem.code === 'game_missing';
+  return problem.code === 'game_missing' || problem.code === 'game_unreadable';
 }
 
 /**

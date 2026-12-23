@@ -72,6 +72,16 @@ export function roundEndedBattle(
 }
 
 /**
+ * The game's mode, or `game_over` in a game with no referee that is lost because only deserting retainers stand. `bxapi`
+ * leaves such a game in the mode it was in, and the server says that it's lost.
+ */
+function usePlayedMode(): string | null {
+  const mode = useGameMode();
+  const deserted = useTableStore((s) => s.game?.last_standing?.kind === 'deserters');
+  return deserted ? 'game_over' : mode;
+}
+
+/**
  * The mode to show: the game's mode, or the fight's mode while the round that ended the fight plays back. The
  * hold ends when playback stops (it finished, or the viewer skipped it), when playback hasn't started within
  * {@link END_GRACE_MS}, when a running playback goes {@link END_STALL_MS} without a new beat, or when the game's
@@ -80,7 +90,7 @@ export function roundEndedBattle(
  * nothing. While the viewer has paused, the hold lasts until they resume or skip.
  */
 export function useHeldMode(): string | null {
-  const mode = useGameMode();
+  const mode = usePlayedMode();
   const revision = useRevision();
   const playing = useCombatStage((s) => s.playing);
   const paused = useCombatStage((s) => s.paused);

@@ -387,6 +387,18 @@ function PlayLayout({
     else setPreference('dockTab', 'story');
   }, [diceOpen, pageFits, setPreference]);
 
+  // The end screen's **Read the journal** brings the journal into view, in the drawer where the dock is one.
+  const journalAsked = useTableUi((s) => s.journalAsked);
+  const journalShown = useRef(journalAsked);
+  useEffect(() => {
+    if (journalAsked === journalShown.current) return;
+    journalShown.current = journalAsked;
+    if (journalAsked === 0) return;
+    setPreference('dockTab', 'journal');
+    setPreference('dockCollapsed', false);
+    if (compact) setDockDrawerOpen(true);
+  }, [journalAsked, compact, setPreference, setDockDrawerOpen]);
+
   const dockName = noReferee ? 'Panels' : 'Table panels';
   const tabs: DockTab[] = [
     ...(battleSheet
@@ -428,7 +440,7 @@ function PlayLayout({
       label: 'Journal',
       icon: 'journal',
       count: unreadJournal > 0 ? unreadJournal : undefined,
-      content: panel('The journal', <JournalPanel />),
+      content: panel('The journal', <JournalPanel key={journalAsked} />),
     },
     ...(lens
       ? [

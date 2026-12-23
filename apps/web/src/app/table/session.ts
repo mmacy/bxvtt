@@ -10,6 +10,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { toast } from '@/ui';
 import { useActionLine } from '../actionLine';
 import { getApi } from '../api';
+import { restoreEndNotice } from './restoring';
 import { createTableStore, type TableStore } from './store';
 
 /** How long a ping stays on the map, in milliseconds. */
@@ -57,8 +58,8 @@ const NOTICE_TEXT: Record<string, { title: string; description: string; tone: 'i
     tone: 'info',
   },
   game_restored: {
-    title: 'Saved game restored',
-    description: 'The referee restored a saved game.',
+    title: 'The referee restored a save',
+    description: '',
     tone: 'info',
   },
   game_started: {
@@ -73,17 +74,18 @@ const NOTICE_TEXT: Record<string, { title: string; description: string; tone: 'i
   },
 };
 
-/** The title of each notice that a game with no referee shows. The server's sentence is under it. */
-const GAME_NOTICE_TITLE: Record<string, string> = { game_restored: 'Save restored' };
-
 /**
  * Shows a notice. `table_changed` reuses one toast so a burst of conflicts shows one notice, and in a game with no referee
  * it goes in the line beside the actions while that line is on screen.
  *
  * @param code - The notice's code.
- * @param options - Whether the game has no referee, and the server's sentence, which such a game shows.
+ * @param options - Whether the game has no referee, whether one person has it to themselves, and the server's sentence, which
+ *   friends see when one of them restores a save.
  */
-export function announceNotice(code: string, options: { noReferee?: boolean; detail?: string } = {}): void {
+export function announceNotice(
+  code: string,
+  options: { noReferee?: boolean; alone?: boolean; detail?: string } = {},
+): void {
   const id = `notice-${code}`;
   if (options.noReferee === true) {
     if (code === 'table_changed') {
@@ -92,14 +94,14 @@ export function announceNotice(code: string, options: { noReferee?: boolean; det
       else toast.info(GAME_CHANGED, { id });
       return;
     }
-    const title = GAME_NOTICE_TITLE[code];
-    if (title !== undefined) toast.info(title, { description: options.detail, id });
+    if (code === 'game_restored')
+      toast.info(options.alone === true ? 'Save restored' : (options.detail ?? 'Save restored'), { id });
     return;
   }
   const text = NOTICE_TEXT[code];
   if (text === undefined) return;
   const show = text.tone === 'success' ? toast.success : toast.info;
-  show(text.title, { description: text.description, id });
+  show(text.title, { description: text.description || undefined, id });
 }
 
 /** The events that show that a person is using the page. */
@@ -125,7 +127,8 @@ function openSession(tableId: string, token: string): Entry {
 
   const offStatus = connection.onStatus((status, reason) => store.getState().setStatus(status, reason));
   const offAny = connection.onAny((message) => {
-    const hadFeed = store.getState().feed.length > 0;
+    const { feed, restoreQuestion } = store.getState();
+    const hadFeed = feed.length > 0;
     store.getState().receive(message);
     if (message.type === 'snapshot' && hadFeed && message.feed.has_more) void catchUpFeed(store, tableId);
     if (message.type === 'ping') {
@@ -137,8 +140,22 @@ function openSession(tableId: string, token: string): Entry {
       pingTimers.add(timer);
     }
     if (message.type === 'notice') {
-      const noReferee = store.getState().table?.kind === 'no_referee';
-      announceNotice(message.code, { noReferee, detail: message.detail });
+      const { table } = store.getState();
+      const noReferee = table?.kind === 'no_referee';
+      announceNotice(message.code, {
+        noReferee,
+        alone: noReferee && table.members.length < 2,
+        detail: message.detail,
+      });
+    }
+    if (message.type === 'restore_question' && message.ended !== null) {
+      const { table, user } = store.getState();
+      const news =
+        table === null ? null : restoreEndNotice(message.ended, restoreQuestion, table, user?.id ?? null);
+      if (news !== null) {
+        const show = news.detail === undefined ? toast.info : toast.error;
+        show(news.title, { description: news.detail, id: 'restore-question' });
+      }
     }
   });
   // A game with no referee tells who is away by how long ago each person did something.

@@ -36,7 +36,7 @@ import { LastStanding, useLastStanding } from './LastStanding';
 import { LoadingScreen } from './LoadingScreen';
 import { MapStagePart } from './parts';
 import { Moments, MomentsNews, useMomentsShown } from './Moments';
-import { RejoinPrompt } from './RejoinPrompt';
+import { RejoinPrompt, useQuestionShown } from './RejoinPrompt';
 import styles from './table.module.css';
 
 // The map and its renderer load as a part of their own, when the party first enters a dungeon.
@@ -143,7 +143,10 @@ export function Stage() {
   const top = useRef<HTMLDivElement>(null);
   // In town the notice is the first thing in the town's content instead, where it covers nothing.
   const lastStanding = useLastStanding() !== null && mode === 'exploring' && location?.kind === 'dungeon';
-  const topHeight = useHeight(top, lastStanding);
+  // On a phone, a question for this person takes the top of the stage too, so the room's card can't cover it.
+  const asked = useQuestionShown();
+  const notice = lastStanding || asked;
+  const topHeight = useHeight(top, notice);
   // The board of a battle on the grid stays under its summary until the summary closes.
   const ended = useTacticalUi((s) => s.ended);
   const setEnded = useTacticalUi((s) => s.setEnded);
@@ -191,8 +194,8 @@ export function Stage() {
           className={cx(
             styles.overlayTop,
             !inTown && styles.overlayBelowChrome,
-            ((momentsShown && !cardsInPage) || lastStanding) && styles.overlaySpan,
-            lastStanding && styles.overlayNotice,
+            ((momentsShown && !cardsInPage) || notice) && styles.overlaySpan,
+            notice && styles.overlayNotice,
           )}
         >
           <ConnectionBanner floating />
@@ -209,14 +212,12 @@ export function Stage() {
             place. On a phone the fight's summary fills the stage, so the scene card shows after Close. */}
         <div
           className={
-            sceneOnStage && !pageFits
-              ? cx(styles.overlayCorner, lastStanding && styles.underNotice)
-              : undefined
+            sceneOnStage && !pageFits ? cx(styles.overlayCorner, notice && styles.underNotice) : undefined
           }
-          style={lastStanding ? ({ '--stage-top-height': `${topHeight}px` } as CSSProperties) : undefined}
+          style={notice ? ({ '--stage-top-height': `${topHeight}px` } as CSSProperties) : undefined}
           hidden={!sceneOnStage}
         >
-          <ScenePanel docked={pageFits} onStage={sceneOnStage} underNotice={lastStanding} />
+          <ScenePanel docked={pageFits} onStage={sceneOnStage} underNotice={notice} />
         </div>
         {/* Where the page column fits, it has the encounter. */}
         {mode === 'encounter' && !pageFits && (

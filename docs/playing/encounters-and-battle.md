@@ -337,3 +337,10 @@ On a narrow screen, the room's card folds up under the notice. The notice closes
 ### End of the game
 
 If the party completes an adventure's concluding quest, the **Victory** screen displays the closing narrative, total game time, completed quests, failed quests if there are any, and final party roster. If every party member dies, **The party has fallen** (`Game over`) appears instead. On either end screen, the referee can restore a recent save to continue playing or select **Return to lobby** to start fresh.
+
+In a game with no referee, everyone gets the same choices:
+
+- **After a victory:** **Choose another adventure** takes you to the adventures on the home page, and **Read the journal** opens the journal of the game you won.
+- **After a loss:** **Start again** opens the party page for the same adventure, with the same people in the game. When a friend has already started it again, **Join** takes you to their game. To play on from an earlier moment instead, select **Restore** beside a save.
+
+The game is also lost when only deserting retainers are left standing, because nobody can lead the party.
