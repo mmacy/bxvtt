@@ -146,7 +146,7 @@ describe('osrlib 2.19.0 to 2.21.0 feed lines', () => {
         },
         { event_type: 'light', code: 'exploration.light.dawn', source: 'daylight' },
       ]),
-    ).toEqual(['Dawn breaks, and the party can see by daylight.']);
+    ).toEqual(['Dawn breaks.']);
   });
 
   it('reads a door slammed in a flight and a door wedged with a spike as one line each (F-20, F-21)', () => {

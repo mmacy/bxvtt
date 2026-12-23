@@ -23,25 +23,17 @@ function lookup<T extends { label: string }>(table: Record<string, T>, value: st
 
 export interface ModeInfo {
   label: string;
-  description: string;
+  /** How the game ended, for a mode that ends it. */
+  description?: string;
 }
 
 const SESSION_MODES: Record<string, ModeInfo> = {
-  town: {
-    label: 'In town',
-    description: 'Shop, rest, visit the temple, and set out for a dungeon.',
-  },
-  exploring: { label: 'Exploring', description: 'The party is exploring a dungeon, one turn at a time.' },
-  encounter: {
-    label: 'Encounter',
-    description: 'The party can talk, wait, flee, or fight.',
-  },
-  battle: { label: 'Battle', description: 'The party is fighting, one 10-second round at a time.' },
+  town: { label: 'In town' },
+  exploring: { label: 'Exploring' },
+  encounter: { label: 'Encounter' },
+  battle: { label: 'Battle' },
   // A table plays one combat mode, so a player sees one kind of battle, and the label is the same as the battle's.
-  tactical: {
-    label: 'Battle',
-    description: 'The party is fighting on a grid, one 10-second round at a time.',
-  },
+  tactical: { label: 'Battle' },
   game_over: { label: 'Game over', description: 'Every party member has fallen.' },
   victory: { label: 'Victory', description: 'The party has completed the adventure.' },
 };
@@ -53,9 +45,9 @@ export function sessionModeLabel(mode: string): string {
   return lookup(SESSION_MODES, mode)?.label ?? fallbackLabel(mode);
 }
 
-/** One sentence that says what the party can do in a session mode. */
+/** One sentence that says how the game ended, or an empty string for a mode that doesn't end it. */
 export function sessionModeDescription(mode: string): string {
-  return lookup(SESSION_MODES, mode)?.description ?? `The game is in ${prettifyId(mode)} mode.`;
+  return lookup(SESSION_MODES, mode)?.description ?? '';
 }
 
 /** The session modes in the order a game passes through them, for listing several modes. */
@@ -118,92 +110,92 @@ const CONDITIONS: Record<string, ConditionInfo> = {
     label: 'Paralysed',
     gained: 'is paralysed',
     removed: 'is no longer paralysed',
-    description: 'Unable to move or act. Melee attacks against this creature hit automatically.',
+    description: "Can't move or act. Melee attacks hit automatically.",
   },
   asleep: {
     label: 'Asleep',
     gained: 'falls asleep',
     removed: 'wakes up',
-    description: 'Unaware and helpless. Melee attacks against this creature hit automatically.',
+    description: 'Helpless. Melee attacks hit automatically.',
   },
   blind: {
     label: 'Blind',
     gained: 'is struck blind',
     removed: 'can see again',
-    description: 'Unable to see or make attacks.',
+    description: "Can't see or attack.",
   },
   charmed: {
     label: 'Charmed',
     gained: 'is charmed',
     removed: 'is no longer charmed',
-    description: 'Regards the caster as a trusted friend and ally.',
+    description: 'Treats the caster as a friend.',
   },
   petrified: {
     label: 'Petrified',
     gained: 'is turned to stone',
     removed: 'turns back to flesh',
-    description: 'Turned to stone and unable to act.',
+    description: 'Turned to stone.',
   },
   diseased: {
     label: 'Diseased',
     gained: 'falls ill with disease',
     removed: 'is cured of disease',
-    description: 'Afflicted with a disease that blocks magical healing.',
+    description: 'Magical healing has no effect.',
   },
   exhausted: {
     label: 'Exhausted',
     gained: 'is exhausted',
     removed: 'is no longer exhausted',
-    description: 'Worn out from fleeing, with a penalty to attack rolls, damage, and armour class.',
+    description: 'A penalty to attack rolls, damage, and armour class.',
   },
   lycanthropy_incubation: {
     label: 'Lycanthropy incubating',
     gained: 'is infected with lycanthropy',
     removed: 'is no longer infected with lycanthropy',
-    description: 'Infected with lycanthropy, which takes hold unless cured in time.',
+    description: 'Takes hold unless cured in time.',
   },
   averted_eyes: {
     label: 'Eyes averted',
     gained: 'looks away',
     removed: 'looks up again',
-    description: 'Looking away from a gaze monster, taking a penalty to attack rolls.',
+    description: 'Looking away from a gaze. A penalty to attack rolls.',
   },
   poisoned: {
     label: 'Poisoned',
     gained: 'is poisoned',
     removed: 'is no longer poisoned',
-    description: 'Afflicted with poison that proves fatal unless neutralized.',
+    description: 'Fatal unless neutralized.',
   },
   dead: { label: 'Dead', gained: 'dies', removed: 'returns to life', description: 'Slain.' },
   silenced: {
     label: 'Silenced',
     gained: 'is silenced',
     removed: 'can speak again',
-    description: 'Unable to speak or cast spells.',
+    description: "Can't speak or cast spells.",
   },
   entangled: {
     label: 'Entangled',
     gained: 'is entangled',
     removed: 'breaks free',
-    description: 'Held fast and unable to move.',
+    description: "Can't move.",
   },
   afraid: {
     label: 'Afraid',
     gained: 'is afraid',
     removed: 'is no longer afraid',
-    description: 'Panicked and forced to flee.',
+    description: 'Must flee.',
   },
   feebleminded: {
     label: 'Feebleminded',
     gained: 'is feebleminded',
     removed: 'is no longer feebleminded',
-    description: 'Unable to think clearly, cast spells, or use magic items.',
+    description: "Can't cast spells or use magic items.",
   },
   invisible: {
     label: 'Invisible',
     gained: 'turns invisible',
     removed: 'becomes visible',
-    description: 'Unseen by normal sight, penalizing attacks against this creature.',
+    description: 'Unseen. A penalty to attacks against this creature.',
   },
   turned: {
     label: 'Turned',
@@ -215,7 +207,7 @@ const CONDITIONS: Record<string, ConditionInfo> = {
     label: 'Confused',
     gained: 'is confused',
     removed: 'is no longer confused',
-    description: 'Disoriented and acting unpredictably each round.',
+    description: 'Acts unpredictably each round.',
   },
   weakened: {
     label: 'Weakened',
@@ -407,7 +399,7 @@ const WEAPON_QUALITIES: Record<string, { label: string; description: string }> =
   },
   slow: {
     label: 'Slow',
-    description: 'Always acts last in the round, regardless of initiative.',
+    description: 'Always acts last in the round.',
   },
   splash: {
     label: 'Splash',
@@ -434,18 +426,15 @@ export function weaponQualityDescription(quality: string): string {
 
 // Doors and edges -------------------------------------------------------------------------------------------
 
-const DOOR_STATES: Record<string, { label: string; description: string }> = {
-  open: { label: 'Open', description: 'The door stands open.' },
-  closed: { label: 'Closed', description: 'The door is shut but not locked.' },
-  locked: { label: 'Locked', description: 'The door is locked. A thief can pick the lock.' },
-  stuck: { label: 'Stuck', description: 'The door is stuck and must be forced open.' },
-  wedged: {
-    label: 'Wedged',
-    description: 'Wedged with an iron spike so it cannot swing shut or be closed.',
-  },
-  secret: { label: 'Secret', description: 'The door is hidden until someone finds it.' },
-  wall: { label: 'Wall', description: 'Solid wall.' },
-  passage: { label: 'Open passage', description: 'Nothing blocks the way.' },
+const DOOR_STATES: Record<string, { label: string }> = {
+  open: { label: 'Open' },
+  closed: { label: 'Closed' },
+  locked: { label: 'Locked' },
+  stuck: { label: 'Stuck' },
+  wedged: { label: 'Wedged' },
+  secret: { label: 'Secret' },
+  wall: { label: 'Wall' },
+  passage: { label: 'Open passage' },
 };
 
 export const DOOR_STATE_VALUES = Object.keys(DOOR_STATES);
@@ -453,11 +442,6 @@ export const DOOR_STATE_VALUES = Object.keys(DOOR_STATES);
 /** Label for a door state: `Stuck`. */
 export function doorStateLabel(state: string): string {
   return lookup(DOOR_STATES, state)?.label ?? fallbackLabel(state);
-}
-
-/** One-sentence description of a door state. */
-export function doorStateDescription(state: string): string {
-  return lookup(DOOR_STATES, state)?.description ?? `${fallbackLabel(state)}.`;
 }
 
 /** Describe a door from the edge fields of the player view: `open`, `wedged`, `door_open`, `door_wedged`. */
@@ -539,37 +523,25 @@ export function stanceSentence(stance: string, subject: Audience): string {
 
 // Battle actions and moves ----------------------------------------------------------------------------------
 
-const BATTLE_ACTIONS: Record<string, { label: string; description: string }> = {
-  attack: { label: 'Attack', description: 'Strike or shoot at an enemy, closing in first if needed.' },
-  cast: {
-    label: 'Cast a spell',
-    description: 'Cast a memorized spell. A caster cannot move in the round they cast.',
-  },
-  move: { label: 'Move', description: 'Move on the range track without attacking.' },
-  use_item: {
-    label: 'Use an item',
-    description: 'Drink a potion, read a scroll, use a wand or staff, or throw a flask of oil.',
-  },
-  give_item: { label: 'Give an item', description: 'Hand an item to a party member within reach.' },
-  ready_item: { label: 'Ready an item', description: 'Take a weapon or shield from the pack into hand.' },
-  turn_undead: { label: 'Turn undead', description: 'Present a holy symbol to drive off undead monsters.' },
-  hide: {
-    label: 'Hide',
-    description: 'Slip into the shadows to set up a back-stab. The referee rolls in secret.',
-  },
-  hold: { label: 'Hold', description: 'Stay where you are and do nothing this round.' },
-  wake: {
-    label: 'Wake',
-    description: 'Shake a sleeping party member awake.',
-  },
+const BATTLE_ACTIONS: Record<string, { label: string }> = {
+  attack: { label: 'Attack' },
+  cast: { label: 'Cast a spell' },
+  move: { label: 'Move' },
+  use_item: { label: 'Use an item' },
+  give_item: { label: 'Give an item' },
+  ready_item: { label: 'Ready an item' },
+  turn_undead: { label: 'Turn undead' },
+  hide: { label: 'Hide' },
+  hold: { label: 'Hold' },
+  wake: { label: 'Wake' },
 };
 
 export const BATTLE_ACTION_VALUES = Object.keys(BATTLE_ACTIONS);
 
 /** The actions of a tactical battle that a `BattleDeclaration` of an abstract battle doesn't have. */
-const TACTICAL_ACTIONS: Record<string, { label: string; description: string }> = {
-  open_door: { label: 'Open a door', description: 'Open a closed door beside this member.' },
-  close_door: { label: 'Close a door', description: 'Close an open door beside this member.' },
+const TACTICAL_ACTIONS: Record<string, { label: string }> = {
+  open_door: { label: 'Open a door' },
+  close_door: { label: 'Close a door' },
 };
 
 export const TACTICAL_ACTION_VALUES = Object.keys(TACTICAL_ACTIONS);
@@ -581,29 +553,17 @@ export function battleActionLabel(action: string): string {
   );
 }
 
-/** One-sentence description of a battle action. */
-export function battleActionDescription(action: string): string {
-  return (
-    lookup(BATTLE_ACTIONS, action)?.description ??
-    lookup(TACTICAL_ACTIONS, action)?.description ??
-    `${fallbackLabel(action)}.`
-  );
-}
-
-const BATTLE_MOVES: Record<string, { label: string; description: string; past: string }> = {
+const BATTLE_MOVES: Record<string, { label: string; past: string }> = {
   close: {
     label: 'Close in',
-    description: 'Move toward an enemy, stopping 5 feet away.',
     past: 'closes in',
   },
   fighting_withdrawal: {
     label: 'Fighting withdrawal',
-    description: 'Back away slowly, facing the enemy, at half the usual rate.',
     past: 'falls back',
   },
   retreat: {
     label: 'Retreat',
-    description: 'Turn and run at full speed.',
     past: 'retreats',
   },
 };
@@ -613,11 +573,6 @@ export const BATTLE_MOVE_VALUES = Object.keys(BATTLE_MOVES);
 /** Label for a battle move: `Fighting withdrawal`. */
 export function battleMoveLabel(move: string): string {
   return lookup(BATTLE_MOVES, move)?.label ?? fallbackLabel(move);
-}
-
-/** One-sentence description of a battle move. */
-export function battleMoveDescription(move: string): string {
-  return lookup(BATTLE_MOVES, move)?.description ?? `${fallbackLabel(move)}.`;
 }
 
 /** The move as a verb phrase for narration: `falls back`. */
@@ -676,19 +631,10 @@ export function timeUnitNoun(unit: string, count = 1): string {
   return count === 1 ? one : (known?.many ?? `${one}s`);
 }
 
-const REST_KINDS: Record<string, { label: string; description: string }> = {
-  turn: {
-    label: 'One turn',
-    description: 'Rest for one turn (10 minutes) to avoid fatigue.',
-  },
-  night: {
-    label: 'A night',
-    description: 'Rest for a night so casters can prepare spells.',
-  },
-  day: {
-    label: 'A full day',
-    description: 'Rest for a full day to recover hit points.',
-  },
+const REST_KINDS: Record<string, { label: string }> = {
+  turn: { label: 'One turn' },
+  night: { label: 'A night' },
+  day: { label: 'A full day' },
 };
 
 /** Label for a rest length: `A night`. */
@@ -696,9 +642,9 @@ export function restKindLabel(kind: string): string {
   return lookup(REST_KINDS, kind)?.label ?? fallbackLabel(kind);
 }
 
-/** One-sentence description of a rest length. */
+/** The words of a rest length that has no line of its own on the screen. */
 export function restKindDescription(kind: string): string {
-  return lookup(REST_KINDS, kind)?.description ?? `${fallbackLabel(kind)}.`;
+  return `${fallbackLabel(kind)}.`;
 }
 
 const SEARCH_KINDS: Record<string, { label: string; noun: string }> = {
@@ -721,24 +667,24 @@ export function searchKindNoun(kind: string): string {
 const HEALING_SERVICES: Record<string, { label: string; description: string }> = {
   cure_light_wounds: {
     label: 'Cure light wounds',
-    description: 'Heals a few hit points.',
+    description: '',
   },
   cure_serious_wounds: {
     label: 'Cure serious wounds',
-    description: 'Heals more hit points than cure light wounds.',
+    description: '',
   },
-  cure_disease: { label: 'Cure disease', description: 'Cures a disease, including lycanthropy.' },
+  cure_disease: { label: 'Cure disease', description: 'Also cures lycanthropy.' },
   neutralize_poison: {
     label: 'Neutralize poison',
-    description: 'Removes poison, and can revive someone who died of it recently.',
+    description: 'Also revives someone who died of poison recently.',
   },
   remove_curse: {
     label: 'Remove curse',
-    description: 'Lifts a curse and frees the bearer from cursed items they cannot remove.',
+    description: 'Also frees the bearer from a cursed item.',
   },
   raise_dead: {
     label: 'Raise dead',
-    description: 'Returns a dead character to life, if the body is whole and not long dead.',
+    description: 'The body must be whole and not long dead.',
   },
 };
 
@@ -749,7 +695,7 @@ export function healingServiceLabel(service: string): string {
   return lookup(HEALING_SERVICES, service)?.label ?? fallbackLabel(service);
 }
 
-/** One-sentence description of a temple service. */
+/** What a temple service does beyond its name, in one sentence, or an empty string when the name says it all. */
 export function healingServiceDescription(service: string): string {
   return lookup(HEALING_SERVICES, service)?.description ?? `${fallbackLabel(service)}.`;
 }

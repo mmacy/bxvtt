@@ -111,22 +111,14 @@ describe('captured bxapi outcomes', () => {
     }
   });
 
-  it('uses an exclamation mark only when a character dies or the party wins', () => {
-    const allowed = new Set([
-      'combat.death.died',
-      'combat.death.permanent',
-      'combat.drain.slain',
-      'effects.condition.gained',
-      'battle.ended.victory',
-      'session.adventure.completed',
-    ]);
+  it('uses no exclamation mark', () => {
     for (const step of steps) {
       const ctx = contextFor(step, true);
       for (const line of describeEvents(step.outcome.events, ctx, {
         mergeAttacks: false,
         dropRedundant: false,
       })) {
-        if (line.text.includes('!')) expect(allowed.has(line.code), `${step.id}: ${line.text}`).toBe(true);
+        expect(line.text, step.id).not.toContain('!');
       }
     }
   });

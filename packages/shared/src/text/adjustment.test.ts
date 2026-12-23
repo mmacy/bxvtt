@@ -11,7 +11,7 @@ const cases: Array<[row: string, code: string, params: ParamMap, text: string]> 
     '60-03',
     'creation.adjustment.prime_requisite_lowered',
     { ability: 'str' },
-    "Strength is a prime requisite, so it can't be lowered.",
+    'Strength is a prime requisite.',
   ],
   [
     '60-04',
@@ -48,7 +48,7 @@ const cases: Array<[row: string, code: string, params: ParamMap, text: string]> 
     '60-10',
     'creation.adjustment.raise_not_prime_requisite',
     { ability: 'int' },
-    "Intelligence isn't a prime requisite, so it can't be raised.",
+    "Intelligence isn't a prime requisite.",
   ],
   [
     '60-11',
@@ -90,7 +90,7 @@ const cases: Array<[row: string, code: string, params: ParamMap, text: string]> 
     '60-14',
     'creation.adjustment.reduction_not_even',
     { ability: 'int', amount: 1 },
-    "You can't lower Intelligence by 1. Lower it by an even amount.",
+    'Lower Intelligence by an even amount.',
   ],
   [
     '60-15',
@@ -112,11 +112,7 @@ const fallbacks: Array<[code: string, params: ParamMap, text: string]> = [
     { ability: 'str' },
     'Raising Strength takes it above the highest score a trade allows.',
   ],
-  [
-    'creation.adjustment.reduction_not_even',
-    { ability: 'int' },
-    "You can't lower Intelligence by that amount. Lower it by an even amount.",
-  ],
+  ['creation.adjustment.reduction_not_even', { ability: 'int' }, 'Lower Intelligence by an even amount.'],
   ['creation.adjustment.no_room_to_raise', { prime: 'str' }, "Strength can't rise any further in a trade."],
   ['creation.adjustment.no_room_to_raise', {}, "Your prime requisites can't rise any further in a trade."],
   ['creation.adjustment.no_room_to_lower', {}, "Lowering your other scores can't buy any more points."],

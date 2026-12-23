@@ -367,9 +367,7 @@ describe("a retainer's sheet", () => {
     const { unmount } = open(inTown, HILD);
     const dismiss = screen.getByRole('button', { name: 'Dismiss' });
     expect(dismiss).toHaveAttribute('aria-disabled', 'true');
-    expect(dismiss).toHaveAccessibleDescription(
-      "Hild is the last party member standing and can't leave the party.",
-    );
+    expect(dismiss).toHaveAccessibleDescription('Hild is the last party member standing.');
     unmount();
     open(party('player'), HILD);
     expect(screen.queryByRole('button', { name: 'Dismiss' })).not.toBeInTheDocument();
