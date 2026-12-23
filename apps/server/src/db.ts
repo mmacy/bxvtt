@@ -9,7 +9,7 @@ import { standardRuleset } from './rulesets';
  * The version of the table layout. The server upgrades a database of an older version at startup with the
  * steps in {@link MIGRATIONS}, and refuses one of a newer version.
  */
-export const SCHEMA_VERSION = 16;
+export const SCHEMA_VERSION = 17;
 
 /** The table of monster target handles, which layout version 2 added and version 7 dropped. */
 const TARGET_HANDLES = `
@@ -250,6 +250,33 @@ BEGIN
 END;
 `;
 
+/**
+ * The adventures that belong to a person, which layout version 17 added. A person starts a game with no referee from
+ * one, and adds it from a file (`added`) or rolls it (`rolled`). The adventures of a refereed table stay in
+ * `adventures`.
+ *
+ * - `id` is bxapi's ID. `info_json` is bxapi's info, which has dungeon names, so the server never sends it whole.
+ * - `content_hash` is the SHA-256 hash of the document, which finds a file that the person adds twice.
+ * - `removed_at` is set when the owner removes the adventure. The row and bxapi's document stay while a table's
+ *   `adventure_id` names them.
+ * - `owner_user_id` is NULL once the owner has deleted their profile, which removes the adventure too.
+ */
+const PERSONAL_ADVENTURES = `
+CREATE TABLE personal_adventures (
+  id TEXT PRIMARY KEY,
+  owner_user_id TEXT REFERENCES users(id),
+  source TEXT NOT NULL,
+  content_hash TEXT NOT NULL,
+  info_json TEXT NOT NULL,
+  ignored_fields INTEGER NOT NULL,
+  added_at TEXT NOT NULL,
+  removed_at TEXT
+);
+CREATE UNIQUE INDEX personal_adventures_by_owner ON personal_adventures(owner_user_id, content_hash)
+  WHERE removed_at IS NULL;
+CREATE INDEX tables_by_adventure ON tables(adventure_id);
+`;
+
 /** The SQL that upgrades a database from the version before each key to that version. */
 const MIGRATIONS: Record<number, string> = {
   2: TARGET_HANDLES,
@@ -272,6 +299,7 @@ const MIGRATIONS: Record<number, string> = {
   14: TABLE_DEFAULTS,
   15: PLAYER_CHARACTER_SEATS,
   16: TABLE_KIND,
+  17: PERSONAL_ADVENTURES,
 };
 
 const SCHEMA = `
@@ -416,7 +444,7 @@ CREATE TABLE samples (
   uploaded_at TEXT NOT NULL,
   PRIMARY KEY (file_name, content_hash)
 );
-${RETIRED_TOKENS}${BXAPI_GARBAGE}${STARTING_ROLLS}${VERSION_8}${PREVIOUS_DECLARATIONS}${SEAT_CHARACTERS}${SAVE_START_HOUR}${ROLLED_DUNGEONS}${TACTICAL_DECLARATIONS}${TABLE_DEFAULTS}${PLAYER_CHARACTER_SEATS}${TABLE_KIND}`;
+${RETIRED_TOKENS}${BXAPI_GARBAGE}${STARTING_ROLLS}${VERSION_8}${PREVIOUS_DECLARATIONS}${SEAT_CHARACTERS}${SAVE_START_HOUR}${ROLLED_DUNGEONS}${TACTICAL_DECLARATIONS}${TABLE_DEFAULTS}${PLAYER_CHARACTER_SEATS}${TABLE_KIND}${PERSONAL_ADVENTURES}`;
 
 /** A row as `node:sqlite` returns it. */
 export type Row = Record<string, SQLInputValue>;

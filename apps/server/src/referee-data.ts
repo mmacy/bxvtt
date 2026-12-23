@@ -3,10 +3,54 @@ import type { Context } from './context';
 import { ApiError } from './errors';
 
 /**
- * What makes a field of an outgoing object referee data. Each test looks at the value too, because an adventure's
- * author chooses the keys of some maps, such as the dungeon IDs of the town's travel times.
+ * The maps whose keys an adventure's author chooses: the IDs of items, spells, dungeons, and levels. A key of one is an
+ * ID and not a field, so a spell with the ID `ledger` isn't the referee's `ledger`. The check reads the fields inside
+ * each value as usual. A list with one of these names, such as an adventure document's `dungeons`, isn't a map, so the
+ * check reads it as usual too.
  */
-const REFEREE_FIELDS: Record<string, (value: unknown) => boolean> = {
+const KEYED_BY_AUTHORED_ID = new Set([
+  // Events and the player view.
+  'item_names',
+  'item_names_plural',
+  'item_quantities',
+  'destroyed_item_names',
+  'destroyed_item_names_plural',
+  'saved_item_names',
+  'saved_item_names_plural',
+  'spell_names',
+  'spell_levels',
+  'spell_ranges',
+  'spell_range_texts',
+  'spell_modes',
+  'reversed_spell_names',
+  'reversed_spell_ranges',
+  'reversed_spell_range_texts',
+  'reversed_spell_modes',
+  // The check of a battle choice, whose candidates can be weapons and spells.
+  'attack_kinds',
+  'rejections',
+  // The names in a feed entry.
+  'items',
+  'items_plural',
+  'valuable_phrases',
+  'dungeons',
+  'levels',
+]);
+
+/** The maps in {@link KEYED_BY_AUTHORED_ID}. */
+export const AUTHORED_ID_MAPS: readonly string[] = [...KEYED_BY_AUTHORED_ID];
+
+/**
+ * The parents of a `kind` that an author can choose. An effect's `kind` is the ID of the spell that made it, and a
+ * rejection's `params` can repeat it.
+ */
+const PARENTS_OF_AUTHORED_KIND = new Set(['effects', 'params']);
+
+/**
+ * What makes a field of an outgoing object referee data. Each test looks at the value, and at the name of the field
+ * that holds the object, `''` for the outgoing object itself.
+ */
+const REFEREE_FIELDS: Record<string, (value: unknown, parent: string) => boolean> = {
   // The referee's part of a game state, and the referee's notes in a snapshot.
   referee: isObject,
   started_unread: (value) => typeof value === 'boolean',
@@ -16,7 +60,7 @@ const REFEREE_FIELDS: Record<string, (value: unknown) => boolean> = {
   // An event's visibility, and a feed entry's or an annotation's.
   visibility: (value) => value === 'referee' || value === 'referees',
   // A command that only a referee sends, and the referee's notes.
-  kind: (value) => value === 'referee',
+  kind: (value, parent) => value === 'referee' && !PARENTS_OF_AUTHORED_KIND.has(parent),
   // The parts of an adventure document and of bxapi's referee view that the player view never has.
   referee_notes: (value) => typeof value === 'string',
   referee_sections: Array.isArray,
@@ -66,15 +110,30 @@ export class RefereeDataError extends Error {
  * @throws RefereeDataError when a field holds referee data.
  */
 export function assertNoRefereeData(value: unknown): void {
-  const stack: { value: unknown; path: string }[] = [{ value, path: '' }];
+  // `field` is the name of the nearest field that holds the value, through any list and any map keyed by an ID.
+  const stack: { value: unknown; path: string; field: string; keysAreIds: boolean }[] = [
+    { value, path: '', field: '', keysAreIds: false },
+  ];
   for (let next = stack.pop(); next !== undefined; next = stack.pop()) {
     if (typeof next.value !== 'object' || next.value === null) continue;
+    const isList = Array.isArray(next.value);
     for (const [key, child] of Object.entries(next.value)) {
       const path = next.path === '' ? key : `${next.path}.${key}`;
-      if (Object.hasOwn(REFEREE_FIELDS, key) && REFEREE_FIELDS[key]?.(child) === true) {
+      const isField = !isList && !next.keysAreIds;
+      if (
+        isField &&
+        Object.hasOwn(REFEREE_FIELDS, key) &&
+        REFEREE_FIELDS[key]?.(child, next.field) === true
+      ) {
         throw new RefereeDataError(path);
       }
-      if (typeof child === 'object' && child !== null) stack.push({ value: child, path });
+      if (typeof child !== 'object' || child === null) continue;
+      stack.push({
+        value: child,
+        path,
+        field: isField ? key : next.field,
+        keysAreIds: isField && !Array.isArray(child) && KEYED_BY_AUTHORED_ID.has(key),
+      });
     }
   }
 }
@@ -93,9 +152,21 @@ function gameOf(ctx: Context, request: FastifyRequest): string | null {
 }
 
 /**
- * Checks every response about a game with no referee with {@link assertNoRefereeData} before it leaves the server. A
- * response that holds referee data becomes `internal_error`. Fastify runs `preSerialization` only for an object, so a
- * response that a handler serialized itself is parsed and checked as it goes out.
+ * Whether nobody who receives a response may read referee data: it's about a game with no referee, or about the
+ * adventures that a person can start one from.
+ *
+ * @param ctx - The server's services.
+ * @param request - The request.
+ */
+function isForPlayersOnly(ctx: Context, request: FastifyRequest): boolean {
+  return request.routeOptions.url?.startsWith('/api/adventures') === true || gameOf(ctx, request) !== null;
+}
+
+/**
+ * Checks every response about a game with no referee, and about the adventures that a person can start one from, with
+ * {@link assertNoRefereeData} before it leaves the server. A response that holds referee data becomes
+ * `internal_error`. Fastify runs `preSerialization` only for an object, so a response that a handler serialized itself
+ * is parsed and checked as it goes out.
  *
  * @param app - The Fastify instance. Register the routes after this.
  * @param ctx - The server's services.
@@ -103,14 +174,14 @@ function gameOf(ctx: Context, request: FastifyRequest): string | null {
 export function registerRefereeDataCheck(app: FastifyInstance, ctx: Context): void {
   const checked = new WeakSet<FastifyRequest>();
   app.addHook('preSerialization', async (request, _reply, payload) => {
-    if (gameOf(ctx, request) === null) return payload;
+    if (!isForPlayersOnly(ctx, request)) return payload;
     assertNoRefereeData(payload);
     checked.add(request);
     return payload;
   });
   app.addHook('onSend', async (request, reply, payload) => {
     if (payload === null || payload === undefined || checked.has(request)) return payload;
-    if (gameOf(ctx, request) === null) return payload;
+    if (!isForPlayersOnly(ctx, request)) return payload;
     // A body that the server can't read, such as a compressed adventure document, never goes to a game's members.
     if (reply.getHeader('content-encoding') !== undefined || !isText(payload)) {
       throw new RefereeDataError("a response body that the server can't read");
@@ -126,7 +197,7 @@ function isText(payload: unknown): payload is string | Buffer {
 }
 
 /**
- * Takes the game service's own message out of a refusal in a game with no referee. A message about an adventure
+ * Takes the game service's own message out of a refusal that only players receive. A message about an adventure
  * document can name rooms that the party hasn't found.
  *
  * @param ctx - The server's services.
@@ -135,7 +206,7 @@ function isText(payload: unknown): payload is string | Buffer {
  * @returns The refusal to send.
  */
 export function withoutEngineDetail(ctx: Context, request: FastifyRequest, error: ApiError): ApiError {
-  if (!('engine_detail' in error.extras) || gameOf(ctx, request) === null) return error;
+  if (!('engine_detail' in error.extras) || !isForPlayersOnly(ctx, request)) return error;
   const { engine_detail: _dropped, ...extras } = error.extras;
   return new ApiError(error.code, error.message, extras, { status: error.status, headers: error.headers });
 }

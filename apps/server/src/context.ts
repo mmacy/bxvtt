@@ -9,6 +9,7 @@ import type { Database } from './db';
 import type { FeedStore } from './feed';
 import type { GameService } from './game/service';
 import type { Hub } from './hub';
+import type { PersonalAdventures } from './personal-adventures';
 import type { RejoinService } from './rejoin';
 import type { RulesCache } from './rules';
 import type { TableStore } from './tables';
@@ -30,7 +31,10 @@ export interface Context {
   feed: FeedStore;
   hub: Hub;
   rules: RulesCache;
+  /** The adventures that a table can play. */
   adventures: AdventureCatalog;
+  /** The adventures that belong to a person, for games with no referee. */
+  personalAdventures: PersonalAdventures;
   game: GameService;
   rejoin: RejoinService;
   janitor: BxapiJanitor;

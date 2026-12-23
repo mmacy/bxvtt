@@ -200,9 +200,9 @@ export type TableList = z.infer<typeof TableList>;
 
 /**
  * Body of `POST /api/tables`. Without a `kind`, the table is `refereed`: it has the `name` in the body, and the person
- * who creates it is its referee. A `no_referee` game takes an `adventure_id` from the server's own adventures and has
- * that adventure's name, and the person who creates it is a player. `host_key` is required for both kinds when the
- * server sets `BXVTT_HOST_KEY`.
+ * who creates it is its referee. A `no_referee` game takes an `adventure_id` from
+ * `GET /api/adventures` and has that adventure's name, and the person who creates it is a player. `host_key` is
+ * required for both kinds when the server sets `BXVTT_HOST_KEY`.
  */
 export const CreateTableRequest = z.discriminatedUnion('kind', [
   z.strictObject({

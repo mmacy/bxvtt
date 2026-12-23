@@ -123,7 +123,9 @@ export const PROBLEM_CODES = {
   /**
    * 422 (from bxapi): a document or value is malformed, such as a dice expression bxapi can't parse. When the game
    * service refuses an adventure or a save, `detail` says who fixes the file, and the extra member `engine_detail`
-   * holds the game service's own message, at most 1,000 characters, for the person who fixes it.
+   * holds the game service's own message, at most 1,000 characters, for the person who fixes it. A file that a person
+   * adds to their own adventures has the extra members `reason` and `problem_count` instead, and no `engine_detail`,
+   * because that message can name rooms.
    */
   content_invalid: 422,
   /** 422 (from bxapi): character choices break a rule. Extra members: `rejections`, or `field`, `index`, and `id`. */
@@ -235,6 +237,8 @@ export const Problem = z.looseObject({
   ability_score_rerolls: z.number().int().optional(),
   roll_id: z.string().nullable().optional(),
   engine_detail: z.string().optional(),
+  reason: z.string().optional(),
+  problem_count: z.number().int().optional(),
 });
 /** An RFC 9457 problem document. */
 export type Problem = z.infer<typeof Problem>;

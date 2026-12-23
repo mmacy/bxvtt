@@ -1,0 +1,453 @@
+import type { FastifyInstance, FastifyRequest } from 'fastify';
+import { createHash } from 'node:crypto';
+import { z } from 'zod';
+import type {
+  AddedAdventure,
+  AdventureInfo,
+  PlayableAdventure,
+  PlayableSource,
+  RefusedAdventureReason,
+  User,
+} from '@bxvtt/shared/protocol';
+import { AdventureDocument, LIMITS, RollPlayableRequest } from '@bxvtt/shared/protocol';
+import { BxapiProblem, REFUSED_DOCUMENT, toApiError } from './bxapi';
+import type { Context } from './context';
+import type { Row } from './db';
+import { json, num, str } from './db';
+import { ApiError, notFound, parseBody } from './errors';
+import { now } from './ids';
+import { KeyedMutex } from './util';
+
+/** What bxapi answers for a stored adventure: its info, and the fields of the document that the game ignores. */
+type StoredAdventure = AdventureInfo & { unknown_fields?: unknown; unknown_field_count?: number };
+
+/** The path parameters of a route about one adventure. */
+const AdventureParams = z.object({ adventureId: z.string() });
+
+/** The envelope of an adventure file. bxapi checks everything inside it. */
+const AdventureFile = z.looseObject({
+  kind: z.literal('adventure'),
+  payload: z.record(z.string(), z.unknown()),
+});
+
+/**
+ * How long the server keeps its own adventures for the list. Anyone can ask for the list with no sign-in, and reading
+ * it reads every sample file.
+ */
+const INCLUDED_MS = 5_000;
+
+/**
+ * What a person may read about an adventure before play. It copies each field by name, so a field that bxapi adds
+ * never reaches a player by itself. The dungeons stay out, because a player would learn how many there are.
+ *
+ * @param info - bxapi's info.
+ * @param id - The ID that starts a game of the adventure.
+ * @param source - Where the adventure comes from.
+ * @param own - When the person added it, and how many fields of the file the game ignores.
+ */
+function playable(
+  info: AdventureInfo,
+  id: string,
+  source: PlayableSource,
+  own: { addedAt: string | null; ignoredFields: number } = { addedAt: null, ignoredFields: 0 },
+): PlayableAdventure {
+  const { party, town } = info;
+  return {
+    id,
+    source,
+    name: info.name,
+    description: info.description,
+    hooks: [...info.hooks],
+    party:
+      party === null
+        ? null
+        : {
+            min_level: party.min_level,
+            max_level: party.max_level,
+            min_size: party.min_size ?? null,
+            max_size: party.max_size ?? null,
+          },
+    town: { name: town.name, description: town.description },
+    added_at: own.addedAt,
+    ignored_fields: own.ignoredFields,
+  };
+}
+
+/** What a person may read about an adventure of their own. */
+function fromRow(row: Row): PlayableAdventure {
+  return playable(
+    json<AdventureInfo>(row, 'info_json'),
+    str(row, 'id'),
+    str(row, 'source') as PlayableSource,
+    { addedAt: str(row, 'added_at'), ignoredFields: num(row, 'ignored_fields') },
+  );
+}
+
+/**
+ * The refusal of a file, with a reason and a count. bxapi's own message names rooms and creatures, and the person who
+ * added the file may be about to play it, so nothing of that message goes into the refusal or its extra members.
+ */
+function refusedFile(reason: RefusedAdventureReason, count = 0): ApiError {
+  if (reason === 'not_adventure')
+    return new ApiError('content_invalid', "This file isn't an adventure.", { reason });
+  return new ApiError(
+    'content_invalid',
+    `This adventure can't be played. It has ${count} ${count === 1 ? 'problem' : 'problems'}. Ask its author for a corrected copy.`,
+    { reason, problem_count: count },
+  );
+}
+
+/** Converts what went wrong when bxapi stored a file that a person added. */
+function fileError(error: unknown): unknown {
+  if (error instanceof BxapiProblem && error.code === 'version_unsupported') {
+    return new ApiError('version_unsupported', REFUSED_DOCUMENT.newerAdventureFile);
+  }
+  if (error instanceof BxapiProblem && (error.status === 400 || error.status === 422)) {
+    // bxapi counts the problems when the file doesn't fit its model of an adventure. Any other refusal is one problem.
+    return refusedFile('problems', Math.max(1, Number(error.body.error_count) || 0));
+  }
+  return storageError(error);
+}
+
+/** Converts a bxapi failure, with the words for a person who has games and no tables when the storage is full. */
+function storageError(error: unknown): unknown {
+  const converted = toApiError(error);
+  if (!(converted instanceof ApiError) || converted.code !== 'bxapi_storage_full') return converted;
+  return new ApiError(
+    'bxapi_storage_full',
+    "Server storage is full, so new characters, games, actions, and saves can't be stored. Delete games and saves you no longer need, or ask the server host to raise the storage limit.",
+    converted.extras,
+  );
+}
+
+/** Converts what went wrong when the server read the body of an added file. */
+function bodyError(error: unknown): unknown {
+  // The parser refuses a body that is nested deeper than any adventure.
+  if (error instanceof ApiError) return error.code === 'bad_request' ? refusedFile('not_adventure') : error;
+  const code = error instanceof Error && 'code' in error ? error.code : undefined;
+  if (code === 'FST_ERR_CTP_BODY_TOO_LARGE') {
+    return new ApiError(
+      'content_too_large',
+      `This file is larger than ${LIMITS.adventureBodyBytes / 1024 / 1024} MB, so it can't be added.`,
+    );
+  }
+  if (
+    code === 'FST_ERR_CTP_INVALID_JSON_BODY' ||
+    code === 'FST_ERR_CTP_EMPTY_JSON_BODY' ||
+    error instanceof SyntaxError
+  ) {
+    return new ApiError('bad_request', 'This file is damaged or incomplete. Get a new copy and try again.');
+  }
+  return error;
+}
+
+/**
+ * The adventures that belong to a person and not to a table. A person adds one from a file or rolls it, keeps it for
+ * every later game with no referee, and never receives more of it than a player may read before play. The adventures of
+ * a refereed table are in {@link AdventureCatalog}.
+ */
+export class PersonalAdventures {
+  /** Runs one person's additions one at a time, so the same file twice at once makes one adventure. */
+  private readonly additions = new KeyedMutex();
+  private includedList: { items: Promise<PlayableAdventure[]>; at: number } | null = null;
+
+  /**
+   * @param ctx - The server's services.
+   */
+  constructor(private readonly ctx: Context) {}
+
+  /**
+   * Lists the adventures a person can start a game from: their own, newest first, and then the server's.
+   *
+   * @param userId - The person, or `null` for a visitor who hasn't signed in, who gets the server's alone.
+   */
+  async list(userId: string | null): Promise<PlayableAdventure[]> {
+    const included = await this.included();
+    return userId === null ? included : [...this.ownedBy(userId), ...included];
+  }
+
+  /**
+   * Reads one adventure from {@link PersonalAdventures.list}.
+   *
+   * @param userId - The person, or `null` for a visitor.
+   * @param adventureId - The adventure's ID.
+   * @throws ApiError `not_found` for any other adventure, such as another person's.
+   */
+  async read(userId: string | null, adventureId: string): Promise<PlayableAdventure> {
+    const own = userId === null ? null : this.owned(userId, adventureId);
+    const found = own ?? (await this.included()).find((each) => each.id === adventureId);
+    if (found === undefined) notFound('adventure', adventureId);
+    return found;
+  }
+
+  /**
+   * One of a person's own adventures. It answers in the same turn of the event loop, so a caller that creates a game
+   * from it at once knows that the owner hasn't removed it.
+   *
+   * @param userId - The person.
+   * @param adventureId - The adventure's ID.
+   * @returns The adventure, or `null` when the person has none with that ID.
+   */
+  owned(userId: string, adventureId: string): PlayableAdventure | null {
+    const row = this.ctx.db.get(
+      'SELECT * FROM personal_adventures WHERE id = ? AND owner_user_id = ? AND removed_at IS NULL',
+      adventureId,
+      userId,
+    );
+    return row === undefined ? null : fromRow(row);
+  }
+
+  /**
+   * The personal adventure that a game with no referee plays, even one its owner has removed. The info has dungeon
+   * names, so it's for the server.
+   *
+   * @param tableId - The game's table ID.
+   * @returns bxapi's info, or `null` for a refereed table and for a game of one of the server's adventures.
+   */
+  ofGame(tableId: string): AdventureInfo | null {
+    const row = this.ctx.db.get(
+      `SELECT p.info_json FROM personal_adventures p JOIN tables t ON t.adventure_id = p.id
+        WHERE t.id = ? AND t.refereed = 0`,
+      tableId,
+    );
+    return row === undefined ? null : json<AdventureInfo>(row, 'info_json');
+  }
+
+  /**
+   * Adds an adventure from a file.
+   *
+   * @param user - The person.
+   * @param file - The parsed file, which can be any JSON value.
+   * @returns The adventure, and whether it's new. The same file again answers with the adventure from the first time.
+   * @throws ApiError `content_invalid` with `reason` and `problem_count` for a file that can't be played.
+   */
+  add(user: User, file: unknown): Promise<AddedAdventure> {
+    if (!AdventureFile.safeParse(file).success) throw refusedFile('not_adventure');
+    return this.additions.run(user.id, async () => {
+      const document = JSON.stringify(file);
+      const known = this.ctx.db.get(
+        `SELECT * FROM personal_adventures
+          WHERE owner_user_id = ? AND content_hash = ? AND removed_at IS NULL`,
+        user.id,
+        hashOf(document),
+      );
+      if (known !== undefined) return { adventure: fromRow(known), added: false };
+      this.requireRoom(user.id);
+      let stored: StoredAdventure;
+      try {
+        stored = await this.ctx.bxapi.request('POST', '/v1/adventures', { rawBody: document });
+      } catch (error) {
+        throw fileError(error);
+      }
+      return { adventure: await this.store(user, stored, 'added', document), added: true };
+    });
+  }
+
+  /**
+   * Rolls a dungeon for a person. bxapi answers with the dungeon and what the dice put in each room. The server stores
+   * the document in bxapi, keeps nothing of the rest, and answers with what a player may read.
+   *
+   * @param user - The person.
+   * @param choices - The choices, parsed.
+   * @param requestId - The request ID, for bxapi's log.
+   */
+  roll(
+    user: User,
+    choices: z.output<typeof RollPlayableRequest>,
+    requestId: string,
+  ): Promise<PlayableAdventure> {
+    return this.additions.run(user.id, async () => {
+      this.requireRoom(user.id);
+      const taken = async () => (await this.list(user.id)).map((adventure) => adventure.name);
+      const generated = await this.ctx.adventures.generate(choices, taken, requestId);
+      const document = JSON.stringify(AdventureDocument.parse(generated.document));
+      let stored: StoredAdventure;
+      try {
+        stored = await this.ctx.bxapi.request('POST', '/v1/adventures', { rawBody: document });
+      } catch (error) {
+        if (error instanceof BxapiProblem && (error.status === 400 || error.status === 422)) {
+          throw new ApiError('content_invalid', REFUSED_DOCUMENT.rolledDungeon);
+        }
+        throw storageError(error);
+      }
+      return this.store(user, stored, 'rolled', document);
+    });
+  }
+
+  /**
+   * Removes one of a person's own adventures. The person can't start another game from it, and the games that were
+   * created from it go on. bxapi's document goes when no game refers to it.
+   *
+   * @param user - The person.
+   * @param adventureId - The adventure's ID.
+   * @throws ApiError `adventure_read_only` for one of the server's adventures, and `not_found` for any other.
+   */
+  async remove(user: User, adventureId: string): Promise<void> {
+    const removed = this.ctx.db.run(
+      'UPDATE personal_adventures SET removed_at = ? WHERE id = ? AND owner_user_id = ? AND removed_at IS NULL',
+      now(),
+      adventureId,
+      user.id,
+    );
+    if (removed === 0) {
+      if ((await this.included()).some((each) => each.id === adventureId)) {
+        throw new ApiError('adventure_read_only', 'You can remove only the adventures you added.');
+      }
+      notFound('adventure', adventureId);
+    }
+    await this.purge();
+  }
+
+  /**
+   * Deletes the removed adventures that no game refers to, here and in bxapi. A deletion that fails is remembered and
+   * tried again later (see {@link BxapiJanitor}).
+   *
+   * @param leaving - A table that is about to be deleted, which no longer counts.
+   * @returns How many adventures bxapi deleted.
+   */
+  async purge(leaving: string | null = null): Promise<number> {
+    const { db, janitor } = this.ctx;
+    const ids = db.transaction(() => {
+      const unused = db
+        .all(
+          `SELECT id FROM personal_adventures p WHERE p.removed_at IS NOT NULL
+             AND NOT EXISTS (SELECT 1 FROM tables t WHERE t.adventure_id = p.id AND t.id IS NOT ?)`,
+          leaving,
+        )
+        .map((row) => str(row, 'id'));
+      for (const id of unused) {
+        // The row goes first, so the note keeps the document from being forgotten if the server stops here.
+        db.run(
+          "INSERT OR IGNORE INTO bxapi_garbage (kind, id, added_at) VALUES ('adventure', ?, ?)",
+          id,
+          now(),
+        );
+        db.run('DELETE FROM personal_adventures WHERE id = ?', id);
+      }
+      return unused;
+    });
+    let deleted = 0;
+    for (const id of ids) {
+      if (!(await janitor.remove('adventure', id))) continue;
+      db.run("DELETE FROM bxapi_garbage WHERE kind = 'adventure' AND id = ?", id);
+      deleted += 1;
+    }
+    return deleted;
+  }
+
+  private ownedBy(userId: string): PlayableAdventure[] {
+    return this.ctx.db
+      .all(
+        `SELECT * FROM personal_adventures WHERE owner_user_id = ? AND removed_at IS NULL
+          ORDER BY added_at DESC, rowid DESC`,
+        userId,
+      )
+      .map(fromRow);
+  }
+
+  /** The server's own adventures. */
+  private included(): Promise<PlayableAdventure[]> {
+    if (this.includedList !== null && Date.now() - this.includedList.at < INCLUDED_MS) {
+      return this.includedList.items;
+    }
+    const items = this.ctx.adventures
+      .serverListings()
+      .then((listings) => listings.map(({ id, info }) => playable(info, id, 'included')));
+    const entry = { items, at: Date.now() };
+    this.includedList = entry;
+    items.catch(() => {
+      if (this.includedList === entry) this.includedList = null;
+    });
+    return items;
+  }
+
+  /** Refuses another adventure when the person has as many as the quota allows. */
+  private requireRoom(userId: string): void {
+    const count = this.ownedBy(userId).length;
+    if (count >= this.ctx.config.quotas.adventuresPerUser) {
+      throw new ApiError(
+        'forbidden',
+        `You already have ${count} adventures of your own, which is the limit. Remove one first.`,
+      );
+    }
+  }
+
+  /** Records an adventure that bxapi stored for a person. */
+  private async store(
+    user: User,
+    stored: StoredAdventure,
+    source: PlayableSource,
+    document: string,
+  ): Promise<PlayableAdventure> {
+    const { unknown_fields: _paths, unknown_field_count, ...info } = stored;
+    const id = info.id ?? '';
+    try {
+      this.ctx.db.run(
+        `INSERT INTO personal_adventures (id, owner_user_id, source, content_hash, info_json, ignored_fields, added_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        id,
+        user.id,
+        source,
+        hashOf(document),
+        JSON.stringify(info),
+        unknown_field_count ?? 0,
+        now(),
+      );
+    } catch (error) {
+      // The person deleted their profile while bxapi stored the document, so nothing else would delete it.
+      await this.ctx.janitor.remove('adventure', id);
+      throw error;
+    }
+    const adventure = this.owned(user.id, id);
+    if (adventure === null) notFound('adventure', id);
+    return adventure;
+  }
+}
+
+/** The SHA-256 hash of a document. */
+function hashOf(document: string): string {
+  return createHash('sha256').update(document).digest('hex');
+}
+
+/**
+ * Registers the routes of a person's own adventures, under `/api/adventures`. A visitor who hasn't signed in may read
+ * the server's adventures.
+ *
+ * @param app - The Fastify instance.
+ * @param ctx - The server's services.
+ */
+export function registerPersonalAdventureRoutes(app: FastifyInstance, ctx: Context): void {
+  const personal = ctx.personalAdventures;
+  const adventureId = (request: FastifyRequest) => AdventureParams.parse(request.params).adventureId;
+
+  app.get('/api/adventures', async (request) => ({ items: await personal.list(request.user?.id ?? null) }));
+
+  app.get('/api/adventures/:adventureId', async (request) =>
+    personal.read(request.user?.id ?? null, adventureId(request)),
+  );
+
+  app.post(
+    '/api/adventures',
+    {
+      bodyLimit: LIMITS.adventureBodyBytes,
+      // What this throws goes on to the server's error handler.
+      errorHandler: (error) => {
+        throw bodyError(error);
+      },
+    },
+    async (request, reply) => {
+      const result = await personal.add(ctx.auth.user(request), request.body);
+      return reply.status(result.added ? 201 : 200).send(result);
+    },
+  );
+
+  app.post('/api/adventures/roll', async (request, reply) => {
+    const choices = parseBody(RollPlayableRequest, request);
+    return reply.status(201).send(await personal.roll(ctx.auth.user(request), choices, request.id));
+  });
+
+  app.delete('/api/adventures/:adventureId', async (request, reply) => {
+    await personal.remove(ctx.auth.user(request), adventureId(request));
+    return reply.status(204).send();
+  });
+}
