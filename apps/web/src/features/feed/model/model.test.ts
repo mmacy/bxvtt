@@ -627,19 +627,61 @@ describe('a notice about something the game refused', () => {
   });
 });
 
+describe('lines that differ only in the member', () => {
+  const party: TextContext = {
+    ...emptyContext(),
+    members: {
+      'character-0001': { name: 'Jory' },
+      'character-0002': { name: 'Nell' },
+      'character-0003': { name: 'Brisa' },
+    },
+  };
+  const hurt = (target: string, amount: number) => ({
+    event_type: 'damage_dealt',
+    code: 'combat.damage.dealt',
+    visibility: 'player',
+    target_id: target,
+    attacker_id: null,
+    amount,
+    rolls: [],
+    keys: [],
+  });
+  const texts = (events: Array<Record<string, unknown>>) =>
+    narrateEntry(game(SAM, 'search', events), party, { lens: false }).items.flatMap((item) =>
+      item.kind === 'line' ? [item.line.text] : [],
+    );
+
+  it('joins them into one sentence, in marching order', () => {
+    expect(texts([hurt('character-0003', 2), hurt('character-0001', 2), hurt('character-0002', 2)])).toEqual([
+      'Jory, Nell, and Brisa each take 2 damage.',
+    ]);
+  });
+
+  it('keeps lines apart that say different things, or the same thing of one member twice', () => {
+    expect(texts([hurt('character-0001', 2), hurt('character-0002', 3)])).toHaveLength(2);
+    expect(texts([hurt('character-0001', 2), hurt('character-0001', 2)])).toHaveLength(2);
+  });
+});
+
 describe('save notices', () => {
+  it('has no line for a save that someone made or the game made', () => {
+    const entry = system('save_created', { label: 'Before the crypt', autosave: false });
+    expect(systemSentence(entry, () => 'Ruth', ctx)).toBe('');
+    expect(isEntryVisible(entry, 'usr_ruth', true)).toBe(false);
+  });
+
   it('quotes a save label as a name', () => {
     const nameOf = () => 'Ruth';
     expect(
       systemSentence(
-        system('save_created', { label: "Autosave: Entered the priory on Corvane's Holm", autosave: true }),
+        system('save_restored', { label: "Autosave: Entered the priory on Corvane's Holm", autosave: true }),
         nameOf,
         ctx,
       ),
-    ).toBe("Autosaved: entered the priory on Corvane's Holm.");
+    ).toContain("entered the priory on Corvane's Holm");
     expect(
-      systemSentence(system('save_created', { label: 'Before the crypt', autosave: false }), nameOf, ctx),
-    ).toBe('Ruth saved the game as “Before the crypt”.');
+      systemSentence(system('save_restored', { label: 'Before the crypt', autosave: false }), nameOf, ctx),
+    ).toContain('“Before the crypt”');
   });
 
   it("says who started the game and leaves the adventure's name to the divider's title (F-02)", () => {

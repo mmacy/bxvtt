@@ -54,7 +54,7 @@ function GameClock({ entry }: { entry: GameEntry }) {
 function AdventureWords({ name, text }: SheetPlace) {
   const view = useFeedView();
   return (
-    <section className={styles.words}>
+    <section className={styles.words} data-adventure-words="">
       {name !== '' && (
         <h3 className={styles.wordsName}>
           <Highlight text={name} query={view.query} />
@@ -283,7 +283,6 @@ function LineView({
           text={journal.text}
           speaker={journal.speaker}
           detail={line.detail}
-          time={entry && view.game?.named === false ? <GameClock entry={entry} /> : undefined}
           highlight={view.query}
           className={styles.handout}
         />
@@ -305,10 +304,7 @@ function LineView({
     if (searchOpen) setSearchChoice({ query: needle, open: !shownOpen });
     else setOpen((value) => !value);
   };
-  // What a quest asks is part of its news, so it shows under the quest's line without a press.
-  const quest = line.eventType === 'quest_activated' && line.refereeDetail === undefined;
-  const hasDetail =
-    (line.detail !== undefined && !quest) || line.refereeDetail !== undefined || roomText !== null;
+  const hasDetail = line.detail !== undefined || line.refereeDetail !== undefined || roomText !== null;
   // A room's text is the one way to read it again, so its cue always shows. A room's line holds no dice, so a room
   // with no text opens with the chevron that the feed's other details without dice use.
   const cue = shownOpen
@@ -337,7 +333,6 @@ function LineView({
       <span className={styles.lineText}>
         {hidden && <span className="visually-hidden">Hidden from players. </span>}
         <Highlight text={line.text} query={view.query} />
-        {quest && line.detail !== undefined && <span className={styles.questText}>{line.detail}</span>}
       </span>
       {hidden && (
         <span className={styles.hiddenMark} aria-hidden="true">

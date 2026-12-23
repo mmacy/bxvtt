@@ -1,24 +1,26 @@
 ---
-title: Feed, journal, and rules reference
-description: Chat, whisper, and roll dice in the feed, track quests and shared notes in the journal, and look up B/X rules in the compendium.
+title: Story, journal, and rules reference
+description: Read the story, chat, whisper, and roll dice, track quests and shared notes in the journal, and look up B/X rules in the compendium.
 sidebar_position: 5
 ---
 
-# Feed, journal, and rules reference
+# Story, journal, and rules reference
 
-Use the right-hand dock and built-in rules compendium for communication, quest tracking, shared notes, and rules lookups inside the table window.
+The story tells what happens at the table, the journal keeps what the party has learned, and the rules reference answers a question about the rules. None of them takes you away from the game.
 
-## Chat, whisper, and roll dice in the feed
+## Read the story
 
-Open the **Feed** tab (`Alt+2`) to read and post to the table's chronological log of chat messages, dice rolls, game events, and system notices. Unread entries display a count on the tab and a **New entries** divider in the stream.
+The story is the column under the room, on the left of the play screen. It lists game events, messages, dice rolls, and notices, newest last. Press `Alt+2` to go to it from anywhere. If you folded the column, the strip counts the new entries and messages. On a phone, the story is a tab in the table panels.
 
-![The table feed showing party chat, a labeled d20 roll, and narrated combat events](../images/feed.webp)
+What the game reports is in plain type, one line for each thing that happens. The adventure's own words are in the book's type. When several members do the same thing, one line names them all. A brass rule marks what your last action brought, and a **New entries** divider marks where you stopped reading.
 
-A game opens with a divider that shows the adventure's name and who started the game, such as "Ruth started the game." The adventure's description follows on parchment, when the adventure has one. When the party moves, the feed names where it went. A line for entering a dungeon or changing level names the level and its dungeon, such as "The party descends to the Crypts in the priory on Corvane's Holm.", and a level with no name reads by its number, such as "The party descends to level 2 of the Old Saltworks." Each line names the level as the party knew it when the line was written, so an older line keeps its words.
+![The story showing party chat, a labeled d20 roll, and narrated combat events](../images/feed.webp)
 
-The first time the party reaches a dungeon or a level, the parchment under that line shows the text the adventure gives the place. On entering a dungeon you read the dungeon's text and then the first level's, each under its name when both have text. On reaching a new level you read the level's text alone, because the line above already names the level. A place without text shows no parchment, and a return to a place shows the line alone.
+A game opens with a divider that shows the adventure's name and who started the game, such as "Ruth started the game." The adventure's description follows, when the adventure has one. When the party moves, the story names where it went. A line for entering a dungeon or changing level names the level and its dungeon, such as "The party descends to the Crypts in the priory on Corvane's Holm.", and a level with no name reads by its number, such as "The party descends to level 2 of the Old Saltworks." Each line names the level as the party knew it when the line was written, so an older line keeps its words.
 
-Select a room's line, or focus it and press `Enter`, to see which level the room is on and, during the current game, the room's description. A line with a description shows a scroll icon at its end. The feed's search finds words in these texts too, and a match inside a room's description opens its line.
+The first time the party reaches a dungeon, a level, or a room, the text that the adventure gives the place follows the line, under the place's name. The room you are in now is the exception: its text is at the top of the column, and it joins the story when the party moves on. A return to a place shows the line alone.
+
+Select a room's line, or focus it and press `Enter`, to see which level the room is on and, during the current game, the room's description. A line with a description shows a scroll icon at its end. The story's search finds words in these texts too, and a match inside a room's description opens its line.
 
 ### Send messages and whispers
 
@@ -42,27 +44,27 @@ To build rolls with buttons instead of typing formulas, select **Dice tray**:
 2. Adjust the number of dice (**Fewer dice** and **More dice**) and the **Modifier** (`-99` to `+99`), and optionally fill in the roll label (such as `Open stuck door`). Referees can also enable **Secret roll**.
 3. Select the **Roll** button showing your formula (for example, **Roll 1d20** or **Roll 2d6+1**).
 
-### Filter and search the feed
+### Filter and search the story
 
-Use the segmented bar at the top of the feed to view **All**, **Chat**, **Rolls**, or **Game** entries (referees with the referee lens on also have a **Hidden from players** filter, shown as an eye icon, for secret rolls and referee events). **Rolls** lists every roll you can see: the rolls people make with `/roll` or the dice tray, and each roll the game makes, such as an attack, damage, a saving throw, or initiative, under the round or action it belongs to. A player sees a monster's roll by its outcome, such as **Hit** or **Saved**, and the referee also sees its dice. Under **Rolls**, choose **Yours** to list only your own rolls and the rolls for the characters you play now, or, for a referee with the referee lens on, the rolls for the monsters and the rolls only the referee sees. A referee with the lens off gets the rolls for their own characters and for the characters nobody plays, without the monsters' rolls. Select **Search feed** to filter loaded messages by text, or scroll to the top and select **Load older entries** to page backward through earlier history.
+The menu at the top of the story reads **All**. Open it to list only **Rolls** or **Messages**. A referee with the referee lens on also has **Hidden from players**, for secret rolls and referee events. **Rolls** lists every roll you can see: the rolls people make with `/roll` or the dice tray, and each roll the game makes, such as an attack, damage, a saving throw, or initiative, under the round or action it belongs to. A player sees a monster's roll by its outcome, such as **Hit** or **Saved**, and the referee also sees its dice. Under **Rolls**, choose **Yours** to list only your own rolls and the rolls for the characters you play now, or, for a referee with the referee lens on, the rolls for the monsters and the rolls only the referee sees. A referee with the lens off gets the rolls for their own characters and for the characters nobody plays, without the monsters' rolls. Select **Search the story** to filter loaded messages by text, or scroll to the top and select **Load older entries** to page backward through earlier history.
 
 ## Track quests, chronicle entries, and shared notes
 
 Open the **Journal** tab (`Alt+3`) to switch among three sub-tabs:
 
 - **Quests:** Lists **Active quests**, **Failed** quests, and **Completed** quests with their patron or quest-giver text and objective checklists. Hidden objectives appear automatically once discovered in play or revealed by the referee. A quest under **Failed** can't be completed any more, and its card keeps the objectives as they were and ends with the adventure's text about the failure, when it has one. A long quest offer shows its first three lines, with the last line fading out. Select **Show more** to read the rest, and **Show less** to fold it again.
-- **Journal:** Displays the adventure's opening narrative and dated entries added by game events and the referee, sorted **Oldest first** or **Newest first** on parchment. An entry that someone in the story speaks shows **From** and the speaker's name above its text. Entries and the opening keep the paragraphs and line breaks the author wrote. A journal entry also appears in the feed as a handout on parchment, with the same paragraphs and the speaker's name beside **Journal**. An entry you haven't read has a **New** badge beside its time.
+- **Journal:** Displays the adventure's opening narrative and dated entries added by game events and the referee, sorted **Oldest first** or **Newest first** on parchment. An entry that someone in the story speaks shows **From** and the speaker's name above its text. Entries and the opening keep the paragraphs and line breaks the author wrote. A journal entry also appears in the story as a handout on parchment, with the same paragraphs and the speaker's name beside **Journal**. An entry you haven't read has a **New** badge beside its time.
 - **Notes:** Provides a shared **Party notes** scratchpad (up to 50,000 characters) editable by everyone at the table. Edits save automatically 1.2 seconds after you stop typing. If another member saves while you are typing, a conflict banner lets you choose **Keep mine**, **Take theirs**, or **See both** so neither edit is lost silently.
 
 ### Read a new journal entry
 
-When the adventure adds a journal entry, such as after the party defeats a monster or enters a place, the entry shows on parchment at the top of the stage, or of the page in town, for everyone at the table. An entry added while the note is open joins it, oldest first, and the note scrolls to it. The note stays until you select **Close**, and it stays open through a new encounter. It's hidden during a battle and while the battle's summary is open, and it returns when you close the summary. In a battle without a map, it also returns while the battle board is collapsed. An entry added during a fight waits until the fight ends: the fight's summary shows it, or the note shows it when the fight closes with no summary (see [Aftermath and end of the game](encounters-and-battle.md#aftermath-and-end-of-the-game)). An entry that a referee writes with **Add to journal** shows no note to that referee.
+When the adventure adds a journal entry, such as after the party defeats a monster or enters a place, everyone at the table reads it on parchment in the story. If the story isn't in view, because you folded the column or you play on a phone, the entry also shows as a note at the top of the stage, or of the page in town. An entry added while the note is open joins it, oldest first, and the note scrolls to it. The note stays until you select **Close**, and it stays open through a new encounter. It's hidden during a battle and while the battle's summary is open, and it returns when you close the summary. In a battle without a map, it also returns while the battle board is collapsed. An entry added during a fight waits until the fight ends: the fight's summary shows it, or the note shows it when the fight closes with no summary (see [Aftermath and end of the game](encounters-and-battle.md#aftermath-and-end-of-the-game)). An entry that a referee writes with **Add to journal** shows no note to that referee.
 
 The **Journal** tab shows how many entries you haven't read in the journal, and a screen reader reads the count as "2 new". Opening the tab while it shows a count opens the **Journal** section at the first unread entry. Each unread entry has a **New** badge. The entries count as read when you leave the section or the tab. Closing the note doesn't mark an entry read. The first time your browser opens a table, every entry already there counts as read.
 
 ### Reread place descriptions
 
-The journal's opening lists every dungeon the party has entered, after the town, with the description the adventure gives it. The dungeons appear in the adventure's order, not the order the party reached them. Under each dungeon, every level the party has reached appears by number, with its name and its description. A level without a name shows as **Level** and its number, and a level with neither a name nor a description is left out. A place the party hasn't reached never appears, and the referee's journal lists the same places as yours. The feed shows the same texts: each first arrival's under its line, and each room's description when you expand the room's line.
+The journal's opening lists every dungeon the party has entered, after the town, with the description the adventure gives it. The dungeons appear in the adventure's order, not the order the party reached them. Under each dungeon, every level the party has reached appears by number, with its name and its description. A level without a name shows as **Level** and its number, and a level with neither a name nor a description is left out. A place the party hasn't reached never appears, and the referee's journal lists the same places as yours. The story shows the same texts: each first arrival's under its line, and each room's description when you expand the room's line.
 
 ## Look up rules in the compendium
 

@@ -967,13 +967,6 @@
   text-align: start;
 }
 
-.questText {
-  display: block;
-  margin-top: var(--space-0-5);
-  font-weight: var(--weight-regular);
-  color: var(--color-text);
-}
-
 /* What arrived since the reader's last input wears one brass rule at the column's left edge. */
 .fresh {
   --rule-out: 0px;

@@ -48,7 +48,7 @@ export interface Story {
   /** The newest entry when the play screen opened, and the entry the reader had read up to before that. */
   opened: { last: number; unreadAfter: number | null };
   /** Whether the list has gone to the entries that were unread when the play screen opened. */
-  wentToUnread: RefObject<boolean>;
+  wentToUnreadRef: RefObject<boolean>;
   /** The `seq` that the divider for new entries follows, or `null` for no divider. */
   unreadAfter: number | null;
   setUnreadAfter: (seq: number | null) => void;
@@ -111,7 +111,7 @@ export function StoryProvider({ visible, children }: { visible: boolean; childre
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [atBottom, setAtBottom] = useState(true);
-  const wentToUnread = useRef(false);
+  const wentToUnreadRef = useRef(false);
 
   // The newest entry when the screen opened. Rolls after it tumble, and the unread divider starts from the last entry
   // the reader saw before.
@@ -179,7 +179,7 @@ export function StoryProvider({ visible, children }: { visible: boolean; childre
       visible,
       shown,
       opened,
-      wentToUnread,
+      wentToUnreadRef,
       unreadAfter,
       setUnreadAfter,
       seenSeq,

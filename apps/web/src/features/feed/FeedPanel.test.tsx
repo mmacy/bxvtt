@@ -63,9 +63,11 @@ function arrivedSnapshot(recorded: Arrival | undefined): Snapshot {
 }
 
 function sheets() {
-  return within(screen.getByRole('region', { name: 'Feed entries' })).queryAllByRole('group', {
-    name: 'Players read',
-  });
+  return [
+    ...screen
+      .getByRole('region', { name: 'Story' })
+      .querySelectorAll<HTMLElement>('li [data-adventure-words]'),
+  ];
 }
 
 /** Makes the window as narrow as a phone, where the feed is a drawer over the map. */
@@ -111,9 +113,9 @@ describe('FeedPanel', () => {
     expect(screen.queryByTitle('Game time: 30 minutes in')).toBeNull();
   });
 
-  it('heads the panel for screen readers, so the arrival sheets’ headings sit under it', () => {
+  it('heads the panel, so the arrival sheets’ headings sit under it', () => {
     renderWithTable(<Story />);
-    expect(screen.getByRole('heading', { level: 2, name: 'Feed' })).toHaveClass('visually-hidden');
+    expect(screen.getByRole('heading', { level: 2, name: 'Story' })).toBeVisible();
   });
 
   it('narrates the game log from the snapshot', () => {
@@ -307,14 +309,14 @@ describe('FeedPanel', () => {
     expect(Array.from(paper?.querySelectorAll('[data-variant] > p') ?? []).map((p) => p.textContent)).toEqual(
       ['Scratched on the wall of the Café:', 'IIII IIIIIIII I', 'The last stroke is fresh.'],
     );
-    await user.click(screen.getByRole('button', { name: 'Search feed' }));
-    await user.type(screen.getByRole('searchbox', { name: 'Search loaded entries' }), 'cafe');
+    await user.click(screen.getByRole('button', { name: 'Search the story' }));
+    await user.type(screen.getByRole('searchbox', { name: 'Search the story' }), 'cafe');
     const listed = screen.getByText('The last stroke is fresh.').closest('[data-surface="paper"]');
     expect(Array.from(listed?.querySelectorAll('mark') ?? []).map((mark) => mark.textContent)).toEqual([
       'Café',
     ]);
     // The speaker in the label row is marked too, because the search matches it.
-    const search = screen.getByRole('searchbox', { name: 'Search loaded entries' });
+    const search = screen.getByRole('searchbox', { name: 'Search the story' });
     await user.clear(search);
     await user.type(search, 'halda');
     const spoken = screen.getByText('The last stroke is fresh.').closest('[data-surface="paper"]');
@@ -323,11 +325,12 @@ describe('FeedPanel', () => {
     ]);
   });
 
-  it('filters to chat', async () => {
+  it('filters to messages', async () => {
     const snapshot = fixtureSnapshot('exploring', 'player');
     snapshot.feed.entries.push(chat(60, RUTH, 'Roll for initiative, please.'));
     const { user } = renderWithTable(<Story />, { snapshot });
-    await user.click(screen.getByRole('radio', { name: 'Chat' }));
+    await user.click(screen.getByRole('button', { name: 'Filter the story: All' }));
+    await user.click(await screen.findByRole('menuitemradio', { name: 'Messages' }));
     expect(screen.getByText('Roll for initiative, please.')).toBeInTheDocument();
     expect(screen.queryByText(/The party enters the gatehouse stair/)).not.toBeInTheDocument();
   });
@@ -353,25 +356,27 @@ describe('FeedPanel', () => {
 
   it("shows the dungeon's and the level's texts under the line for a first arrival, each under its name (F-04)", () => {
     renderWithTable(<Story />, { snapshot: arrivedSnapshot(arrival(PRIORY, UNDERCROFT)) });
-    const [sheet, ...others] = sheets();
+    const [sheet, level, ...others] = sheets();
     expect(others).toHaveLength(0);
-    if (sheet === undefined) throw new Error('No arrival sheet.');
-    expect(
-      within(sheet)
-        .getAllByRole('heading', { level: 3 })
-        .map((heading) => heading.textContent),
-    ).toEqual(["The priory on Corvane's Holm", 'The Undercroft']);
+    if (sheet === undefined || level === undefined) throw new Error('No texts for the arrival.');
+    expect(within(sheet).getByRole('heading', { level: 3 })).toHaveTextContent(
+      "The priory on Corvane's Holm",
+    );
     expect(within(sheet).getByText(/^Grey water fills every hollow/)).toBeInTheDocument();
-    expect(within(sheet).getByText(/^Low vaults of grey stone/)).toBeInTheDocument();
+    expect(within(level).getByRole('heading', { level: 3 })).toHaveTextContent('The Undercroft');
+    expect(within(level).getByText(/^Low vaults of grey stone/)).toBeInTheDocument();
+    // The adventure's words have no paper. A journal entry keeps its own.
+    expect(sheet.closest('[data-surface="paper"]')).toBeNull();
     // The sheet sits with the line for entering the dungeon, which names the place.
     expect(sheet.closest('li')?.textContent).toMatch(/^The party enters the priory on Corvane's Holm/);
   });
 
-  it("prints a lone place's text with no heading, because the line above names the place", () => {
+  it("heads a lone place's text with its name, and leaves out a place with no text", () => {
     renderWithTable(<Story />, { snapshot: arrivedSnapshot(arrival('  ', UNDERCROFT, '')) });
     const [sheet] = sheets();
-    if (sheet === undefined) throw new Error('No arrival sheet.');
-    expect(within(sheet).queryAllByRole('heading')).toHaveLength(0);
+    if (sheet === undefined) throw new Error('No text for the arrival.');
+    expect(sheets()).toHaveLength(1);
+    expect(within(sheet).getByRole('heading', { level: 3 })).toHaveTextContent('Level 1');
     expect(within(sheet).getByText(UNDERCROFT)).toBeInTheDocument();
   });
 
@@ -389,7 +394,7 @@ describe('FeedPanel', () => {
     if (snapshot.game) snapshot.game.arrival = arrival('Somewhere else entirely.', null);
     const first = renderWithTable(<Story />, { snapshot });
     const before = sheets().map((sheet) => sheet.textContent);
-    expect(before).toHaveLength(1);
+    expect(before).toHaveLength(2);
     expect(screen.queryByText('Somewhere else entirely.')).toBeNull();
     first.unmount();
     renderWithTable(<Story />, { snapshot: structuredClone(snapshot) });
@@ -405,7 +410,7 @@ describe('FeedPanel', () => {
     );
     const first = renderWithTable(<Story />, { snapshot: described });
     const text = screen.getByText('On still nights, a bell tolls.');
-    expect(text.closest('[data-surface="paper"]')?.parentElement).toBe(
+    expect(text.closest('[data-adventure-words]')?.parentElement?.parentElement).toBe(
       screen.getByText('The Drowned Bell').parentElement,
     );
     first.unmount();
@@ -418,7 +423,7 @@ describe('FeedPanel', () => {
     renderWithTable(<Story />, { snapshot: blank });
     const divider = screen.getByText('The Drowned Bell').parentElement;
     expect(divider?.textContent).toMatch(/Ruth started the game\./);
-    expect(divider?.querySelector('[data-surface="paper"]')).toBeNull();
+    expect(divider?.querySelector('[data-adventure-words]')).toBeNull();
   });
 
   it("opens a room's line to its level and its text, and keeps the level alone for a room with none (F-06, F-07)", async () => {
@@ -455,10 +460,10 @@ describe('FeedPanel', () => {
     const { user } = renderWithTable(<Story />, {
       snapshot: arrivedSnapshot(arrival(PRIORY, UNDERCROFT)),
     });
-    await user.click(screen.getByRole('button', { name: 'Search feed' }));
-    const search = screen.getByRole('searchbox', { name: 'Search loaded entries' });
+    await user.click(screen.getByRole('button', { name: 'Search the story' }));
+    const search = screen.getByRole('searchbox', { name: 'Search the story' });
     await user.type(search, 'furred');
-    const [sheet] = sheets();
+    const [, sheet] = sheets();
     expect(Array.from(sheet?.querySelectorAll('mark') ?? []).map((mark) => mark.textContent)).toEqual([
       'furred',
     ]);
@@ -561,8 +566,8 @@ describe('the Rolls view’s Yours for a referee', () => {
 
   async function yours(refereeLens: boolean) {
     const view = renderWithTable(<Story />, { snapshot: goblinAttack(), preferences: { refereeLens } });
-    const filter = screen.getByRole('radiogroup', { name: 'Filter feed' });
-    await view.user.click(within(filter).getByRole('radio', { name: /^Rolls/ }));
+    await view.user.click(screen.getByRole('button', { name: 'Filter the story: All' }));
+    await view.user.click(await screen.findByRole('menuitemradio', { name: 'Rolls' }));
     await view.user.click(screen.getByRole('radio', { name: 'Yours' }));
     return view;
   }

@@ -6,7 +6,7 @@ import type { BxvttClient } from '@bxvtt/shared/client';
 import type { GameState } from '@bxvtt/shared/protocol';
 import { expect, type Locator, type Page } from '@playwright/test';
 import type { Actor, Crew, PersonOptions } from './fixtures';
-import { enterDungeon, placeParty, send, setupTable, waitForGame, type MemberSpec } from './table';
+import { enterDungeon, placeParty, send, setupTable, waitForGame, type MemberSpec, openStory } from './table';
 
 /** A table with a referee (Ruth) and two players (Sam and Ann) in a game of The Drowned Bell. */
 export interface CombatTable {
@@ -324,8 +324,7 @@ export async function declareHold(page: Page, name: string): Promise<void> {
 
 /** The dock tab that shows the feed, and the feed's entries. */
 export async function openFeed(page: Page): Promise<Locator> {
-  await page.getByRole('tablist', { name: 'Table panels' }).getByRole('tab', { name: /^Feed/ }).click();
-  return page.getByRole('region', { name: 'Feed entries' });
+  return openStory(page);
 }
 
 /**

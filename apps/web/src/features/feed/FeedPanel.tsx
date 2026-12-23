@@ -98,7 +98,7 @@ export function FeedPanel() {
     setAtBottom,
     shown,
     opened,
-    wentToUnread,
+    wentToUnreadRef,
     unreadAfter,
     setUnreadAfter,
     seenSeq,
@@ -241,10 +241,10 @@ export function FeedPanel() {
 
   // Start at the unread divider when there is one, and go back to it when the feed is shown again.
   useEffect(() => {
-    if (wentToUnread.current || opened.unreadAfter === null) return;
-    wentToUnread.current = true;
+    if (wentToUnreadRef.current || opened.unreadAfter === null) return;
+    wentToUnreadRef.current = true;
     list.current?.scrollToKey('unread');
-  }, [opened.unreadAfter, wentToUnread]);
+  }, [opened.unreadAfter, wentToUnreadRef]);
   useEffect(() => {
     if (jumpToUnread > 0) list.current?.scrollToKey('unread');
   }, [jumpToUnread]);

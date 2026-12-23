@@ -14,6 +14,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- **The room and the story have a column of their own (`@bxvtt/web`):** While you play, the room the party stands in and the story of the game share a column at the left of the screen. The room's text and list no longer cover the map. The story replaces the **Feed** tab. Collapse the column to give the map more space. On a phone, the room stays in the panel over the map, and the story is a tab.
+- **How the story reads (`@bxvtt/web`):** The adventure's own words are in the book's type, and what the game reports is in plain type. Lines that differ only in the member are one line. A brass rule marks what your last action brought. Saves no longer have a line. The filters are **All**, **Rolls**, and **Messages**, in a menu.
+- **Marks on what changed (`@bxvtt/web`):** When a room, or something in it, reads differently from the last time your browser showed it, it has a **Changed** badge. A thing that wasn't there before has a **New** badge.
+- **A Map menu (`@bxvtt/web`):** The map's look, the pins, the small map, and **Fit the map** are in one **Map** menu. The small map starts closed. **Torchlit** is the look for a browser that hasn't chosen one. A player's map no longer has a **Player view** badge.
+- **New journal entries (`@bxvtt/web`):** An entry gets a note over the map only while the story is out of view.
+- **When a rest ends (`@bxvtt/shared`):** The line for a rest says when it ended, such as "The party rests until Day 1, 16:00."
 - **Visitor addresses behind a proxy (`@bxvtt/server`):** If you run bxvtt behind your own proxy or a named Cloudflare Tunnel, set the new `BXVTT_TRUSTED_PROXY` to `cloudflare` or `x-forwarded-for`. The server uses a forwarded address for its limits on attempts only when this setting names the proxy. Without it, everyone behind the proxy shares one address. `npm run share` sets it for you.
 - **The limit of 20 signed-in browsers (`@bxvtt/server`):** Signing in at one more browser signs out the one you haven't used for the longest time. It signed out the one that signed in first.
 - **A browser signed out from another one (`@bxvtt/web`):** The browser says whether another browser signed it out or you signed in on too many browsers, and how to get back to your games.

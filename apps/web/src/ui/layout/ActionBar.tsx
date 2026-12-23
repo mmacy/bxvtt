@@ -56,7 +56,7 @@ function widthOf(elements: readonly HTMLElement[], gap: number): number {
 }
 
 /**
- * Fits the bar's items into its width. It first shows every item in full, then hides the labels of buttons that
+ * Fits the bar's items into its width. It first shows every item in full, then hides the shortcut keys, then the labels of buttons that
  * have an icon, then hides the brief labels (`BRIEF_LABEL`), and then moves items from the end into the "More" menu. A button that keeps its label (`KEEP_LABEL`)
  * goes last: only when it doesn't fit beside "More" does the bar hide its label too and start again. It reads layout
  * synchronously and writes only attributes the components don't render, so nothing paints between the steps.
@@ -79,6 +79,8 @@ function fitItems(container: HTMLElement, more: HTMLElement | null): HTMLElement
   const available = container.clientWidth;
   if (available <= 0 || widthOf(shown, gap) <= available + SLACK) return [];
 
+  container.setAttribute('data-density', 'snug');
+  if (widthOf(shown, gap) <= available + SLACK) return [];
   container.setAttribute('data-density', 'compact');
   if (widthOf(shown, gap) <= available + SLACK) return [];
   if (shown.some((item) => item.hasAttribute(BRIEF_LABEL))) {
@@ -197,7 +199,7 @@ export interface ActionBarProps {
 
 /**
  * Contextual actions under the stage. Arrow keys move between actions. When the actions don't fit, the bar hides
- * the labels of buttons that have an icon (each keeps its accessible name), and then moves actions from the end
+ * their shortcut keys, then the labels of buttons that have an icon (each keeps its accessible name), and then moves actions from the end
  * into a "More actions" menu. An `ActionBarItem` with `keepLabel` keeps its label the longest, and one with
  * `shortLabel` shows the short label first. One with `briefLabel` shows that while every button still fits.
  */

@@ -139,7 +139,7 @@ function watchPage(page: Page, actor: { issues: string[]; received: string[]; re
  */
 export async function readFeedLines(page: Page): Promise<string[]> {
   if (page.isClosed()) return [];
-  const feed = page.getByRole('region', { name: 'Feed entries' });
+  const feed = page.getByRole('region', { name: 'Story' });
   if ((await feed.count()) === 0) return [];
   return feed.first().evaluate(async (element) => {
     const lines = new Set<string>();

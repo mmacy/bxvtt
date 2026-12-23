@@ -13,6 +13,7 @@ import type { Actor } from './support/fixtures';
 import { combatTable, encounterPanel, stepParty, walkIntoGuardroom } from './support/combat';
 import { expect, expectNoRawText, readFeedLines, test } from './support/fixtures';
 import {
+  openMapMenu,
   clickSquare,
   dungeonMap,
   dungeonTable,
@@ -34,7 +35,7 @@ import {
 } from './support/map';
 import type { GameState } from '@bxvtt/shared/protocol';
 import { searchFor } from './support/party-actions';
-import { enterDungeon, openTable, placeParty, send, setupTable } from './support/table';
+import { enterDungeon, openTable, placeParty, send, setupTable, openStory } from './support/table';
 
 const PRIORY = 'priory';
 
@@ -176,7 +177,7 @@ async function feedLines(page: Page): Promise<string[]> {
   // On a phone the table's panels sit behind a button.
   const panels = page.getByRole('button', { name: 'Open table panels' });
   if (await panels.isVisible()) await panels.click();
-  await page.getByRole('tab', { name: /^Feed/ }).click();
+  await openStory(page);
   return readFeedLines(page);
 }
 
@@ -1002,18 +1003,22 @@ test.describe('exploration', () => {
     await sam.page.waitForTimeout(400);
 
     // Each map style applies and survives a reload.
-    const styles = sam.page.getByRole('radiogroup', { name: 'Map style' });
-    for (const name of ['Torchlit map', 'Parchment map', 'Blueprint map']) {
+    const pick = async (name: string) =>
+      (await openMapMenu(sam.page)).getByRole('menuitemradio', { name }).click();
+    const expectChosen = async (name: string) => {
+      await expect((await openMapMenu(sam.page)).getByRole('menuitemradio', { name })).toBeChecked();
+      await sam.page.keyboard.press('Escape');
+    };
+    await expectChosen('Torchlit');
+    for (const name of ['Blueprint', 'Parchment', 'Torchlit']) {
       const before = await mapPatch(sam.page, 0, 0);
-      await styles.getByRole('radio', { name }).click();
-      await expect(styles.getByRole('radio', { name })).toBeChecked();
+      await pick(name);
+      await expectChosen(name);
       await expect.poll(async () => (await mapPatch(sam.page, 0, 0)).equals(before)).toBe(false);
     }
-    await styles.getByRole('radio', { name: 'Parchment map' }).click();
+    await pick('Parchment');
     await sam.page.reload();
-    await expect(
-      sam.page.getByRole('radiogroup', { name: 'Map style' }).getByRole('radio', { name: 'Parchment map' }),
-    ).toBeChecked();
+    await expectChosen('Parchment');
   });
 
   test('a reload in the middle of the dungeon brings back the map, the scene, and the light', async ({

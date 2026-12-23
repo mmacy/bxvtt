@@ -202,10 +202,10 @@
 
 .chromeSide {
   position: absolute;
-  top: 50%;
+  /* Below the map's bar, where the panel of a fight leaves the most room. */
+  top: calc(var(--space-3) + 76px);
   right: var(--space-3);
   z-index: var(--z-raised);
-  transform: translateY(-50%);
 }
 
 .cameraControls {

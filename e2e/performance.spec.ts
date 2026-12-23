@@ -12,7 +12,8 @@ import type { AdventureDocument } from '@bxvtt/shared/protocol';
 import { PROD, REPO_ROOT } from './support/env';
 import { expect, test } from './support/fixtures';
 import { stagedTable } from './support/states';
-import { openTable, setupTable } from './support/table';
+import { openTable, setupTable, openStory } from './support/table';
+import { scenePanel } from './support/map';
 
 async function report(testInfo: TestInfo, name: string, value: unknown): Promise<void> {
   const body = JSON.stringify(value, null, 2);
@@ -108,7 +109,7 @@ test.describe('performance', () => {
     const coldStarted = Date.now();
     await page.goto(staged.path);
     await expect(page.getByRole('button', { name: 'Search' })).toBeEnabled({ timeout: 30_000 });
-    await expect(page.getByRole('region', { name: 'Scene panel' })).toBeVisible();
+    await expect(scenePanel(page)).toBeVisible();
     const coldMs = Date.now() - coldStarted;
     const coldTransferKb = await page.evaluate(() =>
       Math.round(
@@ -126,7 +127,7 @@ test.describe('performance', () => {
       await page.goto(staged.path);
       await expect(page.getByRole('application', { name: /^Dungeon map/ })).toBeVisible({ timeout: 30_000 });
       await expect(page.getByRole('button', { name: 'Search' })).toBeEnabled({ timeout: 30_000 });
-      await expect(page.getByRole('region', { name: 'Scene panel' })).toBeVisible();
+      await expect(scenePanel(page)).toBeVisible();
       samples.push(Date.now() - started);
       navigation = await page.evaluate(() => {
         const entry = performance.getEntriesByType('navigation')[0] as
@@ -250,8 +251,8 @@ test.describe('performance', () => {
     const { page } = sam;
     const opened = Date.now();
     await page.goto(staged.path);
-    await page.getByRole('tab', { name: /^Feed/ }).click();
-    const feed = page.getByRole('region', { name: 'Feed entries' });
+    await openStory(page);
+    const feed = page.getByRole('region', { name: 'Story' });
     await expect(feed).toContainText(`Message ${total}:`, { timeout: 30_000 });
     const openMs = Date.now() - opened;
 

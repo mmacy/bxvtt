@@ -24,8 +24,8 @@ You decide everything outside strict mechanics:
 
 Your top bar includes a **Referee lens** switch (`Shift+L`).
 
-- **Lens on (default):** Displays the full dungeon map (including unvisited areas, secret doors, monster markers, treasure, traps, and `R1`/`R2` referee pins), adds the **Referee** tab (`Alt+4`) to the dock, reveals exact monster hit points and referee controls on encounter and battle overlays, and adds secret rolls and referee events (plus a **Hidden from players** filter) to the **Feed**.
-- **Lens off:** Renders the table strictly as a player sees it, hiding unmapped rooms, referee pins, hidden feed entries, and referee tools so you can control a character without spoilers.
+- **Lens on (default):** Displays the full dungeon map (including unvisited areas, secret doors, monster markers, treasure, traps, and `R1`/`R2` referee pins), adds the **Referee** tab (`Alt+4`) to the dock, reveals exact monster hit points and referee controls on encounter and battle overlays, and adds secret rolls and referee events (plus a **Hidden from players** filter) to the story.
+- **Lens off:** Renders the table strictly as a player sees it, hiding unmapped rooms, referee pins, hidden story entries, and referee tools so you can control a character without spoilers.
 
 A game that starts on a dungeon added unread starts your lens off once. See [Add a dungeon unread](lobby-and-setup.md#add-a-dungeon-unread).
 
@@ -81,9 +81,9 @@ Type in **Find in this adventure** to list the pages, rooms, NPCs, and factions 
 
 ### Place the adventure module beside the map
 
-In a window 1280 pixels wide or wider, the module opens as a pane beside the map, between the tool rail and the dock. The map, the dock, and the action bar stay usable, and selecting outside the pane doesn't close it. The pane makes the map narrower, and a narrow map shows less: the minimap folds into a **Show minimap** button, the level and light controls move to a bar at the bottom left, and the action bar shows fewer actions and puts the rest under **More**. In a window narrower than 1280 pixels, the module opens as a drawer over the page instead, and selecting outside the drawer closes it.
+When the window has room, the module opens as a pane beside the map, between the tool rail and the dock. With the dock at its default width, the window needs 1512 pixels, or 1280 pixels when the page column or the dock is collapsed. The map, the dock, and the action bar stay usable, and selecting outside the pane doesn't close it. The pane makes the map narrower, and a narrow map shows less: the action bar shows fewer actions and puts the rest under **More**. In a narrower window, the module opens as a drawer over the page instead, and selecting outside the drawer closes it.
 
-Close the pane with `Esc` while focus is in it, with **Close the adventure module** in its header, or with `Shift+M`. Focus returns to what had it when you opened the module, such as the status strip's button. If you resize the window across 1280 pixels while the module is open, it keeps its page, your find, and your place on the page. If focus is outside the module when the window gets narrower, the module closes, and it opens at the same page next time.
+Close the pane with `Esc` while focus is in it, with **Close the adventure module** in its header, or with `Shift+M`. Focus returns to what had it when you opened the module, such as the status strip's button. If you resize the window past that width while the module is open, it keeps its page, your find, and your place on the page. If focus is outside the module when the window gets narrower, the module closes, and it opens at the same page next time.
 
 **Resize the adventure module** is the bar between the pane and the map. Drag it, or focus it and use the keyboard:
 
@@ -96,13 +96,13 @@ The pane never leaves the map narrower than 338 pixels. A width between that lim
 
 Nothing uncovers the map on its own: an encounter, the party moving, or a ping leaves it covered, and the referee panel's **Now** tab and status strip show them. A screen reader still announces the party's arrival while the pane covers the map. When you act on the map yourself, the map shows first, at the width **Show map** gives. Choosing a map tool on the rail (measure, draw, erase, and the others), **Center map on party**, and a **Show on map** button each do this.
 
-The pane starts 520 pixels wide. With the dock at its default width in a window 1440 pixels wide, that leaves the map 486 pixels. If you made the window narrower than the width you chose, the pane takes the widest width that leaves room and doesn't change what the browser stored.
+The pane starts 520 pixels wide. With the dock at its default width and the page column collapsed in a window 1440 pixels wide, that leaves the map 434 pixels. If you made the window narrower than the width you chose, the pane takes the widest width that leaves room and doesn't change what the browser stored.
 
 ## Read what the players read and what only you read
 
 A room's key under **Now** and **Key**, and each treasure and feature in it, shows two kinds of text in two looks:
 
-- **Text the players read:** The room's or the feature's description, on parchment in the same typeface as the players' scene panel. A player reads a room's description when the party enters the room, and a feature's description once the feature comes into the party's sight, so a feature's description never names what a treasure holds or a trap the party hasn't found. The parchment has no heading. A screen reader names it "Players read".
+- **Text the players read:** The room's or the feature's description, on parchment in the same typeface as the players' room. A player reads a room's description when the party enters the room, and a feature's description once the feature comes into the party's sight, so a feature's description never names what a treasure holds or a trap the party hasn't found. The parchment has no heading. A screen reader names it "Players read".
 - **Referee notes:** What the adventure's author wrote for you alone, such as what the monsters in a room are doing, what a chest holds, or how a trap is hidden. The notes sit under a whistle and the label **Referee notes**, beside a rule in the referee's colour. Players never receive them.
 
 A room's notes follow its text for the players, before its monsters, treasure, and features. A room or a feature with no text of a kind shows nothing for it, with no empty box. On **Now**, a text for the players that runs past eight lines shows its first eight, with the last one fading, and **Show more** opens the rest. **Show less** closes it again. A text you open stays open while the party stays in the room, even when you switch tabs or close the panels, and moving the party to another room closes it. Referee notes on **Now** show in full, and **Key** shows every text in full.
@@ -111,17 +111,17 @@ A room's notes follow its text for the players, before its monsters, treasure, a
 
 A treasure also shows **Still here** or **Emptied** beside its label and lists its contents after the notes, and a trap shows **Not found**, **Found**, **Sprung**, or **Disarmed**, which is what the players know of it. On the referee map, the tooltip of a treasure shows its description, what it holds (**Holds:**), the first 120 characters of its referee notes (**Referee notes:**), and **Unseen by the party.** until the party has seen it.
 
-The scene panel always shows what the players see, even with the **Referee lens** on, so it never shows referee notes.
+The room at the top of the page column always shows what the players see, even with the **Referee lens** on, so it never shows referee notes.
 
 ## Follow the party to a new place
 
 **Now** never opens by itself, because you might be in the middle of a form on another tab. When the party moves to another room, to open ground outside every room, to another level, or to town while another tab of the referee panel is open, a dot appears on the **Now** tab. A screen reader reads the tab as "Current location, party moved", or "Now, party moved" when the tabs show their labels. The dot clears when you open **Now**, and it doesn't appear while **Now** is open.
 
-When the party first enters a dungeon or a level, the players' scene panel shows the text for the players on a sheet, the dungeon's text and then the level's, each under its name. **Now** shows the same sheet above the room's key, so you read what the players read for as long as the players' panel shows it. A sheet with one text still shows its name. Each place's text that runs past eight lines shows its first eight, and **Show more** opens the rest. If the party lands in a room that has its own text, the room's text follows the sheet.
+When the party first enters a dungeon or a level, the players' story shows the dungeon's text and then the level's, each under its name. **Now** shows the same texts on a sheet above the room's key. A sheet with one text still shows its name. Each place's text that runs past eight lines shows its first eight, and **Show more** opens the rest. If the party lands in a room that has its own text, the room's text follows the sheet.
 
 When the party first enters a dungeon whose author wrote referee notes for it, the dungeon's notes show under the dungeon's name, directly above the level's block, and run to four lines before **Show more**. They have no **Referee notes** label, because the dungeon's name heads them. A dungeon with no name is headed "The dungeon".
 
-The sheet and the dungeon's notes leave **Now** when the party moves to another room or level or leaves the dungeon, and **Now** goes back to the room's text alone. The players find an arrival's text again in the feed, under the line that says the party arrived, and in their journal.
+The sheet and the dungeon's notes leave **Now** when the party moves to another room or level or leaves the dungeon, and **Now** goes back to the room's text alone. The players find an arrival's text again in the story, under the line that says the party arrived, and in their journal.
 
 ## Read a level's notes
 
@@ -151,7 +151,7 @@ A part with no text doesn't show.
 3. Optionally, type who gives the hook in **From**, such as "Mother Aldis". The players read "From Mother Aldis" above the entry. Leave it blank for no speaker.
 4. Select **Add to journal**. **Cancel** or `Escape` closes the dialog and adds nothing.
 
-The players read the entry in their journal and in the feed. The hook then shows **In journal** in place of its button, for every referee at the table, even when you changed its words. If you restore a save made before you added the hook, the hook offers **Add to journal** again. To write any other journal entry, use **Add a journal entry** in **Act**.
+The players read the entry in their journal and in the story. The hook then shows **In journal** in place of its button, for every referee at the table, even when you changed its words. If you restore a save made before you added the hook, the hook offers **Add to journal** again. To write any other journal entry, use **Add a journal entry** in **Act**.
 
 ## Read a level's name
 
@@ -199,15 +199,15 @@ In a dungeon rolled with **Roll a dungeon**, the game states what the dice put i
 
 A room trap in the room's key, and a treasure trap under its treasure, has a control with **Armed**, **Disarmed**, and **Sprung**. It shows the state the game records, and choosing another state sends the ruling at once. Use it for a ruling the rules can't model, such as a pressure plate wedged with a spike. The trap doesn't need to be near the party, and nothing rolls.
 
-- **Disarmed** and **Sprung** change what the players see only for a trap they know of. Their scene panel and the doors of the room show **Trap disarmed** or **Trap sprung**, and their feed shows no line, because the game sends players no event for your ruling. A trap they never met stays unknown to them, and its badge in your key reads **Not found**.
-- **Armed** makes the party forget a trap they found. Their scene panel and the doors of the room show no trap, and each member gets back the search that found it. The control says so while the party knows of the trap and the control isn't on **Armed**.
-- Only you see your own line in the feed, such as "The referee disarms the trap in the scriptorium." The game refuses a ruling on a room or cache that has no trap, and the refusal shows under the control.
+- **Disarmed** and **Sprung** change what the players see only for a trap they know of. The room they see and its doors show **Trap disarmed** or **Trap sprung**, and their story shows no line, because the game sends players no event for your ruling. A trap they never met stays unknown to them, and its badge in your key reads **Not found**.
+- **Armed** makes the party forget a trap they found. The room they see and its doors show no trap, and each member gets back the search that found it. The control says so while the party knows of the trap and the control isn't on **Armed**.
+- Only you see your own line in the story, such as "The referee disarms the trap in the scriptorium." The game refuses a ruling on a room or cache that has no trap, and the refusal shows under the control.
 
 For a trap room in a rolled dungeon, a line between the trap's text and the control names the SRD's example trap for the room, such as "Example trap: Falling block". It shows with the **Referee lens** on, and players never receive it.
 
 ### Rule on a trap the party doesn't see
 
-Under the three states, **The party sees it** is checked. Clear it before you choose a state to change the trap without the party seeing it. The party's scene panel, doors, and map keep showing the trap as the party last saw it. The box is checked again after each ruling, so a ruling that the party doesn't see is always a choice you make.
+Under the three states, **The party sees it** is checked. Clear it before you choose a state to change the trap without the party seeing it. The party's room, doors, and map keep showing the trap as the party last saw it. The box is checked again after each ruling, so a ruling that the party doesn't see is always a choice you make.
 
 While what the party last saw differs from the state you set, a line under the control says what they believe, such as "The party last saw it armed."
 
@@ -232,7 +232,7 @@ The field sends your expression as you type it, and the game decides whether it 
 
 ### Rule on a monster group's morale
 
-A monster group's heading in the monster roster has a **Morale** button. The roster is under **Monsters and referee tools** on the encounter panel and the battle board. **Morale** opens a small form where you enter a score from 2 to 12 and select **Set morale** (or press Enter in the field), so the group checks that score in place of its own. While a ruling stands, the heading shows a **Morale** badge with the score, and the form offers **Clear ruling**. A group that has escaped has no **Morale** button. The players never see your ruling. Your feed line reads "The referee sets the goblins' morale to 9." or "The referee clears the ruling on the goblins' morale."
+A monster group's heading in the monster roster has a **Morale** button. The roster is under **Monsters and referee tools** on the encounter panel and the battle board. **Morale** opens a small form where you enter a score from 2 to 12 and select **Set morale** (or press Enter in the field), so the group checks that score in place of its own. While a ruling stands, the heading shows a **Morale** badge with the score, and the form offers **Clear ruling**. A group that has escaped has no **Morale** button. The players never see your ruling. Your story line reads "The referee sets the goblins' morale to 9." or "The referee clears the ruling on the goblins' morale."
 
 ## Run retainers and companions
 
@@ -244,7 +244,7 @@ A retainer is someone a player character hired in town. The employer's player gi
 
 A retainer's item shows their employer, their pay, what the party owes them, and the experience they keep. The players never see their loyalty score, which the item's title shows.
 
-- **Check loyalty:** Enter a **Modifier** and select **Check loyalty**. The game rolls, and a retainer who fails deserts. The roll is in your feed and not in the players'.
+- **Check loyalty:** Enter a **Modifier** and select **Check loyalty**. The game rolls, and a retainer who fails deserts. The roll is in your story and not in the players'.
 - **Set terms:** Changes the employer, the loyalty, the pay, or the share of experience, and marks a retainer as deserting. The form sends only what you changed. While it's open, the other fields keep up with the game, such as when the party pays what it owes.
 - **Take control** and **Give control:** Moves the retainer's orders from the employer's player to you, and back.
 - **Make player character:** Turns the retainer into a player character, who no longer works for anyone. You confirm it first.
@@ -274,7 +274,7 @@ When a companion is disguised, bxvtt asks you to confirm before you hand them to
 Each of these sits where you read the thing in **Key**, or in **Now** for the room the party is in.
 
 - **Clear room:** An unresolved room with keyed monsters has **Clear room** beside **Spawn**. It asks first, because the monsters leave for good and no command brings them back. After you confirm, the room's badge reads **Resolved**, and a line marked **Referee only.** says so. The game refuses to clear a room while an encounter from that room is open. Clearing also ends the monsters' guard over the room's treasure.
-- **Reveal and Hide:** A treasure or a way out that the author hid has a **Hidden** badge, which reads **Hidden, found** once the party has found it. **Reveal** marks it found, and the players' map and scene show it at once. **Hide** marks it not found, and the party can search for it again. The players get no feed line for either ruling.
+- **Reveal and Hide:** A treasure or a way out that the author hid has a **Hidden** badge, which reads **Hidden, found** once the party has found it. **Reveal** marks it found, and the players' map and scene show it at once. **Hide** marks it not found, and the party can search for it again. The players get no story line for either ruling.
 - **Stuck:** A door shows **Stuck** until something frees it, and **Unstuck** after that. **Unstick** frees it, and **Make it stick** undoes that. On the map, right-click the door and use **Stuck** under **Set door state**. Whether a door that the party forces stays free depends on the house rule **Doors stay unstuck** (see [Rules of play](lobby-and-setup.md#rules-of-play)).
 - **Held and Wizard locked:** A door shows **Held** while a *hold portal* keeps it shut, with the time the hold ends on the line below, and **Wizard locked** while a *wizard lock* is on it. A badge reads in the magic color when the party knows of the spell, and in the referee color when only you know. **End hold** and **Lift wizard lock** end them. To place a hold or a lock, use **Change a door** in **Act**.
 

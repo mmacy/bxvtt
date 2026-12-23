@@ -9,8 +9,6 @@ export interface JournalHandoutProps {
   speaker: string | null;
   /** A note after the label, such as the time the feed says the entry was written. */
   detail?: string;
-  /** The game time of the entry, for the story of a person alone, where no heading over the entry shows it. */
-  time?: ReactNode;
   /** Words to mark in the speaker and the text, for a search. */
   highlight?: string;
   className?: string;
@@ -21,7 +19,7 @@ export interface JournalHandoutProps {
  * when the entry has one) above the entry's text. The feed, the journal note at the top of the stage, and a fight's
  * summary all show an entry with it, so an entry looks the same wherever it shows.
  */
-export function JournalHandout({ text, speaker, detail, time, highlight, className }: JournalHandoutProps) {
+export function JournalHandout({ text, speaker, detail, highlight, className }: JournalHandoutProps) {
   const who = speaker?.trim() ?? '';
   return (
     <Parchment variant="plain" className={cx(styles.handout, className)}>
@@ -34,7 +32,6 @@ export function JournalHandout({ text, speaker, detail, time, highlight, classNa
           </span>
         )}
         {detail !== undefined && <span>{detail}</span>}
-        {time}
       </p>
       <Prose text={text} variant="feed" highlight={highlight} />
     </Parchment>

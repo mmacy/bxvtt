@@ -59,9 +59,9 @@ export async function expectPartyAt(page: Page, x: number, y: number): Promise<v
   await expect(page.getByText(new RegExp(`^The party is at ${x}, ${y},`)).first()).toBeAttached();
 }
 
-/** The scene panel: where the party stands and what is there. */
+/** What the party finds where it stands: the room at the head of the page column, or the scene panel on a phone. */
 export function scenePanel(page: Page): Locator {
-  return page.getByRole('region', { name: 'Scene panel' });
+  return page.locator('[data-room]').or(page.getByRole('region', { name: 'Scene panel' }));
 }
 
 /**
@@ -72,6 +72,8 @@ export function scenePanel(page: Page): Locator {
 export async function openScene(page: Page): Promise<void> {
   const scene = scenePanel(page);
   await expect(scene).toBeVisible();
+  // The room in the page column doesn't fold on its own.
+  if ((await page.locator('[data-room]').count()) > 0) return;
   const expand = scene.getByRole('button', { name: 'Expand' });
   if (await expand.isVisible()) await expand.click();
   await expect(scene.getByRole('button', { name: 'Collapse' })).toBeVisible();
@@ -85,6 +87,19 @@ export function partyActions(page: Page): Locator {
 /** The toolbar above the map: the level, the map style, the Pins list, and the light indicator. */
 export function mapOptions(page: Page): Locator {
   return page.getByRole('toolbar', { name: 'Map view options' });
+}
+
+/** Opens the **Map** menu, with the map's look, the pins, and the small map, and returns it. */
+export async function openMapMenu(page: Page): Promise<Locator> {
+  await mapOptions(page).getByRole('button', { name: 'Map', exact: true }).click();
+  const menu = page.getByRole('menu', { name: 'Map' });
+  await expect(menu).toBeVisible();
+  return menu;
+}
+
+/** Shows the small map, or puts it away, from the **Map** menu. */
+export async function toggleSmallMap(page: Page): Promise<void> {
+  await (await openMapMenu(page)).getByRole('menuitemcheckbox', { name: 'Small map' }).click();
 }
 
 /** The light indicator's status, which states the party's light in a full sentence. */

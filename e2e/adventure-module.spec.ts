@@ -7,7 +7,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './support/fixtures';
 import { BELL_TEXT_MARKERS, findLeaks } from './support/privacy';
-import { ADVENTURES, enterDungeon, openTable, setupTable, waitForGame } from './support/table';
+import { ADVENTURES, enterDungeon, openTable, setupTable, waitForGame, openStory } from './support/table';
 
 /** The pane's width at its default, and the splitter's bounds at 1440 px with the dock at 380 px. */
 const PANE = { default: 520, min: 360, covered: 1440 - 52 - 380 - 2 };
@@ -198,7 +198,7 @@ test('in play the module is a pane beside the map from 1280 px, with a splitter,
     expect(await width(stage)).toBe(PANE.covered - PANE.default);
     // The map and the dock stay usable: a click on either leaves the module open.
     await stage.click({ position: { x: 40, y: 40 } });
-    await page.getByRole('tablist', { name: 'Table panels' }).getByRole('tab', { name: 'Feed' }).click();
+    await openStory(page);
     await expect(module).toBeVisible();
     await page.getByRole('tablist', { name: 'Table panels' }).getByRole('tab', { name: 'Party' }).click();
     await expect(module).toBeVisible();
