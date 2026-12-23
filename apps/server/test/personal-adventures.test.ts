@@ -1,0 +1,525 @@
+import { readFile } from 'node:fs/promises';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { BxvttClient, BxvttProblemError } from '@bxvtt/shared/client';
+import { PlayableAdventure } from '@bxvtt/shared/protocol';
+import type { GameState, StoredCharacter } from '@bxvtt/shared/protocol';
+import { BxapiProblem } from '../src/bxapi';
+import { authoredIdsAdventure } from './authored-ids-adventure';
+import type { TestServer, TestUser } from './helpers';
+import {
+  BXAPI_URL,
+  connect,
+  createCharacter,
+  createTable,
+  createUser,
+  startServer,
+  viewHere,
+  waitFor,
+} from './helpers';
+
+const BARROW = 'builtin-barrow';
+
+/** A small adventure of the test's own. */
+function adventureFile(name: string, more: Record<string, unknown> = {}) {
+  return {
+    kind: 'adventure',
+    schema_version: 5,
+    engine_version: '2.36.0',
+    payload: {
+      name,
+      description: 'Smoke rises from a kiln that nobody lit.',
+      hooks: ['The potter pays for an answer.', 'The clay is worth more than it was.'],
+      party: { min_level: 1, max_level: 2, min_size: 3, max_size: 6 },
+      town: { name: 'Ashby', description: 'A village of potters.', referee_notes: 'The potter lies.' },
+      dungeons: [
+        {
+          id: 'kiln',
+          name: 'The Hollow Kiln',
+          levels: [
+            {
+              number: 1,
+              width: 2,
+              height: 1,
+              entrance: [0, 0],
+              areas: [{ id: 'vault', name: 'The Glazed Vault', cells: [[1, 0]] }],
+            },
+          ],
+        },
+      ],
+      ...more,
+    },
+  };
+}
+
+/** Runs a request that the server must refuse, and returns the problem. */
+async function refused(request: Promise<unknown>): Promise<BxvttProblemError['problem']> {
+  try {
+    await request;
+  } catch (error) {
+    if (error instanceof BxvttProblemError) return error.problem;
+    throw error;
+  }
+  throw new Error('The server accepted a request that it should have refused.');
+}
+
+/** The rules of a client that has no more members than these. */
+const PROBLEM_MEMBERS = ['code', 'detail', 'reason', 'request_id', 'status', 'title', 'type'];
+
+describe('the adventures that belong to a person', () => {
+  let server: TestServer;
+  let alice: TestUser;
+  let bob: TestUser;
+
+  /** Whether bxapi still has an adventure. */
+  const inBxapi = async (id: string): Promise<boolean> => {
+    try {
+      await server.server.ctx.bxapi.get(`/v1/adventures/${id}`);
+      return true;
+    } catch (error) {
+      if (error instanceof BxapiProblem && error.status === 404) return false;
+      throw error;
+    }
+  };
+  const ownIds = async (user: TestUser) =>
+    (await user.client.listPlayableAdventures()).items
+      .filter((each) => each.source !== 'included')
+      .map((each) => each.id);
+  const createGame = (user: TestUser, adventure_id: string) =>
+    user.client.createTable({ kind: 'no_referee', adventure_id });
+
+  beforeAll(async () => {
+    server = await startServer(
+      {},
+      { 'kiln.json': JSON.stringify(adventureFile('The Kiln That Comes With It')) },
+    );
+    alice = await createUser(server, 'Alice');
+    bob = await createUser(server, 'Bob');
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  afterAll(async () => {
+    await server.close();
+  });
+
+  it('shows the server’s adventures to a visitor, with only what a player may read', async () => {
+    const visitor = new BxvttClient({ baseUrl: server.url });
+    const { items } = await visitor.listPlayableAdventures();
+    expect(items.map((each) => each.id)).toEqual(expect.arrayContaining([BARROW, 'sample:kiln']));
+    for (const item of items) {
+      // The schema is strict, so this fails for a field that it doesn't name.
+      expect(PlayableAdventure.parse(item)).toMatchObject({ source: 'included', added_at: null });
+      expect(await visitor.getPlayableAdventure(item.id)).toEqual(item);
+    }
+    expect(JSON.stringify(items)).not.toContain('Hollow Kiln');
+    expect((await refused(visitor.getPlayableAdventure('sample:none'))).code).toBe('not_found');
+    // A visitor can do nothing else, and a wrong token is refused.
+    expect((await refused(visitor.addPlayableAdventure(adventureFile('No')))).code).toBe('unauthorized');
+    const stranger = new BxvttClient({ baseUrl: server.url, token: 'wrong' });
+    expect((await refused(stranger.listPlayableAdventures())).code).toBe('unauthorized');
+  });
+
+  it('adds a file once, keeps it from everyone else, and answers with named fields alone', async () => {
+    const file = adventureFile('The Kiln under Ashby Row', { colour: 'red', size: 3 });
+    alice.received.length = 0;
+    // The same file twice at once makes one adventure.
+    const [one, two] = await Promise.all([
+      alice.client.addPlayableAdventure(file),
+      alice.client.addPlayableAdventure(file),
+    ]);
+    expect([one.added, two.added].sort()).toEqual([false, true]);
+    expect(two.adventure).toEqual(one.adventure);
+    expect(one.adventure).toEqual({
+      id: expect.stringMatching(/^adv_/),
+      source: 'added',
+      name: 'The Kiln under Ashby Row',
+      description: 'Smoke rises from a kiln that nobody lit.',
+      hooks: ['The potter pays for an answer.', 'The clay is worth more than it was.'],
+      party: { min_level: 1, max_level: 2, min_size: 3, max_size: 6 },
+      town: { name: 'Ashby', description: 'A village of potters.' },
+      added_at: expect.any(String),
+      ignored_fields: 2,
+    });
+    const { id } = one.adventure;
+    expect(await alice.client.getPlayableAdventure(id)).toEqual(one.adventure);
+    expect((await alice.client.listPlayableAdventures()).items[0]).toEqual(one.adventure);
+    expect(alice.received.join()).not.toMatch(/Hollow Kiln|Glazed Vault|potter lies|dungeons|colour/);
+
+    expect(await ownIds(bob)).toEqual([]);
+    expect((await refused(bob.client.getPlayableAdventure(id))).code).toBe('not_found');
+    expect((await refused(bob.client.removePlayableAdventure(id))).code).toBe('not_found');
+    expect((await refused(createGame(bob, id))).code).toBe('not_found');
+    // Bob's own copy of the file is another adventure.
+    const bobs = await bob.client.addPlayableAdventure(file);
+    expect(bobs.added).toBe(true);
+    expect(bobs.adventure.id).not.toBe(id);
+  });
+
+  it('stays out of a table with a referee', async () => {
+    const { adventure } = await alice.client.addPlayableAdventure(adventureFile('Not at a table'));
+    const table = await createTable(alice, []);
+    const character = await createCharacter(alice, 'Wren', 'fighter', 21, table.id);
+    await alice.client.addToRoster(table.id, character.id);
+    const listed = (await alice.client.listAdventures(table.id)).items.map((each) => each.id);
+    expect(listed).not.toContain(adventure.id);
+    const start = alice.client.startGame(table.id, { adventure_id: adventure.id });
+    expect((await refused(start)).code).toBe('not_found');
+    expect((await refused(alice.client.getAdventureBook(table.id, adventure.id))).code).toBe('not_found');
+  });
+
+  it('refuses a file with a reason and a count, and names nothing in it', async () => {
+    const before = await ownIds(alice);
+    alice.received.length = 0;
+    const add = (file: unknown) => refused(alice.client.addPlayableAdventure(file));
+    for (const file of [
+      [],
+      'text',
+      7,
+      {},
+      { kind: 'party', payload: {} },
+      { kind: 'adventure', payload: 3 },
+    ]) {
+      const problem = await add(file);
+      expect(problem).toMatchObject({
+        code: 'content_invalid',
+        detail: "This file isn't an adventure.",
+        reason: 'not_adventure',
+      });
+      expect(Object.keys(problem).sort()).toEqual(PROBLEM_MEMBERS);
+    }
+    const members = [...PROBLEM_MEMBERS, 'problem_count'].sort();
+    // Two values of the wrong type, which bxapi counts.
+    const vault = { id: 'vault', name: 'The Glazed Vault', cells: [[1, 0]], trap: 'Glazed Vault' };
+    const level = { number: 1, width: 2, height: 1, entrance: [0, 0], areas: [vault] };
+    const dungeons = [{ id: 'kiln', name: 'The Hollow Kiln', levels: [level] }];
+    const two = await add(adventureFile('Broken', { dungeons, hooks: [7] }));
+    expect(two).toMatchObject({
+      code: 'content_invalid',
+      detail: "This adventure can't be played. It has 2 problems. Ask its author for a corrected copy.",
+      reason: 'problems',
+      problem_count: 2,
+    });
+    expect(Object.keys(two).sort()).toEqual(members);
+    // A creature that no catalog has, which bxapi doesn't count.
+    const encounter = { monsters: [{ template_id: 'kiln_wight', count_fixed: 1 }] };
+    const one = await add(
+      adventureFile('Broken', {
+        dungeons: [{ ...dungeons[0], levels: [{ ...level, areas: [{ ...vault, trap: null, encounter }] }] }],
+      }),
+    );
+    expect(one).toMatchObject({
+      detail: "This adventure can't be played. It has 1 problem. Ask its author for a corrected copy.",
+      problem_count: 1,
+    });
+    expect(Object.keys(one).sort()).toEqual(members);
+    const newer = await add({ ...adventureFile('Newer'), schema_version: 99 });
+    expect(newer).toMatchObject({ code: 'version_unsupported' });
+    expect(newer.detail).toContain('newer version of the game service');
+    expect(alice.received.join()).not.toMatch(/Glazed Vault|Hollow Kiln|kiln_wight|engine_detail|errors/);
+    expect(await ownIds(alice)).toEqual(before);
+  });
+
+  it('says what is wrong with a file that it cannot read', async () => {
+    const post = async (body: string) => {
+      const response = await fetch(`${server.url}/api/adventures`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${alice.token}`, 'content-type': 'application/json' },
+        body,
+      });
+      return (await response.json()) as { code: string; detail: string };
+    };
+    const damaged = {
+      code: 'bad_request',
+      detail: 'This file is damaged or incomplete. Get a new copy and try again.',
+    };
+    expect(await post('{"kind": "adventure", "payl')).toMatchObject(damaged);
+    expect(await post('')).toMatchObject(damaged);
+    expect(await post(`${'['.repeat(80)}${']'.repeat(80)}`)).toMatchObject({ code: 'content_invalid' });
+    expect(await post(JSON.stringify('x'.repeat(8 * 1024 * 1024)))).toMatchObject({
+      code: 'content_too_large',
+      detail: "This file is larger than 8 MB, so it can't be added.",
+    });
+  });
+
+  it('tells a person with no tables what to delete when the storage is full', async () => {
+    const full = new BxapiProblem(507, { code: 'storage_full', detail: 'Full.', status: 507 }, null);
+    vi.spyOn(server.server.ctx.bxapi, 'request').mockRejectedValueOnce(full);
+    const problem = await refused(alice.client.addPlayableAdventure(adventureFile('One too many')));
+    expect(problem.code).toBe('bxapi_storage_full');
+    expect(problem.detail).toContain('Delete games and saves you no longer need');
+  });
+
+  it('rolls a dungeon, and keeps and sends nothing of what the dice put in it', async () => {
+    alice.received.length = 0;
+    const rolled = await alice.client.rollPlayableAdventure({ town: 'Hollin', size: 'medium' });
+    expect(PlayableAdventure.parse(rolled)).toMatchObject({
+      source: 'rolled',
+      town: { name: 'Hollin', description: '' },
+      ignored_fields: 0,
+    });
+    // The second dungeon of the same setting gets a name of its own.
+    const setting = 'temple';
+    const names = [];
+    for (let count = 0; count < 2; count += 1)
+      names.push((await alice.client.rollPlayableAdventure({ town: 'Hollin', setting })).name);
+    expect(new Set(names).size).toBe(2);
+    expect(alice.received.join()).not.toMatch(/stocking|hidden_room|lair_room|"levels"|"seed"|"document"/);
+    const row = server.server.ctx.db.get('SELECT * FROM personal_adventures WHERE id = ?', rolled.id);
+    expect(JSON.stringify(row)).not.toMatch(/stocked|stocking|hidden_room|lair/);
+    // Nobody reads a stocking, so nobody asks for an unread dungeon.
+    const unread = { town: 'Hollin', unread: true } as never;
+    expect((await refused(alice.client.rollPlayableAdventure(unread))).code).toBe('validation_error');
+    expect((await refused(alice.client.rollPlayableAdventure({ town: '' }))).code).toBe('validation_error');
+  });
+
+  it('says nothing of what the game service says when a roll fails', async () => {
+    const { bxapi } = server.server.ctx;
+    const detail = 'The Glazed Vault refers to kiln_wight.';
+    const members = PROBLEM_MEMBERS.filter((each) => each !== 'reason');
+    const roll = () => refused(alice.client.rollPlayableAdventure({ town: 'Hollin' }));
+    const before = await ownIds(alice);
+    alice.received.length = 0;
+    for (const [status, code] of [
+      [422, 'content_invalid'],
+      [409, 'version_unsupported'],
+    ] as const) {
+      const problem = new BxapiProblem(status, { code, detail, status, errors: [{ msg: detail }] }, null);
+      // The generator fails, and then the dungeon's storage does.
+      vi.spyOn(bxapi, 'post').mockRejectedValueOnce(problem);
+      const request = bxapi.request.bind(bxapi);
+      const failures = [await roll()];
+      vi.spyOn(bxapi, 'request').mockImplementation((method, path, options) =>
+        method === 'POST' && path === '/v1/adventures'
+          ? Promise.reject(problem)
+          : request(method, path, options),
+      );
+      failures.push(await roll());
+      vi.restoreAllMocks();
+      for (const failure of failures) {
+        expect(failure.code).toBe('content_invalid');
+        expect(Object.keys(failure).sort()).toEqual(members);
+      }
+    }
+    // The service's own words for a setting it doesn't have stay out too.
+    const unknown = await refused(alice.client.rollPlayableAdventure({ town: 'Hollin', setting: 'kiln' }));
+    expect(Object.keys(unknown).sort()).toEqual(members);
+    expect(alice.received.join()).not.toMatch(/Glazed Vault|kiln_wight|must be None/);
+    expect(await ownIds(alice)).toEqual(before);
+  });
+
+  it('leaves no document behind when a profile goes while a file is being added', async () => {
+    const { bxapi } = server.server.ctx;
+    const eve = await createUser(server, 'Eve');
+    const request = bxapi.request.bind(bxapi);
+    let stored = '';
+    vi.spyOn(bxapi, 'request').mockImplementation(async (method, path, options) => {
+      const answer = await request<{ id: string }>(method, path, options);
+      if (method === 'POST' && path === '/v1/adventures') {
+        stored = answer.id;
+        await eve.client.deleteMe();
+      }
+      return answer as never;
+    });
+    await refused(eve.client.addPlayableAdventure(adventureFile('The Kiln Nobody Kept')));
+    vi.restoreAllMocks();
+    expect(stored).toMatch(/^adv_/);
+    expect(await inBxapi(stored)).toBe(false);
+  });
+
+  it('keeps a removed adventure for the game that plays it, and deletes it after', async () => {
+    const { ctx } = server.server;
+    const { adventure } = await alice.client.addPlayableAdventure(adventureFile('The Kiln Goes Cold'));
+    const game = await createGame(alice, adventure.id);
+    expect(game).toMatchObject({ name: 'The Kiln Goes Cold', adventure_id: adventure.id });
+    await alice.client.removePlayableAdventure(adventure.id);
+    expect(await ownIds(alice)).not.toContain(adventure.id);
+    expect((await refused(alice.client.getPlayableAdventure(adventure.id))).code).toBe('not_found');
+    expect((await refused(alice.client.removePlayableAdventure(adventure.id))).code).toBe('not_found');
+    expect((await refused(createGame(alice, adventure.id))).code).toBe('not_found');
+    // The hourly cleanup leaves it alone, even with a note to delete it.
+    ctx.db.run("INSERT INTO bxapi_garbage (kind, id, added_at) VALUES ('adventure', ?, 'now')", adventure.id);
+    await ctx.janitor.sweep();
+    expect(await inBxapi(adventure.id)).toBe(true);
+
+    // The game that hadn't started still starts, and its members read the names of its dungeons.
+    const character = await createCharacter(alice, 'Wren', 'fighter', 21, game.id);
+    await alice.client.addToRoster(game.id, character.id);
+    await ctx.game.start(game.id, await alice.client.me(), { adventure_id: adventure.id });
+    expect((await alice.client.listAdventures(game.id)).items).toMatchObject([
+      { id: adventure.id, info: { dungeons: [{ id: 'kiln', name: 'The Hollow Kiln' }] } },
+    ]);
+
+    // The same file again is a new adventure.
+    const again = await alice.client.addPlayableAdventure(adventureFile('The Kiln Goes Cold'));
+    expect(again.added).toBe(true);
+    expect(again.adventure.id).not.toBe(adventure.id);
+
+    await alice.client.leaveTable(game.id);
+    expect(await inBxapi(adventure.id)).toBe(false);
+    expect(ctx.db.get('SELECT 1 FROM personal_adventures WHERE id = ?', adventure.id)).toBeUndefined();
+    // With no game, it goes at once.
+    await alice.client.removePlayableAdventure(again.adventure.id);
+    expect(await inBxapi(again.adventure.id)).toBe(false);
+  });
+
+  it('never deletes an adventure that its owner keeps', async () => {
+    const { ctx } = server.server;
+    const { adventure } = await alice.client.addPlayableAdventure(adventureFile('The Kept Kiln'));
+    const game = await createGame(alice, adventure.id);
+    await alice.client.leaveTable(game.id);
+    ctx.db.run("INSERT INTO bxapi_garbage (kind, id, added_at) VALUES ('adventure', ?, 'now')", adventure.id);
+    await ctx.janitor.sweep();
+    expect(await inBxapi(adventure.id)).toBe(true);
+    expect(await ownIds(alice)).toContain(adventure.id);
+  });
+
+  it('tries a deletion again that failed', async () => {
+    const { ctx } = server.server;
+    const { adventure } = await alice.client.addPlayableAdventure(adventureFile('The Stubborn Kiln'));
+    vi.spyOn(ctx.bxapi, 'request').mockRejectedValueOnce(new Error('No answer.'));
+    await alice.client.removePlayableAdventure(adventure.id);
+    expect(await inBxapi(adventure.id)).toBe(true);
+    await ctx.janitor.sweep();
+    expect(await inBxapi(adventure.id)).toBe(false);
+  });
+
+  it('refuses to remove one of the server’s adventures', async () => {
+    const problem = await refused(alice.client.removePlayableAdventure('sample:kiln'));
+    expect(problem).toMatchObject({
+      code: 'adventure_read_only',
+      detail: 'You can remove only the adventures you added.',
+    });
+  });
+
+  it('goes with its owner’s profile, except where a friend still plays it', async () => {
+    const { ctx } = server.server;
+    const cass = await createUser(server, 'Cass');
+    const played = (await cass.client.addPlayableAdventure(adventureFile('Played by a friend'))).adventure;
+    const alone = (await cass.client.addPlayableAdventure(adventureFile('Played by nobody'))).adventure;
+    const game = await createGame(cass, played.id);
+    await bob.client.joinTable(game.invite_code);
+    await cass.client.deleteMe();
+    expect(await inBxapi(alone.id)).toBe(false);
+    expect(ctx.db.all('SELECT owner_user_id FROM personal_adventures WHERE id = ?', played.id)).toEqual([
+      { owner_user_id: null },
+    ]);
+    const character = await createCharacter(bob, 'Odo', 'fighter', 24, game.id);
+    await bob.client.addToRoster(game.id, character.id);
+    const started = await ctx.game.start(game.id, await bob.client.me(), { adventure_id: played.id });
+    expect(started.adventure_name).toBe('Played by a friend');
+    await bob.client.leaveTable(game.id);
+    expect(await inBxapi(played.id)).toBe(false);
+  });
+
+  it('has a limit for each person, which a file they already have does not count toward', async () => {
+    const { quotas } = server.config;
+    const dan = await createUser(server, 'Dan');
+    const limit = quotas.adventuresPerUser;
+    quotas.adventuresPerUser = 1;
+    try {
+      const first = await dan.client.addPlayableAdventure(adventureFile('The First Kiln'));
+      for (const request of [
+        dan.client.addPlayableAdventure(adventureFile('The Second Kiln')),
+        dan.client.rollPlayableAdventure({ town: 'Hollin' }),
+      ]) {
+        expect(await refused(request)).toMatchObject({
+          code: 'forbidden',
+          detail: 'You already have 1 adventures of your own, which is the limit. Remove one first.',
+        });
+      }
+      expect((await dan.client.addPlayableAdventure(adventureFile('The First Kiln'))).added).toBe(false);
+      await dan.client.removePlayableAdventure(first.adventure.id);
+      expect((await dan.client.rollPlayableAdventure({ town: 'Hollin' })).source).toBe('rolled');
+    } finally {
+      quotas.adventuresPerUser = limit;
+    }
+  });
+});
+
+/** A cleric of level 2 plays, because a new cleric has no spell to cast. */
+describe('an adventure whose own IDs are the names of the referee’s fields', () => {
+  it('plays with no referee, and the check keeps nothing back', async () => {
+    const rule = async (path: string) =>
+      (await (await fetch(`${BXAPI_URL}/v1/rules/${path}`)).json()) as Record<string, unknown>;
+    const file = authoredIdsAdventure({
+      crowbar: await rule('equipment/crowbar'),
+      protection: await rule('spells/protection_from_evil_c'),
+    });
+    const document = await readFile(
+      new URL('./fixtures/cleric-level-2.character.json', import.meta.url),
+      'utf8',
+    );
+    // The hub throws here when it keeps a message back.
+    const server = await startServer();
+    try {
+      const { ctx } = server.server;
+      const alice = await createUser(server, 'Alice');
+      const { adventure } = await alice.client.addPlayableAdventure(file);
+      const { id } = await alice.client.createTable({ kind: 'no_referee', adventure_id: adventure.id });
+      const cleric = await ctx.bxapi.request<StoredCharacter>('POST', '/v1/characters/import', {
+        rawBody: document,
+      });
+      ctx.db.run(
+        `INSERT INTO characters (id, owner_user_id, name, class_id, level, max_hp, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        cleric.id,
+        alice.id,
+        cleric.name,
+        cleric.class_id,
+        cleric.level,
+        cleric.character.max_hp,
+        cleric.created_at,
+      );
+      await alice.client.addToRoster(id, cleric.id);
+      await ctx.game.start(id, await alice.client.me(), { adventure_id: adventure.id, seed: 3 });
+      const connection = await connect(server, alice, id);
+      const must = async (command: Record<string, unknown>): Promise<GameState> => {
+        const result = await alice.client.sendCommand(id, command as never);
+        expect(result.rejections, JSON.stringify(command)).toEqual([]);
+        return result.game;
+      };
+      const character_id = 'character-0001';
+      await must({ command_type: 'rest', kind: 'night' });
+      const prepared = await must({
+        command_type: 'prepare_spells',
+        character_id,
+        selections: [{ spell_id: 'referee' }],
+      });
+      expect(Object.keys(prepared.view.spell_names ?? {})).toEqual(
+        expect.arrayContaining(['referee', 'ledger']),
+      );
+      expect((await alice.client.getSessionSpell(id, 'referee')).name).toBe('Fair hearing');
+      await must({ command_type: 'enter_dungeon', dungeon_id: 'referee_notes' });
+      const inside = await must({ command_type: 'move_party', direction: 'east' });
+      const taken = await must({
+        command_type: 'take_treasure',
+        feature_id: viewHere(inside)?.features[0]?.id,
+      });
+      expect(taken.view.item_names).toMatchObject({ engine_detail: 'brass bell pull' });
+      const cast = await must({
+        command_type: 'cast_spell',
+        character_id,
+        spell_id: 'referee',
+        mode: prepared.view.spell_modes?.referee?.[0]?.key,
+      });
+      expect(cast.view.effects.map((effect) => effect.kind)).toContain('referee');
+
+      // Each kind of message that holds the IDs arrives, and so does a page of the feed and a new snapshot.
+      const frames = () => connection.messages.map((message) => JSON.stringify(message));
+      await waitFor(() => frames().some((text) => text.includes('"kind":"referee"')));
+      const entries = frames().filter((text) => text.startsWith('{"type":"feed"'));
+      expect(entries.some((text) => text.includes('"engine_detail":"brass bell pull"'))).toBe(true);
+      expect(entries.some((text) => text.includes('"dungeons":{"referee_notes":'))).toBe(true);
+      expect((await alice.client.getFeed(id, { limit: 100 })).entries.length).toBeGreaterThan(3);
+      expect((await alice.client.listEvents(id, { limit: 100 })).events.length).toBeGreaterThan(3);
+      const again = await connect(server, alice, id);
+      expect(JSON.stringify(again.messages)).toContain('"kind":"referee"');
+      again.close();
+      connection.close();
+    } finally {
+      await server.close();
+    }
+  });
+});

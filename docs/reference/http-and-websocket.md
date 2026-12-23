@@ -127,7 +127,7 @@ Both causes reach every member with the same code and `detail`, and neither name
 | Method and path | `BxvttClient` method | Authorization | Response |
 | --- | --- | --- | --- |
 | `GET /tables` | `listTables()` | User | `TableList` (includes `online_count`) |
-| `POST /tables` | `createTable(body)` | User (`host_key` required when configured) | `RefereeTableDetail` (a `TableDetail` with `invite_code`). A body with `kind: "no_referee"` and an `adventure_id` in place of `name` creates a [game with no referee](../architecture.md#games-with-no-referee). The table starts with the user's default settings, if any. See [Table settings files and defaults](#table-settings-files-and-defaults). |
+| `POST /tables` | `createTable(body)` | User (`host_key` required when configured) | `RefereeTableDetail` (a `TableDetail` with `invite_code`). A body with `kind: "no_referee"` and an `adventure_id` from `GET /adventures` in place of `name` creates a [game with no referee](../architecture.md#games-with-no-referee). The table starts with the user's default settings, if any. See [Table settings files and defaults](#table-settings-files-and-defaults). |
 | `GET /tables/{t}` | `getTable(tableId)` | Table member | `TableDetail`, with `invite_code` for a referee, and for every member of a game with no referee |
 | `PATCH /tables/{t}` | `updateTable(tableId, body)` | Referee | `TableDetail`. See [Table rules](#table-rules) for the ruleset settings. |
 | `DELETE /tables/{t}` | `deleteTable(tableId)` | Referee | `204` |
@@ -167,6 +167,11 @@ Every route that answers with a `TableDetail` builds it for the caller's role af
 | `POST /dice/roll` | `rollDice(body)` | User | `bxapi` `DiceRollResponse` |
 | `POST /tables/{t}/generate/{kind}` | `generate(tableId, kind, body)` | Referee | `bxapi` generator output |
 | `GET /tables/{t}/adventures` | `listAdventures(tableId)` | Table member | `AdventureList`. A referee gets every adventure the table can play, and each one that isn't rolled has `referee_text`, the counts of its referee text (see [Reading an adventure before a game](#reading-an-adventure-before-a-game)). A player gets no adventure before a game starts, and the adventure being played after, with only its name and each dungeon's `id` and `name`: the description, hooks, party, and town fields are empty. |
+| `GET /adventures` | `listPlayableAdventures()` | Public, or User | `PlayableAdventureList`: the user's own adventures, newest first, and then the server's. Without a token, only the server's. See [A person's own adventures](#a-persons-own-adventures). |
+| `GET /adventures/{id}` | `getPlayableAdventure(id)` | Public for the server's adventures, or the adventure's owner | `PlayableAdventure` |
+| `POST /adventures` | `addPlayableAdventure(doc)` | User | `AddedAdventure`: `201` for a new adventure, and `200` with `added: false` when the user already has one from the same file |
+| `POST /adventures/roll` | `rollPlayableAdventure(body)` | User | `201` `PlayableAdventure` |
+| `DELETE /adventures/{id}` | `removePlayableAdventure(id)` | Owner | `204`. One of the server's adventures gets `403 adventure_read_only`. |
 | `POST /tables/{t}/adventures/validate` | `validateAdventure(tableId, doc)` | Referee | `AdventureValidation`. A valid file has `referee_text`. A refused file can have `problems` and `problems_more` (see [Checking an adventure file](#checking-an-adventure-file)). |
 | `POST /tables/{t}/adventures` | `uploadAdventure(tableId, doc)` | Referee | `AdventureListing`, with `referee_text` |
 | `GET /tables/{t}/adventures/{id}/document` | `getAdventureBook(tableId, id)` | Referee | `bxapi` `Adventure`, compressed, with a weak `ETag`. See [Reading an adventure before a game](#reading-an-adventure-before-a-game). |
@@ -225,6 +230,34 @@ A player gets `403 referee_required`, and a non-member gets the same `404 not_fo
 A referee's listing gives each adventure that isn't rolled a `referee_text` object, which the server counts from the same document: `sections` (entries in `referee_sections`), `npcs` and `factions` (`roster` entries of each `kind`), `rooms` (areas on every level of every dungeon), and `rooms_with_notes` (areas whose `referee_notes` contains text). The field is missing when the server can't read the document, or can't read it within 2 seconds. In that case the server goes on reading it and includes the counts in a later listing, and after a failure it tries again a minute later. A player's listing never includes it.
 
 This route and `GET /api/tables/{t}/game/adventure` answer with brotli or gzip, as the request's `Accept-Encoding` allows, and set `Vary: Accept-Encoding` and `Cache-Control: private, no-cache`. A body smaller than 1 KB isn't compressed. The `ETag` is weak (`W/"..."`), and every encoding of the same document shares it, so a matching `If-None-Match` gets `304` whichever encoding the cached copy uses. For `GET /api/tables/{t}/adventures/{id}/document`, the server keeps up to 100 documents in memory, and keeps a built-in adventure's document and counts for 5 minutes, because updating `bxapi` can change them. For `GET /api/tables/{t}/game/adventure`, the server keeps the documents of up to 100 game sessions in a separate cache.
+
+### A person's own adventures
+
+The routes under `/api/adventures` serve the adventures that a person can create a [game with no referee](../architecture.md#games-with-no-referee) from. Pass an adventure's `id` as `adventure_id` to `POST /api/tables` with `kind: "no_referee"`. Another person's adventure gets `404 not_found`.
+
+A `PlayableAdventure` has only these fields:
+
+- **`id`, `name`, `description`, and `hooks`:** `hooks` lists the author's reasons for the party to go.
+- **`source`:** `included` for one of the server's adventures, `added` for one from the user's file, and `rolled` for a dungeon the user rolled.
+- **`party`:** `min_level`, `max_level`, `min_size`, and `max_size`, or `null` when the adventure states no party. Either size can be `null`.
+- **`town`:** the town's `name` and `description`.
+- **`added_at`:** when the user added or rolled the adventure, or `null` for one of the server's.
+- **`ignored_fields`:** how many fields of the user's file the game ignores.
+
+`POST /api/adventures` takes the parsed JSON file as its body, up to 8 MiB. When it refuses a file, the response never says where a problem is:
+
+| Refusal | Problem |
+| --- | --- |
+| The file isn't JSON, or is cut off | `400 bad_request` |
+| The file is too large | `413 content_too_large` |
+| The JSON isn't an adventure | `422 content_invalid` with `reason: "not_adventure"` |
+| The adventure has problems | `422 content_invalid` with `reason: "problems"` and `problem_count` |
+| The file needs a newer version of the game service | `409 version_unsupported` |
+| The user has as many adventures as the server allows | `403 forbidden` |
+
+`POST /api/adventures/roll` takes the fields of `RollDungeonRequest` except `unread`. An empty `name` gives the dungeon the name of its rolled setting. The server never returns the dungeon's document or its stocking.
+
+Removing an adventure takes it off the list. A game created from it goes on, and can still start.
 
 ### Standard wandering table
 

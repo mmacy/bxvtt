@@ -21,6 +21,7 @@ import {
   NOT_FOR_THE_REFEREE,
   textFieldsOfAdventures,
 } from './no-referee-adventure';
+import { stockingLeaks } from './stocking-markers';
 
 const ADVENTURE_ID = 'sample:mill';
 /** The seed of each session. No other number at the table is like it, so the scan can look for it as text. */
@@ -99,7 +100,7 @@ const ROUTES: Record<string, 'member' | 'referee'> = {
 
 /**
  * Every other route, and whether it has an answer for a member of a game with no referee. The outgoing check covers
- * none of them, because none is about one table, so the play below asks each one while a game runs. A new route fails
+ * only `/api/adventures` of them, because no other is about an adventure or one table, so the play below asks each one while a game runs. A new route fails
  * the test until someone adds it here.
  */
 const OTHER_ROUTES: Record<string, 'answers' | 'refuses' | 'frames'> = {
@@ -130,6 +131,11 @@ const OTHER_ROUTES: Record<string, 'answers' | 'refuses' | 'frames'> = {
   'GET /api/rules/*': 'answers',
   'POST /api/dice/roll': 'answers',
   'GET /api/rulesets': 'answers',
+  'GET /api/adventures': 'answers',
+  'GET /api/adventures/:adventureId': 'answers',
+  'POST /api/adventures': 'answers',
+  'POST /api/adventures/roll': 'answers',
+  'DELETE /api/adventures/:adventureId': 'answers',
   'GET /api/catalogs/:catalog': 'answers',
   'POST /api/rejoin/lookup': 'answers',
   'POST /api/rejoin': 'refuses',
@@ -159,6 +165,29 @@ const FRAMES: Record<ServerMessage['type'], boolean> = {
   rejoin_requests: false,
 };
 
+/** The parts of a marked adventure file that the test breaks. */
+interface MarkedFile {
+  payload: {
+    dungeons: { levels: { areas: Record<string, unknown>[] }[] }[];
+    triggers: Record<string, unknown>[];
+    monsters: unknown[];
+  };
+}
+
+/** The parts of a rolled dungeon that the test marks. */
+interface RolledAnswer {
+  hidden_room_ids: unknown;
+  lair_room_ids: unknown;
+  levels: unknown;
+  document: {
+    payload: {
+      town: Record<string, unknown>;
+      referee_sections: unknown;
+      dungeons: (Record<string, unknown> & { levels: { areas: object[] }[] })[];
+    };
+  };
+}
+
 /**
  * Two people play a marked adventure with no referee, once with battles in rounds and once with a battle on a grid. The
  * test records every HTTP body and every frame that either of them receives.
@@ -168,6 +197,8 @@ describe('what the members of a game with no referee receive', () => {
   let alice: TestUser;
   let bob: TestUser;
   let aliceUser: User;
+  /** The marked adventure, as a file. */
+  let file: string;
   /** The games that the members played. */
   const games: string[] = [];
   /** Every frame that either member received, as text. */
@@ -206,15 +237,15 @@ describe('what the members of a game with no referee receive', () => {
     }
   };
 
-  const start = (tableId: string) =>
+  const start = (tableId: string, adventure_id = ADVENTURE_ID) =>
     throughRouteOrService(
-      () => alice.client.startGame(tableId, { adventure_id: ADVENTURE_ID, seed: SEED }),
-      () => server.server.ctx.game.start(tableId, aliceUser, { adventure_id: ADVENTURE_ID, seed: SEED }),
+      () => alice.client.startGame(tableId, { adventure_id, seed: SEED }),
+      () => server.server.ctx.game.start(tableId, aliceUser, { adventure_id, seed: SEED }),
     );
 
   /** Creates the game, brings Bob in, and gives each of them a fighter. */
-  const gather = async (): Promise<string> => {
-    const table = await alice.client.createTable({ kind: 'no_referee', adventure_id: ADVENTURE_ID });
+  const gather = async (adventure_id = ADVENTURE_ID): Promise<string> => {
+    const table = await alice.client.createTable({ kind: 'no_referee', adventure_id });
     games.push(table.id);
     await bob.client.joinTable(table.invite_code);
     for (const [user, name, seed] of [
@@ -266,7 +297,8 @@ describe('what the members of a game with no referee receive', () => {
       string,
       unknown
     >;
-    server = await startServer({}, { 'mill.json': markedAdventure(goblin) });
+    file = markedAdventure(goblin);
+    server = await startServer({}, { 'mill.json': file });
     alice = await createUser(server, 'Alice');
     bob = await createUser(server, 'Bob');
     aliceUser = await alice.client.me();
@@ -444,10 +476,11 @@ describe('what the members of a game with no referee receive', () => {
     frames.push(...received);
   };
 
-  it('plays with a battle on a grid, and refuses every route for a referee', async () => {
+  it('plays an added file with a battle on a grid, and refuses every route for a referee', async () => {
     await alice.client.setTableDefaults(await tacticalDefaults(alice));
-    const tableId = await gather();
-    await start(tableId);
+    const { adventure } = await alice.client.addPlayableAdventure(JSON.parse(file));
+    const tableId = await gather(adventure.id);
+    await start(tableId, adventure.id);
     await walkToTheStore(tableId);
     let game = await must(alice, tableId, { command_type: 'engage_battle' });
     expect(game.mode).toBe('tactical');
@@ -556,6 +589,7 @@ describe('what the members of a game with no referee receive', () => {
     ] as const) {
       expect((await ask(method, path, body)).status, `${method} ${path}`).toBeLessThan(500);
     }
+    await useOwnAdventures(cass);
     await ask('POST', '/api/users/me/sign-out', {});
     const dan = await createUser(server, 'Dan');
     await dan.client.joinTable(invite_code ?? '');
@@ -566,6 +600,81 @@ describe('what the members of a game with no referee receive', () => {
     expect(answeredOf(routes, [...cass.succeeded, ...dan.succeeded])).toEqual(answers);
     // The scan at the end covers what they received.
     alice.received.push(...cass.received, ...dan.received);
+  };
+
+  /**
+   * Uses every route of a person's own adventures, with a marker in each field for the referee: a file that the game
+   * service accepts, two that it refuses, and a rolled dungeon.
+   */
+  const useOwnAdventures = async (user: TestUser): Promise<void> => {
+    const ask = (method: string, path: string, body?: unknown) => request(user, method, path, body);
+    const idOf = (text: string) => (JSON.parse(text) as { id: string }).id;
+    const added = await ask('POST', '/api/adventures', JSON.parse(file));
+    expect(added.status).toBe(201);
+    const { adventure } = JSON.parse(added.text) as { adventure: { id: string } };
+    expect((await ask('POST', '/api/adventures', JSON.parse(file))).status).toBe(200);
+    await ask('GET', `/api/adventures/${adventure.id}`);
+
+    // One file has a value of the wrong type beside each marker, and one names a creature that no catalog has. The
+    // game service's own answer to each holds markers, so there is something to keep back.
+    const { bxapi } = server.server.ctx;
+    const wrongType = JSON.parse(file) as MarkedFile;
+    for (const area of wrongType.payload.dungeons[0]?.levels[0]?.areas ?? []) {
+      area.trap = area.referee_notes;
+      area[String(area.referee_notes)] = 1;
+    }
+    for (const trigger of wrongType.payload.triggers) trigger.when = { [String(trigger.name)]: trigger.name };
+    const unknownCreature = JSON.parse(file) as MarkedFile;
+    unknownCreature.payload.monsters = [];
+    for (const broken of [wrongType, unknownCreature]) {
+      const verdict = await bxapi.post('/v1/adventures/validate', broken);
+      expect(JSON.stringify(verdict)).toContain(MARKER);
+      const answer = await ask('POST', '/api/adventures', broken);
+      expect(answer.status).toBe(422);
+      expect(answer.text).toContain('"problem_count"');
+    }
+
+    // The generator writes no text for a referee, so the test puts a marker in every part that only a referee reads.
+    const post = bxapi.post.bind(bxapi);
+    let marked = '';
+    vi.spyOn(bxapi, 'post').mockImplementation(async (path, body, options) => {
+      const answer = await post(path, body, options);
+      if (path !== '/v1/generate/adventure') return answer as never;
+      const dungeon = answer as RolledAnswer;
+      dungeon.hidden_room_ids = [[`${MARKER}hidden`]];
+      dungeon.lair_room_ids = [`${MARKER}lair`];
+      dungeon.levels = [
+        { rooms: [{ area_id: `${MARKER}room`, stocked: { contents: `${MARKER}contents` } }] },
+      ];
+      const { payload } = dungeon.document;
+      payload.town.referee_notes = `${MARKER}town`;
+      payload.referee_sections = [{ kind: 'background', title: `${MARKER}title`, text: `${MARKER}text` }];
+      for (const place of payload.dungeons) {
+        place.referee_notes = `${MARKER}dungeon`;
+        for (const level of place.levels) {
+          Object.assign(level, { referee_notes: `${MARKER}level`, guidance: `${MARKER}guidance` });
+          for (const area of level.areas)
+            Object.assign(area, { name: `${MARKER}area`, referee_notes: `${MARKER}notes` });
+        }
+      }
+      marked = JSON.stringify(dungeon);
+      return answer as never;
+    });
+    const rolled = await ask('POST', '/api/adventures/roll', { town: 'Hollin' });
+    vi.restoreAllMocks();
+    expect(rolled.status).toBe(201);
+    expect(marked).toContain(`${MARKER}contents`);
+    // The dungeon that the server stored is the marked one, and the server kept no stocking.
+    const document = await bxapi.get(`/v1/adventures/${idOf(rolled.text)}/document`);
+    expect(JSON.stringify(document)).toContain(`${MARKER}notes`);
+    const { db } = server.server.ctx;
+    expect(JSON.stringify(db.all('SELECT * FROM personal_adventures'))).not.toContain(MARKER);
+
+    await ask('GET', `/api/adventures/${idOf(rolled.text)}`);
+    await ask('GET', '/api/adventures');
+    await ask('DELETE', `/api/adventures/${adventure.id}`);
+    // The scan at the end looks for the markers. A rolled dungeon's rooms have names such as "12" that it can't.
+    expect(stockingLeaks(user.received, 'player')).toEqual([]);
   };
 
   /** A person's default settings, with battles on a grid. */

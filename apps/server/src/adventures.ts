@@ -27,6 +27,7 @@ import {
   LIMITS,
   RollDungeonRequest,
   RolledDungeon,
+  type RollPlayableRequest,
   Stocking,
 } from '@bxvtt/shared/protocol';
 import { BxapiProblem, REFUSED_DOCUMENT, callBxapi, callBxapiWithDocument, engineDetail } from './bxapi';
@@ -459,8 +460,12 @@ export class AdventureCatalog {
     return listing.info;
   }
 
-  /** The adventures that come with the server, which every table can play: the built-ins and the samples. */
-  private async serverListings(samples?: Sample[]): Promise<AdventureListing[]> {
+  /**
+   * Lists the adventures that come with the server, which every table can play: the built-ins and the samples.
+   *
+   * @param samples - The sample files, when the caller has read them.
+   */
+  async serverListings(samples?: Sample[]): Promise<AdventureListing[]> {
     const builtins = (await this.builtinInfo()).map((info) => ({
       id: info.id ?? '',
       source: 'builtin' as const,
@@ -682,7 +687,8 @@ export class AdventureCatalog {
    * after, with only what the party's screens read from it, which is the adventure's name and each dungeon's ID and
    * name (the town lists the dungeons the party can set out for, and the level switcher names them). The
    * description, the hooks, the party recommendation, and the town's name and description are empty, because the
-   * lobby shows a player none of them. A referee reads the whole list from {@link AdventureCatalog.list}.
+   * lobby shows a player none of them. A referee reads the whole list from {@link AdventureCatalog.list}. In a game
+   * with no referee, the adventure can be one that belongs to the person who created the game.
    *
    * @param tableId - The table ID.
    */
@@ -690,7 +696,11 @@ export class AdventureCatalog {
     const game = this.ctx.tables.game(tableId);
     if (game === null) return [];
     const { adventure_id: playedId, adventure_name: playedName } = game.record;
-    const listings = await this.list(tableId);
+    const personal = this.ctx.personalAdventures.ofGame(tableId);
+    const listings: Pick<AdventureListing, 'id' | 'source' | 'info'>[] =
+      personal === null
+        ? await this.list(tableId)
+        : [{ id: personal.id ?? '', source: 'uploaded', info: personal }];
     const played =
       listings.find((listing) => listing.id === playedId) ??
       listings.find((listing) => listing.info.name === playedName);
@@ -759,6 +769,8 @@ export class AdventureCatalog {
     }
     const builtin = (await this.builtinInfo()).find((info) => info.id === adventureId);
     if (builtin !== undefined) return { bxapiId: adventureId, info: builtin };
+    const personal = this.ctx.personalAdventures.ofGame(tableId);
+    if (personal !== null && personal.id === adventureId) return { bxapiId: adventureId, info: personal };
     const row = this.ctx.db.get(
       'SELECT * FROM adventures WHERE id = ? AND table_id = ?',
       adventureId,
@@ -887,23 +899,19 @@ export class AdventureCatalog {
   }
 
   /**
-   * Rolls a dungeon with bxapi's generator. bxapi draws the seed, and the server never asks for one. When the
-   * referee left the name empty, the server names the dungeon after its rolled setting before the document leaves
-   * it. With `unread`, it stores the dungeon at once and returns only the listing, so no browser receives its
-   * document or stocking. Otherwise it stores nothing and returns the dungeon for the referee to read.
+   * Rolls a dungeon with bxapi's generator and stores nothing. bxapi draws the seed, and the server never asks for
+   * one. When the name is empty, the server names the dungeon after its rolled setting before the document leaves it.
    *
-   * @param tableId - The table ID.
-   * @param user - The referee.
    * @param choices - The choices, parsed.
+   * @param taken - Reads the names that a dungeon with no name of its own can't have.
    * @param requestId - The request ID, for bxapi's log.
+   * @returns bxapi's answer, which has the document and what the dice put in each room. Only a referee may read it.
    */
-  async roll(
-    tableId: string,
-    user: User,
-    choices: z.output<typeof RollDungeonRequest>,
+  async generate(
+    choices: z.output<typeof RollPlayableRequest>,
+    taken: () => Promise<string[]>,
     requestId?: string,
-  ): Promise<{ listing: AdventureListing } | { rolled: RolledDungeonType }> {
-    if (choices.unread) this.requireRoom(tableId);
+  ): Promise<GeneratedAdventureResponse> {
     const named = choices.name !== '';
     const response = await callBxapi(() =>
       this.ctx.bxapi.post<GeneratedAdventureResponse>(
@@ -919,14 +927,35 @@ export class AdventureCatalog {
       ),
     );
     if (!named) {
-      const taken = (await this.list(tableId)).map((listing) => listing.info.name);
-      const name = defaultDungeonName(settingName(response.setting.name), choices.town, taken);
+      const name = defaultDungeonName(settingName(response.setting.name), choices.town, await taken());
       // The generated document names the dungeon in these two places and nowhere else.
       const payload = response.document.payload;
       payload.name = name;
       const [dungeon] = payload.dungeons;
       if (dungeon !== undefined) dungeon.name = name;
     }
+    return response;
+  }
+
+  /**
+   * Rolls a dungeon for a table with {@link AdventureCatalog.generate}. With `unread`, it stores the dungeon at once
+   * and returns only the listing, so no browser receives its document or stocking. Otherwise it stores nothing and
+   * returns the dungeon for the referee to read.
+   *
+   * @param tableId - The table ID.
+   * @param user - The referee.
+   * @param choices - The choices, parsed.
+   * @param requestId - The request ID, for bxapi's log.
+   */
+  async roll(
+    tableId: string,
+    user: User,
+    choices: z.output<typeof RollDungeonRequest>,
+    requestId?: string,
+  ): Promise<{ listing: AdventureListing } | { rolled: RolledDungeonType }> {
+    if (choices.unread) this.requireRoom(tableId);
+    const taken = async () => (await this.list(tableId)).map((listing) => listing.info.name);
+    const response = await this.generate(choices, taken, requestId);
     const stocking = buildStocking(response, await this.trapNames());
     const document = AdventureDocument.parse(response.document);
     if (!choices.unread) return { rolled: { document, stocking } };
@@ -1076,7 +1105,8 @@ export class AdventureCatalog {
   }
 
   /**
-   * Deletes every adventure a table uploaded from bxapi. The rows go with the table.
+   * Deletes every adventure a table uploaded from bxapi. The rows go with the table. It also deletes a personal
+   * adventure that its owner removed and that only this table still refers to.
    *
    * @param tableId - The table ID.
    */
@@ -1088,6 +1118,7 @@ export class AdventureCatalog {
       // A deletion that fails is remembered and tried again later.
       await this.ctx.janitor.remove('adventure', id);
     }
+    await this.ctx.personalAdventures.purge(tableId);
   }
 
   private async deleteFromBxapi(adventureId: string): Promise<void> {

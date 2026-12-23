@@ -1,5 +1,6 @@
 import type { Adventure, AdventureSize, BattleDeclaration, EncounterTable } from '../bxapi';
 import type {
+  AddedAdventure,
   AbilityRoll,
   AbilityRollRequest,
   AdjustmentLimits,
@@ -8,8 +9,11 @@ import type {
   AdventureList,
   AdventureListing,
   AdventureValidation,
+  PlayableAdventure,
+  PlayableAdventureList,
   RollDungeonRequest,
   RolledDungeon,
+  RollPlayableRequest,
   CharacterCheck,
   CharacterCheckRequest,
   CharacterList,
@@ -848,6 +852,55 @@ export class BxvttClient {
    */
   async deleteAdventure(tableId: string, adventureId: string): Promise<void> {
     await this.request('DELETE', `/api/tables/${enc(tableId)}/adventures/${enc(adventureId)}`);
+  }
+
+  // A person's own adventures.
+
+  /**
+   * Lists the adventures that the user can start a game with no referee from: their own, newest first, and then the
+   * server's. Without a token, only the server's.
+   */
+  listPlayableAdventures(): Promise<PlayableAdventureList> {
+    return this.request('GET', '/api/adventures');
+  }
+
+  /**
+   * Reads one adventure from {@link BxvttClient.listPlayableAdventures}.
+   *
+   * @param adventureId - The adventure's `id` from the list.
+   */
+  getPlayableAdventure(adventureId: string): Promise<PlayableAdventure> {
+    return this.request('GET', `/api/adventures/${enc(adventureId)}`);
+  }
+
+  /**
+   * Adds an adventure from a file to the user's own. The same file again answers `added: false` with the adventure the
+   * user already has. A refused file throws `content_invalid` with `reason` and `problem_count`, and never says where
+   * the problems are.
+   *
+   * @param document - The parsed file, whatever it holds.
+   */
+  addPlayableAdventure(document: unknown): Promise<AddedAdventure> {
+    return this.request('POST', '/api/adventures', { body: document });
+  }
+
+  /**
+   * Rolls a dungeon with the game service's generator and adds it to the user's own adventures. Nobody receives the
+   * dungeon's document or its stocking.
+   *
+   * @param body - The name (empty to name it after its setting), town, size, top level, and setting.
+   */
+  rollPlayableAdventure(body: RollPlayableRequest): Promise<PlayableAdventure> {
+    return this.request('POST', '/api/adventures/roll', { body });
+  }
+
+  /**
+   * Removes one of the user's own adventures. Games already created from it go on.
+   *
+   * @param adventureId - The adventure's `id` from the list.
+   */
+  async removePlayableAdventure(adventureId: string): Promise<void> {
+    await this.request('DELETE', `/api/adventures/${enc(adventureId)}`);
   }
 
   // Roster.

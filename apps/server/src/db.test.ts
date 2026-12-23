@@ -7,8 +7,14 @@ import { USER_COLORS } from '@bxvtt/shared/protocol';
 import { Database, SCHEMA_VERSION } from './db';
 import { standardRuleset } from './rulesets';
 
-/** Takes out what layout version 16 added. */
-const UNDO_VERSION_16 = `
+/** Takes out what layout version 17 added. */
+const UNDO_VERSION_17 = `
+  DROP INDEX tables_by_adventure;
+  DROP TABLE personal_adventures;
+`;
+
+/** Takes a new database back to layout version 15, before the kinds of tables. */
+const UNDO_VERSION_16 = `${UNDO_VERSION_17}
   DROP TRIGGER tables_keep_kind;
   DROP TRIGGER members_insert_no_referee;
   DROP TRIGGER members_update_no_referee;
@@ -395,6 +401,26 @@ describe('the database layout', () => {
       adventure_id: null,
     });
     expect(db.get('SELECT user_id, role FROM members')).toEqual({ user_id: 'usr_1', role: 'referee' });
+    db.close();
+  });
+
+  it('adds the adventures that belong to a person to a version 16 database, and keeps its tables', () => {
+    new Database(dir).close();
+    const raw = new DatabaseSync(join(dir, 'bxvtt.db'));
+    raw.exec(`${UNDO_VERSION_17}
+      INSERT INTO users (id, name, color, token_hash, created_at) VALUES ('usr_1', 'Rhea', '#e69f00', 'h', 'now');
+      INSERT INTO tables (id, name, invite_code, created_by, created_at, party_control, auto_resolve, autosave,
+        refereed, adventure_id)
+        VALUES ('tbl_1', 'Barrow', 'code', 'usr_1', 'now', 'anyone', 1, 1, 0, 'builtin-barrow');
+      INSERT INTO adventures (id, table_id, info_json, uploaded_by, uploaded_at)
+        VALUES ('adv_1', 'tbl_1', '{}', 'usr_1', 'now');
+      PRAGMA user_version = 16;`);
+    raw.close();
+    const db = new Database(dir);
+    expect(db.get('PRAGMA user_version')).toEqual({ user_version: SCHEMA_VERSION });
+    expect(db.get('SELECT adventure_id FROM tables')).toEqual({ adventure_id: 'builtin-barrow' });
+    expect(db.all('SELECT id FROM adventures')).toEqual([{ id: 'adv_1' }]);
+    expect(db.all('SELECT * FROM personal_adventures')).toEqual([]);
     db.close();
   });
 
