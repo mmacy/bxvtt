@@ -356,10 +356,13 @@ CREATE INDEX return_links_by_lookup ON return_links(lookup);
  * - `tables.game_number` goes up by one with each restore of a save. An order names the game it was made for with it.
  * - `table_sessions.unreadable` is 1 for a session that bxapi has but can't read. The server never deletes such a session
  *   while its table exists, because the host may still recover it.
+ * - `saves.door_marks_json` has the marks on the doors that wouldn't open when the save was made, for a restore. It is
+ *   `null` when there were none, and for a save from before the server recorded them.
  */
 const RESTORED_GAMES = `
 ALTER TABLE tables ADD COLUMN game_number INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE table_sessions ADD COLUMN unreadable INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE saves ADD COLUMN door_marks_json TEXT;
 `;
 
 /** The SQL that upgrades a database from the version before each key to that version. */

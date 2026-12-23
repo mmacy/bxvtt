@@ -9,6 +9,7 @@ import type {
   CommandResult,
   EntryNames,
   GameEvent,
+  DoorMark,
   GameState,
   LegalCommand,
   PlayerView,
@@ -91,6 +92,7 @@ import {
 import { firstArrival, nextArrival, startsStretch, stillArriving } from './arrivals';
 import type { LabelBook } from './labels';
 import { dungeonNames, entryNames, itemNames, learnLabels, levelNames, newLabelBook } from './labels';
+import { afterDoorEvents, markRefusedDoor, withoutOpenDoors } from './door-marks';
 import { gameProgress, lastStanding } from './progress';
 
 /** What the server holds in memory about a table's game, at one revision. */
@@ -660,12 +662,31 @@ export class GameService {
       ? undefined
       : gameProgress(mode, view, record.progress, now());
     const next = { ...record, mode, ended, ...(progress === undefined ? {} : { progress }) };
+    if (next.door_marks !== undefined) next.door_marks = withoutOpenDoors(next.door_marks, view);
     if (!isDeepStrictEqual(next, record)) this.ctx.tables.setGame(tableId, { sessionId, record: next });
     return (
       record.mode !== mode ||
       record.ended !== ended ||
       record.progress?.finished?.at !== progress?.finished?.at
     );
+  }
+
+  /**
+   * Changes the marks on the doors of a game with no referee. The caller holds the table's lock.
+   *
+   * @param live - The game.
+   * @param change - Returns the new marks for the ones so far.
+   * @returns Whether they changed.
+   */
+  private markDoors(live: LiveGame, change: (marks: readonly DoorMark[]) => readonly DoorMark[]): boolean {
+    const { tableId, sessionId } = live;
+    const game = this.ctx.tables.game(tableId);
+    if (game === null || game.sessionId !== sessionId || this.ctx.tables.isRefereed(tableId)) return false;
+    const marks = game.record.door_marks ?? [];
+    const door_marks = change(marks);
+    if (isDeepStrictEqual(door_marks, marks)) return false;
+    this.ctx.tables.setGame(tableId, { sessionId, record: { ...game.record, door_marks } });
+    return true;
   }
 
   /**
@@ -879,7 +900,9 @@ export class GameService {
       // The game's rules go to every member. Nothing else of the referee view does.
       ruleset: live.ruleset,
       max_party_size: this.ctx.engine.maxPartySize,
-      ...(this.ctx.tables.isRefereed(live.tableId) ? {} : { last_standing: lastStanding(live.view) }),
+      ...(this.ctx.tables.isRefereed(live.tableId)
+        ? {}
+        : { last_standing: lastStanding(live.view), door_marks: [...(game?.record.door_marks ?? [])] }),
     };
   }
 
@@ -1263,11 +1286,14 @@ export class GameService {
         this.ctx.activities.step(live, user, walk, signInId);
       }
       const outcome = await this.executeLocked(live, command, requestId, user.id);
+      const marked =
+        !outcome.accepted &&
+        this.markDoors(live, (marks) => markRefusedDoor(marks, live.view, command, outcome.rejections));
       if (!outcome.accepted) {
         if (walk !== undefined) this.ctx.activities.end(tableId, user.id);
         this.refusals.share(live, user.id, command, info, outcome.rejections);
       }
-      return this.settleLocked(live, role, outcome, {
+      const result = await this.settleLocked(live, role, outcome, {
         userId: user.id,
         commandType: command.command_type,
         class: info.class,
@@ -1275,6 +1301,9 @@ export class GameService {
         forUserId,
         ...(walk === undefined ? {} : { walkId: walk.id }),
       });
+      // A refusal changes nothing else, so nobody else hears of it by themselves.
+      if (marked) await this.pushStateLocked(tableId);
+      return result;
     });
   }
 
@@ -1955,6 +1984,7 @@ export class GameService {
     await this.refreshLegal(live);
     const rosterChanged = this.reconcileRoster(live.tableId, live.sessionId, live.view, previous);
     this.ctx.tables.notePlayed(live.tableId, meta.userId);
+    this.markDoors(live, (marks) => afterDoorEvents(marks, previous, forPlayers.events));
     if (this.recordState(live)) this.ctx.tables.broadcastTable(live.tableId);
     // What the referee does with a member whom only the referee orders reaches the players as a referee command does:
     // through its events alone. The command's type can say what the players don't see, as `prepare_spells` does for a

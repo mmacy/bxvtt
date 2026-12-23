@@ -2,7 +2,7 @@ import { clockStartHour, countedGroups, joinList, nameInSentence } from '@bxvtt/
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { SaveInfo, SessionInfo } from '@bxvtt/shared/bxapi';
-import type { GameState, PlayerView, SaveEntry, User } from '@bxvtt/shared/protocol';
+import type { DoorMark, GameState, PlayerView, SaveEntry, User } from '@bxvtt/shared/protocol';
 import { CreateSaveRequest, LIMITS, RenameSaveRequest } from '@bxvtt/shared/protocol';
 import { BxapiProblem, REFUSED_DOCUMENT, callBxapi, callBxapiWithDocument } from '../bxapi';
 import type { Context } from '../context';
@@ -181,8 +181,8 @@ export class SaveService {
     const record = current?.sessionId === live.sessionId ? current.record : null;
     this.ctx.db.run(
       `INSERT INTO saves (id, table_id, session_id, label, autosave, mode, clock_json, adventure_name, created_by,
-       created_at, seq, seats_json, start_hour, started_on, started_unread)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       created_at, seq, seats_json, start_hour, started_on, started_unread, door_marks_json)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       info.id,
       live.tableId,
       live.sessionId,
@@ -198,6 +198,7 @@ export class SaveService {
       clockStartHour(live.view.hour, live.view.clock_rounds),
       record?.started_on ?? null,
       record?.started_unread === true ? 1 : 0,
+      record?.door_marks === undefined ? null : JSON.stringify(record.door_marks),
     );
     this.ctx.feed.system(live.tableId, userId, 'save_created', {
       save_id: info.id,
@@ -402,6 +403,11 @@ export class SaveService {
       ...(earlier?.includes(savedFrom) === true ? { sessions: [...earlier, session.id] } : {}),
       ...(startedOn === null ? {} : { started_on: startedOn }),
       ...(num(save, 'started_unread') === 1 ? { started_unread: true } : {}),
+      // The doors go back to how they were when the save was made, so their marks do too. A mark from later could be on a
+      // door that the restored party never tried.
+      ...(refereed || strOrNull(save, 'door_marks_json') === null
+        ? {}
+        : { door_marks: json<DoorMark[]>(save, 'door_marks_json') }),
     };
     const live = await this.game.moveToRestoredLocked(tableId, session, saveId, user, record, parts);
     for (const characterId of gone) await this.ctx.characters.discardReadyMade(characterId);

@@ -195,6 +195,20 @@ export const LastStanding = z.strictObject({
 export type LastStanding = z.infer<typeof LastStanding>;
 
 /**
+ * A door that didn't open when the party tried it, in a `no_referee` game. The mark says what bxapi's refusal said, so
+ * a door with no mark can be stuck or locked too.
+ */
+export const DoorMark = z.object({
+  dungeon_id: z.string(),
+  level_number: z.number().int(),
+  /** The door's key in the `edges` of that level in the player view's `explored`, such as `4,7:north`. */
+  edge: z.string(),
+  mark: z.enum(['stuck', 'locked']),
+});
+/** A door that didn't open when the party tried it. */
+export type DoorMark = z.infer<typeof DoorMark>;
+
+/**
  * The state of a table's game for one user. The `game` WebSocket message carries the same object, so a client
  * replaces its copy with each one. Every copy has the player `view`, which states what the party perceives,
  * including item names (`item_names` and `item_names_plural`), the emptied caches (`MapFeatureView.emptied`), and
@@ -274,6 +288,11 @@ export const GameState = z.object({
    * `no_referee` game.
    */
   last_standing: LastStanding.nullable().optional(),
+  /**
+   * The doors that wouldn't open for the party. A mark stays until the door opens, and a `locked` mark until somebody
+   * unlocks the door. A restored save has the marks it was made with. Only in a `no_referee` game.
+   */
+  door_marks: z.array(DoorMark).optional(),
 });
 /** The state of a table's game for one user. */
 export type GameState = z.infer<typeof GameState>;

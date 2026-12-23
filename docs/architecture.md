@@ -317,6 +317,8 @@ A game can become unreadable when `bxapi`'s rules engine is updated. The server 
 
 The server refuses an order that a person made for the game before the restore, with `revision_conflict`. `expected_revision` can't identify that game, because every restored session starts at revision 0. Each restore therefore adds one to `tables.game_number`, at every table. `GameState.game_number` contains the number, and `BxvttClient` sends the last one it received with every order. `GameService.lockedOrder` compares the two under the table's lock. The number is optional in a request. Without it, a game with no referee still refuses an order that arrived before the restore and waited for it, and a table with a referee doesn't make the check.
 
+The marks on doors that wouldn't open go back to the ones that the save was made with (see [Marks on doors](#marks-on-doors)).
+
 The roster follows the seats by these rules:
 
 - **A character in the restored party:** the person in the seat is the player on the roster. If the character left the roster after the save, it gets a new entry. If the seat is empty, the roster entry goes to the person who made the character.
@@ -324,6 +326,18 @@ The roster follows the seats by these rules:
 - **A stored character that joined after the save:** it stays on the roster, outside the party. Its player is the person who made it, who can bring it into the party again.
 
 `apps/server/test/no-referee-restore.test.ts` tests each way a question ends, a failed autosave, and the roster after a restore.
+
+### Marks on doors
+
+In a game with no referee, a door that `bxapi` refuses to open gets a mark for everyone, so nobody has to remember which doors the party tried. `apps/server/src/game/door-marks.ts` sets and removes the marks, and `GameState.door_marks` sends them to every member.
+
+- **Set:** only when `bxapi` refuses a command with `exploration.door.stuck` or `exploration.door.locked`, for a door that the player view shows shut. A failed try to force a door is an event and not a refusal, so it sets no mark. The server never works out a mark from anything else, because `bxapi` alone knows the rules for doors.
+- **Removed:** when a door event or the player view says that the door is open. A `locked` mark also goes when an event says that somebody unlocked the door, because the mark would then be false.
+- **Stored:** in the table's game record, and with each save in `saves.door_marks_json`.
+
+A restore brings back the marks that the save was made with. The doors go back to how they were at that moment, so a later mark could be on a door that the restored party never tried, and a door that opened later is shut again. A save from before the server recorded marks has none.
+
+A table with a referee has no marks from the server. In every game, the browser also remembers what it learned about doors for one sitting (`apps/web/src/features/explore/lore.ts`), and no screen reads `door_marks` yet.
 
 ### Ready-made parties
 

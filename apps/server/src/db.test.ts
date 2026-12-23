@@ -9,9 +9,10 @@ import { hashToken } from './ids';
 import { standardRuleset } from './rulesets';
 import { SignIns } from './sign-ins';
 
-/** Takes a new database back to layout version 22, before games had numbers and unreadable sessions had a mark. */
+/** Takes a new database back to layout version 22, before games had numbers, and unreadable sessions and doors had marks. */
 const UNDO_VERSION_23 = `ALTER TABLE tables DROP COLUMN game_number;
-  ALTER TABLE table_sessions DROP COLUMN unreadable;`;
+  ALTER TABLE table_sessions DROP COLUMN unreadable;
+  ALTER TABLE saves DROP COLUMN door_marks_json;`;
 
 /** Takes a new database back to layout version 21, before return links. */
 const UNDO_VERSION_22 = `${UNDO_VERSION_23} DROP TABLE return_links;`;

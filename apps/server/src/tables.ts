@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { classLabel } from '@bxvtt/shared/text';
 import type {
   CreationRules,
+  DoorMark,
   GameCard,
   GameSummary,
   Member,
@@ -82,6 +83,11 @@ export interface GameRecord {
    * without it, which takes a finished game back into play. Absent at a refereed table.
    */
   progress?: GameProgress;
+  /**
+   * The doors that wouldn't open, carried through a save and a restore. Absent while there are none, and at a refereed
+   * table.
+   */
+  door_marks?: readonly DoorMark[];
 }
 
 /** What {@link TableStore.create} stores of a game with no referee besides what every table has. */

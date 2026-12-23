@@ -328,6 +328,14 @@ describe('what the members of a game with no referee receive', () => {
     bobs?.connection.sendActivity({ kind: 'town_place', place: 'temple', service: null });
     await waitFor(() => count('activities') > 0);
     await must(alice, tableId, { command_type: 'enter_dungeon', dungeon_id: 'mill' });
+    // Everyone hears of the door that Alice can't open, and nobody of the one that nobody has tried.
+    const south = { command_type: 'open_door', direction: 'south' } as const;
+    const { accepted, game } = await alice.client.sendCommand(tableId, south);
+    const marks = [{ dungeon_id: 'mill', level_number: 1, edge: '0,1:north', mark: 'stuck' }];
+    expect([accepted, game.door_marks]).toEqual([false, marks]);
+    const lastGame = () => bobs?.messages.findLast((message) => message.type === 'game')?.game;
+    await waitFor(() => lastGame()?.door_marks?.length === 1);
+    expect(lastGame()?.door_marks).toEqual(marks);
     const walk = {
       id: randomUUID(),
       dungeon_id: 'mill',

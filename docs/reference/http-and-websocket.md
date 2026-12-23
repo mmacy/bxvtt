@@ -541,6 +541,16 @@ A `revision_conflict` has the same `acted_first` for the first command that some
 
 The feed gets an `action_refused` notice when the game refuses something that a person tried for the party. The entry's `user_id` is the person, and `params.command_type` is the command. `rejections` has the reasons, each with a `code` and `params`, and `names` has the names for their IDs, in the form of a `game` entry's `names`. To get the sentence, call `describeRecordedRejections` from `@bxvtt/shared/text`. The server adds no such notice while only one person is in the game.
 
+### Marks on doors
+
+`GameState.door_marks` lists the doors that wouldn't open for the party, in a game with no referee. It's `[]` when there are none, and absent at a table with a referee. Each `DoorMark` has these members:
+
+- **`dungeon_id`** and **`level_number`:** the door's level.
+- **`edge`:** the door's key in the `edges` of that level in `view.explored`, such as `4,7:north`.
+- **`mark`:** `stuck` or `locked`, as `bxapi`'s refusal said.
+
+When a refusal changes the marks, every member receives a new `game` frame with the same `revision`. [Marks on doors](../architecture.md#marks-on-doors) in the architecture document states when a mark goes away.
+
 ### An order names its game
 
 A restore starts the revision at 0 again, at a table with a referee too, so an old `expected_revision` can match the restored game by accident. `GameState.game_number` tells the two games apart: each restore gives the table a higher number. An order can send the number back as `game_number`. When the table has moved to another number, the server does nothing and answers `409 revision_conflict` with the `revision` of the game that is on, and the user receives the new state.
