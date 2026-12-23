@@ -352,8 +352,8 @@ export class Places {
     const { away, hub, rejoin, tables, users, game } = this.ctx;
     if (fromId !== null) {
       // These two before the line in the feed, because each looks at who is a member and who is here.
-      game.restores.memberMoved(tableId, fromId, toId);
       away.memberMoved(tableId, fromId, toId);
+      game.restores.memberMoved(tableId, fromId, toId);
     }
     // Before the presence that follows says that the person is back.
     writeLine?.();

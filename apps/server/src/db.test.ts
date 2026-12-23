@@ -601,4 +601,28 @@ describe('the database layout', () => {
     raw.close();
     expect(() => new Database(dir)).toThrow(/layout version/);
   });
+  it('signs out the browser that was unused longest, and writes the time of use sparingly', () => {
+    const db = new Database(':memory:');
+    db.run(
+      "INSERT INTO users (id, name, color, token_hash, created_at) VALUES ('usr_1', 'Rhea', '#e69f00', 'h', 'now')",
+    );
+    let time = Date.parse('2026-12-23T10:00:00Z');
+    const signIns = new SignIns(db, 2, { ...SYSTEM_CLOCK, now: () => time });
+    const lastUse = (token: string) =>
+      db.get('SELECT last_used_at FROM user_tokens WHERE token_hash = ?', hashToken(token))?.last_used_at;
+    const first = signIns.add('usr_1');
+    time += 60_000;
+    const second = signIns.add('usr_1');
+    signIns.find(first);
+    expect(lastUse(first)).toBe('2026-12-23T10:00:00Z');
+    time += 2 * 60 * 60_000;
+    signIns.find(first);
+    expect(lastUse(first)).toBe('2026-12-23T12:01:00Z');
+    const third = signIns.add('usr_1');
+    expect([first, second, third].map((token) => signIns.find(token) !== null)).toEqual([true, false, true]);
+    expect(signIns.endedBy(hashToken(second))).toBe('signed_out');
+    signIns.replaceAll('usr_1');
+    expect(signIns.endedBy(hashToken(first))).toBe('rejoin');
+    db.close();
+  });
 });

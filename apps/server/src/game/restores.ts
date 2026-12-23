@@ -174,6 +174,8 @@ export class RestoreQuestions {
    * A question that the person asked ends as withdrawn. Otherwise the others could agree to a restore in the name of someone
    * who never asked for it, such as a person who has just taken their place back.
    *
+   * Call it after {@link AwayService.memberMoved}, which knows whether the person is here.
+   *
    * @param tableId - The game's table ID.
    * @param fromId - The profile that had the place.
    * @param toId - The profile that has it now.
@@ -188,6 +190,7 @@ export class RestoreQuestions {
     if (!question.asked.delete(fromId)) return;
     question.agreed.delete(fromId);
     question.asked.add(toId);
+    this.push(tableId, question);
   }
 
   /**

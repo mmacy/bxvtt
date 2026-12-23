@@ -393,8 +393,17 @@ export function givePlayedCharacters(
         : each.character_id === seat.character_id,
     );
   const give = (seat: SeatRecord) => (theirs(seat) ? { ...seat, user_id: userId } : seat);
-  if (sessionId !== null)
-    writeSeats(db, tableId, sessionId, readSeatRecords(db, tableId, sessionId).map(give));
+  if (sessionId !== null) {
+    for (const seat of readSeatRecords(db, tableId, sessionId).filter(theirs)) {
+      db.run(
+        'UPDATE seats SET user_id = ? WHERE table_id = ? AND session_id = ? AND member_id = ?',
+        userId,
+        tableId,
+        sessionId,
+        seat.member_id,
+      );
+    }
+  }
   for (const { character_id } of characters) {
     if (character_id === null) continue;
     db.run(
@@ -527,11 +536,20 @@ export function copySeats(
 }
 
 /**
+ * The person that a character `c` goes back to in a game: its owner, or whoever has the owner's place in the game now. The
+ * SQL has one parameter, the game's table ID.
+ */
+const MAKER = `coalesce(
+  (SELECT p.holder_user_id FROM moved_places p WHERE p.table_id = ? AND p.user_id = c.owner_user_id),
+  c.owner_user_id)`;
+
+/**
  * Makes the roster of a game with no referee agree with the seats of a restored session. Call it after
  * {@link copySeats}, which marks the characters that had left the game.
  *
  * - The person in a character's seat is its player on the roster too. A character whose seat is empty goes back to the
- *   person who made it, so that the roster doesn't name someone who took it after the save.
+ *   person who made it, or who has their place in the game now, so that the roster doesn't name someone who took it after the
+ *   save.
  * - A character in the party that lost its roster entry after the save gets one again, while the server still has it.
  * - A ready-made character that joined after the save never did in the restored game, so it leaves the roster.
  * - A person's own character that joined after the save waits on the roster again. It goes back to the person who made
@@ -557,13 +575,11 @@ export function rosterFollowsSeats(db: Database, tableId: string, seats: readonl
       .map((row) => str(row, 'character_id'));
     db.run(
       `UPDATE roster SET owner_user_id = m.user_id
-         FROM characters c JOIN members m ON m.user_id = coalesce(
-             (SELECT p.holder_user_id FROM moved_places p
-               WHERE p.table_id = roster.table_id AND p.user_id = c.owner_user_id),
-             c.owner_user_id)
-        WHERE roster.table_id = ? AND m.table_id = roster.table_id AND c.id = roster.character_id
+         FROM characters c, members m
+        WHERE m.user_id = ${MAKER} AND roster.table_id = ? AND m.table_id = roster.table_id AND c.id = roster.character_id
           AND roster.left_game = 0
           AND roster.character_id NOT IN (SELECT value FROM json_each(?) WHERE value IS NOT NULL)`,
+      tableId,
       tableId,
       inParty,
     );
@@ -571,21 +587,23 @@ export function rosterFollowsSeats(db: Database, tableId: string, seats: readonl
       if (seat.character_id === null) continue;
       db.run(
         `UPDATE roster SET owner_user_id =
-             coalesce(?, (SELECT c.owner_user_id FROM characters c WHERE c.id = roster.character_id), owner_user_id)
+             coalesce(?, (SELECT ${MAKER} FROM characters c WHERE c.id = roster.character_id), owner_user_id)
           WHERE table_id = ? AND character_id = ?`,
         seat.user_id,
+        tableId,
         tableId,
         seat.character_id,
       );
       db.run(
         `INSERT INTO roster (id, table_id, character_id, owner_user_id, position, added_at)
-         SELECT ?, ?, c.id, coalesce(?, c.owner_user_id),
+         SELECT ?, ?, c.id, coalesce(?, ${MAKER}),
              (SELECT coalesce(max(position), -1) + 1 FROM roster WHERE table_id = ?), ?
            FROM characters c
           WHERE c.id = ? AND NOT EXISTS (SELECT 1 FROM roster WHERE table_id = ? AND character_id = c.id)`,
         newId('ros'),
         tableId,
         seat.user_id,
+        tableId,
         tableId,
         now(),
         seat.character_id,
