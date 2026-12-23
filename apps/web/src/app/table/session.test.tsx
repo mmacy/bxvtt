@@ -19,6 +19,6 @@ it('shows no notice when a game starts, because the town is on the screen', asyn
     announceNotice('game_started');
     announceNotice('game_ended');
   });
-  expect((await screen.findAllByText('The referee ended the game')).length).toBeGreaterThan(0);
+  expect((await screen.findAllByText('The referee ended the game.')).length).toBeGreaterThan(0);
   expect(screen.queryByText(/started/)).toBeNull();
 });

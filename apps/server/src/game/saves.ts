@@ -19,6 +19,20 @@ const SaveParams = z.object({ tableId: z.string(), saveId: z.string() });
 /** The path parameters of a table route. */
 const TableParams = z.object({ tableId: z.string() });
 
+/** A save that bxapi took, with what the server records beside it, all from the same moment. */
+export interface TakenSave {
+  info: SaveInfo;
+  tableId: string;
+  sessionId: string;
+  seats: string;
+  startHour: number | null;
+  startedOn: string | null;
+  startedUnread: boolean;
+  doorMarks: string | null;
+  /** The `seq` of the newest feed entry when bxapi took the save. */
+  afterSeq: number;
+}
+
 /** Converts a `saves` row. */
 function toEntry(row: Row): SaveEntry {
   return {
@@ -35,26 +49,61 @@ function toEntry(row: Row): SaveEntry {
   };
 }
 
+/** The modes of a battle. */
+const BATTLE_MODES: ReadonlySet<string> = new Set(['battle', 'tactical']);
+
 /**
- * Decides whether a change of the player view is a moment worth an autosave, and labels it: entering a dungeon,
- * reaching another level, meeting monsters from exploring ("Met 4 bandits in Crookback Bridge, level 1"), a battle
- * opening from exploring ("Before the battle in …"), and returning to town.
+ * Whether a command took the party from town or from exploring straight into a battle, as when monsters that surprise
+ * the party attack. The battle can be over by the end of the command, when the monsters' free round leaves nobody
+ * standing, so the command's events count too.
+ *
+ * @param before - The view before the command.
+ * @param after - The view after it.
+ * @param events - The command's events.
+ */
+export function openedBattle(
+  before: PlayerView,
+  after: PlayerView,
+  events: ReadonlyArray<{ event_type: string }> = [],
+): boolean {
+  return (
+    (before.mode === 'exploring' || before.mode === 'town') &&
+    (BATTLE_MODES.has(after.mode) || events.some((event) => event.event_type === 'battle_started'))
+  );
+}
+
+/**
+ * Decides whether a command reached a moment worth an autosave, and labels it: a battle that opens from exploring
+ * ("Before the battle in …"), entering a dungeon, reaching another level, meeting monsters from exploring ("Met 4
+ * bandits in Crookback Bridge, level 1"), and returning to town.
+ *
+ * The label is true of the moment that the save restores. A save "Before the battle" has the state before the command
+ * (see {@link SaveService.captureLocked}), and every other autosave has the state after it. A command that opens a
+ * battle gets only the save from before it, wherever else it took the party.
  *
  * @param before - The view before the command.
  * @param after - The view after it.
  * @param dungeonNames - Dungeon names by ID.
+ * @param events - The command's events.
  * @returns The autosave's label, or `null` for no autosave.
  */
 export function autosaveLabel(
   before: PlayerView,
   after: PlayerView,
   dungeonNames: Record<string, string>,
+  events: ReadonlyArray<{ event_type: string }> = [],
 ): string | null {
   const from = before.location;
   const to = after.location;
   const dungeon = (id: string | null | undefined) => (id == null ? 'the dungeon' : (dungeonNames[id] ?? id));
+  const where =
+    to.kind === 'dungeon'
+      ? ` in ${nameInSentence(dungeon(to.dungeon_id))}, level ${to.level_number ?? '?'}`
+      : '';
   let label: string | null = null;
-  if (from.kind === 'town' && to.kind === 'dungeon') {
+  if (openedBattle(before, after, events)) {
+    label = `Before the battle${where}`;
+  } else if (from.kind === 'town' && to.kind === 'dungeon') {
     label = `Entered ${nameInSentence(dungeon(to.dungeon_id))}`;
   } else if (from.kind === 'dungeon' && to.kind === 'town') {
     label = `Returned to ${nameInSentence(after.town_name)}`;
@@ -64,30 +113,19 @@ export function autosaveLabel(
     (from.dungeon_id !== to.dungeon_id || from.level_number !== to.level_number)
   ) {
     label = `${dungeon(to.dungeon_id)}, level ${to.level_number ?? '?'}`;
-  } else if (
-    (before.mode === 'exploring' || before.mode === 'town') &&
-    (after.mode === 'encounter' || after.mode === 'battle' || after.mode === 'tactical')
-  ) {
-    const where =
-      to.kind === 'dungeon'
-        ? ` in ${nameInSentence(dungeon(to.dungeon_id))}, level ${to.level_number ?? '?'}`
-        : '';
-    if (after.mode === 'battle' || after.mode === 'tactical') {
-      label = `Before the battle${where}`;
-    } else {
-      // An encounter isn't a battle yet: the party may talk, wait, or slip away.
-      const groups = (after.encounter?.groups ?? []).filter((group) => group.count > 0);
-      const met = joinList(
-        countedGroups(
-          groups.map((group) => ({
-            label: group.label,
-            labelPlural: group.label_plural,
-            count: group.count,
-          })),
-        ),
-      );
-      label = `Met ${met === '' ? 'monsters' : met}${where}`;
-    }
+  } else if ((before.mode === 'exploring' || before.mode === 'town') && after.mode === 'encounter') {
+    // An encounter isn't a battle yet: the party may talk, wait, or slip away.
+    const groups = (after.encounter?.groups ?? []).filter((group) => group.count > 0);
+    const met = joinList(
+      countedGroups(
+        groups.map((group) => ({
+          label: group.label,
+          labelPlural: group.label_plural,
+          count: group.count,
+        })),
+      ),
+    );
+    label = `Met ${met === '' ? 'monsters' : met}${where}`;
   }
   return label === null ? null : `Autosave: ${label}`.slice(0, LIMITS.saveLabel);
 }
@@ -169,24 +207,53 @@ export class SaveService {
         );
       }
     }
+    return this.storeLocked(await this.takeLocked(live, label), userId, autosave, keepSaveId);
+  }
+
+  /**
+   * Has bxapi save the game as it is, and notes what the server records with a save. The table doesn't have the save
+   * until {@link SaveService.storeLocked}.
+   */
+  private async takeLocked(live: LiveGame, label: string | null): Promise<TakenSave> {
     const info = await callBxapi(() =>
       this.ctx.bxapi.post<SaveInfo>(
         `/v1/sessions/${encodeURIComponent(live.sessionId)}/saves`,
         label === null ? {} : { label },
       ),
     );
-    const seq = num(this.ctx.db.get('SELECT coalesce(max(seq), 0) + 1 AS s FROM saves') ?? { s: 1 }, 's');
     // A restore needs the adventure the game started on, to show its stocking and no other, and whether it started
     // unread, to start the referees' lens off again.
     const current = this.ctx.tables.game(live.tableId);
     const record = current?.sessionId === live.sessionId ? current.record : null;
+    return {
+      info,
+      tableId: live.tableId,
+      sessionId: live.sessionId,
+      seats: snapshotSeats(this.ctx.db, live.tableId, live.sessionId),
+      startHour: clockStartHour(live.view.hour, live.view.clock_rounds),
+      startedOn: record?.started_on ?? null,
+      startedUnread: record?.started_unread === true,
+      doorMarks: record?.door_marks === undefined ? null : JSON.stringify(record.door_marks),
+      afterSeq: this.ctx.feed.newest(live.tableId),
+    };
+  }
+
+  /** Puts a save that bxapi took on the table's list, tells the feed, and prunes the older autosaves. */
+  private async storeLocked(
+    taken: TakenSave,
+    userId: string | null,
+    autosave: boolean,
+    keepSaveId: string | null = null,
+  ): Promise<SaveEntry> {
+    const { info, tableId } = taken;
+    const seq = num(this.ctx.db.get('SELECT coalesce(max(seq), 0) + 1 AS s FROM saves') ?? { s: 1 }, 's');
     this.ctx.db.run(
       `INSERT INTO saves (id, table_id, session_id, label, autosave, mode, clock_json, adventure_name, created_by,
        created_at, seq, seats_json, start_hour, started_on, started_unread, door_marks_json)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       info.id,
-      live.tableId,
-      live.sessionId,
+      tableId,
+      taken.sessionId,
       info.label,
       autosave ? 1 : 0,
       info.mode,
@@ -195,37 +262,89 @@ export class SaveService {
       userId,
       info.created_at,
       seq,
-      snapshotSeats(this.ctx.db, live.tableId, live.sessionId),
-      clockStartHour(live.view.hour, live.view.clock_rounds),
-      record?.started_on ?? null,
-      record?.started_unread === true ? 1 : 0,
-      record?.door_marks === undefined ? null : JSON.stringify(record.door_marks),
+      taken.seats,
+      taken.startHour,
+      taken.startedOn,
+      taken.startedUnread ? 1 : 0,
+      taken.doorMarks,
     );
-    this.ctx.feed.system(live.tableId, userId, 'save_created', {
+    this.ctx.feed.system(tableId, userId, 'save_created', {
       save_id: info.id,
       label: info.label,
       autosave,
+      after_seq: taken.afterSeq,
     });
-    if (autosave) await this.pruneAutosaves(live.tableId, keepSaveId);
+    if (autosave) await this.pruneAutosaves(tableId, keepSaveId);
     const row = this.ctx.db.get('SELECT * FROM saves WHERE id = ?', info.id);
     if (row === undefined) throw new Error('The save just written is missing.');
     return toEntry(row);
   }
 
   /**
-   * Saves automatically when the table's `autosave` setting is on and a command reached a meaningful moment. A
-   * failed autosave is logged and doesn't fail the command. The caller holds the table's lock.
+   * Saves the moment before a command that could open a battle, when the table's `autosave` setting is on. Nothing says
+   * beforehand that monsters will surprise the party, so the server saves before every command while the party explores,
+   * and before it sets out. {@link SaveService.autosaveAfterLocked} keeps the save when a battle opened, and the caller
+   * always calls {@link SaveService.releaseLocked} afterwards. The caller holds the table's lock.
+   *
+   * It costs two calls to bxapi for each such command: the save, and its deletion.
+   *
+   * @param live - The game before the command.
+   * @param commandType - The command.
+   * @returns The save, or `null` when none was needed or bxapi couldn't take it, which doesn't fail the command.
+   */
+  async captureLocked(live: LiveGame, commandType: string): Promise<TakenSave | null> {
+    if (live.mode !== 'exploring' && commandType !== 'enter_dungeon') return null;
+    if (!this.ctx.tables.settings(live.tableId).autosave) return null;
+    try {
+      const taken = await this.takeLocked(live, null);
+      this.ctx.janitor.hold('save', taken.info.id);
+      return taken;
+    } catch (error) {
+      this.ctx.log.warn({ err: error, table: live.tableId }, 'could not save before a command');
+      return null;
+    }
+  }
+
+  /**
+   * Deletes a save from {@link SaveService.captureLocked} that the table didn't keep.
+   *
+   * @param taken - The save, or `null` for none.
+   */
+  async releaseLocked(taken: TakenSave | null): Promise<void> {
+    if (taken !== null) await this.ctx.janitor.release('save', taken.info.id);
+  }
+
+  /**
+   * Saves automatically when the table's `autosave` setting is on and a command reached a meaningful moment. When a
+   * battle opened, the autosave is the one from before the command. A failed autosave is logged and doesn't fail the
+   * command. The caller holds the table's lock.
    *
    * @param live - The game after the command.
    * @param before - The player view before the command.
+   * @param events - The command's events.
+   * @param taken - The save from before the command, if there is one.
    */
-  async autosaveAfterLocked(live: LiveGame, before: PlayerView): Promise<void> {
+  async autosaveAfterLocked(
+    live: LiveGame,
+    before: PlayerView,
+    events: ReadonlyArray<{ event_type: string }>,
+    taken: TakenSave | null,
+  ): Promise<void> {
     if (!this.ctx.tables.settings(live.tableId).autosave) return;
     const game = this.ctx.tables.game(live.tableId);
-    const label = autosaveLabel(before, live.view, game?.record.dungeon_names ?? {});
+    const label = autosaveLabel(before, live.view, game?.record.dungeon_names ?? {}, events);
     if (label === null) return;
     try {
-      await this.createLocked(live, null, label, true);
+      if (!openedBattle(before, live.view, events)) {
+        await this.createLocked(live, null, label, true);
+      } else if (taken !== null) {
+        const info = await callBxapi(() =>
+          this.ctx.bxapi.request<SaveInfo>('PATCH', `/v1/saves/${encodeURIComponent(taken.info.id)}`, {
+            body: { label },
+          }),
+        );
+        await this.storeLocked({ ...taken, info }, null, true);
+      }
     } catch (error) {
       this.ctx.log.warn({ err: error, table: live.tableId }, 'autosave failed');
     }
@@ -480,6 +599,21 @@ export class SaveService {
 }
 
 /**
+ * The name of a save that someone made without one: where the party is, or `null` when the view doesn't say.
+ *
+ * @param view - The player view.
+ * @param dungeonNames - Dungeon names by ID.
+ */
+function placeLabel(view: PlayerView, dungeonNames: Record<string, string>): string | null {
+  const { location, town_name: town } = view;
+  const dungeon = dungeonNames[location.dungeon_id ?? ''];
+  if (location.kind === 'town')
+    return town === '' ? null : `In ${nameInSentence(town)}`.slice(0, LIMITS.saveLabel);
+  if (location.kind !== 'dungeon' || dungeon === undefined) return null;
+  return `In ${nameInSentence(dungeon)}, level ${location.level_number ?? '?'}`.slice(0, LIMITS.saveLabel);
+}
+
+/**
  * Registers the save routes under `/api/tables/{table_id}/saves`.
  *
  * @param app - The Fastify instance.
@@ -499,9 +633,15 @@ export function registerSaveRoutes(app: FastifyInstance, ctx: Context): void {
     const user = ctx.auth.user(request);
     ctx.tables.requireMember(tableId, user);
     const body = parseBody(CreateSaveRequest, request);
-    const entry = await ctx.game.locked(tableId, async () =>
-      saves.createLocked(await ctx.game.require(tableId), user.id, body.label ?? null, false),
-    );
+    const entry = await ctx.game.locked(tableId, async () => {
+      const live = await ctx.game.require(tableId);
+      return saves.createLocked(
+        live,
+        user.id,
+        body.label ?? placeLabel(live.view, ctx.tables.game(tableId)?.record.dungeon_names ?? {}),
+        false,
+      );
+    });
     return reply.status(201).send(entry);
   });
 

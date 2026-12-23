@@ -243,7 +243,7 @@ describe('the groups in the feed (#232)', () => {
   it('names the group in the opening stance, with a verb that agrees', () => {
     expect(line(stance('attacks'), goblins())).toBe('The goblins attack.');
     expect(line(stance('hostile'), magCorrie())).toBe('Mag Corrie is hostile.');
-    expect(line(stance('uncertain'), goblins())).toBe('The goblins are unsure of the party.');
+    expect(line(stance('uncertain'), goblins())).toBe('The goblins are uncertain.');
     expect(line(stance('indifferent'), magCorrie())).toBe('Mag Corrie takes no interest in the party.');
     expect(line(stance('friendly'), goblins())).toBe('The goblins are friendly.');
     expect(line(stance('wary'), magCorrie())).toBe('Mag Corrie seems wary.');

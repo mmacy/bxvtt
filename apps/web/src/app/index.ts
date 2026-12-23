@@ -190,6 +190,7 @@ export { toParamMap } from './params';
 export { useCombatStage } from './combatStage';
 export { markOpeningPlayed, playedOpening } from './battleOpening';
 export { ShownGameProvider, useBoardBehind, useShownGame } from './shownGame';
+export { playedFeed } from './playedFeed';
 export { storyFeed, useHoldStory, useStoryFeed, useStoryHold, wholeEntry } from './storyHold';
 export type { StoryFeed, StoryHold } from './storyHold';
 export { battleRound, useBattleRound } from './battle';

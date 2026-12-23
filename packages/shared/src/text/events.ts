@@ -20,6 +20,7 @@ import {
   creatureByLabel,
   dungeonName,
   audienceClause,
+  groupsAudience,
   encounterAudience,
   entityName,
   extendContextWithEntryNames,
@@ -2338,12 +2339,22 @@ function describeKnown(
       // osrlib sends this event only when the fallen dropped something. An event from before osrlib 2.7 counts
       // the coins in whole gold pieces, rounded down, so one with no items and 0 gp is a few coins worth less
       // than 1 gp, never an empty pile. A newer event states the coins exactly.
+      // The slain leave it, so the line names their groups. Routed monsters take theirs with them.
+      const slain = entry.flatMap((other) =>
+        other.event_type === 'monster_defeated' &&
+        other.outcome === 'slain' &&
+        typeof other.group_id === 'string'
+          ? [other.group_id]
+          : [],
+      );
+      const droppers = slain.length > 0 ? groupsAudience(slain, ctx) : { text: 'the monsters', plural: true };
+      const leave = `${capitalizeFirst(droppers.text)} ${droppers.plural ? 'leave' : 'leaves'}`;
       const onlySmallCoins =
         event.item_ids.length === 0 && event.coins_gp_value === 0 && exactCoins(event.coins) === undefined;
       return {
         text: onlySmallCoins
-          ? 'The fallen leave a few coins behind.'
-          : `The fallen leave behind ${goodsText(event.item_ids, event.coins, event.coins_gp_value, ctx)}.`,
+          ? `${leave} a few coins behind.`
+          : `${leave} behind ${goodsText(event.item_ids, event.coins, event.coins_gp_value, ctx)}.`,
         detail: onlySmallCoins ? 'The coins are worth less than 1 gp.' : undefined,
         category: 'treasure',
         tone: 'good',
@@ -3221,8 +3232,8 @@ const STANCE_ANSWERS: Record<string, { changed: [string, string]; same: [string,
   attacks: { changed: ['attack', 'attacks'], same: ['attack', 'attacks'] },
   hostile: { changed: ['turn hostile', 'turns hostile'], same: ['stay hostile', 'stays hostile'] },
   uncertain: {
-    changed: ['now seem unsure of the party', 'now seems unsure of the party'],
-    same: ['still seem unsure of the party', 'still seems unsure of the party'],
+    changed: ['now seem uncertain', 'now seems uncertain'],
+    same: ['still seem uncertain', 'still seems uncertain'],
   },
   indifferent: {
     changed: ['lose interest in the party', 'loses interest in the party'],
@@ -3235,7 +3246,7 @@ const STANCE_ANSWERS: Record<string, { changed: [string, string]; same: [string,
 };
 
 /**
- * A group's answer to the party, such as "turn hostile" or "still seems unsure of the party", from its new stance,
+ * A group's answer to the party, such as "turn hostile" or "still seems uncertain", from its new stance,
  * whether the stance changed, and whether the group is more than one creature.
  */
 function stanceAnswer(stance: string, changed: boolean, plural: boolean): string {

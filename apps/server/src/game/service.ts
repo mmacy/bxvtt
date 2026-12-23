@@ -79,7 +79,7 @@ import {
 } from './authority';
 import { checkHelper, onlyRefereeOrders, unseenGoods } from './orders';
 import { RestoreQuestions } from './restores';
-import { SaveService } from './saves';
+import { SaveService, type TakenSave } from './saves';
 import { firstToAct, SharedRefusals } from './shared-refusals';
 import {
   appendSeat,
@@ -140,6 +140,8 @@ export interface CommandMeta {
   stoodIn?: StoodIn[];
   /** The walk that the command was a step of. */
   walkId?: string;
+  /** The save from before the command, which the table keeps when the command opened a battle. */
+  taken?: TakenSave | null;
 }
 
 /** What the server reads of a session to hold it in memory. */
@@ -529,7 +531,7 @@ export class GameService {
    * `location_entered` event, so an older arrival never comes back.
    *
    * A session that a save restored and that has no such entry yet continues the session the save was made in, from
-   * the point of the save: {@link arrivalBefore} reads that session's entries up to the save's `save_created` notice.
+   * the point of the save: {@link arrivalBefore} reads the entries that the session had when the save was made.
    * A save that the server can't place among its session's entries, or one of another game, gives none. A new game
    * starts with none.
    *
@@ -561,8 +563,8 @@ export class GameService {
   /**
    * The arrival of the newest feed entry of a session, before a feed `seq`, that moved the party to a place, when
    * that entry started an arrival. When the session has no such entry and a save restored it, it reads the session
-   * the save was made in, before the save's `save_created` notice. The server writes that notice right after it makes
-   * the save, under the table's lock, so the entries before it are the commands the save contains.
+   * the save was made in, up to the `after_seq` of the save's `save_created` notice, which is the newest entry when the
+   * server made the save. The save from before a battle has its notice after the command that opened the battle.
    *
    * @param tableId - The table ID.
    * @param sessionId - The session.
@@ -604,14 +606,17 @@ export class GameService {
     );
     if (save === undefined) return null;
     const notice = this.ctx.db.get(
-      `SELECT seq FROM feed WHERE table_id = ? AND kind = 'system'
+      `SELECT seq, json_extract(data_json, '$.params.after_seq') AS after_seq FROM feed
+       WHERE table_id = ? AND kind = 'system'
          AND json_extract(data_json, '$.code') = 'save_created' AND json_extract(data_json, '$.params.save_id') = ?
        ORDER BY seq LIMIT 1`,
       tableId,
       str(save, 'id'),
     );
     if (notice === undefined) return null;
-    return this.arrivalBefore(tableId, str(save, 'session_id'), num(notice, 'seq'), sessions, seen);
+    // An older server recorded no `after_seq`, and made each save after the command's entry.
+    const until = notice.after_seq === null ? num(notice, 'seq') : num(notice, 'after_seq') + 1;
+    return this.arrivalBefore(tableId, str(save, 'session_id'), until, sessions, seen);
   }
 
   /**
@@ -1307,25 +1312,31 @@ export class GameService {
         if (!WALK_COMMANDS.includes(command.command_type)) throw invalidWalk();
         this.ctx.activities.step(live, user, walk, signInId);
       }
-      const outcome = await this.executeLocked(live, command, requestId, user.id);
-      const marked =
-        !outcome.accepted &&
-        this.markDoors(live, (marks) => markRefusedDoor(marks, live.view, command, outcome.rejections));
-      if (!outcome.accepted) {
-        if (walk !== undefined) this.ctx.activities.end(tableId, user.id);
-        this.refusals.share(live, user.id, command, info, outcome.rejections);
+      const taken = await this.saves.captureLocked(live, command.command_type);
+      try {
+        const outcome = await this.executeLocked(live, command, requestId, user.id);
+        const marked =
+          !outcome.accepted &&
+          this.markDoors(live, (marks) => markRefusedDoor(marks, live.view, command, outcome.rejections));
+        if (!outcome.accepted) {
+          if (walk !== undefined) this.ctx.activities.end(tableId, user.id);
+          this.refusals.share(live, user.id, command, info, outcome.rejections);
+        }
+        const result = await this.settleLocked(live, role, outcome, {
+          userId: user.id,
+          commandType: command.command_type,
+          class: info.class,
+          actorId: memberOf(command, info.memberField ?? 'character_id') ?? null,
+          forUserId,
+          ...(walk === undefined ? {} : { walkId: walk.id }),
+          taken,
+        });
+        // A refusal changes nothing else, so nobody else hears of it by themselves.
+        if (marked) await this.pushStateLocked(tableId);
+        return result;
+      } finally {
+        await this.saves.releaseLocked(taken);
       }
-      const result = await this.settleLocked(live, role, outcome, {
-        userId: user.id,
-        commandType: command.command_type,
-        class: info.class,
-        actorId: memberOf(command, info.memberField ?? 'character_id') ?? null,
-        forUserId,
-        ...(walk === undefined ? {} : { walkId: walk.id }),
-      });
-      // A refusal changes nothing else, so nobody else hears of it by themselves.
-      if (marked) await this.pushStateLocked(tableId);
-      return result;
     });
   }
 
@@ -2089,7 +2100,7 @@ export class GameService {
     if (previousMode === 'town' && live.mode !== 'town' && !live.ended) this.handOffCaller(live);
     this.battle.afterAcceptedLocked(live, { view: previous, revision: previousRevision });
     await this.tactical.afterAcceptedLocked(live, previous, meta.userId);
-    await this.saves.autosaveAfterLocked(live, previous);
+    await this.saves.autosaveAfterLocked(live, previous, outcome.events, meta.taken ?? null);
     await this.pushStateLocked(live.tableId);
     await this.battle.pushLocked(live.tableId);
     await this.tactical.pushLocked(live.tableId);

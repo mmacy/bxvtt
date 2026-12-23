@@ -17,6 +17,7 @@ import {
 } from '@bxvtt/shared/protocol';
 import { useEffect, useState } from 'react';
 import { getApi, useTableId } from '@/app';
+import { useMemorySession } from './useSnapshots';
 
 /** Sends one preview request. */
 export type PreviewCandidates = (candidates: readonly PreviewCandidate[]) => Promise<PreviewCandidatesResult>;
@@ -283,7 +284,8 @@ export function useJudgements(
   enabled: boolean,
 ): JudgementLookup {
   const tableId = useTableId();
-  const key = `${tableId}|${state}|${JSON.stringify(candidates)}`;
+  // A restored save starts at revision 0 again, so the session tells its answers from the game's before.
+  const key = `${useMemorySession()}|${state}|${JSON.stringify(candidates)}`;
   const [answer, setAnswer] = useState<{ key: string; result: Judgements } | null>(null);
   // Counts the retries after a failed answer, so the effect asks again once the failure is forgotten.
   const [retries, setRetries] = useState(0);

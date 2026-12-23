@@ -25,6 +25,7 @@ import {
   type Coins,
   type TextContext,
 } from '@bxvtt/shared/text';
+import { playedFeed } from '@/app';
 import type { AnyEvent } from './playback';
 
 export interface FightSummary {
@@ -71,7 +72,8 @@ const DEFEAT_VERB: Record<string, string> = {
 };
 
 /**
- * The events of the fight that ends with the newest game entry: everything since the encounter opened.
+ * The events of the fight that ends with the newest game entry: everything since the encounter opened, without what a
+ * restored save undid.
  *
  * @param feed - The feed, oldest first.
  * @param endSeq - The `seq` of the entry that ended the fight.
@@ -80,8 +82,8 @@ export function fightEntries(
   feed: readonly FeedEntry[],
   endSeq: number,
 ): Array<Extract<FeedEntry, { kind: 'game' }>> {
-  const games = feed.filter(
-    (e): e is Extract<FeedEntry, { kind: 'game' }> => e.kind === 'game' && e.seq <= endSeq,
+  const games = playedFeed(feed.filter((entry) => entry.seq <= endSeq)).filter(
+    (e): e is Extract<FeedEntry, { kind: 'game' }> => e.kind === 'game',
   );
   let start = 0;
   for (let i = games.length - 1; i >= 0; i -= 1) {
@@ -125,8 +127,9 @@ const FREE_ROUND_EVENTS: ReadonlySet<string> = new Set(['attack_rolled', 'damage
  * @param feed - The feed, oldest first.
  */
 export function encounterHadBattle(feed: readonly FeedEntry[]): boolean {
-  for (let i = feed.length - 1; i >= 0; i -= 1) {
-    const entry = feed[i];
+  const played = playedFeed(feed);
+  for (let i = played.length - 1; i >= 0; i -= 1) {
+    const entry = played[i];
     if (entry?.kind !== 'game') continue;
     if (entryHasBattle(entry)) return true;
     if (entry.events.some((event) => event.event_type === 'encounter_started')) return false;
@@ -141,8 +144,9 @@ export function encounterHadBattle(feed: readonly FeedEntry[]): boolean {
  * @param feed - The feed, oldest first.
  */
 export function encounterHadNoRound(feed: readonly FeedEntry[]): boolean {
-  for (let i = feed.length - 1; i >= 0; i -= 1) {
-    const entry = feed[i];
+  const played = playedFeed(feed);
+  for (let i = played.length - 1; i >= 0; i -= 1) {
+    const entry = played[i];
     if (entry?.kind !== 'game') continue;
     if (entryHasBattle(entry)) return false;
     if (entry.events.some((event) => event.event_type === 'encounter_started')) return true;

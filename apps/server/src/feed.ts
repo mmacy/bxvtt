@@ -115,6 +115,16 @@ export class FeedStore {
   }
 
   /**
+   * The `seq` of a table's newest entry, or 0 when it has none.
+   *
+   * @param tableId - The table ID.
+   */
+  newest(tableId: string): number {
+    const row = this.ctx.db.get('SELECT coalesce(max(seq), 0) AS seq FROM feed WHERE table_id = ?', tableId);
+    return num(row ?? { seq: 0 }, 'seq');
+  }
+
+  /**
    * Adds a system notice that everyone at the table sees.
    *
    * @param tableId - The table ID.

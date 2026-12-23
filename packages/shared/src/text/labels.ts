@@ -462,7 +462,7 @@ const STANCES: Record<string, { label: string; predicate: [string, string] }> = 
   },
   uncertain: {
     label: 'Uncertain',
-    predicate: ['are unsure of the party', 'is unsure of the party'],
+    predicate: ['are uncertain', 'is uncertain'],
   },
   indifferent: {
     label: 'Indifferent',
@@ -483,7 +483,7 @@ export function stanceLabel(stance: string): string {
 
 /**
  * A bearing as a clause about the company, in the middle of a sentence and without a final period, such as
- * `the goblins are hostile` or `Mag Corrie is unsure of the party`.
+ * `the goblins are hostile` or `Mag Corrie is uncertain`.
  *
  * @param stance - The stance, such as `hostile`.
  * @param subject - The company the party faces.

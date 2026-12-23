@@ -14,9 +14,11 @@ import {
   useCombatStage,
   useMapBus,
   useNoReferee,
+  usePageCollapsed,
   usePartyLocation,
   useShortcut,
   useShownMode,
+  useTableStore,
 } from '@/app';
 import { breakpoints, Button, cx, useMediaQuery, usePageFits } from '@/ui';
 import {
@@ -180,6 +182,8 @@ function AftermathSlot({
  */
 export function Stage() {
   const mode = useShownMode();
+  // A restored save is another session. Each view of a fight starts anew with it, so nothing of the old one plays on.
+  const session = useTableStore((s) => s.game?.session_id);
   useSquareOnArrival();
   useFocusAcrossTown();
   const location = usePartyLocation();
@@ -188,6 +192,7 @@ export function Stage() {
   const phone = useMediaQuery(`(max-width: ${breakpoints.phone - 1}px)`);
   // Where the page column fits, it has the room, and the stage has the map alone.
   const pageFits = usePageFits();
+  const pageCollapsed = usePageCollapsed();
   const mapShown = useBattleMapShown();
   const momentsShown = useMomentsShown();
   // The board of a battle on the grid stays under its summary until the summary closes.
@@ -240,7 +245,7 @@ export function Stage() {
     <div className={styles.stageRoot}>
       <div className={styles.stageBase} inert={covered}>
         {mode === 'tactical' || boardStays ? (
-          <TacticalStage />
+          <TacticalStage key={session} />
         ) : inTown ? (
           <TownStage />
         ) : (
@@ -272,7 +277,7 @@ export function Stage() {
         </div>
         <MomentsNews holdJournal={holdJournal} />
         <PlaceNewsAnnouncer />
-        {/* The scene panel stays mounted for the whole game, so it follows the party through the town and each fight
+        {/* The scene panel stays mounted until a restore, so it follows the party through the town and each fight
             and knows an arrival from a page load. Beside the page column it draws nothing and announces each new
             place. On a phone the fight's summary fills the stage, so the scene card shows after Close. */}
         <div
@@ -284,12 +289,12 @@ export function Stage() {
           style={noticeOnTop ? ({ '--stage-top-height': `${topHeight}px` } as CSSProperties) : undefined}
           hidden={!sceneOnStage}
         >
-          <ScenePanel docked={pageFits} onStage={sceneOnStage} underNotice={noticeOnTop} />
+          <ScenePanel key={session} docked={pageFits} onStage={sceneOnStage} underNotice={noticeOnTop} />
         </div>
-        {/* Where the page column fits, it has the encounter. */}
-        {mode === 'encounter' && !pageFits && (
+        {/* The page column has the encounter. On a phone, and while the column is folded, it is a card over the map. */}
+        {mode === 'encounter' && !(pageFits && !pageCollapsed) && (
           <div className={cx(styles.overlayBottom, styles.overlayMeeting)}>
-            <EncounterPanel />
+            <EncounterPanel key={session} />
           </div>
         )}
         {/* The board keeps one place in the tree at every width, so its playback goes on when the window
@@ -306,7 +311,7 @@ export function Stage() {
             }
             inert={phone ? mapShown : boardOpen && picking}
           >
-            <BattleBoard />
+            <BattleBoard key={session} />
           </div>
         )}
         {mode === 'battle' && phone && mapShown && (

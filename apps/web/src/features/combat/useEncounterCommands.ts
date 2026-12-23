@@ -8,6 +8,7 @@ import {
   useAway,
   useCanActForParty,
   useEncounter,
+  playedFeed,
   useFeed,
   useLegalCommands,
   useNoReferee,
@@ -33,8 +34,13 @@ export function useEncounterOpening(): {
 /** Reads the encounter's opening from the feed. */
 export function openingFrom(feed: readonly FeedEntry[]): ReturnType<typeof useEncounterOpening> {
   const refereeEvents: AnyEvent[] = [];
-  for (let i = feed.length - 1; i >= 0; i -= 1) {
-    const entry = feed[i];
+  const played = playedFeed(feed);
+  // The surprise is spent once a round has passed since the meeting, and the story still tells it. An action that takes no
+  // time, such as a change to the marching order, spends nothing.
+  let clock: number | null | undefined = null;
+  let later = false;
+  for (let i = played.length - 1; i >= 0; i -= 1) {
+    const entry = played[i];
     if (entry?.kind !== 'game') continue;
     const events = entry.events as AnyEvent[];
     const started = events.find((e) => e.event_type === 'encounter_started');
@@ -46,13 +52,16 @@ export function openingFrom(feed: readonly FeedEntry[]): ReturnType<typeof useEn
       )
         refereeEvents.push(e);
     if (started) {
+      const spent = later && (clock == null || clock !== entry.clock_rounds);
       for (const e of events) if (e.event_type === 'surprise_rolled') refereeEvents.push(e);
       return {
-        partySurprised: started.party_surprised === true,
-        monstersSurprised: started.monsters_surprised === true,
+        partySurprised: !spent && started.party_surprised === true,
+        monstersSurprised: !spent && started.monsters_surprised === true,
         refereeEvents,
       };
     }
+    if (!later) clock = entry.clock_rounds;
+    later = true;
   }
   return { partySurprised: false, monstersSurprised: false, refereeEvents };
 }

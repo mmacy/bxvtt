@@ -41,6 +41,17 @@ export function openEncounter(): void {
   useEncounterEnd.getState().open();
 }
 
+/**
+ * Whether the game that an encounter or a battle was in has given way to another one, as when someone restores a save.
+ * The encounter then never ended, so it has no summary and nothing to announce, and the stage shows the game as it is.
+ *
+ * @param store - The table store.
+ * @param sessionId - The game's session while the encounter ran.
+ */
+export function gameGaveWay(store: TableStore, sessionId: string | null): boolean {
+  return (store.getState().game?.session_id ?? null) !== sessionId;
+}
+
 /** The outcome of the encounter that `entry` ended, or `null` when it ended none. */
 function endedOutcome(entry: GameEntry): string | null {
   const ended = entry.events.find((event) => event.event_type === 'encounter_ended');
@@ -76,11 +87,14 @@ function whenEntryArrives(
   then: (entry: GameEntry | null) => void,
 ): void {
   const check = (): boolean => {
-    const entry = store
-      .getState()
-      .feed.find(
-        (candidate): candidate is GameEntry => candidate.kind === 'game' && candidate.revision >= revision,
-      );
+    const { feed, game } = store.getState();
+    // The entries of a game that a restore left behind have revisions of their own.
+    const entry = feed.find(
+      (candidate): candidate is GameEntry =>
+        candidate.kind === 'game' &&
+        candidate.revision >= revision &&
+        candidate.session_id === game?.session_id,
+    );
     if (entry === undefined) return false;
     then(entry.revision === revision ? entry : null);
     return true;
@@ -200,14 +214,19 @@ export function MeetingAnnouncer() {
   useEncounterFocus();
   const feed = useFeed();
   const ctx = useTextContext();
+  const met = useEncounter() !== null;
   const lastSeq = feed.at(-1)?.seq ?? 0;
-  const [read, setRead] = useState({ seq: lastSeq, text: '' });
+  // The meeting's entry can arrive before the game that has the encounter, so its text waits for nothing.
+  const [read, setRead] = useState({ seq: lastSeq, text: '', met });
   if (lastSeq > read.seq) {
     const texts = feed.flatMap((entry) =>
       entry.kind === 'game' && entry.seq > read.seq ? meetingTexts(entry, ctx) : [],
     );
-    setRead({ seq: lastSeq, text: texts.length > 0 ? texts.join(' ') : read.text });
+    setRead({ ...read, seq: lastSeq, ...(texts.length > 0 && { text: texts.join(' ') }) });
+  } else if (met !== read.met) {
+    setRead({ ...read, met, ...(!met && { text: '' }) });
   }
+  // Once the encounter is over, the region is empty, so nobody reads of creatures that are gone.
   return <StageLiveRegion className="visually-hidden">{read.text}</StageLiveRegion>;
 }
 

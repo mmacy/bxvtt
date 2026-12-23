@@ -1109,6 +1109,8 @@ export class Board {
       // With no cursor showing, Enter belongs to the screen, such as to confirm what a click picked.
       const square = this.cursorSquare;
       if (!square) return false;
+      // The next character is selected after an act, so a held key would act for them on the same square.
+      if (event.repeat) return true;
       const info = this.#cursorInfo(square);
       const click: BoardClick = { ...info, touch: false, keyboard: true };
       this.handlers.onClick?.(click);

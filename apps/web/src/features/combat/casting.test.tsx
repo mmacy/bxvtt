@@ -71,7 +71,7 @@ describe('a caster with nothing to cast', () => {
     const { user } = renderWithTable(<BattleBoard />, { snapshot, api });
     const row = screen.getAllByRole('listitem').find((li) => within(li).queryByText('Wren', { exact: true }));
     if (!row) throw new Error('No row for Wren.');
-    await user.click(within(row).getByRole('button', { name: 'Actions' }));
+    await user.click(within(row).getByRole('button', { name: 'Actions for Wren' }));
     expect(await screen.findByText('Wren has no spells memorized.')).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: 'Cast' })).toBeDisabled();
     expect(screen.queryByRole('button', { name: "Open Wren's spells" })).toBeNull();
@@ -116,7 +116,7 @@ describe('a caster with nothing to cast', () => {
     const { user, store } = renderWithTable(<BattleBoard />, { snapshot, api });
     const row = screen.getAllByRole('listitem').find((li) => within(li).queryByText('Wren', { exact: true }));
     if (!row) throw new Error('No row for Wren.');
-    await user.click(within(row).getByRole('button', { name: 'Actions' }));
+    await user.click(within(row).getByRole('button', { name: 'Actions for Wren' }));
     await user.click(screen.getByRole('radio', { name: 'Cast' }));
     expect(await screen.findByText("This spell's details didn't load.")).toBeInTheDocument();
     expect(api.getSessionSpell).toHaveBeenCalledWith(store.getState().tableId, 'ember_dart');
@@ -188,7 +188,7 @@ describe('a caster with nothing to cast', () => {
   async function openCast(user: ReturnType<typeof renderWithTable>['user']) {
     const row = screen.getAllByRole('listitem').find((li) => within(li).queryByText('Wren', { exact: true }));
     if (!row) throw new Error('No row for Wren.');
-    await user.click(within(row).getByRole('button', { name: 'Actions' }));
+    await user.click(within(row).getByRole('button', { name: 'Actions for Wren' }));
     await user.click(screen.getByRole('radio', { name: 'Cast' }));
     return screen.getByRole('region', { name: 'Declare for Wren' });
   }
@@ -283,7 +283,7 @@ describe('a caster with nothing to cast', () => {
     const { user } = renderWithTable(<BattleBoard />, { snapshot, api });
     const row = screen.getAllByRole('listitem').find((li) => within(li).queryByText('Wren', { exact: true }));
     if (!row) throw new Error('No row for Wren.');
-    await user.click(within(row).getByRole('button', { name: 'Actions' }));
+    await user.click(within(row).getByRole('button', { name: 'Actions for Wren' }));
     await user.click(screen.getByRole('radio', { name: 'Cast' }));
     const modes = await screen.findByRole('radiogroup', { name: 'How to cast Sleep' });
     expect(

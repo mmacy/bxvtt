@@ -496,7 +496,7 @@ describe('osrlib message oddities (reported)', () => {
     );
     // osrlib sends loot_dropped only when something dropped, and rounds coins down to whole gold pieces, so this
     // is a pile such as 39 cp.
-    expect(line.text).toBe('The fallen leave a few coins behind.');
+    expect(line.text).toBe('The monsters leave a few coins behind.');
     expect(line.detail).toBe('The coins are worth less than 1 gp.');
   });
 
@@ -765,7 +765,7 @@ describe('talking and the bearing (D-304)', () => {
     );
     expect(lines.map((line) => line.text)).toEqual([
       'Osric talks to the goblins.',
-      'The goblins are unsure of the party.',
+      'The goblins are uncertain.',
     ]);
   });
 
@@ -1030,7 +1030,7 @@ describe('The Toll at Crookback Bridge read-through', () => {
     );
     expect(lines.map((line) => line.text)).toEqual([
       "Osric talks to Mag Corrie and Mag's bodyguard.",
-      "Mag Corrie and Mag's bodyguard are unsure of the party.",
+      "Mag Corrie and Mag's bodyguard are uncertain.",
     ]);
   });
 
@@ -1044,12 +1044,41 @@ describe('The Toll at Crookback Bridge read-through', () => {
       coins_gp_value: 0,
     } as never;
     expect(describeEvent(drop, emptyContext()).text).toBe(
-      'The fallen leave behind a magic item and 4 gems or jewels.',
+      'The monsters leave behind a magic item and 4 gems or jewels.',
     );
     const named = extendContextWithNames(emptyContext(), { 'valuable-0001': 'ruby' });
     expect(describeEvent(drop, named).text).toBe(
-      'The fallen leave behind a magic item, a ruby, and 3 gems or jewels.',
+      'The monsters leave behind a magic item, a ruby, and 3 gems or jewels.',
     );
+  });
+
+  it('names the slain who leave a drop, and not the monsters that ran', () => {
+    const defeated = (groupId: string, outcome: string) =>
+      ({
+        event_type: 'monster_defeated',
+        code: 'battle.monster.defeated',
+        visibility: 'player',
+        monster_id: 'monster-0001',
+        group_id: groupId,
+        outcome,
+      }) as never;
+    const drop = {
+      event_type: 'loot_dropped',
+      code: 'encounter.loot.dropped',
+      visibility: 'player',
+      item_ids: [],
+      coins_gp_value: 89,
+      coins: { gp: 89 },
+    } as never;
+    const ctx = extendContextWithEntryNames(emptyContext(), {
+      ...loft,
+      groups: {
+        'group-0001': { label: 'bandit', label_plural: 'bandits', count: 0, size: 3 },
+        'group-0002': { label: 'wolf', label_plural: 'wolves', count: 0, size: 2 },
+      },
+    });
+    const entry = [defeated('group-0001', 'slain'), defeated('group-0002', 'routed'), drop];
+    expect(describeEvent(drop, ctx, { entry }).text).toBe('The bandits leave behind 89 gold pieces.');
   });
 
   it('says a fizzled attack in plain words, by the size of the group', () => {
@@ -1097,7 +1126,7 @@ describe('The Toll at Crookback Bridge read-through', () => {
     });
     const same = describeEvents([roll('uncertain', 7), roll('uncertain', 8)] as never, emptyContext());
     expect(same.map((line) => line.text)).toEqual([
-      'Reaction rolls for 2 groups: the monsters are unsure of the party.',
+      'Reaction rolls for 2 groups: the monsters are uncertain.',
     ]);
     expect(same[0]?.detail).toBe('Rolled 7 +0 = 7 on 2d6. Rolled 8 +0 = 8 on 2d6.');
     const different = describeEvents([roll('uncertain', 7), roll('hostile', 4)] as never, emptyContext());

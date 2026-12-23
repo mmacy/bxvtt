@@ -64,7 +64,7 @@ function row(name: string): HTMLElement {
 }
 
 async function openComposer(user: ReturnType<typeof renderWithTable>['user'], name: string) {
-  await user.click(within(row(name)).getByRole('button', { name: /^(Actions|Change)$/ }));
+  await user.click(within(row(name)).getByRole('button', { name: /^(Actions for|Change) / }));
   return screen.findByRole('region', { name: `Declare for ${name}` });
 }
 

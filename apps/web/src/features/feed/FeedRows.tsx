@@ -262,11 +262,14 @@ function LineView({
   line,
   entry,
   sheet = [],
+  times = 1,
 }: {
   line: NarratedLine;
   /** The line's entry. A line without it shows no room text. */
   entry?: GameEntry;
   sheet?: readonly SheetPlace[];
+  /** How many entries in a row said the same, for a line that stands for them all. */
+  times?: number;
 }) {
   const view = useFeedView();
   const seq = entry?.seq;
@@ -344,6 +347,12 @@ function LineView({
       <span className={styles.lineText}>
         {hidden && <span className="visually-hidden">Hidden from players. </span>}
         <Highlight text={line.text} query={view.query} />
+        {times > 1 && (
+          <span className={styles.lineTimes}>
+            <span aria-hidden="true"> ×{times}</span>
+            <span className="visually-hidden"> {times} times</span>
+          </span>
+        )}
       </span>
       {hidden && (
         <span className={styles.hiddenMark} aria-hidden="true">
@@ -584,7 +593,7 @@ function EntryRolls({ entry }: { entry: GameEntry }) {
 }
 
 /** The lines of one entry inside a command group. */
-function EntryLines({ entry }: { entry: GameEntry }) {
+function EntryLines({ entry, times = 1 }: { entry: GameEntry; times?: number }) {
   const view = useFeedView();
   const narration = useMemo(
     () => narrateEntry(entry, view.ctx, { lens: view.lens }),
@@ -608,6 +617,7 @@ function EntryLines({ entry }: { entry: GameEntry }) {
             key={item.line.key}
             line={item.line}
             entry={entry}
+            times={times}
             {...(item.line.key === sheetLine ? { sheet } : {})}
           />
         ) : item.kind === 'shares' ? (
@@ -626,6 +636,41 @@ function EntryLines({ entry }: { entry: GameEntry }) {
       )}
     </>
   );
+}
+
+/** What an entry says in its one line, or `''` for an entry that says more or holds a referee's detail. */
+function onlyLine(entry: GameEntry, ctx: TextContext, lens: boolean): string {
+  const [item, ...more] = narrateEntry(entry, ctx, { lens }).items;
+  return item?.kind === 'line' && more.length === 0 && item.line.refereeDetail === undefined
+    ? item.line.text
+    : '';
+}
+
+/** A part of a command block, with how many entries in a row it stands for. */
+interface FoldedPart {
+  part: CommandPart;
+  times: number;
+}
+
+/**
+ * Folds each round of waiting or running that says what the round before it said into one part, as a run of steps folds.
+ * The part is the newest of them.
+ *
+ * @param parts - The block's parts, oldest first.
+ * @param told - What an entry says, as one string.
+ */
+export function foldWaits(parts: readonly CommandPart[], told: (entry: GameEntry) => string): FoldedPart[] {
+  const folded: FoldedPart[] = [];
+  let last: string | null = null;
+  for (const part of parts) {
+    const text = part.kind === 'entry' && part.entry.command_type === 'wait' ? told(part.entry) : null;
+    const previous = folded.at(-1);
+    if (text !== null && text !== '' && text === last && previous !== undefined)
+      folded[folded.length - 1] = { part, times: previous.times + 1 };
+    else folded.push({ part, times: 1 });
+    last = text;
+  }
+  return folded;
 }
 
 /**
@@ -649,12 +694,19 @@ const CommandBlock = memo(function CommandBlock({ row }: { row: Extract<FeedRow,
       row.parts.every((part) => part.kind === 'entry'),
     [row, view.ctx, view.lens],
   );
+  // A search and the rolls show every entry, so nothing they look for is folded away.
+  const folds = view.query.trim() === '' && !view.hiddenOnly && view.rollsOf === null;
+  const parts = useMemo(() => {
+    const shown = view.hiddenOnly ? row.parts.filter((part) => part.kind === 'entry') : row.parts;
+    return folds
+      ? foldWaits(shown, (entry) => onlyLine(entry, view.ctx, view.lens))
+      : shown.map((part) => ({ part, times: 1 }));
+  }, [row, folds, view.hiddenOnly, view.ctx, view.lens]);
   if (first === undefined || last === undefined) return null;
   const named = !view.alone;
   const headingId = `feed-${first.seq}`;
   let label = commandLabel(first, view.ctx, view.lens);
   if (label === null && view.ctx.noReferee !== true && isRefereeCommand(first)) label = 'Referee action';
-  const parts = view.hiddenOnly ? row.parts.filter((part) => part.kind === 'entry') : row.parts;
   if (parts.length === 0) return null;
   return (
     <article
@@ -687,13 +739,13 @@ const CommandBlock = memo(function CommandBlock({ row }: { row: Extract<FeedRow,
         </ul>
       )}
       <ul className={styles.lines}>
-        {parts.map((part) =>
+        {parts.map(({ part, times }) =>
           part.kind === 'steps' ? (
             <StepsLine key={part.key} part={part} />
           ) : view.rollsOf !== null ? (
             <EntryRolls key={part.key} entry={part.entry} />
           ) : (
-            <EntryLines key={part.key} entry={part.entry} />
+            <EntryLines key={part.key} entry={part.entry} times={times} />
           ),
         )}
       </ul>

@@ -35,7 +35,7 @@ bxvtt is a browser-based virtual tabletop for the 1981 B/X (Basic and Expert) fa
 
    ```sh
    cd bxapi
-   BXAPI_ALLOW_ANONYMOUS=true uv run bxapi
+   BXAPI_ALLOW_ANONYMOUS=true BXAPI_RATE_LIMIT_PER_MINUTE=0 uv run bxapi
    ```
 
    Wait until `bxapi` prints `Uvicorn running on http://127.0.0.1:8640`.

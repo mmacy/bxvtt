@@ -30,10 +30,13 @@ RUN useradd --uid 1000 --user-group --no-create-home --home-dir /data bxapi \
  && mkdir /data && chown bxapi:bxapi /data
 COPY --from=build /opt/bxapi /opt/bxapi
 COPY --chmod=755 deploy/bxvtt-backup.py /usr/local/bin/bxvtt-backup
+# bxvtt is the only client, for every game at once, so a limit per client would stop a walk in a busy game. The value is
+# here and not in the unit file because an installed server updates its images by itself, but not its unit files.
 ENV PATH=/opt/bxapi/bin:$PATH \
     BXAPI_HOST=0.0.0.0 \
     BXAPI_PORT=8640 \
-    BXAPI_DATABASE=/data/bxapi.db
+    BXAPI_DATABASE=/data/bxapi.db \
+    BXAPI_RATE_LIMIT_PER_MINUTE=0
 WORKDIR /data
 USER bxapi
 VOLUME /data

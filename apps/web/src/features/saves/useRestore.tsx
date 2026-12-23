@@ -1,5 +1,4 @@
 import type { SaveEntry } from '@bxvtt/shared/protocol';
-import { LIMITS } from '@bxvtt/shared/protocol';
 import { useState, type ReactNode } from 'react';
 import {
   gameCantLoad,
@@ -65,8 +64,7 @@ export function useRestore({ nameOf = saveTitle, onDone, onProblem }: RestoreOpt
     onProblem?.(null);
     // In a game with no referee, the server saves the moment itself.
     if (!noReferee && saveFirst && game && !game.ended) {
-      const label = `Before restoring ${saveTitle(save)}`.slice(0, LIMITS.saveLabel);
-      const before = await run(() => getApi().createSave(tableId, label), {
+      const before = await run(() => getApi().createSave(tableId, 'Before a restore'), {
         errorTitle: "Couldn't save the current game first",
       });
       if (!before.ok) return;

@@ -220,7 +220,7 @@ describe('EncounterPanel', () => {
     expect(await screen.findByText(/^The party waits\. \S/)).toBeInTheDocument();
   });
 
-  it('plays no round again when the window crosses the phone width in an encounter', async () => {
+  it('plays a round only on the card over the map, and never again when the window crosses the phone width', async () => {
     const api = createFakeApi();
     stubRules(api);
     const snapshot = fixtureSnapshot('encounter', 'player');
@@ -228,7 +228,7 @@ describe('EncounterPanel', () => {
     const seq = snapshot.feed.entries.at(-1)?.seq ?? 0;
     /** The panel as the page column or the stage has it: a new one each time the width crosses. */
     function Crossing() {
-      const [docked, setDocked] = useState(true);
+      const [docked, setDocked] = useState(false);
       return (
         <>
           <button onClick={() => setDocked(!docked)}>Cross</button>
@@ -264,8 +264,12 @@ describe('EncounterPanel', () => {
     expect(screen.getByText('Result')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Cross' }));
     expect(screen.queryByText(/^The party waits/)).not.toBeInTheDocument();
-    // The next round still plays in the new panel.
+    // In the page column the story above tells the round, and the card doesn't play it later either.
     wait(2);
+    expect(screen.queryByRole('button', { name: 'Skip' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Cross' }));
+    expect(screen.queryByRole('button', { name: 'Skip' })).not.toBeInTheDocument();
+    wait(3);
     expect(await screen.findByText(/^The party waits\. \S/)).toBeInTheDocument();
   });
 

@@ -1,7 +1,12 @@
 import type { EncounterView } from '@bxvtt/shared/bxapi';
 import { useEffect } from 'react';
-import { useTableId, useTableStoreApi } from '@/app';
+import { useTableStore, useTableStoreApi } from '@/app';
 import { recordSnapshot } from './memory';
+
+/** The session of the game on screen, or an empty string with no game, for a component that reads the memory. */
+export function useMemorySession(): string {
+  return useTableStore((s) => s.game?.session_id ?? '');
+}
 
 /**
  * Records the encounter, the party, and the referee state at every game revision the table receives while the
@@ -14,12 +19,11 @@ import { recordSnapshot } from './memory';
  */
 export function useRecordSnapshots(pick: (encounter: EncounterView | null) => EncounterView | null): void {
   const store = useTableStoreApi();
-  const tableId = useTableId();
   useEffect(() => {
     const record = (game: ReturnType<typeof store.getState>['game']) => {
       if (game === null) return;
       recordSnapshot({
-        tableId,
+        sessionId: game.session_id,
         revision: game.revision,
         encounter: pick(game.view.encounter ?? null),
         party: game.view.party,
@@ -32,5 +36,5 @@ export function useRecordSnapshots(pick: (encounter: EncounterView | null) => En
     return store.subscribe((state, previous) => {
       if (state.game !== previous.game) record(state.game);
     });
-  }, [store, tableId, pick]);
+  }, [store, pick]);
 }

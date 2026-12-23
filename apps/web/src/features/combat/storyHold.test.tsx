@@ -205,7 +205,7 @@ describe("the monsters' free round that opens a battle", () => {
     expect(hp()).toHaveAttribute('aria-valuenow', '6');
     // The next round has nothing to show while this one plays.
     expect(screen.queryByText(/declared$/)).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Actions' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Actions for / })).not.toBeInTheDocument();
     await user.click(step);
     expect(told()).toEqual(['1', '2']);
     await user.click(screen.getByRole('button', { name: 'Skip' }));

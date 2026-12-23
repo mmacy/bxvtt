@@ -45,17 +45,19 @@ describe('PlayShell', () => {
     expect(screen.getByRole('region', { name: /^Battle, round/ })).toBeInTheDocument();
   });
 
-  it('opens a folded page column for an encounter, and leaves the stored fold alone', () => {
-    const preferences = { pageCollapsed: true };
-    const { unmount } = renderWithTable(<PlayShell />, {
+  it('has the encounter on a card over the map while the page column is folded', async () => {
+    const encounter = () => screen.getByRole('region', { name: 'Encounter' }).closest('aside, main')?.tagName;
+    const { user } = renderWithTable(<PlayShell />, {
       snapshot: fixtureSnapshot('encounter', 'player'),
-      preferences,
+      preferences: { pageCollapsed: true },
     });
-    expect(screen.getByRole('button', { name: 'Collapse the room and story' })).toBeInTheDocument();
+    // An encounter opens the column, and leaves the stored fold alone.
+    expect(encounter()).toBe('ASIDE');
     expect(usePreferences.getState().pageCollapsed).toBe(true);
-    unmount();
-    renderWithTable(<PlayShell />, { snapshot: fixtureSnapshot('exploring', 'player'), preferences });
-    expect(screen.getByRole('button', { name: 'Expand the room and story' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Collapse the room and story' }));
+    expect(encounter()).toBe('MAIN');
+    await user.click(screen.getByRole('button', { name: 'Expand the room and story' }));
+    expect(encounter()).toBe('ASIDE');
   });
 
   it('reads a new room out from the stage while the page column has the room', async () => {

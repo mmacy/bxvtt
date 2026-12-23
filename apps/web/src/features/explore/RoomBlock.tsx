@@ -5,6 +5,7 @@ import {
   placeKey,
   setPageCollapsed,
   useAction,
+  useGame,
   useGameMode,
   usePlaceNews,
   usePlayerTextContext,
@@ -122,13 +123,16 @@ export function RoomBlock() {
   const placeNow = usePlaceNow();
   const thingsNow = useThings();
   const revision = useRevision();
+  const session = useGame()?.session_id ?? null;
   const playsOut = useFightPlaysOut();
   const [kept, setKept] = useState<{
+    session: string | null;
     revision: number | null;
     place: PlaceNow | null;
     things: Things | null;
-  }>({ revision, place: placeNow, things: thingsNow });
-  if (!playsOut && kept.revision !== revision) setKept({ revision, place: placeNow, things: thingsNow });
+  }>({ session, revision, place: placeNow, things: thingsNow });
+  if (!playsOut && (kept.revision !== revision || kept.session !== session))
+    setKept({ session, revision, place: placeNow, things: thingsNow });
   const place = playsOut ? kept.place : placeNow;
   const things = playsOut ? kept.things : thingsNow;
   const mode = useShownMode();

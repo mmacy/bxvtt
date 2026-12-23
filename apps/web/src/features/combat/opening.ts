@@ -5,7 +5,7 @@
  */
 import type { GameEntry, GameState } from '@bxvtt/shared/protocol';
 import { useLayoutEffect, useState } from 'react';
-import { markOpeningPlayed, useFeed, useGame, useTableId } from '@/app';
+import { markOpeningPlayed, useFeed, useGame } from '@/app';
 import { recordSnapshot, useCombatMemory, type CombatSnapshot } from './memory';
 import type { AnyEvent } from './playback';
 import { openingToPlay } from './tactical/playbackOpening';
@@ -26,7 +26,7 @@ export function opensWithFreeRound(events: readonly { event_type: string }[]): b
  * entry records the hit points of everyone whose sheet the players see. A companion's come from the referee's state, as
  * what is left plus the damage in the entry, no more than the maximum.
  */
-export function snapshotBeforeOpening(tableId: string, entry: GameEntry, game: GameState): CombatSnapshot {
+export function snapshotBeforeOpening(entry: GameEntry, game: GameState): CombatSnapshot {
   const gained = new Map<string, Set<string>>();
   const died = new Set<string>();
   const damage = new Map<string, number>();
@@ -45,7 +45,7 @@ export function snapshotBeforeOpening(tableId: string, entry: GameEntry, game: G
     );
   const { view, referee } = game;
   return {
-    tableId,
+    sessionId: entry.session_id,
     revision: entry.revision - 1,
     encounter: null,
     party: view.party.map((member) => ({
@@ -91,7 +91,6 @@ function openingNow(feed: ReturnType<typeof useFeed>, game: GameState | null): G
  * @returns The `seq` to play after when the board mounts with an opening to play, or `undefined`.
  */
 export function useOpening(): number | undefined {
-  const tableId = useTableId();
   const feed = useFeed();
   const game = useGame();
   const [afterSeq] = useState(() => {
@@ -111,9 +110,10 @@ export function useOpening(): number | undefined {
     // An encounter's panel has recorded the view from before a battle that began from an encounter.
     const known = useCombatMemory
       .getState()
-      .snapshots.some((snap) => snap.tableId === tableId && snap.revision === opening.revision - 1);
-    if (!known && opensWithFreeRound(opening.events))
-      recordSnapshot(snapshotBeforeOpening(tableId, opening, game));
-  }, [opening, game, tableId]);
+      .snapshots.some(
+        (snap) => snap.sessionId === opening.session_id && snap.revision === opening.revision - 1,
+      );
+    if (!known && opensWithFreeRound(opening.events)) recordSnapshot(snapshotBeforeOpening(opening, game));
+  }, [opening, game]);
   return afterSeq;
 }

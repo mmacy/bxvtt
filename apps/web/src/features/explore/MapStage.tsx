@@ -17,6 +17,7 @@ import {
   useCombatStage,
   useActionLine,
   useAlone,
+  playedFeed,
   useFeed,
   useNoReferee,
   useIsReferee,
@@ -222,7 +223,7 @@ export function MapStage() {
     levels[0]?.key ??
     null;
   const feed = useFeed();
-  const placementAt = lastPlacement(feed);
+  const placementAt = lastPlacement(playedFeed(feed));
   const placedX = placementAt?.x ?? null;
   const placedY = placementAt?.y ?? null;
   const map = useMemo(() => {

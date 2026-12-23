@@ -23,6 +23,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type KeyboardEvent,
   type ReactNode,
 } from 'react';
 import {
@@ -35,9 +36,11 @@ import {
   useAway,
   useCanDeclare,
   useCanResolveRound,
+  useAwayPeople,
   useDeclarations,
   useEncounter,
   useFeed,
+  playedFeed,
   useFullEquipmentCatalog,
   useIsReferee,
   useIsYours,
@@ -51,7 +54,6 @@ import {
   useRefereeState,
   useRevision,
   useSendDeclaration,
-  useTableId,
   useTableSettings,
   useTableStoreApi,
   useTextContext,
@@ -78,7 +80,7 @@ import { memberCasts } from './casting';
 import { useSpellScene } from './companionSpells';
 import { CONFUSED } from './confusion';
 import { Composer } from './Composer';
-import { closeEncounter, openEncounter } from './encounterEnd';
+import { closeEncounter, gameGaveWay, openEncounter } from './encounterEnd';
 import { distanceLine, useLaneRows } from './lane';
 import { rememberDeclarations, useCombatMemory } from './memory';
 import {
@@ -120,7 +122,7 @@ import { useCombatUi } from './state';
 import { usePlayback, usePlaybackStory, usePublishPlayback } from './usePlayback';
 import { FightLastStanding } from './FightLastStanding';
 import { useOrderGiver, useRoundWaitLine, useWaitingFor, waitingNames } from './waiting';
-import { useRecordSnapshots } from './useSnapshots';
+import { useMemorySession, useRecordSnapshots } from './useSnapshots';
 import styles from './combat.module.css';
 
 const BATTLE_EVENTS = new Set([
@@ -326,13 +328,14 @@ export function BattleBoard() {
   const viewEncounter = useEncounter();
   // The battle, while one runs. A pursuit after the party flees is an encounter, not a battle.
   const liveEncounter = viewEncounter?.in_battle ? viewEncounter : null;
-  const tableId = useTableId();
+  const sessionId = useMemorySession();
   // When the round that ends the battle resolves, the view has no battle any more, but the shell keeps the board
   // on screen while that round plays back. The board then shows the battle as it last stood.
   const lastBattle = useCombatMemory(
     (s) =>
-      s.snapshots.filter((snap) => snap.tableId === tableId && snap.encounter?.in_battle === true).at(-1) ??
-      null,
+      s.snapshots
+        .filter((snap) => snap.sessionId === sessionId && snap.encounter?.in_battle === true)
+        .at(-1) ?? null,
   );
   const encounter = liveEncounter ?? lastBattle?.encounter ?? null;
   const party = useParty();
@@ -378,18 +381,18 @@ export function BattleBoard() {
     // `round` is bxapi's count of resolved rounds, so `previous` is round `round`, and the stored declarations are
     // for round `round + 1`, the one being declared (N-1).
     const round = declarations.round ?? 0;
-    if (declarations.previous) rememberDeclarations(tableId, round, declarations.previous);
+    if (declarations.previous) rememberDeclarations(sessionId, round, declarations.previous);
     const bodies: Record<string, DeclarationBody> = {};
     for (const [memberId, declaration] of Object.entries(declarations.declarations))
       bodies[memberId] = declarationBody(declaration);
-    rememberDeclarations(tableId, round + 1, bodies);
-  }, [declarations, tableId]);
+    rememberDeclarations(sessionId, round + 1, bodies);
+  }, [declarations, sessionId]);
 
   const rememberedDeclarations = useCombatMemory((s) => s.declarations);
   const feed = useFeed();
   const battleStart = useMemo(
     () =>
-      feed
+      playedFeed(feed)
         .filter((e) => e.kind === 'game' && e.events.some((ev) => ev.event_type === 'battle_started'))
         .at(-1)?.seq ?? 0,
     [feed],
@@ -415,9 +418,10 @@ export function BattleBoard() {
   const accept = useCallback(
     (entry: GameEntry) =>
       isRound(entry) &&
+      entry.session_id === sessionId &&
       (revision === null || entry.revision <= revision) &&
       (!waitForDeclarations || entry.revision <= (declaredHigh ?? 0)),
-    [revision, waitForDeclarations, declaredHigh],
+    [sessionId, revision, waitForDeclarations, declaredHigh],
   );
   const afterSeq = useOpening();
   const playback = usePlayback({
@@ -515,7 +519,7 @@ export function BattleBoard() {
     return () => {
       useCombatUi.getState().setComposing(null);
       const mode = store.getState().game?.mode;
-      if (mode === 'exploring' || mode === 'town')
+      if (!gameGaveWay(store, sessionId) && (mode === 'exploring' || mode === 'town'))
         closeEncounter(
           store,
           afterSeq,
@@ -523,7 +527,7 @@ export function BattleBoard() {
           { played: true, endRevision: endRevision.current },
         );
     };
-  }, [store]);
+  }, [store, sessionId]);
 
   const liveTrack = useMemo(
     () =>
@@ -534,7 +538,10 @@ export function BattleBoard() {
       }),
     [encounter, party, view, refereeState],
   );
-  const refusals = useMemo(() => refusalTexts(declarations?.refusals ?? [], ctx), [declarations, ctx]);
+  const refusals = useMemo(
+    () => refusalTexts(declarations?.refusals ?? [], ctx, declarations?.declarations, encounter),
+    [declarations, ctx, encounter],
+  );
   // The board asks for the next round's quick actions while a round plays back, so they are ready when it ends. The
   // rows show them only once the playback ends, since until then they show the beat on screen.
   const quicks = useBattleQuickActions(liveEncounter !== null);
@@ -569,6 +576,37 @@ export function BattleBoard() {
       ?.querySelector<HTMLElement>(`.${styles.stripSlot} button:not([aria-disabled='true'])`)
       ?.focus({ preventScroll: true });
   }, [roundShown]);
+
+  // When a round that the reader hadn't seen before comes to rest, whoever had focus in the board, or nowhere, acts next in
+  // the rows or the footer: on **Declare all** when it's there, and otherwise on the first member who has yet to declare.
+  // The strip gives its focus to Replay as the round rests, so focus moves on from there. A replay keeps it.
+  const wasFresh = useRef(false);
+  const toAct = useRef(false);
+  const offersPending = quicks.pending;
+  useLayoutEffect(() => {
+    const resting = !playback.playing;
+    if (wasFresh.current && resting) toAct.current = liveEncounter !== null;
+    wasFresh.current = playback.fresh || (wasFresh.current && !resting);
+    if (!toAct.current || !resting) return;
+    const active = document.activeElement;
+    const node = board.current;
+    const free =
+      active === null ||
+      active === document.body ||
+      active === node ||
+      active.closest(`.${styles.stripSlot}`) !== null;
+    if (!free || node === null) {
+      toAct.current = false;
+      return;
+    }
+    const next = node.querySelector<HTMLElement>('[data-declare-all]');
+    // The offers for the round are still on their way, and Declare all comes with them.
+    if (next === null && offersPending) return;
+    toAct.current = false;
+    (next ?? node.querySelector<HTMLElement>('[data-to-declare] button:not([aria-disabled="true"])'))?.focus({
+      preventScroll: next !== null,
+    });
+  });
 
   // A played round's rows read the scene from the round's start: its group counts, its fallen, and each member's
   // gear, so no row says that a monster fell or a flask is gone before the beat that shows it (spec 218, N-13).
@@ -605,9 +643,13 @@ export function BattleBoard() {
     if (lockedRound === null) return null;
     if (declarations?.previous && (declarations.round ?? 0) === lockedRound)
       return declarations.previous[memberId] ?? null;
-    const remembered = rememberedDeclarations[`${tableId}:${memberId}`];
+    const remembered = rememberedDeclarations[`${sessionId}:${memberId}`];
     return remembered?.round === lockedRound ? remembered.declaration : null;
   };
+  // Who declared in the round on screen in place of a member's own player.
+  const playedSeq = lockedRound === null ? null : playback.current?.seq;
+  const playedEntry = feed.find((entry) => entry.seq === playedSeq);
+  const stoodInRound = playedEntry?.kind === 'game' ? (playedEntry.stood_in ?? []) : [];
   // The monsters' free round is over in the view, which then counts it, so the heading names it by that count.
   const round =
     playingRound ?? (opens && encounter.battle_round ? encounter.battle_round : battleRound(encounter)) ?? 1;
@@ -619,6 +661,8 @@ export function BattleBoard() {
   const folded = collapsed && !phone;
   // Every control in the phone battle view is at least the medium size, for touch.
   const size = phone ? 'md' : 'sm';
+  // With more than four rows, the last result makes room for a member's open choices, so the rows that wait stay in view.
+  const makesRoom = !phone && composing !== null && rows.length > TWO_LINE_ROWS;
   const nextUndeclared = (after: string) => {
     const order = mine.filter((id) => !declared.includes(id) && id !== after);
     return order[0] ?? null;
@@ -634,6 +678,7 @@ export function BattleBoard() {
       role="region"
       tabIndex={-1}
       data-battle-board=""
+      onKeyDownCapture={oncePerPress}
     >
       <header className={cx(styles.boardHead, styles.headKeepClose)}>
         <div className={styles.boardTitle}>
@@ -708,7 +753,7 @@ export function BattleBoard() {
           slot keeps one height while a round plays, and with no result to show yet there is no slot. On a phone,
           during playback it sticks to the bottom of the view, so the beat stays in sight wherever the player has
           scrolled. */}
-      {stripHasContent(playback, ctx) && (
+      {stripHasContent(playback, ctx) && !(makesRoom && !playback.playing) && (
         <div
           className={cx(
             styles.stripSlot,
@@ -728,7 +773,11 @@ export function BattleBoard() {
               one, and dim so the eye goes to the playback (D-9). */}
           <ul
             id={listId}
-            className={styles.memberList}
+            className={cx(
+              styles.memberList,
+              !phone && rows.length > TWO_LINE_ROWS && styles.lineList,
+              lockedRound !== null && styles.playedList,
+            )}
             aria-label="Actions this round"
             onFocus={() => {
               focusInList.current = true;
@@ -744,6 +793,7 @@ export function BattleBoard() {
                   key={member.id}
                   fighter={fighter}
                   short={short && !people.isOwn(member.id)}
+                  oneLine={!phone && rows.length > TWO_LINE_ROWS}
                   encounter={encounter}
                   declarations={declarations}
                   people={people}
@@ -756,6 +806,7 @@ export function BattleBoard() {
                   playing={playback.track !== null}
                   playedRound={lockedRound !== null || opens}
                   played={playedDeclaration(member.id)}
+                  playedBy={stoodInRound.find((stand) => stand.member_id === member.id)?.user_id ?? null}
                   playedScene={playedScene}
                   ended={holding}
                   composing={composing === member.id}
@@ -794,6 +845,15 @@ export function BattleBoard() {
       )}
     </div>
   );
+}
+
+/**
+ * Lets a held Enter press a button once. Focus moves to the next member's first choice with each declaration, so
+ * a held key would declare for everyone, and then resolve the round, before anyone could read what it declares.
+ */
+function oncePerPress(event: KeyboardEvent<HTMLElement>): void {
+  if (!event.repeat || event.key !== 'Enter') return;
+  if (event.target instanceof HTMLElement && event.target.closest('button') !== null) event.preventDefault();
 }
 
 /** The board's options for this browser: whether the rows suggest actions. A phone gets the larger control. */
@@ -854,6 +914,8 @@ interface MemberRowProps {
   fighter: BattlePerson;
   /** Whether the row takes one short line, for someone this user doesn't declare for in a large party. */
   short: boolean;
+  /** Whether the row takes one line with every control, in a party too large for two lines each. */
+  oneLine: boolean;
   /** The member as the playback shows them now, or `null` outside playback. */
   shown: TrackMember | null;
   /**
@@ -872,6 +934,8 @@ interface MemberRowProps {
   playedRound?: boolean;
   /** The member's declaration in the round playing back, or `null` for none. */
   played?: DeclarationBody | null;
+  /** Who declared the member's action in the round on screen in place of their player, or `null`. */
+  playedBy: string | null;
   /**
    * The text context and the fallen creatures from the start of the round playing back, which describe `played`, or
    * `null` when the board has no view from before the round.
@@ -893,17 +957,22 @@ interface MemberRowProps {
   onDeclared: () => void;
 }
 
+/** The largest party whose rows each have the hit points under the name. */
+const TWO_LINE_ROWS = 4;
+
 const NO_GEAR: MemberGear = { wielded: [], items: [] };
 const NO_REFUSALS: string[] = [];
 
 function MemberRow({
   fighter,
   short,
+  oneLine,
   shown,
   playing,
   ended = false,
   playedRound = false,
   played = null,
+  playedBy,
   playedScene = null,
   encounter,
   declarations,
@@ -945,10 +1014,13 @@ function MemberRow({
   const declaration = lensOff ? undefined : declarations?.declarations[member.id];
   const refusals = lensOff ? NO_REFUSALS : given;
   const owner = people.ownerOf(member.id);
+  const awayPeople = useAwayPeople();
+  const ownerAway = awayPeople.some((person) => person.user_id === owner?.user_id);
   // Someone who declared in place of the member's own player has the credit.
   const stoodIn = useMember(
     declarations?.declared_for?.[member.id] === undefined ? null : declarations.declared_by[member.id],
   );
+  const playedStoodIn = useMember(playedBy);
   const declaredLabel = stoodIn === null ? 'Declared' : `Declared by ${stoodIn.name}`;
   const giver = useOrderGiver(people)(member.id);
   const mine = people.isMine(member.id);
@@ -967,6 +1039,7 @@ function MemberRow({
   const showReason = refusals.length > 0 && !composing;
   // Opening the composer turns a short row into a full one.
   const compact = short && !composing;
+  const line = oneLine && !composing;
   const kind = kindPhrase(member);
   // When the composer closes with focus inside it, such as when its round resolves, focus returns to the row's
   // Actions button rather than to the page.
@@ -1005,7 +1078,9 @@ function MemberRow({
       <span className={styles.statusDeclared}>
         <Icon name="check" size={14} />
         <span>
-          <span className={styles.declaredLabel}>Declared: </span>
+          <span className={playedStoodIn === null ? 'visually-hidden' : styles.declaredLabel}>
+            {playedStoodIn === null ? 'Declared' : `Declared by ${playedStoodIn.name}`}:{' '}
+          </span>
           {describeDeclaration(played, sceneCtx, gear, null, {
             ...scene,
             fallen: playedScene?.fallen ?? scene.fallen,
@@ -1059,8 +1134,14 @@ function MemberRow({
     ) : quick?.reason ? (
       <span className={styles.statusMuted}>Not declared. {quick.reason}</span>
     ) : (
-      <span className={styles.statusChoosing}>Not declared</span>
+      // The offer beside it shows that the member has yet to declare.
+      <span className={quick !== null && !deserting ? 'visually-hidden' : styles.statusChoosing}>
+        Not declared
+      </span>
     );
+  } else if (canAct && ownerAway) {
+    // The button beside it offers to declare in the away player's place.
+    status = <Badge tone="warning">Away</Badge>;
   } else {
     status = (
       <span className={styles.statusWaiting}>
@@ -1074,7 +1155,7 @@ function MemberRow({
     <PersonToken
       id={member.id}
       person={member}
-      size={compact ? 24 : 32}
+      size={compact || line ? 24 : 32}
       state={dead ? 'dead' : down ? 'unconscious' : 'normal'}
       selected={composing}
     />
@@ -1084,6 +1165,7 @@ function MemberRow({
       className={cx(
         styles.memberRow,
         compact && styles.memberShort,
+        line && styles.memberLine,
         people.isOwn(member.id) && styles.memberMine,
         refusals.length > 0 && styles.memberRefused,
         (playedRound ? Boolean(shown?.down) : !declarer) && styles.memberOut,
@@ -1141,7 +1223,11 @@ function MemberRow({
         <div
           className={cx(
             styles.memberStatus,
-            !status && !deserting && refusals.length === 0 && !error && styles.memberStatusEmpty,
+            (!status || (quick !== null && !quick.reason && !composing)) &&
+              !deserting &&
+              refusals.length === 0 &&
+              !error &&
+              styles.memberStatusEmpty,
           )}
         >
           {(status || deserting) && (
@@ -1169,7 +1255,10 @@ function MemberRow({
           </span>
           {error && <span className={styles.refusalLine}>{error}</span>}
         </div>
-        <div className={styles.memberActions}>
+        <div
+          className={styles.memberActions}
+          data-to-declare={canAct && !declaration && mine ? '' : undefined}
+        >
           {canAct && !declaration && !composing && quick && (
             <Button
               className={styles.offer}
@@ -1197,6 +1286,14 @@ function MemberRow({
               size={controlSize}
               variant={composing ? 'secondary' : 'ghost'}
               iconEnd={composing ? 'chevron-up' : 'chevron-down'}
+              // Every row has the same words, so the spoken name says whose they are.
+              aria-label={
+                declaration && !compact
+                  ? `Change ${member.name}'s action`
+                  : people.isOwn(member.id)
+                    ? `Actions for ${member.name}`
+                    : `Declare for ${member.name}`
+              }
               aria-expanded={composing}
               aria-describedby={showReason && declaration ? reasonId : undefined}
               disabled={lensOff}
@@ -1479,6 +1576,7 @@ function RoundFooter({
                 size={phone ? 'md' : 'sm'}
                 variant={repeats && offers.length === undeclared.length ? 'primary' : 'secondary'}
                 icon="check"
+                data-declare-all=""
                 loading={all.busy || quicks.pending}
                 tooltip={declareAllTooltip(offers, ctx)}
                 // With no referee the action bar leaves the button to the board, so the key shows here.

@@ -212,7 +212,7 @@ describe('BattleBoard', () => {
     renderWithTable(<BattleBoard />, { snapshot: fixtureSnapshot('battle', 'player'), api });
     expect(within(row('Brenna')).getByText(/Declared:/)).toBeInTheDocument();
     expect(within(row('Brenna')).getByText(/attack the goblins/)).toBeInTheDocument();
-    expect(within(row('Brenna')).getByRole('button', { name: 'Change' })).toBeInTheDocument();
+    expect(within(row('Brenna')).getByRole('button', { name: "Change Brenna's action" })).toBeInTheDocument();
     expect(within(row('Wren')).getByText('Not declared')).toBeInTheDocument();
     expect(within(row('Osric')).getByText('Waiting for Ruth')).toBeInTheDocument();
     expect(footer()).toHaveTextContent('1 of 4 declared');
@@ -293,7 +293,7 @@ describe('BattleBoard', () => {
     const api = createFakeApi();
     stubRules(api);
     const { user } = renderWithTable(<BattleBoard />, { snapshot: fixtureSnapshot('battle', 'player'), api });
-    await user.click(within(row('Brenna')).getByRole('button', { name: 'Change' }));
+    await user.click(within(row('Brenna')).getByRole('button', { name: "Change Brenna's action" }));
     const brenna = screen.getByRole('region', { name: 'Declare for Brenna' });
     // The row already says "Declared:" and offers Change, so the composer doesn't repeat it.
     expect(brenna).not.toHaveTextContent(/has declared/);
@@ -365,7 +365,7 @@ describe('BattleBoard', () => {
     await act(async () => answer());
     // bxapi refused the shot, so Wren's row offers only Actions.
     await waitFor(() => expect(api.previewCandidates).toHaveBeenCalledTimes(1));
-    expect(within(row('Wren')).getByRole('button', { name: 'Actions' })).toBeInTheDocument();
+    expect(within(row('Wren')).getByRole('button', { name: 'Actions for Wren' })).toBeInTheDocument();
     expect(within(row('Wren')).queryByRole('button', { name: /goblins/ })).not.toBeInTheDocument();
   });
 
@@ -415,7 +415,7 @@ describe('BattleBoard', () => {
     const snapshot = fixtureSnapshot('battle', 'player');
     api.declare.mockResolvedValue(snapshot.declarations as DeclarationsState);
     const { user, store } = renderWithTable(<BattleBoard />, { snapshot, api });
-    await user.click(within(row('Wren')).getByRole('button', { name: 'Actions' }));
+    await user.click(within(row('Wren')).getByRole('button', { name: 'Actions for Wren' }));
     const composer = screen.getByRole('region', { name: 'Declare for Wren' });
     await user.click(within(composer).getByRole('radio', { name: 'Hold' }));
     await user.click(within(composer).getByRole('button', { name: 'Hold this round' }));
@@ -452,7 +452,7 @@ describe('BattleBoard', () => {
   }
 
   async function openAttack(user: ReturnType<typeof renderWithTable>['user']) {
-    await user.click(within(row('Wren')).getByRole('button', { name: 'Actions' }));
+    await user.click(within(row('Wren')).getByRole('button', { name: 'Actions for Wren' }));
     const composer = screen.getByRole('region', { name: 'Declare for Wren' });
     await user.click(within(composer).getByRole('radio', { name: 'Attack' }));
     return composer;
@@ -616,7 +616,7 @@ describe('BattleBoard', () => {
     );
     api.declare.mockResolvedValue(snapshot.declarations as DeclarationsState);
     const { user, store } = renderWithTable(<BattleBoard />, { snapshot, api });
-    await user.click(within(row('Wren')).getByRole('button', { name: 'Actions' }));
+    await user.click(within(row('Wren')).getByRole('button', { name: 'Actions for Wren' }));
     const composer = screen.getByRole('region', { name: 'Declare for Wren' });
     await user.click(within(composer).getByRole('radio', { name: 'Cast' }));
     expect(await within(composer).findByText('Missiles')).toBeInTheDocument();
@@ -649,7 +649,7 @@ describe('BattleBoard', () => {
     // The view states a count for each usage that shoots missiles. `missile_counts` still says three, the first.
     Object.assign(wren, { mode_missile_counts: { magic_missile: { missiles: 3, volley: 5 } } });
     const { user } = renderWithTable(<BattleBoard />, { snapshot, api });
-    await user.click(within(row('Wren')).getByRole('button', { name: 'Actions' }));
+    await user.click(within(row('Wren')).getByRole('button', { name: 'Actions for Wren' }));
     const composer = screen.getByRole('region', { name: 'Declare for Wren' });
     await user.click(within(composer).getByRole('radio', { name: 'Cast' }));
     expect(await within(composer).findAllByRole('combobox', { name: /^Missile \d$/ })).toHaveLength(3);
@@ -670,7 +670,7 @@ describe('BattleBoard', () => {
       ),
     );
     const { user } = renderWithTable(<BattleBoard />, { snapshot, api });
-    await user.click(within(row('Wren')).getByRole('button', { name: 'Actions' }));
+    await user.click(within(row('Wren')).getByRole('button', { name: 'Actions for Wren' }));
     const composer = screen.getByRole('region', { name: 'Declare for Wren' });
     await user.click(within(composer).getByRole('radio', { name: 'Cast' }));
     const [picker] = await within(composer).findAllByRole('combobox', { name: /^Missile \d$/ });
@@ -748,7 +748,7 @@ describe('BattleBoard', () => {
     const brenna = row('Brenna');
     expect(brenna).toHaveTextContent(/Won't work: Close in and attack the goblins/);
     expect(within(brenna).queryByText(/Declared:/)).not.toBeInTheDocument();
-    const change = within(brenna).getByRole('button', { name: 'Change' });
+    const change = within(brenna).getByRole('button', { name: "Change Brenna's action" });
     expect(change).toHaveAccessibleDescription(/Brenna isn't in the front rank/);
     // The note that the round waits sits in the footer's polite live region, not in an alert on the row.
     expect(within(brenna).queryByRole('alert')).not.toBeInTheDocument();
@@ -769,7 +769,7 @@ describe('BattleBoard', () => {
       },
     ];
     const { user } = renderWithTable(<BattleBoard />, { snapshot, api });
-    await user.click(within(row('Brenna')).getByRole('button', { name: 'Change' }));
+    await user.click(within(row('Brenna')).getByRole('button', { name: "Change Brenna's action" }));
     const composer = screen.getByRole('region', { name: 'Declare for Brenna' });
     const saved = within(composer).getByRole('button', {
       name: /^(Attack|Close in and attack): the goblins/,
@@ -851,7 +851,7 @@ describe('BattleBoard', () => {
     const { user, store } = renderWithTable(<BattleBoard />, { snapshot, api });
     expect(within(row('Brenna')).getByText('Hiding')).toBeInTheDocument();
     expect(within(row('Wren')).queryByText('Hiding')).not.toBeInTheDocument();
-    await user.click(within(row('Wren')).getByRole('button', { name: 'Actions' }));
+    await user.click(within(row('Wren')).getByRole('button', { name: 'Actions for Wren' }));
     const composer = screen.getByRole('region', { name: 'Declare for Wren' });
     await user.click(within(composer).getByRole('radio', { name: 'Hide' }));
     await user.click(within(composer).getByRole('button', { name: 'Hide in shadows' }));
@@ -883,7 +883,7 @@ describe('BattleBoard', () => {
     expect(
       within(row('Wren')).getAllByText(/Wren will be in the front rank this round/).length,
     ).toBeGreaterThan(0);
-    await user.click(within(row('Wren')).getByRole('button', { name: 'Change' }));
+    await user.click(within(row('Wren')).getByRole('button', { name: "Change Wren's action" }));
     const composer = screen.getByRole('region', { name: 'Declare for Wren' });
     expect(within(composer).getByRole('radio', { name: 'Hide' })).toBeChecked();
     await user.click(within(composer).getByRole('button', { name: 'Hide in shadows' }));
@@ -924,7 +924,7 @@ describe('BattleBoard', () => {
       projection: { can_hide: [], can_back_stab: ['character-0002'] },
     });
     const { user } = renderWithTable(<BattleBoard />, { snapshot, api });
-    await user.click(within(row('Wren')).getByRole('button', { name: 'Actions' }));
+    await user.click(within(row('Wren')).getByRole('button', { name: 'Actions for Wren' }));
     const composer = screen.getByRole('region', { name: 'Declare for Wren' });
     expect(within(composer).getByRole('radio', { name: 'Hide' })).toBeInTheDocument();
     await user.click(within(composer).getByRole('radio', { name: 'Attack' }));
@@ -936,7 +936,7 @@ describe('BattleBoard', () => {
     stubRules(api);
     const empty = withLists({ encounter: { can_back_stab: [] }, projection: { can_back_stab: [] } });
     const first = renderWithTable(<BattleBoard />, { snapshot: empty, api });
-    await first.user.click(within(row('Wren')).getByRole('button', { name: 'Actions' }));
+    await first.user.click(within(row('Wren')).getByRole('button', { name: 'Actions for Wren' }));
     let composer = screen.getByRole('region', { name: 'Declare for Wren' });
     await first.user.click(within(composer).getByRole('radio', { name: 'Attack' }));
     expect(within(composer).queryByRole('checkbox', { name: 'Back-stab' })).not.toBeInTheDocument();
@@ -953,7 +953,7 @@ describe('BattleBoard', () => {
     } as never;
     declarations.declared = [...declarations.declared, 'character-0002'];
     const second = renderWithTable(<BattleBoard />, { snapshot: saved, api });
-    await second.user.click(within(row('Wren')).getByRole('button', { name: 'Change' }));
+    await second.user.click(within(row('Wren')).getByRole('button', { name: "Change Wren's action" }));
     composer = screen.getByRole('region', { name: 'Declare for Wren' });
     expect(within(composer).getByRole('checkbox', { name: 'Back-stab' })).toBeChecked();
   });
@@ -971,7 +971,7 @@ describe('BattleBoard', () => {
     );
     const snapshot = withLists({ projection: { can_hide: ['character-0002'] } });
     const { user, store } = renderWithTable(<BattleBoard />, { snapshot, api });
-    await user.click(within(row('Wren')).getByRole('button', { name: 'Actions' }));
+    await user.click(within(row('Wren')).getByRole('button', { name: 'Actions for Wren' }));
     const composer = screen.getByRole('region', { name: 'Declare for Wren' });
     await user.click(within(composer).getByRole('radio', { name: 'Hide' }));
     const hide = within(composer).getByRole('button', { name: 'Hide in shadows' });
@@ -1006,7 +1006,7 @@ describe('BattleBoard', () => {
     stubRules(api);
     const snapshot = withLists({ encounter: { can_back_stab: ['character-0002'] }, projection: null });
     const { user } = renderWithTable(<BattleBoard />, { snapshot, api });
-    await user.click(within(row('Wren')).getByRole('button', { name: 'Actions' }));
+    await user.click(within(row('Wren')).getByRole('button', { name: 'Actions for Wren' }));
     const composer = screen.getByRole('region', { name: 'Declare for Wren' });
     await user.click(within(composer).getByRole('radio', { name: 'Attack' }));
     expect(within(composer).getByRole('checkbox', { name: /Back-stab/ })).toBeInTheDocument();
@@ -1034,7 +1034,7 @@ describe('BattleBoard', () => {
       expect.objectContaining({ action: 'attack', target_group_id: 'group-0001', back_stab: true }),
       expect.any(Number),
     );
-    await user.click(within(row('Wren')).getByRole('button', { name: 'Actions' }));
+    await user.click(within(row('Wren')).getByRole('button', { name: 'Actions for Wren' }));
     const composer = screen.getByRole('region', { name: 'Declare for Wren' });
     await user.click(within(composer).getByRole('radio', { name: 'Attack' }));
     const box = within(composer).getByRole('checkbox', { name: 'Back-stab' });
@@ -1101,7 +1101,7 @@ describe('BattleBoard', () => {
     stubRules(api);
     const snapshot = fixtureSnapshot('battle', 'player');
     const { user } = renderWithTable(<BattleBoard />, { snapshot, api });
-    await user.click(within(row('Wren')).getByRole('button', { name: 'Actions' }));
+    await user.click(within(row('Wren')).getByRole('button', { name: 'Actions for Wren' }));
     const composer = screen.getByRole('region', { name: 'Declare for Wren' });
     await user.click(within(composer).getByRole('radio', { name: 'Hide' }));
     expect(within(composer).getByText('The referee rolls in secret.')).toBeInTheDocument();
@@ -1234,7 +1234,7 @@ describe('BattleBoard', () => {
     });
     expect(within(row('Brenna')).getByText('Hiding')).toBeInTheDocument();
     // A keyboard user is on Brenna's Change button when the round resolves.
-    within(row('Brenna')).getByRole('button', { name: 'Change' }).focus();
+    within(row('Brenna')).getByRole('button', { name: "Change Brenna's action" }).focus();
     // Round 1 resolves: Brenna's attack on the goblins is the declaration this round played.
     receiveRound(store, snapshot, 1, 1);
     expect(await screen.findByText('Round 1 begins.')).toBeInTheDocument();
@@ -1269,7 +1269,7 @@ describe('BattleBoard', () => {
     expect(within(row('Wren')).queryByText('Not declared')).not.toBeInTheDocument();
     expect(within(row('Osric')).queryByText(/Waiting for/)).not.toBeInTheDocument();
     expect(screen.getByRole('list', { name: 'Actions this round' })).not.toContainElement(
-      screen.queryByRole('button', { name: /^(Actions|Change)$/ }),
+      screen.queryByRole('button', { name: /^(Actions for|Change) / }),
     );
     // The footer names the round on screen in place of the next round's count and waiting list.
     expect(footer()).toHaveTextContent('Round 1 is playing');
@@ -1286,7 +1286,7 @@ describe('BattleBoard', () => {
     expect(row('Brenna').className).not.toMatch(/dimmedForPlayback/);
     expect(footer().firstElementChild?.className).not.toMatch(/dimmedForPlayback/);
     expect(within(row('Brenna')).getByText('Hiding')).toBeInTheDocument();
-    expect(within(row('Wren')).getByRole('button', { name: 'Actions' })).toBeInTheDocument();
+    expect(within(row('Wren')).getByRole('button', { name: 'Actions for Wren' })).toBeInTheDocument();
     expect(footer()).toHaveTextContent('declared');
   });
 
@@ -1310,7 +1310,7 @@ describe('BattleBoard', () => {
     await user.click(screen.getByRole('button', { name: 'Skip' }));
     expect(await screen.findByText('Round 1 result')).toBeInTheDocument();
     // Wren's player has the round already watched, and starts on the next one.
-    await user.click(within(row('Wren')).getByRole('button', { name: 'Actions' }));
+    await user.click(within(row('Wren')).getByRole('button', { name: 'Actions for Wren' }));
     const composer = screen.getByRole('region', { name: 'Declare for Wren' });
     await user.click(within(composer).getByRole('radio', { name: 'Hold' }));
 
@@ -1325,7 +1325,9 @@ describe('BattleBoard', () => {
       expect(screen.getByRole('region', { name: 'Declare for Wren' })).toBe(composer);
       expect(within(composer).getByRole('radio', { name: 'Hold' })).toBeChecked();
       expect(footer()).not.toHaveTextContent('is playing');
-      expect(within(row('Brenna')).getByRole('button', { name: /^(Actions|Change)$/ })).toBeInTheDocument();
+      expect(
+        within(row('Brenna')).getByRole('button', { name: /^(Actions for|Change) / }),
+      ).toBeInTheDocument();
       await user.click(screen.getByRole('button', { name: 'Skip' }));
       expect(await screen.findByText('Round 1 result')).toBeInTheDocument();
     }
@@ -1354,7 +1356,7 @@ describe('BattleBoard', () => {
     expect(usePreferences.getState().playbackSpeed).toBe('fast');
   });
 
-  it('keeps keyboard focus in the strip when a round finishes, and when a replay starts', async () => {
+  it('moves keyboard focus to what to do next when a round finishes, and keeps it in the strip for a replay', async () => {
     const api = createFakeApi();
     stubRules(api);
     const snapshot = fixtureSnapshot('battle', 'player');
@@ -1371,7 +1373,8 @@ describe('BattleBoard', () => {
     expect(screen.getByRole('button', { name: 'Play' })).toHaveFocus();
     await user.keyboard('{Enter}');
     const replay = await screen.findByRole('button', { name: 'Replay' }, { timeout: 4000 });
-    expect(replay).toHaveFocus();
+    await waitFor(() => expect(document.activeElement?.closest('[data-to-declare]')).not.toBeNull());
+    replay.focus();
     // Replay hands focus back to the pause button, and plays without pausing, because the viewer asked to watch.
     await user.keyboard('{Enter}');
     expect(screen.getByRole('button', { name: /^(Play|Pause)$/ })).toHaveFocus();
@@ -1483,7 +1486,7 @@ describe('the composer sends only what it shows', () => {
     });
     api.declare.mockResolvedValue(snapshot.declarations as DeclarationsState);
     const { user, store } = renderWithTable(<BattleBoard />, { snapshot, api });
-    await user.click(within(row('Wren')).getByRole('button', { name: 'Actions' }));
+    await user.click(within(row('Wren')).getByRole('button', { name: 'Actions for Wren' }));
     const composer = screen.getByRole('region', { name: 'Declare for Wren' });
     await user.click(within(composer).getByRole('radio', { name: 'Attack' }));
     expect(within(composer).getByRole('checkbox', { name: 'Back-stab' })).toBeChecked();
@@ -1512,7 +1515,7 @@ describe('the composer sends only what it shows', () => {
     declarations.declared = [...declarations.declared, 'character-0002'];
     api.declare.mockResolvedValue(declarations);
     const { user } = renderWithTable(<BattleBoard />, { snapshot, api });
-    await user.click(within(row('Wren')).getByRole('button', { name: 'Change' }));
+    await user.click(within(row('Wren')).getByRole('button', { name: "Change Wren's action" }));
     const composer = screen.getByRole('region', { name: 'Declare for Wren' });
     await user.click(within(composer).getByRole('checkbox', { name: 'Back-stab' }));
     await user.click(within(composer).getByRole('button', { name: /the goblins/ }));
@@ -1538,7 +1541,7 @@ describe('the composer sends only what it shows', () => {
     declarations.declared = [...declarations.declared, 'character-0002'];
     api.declare.mockResolvedValue(declarations);
     const { user } = renderWithTable(<BattleBoard />, { snapshot, api });
-    await user.click(within(row('Wren')).getByRole('button', { name: 'Change' }));
+    await user.click(within(row('Wren')).getByRole('button', { name: "Change Wren's action" }));
     const composer = screen.getByRole('region', { name: 'Declare for Wren' });
     const guard = await within(composer).findByRole('combobox', { name: 'Guard against the gaze' });
     expect(guard).toHaveTextContent('No guard');
@@ -1570,7 +1573,7 @@ describe("the preview's projection after a round resolves", () => {
     if (!game) throw new Error('No game.');
     act(() => store.getState().receive({ type: 'game', game: { ...game, revision: game.revision + 1 } }));
     await waitFor(() => expect(screen.queryByText(/^Brenna, .*will move to/)).not.toBeInTheDocument());
-    await user.click(within(row('Wren')).getByRole('button', { name: 'Actions' }));
+    await user.click(within(row('Wren')).getByRole('button', { name: 'Actions for Wren' }));
     const composer = screen.getByRole('region', { name: 'Declare for Wren' });
     await user.click(within(composer).getByRole('radio', { name: 'Attack' }));
     expect(within(composer).queryByRole('checkbox', { name: 'Back-stab' })).not.toBeInTheDocument();
@@ -1584,7 +1587,7 @@ describe('the board keeps one size through the fight (#64)', () => {
     const { user } = renderWithTable(<BattleBoard />, { snapshot: fixtureSnapshot('battle', 'player'), api });
     const track = screen.getByRole('figure', { name: /^Battlefield/ });
     const before = track.className;
-    await user.click(within(row('Wren')).getByRole('button', { name: 'Actions' }));
+    await user.click(within(row('Wren')).getByRole('button', { name: 'Actions for Wren' }));
     expect(screen.getByRole('region', { name: 'Declare for Wren' })).toBeInTheDocument();
     expect(track.className).toBe(before);
     const collapse = screen.getByRole('button', { name: 'Collapse the battle board' });
@@ -1615,7 +1618,7 @@ describe('the board keeps one size through the fight (#64)', () => {
     stubRules(api);
     const snapshot = fixtureSnapshot('battle', 'player');
     const { user, store } = renderWithTable(<BattleBoard />, { snapshot, api });
-    await user.click(within(row('Wren')).getByRole('button', { name: 'Actions' }));
+    await user.click(within(row('Wren')).getByRole('button', { name: 'Actions for Wren' }));
     const composer = screen.getByRole('region', { name: 'Declare for Wren' });
     // Focus sits inside the composer when its round resolves.
     within(composer).getAllByRole('button')[0]?.focus();
@@ -1632,9 +1635,9 @@ describe('the board keeps one size through the fight (#64)', () => {
       expect(screen.queryByRole('region', { name: 'Declare for Wren' })).not.toBeInTheDocument(),
     );
     // Focus returns to the row's Actions button rather than to the page.
-    expect(within(row('Wren')).getByRole('button', { name: 'Actions' })).toHaveFocus();
+    expect(within(row('Wren')).getByRole('button', { name: 'Actions for Wren' })).toHaveFocus();
     // A composer opened now is for the new round, and it stays when the same round's state arrives again.
-    await user.click(within(row('Wren')).getByRole('button', { name: 'Actions' }));
+    await user.click(within(row('Wren')).getByRole('button', { name: 'Actions for Wren' }));
     act(() => {
       store.getState().receive({
         type: 'declarations',

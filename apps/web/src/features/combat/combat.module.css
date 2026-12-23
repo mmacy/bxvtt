@@ -311,8 +311,7 @@
  * that don't fit into "And {n} more." (`BeatText`). On a phone the text wraps more, and the controls are larger and wrap
  * onto two rows.
  *
- * At rest, Replay stands beside the result. From 640 px the strip keeps its height then, and on a phone it is as tall
- * as the result. Before the first result there is no strip. The board's own size never changes with it, because
+ * At rest, Replay stands beside the result, and the strip is as tall as the result, so the rows have the room. Before the first result there is no strip. The board's own size never changes with it, because
  * `.boardFixed` and `.boardFull` set that.
  */
 .stripSlot {
@@ -359,10 +358,26 @@
   }
 }
 
-/* Beside the map tools at a narrow width, a chip can take two lines, so the result takes the height it needs. */
-@container (max-width: 360px) {
-  .stripRest {
-    height: auto;
+/* At rest the result is one line, its label beside its chips, and takes a second only when they don't fit. */
+.stripRest {
+  height: auto;
+}
+
+@container (min-width: 560px) {
+  .stripRest > .strip {
+    min-height: 0;
+    padding-block: var(--space-1);
+  }
+
+  .stripRest .stripDie {
+    height: var(--control-sm);
+  }
+
+  .stripRest .stripText {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1) var(--space-3);
   }
 }
 
@@ -370,10 +385,6 @@
   .stripSlot {
     --strip-lines: 4;
     --strip-controls: calc(2 * var(--control-md) + var(--space-1) + var(--space-2));
-  }
-
-  .stripRest {
-    height: auto;
   }
 }
 
@@ -493,32 +504,52 @@
 }
 
 /*
- * Someone another person declares for, in a party too large for a full row each: the token, the name, the hit points,
- * and the status on one line.
+ * One line for the token, the name, the hit points, and the status: someone another person declares for, in a party too
+ * large for a full row each, and everyone in a party of five or more, so the board shows six rows with no scroll.
  */
-.memberShort {
+.memberShort,
+.memberLine {
   padding-block: 0;
 }
 
-.memberShort > .memberMain {
+.memberShort > .memberMain,
+.memberLine > .memberMain {
   gap: 0 var(--space-3);
   min-height: var(--space-8);
 }
 
-.memberShort .memberWho {
+/* A choice that names a weapon takes two lines, so the rows are closer together and all six still show. */
+.lineList {
+  gap: var(--space-0-5);
+}
+
+/* The rows of a round that plays have no controls, so they are closer together and leave the strip its room. */
+.playedList > .memberLine > .memberMain {
+  min-height: calc(var(--space-6) + var(--space-1));
+}
+
+.memberShort .memberWho,
+.memberLine .memberWho {
   display: flex;
-  flex: 0 0 240px;
+  flex: 0 0 264px;
   align-items: center;
   gap: var(--space-3);
 }
 
-.memberShort .memberName {
+/* The action of a round that plays has the width it needs to stay on one line. */
+.playedList > .memberLine .memberWho {
+  flex-basis: 208px;
+}
+
+.memberShort .memberName,
+.memberLine .memberName {
   flex: 1 1 0;
   font-size: var(--text-sm);
 }
 
-.memberShort .rowHp {
-  flex: 0 0 90px;
+.memberShort .rowHp,
+.memberLine .rowHp {
+  flex: 0 0 72px;
 }
 
 .memberName > * {
@@ -577,7 +608,8 @@
 
 .memberWho {
   display: grid;
-  flex: 0 0 160px;
+  /* Room for a long name beside its badge. */
+  flex: 0 0 200px;
   gap: 2px;
   min-width: 0;
 }
@@ -714,6 +746,11 @@
   animation: beat-in var(--duration-base) var(--ease-out) both;
 }
 
+/* It has focus only until the first choice takes it. */
+.composer:focus {
+  outline: none;
+}
+
 .composerHead {
   display: flex;
   flex-wrap: wrap;
@@ -726,6 +763,12 @@
    row instead of pushing the page sideways. */
 .composerTabs {
   flex-wrap: wrap;
+}
+
+@media (max-width: 639px) {
+  .composerTabs button {
+    min-height: 44px;
+  }
 }
 
 /* Ready an item and Close stay together, and wrap onto a new line together when the tabs need the room. */
@@ -1367,6 +1410,11 @@
   justify-items: start;
 }
 
+/* Groups the controls for the focus alone, and adds no box. */
+.endControls {
+  display: contents;
+}
+
 .aftermathJournal {
   display: grid;
   gap: var(--space-2);
@@ -1494,18 +1542,17 @@
 }
 
 /*
- * A row's controls go under its status when they don't fit beside it, so no offer is cut short. From 560 px the
- * controls share one line there, and from 720 px every row is one line.
+ * A row's controls go under its status on a narrow board. From 560 px every row is one line, and an offer too long for
+ * the room beside the name wraps inside its button, so none is cut short.
  */
 @container (min-width: 560px) {
-  .memberActions {
-    flex-wrap: nowrap;
-  }
-}
-
-@container (min-width: 720px) {
+  .memberActions,
   .memberMain {
     flex-wrap: nowrap;
+  }
+
+  .memberActions {
+    flex: 0 1 auto;
   }
 }
 

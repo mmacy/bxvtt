@@ -21,7 +21,7 @@ This page covers running both from source checkouts. To run them as containers t
 1. Start `bxapi` first from its checkout directory:
 
    ```sh
-   BXAPI_ALLOW_ANONYMOUS=true uv run bxapi
+   BXAPI_ALLOW_ANONYMOUS=true BXAPI_RATE_LIMIT_PER_MINUTE=0 uv run bxapi
    ```
 
    Keep `bxapi` bound to `127.0.0.1`. If you configure API keys on `bxapi` instead of anonymous mode, issue a `referee` key and pass it to bxvtt via `BXAPI_KEY`.
@@ -101,6 +101,10 @@ bxvtt runs an automatic cleanup job at startup and every hour to delete `bxapi` 
 
 If storage reaches 100%, `bxapi` rejects writes and bxvtt returns HTTP 507 `bxapi_storage_full`. Free space by deleting finished tables or unneeded manual saves inside bxvtt, or restart `bxapi` with a higher `BXAPI_MAX_CLIENT_BYTES` (or `BXAPI_MAX_CLIENT_BYTES=0` to disable the cap).
 
+## Turn off the bxapi request limit
+
+By default, `bxapi` answers 600 requests per minute from each client and refuses the rest. bxvtt is one client for every game on your server, and a party that walks without stopping can use the whole limit by itself. Set `BXAPI_RATE_LIMIT_PER_MINUTE=0` when you start `bxapi`, as the commands on this page do. If you use the [containers](containers.md), you have nothing to do, because the `bxvtt-bxapi` image sets it.
+
 ## Limit the memory bxapi uses
 
 An adventure file made of invalid values can make `bxapi` use gigabytes of memory before it refuses the file, about 2.4 GB for each megabyte of the file. bxvtt accepts files up to 8 MB, so one file can use all the memory of the computer. The problem is known and open in [osrlib-python#979](https://github.com/mmacy/osrlib-python/issues/979), and no version of `bxapi` fixes it.
@@ -109,7 +113,7 @@ An adventure file made of invalid values can make `bxapi` use gigabytes of memor
 - **Limit the memory of `bxapi`:** The [container setup](containers.md#change-the-memory-limit) limits it to 2 GB and restarts it when it reaches the limit. On Linux with systemd, you can start `bxapi` from its checkout with the same limit:
 
   ```sh
-  BXAPI_ALLOW_ANONYMOUS=true systemd-run --user --scope -p MemoryMax=2G -p MemorySwapMax=0 uv run bxapi
+  BXAPI_ALLOW_ANONYMOUS=true BXAPI_RATE_LIMIT_PER_MINUTE=0 systemd-run --user --scope -p MemoryMax=2G -p MemorySwapMax=0 uv run bxapi
   ```
 
   When `bxapi` reaches the limit, the kernel stops it. Start it again with the same command.

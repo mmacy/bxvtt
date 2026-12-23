@@ -6,6 +6,7 @@ import {
   useMapBus,
   usePreferences,
   useRefereePerson,
+  useTableStore,
   useTableUi,
 } from '@/app';
 import { useShownClock } from '@/features/table/clock';
@@ -292,6 +293,8 @@ function SectionActions({ onOpen }: { onOpen: (section: RefereeSection) => void 
  */
 export function RefereePanel() {
   const data = useRefereeData();
+  // A restored save has an event log of its own.
+  const session = useTableStore((s) => s.game?.session_id);
   // A request to show a room in the adventure key, such as from the adventure module, turns to the Key. A request
   // made while the panel was hidden is still pending when it mounts, so the panel opens on the Key.
   const keyRequest = useAdventureKeyRequest((s) => s.request);
@@ -371,7 +374,7 @@ export function RefereePanel() {
                 <Generators data={data} />
               </TabsContent>
               <TabsContent value="log" className={styles.content}>
-                <RefereeLog />
+                <RefereeLog key={session} />
               </TabsContent>
               <TabsContent value="notes" className={styles.content} keepMounted>
                 <RefereeNotes />

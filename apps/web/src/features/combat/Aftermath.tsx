@@ -7,7 +7,16 @@ import {
   type Coins,
   type TextContext,
 } from '@bxvtt/shared/text';
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import {
   cachesToTake,
   getApi,
@@ -92,7 +101,12 @@ export function Aftermath({
   const onGrid = useTacticalUi((s) => s.ended !== false);
   const here = useHere();
   const lens = useRefereeLens();
-  const accept = useCallback((entry: GameEntry) => entry.revision === endRevision, [endRevision]);
+  const sessionId = useGame()?.session_id;
+  const [foughtIn] = useState(sessionId);
+  const accept = useCallback(
+    (entry: GameEntry) => entry.revision === endRevision && entry.session_id === foughtIn,
+    [endRevision, foughtIn],
+  );
   const playback = usePlayback(
     played ? { afterSeq, accept, history: true, historyFrom: afterSeq } : { afterSeq, accept },
   );
@@ -102,7 +116,7 @@ export function Aftermath({
   usePublishPlayback(playback, useParty());
   // Once played, the last entry is the history the summary starts from, at `afterSeq` itself.
   const end = feed.find(
-    (e) => e.kind === 'game' && e.revision === endRevision && (played ? e.seq >= afterSeq : e.seq > afterSeq),
+    (e) => e.kind === 'game' && accept(e) && (played ? e.seq >= afterSeq : e.seq > afterSeq),
   );
   const summary = useMemo(() => {
     if (!end) return null;
@@ -121,7 +135,8 @@ export function Aftermath({
   // comes from the first look at it, because the fight can end where it began.
   const place = usePartyPlace();
   const [stood] = useState(place);
-  const moved = place !== stood;
+  // A restore puts another game in its place, where this fight may never have been.
+  const moved = place !== stood || sessionId !== foughtIn;
   useEffect(() => {
     if (moved || (mode !== 'exploring' && mode !== 'town')) onClose();
   }, [mode, moved, onClose]);
@@ -166,6 +181,8 @@ export function Aftermath({
     if (titleMore.current) titleMore.current.textContent = moreText;
   }, [titleText, moreText]);
 
+  // Goods that the party has taken since aren't left behind any more.
+  const [pileSeen, setPileSeen] = useState(false);
   if (summary === null) return null;
   const xp = xpSentence(summary, { referee: lens });
   const good = summary.outcome === 'victory' || summary.outcome === 'parley' || summary.outcome === 'turned';
@@ -177,6 +194,7 @@ export function Aftermath({
     : (playback.track ?? (rest ? (rest.states.at(-1) ?? rest.start) : null));
   // The pick up row lists the pile, so the facts leave out what was left behind.
   const pileShown = here?.pile != null;
+  if (pileShown && !pileSeen) setPileSeen(true);
   return (
     <section
       className={cx(styles.board, styles.aftermath, phone ? styles.boardFull : !onGrid && styles.boardFixed)}
@@ -249,10 +267,10 @@ export function Aftermath({
                 <dd>{xp}</dd>
               </div>
             )}
-            {summary.loot.length > 0 && !pileShown && (
+            {summary.loot.length > 0 && !pileShown && !pileSeen && (
               <div className={styles.fact}>
                 <dt>Left behind</dt>
-                <dd>{capitalize(joinList(summary.loot))}.</dd>
+                <dd>{capitalize(joinList(summary.loot))}</dd>
               </div>
             )}
             {summary.fallen.length > 0 && (
@@ -277,10 +295,14 @@ export function Aftermath({
                 ),
             )}
           </dl>
-          <PickUp />
-          {!summary.tactical && playback.last && playback.last.beats.length > 0 && (
-            <ReplayButton rounds={summary.rounds} restored={restored} onClick={playback.replay} />
-          )}
+          <EndControls restored={restored}>
+            <PickUp />
+            {!summary.tactical && playback.last && playback.last.beats.length > 0 && (
+              <Button size="sm" variant="ghost" icon="rotate" onClick={playback.replay}>
+                {summary.rounds > 0 ? 'Replay last round' : 'Replay encounter'}
+              </Button>
+            )}
+          </EndControls>
         </div>
       )}
     </section>
@@ -296,29 +318,22 @@ function usePartyPlace(): string {
 }
 
 /**
- * The summary's Replay, which takes focus when focus was lost as the summary appeared: when the playback controls
- * or the action bar's Skip playback had it, or it was on the page body (E-19). A summary restored after a reload
- * takes focus only from the strip's controls.
+ * The summary's controls. When focus was lost as the summary appeared, because the playback controls or the action bar's
+ * Skip playback had it or because it was on the page body (E-19), it goes to the first thing that the party can pick up,
+ * and otherwise to Replay. A summary restored after a reload takes focus only from the strip's controls.
  */
-function ReplayButton({
-  rounds,
-  restored,
-  onClick,
-}: {
-  rounds: number;
-  restored: boolean;
-  onClick: () => void;
-}) {
-  const button = useRef<HTMLButtonElement>(null);
+function EndControls({ restored, children }: { restored: boolean; children: ReactNode }) {
+  const controls = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const active = document.activeElement;
     const claimed = claimStripFocus();
-    if ((claimed || !restored) && (active === null || active === document.body)) button.current?.focus();
+    if ((claimed || !restored) && (active === null || active === document.body))
+      controls.current?.querySelector<HTMLElement>('button:not([aria-disabled="true"], :disabled)')?.focus();
   }, [restored]);
   return (
-    <Button ref={button} size="sm" variant="ghost" icon="rotate" onClick={onClick}>
-      {rounds > 0 ? 'Replay last round' : 'Replay encounter'}
-    </Button>
+    <div ref={controls} className={styles.endControls}>
+      {children}
+    </div>
   );
 }
 
@@ -548,9 +563,12 @@ export function showAftermath(store: TableStore, options: AftermathOptions = {})
   const endRevision = options.endRevision ?? state.game?.revision;
   if (endRevision === undefined) return;
   const games = state.feed.filter((e) => e.kind === 'game');
+  // A restored game starts at revision 0 again, so an entry from before the restore can have the same revision. The end's
+  // own entry can be on its way.
+  const ended = games.findLast((e) => e.revision === endRevision && e.session_id === state.game?.session_id);
   const afterSeq = options.played
-    ? (games.filter((e) => e.revision === endRevision).at(-1)?.seq ?? 0)
-    : (games.filter((e) => e.revision < endRevision).at(-1)?.seq ?? 0);
+    ? (ended?.seq ?? 0)
+    : ((ended === undefined ? games.at(-1) : games.findLast((e) => e.seq < ended.seq))?.seq ?? 0);
   useCombatStage
     .getState()
     .showAftermath(
@@ -583,6 +601,7 @@ export function battleJustEnded(state: ReturnType<TableStore['getState']>): bool
   return (
     newest !== undefined &&
     newest.kind === 'game' &&
+    newest.session_id === game.session_id &&
     newest.revision === game.revision &&
     newest.events.some((e) => e.event_type === 'battle_ended') &&
     // A battle that closed quietly before a round resolved, as when the referee broke it off, has no summary.
@@ -606,11 +625,12 @@ export function RestoreAftermath() {
   const feed = useFeed();
   const checked = useRef(false);
   const ready = game !== null && feed.length > 0;
+  const sessionId = game?.session_id ?? '';
   useEffect(() => {
     if (!ready || checked.current) return;
     checked.current = true;
     if (!battleJustEnded(store.getState())) return;
-    const tableId = store.getState().tableId;
+    const { tableId } = store.getState();
     const show = () => {
       if (useCombatStage.getState().aftermath === null && battleJustEnded(store.getState()))
         showAftermath(store, { played: true, restored: true });
@@ -624,7 +644,7 @@ export function RestoreAftermath() {
       .then((end) => {
         if (end !== null && end.end_revision === store.getState().game?.revision)
           recordSnapshot({
-            tableId,
+            sessionId,
             revision: end.revision,
             encounter: end.encounter,
             party: end.party,
@@ -640,6 +660,6 @@ export function RestoreAftermath() {
         clearTimeout(timer);
         show();
       });
-  }, [ready, store]);
+  }, [ready, sessionId, store]);
   return null;
 }

@@ -48,9 +48,7 @@ const stance = (value: string, cause: string | null) => ({
 describe('osrlib 2.29.0 feed lines', () => {
   it('words a parley answer with the speaker, the group, and the answer', () => {
     expect(line(answered('hostile', true))).toBe('Osric talks to the goblins, who turn hostile.');
-    expect(line(answered('uncertain', false))).toBe(
-      'Osric talks to the goblins, who still seem unsure of the party.',
-    );
+    expect(line(answered('uncertain', false))).toBe('Osric talks to the goblins, who still seem uncertain.');
     expect(line(answered('friendly', true))).toBe('Osric talks to the goblins, who warm to the party.');
     expect(line(answered('indifferent', true))).toBe(
       'Osric talks to the goblins, who lose interest in the party.',
@@ -63,7 +61,7 @@ describe('osrlib 2.29.0 feed lines', () => {
     expect(line(answered('friendly', false), one)).toBe('Osric talks to Mag Corrie, who stays friendly.');
     expect(line(answered('attacks', true), one)).toBe('Osric talks to Mag Corrie, who attacks.');
     expect(line(answered('uncertain', true), one)).toBe(
-      'Osric talks to Mag Corrie, who now seems unsure of the party.',
+      'Osric talks to Mag Corrie, who now seems uncertain.',
     );
     expect(line(answered('wary', true), context({}))).toBe('Osric talks to the monsters, who seem wary.');
   });

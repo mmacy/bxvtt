@@ -796,8 +796,10 @@ export function repeatableDeclaration<T extends DeclarationBody>(
 export interface DeclarationScene {
   /** The creatures that are down, from {@link fallenCreatures}, so a blow at one reads as a blow at the fallen. */
   fallen?: ReadonlySet<string>;
-  /** The player view, for whether a cast's usage is an area that centres on someone. */
-  view?: Pick<PlayerView, 'spell_modes' | 'reversed_spell_modes'> | null;
+  /** The player view, for whether a cast's usage is an area that centres on someone, and how far the monsters are. */
+  view?:
+    | (Pick<PlayerView, 'spell_modes' | 'reversed_spell_modes'> & Partial<Pick<PlayerView, 'encounter'>>)
+    | null;
   /** The declaring member, the centre of an area cast that names no one. */
   memberId?: string;
   /** Whether the declaring member is a retainer who deserts, whose retreat reads as the **Flee** that declared it. */
@@ -974,18 +976,58 @@ function capitalize(text: string): string {
 // Refusals -----------------------------------------------------------------------------------------------------
 
 /**
+ * bxapi judges a member who closes in from where the move ends, so the distance in its refusal is what is left, not the
+ * distance on the board. This adds that to the refusal's text. A member whom a heavy load or another group holds in place
+ * closes no distance, and then the two are the same and the text stays as it is.
+ *
+ * @param refusal - The refusal.
+ * @param text - The refusal, in words.
+ * @param body - The declaration that bxapi judged.
+ * @param now - How far the member stands from the target, as the view states it.
+ */
+export function afterTheMove(
+  refusal: { code: string; params: Record<string, unknown> },
+  text: string,
+  body: Pick<DeclarationBody, 'move'> | null | undefined,
+  now: number | null,
+): string {
+  if (body?.move !== 'close' || refusal.code !== 'combat.attack.out_of_reach') return text;
+  if (refusal.params.distance_feet === now) return text;
+  return `After closing in, ${text.replace(/^The /, 'the ')}`;
+}
+
+/** How far a member stands from a declaration's target, or `null` when the view doesn't have the target. */
+export function distanceNow(
+  encounter: EncounterView | null | undefined,
+  memberId: string,
+  body: Pick<DeclarationBody, 'target_group_id'> | null | undefined,
+): number | null {
+  const group = encounter?.groups.find((each) => each.id === body?.target_group_id);
+  return group === undefined ? null : memberDistance(group, memberId);
+}
+
+/**
  * The text of the refusals of the stored declarations, by member, and the refusals that name no member under
  * `general`. The server previews the declarations as members declare, so these say what the session would
- * refuse before anyone resolves the round.
+ * refuse before anyone resolves the round. `declarations` are the stored ones, by member.
  */
 export function refusalTexts(
   refusals: readonly DeclarationRefusal[],
   ctx: TextContext,
+  declarations: Readonly<Record<string, Pick<DeclarationBody, 'move' | 'target_group_id'>>> = {},
+  encounter: EncounterView | null = null,
 ): { byMember: Record<string, string[]>; general: string[] } {
   const byMember: Record<string, string[]> = {};
   const general: string[] = [];
   for (const refusal of refusals) {
-    const text = describeRejection({ code: refusal.code, params: toParamMap(refusal.params) }, ctx);
+    const params = toParamMap(refusal.params);
+    const body = refusal.member_id === null ? null : declarations[refusal.member_id];
+    const text = afterTheMove(
+      { code: refusal.code, params },
+      describeRejection({ code: refusal.code, params }, ctx),
+      body,
+      distanceNow(encounter, refusal.member_id ?? '', body),
+    );
     if (refusal.member_id === null) {
       if (!general.includes(text)) general.push(text);
       continue;
