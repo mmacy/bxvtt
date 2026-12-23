@@ -73,6 +73,11 @@ export function useStory(): Story {
   return story;
 }
 
+/** Whether the story is on screen, so what an act did can be read there. */
+export function useStoryShown(): boolean {
+  return useContext(StoryContext)?.shown ?? false;
+}
+
 /**
  * Whether the story names nobody: one person has always had a game with no referee to themselves. It keeps names once a
  * second person has been in the game, whether they are still there or not.

@@ -80,6 +80,9 @@ export interface TableUiState {
   /** Whether the dice tray shows under the story of a person who plays alone, where there is no message box. */
   diceOpen: boolean;
   setDiceOpen: (open: boolean) => void;
+  /** Whether the tray still has to take focus from the menu that opened it. */
+  diceWantsFocus: boolean;
+  diceTookFocus: () => void;
 
   /** How many times the person asked to read the journal. The shell shows it each time the count goes up. */
   journalAsked: number;
@@ -101,6 +104,7 @@ const CLOSED = {
   sheetMemberId: null,
   sheetTab: null,
   diceOpen: false,
+  diceWantsFocus: false,
   journalAsked: 0,
   compendiumOpen: false,
   compendiumEntry: null,
@@ -129,7 +133,8 @@ export const useTableUi = create<TableUiState>()((set) => ({
         ? { compendiumOpen: false, compendiumEntry: null }
         : { compendiumOpen: true, compendiumEntry: null },
     ),
-  setDiceOpen: (open) => set({ diceOpen: open }),
+  setDiceOpen: (open) => set({ diceOpen: open, diceWantsFocus: open }),
+  diceTookFocus: () => set({ diceWantsFocus: false }),
   readJournal: () => set((state) => ({ journalAsked: state.journalAsked + 1 })),
   setCompendiumOpen: (open) =>
     set(open ? { compendiumOpen: true } : { compendiumOpen: false, compendiumEntry: null }),

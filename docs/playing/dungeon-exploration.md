@@ -99,9 +99,9 @@ The Toll at Crookback Bridge uses open sky and darkness. See [Included and custo
 | **Listen** | `L` | Listen for sound behind a closed door adjacent to the party's square (works on any side of your square, regardless of facing). The list leaves out a character who already listened at that door, and a character who can't see or can't act. When no character can listen, the button is unavailable and says who already did. |
 | **Light** | `T` | Light a torch or lantern, set fire to dropped oil, or put out a character's light. A character with a tinder box keeps striking until the torch catches, in one action, and the story says how many tries it took. The action stops when something interrupts it, such as a monster, and the story says the tinder box didn't catch. |
 | **Rest** | `Z` | Rest for one turn, a night, or a full day inside the dungeon. |
-| **Go to** | `G` | Choose a place on the level for the party to [walk to](#walk-to-a-place-you-know). The button is unavailable when the party knows no other place. |
+| **Go to** | `G` | Choose a place on the level for the party to [walk to](#walk-to-a-place-you-know). The button is unavailable when the party knows no way to another place. |
 | **Return to town** | `Shift+R` | When the party stands on the dungeon entrance cell, the room lists it under **Things here**, and the map's menu on the party's square offers it. From anywhere else on the level, the shortcut [walks the party to the entrance](#walk-to-a-place-you-know). |
-| **Other** | `M` | Change facing, open character sheets to equip/drop/give items, prepare or learn spells, cast a spell, or use an item. |
+| **More** | `M` | Change facing, open character sheets to equip/drop/give items, prepare or learn spells, cast a spell, or use an item. |
 
 The room's list has the buttons for treasure, dropped goods, and stairs. `U` takes the stairs, trapdoor, or chute that the party stands on.
 

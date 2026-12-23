@@ -4,7 +4,7 @@
  */
 import { useEffect } from 'react';
 import { create } from 'zustand';
-import { useNoReferee } from '@/app';
+import { useNoReferee, useTableStoreApi } from '@/app';
 import type { Direction, Rect } from '@/map';
 
 export interface MapMessage {
@@ -33,6 +33,9 @@ interface FeedbackState {
   say: (text: string, tone?: MapMessage['tone']) => void;
   bumpInto: (direction: Direction) => void;
   clear: (id: number) => void;
+  /** Counts the requests to open the scene panel where it is drawn over the map, such as `Shift` `G` over a folded one. */
+  sceneAsked: number;
+  askForScene: () => void;
   /** Marks a message as read. */
   markRead: (id: number) => void;
 }
@@ -43,6 +46,8 @@ export const useMapFeedback = create<FeedbackState>()((set, get) => ({
   message: null,
   bump: null,
   sceneRect: null,
+  sceneAsked: 0,
+  askForScene: () => set((s) => ({ sceneAsked: s.sceneAsked + 1 })),
   setSceneRect: (sceneRect) => {
     // The panel reports on every frame of its resizing, so an unchanged place changes nothing.
     const now = get().sceneRect;
@@ -77,14 +82,22 @@ const NOT_AN_ACT: ReadonlySet<string> = new Set(['Tab', 'Shift', 'Control', 'Alt
 /**
  * Takes a message away. At a table with a referee it goes once there was time to read it. In a game with no referee, where
  * the message is in the line beside the actions, it stays until the person's next input, because on a phone the line is the
- * one place on screen that says it. A refusal also stays for its reading time, so a key held against a wall shows one calm
- * line. Whatever shows the messages calls this.
+ * one place on screen that says it. It goes too when the game changes without the person, such as when a friend moves the
+ * party, because it's about the game before. A refusal also stays for its reading time, so a key held against a wall shows
+ * one calm line, and a friend's act doesn't take away the reason for the person's own. Whatever shows the messages calls
+ * this.
  */
 export function useMessageLife(): void {
   const message = useMapFeedback((s) => s.message);
   const clear = useMapFeedback((s) => s.clear);
   const markRead = useMapFeedback((s) => s.markRead);
   const noReferee = useNoReferee();
+  const store = useTableStoreApi();
+  // A message from before the line was on screen, such as from a game that ended, is about something else.
+  useEffect(() => {
+    const { message: old, clear: remove } = useMapFeedback.getState();
+    if (old !== null) remove(old.id);
+  }, []);
   const id = message?.id ?? null;
   const text = message?.text ?? '';
   const refused = message?.tone === 'refused';
@@ -98,19 +111,32 @@ export function useMessageLife(): void {
       else markRead(id);
     }, messageDuration(text));
     if (!noReferee) return () => clearTimeout(timer);
-    const act = (event: Event) => {
-      if (event instanceof KeyboardEvent && NOT_AN_ACT.has(event.key)) return;
+    const pass = () => {
       acted = true;
       if (read || !refused) clear(id);
     };
+    const act = (event: Event) => {
+      if (event instanceof KeyboardEvent && NOT_AN_ACT.has(event.key)) return;
+      pass();
+    };
+    // The message comes after the state that its own act led to, so any other state is someone else's doing.
+    const stateNow = () => {
+      const { game } = store.getState();
+      return game === null ? null : `${game.session_id} ${game.revision}`;
+    };
+    const about = stateNow();
+    const unsubscribe = store.subscribe(() => {
+      if (!acted && stateNow() !== about) pass();
+    });
     document.addEventListener('pointerdown', act, true);
     document.addEventListener('keydown', act, true);
     return () => {
       clearTimeout(timer);
+      unsubscribe();
       document.removeEventListener('pointerdown', act, true);
       document.removeEventListener('keydown', act, true);
     };
-  }, [id, text, refused, noReferee, clear, markRead]);
+  }, [id, text, refused, noReferee, store, clear, markRead]);
 }
 
 function sameRect(a: SceneRect, b: SceneRect): boolean {

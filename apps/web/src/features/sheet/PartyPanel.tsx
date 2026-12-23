@@ -96,6 +96,9 @@ export function moveTo<T>(ids: readonly T[], from: number, to: number): T[] {
 /** With more people than this, every row is compact and each one's place is a list to choose from. */
 const FULL_ROWS = 8;
 
+/** The effects behind the view's `exhausted` and `fatigued`. */
+const TIRED_KINDS = ['exhausted', 'fatigue'];
+
 /**
  * The party tab of the dock: everyone in the party at a glance, in marching order, companions included. Select a person
  * to open their sheet.
@@ -248,6 +251,15 @@ export function PartyPanel() {
   };
 
   const deprived = deprivedGroups(view?.deprivation ?? {}, company);
+  // bxapi's `fatigued` and `exhausted` are true when any member is, such as when the others joined later. The head's badge
+  // stands for a row's own only when every living member has the state.
+  const everyone = (kind: string) => {
+    const living = party.filter((member) => !member.conditions.includes('dead'));
+    return living.every((member) =>
+      view?.effects.some((effect) => effect.character_id === member.id && effect.kind === kind),
+    );
+  };
+  const partyStates = TIRED_KINDS.filter(everyone);
   // A living member the engine gives a rate of 0 can't move, and the party moves at its slowest member's rate.
   const cantMove = !ended && party.some(isOverloaded);
 
@@ -258,15 +270,16 @@ export function PartyPanel() {
         <section className={styles.partyState} aria-label="Party conditions">
           {(view?.fatigued || view?.exhausted || deprived.length > 0 || cantMove) && (
             <div className={styles.stateRow}>
-              {view?.exhausted ? (
+              {view?.exhausted && (
                 <Badge tone="danger" icon="warning">
                   Exhausted
                 </Badge>
-              ) : view?.fatigued ? (
+              )}
+              {view?.fatigued && (
                 <Badge tone="warning" icon="hourglass">
                   Fatigued
                 </Badge>
-              ) : null}
+              )}
               {cantMove && (
                 <Badge tone="danger" icon="warning">
                   Can&apos;t move
@@ -411,10 +424,7 @@ export function PartyPanel() {
                   effects={(view?.effects ?? []).filter(
                     (e) => e.character_id === person.id && e.kind !== 'light',
                   )}
-                  partyStates={[
-                    ...(view?.exhausted ? ['exhausted'] : []),
-                    ...(view?.fatigued ? ['fatigue', 'fatigued'] : []),
-                  ]}
+                  partyStates={partyStates}
                   onOpen={() => openSheet(person.id)}
                 />
                 {person.deserting && (
@@ -564,7 +574,7 @@ interface PersonRowProps {
   /** The light the person carries, when one burns. */
   light: MemberLight | null;
   effects: Array<{ kind: string; remaining_rounds: number | null }>;
-  /** The conditions and effects that the panel's head shows for the whole party. */
+  /** The effects that every living member has, which the panel's head shows once. */
   partyStates: readonly string[];
   /** Whether the viewer sees the person's "New level" badge. */
   newLevel: boolean;

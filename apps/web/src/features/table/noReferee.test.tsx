@@ -1,5 +1,5 @@
 /** The play screen of a game with no referee, for one person alone and for friends. */
-import { act, screen, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { usePreferences } from '@/app';
 import { announceNotice } from '@/app/table/session';
@@ -117,6 +117,11 @@ describe('a game with no referee, for one person alone', () => {
     await user.click(await screen.findByRole('menuitem', { name: 'Roll dice' }));
     expect(usePreferences.getState().pageCollapsed).toBe(false);
     expect(screen.getByRole('button', { name: 'Add a d6' })).toBeInTheDocument();
+    // The tray takes focus from the menu, and gives it to the map when it closes.
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Add a d4' })).toHaveFocus());
+    const tray = screen.getByRole('region', { name: 'Dice tray' });
+    await user.click(within(tray).getByRole('button', { name: 'Close' }));
+    expect(screen.getByRole('application', { name: /^Dungeon map/ })).toHaveFocus();
   });
 });
 

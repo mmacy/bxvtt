@@ -14,6 +14,7 @@ import {
   useTableUser,
 } from '@/app';
 import { DropdownMenu, Icon, IconButton, Kbd, Tag, Textarea, cx, type MenuEntry } from '@/ui';
+import { mapCanvas } from '@/features/explore';
 import { matchSlashCommands, parseComposer, slashCommands, type Recipient } from './model/commands';
 import { EMPTY_TRAY, trayExpression, type TrayState } from './model/dice';
 import { readDraft, writeDraft } from './model/storage';
@@ -57,6 +58,8 @@ export function Composer({ onPosted, insert }: ComposerProps) {
   // Alone there is no message box. **Roll dice** in the action bar's More menu opens the tray by itself.
   const diceOpen = useTableUi((s) => s.diceOpen);
   const setDiceOpen = useTableUi((s) => s.setDiceOpen);
+  const diceWantsFocus = useTableUi((s) => s.diceWantsFocus);
+  const diceTookFocus = useTableUi((s) => s.diceTookFocus);
   const trayOpen = alone ? diceOpen : ownTrayOpen;
   const input = useRef<HTMLTextAreaElement | null>(null);
   const listId = useId();
@@ -281,8 +284,10 @@ export function Composer({ onPosted, insert }: ComposerProps) {
           onClose={() => {
             setTrayOpen(false);
             setDiceOpen(false);
-            input.current?.focus();
+            if (alone) mapCanvas()?.focus({ preventScroll: true });
+            else input.current?.focus();
           }}
+          onFocused={alone && diceWantsFocus ? diceTookFocus : undefined}
           color={meColor}
         />
       )}

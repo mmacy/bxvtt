@@ -2,9 +2,18 @@
 import type { MemberView } from '@bxvtt/shared/bxapi';
 import { restKindLabel } from '@bxvtt/shared/text';
 import { useCallback, useMemo } from 'react';
-import { PersonToken, levelClassLine, useCommandSchema, useParty, useSendCommand, useTableUi } from '@/app';
+import {
+  PersonToken,
+  levelClassLine,
+  useCommandSchema,
+  useParty,
+  useSendCommand,
+  useTableUi,
+  useTextContext,
+} from '@/app';
+import { outcomeText } from '@/features/explore';
 import { Banner, Button, Icon, Panel, type IconName } from '@/ui';
-import { usePartyAccess, usePlace } from './hooks';
+import { usePartyAccess, usePlace, useTellOutcome } from './hooks';
 import { PlaceHeader } from './parts';
 import { readFields } from './schemaForm';
 import { useTownUi } from './townUi';
@@ -20,26 +29,33 @@ const REST_PURPOSE: Record<string, string> = {
 /** What came of a rest or a preparation. `message` is the reason it failed, or `null` when a notice already says it. */
 export type StepResult = { ok: true } | { ok: false; message: string | null };
 
+/** What came of a rest. `outcome` is what the rest did, for a screen that doesn't show the story. */
+type RestResult = { ok: true; outcome: string | null } | { ok: false; message: string | null };
+
 /**
- * Sends `rest` and records why it was refused for the rest page. The story says what a rest did.
+ * Sends `rest` and records why it was refused for the rest page.
  *
  * @returns `rest(kind)`, which says what came of it, and whether a command is in flight.
  */
-export function useRest(): { rest: (kind: string) => Promise<StepResult>; pending: boolean } {
+export function useRest(): { rest: (kind: string) => Promise<RestResult>; pending: boolean } {
   const { send, pending } = useSendCommand();
+  const ctx = useTextContext();
   const setError = useTownUi((s) => s.setRestError);
   const rest = useCallback(
-    async (kind: string): Promise<StepResult> => {
+    async (kind: string): Promise<RestResult> => {
       const result = await send({ command_type: 'rest', kind }, { display: 'inline' });
       if (result.status === 'accepted') {
         setError(null);
-        return { ok: true };
+        const { events, messages, game } = result.result;
+        // The clock after the rest, so the text says when it ended, as the story does.
+        const after = { ...ctx, entryRounds: game.view.clock_rounds };
+        return { ok: true, outcome: outcomeText(events, messages, after, false) };
       }
       if (result.status === 'conflict') return { ok: false, message: null };
       setError(result.message);
       return { ok: false, message: result.message };
     },
-    [send, setError],
+    [send, ctx, setError],
   );
   return { rest, pending };
 }
@@ -85,6 +101,11 @@ function RestPanel() {
   const kinds = useRestKinds();
   const { rest, pending } = useRest();
   const error = useTownUi((s) => s.restError);
+  const tell = useTellOutcome();
+  const run = async (kind: string) => {
+    const result = await rest(kind);
+    if (result.ok) tell(result.outcome);
+  };
   return (
     <Panel title="Rest">
       <div className={styles.restOptions}>
@@ -103,7 +124,7 @@ function RestPanel() {
               disabled={!access.allowed}
               disabledReason={access.explanation}
               aria-label={restActionLabel(kind)}
-              onClick={() => void rest(kind)}
+              onClick={() => void run(kind)}
             >
               Rest
             </Button>

@@ -49,6 +49,7 @@ import {
 } from './actions';
 import { useSummaryPicksUp, useActionContext, useSessionDoors } from './hooks';
 import { doorLoreKey } from './levels';
+import { useFocusFallsToMap } from './mapFocus';
 import { useMoveParty } from './useMoveParty';
 import styles from './explore.module.css';
 
@@ -394,6 +395,7 @@ export function ThingsList({ things, blocked = null }: { things: Things; blocked
   const { caches } = here;
   const moveParty = useMoveParty();
   const doorLore = useSessionDoors();
+  const onFocus = useFocusFallsToMap();
   const noReferee = useNoReferee();
   const takeLegal = useLegalCommand('take_treasure') !== null;
   const takePermission = useCanSend('take_treasure');
@@ -406,7 +408,7 @@ export function ThingsList({ things, blocked = null }: { things: Things; blocked
   const key = levelKey(here.dungeonId, here.levelNumber);
   const [x, y] = here.position;
   return (
-    <ul className={styles.sceneList} aria-label="Things here">
+    <ul className={styles.sceneList} aria-label="Things here" onFocus={onFocus}>
       {stairs.map((transition) => (
         <Row
           key={`${transition.kind}-${transition.position.join(',')}`}
@@ -501,11 +503,13 @@ export function ThingsList({ things, blocked = null }: { things: Things; blocked
               {/* The strings give a screen reader the mark and the door as one name. */}
               {mark && <span className={styles.srOnly}>{`${doorStateLabel(mark)} door to the ${name}`}</span>}
               <span aria-hidden={mark ? true : undefined}>{`Door to the ${name}`}</span>
-              {mark ? (
+              {mark && (
                 <span aria-hidden="true">
                   <Badge tone="warning">{doorStateLabel(mark)}</Badge>
                 </span>
-              ) : (
+              )}
+              {/* A stuck or a locked door is shut, and a spike in it is another fact. */}
+              {(mark === null || door.wedged) && (
                 <Badge tone="neutral">
                   {door.open
                     ? door.wedged

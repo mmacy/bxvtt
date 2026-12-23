@@ -10,7 +10,13 @@ import {
 } from '@/app';
 import { ActionBar, Avatar, StatusLine, Tooltip } from '@/ui';
 import { CombatActions, TacticalActions } from '@/features/combat';
-import { ExploreActions, messageDuration, useMapFeedback, useMessageLife } from '@/features/explore';
+import {
+  ExploreActions,
+  mapCanvas,
+  messageDuration,
+  useMapFeedback,
+  useMessageLife,
+} from '@/features/explore';
 import { useStory } from '@/features/feed';
 import { useFriendNews } from '@/features/friends';
 import { TownActions } from '@/features/town';
@@ -133,11 +139,6 @@ function ActionLine() {
       </StatusLine>
     </div>
   );
-}
-
-/** The map, which takes focus after an act from the bar, so all four arrow keys go on moving the party. */
-function mapCanvas(): HTMLElement | null {
-  return document.querySelector<HTMLElement>('canvas[aria-roledescription="map"]');
 }
 
 /**

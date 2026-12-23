@@ -19,12 +19,19 @@ afterEach(() => {
 });
 
 /** Adds a game entry with some events to the feed, as the server's feed frame does. */
-function arrive(store: TableStore, commandType: string, events: Array<Record<string, unknown>>): void {
+const RUTH = 'usr_TiMm-VfZAE76oq3tfbEp1w';
+
+function arrive(
+  store: TableStore,
+  commandType: string,
+  events: Array<Record<string, unknown>>,
+  userId: string | null = RUTH,
+): void {
   const state = store.getState();
   const entry: FeedEntry = {
     seq: (state.feed.at(-1)?.seq ?? 0) + 1,
     created_at: '2026-12-18T20:00:00Z',
-    user_id: 'usr_TiMm-VfZAE76oq3tfbEp1w',
+    user_id: userId,
     visibility: 'everyone',
     to: [],
     kind: 'game',
@@ -105,14 +112,18 @@ describe('the top of the stage', () => {
     expect(screen.queryByRole('region', { name: 'Journal entry' })).not.toBeInTheDocument();
   });
 
-  it('puts a journal note away when the party walks on, because the journal has it', () => {
+  it('puts a journal note away when its reader walks the party on, and not when someone else does', () => {
     const { store } = renderFolded({ snapshot: fixtureSnapshot('exploring', 'player') });
     const moved = { event_type: 'party_moved', code: 'exploration.party.moved', visibility: 'player' };
     arrive(store, 'move_party', [{ ...moved, x: 1, y: 0, facing: 'east' }, journal]);
     expect(screen.getByRole('region', { name: 'Journal entry' })).toBeInTheDocument();
-    arrive(store, 'light_source', []);
+    arrive(store, 'move_party', [{ ...moved, x: 1, y: 1, facing: 'south' }]);
     expect(screen.getByRole('region', { name: 'Journal entry' })).toBeInTheDocument();
-    arrive(store, 'move_party', [{ ...moved, x: 2, y: 0, facing: 'east' }]);
+    const me = store.getState().user?.id ?? null;
+    expect(me).not.toBe(RUTH);
+    arrive(store, 'light_source', [], me);
+    expect(screen.getByRole('region', { name: 'Journal entry' })).toBeInTheDocument();
+    arrive(store, 'move_party', [{ ...moved, x: 2, y: 0, facing: 'east' }], me);
     expect(screen.queryByRole('region', { name: 'Journal entry' })?.hasAttribute('inert') ?? true).toBe(true);
   });
 

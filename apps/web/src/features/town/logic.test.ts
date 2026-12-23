@@ -412,6 +412,7 @@ describe("the town's service lines", () => {
     expect(parseService(slate)).toEqual({ name: '', offer: slate });
     expect(parseService('A healer sees anyone who knocks.').name).toBe('');
     expect(parseService('St. Brannoc: cures and healing').name).toBe('St. Brannoc');
+    expect(parseService('J. R. Fenn, smith: blades').name).toBe('J. R. Fenn, smith');
     expect(placeName('outfitter', [slate])).toBeNull();
   });
 

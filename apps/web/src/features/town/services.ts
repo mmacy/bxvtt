@@ -35,12 +35,12 @@ const ORDER: readonly ServiceSection[] = ['outfitter', 'treasure', 'temple', 're
 /** The order to try the likely words in. A line without a sure word gets one kind. */
 const LIKELY_ORDER: readonly ServiceSection[] = ['treasure', 'outfitter', 'rest'];
 
-/** The end of a sentence, in text whose short titles, such as "St. Corvane", have lost their period. */
+/** The end of a sentence, in text whose short titles and initials, such as "St. Corvane", have lost their period. */
 const SENTENCE_END = /[.!?](?:\s|$)/;
 
 /** Whether text reads as sentences and not as a name. */
 function isSentences(text: string): boolean {
-  return SENTENCE_END.test(text.trim().replace(/\b(St|Mr|Mrs|Ms|Dr)\./g, '$1'));
+  return SENTENCE_END.test(text.trim().replace(/\b(St|Mr|Mrs|Ms|Dr|[A-Z])\./g, '$1'));
 }
 
 /**

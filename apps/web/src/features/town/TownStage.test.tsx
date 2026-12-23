@@ -855,7 +855,7 @@ describe('the treasure buyers', () => {
 });
 
 describe('rest and preparation', () => {
-  it('sends the chosen rest and leaves what it did to the story', async () => {
+  it('sends the chosen rest and says what it did while the story is out of sight', async () => {
     const snapshot = fixtureSnapshot('town', 'player');
     if (!snapshot.game) throw new Error('No game.');
     snapshot.game.view.hour = 8;
@@ -880,7 +880,8 @@ describe('rest and preparation', () => {
         game.revision,
       ),
     );
-    expect(screen.queryByText(/The party rests/)).not.toBeInTheDocument();
+    // The story is out of sight here, so a notice says it.
+    expect((await screen.findAllByText(/The party rests/)).length).toBeGreaterThan(0);
   });
 
   it('names each rest by what it is for, without a length that bxapi does not state', async () => {

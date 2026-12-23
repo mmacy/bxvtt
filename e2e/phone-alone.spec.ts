@@ -1,7 +1,7 @@
 /** A person alone on a phone, 390 by 844: the result of an act on the line above the bar, and the town's text. */
 import { expect, test } from './support/fixtures';
-import { gameInThePriory, openGame, startGameWithNoReferee } from './support/game';
-import { partyActions } from './support/map';
+import { force, gameInThePriory, openGame, startGameWithNoReferee } from './support/game';
+import { partyActions, scenePanel } from './support/map';
 import { send } from './support/table';
 
 const PHONE = { viewport: { width: 390, height: 844 } };
@@ -46,4 +46,42 @@ test("the town's text is below its picture", async ({ crew }) => {
   const [text, sky] = [await heading.boundingBox(), await picture.boundingBox()];
   if (text === null || sky === null) throw new Error('The town has no picture or no name on screen.');
   expect(text.y).toBeGreaterThanOrEqual(sky.y + sky.height);
+});
+
+test('Shift+G opens the folded room, and the map has focus after the treasure is taken', async ({ crew }) => {
+  const wren = await crew.person('Wren', PHONE);
+  const { page } = wren;
+  const started = await gameInThePriory({ starter: wren });
+  await force(wren, started, [
+    {
+      command_type: 'place_party',
+      location: {
+        kind: 'dungeon',
+        dungeon_id: 'priory',
+        level_number: 1,
+        position: [17, 12],
+        facing: 'east',
+      },
+    },
+  ]);
+  await openGame(page, started.tableId);
+  const take = scenePanel(page).getByRole('button', { name: 'Take', exact: true });
+  await expect(take).toBeVisible();
+  await scenePanel(page).getByRole('button', { name: 'Collapse' }).click();
+  await expect(take).toBeHidden();
+  await page.keyboard.press('Shift+G');
+  await expect(take).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(take).toBeHidden();
+  await expect(page.locator('canvas[aria-roledescription="map"]')).toBeFocused();
+});
+
+test('the line says what a rest in town did', async ({ crew }) => {
+  const wren = await crew.person('Wren', PHONE);
+  const { page } = wren;
+  const { tableId } = await startGameWithNoReferee({ starter: wren });
+  await openGame(page, tableId);
+  await partyActions(page).getByRole('button', { name: 'Rest' }).click();
+  await page.getByRole('menuitem', { name: 'Rest for a night' }).click();
+  await expect(page.locator('[data-status-line]')).toHaveText(/^The party rests/);
 });

@@ -282,12 +282,14 @@ export const useMoments = create<MomentsState>()((set, get) => ({
     let tracker = trackEntries(state.tracker, feed, ctx, selfId);
     let shown: Moments = { levels: state.levels, people: state.people, journals: state.journals };
     let { told } = state;
-    // The journal keeps the entry, so a note that the reader had on screen leaves as the party walks on.
+    // The journal keeps the entry, so a note leaves as its reader walks the party on. A walk by someone else leaves it to
+    // whoever is still reading.
     const { processed } = state.tracker;
     const walkedOn = feed.some(
       (entry) =>
         entry.seq > processed &&
         entry.kind === 'game' &&
+        entry.user_id === selfId &&
         entry.events.some((event) => event.event_type === 'party_moved'),
     );
     if (walkedOn && shown.journals.length > 0) shown = { ...shown, journals: [] };

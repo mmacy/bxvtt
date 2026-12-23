@@ -32,6 +32,7 @@ import {
 import { CommandFormDialog } from './CommandForm';
 import { CUSTOM_COMMANDS, SHEET_COMMANDS } from './commandSets';
 import { useSummaryPicksUp, useActionContext, useCanTravelToTown, useSessionDoors } from './hooks';
+import { useMapFeedback } from './feedback';
 import { doorLoreKey } from './levels';
 import { livingMembers } from './party';
 import { levelKey } from '@/map';
@@ -172,7 +173,10 @@ function RoomKey({
 
 /** Shows the room and puts focus on the first button of the treasure or the goods in it, once no dialog is open. */
 function focusTreasure(tries = 0): void {
-  setPageCollapsed(false);
+  if (tries === 0) {
+    setPageCollapsed(false);
+    if (document.querySelector('[data-treasure-act]') === null) useMapFeedback.getState().askForScene();
+  }
   requestAnimationFrame(() => {
     const button = document.querySelector<HTMLElement>('[data-treasure-act]');
     if (tries < 60 && (button === null || document.querySelector('[role="dialog"]') !== null))
@@ -351,7 +355,7 @@ export function ExploreActions() {
         keys="g"
         items={places}
         reason={canWalk ? null : ctx.permission('move_party').reason}
-        emptyReason="The party knows no other place."
+        emptyReason="The party knows no way to another place."
       />
       {treasure && (
         <RoomKey

@@ -1017,6 +1017,28 @@ describe('ScenePanel', () => {
     expect(screen.queryByText('Wizard locked')).toBeNull();
   });
 
+  it('says that a stuck door has a spike in it, in a game with no referee', () => {
+    const { snapshot, game } = exploring();
+    setRoomTrap(snapshot, null);
+    snapshot.table = { ...snapshot.table, kind: 'no_referee' };
+    addNorthDoor(snapshot, { door_wedged: true });
+    const { position } = partyCell(snapshot);
+    const { dungeon_id, level_number } = game.view.location;
+    game.door_marks = [
+      {
+        dungeon_id: dungeon_id ?? '',
+        level_number: level_number ?? 0,
+        edge: `${position[0]},${position[1]}:north`,
+        mark: 'stuck',
+      },
+    ];
+    renderWithTable(<ScenePanel />, { snapshot });
+    const row = screen.getByText('Door to the north').closest('li');
+    if (!row) throw new Error('The door has no row.');
+    expect(within(row).getByText('Stuck')).toBeInTheDocument();
+    expect(within(row).getByText('Wedged shut')).toBeInTheDocument();
+  });
+
   it('lists a trap beyond an open side, with its badge unless the room’s badge shows it', () => {
     const { snapshot } = exploring();
     setRoomTrap(snapshot, null);

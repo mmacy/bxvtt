@@ -158,7 +158,7 @@ describe("the return's card", () => {
 });
 
 describe('resting from the bar', () => {
-  it('offers each rest that the game allows, and leaves what it did to the story', async () => {
+  it('offers each rest that the game allows, and says what it did while the story is out of sight', async () => {
     const { api, user, game, store } = setup(home());
     api.sendCommand.mockResolvedValue(
       accepted(game, [
@@ -180,7 +180,7 @@ describe('resting from the bar', () => {
         game.revision,
       ),
     );
-    expect(useMapFeedback.getState().message).toBeNull();
+    await waitFor(() => expect(useMapFeedback.getState().message?.text).toMatch(/^The party rests/));
   });
 });
 
