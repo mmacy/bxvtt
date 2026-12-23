@@ -50,6 +50,26 @@ test.describe('a new visitor', () => {
   });
 });
 
+test('a visitor opens the rules reference from the first page, reads an entry, and closes it', async ({
+  crew,
+}) => {
+  const { page } = await crew.person('Visitor', { signedIn: false });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Rules reference' }).click();
+  const book = page.getByRole('dialog', { name: 'Rules reference' });
+  await book.getByRole('combobox', { name: 'Search the rules' }).fill('sleep');
+  await book
+    .getByRole('option', { name: /^Sleep/ })
+    .first()
+    .click();
+  await expect(book.getByRole('heading', { name: 'Sleep' }).first()).toBeVisible();
+  await expect(book.getByRole('tabpanel')).toContainText(/Duration/);
+  await book.getByRole('button', { name: 'Close' }).click();
+  await expect(book).toBeHidden();
+  await expect(page.getByRole('heading', { level: 1, name: 'Adventures' })).toBeVisible();
+  expect(await identity(page)).toBeNull();
+});
+
 test.describe('adding an adventure', () => {
   test('a good file opens on its page and stays on the first page until it is removed', async ({ crew }) => {
     const { page } = await crew.person('Visitor', { signedIn: false });

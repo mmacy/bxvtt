@@ -11,9 +11,9 @@ export interface ChoiceCardProps extends Pick<ButtonProps, 'loading' | 'disabled
   icon: IconName;
   /** An icon on the button too, for the choice that acts at once. */
   buttonIcon?: IconName;
-  /** One sentence that says what the choice does. The button has it as its description. */
-  children: ReactNode;
-  /** A second sentence, such as a warning about the party's level. */
+  /** One sentence, for a title that doesn't say what the choice does. The button has it as its description. */
+  children?: ReactNode;
+  /** A sentence about this choice now, such as the level of the characters. The button has it as its description too. */
   note?: ReactNode;
   /** A field that the choice reads, such as a `Field` with a `NumberInput` for the number of characters. */
   control?: ReactNode;
@@ -39,13 +39,16 @@ export function ChoiceCard({
   className,
 }: ChoiceCardProps) {
   const id = useId();
+  const described = Boolean(children) || Boolean(note);
   return (
     <Card padding="none" className={cx(styles.choice, className)}>
       <Icon name={icon} size={24} className={styles.icon} />
-      <div id={id} className={styles.text}>
-        <p>{children}</p>
-        {note && <p>{note}</p>}
-      </div>
+      {described && (
+        <div id={id} className={styles.text}>
+          {children && <p>{children}</p>}
+          {note && <p>{note}</p>}
+        </div>
+      )}
       {control}
       <Button
         variant={primary ? 'primary' : 'secondary'}
@@ -53,7 +56,7 @@ export function ChoiceCard({
         loading={loading}
         disabled={disabled}
         disabledReason={disabledReason}
-        aria-describedby={id}
+        aria-describedby={described ? id : undefined}
         className={styles.button}
         onClick={onClick}
       >

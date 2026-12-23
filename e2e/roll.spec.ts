@@ -516,7 +516,7 @@ test.describe('roll a dungeon', () => {
     const dialog = await openRoll(ruth.page);
     await dialog.getByRole('textbox', { name: 'Town' }).fill('Hollin');
     await dialog.getByRole('button', { name: 'Roll and read' }).click();
-    await expect(dialog.getByText("The dungeon couldn't be rolled")).toBeVisible();
+    await expect(dialog.getByText("Couldn't roll the dungeon")).toBeVisible();
     await expect(dialog.getByRole('textbox', { name: 'Town' })).toHaveValue('Hollin');
   });
 

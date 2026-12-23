@@ -238,13 +238,12 @@ function AdventureView({ adventure }: { adventure: PlayableAdventure }) {
 /** `/adventures/:adventureId`: what a player may read about an adventure before play, and the button that starts it. */
 export function AdventurePage() {
   const { adventureId = '' } = useParams();
-  const ready = useIdentity((s) => s.status === 'ready');
   const { loaded, retry } = useAdventure(adventureId);
   return (
     <PageLayout
       headerActions={
         <>
-          {ready && <RulesReference away />}
+          <RulesReference away />
           <ProfileMenu />
         </>
       }

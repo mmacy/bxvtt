@@ -157,13 +157,14 @@ export class SaveService {
         },
         'n',
       );
-      if (count >= this.ctx.config.quotas.savesPerTable) {
+      const most = this.ctx.config.quotas.savesPerTable;
+      if (count >= most) {
         throw new ApiError(
           'forbidden',
           this.ctx.tables.words(
             live.tableId,
-            `This table already has ${count} manual saves, which is the limit. Delete an older save first.`,
-            `This game already has ${count} saves besides the automatic ones, which is the limit. Delete an older one first.`,
+            `This table can keep ${most} saves besides autosaves. Delete one first.`,
+            `This game can keep ${most} saves besides autosaves. Delete one first.`,
           ),
         );
       }
@@ -321,8 +322,8 @@ export class SaveService {
       'forbidden',
       tables.words(
         tableId,
-        'Only the member who created this save or a referee can rename or delete it.',
-        `${name ?? 'Someone else'} made this save, so only ${name ?? 'someone else'} can rename or delete it.`,
+        'Only the member who made this save or a referee can rename or delete it.',
+        name === null ? 'Someone else made this save.' : `Only ${name} can rename or delete this save.`,
       ),
     );
   }
@@ -370,9 +371,7 @@ export class SaveService {
         if (error instanceof BxapiProblem && error.code === 'session_unreadable') {
           throw new ApiError(
             'save_unreadable',
-            refereed
-              ? "This save can't be restored. The game was updated after this save was made, so it no longer loads. Restore a newer save, or start a new game from the lobby."
-              : "This save can't be restored. The game was updated after this save was made, so it no longer loads. Restore a newer save, or play the adventure again from the start.",
+            "This save can't be restored. The game was updated after it was made.",
           );
         }
         throw error;

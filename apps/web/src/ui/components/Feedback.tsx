@@ -187,11 +187,13 @@ export function Banner({
       role={announce === 'none' ? undefined : announce}
     >
       <Icon name={icon ?? bannerIcon[tone]} size={18} className={styles.bannerIcon} />
-      <div className={styles.bannerBody}>
-        {title && <p className={styles.bannerTitle}>{title}</p>}
-        {children && <div className={styles.bannerText}>{children}</div>}
+      <div className={styles.bannerMain}>
+        <div className={styles.bannerBody}>
+          {title && <p className={styles.bannerTitle}>{title}</p>}
+          {children && <div className={styles.bannerText}>{children}</div>}
+        </div>
+        {actions && <div className={styles.bannerActions}>{actions}</div>}
       </div>
-      {actions && <div className={styles.bannerActions}>{actions}</div>}
       {onDismiss && (
         <Tooltip content={dismissLabel} describe={false}>
           <button

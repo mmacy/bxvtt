@@ -65,7 +65,7 @@ try {
 
 ## HTTP endpoints
 
-All paths below sit under `/api` (for example, `GET /api/health`), and `{t}` denotes a table ID. Every route requires `Authorization: Bearer <token>` except `GET /api/health`, `GET /api/rules/license`, `GET /api/rules/tables/dungeon-design`, `GET /api/adventures`, `GET /api/adventures/{id}`, `POST /api/users`, the two endpoints that open a return link (`POST /api/return-links/lookup` and `POST /api/return-links/sign-in`), and the four visitor rejoin endpoints (`POST /api/rejoin/lookup`, `POST /api/rejoin`, `POST /api/rejoin/{request_id}/status`, and `POST /api/rejoin/{request_id}/cancel`).
+All paths below sit under `/api` (for example, `GET /api/health`), and `{t}` denotes a table ID. Every route requires `Authorization: Bearer <token>` except `GET /api/health`, `GET /api/rules/{path}`, `GET /api/catalogs/{catalog}`, `GET /api/adventures`, `GET /api/adventures/{id}`, `POST /api/users`, the two endpoints that open a return link (`POST /api/return-links/lookup` and `POST /api/return-links/sign-in`), and the four visitor rejoin endpoints (`POST /api/rejoin/lookup`, `POST /api/rejoin`, `POST /api/rejoin/{request_id}/status`, and `POST /api/rejoin/{request_id}/cancel`).
 
 ### Health, users, return links, and rejoin
 
@@ -225,10 +225,10 @@ A user with an empty `name` can create a game with no referee and play it alone.
 
 | Method and path | `BxvttClient` method | Authorization | Response |
 | --- | --- | --- | --- |
-| `GET /rules/{path}` | `rules(path, query?)` | User (public for `license`) | Proxied `bxapi` `/v1/rules/{path}` with `ETag` |
-| `GET /rules/encounter-table?level_number={n}` | `getEncounterTable(levelNumber)` | User | `bxapi` `EncounterTable`: the standard wandering monster table that `bxapi` rolls on for dungeon level `n`, with `ETag`. See [Standard wandering table](#standard-wandering-table) |
-| `GET /rules/adventure-sizes` | `getAdventureSizes()` | User | The number of levels and the layout of a level for each `size` of a rolled dungeon, from `bxapi`'s `GET /v1/generate/adventure-sizes`, with `ETag` |
-| `GET /catalogs/{catalog}` | `fullCatalog(catalog)` | User | `FullCatalog` (`classes`, `equipment`, `monsters`, `spells`, `magic-items`) |
+| `GET /rules/{path}` | `rules(path, query?)` | Public | Proxied `bxapi` `/v1/rules/{path}` with `ETag` |
+| `GET /rules/encounter-table?level_number={n}` | `getEncounterTable(levelNumber)` | Public | `bxapi` `EncounterTable`: the standard wandering monster table that `bxapi` rolls on for dungeon level `n`, with `ETag`. See [Standard wandering table](#standard-wandering-table) |
+| `GET /rules/adventure-sizes` | `getAdventureSizes()` | Public | The number of levels and the layout of a level for each `size` of a rolled dungeon, from `bxapi`'s `GET /v1/generate/adventure-sizes`, with `ETag` |
+| `GET /catalogs/{catalog}` | `fullCatalog(catalog)` | Public | `FullCatalog` (`classes`, `equipment`, `monsters`, `spells`, `magic-items`) |
 | `POST /dice/roll` | `rollDice(body)` | User | `bxapi` `DiceRollResponse` |
 | `POST /tables/{t}/generate/{kind}` | `generate(tableId, kind, body)` | Referee | `bxapi` generator output |
 | `GET /tables/{t}/adventures` | `listAdventures(tableId)` | Table member | `AdventureList`. A referee gets every adventure the table can play, and each one that isn't rolled has `referee_text`, the counts of its referee text (see [Reading an adventure before a game](#reading-an-adventure-before-a-game)). A player gets no adventure before a game starts, and the adventure being played after, with only its name and each dungeon's `id` and `name`: the description, hooks, party, and town fields are empty. |
@@ -283,7 +283,9 @@ A user with an empty `name` can create a game with no referee and play it alone.
 | `GET /tables/{t}/notes/{kind}` | `getNotes(tableId, kind)` | Table member (`referee` kind requires referee) | `Notes` |
 | `PUT /tables/{t}/notes/{kind}` | `updateNotes(tableId, kind, text, version)` | Table member (`referee` kind requires referee) | `Notes` |
 
-`GET /api/rules/{path}` proxies `classes`, `monsters`, `spells`, `equipment`, `magic-items`, `languages`, `tables`, `commands`, `adventure-sizes`, and `license` (plus optional `/{id}` and query filters), caching entries in memory and revalidating with `bxapi` every 5 minutes. `GET /api/rules/license` needs no token and ignores its query string, so the app's `/license` page shows the Open Game License to a visitor. `GET /api/rules/tables/dungeon-design` works the same way, because a visitor chooses a dungeon's setting before the server makes a user for them. `GET /api/catalogs/{catalog}` bundles every full entry of `classes`, `equipment`, `monsters`, `spells`, or `magic-items` into a single gzip-compressed, `ETag`-cached response so the client never issues N+1 entry fetches.
+`GET /api/rules/{path}` proxies `classes`, `monsters`, `spells`, `equipment`, `magic-items`, `languages`, `tables`, `commands`, `adventure-sizes`, and `license` (plus optional `/{id}` and query filters), caching entries in memory and revalidating with `bxapi` every 5 minutes. `GET /api/rules/license` and `GET /api/rules/tables/dungeon-design` ignore their query strings. `GET /api/catalogs/{catalog}` bundles every full entry of `classes`, `equipment`, `monsters`, `spells`, or `magic-items` into a single gzip-compressed, `ETag`-cached response so the client never issues N+1 entry fetches.
+
+Both routes answer a visitor with no token, so anyone can read the rules reference from the home page. They return the rulebook's text and tables, which are the same for everyone. A request with a token that the server doesn't know still gets `401 unauthorized`. One IP address can read 300 responses a minute without a token, not counting `license` and `tables/dungeon-design`, and gets `429 rate_limited` beyond that.
 
 `GET /api/tables/{t}/game/rules/spells/{spell_id}` proxies `bxapi`'s `GET /v1/sessions/{id}/rules/spells/{spell_id}` for the table's game, so it returns a spell that the adventure bundles, which `GET /api/rules/spells/{id}` doesn't have. Any member of the table, player or referee, may read it. It answers for a spell that the player view names in `spell_names`, and answers `404 not_found` for any other spell, for an ID that no catalog has, and for an ID outside letters, digits, `_`, `.`, and `-` (at most 100 characters). A non-member gets the same `404` as for a table that doesn't exist. The response has `Cache-Control: private, no-cache` and an `ETag`, and a matching `If-None-Match` gets `304`.
 
@@ -450,7 +452,7 @@ One `code` can cover several causes. For the causes in this table, the problem h
 | `seed_not_allowed` | `validation_error` | The request to start a game with no referee has a `seed`, and the server doesn't accept one. | `errors` |
 | `played_in_game` | `forbidden` | Another person plays the character that the sender wants to delete. | `character`, `game`, and `name`, or `null` when the server has no name or the sender isn't in that game |
 | `party_room` | `forbidden` | The party of a game with no referee has too few places left. | `places`, the number left |
-| `marks_full` | `content_too_large` | The table has as many map annotations as the server keeps. | None |
+| `marks_full` | `content_too_large` | The table, or the level, has as many map annotations as the server keeps. | None |
 | `rolling_fast` | `rate_limited` | A person in a game with no referee rolls characters too quickly. | `retry_after` |
 | `acting_fast` | `rate_limited` | A person starts walks too quickly. | `retry_after` |
 | `return_link_invalid` | `rate_limited` | The return link doesn't work, and the address has sent too many that don't. | `retry_after` |

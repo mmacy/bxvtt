@@ -101,13 +101,12 @@ Hover help is the tooltip that appears when someone hovers over a control or mov
 
 | Case                                            | Props                                              | Example                                                                                              |
 | ----------------------------------------------- | -------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| The label doesn't say what happens              | `tooltip`                                          | `<Button icon="search" tooltip="Search the room for secret doors and traps">Search</Button>`         |
 | Icon-only control                               | `label` (the tooltip shows it)                     | `<IconButton icon="settings" label="Table settings" />`                                              |
-| Icon-only control that needs more than its name | `label` and `tooltip`                              | `<IconButton icon="hourglass" label="Advance time" tooltip="Advance time by 1 turn (10 minutes)" />` |
 | Unavailable control                             | `disabled` and `disabledReason`                    | `<Button disabled={!permission.allowed} disabledReason={permission.reason}>Start game</Button>`      |
 | Keyboard shortcut                               | `shortcut`                                         | `<ToolRailButton icon="ping" label="Ping" shortcut="P" />`                                           |
-| Unavailable menu item                           | `disabled` and `disabledReason` on the `MenuEntry` | `{ label: 'Make player', disabled: true, disabledReason: 'Make another member a referee first.' }`   |
+| Unavailable menu item                           | `disabled` and `disabledReason` on the `MenuEntry` | `{ label: 'Make player', disabled: true, disabledReason: 'Every table needs a referee.' }`   |
 | Unavailable list item                           | `disabled` and `disabledReason` on the `ListItem`  | `<ListItem value={id} title="Osric" disabled disabledReason={permission.reason} />`                  |
+| Control that shows its icon alone at some width | `tooltip` at that width                            | `<Button icon="book" tooltip={iconOnly ? 'Rules reference' : undefined}>`                            |
 | Tooltip on another side                         | `tooltipSide`                                      | `<IconButton icon="dock-close" label="Collapse table panels" tooltipSide="bottom" />`                |
 
 These controls take the props:
@@ -147,15 +146,13 @@ A touch screen has no hover, and a tap moves focus without opening a tooltip. Th
 
 Follow the writing rules in `AGENTS.md`: sentence case, no em dashes or en dashes, the game's vocabulary (referee, party, caller, marching order, turn, round, hit points, armour class), and no raw IDs, codes, or catalog names.
 
-1. **Say what the control does or what happens next, in the game's terms.** Write a tooltip as a phrase that starts with a verb, with no period at the end: "Show the full map, hidden monsters, and referee tools".
+1. **Write a tooltip as a label, never a sentence.** Use the control's own name, such as "Rules reference".
 2. **Give no tooltip to a button whose label always shows.** A button that shows only its icon at some width keeps its label as its tooltip there.
-3. **Name an icon-only control in its `label`.** The label is the tooltip, so write it as the control's name in sentence case: "Table settings", "Actions for Wren". When you add a `tooltip`, start it with the label's words ("Zoom in on the map" for "Zoom in"), so a voice control user can say what they see.
-4. **Say why a control is unavailable and what would make it available.** Write a disabled reason as one or two full sentences that end with a period: "Add at least one character to the party to start the game." or "Ruth is the caller." Never write "Disabled", "Not allowed", or "You can't do that right now."
+3. **Name an icon-only control in its `label`.** The label is the tooltip, so write it as the control's name in sentence case: "Table settings". When several controls share a label, add the thing each one acts on: "Actions for Wren".
+4. **Say why a control is unavailable.** Write a disabled reason as one sentence that ends with a period: "The party has no characters." or "Ruth is the caller." Never write "Disabled", "Not allowed", or "You can't do that right now."
 5. **Use the reason the app already has.** The permission helpers in `@/app` (`useCanSend`, `useCanControlMember`, and the others) return `{ allowed, reason }` with the reason written for the player, such as who the caller is or who plays the character. Pass `reason` straight to `disabledReason`. When a command doesn't work in the current mode, `commandModesSentence(type, allowedModes, mode)` from `@bxvtt/shared/text` builds the sentence from the `allowed_modes` in bxapi's command catalog (`useCommandCatalog()`), such as "You can search only while exploring." If a reason breaks these rules, report it instead of rewording it in a feature.
 6. **Pass keys in `shortcut`, never in text.** Write "Search the room", not "Search the room (S)".
-7. **State a cost only when bxapi states it.** Write "(1 turn)" or a price in a tooltip only when a catalog field supplies it. Never compute or remember a rule in the client.
-8. **Keep it to one line.** A tooltip is at most 260 px wide, which fits about 80 characters on two short lines. Text longer than that belongs on the screen.
-9. **Leave a control without a reason only while it waits for a request.** Show `loading` on the control that sent the request. Other controls can stay natively disabled for that moment without a reason. A `Select` takes `loading` and a `SegmentedControl` takes `busy`. Neither sets the native `disabled`, so focus stays on the control after the choice. Never set `disabled` on a control that has focus while its own request runs, because the browser drops focus to the page.
+7. **Leave a control without a reason only while it waits for a request.** Show `loading` on the control that sent the request. Other controls can stay natively disabled for that moment without a reason. A `Select` takes `loading` and a `SegmentedControl` takes `busy`. Neither sets the native `disabled`, so focus stays on the control after the choice. Never set `disabled` on a control that has focus while its own request runs, because the browser drops focus to the page.
 
 Put help in visible text instead of a tooltip when any of these is true:
 
@@ -165,9 +162,9 @@ Put help in visible text instead of a tooltip when any of these is true:
 
 | Control                               | Weak              | Better                                                                         |
 | ------------------------------------- | ----------------- | ------------------------------------------------------------------------------ |
-| "Search" button in the action bar     | "Search"          | No tooltip while the label shows. The label where only the icon shows.         |
+| "Search" button in the action bar     | "Search the room" | No tooltip while the label shows. The label where only the icon shows.         |
 | Icon button that opens the dock       | "Click to toggle" | Label "Collapse table panels", no `tooltip`                                    |
-| "Start game" while the party is empty | (none)            | `disabledReason`: "Add at least one character to the party to start the game." |
+| "Start game" while the party is empty | (none)            | `disabledReason`: "The party has no characters."                               |
 | "Move up" on the first character      | (none)            | `disabledReason`: "Wren is already first in the marching order."               |
 | "Rest" when another player is caller  | "Not allowed"     | `disabledReason`: "Ruth is the caller."                                         |
 | "Create table"                        | "Create table"    | No tooltip. The label says it.                                                 |

@@ -75,6 +75,8 @@ export interface Context {
     rejoinPolls: RateLimiter;
     /** Return links that don't work, by address, and sign-ins with a link, by user. */
     returnLinks: RateLimiter;
+    /** Reads of the rules reference without a token, by address. */
+    visitorReads: RateLimiter;
   };
   startedAt: number;
   /**

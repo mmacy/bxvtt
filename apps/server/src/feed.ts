@@ -378,7 +378,7 @@ export function registerFeedRoutes(app: FastifyInstance, ctx: Context): void {
     const role = ctx.tables.requireMember(tableId, user);
     const body = parseBody(PostFeedRequest, request);
     const retry = ctx.limits.userPosts.take(user.id);
-    if (retry > 0) throw tooFast('You are sending messages too quickly.', retry);
+    if (retry > 0) throw tooFast("You're sending messages too quickly.", retry);
     return reply.status(201).send(await ctx.feed.post(tableId, user, role, body, request.id));
   });
 }

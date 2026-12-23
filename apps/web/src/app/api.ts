@@ -140,10 +140,10 @@ const FIXED: Record<string, ProblemText> = {
     title: "That return link doesn't work",
     detail: 'Copy a new one in a browser where you still play.',
   },
-  last_referee: { title: 'Every table needs a referee', detail: 'Make another member a referee first.' },
+  last_referee: { title: 'Every table needs a referee', detail: '' },
   game_active: {
     title: 'A game is in progress',
-    detail: 'Ask the referee to end the game first.',
+    detail: '',
   },
   no_game: { title: 'No game is in progress', detail: '' },
   game_missing: {
@@ -160,7 +160,7 @@ const FIXED: Record<string, ProblemText> = {
   walk_stopped: MOVED_ON,
   stale_version: {
     title: 'Someone else saved these notes first',
-    detail: 'You are viewing their latest changes now. Apply your edit again.',
+    detail: '',
   },
   not_in_battle: { title: "The party isn't in a battle", detail: '' },
   not_a_declarer: { title: "That character can't act this round", detail: '' },
@@ -186,15 +186,9 @@ const FIXED: Record<string, ProblemText> = {
     detail: 'Ask the server host to update it.',
   },
   session_busy: { title: 'The table is busy', detail: 'Wait a moment and try again.' },
-  adventure_unread: {
-    title: 'This dungeon is unread',
-    detail: 'Open its stocking from its card and confirm that you want to read it.',
-  },
+  adventure_unread: { title: 'This dungeon is unread', detail: '' },
   adventure_read_only: { title: "Built-in adventures can't be deleted", detail: '' },
-  content_too_large: {
-    title: 'That file or message is too large',
-    detail: 'An adventure file can be up to 8 MB, and anything else you send can be up to 64 KB.',
-  },
+  content_too_large: { title: 'That file or message is too large', detail: '' },
   unsupported_media_type: { title: "That didn't work", detail: 'Reload the page.' },
   validation_error: {
     title: 'Check what you entered',
@@ -214,8 +208,7 @@ const FIXED: Record<string, ProblemText> = {
   },
   save_unreadable: {
     title: "This save can't be restored",
-    detail:
-      'The game was updated after this save was made, so it no longer loads. Restore a newer save, or start a new game from the lobby.',
+    detail: 'The game was updated after it was made.',
   },
   restore_not_saved: {
     title: "Couldn't restore the save",
@@ -287,11 +280,6 @@ const IN_GAME: Record<string, ProblemText> = {
   adventure_read_only: {
     title: "You can't remove this adventure",
     detail: "It's included with bxvtt.",
-  },
-  save_unreadable: {
-    title: "This save can't be restored",
-    detail:
-      'The game was updated after this save was made, so it no longer loads. Restore a newer save, or play the adventure again from the start.',
   },
   bxapi_storage_full: {
     title: 'Server storage is full',
@@ -404,7 +392,7 @@ function textForReason(problem: Problem): ProblemText | null {
     case 'person_gone':
       return { title: `${problem.name ?? 'That person'} is no longer in this game`, detail: '' };
     case 'marks_full':
-      return { title: 'Too many map marks on this level', detail: problem.detail };
+      return { title: 'Too many map marks', detail: problem.detail };
     case 'rolling_fast':
       return seconds === undefined
         ? null
@@ -504,7 +492,7 @@ function describeKnownProblem(problem: Problem, options: DescribeOptions): Probl
     };
   }
   // The server writes these details for a person: a seat check ("Ruth plays Brenna."), a
-  // quota ("You can keep 200 characters. Delete one first."), or a full level of annotations.
+  // quota ("You can keep 200 characters. Delete one first.").
   if (code === 'forbidden') {
     return { code, title: "You can't do that here", detail: problem.detail };
   }
@@ -519,11 +507,10 @@ function describeKnownProblem(problem: Problem, options: DescribeOptions): Probl
   // The text here is the fallback for a problem that arrives with no detail.
   if (code === 'game_active' || code === 'party_invalid' || code === 'duplicate_character') {
     const fixed = (inGame ? IN_GAME[code] : undefined) ?? FIXED[code];
-    const detail = problem.detail.trim() === '' ? fixed?.detail : problem.detail;
-    return { code, title: fixed?.title ?? UNKNOWN_PROBLEM.title, detail: detail ?? UNKNOWN_PROBLEM.detail };
-  }
-  if (code === 'content_too_large' && /annotations/.test(problem.detail)) {
-    return { code, title: 'Too many map marks on this level', detail: problem.detail };
+    const title = fixed?.title ?? UNKNOWN_PROBLEM.title;
+    const said = problem.detail.trim();
+    const detail = said === '' ? fixed?.detail : said === `${title}.` ? '' : problem.detail;
+    return { code, title, detail: detail ?? UNKNOWN_PROBLEM.detail };
   }
   if (code === 'content_invalid') {
     // The server writes the detail for a refused adventure or save, and keeps the game service's message apart.

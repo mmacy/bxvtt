@@ -204,9 +204,11 @@ describe('ProfileMenu', () => {
 
       const dialog = await screen.findByRole('alertdialog', { name: 'Delete your profile?' });
       expect(within(dialog).getByText(/This deletes Sam and every character you made/)).toBeInTheDocument();
-      const deleted = await within(dialog).findByRole('list', { name: 'Tables that are deleted' });
+      const deleted = await within(dialog).findByRole('list', {
+        name: 'Only you are at these tables, so they are deleted too:',
+      });
       expect(within(deleted).getByText('Solitaire')).toBeInTheDocument();
-      const left = within(dialog).getByRole('list', { name: 'Tables you leave' });
+      const left = within(dialog).getByRole('list', { name: 'You leave these tables:' });
       expect(within(left).getByText('Moor')).toBeInTheDocument();
       expect(within(dialog).getByText(/stays in that game, and the referee controls it/)).toBeInTheDocument();
 
@@ -243,17 +245,15 @@ describe('ProfileMenu', () => {
       renderMenu(api);
       await openMenuItem('Delete profile');
 
-      const dialog = await screen.findByRole('dialog', { name: "You can't delete your profile yet" });
-      const tables = within(dialog).getByRole('list', { name: "Tables where you're the only referee" });
+      const dialog = await screen.findByRole('dialog', { name: "You can't delete your profile" });
+      const tables = within(dialog).getByRole('list', { name: 'Tables' });
       expect(within(tables).getByText('Ford')).toBeInTheDocument();
       expect(
         within(dialog).getByText(/make another member a referee or delete the table/),
       ).toBeInTheDocument();
       expect(within(dialog).queryByRole('button', { name: 'Delete profile' })).not.toBeInTheDocument();
       await userEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
-      expect(
-        screen.queryByRole('dialog', { name: "You can't delete your profile yet" }),
-      ).not.toBeInTheDocument();
+      expect(screen.queryByRole('dialog', { name: "You can't delete your profile" })).not.toBeInTheDocument();
       expect(api.deleteMe).not.toHaveBeenCalled();
     });
 
@@ -262,19 +262,14 @@ describe('ProfileMenu', () => {
       const ford = summary('Ford', { role: 'referee', member_count: 2 });
       api.listTables.mockResolvedValue({ items: [ford] });
       api.getTable.mockResolvedValue(detail(ford, [member('Pip', 'referee')]));
-      api.deleteMe.mockRejectedValue(
-        problem(
-          'last_referee',
-          'You are the only referee of Ford. Make another member a referee there first.',
-        ),
-      );
+      api.deleteMe.mockRejectedValue(problem('last_referee', "You're the only referee of Ford."));
       renderMenu(api);
       await openMenuItem('Delete profile');
       const dialog = await screen.findByRole('alertdialog', { name: 'Delete your profile?' });
-      await within(dialog).findByRole('list', { name: 'Tables you leave' });
+      await within(dialog).findByRole('list', { name: 'You leave these tables:' });
       await userEvent.click(within(dialog).getByRole('button', { name: 'Delete profile' }));
-      expect(await screen.findAllByText("You can't delete your profile yet")).not.toHaveLength(0);
-      expect(screen.getAllByText(/You are the only referee of Ford/)).not.toHaveLength(0);
+      expect(await screen.findAllByText("You can't delete your profile")).not.toHaveLength(0);
+      expect(screen.getAllByText(/You're the only referee of Ford/)).not.toHaveLength(0);
       expect(useIdentity.getState().status).toBe('ready');
       expect(screen.queryByText('Home page')).not.toBeInTheDocument();
     });

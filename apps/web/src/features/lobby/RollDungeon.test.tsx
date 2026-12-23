@@ -67,7 +67,7 @@ describe('the roll form from the keyboard', () => {
     await user.click(within(dialog).getByRole('button', { name: /^Roll and read/ }));
     await user.click(town);
     refuse(new Error('refused'));
-    expect(await within(dialog).findByText("The dungeon couldn't be rolled")).toBeInTheDocument();
+    expect(await within(dialog).findByText("Couldn't roll the dungeon")).toBeInTheDocument();
     expect(town).toHaveFocus();
   });
 

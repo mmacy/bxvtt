@@ -29,7 +29,7 @@ const list = (...items: string[]): RulePart => ({ type: 'list', items });
 export const BATTLES_ON_A_GRID: RulePage = {
   id: 'battles-on-a-grid',
   title: 'Battles on a grid',
-  lede: "A table that fights its dungeon battles on a grid plays each battle on a map of the ground around the party, drawn in 5-foot squares. Fighting on a grid is one of the game's rules, chosen before play begins. A battle outside a dungeon is fought without a map. The rules of combat are the same either way: the grid measures the distances.",
+  lede: "A game that fights its dungeon battles on a grid plays each battle on a map of the ground around the party, drawn in 5-foot squares. Fighting on a grid is one of the game's rules, chosen before play begins. A battle outside a dungeon is fought without a map. The rules of combat are the same either way: the grid measures the distances.",
   blocks: [
     {
       title: 'The battlefield',
@@ -58,7 +58,7 @@ export const BATTLES_ON_A_GRID: RulePage = {
           "A guard against a monster's gaze.",
         ),
         paragraph(
-          'A member who declares nothing can still move and act on their turn. Each player declares for their own characters, or sets "Nothing this round". Then the caller or the referee starts the round, or any player at a table where anyone moves the party.',
+          'A member who declares nothing can still move and act on their turn. Each player declares for their own characters, or sets "Nothing this round". Then someone who can move the party starts the round.',
         ),
         paragraph(
           'If a member who declared a spell is hit, or fails a saving throw, before their turn, the spell is disrupted and lost.',
@@ -69,7 +69,7 @@ export const BATTLES_ON_A_GRID: RulePage = {
       title: 'Initiative and turns',
       parts: [
         paragraph(
-          "With side initiative, the side that wins acts first. The table's rules decide how the party shares its turn:",
+          "With side initiative, the side that wins acts first. The game's rules decide how the party shares its turn:",
         ),
         list(
           "In phases: the party moves, then makes missile attacks, then casts spells, then fights in melee. Within a phase, any member who hasn't finished can act, in any order. An action from a later phase closes the earlier phases for the whole party.",
@@ -104,7 +104,7 @@ export const BATTLES_ON_A_GRID: RulePage = {
           "A missile attack needs a target farther than 5 feet away, within the weapon's range, and in sight.",
         ),
         paragraph(
-          "A thief can back-stab a monster that isn't aware of them: in the free round after the party surprises the monsters, from hiding, or, at a table that allows it, from behind a monster that someone else has attacked in melee since that monster's last turn.",
+          "A thief can back-stab a monster that isn't aware of them: in the free round after the party surprises the monsters, from hiding, or, in a game that allows it, from behind a monster that someone else has attacked in melee since that monster's last turn.",
         ),
         paragraph(
           "Taking an action ends the member's turn. Moving doesn't, so a member can move and then act.",
@@ -115,7 +115,7 @@ export const BATTLES_ON_A_GRID: RulePage = {
       title: 'Spells and areas',
       parts: [
         paragraph(
-          "A spell aimed at creatures needs each one in range and in the caster's sight, and a touch needs the target next to the caster. A spell or item with an area, such as fire ball, is aimed at a square. Before you cast, the board shows the squares the area covers and the creatures it catches. It catches party members only at a table that allows friendly fire.",
+          "A spell aimed at creatures needs each one in range and in the caster's sight, and a touch needs the target next to the caster. A spell or item with an area, such as fire ball, is aimed at a square. Before you cast, the board shows the squares the area covers and the creatures it catches. It catches party members only in a game that allows friendly fire.",
         ),
       ],
     },

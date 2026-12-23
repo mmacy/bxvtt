@@ -364,7 +364,7 @@ describe('unavailable controls', () => {
           {
             label: 'Make player',
             disabled: true,
-            disabledReason: 'Make another member a referee first.',
+            disabledReason: 'Every table needs a referee.',
             onSelect,
           },
           { label: 'Remove from table', onSelect: () => {} },
@@ -375,8 +375,8 @@ describe('unavailable controls', () => {
     const menu = await screen.findByRole('menu');
     const item = within(menu).getByRole('menuitem', { name: 'Make player' });
     expect(item).toHaveAttribute('aria-disabled', 'true');
-    expect(item).toHaveAccessibleDescription('Make another member a referee first.');
-    expect(within(menu).getByText('Make another member a referee first.')).toBeVisible();
+    expect(item).toHaveAccessibleDescription('Every table needs a referee.');
+    expect(within(menu).getByText('Every table needs a referee.')).toBeVisible();
     await user.keyboard('{ArrowDown}');
     expect(item).toHaveFocus();
     await user.keyboard('{Enter}');

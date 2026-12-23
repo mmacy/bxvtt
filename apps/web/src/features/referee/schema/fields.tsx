@@ -316,7 +316,7 @@ function useSmartEditor(props: FieldEditorProps): ReactNode | undefined {
             onChange={(v) => onChange(v ?? undefined)}
             emptyText={
               memberId === null
-                ? 'Choose a party member first'
+                ? 'Choose a party member'
                 : commandType === 'identify_item'
                   ? 'No magic items carried'
                   : 'No items carried'

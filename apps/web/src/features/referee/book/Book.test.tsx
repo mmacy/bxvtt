@@ -304,7 +304,7 @@ describe('the adventure module drawer', () => {
   it('says when nothing matches', async () => {
     const { user, dialog } = await setup();
     await user.type(find(), 'xyzzy');
-    expect(await within(dialog).findAllByText('No results for “xyzzy”')).not.toHaveLength(0);
+    expect(await within(dialog).findAllByText('No results')).not.toHaveLength(0);
   });
 });
 

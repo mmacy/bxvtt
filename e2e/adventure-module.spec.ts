@@ -73,7 +73,7 @@ test('a referee reads the adventure module in the lobby and in play, and a playe
     await expect(module.getByText(/^Match \d+ of \d+ on this page$/)).toBeAttached();
 
     await find.fill('xyzzy');
-    await expect(module.getByText('No results for “xyzzy”').first()).toBeVisible();
+    await expect(module.getByText('No results').first()).toBeVisible();
     // Escape clears the find, and the next one closes the module.
     await find.press('Escape');
     await expect(find).toHaveValue('');

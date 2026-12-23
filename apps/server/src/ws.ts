@@ -342,7 +342,7 @@ export function registerWebSocket(app: FastifyInstance, ctx: Context): void {
         case 'ping': {
           const wait = pings.take('socket');
           if (wait > 0) {
-            fail('rate_limited', 'You are pinging the map too often. Wait a moment.', {
+            fail('rate_limited', "You're pinging the map too often. Wait a moment.", {
               refused: 'ping',
               retry_after: wait,
             });

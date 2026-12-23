@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { ProblemReason, User } from '@bxvtt/shared/protocol';
 import type { TrustedProxy } from './config';
+import type { Context } from './context';
 import { ApiError } from './errors';
 import { hashToken } from './ids';
 import type { SignIns } from './sign-ins';
@@ -40,15 +41,18 @@ const OPTIONAL_ROUTES = new Set([
   'HEAD /api/adventures',
   'GET /api/adventures/:adventureId',
   'HEAD /api/adventures/:adventureId',
+  'GET /api/rules/*',
+  'HEAD /api/rules/*',
+  'GET /api/catalogs/:catalog',
+  'HEAD /api/catalogs/:catalog',
 ]);
 
 /** The routes with a path parameter that need no token: a visitor's poll of a rejoin request. */
 const PUBLIC_PATTERNS = [/^POST \/api\/rejoin\/[^/]+\/(?:status|cancel)$/];
 
 /**
- * Checks bearer tokens. Every route under `/api` except the health check, the license of the rules content, the settings
- * that a rolled dungeon can have, user creation, the list of the server's adventures, the rejoin requests of a visitor,
- * and opening a return link needs one.
+ * Checks bearer tokens. Every route under `/api` except the health check, the rules reference, user creation, the list of
+ * the server's adventures, the rejoin requests of a visitor, and opening a return link needs one.
  * Failed attempts count against a per-address limit, and an address over the limit gets 429 for a bad token.
  */
 export class Auth {
@@ -97,7 +101,7 @@ export class Auth {
       request.signInId = found.signInId;
       if (request.method !== 'GET' && request.method !== 'HEAD') {
         const retry = this.userWrites.take(user.id);
-        if (retry > 0) throw tooFast('You are making changes too quickly.', retry);
+        if (retry > 0) throw tooFast("You're making changes too quickly.", retry);
       }
     });
     // The check above runs before the body arrives, and a client can send the body as late as it likes. A sign-in that
@@ -263,6 +267,20 @@ export function rateLimited(detail: string, retryAfter: number, reason?: Problem
  */
 export function tooFast(cause: string, retryAfter: number, reason?: ProblemReason): ApiError {
   return rateLimited(`${cause} ${waitFor(retryAfter)}`, retryAfter, reason);
+}
+
+/**
+ * Counts a visitor's read of the rules reference against the limit of their address. A read by a signed-in user has no
+ * limit.
+ *
+ * @param ctx - The server's services.
+ * @param request - The request, after the token check.
+ * @throws ApiError `rate_limited` when the address has read too much.
+ */
+export function limitVisitorRead(ctx: Context, request: FastifyRequest): void {
+  if (request.user !== null) return;
+  const retry = ctx.limits.visitorReads.take(addressKey(request.clientIp));
+  if (retry > 0) throw tooFast('Too many tries.', retry);
 }
 
 /**

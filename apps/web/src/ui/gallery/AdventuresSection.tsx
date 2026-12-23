@@ -124,27 +124,21 @@ function Choices() {
             setRolling(true);
             setTimeout(() => setRolling(false), 2000);
           }}
-          note="This adventure is written for levels 3 to 5."
+          note="The game rolls level 1 characters."
           control={
             <Field label="Characters">
               <NumberInput value={size} onChange={setSize} min={1} max={8} />
             </Field>
           }
-        >
-          The game rolls a party of level 1 characters and outfits it.
-        </ChoiceCard>
+        />
         <ChoiceCard
           title="Use your characters"
           icon="user"
           disabled
-          disabledReason="The adventure has already begun."
+          disabledReason="The adventure has begun."
           onClick={() => {}}
-        >
-          They join as you made them.
-        </ChoiceCard>
-        <ChoiceCard title="Make a character" icon="edit" onClick={() => {}}>
-          You choose the class, the gear, and the name.
-        </ChoiceCard>
+        />
+        <ChoiceCard title="Make a character" icon="edit" onClick={() => {}} />
       </div>
     </Specimen>
   );
@@ -186,14 +180,14 @@ function Asking() {
         </AskCard>
         <AskCard
           icon="user"
-          detail="Let them in only if you've heard from Ben that it's really them."
+          detail="Let them in only if Ben has told you it's them."
           answers={[
             { label: 'Let Ben in', onClick: () => {} },
             { label: 'Decline', onClick: () => {} },
           ]}
           announce="none"
         >
-          Someone wants to come back as Ben from another browser.
+          Someone wants to come back as Ben.
         </AskCard>
         <AskCard
           asker={{ name: 'Ana', color: 'madder' }}
