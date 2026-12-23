@@ -3,13 +3,12 @@ import { useEffect, useState } from 'react';
 import { getApi } from '@/app';
 
 /**
- * The user's tables, sorted by what signing out or deleting the profile means for each. The server decides both,
- * and these groups follow its rules: leaving a table deletes it when the user is its last member and is refused
- * when the user is its only referee and others remain, and only a referee other than the member can let a member
- * back in through a rejoin request.
+ * The user's tables, sorted by what deleting the profile means for each. The server decides, and these groups follow its
+ * rules: leaving a table deletes it when the user is its last member, and is refused when the user is its only referee and
+ * others remain.
  */
 export interface ProfileTables {
-  /** Tables where someone else is a referee, who can let the user back in. */
+  /** Tables that go on without the user: someone else is a referee there, or nobody is. */
   others: TableSummary[];
   /** Tables the user is the only member of. Deleting the profile deletes them. */
   alone: TableSummary[];

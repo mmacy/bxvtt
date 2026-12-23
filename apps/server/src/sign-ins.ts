@@ -103,6 +103,16 @@ export class SignIns {
     return this.byId(id) !== null;
   }
 
+  /**
+   * Whether a sign-in is refused only while the server deletes its user. It works again if the deletion fails.
+   *
+   * @param id - The sign-in's ID.
+   */
+  isOnHold(id: string): boolean {
+    const row = this.db.get('SELECT user_id FROM user_tokens WHERE token_hash = ?', id);
+    return row !== undefined && this.paused.has(str(row, 'user_id'));
+  }
+
   private byId(id: string): SignIn | null {
     const row = this.db.get('SELECT user_id FROM user_tokens WHERE token_hash = ?', id);
     if (row === undefined) return null;

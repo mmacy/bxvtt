@@ -24,4 +24,13 @@ describe('tableDeletedNotice', () => {
     const solo = fixtureSnapshot('lobby', 'referee');
     expect(tableDeletedNotice(solo).title).toBe(`You deleted ${solo.table.name} in another tab`);
   });
+
+  it('names the friend who deleted a game with no referee', () => {
+    const { table, user } = fixtureSnapshot('lobby', 'player');
+    const friend = table.members.find((member) => member.user_id !== user.id);
+    const game = { ...table, kind: 'no_referee' as const, created_by: friend?.user_id ?? '' };
+    expect(tableDeletedNotice({ table: game, user })).toEqual({
+      title: `${friend?.name} deleted ${table.name}`,
+    });
+  });
 });

@@ -62,7 +62,7 @@ export async function buildSnapshot(
 ): Promise<ServerMessage> {
   return ctx.game.locked(tableId, async () => {
     const role = ctx.tables.roleOf(tableId, user.id);
-    if (role === null) throw new ApiError('not_found', 'You are not a member of this table.');
+    if (role === null) throw new ApiError('not_found', "You aren't in this game.");
     const refereed = ctx.tables.isRefereed(tableId);
     const live = await ctx.game.current(tableId).catch((error: unknown) => {
       // The people in a game that bxapi lost or can't read stay together here, to agree on a save to restore.
@@ -222,7 +222,7 @@ export function registerWebSocket(app: FastifyInstance, ctx: Context): void {
         return;
       }
       if (signedIn === null || found === null || ctx.tables.roleOf(tableId, found.id) === null) {
-        fail('unauthorized', 'Invalid sign-in token, or you are not a member of this table.');
+        fail('unauthorized', "You aren't in this game.");
         socket.close(WS_CLOSE_CODES.auth_failed, 'auth failed');
         return;
       }

@@ -139,6 +139,8 @@ export interface BxvttClientOptions {
   token?: string | null;
   /** A `fetch` implementation. Defaults to the global `fetch`. */
   fetch?: typeof fetch;
+  /** Hears of each problem that a request throws, with the token that the request sent. The request still throws it. */
+  onProblem?: (error: BxvttProblemError, token: string | null) => void;
 }
 
 /** Options for one request. */
@@ -165,6 +167,7 @@ function hostKeyHeader(hostKey: string | undefined): Record<string, string> {
 export class BxvttClient {
   private readonly baseUrl: string;
   private readonly fetchImpl: typeof fetch;
+  private readonly onProblem: BxvttClientOptions['onProblem'];
   private token: string | null;
   /** The number of the game that this client last heard of, by table ID. */
   private readonly gameNumbers = new Map<string, number>();
@@ -175,6 +178,7 @@ export class BxvttClient {
   constructor(options: BxvttClientOptions = {}) {
     this.baseUrl = (options.baseUrl ?? '').replace(/\/$/, '');
     this.fetchImpl = options.fetch ?? globalThis.fetch.bind(globalThis);
+    this.onProblem = options.onProblem;
     this.token = options.token ?? null;
   }
 
@@ -247,7 +251,9 @@ export class BxvttClient {
     const text = await response.text();
     const parsed = parseJson(text);
     if (!response.ok) {
-      throw new BxvttProblemError(toProblem(parsed.ok ? parsed.value : undefined, response.status));
+      const error = new BxvttProblemError(toProblem(parsed.ok ? parsed.value : undefined, response.status));
+      this.onProblem?.(error, token);
+      throw error;
     }
     if (!parsed.ok) {
       throw new BxvttProblemError({
@@ -1707,9 +1713,10 @@ function parseJson(text: string): { ok: true; value: unknown } | { ok: false } {
 }
 
 /** The problem code for an error status whose body isn't a problem document. */
+// 401 isn't here. The server says in a problem document that a sign-in ended, so a bare 401 is from a proxy in front of it,
+// and a browser that read it as `unauthorized` would forget a sign-in that still works.
 const FALLBACK_CODES: Record<number, ProblemCode> = {
   400: 'bad_request',
-  401: 'unauthorized',
   403: 'forbidden',
   404: 'not_found',
   405: 'method_not_allowed',

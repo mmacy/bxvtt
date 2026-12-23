@@ -65,6 +65,8 @@ export interface TableData {
   closeReason: CloseReason | null;
   /** Set when the server removed this user from the table. */
   removed: RemovedReason | null;
+  /** The name of the person who took their place back from this user, with `removed` set to `taken_back`. */
+  removedBy: string | null;
   /**
    * Whether this client asked to leave or delete the table and is waiting for the answer. A `removed` message
    * that arrives meanwhile is the result of the user's own action, not news from someone else.
@@ -164,6 +166,7 @@ export function initialTableData(tableId: string): TableData {
     status: 'idle',
     closeReason: null,
     removed: null,
+    removedBy: null,
     exitRequested: false,
     ready: false,
     user: null,
@@ -319,6 +322,7 @@ export function reduceServerMessage(
         baseTextContext: buildBaseTextContext(contextForTable(state.baseTextContext, message.table), game),
         serverTimeOffsetMs: serverOffset(message.server_time, now),
         removed: null,
+        removedBy: null,
         closeReason: null,
         connectionError: null,
       };
@@ -373,7 +377,7 @@ export function reduceServerMessage(
     case 'heartbeat':
       return { serverTimeOffsetMs: serverOffset(message.server_time, now) };
     case 'removed':
-      return { removed: message.reason };
+      return { removed: message.reason, removedBy: message.name ?? null };
     case 'error':
       return { connectionError: { code: message.code, detail: message.detail } };
     case 'rejoin_requests':
