@@ -51,27 +51,14 @@ function subscribeSessions(listener: () => void): () => void {
 /** What a game with no referee says of an act that came too late. */
 export const GAME_CHANGED = 'The game changed before you acted.';
 
-const NOTICE_TEXT: Record<string, { title: string; description: string; tone: 'info' | 'success' }> = {
+/** What a table with a referee says. The start of a game has no notice, because the town is on the screen. */
+const NOTICE_TEXT: Record<string, { title: string; description?: string }> = {
   table_changed: {
     title: 'The table changed',
     description: 'Someone acted just before you. Check the updated table and try again.',
-    tone: 'info',
   },
-  game_restored: {
-    title: 'The referee restored a save',
-    description: '',
-    tone: 'info',
-  },
-  game_started: {
-    title: 'Game started',
-    description: 'The referee started the game.',
-    tone: 'success',
-  },
-  game_ended: {
-    title: 'Returned to lobby',
-    description: 'The referee ended the game. All saves are still available.',
-    tone: 'info',
-  },
+  game_restored: { title: 'The referee restored a save' },
+  game_ended: { title: 'The referee ended the game' },
 };
 
 /**
@@ -100,8 +87,7 @@ export function announceNotice(
   }
   const text = NOTICE_TEXT[code];
   if (text === undefined) return;
-  const show = text.tone === 'success' ? toast.success : toast.info;
-  show(text.title, { description: text.description || undefined, id });
+  toast.info(text.title, { description: text.description, id });
 }
 
 /** The events that show that a person is using the page. */

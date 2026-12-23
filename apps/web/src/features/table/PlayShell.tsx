@@ -357,11 +357,12 @@ function PlayLayout({
   }, [tactical, setPreference]);
   // A request to open a retainer or a companion in the referee panel shows the panel, which answers it.
   const personRequest = useRefereePerson((s) => s.request);
-  const [seenPersonRequest, setSeenPersonRequest] = useState(personRequest);
-  if (personRequest !== seenPersonRequest) {
-    setSeenPersonRequest(personRequest);
+  const seenPersonRequest = useRef(personRequest);
+  useLayoutEffect(() => {
+    if (personRequest === seenPersonRequest.current) return;
+    seenPersonRequest.current = personRequest;
     if (personRequest !== null && lens && compact) setDockDrawerOpen(true);
-  }
+  }, [personRequest, lens, compact, setDockDrawerOpen]);
   useEffect(() => {
     if (personRequest === null || !lens) return;
     setPreference('dockTab', 'referee');
@@ -376,11 +377,12 @@ function PlayLayout({
   };
   // The dice tray opens in the story, so a request for it brings the story into view.
   const diceOpen = useTableUi((s) => s.diceOpen);
-  const [sawDice, setSawDice] = useState(diceOpen);
-  if (diceOpen !== sawDice) {
-    setSawDice(diceOpen);
+  const sawDice = useRef(diceOpen);
+  useLayoutEffect(() => {
+    if (diceOpen === sawDice.current) return;
+    sawDice.current = diceOpen;
     if (diceOpen && !pageFits) setDockDrawerOpen(true);
-  }
+  }, [diceOpen, pageFits, setDockDrawerOpen]);
   useEffect(() => {
     if (!diceOpen) return;
     if (pageFits) setPageCollapsed(false);

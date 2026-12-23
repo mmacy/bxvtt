@@ -51,6 +51,10 @@ describe('restoreEndNotice', () => {
     expect(
       restoreEndNotice(end({ reason: 'failed', problem: unsaved as never }), question, table, 'ben'),
     ).toEqual({ title: "Couldn't restore the save", detail: 'It went wrong.' });
+    const old = { code: 'save_unreadable', detail: "This save can't be restored. The game was updated." };
+    expect(
+      restoreEndNotice(end({ reason: 'failed', problem: old as never }), question, table, 'ana')?.detail,
+    ).toBe('The game was updated.');
   });
 
   it('says nothing when the save is restored or the question is taken back', () => {

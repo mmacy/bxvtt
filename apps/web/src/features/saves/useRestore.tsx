@@ -4,6 +4,7 @@ import { useState, type ReactNode } from 'react';
 import {
   gameCantLoad,
   getApi,
+  hasOwnScreen,
   personAt,
   useApiAction,
   useAway,
@@ -16,8 +17,8 @@ import {
   useTableUser,
   type ProblemMessage,
 } from '@/app';
-import { Checkbox, ConfirmDialog } from '@/ui';
-import { clockInSentence, saveTitle } from './words';
+import { Checkbox, ConfirmDialog, toast } from '@/ui';
+import { saveTitle } from './words';
 
 const FAILED = "Couldn't restore the save";
 
@@ -59,7 +60,6 @@ export function useRestore({ nameOf = saveTitle, onDone, onProblem }: RestoreOpt
 
   const finished = table?.phase === 'finished';
   const friendsHere = members.some((member) => member.user_id !== me && !away.has(member.user_id));
-  const inline = onProblem === undefined ? undefined : ('inline' as const);
 
   const send = async (save: SaveEntry) => {
     onProblem?.(null);
@@ -74,13 +74,15 @@ export function useRestore({ nameOf = saveTitle, onDone, onProblem }: RestoreOpt
     setSending(save.id);
     const result = await run<unknown>(
       () => (noReferee ? getApi().askToRestore(tableId, save.id) : getApi().restoreSave(tableId, save.id)),
-      { errorTitle: FAILED, display: inline },
+      { display: 'inline' },
     );
     setSending(null);
     if (result.ok) {
       setChosen(null);
       onDone?.();
-    } else onProblem?.(result.problem);
+    } else if (onProblem !== undefined) onProblem(result.problem);
+    else if (!hasOwnScreen(result.problem))
+      toast.error(FAILED, { description: restoreCause(result.problem), id: 'restore-question' });
   };
 
   let sentence: string | undefined;
@@ -90,7 +92,7 @@ export function useRestore({ nameOf = saveTitle, onDone, onProblem }: RestoreOpt
         ? "The game can't save this moment first."
         : 'The game saves this moment first.';
   } else if (game === null && chosen !== null) {
-    sentence = `Play continues from this save (${clockInSentence(chosen)}) with the saved party rather than the lobby roster. Players keep their saved characters, while the referee controls any character whose player has left.`;
+    sentence = 'Play continues with the saved party rather than the lobby roster.';
   }
 
   const blocked =

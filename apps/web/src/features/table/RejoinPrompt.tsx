@@ -25,11 +25,14 @@ export function useQuestionShown(): boolean {
   return table?.kind === 'no_referee' && (card !== null || requests.length > 0 || back);
 }
 
-/** One question at a time: the one about a save while this person can answer it or take it back, or else the other. */
+/**
+ * One question at a time. The one about a save goes first while it waits for this person's answer. A friend who wants to come
+ * back goes before a wait for the others' answers, so nobody waits at the door for as long as that takes.
+ */
 function Questions() {
   const card = useRestoreCard();
   const requests = useRejoinRequests();
-  if (card === null || (!card.mine && requests.length > 0)) return <ComeBack />;
+  if (card === null || (!card.asks && requests.length > 0)) return <ComeBack />;
   return (
     <div className={own.comeBack}>
       <RestoreCard key={card.question.id} question={card.question} />

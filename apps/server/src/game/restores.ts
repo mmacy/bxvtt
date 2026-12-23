@@ -341,10 +341,18 @@ export class RestoreQuestions {
     }
   }
 
-  /** Ends a question whose asker left, whose save is gone, or whose time ran out, and restores when nobody is left to answer. */
+  /**
+   * Ends a question whose asker left, whose game finished, whose save is gone, or whose time ran out, and restores when
+   * nobody is left to answer.
+   */
   private check(tableId: string, question: OpenQuestion): void {
     if (this.ctx.tables.roleOf(tableId, question.askerId) === null) {
       this.end(tableId, 'withdrawn', { by: question.askerId });
+      return;
+    }
+    // The adventure ended meanwhile, so nobody's agreement is needed, and everyone has the end screen's saves.
+    if (!question.settling && !restoreNeedsAgreement(this.ctx, tableId)) {
+      this.end(tableId, 'withdrawn');
       return;
     }
     if (!question.settling) {

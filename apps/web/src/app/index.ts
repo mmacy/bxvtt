@@ -5,6 +5,7 @@
  */
 export {
   describeProblem,
+  hasOwnScreen,
   displayStringIssue,
   displayStringProblem,
   getApi,

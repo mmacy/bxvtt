@@ -54,7 +54,11 @@ export function restoreEndNotice(
       if (problem === null || ended.by_user_id === userId || !(asked || agreed)) return null;
       // Somebody deleted the save, and the server's sentence says who.
       if (problem.code === 'not_found') return { title: problem.detail };
-      return { title: "Couldn't restore the save", detail: problem.detail };
+      // The title says the first sentence of a save that no longer loads.
+      return {
+        title: "Couldn't restore the save",
+        detail: problem.detail.replace(/^This save can't be restored\. /, ''),
+      };
     }
     // The card goes, or the game changes for everyone with a notice of its own.
     case 'withdrawn':

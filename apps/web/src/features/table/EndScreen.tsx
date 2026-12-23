@@ -356,10 +356,54 @@ function Deserted() {
   );
 }
 
+/** The party as it stands at the end, for a table with a referee. */
+function EndParty() {
+  const company = useCompany();
+  return (
+    <ul className={styles.endParty} aria-label="The party">
+      {company.map((person) => {
+        const { member } = person;
+        const shown = member ?? person.companion;
+        const conditions = [
+          // The players see that a companion the referee controls is dead from a field of its own.
+          ...new Set([...(person.dead ? ['dead'] : []), ...shown.conditions]),
+        ];
+        return (
+          <li key={person.id} className={styles.endMember}>
+            <PersonToken id={person.id} person={person} size={32} />
+            <div className={styles.grow}>
+              <p className={styles.saveTitle}>{person.name}</p>
+              <p className={styles.endMeta}>
+                <span>
+                  {levelClassLine(shown)}
+                  {member !== null && <span className="visually-hidden-inline">,</span>}
+                </span>
+                {member !== null && <span>{formatInteger(member.xp)} XP</span>}
+              </p>
+            </div>
+            {member !== null && (
+              <div className={styles.endHp}>
+                <HpBar current={member.current_hp} max={member.max_hp} size="sm" />
+              </div>
+            )}
+            {conditions.map((condition) => (
+              // An outline badge sets the condition's color on the row's own surface, which keeps the small
+              // text above a 4.5:1 contrast ratio.
+              <Badge key={condition} tone={condition === 'dead' ? 'danger' : 'warning'} appearance="outline">
+                {conditionLabel(condition)}
+              </Badge>
+            ))}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 /**
  * The end of a game: how it ended, how long the party played in game time, who fell, the quests the party
- * completed, the party, and what comes next. The referee chooses that at a table with one. In a game with no referee, everyone
- * has the same choices, over the party's list so that they show without scrolling.
+ * completed, the party, and what comes next. The referee chooses that at a table with one. In a game with no referee,
+ * everyone has the same choices, and the screen leaves the party to the party panel and names only what there is to name.
  */
 export function EndScreen() {
   const game = useGame();
@@ -400,14 +444,18 @@ export function EndScreen() {
                 : `, ending at ${formatGameClock(game.view.clock_rounds, { startHour: game.start_hour })}`}
             </dd>
           </div>
-          <div className={styles.endFact}>
-            <dt>Fallen</dt>
-            <dd>{fallen.length === 0 ? 'Nobody' : joinList(fallen)}</dd>
-          </div>
-          <div className={styles.endFact}>
-            <dt>Quests completed</dt>
-            <dd>{quests.length === 0 ? 'None' : joinList(quests)}</dd>
-          </div>
+          {(!noReferee || fallen.length > 0) && (
+            <div className={styles.endFact}>
+              <dt>Fallen</dt>
+              <dd>{fallen.length === 0 ? 'Nobody' : joinList(fallen)}</dd>
+            </div>
+          )}
+          {(!noReferee || quests.length > 0) && (
+            <div className={styles.endFact}>
+              <dt>Quests completed</dt>
+              <dd>{quests.length === 0 ? 'None' : joinList(quests)}</dd>
+            </div>
+          )}
           {failed.length > 0 && (
             <div className={styles.endFact}>
               <dt>Quests failed</dt>
@@ -418,47 +466,7 @@ export function EndScreen() {
 
         {noReferee && (victory ? <VictoryChoices /> : <LossChoices />)}
 
-        <ul className={styles.endParty} aria-label="The party">
-          {company.map((person) => {
-            const { member } = person;
-            const shown = member ?? person.companion;
-            const conditions = [
-              // The players see that a companion the referee controls is dead from a field of its own.
-              ...new Set([...(person.dead ? ['dead'] : []), ...shown.conditions]),
-            ];
-            return (
-              <li key={person.id} className={styles.endMember}>
-                <PersonToken id={person.id} person={person} size={32} />
-                <div className={styles.grow}>
-                  <p className={styles.saveTitle}>{person.name}</p>
-                  <p className={styles.endMeta}>
-                    <span>
-                      {levelClassLine(shown)}
-                      {member !== null && <span className="visually-hidden-inline">,</span>}
-                    </span>
-                    {member !== null && <span>{formatInteger(member.xp)} XP</span>}
-                  </p>
-                </div>
-                {member !== null && (
-                  <div className={styles.endHp}>
-                    <HpBar current={member.current_hp} max={member.max_hp} size="sm" />
-                  </div>
-                )}
-                {conditions.map((condition) => (
-                  // An outline badge sets the condition's color on the row's own surface, which keeps the small
-                  // text above a 4.5:1 contrast ratio.
-                  <Badge
-                    key={condition}
-                    tone={condition === 'dead' ? 'danger' : 'warning'}
-                    appearance="outline"
-                  >
-                    {conditionLabel(condition)}
-                  </Badge>
-                ))}
-              </li>
-            );
-          })}
-        </ul>
+        {!noReferee && <EndParty />}
 
         {referee && <RefereeChoices />}
         {!referee && !noReferee && (

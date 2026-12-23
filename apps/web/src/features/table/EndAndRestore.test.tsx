@@ -70,6 +70,9 @@ describe('the end of a game with no referee', () => {
     expect(screen.getByRole('button', { name: 'Start again' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Home' })).toHaveAttribute('href', '/');
     expect(screen.queryByText(/referee/i)).toBeNull();
+    // The party panel has the party, and nothing says that there is nothing to say.
+    expect(screen.queryByRole('list', { name: 'The party' })).toBeNull();
+    expect(screen.queryByText(/^(None|Nobody)$/)).toBeNull();
     const saves = screen.getByRole('region', { name: 'Restore a save' });
     await user.click(await within(saves).findByRole('button', { name: /^Restore.*Entered the priory/ }));
     const confirm = screen.getByRole('alertdialog', { name: 'Restore “Entered the priory”?' });
@@ -196,6 +199,28 @@ describe('restoring a save during a game with no referee', () => {
     expect(screen.getByText('Waiting for Ben to agree.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(fake.answerRestore).toHaveBeenCalledWith(store.getState().tableId, 'q1', 'withdraw');
+  });
+
+  it('shows one question at a time: the answer a restore needs, then a friend who comes back, then the wait', () => {
+    const snapshot = game({ alone: false });
+    const { store } = renderWithTable(<RejoinPrompt />, {
+      snapshot,
+      data: {
+        restoreQuestion: question(snapshot, {}),
+        rejoinRequests: [
+          { id: 'rj', user_id: 'usr_cy', name: 'Cy', created_at: new Date().toISOString() } as never,
+        ],
+      },
+      api: api(),
+    });
+    expect(screen.getByText(/^Ben wants to restore/)).toBeInTheDocument();
+    expect(screen.queryByText('Someone wants to come back as Cy.')).toBeNull();
+    const waits = question(snapshot, { user_id: snapshot.user.id, waiting: ['usr_ben'] });
+    act(() => store.setState({ restoreQuestion: waits }));
+    expect(screen.getByText('Someone wants to come back as Cy.')).toBeInTheDocument();
+    expect(screen.queryByText('Waiting for Ben to agree.')).toBeNull();
+    act(() => store.setState({ rejoinRequests: [] }));
+    expect(screen.getByText('Waiting for Ben to agree.')).toBeInTheDocument();
   });
 });
 

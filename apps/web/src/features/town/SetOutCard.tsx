@@ -74,9 +74,10 @@ export function SetOutCard({ className }: { className?: string }) {
  * as **Set out** in the town's bar, so focus moves to the stage. Mount it where it stays for the whole game.
  */
 export function useFocusAcrossTown(): void {
-  const inTown = useGameMode() === 'town';
+  const mode = useGameMode();
+  const place = mode === 'town' ? 'town' : mode === 'game_over' || mode === 'victory' ? 'ended' : 'out';
   const last = useRef<Element | null>(null);
-  const shown = useRef(inTown);
+  const shown = useRef(place);
   useEffect(() => {
     const note = (event: FocusEvent) => {
       if (event.target instanceof Element) last.current = event.target;
@@ -85,8 +86,8 @@ export function useFocusAcrossTown(): void {
     return () => document.removeEventListener('focusin', note);
   }, []);
   useEffect(() => {
-    if (shown.current === inTown) return;
-    shown.current = inTown;
+    if (shown.current === place) return;
+    shown.current = place;
     // A closing dialog gives focus back once it has gone, so the check waits for that.
     const timer = setTimeout(() => {
       const active = document.activeElement;
@@ -95,7 +96,7 @@ export function useFocusAcrossTown(): void {
       document.querySelector<HTMLElement>('main')?.focus();
     }, FOCUS_WAIT_MS);
     return () => clearTimeout(timer);
-  }, [inTown]);
+  }, [place]);
 }
 
 /** Longer than a dialog's fade. */
