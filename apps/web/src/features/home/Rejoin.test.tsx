@@ -120,6 +120,8 @@ describe('rejoining as an existing member', () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     renderJoin(api);
     await user.click(await screen.findByRole('button', { name: 'Rejoin as Sam' }));
+    // The page polls only once it waits.
+    expect(await screen.findByText(/^Your rejoin request expires/)).toBeInTheDocument();
     await act(() => vi.advanceTimersByTimeAsync(REJOIN_POLL_MS));
     expect(await screen.findByText(title)).toBeInTheDocument();
     expect(screen.getByText(detail)).toBeInTheDocument();

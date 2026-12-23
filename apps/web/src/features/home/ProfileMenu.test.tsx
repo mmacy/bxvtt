@@ -91,7 +91,7 @@ describe('ProfileMenu', () => {
     api.listTables.mockResolvedValue({ items: [] });
     renderMenu(api);
     await userEvent.click(screen.getByRole('button', { name: 'Sam, your profile' }));
-    const popover = await screen.findByRole('dialog', { name: 'Your profile' });
+    const popover = await screen.findByRole('dialog', { name: 'Profile' });
     const buttons = within(popover)
       .getAllByRole('button')
       .map((button) => button.textContent);
@@ -99,7 +99,7 @@ describe('ProfileMenu', () => {
     await userEvent.click(within(popover).getByRole('button', { name: 'Sound and motion' }));
     const dialog = await screen.findByRole('dialog', { name: 'Sound and motion' });
     expect(within(dialog).getByRole('switch', { name: 'Play sounds' })).not.toBeChecked();
-    expect(screen.queryByRole('dialog', { name: 'Your profile' })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: 'Profile' })).toBeNull();
     await userEvent.keyboard('{Escape}');
     expect(screen.getByRole('button', { name: 'Sam, your profile' })).toHaveFocus();
   });
@@ -127,7 +127,7 @@ describe('ProfileMenu', () => {
       const keys = user();
       await keys.tab();
       await keys.keyboard('{Enter}');
-      await screen.findByRole('dialog', { name: 'Your profile' });
+      await screen.findByRole('dialog', { name: 'Profile' });
       screen.getByRole('button', { name: 'Sign out' }).focus();
       await keys.keyboard('{Enter}');
       const dialog = await screen.findByRole('alertdialog', { name: 'Sign out of this browser?' });
@@ -170,14 +170,23 @@ describe('ProfileMenu', () => {
       renderMenu(api);
       await openMenuItem('Return link');
       const dialog = await screen.findByRole('dialog', { name: 'Your return link' });
-      const field = within(dialog).getByRole('textbox', { name: 'Return link' });
-      await waitFor(() => expect(field).toHaveValue(`${window.location.origin}/return#${secrets[0]}`));
+      // Opening the dialog makes no link, because each one can end an older one.
+      expect(within(dialog).queryByRole('textbox')).toBeNull();
+      expect(api.createReturnLink).not.toHaveBeenCalled();
+      const field = () => within(dialog).findByRole('textbox', { name: 'Return link' });
+      const holds = (secret: string | undefined) =>
+        waitFor(async () => expect(await field()).toHaveValue(`${window.location.origin}/return#${secret}`));
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Copy link' }));
+      await holds(secrets[0]);
+      expect(await field()).toHaveFocus();
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Copy link' }));
+      expect(api.createReturnLink).toHaveBeenCalledTimes(1);
       expect(within(dialog).getByText('Links you copied before still work.')).toBeInTheDocument();
 
       await userEvent.click(within(dialog).getByRole('button', { name: 'Replace link' }));
       const replace = await screen.findByRole('alertdialog', { name: 'Replace your return link?' });
       await userEvent.click(within(replace).getByRole('button', { name: 'Replace link' }));
-      await waitFor(() => expect(field).toHaveValue(`${window.location.origin}/return#${secrets[1]}`));
+      await holds(secrets[1]);
       expect(api.turnOffReturnLinks).toHaveBeenCalledTimes(1);
       expect(within(dialog).queryByText('Links you copied before still work.')).toBeNull();
 
@@ -185,7 +194,7 @@ describe('ProfileMenu', () => {
       const others = await screen.findByRole('alertdialog', { name: 'Sign out other browsers?' });
       await userEvent.click(within(others).getByRole('button', { name: 'Sign out other browsers' }));
       expect(await screen.findAllByText('1 other browser signed out')).not.toHaveLength(0);
-      await waitFor(() => expect(field).toHaveValue(`${window.location.origin}/return#${secrets[2]}`));
+      await holds(secrets[2]);
     });
   });
 

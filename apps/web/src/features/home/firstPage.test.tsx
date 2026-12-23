@@ -115,6 +115,19 @@ describe('the first page', () => {
     expect(useIdentity.getState()).toMatchObject({ status: 'anonymous', token: null });
   });
 
+  it('gives one short reason for each way that a sign-in ends without the person', async () => {
+    renderFor(null);
+    act(() => useIdentity.getState().forget('retired'));
+    expect(await screen.findByText('This browser is signed out')).toBeInTheDocument();
+    expect(
+      screen.getByText('A referee let you rejoin from another browser. Keep playing there.'),
+    ).toBeInTheDocument();
+    act(() => useIdentity.getState().adopt('bxt_ana', ana));
+    api.listTables.mockRejectedValue(refusal(401, 'unauthorized'));
+    act(() => void window.dispatchEvent(new Event('focus')));
+    expect(await screen.findByText('Open your return link.')).toBeInTheDocument();
+  });
+
   it('asks about a place that moved to another browser, and takes it back', async () => {
     api.takePlaceBack.mockResolvedValue(fixtureSnapshot('lobby', 'player').table);
     renderFor(ana);

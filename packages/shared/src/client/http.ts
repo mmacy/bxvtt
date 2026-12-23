@@ -1713,9 +1713,10 @@ function parseJson(text: string): { ok: true; value: unknown } | { ok: false } {
 }
 
 /** The problem code for an error status whose body isn't a problem document. */
+// 401 isn't here. The server says in a problem document that a sign-in ended, so a bare 401 is from a proxy in front of it,
+// and a browser that read it as `unauthorized` would forget a sign-in that still works.
 const FALLBACK_CODES: Record<number, ProblemCode> = {
   400: 'bad_request',
-  401: 'unauthorized',
   403: 'forbidden',
   404: 'not_found',
   405: 'method_not_allowed',

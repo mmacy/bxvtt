@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { BxvttClient, BxvttProblemError } from '@bxvtt/shared/client';
+import { BxvttClient, BxvttProblemError, isProblem } from '@bxvtt/shared/client';
 import type { Command, GameState, StoredCharacter, TableSummary } from '@bxvtt/shared/protocol';
 import { RejoinLookup, TableDetail, TableList } from '@bxvtt/shared/protocol';
 import type { TestServer, TestUser } from './helpers';
@@ -406,6 +406,12 @@ describe('the invite page', () => {
       mode: 'town',
     });
     expect((await look(invite_code)).game?.party).toHaveLength(1);
+    await kill(id, WREN);
+    // The page doesn't say how a game ended, so its answer doesn't either.
+    expect((await look(invite_code)).game).toMatchObject({ party: [], phase: 'finished', mode: null });
+    await expect(look('AAAAA-AAAAA-AAAAA-AAAAA')).rejects.toSatisfy((error) =>
+      isProblem(error, 'invite_invalid'),
+    );
   });
 
   it('shows an adventure that its owner removed, and leaves a refereed table as it was', async () => {

@@ -11,17 +11,18 @@ export function SignedOutNotice({ invite = false }: { invite?: boolean }) {
   const ended = useIdentity((s) => s.ended);
   if (notice === 'retired')
     return (
-      <Banner tone="info" title="You signed in from another browser">
-        A referee approved your rejoin request in another browser, which signed this browser out. Keep playing
-        in that browser, or open the table invite link here and choose &quot;I&apos;ve played at this table
-        before&quot;.
+      <Banner tone="info" title="This browser is signed out">
+        A referee let you rejoin from another browser. Keep playing there.
       </Banner>
     );
   if (notice === null || ended === null) return null;
   return (
     <Banner tone="info" title={ended.title}>
-      {ended.detail}
-      {invite && notice === 'forgotten' && ' Entering a name here joins as someone new.'}
+      {notice === 'signed_out'
+        ? ended.detail
+        : invite
+          ? `${ended.detail} Entering a name here joins as someone new.`
+          : 'Open your return link.'}
     </Banner>
   );
 }

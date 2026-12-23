@@ -166,7 +166,14 @@ export class RejoinService {
   private async invitedGame(tableId: string): Promise<InvitedGame> {
     const { tables, personalAdventures } = this.ctx;
     const adventureId = strOrNull(tables.row(tableId) ?? { adventure_id: null }, 'adventure_id');
-    const game = tables.game(tableId)?.record;
+    const phase = tables.phase(tableId);
+    const game = tables.game(tableId);
+    // How a game ended is for the people in it.
+    const shown =
+      phase === 'playing' &&
+      game !== null &&
+      game.record.missing !== true &&
+      !tables.isUnreadable(tableId, game.sessionId);
     return {
       adventure: adventureId === null ? null : await personalAdventures.invited(tableId, adventureId),
       people: tables.people(tableId).flatMap(({ name }) => (name.trim() === '' ? [] : [name])),
@@ -174,8 +181,8 @@ export class RejoinService {
         .party(tableId)
         .filter((member) => !member.dead)
         .map(({ name, class_id, class_name }) => ({ name, class_id, class_name })),
-      phase: tables.phase(tableId),
-      mode: game === undefined || game.missing === true ? null : game.mode,
+      phase,
+      mode: shown ? game.record.mode : null,
     };
   }
 

@@ -245,6 +245,12 @@ export const useIdentity = create<IdentityState>()((set, get) => ({
     if (!isRetiredToken(error) && !isSignedOut(error)) return false;
     const current = get().token;
     if (current !== null && current !== token) return true;
+    // Another tab may have signed in anew before this one heard of it, and that sign-in stays.
+    const stored = readIdentity();
+    if (stored !== null && stored.token !== token) {
+      get().adopt(stored.token, stored.user);
+      return true;
+    }
     if (isRetiredToken(error)) get().forget('retired');
     else
       get().forget(

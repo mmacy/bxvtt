@@ -1,7 +1,7 @@
 import { returnLink } from '@bxvtt/shared/client';
 import { useEffect, useRef, useState } from 'react';
-import { describeProblem, getApi, reportError, useIdentity, type ProblemMessage } from '@/app';
-import { Banner, Button, ConfirmDialog, CopyField, Dialog, toast } from '@/ui';
+import { getApi, reportError, useIdentity } from '@/app';
+import { Button, ConfirmDialog, CopyField, Dialog, toast } from '@/ui';
 import type { ProfileDialogProps } from './ProfileDialogs';
 import { useReturnHint } from './returnHint';
 import styles from './profile.module.css';
@@ -35,31 +35,51 @@ function selectField(within: HTMLElement | null): void {
 }
 
 /**
- * A button that makes a return link and copies it. When the browser refuses to copy, the link shows in a field instead. A
- * second press copies the same link, so it uses up none of the links that a person can have.
+ * Makes a person's return link when they first ask to copy it, and copies it. Another press copies the same link, so it
+ * uses up none of the links that a person can have.
  */
-export function CopyReturnLink() {
+function useCopiedLink() {
   const [link, setLink] = useState<string | null>(null);
   const [refused, setRefused] = useState(false);
   const [busy, setBusy] = useState(false);
+  /** Around the link's field. */
   const field = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (refused) selectField(field.current);
-  }, [refused]);
-  const press = async () => {
+  const work = async (task: () => Promise<void>) => {
     setBusy(true);
     try {
-      const made = link ?? (await makeLink());
-      setLink(made);
-      if (await copy(made)) return;
-      setRefused(true);
-      selectField(field.current);
+      await task();
     } catch (error) {
       reportError(error);
     } finally {
       setBusy(false);
     }
   };
+  const press = () =>
+    work(async () => {
+      const made = link ?? (await makeLink());
+      setLink(made);
+      if (await copy(made)) return;
+      setRefused(true);
+      selectField(field.current);
+    });
+  /** Shows a new link, once the ones from before have ended. */
+  const renew = () => {
+    setLink(null);
+    return work(async () => setLink(await makeLink()));
+  };
+  const reset = () => {
+    setLink(null);
+    setRefused(false);
+  };
+  return { link, refused, busy, field, press, renew, reset };
+}
+
+/** A button that makes a return link and copies it. When the browser refuses to copy, the link shows in a field instead. */
+export function CopyReturnLink() {
+  const { link, refused, busy, field, press } = useCopiedLink();
+  useEffect(() => {
+    if (refused) selectField(field.current);
+  }, [refused, field]);
   if (refused && link !== null)
     return (
       <div ref={field} className={styles.link}>
@@ -73,44 +93,31 @@ export function CopyReturnLink() {
   );
 }
 
-/** What the dialog has to show: a link on its way, a link, or why there is none. */
-type Made = { link: string } | { problem: ProblemMessage } | null;
-
 /**
- * The person's return link, which signs them in from another browser. The server keeps no link that it could show again, so
- * each opening makes a new one. The footer ends the links that the person copied before.
+ * The person's return link, which signs them in from another browser. The server keeps no link that it could show again, and
+ * ends the oldest when a person has too many, so opening the dialog makes none: **Copy link** does. The footer ends the links
+ * that the person copied before.
  */
 export function ReturnLinkDialog({ open, onOpenChange }: ProfileDialogProps) {
   const name = useIdentity((s) => s.user?.name);
-  const [made, setMade] = useState<Made>(null);
+  const { link, busy, field, press, renew, reset } = useCopiedLink();
   /** Whether the links from before this opening still work. */
   const [earlier, setEarlier] = useState(true);
   const [confirming, setConfirming] = useState<'replace' | 'others' | null>(null);
-  const body = useRef<HTMLDivElement>(null);
-  /** Counts the links that the dialog asked for, so that asking again runs the request again. */
-  const [attempt, setAttempt] = useState(0);
 
   const [wasOpen, setWasOpen] = useState(false);
   if (open !== wasOpen) {
     setWasOpen(open);
-    setMade(null);
+    reset();
     setEarlier(true);
   }
+  // The field takes the place of the button that the person pressed, and the focus with it.
+  const pressed = useRef(false);
   useEffect(() => {
-    if (!open) return;
-    let cancelled = false;
-    makeLink().then(
-      (link) => !cancelled && setMade({ link }),
-      (error: unknown) => !cancelled && setMade({ problem: describeProblem(error, { retryControl: true }) }),
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [open, attempt]);
-  const makeAnother = () => {
-    setMade(null);
-    setAttempt((n) => n + 1);
-  };
+    if (!pressed.current || link === null) return;
+    pressed.current = false;
+    selectField(field.current);
+  }, [link, field]);
 
   const replace = async () => {
     try {
@@ -120,7 +127,7 @@ export function ReturnLinkDialog({ open, onOpenChange }: ProfileDialogProps) {
       return;
     }
     setEarlier(false);
-    makeAnother();
+    void renew();
   };
   const signOutOthers = async () => {
     let count: number;
@@ -138,10 +145,9 @@ export function ReturnLinkDialog({ open, onOpenChange }: ProfileDialogProps) {
           : `${count} other browsers signed out`,
     );
     setEarlier(false);
-    makeAnother();
+    void renew();
   };
 
-  const link = made !== null && 'link' in made ? made.link : null;
   return (
     <>
       <Dialog
@@ -168,32 +174,28 @@ export function ReturnLinkDialog({ open, onOpenChange }: ProfileDialogProps) {
           </div>
         }
       >
-        <div ref={body} className={styles.group}>
-          {made !== null && 'problem' in made ? (
-            <Banner
-              tone="warning"
-              title={made.problem.title}
-              actions={
-                <Button size="sm" variant="secondary" onClick={makeAnother}>
-                  Try again
-                </Button>
-              }
-            >
-              {made.problem.detail}
-            </Banner>
+        <div ref={field} className={styles.group}>
+          {link === null ? (
+            <div>
+              <Button
+                variant="primary"
+                icon="copy"
+                loading={busy}
+                onClick={() => {
+                  pressed.current = true;
+                  void press();
+                }}
+              >
+                Copy link
+              </Button>
+            </div>
           ) : (
             <CopyField
-              value={link ?? ''}
+              value={link}
               label="Return link"
               copyLabel="Copy link"
               variant="primary"
-              loading={link === null}
-              onCopy={() => {
-                if (link !== null)
-                  void copy(link).then((copied) => {
-                    if (!copied) selectField(body.current);
-                  });
-              }}
+              onCopy={() => void press()}
             />
           )}
           {earlier && <p className={styles.muted}>Links you copied before still work.</p>}

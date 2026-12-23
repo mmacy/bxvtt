@@ -22,19 +22,21 @@ import styles from './home.module.css';
  * and sends it only in the bodies of the two requests that open a link.
  */
 export function ReturnPage() {
-  const { hash, key } = useLocation();
+  const { pathname, search, hash, key } = useLocation();
+  // A link that someone retyped can have its secret in the path or the query. It works, and leaves the address too.
+  const extra = pathname.replace(/^\/return\/?/, '') + search + hash;
   const navigate = useNavigate();
   useEffect(() => {
-    if (hash === '') return;
-    const link = readPastedLink(hash);
+    if (extra === '') return;
+    const link = readPastedLink(extra);
     holdReturnSecret(link.kind === 'return' ? link.secret : null);
     void navigate('/return', { replace: true });
-  }, [hash, navigate]);
-  const secret = hash === '' ? heldReturnSecret() : null;
+  }, [extra, navigate]);
+  const secret = extra === '' ? heldReturnSecret() : null;
   return (
     <PageLayout width="narrow" footer={<SiteInfo />}>
       <div className={styles.joinWrap}>
-        {hash !== '' ? <Checking /> : secret === null ? <PasteLink /> : <Open key={key} secret={secret} />}
+        {extra !== '' ? <Checking /> : secret === null ? <PasteLink /> : <Open key={key} secret={secret} />}
       </div>
     </PageLayout>
   );

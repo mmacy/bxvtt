@@ -41,7 +41,7 @@ export function App() {
           <Routes>
             <Route path="/" element={<HomePage />} />
             <Route path="/adventures/:adventureId" element={<AdventurePage />} />
-            <Route path="/return" element={<ReturnPage />} />
+            <Route path="/return/*" element={<ReturnPage />} />
             <Route path="/join/:code" element={<JoinPage />} />
             <Route
               path="/tables/:tableId"

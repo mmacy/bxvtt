@@ -292,7 +292,8 @@ describe('several sign-ins and return links', () => {
     await second.signInWithReturnLink(secret);
     const resume = server.server.ctx.signIns.pause(ana.id);
     await refusals(server, secret);
-    await expect(second.me()).rejects.toSatisfy((error) => isProblem(error, 'unauthorized'));
+    // Not `unauthorized`, which makes a browser forget a sign-in that works again if the deletion fails.
+    await expect(second.me()).rejects.toSatisfy((error) => isProblem(error, 'session_busy'));
     resume();
     expect((await second.me()).id).toBe(ana.id);
     expect((await ana.client.me()).id).toBe(ana.id);

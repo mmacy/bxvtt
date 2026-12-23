@@ -30,7 +30,7 @@ function open(path: string, user: User | null = null) {
   });
   const router = createMemoryRouter(
     [
-      { path: '/return', element: <ReturnPage /> },
+      { path: '/return/*', element: <ReturnPage /> },
       { path: '/', element: <p>Home page</p> },
     ],
     { initialEntries: [path] },
@@ -65,6 +65,18 @@ describe('the page that a return link opens', () => {
     expect(heldReturnSecret()).toBeNull();
     expect(JSON.stringify(localStorage)).not.toContain(SECRET);
   });
+
+  it.each(['#', '/', '?', '?link='])(
+    'takes the secret out of an address that has it after %s',
+    async (before) => {
+      const router = open(`/return${before}${SECRET}`);
+      expect(
+        await screen.findByRole('heading', { name: 'Play as Ana in this browser?' }),
+      ).toBeInTheDocument();
+      expect(router.state.location).toMatchObject({ pathname: '/return', search: '', hash: '' });
+      expect(api.lookupReturnLink).toHaveBeenCalledWith(SECRET);
+    },
+  );
 
   it("warns that someone else's games are in this browser", async () => {
     open(`/return#${SECRET}`, jo);
