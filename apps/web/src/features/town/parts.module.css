@@ -99,12 +99,6 @@
   line-height: var(--leading-tight);
 }
 
-.placeLead {
-  margin: var(--space-1) 0 0;
-  color: var(--color-text-muted);
-  line-height: var(--leading-normal);
-}
-
 .dense {
   gap: var(--space-3);
 }

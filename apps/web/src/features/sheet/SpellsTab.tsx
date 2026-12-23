@@ -37,7 +37,7 @@ import { spellDuration, spellRange } from './spellText';
 import { SpellProse, spellTexts } from './SpellProse';
 import { SpellTargets, targetsReason, usageChosenTargets, usageTargets } from './spellTargets';
 import { RuleLink } from './RuleLink';
-import type { SheetModel } from './model';
+import { sheetFromMember, type SheetModel } from './model';
 import styles from './sheet.module.css';
 
 /** The view's spell levels, by spell ID. */
@@ -439,7 +439,8 @@ function PrepareDialog({
   model: SheetModel;
   levels: SpellLevels;
   returnFocus: RefObject<HTMLElement | null>;
-  onClose: () => void;
+  /** `prepared` says whether the game accepted the spells. */
+  onClose: (prepared: boolean) => void;
 }) {
   const ctx = useTextContext();
   const reversedNames = usePlayerView()?.reversed_spell_names ?? {};
@@ -504,7 +505,7 @@ function PrepareDialog({
       { command_type: 'prepare_spells', character_id: member.id, selections },
       { display: 'inline' },
     );
-    if (result.status === 'accepted') onClose();
+    if (result.status === 'accepted') onClose(true);
     else if (result.status !== 'conflict') setError(result.message);
   };
 
@@ -512,7 +513,7 @@ function PrepareDialog({
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open) onClose();
+        if (!open) onClose(false);
       }}
       title={`Prepare ${member.name}'s spells`}
       returnFocus={returnFocus}
@@ -523,7 +524,7 @@ function PrepareDialog({
       size="md"
       footer={
         <>
-          <Button variant="ghost" onClick={onClose}>
+          <Button variant="ghost" onClick={() => onClose(false)}>
             Cancel
           </Button>
           <Button
@@ -595,6 +596,30 @@ function PrepareDialog({
         })}
       </div>
     </Dialog>
+  );
+}
+
+/** The dialog that chooses a member's spells, for a screen outside the character sheet, such as the way out of town. */
+export function PrepareSpellsDialog({
+  member,
+  returnFocus,
+  onClose,
+}: {
+  member: MemberView;
+  returnFocus: RefObject<HTMLElement | null>;
+  /** `prepared` says whether the game accepted the spells. */
+  onClose: (prepared: boolean) => void;
+}) {
+  const ctx = useTextContext();
+  const levels = useSpellLevels();
+  return (
+    <PrepareDialog
+      member={member}
+      model={sheetFromMember(member, ctx)}
+      levels={levels}
+      returnFocus={returnFocus}
+      onClose={onClose}
+    />
   );
 }
 

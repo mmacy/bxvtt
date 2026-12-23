@@ -6,6 +6,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { REPO_ROOT } from './support/env';
 import { expect, test } from './support/fixtures';
+import { scenePanel } from './support/map';
 import { screenshot } from './support/referee';
 import { stagedTable } from './support/states';
 import { expectSiteInfo } from './support/site-info';
@@ -342,11 +343,9 @@ test.describe('first run and lobby', () => {
     await start.click();
 
     for (const page of [ruth.page, sam.page]) {
-      await expect(page.getByRole('main').getByRole('heading', { name: 'Wethercote', level: 2 })).toBeVisible(
-        {
-          timeout: 20_000,
-        },
-      );
+      await expect(scenePanel(page).getByRole('heading', { name: 'Wethercote', level: 2 })).toBeVisible({
+        timeout: 20_000,
+      });
       await expect(page.getByRole('banner').getByText('In town')).toBeVisible();
       await expect(page.getByRole('button', { name: 'Start game' })).toHaveCount(0);
     }

@@ -82,9 +82,19 @@ describe('a game with no referee, for one person alone', () => {
     act(() => useMapFeedback.getState().say('A wall blocks the way north.'));
     expect(line).toHaveTextContent('A wall blocks the way north.');
     unmount();
+    // The town has the line too.
     const town = fixtureSnapshot('town', 'player');
     town.table = { ...town.table, kind: 'no_referee' };
-    renderWithTable(<PlayShell />, { snapshot: town });
+    const inTown = renderWithTable(<PlayShell />, { snapshot: town });
+    act(() => announceNotice('table_changed', { noReferee: true }));
+    expect(inTown.container.querySelector('[data-status-line]')).toHaveTextContent(
+      'The game changed before you acted.',
+    );
+    inTown.unmount();
+    const over = gameSnapshot(true);
+    if (!over.game) throw new Error('No game.');
+    over.game = { ...over.game, mode: 'game_over' };
+    renderWithTable(<PlayShell />, { snapshot: over });
     act(() => announceNotice('table_changed', { noReferee: true }));
     const notices = screen.getByRole('region', { name: 'Notifications' });
     expect(within(notices).getAllByRole('listitem')).toHaveLength(1);
