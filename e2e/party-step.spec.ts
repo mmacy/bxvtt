@@ -183,7 +183,7 @@ test('a friend joins by the link, each brings a character, and the starter begin
   await begin(page).click();
   const ask = page.getByRole('alertdialog');
   await expect(ask).toContainText('Ben has no character, but can add one in town.');
-  await ask.getByRole('button', { name: 'Not yet' }).click();
+  await ask.getByRole('button', { name: 'Cancel' }).click();
 
   await ben.page.getByRole('button', { name: 'Roll a character' }).click();
   await expect(rows(ben.page)).toHaveCount(4);

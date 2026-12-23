@@ -745,7 +745,6 @@ function CommandFormBody({ commandType, onDone }: { commandType: string; onDone:
         void submit();
       }}
     >
-      {fields.length === 0 && <p className={styles.formHint}>No additional options needed.</p>}
       {fields.map((field) => (
         <FieldInput
           key={field.name}

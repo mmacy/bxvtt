@@ -316,11 +316,8 @@ export function FeedPanel() {
   if (!visibleEntries) {
     if (searching) {
       empty = hasOlder
-        ? {
-            title: 'No matching entries',
-            description: `No loaded entries match “${query.trim()}”. Load older entries to search further back.`,
-          }
-        : { title: `Nothing matches “${query.trim()}”.` };
+        ? { title: `No loaded entries match “${query.trim()}”` }
+        : { title: `Nothing matches “${query.trim()}”` };
     } else if (activeFilter === 'rolls') {
       empty = { title: 'No rolls' };
     } else if (activeFilter === 'chat') {

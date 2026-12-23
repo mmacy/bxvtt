@@ -11,6 +11,7 @@ export {
   getApi,
   isNetworkError,
   reportError,
+  SIGNED_OUT,
   setApi,
   underTitle,
 } from './api';

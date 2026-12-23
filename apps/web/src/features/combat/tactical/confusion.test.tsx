@@ -134,7 +134,7 @@ describe('declaring for a confused member', () => {
     if (snapshot.tactical)
       snapshot.tactical.declarations[WREN] = { character_id: WREN, move: 'retreat' } as never;
     const { user, api } = screenOf(snapshot, null);
-    const clear = within(declareRow('Wren')).getByRole('button', { name: "Clear Wren's declaration" });
+    const clear = within(declareRow('Wren')).getByRole('button', { name: "Clear Wren's action" });
     await user.click(clear);
     await waitFor(() => expect(api.clearTacticalDeclaration).toHaveBeenCalled());
     expect(

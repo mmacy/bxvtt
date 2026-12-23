@@ -278,7 +278,7 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
   'creation.adjustment.raise_not_prime_requisite': "{ability|ability} isn't a prime requisite.",
   'creation.adjustment.reduction_not_even': 'Lower {ability|ability} by an even amount.',
   'creation.class.level_zero_class': 'Choose an adventuring class for {character|member}.',
-  'creation.class.no_experience': "{character|member} hasn't earned any experience points yet.",
+  'creation.class.no_experience': '{character|member} has no experience points.',
   'creation.class.not_level_zero': '{character|member} already has a class.',
   'creation.class.race_mismatch': "{character|member} isn't {class_race|a}.",
   'creation.class.unknown': "That class isn't available.",
@@ -837,7 +837,7 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
     },
     { text: "The party's turn has moved past that." },
   ],
-  'tactical.round.already_open': "The round isn't over yet.",
+  'tactical.round.already_open': "The round isn't over.",
   'tactical.round.not_open': "The round hasn't started.",
   'tactical.target.unknown': [
     { when: ['character'], text: "{character|member} can't see that target on the battlefield." },

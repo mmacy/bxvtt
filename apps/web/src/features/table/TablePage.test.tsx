@@ -64,3 +64,20 @@ it('says only that it is reconnecting when the connection drops', () => {
   });
   expect(container).toHaveTextContent(/^Reconnecting$/);
 });
+
+it('says that the browser is signed out when another tab signs out', () => {
+  useIdentity.setState({
+    status: 'ready',
+    user: fixtureSnapshot('lobby', 'player').user,
+    token: 'bxt_test',
+    notice: null,
+    ended: null,
+  });
+  const router = createMemoryRouter([{ path: '/tables/:tableId', element: <TablePage /> }], {
+    initialEntries: ['/tables/tbl_one'],
+  });
+  render(<RouterProvider router={router} />);
+  act(() => useIdentity.setState({ status: 'anonymous', user: null, token: null }));
+  expect(screen.getByRole('heading', { name: 'This browser is signed out' })).toBeInTheDocument();
+  expect(screen.queryByText("You aren't in this game")).toBeNull();
+});

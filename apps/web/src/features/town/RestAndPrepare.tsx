@@ -1,5 +1,5 @@
 /** Rest, spell preparation through the character sheet, and a generic form for any other town command. */
-import type { MemberView, PlayerView } from '@bxvtt/shared/bxapi';
+import type { MemberView } from '@bxvtt/shared/bxapi';
 import { describeEvents, restKindLabel } from '@bxvtt/shared/text';
 import { useCallback, useMemo } from 'react';
 import {
@@ -8,7 +8,6 @@ import {
   useCommandSchema,
   useLegalCommands,
   useParty,
-  usePlayerView,
   useSendCommand,
   useTableUi,
   useTextContext,
@@ -29,17 +28,6 @@ const REST_PURPOSE: Record<string, string> = {
   day: 'Casters can prepare spells. The party recovers hit points.',
 };
 
-/** The hit points each member recovered, from the views before and after. */
-export function describeChanges(before: PlayerView | null, after: PlayerView): string[] {
-  return after.party.flatMap((member) => {
-    const was = before?.party.find((candidate) => candidate.id === member.id);
-    if (was === undefined || member.current_hp <= was.current_hp) return [];
-    return [
-      `${member.name} recovered ${count(member.current_hp - was.current_hp, 'hit point')} and has ${member.current_hp} of ${member.max_hp}.`,
-    ];
-  });
-}
-
 /** What came of a rest or a preparation. `message` is the reason it failed, or `null` when a notice already says it. */
 export type StepResult = { ok: true } | { ok: false; message: string | null };
 
@@ -51,7 +39,6 @@ export type StepResult = { ok: true } | { ok: false; message: string | null };
 export function useRest(): { rest: (kind: string) => Promise<StepResult>; pending: boolean } {
   const { send, pending } = useSendCommand();
   const ctx = useTextContext();
-  const before = usePlayerView();
   const setReport = useTownUi((s) => s.setRestReport);
   const rest = useCallback(
     async (kind: string): Promise<StepResult> => {
@@ -67,14 +54,14 @@ export function useRest(): { rest: (kind: string) => Promise<StepResult>; pendin
             only: 'player',
           },
         ).map((line) => line.text);
-        setReport({ changes: describeChanges(before, view), lines, error: null });
+        setReport({ lines, error: null });
         return { ok: true };
       }
       if (result.status === 'conflict') return { ok: false, message: null };
-      setReport({ changes: [], lines: [], error: result.message });
+      setReport({ lines: [], error: result.message });
       return { ok: false, message: result.message };
     },
-    [send, ctx, setReport, before],
+    [send, ctx, setReport],
   );
   return { rest, pending };
 }
@@ -169,10 +156,10 @@ function RestPanel() {
         ))}
       </div>
       {report !== null && report.error !== null && <Banner tone="warning">{report.error}</Banner>}
-      {report !== null && report.error === null && report.lines.length + report.changes.length > 0 && (
+      {report !== null && report.error === null && report.lines.length > 0 && (
         <div className={styles.report} role="status" aria-label="Rest summary">
           <ul className={styles.reportLines}>
-            {[...report.lines, ...report.changes].map((line, index) => (
+            {report.lines.map((line, index) => (
               <li key={`${index}-${line}`} className={styles.reportLine}>
                 {line}
               </li>

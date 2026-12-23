@@ -51,12 +51,12 @@ export function NewPinDialog({ open, referee, onCancel, onSave }: NewPinDialogPr
       title="Add pin"
       description={
         refereesOnly
-          ? 'Only referees can see this pin and its note. Players never receive it.'
+          ? 'Only referees can see this pin.'
           : noReferee
             ? alone
               ? undefined
               : 'Everyone can see this pin.'
-            : 'Everyone at the table can see this pin and its note on this level.'
+            : 'Everyone at the table can see this pin.'
       }
       size="sm"
       footer={
@@ -92,7 +92,6 @@ export function NewPinDialog({ open, referee, onCancel, onSave }: NewPinDialogPr
           <Textarea
             value={text}
             rows={3}
-            placeholder="Loose flagstone by the north wall"
             autoFocus
             onChange={(event) => setText(event.target.value)}
             onKeyDown={(event) => {
@@ -160,7 +159,7 @@ export function PinDetailDialog({ pin, label, mayRemove, onClose, onRemove }: Pi
         </>
       }
     >
-      <p className={styles.pinNote}>{pin?.text ? pin.text : 'No note.'}</p>
+      <p className={styles.pinNote}>{pin?.text ? pin.text : 'No note'}</p>
       {pin?.visibility === 'referees' && <p className={styles.pinMeta}>Visible only to referees.</p>}
     </Dialog>
   );

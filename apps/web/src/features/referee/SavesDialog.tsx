@@ -33,7 +33,6 @@ import {
   ModeBadge,
   Skeleton,
   TextInput,
-  toast,
   type GameMode,
   type MenuEntry,
 } from '@/ui';
@@ -121,7 +120,7 @@ function useSaves(open: boolean) {
         setError(null);
       })
       .catch(() => {
-        if (!cancelled) setError("Couldn't load saves. Check your connection and try again.");
+        if (!cancelled) setError("Couldn't load saves");
       });
     return () => {
       cancelled = true;
@@ -187,7 +186,6 @@ function SaveRow({
     });
     if (result.ok) {
       downloadJson(exportFileName(save), result.value);
-      toast.success('Save document downloaded');
     }
   };
 
@@ -431,7 +429,7 @@ export function SavesDialog({ open, onOpenChange }: SavesDialogProps) {
                   <span className={styles.count}>{saveCountText(saves.length, autosaveCount)}</span>
                   {autosaveCount > 0 && (
                     <Checkbox
-                      label="Hide autosaves"
+                      label="Only named saves"
                       checked={filter === 'named'}
                       onCheckedChange={(checked) => setFilter(checked ? 'named' : 'all')}
                     />
@@ -470,7 +468,6 @@ export function SavesDialog({ open, onOpenChange }: SavesDialogProps) {
         open={deleting !== null}
         onOpenChange={(next) => !next && setDeleting(null)}
         title={deleting ? `Delete “${saveTitle(deleting)}”?` : 'Delete the save?'}
-        description="This permanently deletes the save without affecting your current game."
         confirmLabel="Delete"
         tone="danger"
         onConfirm={remove}

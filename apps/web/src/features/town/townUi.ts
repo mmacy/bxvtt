@@ -58,8 +58,6 @@ export interface TownUiState {
 
 /** The outcome of a rest: the lines that describe what happened, or the reason it was refused. */
 export interface RestReport {
-  /** The hit points that members recovered. */
-  changes: string[];
   lines: string[];
   error: string | null;
 }

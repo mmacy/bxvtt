@@ -116,15 +116,9 @@ interface DrawerProps {
  * @param characterId - The `chr_` ID of a character the user owns.
  * @param name - The character's name, for the dialog and the toast.
  * @param onDeleted - Called after the character is gone.
- * @param inGame - Whether the character is in a game with no referee.
  * @returns `remove` to run on confirm, and `dialogProps` to spread on a `ConfirmDialog`.
  */
-function useDeleteCharacter(
-  characterId: string | null,
-  name: string,
-  onDeleted?: () => void,
-  inGame = false,
-) {
+function useDeleteCharacter(characterId: string | null, name: string, onDeleted?: () => void) {
   const { refresh } = useMyCharacters();
   const { run } = useApiAction();
   const remove = async () => {
@@ -133,16 +127,14 @@ function useDeleteCharacter(
       errorTitle: `Couldn't delete ${name}`,
     });
     if (result.ok) {
-      toast.success(`Deleted ${name}`, { description: 'Removed from every party.' });
+      toast.success(`Deleted ${name}`);
       await refresh();
       onDeleted?.();
     }
   };
   return {
     title: `Delete ${name}?`,
-    description: inGame
-      ? `${name} leaves every game that hasn't begun. A game that has begun keeps its copy.`
-      : `This permanently deletes ${name} and removes them from all lobby parties. Saved games keep their copy.`,
+    description: `${name} leaves every game that hasn't begun. A game that has begun keeps its copy.`,
     confirmLabel: 'Delete character',
     tone: 'danger' as const,
     onConfirm: remove,
@@ -174,7 +166,7 @@ function StoredSheetDrawer({ characterId, name, color, inGame, onClose }: Drawer
   const mine = useMyCharacters();
   const [confirming, setConfirming] = useState(false);
   const owned = characterId !== null && (mine.items ?? []).some((c) => c.id === characterId);
-  const deleteDialog = useDeleteCharacter(characterId, name, onClose, inGame);
+  const deleteDialog = useDeleteCharacter(characterId, name, onClose);
 
   return (
     <Drawer

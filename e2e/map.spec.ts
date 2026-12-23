@@ -155,9 +155,7 @@ test.describe('pins', () => {
     await expect(samsList.getByText('No pins on this level')).toBeVisible();
     await samsList.getByRole('button', { name: 'Add pin at party' }).click();
     const addPin = sam.page.getByRole('dialog', { name: 'Add pin' });
-    await expect(addPin).toHaveAccessibleDescription(
-      'Everyone at the table can see this pin and its note on this level.',
-    );
+    await expect(addPin).toHaveAccessibleDescription('Everyone at the table can see this pin.');
     await addPin.getByRole('textbox', { name: 'Note' }).fill('The statue hides a loose step');
     await addPin.getByRole('button', { name: 'Add pin' }).click();
     await expect(addPin).toHaveCount(0);
@@ -208,9 +206,7 @@ test.describe('pins', () => {
     const refereePin = ruth.page.getByRole('dialog', { name: 'Add pin' });
     await refereePin.getByRole('textbox', { name: 'Note' }).fill('Kobold scouts watch this stair');
     await refereePin.getByRole('checkbox', { name: 'Visible only to referees' }).check();
-    await expect(refereePin).toHaveAccessibleDescription(
-      'Only referees can see this pin and its note. Players never receive it.',
-    );
+    await expect(refereePin).toHaveAccessibleDescription('Only referees can see this pin.');
     await refereePin.getByRole('button', { name: 'Add pin' }).click();
     await expect(refereePin).toHaveCount(0);
     await ruthsPins();

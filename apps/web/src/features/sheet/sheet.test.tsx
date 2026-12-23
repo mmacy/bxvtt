@@ -411,7 +411,7 @@ describe('CharacterSheet', () => {
     const dialog = await screen.findByRole('dialog', { name: /Drop from/ });
     const submit = within(dialog).getByRole('button', { name: 'Drop' });
     expect(submit).toHaveAttribute('aria-disabled', 'true');
-    expect(submit).toHaveAccessibleDescription('Nothing is chosen yet.');
+    expect(submit).toHaveAccessibleDescription('Nothing is chosen.');
     await user.click(within(dialog).getByRole('button', { name: 'More torches' }));
     expect(within(dialog).getByRole('button', { name: 'Drop' })).not.toHaveAttribute('aria-disabled');
   });
@@ -2170,7 +2170,7 @@ describe('taking from a member who can not hand over', () => {
     expect(within(dialog).queryByText('Taking uses the round.')).toBeNull();
     const submit = within(dialog).getByRole('button', { name: 'Take' });
     expect(submit).toHaveAttribute('aria-disabled', 'true');
-    expect(submit).toHaveAccessibleDescription('Nothing is chosen yet.');
+    expect(submit).toHaveAccessibleDescription('Nothing is chosen.');
     // The item's visible name labels the checkbox, so a click on the name toggles it.
     const armour = within(dialog).getByRole('checkbox', { name: /^Leather armour/ });
     expect(armour).not.toBeChecked();

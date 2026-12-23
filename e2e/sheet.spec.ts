@@ -740,7 +740,7 @@ test.describe('what bxapi 0.11.0 states about items', () => {
       'true',
     );
     await expect(give.getByRole('button', { name: 'Give', exact: true })).toHaveAccessibleDescription(
-      'Nothing is chosen yet.',
+      'Nothing is chosen.',
     );
     await expect(give.getByRole('checkbox', { name: /shield/i })).toBeDisabled();
     await expect(give.getByRole('checkbox', { name: /shield/i })).toHaveAccessibleDescription(
@@ -904,7 +904,7 @@ test.describe('what bxapi 0.11.0 states about items', () => {
     const drop = sam.page.getByRole('dialog', { name: /^Drop from Flarg/ });
     const submit = drop.getByRole('button', { name: 'Drop', exact: true });
     await expect(submit).toHaveAttribute('aria-disabled', 'true');
-    await expect(submit).toHaveAccessibleDescription('Nothing is chosen yet.');
+    await expect(submit).toHaveAccessibleDescription('Nothing is chosen.');
     await drop.getByRole('button', { name: 'More torches' }).click();
     await expect(submit).not.toHaveAttribute('aria-disabled', 'true');
   });

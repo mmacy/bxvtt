@@ -156,7 +156,7 @@ export function PartyNotes() {
               aria-pressed={state.comparing}
               onClick={() => dispatch({ type: 'compare', on: !state.comparing })}
             >
-              {state.comparing ? 'Hide theirs' : 'See both'}
+              {state.comparing ? 'Close theirs' : 'See both'}
             </Button>
           </div>
         </Banner>
@@ -212,7 +212,6 @@ export function PartyNotes() {
       {lens && (
         <p className={styles.refereeLink}>
           <Icon name="referee" size={14} />
-          <span>Your private referee notes are in the Referee tab.</span>
           <Button
             size="sm"
             variant="ghost"

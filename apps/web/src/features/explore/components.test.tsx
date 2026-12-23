@@ -547,7 +547,7 @@ describe('MapStage for keyboard and screen reader users', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Add pin' });
     expect(within(dialog).getByText(/Everyone at the table can see/)).toBeInTheDocument();
     await user.click(within(dialog).getByRole('checkbox', { name: 'Visible only to referees' }));
-    expect(within(dialog).getByText(/Only referees can see this pin and its note/)).toBeInTheDocument();
+    expect(within(dialog).getByText('Only referees can see this pin.')).toBeInTheDocument();
   });
 
   it('names the light and its time in the same words as the party panel', () => {

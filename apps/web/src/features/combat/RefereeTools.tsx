@@ -262,7 +262,6 @@ export function RefereeActions() {
         variant="ghost"
         disabled={!canEnd.allowed}
         disabledReason={canEnd.reason}
-        tooltip="End the encounter peacefully, such as after a bargain or a toll"
         onClick={() => setEnding('parley')}
       >
         End in parley
@@ -272,7 +271,6 @@ export function RefereeActions() {
         variant="ghost"
         disabled={!canEnd.allowed}
         disabledReason={canEnd.reason}
-        tooltip="End the encounter because one side walked away or broke off the chase"
         onClick={() => setEnding('departed')}
       >
         End as departed
@@ -284,18 +282,14 @@ export function RefereeActions() {
           if (!open) setEnding(null);
         }}
         title={ending === 'parley' ? `End encounter in parley with ${sides}?` : 'End encounter as departed?'}
-        description={`${
-          ending === 'parley'
-            ? 'The encounter ends peacefully, such as after paying a toll or striking a bargain.'
-            : 'The encounter ends because one side walked away or broke off the chase.'
-        } Monsters already slain, escaped, or turned still count as defeated, while monsters left standing award no experience.`}
+        description="Monsters left standing award no experience."
         confirmLabel="End encounter"
         onConfirm={end}
       >
         {fromArea && (
           <Checkbox
             label="Mark area encounter resolved"
-            description="These monsters won't appear again when the party returns."
+            description="These monsters won't appear here again."
             checked={resolveArea}
             onCheckedChange={setResolveArea}
           />
@@ -347,14 +341,7 @@ function SpawnMonsters({ disabled, reason }: { disabled: boolean; reason: string
       title="Add monsters"
       width="300px"
       trigger={
-        <Button
-          size="sm"
-          variant="ghost"
-          icon="plus"
-          disabled={disabled}
-          disabledReason={reason}
-          tooltip="Bring another group of monsters into the fight"
-        >
+        <Button size="sm" variant="ghost" icon="plus" disabled={disabled} disabledReason={reason}>
           Add monsters
         </Button>
       }

@@ -94,7 +94,7 @@ function useOfferReason(): (applicant: ApplicantView) => string | null {
   const full = game === null ? null : partyFullReason(game);
   return (applicant) => {
     const mine = offerers(view?.party ?? [], controllable);
-    if (mine.length === 0) return 'You need a character in the party to make an offer.';
+    if (mine.length === 0) return 'You have no character in the party.';
     if (full !== null) return full;
     const refusals = mine.map((member) => view?.town_offer_rejections?.[member.id]?.[applicant.id] ?? []);
     if (refusals.some((list) => list.length === 0)) return null;
@@ -102,8 +102,8 @@ function useOfferReason(): (applicant: ApplicantView) => string | null {
     if (first !== undefined && new Set(refusals.map((list) => list[0]?.code)).size === 1)
       return refusalReason(first, refusals[0]);
     return referee
-      ? `No one in the party can hire ${applicant.name} now.`
-      : `None of your characters can hire ${applicant.name} now.`;
+      ? `No one in the party can hire ${applicant.name}.`
+      : `None of your characters can hire ${applicant.name}.`;
   };
 }
 

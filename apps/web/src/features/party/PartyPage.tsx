@@ -19,12 +19,11 @@ import {
 } from '@/app';
 import { adventurePath } from '@/features/adventures/paths';
 import { ProfileMenu, RulesReference } from '@/features/home';
-import { TableSettingsDialog, levelsText, partyRecommendation, useTableRequest } from '@/features/lobby';
+import { TableSettingsDialog, partyRecommendation, useTableRequest } from '@/features/lobby';
 import { CharacterWizard, hasDraft } from '@/features/wizard';
 import {
   Banner,
   Button,
-  ChoiceCard,
   Field,
   Icon,
   NumberInput,
@@ -211,9 +210,7 @@ function Party({ table, banner }: { table: TableDetail; banner?: ReactNode }) {
           {!empty && !mine && (
             <Panel title="Add your character">
               {full ? (
-                <p className={styles.muted}>
-                  The party is full. A friend can give you one of their characters.
-                </p>
+                <p className={styles.muted}>The party is full.</p>
               ) : (
                 <div className={styles.add}>{addButtons('primary')}</div>
               )}
@@ -243,7 +240,7 @@ function Party({ table, banner }: { table: TableDetail; banner?: ReactNode }) {
                   title={failure.problem.title}
                   onDismiss={rolls.dismiss}
                   actions={
-                    // With nobody rolled, the choice under the banner has the same button.
+                    // With nobody rolled, the panel under the banner has the same button.
                     failure.size !== null && !empty && roster.length < failure.size ? (
                       <Button
                         size="sm"
@@ -261,47 +258,35 @@ function Party({ table, banner }: { table: TableDetail; banner?: ReactNode }) {
               {empty ? (
                 // A section of its own, so focus goes to the party's heading when the first character takes its place.
                 <section className={styles.choices}>
-                  <ChoiceCard
-                    title="Roll a party"
-                    icon="users"
-                    buttonIcon="dice"
-                    primary
-                    className={styles.choice}
-                    loading={rolling === 'party'}
-                    control={
-                      <Field label="Characters">
-                        <NumberInput
-                          value={size}
-                          min={1}
-                          max={LIMITS.rosterPlaces}
-                          onChange={(next) => setSize(next ?? usual?.size ?? null)}
-                        />
-                      </Field>
-                    }
-                    onClick={() => rolls.rollParty(size ?? usual?.size ?? 1)}
-                  >
-                    {spec !== null && usual !== null && spec.min_level > usual.level
-                      ? `This adventure is written for ${levelsText(spec)}, but the game rolls level ${usual.level} characters.`
-                      : null}
-                  </ChoiceCard>
-                  {available.length > 0 && (
-                    <ChoiceCard
-                      title="Use your characters"
-                      icon="user"
-                      className={styles.choice}
-                      onClick={() => setChoosing(true)}
-                    >
-                      {null}
-                    </ChoiceCard>
+                  {spec !== null && usual !== null && spec.min_level > usual.level && (
+                    <p className={styles.muted}>{`The game rolls level ${usual.level} characters.`}</p>
                   )}
-                  <ChoiceCard
-                    title={makeLabel}
-                    icon="edit"
-                    className={styles.choice}
-                    onClick={() => setMaking(true)}
-                  >
-                    {null}
-                  </ChoiceCard>
+                  <div className={styles.fill}>
+                    <Field label="Characters">
+                      <NumberInput
+                        value={size}
+                        min={1}
+                        max={LIMITS.rosterPlaces}
+                        onChange={(next) => setSize(next ?? usual?.size ?? null)}
+                      />
+                    </Field>
+                    <Button
+                      variant="primary"
+                      icon="dice"
+                      loading={rolling === 'party'}
+                      onClick={() => rolls.rollParty(size ?? usual?.size ?? 1)}
+                    >
+                      Roll a party
+                    </Button>
+                    <Button variant="secondary" icon="edit" onClick={() => setMaking(true)}>
+                      {makeLabel}
+                    </Button>
+                    {available.length > 0 && (
+                      <Button variant="secondary" icon="users" onClick={() => setChoosing(true)}>
+                        Use your characters
+                      </Button>
+                    )}
+                  </div>
                 </section>
               ) : (
                 <PartyRows rolling={rolling} onRollAnother={rolls.rollAgain} />
