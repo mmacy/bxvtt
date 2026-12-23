@@ -12,6 +12,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- **Visitor addresses behind a proxy (`@bxvtt/server`):** If you run bxvtt behind your own proxy or a named Cloudflare Tunnel, set the new `BXVTT_TRUSTED_PROXY` to `cloudflare` or `x-forwarded-for`. The server uses a forwarded address for its limits on attempts only when this setting names the proxy. Without it, everyone behind the proxy shares one address. `npm run share` sets it for you.
+- **The limit of 20 signed-in browsers (`@bxvtt/server`):** Signing in at one more browser signs out the one you haven't used for the longest time. It signed out the one that signed in first.
+- **A browser signed out from another one (`@bxvtt/web`):** The browser says that it is signed out and that your return link gets you back.
+
 ### Fixed
 
 - **Hits that need no roll (`@bxvtt/web`):** In a battle on a grid, the board no longer shows **Miss** for a blow that lands without a roll, such as one on a sleeping creature. A blow that lands and can't harm its target shows **No effect**.

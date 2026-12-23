@@ -49,7 +49,7 @@ See [Security and trust model](hosting/security.md) for the complete guarantee m
 
 bxvtt has no passwords. A user is signed in at each browser that has one of their tokens, and can be signed in at several browsers at once.
 
-- **Sign-ins (`apps/server/src/sign-ins.ts`):** The `user_tokens` table has a row for each signed-in browser. Creating a user adds the first row, and opening a return link adds another. Signing out removes the row of the browser that asked, and closes the WebSocket connections that browser opened. `POST /api/users/me/sign-out-others` does the same for every browser except the one that asks. A user can be signed in at 20 browsers, and signing in at another signs out the oldest. The server checks a sign-in when a request's headers arrive and again after its body does, so a request that was already open when its sign-in ended changes nothing. When a visitor claims a rejoin request that a referee approved, the server replaces all of the user's rows with one for the visitor, and the other browsers get `401 token_retired`.
+- **Sign-ins (`apps/server/src/sign-ins.ts`):** The `user_tokens` table has a row for each signed-in browser. Creating a user adds the first row, and opening a return link adds another. Signing out removes the row of the browser that asked, and closes the WebSocket connections that browser opened. `POST /api/users/me/sign-out-others` does the same for every browser except the one that asks. A user can be signed in at 20 browsers. Signing in at another signs out the browser unused longest, and a browser with an open WebSocket connection counts as in use. `user_tokens.last_used_at`, which database layout version 23 adds, has the time of the last request or heartbeat. The server writes it at most once an hour for each browser. A browser that was signed out from another one, or by the limit, gets `401 signed_out_elsewhere`. The server checks a sign-in when a request's headers arrive and again after its body does, so a request that was already open when its sign-in ended changes nothing. When a visitor claims a rejoin request that a referee approved, the server replaces all of the user's rows with one for the visitor, and the other browsers get `401 token_retired`.
 - **Return links (`apps/server/src/return-links.ts`):** A return link signs its maker in from another browser, with nobody's approval. The link is the server's address followed by `/return#` and a 256-bit secret, which the server shows once. The `return_links` table stores a hash of each secret, for at most 10 links per user. Making another link ends the oldest. The limit on attempts counts failures by IP address, and a working link opens even from an address that is over the limit, because everyone behind some tunnels has the same address.
 
 A person opens a return link in three steps:
@@ -58,9 +58,11 @@ A person opens a return link in three steps:
 2. The page posts the secret to `POST /api/return-links/lookup`, which returns the user whose link it is, so the page can name them before it signs anyone in.
 3. The page posts the secret to `POST /api/return-links/sign-in`, which adds a sign-in and returns its token.
 
-A link works in any number of browsers until its maker turns their links off, which ends all of them and leaves every signed-in browser alone. Someone whose link leaked turns the links off first and then signs out their other browsers. A rejoin approval doesn't end return links. A quick tunnel gets a new address at each start, so a copied link can stop opening while its secret still works. `readPastedLink` in `@bxvtt/shared/client` reads the secret from a pasted link whatever its address is, and tells a return link from an invite link.
+A link works in any number of browsers until its maker turns their links off, which ends all of them and leaves every signed-in browser alone. `POST /api/users/me/return-links/revoke` turns the links off and signs out the person's other browsers in one request, for someone whose link leaked. A rejoin approval doesn't end return links. A quick tunnel gets a new address at each start, so a copied link can stop opening while its secret still works. `readPastedLink` in `@bxvtt/shared/client` reads the secret from a pasted link whatever its address is, and tells a return link from an invite link.
 
 Deleting a user also deletes their sign-ins and return links. The server refuses both from the moment the deletion starts, and accepts them again if it fails. `sign-ins.ts` doesn't depend on return links.
+
+In a game with no referee, a person can also come back through a friend, without their old sign-in. See [Coming back through a friend](#coming-back-through-a-friend).
 
 ## Command authorization
 
@@ -293,11 +295,38 @@ The server refuses an order that was waiting for the lock during the restore, wi
 
 The roster follows the seats by these rules:
 
-- **A character in the restored party:** the person in the seat is the player on the roster. If the character left the roster after the save, it gets a new entry. If the seat is empty, the roster entry goes to the person who made the character.
+- **A character in the restored party:** the person in the seat is the player on the roster. If the character left the roster after the save, it gets a new entry. If the seat is empty, the roster entry goes to the person who made the character, or to whoever has that person's [place in the game](#coming-back-through-a-friend) now.
 - **A ready-made character that joined after the save:** it leaves the roster.
-- **A stored character that joined after the save:** it stays on the roster, outside the party. Its player is the person who made it, who can bring it into the party again.
+- **A stored character that joined after the save:** it stays on the roster, outside the party. Its player is the person who made it, or whoever has that person's place now. The player can bring it into the party again.
 
 `apps/server/test/no-referee-restore.test.ts` tests each way a question ends, a failed autosave, and the roster after a restore.
+
+### Coming back through a friend
+
+A person who lost their browser and has no return link can come back to one game through a friend who is in it. The visitor opens the invite link and asks to come back as a member who isn't connected. Anyone else in the game approves or declines.
+
+Nobody can check who the visitor is, and one person can ask from a second browser and approve in the first. The server doesn't try to prevent that. It limits what an approval gives, and lets the member undo it:
+
+- **An approval moves one place in one game to the visitor's profile.** The place is the member row, the seats, the roster entries, the game's ready-made characters, the saves the member made, their open declarations, and their seats in every save. A visitor with no profile gets a new one when they ask, with a copy of the member's name and color on approval.
+- **The member's profile keeps everything else:** its sign-ins, return links, other games, characters, and adventures. The visitor gets no token for it.
+- **The member takes the place back with one request and nobody's approval.** Everything moves back, including characters that the visitor gave to someone else in the meantime. Opening the invite link and joining does the same.
+- **The starter's powers don't move.** `tables.created_by` stays as it is, so nobody can remove people or delete the game until the starter takes the place back.
+
+`apps/server/src/places.ts` moves places. The `moved_places` table, which database layout version 23 adds, has a row for each person whose place moved, with the person who has it now and the characters that the person played then. `GET /api/tables` lists the moves that a person hasn't answered in `moved`. The person either takes the place back or says that the move was right:
+
+- **Before an answer,** the person can take the place back even after the visitor left the game. If the last member leaves, the server gives the place back instead of deleting the game.
+- **After the person says that the move was right,** the server stops listing it. The person can still take the place back while the visitor is in the game, but characters that the visitor gave away stay where they are.
+
+A place can move more than once. The person who had it first has precedence: when someone takes a place back, the server deletes the rows of everyone who had it later.
+
+A move takes the table's lock, so it waits for a command or a restore that is running. A move while a [question about a restore](#restoring-by-agreement) is open has these effects:
+
+- **The member was asked:** the visitor is asked in their place. An agreement that the member gave doesn't count for the visitor, because the server can't tell that the same person gave it.
+- **The member asked the question:** the question ends as `withdrawn`, so the others can't agree to a restore in the name of someone who didn't ask for it.
+
+What the member wrote doesn't move. Chat, pins, and notes show their author as a former member, and a whisper stays readable only to the profile it was sent to.
+
+`apps/server/test/no-referee-comeback.test.ts` tests moves, taking a place back, and approving one's own request.
 
 ### Ready-made parties
 

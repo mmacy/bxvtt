@@ -20,6 +20,7 @@ Relative filesystem paths configured through environment variables resolve again
 | `BXAPI_KEY` | unset | `bxapi` bearer API key with the `referee` role. Leave unset when `bxapi` runs with `BXAPI_ALLOW_ANONYMOUS=true`. |
 | `BXVTT_HOST_KEY` | unset | Secret required to create a table (`POST /api/tables`), to start a finished game again, and to add or roll an adventure of one's own (`npm run share` generates a 24-character base64url key when unset). |
 | `BXVTT_PUBLIC_ORIGINS` | unset | Comma-separated origins (such as `https://table.example.com`) permitted in WebSocket `Origin` headers (`npm run share` appends the quick-tunnel URL). |
+| `BXVTT_TRUSTED_PROXY` | unset | Which header has a visitor's IP address when a proxy on the same machine forwards requests: `cloudflare` (`CF-Connecting-IP`) or `x-forwarded-for` (the last `X-Forwarded-For` entry). Any other value stops the server at startup. When unset, the server ignores both headers, and everyone behind a proxy shares one address for the [rate limits](../hosting/security.md) (`npm run share` always sets `cloudflare`). |
 | `BXVTT_WEB_DIST` | `apps/web/dist` | Directory of the built web client; static serving activates when `index.html` exists there. |
 | `BXVTT_ADVENTURES_DIR` | `adventures` | Directory scanned for `*.json` sample adventures offered to every table. |
 | `BXVTT_LOG_LEVEL` | `info` | Pino logger level (`trace`, `debug`, `info`, `warn`, `error`, `fatal`, or `silent`). |
