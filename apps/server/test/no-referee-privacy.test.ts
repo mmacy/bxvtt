@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { isProblem } from '@bxvtt/shared/client';
 import type { GameState, ServerMessage, User } from '@bxvtt/shared/protocol';
+import { BxapiProblem } from '../src/bxapi';
 import type { TestConnection, TestServer, TestUser } from './helpers';
 import {
   BXAPI_URL,
@@ -330,6 +331,14 @@ describe('what the members of a game with no referee receive', () => {
     bobs?.connection.sendActivity({ kind: 'town_place', place: 'temple', service: null });
     await waitFor(() => count('activities') > 0);
     await must(alice, tableId, { command_type: 'enter_dungeon', dungeon_id: 'mill' });
+    // Everyone hears of the door that Alice can't open, and nobody of the one that nobody has tried.
+    const south = { command_type: 'open_door', direction: 'south' } as const;
+    const { accepted, game } = await alice.client.sendCommand(tableId, south);
+    const marks = [{ dungeon_id: 'mill', level_number: 1, edge: '0,1:north', mark: 'stuck' }];
+    expect([accepted, game.door_marks]).toEqual([false, marks]);
+    const lastGame = () => bobs?.messages.findLast((message) => message.type === 'game')?.game;
+    await waitFor(() => lastGame()?.door_marks?.length === 1);
+    expect(lastGame()?.door_marks).toEqual(marks);
     const walk = {
       id: randomUUID(),
       dungeon_id: 'mill',
@@ -511,6 +520,15 @@ describe('what the members of a game with no referee receive', () => {
     await bob.client.setAway(tableId, false);
     expect(restored).toMatchObject({ mode: 'encounter', referee: null });
     expect(restored).not.toHaveProperty('started_unread');
+    // Every state has the number of its game, and an order for the game before the restores is refused.
+    expect([started.game_number, restored?.game_number]).toEqual([0, 2]);
+    const late = await request(alice, 'POST', `/api/tables/${tableId}/game/commands`, {
+      command: { command_type: 'engage_battle' },
+      game_number: started.game_number,
+    });
+    expect(late.text).toContain('"revision_conflict"');
+
+    await readWhileUnreadable(tableId);
 
     // Everything else that sends a frame.
     const level = { dungeon_id: 'mill', level_number: 1 };
@@ -545,6 +563,25 @@ describe('what the members of a game with no referee receive', () => {
     );
     expect((await alice.client.getTable(tableId)).phase).toBe('lobby');
   });
+
+  /**
+   * Reads the game while bxapi can't, with a marker in bxapi's answer. The members receive the mark of an unreadable game,
+   * the refusal, and a snapshot with no game.
+   */
+  const readWhileUnreadable = async (tableId: string): Promise<void> => {
+    const { bxapi, game } = server.server.ctx;
+    const answer = { code: 'session_unreadable', detail: `${MARKER}session` };
+    vi.spyOn(bxapi, 'get').mockRejectedValue(new BxapiProblem(500, answer as never, null));
+    game['live'].delete(tableId);
+    const refused = await request(alice, 'GET', `/api/tables/${tableId}/game`);
+    expect(refused.text).toContain('"game_unreadable"');
+    expect((await request(bob, 'GET', `/api/tables/${tableId}`)).text).toContain('"unreadable":true');
+    const late = await connect(server, bob, tableId);
+    expect(late.messages[0]).toMatchObject({ game: null, table: { game: { unreadable: true } } });
+    connections.unshift(late);
+    vi.restoreAllMocks();
+    expect((await alice.client.getGame(tableId)).referee).toBeNull();
+  };
 
   /** Opens a plain socket, to receive the answers that go to one connection: a heartbeat and an error. */
   const rawFrames = async (tableId: string): Promise<void> => {

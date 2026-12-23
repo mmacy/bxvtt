@@ -6,7 +6,7 @@ import type {
   TacticalDeclarationPreview,
   TacticalTurnPreview,
 } from '../bxapi';
-import { MemberId, UserId } from './common';
+import { GameNumber, MemberId, UserId } from './common';
 import { DeclarationRefusal } from './battle';
 import { GameState } from './game';
 
@@ -52,6 +52,8 @@ export type TacticalDeclarationBody = z.infer<typeof TacticalDeclarationBody>;
  */
 export const SaveTacticalDeclarationRequest = z.strictObject({
   declaration: TacticalDeclarationBody,
+  /** The game that the order is for (see {@link GameNumber}). */
+  game_number: GameNumber.optional(),
 });
 /** Body of `PUT /api/tables/{table_id}/game/tactical/declarations/{member_id}`. */
 export type SaveTacticalDeclarationRequest = z.infer<typeof SaveTacticalDeclarationRequest>;
@@ -64,6 +66,8 @@ export type SaveTacticalDeclarationRequest = z.infer<typeof SaveTacticalDeclarat
  */
 export const OpenTacticalRoundRequest = z.strictObject({
   expected_revision: z.number().int().min(0).optional(),
+  /** The game that the order is for (see {@link GameNumber}). */
+  game_number: GameNumber.optional(),
 });
 /** Body of `POST /api/tables/{table_id}/game/tactical/round`. */
 export type OpenTacticalRoundRequest = z.infer<typeof OpenTacticalRoundRequest>;

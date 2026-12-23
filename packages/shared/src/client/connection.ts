@@ -1,5 +1,6 @@
 import type { ClientMessage, MapPing, ServerMessage, ServerMessageOf, TownPlaceActivity } from '../protocol';
 import { WS_CLOSE_CODES, WS_PATH } from '../protocol';
+import type { BxvttClient } from './http';
 import { pageLocation } from './http';
 
 /** The state of a {@link TableConnection}. */
@@ -22,6 +23,11 @@ export interface TableConnectionOptions {
   token: string;
   /** The table to connect to. */
   tableId: string;
+  /**
+   * The client that sends the user's orders. The connection tells it which game each state is of, so an order made before
+   * a restore of a save never runs in the restored game.
+   */
+  client?: Pick<BxvttClient, 'noteGame'>;
   /** A WebSocket implementation. Defaults to the global `WebSocket`. */
   WebSocket?: WebSocketConstructor;
   /** How often to send a heartbeat, in milliseconds. Default 20,000. */
@@ -48,8 +54,9 @@ type StatusHandler = (status: ConnectionStatus, reason?: CloseReason) => void;
  * message whose entry it has already delivered.
  */
 export class TableConnection {
-  private readonly options: Required<Omit<TableConnectionOptions, 'url' | 'WebSocket'>> & {
+  private readonly options: Required<Omit<TableConnectionOptions, 'url' | 'WebSocket' | 'client'>> & {
     url: string;
+    client: Pick<BxvttClient, 'noteGame'> | null;
     WebSocket: WebSocketConstructor;
   };
   private socket: WebSocket | null = null;
@@ -81,6 +88,7 @@ export class TableConnection {
       url: options.url ?? defaultUrl(),
       token: options.token,
       tableId: options.tableId,
+      client: options.client ?? null,
       WebSocket: WebSocketImpl,
       heartbeatMs: options.heartbeatMs ?? 20_000,
       idleTimeoutMs: options.idleTimeoutMs ?? 45_000,
@@ -296,6 +304,8 @@ export class TableConnection {
   }
 
   private handleMessage(message: ServerMessage): void {
+    if ((message.type === 'snapshot' || message.type === 'game') && message.game !== null)
+      this.options.client?.noteGame(message.game);
     if (message.type === 'snapshot') this.userId = message.user.id;
     if (message.type === 'snapshot' || message.type === 'presence') {
       this.awayUntilInput = (message.presence.away ?? []).some(
