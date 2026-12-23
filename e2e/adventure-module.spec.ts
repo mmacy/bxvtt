@@ -227,7 +227,7 @@ test('in play the module is a pane beside the map from 1280 px, with a splitter,
     await expect(bar).toHaveAttribute('aria-valuenow', String(PANE.min));
     expect(await width(module)).toBe(PANE.min);
     // The widest pane that leaves the map its minimum is 338 px less than the whole width.
-    for (let press = 0; press < 5; press += 1) await page.keyboard.press('Shift+ArrowRight');
+    for (let press = 0; press < 4; press += 1) await page.keyboard.press('Shift+ArrowRight');
     await expect(bar).toHaveAttribute('aria-valuenow', String(PANE.covered - 338));
     expect(await width(stage)).toBe(338);
     // The next press covers the map, and the next one beside it uncovers it at the same width.
@@ -316,7 +316,7 @@ test('in play the module is a pane beside the map from 1280 px, with a splitter,
     await page.setViewportSize({ width: 1280, height: 800 });
     await openWithShortcut(page, module);
     // The pane keeps the width the referee chose, and the map gets the rest, which is at least 338 px.
-    const room = 1280 - 52 - 380 - 2;
+    const room = 1280 - 52 - 52 - 380 - 2;
     expect(await width(module)).toBe(PANE.min + 16 + 64);
     expect(await width(stage)).toBe(room - (PANE.min + 16 + 64));
     expect(await width(stage)).toBeGreaterThanOrEqual(338);

@@ -634,9 +634,6 @@ test.describe('exploration', () => {
     await expect(partyActions(sam.page).getByRole('button', { name: /^Treasure/ })).toHaveCount(0);
 
     await stepParty(sam.page, 'west', [1, 7]);
-    // Sam's own step inside the room folds his panel, so he opens it again.
-    await expect(scene.getByRole('button', { name: 'Expand' })).toBeVisible();
-    await openScene(sam.page);
     await expect(satchel.getByText('Step closer to reach it.')).toHaveCount(0);
     await expect(satchel.getByRole('button', { name: 'Take', exact: true })).toBeVisible();
     await expect(partyActions(sam.page).getByRole('button', { name: /^Treasure/ })).toBeVisible();
@@ -684,7 +681,9 @@ test.describe('exploration', () => {
       scene.getByRole('list', { name: 'Things here' }).getByText('Trap sprung', { exact: true }),
     ).toHaveCount(0);
     await expect(scene.getByText(/trap in this room/i)).toHaveCount(0);
-    // It stays in the header when the panel folds.
+    // On a phone it stays in the panel's header when the panel folds.
+    await sam.page.setViewportSize({ width: 390, height: 844 });
+    await openScene(sam.page);
     await scene.getByRole('button', { name: 'Collapse' }).click();
     await expect(scene.getByRole('button', { name: 'Expand' })).toBeVisible();
     await expect(badge).toBeVisible();
@@ -725,10 +724,10 @@ test.describe('exploration', () => {
     expectNoRawText(lines, "Sam's feed after the pick-up");
   });
 
-  test('a scene panel the player expanded stays open through a press on the map, a step, and a new room', async ({
+  test('on a phone, a scene panel the player expanded stays open through a press on the map, a step, and a new room', async ({
     crew,
   }) => {
-    const setup = await dungeonTable(crew, { seed: 1981 });
+    const setup = await dungeonTable(crew, { seed: 1981, viewport: { width: 390, height: 844 } });
     const { sam } = setup;
     const scene = scenePanel(sam.page);
     await expectPartyAt(sam.page, 14, 23);

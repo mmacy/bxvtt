@@ -71,9 +71,14 @@ export function scenePanel(page: Page): Locator {
  */
 export async function openScene(page: Page): Promise<void> {
   const scene = scenePanel(page);
-  await expect(scene).toBeVisible();
-  // The room in the page column doesn't fold on its own.
-  if ((await page.locator('[data-room]').count()) > 0) return;
+  await expect(scene).toBeAttached();
+  // The room in the page column doesn't fold on its own, but the whole column does.
+  if ((await page.locator('[data-room]').count()) > 0) {
+    const column = page.getByRole('button', { name: 'Expand the room and story' });
+    if (await column.isVisible()) await column.click();
+    await expect(scene).toBeVisible();
+    return;
+  }
   const expand = scene.getByRole('button', { name: 'Expand' });
   if (await expand.isVisible()) await expand.click();
   await expect(scene.getByRole('button', { name: 'Collapse' })).toBeVisible();
