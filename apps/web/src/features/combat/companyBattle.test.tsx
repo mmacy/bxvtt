@@ -322,7 +322,7 @@ describe('Declare all', () => {
     await user.click(all);
     await waitFor(() => expect(all).not.toHaveAttribute('aria-busy', 'true'));
     expect(declaredFor(api)).toEqual([BRENNA]);
-    expect(screen.queryByText('The table changed before you acted')).not.toBeInTheDocument();
+    expect(screen.queryByText('The table changed before you acted.')).not.toBeInTheDocument();
   });
 
   it('leaves out someone who has declared meanwhile', async () => {

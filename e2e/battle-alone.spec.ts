@@ -65,12 +65,35 @@ test('the keyboard plays a battle: A and Enter for each member, then Enter for e
   await expect(summary.locator('button:focus')).toBeVisible();
 });
 
+test('a held Enter declares for one member', async ({ crew }) => {
+  const wren = await crew.person('Wren', { suggestActions: false });
+  const { client, page } = wren;
+  const tableId = await partyInThePriory(wren, 4, 7);
+  await meetTheGoblins(client, tableId);
+  await send(client, tableId, { command_type: 'engage_battle' });
+  await openGame(page, tableId);
+  const board = battleBoard(page);
+  await expect(board.getByText('0 of 4 declared')).toBeVisible();
+  await page.keyboard.press('a');
+  await expect(board.locator('[data-choices] button:focus')).toBeVisible();
+  // Each further keydown is a repeat, and focus reaches the next member's choices between them.
+  await page.keyboard.down('Enter');
+  const [, second] = (await client.getGame(tableId)).view.party;
+  const next = board.getByRole('region', { name: `Declare for ${second?.name}` });
+  await expect(next.locator('[data-choices] button:focus')).toBeVisible();
+  for (let repeat = 0; repeat < 5; repeat += 1) await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
+  await expect(board.getByText('1 of 4 declared')).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(board.getByText('2 of 4 declared')).toBeVisible();
+});
+
 for (const { size, height } of [
   { size: 4, height: 900 },
   { size: 6, height: 900 },
 ])
   test(`the board shows ${size} rows at 1440 by ${height} with no scroll`, async ({ crew }) => {
-    const wren = await crew.person('Wren', { suggestActions: false });
+    const wren = await crew.person('Wren', { suggestActions: false, startPaused: true });
     const { client, page } = wren;
     const tableId = await partyInThePriory(wren, size, 7);
     await meetTheGoblins(client, tableId);
@@ -87,6 +110,19 @@ for (const { size, height } of [
       });
     await waitForGame(client, tableId, (game) => game.revision > revision, 'round 1 to resolve');
     const board = battleBoard(page);
+    // The round starts paused, so the rows hold still beside the strip.
+    await expect(board.getByRole('button', { name: /^Play\b/ })).toBeVisible();
+    const last = await board
+      .getByRole('list', { name: 'Actions this round' })
+      .locator('> li')
+      .last()
+      .boundingBox();
+    const footer = await board.locator('> footer').boundingBox();
+    expect(
+      (last?.y ?? Infinity) + (last?.height ?? 0),
+      'every row shows while the round plays',
+    ).toBeLessThanOrEqual(footer?.y ?? 0);
+    await board.getByRole('button', { name: /^Skip/ }).click();
     await expect(board.getByRole('heading', { name: 'Round 2' })).toBeVisible();
     await expect(board.getByRole('button', { name: /^Declare all/ })).toBeVisible();
     const { content, box } = await board.evaluate((node) => ({

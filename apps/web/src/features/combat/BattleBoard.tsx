@@ -23,6 +23,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type KeyboardEvent,
   type ReactNode,
 } from 'react';
 import {
@@ -538,8 +539,8 @@ export function BattleBoard() {
     [encounter, party, view, refereeState],
   );
   const refusals = useMemo(
-    () => refusalTexts(declarations?.refusals ?? [], ctx, declarations?.declarations),
-    [declarations, ctx],
+    () => refusalTexts(declarations?.refusals ?? [], ctx, declarations?.declarations, encounter),
+    [declarations, ctx, encounter],
   );
   // The board asks for the next round's quick actions while a round plays back, so they are ready when it ends. The
   // rows show them only once the playback ends, since until then they show the beat on screen.
@@ -677,6 +678,7 @@ export function BattleBoard() {
       role="region"
       tabIndex={-1}
       data-battle-board=""
+      onKeyDownCapture={oncePerPress}
     >
       <header className={cx(styles.boardHead, styles.headKeepClose)}>
         <div className={styles.boardTitle}>
@@ -771,7 +773,7 @@ export function BattleBoard() {
               one, and dim so the eye goes to the playback (D-9). */}
           <ul
             id={listId}
-            className={styles.memberList}
+            className={cx(styles.memberList, lockedRound !== null && styles.playedList)}
             aria-label="Actions this round"
             onFocus={() => {
               focusInList.current = true;
@@ -839,6 +841,15 @@ export function BattleBoard() {
       )}
     </div>
   );
+}
+
+/**
+ * Lets a held Enter press a button once. Focus moves to the next member's first choice with each declaration, so
+ * a held key would declare for everyone, and then resolve the round, before anyone could read what it declares.
+ */
+function oncePerPress(event: KeyboardEvent<HTMLElement>): void {
+  if (!event.repeat || event.key !== 'Enter') return;
+  if (event.target instanceof HTMLElement && event.target.closest('button') !== null) event.preventDefault();
 }
 
 /** The board's options for this browser: whether the rows suggest actions. A phone gets the larger control. */

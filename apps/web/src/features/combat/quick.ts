@@ -22,6 +22,7 @@ import { useMemorySession } from './useSnapshots';
 import { candidate, FAILED_ANSWER_MS, judgeCandidates, sharedAnswer, type PreviewCandidates } from './judge';
 import {
   afterTheMove,
+  distanceNow,
   attackBody,
   attackLabel,
   attackManner,
@@ -386,13 +387,15 @@ export async function pickOffers(
     }
   };
   const rejectionText = (
+    memberId: string,
     rejection: { code: string; params: Record<string, unknown> },
     body: DeclarationBody,
   ) =>
     afterTheMove(
-      rejection.code,
+      rejection,
       describeRejection({ code: rejection.code, params: toParamMap(rejection.params) }, ctx),
       body,
+      distanceNow(scene.view?.encounter, memberId, body),
     );
 
   /** The first of the suggestions that bxapi accepts. With `standing`, only an attack from where the member stands. */
@@ -421,7 +424,7 @@ export async function pickOffers(
       const rejections = judgement?.rejections[entry.group] ?? null;
       if (entry.type === 'attack' && entry.option.close && !entry.backStab) {
         const first = rejections?.[0];
-        closeRefusal = first ? rejectionText(first, entry.option.body) : null;
+        closeRefusal = first ? rejectionText(memberId, first, entry.option.body) : null;
       }
       if (!judgement || rejections?.length !== 0) continue;
       const action = quickAction(entry, judgement.attack_kinds[entry.group] ?? null, ctx, memberGear);
@@ -463,7 +466,7 @@ export async function pickOffers(
         const verdict = await runCheck(memberId, original);
         if (verdict.accepted || verdict.unavailable) return offerPrevious(original, null, null);
         const own = verdict.rejections?.[0];
-        refusal = own ? rejectionText(own, original) : BREAKS_ANOTHER_REASON;
+        refusal = own ? rejectionText(memberId, own, original) : BREAKS_ANOTHER_REASON;
         const suggestion = input.suggestions === null ? null : await suggest(memberId, input.suggestions);
         return suggestion ?? offerPrevious(original, null, refusal);
       }
@@ -485,13 +488,13 @@ export async function pickOffers(
         const first = rejections[0];
         if (first) {
           // The reason shown is the one for the action as declared, which is the last way tried.
-          refusal = rejectionText(first, variant.body);
+          refusal = rejectionText(memberId, first, variant.body);
           continue;
         }
         const verdict = await runCheck(memberId, variant.body);
         if (verdict.accepted || verdict.unavailable) return offerPrevious(variant.body, kind, null);
         const own = verdict.rejections?.[0];
-        refusal ??= own ? rejectionText(own, variant.body) : BREAKS_ANOTHER_REASON;
+        refusal ??= own ? rejectionText(memberId, own, variant.body) : BREAKS_ANOTHER_REASON;
       }
       const suggestion = input.suggestions === null ? null : await suggest(memberId, input.suggestions);
       return suggestion ?? offerPrevious(original, null, refusal ?? BREAKS_ANOTHER_REASON);

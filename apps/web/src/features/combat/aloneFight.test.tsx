@@ -172,12 +172,18 @@ describe('the meeting, read out', () => {
 
 describe('a target out of reach', () => {
   const reach = 'The goblins are 35 feet away.';
+  const refusal = (code: string) => ({ code, params: { distance_feet: 35 } });
+  const tooFar = refusal('combat.attack.out_of_reach');
   it('says that the distance is the one after the move, only for a member who closes in', () => {
-    expect(afterTheMove('combat.attack.out_of_reach', reach, { move: 'close' })).toBe(
+    expect(afterTheMove(tooFar, reach, { move: 'close' }, 55)).toBe(
       'After closing in, the goblins are 35 feet away.',
     );
-    expect(afterTheMove('combat.attack.out_of_reach', reach, { move: null })).toBe(reach);
-    expect(afterTheMove('combat.attack.reload', reach, { move: 'close' })).toBe(reach);
+    expect(afterTheMove(tooFar, reach, { move: null }, 35)).toBe(reach);
+    expect(afterTheMove(refusal('combat.attack.reload'), reach, { move: 'close' }, 55)).toBe(reach);
+  });
+
+  it('leaves the move out for a member who gets no closer', () => {
+    expect(afterTheMove(tooFar, reach, { move: 'close' }, 35)).toBe(reach);
   });
 });
 

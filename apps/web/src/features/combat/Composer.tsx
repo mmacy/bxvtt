@@ -1069,15 +1069,17 @@ const OPEN: RowVerdict = { position: null, disabledReason: null };
  * @param rejections - bxapi's rejections at the target, or `null` with no answer.
  * @param ctx - The text context.
  * @param body - The declaration, for an attack that closes in first.
+ * @param now - How far the member stands from the target, for the same.
  */
 function rowVerdict(
   rejections: readonly CandidateRejection[] | null,
   ctx: TextContext,
   body: DeclarationBody | null = null,
+  now: number | null = null,
 ): RowVerdict {
   const first = rejections?.[0];
   if (!first) return OPEN;
-  const sentence = afterTheMove(first.code, rejectionText(first, ctx), body);
+  const sentence = afterTheMove(first, rejectionText(first, ctx), body, now);
   const badge = positionBadge(first.code);
   return badge
     ? { position: { badge, sentence }, disabledReason: null }
@@ -1224,7 +1226,10 @@ function AttackChoices({
           const shownAt = acceptedAt >= 0 ? acceptedAt : judgedHere && closeAt >= 0 ? closeAt : 0;
           const option = options[shownAt];
           if (!option) return null;
-          const verdict = acceptedAt >= 0 ? OPEN : rowVerdict(answers[shownAt] ?? null, ctx, option.body);
+          const verdict =
+            acceptedAt >= 0
+              ? OPEN
+              : rowVerdict(answers[shownAt] ?? null, ctx, option.body, memberDistance(group, member.id));
           const kind = judged.attackKind(member.id, option.body, group.id);
           const manner = attackManner(option, kind);
           const distance = memberDistance(group, member.id);

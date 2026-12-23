@@ -518,6 +518,15 @@
   min-height: var(--space-8);
 }
 
+.playedList {
+  gap: var(--space-0-5);
+}
+
+/* The rows of a round that plays have no controls, so they are closer together and leave the strip its room. */
+.playedList > .memberLine > .memberMain {
+  min-height: calc(var(--space-6) + var(--space-1));
+}
+
 .memberShort .memberWho,
 .memberLine .memberWho {
   display: flex;
