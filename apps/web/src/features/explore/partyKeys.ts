@@ -37,6 +37,9 @@ export function turnedFacing(facing: Direction, key: Exclude<PartyKey, 'forward'
 /** The most fresh presses that wait behind the one on its way. More are dropped. */
 export const MAX_WAITING_KEYS = 3;
 
+/** What a step toward a side of the party's square did. */
+export type MoveOutcome = 'step' | 'door';
+
 export interface PartyKeyActions {
   /** The party's facing now, from the latest game state, or `null` when the party isn't on a dungeon cell. */
   facing: () => Direction | null;
@@ -44,8 +47,11 @@ export interface PartyKeyActions {
   canMove: () => boolean;
   /** Whether the viewer may turn the party now. */
   canTurn: () => boolean;
-  /** Steps the party one square. Resolves once the step has its answer and the game state holds it. */
-  move: (direction: Direction, options: { repeatable: boolean }) => Promise<unknown>;
+  /**
+   * Steps the party one square. Resolves once the step has its answer and the game state holds it, to `door` when the
+   * step opened a door and the party stayed.
+   */
+  move: (direction: Direction, options: { repeatable: boolean }) => Promise<MoveOutcome>;
   /** Turns the party in place. Resolves once the turn has its answer and the game state holds it. */
   turn: (facing: Direction, options: { repeatable: boolean }) => Promise<unknown>;
 }
@@ -54,7 +60,8 @@ export interface PartyKeys {
   /**
    * Handles one key press. Fresh presses wait their turn in order, up to {@link MAX_WAITING_KEYS}. A held up arrow
    * steps again only while nothing else is on its way, so holding it never stacks up steps. A held turn key turns
-   * once.
+   * once. After a step opens a door and the party stays, the held key does nothing more, so going in takes a press of
+   * its own.
    *
    * @param repeat - Whether the press is the keyboard's repeat of a held key.
    */
@@ -68,6 +75,7 @@ export interface PartyKeys {
 export function createPartyKeys(actions: PartyKeyActions): PartyKeys {
   const waiting: PartyKey[] = [];
   let running = false;
+  let atDoor = false;
 
   /** Sends one press. Returns `false` when the party can no longer take it, which ends the presses waiting too. */
   const send = async (key: PartyKey, repeatable: boolean): Promise<boolean> => {
@@ -75,7 +83,7 @@ export function createPartyKeys(actions: PartyKeyActions): PartyKeys {
     if (facing === null) return false;
     if (key === 'forward') {
       if (!actions.canMove()) return false;
-      await actions.move(facing, { repeatable });
+      atDoor = (await actions.move(facing, { repeatable })) === 'door';
       return true;
     }
     if (!actions.canTurn()) return false;
@@ -97,7 +105,7 @@ export function createPartyKeys(actions: PartyKeyActions): PartyKeys {
   return {
     press(key, repeat) {
       if (repeat) {
-        if (key !== 'forward' || running || waiting.length > 0) return;
+        if (key !== 'forward' || running || waiting.length > 0 || atDoor) return;
         running = true;
         void send(key, true).finally(() => {
           running = false;
@@ -105,6 +113,7 @@ export function createPartyKeys(actions: PartyKeyActions): PartyKeys {
         });
         return;
       }
+      atDoor = false;
       if (waiting.length >= MAX_WAITING_KEYS) return;
       waiting.push(key);
       if (!running) void drain();

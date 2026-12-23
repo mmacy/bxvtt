@@ -152,7 +152,7 @@ test.describe('pins', () => {
       (await openMapMenu(sam.page)).getByRole('menuitem', { name: 'Pins' }).click();
     await samsPins();
     const samsList = sam.page.getByRole('region', { name: 'Pins on this level' });
-    await expect(samsList.getByText('No pins on this level yet.')).toBeVisible();
+    await expect(samsList.getByText('No pins on this level')).toBeVisible();
     await samsList.getByRole('button', { name: 'Add pin at party' }).click();
     const addPin = sam.page.getByRole('dialog', { name: 'Add pin' });
     await expect(addPin).toHaveAccessibleDescription(

@@ -51,8 +51,26 @@ Press `I` to move keyboard focus to the room's name, so a screen reader starts r
 
 If you are the caller (or if **Anyone with a character** is enabled), move the party one 10-foot square at a time:
 
-- **Move and turn:** Press the up arrow key to move the party one square the way it faces. Press the left or right arrow key to turn the party a quarter turn, and the down arrow key to turn it around. A turn never moves the party, so to go east while the party faces north, press the right arrow key and then the up arrow key. You can also click an adjacent square with the **Select and move** (`V`) tool, which turns the party toward the square and steps onto it. A step toward a closed door opens the door and steps through it. If the game refuses to open the door, such as a stuck or locked door, the reason shows beside the party, as it does for a wall, and the party stays where it is. At a stuck or locked door, the reason also names what the door's menu offers you now, such as "The door is locked. To go through, choose Pick lock or Force door." **Pick lock** appears in that sentence only when one of your characters can try the lock. A step toward a door whose trap the party has seen spring stops before the door, because the trap can go off again, and the party reads "The party stops at the trapped door to the north. To go through, choose Open door." Open that door from its menu. A door whose trap the party found, or the referee disarmed, opens like any other.
+- **Move and turn:** Press the up arrow key to move the party one square the way it faces. Press the left or right arrow key to turn the party a quarter turn, and the down arrow key to turn it around. A turn never moves the party, so to go east while the party faces north, press the right arrow key and then the up arrow key. You can also click an adjacent square with the **Select and move** (`V`) tool, which turns the party toward the square and steps onto it. At a table with a referee, a step toward a closed door opens the door and steps through it. In a game with no referee, it opens the door and the party stays where it is, and your next press or click goes through. If the game refuses to open the door, such as a stuck or locked door, the reason shows beside the party, as it does for a wall, and the party stays where it is. A step toward a door whose trap the party has seen spring stops before the door, because the trap can go off again, and the line beside the party reads "The door to the north is trapped." Open that door from its menu. A door whose trap the party found, or the referee disarmed, opens like any other.
 - **Pan the camera:** Hold `Shift` and press an arrow key, hold `Space` and drag, middle-click and drag, or switch to **Pan the map** (`H`).
+
+### Walk to a place you know
+
+In a game with no referee, the party can walk to any place on its map that it knows a way to. There are three ways to start:
+
+- **Click the map:** Point at a square to see the way as a line of dots, and click it. On a phone, tap the square once to see the way and again to walk.
+- **Go to (`G`):** Choose a room that the party has entered, the stairs, or the way back to town.
+- **Return to town (`Shift+R`):** Away from the dungeon entrance, this walks the party there. Press it again at the entrance to return to town.
+
+A walk is a series of ordinary moves, so time passes and torches burn as they do when you move one square at a time. While the party walks, the line beside the actions shows where it is going. Select **Stop** or press `Esc` to end the walk where the party stands. Any other action you take also ends it.
+
+A walk opens closed doors that the party has already been through, and goes around a door marked stuck or locked when it knows another way. It ends early when:
+
+- The party reaches a closed door that it has never been through.
+- The party enters a room for the first time, or a room reads differently from before.
+- Something happens, such as an encounter or a light going out.
+- The game refuses a move.
+- Someone else in the game acts for the party.
 
 **Width** in the **Party** tab's **Marching order** section sets how many members stand side by side at most, from **As the space allows** to the widest the game accepts. A narrow space can make the rows narrower still. The party can change it in town and while exploring, and it is unavailable during an encounter, with the reason.
 
@@ -81,22 +99,25 @@ The Toll at Crookback Bridge uses open sky and darkness. See [Included and custo
 | **Listen** | `L` | Listen for sound behind a closed door adjacent to the party's square (works on any side of your square, regardless of facing). The list leaves out a character who already listened at that door, and a character who can't see or can't act. When no character can listen, the button is unavailable and says who already did. |
 | **Light** | `T` | Light a torch or lantern, set fire to dropped oil, or put out a character's light. A character with a tinder box keeps striking until the torch catches, in one action, and the story says how many tries it took. The action stops when something interrupts it, such as a monster, and the story says the tinder box didn't catch. |
 | **Rest** | `Z` | Rest for one turn, a night, or a full day inside the dungeon. |
-| **Treasure** / **Dropped goods** | `G` | Appears when treasure or dropped goods are in reach. |
+| **Go to** | `G` | In a game with no referee, choose a place on the level for the party to [walk to](#walk-to-a-place-you-know). |
+| **Treasure** / **Dropped goods** | `G`, or `Shift+G` in a game with no referee | Appears when treasure or dropped goods are in reach. |
 | **Go down the stairs** / **Climb the stairs** | `U` | Appears when the party stands on stairs, a trapdoor, or a chute between levels. |
-| **Return to town** | `Shift+R` | Appears when the party stands on the dungeon entrance cell. The room lists it under **Things here**, and the map's menu on the party's square offers it. |
+| **Return to town** | `Shift+R` | Appears when the party stands on the dungeon entrance cell. The room lists it under **Things here**, and the map's menu on the party's square offers it. In a game with no referee, the shortcut also [walks the party to the entrance](#walk-to-a-place-you-know). |
 | **Other** | `M` | Change facing, open character sheets to equip/drop/give items, reorder the party, prepare or learn spells, cast a spell, or use an item. |
 
 Right-click any square, wall, or door on the map (or press `Shift+F10` with the map focused) to open a context menu with the actions valid at that spot.
 
 ### Doors
 
-Step toward a closed door to open it and walk through (see [Move, turn, and track time](#move-turn-and-track-time)). Stand next to a door and click it on the map, right-click it, or open the **Door** menu in the room's list for every door action:
+Step toward a closed door to open it (see [Move, turn, and track time](#move-turn-and-track-time)). Stand next to a door and click it on the map, right-click it, or open the **Door** menu in the room's list for every door action:
 
 - **Open door** or **Close door** for unlocked, unstuck doors.
 - **Force door** to have a party member shoulder a stuck door (each member's `X in 6` chance is listed).
 - **Pick lock** to have a thief attempt a locked door with thieves' tools. It stays on every closed door until the party learns the door isn't locked, because the game doesn't say whether a door has a lock. A thief who tries a door with no lock is told so. A thief who failed to pick a lock can't try it again until they gain a level, and the entry says so. The list leaves out a character who can't try, such as one without thieves' tools or one who can't see or can't act, and when none is left the entry is unavailable and says why.
 - **Listen at door** to spend a turn listening for monsters beyond. A character who already listened at this door isn't listed.
 - **Wedge shut with a spike** or **Wedge open with a spike** using iron spikes.
+
+In a game with no referee, a door that the game refuses to open gets a **Stuck** or **Locked** badge in the room's list. Everyone in the game sees the badge until the door opens or the party learns otherwise.
 
 A thief who picks a door with no lock learns that it isn't locked, and **Pick lock** leaves that door's menu. A door that a party member holds shut with *hold portal* shows a **Held** badge in its row and a band across its line on the map, and a door the party knows is wizard locked shows a **Wizard locked** badge and a keyhole in the magic colour. **Open door** and **Force door** stay in the menu of a held door, because a character far above the caster can still force it, and the game says when it refuses. **Pick lock** leaves the menu of a door the party knows is wizard locked. A trap the referee disarms shows as **Trap disarmed**, and a trap the referee arms again is forgotten until a search finds it. A door the party knows belongs to a trapped room shows a trap mark on its line, **Trapped**, **Trap sprung**, or **Trap disarmed** in its row, and a line in its tooltip. The game doesn't say which side of the door is trapped, so the mark sits on the door itself. When the room's own **Trapped** or **Trap sprung** badge already shows the same state, the door's row leaves its badge out.
 
@@ -132,7 +153,7 @@ Items read by the names the party knows. A magic item the party hasn't identifie
 
 Switch tools from the left-hand tool rail or by pressing their single-letter shortcuts:
 
-- **Select and move** (`V`): Click adjacent squares to step, click doors or features to act, and drag to pan.
+- **Select and move** (`V`): Click adjacent squares to step, click a farther square to walk there (in a game with no referee), click doors or features to act, and drag to pan.
 - **Pan the map** (`H`): Drag the map freely without clicking cells or doors.
 - **Measure** (`R`): Drag from square to square to measure distance in squares and feet. Measurements appear only on your screen.
 - **Ping** (`P`): Click any spot to pulse a ring in your player color for everyone at the table (`Alt`+click or long-press works from any tool). A screen reader announces a ping from someone else, and names the level or the dungeon when the ping isn't on the level your map shows.

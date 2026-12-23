@@ -1,5 +1,13 @@
 import { useEffect, useLayoutEffect } from 'react';
-import { useActionLine, useCaller, useNoReferee, useShownMode, useTableSettings } from '@/app';
+import {
+  useActionLine,
+  useCaller,
+  useNoReferee,
+  useShortcut,
+  useShownMode,
+  useTableSettings,
+  useTableStore,
+} from '@/app';
 import { ActionBar, Avatar, StatusLine, Tooltip } from '@/ui';
 import { CombatActions, TacticalActions } from '@/features/combat';
 import { ExploreActions, messageDuration, useMapFeedback } from '@/features/explore';
@@ -50,8 +58,8 @@ function CallerStatus() {
 }
 
 /**
- * The line beside the actions: what just happened, such as a refusal, or what the control under the pointer does. It
- * stays mounted while it is empty, so a screen reader hears the next refusal. The newest of the two things that happened
+ * The line beside the actions: the walk under way with **Stop**, what just happened, such as a refusal, or what the
+ * control under the pointer does. It stays mounted while it is empty, so a screen reader hears the next refusal. The newest of the two things that happened
  * takes the line from the other.
  */
 function ActionLine() {
@@ -74,7 +82,28 @@ function ActionLine() {
     const timer = setTimeout(() => setNotice(null), messageDuration(notice));
     return () => clearTimeout(timer);
   }, [notice, setNotice]);
+  const walk = useTableStore((s) => s.walk);
+  const endWalk = useTableStore((s) => s.endWalk);
+  useShortcut({
+    id: 'explore.walk.stop',
+    keys: 'escape',
+    label: 'Stop',
+    group: 'Party',
+    enabled: walk !== null,
+    allowInInputs: true,
+    unlisted: true,
+    run: endWalk,
+  });
   const said = message?.text ?? notice;
+  if (walk !== null) {
+    return (
+      <div className={styles.actionLine}>
+        <StatusLine icon="footprints" announce="status" action={{ label: 'Stop', onClick: endWalk }}>
+          {walk.line}
+        </StatusLine>
+      </div>
+    );
+  }
   return (
     <div className={styles.actionLine}>
       <StatusLine announce={said === null ? 'none' : 'status'}>{said ?? hint}</StatusLine>

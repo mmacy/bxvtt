@@ -23,9 +23,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   - **Friends:** **Copy link** copies the invite link, and asks for your name first if you haven't chosen one. Each friend adds their own characters, and you can give them one of yours. The person who started the game can remove a friend from it.
   - **The rules:** Anyone in the game can change its rules until the adventure begins.
   - **The start:** Anyone with a character in the party can select **Begin the adventure**. If a friend who is there has no character yet, the page asks you to confirm.
+- **Walks in a game with no referee (`@bxvtt/web`):** Click a square that the party knows a way to, and the party walks there. **Go to** (`G`) lists the rooms, the stairs, and the way back to town, and `Shift+R` walks to the dungeon entrance. The walk ends at a new door, at anything new, when someone else acts, and when you select **Stop** or press `Esc`. **Treasure** moves to `Shift+G` in these games.
+- **Marks on stuck and locked doors (`@bxvtt/web`):** In a game with no referee, a door that the game refuses to open has a **Stuck** or **Locked** badge that everyone sees and a reload keeps.
 
 ### Changed
 
+- **Doors in a game with no referee (`@bxvtt/web`):** A step or click toward a closed door opens it and the party stays. The next one goes through.
+- **Shorter text while exploring (`@bxvtt/web`):** Refusals no longer list what to try next, the hint about moving one square at a time is gone, and tooltips on the map and the actions only name the control.
 - **The home page (`@bxvtt/web`):** **Open a link** takes the place of **Join a table**. **Referee a table** opens the form for a new table, and asks for your name if you haven't chosen one. The tables where you're the referee are under **Tables you referee**, and the ones where you play are under **Your games**.
 - **Dungeon settings (`@bxvtt/server`):** `GET /api/rules/tables/dungeon-design` needs no token, because a visitor chooses a setting before they have a profile.
 - **The room and the story have a column of their own (`@bxvtt/web`):** While you play, the room the party stands in and the story of the game share a column at the left of the screen. The room's text and list no longer cover the map. The story replaces the **Feed** tab. Collapse the column to give the map more space. On a phone, the room stays in the panel over the map, and the story is a tab.

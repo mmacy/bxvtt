@@ -318,24 +318,18 @@ test.describe('exploration', () => {
     expect(entries.slice(-2).map((entry) => entry.command_type)).toEqual(['open_door', 'move_party']);
 
     // The chapter house's north door is stuck. bxapi refuses to open it, the refusal shows beside the party as a
-    // blocked step's does with the door menu's way through, and the party stays put.
+    // blocked step's does, and the party stays put.
     await place(12, 9, 'south');
     await dungeonMap(sam.page).focus();
     await sam.page.keyboard.press('ArrowUp');
-    await expect(
-      sam.page.getByText('The door is stuck. To go through, choose Force door.', { exact: true }).first(),
-    ).toBeVisible();
+    await expect(sam.page.getByText('The door is stuck.', { exact: true }).first()).toBeVisible();
     await expectPartyAt(sam.page, 12, 9);
 
-    // The cellarer's store is locked, and Tinks can pick its lock.
+    // The cellarer's store is locked.
     await place(2, 18, 'south');
     await dungeonMap(sam.page).focus();
     await sam.page.keyboard.press('ArrowUp');
-    await expect(
-      sam.page
-        .getByText('The door is locked. To go through, choose Pick lock or Force door.', { exact: true })
-        .first(),
-    ).toBeVisible();
+    await expect(sam.page.getByText('The door is locked.', { exact: true }).first()).toBeVisible();
     await expectPartyAt(sam.page, 2, 18);
   });
 
@@ -768,12 +762,9 @@ test.describe('exploration', () => {
     await expect
       .poll(async () => (await sam.client.getGame(setup.table.id)).view.location)
       .toMatchObject({ level_number: 2 });
-    // The button's name is the level it shows, The Drowned Bell's second level. Its hover help says what it does.
+    // The button's name is the level it shows, The Drowned Bell's second level.
     const levelButton = mapOptions(sam.page).getByRole('button', { name: 'The Crypts' });
     await expect(levelButton).toBeVisible();
-    await levelButton.hover();
-    await expect(sam.page.getByRole('tooltip')).toHaveText('Choose which level the map shows');
-    await sam.page.mouse.move(0, 0);
 
     // Looking at the first level leaves the party where it is and offers a way back.
     await levelButton.click();

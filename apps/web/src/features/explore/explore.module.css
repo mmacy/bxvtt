@@ -1115,3 +1115,25 @@
   outline: none;
   box-shadow: var(--focus-ring-inset);
 }
+
+/* The way of a walk: a dot on each square, and a larger one where it ends. */
+.wayDot {
+  width: 0;
+  height: 0;
+}
+
+.wayDot::before {
+  position: absolute;
+  width: var(--space-1-5);
+  height: var(--space-1-5);
+  border-radius: var(--radius-pill);
+  background: var(--color-accent);
+  box-shadow: 0 0 0 1px var(--color-bg);
+  content: '';
+  transform: translate(-50%, -50%);
+}
+
+.wayEnd::before {
+  width: var(--space-3);
+  height: var(--space-3);
+}

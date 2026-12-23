@@ -154,7 +154,7 @@ export function LevelSwitcher({
             iconEnd="chevron-down"
             className={styles.levelButton}
             // While the label is cut off, the tooltip shows all of it.
-            tooltip={cut ? label : 'Choose which level the map shows'}
+            tooltip={cut ? label : undefined}
           >
             {label}
           </Button>
@@ -353,7 +353,7 @@ export function MinimapCard({ map, target, theme, facing }: MinimapCardProps) {
           theme={theme}
           width={184}
           height={128}
-          ariaLabel="Small map. Click or drag to move the map."
+          ariaLabel="Small map"
           className={styles.minimap}
         />
       </div>
@@ -395,7 +395,6 @@ export function LightIndicator({ text, short, lit, menu }: LightIndicatorProps) 
               variant="ghost"
               icon={lit ? 'torch' : 'moon'}
               className={look}
-              tooltip="Light or put out a torch or lantern"
               aria-label={`Light: ${text}`}
             >
               {short}

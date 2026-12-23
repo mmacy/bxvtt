@@ -6,7 +6,7 @@
  *   instead of a toast, so holding an arrow key against a wall stays calm.
  * - An accepted command that produced nothing the players can see, such as a failed lock pick, says so.
  */
-import type { Rejection } from '@bxvtt/shared/bxapi';
+import type { WalkStep } from '@bxvtt/shared/protocol';
 import { describeEvents, isPlayerVisible, type TextContext } from '@bxvtt/shared/text';
 import { useCallback, useEffect, useRef } from 'react';
 import {
@@ -19,6 +19,7 @@ import {
 } from '@/app';
 import { toast } from '@/ui';
 import { useMapFeedback } from './feedback';
+import { isPlainStep } from './plainStep';
 import { learnFromEvents, learnFromRefusal, useLoreStore } from './lore';
 
 export interface ExploreSendOptions {
@@ -31,11 +32,8 @@ export interface ExploreSendOptions {
   nothingText?: string;
   /** A held or repeated movement input, which the app drops while busy instead of queueing. */
   repeatable?: boolean;
-  /**
-   * A sentence to add after a refusal shown on the map, such as the way through a door that a step couldn't open,
-   * or `null` to show the refusal alone.
-   */
-  afterRefusal?: (rejections: readonly Rejection[]) => string | null;
+  /** The walk that the command is a step of. The line beside the actions says the walk, so the step says nothing more. */
+  walk?: WalkStep;
 }
 
 /** Commands whose result the map already shows, so no line appears beside the party. */
@@ -103,6 +101,7 @@ export function useExploreSend(): {
       const result = await innerSend(command, {
         display: onMap || onLine || options.feedback === 'inline' ? 'inline' : 'toast',
         repeatable: options.repeatable,
+        walk: options.walk,
       });
       if (before === null) return result;
       const { tableId } = store.getState();
@@ -118,8 +117,7 @@ export function useExploreSend(): {
           // A door's refusal can carry its author's words, such as what the door asks for, which it states in
           // full, as the door's menu does.
           const shown = command.command_type === 'open_door' ? refusal : firstSentence(refusal);
-          const next = options.afterRefusal?.(result.rejections) ?? null;
-          say(next === null ? shown : `${shown} ${next}`);
+          say(shown);
           const direction = command['direction'] ?? command['facing'];
           // A step that opens a door first bumps into the door that refused it.
           if (
@@ -133,6 +131,10 @@ export function useExploreSend(): {
         updateLore(tableId, sessionId, (lore) =>
           learnFromEvents(lore, result.result.events, location, command),
         );
+        // The map shows a door that opens, and the story tells the rest.
+        const shownAlready =
+          options.walk !== undefined || (noReferee && isPlainStep(result.result.events, () => false));
+        if (shownAlready) return result;
         if (!result.result.events.some((event) => isPlayerVisible(event))) {
           const nothing = options.nothingText ?? NOTHING_HAPPENS;
           if (noReferee) say(nothing, 'info');
@@ -141,6 +143,13 @@ export function useExploreSend(): {
           const line = outcomeLine(result.result.events, result.result.messages, ctxRef.current);
           if (line) say(line, 'info');
         }
+      } else if (
+        result.status === 'error' &&
+        noReferee &&
+        (onMap || onLine) &&
+        result.problem.code === 'rate_limited'
+      ) {
+        say(result.message);
       } else if (result.status === 'error' && (onMap || onLine)) {
         toast.error(result.problem.title, {
           description: result.problem.detail,

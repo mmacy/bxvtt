@@ -4,7 +4,7 @@
  * same rows.
  */
 import type { TransitionView } from '@bxvtt/shared/bxapi';
-import { directionLabel } from '@bxvtt/shared/text';
+import { directionLabel, doorStateLabel } from '@bxvtt/shared/text';
 import { useId, type ReactNode } from 'react';
 import {
   cachesNotEmptied,
@@ -36,6 +36,7 @@ import {
   cacheMoreEntries,
   cacheSnippet,
   doorEntries,
+  doorLoreText,
   doorsHere,
   featureUseEntry,
   guardedReason,
@@ -113,12 +114,8 @@ function Row({ icon, children, action }: RowProps) {
   );
 }
 
-const MENU_HELP = {
-  Door: 'Choose what to do with this door',
-} as const;
-
 /** One action as a button, or several as a menu. */
-function Actions({ entries, label }: { entries: MenuEntry[]; label: keyof typeof MENU_HELP }) {
+function Actions({ entries, label }: { entries: MenuEntry[]; label: string }) {
   const actionable = entries.filter((entry) => entry.type !== 'label' && entry.type !== 'separator');
   if (actionable.length === 0) return null;
   const [only] = actionable;
@@ -140,7 +137,7 @@ function Actions({ entries, label }: { entries: MenuEntry[]; label: keyof typeof
       align="end"
       items={entries}
       trigger={
-        <Button size="sm" variant="secondary" iconEnd="chevron-down" tooltip={MENU_HELP[label]}>
+        <Button size="sm" variant="secondary" iconEnd="chevron-down">
           {label}
         </Button>
       }
@@ -475,13 +472,14 @@ export function ThingsList({ things, blocked = null }: { things: Things; blocked
       {here.pile && <PileRow here={here} take={take} ctx={ctx} />}
       {doors.map((door) => {
         const name = directionLabel(door.direction).toLowerCase();
-        const entries = doorEntries(
-          ctx,
-          door.direction,
-          door,
-          doorLore[doorLoreKey(key, x, y, door.direction)],
+        const lore = doorLore[doorLoreKey(key, x, y, door.direction)];
+        const entries = doorEntries(ctx, door.direction, door, lore);
+        // In a game with no referee the badge says that the door is stuck or locked.
+        const mark = !noReferee || door.open ? null : lore?.locked ? 'locked' : lore?.stuck ? 'stuck' : null;
+        const known = doorLoreText(
+          mark === null ? lore : { ...lore, locked: undefined, stuck: undefined },
+          ctx.view.party,
         );
-        const known = entries.length > 1 && entries[1]?.type === 'label' ? entries[1].label : null;
         // The header's badge shows the room's trap, so the door's row shows the same state only once.
         const trap = door.trap !== null && door.trap !== here.roomTrap ? treasureTrapBadge(door.trap) : null;
         return (
@@ -491,10 +489,17 @@ export function ThingsList({ things, blocked = null }: { things: Things; blocked
             action={<Actions entries={entries.filter((entry) => entry.type !== 'label')} label="Door" />}
           >
             <span className={styles.sceneLine}>
-              <span>
+              {/* The strings give a screen reader the mark and the door as one name. */}
+              {mark && <span className={styles.srOnly}>{`${doorStateLabel(mark)} door to the ${name}`}</span>}
+              <span aria-hidden={mark ? true : undefined}>
                 A door to the {name} is{' '}
                 {door.open ? (door.wedged ? 'wedged open' : 'open') : door.wedged ? 'wedged shut' : 'closed'}.
               </span>
+              {mark && (
+                <span aria-hidden="true">
+                  <Badge tone="warning">{doorStateLabel(mark)}</Badge>
+                </span>
+              )}
               {door.held && <Badge tone="magic">Held</Badge>}
               {door.wizardLocked && <Badge tone="magic">Wizard locked</Badge>}
               {trap && (

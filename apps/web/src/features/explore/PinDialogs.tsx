@@ -85,7 +85,7 @@ export function NewPinDialog({ open, referee, onCancel, onSave }: NewPinDialogPr
       >
         <Field
           label="Note"
-          hint="Optional. Select the pin on the map to read it."
+          hint="Optional"
           error={tooLong ? `Keep notes under ${LIMITS.pinText} characters.` : undefined}
           aside={`${text.length} of ${LIMITS.pinText}`}
         >

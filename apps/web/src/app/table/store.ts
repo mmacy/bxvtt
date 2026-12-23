@@ -26,6 +26,7 @@ import type {
 } from '@bxvtt/shared/protocol';
 import { contextFromPlayerView, emptyContext, type TextContext } from '@bxvtt/shared/text';
 import { createStore, type StoreApi } from 'zustand/vanilla';
+import type { OwnWalk } from '../walk';
 
 /** Why the server removed this user from the table. */
 export type RemovedReason = ServerMessageOf<'removed'>['reason'];
@@ -55,6 +56,8 @@ export interface TableTransport {
   resync: () => void;
   /** Opens the connection again after it stopped because the game couldn't be loaded. */
   reconnect?: () => void;
+  /** Tells the friends in the game that this person's walk is over. */
+  walkOver?: () => void;
 }
 
 export interface TableData {
@@ -108,6 +111,8 @@ export interface TableData {
   pendingCommand: string | null;
   /** The `command_type` of each action waiting to send after the command in flight, oldest first. */
   queuedCommands: string[];
+  /** The walk that this browser is taking the party on, or `null`. Only in a game with no referee. */
+  walk: OwnWalk | null;
   /** The table's pending requests to rejoin as an existing member. Referees only; empty for a player. */
   rejoinRequests: RejoinRequestSummary[];
   /** Whether this client is saving or resolving a battle declaration. */
@@ -142,6 +147,10 @@ export interface TableActions {
   sendPing: (ping: MapPing) => void;
   /** Asks the server for a new snapshot. */
   resync: () => void;
+  /** Begins a walk. The steps come from the feature that has the map. */
+  beginWalk: (walk: OwnWalk) => void;
+  /** Ends this browser's walk, if there is one, where the party stands. A step that is on its way still arrives. */
+  endWalk: () => void;
   /** Tries the connection once more after it stopped because the game couldn't be loaded. */
   reconnect: () => void;
 }
@@ -180,6 +189,7 @@ export function initialTableData(tableId: string): TableData {
     baseTextContext: emptyContext(),
     pendingCommand: null,
     queuedCommands: [],
+    walk: null,
     rejoinRequests: [],
     pendingDeclaration: false,
     serverTimeOffsetMs: 0,
@@ -368,9 +378,10 @@ export function reduceServerMessage(
       return { connectionError: { code: message.code, detail: message.detail } };
     case 'rejoin_requests':
       return { rejoinRequests: message.requests };
-    // No screen shows any of these yet.
-    case 'activities':
     case 'walk_stopped':
+      return state.walk?.id === message.walk_id ? { walk: null } : {};
+    // No screen shows either of these yet.
+    case 'activities':
     case 'restore_question':
       return {};
   }
@@ -443,6 +454,14 @@ export function createTableStore(
     sendPing: (ping) => transport.sendPing(ping),
 
     resync: () => transport.resync(),
+
+    beginWalk: (walk) => set({ walk }),
+
+    endWalk: () => {
+      if (get().walk === null) return;
+      set({ walk: null });
+      transport.walkOver?.();
+    },
 
     reconnect: () => transport.reconnect?.(),
   }));

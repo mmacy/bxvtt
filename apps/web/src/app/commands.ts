@@ -9,11 +9,13 @@
  */
 import { isProblem } from '@bxvtt/shared/client';
 import type {
+  ActedFirst,
   CommandResult,
   DeclarationBody,
   DeclarationsState,
   Rejection,
   ResolveRoundResult,
+  WalkStep,
 } from '@bxvtt/shared/protocol';
 import {
   commandInfo,
@@ -53,6 +55,8 @@ export interface SendOptions {
    * queues it and sends it as soon as it can.
    */
   repeatable?: boolean;
+  /** The walk that the command is a step of. Any command without one ends this browser's walk. */
+  walk?: WalkStep;
 }
 
 /** Why the client didn't send a command. */
@@ -99,6 +103,15 @@ function slotWait(store: TableStore, now: number): number {
 /** The toast for a command built from a battle state that has moved on. */
 export const TACTICAL_CONFLICT = 'The battle moved on before your action arrived. Choose again.';
 
+/**
+ * Why the server refused a step of a walk that is over. A friend stopped the walk (`stoppedBy`), someone else acted for
+ * the party (`actedFirst`), or it ended in another way.
+ */
+export interface WalkOver {
+  stoppedBy: string | null;
+  actedFirst: ActedFirst | null;
+}
+
 /** What happened to a command. */
 export type SendResult =
   /** bxapi accepted it. The store already holds the new game state. */
@@ -112,7 +125,7 @@ export type SendResult =
       result: CommandResult;
     }
   /** The game moved on before the command arrived. The store has the new state. Let the user choose again. */
-  | { status: 'conflict' }
+  | { status: 'conflict'; walkOver?: WalkOver }
   /**
    * The client didn't send it. `reason` says why: another command is in flight (`busy`), the client is pacing
    * rapid commands (`throttled`), no game is running (`no_game`), the user may not send it (`not_allowed`), the
@@ -231,6 +244,7 @@ interface Waiting {
   key: string;
   command: GameCommand;
   display: RefusalDisplay;
+  walk: WalkStep | undefined;
   situation: Situation;
   queuedAt: number;
   ctx: { current: TextContext };
@@ -276,6 +290,7 @@ function transmit(
   command: GameCommand,
   display: RefusalDisplay,
   ctx: { current: TextContext },
+  walk?: WalkStep,
 ): Promise<SendResult> {
   const state = store.getState();
   const game = state.game;
@@ -286,7 +301,9 @@ function transmit(
   const run = async (): Promise<SendResult> => {
     store.setState({ pendingCommand: command.command_type });
     try {
-      const result = await getApi().sendCommand(state.tableId, command, game.revision);
+      const result = await (walk === undefined
+        ? getApi().sendCommand(state.tableId, command, game.revision)
+        : getApi().sendCommand(state.tableId, command, game.revision, walk));
       store.getState().receiveGame(result.game);
       if (!result.accepted) {
         const sentences = describeRejections(result.rejections, ctx.current, {
@@ -303,6 +320,19 @@ function transmit(
       }
       return { status: 'accepted', result };
     } catch (error) {
+      if (isProblem(error, 'walk_stopped')) {
+        await refreshGame(store);
+        const { stopped_by, acted_first } = error.problem;
+        return {
+          status: 'conflict',
+          walkOver: { stoppedBy: stopped_by ?? null, actedFirst: acted_first ?? null },
+        };
+      }
+      if (isProblem(error, 'revision_conflict') && walk !== undefined) {
+        // The walk says so itself, and only while it is on screen.
+        await refreshGame(store);
+        return { status: 'conflict' };
+      }
       if (isProblem(error, 'revision_conflict')) {
         const noReferee = state.table?.kind === 'no_referee';
         // At a table with a referee, a battle on the grid answers in its own words, because the player chose from a
@@ -369,7 +399,7 @@ function pump(store: TableStore, lane: Lane): void {
     }
     lane.queue.shift();
     takeSendSlot(store, now);
-    const sent = transmit(store, lane, head.key, head.command, head.display, head.ctx);
+    const sent = transmit(store, lane, head.key, head.command, head.display, head.ctx, head.walk);
     void sent.then(head.resolve);
     break;
   }
@@ -424,6 +454,8 @@ export function useSendCommand(): {
   const send = useCallback(
     async (command: GameCommand, options: SendOptions = {}): Promise<SendResult> => {
       const display = options.display ?? 'toast';
+      const { walk } = options;
+      if (walk === undefined) store.getState().endWalk();
       const lane = laneOf(store);
       if (store.getState().game === null) {
         const message = 'No game is running.';
@@ -442,14 +474,14 @@ export function useSendCommand(): {
             reason: 'throttled',
             message: 'Wait a moment before sending another action.',
           };
-        return transmit(store, lane, commandKey(command), command, display, ctxRef);
+        return transmit(store, lane, commandKey(command), command, display, ctxRef, walk);
       }
 
       const key = commandKey(command);
       if (lane.inFlight?.key === key) return lane.inFlight.promise;
       const twin = lane.queue.find((waiting) => waiting.key === key);
       if (twin) return twin.promise;
-      if (!busy && takeSendSlot(store)) return transmit(store, lane, key, command, display, ctxRef);
+      if (!busy && takeSendSlot(store)) return transmit(store, lane, key, command, display, ctxRef, walk);
       if (lane.queue.length >= MAX_QUEUED_COMMANDS) {
         const message = 'Several actions are still on their way. Wait a moment and try again.';
         if (display === 'toast') toast.info(message, { id: 'command-queue-full' });
@@ -463,6 +495,7 @@ export function useSendCommand(): {
         key,
         command,
         display,
+        walk,
         situation: situationOf(store, command.command_type),
         queuedAt: Date.now(),
         ctx: ctxRef,

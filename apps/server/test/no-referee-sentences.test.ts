@@ -638,7 +638,7 @@ describe('what a connection to a game with no referee hears', () => {
     expect(wait).toBeGreaterThan(0);
     expect(notice).toMatchObject({ code: 'rate_limited', refused: 'activity' });
     expect(notice?.detail).toBe(
-      `You're acting too quickly. Wait ${wait} ${wait === 1 ? 'second' : 'seconds'}, then try again.`,
+      `You're acting too quickly. Wait ${wait} ${wait === 1 ? 'second' : 'seconds'}.`,
     );
     bobs.connection.stopWalk(alice.id);
     await waitFor(() => errorsOf(bobs).some((error) => error.refused === 'stop_walk'));

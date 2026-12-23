@@ -36,6 +36,7 @@ import {
   usePartyDaylit,
   usePartyLight,
   useShownMode,
+  useTableStore,
   useTableStoreApi,
   useTableUser,
   useTextContext,
@@ -63,7 +64,7 @@ import {
   type ViewInset,
 } from '@/map';
 import { Button, Icon, StageLiveRegion, cx, usePageFits, type MenuEntry } from '@/ui';
-import { lightEntries, partyEdge } from './actions';
+import { lightEntries } from './actions';
 import { useShownClock } from '../table/clock';
 import { Darkness } from './Darkness';
 import { mapMenuEntries } from './contextMenu';
@@ -99,6 +100,9 @@ import { Projected } from './Projected';
 import { STROKE_WIDTH, useMapAnnotations } from './useMapAnnotations';
 import { useExploreSend } from './useExploreSend';
 import { useMoveParty } from './useMoveParty';
+import { routeOptions, useWalk } from './useWalk';
+import { aimAt, aimHint, type Aim } from './aim';
+import { findRoute } from './route';
 import { createPartyKeys, partyKey, type PartyKey, type PartyKeys } from './partyKeys';
 import { useMapAnnouncements } from './useMapAnnouncements';
 import styles from './explore.module.css';
@@ -146,6 +150,7 @@ export function MapStage() {
   const actions = useActionContext();
   const text = useTextContext();
   const playerText = usePlayerTextContext();
+  const store = useTableStoreApi();
   const { send } = useExploreSend();
   const { send: sendReferee } = useSendRefereeCommand();
   const sendPing = useSendPing();
@@ -285,6 +290,9 @@ export function MapStage() {
     [moveParty, offLevel, setViewedLevel],
   );
   const move = useCallback((direction: Direction) => void step(direction, true), [step]);
+  const { walkTo, stop: stopWalk } = useWalk();
+  const walk = useTableStore((s) => s.walk);
+  useEffect(() => stopWalk, [stopWalk]);
   // The live region reads the new facing after a turn from the keyboard, and gives way to the next map message.
   const [facingNote, setFacingNote] = useState<string | null>(null);
   const turn = useCallback(
@@ -388,11 +396,12 @@ export function MapStage() {
               }),
           pin: (point) => setNewPin(point),
           move,
+          opensOnly: noReferee,
         },
       });
       setMenu({ at, items });
     },
-    [map, actions, doors, refereeMenu, ping, move, alone],
+    [map, actions, doors, refereeMenu, ping, move, alone, noReferee],
   );
   // Keys on the focused map: move, turn, and the context menu. They run before the map's own pan keys.
   const openPartyMenu = useCallback(() => {
@@ -415,7 +424,6 @@ export function MapStage() {
   });
   // The arrow keys read the facing and the mode from the store when each press sends, so a press that waited behind
   // a turn uses the facing the turn left.
-  const store = useTableStoreApi();
   const partyKeys = useRef<PartyKeys | null>(null);
   const pressKey = useCallback(
     (key: PartyKey, repeat: boolean) => {
@@ -550,24 +558,52 @@ export function MapStage() {
   /** A click on something at a cell: the party's cell opens its actions, a neighbour steps there. */
   const clickAt = (x: number, y: number, target: MapTarget, screen: Point, world: Point) => {
     if (onParty(x, y)) {
+      stopWalk();
       openMenu(target, screen, world);
       return;
     }
     const direction = directionTo(x, y);
-    if (direction && canMove) move(direction);
+    if (noReferee) act(target);
+    else if (direction && canMove) move(direction);
   };
-  /** Says in the line beside the actions what a click on the square under the pointer does. */
-  const hintAt = (target: MapTarget | null) => {
-    if (!noReferee) return;
-    const direction = target?.kind === 'cell' ? target.direction : null;
-    const steps =
-      direction !== null &&
-      canMove &&
-      tool === 'select' &&
-      view !== null &&
-      partyEdge(view, direction)?.kind !== 'door';
-    setHint(steps ? `Step ${direction}.` : null);
+  // What a click does in a game with no referee, and the way it takes.
+  const [pointed, setPointed] = useState<MapTarget | null>(null);
+  const [tapped, setTapped] = useState<string | null>(null);
+  const aimed = (target: MapTarget | null): Aim | null =>
+    noReferee && canMove && tool === 'select' && view !== null && partyShown && target !== null
+      ? aimAt(view, target, routeOptions(store))
+      : null;
+  const aim = aimed(pointed);
+  // On a phone the first tap on a square shows the way, and a second one on it walks there.
+  const asks = compact && aim?.kind === 'walk' && aim.key === tapped;
+  const act = (target: MapTarget) => {
+    const next = aimed(target);
+    stopWalk();
+    setPointed(target);
+    if (next === null) return;
+    if (next.kind !== 'walk') {
+      setTapped(null);
+      move(next.direction);
+      return;
+    }
+    if (compact && tapped !== next.key) {
+      setTapped(next.key);
+      return;
+    }
+    setTapped(null);
+    walkTo(next.place);
   };
+  const way = (
+    walk !== null
+      ? view === null || !partyShown
+        ? []
+        : (findRoute(view, walk.goals, routeOptions(store)) ?? [])
+      : aim?.kind === 'walk' && (!compact || asks)
+        ? aim.route
+        : []
+  ).map((step) => step.to);
+  const hint = compact && !asks ? null : aimHint(aim, asks);
+  useEffect(() => setHint(hint), [hint, setHint]);
   useEffect(() => () => setHint(null), [setHint]);
   // Light and darkness on the party's level.
   const light = useMemo(() => (view ? partyLight(view) : { lights: [], darkness: false }), [view]);
@@ -731,11 +767,7 @@ export function MapStage() {
       pins: annotations.pins,
       records: annotations.pinRecords,
       partyHere: partyShown,
-      partyReason: partyOffLevelReason(offLevel && partyLevel !== null, 'this level'),
-      mayRemove: (pin) => {
-        const record = annotations.pinRecords.get(pin.id);
-        return record !== undefined && annotations.mayErase(record.author_id);
-      },
+      partyReason: partyOffLevelReason('this level'),
       onShow: (pin) => {
         setFollow(false);
         mapRef.current?.panTo({ x: pin.x, y: pin.y });
@@ -763,8 +795,7 @@ export function MapStage() {
         <div className={styles.offLevel}>
           <Icon name="ruler" size={14} />
           <span className={measureText ? styles.measureDistance : undefined}>
-            {measureText ??
-              'Point at a square to measure. Click or press Enter to keep the measurement, or Escape to cancel.'}
+            {measureText ?? 'Point at a square to measure. Click to keep it.'}
           </span>
         </div>
       )}
@@ -806,22 +837,29 @@ export function MapStage() {
         moveKeysHelp={MOVE_KEYS_HELP}
         ariaLabel={ariaLabel}
         className={styles.map}
-        onHover={hintAt}
+        onHover={setPointed}
         onCellClick={(target, info) => {
           if (onParty(target.x, target.y)) {
+            stopWalk();
             openMenu(target, info.screen, info.world);
+            return;
+          }
+          if (noReferee) {
+            act(target);
             return;
           }
           // A click past a wall beside the party still sends the step, so bxapi's refusal says what is in the way.
           const party = map?.party ?? null;
           const direction = party && directionBetween([party.x, party.y], [target.x, target.y]);
           if (direction && canMove) move(direction);
-          else if (target.floor && canMove && partyShown)
-            say('Move one square at a time. Click a square next to the party.', 'info');
         }}
         onEdgeClick={(target, info) => {
           if (target.edge.kind === 'passage' && target.direction && canMove) {
             move(target.direction);
+            return;
+          }
+          if (noReferee) {
+            if (target.edge.kind === 'door') act(target);
             return;
           }
           if (target.edge.kind === 'door') {
@@ -836,6 +874,7 @@ export function MapStage() {
           clickAt(target.transition.x, target.transition.y, target, info.screen, info.world);
         }}
         onPartyClick={(target, info) => {
+          stopWalk();
           openMenu(target, info.screen, info.world);
         }}
         onPinClick={(target) => setPinShown(target.pin.id)}
@@ -880,6 +919,15 @@ export function MapStage() {
 
       <Projected map={mapRef}>
         {partyShown && map?.layer === 'player' && party && <Darkness dark={dark} x={party.x} y={party.y} />}
+        {way.map(([x, y], index) => (
+          <span
+            key={`${x},${y}`}
+            className={cx(styles.wayDot, index === way.length - 1 && styles.wayEnd)}
+            data-way-dot=""
+            data-wx={x + 0.5}
+            data-wy={y + 0.5}
+          />
+        ))}
         {party && bump && (
           <div key={bump.id} className={styles.bumpAnchor} data-wx={party.x + 0.5} data-wy={party.y + 0.5}>
             <span className={cx(styles.bumpRing, styles[`bumpRing-${bump.direction}`])} />
@@ -1021,7 +1069,7 @@ export function MapStage() {
             follow={follow}
             onFollowChange={setFollow}
             partyShown={partyShown}
-            partyReason={partyOffLevelReason(offLevel && partyLevel !== null)}
+            partyReason={partyOffLevelReason()}
           />
           {bottomFree && minimapOpen && (
             <div ref={minimapRef} inert={covered.minimap}>

@@ -490,7 +490,7 @@ function textForReason(problem: Problem): ProblemText | null {
     case 'acting_fast':
       return seconds === undefined
         ? null
-        : { title: "You're acting too quickly", detail: `Wait ${count(seconds, 'second')}, then try again.` };
+        : { title: "You're acting too quickly", detail: `Wait ${count(seconds, 'second')}.` };
     // Waiting changes neither of the next two, so each reads as it does before the limit.
     case 'return_link_invalid':
       return FIXED.return_link_invalid ?? null;

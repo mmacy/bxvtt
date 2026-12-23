@@ -330,7 +330,7 @@ describe('describeProblem in a game with no referee', () => {
       "You're rolling too quickly",
       'Wait 12 seconds, then roll again.',
     ]);
-    expect(wait('acting_fast', 1)).toEqual(["You're acting too quickly", 'Wait 1 second, then try again.']);
+    expect(wait('acting_fast', 1)).toEqual(["You're acting too quickly", 'Wait 1 second.']);
     expect(wait('return_link_fast', 61)).toEqual([
       'Too many sign-ins in a short while',
       'Wait 2 minutes, then open your return link again.',
