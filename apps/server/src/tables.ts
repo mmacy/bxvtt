@@ -977,22 +977,29 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
           tables.words(tableId, 'A game is in progress at this table.', 'A game is in progress.'),
         );
       if (phase === 'lobby') throw tables.noGame(tableId);
-      const existing = tables.nextGame(tableId, user.id);
-      if (existing !== null && tables.phase(existing) !== 'finished')
-        return reply.status(200).send(tables.detailFor(existing, user.id));
+      const next = strOrNull(tables.row(tableId) ?? { next_table_id: null }, 'next_table_id');
+      const open = next !== null && tables.phase(next) !== 'finished';
+      if (open && tables.roleOf(next, user.id) !== null)
+        return reply.status(200).send(tables.detailFor(next, user.id));
       requireHostKey(ctx, request, body.host_key, KEY_FOR_A_GAME);
-      const others = tables
-        .people(tableId)
-        .map((person) => person.user_id)
-        .filter((userId) => userId !== user.id);
-      if (others.length > 0) requireName(ctx, user);
       const old = tables.row(tableId) ?? {};
       const adventureId = str(old, 'adventure_id');
       // The adventure of a person's own stays while this game refers to it, even one the person removed.
       if (ctx.personalAdventures.ofGame(tableId) === null) await ctx.adventures.serverAdventure(adventureId);
+      // Someone may have left during the wait. Nothing waits from here on.
+      tables.requireMember(tableId, user);
+      // Someone who left the next game, or was removed from it, starts one of their own. The people who play the next
+      // game stay out of it, or anyone could put them into one game after another.
+      const others = open
+        ? []
+        : tables
+            .people(tableId)
+            .map((person) => person.user_id)
+            .filter((userId) => userId !== user.id);
+      if (others.length > 0) requireName(ctx, user);
       requireRoom(user, true);
       const id = tables.create(str(old, 'name'), user, tables.settings(tableId), { adventureId, others });
-      ctx.db.run('UPDATE tables SET next_table_id = ? WHERE id = ?', id, tableId);
+      if (!open) ctx.db.run('UPDATE tables SET next_table_id = ? WHERE id = ?', id, tableId);
       request.log.info({ table: id, after: tableId, user: user.id }, 'game started again');
       tables.broadcastTable(tableId);
       return reply.status(201).send(tables.detailFor(id, user.id));

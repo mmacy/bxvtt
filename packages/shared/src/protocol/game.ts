@@ -183,8 +183,9 @@ export const LastStanding = z.strictObject({
   /** The members of that kind who stand, in marching order. */
   member_ids: z.array(MemberId),
   /**
-   * The retainers whom `promote_retainer` makes player characters now. Empty in a fight, because the game service
-   * accepts it only in town and while exploring.
+   * The retainers whom `promote_retainer` makes player characters now, as the game service says. It accepts that only in
+   * town and while exploring, and only for a retainer whose employer is dead, so a retainer whose employer is turned to
+   * stone isn't here.
    */
   may_play_on: z.array(MemberId),
 });

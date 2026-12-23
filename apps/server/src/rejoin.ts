@@ -170,6 +170,9 @@ export class RejoinService {
     this.takeInviteAttempt(request);
     const body = parseBody(RejoinLookupRequest, request);
     const table = this.tableFor(body.invite_code);
+    const game = this.ctx.tables.isRefereed(table.id) ? null : await this.invitedGame(table.id);
+    // The code may have stopped working while the server read the adventure.
+    if (game !== null) this.tableFor(body.invite_code);
     const online = new Set(this.ctx.hub.presence(table.id).online);
     return {
       table_name: table.name,
@@ -179,7 +182,7 @@ export class RejoinService {
         .filter((member) => !online.has(member.user_id))
         .filter((member) => this.approvers(table.id, member.user_id, false).length > 0)
         .map((member) => ({ user_id: member.user_id, name: member.name, color: member.color })),
-      ...(this.ctx.tables.isRefereed(table.id) ? {} : { game: await this.invitedGame(table.id) }),
+      ...(game === null ? {} : { game }),
     };
   }
 

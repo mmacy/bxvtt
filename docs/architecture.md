@@ -222,7 +222,7 @@ The game is won in the mode `victory` and lost in the mode `game_over`. It's als
 
 | `kind` | Who stands | The game |
 | --- | --- | --- |
-| `retainer` | A retainer who isn't deserting | Goes on. `may_play_on` lists the retainers whom `promote_retainer` makes player characters now. It's empty in a fight. |
+| `retainer` | A retainer who isn't deserting | Goes on. `may_play_on` lists the retainers whom `promote_retainer` makes player characters now, as `bxapi` states in `promote_rejections`. It's empty in a fight, and leaves out a retainer whose employer is turned to stone. |
 | `companion` | A companion, and no loyal retainer | Goes on. A companion can't be promoted. In town, a person can add a character. |
 | `deserters` | Only deserting retainers | Finished, and lost. |
 
@@ -238,7 +238,7 @@ A person can create a profile with no name and play alone, and the profile's `na
 
 ### Starting again
 
-`POST /api/tables/{table_id}/again` makes a new game after a finished one, with the same adventure, rules, and people, and an empty roster. Any member may send it, and becomes the starter of the new game. The finished game stays as it is, and `tables.next_table_id` refers to the new one. Every member of both games then receives `next_game` in the finished game's `table` message, so an open end screen can offer the new game. A second request answers with the same new game until that game is finished too.
+`POST /api/tables/{table_id}/again` makes a new game after a finished one, with the same adventure, rules, and people, and an empty roster. Any member may send it, and becomes the starter of the new game. The finished game stays as it is, and `tables.next_table_id` refers to the new one. Every member of both games then receives `next_game` in the finished game's `table` message, so an open end screen can offer the new game. A second request from someone in the new game answers with that game until it's finished too. Someone who left the new game, or was removed from it, gets a game with nobody else in it, and `next_table_id` stays as it is, so nobody can put people into one game after another.
 
 The request takes the finished game's lock. While it runs, nobody can delete that game, so an adventure that its owner removed keeps its document until the new game refers to it.
 

@@ -240,6 +240,27 @@ describe('a game with no player character left', () => {
     expect(promoted.last_standing).toBeNull();
   });
 
+  it('counts a member turned to stone as the game service does', async () => {
+    const id = await begin(5);
+    const { id: retainer } = await hire(id);
+    const petrify = (character_id: string) =>
+      force(id, { command_type: 'set_member_condition', character_id, condition: 'petrified' });
+    await petrify(ODO);
+    await petrify(WREN);
+    // The game service promotes a retainer only when the employer is dead.
+    expect((await alice.client.getGame(id)).last_standing).toEqual({
+      kind: 'retainer',
+      member_ids: [retainer],
+      may_play_on: [],
+    });
+    expect((await alice.client.getTable(id)).phase).toBe('playing');
+    await petrify(retainer);
+    expect(await listed(alice, id)).toMatchObject({
+      phase: 'finished',
+      game: { mode: 'game_over', result: 'lost' },
+    });
+  });
+
   it('offers no retainer in a fight', async () => {
     const id = await begin(5);
     const { id: retainer } = await hire(id);
@@ -275,6 +296,7 @@ describe('a game with no player character left', () => {
     // With this seed the retainer fails the loyalty check that follows the employer's death.
     const id = await begin(2);
     const { id: retainer } = await hire(id);
+    const save = await alice.client.createSave(id, 'In town');
     const ws = await connect(server, bob, id);
     for (const member of [ODO, WREN]) await kill(id, member);
     // The game service doesn't end the game here.
@@ -285,6 +307,9 @@ describe('a game with no player character left', () => {
     expect(await listed(alice, id)).toMatchObject({ phase: 'finished', game: { result: 'lost' } });
     await received(ws, 'table', (message) => message.table.phase === 'finished');
     ws.close();
+    await server.server.ctx.game.saves.restore(id, await alice.client.me(), save.id);
+    expect(await listed(alice, id)).toMatchObject({ phase: 'playing', game: { result: null } });
+    expect((await alice.client.getGame(id)).last_standing).toBeNull();
   });
 });
 
@@ -374,6 +399,9 @@ describe('a person with no name', () => {
     expect((await refused(client.createTable({ name: 'Mine' }))).code).toBe('name_required');
     await client.updateMe({ name: 'Eve' });
     expect((await client.joinTable(invite_code)).members).toHaveLength(2);
+    // Nobody goes back to having no name.
+    for (const name of ['', '  '])
+      expect((await refused(client.updateMe({ name }))).code).toBe('validation_error');
   });
 });
 
@@ -412,7 +440,26 @@ describe('starting again', () => {
 
     await bob.client.deleteTable(first.id);
     expect((await alice.client.getTable(id)).next_game).toBeNull();
-    expect((await alice.client.startAgain(id)).id).not.toBe(first.id);
+    // Two people press at once.
+    const [third, fourth] = await Promise.all([alice.client.startAgain(id), bob.client.startAgain(id)]);
+    expect(third.id).not.toBe(first.id);
+    expect(fourth.id).toBe(third.id);
+  });
+
+  it('puts nobody into another game for someone who is no longer in the next one', async () => {
+    const id = await begin();
+    for (const member of [WREN, ODO]) await kill(id, member);
+    const next = await bob.client.startAgain(id);
+    await bob.client.removeMember(next.id, alice.id);
+    expect((await alice.client.getTable(id)).next_game).toBeNull();
+    const before = (await bob.client.listTables()).items.length;
+    const own = await alice.client.startAgain(id);
+    expect(own.id).not.toBe(next.id);
+    expect(own.members.map((member) => member.user_id)).toEqual([alice.id]);
+    await alice.client.leaveTable(own.id);
+    await alice.client.startAgain(id);
+    expect((await bob.client.listTables()).items).toHaveLength(before);
+    expect((await bob.client.getTable(id)).next_game?.table_id).toBe(next.id);
   });
 
   it('plays an adventure that its owner removed, after the old game is deleted', async () => {
@@ -503,6 +550,27 @@ describe('the host key', () => {
       const again = await eve.client.startAgain(game.id, { host_key: 'schlüssel 1' });
       // Somebody with the key did it already.
       expect((await fay.client.startAgain(game.id)).id).toBe(again.id);
+    } finally {
+      await guarded.close();
+    }
+  });
+
+  it('counts a wrong key against every request that takes one', async () => {
+    const guarded = await startServer(
+      { hostKey: 'right', rateLimits: { failedHostKey: { capacity: 2, windowMs: 600_000 } } },
+      { 'mill.json': millFile },
+    );
+    try {
+      const { client } = await createUser(guarded, 'Eve');
+      const file: unknown = JSON.parse(millFile);
+      for (let guess = 0; guess < 2; guess += 1)
+        expect((await refused(client.addPlayableAdventure(file, 'wrong'))).code).toBe('host_key_required');
+      for (const request of [
+        client.addPlayableAdventure(file, 'right'),
+        client.rollPlayableAdventure({ town: 'Hollin' }, 'right'),
+        client.createTable({ kind: 'no_referee', adventure_id: MILL, host_key: 'right' }),
+      ])
+        expect((await refused(request)).code).toBe('rate_limited');
     } finally {
       await guarded.close();
     }

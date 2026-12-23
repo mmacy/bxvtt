@@ -131,7 +131,7 @@ Both causes reach every member with the same code and `detail`, and neither name
 | `GET /tables/{t}` | `getTable(tableId)` | Table member | `TableDetail`, with `invite_code` for a referee, and for every member of a game with no referee who has a name |
 | `PATCH /tables/{t}` | `updateTable(tableId, body)` | Referee. In a game with no referee, any member before the start, and only `ruleset`, `ability_score_rerolls`, and `sub_par_restart`. | `TableDetail`. See [Table rules](#table-rules) for the ruleset settings. |
 | `DELETE /tables/{t}` | `deleteTable(tableId)` | Referee, or the starter of a game with no referee | `204` |
-| `POST /tables/{t}/again` | `startAgain(tableId, body?)` | Any member of a finished game with no referee (`host_key` required when configured) | `201` `TableDetail` of a new game with the same adventure, rules, and people. `200` with the game that someone already made this way, which needs no key. |
+| `POST /tables/{t}/again` | `startAgain(tableId, body?)` | Any member of a finished game with no referee (`host_key` required when configured) | `201` `TableDetail` of a new game with the same adventure, rules, and people. `200` with the game that someone already made this way, which needs no key. A user who left that game, or was removed from it, gets a new game with nobody else in it. |
 | `POST /tables/{t}/invite-code` | `regenerateInviteCode(tableId)` | Referee, or any member of a game with no referee | `RefereeTableDetail` |
 | `POST /join` | `joinTable(code)` | User (rate-limited) | `TableDetail` |
 | `POST /tables/{t}/leave` | `leaveTable(tableId)` | Table member (except sole referee while others remain) | `204` |

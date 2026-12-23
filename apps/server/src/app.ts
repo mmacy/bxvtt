@@ -80,7 +80,7 @@ function nestingDepth(value: unknown): number {
  */
 export async function createServer(config: Config): Promise<Server> {
   const app = Fastify({
-    logger: { level: config.logLevel, redact: ['req.headers.authorization'] },
+    logger: { level: config.logLevel, redact: ['req.headers.authorization', 'req.headers["x-host-key"]'] },
     bodyLimit: LIMITS.jsonBodyBytes,
     logController: new LogController({ disableRequestLogging: true }),
     requestIdHeader: false,
