@@ -502,6 +502,58 @@ describe('what the people in a game with no referee see of each other', () => {
     });
   });
 
+  describe('a restore', () => {
+    /** Alice asks to restore a save, and Bob agrees. */
+    const restore = async (id: string, saveId: string): Promise<void> => {
+      const before = (await alice.client.getGame(id)).session_id;
+      const { question } = await alice.client.askToRestore(id, saveId);
+      await bob.client.answerRestore(id, question?.id ?? '', 'agree');
+      expect((await alice.client.getGame(id)).session_id).not.toBe(before);
+    };
+
+    it('ends a walk, although the party is on the same level again', async () => {
+      const { id, bobs } = await inTheMill();
+      const save = await alice.client.createSave(id, 'In the mill');
+      const walk = walkTo({ kind: 'way_out' });
+      const { revision } = await alice.client.sendCommand(id, WEST, undefined, walk);
+      await waitFor(() => shown(bobs).length === 1);
+      await restore(id, save.id);
+      await waitFor(() => shown(bobs).length === 0);
+      const late = await problemOf(alice.client.sendCommand(id, WEST, undefined, walk));
+      expect(late.code).toBe('walk_stopped');
+      expect(late).not.toHaveProperty('stopped_by');
+      const old = await problemOf(alice.client.sendCommand(id, WEST, revision));
+      expect(old.code).toBe('revision_conflict');
+      expect(old).not.toHaveProperty('acted_first');
+      expect((await alice.client.sendCommand(id, WEST)).accepted).toBe(true);
+    });
+
+    it('ends the notice of a place, although the party is in town again', async () => {
+      const { id, alices, bobs } = await inTown();
+      const save = await alice.client.createSave(id, 'In town');
+      bobs.connection.sendActivity(TEMPLE);
+      await waitFor(() => shown(alices).length === 1);
+      await restore(id, save.id);
+      await waitFor(() => shown(alices).length === 0);
+      // Bob's page is still open, and says so again.
+      bobs.connection.sendActivity(TEMPLE);
+      await waitFor(() => shown(alices).length === 1);
+    });
+
+    it('makes a refusal news again, at the same revision', async () => {
+      const { id, bobs } = await inTown();
+      const { revision } = await alice.client.getGame(id);
+      const save = await alice.client.createSave(id, 'In town');
+      for (let i = 0; i < 2; i += 1) await alice.client.sendCommand(id, NORTH);
+      await waitFor(() => refusals(bobs).length === 1);
+      await restore(id, save.id);
+      expect((await alice.client.getGame(id)).revision).toBe(revision);
+      for (let i = 0; i < 2; i += 1) await alice.client.sendCommand(id, NORTH);
+      await settled(bobs);
+      expect(refusals(bobs)).toHaveLength(2);
+    });
+  });
+
   it('tells a person whose act came second who acted first', async () => {
     const { id } = await inTheMill();
     const { revision } = await alice.client.getGame(id);

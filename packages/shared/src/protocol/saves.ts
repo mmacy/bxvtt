@@ -1,5 +1,7 @@
 import { z } from 'zod';
 import { LIMITS, SaveId, Timestamp, UserId, displayString } from './common';
+import { GameState } from './game';
+import { ProblemCodeSchema } from './problems';
 
 /** A saved game of the table. `autosave` marks a save the server made by itself. */
 export const SaveEntry = z.object({
@@ -40,3 +42,73 @@ export const RenameSaveRequest = z.strictObject({
 });
 /** Body of `PATCH /api/tables/{table_id}/saves/{save_id}`. */
 export type RenameSaveRequest = z.infer<typeof RenameSaveRequest>;
+
+/**
+ * A question to the people in a `no_referee` game: someone wants to restore a save, and everyone else who is here has
+ * to agree. Play goes on while it is open. The server holds it in memory, one for each game, so a restart ends it.
+ */
+export const RestoreQuestion = z.strictObject({
+  id: z.string(),
+  /** The save that the person wants to restore. */
+  save: SaveEntry,
+  /** Who asked. Only they take the question back. */
+  user_id: UserId,
+  asked_at: Timestamp,
+  /** When the question ends by itself. */
+  ends_at: Timestamp,
+  /**
+   * Who hasn't answered, of the people whom the question waits for. Someone who becomes away or leaves drops off the
+   * list, and someone who was asked is on it again once they are back. Someone who is away only because a round or the
+   * party waited for them stays on it for the first 2 minutes. When it is empty, the server restores the save.
+   */
+  waiting: z.array(UserId),
+  /** Who agreed. */
+  agreed: z.array(UserId),
+});
+/** A question to the people in a `no_referee` game about restoring a save. */
+export type RestoreQuestion = z.infer<typeof RestoreQuestion>;
+
+/** How a {@link RestoreQuestion} ended. */
+export const RestoreQuestionEnd = z.strictObject({
+  id: z.string(),
+  /** Who asked. */
+  user_id: UserId,
+  /**
+   * - `restored`: the save, or another one, was restored. `by_user_id` is who asked for it.
+   * - `refused`: `by_user_id` wants to keep playing.
+   * - `withdrawn`: the person who asked took the question back, or left the game.
+   * - `lapsed`: the time ran out. `unanswered` lists who was here and didn't answer.
+   * - `failed`: everyone agreed and the restore failed, or somebody deleted the save, so nothing changed. `problem` says why.
+   */
+  reason: z.enum(['restored', 'refused', 'withdrawn', 'lapsed', 'failed']),
+  by_user_id: UserId.nullable(),
+  unanswered: z.array(UserId),
+  problem: z.strictObject({ code: ProblemCodeSchema, detail: z.string() }).nullable(),
+});
+/** How a {@link RestoreQuestion} ended. */
+export type RestoreQuestionEnd = z.infer<typeof RestoreQuestionEnd>;
+
+/**
+ * Response of `POST /api/tables/{table_id}/saves/{save_id}/restore` in a `no_referee` game. When nobody else has to agree,
+ * the server restores the save and answers 201 with `game`. Otherwise it asks the others and answers 202 with `question`.
+ * At a `refereed` table the response is the {@link GameState} itself.
+ */
+export const RestoreAnswer = z.strictObject({
+  game: GameState.nullable(),
+  question: RestoreQuestion.nullable(),
+});
+/** Response of a request to restore a save in a `no_referee` game. */
+export type RestoreAnswer = z.infer<typeof RestoreAnswer>;
+
+/**
+ * Body of `POST /api/tables/{table_id}/restore-question/{question_id}/answer`. The person who asked sends `withdraw`, and
+ * anyone else who is here sends `agree` or `refuse`.
+ */
+export const AnswerRestoreRequest = z.strictObject({ answer: z.enum(['agree', 'refuse', 'withdraw']) });
+/** Body of an answer to a {@link RestoreQuestion}. */
+export type AnswerRestoreRequest = z.infer<typeof AnswerRestoreRequest>;
+
+/** Response of an answer: the question as it is now, or `null` when the answer ended it. */
+export const RestoreQuestionResponse = z.strictObject({ question: RestoreQuestion.nullable() });
+/** Response of an answer to a {@link RestoreQuestion}. */
+export type RestoreQuestionResponse = z.infer<typeof RestoreQuestionResponse>;

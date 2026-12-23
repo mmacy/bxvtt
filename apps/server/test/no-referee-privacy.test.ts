@@ -92,7 +92,8 @@ const ROUTES: Record<string, 'member' | 'starter' | 'referee'> = {
   'POST /api/tables/:tableId/saves': 'member',
   'PATCH /api/tables/:tableId/saves/:saveId': 'member',
   'DELETE /api/tables/:tableId/saves/:saveId': 'member',
-  'POST /api/tables/:tableId/saves/:saveId/restore': 'referee',
+  'POST /api/tables/:tableId/saves/:saveId/restore': 'member',
+  'POST /api/tables/:tableId/restore-question/:questionId/answer': 'member',
   'GET /api/tables/:tableId/saves/:saveId/document': 'referee',
   'GET /api/tables/:tableId/feed': 'member',
   'POST /api/tables/:tableId/feed': 'member',
@@ -179,6 +180,7 @@ const FRAMES: Record<ServerMessage['type'], boolean> = {
   rejoin_requests: false,
   activities: true,
   walk_stopped: true,
+  restore_question: true,
 };
 
 /** The parts of a marked adventure file that the test breaks. */
@@ -494,10 +496,16 @@ describe('what the members of a game with no referee receive', () => {
       expect(forReferee).toContain(MARKER + field);
     }
 
-    const restored = await throughRouteOrService(
-      () => alice.client.restoreSave(tableId, save.id),
-      () => server.server.ctx.game.saves.restore(tableId, aliceUser, save.id),
-    );
+    // Bob refuses the first question and agrees to the second.
+    const first = await alice.client.askToRestore(tableId, save.id);
+    await bob.client.answerRestore(tableId, first.question?.id ?? '', 'refuse');
+    const second = await alice.client.askToRestore(tableId, save.id);
+    await bob.client.answerRestore(tableId, second.question?.id ?? '', 'agree');
+    expect((await alice.client.getGame(tableId)).mode).toBe('encounter');
+    // With Bob away, Alice restores at once, and the answer is the game.
+    await bob.client.setAway(tableId, true);
+    const { game: restored } = await alice.client.askToRestore(tableId, save.id);
+    await bob.client.setAway(tableId, false);
     expect(restored).toMatchObject({ mode: 'encounter', referee: null });
     expect(restored).not.toHaveProperty('started_unread');
 

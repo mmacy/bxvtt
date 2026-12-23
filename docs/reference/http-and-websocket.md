@@ -150,6 +150,8 @@ A table in play needs its `bxapi` session for its game state, so the server can'
 - **`bxapi_unavailable`, closed with `try_again_later`:** The server can't reach `bxapi` right now. This ends by itself when `bxapi` answers again, and `TableConnection` keeps reconnecting.
 - **`game_missing`, closed with `game_missing`:** `bxapi` answered that it has no such session, for example because its database was reset. Waiting doesn't help, so `TableConnection` stops with the close reason `game_missing`, and calling `connect()` again tries once more. The server records it, and `GameSummary.missing` is `true` in `GET /tables` and `GET /tables/{t}` until a referee ends the game or `bxapi` has the session again. Game requests answer `410 game_missing`. A server that holds the game in memory learns of the loss with the next action, and then closes every connection of the table with `resync`, so open screens reconnect and hear why.
 
+In a game with no referee, `game_missing` doesn't close the socket. The server sends a `snapshot` with `game: null` and `table.game.missing: true`, so the members stay connected and can restore a save. When `bxapi` has the session again, or a restore replaces it, every member receives the new `table` and `game`.
+
 Both causes reach every member with the same code and `detail`, and neither names the session or `bxapi`'s answer. The table routes that don't need the session still work in both cases: `GET /tables/{t}`, `POST /tables/{t}/leave`, `DELETE /tables/{t}` (a session that `bxapi` doesn't have counts as deleted, and one it can't reach is deleted later), and `DELETE /tables/{t}/game`, which returns the table to its lobby with its saves. The lobby opens even after a full reset of `bxapi` that also took the saves and the roster's characters. A deleted table stops counting toward its creator's table limit at once.
 
 ### Tables, members, roster, and characters
@@ -245,6 +247,8 @@ A user with an empty `name` can create a game with no referee and play it alone.
 | `PATCH /tables/{t}/saves/{save_id}` | `renameSave(tableId, saveId, label)` | Save creator or referee. In a game with no referee, any member for an autosave or a save whose creator left. | `SaveEntry` |
 | `DELETE /tables/{t}/saves/{save_id}` | `deleteSave(tableId, saveId)` | Save creator or referee. In a game with no referee, any member for an autosave or a save whose creator left. | `204` |
 | `POST /tables/{t}/saves/{save_id}/restore` | `restoreSave(tableId, saveId)` | Referee | `GameState` |
+| `POST /tables/{t}/saves/{save_id}/restore` | `askToRestore(tableId, saveId)` | Member of a game with no referee who is present | `RestoreAnswer`, with `201` for a restored game and `202` for a question. See [Restoring by agreement](#restoring-by-agreement). |
+| `POST /tables/{t}/restore-question/{question_id}/answer` | `answerRestore(tableId, questionId, answer)` | Member of a game with no referee: `agree` or `refuse` for anyone present except the asker, and `withdraw` for the asker | `RestoreQuestionResponse` |
 | `GET /tables/{t}/saves/{save_id}/document` | `exportSave(tableId, saveId)` | Referee | `bxapi` save JSON document |
 | `GET /tables/{t}/feed` | `getFeed(tableId, query?)` | Table member | `FeedPage` |
 | `POST /tables/{t}/feed` | `postFeed(tableId, body)` | Table member | `FeedEntry` |
@@ -339,7 +343,7 @@ Clients send `auth` as their first frame within 10 seconds of connecting. `Table
 | Client to server | `resync` | Optional `feed_after`; requests a fresh `snapshot`. |
 | Client to server | `activity` | `activity`: the place in town that the person has open, or `null` to end their notice. See [What people see of each other](#what-people-see-of-each-other). |
 | Client to server | `stop_walk` | `user_id` of the walker. |
-| Server to client | `snapshot` | `user`, `role`, `table`, `presence`, `game`, `declarations`, `tactical`, `feed`, `annotations`, `notes`, `server_time`, `rejoin_requests` (referees only), and `activities` (games with no referee only). |
+| Server to client | `snapshot` | `user`, `role`, `table`, `presence`, `game`, `declarations`, `tactical`, `feed`, `annotations`, `notes`, `server_time`, `rejoin_requests` (referees only), and `activities` and `restore_question` (games with no referee only). |
 | Server to client | `presence` | `presence.online` list of connected user IDs. A game with no referee also has `presence.away` and `presence.long_waits`. |
 | Server to client | `table` | Complete updated `TableDetail`, built for the recipient's current role (`invite_code` for referees only). |
 | Server to client | `game` | Complete role-projected `GameState`, or `null` in the lobby. |
@@ -352,6 +356,7 @@ Clients send `auth` as their first frame within 10 seconds of connecting. `Table
 | Server to client | `rejoin_requests` | Pending rejoin requests for the table (referees only). |
 | Server to client | `activities` | `activities`: what the others in a game with no referee are doing. It replaces the client's list. |
 | Server to client | `walk_stopped` | `walk_id` of the recipient's walk, and `user_id` of the person who stopped it. |
+| Server to client | `restore_question` | `question`, the open `RestoreQuestion` or `null`, and `ended`, which states how the last one ended. Games with no referee only. See [Restoring by agreement](#restoring-by-agreement). |
 | Server to client | `notice` | `code` (`table_changed`, `game_restored`, `game_started`, or `game_ended`) and `detail`. |
 | Server to client | `heartbeat` | `server_time`. |
 | Server to client | `error` | `code` and `detail` when a client frame fails validation or rate limits, or before the server closes a socket whose snapshot it can't build (`bxapi_unavailable`, `bxapi_outdated`, or `game_missing`; see [A game that can't be loaded](#a-game-that-cant-be-loaded)). |
@@ -379,7 +384,7 @@ Every HTTP error returns an RFC 9457 `application/problem+json` object containin
 - **403:** `forbidden`, `referee_required`, `name_required`, `host_key_required`, `referee_command`, `adventure_read_only`
 - **404:** `not_found`, `invite_invalid`, `return_link_invalid`
 - **405:** `method_not_allowed`
-- **409:** `last_referee`, `game_active`, `no_game`, `duplicate_character`, `roster_empty`, `revision_conflict` (includes `revision` and, in a game with no referee, `acted_first`), `walk_stopped` (includes `stopped_by` or `acted_first`; see [What people see of each other](#what-people-see-of-each-other)), `stale_version`, `not_in_battle`, `not_a_declarer`, `declarations_incomplete`, `use_declarations` (also for a direct `declare_tactical_round`), `ability_roll_used` (also for a roll that a later character or a sub-par restart closed), `ability_roll_locked` (includes `class_id`), `ability_rerolls_used` (includes `ability_score_rerolls` and `roll_id`), `ability_roll_superseded` (includes `roll_id`), `hit_points_not_rolled`, `gold_not_rolled`, `version_unsupported`, `session_busy`, `rejoin_member_online`, `rejoin_pending`, `rejoin_not_pending`, `rejoin_no_approver`
+- **409:** `last_referee`, `game_active`, `no_game`, `duplicate_character`, `roster_empty`, `revision_conflict` (includes `revision` and, in a game with no referee, `acted_first`), `walk_stopped` (includes `stopped_by` or `acted_first`; see [What people see of each other](#what-people-see-of-each-other)), `stale_version`, `not_in_battle`, `not_a_declarer`, `declarations_incomplete`, `use_declarations` (also for a direct `declare_tactical_round`), `ability_roll_used` (also for a roll that a later character or a sub-par restart closed), `ability_roll_locked` (includes `class_id`), `ability_rerolls_used` (includes `ability_score_rerolls` and `roll_id`), `ability_roll_superseded` (includes `roll_id`), `hit_points_not_rolled`, `gold_not_rolled`, `version_unsupported`, `session_busy`, `rejoin_member_online`, `rejoin_pending`, `rejoin_not_pending`, `rejoin_no_approver`, `restore_pending` (a question about restoring a save is already open)
 - **410:** `game_missing` (`bxapi` no longer has the table's game; see [A game that can't be loaded](#a-game-that-cant-be-loaded))
 - **413:** `content_too_large`
 - **415:** `unsupported_media_type`
@@ -387,7 +392,7 @@ Every HTTP error returns an RFC 9457 `application/problem+json` object containin
 - **429:** `rate_limited` (with `Retry-After`)
 - **500:** `internal_error`
 - **502:** `bxapi_error`, `save_unreadable` (`bxapi` can't read the save to restore, because its rules engine was updated after the save was made), `invalid_response` (synthesized by SDK when a 2xx body is not JSON)
-- **503:** `bxapi_unavailable` (the server can't reach `bxapi`), `bxapi_outdated` (`bxapi` is older than 0.24.0 or runs an `osrlib` older than 2.36.0, so the server serves no game and rolls no ability scores until the host updates it; the WebSocket `error` message uses the same code), `server_unavailable` (synthesized by SDK when a proxy/tunnel returns non-JSON 502/503/504)
+- **503:** `restore_not_saved` (the server couldn't save the current moment before a restore, so nothing changed), `bxapi_unavailable` (the server can't reach `bxapi`), `bxapi_outdated` (`bxapi` is older than 0.24.0 or runs an `osrlib` older than 2.36.0, so the server serves no game and rolls no ability scores until the host updates it; the WebSocket `error` message uses the same code), `server_unavailable` (synthesized by SDK when a proxy/tunnel returns non-JSON 502/503/504)
 - **507:** `bxapi_storage_full` (includes `used_bytes` and `max_bytes`)
 
 ## Key server protocols
@@ -531,6 +536,36 @@ Neither member is present when the walk ended in another way, such as after a re
 A `revision_conflict` has the same `acted_first` for the first command that someone else sent after `expected_revision`, and no such member when the server can't name one, such as when only the sender acted since or the game was restored. One person can send 20 notices, new walks, and stops in 10 seconds. After that the server answers `rate_limited`.
 
 The feed gets an `action_refused` notice when the game refuses something that a person tried for the party. The entry's `user_id` is the person, and `params.command_type` is the command. `rejections` has the reasons, each with a `code` and `params`, and `names` has the names for their IDs, in the form of a `game` entry's `names`. To get the sentence, call `describeRecordedRejections` from `@bxvtt/shared/text`. The server adds no such notice while only one person is in the game.
+
+### Restoring by agreement
+
+In a game with no referee, `askToRestore` either restores the save or asks the others who are present. [Restoring by agreement](../architecture.md#restoring-by-agreement) in the architecture document states the rules. `RestoreAnswer` has two members, and one of them is always `null`:
+
+- **`game`:** the restored `GameState`. It's set when nobody else is present or the game is finished.
+- **`question`:** the `RestoreQuestion` that the server opened.
+
+A `RestoreQuestion` has these members:
+
+- **`id`:** the ID to pass to `answerRestore`.
+- **`save`:** the `SaveEntry` the question is about.
+- **`user_id`:** the person who asked.
+- **`asked_at`** and **`ends_at`:** when the question opened, and when it ends if someone hasn't answered.
+- **`waiting`:** the IDs of the people who still have to answer. It can include a person who is in `presence.away` because a battle round or the party waited for them, until 2 minutes after the question opened.
+- **`agreed`:** the IDs of the people who agreed.
+
+Every member receives a `restore_question` frame when the question opens, when `waiting` or `agreed` changes, and when the question ends. The last frame has `question: null` and an `ended` object. `ended.id` and `ended.user_id` identify the question and the asker, and `ended.reason` is one of these:
+
+| `reason` | Cause | Other members of `ended` |
+| --- | --- | --- |
+| `restored` | The server restored the save. | `by_user_id` is the asker, or the person who restored a save at once while the question was open. |
+| `refused` | One person refused. | `by_user_id` is that person. |
+| `withdrawn` | The asker withdrew the question or is no longer in the game. | `by_user_id` is the asker. |
+| `lapsed` | Five minutes passed. | `unanswered` lists the people who were still in `waiting`. |
+| `failed` | Everyone agreed, but the restore failed, or somebody deleted the save. | `problem` has the `code` and `detail`. |
+
+A question also ends when the server restarts, and no frame says so. The `snapshot` after the reconnect has `restore_question: null`.
+
+`answerRestore` returns `{ "question": null }` when the answer ended the question. It answers `404 not_found` for a question that isn't open, and `403 forbidden` when the person stepped away or gave an answer that isn't theirs. `askToRestore` answers `409 restore_pending` while another question is open, and its `detail` states who asked and about which save.
 
 ### Battle round preview and refusals
 

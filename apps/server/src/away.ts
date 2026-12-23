@@ -93,8 +93,9 @@ function openRound(ctx: Context, live: LiveGame): OpenRound | null {
 /**
  * Decides who is away from each game with no referee, so that nobody's absence stops it. A person is away when they
  * chose to step away, when the server has heard nothing from their browsers for {@link GONE_MS}, or when the game waits
- * for them and they have done nothing for {@link IDLE_MS}. The game waits for the people whom a round needs, and for the
- * people who can act for the party while someone here can't. A person who is alone in a game is never away.
+ * for them and they have done nothing for {@link IDLE_MS}. The game waits for the people whom a round needs, for the
+ * people who can act for the party while someone here can't, and for the people who haven't answered an open question
+ * about restoring a save. A person who is alone in a game is never away.
  *
  * It also times how long a round has waited for a member whose player is here. After {@link LONG_WAIT_MS}, anyone here
  * may give that member's orders until the round ends.
@@ -274,6 +275,23 @@ export class AwayService {
   }
 
   /**
+   * The people who have a say in a question that opened at some moment: everyone who is here, and until
+   * {@link IDLE_MS} after that moment, everyone who is away only because they did nothing while the game waited for them.
+   * Without the second part, a round that already waited for an idle person would take their say from them early.
+   *
+   * @param tableId - The game.
+   * @param since - When the question opened.
+   * @returns Their user IDs, in the order they joined.
+   */
+  withSay(tableId: string, since: number): string[] {
+    const here = new Set(this.here(tableId));
+    const early = this.now() - since < IDLE_MS;
+    return [...(this.games.get(tableId)?.people ?? [])].flatMap(([id, person]) =>
+      here.has(id) || (early && person.steppedAt === null && !this.gone(person)) ? [id] : [],
+    );
+  }
+
+  /**
    * Who is connected to a table and, in a game with no referee, who is away.
    *
    * @param tableId - The table.
@@ -393,11 +411,14 @@ export class AwayService {
    * Whether the person has done nothing for {@link IDLE_MS} in any open tab. Each tab must have said so, because an input
    * reaches the server only with the next heartbeat. A tab that has said nothing for as long is one that its browser
    * froze in the background, where nobody uses it.
+   *
+   * @param since - When the time starts to count, if that is later than the person's last input.
    */
-  private idle(person: Person): boolean {
+  private idle(person: Person, since = -Infinity): boolean {
     const now = this.now();
-    if (person.tabs.size === 0 || now - person.inputAt < IDLE_MS) return false;
-    return [...person.tabs.values()].every((at) => at - person.inputAt >= IDLE_MS || now - at >= IDLE_MS);
+    const from = Math.max(person.inputAt, since);
+    if (person.tabs.size === 0 || now - from < IDLE_MS) return false;
+    return [...person.tabs.values()].every((at) => at - from >= IDLE_MS || now - at >= IDLE_MS);
   }
 
   /** Works out who is away and how long the round has waited, and tells nobody. */
@@ -439,6 +460,7 @@ export class AwayService {
     const round = live === null ? null : openRound(this.ctx, live);
     if (round === null || game.round !== round.key) game.waits.clear();
     game.round = round?.key ?? null;
+    this.computeQuestion(tableId, game, here, now);
     if (live === null || live.ended) return;
     const seats = readSeats(this.ctx.db, tableId, live.sessionId);
     // The longest idle first, so that of two people who wait for each other, one stays.
@@ -450,6 +472,20 @@ export class AwayService {
       .sort((a, b) => a.person.inputAt - b.person.inputAt);
     if (round?.settled === true) this.computeRound(game, live, seats, round, here, idle, now);
     this.computeParty(live, seats, here, idle, now);
+  }
+
+  /**
+   * Marks the people who haven't answered the open question about restoring a save and have done nothing. The time counts
+   * from the moment the question opened, so someone who was already idle doesn't lose their say at once.
+   */
+  private computeQuestion(tableId: string, game: GamePeople, here: Set<string>, now: number): void {
+    const question = this.ctx.game.restores.unanswered(tableId);
+    for (const id of question?.userIds ?? []) {
+      const person = game.people.get(id);
+      if (person === undefined || !here.has(id) || !this.idle(person, question?.since)) continue;
+      person.idleAt = now;
+      here.delete(id);
+    }
   }
 
   /**
