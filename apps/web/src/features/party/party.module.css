@@ -47,6 +47,11 @@
   color: var(--color-text-strong);
 }
 
+/* The panel's heading takes focus when a choice goes away, but nobody operates it, so it shows no ring. */
+.main h2[tabindex='-1']:focus-visible {
+  outline: none;
+}
+
 .columns {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 380px;

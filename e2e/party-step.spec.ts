@@ -66,8 +66,12 @@ test('a new visitor presses Play, rolls a party, and begins alone', async ({ cre
     name(await first?.getAttribute('aria-label')),
     name(await second?.getAttribute('aria-label')),
   ];
-  await page.getByRole('button', { name: `Move ${names[0]} back` }).click();
+  const back = page.getByRole('button', { name: `Move ${names[0]} back` });
+  await back.focus();
+  await page.keyboard.press('Enter');
   await expect(rows(page).nth(0)).toContainText(names[1] ?? '');
+  // The row changed place, and the button in it still has focus for the next press.
+  await expect(back).toBeFocused();
   await page.getByRole('button', { name: `More actions for ${names[0]}` }).click();
   await page.getByRole('menuitem', { name: 'Open sheet' }).click();
   await expect(page.getByRole('dialog', { name: names[0] })).toBeVisible();
@@ -215,11 +219,19 @@ test('the characters of a friend who is removed stay, and anyone plays them', as
     ben.client.addToRoster(id, character.id),
   );
   await expect(rows(page)).toHaveCount(1);
+  // Ben can't read an adventure that Ana added, so the page has its name with no link, and it asks for nothing refused.
+  await ben.page.goto(`/tables/${id}`);
+  await expect(rows(ben.page)).toHaveCount(1);
+  await expect(ben.page.getByText(REEDS, { exact: true })).toBeVisible();
+  await expect(ben.page.getByRole('link', { name: REEDS })).toHaveCount(0);
   await page.getByRole('button', { name: 'More actions for Ben' }).click();
   await page.getByRole('menuitem', { name: 'Remove from game' }).click();
   const confirm = page.getByRole('alertdialog', { name: 'Remove Ben from the game?' });
   await confirm.getByRole('button', { name: 'Remove' }).click();
   await expect(page.getByText('You removed Ben.').first()).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Copy link' })).toBeFocused();
+  await expect(ben.page.getByText('Ana removed you from this game')).toBeVisible();
+  await expect(ben.page.getByRole('link', { name: 'Home', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Invite friends' })).toBeVisible();
   expect((await ana.client.getTable(id)).invite_code).not.toBe(code);
   await expect(rows(page).first()).toContainText('No player');

@@ -11,7 +11,7 @@ import {
 } from '@/app';
 import { hasStandardGameRules, sizeWarnings, useStartingRulesets } from '@/features/lobby';
 import { Banner, Button, Card, ConfirmDialog, Icon } from '@/ui';
-import { beginBlock, friendsWithoutCharacter } from './party';
+import { beginBlock, friendsWithoutCharacter, refusalOf } from './party';
 import styles from './party.module.css';
 
 /** What the panel and the bar on a phone share: the start, and what it asks first. */
@@ -49,7 +49,7 @@ export function useBegin(table: TableDetail): Begin {
     try {
       store.getState().receiveGame(await getApi().startGame(table.id, { adventure_id: adventureId }));
     } catch (error) {
-      setProblem(describeProblem(error));
+      setProblem(refusalOf(describeProblem(error)));
       setBusy(false);
     }
   };
@@ -73,7 +73,16 @@ export function useBegin(table: TableDetail): Begin {
 }
 
 /** The page's one primary button once the person has a character in the party. */
-export function BeginButton({ begin, describedBy }: { begin: Begin; describedBy?: string }) {
+export function BeginButton({
+  begin,
+  rolling,
+  describedBy,
+}: {
+  begin: Begin;
+  /** Whether the person is rolling characters. A roll that fails partway leaves a party that they haven't seen yet. */
+  rolling: boolean;
+  describedBy?: string;
+}) {
   return (
     <Button
       variant="primary"
@@ -81,7 +90,7 @@ export function BeginButton({ begin, describedBy }: { begin: Begin; describedBy?
       icon="play"
       block
       loading={begin.busy}
-      disabled={begin.block !== null}
+      disabled={begin.block !== null || rolling}
       aria-describedby={describedBy}
       onClick={begin.press}
     >
@@ -96,20 +105,23 @@ export function BeginPanel({
   adventure,
   begin,
   rolling,
+  filling,
   buttonElsewhere,
 }: {
   table: TableDetail;
   adventure: PlayableAdventure | null;
   begin: Begin;
-  /** Whether the game is still rolling the party, so its size says nothing yet. */
+  /** Whether the person is rolling characters. */
   rolling: boolean;
+  /** Whether the game is still rolling the party, so its size says nothing yet. */
+  filling: boolean;
   /** Whether the button is in the bar at the bottom of a phone, so the panel has none. */
   buttonElsewhere: boolean;
 }) {
   const starting = useStartingRulesets();
   const openRules = useTableUi((s) => s.setSettingsOpen);
   const reasonId = useId();
-  const warnings = adventure === null || rolling ? [] : sizeWarnings(adventure, table.roster);
+  const warnings = adventure === null || filling ? [] : sizeWarnings(adventure, table.roster);
   const { block, problem, asking } = begin;
   return (
     <Card padding="lg" className={styles.begin}>
@@ -128,7 +140,9 @@ export function BeginPanel({
           {problem.detail === '' ? undefined : problem.detail}
         </Banner>
       )}
-      {!buttonElsewhere && <BeginButton begin={begin} describedBy={block === null ? undefined : reasonId} />}
+      {!buttonElsewhere && (
+        <BeginButton begin={begin} rolling={rolling} describedBy={block === null ? undefined : reasonId} />
+      )}
       {block !== null && (
         <p id={reasonId} className={styles.reason}>
           {block}

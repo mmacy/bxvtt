@@ -7,6 +7,7 @@ export { InvitePanel, copyInviteLink, inviteLink } from './InvitePanel';
 export { MembersPanel } from './MembersPanel';
 export { RosterPanel } from './RosterPanel';
 export { moveItem, useMarchingOrder } from './useMarchingOrder';
+export { useTableRequest } from './useTableRequest';
 export { CreationRulesMark } from './CreationRulesMark';
 export { hasStandardGameRules } from './settingsFile';
 export { useStartingRulesets } from './startingRulesets';

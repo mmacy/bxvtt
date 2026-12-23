@@ -5,13 +5,12 @@ import {
   displayStringProblem,
   getApi,
   underTitle,
-  useApiAction,
   useFocusRescue,
   useIdentity,
   useTableStoreApi,
   useTableUser,
 } from '@/app';
-import { copyInviteLink, inviteLink } from '@/features/lobby';
+import { copyInviteLink, inviteLink, useTableRequest } from '@/features/lobby';
 import {
   Avatar,
   Button,
@@ -44,8 +43,7 @@ function NameForLink({ table }: { table: TableDetail }) {
     event.preventDefault();
     if (busy) return;
     const trimmed = name.trim();
-    const invalid =
-      trimmed === '' ? 'Enter your display name.' : displayStringProblem(trimmed, LIMITS.userName);
+    const invalid = trimmed === '' ? 'Enter your name.' : displayStringProblem(trimmed, LIMITS.userName);
     setError(invalid);
     if (invalid !== null) {
       input.current?.focus();
@@ -84,8 +82,7 @@ function NameForLink({ table }: { table: TableDetail }) {
 
 /** The invite link, or the way to one for a person who has no name yet. */
 function Invite({ table }: { table: TableDetail }) {
-  const store = useTableStoreApi();
-  const { run } = useApiAction();
+  const request = useTableRequest();
   const [naming, setNaming] = useState(false);
   const [replacing, setReplacing] = useState(false);
   const code = table.invite_code;
@@ -94,14 +91,13 @@ function Invite({ table }: { table: TableDetail }) {
 
   const replace = async () => {
     // strings-ui.md has no notice for a replaced link. The new link in the field is what the person sees.
-    const result = await run(() => getApi().regenerateInviteCode(table.id), {
+    await request(() => getApi().regenerateInviteCode(table.id), {
       errorTitle: "Couldn't replace invite link",
     });
-    if (result.ok) store.getState().receiveTable(result.value);
   };
 
   return (
-    <div ref={rescue} className={styles.invite}>
+    <div ref={rescue} data-invite="" className={styles.invite}>
       <p className={styles.muted}>Anyone with this link can join, now or at any point in the game.</p>
       {code !== undefined ? (
         <>
@@ -136,24 +132,27 @@ function Invite({ table }: { table: TableDetail }) {
 
 /** The people in the game with what each has in the party, and the invite link. A person alone sees only the link. */
 export function FriendsPanel({ table }: { table: TableDetail }) {
-  const store = useTableStoreApi();
   const me = useTableUser()?.id ?? null;
-  const { run } = useApiAction();
+  const request = useTableRequest();
   const [removing, setRemoving] = useState<Member | null>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  /** Where focus goes when the question closes. The button that opened it goes with the person who was removed. */
+  const afterRemoval = useRef<HTMLElement | null>(null);
   const friends = table.members.length > 1;
   const starter = me !== null && table.created_by === me;
 
   const remove = async (member: Member) => {
-    const result = await run(() => getApi().removeMember(table.id, member.user_id), {
+    const result = await request(() => getApi().removeMember(table.id, member.user_id), {
       success: `You removed ${member.name}.`,
       errorTitle: `Couldn't remove ${member.name}`,
     });
-    if (result.ok) store.getState().receiveTable(result.value);
+    if (result.ok)
+      afterRemoval.current = panel.current?.querySelector<HTMLElement>('[data-invite] button') ?? null;
   };
 
   return (
     <Panel title={friends ? 'Friends' : 'Invite friends'}>
-      <div className={styles.friends}>
+      <div ref={panel} className={styles.friends}>
         {friends && (
           <ul className={styles.people}>
             {table.members.map((member) => (
@@ -201,6 +200,7 @@ export function FriendsPanel({ table }: { table: TableDetail }) {
           description={`${removing.name}'s characters stay in the party, and anyone can play them. The invite link is replaced, so the old one stops working.`}
           confirmLabel="Remove"
           tone="danger"
+          returnFocus={afterRemoval}
           onConfirm={async () => {
             await remove(removing);
             setRemoving(null);

@@ -10,18 +10,16 @@ import { Link as RouterLink } from 'react-router-dom';
 import {
   SiteInfo,
   getApi,
-  useApiAction,
   useCurrentUser,
   useFocusRescue,
   useMyCharacters,
   useTableDetail,
-  useTableStoreApi,
   useTableUser,
   type ProblemMessage,
 } from '@/app';
 import { adventurePath } from '@/features/adventures/paths';
 import { ProfileMenu, RulesReference } from '@/features/home';
-import { TableSettingsDialog, levelsText, partyRecommendation } from '@/features/lobby';
+import { TableSettingsDialog, levelsText, partyRecommendation, useTableRequest } from '@/features/lobby';
 import { CharacterWizard, hasDraft } from '@/features/wizard';
 import {
   Banner,
@@ -41,7 +39,7 @@ import { BeginButton, BeginPanel, useBegin } from './BeginPanel';
 import { FriendsPanel } from './FriendsPanel';
 import { PartyRows, type Rolling } from './PartyRows';
 import { StoredCharacters } from './StoredCharacters';
-import { mayRollAgain } from './party';
+import { mayRollAgain, refusalOf } from './party';
 import { useAdventure } from './useAdventure';
 import styles from './party.module.css';
 
@@ -57,17 +55,15 @@ interface RollFailure {
 
 /** The rolls of ready-made characters: the one that runs, and why the last one failed. */
 function useRolls(tableId: string) {
-  const store = useTableStoreApi();
-  const { run } = useApiAction();
+  const request = useTableRequest();
   const [rolling, setRolling] = useState<Rolling | null>(null);
   const [failure, setFailure] = useState<RollFailure | null>(null);
 
   const roll = async (what: Rolling, work: () => Promise<TableDetail>, size: number | null = null) => {
     setRolling(what);
     setFailure(null);
-    const result = await run(work, { display: 'inline' });
-    if (result.ok) store.getState().receiveTable(result.value);
-    else setFailure({ problem: result.problem, size });
+    const result = await request(work, { display: 'inline' });
+    if (!result.ok) setFailure({ problem: refusalOf(result.problem), size });
     setRolling(null);
   };
   const fill = (what: 'party' | 'one', body: RollPartyRequest) =>
@@ -112,10 +108,9 @@ function useJoined(table: TableDetail): { text: string; count: number } {
 function Party({ table, banner }: { table: TableDetail; banner?: ReactNode }) {
   const me = useTableUser()?.id ?? null;
   const userId = useCurrentUser()?.id ?? null;
-  const store = useTableStoreApi();
   const adventure = useAdventure(table.adventure_id ?? null);
   const { items: stored, refresh } = useMyCharacters();
-  const { run } = useApiAction();
+  const request = useTableRequest();
   const rolls = useRolls(table.id);
   const begin = useBegin(table);
   const joined = useJoined(table);
@@ -142,10 +137,9 @@ function Party({ table, banner }: { table: TableDetail; banner?: ReactNode }) {
   const onCreated = async (character: StoredCharacter) => {
     setUnfinished(hasDraft(userId, table.id));
     void refresh();
-    const result = await run(() => getApi().addToRoster(table.id, character.id), {
+    await request(() => getApi().addToRoster(table.id, character.id), {
       errorTitle: `Couldn't add ${character.name} to the party`,
     });
-    if (result.ok) store.getState().receiveTable(result.value);
   };
 
   /** The three ways to add one character, as buttons in a row. */
@@ -156,7 +150,8 @@ function Party({ table, banner }: { table: TableDetail; banner?: ReactNode }) {
         variant={first}
         icon="dice"
         loading={rolling === 'one'}
-        disabled={rolling !== null || full}
+        // The button that rolls is loading and not disabled, because the browser takes focus from a disabled one.
+        disabled={(rolling !== null && rolling !== 'one') || full}
         disabledReason={fullReason}
         onClick={rolls.rollOne}
       >
@@ -229,7 +224,7 @@ function Party({ table, banner }: { table: TableDetail; banner?: ReactNode }) {
                   variant="ghost"
                   icon="refresh"
                   loading={rolling === 'again'}
-                  disabled={rolling !== null}
+                  disabled={rolling !== null && rolling !== 'again'}
                   onClick={() => rolls.rollAgain()}
                 >
                   Roll the party again
@@ -315,7 +310,8 @@ function Party({ table, banner }: { table: TableDetail; banner?: ReactNode }) {
             table={table}
             adventure={adventure}
             begin={begin}
-            rolling={rolling === 'party'}
+            rolling={rolling !== null}
+            filling={rolling === 'party'}
             buttonElsewhere={buttonInBar}
           />
           <FriendsPanel table={table} />
@@ -323,7 +319,7 @@ function Party({ table, banner }: { table: TableDetail; banner?: ReactNode }) {
       </div>
       {buttonInBar && (
         <div className={styles.bar}>
-          <BeginButton begin={begin} />
+          <BeginButton begin={begin} rolling={rolling !== null} />
         </div>
       )}
 

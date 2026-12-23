@@ -34,7 +34,7 @@ import {
   UpdateTableRequest,
 } from '@bxvtt/shared/protocol';
 import type { Context } from './context';
-import { NOT_OFFERED } from './game-words';
+import { CHANGED_BEFORE, NOT_OFFERED } from './game-words';
 import { checkMayHandOver, checkMayManage, personName, playedBy } from './game/authority';
 import type { GameProgress } from './game/progress';
 import { clearOwnerFromSaves, readSeats } from './game/seats';
@@ -1458,6 +1458,9 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
         body.entry_ids.length === current.length &&
         new Set(body.entry_ids).size === current.length &&
         body.entry_ids.every((id) => current.includes(id));
+      // Someone added or removed a character before this order of the old party arrived.
+      if (!same && !tables.isRefereed(tableId))
+        throw new ApiError('revision_conflict', CHANGED_BEFORE.unnamed);
       if (!same) {
         throw new ApiError('validation_error', 'List every roster entry exactly once.', {
           errors: [{ path: ['entry_ids'], message: 'must list every roster entry exactly once' }],

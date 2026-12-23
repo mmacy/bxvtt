@@ -1,7 +1,17 @@
 import type { RosterEntry } from '@bxvtt/shared/protocol';
-import { useMemo, useState, type DragEvent, type LiHTMLAttributes, type ReactNode } from 'react';
-import { getApi, useApiAction, useTableDetail, useTableStoreApi } from '@/app';
+import {
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type DragEvent,
+  type LiHTMLAttributes,
+  type MouseEvent,
+  type ReactNode,
+} from 'react';
+import { getApi, useTableDetail } from '@/app';
 import { IconButton, cx } from '@/ui';
+import { useTableRequest } from './useTableRequest';
 import styles from './lobby.module.css';
 
 /**
@@ -37,11 +47,17 @@ export interface MarchingOrder {
  */
 export function useMarchingOrder(allowed: boolean): MarchingOrder {
   const table = useTableDetail();
-  const store = useTableStoreApi();
-  const { run } = useApiAction();
+  const request = useTableRequest();
   const [pendingOrder, setPendingOrder] = useState<string[] | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
   const [dropIndex, setDropIndex] = useState<number | null>(null);
+  /** The button that moved a character, until the change is over. */
+  const moving = useRef<HTMLElement | null>(null);
+
+  // The browser takes focus from a row that changes place in the list, so the button that moved it gets focus back.
+  useLayoutEffect(() => {
+    if (moving.current?.isConnected && document.activeElement === document.body) moving.current.focus();
+  });
 
   const roster = useMemo(() => {
     const entries = table?.roster ?? [];
@@ -54,18 +70,25 @@ export function useMarchingOrder(allowed: boolean): MarchingOrder {
   }, [table?.roster, pendingOrder]);
 
   const move = async (from: number, to: number) => {
-    if (table === null || to < 0 || to >= roster.length) return;
+    // One change at a time, because each one sends the whole order.
+    if (table === null || pendingOrder !== null || to < 0 || to >= roster.length) return;
     const ids = moveItem(
       roster.map((entry) => entry.id),
       from,
       to,
     );
     setPendingOrder(ids);
-    const result = await run(() => getApi().reorderRoster(table.id, ids), {
+    await request(() => getApi().reorderRoster(table.id, ids), {
       errorTitle: "Couldn't change the marching order",
     });
-    if (result.ok) store.getState().receiveTable(result.value);
     setPendingOrder(null);
+    moving.current = null;
+  };
+
+  const moveWithButton = (event: MouseEvent<HTMLElement>, from: number, to: number) => {
+    if (pendingOrder !== null) return;
+    moving.current = event.currentTarget;
+    void move(from, to);
   };
 
   const stopDragging = () => {
@@ -111,18 +134,18 @@ export function useMarchingOrder(allowed: boolean): MarchingOrder {
             label={`Move ${entry.name} forward`}
             variant="ghost"
             size="sm"
-            disabled={index === 0 || pendingOrder !== null}
+            disabled={index === 0}
             disabledReason={index === 0 ? `${entry.name} already leads the marching order.` : undefined}
-            onClick={() => void move(index, index - 1)}
+            onClick={(event) => moveWithButton(event, index, index - 1)}
           />
           <IconButton
             icon="arrow-down"
             label={`Move ${entry.name} back`}
             variant="ghost"
             size="sm"
-            disabled={last || pendingOrder !== null}
+            disabled={last}
             disabledReason={last ? `${entry.name} is already last in the marching order.` : undefined}
-            onClick={() => void move(index, index + 1)}
+            onClick={(event) => moveWithButton(event, index, index + 1)}
           />
         </>
       );

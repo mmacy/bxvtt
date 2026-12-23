@@ -1,10 +1,10 @@
 import type { RosterEntry } from '@bxvtt/shared/protocol';
 import { useState, type ReactNode } from 'react';
-import { getApi, useApiAction, useMembers, useTableDetail, useTableStoreApi, useTableUser } from '@/app';
-import { CreationRulesMark, useMarchingOrder } from '@/features/lobby';
+import { getApi, useMembers, useTableDetail, useTableUser } from '@/app';
+import { CreationRulesMark, useMarchingOrder, useTableRequest } from '@/features/lobby';
 import { StoredCharacterCard } from '@/features/sheet';
-import { DropdownMenu, IconButton, PlayerChip, Skeleton, type MenuEntry } from '@/ui';
-import { mayChange, playerOf } from './party';
+import { DropdownMenu, IconButton, PlayerChip, Skeleton, toast, type MenuEntry } from '@/ui';
+import { mayChange, playerOf, refusalOf } from './party';
 import styles from './party.module.css';
 
 /** What the page is rolling: a whole party, one more character, every character again, or one again by entry ID. */
@@ -26,23 +26,24 @@ function PartyRow({
   const table = useTableDetail();
   const members = useMembers();
   const me = useTableUser()?.id ?? null;
-  const store = useTableStoreApi();
-  const { run } = useApiAction();
+  const request = useTableRequest();
   const [sheetOpen, setSheetOpen] = useState(false);
   if (table === null) return null;
   const player = playerOf(entry, members);
   const mine = player !== null && player.user_id === me;
 
-  const remove = async () => {
-    const result = await run(() => getApi().removeFromRoster(table.id, entry.id), {
+  const remove = () =>
+    request(() => getApi().removeFromRoster(table.id, entry.id), {
       errorTitle: `Couldn't remove ${entry.name} from the party`,
     });
-    if (result.ok) store.getState().receiveTable(result.value);
-  };
   // strings-ui.md has no title for a gift that fails, so the problem's own title stands.
   const give = async (userId: string) => {
-    const result = await run(() => getApi().setRosterPlayer(table.id, entry.id, userId));
-    if (result.ok) store.getState().receiveTable(result.value);
+    const result = await request(() => getApi().setRosterPlayer(table.id, entry.id, userId), {
+      display: 'inline',
+    });
+    if (result.ok) return;
+    const { code, title, detail } = refusalOf(result.problem);
+    toast.error(title, { description: detail === '' ? undefined : detail, id: `problem-${code}` });
   };
 
   const items: MenuEntry[] = [{ label: 'Open sheet', icon: 'eye', onSelect: () => setSheetOpen(true) }];
@@ -91,7 +92,13 @@ function PartyRow({
           <DropdownMenu
             align="end"
             trigger={
-              <IconButton icon="more" label={`More actions for ${entry.name}`} variant="ghost" size="sm" />
+              <IconButton
+                icon="more"
+                label={`More actions for ${entry.name}`}
+                variant="ghost"
+                size="sm"
+                loading={typeof rolling === 'object' && rolling?.entry === entry.id}
+              />
             }
             items={items}
           />
@@ -118,16 +125,12 @@ export function PartyRows({
             {index + 1}
           </span>
           <div className={styles.grow}>
-            {typeof rolling === 'object' && rolling?.entry === entry.id ? (
-              <Skeleton shape="block" height={72} />
-            ) : (
-              <PartyRow
-                entry={entry}
-                buttons={moveButtons(entry, index)}
-                rolling={rolling}
-                onRollAnother={() => onRollAnother(entry.id)}
-              />
-            )}
+            <PartyRow
+              entry={entry}
+              buttons={moveButtons(entry, index)}
+              rolling={rolling}
+              onRollAnother={() => onRollAnother(entry.id)}
+            />
           </div>
         </li>
       ))}

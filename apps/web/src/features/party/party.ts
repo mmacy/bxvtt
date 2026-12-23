@@ -4,6 +4,7 @@
  */
 import type { Member, RosterEntry, TableDetail } from '@bxvtt/shared/protocol';
 import { joinList } from '@bxvtt/shared/text';
+import type { ProblemMessage } from '@/app';
 
 /**
  * The person who plays a character, or `null` when that person has left the game.
@@ -99,4 +100,16 @@ export function friendsWithoutCharacter(
   return names.length === 1
     ? `${names[0]} has no character yet and can add one in town.`
     : `${joinList(names)} have no characters yet and can add them in town.`;
+}
+
+/**
+ * A problem as the page shows it. A refusal that the server worded for a person, such as "Ben plays Wren.", is the whole
+ * message, with no general title over it.
+ *
+ * @param problem - The described problem.
+ */
+export function refusalOf(problem: ProblemMessage): ProblemMessage {
+  return problem.code === 'forbidden' && problem.detail !== ''
+    ? { ...problem, title: problem.detail.replace(/\.$/, ''), detail: '' }
+    : problem;
 }

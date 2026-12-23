@@ -6,7 +6,7 @@ import { resetMyCharacters, useIdentity } from '@/app';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
 import { PartyPage } from './PartyPage';
-import { beginBlock, characterLine, friendsWithoutCharacter, mayRollAgain } from './party';
+import { beginBlock, characterLine, friendsWithoutCharacter, mayRollAgain, refusalOf } from './party';
 
 const lobby = fixtureSnapshot('lobby', 'player');
 const ME = lobby.user.id;
@@ -56,9 +56,9 @@ function game(more: Partial<TableDetail> = {}): TableDetail {
   };
 }
 
-function open(table: TableDetail, online = [ME, BEN]) {
+function open(table: TableDetail, online = [ME, BEN], readable = [adventure]) {
   const api = createFakeApi();
-  api.getPlayableAdventure.mockResolvedValue(adventure);
+  api.listPlayableAdventures.mockResolvedValue({ items: readable });
   api.listCharacters.mockResolvedValue({ items: [] });
   api.listRulesets.mockResolvedValue({
     items: [{ id: 'standard', ruleset: { ...table.settings.ruleset, companion_control: 'referee' } }],
@@ -105,6 +105,20 @@ describe('who may do what', () => {
     expect(mayRollAgain({ members, roster: [entry('A', GONE, rolled)] }, ME)).toBe(true);
     expect(mayRollAgain({ members, roster: [entry('A', BEN, rolled)] }, ME)).toBe(false);
     expect(mayRollAgain({ members, roster: [entry('A', ME, rolled), entry('B')] }, ME)).toBe(false);
+  });
+
+  it('shows a refusal that the server worded as the whole message', () => {
+    const general = { code: 'forbidden', title: "You can't do that here" };
+    expect(refusalOf({ ...general, detail: 'Ben plays Wren.' })).toMatchObject({
+      title: 'Ben plays Wren',
+      detail: '',
+    });
+    const other = {
+      code: 'party_invalid',
+      title: "These characters can't form a party",
+      detail: 'Try again.',
+    };
+    expect(refusalOf(other)).toBe(other);
   });
 
   it('names what each person has', () => {
@@ -154,6 +168,65 @@ describe('an empty party', () => {
     expect(api.rollParty).toHaveBeenLastCalledWith(store.getState().tableId, { size: 3 });
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
     expect(screen.getByText('3 in marching order')).toBeInTheDocument();
+  });
+});
+
+describe('the party', () => {
+  const rolled = ['Wren', 'Osric', 'Edda'].map((name) => entry(name, ME, { ready_made: true }));
+
+  it('keeps focus on the button that moves a character, and moves one place at a time', async () => {
+    const { api, user } = open(game({ roster: rolled }));
+    const [wren, osric, edda] = rolled;
+    let answer: (table: TableDetail) => void = () => undefined;
+    api.reorderRoster.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    button('Move Wren back').focus();
+    await user.keyboard('{Enter}{Enter}');
+    expect(api.reorderRoster).toHaveBeenCalledOnce();
+    expect(button('Move Wren back')).toHaveFocus();
+    answer(game({ roster: [osric, wren, edda].flatMap((each) => each ?? []) }));
+    await waitFor(() => expect(button('Move Osric forward')).toHaveAttribute('aria-disabled', 'true'));
+    expect(button('Move Wren back')).toHaveFocus();
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(api.reorderRoster).toHaveBeenCalledTimes(2));
+    expect(api.reorderRoster.mock.lastCall?.[1]).toEqual(['ros_Osric', 'ros_Edda', 'ros_Wren']);
+  });
+
+  it('keeps a character and its menu in place until another is rolled, and begins only after the roll', async () => {
+    const { api, user } = open(game({ roster: rolled }));
+    let answer: (table: TableDetail) => void = () => undefined;
+    api.rollPartyAgain.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    await user.click(button('More actions for Osric'));
+    await user.click(screen.getByRole('menuitem', { name: 'Roll another' }));
+    expect(button('More actions for Osric')).toHaveAttribute('aria-busy', 'true');
+    expect(begin()).toBeDisabled();
+    const [wren, , edda] = rolled;
+    const next = entry('Maud', ME, { ready_made: true, id: 'ros_Osric' });
+    answer(game({ roster: [wren, next, edda].flatMap((each) => each ?? []) }));
+    await waitFor(() => expect(button('More actions for Maud')).toHaveFocus());
+    expect(begin()).toBeEnabled();
+  });
+
+  it('keeps what a friend changed when the answer to an older request arrives late', async () => {
+    const { api, user, store } = open(game({ roster: rolled }));
+    let answer: (table: TableDetail) => void = () => undefined;
+    api.reorderRoster.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    await user.click(button('Move Wren back'));
+    const [wren, osric, edda] = rolled;
+    // The new order arrives over the WebSocket, then Ben's character, and then the answer to the request.
+    const ordered = [osric, wren, edda].flatMap((each) => each ?? []);
+    store.getState().receiveTable(game({ roster: ordered }));
+    store.getState().receiveTable(game({ roster: [...ordered, entry('Maud', BEN)] }));
+    answer(game({ roster: ordered }));
+    expect(await screen.findByText('Maud')).toBeInTheDocument();
+    expect(screen.getByText('4 in marching order')).toBeInTheDocument();
+  });
+
+  it('has the adventure’s name with no link for a friend who may not read it, and asks for nothing refused', async () => {
+    const { api } = open(game({ roster: rolled }), [ME], []);
+    await waitFor(() => expect(api.listPlayableAdventures).toHaveBeenCalled());
+    expect(screen.getByText(adventure.name)).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: adventure.name })).toBeNull();
+    expect(api.getPlayableAdventure).not.toHaveBeenCalled();
   });
 });
 
