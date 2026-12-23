@@ -31,7 +31,6 @@
   font-size: var(--text-xl);
 }
 
-.formLead,
 .cardLead {
   margin: calc(-1 * var(--space-2)) 0 0;
   color: var(--color-text-muted);
@@ -144,14 +143,6 @@
 
 .sideCard {
   display: grid;
-}
-
-.aboutNote {
-  margin: 0;
-  padding-inline: var(--space-1);
-  font-size: var(--text-sm);
-  line-height: var(--leading-relaxed);
-  color: var(--color-text-subtle);
 }
 
 /* Profile */
@@ -376,11 +367,6 @@
 .rejoinCancel,
 .rejoinOpen {
   justify-self: start;
-}
-
-.rejoinLead {
-  margin: 0;
-  color: var(--color-text-muted);
 }
 
 .rejoinList {

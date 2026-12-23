@@ -26,7 +26,7 @@ async function gameOf(host: Actor, ...friends: Actor[]) {
 async function readLink(page: Page, name: string): Promise<string> {
   await page.getByRole('button', { name: `${name}, your profile` }).click();
   await page.getByRole('button', { name: 'Return link' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Your return link' });
+  const dialog = page.getByRole('dialog', { name: 'Return link' });
   await dialog.getByRole('button', { name: 'Copy link' }).click();
   const field = dialog.getByRole('textbox');
   await expect(field).toHaveValue(/\/return#bxr_/);
@@ -37,7 +37,7 @@ async function readLink(page: Page, name: string): Promise<string> {
 async function openLink(crew: Crew, name: string, link: string): Promise<Actor> {
   const visitor = await crew.person(`${name} in a new browser`, { signedIn: false });
   await visitor.page.goto(link);
-  await visitor.page.getByRole('button', { name: `Continue as ${name}` }).click();
+  await visitor.page.getByRole('button', { name: `Play as ${name}` }).click();
   await expect(visitor.page.getByRole('button', { name: `${name}, your profile` })).toBeVisible();
   return visitor;
 }
@@ -52,12 +52,11 @@ test('a friend joins a game by its link, with a name or without one', async ({ c
   const { page } = await crew.person('Ben', { signedIn: false });
   await page.goto(game.invite);
   await expect(page.getByRole('heading', { level: 1, name: BELL })).toBeVisible();
-  await expect(page.getByText("You're invited to play")).toBeVisible();
   await expect(page.getByText('With Ana')).toBeVisible();
   await expect(page.getByText('Not started')).toBeVisible();
   await expectAccessible(page, 'invite');
   await page.getByRole('textbox', { name: 'Your name' }).fill('Ben');
-  await page.getByRole('button', { name: 'Join the game' }).click();
+  await page.getByRole('button', { name: 'Join', exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`${game.path}$`));
   expect((await ana.client.getTable(game.id)).members.map((member) => member.name).sort()).toEqual([
     'Ana',
@@ -80,7 +79,7 @@ test('a return link brings a person their games, until they turn it off', async 
   const { page } = await openLink(crew, 'Ana', link);
   await expect(page.getByRole('article', { name: BELL })).toBeVisible();
 
-  const dialog = ana.page.getByRole('dialog', { name: 'Your return link' });
+  const dialog = ana.page.getByRole('dialog', { name: 'Return link' });
   await dialog.getByRole('button', { name: 'Replace link' }).click();
   await ana.page
     .getByRole('alertdialog', { name: 'Replace your return link?' })
@@ -132,11 +131,11 @@ test('a person comes back through a friend, and the first browser takes the plac
   await expect(page.getByRole('heading', { name: 'Waiting to come back as Ben' })).toBeVisible();
   await expect(page.getByText(/^A friend is playing now/)).toBeVisible();
   const card = ana.page.getByRole('region', { name: 'People asking to come back' });
-  await expect(card).toContainText('Someone wants to come back as Ben from another browser.');
+  await expect(card).toContainText('Someone wants to come back as Ben.');
   await expectAccessible(ana.page, 'come-back-card');
   await card.getByRole('button', { name: 'Let Ben in' }).click();
   await expect(page).toHaveURL(new RegExp(`${game.path}$`), { timeout: 15_000 });
-  await expect(page.getByText(/^You're back in this game\./)).toBeVisible();
+  await expect(page.getByText(/^Your other games and characters are in your other browser\./)).toBeVisible();
 
   // The first browser hears of it on home and at the game.
   const moved = `Someone in another browser has your place in ${BELL}.`;
@@ -163,7 +162,7 @@ test('a friend declines, and the person can ask again', async ({ crew }) => {
   await page.goto(game.invite);
   await page.getByRole('button', { name: "I'm already in" }).click();
   await page.getByRole('button', { name: 'Come back as Ben' }).click();
-  await expect(page.getByText(/^Nobody is playing right now/)).toBeVisible();
+  await expect(page.getByText(/^Nobody is playing now/)).toBeVisible();
   // The request waits for a friend who opens the game later.
   await ana.page.goto(game.path);
   await expect(ana.page.getByRole('heading', { name: 'Hollin Ferry' })).toBeVisible();
@@ -286,7 +285,7 @@ test('no request address, console line, address, or store has the secret of a re
       JSON.stringify([location.href, history.state, { ...localStorage }, { ...sessionStorage }]),
     );
   expect(await kept()).not.toContain(secret);
-  await page.getByRole('button', { name: 'Continue as Ana' }).click();
+  await page.getByRole('button', { name: 'Play as Ana' }).click();
   await expect(page.getByRole('button', { name: 'Ana, your profile' })).toBeVisible();
   expect(await kept()).not.toContain(secret);
   expect(seen.filter((text) => text.includes(secret))).toEqual([]);

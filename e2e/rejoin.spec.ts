@@ -45,7 +45,7 @@ async function joinedTable(crew: Crew): Promise<RejoinTable> {
   // Ruth is online, so nobody can come back in yet, and the page offers only the "new here" path.
   await sam.page.goto(`/join/${table.invite_code}`);
   await expect(sam.page.getByRole('heading', { name: "You're invited to a table" })).toBeVisible();
-  await expect(sam.page.getByRole('heading', { name: "I've played at this table before" })).toHaveCount(0);
+  await expect(sam.page.getByRole('heading', { name: "I've played here before" })).toHaveCount(0);
   await sam.page.getByRole('textbox', { name: 'Your name' }).fill('Sam');
   await sam.page.getByRole('button', { name: 'Join table' }).click();
   await expect(sam.page).toHaveURL(new RegExp(`${path}$`));
@@ -96,7 +96,7 @@ async function returningVisitor(crew: Crew, table: RejoinTable): Promise<Actor> 
   const visitor = await crew.person('Sam in a new browser', { signedIn: false });
   await visitor.page.goto(`/join/${table.inviteCode}`);
   await expect(visitor.page.getByRole('heading', { name: "I'm new here" })).toBeVisible();
-  await expect(visitor.page.getByRole('heading', { name: "I've played at this table before" })).toBeVisible();
+  await expect(visitor.page.getByRole('heading', { name: "I've played here before" })).toBeVisible();
   return visitor;
 }
 
@@ -110,7 +110,7 @@ async function askToComeBack(page: Page): Promise<void> {
   await candidates(page).getByRole('button', { name: 'Rejoin as Sam' }).click();
   await expect(page.getByRole('heading', { name: 'Waiting to rejoin as Sam' })).toBeVisible();
   // The heading shows while the request is on its way too, so wait for the server's ticket.
-  await expect(page.getByText(/Your rejoin request expires at/)).toBeVisible();
+  await expect(page.getByText(/Your request lasts until/)).toBeVisible();
 }
 
 /** The tables of the running test, whose waiting requests the test declines when it ends. */
@@ -157,16 +157,14 @@ test.describe('rejoining a table', () => {
     await screenshot(page, 'rejoin-choose');
     await askToComeBack(page);
     await expect(page.getByText(/A referee is online now\. Let them know it's you/)).toBeVisible();
-    await expect(page.getByText(/Your rejoin request expires at .+\. Keep this page open\./)).toBeVisible();
+    await expect(page.getByText(/Your request lasts until .+\. Keep this page open\./)).toBeVisible();
     // While Sam waits, the page hides the "new here" path.
     await expect(page.getByRole('heading', { name: "I'm new here" })).toHaveCount(0);
     await screenshot(page, 'rejoin-waiting');
 
     const prompt = requests(ruth.page);
     await expect(prompt).toContainText('Someone asked to rejoin as Sam');
-    await expect(prompt).toContainText(
-      "Approve this rejoin request only if you confirm by voice or chat that it's really Sam",
-    );
+    await expect(prompt).toContainText("Approve only if Sam has told you it's them.");
     await screenshot(ruth.page, 'rejoin-referee-prompt');
     await prompt.getByRole('button', { name: 'Approve' }).click();
     await expect(prompt).toHaveCount(0);
@@ -246,17 +244,16 @@ test.describe('rejoining a table', () => {
     const prompt = requests(ruth.page);
     await prompt.getByRole('button', { name: 'Decline' }).click();
     await expect(prompt).toHaveCount(0);
-    const refused = notice(page, 'The referee declined your request to rejoin as Sam');
+    const refused = notice(page, 'The referee declined your request');
     await expect(refused).toBeVisible({ timeout: 15_000 });
-    await expect(refused).toContainText('Ask the referee if that was a mistake and try again');
     // The "new here" path comes back, and Sam can ask again.
     await expect(page.getByRole('heading', { name: "I'm new here" })).toBeVisible();
     await screenshot(page, 'rejoin-declined');
 
     await askToComeBack(page);
     await expect(prompt).toContainText('Someone asked to rejoin as Sam');
-    await page.getByRole('button', { name: 'Stop waiting' }).click();
-    await expect(page.getByRole('heading', { name: "I've played at this table before" })).toBeVisible();
+    await page.getByRole('button', { name: 'Cancel' }).click();
+    await expect(page.getByRole('heading', { name: "I've played here before" })).toBeVisible();
     await expect(page.getByRole('heading', { name: "I'm new here" })).toBeVisible();
     await expect(candidates(page).getByRole('button', { name: 'Rejoin as Sam' })).toBeVisible();
     // Sam is still a stranger in this browser, and the old token still works.
@@ -278,10 +275,10 @@ test.describe('rejoining a table', () => {
     await askToComeBack(page);
     const prompt = requests(ruth.page);
     await expect(prompt).toContainText('Someone asked to rejoin as Sam');
-    await page.getByRole('button', { name: 'Stop waiting' }).click();
+    await page.getByRole('button', { name: 'Cancel' }).click();
     await expect(prompt).toHaveCount(0);
     await askToComeBack(page);
-    await expect(notice(page, 'A rejoin request is already pending')).toHaveCount(0);
+    await expect(notice(page, 'Someone already asked to rejoin as this member')).toHaveCount(0);
   });
 
   test('removing the member ends the request for the referee at once, and the visitor hears why (#27)', async ({
@@ -301,7 +298,7 @@ test.describe('rejoining a table', () => {
     // The visitor hears that Sam is gone, and the page no longer offers to rejoin as him.
     const gone = notice(visitor.page, 'Sam is no longer at the table');
     await expect(gone).toBeVisible({ timeout: 15_000 });
-    await expect(gone).toContainText('Enter a new name above to join as a new member.');
+    await expect(gone).toContainText('Enter a name above to join as someone new.');
     await expect(candidates(visitor.page).getByRole('button', { name: 'Rejoin as Sam' })).toHaveCount(0);
   });
 
@@ -317,8 +314,8 @@ test.describe('rejoining a table', () => {
     await askToComeBack(first.page);
     await candidates(second.page).getByRole('button', { name: 'Rejoin as Pat' }).click();
     await expect(second.page.getByRole('heading', { name: 'Waiting to rejoin as Pat' })).toBeVisible();
-    await expect(second.page.getByText(/Your rejoin request expires at/)).toBeVisible();
-    await expect(requests(ruth.page)).toContainText('1 more rejoin request is waiting.');
+    await expect(second.page.getByText(/Your request lasts until/)).toBeVisible();
+    await expect(requests(ruth.page)).toContainText('1 more request is waiting.');
   });
 
   test('a poll that fails once keeps the player waiting', async ({ crew }) => {
@@ -361,7 +358,7 @@ test.describe('rejoining a table', () => {
 
     crew.allowIssues(/409|Conflict/);
     await candidates(page).getByRole('button', { name: 'Rejoin as Sam' }).click();
-    const online = notice(page, 'That member is at the table right now');
+    const online = notice(page, 'That member is at the table now');
     await expect(online).toBeVisible();
     await expect(online).toContainText("If that's you in another browser, keep playing in that browser");
     await expect(requests(ruth.page)).toHaveCount(0);
@@ -370,7 +367,7 @@ test.describe('rejoining a table', () => {
     // A fresh look at the invite link no longer offers Sam, so the page shows only the "new here" path.
     await page.reload();
     await expect(page.getByRole('heading', { name: "You're invited to a table" })).toBeVisible();
-    await expect(page.getByRole('heading', { name: "I've played at this table before" })).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: "I've played here before" })).toHaveCount(0);
   });
 
   test('the join page never offers the table’s only referee, and words the way back for anyone', async ({
@@ -382,9 +379,7 @@ test.describe('rejoining a table', () => {
     const stranger = await crew.person('Stranger', { signedIn: false });
     await stranger.page.goto(`/join/${table.invite_code}`);
     await expect(stranger.page.getByRole('heading', { name: "You're invited to a table" })).toBeVisible();
-    await expect(
-      stranger.page.getByRole('heading', { name: "I've played at this table before" }),
-    ).toHaveCount(0);
+    await expect(stranger.page.getByRole('heading', { name: "I've played here before" })).toHaveCount(0);
     await expect(stranger.page.getByRole('button', { name: /^Rejoin as/ })).toHaveCount(0);
 
     // Once an offline player can be asked for, the section names only the player, and its text doesn't guess
@@ -392,18 +387,12 @@ test.describe('rejoining a table', () => {
     const sam = await crew.person('Sam');
     await sam.client.joinTable(table.invite_code);
     await stranger.page.reload();
-    await expect(
-      stranger.page.getByRole('heading', { name: "I've played at this table before" }),
-    ).toBeVisible();
+    await expect(stranger.page.getByRole('heading', { name: "I've played here before" })).toBeVisible();
     const offered = candidates(stranger.page).getByRole('button');
     await expect(offered).toHaveCount(1);
     await expect(offered).toHaveAccessibleName('Rejoin as Sam');
     await expect(stranger.page.getByText(/address changed/)).toHaveCount(0);
-    await expect(
-      stranger.page.getByText(
-        /^If you played here in another browser or session, select your name to send a rejoin request\./,
-      ),
-    ).toBeVisible();
+    await expect(candidates(stranger.page).getByRole('button', { name: 'Rejoin as Sam' })).toBeVisible();
   });
 
   test('a request ends when the member comes back online elsewhere', async ({ crew }) => {
@@ -429,7 +418,7 @@ test.describe('rejoining a table', () => {
     await expectSeat(old.page);
   });
 
-  test('the old browser says the player signed in from another browser', async ({ crew }) => {
+  test('the old browser says that a referee let the player rejoin from another one', async ({ crew }) => {
     const table = await joinedTable(crew);
     const { ruth, sam } = table;
     // Sam's old browser keeps the table open but loses its connection, so the server counts him offline.
@@ -459,16 +448,14 @@ test.describe('rejoining a table', () => {
 
     // The old browser's connection comes back, and the server refuses its retired token.
     cut = false;
-    await expect(sam.page.getByText('You signed in to this table from another browser')).toBeVisible({
+    await expect(sam.page.getByText('This browser is signed out')).toBeVisible({
       timeout: 30_000,
     });
-    await expect(
-      sam.page.getByText(/A referee approved your rejoin request in another browser/),
-    ).toBeVisible();
+    await expect(sam.page.getByText(/A referee let you rejoin from another browser/)).toBeVisible();
     await screenshot(sam.page, 'rejoin-old-browser');
   });
 
-  test('the old browser, opened after the rejoin, says the player signed in elsewhere', async ({ crew }) => {
+  test('the old browser, opened after the rejoin, says so too', async ({ crew }) => {
     const table = await joinedTable(crew);
     const { ruth } = table;
     await closeBrowser(table);
@@ -484,7 +471,8 @@ test.describe('rejoining a table', () => {
     );
     crew.allowIssues(/401|Unauthorized/);
     await old.page.goto(table.path);
-    await expect(old.page.getByText('This browser is signed out')).toHaveCount(0);
-    await expect(old.page.getByText(/signed in to this table from another browser/)).toBeVisible();
+    await expect(
+      old.page.getByText('A referee let you rejoin from another browser. Keep playing there.'),
+    ).toBeVisible();
   });
 });

@@ -48,7 +48,7 @@ function Checking() {
   return (
     <div className={styles.checking}>
       <Spinner size={16} label="" />
-      <span>Checking your games</span>
+      <span>Loading</span>
     </div>
   );
 }
@@ -72,21 +72,18 @@ export function SignOutDialog({ open, onOpenChange }: ProfileDialogProps) {
   const user = useIdentity((s) => s.user);
   const signOut = useIdentity((s) => s.signOut);
   const navigate = useNavigate();
-  const tables = useProfileTables(open);
   if (user === null) return null;
-  const stays = atRefereedTable(tables) ? 'Your games, tables, and characters' : 'Your games and characters';
   const confirm = () => {
     navigate('/');
     void signOut();
     forgetHostKey();
-    toast.success('Signed out');
   };
   return (
     <ConfirmDialog
       open={open}
       onOpenChange={onOpenChange}
       title="Sign out of this browser?"
-      description={`${stays} stay as they are, and any other browser you play in stays signed in. To play here again, you need a return link, so copy one first.`}
+      description="To sign in again, you need a return link."
       confirmLabel="Sign out"
       onConfirm={confirm}
     >
@@ -101,8 +98,8 @@ function DeleteDetails({ tables }: { tables: ProfileTablesState }) {
   if (tables === 'error') {
     return (
       <p className={styles.text}>
-        A game that only you play is deleted too, with its saves. Messages you wrote stay in those games under
-        the name &quot;{SOMEONE_WHO_LEFT}&quot;.
+        A game that only you play is deleted too. Messages you wrote in other games stay, under the name
+        &quot;{SOMEONE_WHO_LEFT}&quot;.
       </p>
     );
   }
@@ -115,17 +112,14 @@ function DeleteDetails({ tables }: { tables: ProfileTablesState }) {
     <>
       {alone.games.length > 0 && (
         <div className={styles.group}>
-          <TableNames
-            tables={alone.games}
-            text="Only you play these games, so they are deleted too, with their saves:"
-          />
+          <TableNames tables={alone.games} text="Only you play these games, so they are deleted too:" />
         </div>
       )}
       {others.games.length > 0 && (
         <div className={styles.group}>
           <TableNames tables={others.games} text="You leave these games:" />
           <p className={styles.text}>
-            Messages you wrote stay in those games under the name &quot;{SOMEONE_WHO_LEFT}&quot;.
+            Your messages stay there, under the name &quot;{SOMEONE_WHO_LEFT}&quot;.
             {playing(others.games) &&
               ' A character you play in one of those games stays in its party, and anyone there can play it.'}
           </p>
@@ -136,7 +130,7 @@ function DeleteDetails({ tables }: { tables: ProfileTablesState }) {
           <TableNames
             tables={alone.tables}
             label="Tables that are deleted"
-            text="You're the only member of these tables, so they are deleted too, with their saved games:"
+            text="Only you are at these tables, so they are deleted too:"
           />
         </div>
       )}
@@ -144,7 +138,7 @@ function DeleteDetails({ tables }: { tables: ProfileTablesState }) {
         <div className={styles.group}>
           <TableNames tables={others.tables} label="Tables you leave" text="You leave these tables:" />
           <p className={styles.text}>
-            Messages you wrote stay in their chat under the name &quot;{FORMER_MEMBER}&quot;.
+            Your messages stay there, under the name &quot;{FORMER_MEMBER}&quot;.
             {playing(others.tables) &&
               ' A character you play in a game in progress stays in that game, and the referee controls it.'}
           </p>
@@ -163,7 +157,7 @@ function BlockedDialog({ open, onOpenChange, tables }: ProfileDialogProps & { ta
       size="sm"
       hideClose
       title="You can't delete your profile yet"
-      description="You're the only referee of these tables, and other people still play there:"
+      description="You're the only referee of these tables, and other people play there:"
       footer={
         <DialogClose>
           <Button variant="secondary">Close</Button>
@@ -172,10 +166,7 @@ function BlockedDialog({ open, onOpenChange, tables }: ProfileDialogProps & { ta
     >
       <div className={styles.group}>
         <TableNames tables={tables} label="Tables where you're the only referee" />
-        <p className={styles.text}>
-          At each of these tables, make another member a referee, or delete the table from its table menu.
-          Then delete your profile.
-        </p>
+        <p className={styles.text}>At each, make another member a referee or delete the table.</p>
       </div>
     </Dialog>
   );
@@ -210,14 +201,13 @@ export function DeleteProfileDialog({ open, onOpenChange }: ProfileDialogProps) 
     }
     forgetHostKey();
     navigate('/');
-    toast.success('Profile deleted');
   };
   return (
     <ConfirmDialog
       open={open}
       onOpenChange={onOpenChange}
       title="Delete your profile?"
-      description={`This deletes ${user.name === '' ? 'your profile' : user.name} and every character you made, and takes you out of every ${refereed ? 'table' : 'game'}. You can't undo this.`}
+      description={`This deletes ${user.name === '' ? 'your profile' : user.name} and every character you made, and takes you out of every ${refereed ? 'table' : 'game'}.`}
       confirmLabel="Delete profile"
       tone="danger"
       onConfirm={confirm}

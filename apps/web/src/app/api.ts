@@ -117,22 +117,20 @@ const FIXED: Record<string, ProblemText> = {
   },
   unauthorized: {
     title: 'This browser is signed out',
-    detail: 'Open your return link to play here again.',
+    detail: 'Open your return link.',
   },
   signed_out_elsewhere: {
     title: 'This browser is signed out',
-    detail:
-      'Another browser signed this one out. To play here again, copy a new return link in a browser where you still play.',
+    detail: 'Another browser signed this one out. To play here, copy a new return link there.',
   },
   token_retired: {
-    title: 'You signed in from another browser',
-    detail:
-      'A referee approved your rejoin request in another browser, which signed this browser out. Keep playing in that browser, or open the table invite link here and choose "I\'ve played at this table before".',
+    title: 'This browser is signed out',
+    detail: 'A referee let you rejoin from another browser. Keep playing there.',
   },
   referee_required: { title: 'Only a referee can do that', detail: 'Ask the referee at your table.' },
   name_required: {
     title: 'Choose your name first',
-    detail: 'Other players at the table see this name. You can change it anytime.',
+    detail: 'Other players see this name.',
   },
   host_key_required: {
     title: 'Host key required to create a table',
@@ -145,7 +143,7 @@ const FIXED: Record<string, ProblemText> = {
   },
   invite_invalid: {
     title: "That invite link doesn't work",
-    detail: 'Check the link, or ask the person who invited you for a new one.',
+    detail: 'Ask whoever invited you for a new one.',
   },
   return_link_invalid: {
     title: "That return link doesn't work",
@@ -310,24 +308,20 @@ const FIXED: Record<string, ProblemText> = {
     detail: 'Review your choices and try again.',
   },
   rejoin_member_online: {
-    title: 'That member is at the table right now',
-    detail:
-      "You can't rejoin as someone who is currently online. If that's you in another browser, keep playing in that browser.",
+    title: 'That member is at the table now',
+    detail: "If that's you in another browser, keep playing there.",
   },
   rejoin_pending: {
-    title: 'A rejoin request is already pending',
-    detail:
-      'Someone already asked to rejoin as this member. Try again after a referee responds or the request expires in a few minutes.',
+    title: 'Someone already asked to rejoin as this member',
+    detail: 'Try again after a referee answers.',
   },
   rejoin_not_pending: {
-    title: 'That rejoin request has ended',
-    detail:
-      'A referee responded, the request expired, or it was cancelled. Send a new rejoin request if you still need one.',
+    title: 'That request has ended',
+    detail: '',
   },
   rejoin_no_approver: {
-    title: 'No referee is available to approve this rejoin request',
-    detail:
-      "Referees can't approve their own rejoin requests. If you are the server host, open bxvtt at its local address on the host computer, where you are still signed in.",
+    title: 'No other referee can approve this request',
+    detail: 'If you host the server, open bxvtt on the host computer at its local address.',
   },
 };
 
@@ -380,7 +374,7 @@ const IN_GAME: Record<string, ProblemText> = {
   },
   rejoin_not_pending: {
     title: 'That request has ended',
-    detail: 'Ask again if you still want to come back.',
+    detail: '',
   },
   rejoin_no_approver: {
     title: 'Nobody is here to let you in',
@@ -512,8 +506,8 @@ function textForReason(problem: Problem): ProblemText | null {
       return seconds === undefined
         ? null
         : {
-            title: 'Too many sign-ins in a short while',
-            detail: `Wait ${count(Math.ceil(seconds / 60), 'minute')}, then open your return link again.`,
+            title: 'Too many sign-ins',
+            detail: `Wait ${count(Math.ceil(seconds / 60), 'minute')}.`,
           };
     default:
       return null;
@@ -554,7 +548,7 @@ function textInGame(problem: Problem): ProblemText | null {
       return name == null
         ? UNKNOWN_PROBLEM
         : {
-            title: `${name} is in the game right now`,
+            title: `${name} is in the game now`,
             detail: "If that's you in another browser, keep playing there.",
           };
     case 'rejoin_pending':
@@ -578,11 +572,11 @@ function describeKnownProblem(problem: Problem, options: DescribeOptions): Probl
     const seconds = problem.retry_after;
     return {
       code,
-      title: 'Too many requests',
+      title: 'Too many tries',
       detail:
         seconds === undefined
-          ? 'Wait a moment and try again.'
-          : `Wait ${seconds === 1 ? '1 second' : `${seconds} seconds`} and try again.`,
+          ? 'Wait a moment.'
+          : `Wait ${seconds === 1 ? '1 second' : `${seconds} seconds`}.`,
     };
   }
   if (code === 'character_invalid' && problem.rejections && problem.rejections.length > 0) {
@@ -603,7 +597,7 @@ function describeKnownProblem(problem: Problem, options: DescribeOptions): Probl
     return {
       code,
       title: 'This browser is signed out',
-      detail: `You can be signed in on ${problem.limit} browsers at once, and this one had gone unused the longest. Open your return link to play here again.`,
+      detail: `You can be signed in on ${problem.limit} browsers at once, and this one had gone unused the longest. Open your return link.`,
     };
   }
   // The server names the character and says what to do: "Wren is in the party. Retire Wren first."

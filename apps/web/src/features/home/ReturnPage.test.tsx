@@ -59,7 +59,7 @@ describe('the page that a return link opens', () => {
     expect(router.state.location.hash).toBe('');
     expect(api.lookupReturnLink).toHaveBeenCalledWith(SECRET);
     expect(api.signInWithReturnLink).not.toHaveBeenCalled();
-    await userEvent.click(screen.getByRole('button', { name: 'Continue as Ana' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Play as Ana' }));
     expect(await screen.findByText('Home page')).toBeInTheDocument();
     expect(useIdentity.getState()).toMatchObject({ token: 'bxt_ana', user: ana });
     expect(heldReturnSecret()).toBeNull();
@@ -87,7 +87,7 @@ describe('the page that a return link opens', () => {
     api.listTables.mockResolvedValue({ items: [] });
     api.listPlayableAdventures.mockResolvedValue({ items: [] });
     open(`/return#${SECRET}`, { ...jo, name: '' });
-    expect(await screen.findByRole('button', { name: 'Continue as Ana' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Play as Ana' })).toBeInTheDocument();
     expect(screen.queryByText(/^Someone else's games/)).toBeNull();
   });
 
@@ -111,7 +111,7 @@ describe('the page that a return link opens', () => {
     await userEvent.type(field, `https://example.test/return#${OTHER}{Enter}`);
     expect(await screen.findByText("That return link doesn't work")).toBeInTheDocument();
     await userEvent.type(screen.getByRole('textbox', { name: 'Return link' }), `${SECRET}{Enter}`);
-    expect(await screen.findByRole('button', { name: 'Continue as Ana' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Play as Ana' })).toBeInTheDocument();
   });
 
   it('says how long to wait after too many sign-ins', async () => {
@@ -119,6 +119,6 @@ describe('the page that a return link opens', () => {
       refusal(429, 'rate_limited', { reason: 'return_link_fast', retry_after: 170 }),
     );
     open(`/return#${SECRET}`);
-    expect(await screen.findByText('Wait 3 minutes, then open your return link again.')).toBeInTheDocument();
+    expect(await screen.findByText('Wait 3 minutes.')).toBeInTheDocument();
   });
 });

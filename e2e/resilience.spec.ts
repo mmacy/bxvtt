@@ -196,7 +196,7 @@ test.describe('resilience', () => {
 
     await ruth.client.removeMember(tableId, sam.id);
     await expect(sam.page.getByText('The referee removed you from this table')).toBeVisible();
-    await expect(sam.page.getByRole('link', { name: 'Go to your tables' })).toBeVisible();
+    await expect(sam.page.getByRole('link', { name: 'Home' })).toBeVisible();
     await expect(ruth.page.getByRole('img', { name: /^Sam/ })).toHaveCount(0);
     const seats = (await ruth.client.getGame(tableId)).seats;
     expect(seats.filter((seat) => seat.user_id === sam.id)).toEqual([]);

@@ -32,7 +32,7 @@ You can keep 20 adventures of your own. To remove one, open its page and select 
 ### Join a friend's game
 
 1. Open the invite link that your friend sent you. The page shows the adventure, who plays, and where the party is.
-2. Enter your name and select **Join the game**. If your browser already has your name, select **Join as** followed by your name.
+2. Enter your name and select **Join**. If your browser already has your name, select **Join as** followed by your name.
 
 If you're already in the game and you lost your browser, a friend can let you back in:
 
@@ -48,7 +48,7 @@ A return link opens all your games, tables, and characters in another browser, a
 
 1. Select your name at the top right and select **Return link**.
 2. Select **Copy link**, and open the link in the other browser.
-3. Select **Continue as** followed by your name.
+3. Select **Play as** followed by your name.
 
 Anyone who has the link can play as you, so send it to nobody. If the server's address changed since you copied the link, paste it under **Open a link** on the home page at the new address.
 
@@ -61,8 +61,8 @@ You can end your links in two ways:
 
 How you join depends on what your referee sent you:
 
-- **Direct invite link:** Open the link (ending in `/join/...`), enter your display name under **You're invited to a table** (or **I'm new here**), and select **Join table**.
-- **Separate server URL and invite link or code (first-time players only):** Open the server URL. Under **Open a link**, paste the invite link or the 20-character code and select **Open**. Then enter your display name and select **Join table**.
+- **Direct invite link:** Open the link (ending in `/join/...`), enter your name under **You're invited to a table** (or **I'm new here**), and select **Join table**.
+- **Separate server URL and invite link or code (first-time players only):** Open the server URL. Under **Open a link**, paste the invite link or the 20-character code and select **Open**. Then enter your name and select **Join table**.
 
 Your browser saves a secret user token for that server's web address (origin). Keep using the same browser on the same device so bxvtt recognizes you automatically.
 
@@ -75,11 +75,11 @@ If you copied a return link, paste it under **Open a link** on the new address, 
 Do not start a game or create a table on the server's home page, or pick a name under **I'm new here**. Each of these creates a separate duplicate profile. Reclaim your existing member identity instead:
 
 1. Open the full `/join/...` invite link on the new server URL directly.
-2. Under **I've played at this table before**, select your previous name.
-3. Keep the **Waiting to rejoin as** page (followed by your name) open and let your referee know by voice or chat. Your request remains active for up to 5 minutes while the page stays open, and **Stop waiting** cancels it immediately.
+2. Under **I've played here before**, select your previous name.
+3. Keep the **Waiting to rejoin as** page (followed by your name) open and let your referee know by voice or chat. Your request remains active for up to 5 minutes while the page stays open, and **Cancel** ends it immediately.
 4. Once a referee selects **Approve**, your browser receives a new sign-in token and opens the table with all of your characters, seats, and permissions intact.
 
-Reclaiming your identity retires your previous browser's token. If you later open the older browser tab, bxvtt displays **You've signed in from another browser** so you know why that tab was disconnected.
+Reclaiming your identity retires your previous browser's token. If you later open the older browser tab, it says that a referee let you rejoin from another browser.
 
 ## Sign out or delete your profile
 

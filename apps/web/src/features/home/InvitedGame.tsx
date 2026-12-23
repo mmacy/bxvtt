@@ -91,7 +91,7 @@ function JoinForm({ code }: { code: string }) {
               }}
             />
             <Button type="submit" variant="primary" loading={busy}>
-              Join the game
+              Join
             </Button>
           </div>
         </Field>
@@ -106,7 +106,6 @@ function JoinForm({ code }: { code: string }) {
  */
 export function InvitedGame({ code, lookup, game }: { code: string; lookup: RejoinLookup; game: Invited }) {
   const [asking, setAsking] = useState(false);
-  const visitor = useIdentity((s) => s.user === null);
   const partyId = useId();
   const people = withNames(game.people);
   const description = game.adventure?.description.trim() ?? '';
@@ -121,7 +120,6 @@ export function InvitedGame({ code, lookup, game }: { code: string; lookup: Rejo
         />
         <div className={styles.inviteText}>
           <div className={styles.inviteHead}>
-            <p className={styles.inviteKicker}>You're invited to play</p>
             <p className={styles.invitePeople}>
               <span className={styles.inviteAvatars}>
                 {game.people.slice(0, AVATARS).map((name, index) => (
@@ -169,11 +167,6 @@ export function InvitedGame({ code, lookup, game }: { code: string; lookup: Rejo
           </div>
         </div>
       </Card>
-      {visitor && (
-        <p className={styles.aboutNote}>
-          The game rolls every die and runs every monster. You play in this browser, with no account.
-        </p>
-      )}
     </>
   );
 }

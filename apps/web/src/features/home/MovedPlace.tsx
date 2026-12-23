@@ -72,7 +72,7 @@ export function NotInGame() {
       icon="lock"
       title="You aren't in this game"
       titleAs="h1"
-      description="This game doesn't exist, or you aren't in it. Open its invite link to join."
+      description="Open its invite link to join."
       action={
         <Button asChild variant="primary">
           <RouterLink to="/">Home</RouterLink>
@@ -117,12 +117,12 @@ export function MovedPlaceScreen({ tableId, name, onTakenBack, onSettled }: Move
     };
   }, [loaded, tableId]);
   const actions = useAnswers(tableId, onTakenBack, onSettled);
-  if (found === null) return <Spinner size={24} label="Checking the game" />;
+  if (found === null) return <Spinner size={24} label="Loading" />;
   if ('error' in found)
     return (
       <Banner
         tone="warning"
-        title="Couldn't load your games"
+        title="Couldn't load this game"
         actions={
           <Button size="sm" variant="secondary" onClick={() => setFound(null)}>
             Try again

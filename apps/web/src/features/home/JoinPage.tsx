@@ -123,7 +123,6 @@ function InvitedTable({ code, lookup }: { code: string; lookup: RejoinLookup | n
         <Card padding="lg">
           <NameForm
             title={status === 'anonymous' && returning ? "I'm new here" : "You're invited to a table"}
-            description="Choose a display name to join the table."
             submitLabel="Join table"
           />
         </Card>
@@ -131,16 +130,10 @@ function InvitedTable({ code, lookup }: { code: string; lookup: RejoinLookup | n
       {status === 'anonymous' && returning && (
         <Rejoin inviteCode={code} members={lookup.members} onActiveChange={setRejoining} />
       )}
-      {status === 'anonymous' && (
-        <p className={styles.aboutNote}>
-          bxvtt is a virtual tabletop for the 1981 B/X rules. Your referee runs the adventure while you play
-          your characters in this browser, with no account required.
-        </p>
-      )}
       {status === 'ready' && named && problem === null && (
         <div className={styles.joining} role="status">
           <Spinner size={32} label="" />
-          <p>Joining table</p>
+          <p>Joining</p>
         </div>
       )}
       {problem !== null && <JoinProblem problem={problem} />}

@@ -59,9 +59,7 @@ test.describe('axe finds no serious or critical violations', () => {
     // Sam is offline, so the page offers both the new player's form and the returning player's choices. Ruth is
     // the only referee, and nobody else could let her back in, so she isn't offered.
     await expect(visitor.page.getByRole('heading', { name: "I'm new here" })).toBeVisible();
-    await expect(
-      visitor.page.getByRole('heading', { name: "I've played at this table before" }),
-    ).toBeVisible();
+    await expect(visitor.page.getByRole('heading', { name: "I've played here before" })).toBeVisible();
     await expect(visitor.page.getByRole('button', { name: 'Rejoin as Sam' })).toBeVisible();
     await expect(visitor.page.getByRole('button', { name: 'Rejoin as Ruth' })).toHaveCount(0);
     await shoot(visitor.page, 'join');

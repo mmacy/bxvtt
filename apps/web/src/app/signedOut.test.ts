@@ -27,7 +27,7 @@ it('forgets the user as soon as any request hears that the sign-in ended', async
     status: 'anonymous',
     token: null,
     notice: 'forgotten',
-    ended: { title: 'This browser is signed out', detail: 'Open your return link to play here again.' },
+    ended: { title: 'This browser is signed out', detail: 'Open your return link.' },
   });
 });
 

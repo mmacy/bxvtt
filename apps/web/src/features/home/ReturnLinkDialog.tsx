@@ -101,15 +101,12 @@ export function CopyReturnLink() {
 export function ReturnLinkDialog({ open, onOpenChange }: ProfileDialogProps) {
   const name = useIdentity((s) => s.user?.name);
   const { link, busy, field, press, renew, reset } = useCopiedLink();
-  /** Whether the links from before this opening still work. */
-  const [earlier, setEarlier] = useState(true);
   const [confirming, setConfirming] = useState<'replace' | 'others' | null>(null);
 
   const [wasOpen, setWasOpen] = useState(false);
   if (open !== wasOpen) {
     setWasOpen(open);
     reset();
-    setEarlier(true);
   }
   // The field takes the place of the button that the person pressed, and the focus with it.
   const pressed = useRef(false);
@@ -126,7 +123,6 @@ export function ReturnLinkDialog({ open, onOpenChange }: ProfileDialogProps) {
       reportError(error);
       return;
     }
-    setEarlier(false);
     void renew();
   };
   const signOutOthers = async () => {
@@ -144,7 +140,6 @@ export function ReturnLinkDialog({ open, onOpenChange }: ProfileDialogProps) {
           ? '1 other browser signed out'
           : `${count} other browsers signed out`,
     );
-    setEarlier(false);
     void renew();
   };
 
@@ -153,18 +148,14 @@ export function ReturnLinkDialog({ open, onOpenChange }: ProfileDialogProps) {
       <Dialog
         open={open}
         onOpenChange={onOpenChange}
-        title="Your return link"
+        title="Return link"
         description={
           name
-            ? `Open this link in another browser to play as ${name} there. Anyone who has it can play as you, so keep it to yourself.`
-            : 'Open this link in another browser to play your games there. Anyone who has it can play them, so keep it to yourself.'
+            ? `Open this link in another browser to play as ${name} there. Anyone who has it can play as you.`
+            : 'Open this link in another browser to play your games there. Anyone who has it can play them.'
         }
         footer={
           <div className={styles.linkFooter}>
-            <p className={styles.muted}>
-              If someone else might have your link, sign out other browsers, because replacing the link signs
-              nobody out.
-            </p>
             <Button variant="ghost" icon="refresh" onClick={() => setConfirming('replace')}>
               Replace link
             </Button>
@@ -198,14 +189,13 @@ export function ReturnLinkDialog({ open, onOpenChange }: ProfileDialogProps) {
               onCopy={() => void press()}
             />
           )}
-          {earlier && <p className={styles.muted}>Links you copied before still work.</p>}
         </div>
       </Dialog>
       <ConfirmDialog
         open={confirming === 'replace'}
         onOpenChange={(next) => !next && setConfirming(null)}
         title="Replace your return link?"
-        description="Every return link you copied before stops working. Every browser that is already signed in stays signed in."
+        description="Every link you copied before stops working. Browsers that are signed in stay signed in."
         confirmLabel="Replace link"
         onConfirm={replace}
       />
@@ -213,7 +203,7 @@ export function ReturnLinkDialog({ open, onOpenChange }: ProfileDialogProps) {
         open={confirming === 'others'}
         onOpenChange={(next) => !next && setConfirming(null)}
         title="Sign out other browsers?"
-        description="This signs out every browser but this one. Every return link you copied before stops working."
+        description="Every return link you copied before stops working."
         confirmLabel="Sign out other browsers"
         onConfirm={signOutOthers}
       />

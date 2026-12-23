@@ -8,8 +8,6 @@ import styles from './home.module.css';
 export interface NameFormProps {
   /** The form's heading. */
   title: string;
-  /** One or two sentences under the heading. */
-  description?: string;
   /** The submit button's label. */
   submitLabel: string;
 }
@@ -21,7 +19,7 @@ export interface NameFormProps {
  * back in from another browser, it explains how to come back in here instead, and leaves the name empty, so
  * nobody makes a second member with the same name by accident.
  */
-export function NameForm({ title, description, submitLabel }: NameFormProps) {
+export function NameForm({ title, submitLabel }: NameFormProps) {
   const user = useIdentity((s) => s.user);
   const create = useIdentity((s) => s.create);
   const update = useIdentity((s) => s.update);
@@ -61,18 +59,15 @@ export function NameForm({ title, description, submitLabel }: NameFormProps) {
       <h2 id={headingId} className={styles.formTitle}>
         {title}
       </h2>
-      {description && <p className={styles.formLead}>{description}</p>}
       {notice !== 'retired' && <SignedOutNotice invite />}
       {notice === 'retired' && (
-        <Banner tone="info" title="You signed in from another browser">
-          A referee approved a rejoin request for {lastName ?? 'you'} in another browser, which signed this
-          browser out.{' '}
-          {`To play as ${lastName ?? 'yourself'} here, select your name under "I've played at this table before" below, or enter a new name to join as a new member.`}
+        <Banner tone="info" title="This browser is signed out">
+          {`A referee let ${lastName ?? 'you'} rejoin from another browser. To play as ${lastName ?? 'yourself'} here, choose "I've played here before" below.`}
         </Banner>
       )}
       <Field
         label="Your name"
-        hint="Other players at the table see this name. You can change it anytime."
+        hint="Other players see this name."
         error={error ?? undefined}
         aside={`${name.trim().length}/${LIMITS.userName}`}
       >
@@ -81,7 +76,6 @@ export function NameForm({ title, description, submitLabel }: NameFormProps) {
           autoFocus
           autoComplete="nickname"
           maxLength={LIMITS.userName}
-          placeholder="Rhea"
           onChange={(event) => setName(event.target.value)}
         />
       </Field>

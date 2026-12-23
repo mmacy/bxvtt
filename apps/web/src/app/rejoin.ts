@@ -43,8 +43,8 @@ export function useDecideRejoin(): {
           ? name && `Couldn't let ${name} in`
           : "Couldn't decline the request"
         : approve
-          ? "Couldn't approve rejoin request"
-          : "Couldn't decline rejoin request";
+          ? "Couldn't approve the request"
+          : "Couldn't decline the request";
       const result = await run(
         () =>
           approve ? getApi().approveRejoin(tableId, requestId) : getApi().declineRejoin(tableId, requestId),

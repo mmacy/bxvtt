@@ -161,9 +161,7 @@ function HomeNoticeBanner() {
       tone="info"
       title={notice.title}
       onDismiss={() => navigate(location.pathname, { replace: true, state: null })}
-    >
-      {notice.detail}
-    </Banner>
+    />
   );
 }
 

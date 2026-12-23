@@ -31,7 +31,6 @@ describe('tableDeletedNotice', () => {
     const game = { ...table, kind: 'no_referee' as const, created_by: friend?.user_id ?? '' };
     expect(tableDeletedNotice({ table: game, user })).toEqual({
       title: `${friend?.name} deleted ${table.name}`,
-      detail: 'Its saves and messages are gone. You keep your characters.',
     });
   });
 });

@@ -40,19 +40,9 @@
   width: 100%;
 }
 
-.muted {
-  margin: 0;
-  font-size: var(--text-sm);
-  color: var(--color-text-muted);
-}
-
 .linkFooter {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--space-2);
-}
-
-.linkFooter .muted {
-  flex: 1 0 100%;
 }

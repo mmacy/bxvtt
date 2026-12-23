@@ -76,12 +76,12 @@ export interface RejoinProps {
 }
 
 /**
- * "I've played at this table before", or "I'm already in" for a game with no referee: a returning player picks the
+ * "I've played here before", or "I'm already in" for a game with no referee: a returning player picks the
  * member they were, waits while a referee or a friend lets them in, and lands on the table as that member. The
  * table's address changes when the host starts a new tunnel,
  * and the browser keeps a sign-in for one address, so a returning player arrives as a stranger.
  *
- * A request ends on the server whenever the page stops waiting: "Stop waiting" cancels it, and so do leaving the
+ * A request ends on the server whenever the page stops waiting: **Cancel** ends it, and so do leaving the
  * page and closing the tab, so the referee never lets in somebody who has gone.
  */
 export function Rejoin({ inviteCode, members, game = false, onActiveChange }: RejoinProps) {
@@ -110,7 +110,7 @@ export function Rejoin({ inviteCode, members, game = false, onActiveChange }: Re
   }, [ended, inviteCode]);
   // The request that waits on the server now, for the page to cancel when it stops waiting.
   const live = useRef<RejoinTicket | null>(null);
-  // Counts the visitor's asks, so an answer that arrives after "Stop waiting" is cancelled instead of shown.
+  // Counts the visitor's asks, so an answer that arrives after **Cancel** is cancelled instead of shown.
   const attempt = useRef(0);
   const activeRef = useRef(onActiveChange);
   useEffect(() => {
@@ -244,7 +244,7 @@ export function Rejoin({ inviteCode, members, game = false, onActiveChange }: Re
     }
   };
 
-  // "Stop waiting" ends the request on the server first, so the prompt at the table drops it, and then resets.
+  // **Cancel** ends the request on the server first, so the prompt at the table drops it, and then resets.
   const stop = async (member: RejoinCandidate) => {
     attempt.current += 1;
     const ticket = live.current;
@@ -278,11 +278,7 @@ export function Rejoin({ inviteCode, members, game = false, onActiveChange }: Re
                     : words.nobody}
             </p>
           </div>
-          {ticket !== null && hiccup && (
-            <p className={styles.rejoinNote}>
-              Connection interrupted. Retrying automatically while you wait.
-            </p>
-          )}
+          {ticket !== null && hiccup && <p className={styles.rejoinNote}>Reconnecting.</p>}
           {ticket !== null && (
             <p className={styles.rejoinNote}>{words.until(clockTime(ticket.expires_at))}</p>
           )}
@@ -338,12 +334,7 @@ export function Rejoin({ inviteCode, members, game = false, onActiveChange }: Re
             {words.title}
           </Button>
         )}
-        {open && candidates.length > 0 && (
-          <>
-            <p className={styles.rejoinLead}>{words.lead}</p>
-            {list}
-          </>
-        )}
+        {open && candidates.length > 0 && <>{list}</>}
       </div>
     );
   }
@@ -353,7 +344,6 @@ export function Rejoin({ inviteCode, members, game = false, onActiveChange }: Re
         <h2 id="rejoin-title" className={styles.cardTitle}>
           {words.title}
         </h2>
-        <p className={styles.cardLead}>{words.lead}</p>
         {banner}
         {list}
       </section>

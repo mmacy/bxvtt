@@ -80,7 +80,7 @@ describe('the invite to a game with no referee', () => {
     expect(screen.getByText('With Ana, Cy, and 2 more')).toBeInTheDocument();
     expect(screen.getByText('Exploring')).toBeInTheDocument();
     expect(within(screen.getByRole('region', { name: 'Party' })).getByText('Fighter')).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Join the game' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Join' }));
     expect(screen.getByRole('alert')).toHaveTextContent('Enter your name.');
     expect(api.createUser).not.toHaveBeenCalled();
     await userEvent.type(screen.getByRole('textbox', { name: 'Your name' }), 'Ben{Enter}');
@@ -118,7 +118,7 @@ describe('the invite to a game with no referee', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Come back as Cy' }));
     expect(await screen.findByRole('heading', { name: 'Waiting to come back as Cy' })).toBeInTheDocument();
     expect(screen.getByText(/^A friend is playing now\./)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Join the game' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Join' })).toBeNull();
     await act(() => vi.advanceTimersByTimeAsync(REJOIN_POLL_MS));
     expect(await screen.findByText('At table tbl_1')).toBeInTheDocument();
     expect(useIdentity.getState()).toMatchObject({ token: 'bxt_new', user: { name: 'Cy' } });
@@ -138,10 +138,8 @@ describe('the invite to a game with no referee', () => {
     open(ben);
     await userEvent.click(await screen.findByRole('button', { name: 'Join as Ben' }));
     expect(
-      await screen.findByText(
-        'Open your return link to play here again. Entering a name here joins as someone new.',
-      ),
+      await screen.findByText('Open your return link. Entering a name here joins as someone new.'),
     ).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Join the game' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Join' })).toBeInTheDocument();
   });
 });

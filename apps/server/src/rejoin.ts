@@ -97,7 +97,7 @@ export class RejoinService {
     if (row === undefined) {
       throw new ApiError(
         'invite_invalid',
-        "That invite link doesn't work. Check it with the person who invited you.",
+        "That invite link doesn't work. Ask whoever invited you for a new one.",
       );
     }
     return { id: str(row, 'id'), name: str(row, 'name') };
@@ -245,8 +245,8 @@ export class RejoinService {
       throw new ApiError(
         'rejoin_member_online',
         refereed
-          ? 'That member is already online at the table, so you cannot rejoin as them right now.'
-          : `${name} is in the game right now, so you can't come back as them.`,
+          ? "That member is at the table now, so you can't rejoin as them."
+          : `${name} is in the game now, so you can't come back as them.`,
         about,
       );
     }
@@ -254,7 +254,7 @@ export class RejoinService {
       throw new ApiError(
         'rejoin_no_approver',
         refereed
-          ? "Only another referee can approve a referee's rejoin request, but this table has no other referee. The server host can still sign in from http://127.0.0.1 on the host machine."
+          ? 'This table has no other referee to approve the request. The server host can sign in from http://127.0.0.1 on the host computer.'
           : 'Nobody is here to let you in. Ask again when a friend is playing.',
         about,
       );
@@ -270,7 +270,7 @@ export class RejoinService {
         throw new ApiError(
           'rejoin_pending',
           refereed
-            ? 'A rejoin request for that member is already pending. Wait for that request to finish.'
+            ? 'Someone already asked to rejoin as that member. Try again after a referee answers.'
             : `Someone already asked to come back as ${name}. Try again after a friend answers.`,
           about,
         );
@@ -551,7 +551,7 @@ export class RejoinService {
         this.ctx.tables.words(
           tableId,
           "You can't approve or decline your own rejoin request.",
-          'Someone else has to answer, because the request is to come back as you.',
+          'Someone else has to answer.',
         ),
       );
     }
@@ -631,10 +631,7 @@ export class RejoinService {
   approve(tableId: string, requestId: string, refereeId: string): RejoinRequestList {
     const pending = this.decidable(tableId, requestId, refereeId);
     if (this.cancelIfOnline(pending)) {
-      throw new ApiError(
-        'rejoin_member_online',
-        'That member is back online, so the rejoin request was cancelled.',
-      );
+      throw new ApiError('rejoin_member_online', 'That member is back at the table, so the request ended.');
     }
     // The member keeps their token until the visitor's browser claims the approval with its next poll.
     pending.state = 'approved';

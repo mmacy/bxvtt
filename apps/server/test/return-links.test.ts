@@ -362,9 +362,7 @@ describe('the limit on return link attempts', () => {
       const minutes = Math.ceil((retry_after ?? 0) / 60);
       expect(reason).toBe('return_link_fast');
       expect(minutes).toBeGreaterThan(1);
-      expect(detail).toBe(
-        `Too many sign-ins in a short while. Wait ${minutes} minutes, then open your return link again.`,
-      );
+      expect(detail).toBe(`Too many sign-ins. Wait ${minutes} minutes.`);
       // The person who is signed in isn't slowed down.
       expect((await ana.client.me()).id).toBe(ana.id);
     } finally {

@@ -112,7 +112,7 @@ describe('ProfileMenu', () => {
       renderMenu(api);
       await openMenuItem('Sign out');
       const dialog = await screen.findByRole('alertdialog', { name: 'Sign out of this browser?' });
-      expect(within(dialog).getByText(/^Your games and characters stay as they are/)).toBeInTheDocument();
+      expect(within(dialog).getByText('To sign in again, you need a return link.')).toBeInTheDocument();
       await userEvent.click(within(dialog).getByRole('button', { name: 'Sign out' }));
       expect(await screen.findByText('Home page')).toBeInTheDocument();
       expect(api.signOut).toHaveBeenCalledTimes(1);
@@ -121,7 +121,7 @@ describe('ProfileMenu', () => {
       expect(readHostKey()).toBeNull();
     });
 
-    it('names the tables too at a table with a referee, and works from the keyboard', async () => {
+    it('works from the keyboard', async () => {
       api.listTables.mockResolvedValue({ items: [summary('Moor', {})] });
       renderMenu(api);
       const keys = user();
@@ -131,9 +131,6 @@ describe('ProfileMenu', () => {
       screen.getByRole('button', { name: 'Sign out' }).focus();
       await keys.keyboard('{Enter}');
       const dialog = await screen.findByRole('alertdialog', { name: 'Sign out of this browser?' });
-      expect(
-        await within(dialog).findByText(/^Your games, tables, and characters stay as they are/),
-      ).toBeInTheDocument();
       // Focus starts on Cancel, so Enter there keeps Sam signed in.
       expect(within(dialog).getByRole('button', { name: 'Cancel' })).toHaveFocus();
       await keys.keyboard('{Enter}');
@@ -169,7 +166,7 @@ describe('ProfileMenu', () => {
       api.revokeReturnLinks.mockResolvedValue({ signed_out: 1 });
       renderMenu(api);
       await openMenuItem('Return link');
-      const dialog = await screen.findByRole('dialog', { name: 'Your return link' });
+      const dialog = await screen.findByRole('dialog', { name: 'Return link' });
       // Opening the dialog makes no link, because each one can end an older one.
       expect(within(dialog).queryByRole('textbox')).toBeNull();
       expect(api.createReturnLink).not.toHaveBeenCalled();
@@ -181,14 +178,12 @@ describe('ProfileMenu', () => {
       expect(await field()).toHaveFocus();
       await userEvent.click(within(dialog).getByRole('button', { name: 'Copy link' }));
       expect(api.createReturnLink).toHaveBeenCalledTimes(1);
-      expect(within(dialog).getByText('Links you copied before still work.')).toBeInTheDocument();
 
       await userEvent.click(within(dialog).getByRole('button', { name: 'Replace link' }));
       const replace = await screen.findByRole('alertdialog', { name: 'Replace your return link?' });
       await userEvent.click(within(replace).getByRole('button', { name: 'Replace link' }));
       await holds(secrets[1]);
       expect(api.turnOffReturnLinks).toHaveBeenCalledTimes(1);
-      expect(within(dialog).queryByText('Links you copied before still work.')).toBeNull();
 
       await userEvent.click(within(dialog).getByRole('button', { name: 'Sign out other browsers' }));
       const others = await screen.findByRole('alertdialog', { name: 'Sign out other browsers?' });
@@ -218,7 +213,6 @@ describe('ProfileMenu', () => {
       await userEvent.click(within(dialog).getByRole('button', { name: 'Delete profile' }));
       expect(await screen.findByText('Home page')).toBeInTheDocument();
       expect(api.deleteMe).toHaveBeenCalledTimes(1);
-      expect(await screen.findAllByText('Profile deleted')).not.toHaveLength(0);
       expect(useIdentity.getState()).toMatchObject({ status: 'anonymous', notice: null, lastName: null });
     });
 
@@ -253,7 +247,7 @@ describe('ProfileMenu', () => {
       const tables = within(dialog).getByRole('list', { name: "Tables where you're the only referee" });
       expect(within(tables).getByText('Ford')).toBeInTheDocument();
       expect(
-        within(dialog).getByText(/make another member a referee, or delete the table from its table menu/),
+        within(dialog).getByText(/make another member a referee or delete the table/),
       ).toBeInTheDocument();
       expect(within(dialog).queryByRole('button', { name: 'Delete profile' })).not.toBeInTheDocument();
       await userEvent.click(within(dialog).getByRole('button', { name: 'Close' }));

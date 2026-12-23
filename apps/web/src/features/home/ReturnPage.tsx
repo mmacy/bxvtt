@@ -46,7 +46,7 @@ function Checking() {
   return (
     <div className={styles.joining} role="status">
       <Spinner size={32} label="" />
-      <p>Checking your link</p>
+      <p>Loading</p>
     </div>
   );
 }
@@ -87,12 +87,7 @@ function PasteLink({ problem }: { problem?: ProblemMessage }) {
             {problem.detail}
           </Banner>
         )}
-        <Field
-          label="Return link"
-          hint="This page doesn't keep your link after a reload."
-          error={error ?? undefined}
-          announceError
-        >
+        <Field label="Return link" hideLabel error={error ?? undefined} announceError>
           <TextInput
             value={value}
             autoComplete="off"
@@ -239,8 +234,8 @@ function Open({ secret }: { secret: string }) {
       {other !== null && (
         <p className={styles.cardLead}>
           {other.name === ''
-            ? "Someone else's games are in this browser. They stay, and that person needs a return link to get back to them here."
-            : `This browser is playing as ${other.name}. ${other.name}'s games stay, and ${other.name} needs a return link to get back to them here.`}
+            ? 'Someone else plays in this browser now, and will need a return link to play here again.'
+            : `${other.name} plays in this browser now, and will need a return link to play here again.`}
         </p>
       )}
       {problem !== null && (
@@ -249,7 +244,7 @@ function Open({ secret }: { secret: string }) {
         </Banner>
       )}
       <Button variant="primary" loading={busy} block onClick={() => void proceed()}>
-        {owner.name === '' ? 'Continue' : `Continue as ${owner.name}`}
+        {owner.name === '' ? 'Play here' : `Play as ${owner.name}`}
       </Button>
     </Card>
   );

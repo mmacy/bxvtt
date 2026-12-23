@@ -181,7 +181,7 @@ export class Auth {
     if (blocked > 0)
       throw rateLimited(
         // Waiting doesn't bring the sign-in back, so the sentence is the one for a sign-in that the server doesn't have.
-        'This browser is signed out. Open your return link to play here again.',
+        'This browser is signed out. Open your return link.',
         blocked,
         'unauthorized',
       );
@@ -216,7 +216,7 @@ function tokenNeeded(): ApiError {
 function tokenRetired(): ApiError {
   return new ApiError(
     'token_retired',
-    'A referee approved a rejoin request for this member in another browser, so this sign-in is no longer active.',
+    'A referee let this member rejoin from another browser, so this browser is signed out.',
     {},
     { headers: { 'WWW-Authenticate': 'Bearer' } },
   );
@@ -232,8 +232,8 @@ export function signedOutElsewhere(limit?: number): ApiError {
   return new ApiError(
     'signed_out_elsewhere',
     limit === undefined
-      ? 'Another browser signed this one out. To play here again, copy a new return link in a browser where you still play.'
-      : `You can be signed in on ${limit} browsers at once, and this one had gone unused the longest. Open your return link to play here again.`,
+      ? 'Another browser signed this one out. To play here, copy a new return link there.'
+      : `You can be signed in on ${limit} browsers at once, and this one had gone unused the longest. Open your return link.`,
     limit === undefined ? {} : { limit },
     { headers: { 'WWW-Authenticate': 'Bearer' } },
   );

@@ -18,11 +18,9 @@ export function SignedOutNotice({ invite = false }: { invite?: boolean }) {
   if (notice === null || ended === null) return null;
   return (
     <Banner tone="info" title={ended.title}>
-      {notice === 'signed_out'
-        ? ended.detail
-        : invite
-          ? `${ended.detail} Entering a name here joins as someone new.`
-          : 'Open your return link.'}
+      {notice === 'forgotten' && invite
+        ? `${ended.detail} Entering a name here joins as someone new.`
+        : ended.detail}
     </Banner>
   );
 }

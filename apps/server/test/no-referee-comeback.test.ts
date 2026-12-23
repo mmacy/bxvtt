@@ -223,7 +223,7 @@ describe('a visitor who asks to come back to a game', () => {
   it('is refused for a member who is here, for one who is alone, and with a token that does not work', async () => {
     const game = await begin();
     expect(await outcome(ask(game.invite, alice.id))).toBe(
-      "rejoin_member_online: Alice is in the game right now, so you can't come back as them.",
+      "rejoin_member_online: Alice is in the game now, so you can't come back as them.",
     );
     const stale = new BxvttClient({ baseUrl: server.url, token: 'bxt_gone' });
     expect(await outcome(ask(game.invite, ben.id, stale))).toMatch(/^unauthorized:/);

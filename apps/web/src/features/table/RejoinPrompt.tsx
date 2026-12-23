@@ -5,10 +5,6 @@ import { AskCard, Banner, Button } from '@/ui';
 import own from './RejoinPrompt.module.css';
 import styles from './table.module.css';
 
-function clockTime(iso: string): string {
-  return new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-}
-
 /**
  * What the table says about people who come back in from another browser: the requests that this person may answer, and, in
  * a game with no referee, the news for a friend who was just let in. The lobby and the play screen render it.
@@ -29,8 +25,8 @@ function ComeBack() {
     <div className={own.comeBack}>
       {cameBack && (
         <Banner tone="info" onDismiss={() => useCameBack.getState().note(null)}>
-          You&apos;re back in this game. Your other games and characters are in your other browser, and a
-          return link from there brings them here.
+          Your other games and characters are in your other browser. A return link from there brings them
+          here.
         </Banner>
       )}
       {first !== undefined && <ComeBackCard key={first.id} request={first} more={others.length} />}
@@ -54,11 +50,7 @@ function ComeBackCard({ request, more }: { request: RejoinRequestSummary; more: 
     <section aria-label="People asking to come back">
       <AskCard
         icon="users"
-        detail={
-          self
-            ? 'Someone else has to answer, because the request is to come back as you.'
-            : `Let them in only if you've heard from ${name} that it's really them.`
-        }
+        detail={self ? 'Someone else has to answer.' : `Let them in only if ${name} has told you it's them.`}
         answers={
           self
             ? []
@@ -69,14 +61,10 @@ function ComeBackCard({ request, more }: { request: RejoinRequestSummary; more: 
         }
         sending={sending}
         progress={
-          more === 0
-            ? undefined
-            : more === 1
-              ? '1 more person is asking to come back.'
-              : `${more} more people are asking to come back.`
+          more === 0 ? undefined : more === 1 ? '1 more person is asking.' : `${more} more people are asking.`
         }
       >
-        {`Someone wants to come back as ${name} from another browser.`}
+        {`Someone wants to come back as ${self ? 'you' : name}.`}
       </AskCard>
     </section>
   );
@@ -96,7 +84,6 @@ function RefereePrompt() {
   const [first, ...others] = requests;
   if (first === undefined) return null;
   const self = first.user_id === me?.id;
-  const until = clockTime(first.expires_at);
   return (
     <section className={styles.rejoin} aria-label="Rejoin requests">
       <Banner
@@ -116,14 +103,12 @@ function RefereePrompt() {
           )
         }
       >
-        {self
-          ? `You can't approve your own rejoin request, so another referee must approve it. This request expires at ${until}.`
-          : `Approve this rejoin request only if you confirm by voice or chat that it's really ${first.name}. This request expires at ${until}.`}
+        {self ? 'Another referee has to answer.' : `Approve only if ${first.name} has told you it's them.`}
         {others.length > 0 && (
           <span className={styles.rejoinMore}>
             {others.length === 1
-              ? ' 1 more rejoin request is waiting.'
-              : ` ${others.length} more rejoin requests are waiting.`}
+              ? ' 1 more request is waiting.'
+              : ` ${others.length} more requests are waiting.`}
           </span>
         )}
       </Banner>
