@@ -35,7 +35,7 @@ import { registerRulesetRoutes } from './rulesets';
 import { SignIns } from './sign-ins';
 import { registerTableRoutes, TableStore } from './tables';
 import { registerUserRoutes, TableDefaultsStore, UserStore } from './users';
-import { RateLimiter } from './util';
+import { RateLimiter, withoutSecrets } from './util';
 import { registerSecurityHeaders, registerWebClient, sendIndex, wantsSpaFallback } from './web';
 import { registerWebSocket } from './ws';
 
@@ -126,7 +126,7 @@ export async function createServer(config: Config): Promise<Server> {
 
   const db = new Database(config.dataDir);
   const bxapi = new BxapiClient(config.bxapiUrl, config.bxapiKey, config.bxapiTimeoutMs, app.log);
-  const signIns = new SignIns(db);
+  const signIns = new SignIns(db, config.quotas.signInsPerUser);
   const users = new UserStore(db, signIns);
   const partial: Partial<Context> = {
     config,
@@ -199,7 +199,8 @@ export async function createServer(config: Config): Promise<Server> {
     request.log.info(
       {
         method: request.method,
-        path: request.url.split('?')[0],
+        // A person may paste a link's secret where a path goes.
+        path: withoutSecrets(request.url.split('?')[0] ?? ''),
         status: reply.statusCode,
         ms: Math.round(reply.elapsedTime),
         user: request.user?.id ?? '-',

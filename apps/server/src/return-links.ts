@@ -64,17 +64,16 @@ export class ReturnLinks {
   }
 
   /**
-   * Finds the user whose link a request's body has, counting an attempt against the address.
+   * Finds the user whose link a request's body has, counting a link that doesn't work against the address. A link that
+   * works opens even from an address that is over the limit: many people can share one address, and one of them must not
+   * keep the others out. The secret is too long to guess, so this tells a guesser nothing.
    *
    * @param request - The request.
    * @returns The user.
-   * @throws ApiError `rate_limited` after too many attempts, and `return_link_invalid` for every link that doesn't work,
-   *   whatever the reason.
+   * @throws ApiError `return_link_invalid` for every link that doesn't work, whatever the reason, and `rate_limited`
+   *   instead after too many of them.
    */
   open(request: FastifyRequest): User {
-    const retry = this.ctx.limits.returnLinks.take(addressKey(request.clientIp));
-    if (retry > 0)
-      throw rateLimited('Too many failed sign-in attempts from this IP address. Try again later.', retry);
     const { secret } = parseBody(ReturnLinkRequest, request);
     const hash = hashToken(secret);
     const row = this.ctx.db
@@ -83,12 +82,30 @@ export class ReturnLinks {
     const userId = row === undefined ? null : str(row, 'user_id');
     const user = userId === null || this.ctx.signIns.isPaused(userId) ? null : this.ctx.users.get(userId);
     if (user === null) {
+      const retry = this.ctx.limits.returnLinks.take(addressKey(request.clientIp));
+      if (retry > 0)
+        throw rateLimited('Too many failed sign-in attempts from this IP address. Try again later.', retry);
       throw new ApiError(
         'return_link_invalid',
         "That return link doesn't work. Copy a new one in a browser where you still play.",
       );
     }
     return user;
+  }
+
+  /**
+   * Signs a request's sender in as the user whose link its body has.
+   *
+   * @param request - The request.
+   * @returns The user and the browser's new token.
+   * @throws ApiError what {@link ReturnLinks.open} throws, and `rate_limited` after too many sign-ins of the user.
+   */
+  signIn(request: FastifyRequest): CreateUserResponse {
+    const user = this.open(request);
+    const retry = this.ctx.limits.returnLinks.take(user.id);
+    if (retry > 0)
+      throw rateLimited('You are making changes too quickly. Wait a moment and try again.', retry);
+    return { user, token: this.ctx.signIns.add(user.id) };
   }
 }
 
@@ -113,9 +130,8 @@ export function registerReturnLinkRoutes(app: FastifyInstance, ctx: Context): vo
   app.post('/api/return-links/lookup', async (request) => ctx.returnLinks.open(request));
 
   app.post('/api/return-links/sign-in', async (request, reply) => {
-    const user = ctx.returnLinks.open(request);
-    const token = ctx.signIns.add(user.id);
-    request.log.info({ user: user.id }, 'signed in with a return link');
-    return reply.status(201).send({ user, token } satisfies CreateUserResponse);
+    const signedIn = ctx.returnLinks.signIn(request);
+    request.log.info({ user: signedIn.user.id }, 'signed in with a return link');
+    return reply.status(201).send(signedIn);
   });
 }

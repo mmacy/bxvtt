@@ -363,7 +363,7 @@ function deleteUserRows(db: Database, userId: string): ReplacedReferences {
 
 /**
  * Registers the user routes: `POST /api/users`, `GET`, `PATCH`, and `DELETE /api/users/me`,
- * `POST /api/users/me/sign-out`, and `GET`, `PUT`, and `DELETE /api/users/me/table-defaults`.
+ * `POST /api/users/me/sign-out` and `sign-out-others`, and `GET`, `PUT`, and `DELETE /api/users/me/table-defaults`.
  *
  * @param app - The Fastify instance.
  * @param ctx - The server's services.
@@ -418,6 +418,13 @@ export function registerUserRoutes(app: FastifyInstance, ctx: Context): void {
     // Only this browser's token ends, with the connections that it opened.
     if (request.signInId !== null) ctx.signIns.end(request.signInId);
     request.log.info({ user: user.id }, 'user signed out');
+    return reply.status(204).send();
+  });
+
+  app.post('/api/users/me/sign-out-others', async (request, reply) => {
+    const user = ctx.auth.user(request);
+    if (request.signInId !== null) ctx.signIns.endOthers(user.id, request.signInId);
+    request.log.info({ user: user.id }, 'user signed out of their other browsers');
     return reply.status(204).send();
   });
 }

@@ -67,7 +67,7 @@ export interface Context {
     rejoin: RateLimiter;
     /** Polls of a rejoin request's status, by address. */
     rejoinPolls: RateLimiter;
-    /** Return links that somebody tries, by address. */
+    /** Return links that don't work, by address, and sign-ins with a link, by user. */
     returnLinks: RateLimiter;
   };
   startedAt: number;

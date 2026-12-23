@@ -534,7 +534,7 @@ describe('the database layout', () => {
     older.close();
 
     const db = new Database(dir);
-    const signIns = new SignIns(db);
+    const signIns = new SignIns(db, 20);
     expect(signIns.find('bxt_rhea')?.userId).toBe('usr_1');
     expect(signIns.find('bxt_wine')?.userId).toBe('usr_2');
     const second = signIns.add('usr_1');

@@ -1,4 +1,5 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { request as httpRequest } from 'node:http';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { BxvttClient, isProblem } from '@bxvtt/shared/client';
 import type { TestServer, TestUser } from './helpers';
 import { connect, createTable, createUser, startServer, waitFor } from './helpers';
@@ -89,6 +90,121 @@ describe('several sign-ins and return links', () => {
     other.close();
   });
 
+  it('signs a person out of every other browser, with those connections, and nobody else', async () => {
+    const ana = await createUser(server, 'Ana');
+    const bob = await createUser(server, 'Bob');
+    const table = await createTable(ana, [bob], 'Moor');
+    const secret = await linkOf(ana);
+    const others: TestUser[] = [];
+    for (let i = 0; i < 2; i += 1) {
+      const { token } = await newBrowser(server).signInWithReturnLink(secret);
+      others.push({ ...ana, client: clientWith(server, token), token });
+    }
+    const mine = await connect(server, ana, table.id);
+    const bobs = await connect(server, bob, table.id);
+    const closed = others.map(async (other) => {
+      const { connection } = await connect(server, other, table.id);
+      return new Promise<string | undefined>((resolve) => {
+        connection.onStatus((status, reason) => {
+          if (status === 'closed') resolve(reason);
+        });
+      });
+    });
+    await waitFor(() => server.server.ctx.hub.connectionsOf(table.id, ana.id) === 3);
+    await ana.client.signOutOthers();
+    expect(await Promise.all(closed)).toEqual(['auth_failed', 'auth_failed']);
+    for (const other of others)
+      await expect(other.client.me()).rejects.toSatisfy((error) => isProblem(error, 'unauthorized'));
+    expect(server.server.ctx.hub.connectionsOf(table.id, ana.id)).toBe(1);
+    expect(server.server.ctx.hub.connectionsOf(table.id, bob.id)).toBe(1);
+    expect((await ana.client.me()).id).toBe(ana.id);
+    expect((await bob.client.me()).id).toBe(bob.id);
+    // The link still works until the person turns it off.
+    expect((await newBrowser(server).lookupReturnLink(secret)).id).toBe(ana.id);
+    mine.close();
+    bobs.close();
+  });
+
+  it('refuses a request whose sign-in ended before its body arrived', async () => {
+    const ana = await createUser(server, 'Ana');
+    const { token } = await newBrowser(server).signInWithReturnLink(await linkOf(ana));
+    const arrived = vi.spyOn(server.server.ctx.signIns, 'find');
+    const status = new Promise<number | undefined>((resolve, reject) => {
+      const slow = httpRequest(
+        `${server.url}/api/users/me/return-links`,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json',
+            'Content-Length': 2,
+          },
+        },
+        (response) => {
+          response.resume();
+          resolve(response.statusCode);
+        },
+      );
+      slow.on('error', reject);
+      slow.write('{');
+      void (async () => {
+        await waitFor(() => arrived.mock.calls.some(([used]) => used === token));
+        await ana.client.turnOffReturnLinks();
+        await ana.client.signOutOthers();
+        slow.end('}');
+      })().catch(reject);
+    });
+    expect(await status).toBe(401);
+    arrived.mockRestore();
+    expect(server.server.ctx.db.all('SELECT id FROM return_links WHERE user_id = ?', ana.id)).toEqual([]);
+  });
+
+  it('ignores what a signed-out browser still sends on a connection that is closing', async () => {
+    const ana = await createUser(server, 'Ana');
+    const table = await createTable(ana, [], 'Moor');
+    const { hub, away } = server.server.ctx;
+    const added = vi.spyOn(hub, 'add');
+    const reported = vi.spyOn(away, 'reported');
+    await connect(server, ana, table.id);
+    const socket = added.mock.calls[0]?.[0];
+    const heartbeat = Buffer.from(JSON.stringify({ type: 'heartbeat', idle_ms: 0 }));
+    socket?.emit('message', heartbeat, false);
+    expect(reported).toHaveBeenCalledTimes(1);
+    server.server.ctx.signIns.endOthers(ana.id, 'none');
+    socket?.emit('message', heartbeat, false);
+    expect(reported).toHaveBeenCalledTimes(1);
+    added.mockRestore();
+    reported.mockRestore();
+  });
+
+  it('keeps twenty browsers signed in, and signs out the oldest', async () => {
+    const ana = await createUser(server, 'Ana');
+    const bob = await createUser(server, 'Bob');
+    const table = await createTable(ana, [], 'Moor');
+    const { connection } = await connect(server, ana, table.id);
+    const closed = new Promise<string | undefined>((resolve) => {
+      connection.onStatus((status, reason) => {
+        if (status === 'closed') resolve(reason);
+      });
+    });
+    const secret = await linkOf(ana);
+    const others: BxvttClient[] = [];
+    const signIn = async () => {
+      const browser = newBrowser(server);
+      await browser.signInWithReturnLink(secret);
+      others.push(browser);
+    };
+    for (let i = 0; i < 19; i += 1) await signIn();
+    expect((await ana.client.me()).id).toBe(ana.id);
+    // Two browsers open the link at the same moment, which makes 22.
+    await Promise.all([signIn(), signIn()]);
+    expect(await closed).toBe('auth_failed');
+    for (const browser of [ana.client, others[0]])
+      await expect(browser?.me()).rejects.toSatisfy((error) => isProblem(error, 'unauthorized'));
+    for (const browser of others.slice(1)) expect((await browser.me()).id).toBe(ana.id);
+    expect((await bob.client.me()).id).toBe(bob.id);
+  });
+
   it('keeps ten links, and ends the oldest', async () => {
     const ana = await createUser(server, 'Ana');
     const bob = await createUser(server, 'Bob');
@@ -174,7 +290,7 @@ describe('several sign-ins and return links', () => {
 });
 
 describe('the limit on return link attempts', () => {
-  it('counts each attempt by address, and refuses a good link past the limit', async () => {
+  it('counts links that fail by address, and opens a good link from an address past the limit', async () => {
     const server = await startServer({ rateLimits: { returnLinks: { capacity: 3, windowMs: 600_000 } } });
     try {
       const ana = await createUser(server, 'Ana');
@@ -188,11 +304,18 @@ describe('the limit on return link attempts', () => {
       expect((await attempt('wrong', '203.0.113.1')).status).toBe(404);
       expect((await attempt('wrong', '203.0.113.1', 'lookup')).status).toBe(404);
       expect((await attempt('wrong', '203.0.113.1')).status).toBe(404);
-      const limited = await attempt(secret, '203.0.113.1');
+      const limited = await attempt('wrong', '203.0.113.1');
       expect(limited.status).toBe(429);
       expect(Number(limited.headers.get('retry-after'))).toBeGreaterThan(0);
-      expect((await attempt(secret, '203.0.113.1', 'lookup')).status).toBe(429);
-      expect((await attempt(secret, '203.0.113.2')).status).toBe(201);
+      expect((await attempt('wrong', '203.0.113.1', 'lookup')).status).toBe(429);
+      expect((await attempt('wrong', '203.0.113.2')).status).toBe(404);
+      // Behind some tunnels everyone has one address, so a stranger's failures must not keep Ana out.
+      for (let i = 0; i < 4; i += 1)
+        expect((await attempt(secret, '203.0.113.1', 'lookup')).status).toBe(200);
+      for (const address of ['203.0.113.1', '203.0.113.2', '203.0.113.3'])
+        expect((await attempt(secret, address)).status).toBe(201);
+      // One person's sign-ins have a limit too, from every address together.
+      expect((await attempt(secret, '203.0.113.4')).status).toBe(429);
       // The person who is signed in isn't slowed down.
       expect((await ana.client.me()).id).toBe(ana.id);
     } finally {
@@ -228,14 +351,18 @@ describe('the server log', () => {
         });
       await post(`/api/return-links/sign-in?secret=${secret}`, `{"secret":"${secret}`);
       await post('/api/return-links/sign-in', JSON.stringify({ [secret]: secret }));
+      // A secret where a path goes, as when a person pastes a link into the address or the invite field.
+      await fetch(`${server.url}/join/${encodeURIComponent(`https://table.example/return#${secret}`)}`);
+      await fetch(`${server.url}/api/return/${secret}`);
       await ana.client.turnOffReturnLinks();
       await refusals(server, secret);
       await second.signOut();
+      await ana.client.signOutOthers();
       const all = lines.join('');
       expect(all).toContain('signed in with a return link');
       expect(all).toContain('/api/return-links/sign-in');
       for (const hidden of [secret, token, ana.token]) expect(all).not.toContain(hidden);
-      expect(all).not.toMatch(/bx[rt]_/);
+      expect(all).not.toMatch(/bx[rt]_\w/);
     } finally {
       await server.close();
     }

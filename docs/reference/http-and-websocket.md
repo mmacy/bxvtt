@@ -77,6 +77,7 @@ All paths below sit under `/api` (for example, `GET /api/health`), and `{t}` den
 | `PATCH /users/me` | `updateMe(body)` | User | `User` |
 | `DELETE /users/me` | `deleteMe()` | User (except sole referee of a table while others remain) | `204` |
 | `POST /users/me/sign-out` | `signOut()` | User | `204` |
+| `POST /users/me/sign-out-others` | `signOutOthers()` | User | `204` |
 | `GET /users/me/table-defaults` | `getTableDefaults()` | User | `TableDefaultsResponse` |
 | `PUT /users/me/table-defaults` | `setTableDefaults(body)` | User | `TableDefaultsResponse` |
 | `DELETE /users/me/table-defaults` | `clearTableDefaults()` | User | `204` |
@@ -93,6 +94,8 @@ All paths below sit under `/api` (for example, `GET /api/health`), and `{t}` den
 | `POST /tables/{t}/rejoin-requests/{id}/decline` | `declineRejoin(tableId, id)` | Referee (other than requested member) | `RejoinRequestList` |
 
 `POST /users/me/sign-out` makes the server stop accepting the request's token, and closes the WebSocket connections that authenticated with it with `auth_failed`. The user's other browsers stay signed in, and the user, their memberships, seats, and characters stay. Because bxvtt has no passwords, only a return link or an approved rejoin request signs the user in again at that browser. `signOut()` clears the SDK client's token before the request leaves, so later calls on that client send no token.
+
+`POST /users/me/sign-out-others` does the same for every other browser where the user is signed in, and the request's own token keeps working. The user's return links keep working too, so after a link leaked, call `DELETE /users/me/return-links` first. A user can be signed in at 20 browsers. Signing in at another ends the oldest sign-in, and that browser gets `401 unauthorized`.
 
 A return link signs a user in from another browser. Anyone who has the link can sign in as that user. `returnLink` builds the link from the secret, and `readPastedLink` reads a pasted return link or invite link, whatever server address it has:
 
@@ -114,7 +117,7 @@ if (link.kind === 'return') {
 - `readPastedLink` returns `{ kind: 'return', secret }`, `{ kind: 'invite', code }`, `{ kind: 'empty' }`, or `{ kind: 'unknown' }`.
 - A user has at most 10 return links. Making another ends the oldest.
 - `DELETE /users/me/return-links` ends all of them and signs no browser out. To replace a user's links, call it and then make a new one.
-- `lookup` and `sign-in` share one limit of 20 attempts per 10 minutes for each IP address, and a successful attempt counts too. Past the limit, a link that works also gets `429 rate_limited`.
+- `lookup` and `sign-in` share one limit of 20 failed attempts per 10 minutes for each IP address. Past the limit, a link that doesn't work gets `429 rate_limited`, and a link that works still opens. Each user can also sign in with a link 20 times per 10 minutes.
 - Both answer `404 return_link_invalid` with the same text for a wrong secret, a link that has ended, and a link of a deleted user.
 
 `DELETE /users/me` deletes the calling user. The server checks every table the user belongs to first, and when the user is the only referee of a table with other members it answers `409 last_referee`, names those tables in `detail`, and changes nothing. The user can make another member a referee or delete the table, then try again. If a leave or the row deletion fails, the server accepts the user's tokens and return links again and answers with the error. Tables the user already left stay left, and the user can try again. Otherwise it does the following:

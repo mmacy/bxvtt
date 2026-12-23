@@ -283,6 +283,15 @@ export class BxvttClient {
     await this.request('POST', '/api/users/me/sign-out', { token });
   }
 
+  /**
+   * Signs the user out of every other browser: the server stops accepting those browsers' tokens and closes their
+   * connections. This client stays signed in. Return links keep working, so after a link leaked, call
+   * {@link BxvttClient.turnOffReturnLinks} first. Otherwise whoever has the link can sign in again.
+   */
+  async signOutOthers(): Promise<void> {
+    await this.request('POST', '/api/users/me/sign-out-others');
+  }
+
   // Return links.
 
   /**
@@ -304,11 +313,11 @@ export class BxvttClient {
   }
 
   /**
-   * Reads whose return link a secret is, so a page can name the person before it signs them in. Needs no token. Counts as
-   * an attempt, as {@link BxvttClient.signInWithReturnLink} does.
+   * Reads whose return link a secret is, so a page can name the person before it signs them in. Needs no token.
    *
    * @param secret - The link's secret, from `readPastedLink` or the part of the address after `#`.
-   * @throws BxvttProblemError `return_link_invalid` for a link that doesn't work, `rate_limited` after too many attempts.
+   * @throws BxvttProblemError `return_link_invalid` for a link that doesn't work, `rate_limited` after too many links
+   *   that don't work.
    */
   lookupReturnLink(secret: string): Promise<User> {
     return this.request('POST', '/api/return-links/lookup', { body: { secret } });
@@ -316,10 +325,12 @@ export class BxvttClient {
 
   /**
    * Signs in as the user whose return link it is, and stores the new token in this client. The user's other browsers stay
-   * signed in. Needs no token, and replaces the one this client has.
+   * signed in, up to 20 browsers in all: past that, the oldest sign-in ends. Needs no token, and replaces the one this
+   * client has.
    *
    * @param secret - The link's secret, from `readPastedLink` or the part of the address after `#`.
-   * @throws BxvttProblemError `return_link_invalid` for a link that doesn't work, `rate_limited` after too many attempts.
+   * @throws BxvttProblemError `return_link_invalid` for a link that doesn't work, `rate_limited` after too many links
+   *   that don't work, or too many sign-ins of the user.
    */
   async signInWithReturnLink(secret: string): Promise<CreateUserResponse> {
     const result = await this.request<CreateUserResponse>('POST', '/api/return-links/sign-in', {

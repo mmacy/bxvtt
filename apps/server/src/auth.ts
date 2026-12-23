@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { User } from '@bxvtt/shared/protocol';
 import { ApiError } from './errors';
+import { hashToken } from './ids';
 import type { SignIns } from './sign-ins';
 import type { UserStore } from './users';
 import type { RateLimiter } from './util';
@@ -61,7 +62,7 @@ export class Auth {
   ) {}
 
   /**
-   * Adds the hook that resolves `request.clientIp` and `request.user`.
+   * Adds the hooks that resolve `request.clientIp` and `request.user`.
    *
    * @param app - The Fastify instance.
    */
@@ -80,16 +81,7 @@ export class Auth {
       const match = typeof header === 'string' ? /^Bearer\s+(\S+)$/i.exec(header) : null;
       const token = match?.[1];
       const found = token === undefined ? null : this.authenticate(token, request.clientIp);
-      if (found === null) {
-        throw new ApiError(
-          'unauthorized',
-          'Send your user token as Authorization: Bearer <token>.',
-          {},
-          {
-            headers: { 'WWW-Authenticate': 'Bearer' },
-          },
-        );
-      }
+      if (found === null) throw tokenNeeded();
       const { user } = found;
       request.user = user;
       request.signInId = found.signInId;
@@ -98,6 +90,13 @@ export class Auth {
         if (retry > 0)
           throw rateLimited('You are making changes too quickly. Wait a moment and try again.', retry);
       }
+    });
+    // The check above runs before the body arrives, and a client can send the body as late as it likes. A sign-in that
+    // ended in between must not change anything, such as make a return link after the person ended all of theirs.
+    app.addHook('preHandler', async (request) => {
+      const id = request.signInId;
+      if (id === null || this.signIns.isActive(id)) return;
+      throw this.signIns.isRetired(id) ? tokenRetired() : tokenNeeded();
     });
   }
 
@@ -115,14 +114,7 @@ export class Auth {
     const signIn = token.length <= 200 ? this.signIns.find(token) : null;
     const user = signIn === null ? null : this.users.get(signIn.userId);
     if (signIn !== null && user !== null) return { user, signInId: signIn.id };
-    if (token.length <= 200 && this.signIns.isRetired(token)) {
-      throw new ApiError(
-        'token_retired',
-        'A referee approved a rejoin request for this member in another browser, so this sign-in is no longer active.',
-        {},
-        { headers: { 'WWW-Authenticate': 'Bearer' } },
-      );
-    }
+    if (token.length <= 200 && this.signIns.isRetired(hashToken(token))) throw tokenRetired();
     if (blocked > 0)
       throw rateLimited('Too many failed sign-in attempts from this IP address. Try again later.', blocked);
     this.failedAuth.take(key);
@@ -140,6 +132,26 @@ export class Auth {
       throw new ApiError('unauthorized', 'Sign in with a valid user token to access this route.');
     return request.user;
   }
+}
+
+/** Builds the problem for a request with no token, or with one that doesn't work. */
+function tokenNeeded(): ApiError {
+  return new ApiError(
+    'unauthorized',
+    'Send your user token as Authorization: Bearer <token>.',
+    {},
+    { headers: { 'WWW-Authenticate': 'Bearer' } },
+  );
+}
+
+/** Builds the problem for a token that a rejoin retired. */
+function tokenRetired(): ApiError {
+  return new ApiError(
+    'token_retired',
+    'A referee approved a rejoin request for this member in another browser, so this sign-in is no longer active.',
+    {},
+    { headers: { 'WWW-Authenticate': 'Bearer' } },
+  );
 }
 
 /**

@@ -137,6 +137,15 @@ export function requestPath(request: { url: string; routeOptions: { url?: string
 }
 
 /**
+ * Takes tokens and return link secrets out of text for the log.
+ *
+ * @param text - The text, such as a request's path.
+ */
+export function withoutSecrets(text: string): string {
+  return text.replace(/(bx[rt]_)[\w-]+/g, '$1***');
+}
+
+/**
  * Whether a request came through a proxy on this machine that received it over HTTPS, such as `cloudflared`.
  *
  * @param peer - The socket's remote address.

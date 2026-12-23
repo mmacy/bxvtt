@@ -232,6 +232,8 @@ export function registerWebSocket(app: FastifyInstance, ctx: Context): void {
     };
 
     socket.on('message', (data: RawData, isBinary: boolean) => {
+      // A client that ignores the server's close frame can go on sending for a while, for example after it was signed out.
+      if (socket.readyState !== socket.OPEN) return;
       const size = Array.isArray(data) ? data.reduce((sum, part) => sum + part.length, 0) : data.byteLength;
       if (isBinary || size > LIMITS.wsMessageBytes) {
         socket.close(WS_CLOSE_CODES.message_too_large, 'message too large or binary');
