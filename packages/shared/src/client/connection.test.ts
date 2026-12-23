@@ -6,6 +6,7 @@ import { TableConnection } from './connection';
 class FakeSocket extends EventTarget {
   static last: FakeSocket;
   readonly sent: ClientMessage[] = [];
+  closed = false;
 
   constructor() {
     super();
@@ -16,7 +17,9 @@ class FakeSocket extends EventTarget {
     this.sent.push(JSON.parse(text) as ClientMessage);
   }
 
-  close(): void {}
+  close(): void {
+    this.closed = true;
+  }
 
   receive(message: object): void {
     this.dispatchEvent(new MessageEvent('message', { data: JSON.stringify(message) }));
@@ -83,5 +86,18 @@ describe('the heartbeat of TableConnection', () => {
     connection.noteInput();
     connection.noteInput();
     expect(FakeSocket.last.heartbeats).toEqual([{ type: 'heartbeat', idle_ms: 0 }]);
+  });
+
+  it('keeps the connection of a background tab, whose timers run once a minute, while the server answers', () => {
+    vi.advanceTimersByTime(20_000);
+    for (let minute = 0; minute < 3; minute += 1) {
+      FakeSocket.last.receive({ type: 'heartbeat', server_time: 'now' });
+      // The browser holds the timer back, and then runs it once.
+      vi.setSystemTime(Date.now() + 40_000);
+      vi.advanceTimersByTime(20_000);
+    }
+    expect(FakeSocket.last.closed).toBe(false);
+    vi.advanceTimersByTime(60_000);
+    expect(FakeSocket.last.closed).toBe(true);
   });
 });

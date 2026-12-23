@@ -457,7 +457,9 @@ export class TacticalService {
       declared: Object.keys(stored.declarations),
       declarations: withoutHidden(stored.declarations, hidden),
       declared_by: withoutHidden(stored.declaredBy, hidden),
-      ...(Object.keys(stored.declaredFor).length === 0 ? {} : { declared_for: stored.declaredFor }),
+      ...(Object.keys(stored.declaredFor).length === 0
+        ? {}
+        : { declared_for: withoutHidden(stored.declaredFor, hidden) }),
       refusals,
       previous: withoutHidden(previous, hidden),
       turns,
@@ -716,6 +718,7 @@ export class TacticalService {
     requestId: string,
     expectedRevision?: number,
   ): Promise<OpenTacticalRoundResult> {
+    this.ctx.away.ordered(tableId, user.id);
     return this.game.locked(tableId, async () => {
       const live = await this.game.require(tableId);
       this.game.checkRevision(live, expectedRevision, user.id);

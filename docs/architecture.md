@@ -223,12 +223,13 @@ A tab reports the time since the last input in each heartbeat, and the server pi
 
 - **In a battle without a grid:** one of their members has no declaration, or has one that `bxapi` refuses, and another person who is present has nothing left to declare.
 - **In a battle on a grid:** one of their members is acting.
+- **Anywhere in the game:** they can act for the party, another person who is present can't, and everyone who can has done nothing for 2 minutes. This happens when a player's character is dead and the friends who still have characters left a tab open.
 
 When several people do nothing, the server marks the one who has been idle longest first and leaves one person present. A person who is the only member of a game is never away.
 
-The five-minute limit covers a person who is present and doesn't declare. When a round has waited five minutes for a member, any member of the game who is present may give that member's orders until the round ends. The player isn't away, can still change the order, and ends the wait by declaring. On a grid, the wait starts again each time the member acts. The limit doesn't cover orders outside the round, and nobody holds for the member with the request described below.
+The five-minute limit covers a person who is present and doesn't declare. When a round has waited five minutes in a row for a member, any member of the game who is present may give that member's orders until the round ends. The player isn't away, can still change the order, and ends the wait by declaring. On a grid, the wait starts again each time the member acts. Without a grid, it starts again when nobody else who is present has finished declaring. The limit doesn't cover orders outside the round, and nobody holds for the member with the request described below.
 
-Someone who stands in may give any order the player could give, including one that gives away items from the character's pack. They can't give the character to someone, take it, remove a member from the party, take control of a companion, or dismiss a retainer. A person who stepped away gives only their own characters' orders until they come back.
+Someone who stands in may give any order the player could give, including one that gives away items from the character's pack. They can't give the character to someone, take it, remove a member from the party, take control of a companion, or dismiss a retainer. A person who stepped away gives only their own characters' orders until they come back, and can't take a character that has no player.
 
 `checkMayOrder` applies these rules under the table's lock. The server records a person's return before their request or connection waits for the lock, so the person wins over an order that someone else sent earlier and that still waits. An order that the server already accepted stays, and the player may change a declaration until the round resolves.
 

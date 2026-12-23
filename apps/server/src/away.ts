@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type { WebSocket } from 'ws';
 import { z } from 'zod';
-import type { Presence } from '@bxvtt/shared/protocol';
+import type { Presence, Seat } from '@bxvtt/shared/protocol';
 import { membersOrderedBy, orderedBy, SetAwayRequest } from '@bxvtt/shared/protocol';
 import { joinList } from '@bxvtt/shared/text';
 import type { Context } from './context';
@@ -69,6 +69,8 @@ interface OpenRound {
   key: string;
   /** Whether the battle is on a grid. */
   grid: boolean;
+  /** Whether bxapi has judged the stored declarations as they stand, so `waitsFor` is right. */
+  settled: boolean;
   waitsFor: string[];
   /** Who saved each stored declaration, by member. */
   declaredBy: Record<string, string>;
@@ -81,7 +83,7 @@ function openRound(ctx: Context, live: LiveGame): OpenRound | null {
   if (tactical != null) {
     if (!tactical.round_open) return null;
     const key = `${live.sessionId}#grid#${tactical.round}`;
-    return { key, grid: true, waitsFor: tactical.acting, declaredBy: {} };
+    return { key, grid: true, settled: true, waitsFor: tactical.acting, declaredBy: {} };
   }
   const waiting = ctx.game.battle.waiting(live);
   if (waiting === null) return null;
@@ -91,7 +93,8 @@ function openRound(ctx: Context, live: LiveGame): OpenRound | null {
 /**
  * Decides who is away from each game with no referee, so that nobody's absence stops it. A person is away when they
  * chose to step away, when the server has heard nothing from their browsers for {@link GONE_MS}, or when the game waits
- * for them and they have done nothing for {@link IDLE_MS}. A person who is alone in a game is never away.
+ * for them and they have done nothing for {@link IDLE_MS}. The game waits for the people whom a round needs, and for the
+ * people who can act for the party while someone here can't. A person who is alone in a game is never away.
  *
  * It also times how long a round has waited for a member whose player is here. After {@link LONG_WAIT_MS}, anyone here
  * may give that member's orders until the round ends.
@@ -198,13 +201,15 @@ export class AwayService {
   }
 
   /**
-   * Notes that a member carried out an order, so the round's wait for them starts again. A wait that has already opened
-   * the member's orders to everyone stays open until the round ends.
+   * Notes that a member carried out an order in a round on a grid, so the round's wait for them starts again. A wait that
+   * has already opened the member's orders to everyone stays open until the round ends. Without a grid only a declaration
+   * moves the round on, so nothing else starts the wait again.
    *
    * @param tableId - The table.
    * @param memberId - The party member.
    */
   memberActed(tableId: string, memberId: string): void {
+    if (this.ctx.game.held(tableId)?.mode !== 'tactical') return;
     const waits = this.games.get(tableId)?.waits;
     if (waits?.get(memberId)?.long === false) waits.delete(memberId);
   }
@@ -384,10 +389,15 @@ export class AwayService {
     return this.now() - person.heardAt >= GONE_MS;
   }
 
-  /** Whether every open tab has reported that the person did nothing for {@link IDLE_MS}. */
+  /**
+   * Whether the person has done nothing for {@link IDLE_MS} in any open tab. Each tab must have said so, because an input
+   * reaches the server only with the next heartbeat. A tab that has said nothing for as long is one that its browser
+   * froze in the background, where nobody uses it.
+   */
   private idle(person: Person): boolean {
-    const reports = [...person.tabs.values()];
-    return reports.length > 0 && reports.every((at) => at - person.inputAt >= IDLE_MS);
+    const now = this.now();
+    if (person.tabs.size === 0 || now - person.inputAt < IDLE_MS) return false;
+    return [...person.tabs.values()].every((at) => at - person.inputAt >= IDLE_MS || now - at >= IDLE_MS);
   }
 
   /** Works out who is away and how long the round has waited, and tells nobody. */
@@ -420,25 +430,17 @@ export class AwayService {
   }
 
   /**
-   * Marks the people the open round waits for who have done nothing, and times the wait for the others.
-   *
-   * Without a grid, the round waits for a person when a member of theirs has no declaration that bxapi would accept, and
-   * someone else who is here has declared for all of theirs. On a grid it waits for a person whose member is acting,
-   * while someone else is here.
+   * Marks the people whom the game waits for and who have done nothing, and times how long the round waits for the others.
    *
    * @param here - The people who aren't away. A person who becomes away leaves it.
    */
   private computeWaits(tableId: string, game: GamePeople, here: Set<string>, now: number): void {
     const live = this.ctx.game.held(tableId);
     const round = live === null ? null : openRound(this.ctx, live);
-    if (live === null || round === null || game.round !== round.key) game.waits.clear();
+    if (round === null || game.round !== round.key) game.waits.clear();
     game.round = round?.key ?? null;
-    if (live === null || round === null) return;
+    if (live === null || live.ended) return;
     const seats = readSeats(this.ctx.db, tableId, live.sessionId);
-    const players = new Map(round.waitsFor.map((id) => [id, orderedBy(live.view, seats, id)]));
-    const undecided = new Set(players.values());
-    const waitsForPerson = (userId: string) =>
-      undecided.has(userId) && [...here].some((id) => id !== userId && (round.grid || !undecided.has(id)));
     // The longest idle first, so that of two people who wait for each other, one stays.
     const idle = [...here]
       .flatMap((id) => {
@@ -446,6 +448,57 @@ export class AwayService {
         return person !== undefined && this.idle(person) ? [{ id, person }] : [];
       })
       .sort((a, b) => a.person.inputAt - b.person.inputAt);
+    if (round?.settled === true) this.computeRound(game, live, seats, round, here, idle, now);
+    this.computeParty(live, seats, here, idle, now);
+  }
+
+  /**
+   * Marks the longest idle of the people who can act for the party, when they have all done nothing and someone else who
+   * is here can't act for it. Otherwise a person whose character died would wait for good for a friend who left a tab
+   * open. With one of them away, everyone here can act.
+   */
+  private computeParty(
+    live: LiveGame,
+    seats: readonly Seat[],
+    here: Set<string>,
+    idle: readonly { id: string; person: Person }[],
+    now: number,
+  ): void {
+    const actors = new Set(
+      live.view.party
+        .filter((member) => !member.conditions.includes('dead'))
+        .map((member) => orderedBy(live.view, seats, member.id)),
+    );
+    // A living member whom nobody here plays lets everyone here act.
+    if ([...actors].some((id) => id === null || !here.has(id))) return;
+    if ([...here].every((id) => actors.has(id))) return;
+    const idleActors = idle.filter(({ id }) => actors.has(id));
+    const first = idleActors[0];
+    if (first === undefined || idleActors.length < actors.size) return;
+    first.person.idleAt = now;
+    here.delete(first.id);
+  }
+
+  /**
+   * Marks the people the open round waits for who have done nothing, and times the wait for the others.
+   *
+   * Without a grid, the round waits for a person when a member of theirs has no declaration that bxapi would accept, and
+   * someone else who is here has declared for all of theirs. On a grid it waits for a person whose member is acting,
+   * while someone else is here.
+   */
+  private computeRound(
+    game: GamePeople,
+    live: LiveGame,
+    seats: readonly Seat[],
+    round: OpenRound,
+    here: Set<string>,
+    idle: readonly { id: string; person: Person }[],
+    now: number,
+  ): void {
+    const players = new Map(round.waitsFor.map((id) => [id, orderedBy(live.view, seats, id)]));
+    const undecided = new Set(players.values());
+    const waitsForPerson = (userId: string) =>
+      undecided.has(userId) && [...here].some((id) => id !== userId && (round.grid || !undecided.has(id)));
     for (const { id, person } of idle) {
       if (!waitsForPerson(id)) continue;
       person.idleAt = now;
@@ -453,7 +506,9 @@ export class AwayService {
     }
     for (const [memberId, wait] of game.waits) {
       const player = players.get(memberId) ?? null;
-      if (!wait.long && (player === null || !here.has(player))) game.waits.delete(memberId);
+      // The time counts only while the round waits, so someone who takes their own declaration back stops it.
+      if (!wait.long && (player === null || !here.has(player) || !waitsForPerson(player)))
+        game.waits.delete(memberId);
     }
     for (const [memberId, player] of players) {
       if (player === null || !here.has(player)) continue;

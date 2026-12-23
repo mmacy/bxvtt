@@ -176,6 +176,9 @@ export class BattleService {
       ...state,
       declarations: withoutHidden(state.declarations, hidden),
       declared_by: withoutHidden(state.declared_by, hidden),
+      ...(state.declared_for === undefined
+        ? {}
+        : { declared_for: withoutHidden(state.declared_for, hidden) }),
       previous: withoutHidden(state.previous ?? {}, hidden),
       refusals: playerRefusals(state.refusals, hidden),
       projection:
@@ -227,15 +230,22 @@ export class BattleService {
    * whose stored one bxapi's last preview refused.
    *
    * @param live - The game.
-   * @returns The members, and who saved each stored declaration, or `null` when no round takes declarations.
+   * @returns The members, who saved each stored declaration, and in `settled`, whether a preview of the declarations as
+   *   they stand says which are refused. The value is `null` when no round takes declarations.
    */
-  waiting(live: LiveGame): { waitsFor: string[]; declaredBy: Record<string, string> } | null {
+  waiting(
+    live: LiveGame,
+  ): { settled: boolean; waitsFor: string[]; declaredBy: Record<string, string> } | null {
     if (!inBattle(live)) return null;
     const { declarations, declaredBy } = this.stored(live);
     const preview = this.previews.referee.get(live.tableId);
-    const refusals = preview?.key === this.previewKey(live, this.plan(live)) ? preview.refusals : [];
+    const plan = this.plan(live);
+    const current = preview?.key === this.previewKey(live, plan) ? preview : null;
+    const refusals = current?.refusals ?? [];
     const refused = new Set(refusals.map((refusal) => refusal.member_id));
     return {
+      // The server asks for no preview of an empty plan.
+      settled: plan.length === 0 || current !== null,
       waitsFor: (live.view.encounter?.declarers ?? []).filter(
         (memberId) => declarations[memberId] === undefined || refused.has(memberId),
       ),

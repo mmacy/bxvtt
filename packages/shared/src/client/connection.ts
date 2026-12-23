@@ -60,6 +60,8 @@ export class TableConnection {
   private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private lastMessageAt = 0;
+  /** Whether the server hasn't sent anything since the last `auth` or heartbeat. */
+  private awaitingAnswer = false;
   private attempt = 0;
   private stopped = false;
   private lastFeedSeqValue: number | null = null;
@@ -232,11 +234,13 @@ export class TableConnection {
         ...(this.lastFeedSeqValue === null ? {} : { feed_after: this.lastFeedSeqValue }),
       };
       socket.send(JSON.stringify(auth));
+      this.awaitingAnswer = true;
       this.startHeartbeat();
     });
     socket.addEventListener('message', (event: MessageEvent) => {
       if (this.socket !== socket) return;
       this.lastMessageAt = Date.now();
+      this.awaitingAnswer = false;
       const data: unknown = event.data;
       if (typeof data !== 'string') return;
       let message: ServerMessage;
@@ -298,6 +302,7 @@ export class TableConnection {
   }
 
   private sendHeartbeat(): void {
+    this.awaitingAnswer = true;
     this.send({
       type: 'heartbeat',
       ...(this.lastInputAt === null ? {} : { idle_ms: Math.max(0, Date.now() - this.lastInputAt) }),
@@ -307,7 +312,9 @@ export class TableConnection {
   private startHeartbeat(): void {
     this.heartbeatTimer = setInterval(() => {
       if (this.socket === null) return;
-      if (Date.now() - this.lastMessageAt > this.options.idleTimeoutMs) {
+      // A browser runs the timers of a background tab as seldom as once a minute. The time alone would then close a
+      // connection whose last heartbeat the server answered, and the others would see the person as gone.
+      if (this.awaitingAnswer && Date.now() - this.lastMessageAt > this.options.idleTimeoutMs) {
         this.socket.close(4000);
         return;
       }

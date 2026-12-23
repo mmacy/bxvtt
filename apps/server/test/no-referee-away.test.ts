@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { BxvttProblemError } from '@bxvtt/shared/client';
+import { BxvttClient, BxvttProblemError } from '@bxvtt/shared/client';
 import type { Command, GameEntry, GameState, Presence, ServerMessage } from '@bxvtt/shared/protocol';
 import type { Clock } from '../src/util';
 import type { TestServer, TestUser } from './helpers';
@@ -198,14 +198,21 @@ const force = async (id: string, command: Command): Promise<void> => {
   expect(result.rejections).toEqual([]);
 };
 
-/** Takes the party to the goblin and opens the battle. */
-const fight = async (mode: Mode = 'battle'): Promise<Game> => {
+/** Takes the party into the dungeon, and on to the goblin for an encounter. */
+const walk = async (to: 'exploring' | 'encounter', mode: Mode = 'battle'): Promise<Game> => {
   const game = await begin(mode);
   await must(alice, game.id, { command_type: 'enter_dungeon', dungeon_id: 'mill' });
+  if (to === 'exploring') return game;
   await must(alice, game.id, { command_type: 'move_party', direction: 'east' });
   const beside = await must(alice, game.id, { command_type: 'move_party', direction: 'east' });
   await must(alice, game.id, { command_type: 'use_feature', feature_id: viewHere(beside)?.features[0]?.id });
   await must(alice, game.id, { command_type: 'move_party', direction: 'east' });
+  return game;
+};
+
+/** Takes the party to the goblin and opens the battle. */
+const fight = async (mode: Mode = 'battle'): Promise<Game> => {
+  const game = await walk('encounter', mode);
   expect((await must(alice, game.id, { command_type: 'engage_battle' })).mode).toBe(mode);
   return game;
 };
@@ -457,6 +464,43 @@ describe('a person is away', () => {
     expect(awayIds(open.alice)).toEqual([]);
   });
 
+  it.each(['town', 'exploring', 'encounter', 'tactical'] as const)(
+    'when nobody else here can act for the party (%s), and they have done nothing for 2 minutes',
+    async (where) => {
+      const game =
+        where === 'town' ? await begin() : where === 'tactical' ? await fight('tactical') : await walk(where);
+      const { id, tabs: open } = game;
+      const act: Record<typeof where, () => Promise<unknown>> = {
+        town: () => must(cass, id, REST),
+        exploring: () => must(cass, id, REST),
+        encounter: () => must(cass, id, { command_type: 'engage_battle' }),
+        tactical: () => cass.client.openTacticalRound(id),
+      };
+      open.bob.busy = false;
+      await pass(3 * MINUTE);
+      // Alice is active and can act for the party, so nobody waits for Bob.
+      expect(awayIds(open.cass)).toEqual([]);
+      expect(await refusal(act[where]())).toBe(NO_LIVING);
+      open.alice.busy = false;
+      await pass(2 * MINUTE + 10 * SECOND);
+      expect(awayIds(open.cass)).toEqual([bob.id]);
+      await act[where]();
+    },
+  );
+
+  it('when the browser froze their tab, which then reports nothing', async () => {
+    const { id, tabs: open } = await fight();
+    await alice.client.declare(id, WREN, hold);
+    tabs.delete(open.bob);
+    for (let left = 2 * MINUTE + 10 * SECOND; left > 0; left -= 10 * SECOND) {
+      // The network still answers the server's pings.
+      server.server.ctx.away.heard(id, bob.id);
+      await pass(10 * SECOND);
+    }
+    expect(awayIds(open.alice)).toEqual([bob.id]);
+    open.bob.drop();
+  });
+
   it('after a restart of the server, 30 seconds from its start', async () => {
     const { id, tabs: open } = await begin();
     await bob.client.setAway(id, true);
@@ -574,11 +618,28 @@ describe('standing in for a person who is away', () => {
     const control = { command_type: 'take_control', member_id: hired.id, character_id: WREN };
     expect(await refusal(send(alice, id, dismiss))).toBe(refused);
     expect(await refusal(send(alice, id, control))).toBe(refused);
-    const { rejections } = await send(alice, id, unequip(hired.id));
-    // The engine judges the order itself. The server let it through.
-    expect(Array.isArray(rejections)).toBe(true);
+    await must(alice, id, unequip(hired.id));
+    expect(await lastGameEntry(cass, id)).toMatchObject({
+      user_id: alice.id,
+      actor_id: hired.id,
+      for_user_id: bob.id,
+    });
     expect((await lines(id))[0]).toMatchObject({ characters: `Odo and ${hired.name}` });
-    await must(bob, id, dismiss);
+    // With no player, the retainer is anyone's to dismiss, but not for someone who stepped away.
+    await bob.client.leaveTable(id);
+    await cass.client.setAway(id, true);
+    expect(await refusal(send(cass, id, dismiss))).toBe(STEPPED);
+    expect(await refusal(cass.client.setSeat(id, ODO, cass.id))).toBe(STEPPED);
+    await must(alice, id, dismiss);
+  });
+
+  it('starts while the member is in the middle of their turn on a grid', async () => {
+    const { id } = await fight('tactical');
+    const { game } = await alice.client.openTacticalRound(id);
+    expect(game.view.encounter?.tactical?.acting).toContain(ODO);
+    expect(await refusal(endTurn(id))).toBe('Bob plays Odo.');
+    await bob.client.setAway(id, true);
+    await must(alice, id, { command_type: 'end_tactical_turn', character_id: ODO });
   });
 
   it('loses to the person who returns while the order waits its turn', async () => {
@@ -631,11 +692,14 @@ describe('standing in for a person who is away', () => {
     const state = await alice.client.declareTactical(id, ODO, { gaze_defense: 'avert_eyes' });
     expect(state.declared_by).toMatchObject({ [ODO]: alice.id });
     expect(state.declared_for).toEqual({ [ODO]: bob.id });
+    // Alice's own declaration is in the round too, and nobody stood in for her.
+    await alice.client.declareTactical(id, WREN, { gaze_defense: 'avert_eyes' });
     const opened = await alice.client.openTacticalRound(id);
-    const stood = [{ member_id: ODO, user_id: alice.id, for_user_id: bob.id }];
-    const entry = await lastGameEntry(cass, id);
-    if (opened.accepted) expect(entry?.stood_in).toEqual(stood);
-    else expect(opened.tactical.declared_for).toEqual({ [ODO]: bob.id });
+    expect(opened.accepted).toBe(true);
+    expect(await lastGameEntry(cass, id)).toMatchObject({
+      command_type: 'declare_tactical_round',
+      stood_in: [{ member_id: ODO, user_id: alice.id, for_user_id: bob.id }],
+    });
   });
 });
 
@@ -735,6 +799,43 @@ describe('a round that has waited five minutes for someone who is here', () => {
     expect(open.cass.presence?.long_waits).toEqual([WREN]);
   });
 
+  it('counts only the time that the round waits, not the time that the others still choose', async () => {
+    const { id, tabs: open } = await fight();
+    await cass.client.leaveTable(id);
+    tabs.delete(open.cass);
+    await alice.client.declare(id, WREN, hold);
+    await pass(MINUTE);
+    await alice.client.clearDeclaration(id, WREN);
+    await pass(5 * MINUTE);
+    await alice.client.declare(id, WREN, hold);
+    await pass(10 * SECOND);
+    expect(open.alice.presence?.long_waits).toEqual([]);
+    expect(await refusal(alice.client.declare(id, ODO, hold))).toBe('Bob plays Odo.');
+  });
+
+  it("doesn't start again while the engine judges a declaration that it refused before", async () => {
+    const { id, tabs: open } = await fight();
+    const goblin = (await alice.client.getGame(id)).view.encounter?.groups[0]?.id ?? '';
+    await bob.client.declare(id, ODO, { action: 'attack', target_group_id: goblin, weapon_id: 'sword' });
+    await pass(4 * MINUTE);
+    const { bxapi } = server.server.ctx;
+    const ask = bxapi.request.bind(bxapi);
+    let answer = (): void => undefined;
+    const gate = new Promise<void>((resolve) => (answer = resolve));
+    const asked = vi.spyOn(bxapi, 'request').mockImplementation(async (...args) => {
+      await gate;
+      return ask(...args);
+    });
+    const declared = alice.client.declare(id, WREN, hold);
+    await waitFor(() => asked.mock.calls.length > 0);
+    clock.move(SECOND);
+    clock.run();
+    answer();
+    await declared;
+    await pass(MINUTE);
+    expect(open.alice.presence?.long_waits).toEqual([ODO]);
+  });
+
   it('starts again after a restart of the wait, when the player was away in between', async () => {
     const { id, tabs: open } = await fight();
     await alice.client.declare(id, WREN, hold);
@@ -785,6 +886,23 @@ describe.each(['battle', 'tactical'] as const)('a battle (%s) ends', (mode) => {
     },
     60_000,
   );
+
+  it('when the server restarts in the middle of it and only one player comes back', async () => {
+    const { id } = await fight(mode);
+    if (mode === 'tactical') await alice.client.openTacticalRound(id);
+    for (const tab of tabs) tab.drop();
+    const again = await startServer({ clock, dataDir: server.config.dataDir }, {});
+    const returned = { ...alice, client: new BxvttClient({ baseUrl: again.url, token: alice.token }) };
+    try {
+      const tab = await Tab.open(again, alice, id);
+      await pass(30 * SECOND);
+      expect(awayIds(tab).sort()).toEqual([bob.id, cass.id].sort());
+      expect((await playOut(returned, id, WREN)).mode).toBe('exploring');
+      tab.drop();
+    } finally {
+      await again.close({ keepInBxapi: true });
+    }
+  }, 60_000);
 
   it('when a player does nothing', async () => {
     const { id, tabs: open } = await fight(mode);

@@ -131,7 +131,7 @@ export function checkHere(ctx: Context, tableId: string, user: User): void {
 /**
  * Checks that a member is a person's to decide about: they play the character that the member takes orders from or, in a
  * game with no referee, nobody does. Someone who stands in for a player who is away may not, because what this guards
- * outlasts the absence.
+ * outlasts the absence, and neither may someone who stepped away, except for a member of their own.
  *
  * @param ctx - The server's services.
  * @param live - The game.
@@ -156,7 +156,9 @@ export function checkMayDecideFor(
   }
   requireInParty(ctx, live, user, memberId);
   const playerId = orderedBy(live.view, seats, memberId);
-  if (playerId !== null && playerId !== user.id) throw othersMember(ctx, live, playerId, memberId);
+  if (playerId === user.id) return;
+  if (playerId !== null) throw othersMember(ctx, live, playerId, memberId);
+  checkHere(ctx, live.tableId, user);
 }
 
 /**
@@ -305,7 +307,8 @@ export function checkMayManage(ctx: Context, tableId: string, user: User, what: 
  * @param user - The person who asks.
  * @param character - The character's name and who plays it. A player who left the game counts as nobody.
  * @param toUserId - Who would play the character.
- * @throws ApiError `forbidden` when someone else plays the character, and `validation_error` when `toUserId` isn't a
+ * @throws ApiError `forbidden` when someone else plays the character, or when the person stepped away and the character
+ *   has no player, and `validation_error` when `toUserId` isn't a
  *   member of the game, or isn't the person who takes a character with no player.
  */
 export function checkMayHandOver(
@@ -319,6 +322,7 @@ export function checkMayHandOver(
   const { playerId } = character;
   const played = playerId !== null && ctx.tables.roleOf(tableId, playerId) !== null;
   if (played && playerId !== user.id) throw playedBy(ctx, playerId, character.name);
+  if (!played) checkHere(ctx, tableId, user);
   const allowed = played
     ? toUserId !== null && ctx.tables.roleOf(tableId, toUserId) !== null
     : toUserId === user.id;
