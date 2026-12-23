@@ -279,7 +279,7 @@ export function doorEntries(
           hasThiefSkill(member, 'open_locks'),
         ),
         (member) => ({ command_type: 'pick_lock', ...base, character_id: member.id }),
-        (member) => ({ nothingText: `${member.name} works at the lock, but it doesn't yield.` }),
+        (member) => ({ nothingText: `${member.name} fails to pick the lock.` }),
       ),
     );
     entries.push(
@@ -289,7 +289,7 @@ export function doorEntries(
         'ear',
         offer(ctx, { kind: 'listen' }, 'listen_at_door', edge?.listen_rejections),
         (member) => ({ command_type: 'listen_at_door', ...base, character_id: member.id }),
-        (member) => ({ nothingText: `${member.name} listens at the door, but hears nothing.` }),
+        (member) => ({ nothingText: `${member.name} hears nothing at the door.` }),
       ),
     );
   }
@@ -344,7 +344,7 @@ export function searchEntries(ctx: ActionContext): MenuEntry[] {
           onSelect: () =>
             ctx.run(
               { command_type: 'search', kind, character_id: member.id },
-              { nothingText: `${member.name} searches, but finds nothing.` },
+              { nothingText: `${member.name} finds nothing.` },
             ),
         })),
       },
@@ -608,7 +608,7 @@ export function transitionDescription(transition: Pick<TransitionView, 'kind'>):
     case 'trapdoor':
       return "There's a trapdoor here.";
     case 'chute':
-      return 'A chute slopes down into the dark.';
+      return "There's a chute here.";
     case 'passage':
       return "There's a passage here.";
   }

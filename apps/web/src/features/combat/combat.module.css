@@ -7,7 +7,11 @@
   gap: var(--space-2);
   /* The strip inside answers to the board's own width, which a docked panel narrows as much as the screen does. */
   container-type: inline-size;
-  --board-max-height: calc(100vh - var(--topbar-height) - var(--actionbar-height) - var(--space-12));
+  /* The row over the actions, so the board stays clear of the map's bar at the top of the stage. */
+  --action-row-height: calc(var(--text-sm) * var(--leading-snug) + 2 * var(--space-1));
+  --board-max-height: calc(
+    100vh - var(--topbar-height) - var(--action-row-height) - var(--actionbar-height) - var(--space-12)
+  );
   width: min(760px, 100%);
   max-height: var(--board-max-height);
   padding: var(--space-3);

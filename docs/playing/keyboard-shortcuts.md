@@ -47,8 +47,9 @@ In a battle on a grid, the map tools are hidden, and their keys do nothing. Thos
 | `Left`, `Right` | While exploring: turn the party left or right. |
 | `Down` | While exploring: turn the party around. |
 | `S`, `L`, `T`, `Z` | While exploring: **Search**, **Listen**, **Light**, or **Rest**. |
-| `G`, `U`, `M` | While exploring: **Treasure**, use stairs/transitions, or open **Other**. |
-| `Shift+R` | While exploring: **Return to town** from the dungeon entrance. |
+| `G`, `Shift+G`, `U`, `M` | While exploring: **Go to**, **Treasure**, use stairs/transitions, or open **Other**. |
+| `Shift+R` | While exploring: **Return to town** from the dungeon entrance, or walk the party to the entrance from anywhere else on the level. |
+| `Esc` | While the party walks: stop. |
 | `I` | While exploring: move focus to the room's name, at the top of the page column or in the scene panel on a phone. |
 
 ## Encounters and battle

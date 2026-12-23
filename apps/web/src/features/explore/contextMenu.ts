@@ -173,11 +173,14 @@ export function mapMenuEntries(input: MapMenuInput): MenuEntry[] {
     const direction = DIRECTIONS.find(
       (d) => cell.x === party.x + STEP[d][0] && cell.y === party.y + STEP[d][1],
     );
-    if (direction && partyEdge(ctx.view, direction)?.kind !== 'wall' && ctx.can('move_party')) {
+    const side = direction ? partyEdge(ctx.view, direction) : null;
+    if (direction && side?.kind !== 'wall' && ctx.can('move_party')) {
+      const shut = side?.kind === 'door' && side.door_open !== true;
       groups.push([
         {
-          label: `Step ${directionLabel(direction).toLowerCase()}`,
-          icon: 'footprints',
+          ...(shut
+            ? { label: 'Open door', icon: 'door-open' as const }
+            : { label: `Step ${directionLabel(direction).toLowerCase()}`, icon: 'footprints' as const }),
           onSelect: () => tools.move(direction),
         },
       ]);

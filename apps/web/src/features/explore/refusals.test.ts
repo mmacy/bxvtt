@@ -93,14 +93,14 @@ describe('offerFor, from the rejection maps', () => {
       [tamsin.id]: ['exploration.search.already_tried'],
     });
     expect(reason(SEARCH, map)).toBe(
-      "It's too dark for Brenna, Wren, and Osric to search. Tamsin has already searched here for secret doors.",
+      "It's too dark for Brenna, Wren, and Osric. Tamsin has already searched here for secret doors.",
     );
   });
 
   it('says "anyone" after "for" when the dark keeps the whole party from acting', () => {
     const dark = Object.fromEntries(party.map((m) => [m.id, ['exploration.action.requires_light']]));
-    expect(reason(SEARCH, mapOf(dark))).toBe("It's too dark for anyone to search.");
-    expect(reason(LISTEN, mapOf(dark), [wren])).toBe("It's too dark for Wren to listen.");
+    expect(reason(SEARCH, mapOf(dark))).toBe("It's too dark for anyone.");
+    expect(reason(LISTEN, mapOf(dark), [wren])).toBe("It's too dark for Wren.");
   });
 
   it('names at most two causes, in the order dark, already tried, cannot act', () => {
@@ -110,9 +110,7 @@ describe('offerFor, from the rejection maps', () => {
       [osric.id]: ['session.command.member_incapacitated'],
       [tamsin.id]: ['session.command.member_incapacitated'],
     });
-    expect(reason(LISTEN, map)).toBe(
-      "It's too dark for Brenna to listen. Wren has already listened at this door.",
-    );
+    expect(reason(LISTEN, map)).toBe("It's too dark for Brenna. Wren has already listened at this door.");
     const noDark = mapOf({
       [wren.id]: ['exploration.listen.already_tried'],
       [osric.id]: ['session.command.member_incapacitated'],
@@ -127,7 +125,7 @@ describe('offerFor, from the rejection maps', () => {
       [wren.id]: ['exploration.action.requires_light', 'exploration.listen.already_tried'],
     });
     expect(reason(LISTEN, map, [wren])).toBe(
-      "It's too dark for Wren to listen. Wren has already listened at this door.",
+      "It's too dark for Wren. Wren has already listened at this door.",
     );
   });
 
@@ -165,7 +163,7 @@ describe('offerFor, from the rejection maps', () => {
       ...notThieves,
       [wren.id]: ['exploration.action.requires_light'],
     };
-    expect(reason(PICK, mapOf(dark))).toBe("It's too dark for Wren to pick the lock.");
+    expect(reason(PICK, mapOf(dark))).toBe("It's too dark for Wren.");
   });
 
   it('leaves Pick lock out of the menu once a thief learned the door has no lock', () => {
@@ -196,7 +194,7 @@ describe('offerFor, from the rejection maps', () => {
       'Wren has already tried to disarm this trap.',
     );
     expect(reason(remove, mapOf({ [wren.id]: ['exploration.action.requires_light'] }), [wren])).toBe(
-      "It's too dark for Wren to disarm the trap.",
+      "It's too dark for Wren.",
     );
     const unreachable = mapOf({
       [wren.id]: ['exploration.feature.unknown'],

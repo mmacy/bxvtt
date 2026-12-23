@@ -1,5 +1,13 @@
 import { useEffect, useLayoutEffect } from 'react';
-import { useActionLine, useCaller, useNoReferee, useShownMode, useTableSettings } from '@/app';
+import {
+  useActionLine,
+  useCaller,
+  useNoReferee,
+  useShortcut,
+  useShownMode,
+  useTableSettings,
+  useTableStore,
+} from '@/app';
 import { ActionBar, Avatar, StatusLine, Tooltip } from '@/ui';
 import { CombatActions, TacticalActions } from '@/features/combat';
 import { ExploreActions, messageDuration, useMapFeedback } from '@/features/explore';
@@ -7,8 +15,8 @@ import { TownActions } from '@/features/town';
 import styles from './table.module.css';
 
 /**
- * Who moves the party, for the action bar's status. In a narrow bar the kit hides the last span visually, so the
- * caller's dot carries the sentence as its tooltip, and a table with no caller shows a short form instead.
+ * Who moves the party, for the row over the actions. A narrow row hides the last span visually, so the caller's dot has
+ * the sentence as its tooltip, and a table with no caller shows a short form.
  */
 function CallerStatus() {
   const { member, isMe } = useCaller();
@@ -51,11 +59,13 @@ function CallerStatus() {
 }
 
 /**
- * The line beside the actions: what just happened, such as a refusal, or what the control under the pointer does. It
- * stays mounted while it is empty, so a screen reader hears the next refusal. The newest of the two things that happened
- * takes the line from the other.
+ * The line beside the actions: the walk under way with **Stop**, what just happened, such as a refusal, or what the
+ * control under the pointer does. It stays mounted while it is empty, so a screen reader hears the next refusal. The
+ * newest of the two things that happened takes the line from the other. At a table with a referee a refusal shows beside
+ * the party on the map, so the line leaves it out.
  */
 function ActionLine() {
+  const noReferee = useNoReferee();
   const message = useMapFeedback((s) => s.message);
   const notice = useActionLine((s) => s.notice);
   const hint = useActionLine((s) => s.hint);
@@ -75,7 +85,28 @@ function ActionLine() {
     const timer = setTimeout(() => setNotice(null), messageDuration(notice));
     return () => clearTimeout(timer);
   }, [notice, setNotice]);
-  const said = message?.text ?? notice;
+  const walk = useTableStore((s) => s.walk);
+  const endWalk = useTableStore((s) => s.endWalk);
+  useShortcut({
+    id: 'explore.walk.stop',
+    keys: 'escape',
+    label: 'Stop',
+    group: 'Party',
+    enabled: walk !== null,
+    allowInInputs: true,
+    unlisted: true,
+    run: endWalk,
+  });
+  const said = (noReferee ? message?.text : null) ?? notice;
+  if (walk !== null) {
+    return (
+      <div className={styles.actionLine}>
+        <StatusLine icon="footprints" announce="status" action={{ label: 'Stop', onClick: endWalk }}>
+          {walk.line}
+        </StatusLine>
+      </div>
+    );
+  }
   return (
     <div className={styles.actionLine}>
       <StatusLine announce={said === null ? 'none' : 'status'}>{said ?? hint}</StatusLine>
@@ -91,17 +122,28 @@ export function ShellActionBar() {
   const mode = useShownMode();
   const noReferee = useNoReferee();
   const bar = (
-    <ActionBar aria-label="Party actions" status={noReferee ? undefined : <CallerStatus />}>
+    <ActionBar aria-label="Party actions">
       {mode === 'exploring' && <ExploreActions />}
       {mode === 'town' && <TownActions />}
       {(mode === 'encounter' || mode === 'battle') && <CombatActions />}
       {mode === 'tactical' && <TacticalActions />}
     </ActionBar>
   );
-  if (!noReferee) return bar;
+  if (noReferee)
+    return (
+      <div className={styles.actions}>
+        <ActionLine />
+        {bar}
+      </div>
+    );
   return (
-    <div className={styles.actions}>
-      <ActionLine />
+    <div className={styles.actions} data-caller="">
+      <div className={styles.actionRow}>
+        <ActionLine />
+        <div className={styles.caller}>
+          <CallerStatus />
+        </div>
+      </div>
       {bar}
     </div>
   );

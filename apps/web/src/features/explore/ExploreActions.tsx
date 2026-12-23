@@ -11,6 +11,7 @@ import {
   useTableUi,
   type ActionDefinition,
   useAlone,
+  useTableStoreApi,
 } from '@/app';
 import { ActionBarDivider, ActionBarItem, ActionBarMenu, Button, type IconName, type MenuEntry } from '@/ui';
 import {
@@ -35,7 +36,9 @@ import { useActionContext, useCanTravelToTown, useSessionDoors } from './hooks';
 import { doorLoreKey } from './levels';
 import { livingMembers } from './party';
 import { levelKey } from '@/map';
+import { placesToGo, wayOut } from './route';
 import { useExploreSend } from './useExploreSend';
+import { routeOptions, useWalk } from './useWalk';
 
 /** The listen entries for the bar, and why the button is off when the menu's one entry is. */
 interface ListenMenu {
@@ -103,8 +106,6 @@ interface MenuActionProps {
   icon: IconName;
   keys: string;
   items: MenuEntry[];
-  /** What the action does, for its tooltip. */
-  tooltip: string;
   /** Why the action is off, such as a permission's reason. `null` while nothing blocks it. */
   reason: string | null;
   /** Why the menu is empty when nothing else blocks the action. */
@@ -113,17 +114,7 @@ interface MenuActionProps {
 }
 
 /** An action bar button that opens a menu, with a shortcut that opens it too. */
-function MenuAction({
-  id,
-  label,
-  icon,
-  keys,
-  items,
-  tooltip,
-  reason,
-  emptyReason,
-  loading,
-}: MenuActionProps) {
+function MenuAction({ id, label, icon, keys, items, reason, emptyReason, loading }: MenuActionProps) {
   const [open, setOpen] = useState(false);
   const disabled = reason !== null || items.length === 0;
   const disabledReason = reason ?? (items.length === 0 ? (emptyReason ?? null) : null);
@@ -143,7 +134,6 @@ function MenuAction({
       label={label}
       icon={icon}
       items={items}
-      tooltip={tooltip}
       disabledReason={disabledReason}
       shortcut={formatShortcut(keys)}
       disabled={disabled}
@@ -185,8 +175,19 @@ function DirectAction({ id, label, icon, keys, run, loading }: DirectActionProps
 }
 
 /**
- * The action bar in `exploring` mode: search, listen, light, rest, and, when they apply here, treasure, stairs,
- * and the way back to town. "Other" lists every other legal command, each with a form built from its schema.
+ * `Shift` `R`: at the way out the party returns to town, and elsewhere it walks to the way out and stops there. The
+ * room's row has the button.
+ */
+function TownKey({ enabled, run }: { enabled: boolean; run: () => void }) {
+  const definition = { id: 'explore.town', label: 'Return to town', group: 'Party' };
+  useShortcut({ ...definition, keys: 'shift+r', enabled, run });
+  useAction({ ...definition, icon: 'town', shortcut: 'shift+r', disabled: !enabled, run });
+  return null;
+}
+
+/**
+ * The action bar in `exploring` mode: search, listen, light, rest, and, when they apply here, treasure, stairs, and
+ * **Go to**. "Other" lists every other legal command, each with a form built from its schema.
  */
 export function ExploreActions() {
   const ctx = useActionContext();
@@ -196,6 +197,8 @@ export function ExploreActions() {
   const openSheet = useTableUi((s) => s.openCharacterSheet);
   const setDiceOpen = useTableUi((s) => s.setDiceOpen);
   const alone = useAlone();
+  const store = useTableStoreApi();
+  const { walkTo } = useWalk();
   const { pendingType, send } = useExploreSend();
   const [form, setForm] = useState<string | null>(null);
   const searchPermission = useCanSend('search');
@@ -263,6 +266,16 @@ export function ExploreActions() {
 
   if (ctx === null || location?.kind !== 'dungeon') return null;
   const canTravel = atTheWayBack && ctx.can('travel_to_town');
+  const canWalk = ctx.here?.exploring === true && ctx.can('move_party');
+  const options = canWalk ? routeOptions(store) : {};
+  const places: MenuEntry[] = canWalk
+    ? placesToGo(ctx.view, options).map((place) => ({
+        label: place.label,
+        description: place.room,
+        onSelect: () => walkTo(place),
+      }))
+    : [];
+  const out = canWalk ? wayOut(ctx.view) : null;
 
   const search = searchEntries(ctx);
   const { items: listen, reason: listenReason } = listenEntries(ctx, doorLore);
@@ -281,9 +294,8 @@ export function ExploreActions() {
         icon="search"
         keys="s"
         items={search}
-        tooltip="Search the room for secret doors, room traps, or construction tricks"
         reason={searchPermission.allowed ? null : searchPermission.reason}
-        emptyReason="No one in the party is able to search."
+        emptyReason="No one in the party can search."
         loading={pendingType === 'search'}
       />
       <MenuAction
@@ -292,7 +304,6 @@ export function ExploreActions() {
         icon="ear"
         keys="l"
         items={listen}
-        tooltip="Listen at a closed door for noises beyond it"
         reason={
           hasDoor
             ? listen.length === 0
@@ -308,7 +319,6 @@ export function ExploreActions() {
         icon="torch"
         keys="t"
         items={light}
-        tooltip="Light or put out a torch or lantern"
         reason={
           light.length === 0
             ? lightUnavailableReason(ctx, (memberId) => canSendCommand(permissions, 'light_source', memberId))
@@ -322,19 +332,17 @@ export function ExploreActions() {
         icon="rest"
         keys="z"
         items={rest}
-        tooltip="Rest the party for a turn, a night, or a day"
         reason={restPermission.allowed ? null : restPermission.reason}
         loading={pendingType === 'rest'}
       />
-      {(treasure.length > 0 || stairs.length > 0 || canTravel) && <ActionBarDivider />}
+      {(treasure.length > 0 || stairs.length > 0 || places.length > 0) && <ActionBarDivider />}
       {treasure.length > 0 && (
         <MenuAction
           id="explore.treasure"
           label={treasureMenuLabel(ctx.here)}
           icon="chest"
-          keys="g"
+          keys="shift+g"
           items={treasure}
-          tooltip="Take or inspect what lies here"
           reason={null}
           loading={
             pendingType === 'take_treasure' ||
@@ -353,16 +361,16 @@ export function ExploreActions() {
           loading={pendingType === 'use_stairs'}
         />
       )}
-      {canTravel && (
-        <DirectAction
-          id="explore.town"
-          label="Return to town"
-          icon="town"
-          keys="shift+r"
-          run={() => void send({ command_type: 'travel_to_town' })}
-          loading={pendingType === 'travel_to_town'}
-        />
+      {places.length > 0 && (
+        <MenuAction id="explore.goto" label="Go to" icon="route" keys="g" items={places} reason={null} />
       )}
+      <TownKey
+        enabled={canTravel || out !== null}
+        run={() => {
+          if (canTravel) void send({ command_type: 'travel_to_town' });
+          else if (out !== null && store.getState().walk?.to.kind !== 'way_out') walkTo(out);
+        }}
+      />
       <ActionBarDivider />
       <MenuAction
         id="explore.other"
@@ -370,7 +378,6 @@ export function ExploreActions() {
         icon="more"
         keys="m"
         items={more}
-        tooltip="Change facing, open a character sheet, or choose another action"
         reason={null}
         emptyReason="The party has no other actions here."
       />

@@ -136,13 +136,13 @@ describe('a level label that the toolbar cuts off', () => {
 
   afterEach(() => vi.restoreAllMocks());
 
-  it('says what the switcher does while its whole label shows', async () => {
+  it('has no tooltip while its whole label shows', async () => {
     const user = userEvent.setup();
     render(<LevelSwitcher levels={levels} viewedKey="priory:2" names={names} onSelect={() => {}} />);
     const button = screen.getByRole('button', { name: full });
-    expect(button).toHaveAccessibleDescription('Choose which level the map shows');
+    expect(button).not.toHaveAccessibleDescription();
     await user.hover(button);
-    expect(await screen.findByRole('tooltip')).toHaveTextContent('Choose which level the map shows');
+    expect(screen.queryByRole('tooltip')).toBeNull();
   });
 
   it('shows the whole label as the tooltip while the label is cut off, and keeps it as the name', async () => {
