@@ -38,7 +38,8 @@ export function JoinPage() {
       cancelled = true;
     };
   }, [status, code]);
-  const returning = lookup !== null && lookup.members.length > 0;
+  // Coming back to a game with no referee has no screen yet, and this one's sentences name a referee.
+  const returning = lookup !== null && lookup.game === undefined && lookup.members.length > 0;
 
   useEffect(() => {
     if (status !== 'ready' || token === null) return;

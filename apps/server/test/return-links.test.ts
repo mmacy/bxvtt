@@ -114,7 +114,7 @@ describe('several sign-ins and return links', () => {
     await ana.client.signOutOthers();
     expect(await Promise.all(closed)).toEqual(['auth_failed', 'auth_failed']);
     for (const other of others)
-      await expect(other.client.me()).rejects.toSatisfy((error) => isProblem(error, 'unauthorized'));
+      await expect(other.client.me()).rejects.toSatisfy((error) => isProblem(error, 'signed_out_elsewhere'));
     expect(server.server.ctx.hub.connectionsOf(table.id, ana.id)).toBe(1);
     expect(server.server.ctx.hub.connectionsOf(table.id, bob.id)).toBe(1);
     expect((await ana.client.me()).id).toBe(ana.id);
@@ -177,16 +177,11 @@ describe('several sign-ins and return links', () => {
     reported.mockRestore();
   });
 
-  it('keeps twenty browsers signed in, and signs out the oldest', async () => {
+  it('keeps twenty browsers signed in, and signs out the one unused longest', async () => {
     const ana = await createUser(server, 'Ana');
     const bob = await createUser(server, 'Bob');
     const table = await createTable(ana, [], 'Moor');
     const { connection } = await connect(server, ana, table.id);
-    const closed = new Promise<string | undefined>((resolve) => {
-      connection.onStatus((status, reason) => {
-        if (status === 'closed') resolve(reason);
-      });
-    });
     const secret = await linkOf(ana);
     const others: BxvttClient[] = [];
     const signIn = async () => {
@@ -198,10 +193,19 @@ describe('several sign-ins and return links', () => {
     expect((await ana.client.me()).id).toBe(ana.id);
     // Two browsers open the link at the same moment, which makes 22.
     await Promise.all([signIn(), signIn()]);
-    expect(await closed).toBe('auth_failed');
-    for (const browser of [ana.client, others[0]])
-      await expect(browser?.me()).rejects.toSatisfy((error) => isProblem(error, 'unauthorized'));
-    for (const browser of others.slice(1)) expect((await browser.me()).id).toBe(ana.id);
+    // Ana's first browser has a connection open, so it's in use, and the two after it go.
+    for (const browser of others.slice(0, 2))
+      await expect(browser.me()).rejects.toSatisfy((error) => isProblem(error, 'signed_out_elsewhere'));
+    for (const browser of [ana.client, ...others.slice(2)]) expect((await browser.me()).id).toBe(ana.id);
+    expect(server.server.ctx.hub.connectionsOf(table.id, ana.id)).toBe(1);
+    connection.close();
+    await waitFor(() => server.server.ctx.hub.connectionsOf(table.id, ana.id) === 0);
+    // Without the connection, the browser that signed in first and did nothing since is the next to go.
+    await signIn();
+    // The problem says that the limit did it.
+    await expect(ana.client.me()).rejects.toMatchObject({
+      problem: { code: 'signed_out_elsewhere', limit: 20 },
+    });
     expect((await bob.client.me()).id).toBe(bob.id);
   });
 
@@ -215,6 +219,35 @@ describe('several sign-ins and return links', () => {
     for (const secret of secrets.slice(1))
       expect((await newBrowser(server).lookupReturnLink(secret)).id).toBe(ana.id);
     expect((await newBrowser(server).lookupReturnLink(bobs)).id).toBe(bob.id);
+  });
+
+  it('turns the links off and signs the other browsers out with one request, and says so to an open one', async () => {
+    const ana = await createUser(server, 'Ana');
+    const table = await createTable(ana, [], 'Moor');
+    const secret = await linkOf(ana);
+    const { token } = await newBrowser(server).signInWithReturnLink(secret);
+    const other = { ...ana, client: clientWith(server, token), token };
+    const { connection, messages } = await connect(server, other, table.id);
+    const closed = new Promise((resolve) =>
+      connection.onStatus((status) => status === 'closed' && resolve(0)),
+    );
+    expect(await ana.client.revokeReturnLinks()).toEqual({ signed_out: 1 });
+    await closed;
+    expect(messages.at(-1)).toMatchObject({ type: 'error', code: 'signed_out_elsewhere' });
+    await refusals(server, secret);
+    await expect(other.client.createReturnLink()).rejects.toSatisfy((error) =>
+      isProblem(error, 'signed_out_elsewhere'),
+    );
+    // A connection that the browser tries to open again learns the same.
+    const socket = new WebSocket(server.wsUrl);
+    const said = new Promise<string>((resolve) =>
+      socket.addEventListener('message', (event) => resolve(String(event.data))),
+    );
+    socket.addEventListener('open', () =>
+      socket.send(JSON.stringify({ type: 'auth', token, table_id: table.id })),
+    );
+    expect(JSON.parse(await said)).toMatchObject({ type: 'error', code: 'signed_out_elsewhere' });
+    expect((await ana.client.me()).id).toBe(ana.id);
   });
 
   it('ends every link when the person turns them off, and signs no browser out', async () => {

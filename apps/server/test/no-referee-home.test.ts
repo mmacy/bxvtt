@@ -368,7 +368,12 @@ describe('the invite page', () => {
     const { invite_code = '' } = await alice.client.getTable(id);
     const expected = {
       table_name: 'The Mill on the Weir',
-      members: [],
+      // Neither has the game open, so the visitor may ask to come back as either.
+      members: [alice, bob].map(({ id: user_id, name }) => ({
+        user_id,
+        name,
+        color: expect.any(String) as string,
+      })),
       game: {
         adventure: {
           name: 'The Mill on the Weir',
@@ -389,6 +394,7 @@ describe('the invite page', () => {
     expect(RejoinLookup.parse(answer)).toEqual(answer);
     expect({
       ...answer,
+      members: answer.members.toSorted((a, b) => a.name.localeCompare(b.name)),
       game: { ...answer.game, adventure: { ...answer.game?.adventure, party: null } },
     }).toEqual(expected);
     await alice.client.startGame(id, { adventure_id: MILL, seed: 5 });

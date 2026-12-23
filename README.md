@@ -96,6 +96,7 @@ Set environment variables before starting the server, such as `BXVTT_PORT=9000 n
 | `BXAPI_KEY` | unset | `bxapi` bearer key with the `referee` role. Leave unset when `bxapi` runs in anonymous mode. |
 | `BXVTT_HOST_KEY` | unset | Secret required to create new tables and to add adventures for games with no referee (`npm run share` generates one automatically). |
 | `BXVTT_PUBLIC_ORIGINS` | unset | Comma-separated public origins permitted to open WebSocket connections (`npm run share` sets this automatically). |
+| `BXVTT_TRUSTED_PROXY` | unset | Set to `cloudflare` or `x-forwarded-for` when your own tunnel or proxy forwards visitors, so that limits on attempts count each visitor's address (`npm run share` sets this automatically). |
 
 See [Environment variables and limits](docs/reference/environment-variables.md) for every server, client, and test variable.
 

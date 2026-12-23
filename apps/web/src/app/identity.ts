@@ -34,6 +34,14 @@ export function isRetiredToken(error: unknown): boolean {
   return isProblem(error, 'token_retired');
 }
 
+/**
+ * Whether an error says that the server accepts this browser's token no more: it doesn't know the token, or the user signed
+ * the browser out from another one.
+ */
+export function isSignedOut(error: unknown): boolean {
+  return isProblem(error, 'unauthorized') || isProblem(error, 'signed_out_elsewhere');
+}
+
 export interface IdentityState {
   status: IdentityStatus;
   user: User | null;
@@ -159,7 +167,7 @@ export const useIdentity = create<IdentityState>()((set, get) => ({
       if (get().token !== stored.token) return;
       // Any other failure keeps the stored user, and the next request reports the problem.
       if (isRetiredToken(error)) get().forget('retired');
-      else if (isProblem(error, 'unauthorized')) get().forget('forgotten');
+      else if (isSignedOut(error)) get().forget('forgotten');
     }
   },
 

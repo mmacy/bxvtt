@@ -11,8 +11,8 @@ function clockTime(iso: string): string {
  * changed and their browser lost its sign-in. It stays until a referee answers or the request ends, shows the
  * oldest request first with a count of the others, and reminds the referee to let in only someone they recognize.
  * A referee can't answer a request to come back in as themselves, so that case says why and offers no buttons.
- * The lobby and the play screen render it. Players never see it, because the server sends requests to referees
- * alone.
+ * The lobby and the play screen render it. A player at a table with a referee never sees it, because the server
+ * sends requests to referees alone there. In a game with no referee, every member receives them.
  */
 export function RejoinPrompt() {
   const requests = useRejoinRequests();

@@ -347,6 +347,31 @@ export class AwayService {
     this.games.delete(tableId);
   }
 
+  /**
+   * Carries what the server knows of a member over to the profile that has their place in the game now, so the feed says
+   * once that they are back. The person at that profile has just asked for the place, so they are here, and they lose no say
+   * in the moment before their browser connects.
+   *
+   * @param tableId - The table ID.
+   * @param fromId - The profile that had the place.
+   * @param toId - The profile that has it now.
+   */
+  memberMoved(tableId: string, fromId: string, toId: string): void {
+    const { people } = this.game(tableId);
+    const known = people.get(fromId);
+    people.delete(fromId);
+    const now = this.now();
+    const person = known ?? this.add(tableId, { id: toId, joinedAt: now });
+    people.set(toId, {
+      ...person,
+      heardAt: now,
+      inputAt: now,
+      tabs: new Map(),
+      steppedAt: null,
+      idleAt: null,
+    });
+  }
+
   private now(): number {
     return this.ctx.config.clock.now();
   }

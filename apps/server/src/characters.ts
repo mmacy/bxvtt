@@ -99,7 +99,9 @@ export class CharacterStore {
   /**
    * Takes a ready-made character off its game's roster and deletes it, here and in bxapi. While a save of the game has
    * the character in its party, only the roster entry goes, because restoring the save brings the character back. The
-   * character then goes with the last save that has it (see {@link discardUnsaved}), or with the game. It leaves a character of a user's own alone.
+   * character then goes with the last save that has it (see {@link discardUnsaved}), or with the game. The same is true of a
+   * character that someone gets back with their place in the game, which goes with the game. It leaves a character of a user's
+   * own alone.
    *
    * @param characterId - The character ID.
    */
@@ -109,7 +111,8 @@ export class CharacterStore {
         WHERE c.id = ? AND json_extract(seat.value, '$.character_id') = c.id LIMIT 1`,
       characterId,
     );
-    if (saved === undefined) await this.deleteReadyMade(characterId);
+    if (saved === undefined && !this.ctx.places.keepsCharacter(characterId))
+      await this.deleteReadyMade(characterId);
     else this.ctx.db.run('DELETE FROM roster WHERE character_id = ?', characterId);
   }
 

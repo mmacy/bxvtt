@@ -312,12 +312,15 @@ export class GameService {
    * @param tableId - The table ID.
    * @param userId - The person, who hears about the conflict.
    * @param fn - The work.
-   * @throws ApiError `revision_conflict` when the game was restored in the meantime.
+   * @throws ApiError `revision_conflict` when the game was restored in the meantime, and `not_found` when the person is no
+   *   longer in the game with no referee.
    */
   lockedOrder<T>(tableId: string, userId: string, fn: () => Promise<T>): Promise<T> {
     if (this.ctx.tables.isRefereed(tableId)) return this.locked(tableId, fn);
     const sentTo = this.ctx.tables.game(tableId)?.sessionId;
     return this.locked(tableId, async () => {
+      // The person may have left while the order waited, or their place may have moved to someone else.
+      if (this.ctx.tables.roleOf(tableId, userId) === null) notFound('table', tableId);
       const now = this.ctx.tables.game(tableId)?.sessionId;
       if (sentTo !== undefined && now !== undefined && now !== sentTo) {
         const live = await this.require(tableId);
@@ -1318,14 +1321,18 @@ export class GameService {
     this.ctx.away.ordered(tableId, user.id);
     return this.lockedOrder(tableId, user.id, async () => {
       const live = await this.require(tableId);
-      // The person may have left while the request waited for the lock.
-      if (!this.ctx.tables.isRefereed(tableId)) this.ctx.tables.requireMember(tableId, user);
       this.checkRevision(live, request.expected_revision, user.id);
       const owned = this.ctx.characters.owned(request.character_id, user.id, tableId);
-      // A player names only their own character, so another's reads as one that doesn't exist.
+      const listed = this.ctx.tables
+        .roster(tableId)
+        .find((item) => item.character_id === request.character_id);
+      // A player names only their own character, so another's reads as one that doesn't exist. A person who came back to a
+      // game through a friend also names the listed characters of the profile whose place they have.
       const entry =
-        role === 'referee' || owned !== null
-          ? this.ctx.tables.roster(tableId).find((item) => item.character_id === request.character_id)
+        role === 'referee' ||
+        owned !== null ||
+        this.ctx.places.hasPlaceOfOwner(tableId, user.id, request.character_id)
+          ? listed
           : undefined;
       if (entry === undefined && owned === null) notFound('character', request.character_id);
       if (role !== 'referee' && live.mode !== 'town') {

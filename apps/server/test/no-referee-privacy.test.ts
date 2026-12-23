@@ -103,9 +103,12 @@ const ROUTES: Record<string, 'member' | 'starter' | 'referee'> = {
   'POST /api/tables/:tableId/annotations/clear': 'referee',
   'GET /api/tables/:tableId/notes/:kind': 'member',
   'PUT /api/tables/:tableId/notes/:kind': 'member',
-  'GET /api/tables/:tableId/rejoin-requests': 'referee',
-  'POST /api/tables/:tableId/rejoin-requests/:requestId/approve': 'referee',
-  'POST /api/tables/:tableId/rejoin-requests/:requestId/decline': 'referee',
+  'GET /api/tables/:tableId/rejoin-requests': 'member',
+  'POST /api/tables/:tableId/rejoin-requests/:requestId/approve': 'member',
+  'POST /api/tables/:tableId/rejoin-requests/:requestId/decline': 'member',
+  // These two answer someone who was a member until their place moved.
+  'POST /api/tables/:tableId/moved-place/take-back': 'member',
+  'POST /api/tables/:tableId/moved-place/accept': 'member',
 };
 
 /**
@@ -113,7 +116,7 @@ const ROUTES: Record<string, 'member' | 'starter' | 'referee'> = {
  * only `/api/adventures` of them, because no other is about an adventure or one table, so the play below asks each one while a game runs. A new route fails
  * the test until someone adds it here.
  */
-const OTHER_ROUTES: Record<string, 'answers' | 'refuses' | 'frames'> = {
+const OTHER_ROUTES: Record<string, 'answers' | 'frames'> = {
   'GET /api/health': 'answers',
   'POST /api/users': 'answers',
   'GET /api/users/me': 'answers',
@@ -126,6 +129,7 @@ const OTHER_ROUTES: Record<string, 'answers' | 'refuses' | 'frames'> = {
   'POST /api/users/me/sign-out-others': 'answers',
   'POST /api/users/me/return-links': 'answers',
   'DELETE /api/users/me/return-links': 'answers',
+  'POST /api/users/me/return-links/revoke': 'answers',
   'POST /api/return-links/lookup': 'answers',
   'POST /api/return-links/sign-in': 'answers',
   'GET /api/tables': 'answers',
@@ -153,11 +157,11 @@ const OTHER_ROUTES: Record<string, 'answers' | 'refuses' | 'frames'> = {
   'DELETE /api/adventures/:adventureId': 'answers',
   'GET /api/catalogs/:catalog': 'answers',
   'POST /api/rejoin/lookup': 'answers',
-  'POST /api/rejoin': 'refuses',
-  'POST /api/rejoin/:requestId/status': 'refuses',
+  'POST /api/rejoin': 'answers',
+  'POST /api/rejoin/:requestId/status': 'answers',
   // The frames of `FRAMES`.
   'GET /ws': 'frames',
-  'POST /api/rejoin/:requestId/cancel': 'refuses',
+  'POST /api/rejoin/:requestId/cancel': 'answers',
 };
 
 /** Whether each kind of frame must reach a member during the play below. A new kind doesn't compile until it's here. */
@@ -176,8 +180,7 @@ const FRAMES: Record<ServerMessage['type'], boolean> = {
   heartbeat: true,
   error: true,
   removed: true,
-  // Nobody in a game with no referee answers a request to come back yet, so nobody receives them.
-  rejoin_requests: false,
+  rejoin_requests: true,
   activities: true,
   walk_stopped: true,
   restore_question: true,
@@ -652,12 +655,41 @@ describe('what the members of a game with no referee receive', () => {
     return routes.filter((route) => found.includes(route)).sort();
   };
 
+  /** Moves the place of a member who isn't here to a visitor's profile and back, with every route for it. */
+  const comeBack = async (tableId: string, invite: string, visitor: TestUser): Promise<void> => {
+    const eve = await createUser(server, 'Eve');
+    await eve.client.joinTable(invite);
+    const ask = async () => {
+      const ticket = await visitor.client.requestRejoin(invite, eve.id);
+      expect((await bob.client.listRejoinRequests(tableId)).items).toHaveLength(1);
+      return ticket;
+    };
+    const withdrawn = await ask();
+    await visitor.client.cancelRejoin(withdrawn.request_id, withdrawn.secret);
+    await alice.client.declineRejoin(tableId, (await ask()).request_id);
+    const { request_id, secret } = await ask();
+    await bob.client.approveRejoin(tableId, request_id);
+    expect((await visitor.client.rejoinStatus(request_id, secret)).status).toBe('approved');
+    connections.push(await connect(server, visitor, tableId));
+    await visitor.client.getTable(tableId);
+    await visitor.client.getGame(tableId);
+    await visitor.client.getFeed(tableId);
+    expect((await eve.client.listTables()).moved).toHaveLength(1);
+    await eve.client.acceptMovedPlace(tableId);
+    await eve.client.takePlaceBack(tableId);
+    await eve.client.leaveTable(tableId);
+    // The visitor has seen the map now, which the check of a rolled dungeon's answers would take for a leak.
+    alice.received.push(...eve.received, ...visitor.received.splice(0));
+    alice.succeeded.push(...eve.succeeded);
+  };
+
   /** Asks every route that isn't about one table, as Cass, who joins the game while the party fights. */
   const useEveryOtherRoute = async (tableId: string): Promise<void> => {
     const cass = await createUser(server, 'Cass');
     const ask = (method: string, path: string, body?: unknown) => request(cass, method, path, body);
     const { invite_code } = await bob.client.getTable(tableId);
     await ask('POST', '/api/users', { name: 'Dot' });
+    await comeBack(tableId, invite_code ?? '', cass);
     await cass.client.joinTable(invite_code ?? '');
     const character = await createCharacter(cass, 'Ines', 'fighter', 33, tableId);
     const roll = await cass.client.rollAbilities(tableId, { seed: 34 });
@@ -690,9 +722,6 @@ describe('what the members of a game with no referee receive', () => {
       ['GET', '/api/catalogs/monsters'],
       ['POST', '/api/dice/roll', { expression: '1d6' }],
       ['POST', '/api/rejoin/lookup', { invite_code }],
-      ['POST', '/api/rejoin', { invite_code, user_id: alice.id }],
-      ['POST', '/api/rejoin/missing/status', { secret: 'missing' }],
-      ['POST', '/api/rejoin/missing/cancel', { secret: 'missing' }],
     ] as const) {
       expect((await ask(method, path, body)).status, `${method} ${path}`).toBeLessThan(500);
     }
@@ -700,6 +729,7 @@ describe('what the members of a game with no referee receive', () => {
     await ask('POST', '/api/return-links/lookup', { secret });
     await ask('POST', '/api/return-links/sign-in', { secret });
     await ask('DELETE', '/api/users/me/return-links');
+    await ask('POST', '/api/users/me/return-links/revoke');
     await ask('POST', '/api/users/me/sign-out-others');
     await useOwnAdventures(cass);
     await ask('POST', '/api/users/me/sign-out', {});

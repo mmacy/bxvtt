@@ -10,6 +10,15 @@ export interface RateLimit {
   windowMs: number;
 }
 
+/**
+ * The proxy on this machine whose word the server takes for a visitor's address:
+ *
+ * - `cloudflare`: `cloudflared`. The address is `CF-Connecting-IP`, or the last entry of `X-Forwarded-For` without it.
+ * - `x-forwarded-for`: a reverse proxy that adds each visitor's address to `X-Forwarded-For`. The address is the last
+ *   entry.
+ */
+export type TrustedProxy = 'cloudflare' | 'x-forwarded-for';
+
 /** The server's settings. {@link loadConfig} reads them from the environment. */
 export interface Config {
   /** Address to listen on. */
@@ -26,6 +35,11 @@ export interface Config {
   hostKey: string | null;
   /** Extra origins that may open the WebSocket. */
   publicOrigins: string[];
+  /**
+   * The proxy that the host named, or `null` for none. Without one, the server ignores every forwarded address, because
+   * nothing in a request says which proxy sent it and which of its headers the visitor wrote.
+   */
+  trustedProxy: TrustedProxy | null;
   /** Directory of the built web client, or `null` when it isn't built. */
   webDist: string | null;
   /** Directory of the sample adventure documents. */
@@ -91,7 +105,7 @@ export interface Quotas {
   adventuresPerTable: number;
   /** Most adventures of their own one user may keep. */
   adventuresPerUser: number;
-  /** Most browsers where one user may be signed in. Signing in at another signs out the oldest. */
+  /** Most browsers where one user may be signed in. Signing in at another signs out the one unused longest. */
   signInsPerUser: number;
   /** Most return links one user may have. Making another ends the oldest. */
   returnLinksPerUser: number;
@@ -181,6 +195,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       throw new Error('BXVTT_PUBLIC_ORIGINS must list origins with no path, such as https://table.example.');
     }
   }
+  const trustedProxy = nonEmpty(env.BXVTT_TRUSTED_PROXY);
+  if (trustedProxy !== null && trustedProxy !== 'cloudflare' && trustedProxy !== 'x-forwarded-for') {
+    throw new Error('BXVTT_TRUSTED_PROXY must be cloudflare or x-forwarded-for.');
+  }
   const webDist = path(env.BXVTT_WEB_DIST ?? 'apps/web/dist');
   // Automated tests create users and send commands far faster than people do.
   const relax = env.BXVTT_RELAX_LIMITS === 'true' ? 100 : 1;
@@ -192,6 +210,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     bxapiKey: nonEmpty(env.BXAPI_KEY),
     hostKey: nonEmpty(env.BXVTT_HOST_KEY),
     publicOrigins,
+    trustedProxy,
     webDist: existsSync(join(webDist, 'index.html')) ? webDist : null,
     adventuresDir: path(env.BXVTT_ADVENTURES_DIR ?? 'adventures'),
     logLevel: env.BXVTT_LOG_LEVEL ?? 'info',
