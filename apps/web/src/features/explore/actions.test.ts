@@ -318,7 +318,7 @@ describe('transitions', () => {
   it('names the action and the transition from its kind', () => {
     expect(transitionAction({ kind: 'stairs_down' })).toBe('Go down the stairs');
     expect(transitionDescription({ kind: 'stairs_up' })).toBe('Stairs lead up.');
-    expect(transitionDescription({ kind: 'chute' })).toBe('A chute slopes down into the dark.');
+    expect(transitionDescription({ kind: 'chute' })).toBe("There's a chute here.");
     expect(transitionDescription({ kind: 'trapdoor' })).toBe("There's a trapdoor here.");
   });
 });
@@ -447,7 +447,7 @@ describe('doorEntries, from the door’s rejection maps', () => {
       }),
     );
     expect(find(doorEntries(ctx, 'north', CLOSED), 'Listen at door')).toMatchObject({
-      disabledReason: "It's too dark for Brenna to listen. Wren has already listened at this door.",
+      disabledReason: "It's too dark for Brenna. Wren has already listened at this door.",
     });
   });
 
@@ -630,7 +630,7 @@ describe('searchEntries, from the view’s search rejections', () => {
     );
     expect(searchEntries(ctx)[0]).toMatchObject({
       disabledReason:
-        "It's too dark for Brenna, Wren, and Osric to search. Tamsin has already searched here for secret doors.",
+        "It's too dark for Brenna, Wren, and Osric. Tamsin has already searched here for secret doors.",
     });
   });
 

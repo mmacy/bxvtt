@@ -10,6 +10,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { toast } from '@/ui';
 import { useActionLine } from '../actionLine';
 import { getApi } from '../api';
+import { walkStoppedText } from '../walk';
 import { createTableStore, type TableStore } from './store';
 
 /** How long a ping stays on the map, in milliseconds. */
@@ -67,6 +68,11 @@ let namedAt = -Infinity;
 const HOLD_MS = 1500;
 let held: ReturnType<typeof setTimeout> | undefined;
 
+/** Drops the notice that waits, for a refusal that says itself what happened, as a walk's does. */
+export function dropHeldNotice(): void {
+  clearTimeout(held);
+}
+
 /**
  * Shows a notice. `table_changed` reuses one toast so a burst of conflicts shows one notice, and in a game with no referee
  * it goes in the line beside the actions while that line is on screen.
@@ -122,14 +128,19 @@ function openSession(tableId: string, token: string): Entry {
         connection.resync();
       },
       reconnect: () => connection.connect(),
+      walkOver: () => connection.sendActivity(null),
     },
   });
   const pingTimers = new Set<ReturnType<typeof setTimeout>>();
 
   const offStatus = connection.onStatus((status, reason) => store.getState().setStatus(status, reason));
   const offAny = connection.onAny((message) => {
-    const hadFeed = store.getState().feed.length > 0;
+    const { feed: feedBefore, walk } = store.getState();
+    const hadFeed = feedBefore.length > 0;
     store.getState().receive(message);
+    // A walk that ended here already shows nothing.
+    if (message.type === 'walk_stopped' && walk?.id === message.walk_id)
+      useActionLine.getState().setNotice(walkStoppedText(store.getState().table, message.user_id));
     if (message.type === 'snapshot' && hadFeed && message.feed.has_more) void catchUpFeed(store, tableId);
     if (message.type === 'ping') {
       const id = `${message.user_id}-${message.at}-${message.x}-${message.y}`;

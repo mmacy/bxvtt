@@ -23,6 +23,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   - **Friends:** **Copy link** copies the invite link, and asks for your name first if you haven't chosen one. Each friend adds their own characters, and you can give them one of yours. The person who started the game can remove a friend from it.
   - **The rules:** Anyone in the game can change its rules until the adventure begins.
   - **The start:** Anyone with a character in the party can select **Begin the adventure**. If a friend who is there has no character yet, the page asks you to confirm.
+- **Walks (`@bxvtt/web`):** Click a square that the party knows a way to, and the party walks there. **Go to** (`G`) lists the rooms, the stairs, and the way back to town, and `Shift+R` walks to the dungeon entrance. The walk ends at a new door, at anything new, when someone else acts, and when you select **Stop** or press `Esc`. **Go to** takes the place of **Return to town** in the action bar, and the room's list still has that button. **Treasure** moves from `G` to `Shift+G`.
+- **Marks on stuck and locked doors (`@bxvtt/web`):** In a game with no referee, a door that the game refuses to open has a **Stuck** or **Locked** badge that everyone sees and a reload keeps.
 - **Invite links to a game with no referee (`@bxvtt/web`, `@bxvtt/server`):** The page shows the adventure, who plays, the party, and what the party is doing before you join. `InvitedGame.mode` has what the party is doing.
 - **Return links (`@bxvtt/web`):** **Return link** in the profile menu makes a link that opens your games in another browser. **Replace link** ends the links you copied before, and **Sign out other browsers** also signs out every other browser. The home page offers the link after your first game begins.
 - **Coming back through a friend (`@bxvtt/web`):** In a game with no referee, open the invite link in a new browser and select **I'm already in**. A friend who is playing lets you in. The browser that had your place says so, with **Take it back** and **That was me**.
@@ -35,6 +37,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- **A closed door takes two inputs (`@bxvtt/web`):** A step or a click toward a closed door opens it, and the party stays in front. The next one goes through. To choose another action at a door, right-click it or use its row in the room's list.
+- **Shorter text while exploring (`@bxvtt/web`):** Refusals no longer list what to try next, the hint about moving one square at a time is gone, and tooltips on the map and the actions only name the control.
 - **The town (`@bxvtt/web`):** The town has one column beside the room and the story, and a bar with **Rest** and **Set out** under it.
   - **Coming home:** A card on the town square shows the experience the trip brought, new levels, and the dead. The town's **Leave town**, **Quests and journal**, and **Recently in town** cards are gone, because the bar, the journal, and the story have what they had.
   - **The temple:** The page opens on the first character that the temple can treat, and lists the party in marching order. **Sell treasure** beside a service that the party can't pay for opens the treasure buyers' page.

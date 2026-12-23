@@ -17,8 +17,6 @@ export interface PinsPanelProps {
   partyHere: boolean;
   /** Why the party's square isn't available while the party is off this level. */
   partyReason: string;
-  /** Whether the viewer may remove the pin, which decides what "Open" tells them. */
-  mayRemove: (pin: MapPin) => boolean;
   onShow: (pin: MapPin) => void;
   onOpen: (pin: MapPin) => void;
   onAddAtParty: () => void;
@@ -46,7 +44,6 @@ export function PinsPanel({
   records,
   partyHere,
   partyReason,
-  mayRemove,
   onShow,
   onOpen,
   onAddAtParty,
@@ -111,7 +108,6 @@ export function PinsPanel({
           aria-expanded={open}
           aria-controls={panelId}
           aria-label={pins.length === 1 ? 'Pins: 1 on this level' : `Pins: ${pins.length} on this level`}
-          tooltip="List the pins on this level"
           onClick={() => setOpen(!open)}
         >
           {pins.length > 0 ? `Pins ${pins.length}` : 'Pins'}
@@ -135,7 +131,7 @@ export function PinsPanel({
         >
           <h2 className={styles.pinsTitle}>Pins on this level</h2>
           {pins.length === 0 ? (
-            <p className={styles.formHint}>No pins on this level yet.</p>
+            <p className={styles.formHint}>No pins on this level</p>
           ) : (
             <ul className={styles.pinsList} aria-label="Pins on this level">
               {pins.map((pin) => (
@@ -160,7 +156,6 @@ export function PinsPanel({
                       size="sm"
                       variant="ghost"
                       aria-label={`Show pin ${pin.label} on the map`}
-                      tooltip="Move the map to this pin"
                       onClick={() => act(() => onShow(pin))}
                     >
                       Show
@@ -169,11 +164,6 @@ export function PinsPanel({
                       size="sm"
                       variant="ghost"
                       aria-label={`Open pin ${pin.label}`}
-                      tooltip={
-                        mayRemove(pin)
-                          ? 'Open this pin to read its note or remove it'
-                          : 'Open this pin to read its note'
-                      }
                       onClick={() => act(() => onOpen(pin))}
                     >
                       Open

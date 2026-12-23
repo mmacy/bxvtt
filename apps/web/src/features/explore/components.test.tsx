@@ -135,13 +135,17 @@ describe('MapStage', () => {
       fireEvent.keyDown(screen.getByRole('application', { name: /Dungeon map/ }), { key, code: key, repeat });
     }
 
-    it('opens the door, then steps through it', async () => {
+    it('opens the door and stays, and goes through with the next press', async () => {
       const { snapshot, game } = exploring();
       addNorthDoor(snapshot);
       const api = createFakeApi();
       const open = opened(game);
       api.sendCommand.mockResolvedValue(result(open));
       renderWithTable(<MapStage />, { snapshot, api });
+      press();
+      await waitFor(() => expect(sent(api)).toEqual(['open_door']));
+      await act(async () => {});
+      expect(sent(api)).toEqual(['open_door']);
       press();
       await waitFor(() => expect(sent(api)).toEqual(['open_door', 'move_party']));
       expect(api.sendCommand).toHaveBeenNthCalledWith(
@@ -161,86 +165,8 @@ describe('MapStage', () => {
       );
       renderWithTable(<MapStage />, { snapshot, api });
       press();
-      await waitFor(() =>
-        expect(useMapFeedback.getState().message?.text).toBe(
-          'The door is stuck. To go through, choose Force door.',
-        ),
-      );
-      expect(sent(api)).toEqual(['open_door']);
-    });
-
-    it('names Pick lock beside Force door at a locked door only when someone can pick it', async () => {
-      const { snapshot, game } = exploring('referee');
-      // Wren, the thief, can pick the lock, and bxapi would refuse everyone else.
-      addNorthDoor(snapshot, {
-        pick_lock_rejections: rejectionMap({
-          'character-0001': ['exploration.lock.not_a_thief'],
-          'character-0003': ['exploration.lock.not_a_thief'],
-          'character-0004': ['exploration.lock.not_a_thief'],
-        }),
-      });
-      const api = createFakeApi();
-      api.sendCommand.mockResolvedValue(
-        result(game, { accepted: false, rejections: [{ code: 'exploration.door.locked', params: {} }] }),
-      );
-      renderWithTable(<MapStage />, { snapshot, api });
-      press();
-      await waitFor(() =>
-        expect(useMapFeedback.getState().message?.text).toBe(
-          'The door is locked. To go through, choose Pick lock or Force door.',
-        ),
-      );
-    });
-
-    it('names Force door alone at a locked door that nobody can pick', async () => {
-      const { snapshot, game } = exploring('referee');
-      addNorthDoor(snapshot, {
-        pick_lock_rejections: rejectionMap({
-          'character-0001': ['exploration.lock.not_a_thief'],
-          'character-0002': ['exploration.lock.not_a_thief'],
-          'character-0003': ['exploration.lock.not_a_thief'],
-          'character-0004': ['exploration.lock.not_a_thief'],
-        }),
-      });
-      const api = createFakeApi();
-      api.sendCommand.mockResolvedValue(
-        result(game, { accepted: false, rejections: [{ code: 'exploration.door.locked', params: {} }] }),
-      );
-      renderWithTable(<MapStage />, { snapshot, api });
-      press();
-      await waitFor(() =>
-        expect(useMapFeedback.getState().message?.text).toBe(
-          'The door is locked. To go through, choose Force door.',
-        ),
-      );
-    });
-
-    it('shows the refusal alone when the door offers no way through', async () => {
-      const { snapshot, game } = exploring();
-      addNorthDoor(snapshot);
-      game.commands = game.commands.filter(
-        (command) => command.command_type !== 'force_door' && command.command_type !== 'pick_lock',
-      );
-      const api = createFakeApi();
-      api.sendCommand.mockResolvedValue(
-        result(game, { accepted: false, rejections: [{ code: 'exploration.door.stuck', params: {} }] }),
-      );
-      renderWithTable(<MapStage />, { snapshot, api });
-      press();
       await waitFor(() => expect(useMapFeedback.getState().message?.text).toBe('The door is stuck.'));
-    });
-
-    it('shows the refusal alone for a held door, though the menu offers Force door', async () => {
-      const { snapshot, game } = exploring();
-      addNorthDoor(snapshot);
-      const api = createFakeApi();
-      api.sendCommand.mockResolvedValue(
-        result(game, { accepted: false, rejections: [{ code: 'exploration.door.held', params: {} }] }),
-      );
-      renderWithTable(<MapStage />, { snapshot, api });
-      press();
-      await waitFor(() => expect(useMapFeedback.getState().message).not.toBeNull());
-      expect(useMapFeedback.getState().message?.text).not.toMatch(/To go through/);
+      expect(sent(api)).toEqual(['open_door']);
     });
 
     it('stays put when opening the door starts an encounter', async () => {
@@ -279,25 +205,25 @@ describe('MapStage', () => {
       press('ArrowUp', true);
       expect(sent(api)).toEqual(['open_door']);
       await act(async () => answer(result(opened(game))));
-      await waitFor(() => expect(sent(api)).toEqual(['open_door', 'move_party']));
+      press('ArrowUp', true);
+      await act(async () => {});
+      expect(sent(api)).toEqual(['open_door']);
     });
 
-    it("sends nothing and says how to go through when the party has seen the door's trap spring", async () => {
+    it("sends nothing and says so when the party has seen the door's trap spring", async () => {
       const { snapshot } = exploring();
       addNorthDoor(snapshot, { trap_state: 'sprung' });
       const api = createFakeApi();
       renderWithTable(<MapStage />, { snapshot, api });
       press();
       await waitFor(() =>
-        expect(useMapFeedback.getState().message?.text).toBe(
-          'The party stops at the trapped door to the north. To go through, choose Open door.',
-        ),
+        expect(useMapFeedback.getState().message?.text).toBe('The door to the north is trapped.'),
       );
       expect(api.sendCommand).not.toHaveBeenCalled();
     });
 
     it.each([['found' as const], ['removed' as const]])(
-      'opens a door whose trap can no longer go off, and steps through (%s)',
+      'opens a door whose trap can no longer go off (%s)',
       async (trap) => {
         const { snapshot, game } = exploring();
         addNorthDoor(snapshot, { trap_state: trap });
@@ -305,7 +231,7 @@ describe('MapStage', () => {
         api.sendCommand.mockResolvedValue(result(opened(game)));
         renderWithTable(<MapStage />, { snapshot, api });
         press();
-        await waitFor(() => expect(sent(api)).toEqual(['open_door', 'move_party']));
+        await waitFor(() => expect(sent(api)).toEqual(['open_door']));
       },
     );
 
@@ -316,7 +242,7 @@ describe('MapStage', () => {
       api.sendCommand.mockResolvedValue(result(opened(game)));
       renderWithTable(<MapStage />, { snapshot, api });
       press();
-      await waitFor(() => expect(sent(api)).toEqual(['open_door', 'move_party']));
+      await waitFor(() => expect(sent(api)).toEqual(['open_door']));
     });
 
     it("stays put when the door's trap carries the party away from it", async () => {
@@ -2253,16 +2179,11 @@ describe('ExploreActions', () => {
     expect(within(menu).queryByRole('menuitem', { name: /Move the party/ })).toBeNull();
   });
 
-  it('offers the way back to town only where the player view says the party can travel, with Shift+R', async () => {
+  it('returns to town with Shift+R where the player view says the party can travel', async () => {
     const { snapshot } = exploring();
-    if (snapshot.game) snapshot.game.view.can_travel_to_town = false;
-    const { unmount } = renderWithTable(<Bar />, { snapshot });
-    expect(screen.queryByRole('button', { name: 'Return to town' })).toBeNull();
-    unmount();
-    const atEntrance = exploring().snapshot;
-    if (atEntrance.game) atEntrance.game.view.can_travel_to_town = true;
+    if (snapshot.game) snapshot.game.view.can_travel_to_town = true;
     const api = createFakeApi();
-    const game = atEntrance.game;
+    const { game } = snapshot;
     if (game === null) throw new Error('The fixture has no game.');
     api.sendCommand.mockResolvedValue(result(game, { events: [] }));
     const { user } = renderWithTable(
@@ -2270,9 +2191,10 @@ describe('ExploreActions', () => {
         <ShortcutLayer />
         <Bar />
       </>,
-      { snapshot: atEntrance, api },
+      { snapshot, api },
     );
-    expect(screen.getByRole('button', { name: 'Return to town' })).toBeInTheDocument();
+    // The room's row has the button.
+    expect(screen.queryByRole('button', { name: 'Return to town' })).toBeNull();
     await user.keyboard('{Shift>}R{/Shift}');
     await waitFor(() =>
       expect(api.sendCommand).toHaveBeenCalledWith(
@@ -2362,15 +2284,5 @@ describe('ExploreActions', () => {
       expect(button).toHaveAttribute('aria-disabled', 'true');
       expect(button).toHaveAccessibleDescription(`${caller.name} is the caller.`);
     }
-  });
-
-  it('shows what an available action does when keyboard focus reaches it', async () => {
-    const { snapshot } = exploring();
-    const { user } = renderWithTable(<Bar />, { snapshot });
-    await user.tab();
-    expect(screen.getByRole('button', { name: 'Search' })).toHaveFocus();
-    expect(await screen.findByRole('tooltip')).toHaveTextContent(
-      'Search the room for secret doors, room traps, or construction tricks',
-    );
   });
 });
