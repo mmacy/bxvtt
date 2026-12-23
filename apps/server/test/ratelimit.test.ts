@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { BxvttClient } from '@bxvtt/shared/client';
+import { loadConfig } from '../src/config';
 import { clientAddress } from '../src/util';
 import type { TestServer } from './helpers';
 import { startServer } from './helpers';
@@ -114,12 +115,56 @@ describe('per-address rate limits', () => {
     expect((await create('203.0.113.60')).status).toBe(201);
     expect((await create('203.0.113.60')).status).toBe(429);
     expect((await create('203.0.113.61')).status).toBe(201);
-    expect(clientAddress('127.0.0.1', { 'cf-connecting-ip': '203.0.113.60' })).toBe('203.0.113.60');
-    expect(clientAddress('::ffff:127.0.0.1', { 'x-forwarded-for': '10.0.0.1, 203.0.113.7' })).toBe(
+    expect(clientAddress('127.0.0.1', { 'cf-connecting-ip': '203.0.113.60' }, 'cloudflare')).toBe('203.0.113.60');
+    expect(clientAddress('::ffff:127.0.0.1', { 'x-forwarded-for': '10.0.0.1, 203.0.113.7' }, 'cloudflare')).toBe(
       '203.0.113.7',
     );
-    expect(clientAddress('198.51.100.20', { 'cf-connecting-ip': '203.0.113.60' })).toBe('198.51.100.20');
-    expect(clientAddress('198.51.100.20', { 'x-forwarded-for': '203.0.113.7' })).toBe('198.51.100.20');
-    expect(clientAddress('127.0.0.1', { 'x-forwarded-for': 'not-an-address' })).toBe('127.0.0.1');
+    expect(clientAddress('198.51.100.20', { 'cf-connecting-ip': '203.0.113.60' }, 'cloudflare')).toBe('198.51.100.20');
+    expect(clientAddress('198.51.100.20', { 'x-forwarded-for': '203.0.113.7' }, 'cloudflare')).toBe('198.51.100.20');
+    expect(clientAddress('127.0.0.1', { 'x-forwarded-for': 'not-an-address' }, 'cloudflare')).toBe('127.0.0.1');
+  });
+
+  it('takes an address only from the header that the proxy the host named writes', () => {
+    // A proxy passes on the headers that it doesn't write, so a visitor behind it wrote this one.
+    const headers = { 'cf-connecting-ip': '203.0.113.60', 'x-forwarded-for': '203.0.113.61, 203.0.113.62' };
+    expect(clientAddress('127.0.0.1', headers, 'cloudflare')).toBe('203.0.113.60');
+    expect(clientAddress('127.0.0.1', headers, 'x-forwarded-for')).toBe('203.0.113.62');
+    expect(clientAddress('127.0.0.1', headers, null)).toBe('127.0.0.1');
+    expect(clientAddress('198.51.100.20', headers, 'x-forwarded-for')).toBe('198.51.100.20');
+    expect(clientAddress('127.0.0.1', { 'cf-connecting-ip': '203.0.113.60' }, 'x-forwarded-for')).toBe(
+      '127.0.0.1',
+    );
+  });
+});
+
+describe('the attempts at the host key behind a proxy that the host did not name', () => {
+  it('counts them all as one address, whatever address each request states', async () => {
+    expect(loadConfig({}).trustedProxy).toBeNull();
+    expect(loadConfig({ BXVTT_TRUSTED_PROXY: 'cloudflare' }).trustedProxy).toBe('cloudflare');
+    expect(() => loadConfig({ BXVTT_TRUSTED_PROXY: 'nginx' })).toThrow(/BXVTT_TRUSTED_PROXY/);
+    const server = await startServer({
+      hostKey: 'open-sesame',
+      trustedProxy: null,
+      rateLimits: { failedHostKey: { capacity: 3, windowMs: 60_000 } },
+    });
+    try {
+      const owner = new BxvttClient({ baseUrl: server.url });
+      const { token } = await owner.createUser('Owner');
+      const attempt = (address: string) =>
+        fetch(`${server.url}/api/tables`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+            'CF-Connecting-IP': address,
+            'X-Forwarded-For': address,
+          },
+          body: JSON.stringify({ name: 'Guess', host_key: 'wrong' }),
+        });
+      for (const last of [1, 2, 3]) expect((await attempt(`203.0.113.${last}`)).status).toBe(403);
+      expect((await attempt('203.0.113.4')).status).toBe(429);
+    } finally {
+      await server.close();
+    }
   });
 });

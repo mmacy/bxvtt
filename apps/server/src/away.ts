@@ -329,6 +329,22 @@ export class AwayService {
     this.games.delete(tableId);
   }
 
+  /**
+   * Keeps what the server knows of a member whose place in the game moved to another profile, so the feed says once that
+   * they are back. The person at the new profile is asking to play, so they haven't stepped away.
+   *
+   * @param tableId - The table ID.
+   * @param fromId - The profile that had the place.
+   * @param toId - The profile that has it now.
+   */
+  memberMoved(tableId: string, fromId: string, toId: string): void {
+    const people = this.games.get(tableId)?.people;
+    const person = people?.get(fromId);
+    if (people === undefined || person === undefined) return;
+    people.delete(fromId);
+    people.set(toId, { ...person, tabs: new Map(), steppedAt: null, idleAt: null });
+  }
+
   private now(): number {
     return this.ctx.config.clock.now();
   }

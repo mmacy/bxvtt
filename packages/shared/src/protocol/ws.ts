@@ -149,7 +149,8 @@ export const SnapshotMessage = z.object({
   notes: z.object({ party: Notes, referee: Notes.nullable() }),
   server_time: Timestamp,
   /**
-   * For a referee, the table's pending rejoin requests. Absent for a player. Optional in the type so that
+   * For a referee and for every member of a `no_referee` game, the table's pending rejoin requests. Absent for a player at a
+   * `refereed` table. Optional in the type so that
    * older fixtures still compile.
    */
   rejoin_requests: z.array(RejoinRequestSummary).optional(),
@@ -214,7 +215,8 @@ export const NoticeMessage = z.object({
 });
 
 /**
- * The table's pending rejoin requests changed: one arrived, a referee decided one, or one ended. Referees only.
+ * The table's pending rejoin requests changed: one arrived, someone decided one, or one ended. Referees receive it, and every
+ * member of a `no_referee` game.
  * The message holds every pending request of the table, so it replaces the client's list.
  */
 export const RejoinRequestsMessage = z.object({
@@ -228,10 +230,18 @@ export const ServerHeartbeatMessage = z.object({ type: z.literal('heartbeat'), s
 /** The server couldn't use a client message. The connection stays open unless a close follows. */
 export const ErrorMessage = z.object({ type: z.literal('error'), code: z.string(), detail: z.string() });
 
-/** The user isn't a member of the table anymore. The server closes the socket with `removed` next. */
+/**
+ * The user isn't a member of the table anymore. The server closes the socket with `removed` next.
+ *
+ * Two reasons are only for a `no_referee` game. With `moved`, a friend let another browser in to the user's place, and the
+ * user can take it back with `POST /api/tables/{table_id}/moved-place/take-back`. The server also answers a connection that
+ * such a user opens with it. With `taken_back`, the person whose place it was took it back, and `name` is their name.
+ */
 export const RemovedMessage = z.object({
   type: z.literal('removed'),
-  reason: z.enum(['left', 'kicked', 'table_deleted']),
+  reason: z.enum(['left', 'kicked', 'table_deleted', 'moved', 'taken_back']),
+  /** The name of the person who has the place now, when it moved. */
+  name: z.string().optional(),
 });
 
 /** Every message the server sends. */

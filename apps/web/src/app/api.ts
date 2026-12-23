@@ -101,6 +101,10 @@ const FIXED: Record<string, ProblemText> = {
     title: 'Your sign-in expired',
     detail: 'Choose your name on the home page to continue.',
   },
+  signed_out_elsewhere: {
+    title: 'This browser is signed out',
+    detail: 'Open your return link to get back to your games.',
+  },
   token_retired: {
     title: 'You signed in from another browser',
     detail:

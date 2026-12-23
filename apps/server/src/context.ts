@@ -11,6 +11,7 @@ import type { FeedStore } from './feed';
 import type { GameService } from './game/service';
 import type { Hub } from './hub';
 import type { PersonalAdventures } from './personal-adventures';
+import type { Places } from './places';
 import type { ReadyMadeParties } from './ready-made';
 import type { RejoinService } from './rejoin';
 import type { ReturnLinks } from './return-links';
@@ -49,6 +50,8 @@ export interface Context {
   readyMade: ReadyMadeParties;
   game: GameService;
   rejoin: RejoinService;
+  /** The places in games with no referee that moved to another profile. */
+  places: Places;
   janitor: BxapiJanitor;
   limits: {
     /** New users, by address. */

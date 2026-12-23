@@ -149,6 +149,7 @@ const onOutput = (chunk) => {
           BXVTT_PORT: port,
           BXAPI_URL: bxapiUrl,
           BXVTT_HOST_KEY: hostKey,
+          BXVTT_TRUSTED_PROXY: 'cloudflare',
           BXVTT_PUBLIC_ORIGINS: [process.env.BXVTT_PUBLIC_ORIGINS, publicUrl].filter(Boolean).join(','),
         },
       });

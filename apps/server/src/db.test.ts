@@ -8,9 +8,19 @@ import { Database, SCHEMA_VERSION } from './db';
 import { hashToken } from './ids';
 import { standardRuleset } from './rulesets';
 import { SignIns } from './sign-ins';
+import { SYSTEM_CLOCK } from './util';
+
+/** Takes a new database back to layout version 22, before a place in a game could move. */
+const UNDO_VERSION_23 = `
+  DROP TABLE moved_places;
+  ALTER TABLE user_tokens DROP COLUMN last_used_at;
+  ALTER TABLE retired_tokens DROP COLUMN ended_by;
+`;
 
 /** Takes a new database back to layout version 21, before return links. */
-const UNDO_VERSION_22 = 'DROP TABLE return_links;';
+const UNDO_VERSION_22 = `${UNDO_VERSION_23}
+  DROP TABLE return_links;
+`;
 
 /** Takes a new database back to layout version 20, where a user has one token: the newest sign-in's. */
 const UNDO_VERSION_21 = `${UNDO_VERSION_22}
@@ -534,7 +544,7 @@ describe('the database layout', () => {
     older.close();
 
     const db = new Database(dir);
-    const signIns = new SignIns(db, 20);
+    const signIns = new SignIns(db, 20, SYSTEM_CLOCK);
     expect(signIns.find('bxt_rhea')?.userId).toBe('usr_1');
     expect(signIns.find('bxt_wine')?.userId).toBe('usr_2');
     const second = signIns.add('usr_1');

@@ -13,7 +13,8 @@ import { z } from 'zod';
  *
  * Anyone who has the link can sign in as that person until the person turns their links off with
  * `DELETE /api/users/me/return-links`. That ends every link and signs no browser out. `POST /api/users/me/sign-out-others`
- * signs out the browsers that already used one. A person has at most 10 links, and
+ * signs out the browsers that already used one, and `POST /api/users/me/return-links/revoke` does both at once, for a link that
+ * leaked. A person has at most 10 links, and
  * making another ends the oldest.
  *
  * A wrong secret, a link that has ended, and a link of a deleted user all get 404 `return_link_invalid`.

@@ -63,6 +63,7 @@ export function systemIcon(code: SystemNoticeCode): IconName {
     case 'member_removed':
     case 'member_away':
     case 'member_back':
+    case 'place_taken_back':
     case 'character_offered':
     case 'character_withdrawn':
     case 'character_declined':

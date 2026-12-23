@@ -14,6 +14,11 @@ export const PROBLEM_CODES = {
    * token and ended every other sign-in. A retired token never works again. Tell the person they are signed in elsewhere now.
    */
   token_retired: 401,
+  /**
+   * 401: the token was this browser's, and the user signed the browser out from another one, or signed in at one browser too
+   * many while this one was unused longest. The token never works again. A return link signs the browser in again.
+   */
+  signed_out_elsewhere: 401,
   /** 403: the user isn't allowed to do this, for example a player sending another member's command. `detail` says why. */
   forbidden: 403,
   /** 403: only a referee of this table may do this. */
