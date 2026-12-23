@@ -74,12 +74,16 @@ test.describe('resilience', () => {
     await sam.client.addToRoster(tableId, flarg.id);
     await ruth.client.addToRoster(tableId, clarence.id);
     await ruth.client.startGame(tableId, { adventure_id: 'sample:the-drowned-bell', seed: 1981 });
-    await expect(sam.page.getByRole('heading', { name: 'Hollin Ferry', level: 2 })).toBeVisible({
+    await expect(
+      sam.page.getByRole('main').getByRole('heading', { name: 'Hollin Ferry', level: 2 }),
+    ).toBeVisible({
       timeout: 20_000,
     });
     await sam.page.getByRole('button', { name: "Visit Ostler's store" }).click();
     await reload(sam.page);
-    await expect(sam.page.getByRole('heading', { name: 'Hollin Ferry', level: 2 })).toBeVisible();
+    await expect(
+      sam.page.getByRole('main').getByRole('heading', { name: 'Hollin Ferry', level: 2 }),
+    ).toBeVisible();
     await expect(modeBadge(sam.page, 'In town')).toBeVisible();
 
     // Exploring.
@@ -118,7 +122,9 @@ test.describe('resilience', () => {
     await sam.page.goForward();
     await expect(sam.page).toHaveURL(new RegExp(`${path}$`));
     await expect(modeBadge(sam.page, 'In town')).toBeVisible();
-    await expect(sam.page.getByRole('heading', { name: 'Hollin Ferry', level: 2 })).toBeVisible();
+    await expect(
+      sam.page.getByRole('main').getByRole('heading', { name: 'Hollin Ferry', level: 2 }),
+    ).toBeVisible();
   });
 
   test('two tabs for one user stay in step and count as one person', async ({ crew }) => {

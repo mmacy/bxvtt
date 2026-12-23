@@ -198,9 +198,11 @@ test('a referee and two players play The Toll at Crookback Bridge from table cre
       .click();
     await ruth.page.getByRole('button', { name: 'Start game' }).click();
     for (const page of everyone) {
-      await expect(page.getByRole('heading', { name: 'Wethercote', level: 2 })).toBeVisible({
-        timeout: 30_000,
-      });
+      await expect(page.getByRole('main').getByRole('heading', { name: 'Wethercote', level: 2 })).toBeVisible(
+        {
+          timeout: 30_000,
+        },
+      );
     }
     await shot(sam.page, 'town');
   });

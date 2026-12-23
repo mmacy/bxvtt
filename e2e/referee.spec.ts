@@ -12,7 +12,15 @@ import { seriousViolations, describeViolations } from './support/a11y';
 import { REPO_ROOT } from './support/env';
 import { findRawText } from './support/feed-text';
 import { BELL_TEXT_MARKERS, SAMPLE_REFEREE_NOTES, findLeaks } from './support/privacy';
-import { expect, test, type Actor, type Crew, type PersonOptions } from './support/fixtures';
+import {
+  expect,
+  expectNoRawText,
+  readFeedLines,
+  test,
+  type Actor,
+  type Crew,
+  type PersonOptions,
+} from './support/fixtures';
 import {
   DOOR_PROMPT,
   PLACE_PROMPT,
@@ -638,7 +646,7 @@ test.describe('referee tools', () => {
 
     await ruth.client.updateTable(tableId, { settings: { caller_user_id: null } });
     await expect(sam.page.getByText('No caller', { exact: true })).toBeVisible();
-    await sam.page.setViewportSize({ width: 1440, height: 900 });
+    await sam.page.setViewportSize({ width: 1800, height: 900 });
     await expect(sam.page.getByText('No caller', { exact: true })).toBeHidden();
     await expect(sam.page.getByText('No caller. The referee moves the party.')).toBeVisible();
   });
@@ -1043,8 +1051,8 @@ test.describe('Now follows the party', () => {
     await expect(dungeonBlock.getByText('Referee notes')).toHaveCount(0);
     await expect(now.getByRole('region', { name: 'The Undercroft' })).toContainText(levelNotes);
     await screenshot(ruth.page, 'referee-now-arrival');
-    // Sam reads the same texts in his scene panel, and never the notes.
-    await expect(scenePanel(sam.page)).toContainText(
+    // Sam reads the same texts in the story, and never the notes.
+    await expect(await openStory(sam.page)).toContainText(
       "Corvane's Holm is a low island of reeds and fallen walls",
     );
     expect(await sam.page.content()).not.toContain(notes);
@@ -1079,6 +1087,8 @@ test.describe('the story', () => {
   test('the referee finds a flag, sets it to the adventure’s value, and the trigger waiting on it fires', async ({
     crew,
   }) => {
+    // Ruth's story names flags by the IDs their author gave them, which only a referee reads, so this checks Sam's.
+    crew.skipFeedScan();
     const ruth = await crew.person('Ruth');
     const sam = await crew.person('Sam');
     const setup = await setupTable({
@@ -1142,6 +1152,7 @@ test.describe('the story', () => {
     for (const secret of ['priory.prior', 'Bell quiets', 'bell_quiets', 'Let the silence sit']) {
       expect(html, `a player's page must not contain ${secret}`).not.toContain(secret);
     }
+    expectNoRawText(await readFeedLines(sam.page), "Sam's story");
   });
 
   test('the referee follows a flag from a trigger, sets the flag a gate needs, and searches on a phone', async ({
@@ -1547,6 +1558,8 @@ test.describe('hit points, conditions, coins by value, rooms, hidden things, doo
   });
 
   test('the referee adds to a counted flag, and a trigger reads by its name', async ({ crew }) => {
+    // Ruth's story names flags by the IDs their author gave them, which only a referee reads, so this checks Sam's.
+    crew.skipFeedScan();
     const { ruth, sam, tableId } = await hiddenThingsTable(crew);
     const story = await openRefereeSection(ruth.page, 'story');
     const flags = storySection(story, 'Flags');
@@ -1590,6 +1603,7 @@ test.describe('hit points, conditions, coins by value, rooms, hidden things, doo
     for (const secret of ['crypt.skeletons', 'The last skeleton falls', 'last_skeleton']) {
       expect(html, `a player's page must not contain ${secret}`).not.toContain(secret);
     }
+    expectNoRawText(await readFeedLines(sam.page), "Sam's story");
   });
 
   test('the referee reveals a hidden way by its cell, and hides it again', async ({ crew }) => {

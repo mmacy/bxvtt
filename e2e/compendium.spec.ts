@@ -48,7 +48,9 @@ test.describe('rules reference', () => {
     const { page } = staged.sam;
     await openTable(page, staged.path);
     // The play screen loads in parts, so wait for the town before pressing its shortcut.
-    await expect(page.getByRole('heading', { name: 'Hollin Ferry', level: 2 })).toBeVisible();
+    await expect(
+      page.getByRole('main').getByRole('heading', { name: 'Hollin Ferry', level: 2 }),
+    ).toBeVisible();
     await page.keyboard.press('b');
     const book = page.getByRole('dialog', { name: 'Rules reference' });
     await expect(book).toBeVisible();

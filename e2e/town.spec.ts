@@ -420,7 +420,7 @@ test.describe('town', () => {
   });
 
   // The notice's button goes when Tinks can move again, and the party panel's row for Tinks isn't showing: at
-  // 390 px it sits in the closed table panels drawer, and at 1440 px the dock shows the feed. Focus goes to the stage.
+  // 390 px it sits in the closed table panels drawer, and at 1440 px the dock shows the journal. Focus goes to the stage.
   for (const width of [390, 1440]) {
     test(`at ${width} px, focus goes to the stage when the sheet closes and neither its opener nor the row shows`, async ({
       crew,
@@ -435,7 +435,11 @@ test.describe('town', () => {
       await send(ruth.client, id, { command_type: 'remove_coins', character_id: tinks, coins: { gp: 74 } });
       await send(ruth.client, id, { command_type: 'grant_coins', character_id: tinks, coins: { pp: 2014 } });
       await openTable(sam.page, table.path);
-      if (width >= 1100) await openStory(sam.page);
+      if (width >= 1100)
+        await sam.page
+          .getByRole('tablist', { name: 'Table panels' })
+          .getByRole('tab', { name: 'Journal' })
+          .click();
       const row = stage(sam.page)
         .locator('section')
         .filter({ has: sam.page.getByRole('heading', { name: 'Leave town' }) })
