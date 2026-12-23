@@ -64,8 +64,8 @@ export type RejoinCandidate = z.infer<typeof RejoinCandidate>;
 export const InvitedGame = z.strictObject({
   /** The adventure, or `null` when the server can't read it now. `table_name` is its name either way. */
   adventure: InvitedAdventure.nullable(),
-  /** The names of the people in the game, by when they joined. */
-  people: z.array(z.string()),
+  /** The people in the game, by when they joined, with the name and the color that each has there. */
+  people: z.array(z.strictObject({ name: z.string(), color: UserColor })),
   /** The living members of the party, in marching order. Before the start, the characters on the roster. */
   party: z.array(PartyMemberSummary.omit({ dead: true })),
   phase: TablePhase,

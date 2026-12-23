@@ -706,7 +706,7 @@ const CommandBlock = memo(function CommandBlock({ row }: { row: Extract<FeedRow,
   const named = !view.alone;
   const headingId = `feed-${first.seq}`;
   let label = commandLabel(first, view.ctx, view.lens);
-  if (label === null && isRefereeCommand(first)) label = 'Referee action';
+  if (label === null && view.ctx.noReferee !== true && isRefereeCommand(first)) label = 'Referee action';
   if (parts.length === 0) return null;
   return (
     <article

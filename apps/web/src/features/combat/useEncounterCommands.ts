@@ -35,8 +35,10 @@ export function useEncounterOpening(): {
 export function openingFrom(feed: readonly FeedEntry[]): ReturnType<typeof useEncounterOpening> {
   const refereeEvents: AnyEvent[] = [];
   const played = playedFeed(feed);
-  // The surprise is spent once anything has happened since the meeting, and the story still tells it.
-  let spent = false;
+  // The surprise is spent once a round has passed since the meeting, and the story still tells it. An action that takes no
+  // time, such as a change to the marching order, spends nothing.
+  let clock: number | null | undefined = null;
+  let later = false;
   for (let i = played.length - 1; i >= 0; i -= 1) {
     const entry = played[i];
     if (entry?.kind !== 'game') continue;
@@ -50,6 +52,7 @@ export function openingFrom(feed: readonly FeedEntry[]): ReturnType<typeof useEn
       )
         refereeEvents.push(e);
     if (started) {
+      const spent = later && (clock == null || clock !== entry.clock_rounds);
       for (const e of events) if (e.event_type === 'surprise_rolled') refereeEvents.push(e);
       return {
         partySurprised: !spent && started.party_surprised === true,
@@ -57,7 +60,8 @@ export function openingFrom(feed: readonly FeedEntry[]): ReturnType<typeof useEn
         refereeEvents,
       };
     }
-    spent = true;
+    if (!later) clock = entry.clock_rounds;
+    later = true;
   }
   return { partySurprised: false, monstersSurprised: false, refereeEvents };
 }

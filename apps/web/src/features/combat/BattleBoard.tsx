@@ -773,7 +773,11 @@ export function BattleBoard() {
               one, and dim so the eye goes to the playback (D-9). */}
           <ul
             id={listId}
-            className={cx(styles.memberList, lockedRound !== null && styles.playedList)}
+            className={cx(
+              styles.memberList,
+              !phone && rows.length > TWO_LINE_ROWS && styles.lineList,
+              lockedRound !== null && styles.playedList,
+            )}
             aria-label="Actions this round"
             onFocus={() => {
               focusInList.current = true;
@@ -1074,7 +1078,7 @@ function MemberRow({
       <span className={styles.statusDeclared}>
         <Icon name="check" size={14} />
         <span>
-          <span className={styles.declaredLabel}>
+          <span className={playedStoodIn === null ? 'visually-hidden' : styles.declaredLabel}>
             {playedStoodIn === null ? 'Declared' : `Declared by ${playedStoodIn.name}`}:{' '}
           </span>
           {describeDeclaration(played, sceneCtx, gear, null, {

@@ -92,6 +92,18 @@ describe('reduceServerMessage', () => {
     expect(state.modeStartSeq).toBe(newest + 2);
   });
 
+  it('keeps the person in step with their name at the table', () => {
+    const snapshot = fixtureSnapshot('battle', 'player');
+    const members = snapshot.table.members.map((member) =>
+      member.user_id === snapshot.user.id ? { ...member, name: 'Samphire' } : member,
+    );
+    const state = apply(dataFromSnapshot(snapshot), {
+      type: 'table',
+      table: { ...snapshot.table, members },
+    });
+    expect(state.user).toMatchObject({ id: snapshot.user.id, name: 'Samphire' });
+  });
+
   it('replaces presence, the table, declarations, and notes wholesale', () => {
     const snapshot = fixtureSnapshot('battle', 'player');
     let state = dataFromSnapshot(snapshot);

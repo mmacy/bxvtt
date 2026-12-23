@@ -145,7 +145,8 @@ export function EncounterNow({
   const monsters = new Map(state.monsters.map((m) => [m.id, m]));
   const npcs = new Map<string, Npc>(state.npcs.flatMap((n) => (n.id ? [[n.id, n] as [string, Npc]] : [])));
   const battle = state.battle;
-  const round = useBattleRound() ?? battle?.round;
+  // The round the party is declaring for, as the board says it. The battle counts only the rounds that are over.
+  const round = useBattleRound();
   const clock = state.clock_rounds;
   const expiries = new Map<string, number>(
     state.ledger.effects.flatMap((e) =>
@@ -162,7 +163,7 @@ export function EncounterNow({
             {stanceLabel(encounter.stance)}
           </Badge>
         )}
-        {battle && <Badge tone="danger">Battle, round {round}</Badge>}
+        {battle && round !== null && <Badge tone="danger">Battle, round {round}</Badge>}
         {encounter.party_surprised && <Badge tone="warning">Party surprised</Badge>}
         {encounter.monsters_surprised && <Badge tone="success">Monsters surprised</Badge>}
         {encounter.evading && <Badge tone="warning">Party evading</Badge>}

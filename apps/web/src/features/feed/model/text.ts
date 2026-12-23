@@ -65,7 +65,7 @@ function gameSentence(entry: SystemEntry, nameOf: NameOf, ctx: TextContext, alon
       const member = memberName(param(entry, 'member_id'), ctx);
       // Nobody gives a character to someone who takes one with no player, or whose retainer became a player character.
       return entry.user_id === null || entry.user_id === userId
-        ? `${subject} plays ${member} now.`
+        ? `${subject} plays ${member}.`
         : `${actor} gave ${member} to ${inside}.`;
     }
     default:
@@ -117,7 +117,7 @@ export function systemSentence(entry: SystemEntry, nameOf: NameOf, ctx: TextCont
       const member = memberName(param(entry, 'member_id'), ctx);
       const userId = param(entry, 'user_id');
       // A retainer or a companion who became a player character: nobody gave the seat by hand.
-      if (entry.user_id === null && userId !== null) return `${nameOf(userId)} plays ${member} now.`;
+      if (entry.user_id === null && userId !== null) return `${nameOf(userId)} plays ${member}.`;
       return userId === null
         ? `${actor} cleared ${member}'s seat. The referee controls ${member} now.`
         : `${actor} gave ${member}'s seat to ${nameOf(userId)}.`;

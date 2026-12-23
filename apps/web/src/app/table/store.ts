@@ -292,6 +292,15 @@ function roleFromTable(table: TableDetail, userId: string | undefined, fallback:
   return table.members.find((member) => member.user_id === userId)?.role ?? fallback;
 }
 
+/** The user with the name and the color that the table now shows for them, because they can choose both while it's open. */
+function userFromTable(table: TableDetail, user: User | null): User | null {
+  const member = table.members.find((each) => each.user_id === user?.id);
+  if (user === null || member === undefined) return user;
+  return member.name === user.name && member.color === user.color
+    ? user
+    : { ...user, name: member.name, color: member.color };
+}
+
 function presenceOf(presence: Presence): Pick<TableData, 'online' | 'away' | 'longWaits'> {
   return { online: presence.online, away: presence.away ?? [], longWaits: presence.long_waits ?? [] };
 }
@@ -362,7 +371,11 @@ export function reduceServerMessage(
     case 'presence':
       return presenceOf(message.presence);
     case 'table':
-      return { table: message.table, role: roleFromTable(message.table, state.user?.id, state.role) };
+      return {
+        table: message.table,
+        role: roleFromTable(message.table, state.user?.id, state.role),
+        user: userFromTable(message.table, state.user),
+      };
     case 'game': {
       const game = newerGame(state.game, message.game);
       if (game === state.game) return {};
@@ -462,7 +475,11 @@ export function createTableStore(
     },
 
     receiveTable: (table) =>
-      set((state) => ({ table, role: roleFromTable(table, state.user?.id, state.role) })),
+      set((state) => ({
+        table,
+        role: roleFromTable(table, state.user?.id, state.role),
+        user: userFromTable(table, state.user),
+      })),
 
     receiveDeclarations: (declarations) => set({ declarations }),
 

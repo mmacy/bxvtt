@@ -518,7 +518,8 @@
   min-height: var(--space-8);
 }
 
-.playedList {
+/* A choice that names a weapon takes two lines, so the rows are closer together and all six still show. */
+.lineList {
   gap: var(--space-0-5);
 }
 
@@ -533,6 +534,11 @@
   flex: 0 0 264px;
   align-items: center;
   gap: var(--space-3);
+}
+
+/* The action of a round that plays has the width it needs to stay on one line. */
+.playedList > .memberLine .memberWho {
+  flex-basis: 208px;
 }
 
 .memberShort .memberName,

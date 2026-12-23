@@ -42,7 +42,7 @@ Open a second terminal in the parent directory where you cloned both repositorie
 
 ```sh
 cd bxapi
-BXAPI_ALLOW_ANONYMOUS=true uv run bxapi
+BXAPI_ALLOW_ANONYMOUS=true BXAPI_RATE_LIMIT_PER_MINUTE=0 uv run bxapi
 ```
 
 Anonymous mode accepts referee commands without an API key, but only from loopback requests (`localhost`, `127.0.0.1`, or `[::1]`). The first launch takes longer while `uv` downloads Python and installs packages. Keep this terminal open once `bxapi` prints its startup line:

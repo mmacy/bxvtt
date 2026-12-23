@@ -1,6 +1,6 @@
 import type { Member, TableDetail } from '@bxvtt/shared/protocol';
 import type { RefObject } from 'react';
-import { getApi } from '@/app';
+import { getApi, useSeats } from '@/app';
 import { useTableRequest } from '@/features/lobby/useTableRequest';
 import { ConfirmDialog, type MenuEntry } from '@/ui';
 
@@ -26,14 +26,19 @@ export function RemovePersonDialog({
   returnFocus?: RefObject<HTMLElement | null>;
 }) {
   const request = useTableRequest();
+  const seats = useSeats();
   if (member === null) return null;
+  const plays =
+    table.phase === 'lobby'
+      ? table.roster.some((entry) => entry.owner_user_id === member.user_id)
+      : seats.some((seat) => seat.user_id === member.user_id);
   const { name } = member;
   return (
     <ConfirmDialog
       open
       onOpenChange={(open) => !open && onClose()}
       title={`Remove ${name} from the game?`}
-      description={`${name}'s characters stay in the party, and anyone can play them. The current invite link stops working.`}
+      description={`${plays ? `${name}'s characters stay in the party, and anyone can play them. ` : ''}The current invite link stops working.`}
       confirmLabel="Remove"
       tone="danger"
       returnFocus={returnFocus}

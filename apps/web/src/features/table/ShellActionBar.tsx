@@ -8,7 +8,7 @@ import {
   useTableSettings,
   useTableStore,
 } from '@/app';
-import { ActionBar, Avatar, StatusLine, Tooltip } from '@/ui';
+import { ActionBar, Avatar, StatusLine } from '@/ui';
 import { CombatActions, TacticalActions } from '@/features/combat';
 import {
   ExploreActions,
@@ -23,8 +23,8 @@ import { TownActions } from '@/features/town';
 import styles from './table.module.css';
 
 /**
- * Who moves the party, for the row over the actions. A narrow row hides the last span visually, so the caller's dot has
- * the sentence as its tooltip, and a table with no caller shows a short form.
+ * Who moves the party, for the row over the actions. The caller's sentence shows at every width. A narrow row shortens the
+ * two others.
  */
 function CallerStatus() {
   const { member, isMe } = useCaller();
@@ -49,18 +49,11 @@ function CallerStatus() {
       </>
     );
   }
-  const text = isMe ? 'You are the caller' : `${member.name} is the caller`;
-  // The dot takes focus so keyboard and touch users can open its tooltip. It carries the sentence as its name, so
-  // the visible sentence beside it is hidden from assistive technology to be read once.
   return (
     <>
-      <Tooltip content={text} describe={false}>
-        <span className={styles.callerDot} role="img" aria-label={text} tabIndex={0}>
-          <Avatar name={member.name} color={member.color} size="xs" decorative />
-        </span>
-      </Tooltip>
-      <span className={styles.callerText} aria-hidden="true">
-        {text}
+      <Avatar name={member.name} color={member.color} size="xs" decorative />
+      <span className={styles.callerName}>
+        {isMe ? 'You are the caller.' : `${member.name} is the caller.`}
       </span>
     </>
   );

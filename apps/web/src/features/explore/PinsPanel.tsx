@@ -5,7 +5,7 @@
  */
 import type { PinAnnotation } from '@bxvtt/shared/protocol';
 import { useEffect, useId, useRef, useState, type RefObject } from 'react';
-import { useMembers } from '@/app';
+import { useAuthors } from '@/app';
 import type { MapPin } from '@/map';
 import { Badge, Button } from '@/ui';
 import styles from './explore.module.css';
@@ -60,7 +60,7 @@ export function PinsPanel({
     setOpenState(next);
     onOpenChange?.(next);
   };
-  const members = useMembers();
+  const authorOf = useAuthors();
   const panelId = useId();
   const toggleRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLElement>(null);
@@ -87,7 +87,7 @@ export function PinsPanel({
   }, [open, button]);
   const authorName = (pin: MapPin) => {
     const record = records.get(pin.id);
-    return members.find((member) => member.user_id === record?.author_id)?.name ?? 'Someone';
+    return authorOf(record?.author_id)?.name ?? 'Someone';
   };
   // Each action closes the list first. A disclosure moves no focus by itself, so the dialog an action opens, or
   // the map, keeps the focus it takes.

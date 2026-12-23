@@ -99,15 +99,16 @@ for (const { size, height } of [
     await meetTheGoblins(client, tableId);
     await send(client, tableId, { command_type: 'engage_battle' });
     await openGame(page, tableId);
-    // Everyone attacks, from up close or not, so each has an action to repeat in the next round.
-    const { view, revision } = await client.getGame(tableId);
-    const [group] = view.encounter?.groups ?? [];
-    for (const id of view.encounter?.declarers ?? [])
-      await client.declare(tableId, id, {
-        action: 'attack',
-        move: 'close',
-        target_group_id: group?.id ?? '',
-      });
+    // Everyone attacks, so each has an action to repeat in the next round. The choices name the weapon, as a person's
+    // declarations do, which makes the rows as wide as they get.
+    const { revision } = await client.getGame(tableId);
+    await page.keyboard.press('a');
+    for (let declared = 1; declared <= size; declared += 1) {
+      await expect(battleBoard(page).locator('[data-choices] button:focus')).toBeVisible();
+      await page.keyboard.press('Enter');
+      if (declared < size)
+        await expect(battleBoard(page).getByText(`${declared} of ${size} declared`)).toBeVisible();
+    }
     await waitForGame(client, tableId, (game) => game.revision > revision, 'round 1 to resolve');
     const board = battleBoard(page);
     // The round starts paused, so the rows hold still beside the strip.

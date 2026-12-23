@@ -127,15 +127,18 @@ describe('a chase', () => {
 });
 
 describe('the opening of an encounter', () => {
-  it('has the surprise until something happens', () => {
+  it('has the surprise until a round has passed', () => {
     const snapshot = alone('encounter');
     const met = entryAfter(snapshot, {
+      clock_rounds: 40,
       events: [
         { event_type: 'encounter_started', monsters_surprised: true, party_surprised: false },
       ] as never,
     });
     expect(openingFrom([met]).monstersSurprised).toBe(true);
-    const after = { ...entryAfter(snapshot), seq: met.seq + 1, revision: met.revision + 1 };
+    const next = { ...entryAfter(snapshot), seq: met.seq + 1, revision: met.revision + 1 };
+    expect(openingFrom([met, { ...next, clock_rounds: 40 }]).monstersSurprised).toBe(true);
+    const after = { ...next, clock_rounds: 41 };
     expect(openingFrom([met, after]).monstersSurprised).toBe(false);
   });
 });

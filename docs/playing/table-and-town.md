@@ -234,7 +234,7 @@ When the party has less coin than it owes, **Short by** takes the place of **Lef
 
 If the party can pay what it owes but not the bonuses, such as after someone spends coins while you choose, **Pay** is unavailable until you clear a bonus.
 
-Only the caller or a referee can settle up, unless anyone with a character can act for the party. Other players see the same card with the amounts and who can pay.
+Only the caller or a referee can settle up, unless anyone with a character can act for the party. Other players see the same card with the amounts.
 
 ### Dismiss a retainer
 
