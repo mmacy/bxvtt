@@ -298,6 +298,8 @@ export function ScenePanel({
   const contentId = useId();
   const bodyId = useId();
 
+  // Beside the page column the panel only speaks, and it is measured afresh when a narrower window draws it.
+  const drawn = onStage && !docked;
   const area = here?.area ?? null;
   const areaId = area?.id ?? null;
   const place = here === null ? null : placeKey(here.dungeonId, here.levelNumber, areaId);
@@ -458,7 +460,7 @@ export function ScenePanel({
   // Off the stage, the map belongs to the fight. A press that picks a square while the pick has folded the panel
   // leaves the reader's own choice alone.
   useEffect(() => {
-    if (!onStage || pickFolds || held) return;
+    if (!drawn || pickFolds || held) return;
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target;
       if (target instanceof HTMLCanvasElement && target.getAttribute('aria-roledescription') === 'map')
@@ -466,7 +468,7 @@ export function ScenePanel({
     };
     document.addEventListener('pointerdown', onPointerDown, true);
     return () => document.removeEventListener('pointerdown', onPointerDown, true);
-  }, [onStage, pickFolds, held]);
+  }, [drawn, pickFolds, held]);
   // `I` opens the panel and moves focus to its title, so a screen reader starts reading at the place.
   const openAndFocus = () => {
     setOpen(true);
@@ -560,7 +562,7 @@ export function ScenePanel({
       window.removeEventListener('resize', later);
       observer?.disconnect();
     };
-  }, [expanded, place, hasBody, onStage]);
+  }, [expanded, place, hasBody, drawn]);
   // A new place's text starts at its top.
   useLayoutEffect(() => {
     bodyRef.current?.scrollTo?.({ top: 0 });
@@ -572,7 +574,7 @@ export function ScenePanel({
   const rows = things?.rows ?? 0;
   // Nothing to read and nothing in the list leaves the header alone, with nothing to fold (S-08).
   const foldable = hasBody || rows > 0;
-  const shown = onStage && !docked && expanded && foldable && things !== null;
+  const shown = drawn && expanded && foldable && things !== null;
   useEffect(() => {
     // A panel that is open but can't be measured reports no extent, which covers nothing.
     setSceneRect(shown ? { ...(rect ?? { x: 0, y: 0, width: 0, height: 0 }), tall } : null);
