@@ -2,7 +2,7 @@
  * The item actions of an encounter, in the action bar under the map: use, ready, give, and drop, and waking a sleeper.
  */
 import type { EncounterView, MemberView } from '@bxvtt/shared/bxapi';
-import { audienceClause, count, describeRejection, memberName, type TextContext } from '@bxvtt/shared/text';
+import { count, describeRejection, memberName, type TextContext } from '@bxvtt/shared/text';
 import { useMemo, useState, type ComponentProps, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { toParamMap, useParty, useSendCommand } from '@/app';
@@ -291,9 +291,6 @@ function UseItemPopover({
             <Field label={item?.kind === 'potion' ? 'Who drinks it' : 'Target'}>
               <Select size="sm" value={chosenTarget} onValueChange={setTarget} options={targets} />
             </Field>
-            <p className={styles.choiceHint}>
-              Using an item takes one round, and then {audienceClause(ctx, 'act', 'acts')}.
-            </p>
             {error && <Banner tone="danger">{error}</Banner>}
             <Button size="sm" variant="primary" loading={pending} onClick={() => void use()}>
               Use {item?.name ?? 'the item'}
@@ -383,11 +380,7 @@ function ReadyItemPopover({
               );
             })}
           </List>
-          <p className={styles.choiceHint}>
-            {free
-              ? 'Readying takes no time.'
-              : `Readying takes one round, and then ${audienceClause(ctx, 'act', 'acts')}.`}
-          </p>
+          {free && <p className={styles.choiceHint}>Readying takes no time.</p>}
           {error && <Banner tone="danger">{error}</Banner>}
         </div>
       </BarPopover>
@@ -424,8 +417,7 @@ function GivePopover({
   const [gold, setGold] = useState<number | null>(0);
   const [error, setError] = useState<string | null>(null);
   const recipient = (recipients.find((m) => m.id === recipientId) ?? recipients[0])?.id ?? '';
-  const giveReason =
-    recipient === '' ? 'Choose who gets it.' : !itemId && !gold ? 'Nothing is chosen yet.' : null;
+  const giveReason = !itemId && !gold ? 'Nothing is chosen.' : null;
   const give = async () => {
     setError(null);
     const result = await send(
@@ -476,7 +468,6 @@ function GivePopover({
             width={6}
           />
         </Field>
-        <p className={styles.choiceHint}>Giving items takes one round.</p>
         {error && <Banner tone="danger">{error}</Banner>}
         <Button
           size="sm"
@@ -583,7 +574,7 @@ function DropPopover({
           variant="primary"
           loading={pending}
           disabled={chosen.length === 0 && !gold}
-          disabledReason="Nothing is chosen yet."
+          disabledReason="Nothing is chosen."
           onClick={() => void drop()}
         >
           Drop

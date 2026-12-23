@@ -116,7 +116,7 @@ export function speakerGroups(
 }
 
 /** Why Talk is unavailable when nobody in the party can act, so nobody can speak. */
-export const NO_SPEAKER = 'No one in the party can act, so no one can talk.';
+export const NO_SPEAKER = 'No one in the party can act.';
 
 export interface EncounterCommands {
   pursuit: boolean;

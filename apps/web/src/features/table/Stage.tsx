@@ -218,7 +218,7 @@ export function Stage() {
         </div>
         {/* Where the page column fits, it has the encounter. */}
         {mode === 'encounter' && !pageFits && (
-          <div className={styles.overlayBottom}>
+          <div className={cx(styles.overlayBottom, styles.overlayMeeting)}>
             <EncounterPanel />
           </div>
         )}

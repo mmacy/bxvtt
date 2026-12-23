@@ -10,8 +10,9 @@ import { changedPerson } from './partyChange';
 const MAX_LENGTH = 280;
 
 /**
- * The lines the stage reads instead of the feed: whom the party meets, the level card or the fight's summary, the journal note or the summary,
- * a confused member's turn, which the battle's board reads as the turn plays, and how an encounter ended.
+ * The lines the stage reads instead of the feed: whom the party meets, the level card or the fight's summary, the journal
+ * note or the summary, a confused member's turn, which the battle's board reads as the turn plays, and how an encounter
+ * ended.
  */
 const READ_ON_STAGE: ReadonlySet<string> = new Set([
   'leveled_up',

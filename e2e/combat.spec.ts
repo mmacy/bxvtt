@@ -62,7 +62,7 @@ test.describe('encounters', () => {
       await expect(
         encounterPanel(actor.page).getByRole('heading', { name: 'The party meets' }),
       ).toBeVisible();
-      await expect(encounterGroups(actor.page)).toContainText('Goblins');
+      await expect(encounterGroups(actor.page)).toContainText('Goblins×2');
       await expect(actor.page.getByRole('banner').getByText('Encounter', { exact: true })).toBeVisible();
     }
     await shot(sam.page, 'encounter-caller');
@@ -119,7 +119,7 @@ test.describe('encounters', () => {
     });
     for (const actor of [sam, ann]) await openTable(actor.page, table.path);
     const panel = encounterPanel(sam.page);
-    await expect(encounterGroups(sam.page)).toContainText('Hobgoblins');
+    await expect(encounterGroups(sam.page)).toContainText('Hobgoblins×3');
 
     await panel
       .getByRole('list', { name: 'Encounter actions' })

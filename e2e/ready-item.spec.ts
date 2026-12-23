@@ -116,7 +116,6 @@ test('a fighter readies a short bow before the fight, and a magic-user sees why 
   await partyActions(sam.page).getByRole('button', { name: 'Ready an item' }).click();
   const popover = sam.page.getByRole('dialog', { name: 'Ready an item' });
   await expect(popover.getByRole('combobox', { name: 'Who' })).toHaveText('Wren');
-  await expect(popover.getByText(/^Readying takes one round, and then the goblins? acts?\.$/)).toBeVisible();
   const bow = popover
     .getByRole('listbox', { name: 'Items to ready' })
     .getByRole('option', { name: /^Short bow/ });

@@ -141,6 +141,8 @@ function fitHeight(element: HTMLTextAreaElement, maxRows: number): void {
   const max = lineHeight * maxRows + padding;
   element.style.height = 'auto';
   const needed = element.scrollHeight;
+  // A textarea that isn't on screen, as in a collapsed column, has no height to measure, and keeps its rows.
+  if (needed === 0) return;
   element.style.height = `${Math.min(needed, max)}px`;
   element.style.overflowY = needed > max ? 'auto' : 'hidden';
 }

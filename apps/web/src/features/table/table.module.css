@@ -316,6 +316,18 @@
   transform: translateX(-50%);
 }
 
+/* An encounter on a phone is as tall as its groups need, up to the stage's height. */
+.overlayMeeting {
+  top: var(--space-3);
+  grid-template-rows: minmax(0, 1fr);
+  align-items: end;
+  pointer-events: none;
+}
+
+.overlayMeeting > * {
+  pointer-events: auto;
+}
+
 .rejoin {
   width: 100%;
   box-shadow: var(--shadow-3);

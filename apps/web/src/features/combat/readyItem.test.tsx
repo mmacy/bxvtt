@@ -259,9 +259,7 @@ describe('Ready an item in an encounter', () => {
       'Short bowPuts away the shield.',
       "SpearThieves can't wield a spear.",
     ]);
-    expect(
-      within(dialog).getByText('Readying takes one round, and then the goblins act.'),
-    ).toBeInTheDocument();
+    expect(within(dialog).queryByText(/^Readying takes/)).not.toBeInTheDocument();
     await user.click(items[1] as HTMLElement);
     expect(api.sendCommand).not.toHaveBeenCalled();
     await user.click(items[0] as HTMLElement);

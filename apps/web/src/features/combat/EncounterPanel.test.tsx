@@ -78,6 +78,7 @@ describe('EncounterPanel', () => {
     stubRules(api);
     renderWithTable(<EncounterPanel />, { snapshot: fixtureSnapshot('encounter', 'player'), api });
     expect(screen.getByRole('heading', { name: 'The party meets' })).toBeInTheDocument();
+    expect(screen.getByRole('list', { name: 'Groups the party meets' })).toHaveTextContent('Goblins×3');
     expect(screen.getByText(/30 feet away/)).toBeInTheDocument();
     expect(screen.getByText('Indifferent')).toBeInTheDocument();
     // The badge says the mood, and nothing beside a choice explains it.
@@ -219,6 +220,93 @@ describe('EncounterPanel', () => {
     expect(await screen.findByText(/^The party waits\. \S/)).toBeInTheDocument();
   });
 
+  it('plays no round again when the window crosses the phone width in an encounter', async () => {
+    const api = createFakeApi();
+    stubRules(api);
+    const snapshot = fixtureSnapshot('encounter', 'player');
+    const game = snapshot.game as GameState;
+    const seq = snapshot.feed.entries.at(-1)?.seq ?? 0;
+    /** The panel as the page column or the stage has it: a new one each time the width crosses. */
+    function Crossing() {
+      const [docked, setDocked] = useState(true);
+      return (
+        <>
+          <button onClick={() => setDocked(!docked)}>Cross</button>
+          <EncounterPanel key={String(docked)} docked={docked} />
+        </>
+      );
+    }
+    const { user, store } = renderWithTable(<Crossing />, { snapshot, api });
+    const wait = (step: number) =>
+      act(() => {
+        const revision = game.revision + step;
+        store.getState().receive({
+          type: 'feed',
+          entry: {
+            kind: 'game',
+            seq: seq + step,
+            created_at: '2026-11-22T05:20:00Z',
+            user_id: null,
+            visibility: 'everyone',
+            to: [],
+            command_type: 'wait',
+            revision,
+            session_id: game.session_id,
+            events: [],
+            messages: [],
+          },
+        });
+        store.getState().receive({ type: 'game', game: { ...game, revision } });
+      });
+    wait(1);
+    expect(await screen.findByText(/^The party waits\. \S/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Skip' }));
+    expect(screen.getByText('Result')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Cross' }));
+    expect(screen.queryByText(/^The party waits/)).not.toBeInTheDocument();
+    // The next round still plays in the new panel.
+    wait(2);
+    expect(await screen.findByText(/^The party waits\. \S/)).toBeInTheDocument();
+  });
+
+  it('reads the result of a round once', async () => {
+    const api = createFakeApi();
+    stubRules(api);
+    const snapshot = fixtureSnapshot('encounter', 'player');
+    const game = snapshot.game as GameState;
+    const { store } = renderWithTable(<EncounterPanel />, {
+      snapshot,
+      api,
+      preferences: { playbackSpeed: 'fastest' },
+    });
+    act(() => {
+      store.getState().receive({
+        type: 'feed',
+        entry: {
+          kind: 'game',
+          seq: (snapshot.feed.entries.at(-1)?.seq ?? 0) + 1,
+          created_at: '2026-11-22T05:20:00Z',
+          user_id: null,
+          visibility: 'everyone',
+          to: [],
+          command_type: 'wait',
+          revision: game.revision + 1,
+          session_id: game.session_id,
+          events: [],
+          messages: [],
+        },
+      });
+      store.getState().receive({ type: 'game', game: { ...game, revision: game.revision + 1 } });
+    });
+    const beat = await screen.findByText(/^The party waits\. \S/);
+    expect(beat.closest('[aria-live]')).toHaveAttribute('aria-live', 'polite');
+    await screen.findByText('Result', undefined, { timeout: 5000 });
+    expect(screen.getByText(/^The party waits\. \S/).closest('[aria-live]')).toHaveAttribute(
+      'aria-live',
+      'off',
+    );
+  });
+
   it('starts a battle', async () => {
     const api = createFakeApi();
     stubRules(api);
@@ -268,7 +356,7 @@ describe('EncounterPanel', () => {
     renderWithTable(<EncounterPanel />, { snapshot, api });
     const talk = screen.getByRole('button', { name: 'Talk' });
     expect(talk).toHaveAttribute('aria-disabled', 'true');
-    expect(talk).toHaveAccessibleDescription(/No one in the party can act, so no one can talk\./);
+    expect(talk).toHaveAccessibleDescription('No one in the party can act.');
   });
 
   it('lets a referee with the lens on speak through the companion they control', async () => {

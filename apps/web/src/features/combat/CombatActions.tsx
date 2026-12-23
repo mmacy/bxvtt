@@ -189,7 +189,7 @@ function EncounterActions() {
   useBattleShortcut({
     id: 'combat.wait',
     keys: 'w',
-    label: commands.pursuit ? 'Keep running' : 'Wait a round',
+    label: commands.pursuit ? 'Keep running' : 'Wait',
     group,
     run: wait,
   });
@@ -214,7 +214,7 @@ function EncounterActions() {
   });
   useAction({
     id: 'combat.wait',
-    label: commands.pursuit ? 'Keep running' : 'Wait a round',
+    label: commands.pursuit ? 'Keep running' : 'Wait',
     group,
     icon: 'hourglass',
     shortcut: 'w',

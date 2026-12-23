@@ -1155,8 +1155,8 @@
   overflow-y: auto;
 }
 
-/* The encounter panel: at the foot of the page column, where its groups scroll and its choices stay, or a card over the
-   stage on a phone. */
+/* The encounter panel: at the foot of the page column, or a card over the stage on a phone. Its groups scroll, and its
+   heading and its choices stay. */
 .met {
   display: flex;
   flex: 0 1 auto;
@@ -1206,9 +1206,22 @@
   scrollbar-width: thin;
 }
 
-.met > .metBody:focus-visible {
+.metBody:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring-inset);
+}
+
+/* The card over the stage on a phone, no taller than the space it's given. */
+.metCard {
+  overflow: hidden;
+  max-height: 100%;
+}
+
+.metCard > .metBody {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
 }
 
 .met > .metFoot {

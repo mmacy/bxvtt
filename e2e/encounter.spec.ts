@@ -4,6 +4,8 @@
  *
  * Every game has a fixed seed, so each meeting repeats.
  */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, test, type Actor } from './support/fixtures';
 import {
@@ -13,10 +15,10 @@ import {
   encounterPanel,
   walkIntoGuardroom,
 } from './support/combat';
-import { gameInThePriory, openGame, type GameSetup } from './support/game';
+import { gameInThePriory, openGame, startGameWithNoReferee, type GameSetup } from './support/game';
 import { dungeonMap, partyActions } from './support/map';
-import { SCREENS_DIR } from './support/env';
-import { openTable, send, waitForGame } from './support/table';
+import { REPO_ROOT, SCREENS_DIR } from './support/env';
+import { enterDungeon, openTable, send, waitForGame } from './support/table';
 
 test.describe.configure({ mode: 'parallel' });
 
@@ -60,7 +62,7 @@ test.describe('alone', () => {
 
     const panel = encounterPanel(page);
     await expect(panel.getByRole('heading', { name: 'The party meets' })).toBeVisible();
-    await expect(encounterGroups(page)).toContainText('Goblins');
+    await expect(encounterGroups(page)).toContainText('Goblins×2');
     await expect(encounterGroups(page)).toContainText('20 feet away');
     // One badge has the mood, and nothing is said beside a choice.
     await expect(panel.getByText('Uncertain', { exact: true })).toHaveCount(1);
@@ -88,6 +90,7 @@ test.describe('alone', () => {
     const before = (await wren.client.getGame(tableId)).revision;
     await encounterChoices(wren.page).getByRole('button', { name: 'Wait', exact: true }).click();
     await waitForGame(wren.client, tableId, (game) => game.revision > before, 'the wait to apply');
+    await expect(encounterPanel(wren.page).getByText(/^The party waits\. The goblins/)).toBeVisible();
     await expect(encounterPanel(wren.page).getByRole('heading', { name: 'The party meets' })).toBeVisible();
   });
 
@@ -102,7 +105,7 @@ test.describe('alone', () => {
     await expect(encounterPanel(page)).toHaveCount(0);
     expect(await modeOf(wren, tableId)).toBe('exploring');
     await expect(announced(page, 'The party gets away from the goblins.')).toHaveCount(1);
-    await expect(page.locator('body')).not.toBeFocused();
+    await expect(page.getByRole('heading', { name: 'Gatehouse stair' })).toBeFocused();
   });
 
   test('drops food for hostile goblins, who give chase', async ({ crew }) => {
@@ -115,13 +118,22 @@ test.describe('alone', () => {
     await encounterChoices(page).getByRole('button', { name: 'Flee' }).click();
     await page.getByRole('option', { name: 'Drop food' }).click();
     await expect.poll(foodOf).not.toBe(before);
-    if ((await modeOf(wren, tableId)) === 'encounter') {
-      await expect(
-        encounterPanel(page).getByRole('heading', { name: 'The goblins give chase' }),
-      ).toBeVisible();
-      await expect(encounterPanel(page).getByText(/^The pursuers are \d+ feet behind$/)).toBeVisible();
-      await expect(encounterChoices(page).getByRole('button', { name: 'Keep running' })).toBeVisible();
-    } else await expect(encounterPanel(page)).toHaveCount(0);
+    // On this seed the goblins aren't tempted.
+    expect(await modeOf(wren, tableId)).toBe('encounter');
+    await expect(encounterPanel(page).getByRole('heading', { name: 'The goblins give chase' })).toBeVisible();
+    await expect(encounterPanel(page).getByText('The pursuers are 20 feet behind')).toBeVisible();
+    await expect(encounterChoices(page).getByRole('button', { name: 'Keep running' })).toBeVisible();
+    await expect(encounterChoices(page).getByRole('listitem')).toHaveCount(2);
+  });
+
+  test('scatters every coin for hostile goblins, who stop for it', async ({ crew }) => {
+    const wren = await crew.person('Wren');
+    const { page } = wren;
+    const { tableId } = await meetGoblins({ starter: wren, seed: 22 });
+    await encounterChoices(page).getByRole('button', { name: 'Flee' }).click();
+    await page.getByRole('option', { name: 'Scatter every coin' }).click();
+    await expect(encounterPanel(page)).toHaveCount(0);
+    expect(await modeOf(wren, tableId)).toBe('exploring');
   });
 
   test('fights hostile goblins into a battle', async ({ crew }) => {
@@ -175,6 +187,68 @@ test.describe('alone', () => {
   }
 });
 
+/** The Drowned Bell with undead, beasts, and a chief in the guardroom, five groups in all. */
+function crowdedBell(): unknown {
+  const file = JSON.parse(readFileSync(join(REPO_ROOT, 'adventures', 'the-drowned-bell.json'), 'utf8')) as {
+    payload: {
+      name: string;
+      dungeons: Array<{
+        levels: Array<{ areas: Array<{ id: string; encounter: { monsters: unknown[] } }> }>;
+      }>;
+    };
+  };
+  file.payload.name = 'The Crowded Bell';
+  const guardroom = file.payload.dungeons[0]?.levels[0]?.areas.find((area) => area.id === 'guardroom');
+  if (guardroom === undefined) throw new Error('The adventure has no guardroom.');
+  guardroom.encounter.monsters = [
+    ['skeleton', 3],
+    ['zombie', 2],
+    ['gashnak', 1],
+    ['centipede_giant', 2],
+    ['toad_giant', 3],
+  ].map(([template_id, count_fixed]) => ({ template_id, count_fixed, count_dice: null }));
+  return file;
+}
+
+for (const [width, height] of [
+  [1100, 600],
+  [390, 667],
+] as const) {
+  test(`with five groups at ${width} by ${height}, the choices stay in view, and a cleric turns the undead`, async ({
+    crew,
+  }) => {
+    const wren = await crew.person('Wren');
+    const { page } = wren;
+    const { adventure } = await wren.client.addPlayableAdventure(crowdedBell());
+    // The party's seed gives it a cleric.
+    const { tableId } = await startGameWithNoReferee({
+      starter: wren,
+      adventure: adventure.id,
+      partySeed: 2,
+      seed: 1,
+    });
+    await enterDungeon(wren.client, tableId, 'priory');
+    await walkIntoGuardroom(wren.client, tableId);
+    await page.setViewportSize({ width, height });
+    await openGame(page, tableId);
+
+    const panel = encounterPanel(page);
+    await expect(encounterGroups(page).getByRole('listitem')).toHaveCount(5);
+    await expect(panel.getByRole('heading', { name: 'The party meets' })).toBeInViewport({ ratio: 1 });
+    for (const name of ['Talk', 'Wait', 'Flee', 'Fight', 'Turn undead'])
+      await expect(encounterChoices(page).getByRole('button', { name, exact: true })).toBeInViewport({
+        ratio: 1,
+      });
+    // The groups scroll, with the keyboard too.
+    await expect(panel.getByRole('group', { name: 'The party meets' })).toHaveAttribute('tabindex', '0');
+
+    const before = (await wren.client.getGame(tableId)).revision;
+    await encounterChoices(page).getByRole('button', { name: 'Turn undead' }).focus();
+    await page.keyboard.press('Enter');
+    await waitForGame(wren.client, tableId, (game) => game.revision > before, 'the turning to apply');
+  });
+}
+
 test('two friends: either one chooses, and the other screen follows', async ({ crew }) => {
   const wren = await crew.person('Wren');
   const ben = await crew.person('Ben');
@@ -205,11 +279,14 @@ test('at a table with a referee, the encounter has the referee tools beside the 
 }) => {
   const { sam, ruth, tableId, path } = await combatTable(crew);
   await walkIntoGuardroom(sam.client, tableId);
-  for (const width of [1440, 1100, 770]) {
+  for (const width of [1440, 1100, 770, 700]) {
     await ruth.page.setViewportSize({ width, height: 800 });
     await openTable(ruth.page, path);
     const panel = encounterPanel(ruth.page);
     await expect(panel.getByText('Referee lens')).toBeVisible();
+    // The column opens for the encounter, and the composer in it has its full height.
+    const composer = await ruth.page.getByRole('textbox', { name: 'Message the table' }).boundingBox();
+    expect(composer?.height).toBeGreaterThan(30);
     await panel.getByText('Monsters and referee tools').click();
     await panel.getByRole('button', { name: 'End in parley' }).scrollIntoViewIfNeeded();
     await expect(panel.getByRole('button', { name: 'End in parley' })).toBeInViewport();

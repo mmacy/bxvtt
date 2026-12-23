@@ -256,7 +256,7 @@ test('a referee and two players play The Toll at Crookback Bridge from table cre
     await stepParty(sam.page, 'east', [4, 6]);
     for (const page of everyone) {
       await expect(encounterPanel(page).getByRole('heading', { name: 'The party meets' })).toBeVisible();
-      await expect(encounterGroups(page)).toContainText('Bandits');
+      await expect(encounterGroups(page)).toContainText('Bandits×3');
     }
     await shot(ann.page, 'toll-gate');
     await encounterPanel(sam.page).getByRole('button', { name: 'Talk' }).click();

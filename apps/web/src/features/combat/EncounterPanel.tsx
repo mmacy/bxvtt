@@ -11,7 +11,7 @@ import {
   capitalizeFirst,
   type TextContext,
 } from '@bxvtt/shared/text';
-import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {
   formatShortcut,
   useEncounter,
@@ -84,8 +84,10 @@ function capitalize(text: string): string {
 /**
  * The encounter: who the party has met, how they bear themselves, any surprise or pursuit, and the party's choices.
  *
- * @param docked - Whether the panel is the last block of the page column. Its groups scroll there and its choices stay
- *   at the foot. Without it, the panel is a card over the stage, as on a phone.
+ * The groups scroll, and the heading and the choices stay in view.
+ *
+ * @param docked - Whether the panel is the last block of the page column. Without it, the panel is a card over the stage,
+ *   as on a phone.
  */
 export function EncounterPanel({ docked = false }: { docked?: boolean }) {
   const encounter = useEncounter();
@@ -102,6 +104,10 @@ export function EncounterPanel({ docked = false }: { docked?: boolean }) {
     accept: ACCEPT_ALL,
     afterSeq: playbackStart(tableId, store.getState().modeStartSeq),
   });
+  const played = playback.last?.seq;
+  useEffect(() => {
+    if (played !== undefined) rememberPlayedTo(tableId, played);
+  }, [tableId, played]);
   const titleId = useId();
   const body = useRef<HTMLDivElement>(null);
   const scrolls = useScrolls(body);
@@ -116,8 +122,7 @@ export function EncounterPanel({ docked = false }: { docked?: boolean }) {
     const afterSeq = store.getState().modeStartSeq;
     openEncounter();
     return () => {
-      const { game, feed } = store.getState();
-      rememberPlayedTo(game?.mode === 'encounter' ? { tableId, seq: feed.at(-1)?.seq ?? 0 } : null);
+      const { game } = store.getState();
       if (game?.mode !== 'exploring' && game?.mode !== 'town') return;
       closeEncounter(
         store,
@@ -125,7 +130,7 @@ export function EncounterPanel({ docked = false }: { docked?: boolean }) {
         document.activeElement?.closest<HTMLElement>('[data-encounter-panel]') ?? null,
       );
     };
-  }, [store, tableId]);
+  }, [store]);
 
   if (encounter === null) return null;
   // While a round plays back, the heading, the cards, and the banners show the encounter as it stood before that
@@ -138,7 +143,7 @@ export function EncounterPanel({ docked = false }: { docked?: boolean }) {
 
   return (
     <div
-      className={docked ? styles.met : styles.board}
+      className={docked ? styles.met : cx(styles.board, styles.metCard)}
       data-encounter-panel=""
       role="region"
       aria-label="Encounter"
@@ -163,16 +168,10 @@ export function EncounterPanel({ docked = false }: { docked?: boolean }) {
       <div
         ref={body}
         className={styles.metBody}
-        tabIndex={docked && scrolls ? 0 : undefined}
-        role={docked && scrolls ? 'group' : undefined}
-        aria-labelledby={docked && scrolls ? titleId : undefined}
+        tabIndex={scrolls ? 0 : undefined}
+        role={scrolls ? 'group' : undefined}
+        aria-labelledby={scrolls ? titleId : undefined}
       >
-        <ul className={styles.groupCards} aria-label="Groups the party meets">
-          {shown.groups.map((group) => (
-            <GroupCard key={group.id} group={group} behind={chase && leftBehind(group)} />
-          ))}
-        </ul>
-
         {chase && (
           <Banner tone="warning" title={`The pursuers are ${formatFeet(gap)} behind`} icon="footprints" />
         )}
@@ -191,6 +190,12 @@ export function EncounterPanel({ docked = false }: { docked?: boolean }) {
             title={capitalizeFirst(audienceClause(ctx, 'surprise the party', 'surprises the party'))}
           />
         )}
+
+        <ul className={styles.groupCards} aria-label="Groups the party meets">
+          {shown.groups.map((group) => (
+            <GroupCard key={group.id} group={group} behind={chase && leftBehind(group)} />
+          ))}
+        </ul>
 
         {lens && (
           <details className={styles.refereeBlock}>

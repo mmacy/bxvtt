@@ -33,18 +33,18 @@ interface CombatMemory {
   snapshots: CombatSnapshot[];
 }
 
-/** Where an encounter that is still on stopped playing when its panel closed. */
+/** The newest entry that an encounter's panel has played to the end. */
 let playedTo: { tableId: string; seq: number } | null = null;
 
 /**
- * Remembers the newest entry when an encounter's panel closes and the encounter goes on, as when a window crosses the
- * phone breakpoint, so the next panel doesn't play the rounds again. `null` forgets it.
+ * Remembers an entry that an encounter's panel has played, so the next panel doesn't play it again. A window that crosses
+ * the phone breakpoint swaps one panel for another, and the new one renders before the old one closes.
  */
-export function rememberPlayedTo(next: { tableId: string; seq: number } | null): void {
-  playedTo = next;
+export function rememberPlayedTo(tableId: string, seq: number): void {
+  if (playedTo?.tableId !== tableId || playedTo.seq < seq) playedTo = { tableId, seq };
 }
 
-/** The entry that an encounter's panel plays after: the encounter's start, or where the last panel stopped. */
+/** The entry that an encounter's panel plays after: the encounter's start, or the last entry that a panel has played. */
 export function playbackStart(tableId: string, modeStartSeq: number): number {
   return playedTo?.tableId === tableId ? Math.max(modeStartSeq, playedTo.seq) : modeStartSeq;
 }
