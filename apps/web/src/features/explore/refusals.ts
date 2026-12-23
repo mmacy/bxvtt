@@ -57,22 +57,6 @@ function silentCodes(action: MemberAction): readonly string[] {
   }
 }
 
-/** The verb after "It's too dark for Flarg to". */
-function verb(action: MemberAction): string {
-  switch (action.kind) {
-    case 'listen':
-      return 'listen';
-    case 'search':
-      return 'search';
-    case 'pick_lock':
-      return 'pick the lock';
-    case 'inspect':
-      return 'check for traps';
-    case 'remove_trap':
-      return 'disarm the trap';
-  }
-}
-
 /** The members a sentence names, worded for the start of a sentence and for after "for". */
 interface Names {
   /** "Flarg", "Flarg and Tinks", or "Everyone". */
@@ -93,7 +77,7 @@ interface Cause {
 function causes(action: MemberAction): Cause[] {
   const dark: Cause = {
     code: REQUIRES_LIGHT,
-    sentence: (n) => `It's too dark for ${n.afterFor} to ${verb(action)}.`,
+    sentence: (n) => `It's too dark for ${n.afterFor}.`,
   };
   const cantAct: Cause = { code: INCAPACITATED, sentence: (n) => `${n.subject} can't act right now.` };
   const already: Cause[] = (() => {

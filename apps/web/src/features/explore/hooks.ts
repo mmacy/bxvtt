@@ -17,6 +17,7 @@ import {
   useTextContext,
 } from '@/app';
 import type { ActionContext } from './actions';
+import { knownDoors } from './doorMarks';
 import { adventureDungeons } from './levels';
 import { playerLevelNames, refereeLevelNames, type LevelNames } from './levelNames';
 import { learnFromFeed, observeLocation, useLorePart, useLoreStore, type Lore } from './lore';
@@ -59,11 +60,16 @@ export function useActionContext(): ActionContext | null {
   );
 }
 
-/** What the table learned about doors this session, by `{dungeon}:{level}:{edge key}`. */
-export function useSessionDoors(): Lore['doors'] {
+/**
+ * What is known about doors, by `{dungeon}:{level}:{edge key}`: what the table learned this session, and in a game with
+ * no referee the marks that everyone gets on the doors that wouldn't open.
+ */
+export function useSessionDoors(): Readonly<Lore['doors']> {
   const tableId = useTableId();
   const sessionId = useTableStore((s) => s.game?.session_id ?? null);
-  return useLorePart(tableId, sessionId, 'doors');
+  const marks = useTableStore((s) => s.game?.door_marks);
+  const lore = useLorePart(tableId, sessionId, 'doors');
+  return useMemo(() => knownDoors(lore, marks), [lore, marks]);
 }
 
 /** The source of each member's burning light this session, such as `torch`. */
