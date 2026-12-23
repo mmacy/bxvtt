@@ -71,9 +71,7 @@ describe('rejoining as an existing member', () => {
     api.joinTable.mockResolvedValue({ id: 'tbl_1' } as never);
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     renderJoin(api);
-    expect(
-      await screen.findByRole('heading', { name: "I've played at this table before" }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: "I've played here before" })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: "I'm new here" })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Rejoin as Sam' }));
     expect(await screen.findByRole('heading', { name: 'Waiting to rejoin as Sam' })).toBeInTheDocument();
@@ -94,24 +92,16 @@ describe('rejoining as an existing member', () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     renderJoin(api);
     await user.click(await screen.findByRole('button', { name: 'Rejoin as Sam' }));
-    expect(await screen.findByText(/No referee is online right now/)).toBeInTheDocument();
+    expect(await screen.findByText(/No referee is online now/)).toBeInTheDocument();
     await act(() => vi.advanceTimersByTimeAsync(REJOIN_POLL_MS));
-    expect(await screen.findByText('The referee declined your request to rejoin as Sam')).toBeInTheDocument();
+    expect(await screen.findByText('The referee declined your request')).toBeInTheDocument();
   });
 
   it.each([
-    [
-      'member_returned',
-      'Sam is back at the table',
-      "If you're signed in as Sam in another browser, keep playing there.",
-    ],
-    ['member_left', 'Sam is no longer at the table', 'Enter a new name above to join as a new member.'],
-    ['no_referee', 'No referee can let you in', 'Send a new request when a referee is at the table.'],
-    [
-      null,
-      'Your rejoin request ended',
-      'Sam came back to the table or left it, or no referee is left to let you in.',
-    ],
+    ['member_returned', 'Sam is back at the table', "If that's you in another browser, keep playing there."],
+    ['member_left', 'Sam is no longer at the table', 'Enter a name above to join as someone new.'],
+    ['no_referee', 'No referee is here to let you in', 'Ask again when a referee is online.'],
+    [null, 'Your request ended', null],
   ] as const)('says why a request was cancelled (%s)', async (reason, title, detail) => {
     const api = createFakeApi();
     api.lookupRejoin.mockResolvedValue(lookup);
@@ -120,9 +110,11 @@ describe('rejoining as an existing member', () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     renderJoin(api);
     await user.click(await screen.findByRole('button', { name: 'Rejoin as Sam' }));
+    // The page polls only once it waits.
+    expect(await screen.findByText(/^Your request lasts until/)).toBeInTheDocument();
     await act(() => vi.advanceTimersByTimeAsync(REJOIN_POLL_MS));
     expect(await screen.findByText(title)).toBeInTheDocument();
-    expect(screen.getByText(detail)).toBeInTheDocument();
+    if (detail !== null) expect(screen.getByText(detail)).toBeInTheDocument();
   });
 
   it('reads the members again when a request ends, so a member who left is no longer offered', async () => {
@@ -168,7 +160,7 @@ describe('rejoining as an existing member', () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     renderJoin(api);
     await user.click(await screen.findByRole('button', { name: 'Rejoin as Sam' }));
-    expect(await screen.findByText('That member is at the table right now')).toBeInTheDocument();
+    expect(await screen.findByText('That member is at the table now')).toBeInTheDocument();
   });
 
   it('ends the request on the server when the visitor stops waiting, and then offers the members again', async () => {
@@ -181,11 +173,11 @@ describe('rejoining as an existing member', () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     renderJoin(api);
     await user.click(await screen.findByRole('button', { name: 'Rejoin as Sam' }));
-    await screen.findByText(/Your rejoin request expires at/);
-    await user.click(screen.getByRole('button', { name: 'Stop waiting' }));
+    await screen.findByText(/Your request lasts until/);
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(api.cancelRejoin).toHaveBeenCalledWith('rjq_1', 's3cret');
     // The page keeps waiting until the server confirms.
-    expect(screen.getByText('Cancelling your rejoin request.')).toBeInTheDocument();
+    expect(screen.getByText('Cancelling.')).toBeInTheDocument();
     await act(async () => finishCancel());
     expect(await screen.findByRole('button', { name: 'Rejoin as Sam' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: "I'm new here" })).toBeInTheDocument();
@@ -201,7 +193,7 @@ describe('rejoining as an existing member', () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     renderJoin(api);
     await user.click(await screen.findByRole('button', { name: 'Rejoin as Sam' }));
-    await screen.findByText(/Your rejoin request expires at/);
+    await screen.findByText(/Your request lasts until/);
     window.dispatchEvent(new Event('pagehide'));
     expect(beacon).toHaveBeenCalledWith('/api/rejoin/rjq_1/cancel', JSON.stringify({ secret: 's3cret' }));
     vi.unstubAllGlobals();
@@ -221,13 +213,13 @@ describe('rejoining as an existing member', () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     renderJoin(api);
     await user.click(await screen.findByRole('button', { name: 'Rejoin as Sam' }));
-    await screen.findByText(/Your rejoin request expires at/);
+    await screen.findByText(/Your request lasts until/);
     await act(() => vi.advanceTimersByTimeAsync(REJOIN_POLL_MS));
     await act(() => vi.advanceTimersByTimeAsync(REJOIN_MAX_BACKOFF_MS));
     expect(screen.queryByText(/Connection interrupted/)).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Waiting to rejoin as Sam' })).toBeInTheDocument();
     await act(() => vi.advanceTimersByTimeAsync(REJOIN_MAX_BACKOFF_MS));
-    expect(await screen.findByText(/Connection interrupted\. Retrying automatically/)).toBeInTheDocument();
+    expect(await screen.findByText(/^Reconnecting\.$/)).toBeInTheDocument();
     await act(() => vi.advanceTimersByTimeAsync(REJOIN_MAX_BACKOFF_MS));
     expect(screen.queryByText(/Connection interrupted/)).not.toBeInTheDocument();
     await act(() => vi.advanceTimersByTimeAsync(REJOIN_POLL_MS));

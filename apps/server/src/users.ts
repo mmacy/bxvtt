@@ -278,7 +278,7 @@ export async function deleteUser(ctx: Context, userId: string): Promise<void> {
     );
     throw new ApiError(
       'last_referee',
-      `You are the only referee of ${names}. Make another member a referee there, or delete the table from its table menu, before you delete your profile.`,
+      `You are the only referee of ${names}. Make another member a referee there or delete the table.`,
     );
   }
   const resume = ctx.signIns.pause(userId);

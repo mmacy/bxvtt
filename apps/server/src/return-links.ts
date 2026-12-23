@@ -117,7 +117,7 @@ export class ReturnLinks {
     if (retry > 0) {
       const minutes = Math.ceil(retry / 60);
       throw rateLimited(
-        `Too many sign-ins in a short while. Wait ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}, then open your return link again.`,
+        `Too many sign-ins. Wait ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`,
         retry,
         'return_link_fast',
       );
