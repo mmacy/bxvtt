@@ -67,11 +67,12 @@ function UnreadDivider() {
 
 function SessionDivider({ entry }: { entry: SystemEntry | null }) {
   const view = useFeedView();
-  let title = 'New session';
+  let title = view.ctx.noReferee === true ? 'Play continues' : 'New session';
   let icon: 'play' | 'undo' | 'flag' = 'play';
   if (entry?.code === 'game_started') {
     const name = entry.params.adventure_name;
-    title = typeof name === 'string' && name !== '' ? name : 'Game started';
+    const unnamed = view.ctx.noReferee === true ? 'The adventure begins' : 'Game started';
+    title = typeof name === 'string' && name !== '' ? name : unnamed;
   } else if (entry?.code === 'save_restored') {
     title = 'Save restored';
     icon = 'undo';
@@ -91,7 +92,7 @@ function SessionDivider({ entry }: { entry: SystemEntry | null }) {
       </p>
       {entry !== null && (
         <p className={styles.sessionMeta}>
-          <Highlight text={systemSentence(entry, view.nameOf, view.ctx)} query={view.query} />{' '}
+          <Highlight text={systemSentence(entry, view.nameOf, view.ctx, view.alone)} query={view.query} />{' '}
           <Time iso={entry.created_at} />
         </p>
       )}
@@ -110,7 +111,7 @@ function SystemRow({ entry }: { entry: SystemEntry }) {
     <div className={styles.system}>
       <Icon name={systemIcon(entry.code)} size={14} className={styles.systemIcon} />
       <span className={styles.systemText}>
-        <Highlight text={systemSentence(entry, view.nameOf, view.ctx)} query={view.query} />
+        <Highlight text={systemSentence(entry, view.nameOf, view.ctx, view.alone)} query={view.query} />
       </span>
       <Time iso={entry.created_at} />
     </div>

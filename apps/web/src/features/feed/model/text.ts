@@ -34,14 +34,59 @@ export function startedAdventureName(entry: SystemEntry): string | null {
   return entry.code === 'game_started' ? param(entry, 'adventure_name') : null;
 }
 
+/** What a notice says in a game with no referee, or `null` where it says what it says at a table. */
+function gameSentence(entry: SystemEntry, nameOf: NameOf, ctx: TextContext, alone: boolean): string | null {
+  const actor = nameOf(entry.user_id);
+  const subject = nameOf(param(entry, 'user_id'));
+  switch (entry.code) {
+    case 'member_joined':
+      return `${subject} joined the game.`;
+    case 'member_left':
+      return `${subject} left the game.`;
+    case 'member_rejoined':
+      return `${actor} let ${subject} in from another browser.`;
+    case 'member_removed':
+      return `${actor} removed ${subject} from the game.`;
+    case 'game_started':
+      // Alone, the divider above has everything there is to say.
+      return alone ? '' : `${actor} began the adventure.`;
+    case 'save_restored': {
+      if (!alone) return null;
+      const label = param(entry, 'label');
+      if (label === null) return 'Play continues from a save.';
+      return AUTOSAVE_PREFIX.test(label)
+        ? `Play continues from an autosave: ${lowerFirst(label.replace(AUTOSAVE_PREFIX, ''))}.`
+        : `Play continues from the save “${label}”.`;
+    }
+    case 'seat_changed': {
+      const userId = param(entry, 'user_id');
+      if (userId === null) return null;
+      const member = memberName(param(entry, 'member_id'), ctx);
+      // Nobody gives a character to someone who takes one with no player, or whose retainer became a player character.
+      return entry.user_id === null || entry.user_id === userId
+        ? `${subject} plays ${member} now.`
+        : `${actor} gave ${member} to ${subject}.`;
+    }
+    default:
+      return null;
+  }
+}
+
 /**
  * The sentence for a system notice, such as "Ruth saved the game: Before the crypt."
  *
  * @param entry - The notice.
  * @param nameOf - Names a user by ID.
- * @param ctx - The text context, to name a party member.
+ * @param ctx - The text context, to name a party member. It also says whether the game has a referee, and one with none
+ *   has its own words.
+ * @param alone - Whether the reader plays a game with no referee alone, where no line names the person.
+ * @returns The sentence, or an empty string for a notice that has nothing to add in that game.
  */
-export function systemSentence(entry: SystemEntry, nameOf: NameOf, ctx: TextContext): string {
+export function systemSentence(entry: SystemEntry, nameOf: NameOf, ctx: TextContext, alone = false): string {
+  if (ctx.noReferee === true) {
+    const sentence = gameSentence(entry, nameOf, ctx, alone);
+    if (sentence !== null) return sentence;
+  }
   const actor = nameOf(entry.user_id);
   const subject = nameOf(param(entry, 'user_id'));
   switch (entry.code) {

@@ -36,6 +36,8 @@ const TEMPLE: TownPlaceActivity = { kind: 'town_place', place: 'temple', service
 const EAST: Command = { command_type: 'move_party', direction: 'east' };
 const WEST: Command = { command_type: 'move_party', direction: 'west' };
 const NORTH: Command = { command_type: 'move_party', direction: 'north' };
+/** More abreast than the party has members, which the game refuses everywhere. */
+const TOO_WIDE: Command = { command_type: 'set_party_columns', columns: 9 };
 
 /** A clock that only the test moves. */
 class HandClock implements Clock {
@@ -422,33 +424,45 @@ describe('what the people in a game with no referee see of each other', () => {
   describe('a refusal', () => {
     it('of a decision for the party goes to everyone once, with the name of who tried', async () => {
       const { id, alices, bobs } = await inTheMill();
-      const result = await alice.client.sendCommand(id, NORTH);
+      const result = await alice.client.sendCommand(id, TOO_WIDE);
       expect(result.accepted).toBe(false);
-      await alice.client.sendCommand(id, NORTH);
+      await alice.client.sendCommand(id, TOO_WIDE);
       await settled(bobs, alices);
       for (const tab of [alices, bobs]) {
         expect(refusals(tab)).toEqual([
           expect.objectContaining({
             user_id: alice.id,
             visibility: 'everyone',
-            params: { command_type: 'move_party' },
+            params: { command_type: 'set_party_columns' },
             // The browser words the refusal, as it words the game's events.
-            rejections: [{ code: 'exploration.move.blocked', params: { direction: 'north' } }],
+            rejections: [{ code: 'exploration.party.bad_columns', params: { max_columns: 2 } }],
           }),
         ]);
       }
       // Two refusals by turns are still the same two.
-      const south: Command = { command_type: 'move_party', direction: 'south' };
-      for (const command of [south, NORTH, south, NORTH])
+      const stairs: Command = { command_type: 'use_stairs' };
+      for (const command of [stairs, TOO_WIDE, stairs, TOO_WIDE])
         expect((await alice.client.sendCommand(id, command)).accepted).toBe(false);
       await settled(bobs);
       expect(refusals(bobs)).toHaveLength(2);
       const { entries } = await bob.client.getFeed(id, { limit: 5 });
       expect(entries.at(-1)).toMatchObject({ kind: 'system', code: 'action_refused' });
-      // The same wall after the party moved is news again.
+      // The same choice after the party moved is news again.
       await alice.client.sendCommand(id, WEST);
-      await alice.client.sendCommand(id, NORTH);
+      await alice.client.sendCommand(id, TOO_WIDE);
       await waitFor(() => refusals(bobs).length === 3);
+    });
+
+    it('has no entry when only the person who tried can use the reason', async () => {
+      const { id, bobs } = await inTheMill();
+      // The map shows the wall, and the game's mode is on every screen.
+      for (const command of [NORTH, { command_type: 'enter_dungeon', dungeon_id: 'mill' }]) {
+        const { accepted, rejections } = await alice.client.sendCommand(id, command);
+        expect(accepted).toBe(false);
+        expect(rejections.length).toBeGreaterThan(0);
+      }
+      await settled(bobs);
+      expect(refusals(bobs)).toEqual([]);
     });
 
     it('names the member it is about, as the players know them', async () => {
@@ -469,7 +483,7 @@ describe('what the people in a game with no referee see of each other', () => {
     it('stays out of the feed of a game that a person plays alone', async () => {
       const { id, alices } = await inTheMill();
       await bob.client.leaveTable(id);
-      expect((await alice.client.sendCommand(id, NORTH)).accepted).toBe(false);
+      expect((await alice.client.sendCommand(id, TOO_WIDE)).accepted).toBe(false);
       await settled(alices);
       expect(refusals(alices)).toEqual([]);
     });
@@ -544,11 +558,11 @@ describe('what the people in a game with no referee see of each other', () => {
       const { id, bobs } = await inTown();
       const { revision } = await alice.client.getGame(id);
       const save = await alice.client.createSave(id, 'In town');
-      for (let i = 0; i < 2; i += 1) await alice.client.sendCommand(id, NORTH);
+      for (let i = 0; i < 2; i += 1) await alice.client.sendCommand(id, TOO_WIDE);
       await waitFor(() => refusals(bobs).length === 1);
       await restore(id, save.id);
       expect((await alice.client.getGame(id)).revision).toBe(revision);
-      for (let i = 0; i < 2; i += 1) await alice.client.sendCommand(id, NORTH);
+      for (let i = 0; i < 2; i += 1) await alice.client.sendCommand(id, TOO_WIDE);
       await settled(bobs);
       expect(refusals(bobs)).toHaveLength(2);
     });
@@ -600,6 +614,7 @@ describe('what the people in a game with no referee see of each other', () => {
     ruths.connection.stopWalk(player.id);
     expect((await player.client.sendCommand(table.id, WEST, undefined, walk)).accepted).toBe(true);
     expect((await player.client.sendCommand(table.id, NORTH)).accepted).toBe(false);
+    expect((await player.client.sendCommand(table.id, TOO_WIDE)).accepted).toBe(false);
     const late = await problemOf(referee.client.sendCommand(table.id, EAST, revision));
     expect(late.code).toBe('revision_conflict');
     expect(late).not.toHaveProperty('acted_first');

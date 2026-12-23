@@ -17,7 +17,8 @@ import { CreateRejoinRequest, RejoinLookupRequest, RejoinStatusRequest } from '@
 import { rateLimited } from './auth';
 import type { Context } from './context';
 import { str, strOrNull } from './db';
-import { ApiError, notFound, parseBody } from './errors';
+import { ApiError, missing, notFound, parseBody } from './errors';
+import { inGame, NOT_OFFERED } from './game-words';
 import { hashToken, normalizeInviteCode } from './ids';
 import { addressKey } from './util';
 
@@ -219,19 +220,25 @@ export class RejoinService {
     const body = parseBody(CreateRejoinRequest, request);
     const table = this.tableFor(body.invite_code);
     const role = this.ctx.tables.roleOf(table.id, body.user_id);
-    if (role === null) notFound('member', body.user_id);
     const refereed = this.ctx.tables.isRefereed(table.id);
+    if (role === null) {
+      const gone = missing('member', body.user_id);
+      // The visitor holds the invite, so a refusal may say which kind of game it is.
+      throw refereed ? gone : inGame(gone);
+    }
     const name = this.ctx.users.get(body.user_id)?.name ?? '';
+    const about = refereed ? {} : { no_referee: true, name: name.trim() === '' ? null : name };
     // At a table with a referee, the visitor becomes the member, so who the visitor was doesn't count.
     const visitor = refereed ? null : this.ctx.auth.visitor(request);
     if (visitor !== null && !this.mayComeInAs(table.id, body.user_id, visitor.id))
-      throw new ApiError('forbidden', "That didn't work.");
+      throw new ApiError('forbidden', NOT_OFFERED, { reason: 'not_offered', no_referee: true });
     if (this.ctx.hub.presence(table.id).online.includes(body.user_id)) {
       throw new ApiError(
         'rejoin_member_online',
         refereed
           ? 'That member is already online at the table, so you cannot rejoin as them right now.'
           : `${name} is in the game right now, so you can't come back as them.`,
+        about,
       );
     }
     if (this.approvers(table.id, body.user_id, false).length === 0) {
@@ -240,6 +247,7 @@ export class RejoinService {
         refereed
           ? "Only another referee can approve a referee's rejoin request, but this table has no other referee. The server host can still sign in from http://127.0.0.1 on the host machine."
           : 'Nobody is here to let you in. Ask again when a friend is playing.',
+        about,
       );
     }
     this.sweep();
@@ -255,6 +263,7 @@ export class RejoinService {
           refereed
             ? 'A rejoin request for that member is already pending. Wait for that request to finish.'
             : `Someone already asked to come back as ${name}. Try again after a friend answers.`,
+          about,
         );
       }
       this.endAsCancelled(pending, 'visitor');
@@ -266,6 +275,7 @@ export class RejoinService {
       throw new ApiError(
         'rejoin_pending',
         'Too many rejoin requests are already pending from this IP address. Wait for one to finish.',
+        refereed ? {} : { no_referee: true },
       );
     }
     const made = refereed || visitor !== null ? null : this.makeProfile(address);

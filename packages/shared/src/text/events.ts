@@ -1348,7 +1348,11 @@ function describeKnown(
         };
       }
       const at = namedTargets(event.target_ids).length > 0 ? ` at ${nameList(event.target_ids, ctx)}` : '';
-      const manual = event.manual ? ' The referee adjudicates the effect.' : '';
+      const manual = !event.manual
+        ? ''
+        : ctx.noReferee === true
+          ? " The game doesn't play out this spell, so nothing changes."
+          : ' The referee adjudicates the effect.';
       const mode = spellModeName(
         event.spell_id,
         event.reversed === true,
@@ -1604,7 +1608,7 @@ function describeKnown(
         event.code === 'exploration.party.turned'
           ? `The party turns to face ${doorSide(event.facing)}.`
           : event.code === 'exploration.party.placed'
-            ? `The referee places the party, facing ${doorSide(event.facing)}.`
+            ? `${ctx.noReferee === true ? 'The party finds itself somewhere else' : 'The referee places the party'}, facing ${doorSide(event.facing)}.`
             : `The party moves ${doorSide(event.facing)}.`;
       return {
         text: withNarrative(base, event.narrative),
@@ -2466,7 +2470,8 @@ function describeKnown(
       const who = memberName(event.character_id, ctx);
       return {
         text: `${who} slips into the shadows to hide.`,
-        detail: 'The referee rolls for the hide in secret.',
+        detail:
+          ctx.noReferee === true ? 'The game rolls in secret.' : 'The referee rolls for the hide in secret.',
         category: 'battle',
         tone: 'info',
         icon: 'step',

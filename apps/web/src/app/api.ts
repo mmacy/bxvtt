@@ -5,7 +5,7 @@
  * any error to {@link describeProblem} or {@link reportError}.
  */
 import { BxvttClient, isProblem } from '@bxvtt/shared/client';
-import { displayString, type Problem } from '@bxvtt/shared/protocol';
+import { displayString, type Problem, type ProblemAct } from '@bxvtt/shared/protocol';
 import { describeRejectionsText, diceIssueText } from '@bxvtt/shared/text';
 import { toast } from '@/ui';
 import { toParamMap } from './params';
@@ -30,7 +30,7 @@ export function setApi(next: BxvttClient): void {
 export interface ProblemMessage {
   /** One short sentence, for a toast title or a banner title. */
   title: string;
-  /** What to do next, in one or two sentences. */
+  /** What to do next, in one or two sentences, or an empty string when the title says everything. */
   detail: string;
   /** The stable problem code, for branching. Never show it. */
   code: string;
@@ -319,8 +319,223 @@ const FIXED: Record<string, ProblemText> = {
   },
 };
 
+/** The text for the codes that read differently in a game with no referee. Any other code reads as it does in {@link FIXED}. */
+const IN_GAME: Record<string, ProblemText> = {
+  host_key_required: {
+    title: 'Starting a game here needs the host key',
+    detail: 'Enter the host key from the server host.',
+  },
+  referee_required: UNKNOWN_PROBLEM,
+  referee_command: UNKNOWN_PROBLEM,
+  name_required: { title: 'Choose your name first', detail: 'Your friends see this name.' },
+  not_found: {
+    title: "That's no longer here",
+    detail: 'Reload the page to see the game as it is now.',
+  },
+  game_active: { title: 'A game is in progress', detail: 'Finish that game or delete it first.' },
+  no_game: { title: "The adventure hasn't begun yet", detail: '' },
+  game_missing: {
+    title: "The game can't be loaded",
+    detail: 'The game service no longer has this game.',
+  },
+  revision_conflict: { title: 'The game changed', detail: 'Look at what changed, then try again.' },
+  declarations_incomplete: {
+    title: 'Not everyone has declared',
+    detail: 'The round resolves when every character who can act has declared.',
+  },
+  ability_rerolls_used: {
+    title: "You've used all your rerolls",
+    detail: 'Continue with the ability scores you rolled last.',
+  },
+  session_busy: { title: 'The game is busy', detail: 'Wait a moment and try again.' },
+  adventure_read_only: {
+    title: "You can't remove this adventure",
+    detail: "It's included with bxvtt.",
+  },
+  party_invalid: {
+    title: "These characters can't form a party",
+    detail: 'Check the party and try again.',
+  },
+  save_unreadable: {
+    title: "This save can't be restored",
+    detail:
+      'The game was updated after this save was made, so it no longer loads. Restore a newer save, or play the adventure again from the start.',
+  },
+  bxapi_storage_full: {
+    title: 'Server storage is full',
+    detail:
+      "You can't create characters, start games, make moves, or save until space is freed. Delete games and saves you no longer need, or ask the server host to raise the storage limit.",
+  },
+  rejoin_not_pending: {
+    title: 'That request has ended',
+    detail: 'Ask again if you still want to come back.',
+  },
+  rejoin_no_approver: {
+    title: 'Nobody is here to let you in',
+    detail: 'Ask again when a friend is playing, or open your return link.',
+  },
+};
+
+/** What needs the host's key, as the title of a refusal without it. */
+const KEY_NEEDED: Partial<Record<ProblemAct, string>> = {
+  start_game: 'Starting a game here needs the host key',
+  add_adventure: 'Adding an adventure here needs the host key',
+  roll_dungeon: 'Rolling a dungeon here needs the host key',
+};
+
+/** A number of things, such as "1 second" or "12 seconds". */
+function count(n: number, noun: string): string {
+  return `${n} ${noun}${n === 1 ? '' : 's'}`;
+}
+
+/** A sentence from the server that says everything, as a title. Two sentences stay under the code's own title. */
+function wholeSentence(detail: string): ProblemText | null {
+  const text = detail.trim();
+  return text === '' || /[.!?]\s/.test(text) ? null : { title: text.replace(/\.$/, ''), detail: '' };
+}
+
+/** The text for a cause that the server names apart from its code, at any table, or `null` for any other. */
+function textForReason(problem: Problem): ProblemText | null {
+  const { limit, retry_after: seconds } = problem;
+  const most = limit?.toLocaleString('en-US') ?? '';
+  const refused = (cause: string): ProblemText => ({ title: "This adventure can't be added", detail: cause });
+  if (problem.code === 'name_required' && problem.act === 'create_table')
+    return { title: 'Choose your name first', detail: 'Your players see this name.' };
+  switch (problem.reason) {
+    case 'adventure_added':
+      return { title: "This adventure can't be played", detail: 'Ask its author for a corrected copy.' };
+    case 'adventure_rolled':
+      return { title: "This dungeon can't be played", detail: 'Roll a new one.' };
+    case 'adventure_included':
+      return {
+        title: "The game service can't load this adventure",
+        detail: 'Ask the server host to update bxvtt.',
+      };
+    case 'roll_refused':
+      return {
+        title: "The game rolled a dungeon it can't play",
+        detail: 'Roll again, and tell the server host if it keeps happening.',
+      };
+    // Only a person who adds a file of their own gets a count. A referee gets the list of problems.
+    case 'not_adventure':
+      return { title: "This file isn't an adventure", detail: '' };
+    case 'problems': {
+      const n = problem.problem_count;
+      return n === undefined
+        ? null
+        : {
+            title: "This adventure can't be played",
+            detail: `It has ${count(n, 'problem')}. Ask its author for a corrected copy.`,
+          };
+    }
+    case 'name_empty':
+      return refused('It has no name.');
+    case 'name_too_long':
+      return refused(`Its name is longer than ${most} characters.`);
+    case 'description_too_long':
+      return refused(`Its description is longer than ${most} characters.`);
+    case 'too_many_hooks':
+      return refused(`It has more than ${most} lines under Why go.`);
+    case 'hook_too_long':
+      return refused(`A line under Why go is longer than ${most} characters.`);
+    case 'town_too_long':
+      return refused(`Its town's name or description is longer than ${most} characters.`);
+    case 'key_missing': {
+      const title = problem.act === undefined ? undefined : KEY_NEEDED[problem.act];
+      return title === undefined ? null : { title, detail: 'Enter the host key from the server host.' };
+    }
+    case 'key_wrong':
+      return problem.act === 'create_table'
+        ? null
+        : { title: "That host key isn't right", detail: 'Check it with the server host.' };
+    case 'not_offered':
+      return UNKNOWN_PROBLEM;
+    case 'person_gone':
+      return { title: `${problem.name ?? 'That person'} is no longer in this game`, detail: '' };
+    case 'marks_full':
+      return { title: 'Too many map marks on this level', detail: problem.detail };
+    case 'rolling_fast':
+      return seconds === undefined
+        ? null
+        : {
+            title: "You're rolling too quickly",
+            detail: `Wait ${count(seconds, 'second')}, then roll again.`,
+          };
+    case 'acting_fast':
+      return seconds === undefined
+        ? null
+        : { title: "You're acting too quickly", detail: `Wait ${count(seconds, 'second')}, then try again.` };
+    // Waiting changes neither of the next two, so each reads as it does before the limit.
+    case 'return_link_invalid':
+      return FIXED.return_link_invalid ?? null;
+    case 'unauthorized':
+      return FIXED.unauthorized ?? null;
+    case 'return_link_fast':
+      return seconds === undefined
+        ? null
+        : {
+            title: 'Too many sign-ins in a short while',
+            detail: `Wait ${count(Math.ceil(seconds / 60), 'minute')}, then open your return link again.`,
+          };
+    default:
+      return null;
+  }
+}
+
+/** The text for a problem in a game with no referee whose words depend on more than the code, or `null` for any other. */
+function textInGame(problem: Problem): ProblemText | null {
+  const { code, name } = problem;
+  switch (code) {
+    // The server words the two that a person can cause, and says "That didn't work." for the rest.
+    case 'referee_required':
+      return problem.detail.startsWith(UNKNOWN_PROBLEM.title) ? null : wholeSentence(problem.detail);
+    case 'game_active':
+    case 'duplicate_character':
+    case 'restore_pending':
+      return wholeSentence(problem.detail);
+    // Of the files that a person in such a game adds, only an adventure has a version.
+    case 'version_unsupported':
+      return {
+        title: 'This adventure file was made for a newer version of the game service',
+        detail: 'Ask the server host to update the game service.',
+      };
+    case 'not_found':
+      if (problem.resource === 'question')
+        return { title: 'The question ended before you answered', detail: '' };
+      // The server says which: an adventure of the person's own, or something of the game's that is gone.
+      return problem.resource === 'adventure' ? wholeSentence(problem.detail) : null;
+    case 'walk_stopped':
+      return problem.acted_first === undefined
+        ? wholeSentence(problem.detail)
+        : (IN_GAME.revision_conflict ?? null);
+    case 'revision_conflict':
+      return problem.acted_first === undefined
+        ? { title: 'The game changed before you acted', detail: '' }
+        : null;
+    case 'rejoin_member_online':
+      return name == null
+        ? UNKNOWN_PROBLEM
+        : {
+            title: `${name} is in the game right now`,
+            detail: "If that's you in another browser, keep playing there.",
+          };
+    case 'rejoin_pending':
+      return name == null
+        ? UNKNOWN_PROBLEM
+        : {
+            title: `Someone already asked to come back as ${name}`,
+            detail: 'Try again after a friend answers.',
+          };
+    default:
+      return null;
+  }
+}
+
 function describeKnownProblem(problem: Problem, options: DescribeOptions): ProblemMessage {
   const code = problem.code;
+  const inGame = problem.no_referee === true;
+  const special = textForReason(problem) ?? (inGame ? textInGame(problem) : null);
+  if (special !== null) return { code, title: special.title, detail: detailOf(special, options) };
   if (code === 'rate_limited') {
     const seconds = problem.retry_after;
     return {
@@ -354,15 +569,9 @@ function describeKnownProblem(problem: Problem, options: DescribeOptions): Probl
     };
   }
   // The server names the character and says what to do: "Wren is in the party. Retire Wren first."
-  // For a second question about a restore, it says who asked the first: "Ana wants to restore “Camp”, saved at Day 1, 14:20."
   // The text here is the fallback for a problem that arrives with no detail.
-  if (
-    code === 'game_active' ||
-    code === 'party_invalid' ||
-    code === 'duplicate_character' ||
-    code === 'restore_pending'
-  ) {
-    const fixed = FIXED[code];
+  if (code === 'game_active' || code === 'party_invalid' || code === 'duplicate_character') {
+    const fixed = (inGame ? IN_GAME[code] : undefined) ?? FIXED[code];
     const detail = problem.detail.trim() === '' ? fixed?.detail : problem.detail;
     return { code, title: fixed?.title ?? UNKNOWN_PROBLEM.title, detail: detail ?? UNKNOWN_PROBLEM.detail };
   }
@@ -381,7 +590,7 @@ function describeKnownProblem(problem: Problem, options: DescribeOptions): Probl
     }
     return { code, title: "That file isn't valid", detail: problem.detail };
   }
-  const fixed = FIXED[code];
+  const fixed = (inGame ? IN_GAME[code] : undefined) ?? FIXED[code];
   if (code === 'validation_error' && fixed !== undefined && problem.errors !== undefined) {
     const dice = problem.errors.flatMap((issue) => {
       const field = issue.path.at(-1);
@@ -438,7 +647,7 @@ export function hasOwnScreen(problem: ProblemMessage): boolean {
  */
 export function underTitle(problem: ProblemMessage): string {
   if (problem.code === 'forbidden' && problem.detail.trim() !== '') return problem.detail;
-  return `${problem.title}. ${problem.detail}`;
+  return `${problem.title}. ${problem.detail}`.trim();
 }
 
 /**

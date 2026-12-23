@@ -209,3 +209,156 @@ describe('describeProblem', () => {
     });
   });
 });
+
+describe('describeProblem in a game with no referee', () => {
+  /** What a person reads for a problem, as the title and the sentence under it. */
+  const read = (code: string, extra: Record<string, unknown> = {}, detail = 'The server says why.') => {
+    const message = describeProblem(
+      new BxvttProblemError({
+        type: 'about:blank',
+        title: code,
+        status: 400,
+        code,
+        detail,
+        no_referee: true,
+        ...extra,
+      }),
+    );
+    return [message.title, message.detail];
+  };
+
+  it('never uses a word of a table with a referee', () => {
+    // Nobody can say which kind of game a code that matches nothing was for. The others need a referee to occur.
+    const elsewhere = ['invite_invalid', 'last_referee', 'token_retired'];
+    for (const code of Object.keys(PROBLEM_CODES))
+      if (!elsewhere.includes(code))
+        expect(read(code).join(' '), code).not.toMatch(/\b(referee|caller|seat|lobby|table)s?\b/i);
+  });
+
+  it('says nothing of a referee where only a referee could do more', () => {
+    const unknown = ["That didn't work", 'Try again.'];
+    const detail = "That didn't work.";
+    expect(read('referee_required', {}, detail)[0]).toBe(unknown[0]);
+    expect(read('referee_command', {}, detail)[0]).toBe(unknown[0]);
+    expect(read('forbidden', { reason: 'not_offered' }, detail)[0]).toBe(unknown[0]);
+    expect(read('referee_required', {}, 'Every roll in this game is open.')).toEqual([
+      'Every roll in this game is open',
+      '',
+    ]);
+  });
+
+  it('puts a sentence that says everything in the title', () => {
+    expect(read('game_active', {}, 'The adventure has already begun.')).toEqual([
+      'The adventure has already begun',
+      '',
+    ]);
+    expect(read('restore_pending', {}, "You've already asked to restore a save.")).toEqual([
+      "You've already asked to restore a save",
+      '',
+    ]);
+    expect(read('walk_stopped', {}, 'The walk stopped.')).toEqual(['The walk stopped', '']);
+    expect(read('revision_conflict')).toEqual(['The game changed before you acted', '']);
+    expect(read('revision_conflict', { acted_first: { user_id: 'usr_x', seq: 4 } })).toEqual([
+      'The game changed',
+      'Look at what changed, then try again.',
+    ]);
+    expect(read('validation_error', { reason: 'person_gone', name: 'Cass' })).toEqual([
+      'Cass is no longer in this game',
+      '',
+    ]);
+    expect(read('validation_error', { reason: 'person_gone', name: null })[0]).toBe(
+      'That person is no longer in this game',
+    );
+    expect(read('not_found', { resource: 'question' })[0]).toBe('The question ended before you answered');
+    expect(read('not_found', { resource: 'adventure' }, "This adventure isn't in your adventures.")).toEqual([
+      "This adventure isn't in your adventures",
+      '',
+    ]);
+    // An adventure that a game had is as gone as anything else.
+    const gone = "That's no longer here. Reload the page to see the game as it is now.";
+    expect(read('not_found', { resource: 'adventure' }, gone)).toEqual([
+      "That's no longer here",
+      'Reload the page to see the game as it is now.',
+    ]);
+    expect(read('duplicate_character', {}, 'That character is already in the party.')).toEqual([
+      'That character is already in the party',
+      '',
+    ]);
+  });
+
+  it('tells a missing key from a wrong one, and what needs it', () => {
+    const key = (reason: string, act: string) => read('host_key_required', { reason, act });
+    expect(key('key_missing', 'add_adventure')).toEqual([
+      'Adding an adventure here needs the host key',
+      'Enter the host key from the server host.',
+    ]);
+    expect(key('key_missing', 'roll_dungeon')[0]).toBe('Rolling a dungeon here needs the host key');
+    expect(key('key_missing', 'start_game')[0]).toBe('Starting a game here needs the host key');
+    expect(key('key_wrong', 'add_adventure')).toEqual([
+      "That host key isn't right",
+      'Check it with the server host.',
+    ]);
+  });
+
+  it('words a wait from the seconds that the server sends', () => {
+    const wait = (reason: string, retry_after: number) => read('rate_limited', { reason, retry_after });
+    expect(wait('rolling_fast', 12)).toEqual([
+      "You're rolling too quickly",
+      'Wait 12 seconds, then roll again.',
+    ]);
+    expect(wait('acting_fast', 1)).toEqual(["You're acting too quickly", 'Wait 1 second, then try again.']);
+    expect(wait('return_link_fast', 61)).toEqual([
+      'Too many sign-ins in a short while',
+      'Wait 2 minutes, then open your return link again.',
+    ]);
+    expect(wait('return_link_fast', 60)[1]).toBe('Wait 1 minute, then open your return link again.');
+    // A wait doesn't change either of these, so each reads as it does without the limit.
+    expect(wait('return_link_invalid', 60)).toEqual(read('return_link_invalid'));
+    expect(wait('unauthorized', 60)).toEqual(read('unauthorized'));
+  });
+
+  it('says why an adventure was refused, and who can fix it', () => {
+    expect(read('content_invalid', { reason: 'too_many_hooks', limit: 20 })).toEqual([
+      "This adventure can't be added",
+      'It has more than 20 lines under Why go.',
+    ]);
+    expect(read('content_invalid', { reason: 'town_too_long', limit: 10_000 })[1]).toBe(
+      "Its town's name or description is longer than 10,000 characters.",
+    );
+    expect(read('content_invalid', { reason: 'adventure_rolled' })).toEqual([
+      "This dungeon can't be played",
+      'Roll a new one.',
+    ]);
+    expect(read('content_invalid', { reason: 'problems', problem_count: 4 })).toEqual([
+      "This adventure can't be played",
+      'It has 4 problems. Ask its author for a corrected copy.',
+    ]);
+    expect(read('content_invalid', { reason: 'problems', problem_count: 1 })[1]).toBe(
+      'It has 1 problem. Ask its author for a corrected copy.',
+    );
+    expect(read('content_invalid', { reason: 'not_adventure' })).toEqual([
+      "This file isn't an adventure",
+      '',
+    ]);
+    expect(read('content_invalid', { reason: 'roll_refused' })).toEqual([
+      "The game rolled a dungeon it can't play",
+      'Roll again, and tell the server host if it keeps happening.',
+    ]);
+    expect(read('version_unsupported')).toEqual([
+      'This adventure file was made for a newer version of the game service',
+      'Ask the server host to update the game service.',
+    ]);
+    expect(read('content_invalid', { reason: 'adventure_included' })).toEqual([
+      "The game service can't load this adventure",
+      'Ask the server host to update bxvtt.',
+    ]);
+  });
+
+  it('asks for a name in the words for whoever will read it', () => {
+    expect(read('name_required')).toEqual(['Choose your name first', 'Your friends see this name.']);
+    expect(read('name_required', { no_referee: undefined, act: 'create_table' })).toEqual([
+      'Choose your name first',
+      'Your players see this name.',
+    ]);
+  });
+});

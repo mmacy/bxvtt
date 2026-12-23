@@ -132,14 +132,24 @@ export function parseQuery<T extends z.ZodType>(schema: T, request: FastifyReque
 }
 
 /**
- * Throws a `not_found` problem.
+ * Builds a `not_found` problem.
+ *
+ * @param resource - The kind of resource, such as `table`.
+ * @param id - The ID that matched nothing.
+ */
+export function missing(resource: string, id: string): ApiError {
+  return new ApiError('not_found', `That ${resource} wasn't found, or you don't have access to it.`, {
+    resource,
+    id,
+  });
+}
+
+/**
+ * Throws the `not_found` problem that {@link missing} builds.
  *
  * @param resource - The kind of resource, such as `table`.
  * @param id - The ID that matched nothing.
  */
 export function notFound(resource: string, id: string): never {
-  throw new ApiError('not_found', `That ${resource} wasn't found, or you don't have access to it.`, {
-    resource,
-    id,
-  });
+  throw missing(resource, id);
 }

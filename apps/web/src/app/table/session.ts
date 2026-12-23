@@ -46,6 +46,13 @@ function subscribeSessions(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
+/** An action in a game with no referee that came after someone else's. */
+const GAME_CHANGED = {
+  title: 'The game changed',
+  description: 'Look at what changed, then try again.',
+  tone: 'info',
+} as const;
+
 const NOTICE_TEXT: Record<string, { title: string; description: string; tone: 'info' | 'success' }> = {
   table_changed: {
     title: 'The table changed',
@@ -69,12 +76,26 @@ const NOTICE_TEXT: Record<string, { title: string; description: string; tone: 'i
   },
 };
 
-/** Shows the toast for a notice. `table_changed` reuses one toast so a burst of conflicts shows one notice. */
-export function announceNotice(code: string): void {
-  const text = NOTICE_TEXT[code];
+/** The title of each notice that a game with no referee shows. The server's sentence is under it. */
+const GAME_NOTICE_TITLE: Record<string, string> = { game_restored: 'Save restored' };
+
+/**
+ * Shows the toast for a notice. `table_changed` reuses one toast so a burst of conflicts shows one notice.
+ *
+ * @param code - The notice's code.
+ * @param options - Whether the game has no referee, and the server's sentence, which such a game shows.
+ */
+export function announceNotice(code: string, options: { noReferee?: boolean; detail?: string } = {}): void {
+  const id = `notice-${code}`;
+  if (options.noReferee === true && code !== 'table_changed') {
+    const title = GAME_NOTICE_TITLE[code];
+    if (title !== undefined) toast.info(title, { description: options.detail, id });
+    return;
+  }
+  const text = options.noReferee === true ? GAME_CHANGED : NOTICE_TEXT[code];
   if (text === undefined) return;
   const show = text.tone === 'success' ? toast.success : toast.info;
-  show(text.title, { description: text.description, id: `notice-${code}` });
+  show(text.title, { description: text.description, id });
 }
 
 /** The events that show that a person is using the page. */
@@ -110,7 +131,10 @@ function openSession(tableId: string, token: string): Entry {
       }, PING_LIFETIME_MS);
       pingTimers.add(timer);
     }
-    if (message.type === 'notice') announceNotice(message.code);
+    if (message.type === 'notice') {
+      const noReferee = store.getState().table?.kind === 'no_referee';
+      announceNotice(message.code, { noReferee, detail: message.detail });
+    }
   });
   // A game with no referee tells who is away by how long ago each person did something.
   const noteInput = () => connection.noteInput();

@@ -292,13 +292,22 @@ export class FeedStore {
     const to = request.to === undefined ? [] : [...new Set(request.to)].filter((id) => id !== user.id);
     for (const recipient of to) {
       if (this.ctx.tables.roleOf(tableId, recipient) === null) {
-        throw new ApiError('validation_error', 'You can whisper only to members of this table.', {
-          errors: [{ path: ['to'], message: 'Recipient is not a member of this table.' }],
-        });
+        const detail = this.ctx.tables.words(
+          tableId,
+          'You can whisper only to members of this table.',
+          'You can whisper only to friends in this game.',
+        );
+        const message = this.ctx.tables.words(tableId, 'Recipient is not a member of this table.', detail);
+        throw new ApiError('validation_error', detail, { errors: [{ path: ['to'], message }] });
       }
     }
     if (request.to !== undefined && to.length === 0) {
-      throw new ApiError('validation_error', 'Choose at least one other table member to whisper to.', {
+      const detail = this.ctx.tables.words(
+        tableId,
+        'Choose at least one other table member to whisper to.',
+        'Choose at least one friend to whisper to.',
+      );
+      throw new ApiError('validation_error', detail, {
         errors: [{ path: ['to'], message: 'Choose at least one other member.' }],
       });
     }
@@ -310,7 +319,14 @@ export class FeedStore {
       });
     }
     if (secret && role !== 'referee') {
-      throw new ApiError('referee_required', 'Only a referee can make a secret roll.');
+      throw new ApiError(
+        'referee_required',
+        this.ctx.tables.words(
+          tableId,
+          'Only a referee can make a secret roll.',
+          'Every roll in this game is open.',
+        ),
+      );
     }
     const visibility: FeedVisibility = to.length > 0 ? 'users' : secret ? 'referees' : 'everyone';
     let body: EntryBody;

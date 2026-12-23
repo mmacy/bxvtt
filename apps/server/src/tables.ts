@@ -8,6 +8,7 @@ import type {
   GameSummary,
   Member,
   PartyMemberSummary,
+  ProblemAct,
   Role,
   RosterEntry,
   TableDetail,
@@ -32,7 +33,8 @@ import {
   UpdateTableRequest,
 } from '@bxvtt/shared/protocol';
 import type { Context } from './context';
-import { checkMayHandOver, checkMayManage, personName } from './game/authority';
+import { NOT_OFFERED } from './game-words';
+import { checkMayHandOver, checkMayManage, personName, playedBy } from './game/authority';
 import type { GameProgress } from './game/progress';
 import { clearOwnerFromSaves, readSeats } from './game/seats';
 import type { Row } from './db';
@@ -163,7 +165,8 @@ export const ROSTER_PLACES = 20;
  * @param character - The character's name.
  */
 export function onlyPlayerRemoves(ctx: Context, playerId: string, character: string): ApiError {
-  const name = personName(ctx, playerId) ?? 'Someone else';
+  const name = personName(ctx, playerId);
+  if (name === null) return playedBy(ctx, playerId, character);
   return new ApiError(
     'forbidden',
     `${name} plays ${character}, so only ${name} can take them out of the party.`,
@@ -180,18 +183,21 @@ const RosterParams = z.object({ tableId: z.string(), entryId: z.string() });
 /** How long nobody may have been connected to a game that nobody used, before the server deletes it. */
 const UNUSED_GAME_MS = 24 * 60 * 60_000;
 
-/** The refusal of a new game with no referee without the host key. */
-const KEY_FOR_A_GAME = 'Enter the host key from the server host to start a game.';
-
 /**
  * Refuses a person with no name what would show them to someone else.
  *
  * @param ctx - The server's services.
  * @param user - The person.
+ * @param extras - What the refusal says about the act.
  * @throws ApiError `name_required` for a person with no name.
  */
-function requireName(ctx: Context, user: User): void {
-  if (personName(ctx, user.id) === null) throw new ApiError('name_required', 'Choose your name first.');
+function requireName(
+  ctx: Context,
+  user: User,
+  extras: { act?: ProblemAct; no_referee?: boolean } = {},
+): void {
+  if (personName(ctx, user.id) === null)
+    throw new ApiError('name_required', 'Choose your name first.', extras);
 }
 
 /** Whether a request changes something that no game with no referee lets anyone change. */
@@ -538,7 +544,16 @@ export class TableStore {
       this.db.get('SELECT count(*) AS n FROM roster WHERE table_id = ?', tableId) ?? { n: 0 },
       'n',
     );
-    if (count + places > ROSTER_PLACES) throw new ApiError('forbidden', 'The roster is full.');
+    if (count + places <= ROSTER_PLACES) return;
+    if (this.isRefereed(tableId)) throw new ApiError('forbidden', 'The roster is full.');
+    const left = Math.max(0, ROSTER_PLACES - count);
+    throw new ApiError(
+      'forbidden',
+      left === 0
+        ? 'The party is full.'
+        : `The party has room for ${left} more ${left === 1 ? 'character' : 'characters'}.`,
+      { reason: 'party_room', places: left },
+    );
   }
 
   /**
@@ -1002,7 +1017,7 @@ export class TableStore {
         this.words(
           tableId,
           'A game is in progress. End the game before changing the party roster.',
-          'A game is in progress.',
+          'The adventure has already begun.',
         ),
       );
     }
@@ -1027,14 +1042,9 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
     const user = ctx.auth.user(request);
     const body = parseBody(CreateTableRequest, request);
     const noReferee = body.kind === 'no_referee';
-    requireHostKey(
-      ctx,
-      request,
-      body.host_key,
-      noReferee ? KEY_FOR_A_GAME : 'Enter the host key from the server host to create a table.',
-    );
+    requireHostKey(ctx, request, body.host_key, noReferee ? 'start_game' : 'create_table');
     // Everyone who joins a table sees its referee.
-    if (!noReferee) requireName(ctx, user);
+    if (!noReferee) requireName(ctx, user, { act: 'create_table' });
     // The server looks the adventure up before it counts, so that no other request comes between the count and the
     // new table. Nothing waits after it finds a person's own adventure, so the person can't remove it in between.
     const adventure =
@@ -1093,7 +1103,7 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
       if (phase === 'playing')
         throw new ApiError(
           'game_active',
-          tables.words(tableId, 'A game is in progress at this table.', 'A game is in progress.'),
+          tables.words(tableId, 'A game is in progress at this table.', "The adventure isn't over."),
         );
       if (phase === 'lobby') throw tables.noGame(tableId);
       const next = strOrNull(tables.row(tableId) ?? { next_table_id: null }, 'next_table_id');
@@ -1105,7 +1115,7 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
         await ctx.places.takeBack(next, user);
         return reply.status(200).send(tables.detailFor(next, user.id));
       }
-      requireHostKey(ctx, request, body.host_key, KEY_FOR_A_GAME);
+      requireHostKey(ctx, request, body.host_key, 'start_game');
       const old = tables.row(tableId) ?? {};
       const adventureId = str(old, 'adventure_id');
       // The adventure of a person's own stays while this game refers to it, even one the person removed.
@@ -1254,7 +1264,7 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
     // A person has one place in a game, and the one that moved to another browser is theirs.
     if (ctx.places.claim(tableId, user.id) !== null) await ctx.places.takeBack(tableId, user);
     if (tables.roleOf(tableId, user.id) === null) {
-      requireName(ctx, user);
+      requireName(ctx, user, tables.isRefereed(tableId) ? {} : { no_referee: true });
       ctx.db.run(
         "INSERT INTO members (table_id, user_id, role, joined_at) VALUES (?, ?, 'player', ?)",
         tableId,
@@ -1310,6 +1320,8 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
     const user = ctx.auth.user(request);
     checkMayManage(ctx, tableId, user, 'remove_person');
     if (userId === user.id) {
+      if (!tables.isRefereed(tableId))
+        throw new ApiError('forbidden', NOT_OFFERED, { reason: 'not_offered' });
       throw new ApiError('forbidden', 'Use Leave table to leave the table yourself.');
     }
     if (tables.roleOf(tableId, userId) === null) notFound('member', userId);
@@ -1363,7 +1375,14 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
         body.character_id,
       );
       if (existing !== undefined)
-        throw new ApiError('duplicate_character', 'That character is already on the party roster.');
+        throw new ApiError(
+          'duplicate_character',
+          tables.words(
+            tableId,
+            'That character is already on the party roster.',
+            'That character is already in the party.',
+          ),
+        );
       tables.checkRosterRoom(tableId);
       if (tables.game(tableId) !== null) takeOffer(user.id);
       tables.addRosterEntry(tableId, body.character_id, user.id);
@@ -1402,6 +1421,7 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
       }
       // During a game, only a character that waits for the referee leaves the roster. One in the party stays.
       if (listed?.member_id !== null && listed?.member_id !== undefined) {
+        if (!tables.isRefereed(tableId)) tables.requireLobby(tableId);
         throw new ApiError(
           'game_active',
           await ctx.game.inPartyRefusal(tableId, user, listed.member_id, listed.name),

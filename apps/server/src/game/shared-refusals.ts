@@ -76,7 +76,10 @@ export class SharedRefusals {
     if (repeatsSender(rejections, command, live.view, info)) return;
     if (this.ctx.db.all('SELECT user_id FROM members WHERE table_id = ? LIMIT 2', tableId).length < 2) return;
     const commandType = command.command_type;
-    const recorded = recordRejections(rejections, contextFromPlayerView(live.view), { command: commandType });
+    const ctx = { ...contextFromPlayerView(live.view), noReferee: true };
+    const recorded = recordRejections(rejections, ctx, { command: commandType });
+    // Only the person who tried can use any of the reasons, and they read them where they tried.
+    if (recorded.length === 0) return;
     const person = `${tableId} ${userId}`;
     const state = `${live.sessionId} ${live.revision}`;
     let told = this.told.get(person);

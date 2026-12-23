@@ -146,6 +146,8 @@ export function FeedPanel() {
     },
     [memberMap],
   );
+  // Only a game with no referee has words for a person who plays alone.
+  const alone = ctx.noReferee === true && members.length === 1;
   const memberOf = useCallback(
     (userId: string | null | undefined) => (userId ? (memberMap.get(userId) ?? null) : null),
     [memberMap],
@@ -165,8 +167,8 @@ export function FeedPanel() {
   const roomText = useMemo(() => roomTextLookup(playerView, gameStart), [playerView, gameStart]);
 
   const textOf = useCallback(
-    (entry: FeedEntry) => searchText(entry, { ctx, lens, nameOf, roomText }),
-    [ctx, lens, nameOf, roomText],
+    (entry: FeedEntry) => searchText(entry, { ctx, lens, nameOf, alone, roomText }),
+    [ctx, lens, nameOf, alone, roomText],
   );
   // The engine rolls of each game entry, worked out once per entry while the reader stays the same.
   const rollsOf = useMemo(
@@ -208,6 +210,7 @@ export function FeedPanel() {
       hiddenOnly: activeFilter === 'hidden',
       rollsOf: showRolls ? rollsOf : null,
       nameOf,
+      alone,
       roomText,
       memberOf,
       animate,
@@ -222,6 +225,7 @@ export function FeedPanel() {
       showRolls,
       rollsOf,
       nameOf,
+      alone,
       roomText,
       memberOf,
       animate,
@@ -278,13 +282,14 @@ export function FeedPanel() {
           lens,
           selfId,
           nameOf,
+          alone,
           mapShown,
           inFight: isFightEntry(feed, entry.seq),
         }),
       )
       .filter((line): line is string => line !== null);
     if (lines.length > 0) setAnnouncement(lines.slice(-3).join(' '));
-  }, [feed, lastSeq, selfId, ctx, lens, nameOf, shown, mapShown]);
+  }, [feed, lastSeq, selfId, ctx, lens, nameOf, alone, shown, mapShown]);
 
   useFeedSounds(feed, selfId);
 

@@ -10,12 +10,13 @@ import {
   StartingRollRequest,
 } from '@bxvtt/shared/protocol';
 import { AbilityRollStore } from './ability-rolls';
-import { rateLimited } from './auth';
+import { rateLimited, rollingTooFast } from './auth';
 import { callBxapi } from './bxapi';
 import { CharacterChecker } from './character-check';
 import { creationRulesOf } from './rulesets';
 import { bxapiChoices, StartingRollKeeper } from './starting-rolls';
-import { onlyPlayerRemoves } from './tables';
+import { isRollOfGame } from './game-words';
+import { personName } from './game/authority';
 import type { Context } from './context';
 import type { Row } from './db';
 import { num, str } from './db';
@@ -283,11 +284,19 @@ export function registerCharacterRoutes(app: FastifyInstance, ctx: Context): voi
     return startingRolls.adjustmentLimits(record, classId);
   });
 
+  /** Counts a roll for a new character, whose refusal in a game with no referee says how long to wait. */
+  const takeRoll = (userId: string, rollId: string) => {
+    if (isRollOfGame(ctx, rollId, userId)) {
+      const retry = ctx.limits.characterChecks.take(userId);
+      if (retry > 0) throw rollingTooFast(retry);
+    } else takePreview(userId, 'You are rolling too quickly. Wait a moment and try again.');
+  };
+
   app.post('/api/ability-rolls/:rollId/hit-points', async (request) => {
     const user = ctx.auth.user(request);
     const { rollId } = RollParams.parse(request.params);
     const body = parseBody(StartingRollRequest, request);
-    takePreview(user.id, 'You are rolling too quickly. Wait a moment and try again.');
+    takeRoll(user.id, rollId);
     return startingRolls.rollHitPoints(rollId, user.id, body, request.id);
   });
 
@@ -295,7 +304,7 @@ export function registerCharacterRoutes(app: FastifyInstance, ctx: Context): voi
     const user = ctx.auth.user(request);
     const { rollId } = RollParams.parse(request.params);
     const body = parseBody(StartingRollRequest, request);
-    takePreview(user.id, 'You are rolling too quickly. Wait a moment and try again.');
+    takeRoll(user.id, rollId);
     return startingRolls.rollGold(rollId, user.id, body, request.id);
   });
 
@@ -377,7 +386,16 @@ export function registerCharacterRoutes(app: FastifyInstance, ctx: Context): voi
           // In a game with no referee, the person who made the character may have given it to someone.
           if (!ctx.tables.isRefereed(tableId) && entry.left_game !== true) {
             const playerId = ctx.tables.playerOf(tableId, entry.owner_user_id, memberId);
-            if (playerId !== null && playerId !== user.id) throw onlyPlayerRemoves(ctx, playerId, entry.name);
+            if (playerId !== null && playerId !== user.id) {
+              // A person who left the game learns that someone plays the character, and not who.
+              const name = ctx.tables.roleOf(tableId, user.id) === null ? null : personName(ctx, playerId);
+              const game = String(ctx.tables.row(tableId)?.name ?? '');
+              throw new ApiError(
+                'forbidden',
+                `You can't delete ${entry.name} while ${name ?? 'someone else'} plays them in ${game}.`,
+                { reason: 'played_in_game', name, character: entry.name, game },
+              );
+            }
           }
           if (memberId !== null) {
             throw new ApiError(
