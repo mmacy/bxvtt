@@ -17,6 +17,7 @@ import type {
   Role,
   Ruleset,
   Seat,
+  StoodIn,
   User,
 } from '@bxvtt/shared/protocol';
 import {
@@ -62,6 +63,7 @@ import {
 } from './classify';
 import {
   checkMayActForParty,
+  checkMayDecideFor,
   checkMayHandOver,
   checkMayOrder,
   checkMayRemoveMember,
@@ -118,6 +120,10 @@ export interface CommandMeta {
   class: CommandInfo['class'];
   /** The party member who acted, when the command names one. */
   actorId?: string | null;
+  /** The member's player, when the sender stood in for them. */
+  forUserId?: string | null;
+  /** The declarations of a round that someone made for another player's member. */
+  stoodIn?: StoodIn[];
 }
 
 /** The most attempts the server makes at one command when bxapi is busy or the connection drops. */
@@ -206,6 +212,12 @@ function playerRemovalUnavailable(live: LiveGame, memberId: string): string | nu
   return null;
 }
 
+/**
+ * The member commands that change whose orders someone follows, or end their service. They outlast an absence, so nobody
+ * sends one in place of a player who is away.
+ */
+const LASTING_COMMANDS: ReadonlySet<string> = new Set(['take_control', 'dismiss_retainer']);
+
 /** The commands that name a treasure cache in `feature_id`, or `pile` for dropped goods. */
 const TREASURE_COMMANDS: ReadonlySet<string> = new Set([
   'take_treasure',
@@ -285,6 +297,17 @@ export class GameService {
     const cached = this.live.get(tableId);
     if (cached !== undefined && cached.sessionId === game.sessionId) return cached;
     return this.load(tableId, game.sessionId);
+  }
+
+  /**
+   * The table's game as the server holds it in memory, without asking bxapi.
+   *
+   * @param tableId - The table ID.
+   * @returns The game, or `null` in the lobby and before the server has read the game.
+   */
+  held(tableId: string): LiveGame | null {
+    const live = this.live.get(tableId);
+    return live !== undefined && this.ctx.tables.game(tableId)?.sessionId === live.sessionId ? live : null;
   }
 
   /**
@@ -1040,6 +1063,7 @@ export class GameService {
     request: CommandRequest,
     requestId: string,
   ): Promise<CommandResult> {
+    this.ctx.away.ordered(tableId, user.id);
     const command = request.command;
     const info = await callBxapi(() => this.classifier.classify(command.command_type));
     if (info === null) {
@@ -1067,7 +1091,7 @@ export class GameService {
         role !== 'referee' && info.commandType === END_TACTICAL_TURN
           ? await this.tactical.sessionPlays(live)
           : [];
-      this.checkPermission(live, user, role, info, command, sessionPlays);
+      const forUserId = this.checkPermission(live, user, role, info, command, sessionPlays);
       const unseen = role === 'referee' ? null : (rawFeatureId(command) ?? unseenGoods(command, live.view));
       if (unseen !== null) {
         return {
@@ -1087,6 +1111,7 @@ export class GameService {
         commandType: command.command_type,
         class: info.class,
         actorId: memberOf(command, info.memberField ?? 'character_id') ?? null,
+        forUserId,
       });
     });
   }
@@ -1174,6 +1199,7 @@ export class GameService {
     request: AddMemberRequest,
     requestId: string,
   ): Promise<CommandResult> {
+    this.ctx.away.ordered(tableId, user.id);
     return this.locked(tableId, async () => {
       const live = await this.require(tableId);
       // The person may have left while the request waited for the lock.
@@ -1270,6 +1296,7 @@ export class GameService {
     request: RemoveMemberRequest,
     requestId: string,
   ): Promise<CommandResult> {
+    this.ctx.away.ordered(tableId, user.id);
     return this.locked(tableId, async () => {
       const live = await this.require(tableId);
       this.checkRevision(live, request.expected_revision, user.id);
@@ -1315,6 +1342,7 @@ export class GameService {
    * @returns Every seat after the change.
    */
   async handOver(tableId: string, user: User, memberId: string, toUserId: string | null): Promise<Seat[]> {
+    this.ctx.away.ordered(tableId, user.id);
     return this.locked(tableId, async () => {
       const live = await this.require(tableId);
       const seat = readSeats(this.ctx.db, tableId, live.sessionId).find(
@@ -1401,6 +1429,7 @@ export class GameService {
    *   pay for a member whose orders they give.
    *
    * In a game with no referee, no member takes orders from a referee alone, so the limits on naming one don't apply.
+   * Someone who stands in for a player who is away gives any of the member's orders but {@link LASTING_COMMANDS}.
    *
    * @param live - The game.
    * @param user - The sender.
@@ -1408,6 +1437,7 @@ export class GameService {
    * @param info - The command's class.
    * @param command - The command.
    * @param sessionPlays - For `end_tactical_turn`, the members whose turns the session plays, which nobody ends.
+   * @returns The member's player, when the sender stands in for them, or `null`.
    * @throws ApiError when the user may not send it.
    */
   checkPermission(
@@ -1417,8 +1447,8 @@ export class GameService {
     info: CommandInfo,
     command: Command,
     sessionPlays: readonly string[],
-  ): void {
-    if (role === 'referee') return;
+  ): string | null {
+    if (role === 'referee') return null;
     if (info.class === 'referee') {
       throw new ApiError('referee_command', 'Only a referee can use that action.', {
         command_type: command.command_type,
@@ -1433,19 +1463,24 @@ export class GameService {
           errors: [{ path: ['command', ...info.memberField.split('.')], message: 'Required.' }],
         });
       }
-      if (info.commandType === PURCHASE_HEALING && this.controlsParty(live, user)) return;
-      if (this.endsForParty(live, command, memberId, sessionPlays) && this.controlsParty(live, user)) return;
-      checkMayOrder(this.ctx, live, user, role, memberId, 'act');
-      return;
+      if (info.commandType === PURCHASE_HEALING && this.controlsParty(live, user)) return null;
+      if (this.endsForParty(live, command, memberId, sessionPlays) && this.controlsParty(live, user))
+        return null;
+      if (LASTING_COMMANDS.has(info.commandType)) {
+        checkMayDecideFor(this.ctx, live, user, role, memberId);
+        return null;
+      }
+      return checkMayOrder(this.ctx, live, user, role, memberId, 'act');
     }
     checkMayActForParty(this.ctx, live, user, role);
-    if (!this.ctx.tables.isRefereed(live.tableId)) return;
+    if (!this.ctx.tables.isRefereed(live.tableId)) return null;
     const helperId = memberOf(command, info.helperField);
     if (helperId !== undefined) checkHelper(live.view, helperId);
     if (info.commandType === END_TACTICAL_TURN) {
       for (const endingId of turnsEndedTogether(live.view, live.ruleset, sessionPlays))
         checkHelper(live.view, endingId);
     }
+    return null;
   }
 
   /**
@@ -1798,6 +1833,11 @@ export class GameService {
       live.view,
     );
     const confusedTurnsField = confusedTurns.length === 0 ? {} : { confused_turns: confusedTurns };
+    if (actorId !== null) this.ctx.away.memberActed(live.tableId, actorId);
+    const standInField = {
+      ...(meta.forUserId == null ? {} : { for_user_id: meta.forUserId }),
+      ...(meta.stoodIn === undefined || meta.stoodIn.length === 0 ? {} : { stood_in: meta.stoodIn }),
+    };
     this.ctx.feed.append(live.tableId, {
       userId: meta.userId,
       visibility: hidden ? 'referees' : 'everyone',
@@ -1824,6 +1864,7 @@ export class GameService {
         ...arrivalField,
         ...hitPointsField,
         ...confusedTurnsField,
+        ...standInField,
       },
       referee: {
         kind: 'game',
@@ -1902,6 +1943,7 @@ export class GameService {
       this.live.delete(tableId);
       this.battle.forgetTable(tableId);
       this.tactical.forgetTable(tableId);
+      this.ctx.away.forgetTable(tableId);
       // A deletion that fails is remembered and tried again later (see BxapiJanitor).
       for (const row of this.ctx.db.all('SELECT id FROM saves WHERE table_id = ?', tableId)) {
         await this.ctx.janitor.remove('save', str(row, 'id'));

@@ -16,6 +16,7 @@ import type {
   OpenTacticalRoundResult,
   RefereeState,
   Role,
+  StoodIn,
   TacticalAreaResult,
   TacticalState,
   User,
@@ -30,7 +31,7 @@ import {
 } from '@bxvtt/shared/protocol';
 import { confusedTurns } from '@bxvtt/shared/text';
 import type { Context } from '../context';
-import { json, str } from '../db';
+import { json, str, strOrNull } from '../db';
 import { ApiError, parseBody } from '../errors';
 import { now } from '../ids';
 import { OPEN_TACTICAL_ROUND } from './classify';
@@ -211,6 +212,8 @@ interface Slot<T> {
 interface Stored {
   declarations: Record<string, TacticalDeclaration>;
   declaredBy: Record<string, string>;
+  /** The player that `declaredBy` stood in for. */
+  declaredFor: Record<string, string>;
 }
 
 /**
@@ -377,6 +380,7 @@ export class TacticalService {
     );
     const declarations: Record<string, TacticalDeclaration> = {};
     const declaredBy: Record<string, string> = {};
+    const declaredFor: Record<string, string> = {};
     const byMember = new Map(rows.map((row) => [str(row, 'member_id'), row]));
     for (const memberId of this.partyOnField(live)) {
       const row = byMember.get(memberId);
@@ -386,8 +390,10 @@ export class TacticalService {
       if (!parsed.success) continue;
       declarations[memberId] = { ...parsed.data, character_id: memberId } as TacticalDeclaration;
       declaredBy[memberId] = str(row, 'user_id');
+      const forUserId = strOrNull(row, 'for_user_id');
+      if (forUserId !== null) declaredFor[memberId] = forUserId;
     }
-    return { declarations, declaredBy };
+    return { declarations, declaredBy, declaredFor };
   }
 
   /** The declarations the server sends for a set of stored ones: those that declare something. */
@@ -416,7 +422,7 @@ export class TacticalService {
     let options: TacticalDeclarationPreview | null = null;
     let refusals: DeclarationRefusal[] = [];
     let turns: Record<string, TacticalTurnPreview> = {};
-    let stored: Stored = { declarations: {}, declaredBy: {} };
+    let stored: Stored = { declarations: {}, declaredBy: {}, declaredFor: {} };
     let previous: Record<string, TacticalDeclaration> = {};
     let sessionPlays: string[] = [];
     if (open) {
@@ -451,6 +457,7 @@ export class TacticalService {
       declared: Object.keys(stored.declarations),
       declarations: withoutHidden(stored.declarations, hidden),
       declared_by: withoutHidden(stored.declaredBy, hidden),
+      ...(Object.keys(stored.declaredFor).length === 0 ? {} : { declared_for: stored.declaredFor }),
       refusals,
       previous: withoutHidden(previous, hidden),
       turns,
@@ -604,11 +611,12 @@ export class TacticalService {
     memberId: string,
     declaration: TacticalDeclarationBody,
     userId: string,
+    forUserId: string | null = null,
   ): void {
     this.ctx.db.run(
       `INSERT OR REPLACE INTO tactical_declarations
-         (table_id, session_id, member_id, kind, round, declaration_json, user_id, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+         (table_id, session_id, member_id, kind, round, declaration_json, user_id, for_user_id, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       live.tableId,
       live.sessionId,
       memberId,
@@ -616,6 +624,7 @@ export class TacticalService {
       tacticalOf(live)?.round ?? 0,
       JSON.stringify(declaration),
       userId,
+      forUserId,
       now(),
     );
   }
@@ -624,11 +633,11 @@ export class TacticalService {
     if (!inTactical(live)) throw new ApiError('not_in_battle', "The party isn't in a battle.");
   }
 
-  private checkMember(live: LiveGame, user: User, role: Role, memberId: string): void {
+  private checkMember(live: LiveGame, user: User, role: Role, memberId: string): string | null {
     if (!this.partyOnField(live).includes(memberId)) {
       throw new ApiError('not_a_declarer', "That party member isn't on the battlefield and able to act.");
     }
-    checkMayOrder(this.ctx, live, user, role, memberId, 'declare');
+    return checkMayOrder(this.ctx, live, user, role, memberId, 'declare');
   }
 
   /**
@@ -649,14 +658,15 @@ export class TacticalService {
     memberId: string,
     declaration: TacticalDeclarationBody,
   ): Promise<TacticalState> {
+    this.ctx.away.ordered(tableId, user.id);
     return this.game.locked(tableId, async () => {
       const live = await this.game.require(tableId);
       this.requireTactical(live);
       if (tacticalOf(live)?.round_open === true) {
         throw new ApiError('not_a_declarer', 'The round is open, so nobody can declare for it.');
       }
-      this.checkMember(live, user, role, memberId);
-      this.write(live, 'stored', memberId, { ...declaration, character_id: memberId }, user.id);
+      const forUserId = this.checkMember(live, user, role, memberId);
+      this.write(live, 'stored', memberId, { ...declaration, character_id: memberId }, user.id, forUserId);
       await this.pushLocked(tableId);
       return this.stateOrInactive(live, role);
     });
@@ -671,6 +681,7 @@ export class TacticalService {
    * @param memberId - The member.
    */
   async clear(tableId: string, user: User, role: Role, memberId: string): Promise<TacticalState> {
+    this.ctx.away.ordered(tableId, user.id);
     return this.game.locked(tableId, async () => {
       const live = await this.game.require(tableId);
       this.requireTactical(live);
@@ -710,7 +721,8 @@ export class TacticalService {
       this.game.checkRevision(live, expectedRevision, user.id);
       this.requireTactical(live);
       checkMayActForParty(this.ctx, live, user, role);
-      const send = this.outgoing(this.read(live, 'stored'));
+      const stored = this.read(live, 'stored');
+      const send = this.outgoing(stored);
       const command = { command_type: OPEN_TACTICAL_ROUND, declarations: send };
       const outcome: CommandOutcome = await this.game.executeLocked(live, command, requestId, user.id);
       if (outcome.accepted) {
@@ -721,6 +733,11 @@ export class TacticalService {
           commandType: OPEN_TACTICAL_ROUND,
           class: 'battle',
           actorId: null,
+          stoodIn: send.flatMap(({ character_id: id }): StoodIn[] => {
+            const forUserId = stored.declaredFor[id];
+            if (forUserId === undefined) return [];
+            return [{ member_id: id, user_id: stored.declaredBy[id] ?? user.id, for_user_id: forUserId }];
+          }),
         });
       } else {
         if (outcome.view !== undefined) live.view = outcome.view;

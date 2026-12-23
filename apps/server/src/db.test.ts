@@ -7,8 +7,14 @@ import { USER_COLORS } from '@bxvtt/shared/protocol';
 import { Database, SCHEMA_VERSION } from './db';
 import { standardRuleset } from './rulesets';
 
-/** Takes out what layout version 17 added. */
-const UNDO_VERSION_17 = `
+/** Takes out what layout version 18 added. */
+const UNDO_VERSION_18 = `
+  ALTER TABLE declarations DROP COLUMN for_user_id;
+  ALTER TABLE tactical_declarations DROP COLUMN for_user_id;
+`;
+
+/** Takes a new database back to layout version 16, before the adventures that belong to a person. */
+const UNDO_VERSION_17 = `${UNDO_VERSION_18}
   DROP INDEX tables_by_adventure;
   DROP TABLE personal_adventures;
 `;
@@ -421,6 +427,26 @@ describe('the database layout', () => {
     expect(db.get('SELECT adventure_id FROM tables')).toEqual({ adventure_id: 'builtin-barrow' });
     expect(db.all('SELECT id FROM adventures')).toEqual([{ id: 'adv_1' }]);
     expect(db.all('SELECT * FROM personal_adventures')).toEqual([]);
+    db.close();
+  });
+
+  it('adds whom a declaration is for to a version 17 database, and keeps its declarations', () => {
+    new Database(dir).close();
+    const raw = new DatabaseSync(join(dir, 'bxvtt.db'));
+    raw.exec(`${UNDO_VERSION_18}
+      INSERT INTO users (id, name, color, token_hash, created_at) VALUES ('usr_1', 'Rhea', '#e69f00', 'h', 'now');
+      INSERT INTO tables (id, name, invite_code, created_by, created_at, party_control, auto_resolve, autosave)
+        VALUES ('tbl_1', 'Barrow', 'code', 'usr_1', 'now', 'anyone', 1, 1);
+      INSERT INTO declarations (table_id, session_id, member_id, round, declaration_json, user_id, updated_at)
+        VALUES ('tbl_1', 'ses_1', 'character-0001', 0, '{}', 'usr_1', 'now');
+      PRAGMA user_version = 17;`);
+    raw.close();
+    const db = new Database(dir);
+    expect(db.get('PRAGMA user_version')).toEqual({ user_version: SCHEMA_VERSION });
+    expect(db.get('SELECT user_id, for_user_id FROM declarations')).toEqual({
+      user_id: 'usr_1',
+      for_user_id: null,
+    });
     db.close();
   });
 

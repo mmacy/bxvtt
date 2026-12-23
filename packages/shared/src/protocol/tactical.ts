@@ -167,6 +167,11 @@ export const TacticalState = z.object({
   /** Who stored each declaration, by member ID. */
   declared_by: z.record(z.string(), UserId),
   /**
+   * Whom each declaration was made for, by member ID, when someone other than the member's player made it in a game with
+   * no referee. Missing when nobody stood in for anyone.
+   */
+  declared_for: z.record(z.string(), UserId).optional(),
+  /**
    * Between rounds, why bxapi would refuse the stored declarations, from its command preview of
    * `declare_tactical_round` built from them. Empty when it would accept them, when none is stored, and when the
    * preview failed. A refused declaration stays stored, because the player can change it. After a refused opening,

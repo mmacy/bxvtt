@@ -285,6 +285,11 @@ function replaceUserReferences(db: Database, userId: string): Omit<ReplacedRefer
         ids,
       );
     if (declared > 0) declarations.push(table);
+    for (const declared of ['declarations', 'tactical_declarations'])
+      db.runNamed(
+        `UPDATE ${declared} SET for_user_id = :former WHERE table_id = :table AND for_user_id = :id`,
+        ids,
+      );
     db.runNamed('UPDATE saves SET created_by = :former WHERE table_id = :table AND created_by = :id', ids);
     db.runNamed(
       'UPDATE annotations SET author_id = :former WHERE table_id = :table AND author_id = :id',

@@ -63,6 +63,11 @@ export class TableConnection {
   private attempt = 0;
   private stopped = false;
   private lastFeedSeqValue: number | null = null;
+  private userId: string | null = null;
+  /** When the person last did something in this tab, or `null` when nobody calls {@link noteInput}. */
+  private lastInputAt: number | null = null;
+  /** Whether the server counts the person as away until they do something. */
+  private awayUntilInput = false;
 
   /**
    * @param options - The server URL, the token, the table, and timing options.
@@ -186,6 +191,18 @@ export class TableConnection {
     this.send({ type: 'ping', ...ping });
   }
 
+  /**
+   * Notes that the person moved the pointer, pressed a key, or touched the page. Each heartbeat then says how long ago
+   * that was, so call this once when the page opens too. When the server counts the person as away, the connection tells
+   * it at once.
+   */
+  noteInput(): void {
+    this.lastInputAt = Date.now();
+    if (!this.awayUntilInput) return;
+    this.awayUntilInput = false;
+    this.sendHeartbeat();
+  }
+
   /** Asks the server for a new snapshot. */
   resync(): void {
     this.send(
@@ -256,6 +273,12 @@ export class TableConnection {
   }
 
   private handleMessage(message: ServerMessage): void {
+    if (message.type === 'snapshot') this.userId = message.user.id;
+    if (message.type === 'snapshot' || message.type === 'presence') {
+      this.awayUntilInput = (message.presence.away ?? []).some(
+        (person) => person.user_id === this.userId && !person.stepped_away,
+      );
+    }
     if (message.type === 'snapshot') {
       this.attempt = 0;
       this.setStatus('open');
@@ -274,6 +297,13 @@ export class TableConnection {
     if (this.socket !== null && this.status === 'open') this.socket.send(JSON.stringify(message));
   }
 
+  private sendHeartbeat(): void {
+    this.send({
+      type: 'heartbeat',
+      ...(this.lastInputAt === null ? {} : { idle_ms: Math.max(0, Date.now() - this.lastInputAt) }),
+    });
+  }
+
   private startHeartbeat(): void {
     this.heartbeatTimer = setInterval(() => {
       if (this.socket === null) return;
@@ -281,8 +311,7 @@ export class TableConnection {
         this.socket.close(4000);
         return;
       }
-      if (this.status === 'open')
-        this.socket.send(JSON.stringify({ type: 'heartbeat' } satisfies ClientMessage));
+      this.sendHeartbeat();
     }, this.options.heartbeatMs);
   }
 

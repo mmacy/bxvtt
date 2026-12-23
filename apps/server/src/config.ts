@@ -1,6 +1,8 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import type { Clock } from './util';
+import { SYSTEM_CLOCK } from './util';
 
 /** Limits for one kind of request from one network address: `capacity` requests per `windowMs`. */
 export interface RateLimit {
@@ -42,6 +44,8 @@ export interface Config {
    * server logs an error and sends nothing.
    */
   throwOnRefereeData: boolean;
+  /** The clock that decides who is away from a game with no referee. A test passes one that it moves by hand. */
+  clock: Clock;
   /**
    * Rate limits. `createUser`, `join`, `failedAuth`, and `failedHostKey` count requests per network address (an
    * IPv6 address counts by its /64 prefix). `userWrites` counts every request that changes something,
@@ -186,6 +190,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     allowCharacterSeeds: env.BXVTT_ALLOW_CHARACTER_SEEDS === 'true',
     allowGameSeeds: env.BXVTT_ALLOW_GAME_SEEDS === 'true',
     throwOnRefereeData: false,
+    clock: SYSTEM_CLOCK,
     rateLimits: {
       createUser: { capacity: 10 * relax, windowMs: 10 * 60_000 },
       join: { capacity: 20 * relax, windowMs: 10 * 60_000 },

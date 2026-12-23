@@ -1,0 +1,547 @@
+import type { FastifyInstance } from 'fastify';
+import type { WebSocket } from 'ws';
+import { z } from 'zod';
+import type { Presence } from '@bxvtt/shared/protocol';
+import { membersOrderedBy, orderedBy, SetAwayRequest } from '@bxvtt/shared/protocol';
+import { joinList } from '@bxvtt/shared/text';
+import type { Context } from './context';
+import { str } from './db';
+import { notFound, parseBody } from './errors';
+import { readSeats } from './game/seats';
+import type { LiveGame } from './game/service';
+
+/** How long a person may have no connection before they are away. */
+export const GONE_MS = 30_000;
+/** How long a person may do nothing, while the game waits for them, before they are away. */
+export const IDLE_MS = 2 * 60_000;
+/** How long a round waits for a member whose player is here before anyone here may give the member's orders. */
+export const LONG_WAIT_MS = 5 * 60_000;
+/** The feed gets at most one line that a person is away, and one that they are back, in this time. */
+export const LINE_GAP_MS = 2 * 60_000;
+/** How often the server looks for people who have become away. */
+const SWEEP_MS = 1000;
+/**
+ * Two reports of the same input differ by the time each took to arrive, so an input counts as a new one only when it is
+ * this much later than the last.
+ */
+const SAME_INPUT_MS = 2000;
+
+/** What the server knows of one member of a game, in memory. */
+interface Person {
+  /** When the server last heard from any of the person's browsers. */
+  heardAt: number;
+  /** When the person last did something, as far as their browsers reported. */
+  inputAt: number;
+  /** When each open tab last reported the person's input. */
+  tabs: Map<WebSocket, number>;
+  /** When the person chose to step away, or `null`. */
+  steppedAt: number | null;
+  /** When the person became away because the game waited and they did nothing, or `null`. Only new input ends it. */
+  idleAt: number | null;
+  /** When the person became away, for any reason, or `null` while they are here. */
+  awaySince: number | null;
+  /** Whether the feed last said that the person is away. */
+  toldAway: boolean;
+  /** When the feed last said that the person is away, and that they are back. */
+  lineAt: { member_away: number; member_back: number };
+}
+
+/** A member whom the round waits for, and whose player is here. */
+interface Wait {
+  since: number;
+  /** Whether the round has waited so long that anyone here may give the member's orders until it ends. */
+  long: boolean;
+}
+
+/** What the server knows of the people in one game. */
+interface GamePeople {
+  people: Map<string, Person>;
+  /** The round that `waits` is about. */
+  round: string | null;
+  waits: Map<string, Wait>;
+  /** What the members were last sent. */
+  sent: string;
+}
+
+/** The members whom the open round waits for. */
+interface OpenRound {
+  /** Tells this round from every other one. */
+  key: string;
+  /** Whether the battle is on a grid. */
+  grid: boolean;
+  waitsFor: string[];
+  /** Who saved each stored declaration, by member. */
+  declaredBy: Record<string, string>;
+}
+
+/** The open round of a game, or `null` when no round is open. */
+function openRound(ctx: Context, live: LiveGame): OpenRound | null {
+  const encounter = live.view.encounter;
+  const tactical = live.mode === 'tactical' ? encounter?.tactical : null;
+  if (tactical != null) {
+    if (!tactical.round_open) return null;
+    const key = `${live.sessionId}#grid#${tactical.round}`;
+    return { key, grid: true, waitsFor: tactical.acting, declaredBy: {} };
+  }
+  const waiting = ctx.game.battle.waiting(live);
+  if (waiting === null) return null;
+  return { key: `${live.sessionId}#${encounter?.battle_round ?? 0}`, grid: false, ...waiting };
+}
+
+/**
+ * Decides who is away from each game with no referee, so that nobody's absence stops it. A person is away when they
+ * chose to step away, when the server has heard nothing from their browsers for {@link GONE_MS}, or when the game waits
+ * for them and they have done nothing for {@link IDLE_MS}. A person who is alone in a game is never away.
+ *
+ * It also times how long a round has waited for a member whose player is here. After {@link LONG_WAIT_MS}, anyone here
+ * may give that member's orders until the round ends.
+ *
+ * The server holds all of this in memory. After a restart it has heard from nobody, and the times count from its start.
+ * A refereed table has no part in it.
+ */
+export class AwayService {
+  private readonly games = new Map<string, GamePeople>();
+  private readonly startedAt: number;
+  private readonly stopSweep: () => void;
+
+  /**
+   * @param ctx - The server's services.
+   */
+  constructor(private readonly ctx: Context) {
+    this.startedAt = this.now();
+    this.stopSweep = ctx.config.clock.every(SWEEP_MS, () => this.sweep());
+  }
+
+  /** Stops looking for people who have become away. */
+  close(): void {
+    this.stopSweep();
+  }
+
+  /**
+   * Notes that a person opened a connection. Their browser's return ends an absence that began when it went.
+   *
+   * @param tableId - The table.
+   * @param userId - The person.
+   * @param socket - The connection.
+   */
+  connected(tableId: string, userId: string, socket: WebSocket): void {
+    const person = this.person(tableId, userId);
+    if (person === null) return;
+    const now = this.now();
+    if (this.gone(person)) {
+      person.inputAt = now;
+      person.idleAt = null;
+    }
+    person.heardAt = now;
+    person.tabs.set(socket, now);
+  }
+
+  /**
+   * Notes that a connection closed.
+   *
+   * @param tableId - The table.
+   * @param userId - The person.
+   * @param socket - The connection.
+   * @param answered - Whether the browser closed the connection itself, so it was there until now.
+   */
+  disconnected(tableId: string, userId: string, socket: WebSocket, answered: boolean): void {
+    const person = this.games.get(tableId)?.people.get(userId);
+    if (person === undefined) return;
+    person.tabs.delete(socket);
+    if (answered) person.heardAt = this.now();
+  }
+
+  /**
+   * Notes that a person's browser answered.
+   *
+   * @param tableId - The table.
+   * @param userId - The person.
+   */
+  heard(tableId: string, userId: string): void {
+    const person = this.person(tableId, userId);
+    if (person !== null) person.heardAt = this.now();
+  }
+
+  /**
+   * Notes how long ago a person last did something in one tab, and tells the game when that ends their absence.
+   *
+   * @param tableId - The table.
+   * @param userId - The person.
+   * @param socket - The tab's connection.
+   * @param idleMs - The time since the last input in the tab. A browser that doesn't say counts as one in use.
+   */
+  reported(tableId: string, userId: string, socket: WebSocket, idleMs = 0): void {
+    const person = this.person(tableId, userId);
+    if (person === null) return;
+    const now = this.now();
+    person.heardAt = now;
+    person.tabs.set(socket, now);
+    if (now - idleMs > person.inputAt + SAME_INPUT_MS) {
+      person.inputAt = now - idleMs;
+      person.idleAt = null;
+    }
+    this.update(tableId);
+  }
+
+  /**
+   * Notes that a person sent an order, which shows that they are here. It runs before the order waits for the table's
+   * lock, so a person who returns wins over an order that someone else sent for their character and that still waits.
+   *
+   * @param tableId - The table.
+   * @param userId - The person.
+   */
+  ordered(tableId: string, userId: string): void {
+    const person = this.person(tableId, userId);
+    if (person === null) return;
+    person.heardAt = person.inputAt = this.now();
+    person.idleAt = null;
+  }
+
+  /**
+   * Notes that a member carried out an order, so the round's wait for them starts again. A wait that has already opened
+   * the member's orders to everyone stays open until the round ends.
+   *
+   * @param tableId - The table.
+   * @param memberId - The party member.
+   */
+  memberActed(tableId: string, memberId: string): void {
+    const waits = this.games.get(tableId)?.waits;
+    if (waits?.get(memberId)?.long === false) waits.delete(memberId);
+  }
+
+  /**
+   * Marks a person as having stepped away, or as back.
+   *
+   * @param tableId - The game.
+   * @param userId - The person.
+   * @param away - Whether they step away.
+   */
+  step(tableId: string, userId: string, away: boolean): void {
+    this.ordered(tableId, userId);
+    const person = this.person(tableId, userId);
+    if (person === null) return;
+    person.steppedAt = away ? (person.steppedAt ?? this.now()) : null;
+    this.update(tableId);
+  }
+
+  /**
+   * Whether a person is away. Call {@link update} first.
+   *
+   * @param tableId - The table.
+   * @param userId - The person.
+   */
+  isAway(tableId: string, userId: string): boolean {
+    return this.games.get(tableId)?.people.get(userId)?.awaySince != null;
+  }
+
+  /**
+   * Whether a person chose to step away and hasn't come back. They give no orders for anyone else until they do. Call
+   * {@link update} first.
+   *
+   * @param tableId - The table.
+   * @param userId - The person.
+   */
+  steppedAway(tableId: string, userId: string): boolean {
+    return this.games.get(tableId)?.people.get(userId)?.steppedAt != null;
+  }
+
+  /**
+   * Whether the round has waited so long for a member that anyone here may give their orders. Call {@link update} first.
+   *
+   * @param tableId - The table.
+   * @param memberId - The party member.
+   */
+  waitedLong(tableId: string, memberId: string): boolean {
+    return this.longWaits(tableId).includes(memberId);
+  }
+
+  /**
+   * The people who are here, and so count toward an agreement: every member of the game who isn't away.
+   *
+   * @param tableId - The game.
+   * @returns Their user IDs, in the order they joined.
+   */
+  here(tableId: string): string[] {
+    this.update(tableId);
+    return this.members(tableId)
+      .map((member) => member.id)
+      .filter((id) => !this.isAway(tableId, id));
+  }
+
+  /**
+   * Who is connected to a table and, in a game with no referee, who is away.
+   *
+   * @param tableId - The table.
+   */
+  presence(tableId: string): Presence {
+    const online = this.ctx.hub.presence(tableId);
+    if (this.ctx.tables.isRefereed(tableId)) return online;
+    this.compute(tableId);
+    return { ...online, ...this.absences(tableId) };
+  }
+
+  /**
+   * Sends the presence to everyone at a table after a person connected or left.
+   *
+   * @param tableId - The table.
+   */
+  announce(tableId: string): void {
+    this.ctx.hub.broadcast(tableId, { type: 'presence', presence: this.presence(tableId) });
+    const game = this.games.get(tableId);
+    if (game === undefined) return;
+    game.sent = JSON.stringify(this.absences(tableId));
+    this.tell(tableId, game);
+  }
+
+  /**
+   * Works out who is away now, and tells the members of the game when that changed.
+   *
+   * @param tableId - The table. Nothing happens at a refereed one.
+   */
+  update(tableId: string): void {
+    if (this.ctx.tables.isRefereed(tableId)) return;
+    const game = this.compute(tableId);
+    if (JSON.stringify(this.absences(tableId)) === game.sent) this.tell(tableId, game);
+    else this.announce(tableId);
+  }
+
+  /**
+   * Forgets a person who left a game, so they start afresh if they join it again.
+   *
+   * @param tableId - The table.
+   * @param userId - The person.
+   */
+  forgetMember(tableId: string, userId: string): void {
+    this.games.get(tableId)?.people.delete(userId);
+  }
+
+  /**
+   * Forgets a table that was deleted.
+   *
+   * @param tableId - The table.
+   */
+  forgetTable(tableId: string): void {
+    this.games.delete(tableId);
+  }
+
+  private now(): number {
+    return this.ctx.config.clock.now();
+  }
+
+  /** Looks at every game that has someone to tell. */
+  private sweep(): void {
+    for (const tableId of this.ctx.hub.tables()) {
+      try {
+        this.update(tableId);
+      } catch (error) {
+        this.ctx.log.error({ err: error, table: tableId }, 'could not work out who is away');
+      }
+    }
+  }
+
+  private members(tableId: string): { id: string; joinedAt: number }[] {
+    return this.ctx.db
+      .all('SELECT user_id, joined_at FROM members WHERE table_id = ? ORDER BY joined_at, rowid', tableId)
+      .map((row) => ({ id: str(row, 'user_id'), joinedAt: Date.parse(str(row, 'joined_at')) }));
+  }
+
+  private game(tableId: string): GamePeople {
+    let game = this.games.get(tableId);
+    if (game === undefined) {
+      game = { people: new Map(), round: null, waits: new Map(), sent: '' };
+      this.games.set(tableId, game);
+    }
+    return game;
+  }
+
+  /** What the server knows of a member of a game, or `null` for anyone else and at a refereed table. */
+  private person(tableId: string, userId: string): Person | null {
+    if (this.ctx.tables.isRefereed(tableId)) return null;
+    const known = this.games.get(tableId)?.people.get(userId);
+    if (known !== undefined) return known;
+    const member = this.members(tableId).find((each) => each.id === userId);
+    return member === undefined ? null : this.add(tableId, member);
+  }
+
+  private add(tableId: string, member: { id: string; joinedAt: number }): Person {
+    // The server has no word of the person since it started, or since they joined, so their time starts there.
+    const from = Math.max(this.startedAt, member.joinedAt);
+    const person: Person = {
+      heardAt: from,
+      inputAt: from,
+      tabs: new Map(),
+      steppedAt: null,
+      idleAt: null,
+      awaySince: null,
+      toldAway: false,
+      lineAt: { member_away: -Infinity, member_back: -Infinity },
+    };
+    this.game(tableId).people.set(member.id, person);
+    return person;
+  }
+
+  private gone(person: Person): boolean {
+    return this.now() - person.heardAt >= GONE_MS;
+  }
+
+  /** Whether every open tab has reported that the person did nothing for {@link IDLE_MS}. */
+  private idle(person: Person): boolean {
+    const reports = [...person.tabs.values()];
+    return reports.length > 0 && reports.every((at) => at - person.inputAt >= IDLE_MS);
+  }
+
+  /** Works out who is away and how long the round has waited, and tells nobody. */
+  private compute(tableId: string): GamePeople {
+    const game = this.game(tableId);
+    const now = this.now();
+    const members = this.members(tableId);
+    const people = new Map(
+      members.map((member) => [member.id, game.people.get(member.id) ?? this.add(tableId, member)]),
+    );
+    game.people = people;
+    if (people.size < 2) {
+      for (const person of people.values()) person.steppedAt = person.idleAt = null;
+      game.waits.clear();
+    } else {
+      const here = new Set<string>();
+      for (const [id, person] of people)
+        if (person.steppedAt === null && person.idleAt === null && !this.gone(person)) here.add(id);
+      this.computeWaits(tableId, game, here, now);
+    }
+    for (const person of people.values()) {
+      const since = [
+        ...(person.steppedAt === null ? [] : [person.steppedAt]),
+        ...(person.idleAt === null ? [] : [person.idleAt]),
+        ...(people.size > 1 && this.gone(person) ? [person.heardAt + GONE_MS] : []),
+      ];
+      person.awaySince = since.length === 0 ? null : (person.awaySince ?? Math.min(...since));
+    }
+    return game;
+  }
+
+  /**
+   * Marks the people the open round waits for who have done nothing, and times the wait for the others.
+   *
+   * Without a grid, the round waits for a person when a member of theirs has no declaration that bxapi would accept, and
+   * someone else who is here has declared for all of theirs. On a grid it waits for a person whose member is acting,
+   * while someone else is here.
+   *
+   * @param here - The people who aren't away. A person who becomes away leaves it.
+   */
+  private computeWaits(tableId: string, game: GamePeople, here: Set<string>, now: number): void {
+    const live = this.ctx.game.held(tableId);
+    const round = live === null ? null : openRound(this.ctx, live);
+    if (live === null || round === null || game.round !== round.key) game.waits.clear();
+    game.round = round?.key ?? null;
+    if (live === null || round === null) return;
+    const seats = readSeats(this.ctx.db, tableId, live.sessionId);
+    const players = new Map(round.waitsFor.map((id) => [id, orderedBy(live.view, seats, id)]));
+    const undecided = new Set(players.values());
+    const waitsForPerson = (userId: string) =>
+      undecided.has(userId) && [...here].some((id) => id !== userId && (round.grid || !undecided.has(id)));
+    // The longest idle first, so that of two people who wait for each other, one stays.
+    const idle = [...here]
+      .flatMap((id) => {
+        const person = game.people.get(id);
+        return person !== undefined && this.idle(person) ? [{ id, person }] : [];
+      })
+      .sort((a, b) => a.person.inputAt - b.person.inputAt);
+    for (const { id, person } of idle) {
+      if (!waitsForPerson(id)) continue;
+      person.idleAt = now;
+      here.delete(id);
+    }
+    for (const [memberId, wait] of game.waits) {
+      const player = players.get(memberId) ?? null;
+      if (!wait.long && (player === null || !here.has(player))) game.waits.delete(memberId);
+    }
+    for (const [memberId, player] of players) {
+      if (player === null || !here.has(player)) continue;
+      const wait = game.waits.get(memberId);
+      if (wait !== undefined) wait.long ||= now - wait.since >= LONG_WAIT_MS;
+      else if (waitsForPerson(player)) game.waits.set(memberId, { since: now, long: false });
+    }
+  }
+
+  /** The members whose orders anyone here may give because the round has waited so long. */
+  private longWaits(tableId: string): string[] {
+    const long = [...(this.games.get(tableId)?.waits ?? [])].flatMap(([id, wait]) => (wait.long ? [id] : []));
+    const live = this.ctx.game.held(tableId);
+    const round = live === null || long.length === 0 ? null : openRound(this.ctx, live);
+    if (live === null || round === null) return [];
+    const seats = readSeats(this.ctx.db, tableId, live.sessionId);
+    // A declaration that the member's own player made, and that bxapi would accept, ends the wait.
+    return long.filter(
+      (id) =>
+        round.waitsFor.includes(id) ||
+        (round.declaredBy[id] !== undefined && round.declaredBy[id] !== orderedBy(live.view, seats, id)),
+    );
+  }
+
+  /** The parts of the presence that only a game with no referee has, as last worked out. */
+  private absences(tableId: string): Required<Pick<Presence, 'away' | 'long_waits'>> {
+    return {
+      away: [...(this.games.get(tableId)?.people ?? [])].flatMap(([id, person]) =>
+        person.awaySince === null
+          ? []
+          : [
+              {
+                user_id: id,
+                since: new Date(person.awaySince).toISOString(),
+                stepped_away: person.steppedAt !== null,
+              },
+            ],
+      ),
+      long_waits: this.longWaits(tableId),
+    };
+  }
+
+  /**
+   * Writes a line in the feed for each person who became away or came back since the last line about them. Someone whose
+   * connection comes and goes gets one line of each kind in {@link LINE_GAP_MS}, and the last line is always true in the
+   * end, because a line that came too soon is written later if it still holds.
+   */
+  private tell(tableId: string, game: GamePeople): void {
+    const live = this.ctx.game.held(tableId);
+    if (live === null || live.ended) return;
+    const now = this.now();
+    for (const [id, person] of game.people) {
+      const away = person.awaySince !== null;
+      const code = away ? 'member_away' : 'member_back';
+      if (away === person.toldAway || now - person.lineAt[code] < LINE_GAP_MS) continue;
+      person.toldAway = away;
+      person.lineAt[code] = now;
+      const params: Record<string, string> = { user_id: id };
+      if (away) {
+        const ordered = membersOrderedBy(live.view, readSeats(this.ctx.db, tableId, live.sessionId), id);
+        const names = live.view.party
+          .filter((member) => ordered.includes(member.id) && !member.conditions.includes('dead'))
+          .map((member) => member.name);
+        if (names.length > 0) params.characters = joinList(names);
+      }
+      this.ctx.feed.system(tableId, id, code, params);
+    }
+  }
+}
+
+/** The path parameters of a table route. */
+const TableParams = z.object({ tableId: z.string() });
+
+/**
+ * Registers `PUT /api/tables/{table_id}/away`, with which a member of a game with no referee steps away or comes back.
+ *
+ * @param app - The Fastify instance.
+ * @param ctx - The server's services.
+ */
+export function registerAwayRoutes(app: FastifyInstance, ctx: Context): void {
+  app.put('/api/tables/:tableId/away', async (request) => {
+    const { tableId } = TableParams.parse(request.params);
+    const user = ctx.auth.user(request);
+    ctx.tables.requireMember(tableId, user);
+    // Nobody stands in for a person at a refereed table, because a referee gives any member's orders.
+    if (ctx.tables.isRefereed(tableId)) notFound('game', tableId);
+    const { away } = parseBody(SetAwayRequest, request);
+    ctx.away.step(tableId, user.id, away);
+    return ctx.away.presence(tableId);
+  });
+}

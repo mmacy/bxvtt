@@ -56,9 +56,16 @@ export const AuthMessage = z.strictObject({
   feed_after: z.number().int().min(0).optional(),
 });
 
-/** A keepalive. The server answers with its own `heartbeat`. Send one every 20 seconds. */
+/**
+ * A keepalive. The server answers with its own `heartbeat`. Send one every 20 seconds.
+ *
+ * `idle_ms` is the time in milliseconds since the person last moved the pointer, pressed a key, or touched the page in
+ * this tab. A game with no referee uses it to tell who is away. A tab that leaves it out counts as one in use. When the
+ * presence lists the person as away, send a heartbeat as soon as they do something.
+ */
 export const ClientHeartbeatMessage = z.strictObject({
   type: z.literal('heartbeat'),
+  idle_ms: z.number().int().min(0).optional(),
 });
 
 /** A map ping, which the server sends on to every member of the table. */
@@ -82,9 +89,39 @@ export const ClientMessage = z.discriminatedUnion('type', [
 /** Every message a client may send. */
 export type ClientMessage = z.infer<typeof ClientMessage>;
 
-/** Who is connected to the table now. */
+/** A member of a game with no referee who is away, so the members who are here may give their characters' orders. */
+export const AwayPerson = z.object({
+  user_id: UserId,
+  /** When the person became away. */
+  since: Timestamp,
+  /**
+   * Whether the person chose to step away. Only `PUT /api/tables/{table_id}/away` ends that. Otherwise the person's next
+   * input ends the absence, or their browser's return.
+   */
+  stepped_away: z.boolean(),
+});
+/** A member of a game with no referee who is away. */
+export type AwayPerson = z.infer<typeof AwayPerson>;
+
+/** Body of `PUT /api/tables/{table_id}/away`: `true` to step away from the game, and `false` to come back. */
+export const SetAwayRequest = z.strictObject({ away: z.boolean() });
+/** Body of `PUT /api/tables/{table_id}/away`. */
+export type SetAwayRequest = z.infer<typeof SetAwayRequest>;
+
+/** Who is connected to the table now and, in a game with no referee, who is away. */
 export const Presence = z.object({
   online: z.array(UserId),
+  /**
+   * The members who are away. Only a game with no referee has it. A person isn't away as soon as their connection ends,
+   * so someone can be in neither list, and a connected person can be away.
+   */
+  away: z.array(AwayPerson).optional(),
+  /**
+   * The party members for whom the open battle round has waited so long that anyone here may give their orders, although
+   * their player isn't away. A member stays in the list until the round ends or their player declares for them. Only a
+   * game with no referee has it.
+   */
+  long_waits: z.array(z.string()).optional(),
 });
 /** Who is connected to the table now. */
 export type Presence = z.infer<typeof Presence>;
@@ -118,7 +155,7 @@ export const SnapshotMessage = z.object({
   rejoin_requests: z.array(RejoinRequestSummary).optional(),
 });
 
-/** Who is connected changed. */
+/** Who is connected changed or, in a game with no referee, who is away or which members the round has waited for. */
 export const PresenceMessage = z.object({ type: z.literal('presence'), presence: Presence });
 
 /** The table's members, settings, roster, or game summary changed. */

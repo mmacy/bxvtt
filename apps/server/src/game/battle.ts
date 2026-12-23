@@ -10,11 +10,13 @@ import type {
   ResolveRoundResult,
   Role,
   RoundProjection,
+  StoodIn,
   User,
 } from '@bxvtt/shared/protocol';
 import {
   CheckDeclarationRequest,
   DeclarationBody,
+  HoldForAwayRequest,
   PreviewCandidatesRequest,
   ResolveRoundRequest,
   SaveDeclarationRequest,
@@ -26,13 +28,13 @@ import type {
   PreviewCandidatesResult,
 } from '@bxvtt/shared/protocol';
 import type { Context } from '../context';
-import { json, str } from '../db';
-import { ApiError, parseBody } from '../errors';
+import { json, str, strOrNull } from '../db';
+import { ApiError, notFound, parseBody } from '../errors';
 import { now } from '../ids';
 import { RESOLVE_ROUND } from './classify';
 import type { PreviewVisibility } from './companions';
 import { hiddenCompanions, playerRefusals, withoutHidden } from './companions';
-import { checkMayActForParty, checkMayOrder } from './authority';
+import { checkHere, checkMayActForParty, checkMayOrder, membersOfNobodyHere } from './authority';
 import { inTactical } from './tactical';
 import { attributeRefusals, previewRefusals } from './refusals';
 import type { GameService, LiveGame } from './service';
@@ -194,10 +196,12 @@ export class BattleService {
   private stored(live: LiveGame): {
     declarations: Record<string, BattleDeclaration>;
     declaredBy: Record<string, string>;
+    declaredFor: Record<string, string>;
   } {
     const declarers = live.view.encounter?.declarers ?? [];
     const declarations: Record<string, BattleDeclaration> = {};
     const declaredBy: Record<string, string> = {};
+    const declaredFor: Record<string, string> = {};
     for (const row of this.ctx.db.all(
       'SELECT * FROM declarations WHERE table_id = ? AND session_id = ? AND round = ?',
       live.tableId,
@@ -212,8 +216,31 @@ export class BattleService {
       if (!parsed.success) continue;
       declarations[memberId] = { ...parsed.data, character_id: memberId } as BattleDeclaration;
       declaredBy[memberId] = str(row, 'user_id');
+      const forUserId = strOrNull(row, 'for_user_id');
+      if (forUserId !== null) declaredFor[memberId] = forUserId;
     }
-    return { declarations, declaredBy };
+    return { declarations, declaredBy, declaredFor };
+  }
+
+  /**
+   * The members whom the round waits for, from what the server holds in memory: those with no declaration, and those
+   * whose stored one bxapi's last preview refused.
+   *
+   * @param live - The game.
+   * @returns The members, and who saved each stored declaration, or `null` when no round takes declarations.
+   */
+  waiting(live: LiveGame): { waitsFor: string[]; declaredBy: Record<string, string> } | null {
+    if (!inBattle(live)) return null;
+    const { declarations, declaredBy } = this.stored(live);
+    const preview = this.previews.referee.get(live.tableId);
+    const refusals = preview?.key === this.previewKey(live, this.plan(live)) ? preview.refusals : [];
+    const refused = new Set(refusals.map((refusal) => refusal.member_id));
+    return {
+      waitsFor: (live.view.encounter?.declarers ?? []).filter(
+        (memberId) => declarations[memberId] === undefined || refused.has(memberId),
+      ),
+      declaredBy,
+    };
   }
 
   /**
@@ -353,7 +380,7 @@ export class BattleService {
     // Read before the preview waits, so the state's revision is the one the rest of it describes.
     const revision = live.revision;
     const declarers = live.view.encounter?.declarers ?? [];
-    const { declarations, declaredBy } = this.stored(live);
+    const { declarations, declaredBy, declaredFor } = this.stored(live);
     const declared = declarers.filter((memberId) => declarations[memberId] !== undefined);
     const plan = this.plan(live);
     const failed = this.failures.get(live.tableId);
@@ -367,6 +394,7 @@ export class BattleService {
       declared,
       declarations,
       declared_by: declaredBy,
+      ...(Object.keys(declaredFor).length === 0 ? {} : { declared_for: declaredFor }),
       refusals: preview?.refusals ?? [],
       projection: preview?.projection ?? null,
       preview_unavailable: preview?.failedAt != null,
@@ -504,31 +532,104 @@ export class BattleService {
     round: number | undefined,
     requestId: string,
   ): Promise<DeclarationsState> {
+    this.ctx.away.ordered(tableId, user.id);
     return this.game.locked(tableId, async () => {
       const live = await this.requireBattle(tableId);
-      if (round !== undefined && round !== roundOf(live))
-        throw new ApiError('revision_conflict', 'The round resolved before the declaration arrived.', {
-          revision: live.revision,
-        });
-      this.checkMember(live, user, role, memberId);
-      const stored = { ...declaration, character_id: memberId };
-      this.ctx.db.run(
-        `INSERT OR REPLACE INTO declarations (table_id, session_id, member_id, round, declaration_json, user_id, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        tableId,
-        live.sessionId,
-        memberId,
-        roundOf(live),
-        JSON.stringify(stored),
-        user.id,
-        now(),
-      );
-      await this.pushLocked(tableId);
-      if (this.ctx.tables.settings(tableId).auto_resolve && (await this.readyToResolve(live))) {
-        await this.autoResolveLocked(live, user.id, requestId);
-      }
-      return this.stateOrInactive(await this.game.require(tableId), role);
+      this.checkRound(live, round);
+      const forUserId = this.checkMember(live, user, role, memberId);
+      this.write(live, { ...declaration, character_id: memberId }, user.id, forUserId);
+      return this.declaredLocked(live, user, role, requestId);
     });
+  }
+
+  /**
+   * Declares `hold` in a game with no referee for each member whom the round waits for and whose player is away, or who
+   * has no player. A member who can only flee, such as a retainer who deserts, retreats. It never declares for a member
+   * whose player is here, however long the round has waited for them.
+   *
+   * @param tableId - The table ID.
+   * @param user - Anyone in the game who is here.
+   * @param round - The round the sender acted on, as `DeclarationsState.round` states it, if they said.
+   * @param requestId - The request ID, for bxapi's log.
+   * @throws ApiError `not_found` at a refereed table, where a referee resolves the round early, and `revision_conflict`
+   *   when another round is open.
+   */
+  async holdForAway(
+    tableId: string,
+    user: User,
+    round: number | undefined,
+    requestId: string,
+  ): Promise<DeclarationsState> {
+    if (this.ctx.tables.isRefereed(tableId)) notFound('game', tableId);
+    this.ctx.away.ordered(tableId, user.id);
+    return this.game.locked(tableId, async () => {
+      const role = this.ctx.tables.requireMember(tableId, user);
+      const live = await this.requireBattle(tableId);
+      this.checkRound(live, round);
+      // The preview of the stored declarations says which ones bxapi would refuse, and `waiting` reads it.
+      const plan = this.plan(live);
+      if (plan.length > 0) await this.preview(live, plan, 'referee');
+      const absent = () => membersOfNobodyHere(this.ctx, live, this.waiting(live)?.waitsFor ?? []);
+      const filled = [...absent().keys()];
+      const held = (live.view.encounter?.declarers ?? []).flatMap((id): BattleDeclaration[] =>
+        filled.includes(id)
+          ? [{ character_id: id, action: 'hold' } as BattleDeclaration]
+          : plan.filter((declaration) => declaration.character_id === id),
+      );
+      const declared = filled.length === 0 ? [] : await this.withRetreats(live, held, filled);
+      // A player may have come back while bxapi answered.
+      const still = absent();
+      checkHere(this.ctx, tableId, user);
+      for (const declaration of declared) {
+        const playerId = still.get(declaration.character_id);
+        if (playerId !== undefined) this.write(live, declaration, user.id, playerId);
+      }
+      return this.declaredLocked(live, user, role, requestId);
+    });
+  }
+
+  /** Refuses a declaration for another round than the one that is open. */
+  private checkRound(live: LiveGame, round: number | undefined): void {
+    if (round === undefined || round === roundOf(live)) return;
+    throw new ApiError('revision_conflict', 'The round resolved before the declaration arrived.', {
+      revision: live.revision,
+    });
+  }
+
+  /** Stores one member's declaration for the open round, with who made it and the player they stood in for. */
+  private write(
+    live: LiveGame,
+    declaration: { character_id: string },
+    userId: string,
+    forUserId: string | null,
+  ): void {
+    this.ctx.db.run(
+      `INSERT OR REPLACE INTO declarations
+         (table_id, session_id, member_id, round, declaration_json, user_id, for_user_id, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      live.tableId,
+      live.sessionId,
+      declaration.character_id,
+      roundOf(live),
+      JSON.stringify(declaration),
+      userId,
+      forUserId,
+      now(),
+    );
+  }
+
+  /** Tells the table about new declarations, and resolves the round when they were the last. */
+  private async declaredLocked(
+    live: LiveGame,
+    user: User,
+    role: Role,
+    requestId: string,
+  ): Promise<DeclarationsState> {
+    await this.pushLocked(live.tableId);
+    if (this.ctx.tables.settings(live.tableId).auto_resolve && (await this.readyToResolve(live))) {
+      await this.autoResolveLocked(live, user.id, requestId);
+    }
+    return this.stateOrInactive(await this.game.require(live.tableId), role);
   }
 
   /**
@@ -540,6 +641,7 @@ export class BattleService {
    * @param memberId - The member.
    */
   async clear(tableId: string, user: User, role: Role, memberId: string): Promise<DeclarationsState> {
+    this.ctx.away.ordered(tableId, user.id);
     return this.game.locked(tableId, async () => {
       const live = await this.requireBattle(tableId);
       this.checkMember(live, user, role, memberId);
@@ -724,6 +826,7 @@ export class BattleService {
         ),
       );
     }
+    this.ctx.away.ordered(tableId, user.id);
     return this.game.locked(tableId, async () => {
       const live = await this.requireBattle(tableId);
       checkMayActForParty(this.ctx, live, user, role);
@@ -787,7 +890,7 @@ export class BattleService {
   ): Promise<boolean> {
     if (!inBattle(live)) throw new ApiError('not_in_battle', "The party isn't in a battle.");
     const declarers = live.view.encounter?.declarers ?? [];
-    const { declarations: stored } = this.stored(live);
+    const { declarations: stored, declaredBy, declaredFor } = this.stored(live);
     const missing = declarers.filter((memberId) => stored[memberId] === undefined);
     if (missing.length > 0 && !fillWithHold) {
       throw new ApiError('declarations_incomplete', "Some party members haven't declared an action yet.", {
@@ -808,6 +911,11 @@ export class BattleService {
         userId,
         commandType: RESOLVE_ROUND,
         class: 'battle',
+        stoodIn: Object.entries(declaredFor).map(([member_id, for_user_id]): StoodIn => ({
+          member_id,
+          user_id: declaredBy[member_id] ?? userId,
+          for_user_id,
+        })),
       });
       return true;
     }
@@ -861,12 +969,12 @@ export class BattleService {
     return live;
   }
 
-  private checkMember(live: LiveGame, user: User, role: Role, memberId: string): void {
+  private checkMember(live: LiveGame, user: User, role: Role, memberId: string): string | null {
     const declarers = live.view.encounter?.declarers ?? [];
     if (!declarers.includes(memberId)) {
       throw new ApiError('not_a_declarer', "That party member can't declare an action this round.");
     }
-    checkMayOrder(this.ctx, live, user, role, memberId, 'declare');
+    return checkMayOrder(this.ctx, live, user, role, memberId, 'declare');
   }
 
   private async stateOrInactive(live: LiveGame, role: Role): Promise<DeclarationsState> {
@@ -953,6 +1061,14 @@ export function registerBattleRoutes(app: FastifyInstance, ctx: Context): void {
     const role = ctx.tables.requireMember(tableId, user);
     const body = parseBody(CheckDeclarationRequest, request);
     return battle.checkDeclaration(tableId, user, role, body.member_id, body.declaration);
+  });
+
+  app.post('/api/tables/:tableId/game/declarations/hold-for-away', async (request) => {
+    const { tableId } = TableParams.parse(request.params);
+    const user = ctx.auth.user(request);
+    ctx.tables.requireMember(tableId, user);
+    const body = parseBody(HoldForAwayRequest, request);
+    return battle.holdForAway(tableId, user, body.round, request.id);
   });
 
   app.post('/api/tables/:tableId/game/declarations/resolve', async (request) => {

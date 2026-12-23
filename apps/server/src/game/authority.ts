@@ -64,7 +64,10 @@ export function personName(ctx: Context, userId: string): string | null {
  * Checks that a person may give a party member's orders.
  *
  * In a game with no referee, the orders come from the person who plays the character that `orderSeat` names, and from
- * any member of the game when nobody plays that character or the member follows nobody.
+ * any member of the game when nobody plays that character or the member follows nobody. While that person is away, or
+ * after the round has waited long for them, anyone who is here stands in for them.
+ *
+ * It runs under the table's lock, so a person who returns wins over an order that was waiting for the lock.
  *
  * @param ctx - The server's services.
  * @param live - The game.
@@ -72,6 +75,7 @@ export function personName(ctx: Context, userId: string): string | null {
  * @param role - Their role.
  * @param memberId - The member who would act.
  * @param verb - What the member would do.
+ * @returns The player the person stands in for, or `null` when they stand in for nobody.
  * @throws ApiError `forbidden` when someone else gives the member's orders, and `not_found` in a game with no referee
  *   when nobody in the party has the ID.
  */
@@ -82,30 +86,111 @@ export function checkMayOrder(
   role: Role,
   memberId: string,
   verb: OrderVerb,
-): void {
-  if (role !== 'referee') checkPlays(ctx, live, user, memberId, verb);
-}
-
-/** Checks that a member takes orders from a character the person plays or, in a game with no referee, nobody plays. */
-function checkPlays(ctx: Context, live: OrdersGame, user: User, memberId: string, verb: OrderVerb): void {
-  const { view } = live;
+): string | null {
+  if (role === 'referee') return null;
   const seats = readSeats(ctx.db, live.tableId, live.sessionId);
   if (ctx.tables.isRefereed(live.tableId)) {
-    checkOrders(view, seats, user.id, memberId, verb);
-    return;
+    checkOrders(live.view, seats, user.id, memberId, verb);
+    return null;
   }
+  requireInParty(ctx, live, user, memberId);
+  ctx.away.update(live.tableId);
+  const playerId = orderedBy(live.view, seats, memberId);
+  if (playerId === user.id) return null;
+  checkHere(ctx, live.tableId, user);
+  if (playerId === null) return null;
+  if (ctx.away.isAway(live.tableId, playerId)) return playerId;
+  // The long wait is for an order of the battle: a declaration, or on a grid, whatever the member does on their turn.
+  const inRound = verb === 'declare' || live.view.encounter?.tactical != null;
+  if (inRound && ctx.away.waitedLong(live.tableId, memberId)) return playerId;
+  throw othersMember(ctx, live, playerId, memberId);
+}
+
+/** Checks that a person is in a game with no referee, and that the member is in its party. */
+function requireInParty(ctx: Context, live: OrdersGame, user: User, memberId: string): void {
   ctx.tables.requireMember(live.tableId, user);
-  if (![...view.party, ...view.companions].some((member) => member.id === memberId)) {
+  if (![...live.view.party, ...live.view.companions].some((member) => member.id === memberId)) {
     notFound('character', memberId);
   }
-  const playerId = orderedBy(view, seats, memberId);
-  if (playerId === null || playerId === user.id) return;
+}
+
+/**
+ * Checks that a person hasn't stepped away from a game with no referee, so they may give orders for a member who isn't
+ * theirs. The other two ways to be away end when the person sends a request.
+ *
+ * @param ctx - The server's services.
+ * @param tableId - The game's table ID.
+ * @param user - The person.
+ * @throws ApiError `forbidden` when the person stepped away.
+ */
+export function checkHere(ctx: Context, tableId: string, user: User): void {
+  if (!ctx.away.steppedAway(tableId, user.id)) return;
+  throw new ApiError('forbidden', 'You stepped away, and your friends can give orders for your characters.');
+}
+
+/**
+ * Checks that a member is a person's to decide about: they play the character that the member takes orders from or, in a
+ * game with no referee, nobody does. Someone who stands in for a player who is away may not, because what this guards
+ * outlasts the absence.
+ *
+ * @param ctx - The server's services.
+ * @param live - The game.
+ * @param user - The person.
+ * @param role - Their role.
+ * @param memberId - The member.
+ * @throws ApiError `forbidden` when someone else gives the member's orders, and `not_found` in a game with no referee
+ *   when nobody in the party has the ID.
+ */
+export function checkMayDecideFor(
+  ctx: Context,
+  live: OrdersGame,
+  user: User,
+  role: Role,
+  memberId: string,
+): void {
+  if (role === 'referee') return;
+  const seats = readSeats(ctx.db, live.tableId, live.sessionId);
+  if (ctx.tables.isRefereed(live.tableId)) {
+    checkOrders(live.view, seats, user.id, memberId, 'act');
+    return;
+  }
+  requireInParty(ctx, live, user, memberId);
+  const playerId = orderedBy(live.view, seats, memberId);
+  if (playerId !== null && playerId !== user.id) throw othersMember(ctx, live, playerId, memberId);
+}
+
+/**
+ * The members of a game with no referee whom nobody here plays, out of some members: those whose player is away, and
+ * those with no player.
+ *
+ * @param ctx - The server's services.
+ * @param live - The game.
+ * @param memberIds - The members to look at.
+ * @returns The player each one belongs to, or `null` for a member with no player, by member ID.
+ */
+export function membersOfNobodyHere(
+  ctx: Context,
+  live: OrdersGame,
+  memberIds: readonly string[],
+): Map<string, string | null> {
+  ctx.away.update(live.tableId);
+  const seats = readSeats(ctx.db, live.tableId, live.sessionId);
+  return new Map(
+    memberIds
+      .map((id) => [id, orderedBy(live.view, seats, id)] as const)
+      .filter(([, playerId]) => playerId === null || ctx.away.isAway(live.tableId, playerId)),
+  );
+}
+
+/** The refusal of an order to a member who takes orders from another person's character. */
+function othersMember(ctx: Context, live: OrdersGame, playerId: string, memberId: string): ApiError {
+  const { view } = live;
   const name = memberName(view, memberId);
   const leader = orderSeat(view, memberId);
   const player = personName(ctx, playerId);
-  if (leader === null || leader === memberId || player === null) throw playedBy(ctx, playerId, name);
+  if (leader === null || leader === memberId || player === null) return playedBy(ctx, playerId, name);
   const leaderName = memberName(view, leader);
-  throw new ApiError(
+  return new ApiError(
     'forbidden',
     `${name} takes orders from ${leaderName}, and ${player} plays ${leaderName}.`,
   );
@@ -132,7 +217,7 @@ export function checkMayRemoveMember(
   memberId: string,
   dead: boolean,
 ): void {
-  checkPlays(ctx, live, user, memberId, 'act');
+  checkMayDecideFor(ctx, live, user, 'player', memberId);
   const seats = readSeats(ctx.db, live.tableId, live.sessionId);
   if (dead || seats.some((seat) => seat.member_id === memberId)) return;
   // A player lets a living retainer go with `dismiss_retainer`.
@@ -155,7 +240,7 @@ export function leaveBehindFirst(name: string): string {
  * Checks that a person may act for the whole party.
  *
  * At a refereed table that is a referee, the caller, or any seated member when `party_control` is `anyone`. In a game
- * with no referee it is anyone who may give a living member's orders.
+ * with no referee it is anyone who may give a living member's orders, also in place of a player who is away.
  *
  * @param ctx - The server's services.
  * @param live - The game.
@@ -168,9 +253,14 @@ export function checkMayActForParty(ctx: Context, live: OrdersGame, user: User, 
   const seats = readSeats(ctx.db, live.tableId, live.sessionId);
   if (!ctx.tables.isRefereed(live.tableId)) {
     ctx.tables.requireMember(live.tableId, user);
-    const living = live.view.party.filter((member) => !member.conditions.includes('dead'));
-    // The rule of `checkMayOrder`, for any one of them.
-    if (living.some((member) => (orderedBy(live.view, seats, member.id) ?? user.id) === user.id)) return;
+    const living = live.view.party
+      .filter((member) => !member.conditions.includes('dead'))
+      .map((member) => member.id);
+    if (living.some((id) => orderedBy(live.view, seats, id) === user.id)) return;
+    if (membersOfNobodyHere(ctx, live, living).size > 0) {
+      checkHere(ctx, live.tableId, user);
+      return;
+    }
     throw new ApiError('forbidden', 'You have no living character in the party.');
   }
   const settings = ctx.tables.settings(live.tableId);
