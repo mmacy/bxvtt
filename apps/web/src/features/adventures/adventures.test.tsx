@@ -82,16 +82,16 @@ describe('addProblem', () => {
     return title === undefined ? text : `${title} / ${text}`;
   };
   it.each<[Partial<Problem> & Pick<Problem, 'code'>, string]>([
-    [{ code: 'bad_request' }, 'This file is damaged or incomplete / Get a new copy and try again.'],
-    [{ code: 'content_too_large' }, "This file is larger than 8 MB, so it can't be added."],
+    [{ code: 'bad_request' }, 'This file is damaged.'],
+    [{ code: 'content_too_large' }, 'This file is larger than 8 MB.'],
     [{ code: 'content_invalid', reason: 'not_adventure' }, "This file isn't an adventure."],
     [
       { code: 'content_invalid', reason: 'problems', problem_count: 4 },
-      "This adventure can't be played / It has 4 problems. Ask its author for a corrected copy.",
+      "This adventure can't be played / It has 4 problems. To see them, add the file at a table you referee.",
     ],
     [
       { code: 'content_invalid', reason: 'problems', problem_count: 1 },
-      "This adventure can't be played / It has 1 problem. Ask its author for a corrected copy.",
+      "This adventure can't be played / It has 1 problem. To see it, add the file at a table you referee.",
     ],
     [{ code: 'content_invalid', reason: 'name_empty' }, "This adventure can't be added / It has no name."],
     [
@@ -116,9 +116,9 @@ describe('addProblem', () => {
     ],
     [
       { code: 'version_unsupported' },
-      'reeds.json was made for a newer version of the game service. Ask the server host to update the game service.',
+      'reeds.json was made for a newer version of the game service. Ask the server host to update it.',
     ],
-    [{ code: 'forbidden' }, "You can't keep more adventures. Remove one to add another."],
+    [{ code: 'forbidden' }, "You can't keep more adventures. Remove one first."],
   ])('words %o', (problem, text) => {
     expect(words(refusal(problem))).toBe(text);
   });
@@ -134,9 +134,9 @@ describe('addProblem', () => {
 });
 
 describe('rollProblem', () => {
-  it('asks for another roll when the game refuses its own dungeon', () => {
+  it('says that the game refused its own dungeon', () => {
     expect(rollProblem(refusal({ code: 'content_invalid' })).text).toBe(
-      "The game rolled a dungeon it can't play. Roll again, and tell the server host if it keeps happening.",
+      "The game rolled a dungeon it can't play.",
     );
   });
 });
@@ -152,7 +152,7 @@ describe('readAdventureFile', () => {
     });
     expect(await readAdventureFile(file('{"kind": "adv'))).toMatchObject({
       ok: false,
-      problem: { title: 'This file is damaged or incomplete' },
+      problem: { text: 'This file is damaged.' },
     });
     expect(await readAdventureFile(file('[1]'))).toMatchObject({
       ok: false,
@@ -166,7 +166,7 @@ describe('adding an adventure', () => {
     const user = renderAt('/');
     const input = screen.getByLabelText<HTMLInputElement>('Add an adventure', { selector: 'input' });
     await user.upload(input, new File(['{"kind'], 'cut.json', { type: 'application/json' }));
-    expect(await screen.findByText('This file is damaged or incomplete')).toBeInTheDocument();
+    expect(await screen.findByText('This file is damaged.')).toBeInTheDocument();
     expect(api.createUser).not.toHaveBeenCalled();
 
     const added = { ...reeds, id: 'adv_1', source: 'added' as const, added_at: '2026-12-01T10:00:00Z' };
@@ -199,7 +199,7 @@ describe('Play', () => {
       .mockResolvedValue(created);
     const user = renderAt(PAGE);
     await user.click(await screen.findByRole('button', { name: 'Play' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Starting a game here needs the host key' });
+    const dialog = await screen.findByRole('dialog', { name: 'Host key' });
     expect(api.createTable).not.toHaveBeenCalled();
     expect(api.createUser).not.toHaveBeenCalled();
     const field = within(dialog).getByLabelText('Host key');
@@ -231,9 +231,7 @@ describe('Play', () => {
   it('says that an adventure is not among yours', async () => {
     api.getPlayableAdventure.mockRejectedValue(refusal({ code: 'not_found', status: 404 }));
     renderAt('/adventures/adv_gone');
-    expect(
-      await screen.findByRole('heading', { name: "This adventure isn't in your adventures." }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Adventure not found' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Home' })).toHaveAttribute('href', '/');
   });
 
@@ -248,7 +246,7 @@ describe('Play', () => {
     api.removePlayableAdventure.mockRejectedValue(gone);
     const user = renderAt(PAGE);
     await user.click(await screen.findByRole('button', { name: 'Play' }));
-    expect(await screen.findByText("This adventure isn't in your adventures.")).toBeInTheDocument();
+    expect(await screen.findByText('Adventure not found')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: `More actions for ${reeds.name}` }));
     await user.click(await screen.findByRole('menuitem', { name: 'Remove adventure' }));
     await user.click(await screen.findByRole('button', { name: 'Remove' }));

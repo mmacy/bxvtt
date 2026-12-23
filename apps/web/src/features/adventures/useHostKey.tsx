@@ -7,16 +7,6 @@ import styles from './adventures.module.css';
 /** What a server with a host key asks for it before. */
 export type KeyedAct = 'start_game' | 'add_adventure' | 'roll_dungeon';
 
-const TITLE: Record<KeyedAct, string> = {
-  start_game: 'Starting a game here needs the host key',
-  add_adventure: 'Adding an adventure here needs the host key',
-  roll_dungeon: 'Rolling a dungeon here needs the host key',
-};
-const HINT: Record<KeyedAct, string> = {
-  start_game: 'Enter the host key from the server host to start a game.',
-  add_adventure: 'Enter the host key from the server host to add an adventure.',
-  roll_dungeon: 'Enter the host key from the server host to roll a dungeon.',
-};
 /** The action's own button, which the dialog repeats. */
 const BUTTON: Record<KeyedAct, string> = {
   start_game: 'Play',
@@ -51,7 +41,7 @@ function HostKeyDialog({ ask, busy }: { ask: Ask; busy: boolean }) {
       open
       onOpenChange={(open) => !open && ask.answer(null)}
       size="sm"
-      title={TITLE[ask.act]}
+      title="Host key"
       initialFocus={input}
       footer={
         <>
@@ -67,8 +57,9 @@ function HostKeyDialog({ ask, busy }: { ask: Ask; busy: boolean }) {
       <form id={formId} className={styles.form} onSubmit={submit}>
         <Field
           label="Host key"
-          hint={HINT[ask.act]}
-          error={empty ? HINT[ask.act] : busy ? undefined : ask.error}
+          hideLabel
+          hint="Ask the server host for this key."
+          error={empty ? 'Enter the host key.' : busy ? undefined : ask.error}
           announceError
         >
           <TextInput

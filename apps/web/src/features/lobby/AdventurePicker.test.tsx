@@ -188,7 +188,7 @@ describe('the banner for a file made for a newer game service', () => {
       valid: false,
       code: 'version_unsupported',
       detail:
-        'This adventure file was made for a newer version of the game service. Ask the server host to update the game service.',
+        'This adventure file was made for a newer version of the game service. Ask the server host to update it.',
       engine_detail: engine,
     });
     expect(

@@ -132,7 +132,7 @@ function SettingsFileControls({ onProblem }: { onProblem: (problem: LoadProblem 
         ? gameDefaultFile(table.settings, defaults, standard)
         : settingsFileOf(table.settings);
     const result = await run(() => getApi().setTableDefaults(file), {
-      errorTitle: "Couldn't save your default settings",
+      errorTitle: words.saveDefaultFailed,
     });
     if (result.ok) receive(result.value.defaults);
     return result.ok;
@@ -195,7 +195,7 @@ function SettingsFileControls({ onProblem }: { onProblem: (problem: LoadProblem 
             </Button>
           )}
           <span id={hintId} className={styles.settingsDefaultHint}>
-            {isDefault ? words.isDefaultHint : words.defaultHint}
+            {words.defaultHint}
           </span>
           {/* A person at a table clears their default on the home page. */}
           {inGame && defaults !== null && (
@@ -214,7 +214,7 @@ function SettingsFileControls({ onProblem }: { onProblem: (problem: LoadProblem 
           }}
           title={words.loadTitle}
           description={words.loadBody(pendingLoad.fileName)}
-          confirmLabel="Load settings"
+          confirmLabel={words.loadLabel}
           tone="danger"
           onConfirm={async () => {
             await load(pendingLoad);
@@ -249,7 +249,7 @@ function SettingsFileControls({ onProblem }: { onProblem: (problem: LoadProblem 
           onOpenChange={(open) => {
             if (!open) setReplaceDefault(false);
           }}
-          title="Replace your default settings?"
+          title={words.replaceDefaultTitle}
           description={words.replaceDefault}
           confirmLabel="Replace default"
           returnFocus={loadButton}
@@ -265,13 +265,12 @@ function SettingsFileControls({ onProblem }: { onProblem: (problem: LoadProblem 
         onOpenChange={setClearDefault}
         returnFocus={loadButton}
         title="Clear your default rules?"
-        description="Games you start later use the standard rules. Games you already started keep theirs."
+        description="Games you start later use the standard rules. Your other games keep theirs."
         confirmLabel="Clear my default"
         tone="danger"
         onConfirm={async () => {
-          // strings-ui.md has no title for a default that doesn't clear, so this is the home page's.
           const result = await run(() => getApi().clearTableDefaults(), {
-            errorTitle: "Couldn't clear your default settings",
+            errorTitle: "Couldn't clear your default rules",
           });
           if (result.ok) receive(null);
         }}
@@ -359,7 +358,7 @@ export function TableSettingsDialog() {
               </TabsContent>
             )}
             <TabsContent value="characters" className={styles.settingsTab}>
-              <p className={styles.note}>Changes apply to characters rolled after the change.</p>
+              <p className={styles.note}>Changes apply to characters rolled from now on.</p>
               <CreatingCharactersForm />
             </TabsContent>
             <TabsContent value="play" className={styles.settingsTab}>
