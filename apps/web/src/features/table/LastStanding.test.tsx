@@ -1,5 +1,5 @@
-import type { MemberView } from '@bxvtt/shared/bxapi';
-import { act, screen, waitFor } from '@testing-library/react';
+import type { MemberView, Rejection } from '@bxvtt/shared/bxapi';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { useRefereePerson, useTableUi } from '@/app';
 import type { FixtureRole, Snapshot } from '@/app/testing/fixtures';
@@ -10,13 +10,15 @@ import { allowRetainers } from '@/features/town/testKit';
 import { TownStage } from '@/features/town/TownStage';
 import { LastStanding } from './LastStanding';
 
-/** The party with everyone dead but the deserter Hild, or but Mirel, whom the referee controls. */
+/** The party with everyone dead but Hild, who was deserting, or but Mirel. The referee gives the orders of both. */
 function only(who: 'Hild' | 'Mirel', stage: 'town' | 'exploring', role: FixtureRole): Snapshot {
   const snapshot = withCompany(stage, role, { deserting: true });
   const view = snapshot.game?.view;
   if (!view) throw new Error('The fixture has no game.');
   view.party = view.party.map((member): MemberView =>
-    member.id === HILD && who === 'Hild' ? member : { ...member, conditions: ['dead'], current_hp: 0 },
+    member.id === HILD && who === 'Hild'
+      ? { ...member, controller_id: null, ordered_by: null }
+      : { ...member, conditions: ['dead'], current_hp: 0 },
   );
   if (who === 'Hild') view.companions = [];
   view.can_travel_to_town = stage === 'exploring';
@@ -45,9 +47,11 @@ afterEach(() => {
 });
 
 describe('LastStanding', () => {
-  it('offers the trip to town when only a deserter is left in a dungeon', async () => {
+  it('offers the trip to town when only a retainer whom the referee orders is left in a dungeon', async () => {
     const { api, user } = notice(only('Hild', 'exploring', 'player'));
     expect(screen.getByRole('status')).toHaveTextContent('Only Hild is left');
+    // Nobody is left to leave, although the view still has the mark.
+    expect(screen.getByRole('status')).not.toHaveTextContent('deserting');
     await user.click(screen.getByRole('button', { name: 'Return to town' }));
     await waitFor(() => expect(api.sendCommand).toHaveBeenCalled());
     expect(api.sendCommand.mock.calls[0]?.[1]).toEqual({ command_type: 'travel_to_town' });
@@ -64,7 +68,7 @@ describe('LastStanding', () => {
     const snapshot = only('Hild', 'town', 'player');
     if (snapshot.game) snapshot.game.view.town_healing_funds_gp = 1500;
     const { user } = notice(snapshot);
-    expect(screen.getByRole('status')).toHaveTextContent('the temple can raise Brenna, Osric, or Tamsin.');
+    expect(screen.getByRole('status')).toHaveTextContent('The temple can raise Brenna, Osric, or Tamsin.');
     await user.click(screen.getByRole('button', { name: 'Visit the temple' }));
     expect(useTownUi.getState().section).toBe('temple');
     expect(screen.queryByRole('button', { name: 'Visit the temple' })).not.toBeInTheDocument();
@@ -118,6 +122,15 @@ describe('LastStanding', () => {
     expect(buttons()).toEqual(['Return to town']);
   });
 
+  it('draws nothing when a player orders the retainer who is left', () => {
+    const snapshot = only('Hild', 'exploring', 'player');
+    const hild = snapshot.game?.view.party.find((member) => member.id === HILD);
+    if (!hild?.retainer) throw new Error('The fixture has no Hild.');
+    hild.ordered_by = hild.retainer.employer_id;
+    notice(snapshot);
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
   it('draws nothing while a player gives the orders of someone standing', () => {
     const snapshot = only('Hild', 'exploring', 'player');
     const wren = snapshot.game?.view.party[1];
@@ -138,12 +151,21 @@ describe('LastStanding', () => {
 });
 
 describe('LastStanding in a game with no referee', () => {
-  /** Everyone but Hild is dead, and the server says who is left. */
+  /** No player character stands, and the server says who does. */
   function left(
-    last: NonNullable<Snapshot['game']>['last_standing'],
-    stage: 'town' | 'exploring' = 'exploring',
+    who: 'Hild' | 'Mirel',
+    reasons: Record<string, Rejection[]>,
+    last: string[] | null,
+    employer?: string,
   ) {
-    const snapshot = only('Hild', stage, 'player');
+    const snapshot = only(who, 'exploring', 'player');
+    const party = snapshot.game?.view.party ?? [];
+    const hild = party.find((member) => member.id === HILD);
+    const boss = party.find((member) => member.name === employer);
+    if (hild?.retainer && boss) {
+      hild.ordered_by = boss.id;
+      hild.retainer.employer_id = boss.id;
+    }
     if (snapshot.table) snapshot.table.kind = 'no_referee';
     if (snapshot.game) {
       snapshot.game.last_standing = last;
@@ -153,29 +175,49 @@ describe('LastStanding in a game with no referee', () => {
         class: 'member',
         member_field: 'member_id',
       });
-      snapshot.game.view.promote_rejections = { [HILD]: [] };
-      const hild = snapshot.game.view.party.find((member) => member.id === HILD);
-      if (hild?.retainer) hild.retainer = { ...hild.retainer, deserting: last?.kind === 'deserters' };
+      snapshot.game.view.promote_rejections = reasons;
     }
     return notice(snapshot);
   }
 
-  it('plays on as the retainer who takes orders, through the dialog that makes them a player character', async () => {
-    const { user } = left({ kind: 'retainer', member_ids: [HILD], may_play_on: [HILD] });
+  it('plays on as a retainer, a deserting one too, through the dialog that makes them a player character', async () => {
+    const { user } = left('Hild', { [HILD]: [] }, [HILD]);
     expect(screen.getByRole('status')).toHaveTextContent('No player character is standing');
     expect(buttons()).toEqual(['Play on as Hild', 'Restore a save']);
     await user.click(screen.getByRole('button', { name: 'Play on as Hild' }));
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
   });
 
-  it('says that a deserter is deserting, and offers no one to play', () => {
-    left({ kind: 'deserters', member_ids: [HILD], may_play_on: [] });
-    expect(screen.getByRole('status')).toHaveTextContent('Hild is deserting.');
-    expect(buttons()).toEqual(['Restore a save']);
+  it('plays on as a companion, who works for nobody', async () => {
+    const { api, user } = left('Mirel', { [MIREL]: [] }, [MIREL]);
+    await user.click(screen.getByRole('button', { name: 'Play on as Mirel' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Promote Mirel?' });
+    await user.click(within(dialog).getByRole('button', { name: 'Promote' }));
+    await waitFor(() => expect(api.sendCommand).toHaveBeenCalled());
+    expect(api.sendCommand.mock.calls[0]?.[1]).toEqual({
+      command_type: 'promote_retainer',
+      member_id: MIREL,
+    });
+  });
+
+  it("turns off the button of someone who can't take over, with the game's reason", () => {
+    left('Hild', { [HILD]: [{ code: 'party.promote.employer_living', params: { character: HILD } }] }, [
+      HILD,
+    ]);
+    const button = screen.getByRole('button', { name: 'Play on as Hild' });
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    expect(button).toHaveAccessibleDescription(/employer/);
+  });
+
+  it("turns off the button for a friend's retainer, and names the friend", () => {
+    left('Hild', { [HILD]: [] }, [HILD], 'Osric');
+    const button = screen.getByRole('button', { name: 'Play on as Hild' });
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    expect(button).toHaveAccessibleDescription(/^Hild takes orders from Osric, and \w+ plays Osric\.$/);
   });
 
   it('draws nothing while a player character stands', () => {
-    left(null);
+    left('Hild', {}, null);
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 });

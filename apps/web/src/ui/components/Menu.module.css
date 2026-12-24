@@ -127,6 +127,14 @@
   margin-inline-start: var(--space-4);
 }
 
+/* The reason that every item of the menu is unavailable, at the menu's head. */
+.sharedReason {
+  height: auto;
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
 /* An unavailable item, or an item with a description, grows to hold the sentence under its label. */
 .unavailable,
 .described {

@@ -35,7 +35,8 @@ export function useRefereeMembers(): readonly RefereeMember[] {
           id: person.id,
           name: person.name,
           sharesAwards: person.kind !== 'player_character',
-          checksLoyalty: person.kind === 'retainer' && !person.dead && !person.deserting,
+          checksLoyalty:
+            person.kind === 'retainer' && !person.dead && person.member?.retainer?.deserting !== true,
         };
         if (person.member !== null) {
           const { current_hp, max_hp, conditions } = person.member;

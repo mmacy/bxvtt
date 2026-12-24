@@ -19,7 +19,7 @@ A table fights a battle in a dungeon one of two ways, and the badge reads **Batt
 
 ![The party meets two goblins in the Guardroom: the encounter at the foot of the page column, with the badge Indifferent and the Talk, Wait, Flee, and Fight buttons](../images/encounter.webp)
 
-The encounter is at the foot of the page column, under the story, and a folded column opens for it. When you fold the column, and in a window narrower than 640 pixels, it's a panel over the map instead. It shows each group of monsters with its distance in feet, any surprise, and one badge for the monsters' mood: **Attacking**, **Hostile**, **Uncertain**, **Indifferent**, or **Friendly**.
+The encounter is at the foot of the page column, under the story, and a folded column opens for it. When you fold the column, and in a window narrower than 640 pixels, it's a panel over the map instead. It shows the adventure's line about the meeting, if there is one, each group of monsters with its distance in feet, any surprise, and one badge for the monsters' mood: **Attacking**, **Hostile**, **Uncertain**, **Indifferent**, or **Friendly**.
 
 Choose how the party responds. At a table with a referee, the caller chooses. In a game with no referee, anyone in the game can.
 
@@ -28,8 +28,17 @@ Choose how the party responds. At a table with a referee, the caller chooses. In
 - **Flee** (`Shift+F`): Run before a battle begins. Choose **Run**, **Scatter every coin**, or **Drop food**.
 - **Fight** (`F`): Start a battle. At a table that fights on a grid, the battle opens at the declare step for round 1. During a chase, the button is **Turn and fight**.
 - **Turn undead**: Present a holy symbol to the undead. The button appears when the party faces undead and has a character who can turn them, such as a cleric. You can use it if you control any character whom the game lets turn undead now. If you control more than one, choose who turns.
+- **Part ways**: Leave calm monsters where they are. The button appears when their mood is **Indifferent** or **Friendly** and nobody is chasing the party. The encounter ends, and a group that belongs in the room stays there. See [Go back to a calm group](#go-back-to-a-calm-group).
 
 A button that the game would refuse is unavailable, and it gives the game's reason. **Flee** is unavailable only when no way to flee works, and inside its menu each refused way shows its own reason, such as "No living party member carries food."
+
+Beside calm monsters, you can still [use the things in the room](dungeon-exploration.md#use-a-lever-a-shrine-or-a-ferryman). When the encounter is a panel over the map, a button in its heading, such as **2 things here**, opens a menu of them.
+
+### Go back to a calm group
+
+After the party parts from a group in its room, the room's list shows the group with its number and mood. Select **Approach** to meet it again. When the room has several calm groups, the party meets all of them. The game saves automatically as the encounter opens. Monsters that wandered in leave when the party parts from them, so the room doesn't list them.
+
+The party can walk through the room without starting an encounter. A walk stops there only when the adventure has changed the group, such as its line or its mood, and the room marks the group **Changed**.
 
 ### Flee through a door
 
@@ -344,15 +353,17 @@ In the summary:
 
 At a table with a referee, the game goes on while anyone in the party is alive, even when no player can give that person orders. A notice then names the person and says what the party can do:
 
-- **A deserting retainer in a dungeon:** The party can still travel. When it stands where it can leave for town, the caller and the referee have a **Return to town** button.
-- **A deserting retainer in town:** When the party can pay the temple to raise someone, the notice names who, and **Visit the temple** opens the temple's page. Otherwise the referee decides what happens next.
+- **A retainer in a dungeon:** The party can still travel. When it stands where it can leave for town, the caller and the referee have a **Return to town** button.
+- **A retainer in town:** When the party can pay the temple to raise someone, the notice names who, and **Visit the temple** opens the temple's page. Otherwise the referee decides what happens next.
 - **A companion whom the referee controls:** The referee acts for the party.
+
+A retainer who was deserting stays while no player character stands, and the referee gives their orders.
 
 On a narrow screen, the room's card folds up under the notice. The notice closes by itself as soon as someone else is back on their feet.
 
 ### When no player character stands in a game with no referee
 
-The game goes on while a retainer who still takes orders is standing. During a fight, a notice on the board says who that is, and you go on giving their orders. After the fight, select **Play on as** followed by the retainer's name to make the retainer a player character, or **Restore a save** to go back. When only deserters are left, the notice says who is deserting.
+The game goes on while a retainer or a companion is standing. During a fight, a notice on the board says who that is, and you go on giving their orders. A retainer who was deserting stays and takes orders too. After the fight, select **Play on as** followed by a name to make that retainer or companion a player character, or **Restore a save** to go back.
 
 ### End of the game
 
@@ -362,7 +373,5 @@ In a game with no referee, the screen leaves the roster to the party panel, and 
 
 - **After a victory:** **Choose another adventure** takes you to the adventures on the home page, and **Read the journal** opens the journal of the game you won.
 - **After a loss:** **Start again** opens the party page for the same adventure, with the same people in the game. When a friend has already started it again, **Join** takes you to their game. To play on from an earlier moment instead, select **Restore** beside a save.
-
-The game is also lost when only deserting retainers are left standing, because nobody can lead the party.
 
 ![The party has fallen: the names of the dead, the Start again and Home buttons, and two saves with a Restore button each](../images/end-of-game.webp)

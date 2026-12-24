@@ -153,6 +153,8 @@ export interface EncounterCommands {
   flee: (drop: 'none' | 'treasure' | 'food') => void;
   fight: () => void;
   turn: (memberId: string) => void;
+  /** Leaves calm monsters be, which ends the encounter. */
+  partWays: () => void;
 }
 
 export function useEncounterCommands(): EncounterCommands {
@@ -195,6 +197,7 @@ export function useEncounterCommands(): EncounterCommands {
       flee: (drop: 'none' | 'treasure' | 'food') => void send({ command_type: 'evade', drop }),
       fight: () => void send({ command_type: 'engage_battle' }),
       turn: (memberId: string) => void send({ command_type: 'turn_undead', character_id: memberId }),
+      partWays: () => void send({ command_type: 'part_ways' }),
     }),
     [
       pursuit,

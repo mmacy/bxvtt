@@ -249,7 +249,7 @@ A retainer's item shows their employer, their pay, what the party owes them, and
 - **Take control** and **Give control:** Moves the retainer's orders from the employer's player to you, and back.
 - **Make player character:** Turns the retainer into a player character, who no longer works for anyone. You confirm it first.
 
-A retainer who deserts during an encounter can only flee, and leaves the party when the encounter ends.
+A retainer who deserts during an encounter can only flee, and leaves the party when the encounter ends. While no player character stands, they stay and take orders.
 
 ### Add and run a companion
 
@@ -398,11 +398,11 @@ What happens on arrival depends on where the party was:
 
 Select **Seats** in the **Table menu** and set each absent player's character to **Empty seat (referee controls)** or assign them temporarily to another player. If the absent player was the caller, select **Table settings** in the **Table menu** and pick a new **Caller** on the **Running the table** tab. During a battle round, you can also declare for any character directly. In a battle without a map, the footer of the battle board lists who still has to declare, by player and character. Select **Resolve now** to resolve the round before everyone has declared: each character without an action holds that round, except a deserting retainer, who flees. An action that someone already chose is never replaced, and bxvtt asks you to confirm first. While a character's action won't work, **Resolve now** and **Resolve round** are unavailable until someone chooses a different action for that character. In a battle on a grid, see [Act for empty seats](#act-for-empty-seats).
 
-### Go on when only a deserter or a companion is left
+### Go on when only a retainer or a companion is left
 
 When everyone else is dead or turned to stone, a notice at the top of the stage names the one person left, for you and the players. You decide how the game goes on:
 
-- **A deserting retainer:** Select **Set terms** with the lens on to open the retainer in the referee panel, where you can keep them in the party. In town, when the temple can't raise anyone the party can pay for, **Open saves** opens the saves, so you can restore an earlier one.
+- **A retainer whose orders you give:** Act for the party yourself. A retainer who was deserting stays until a player character stands again, and then leaves. To keep them after that, select **Set terms** with the lens on and clear **Deserting**. In town, when the temple can't raise anyone the party can pay for, **Open saves** opens the saves, so you can restore an earlier one.
 - **A companion you control:** Act for the party yourself. **Referee panel** opens the companion there.
 
 ### Fix a mistake

@@ -92,6 +92,7 @@ export {
   TOWN_PLACE,
   cachesNotEmptied,
   cachesToTake,
+  calmGroups,
   featuresToUse,
   partyHere,
   rolledTreasureNumbers,
@@ -176,6 +177,7 @@ export {
   usePerson,
   useRefereePerson,
 } from './company';
+export { isDeserting } from './deserters';
 export type {
   CompanyEntry,
   CompanyGame,

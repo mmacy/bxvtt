@@ -11,13 +11,14 @@ import { describeEvents, isPlayerVisible, type TextContext } from '@bxvtt/shared
 import { useCallback, useEffect, useRef } from 'react';
 import {
   useNoReferee,
+  usePageCollapsed,
   useSendCommand,
   useTableStoreApi,
   useTextContext,
   type GameCommand,
   type SendResult,
 } from '@/app';
-import { toast } from '@/ui';
+import { toast, usePageFits } from '@/ui';
 import { useMapFeedback } from './feedback';
 import { isPlainStep } from './plainStep';
 import { learnFromEvents, learnFromRefusal, useLoreStore } from './lore';
@@ -38,12 +39,13 @@ export interface ExploreSendOptions {
   questionId?: string;
 }
 
-/** Commands whose result the map already shows, so no line appears beside the party. */
+/** Commands whose result the map or the encounter already shows, so no line appears beside the party. */
 const QUIET_COMMANDS: ReadonlySet<string> = new Set([
   'move_party',
   'turn_party',
   'use_stairs',
   'travel_to_town',
+  'approach',
 ]);
 
 /** The categories of lines that say what the action itself did, rather than the time it took. */
@@ -134,6 +136,9 @@ export function useExploreSend(): {
   const bumpInto = useMapFeedback((s) => s.bumpInto);
   const ctx = useTextContext();
   const noReferee = useNoReferee();
+  const pageFits = usePageFits();
+  const pageCollapsed = usePageCollapsed();
+  const onCard = !pageFits || pageCollapsed;
   const ctxRef = useRef(ctx);
   useEffect(() => {
     ctxRef.current = ctx;
@@ -193,7 +198,10 @@ export function useExploreSend(): {
           // A step that a trap or a dying torch interrupts says so, which is also why a walk stopped there. A meeting has
           // its own place on screen.
           const line = outcomeText(result.result.events, result.result.messages, ctxRef.current, quiet);
-          if (line !== null && (!quiet || result.result.game.mode === 'exploring')) say(line, 'info');
+          // Without the page column, the encounter's card plays what an act during the encounter did.
+          const played = result.result.game.mode === 'encounter' && onCard;
+          if (line !== null && !played && (!quiet || result.result.game.mode === 'exploring'))
+            say(line, 'info');
         } else if (!quiet) {
           const line = outcomeLine(result.result.events, result.result.messages, ctxRef.current);
           if (line) say(line, 'info');
@@ -213,7 +221,7 @@ export function useExploreSend(): {
       }
       return result;
     },
-    [innerSend, store, updateLore, say, bumpInto, ctxRef, noReferee],
+    [innerSend, store, updateLore, say, bumpInto, ctxRef, noReferee, onCard],
   );
 
   return { send, pending: inner.pending, pendingType: inner.pendingType };

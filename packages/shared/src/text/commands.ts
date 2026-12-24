@@ -255,7 +255,12 @@ export const COMMAND_INFO: Record<string, CommandInfo> = {
   ),
   evade: play('Run away', 'Run', 'run away', 'Run from the encounter before a battle starts.'),
   part_ways: play('Part ways', 'Part ways', 'part ways', 'Leave calm creatures be, and end the encounter.'),
-  approach: play('Approach', 'Approach', 'approach a calm group', 'Go up to a calm group in the room.'),
+  approach: play(
+    'Approach',
+    'Approach',
+    'approach a calm group',
+    'Go up to a calm group in the room, and open the encounter again.',
+  ),
   engage_battle: play('Start a battle', 'Fight', 'start a battle', 'Attack them and start a battle.'),
   wait: play('Wait', 'Wait', 'wait', 'Wait one round and see what they do.'),
   wake_member: play(
@@ -558,7 +563,7 @@ export const COMMAND_INFO: Record<string, CommandInfo> = {
     'Promote a retainer',
     'Promote',
     'promote a retainer',
-    'Make the retainer of a dead employer a player character.',
+    'Make the retainer of a dead employer a player character, or any standing retainer or companion while no player character stands.',
   ),
   take_control: play(
     'Hand over a companion',
