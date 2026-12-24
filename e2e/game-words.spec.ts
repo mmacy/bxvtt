@@ -126,7 +126,7 @@ async function readTheGame(starter: Actor, friends: Actor[]) {
     await page.getByRole('button', { name: 'Back to the town square' }).click();
     await expect(visits.first()).toBeVisible();
   }
-  await page.getByRole('button', { name: 'Exchange at Money changer' }).click();
+  await page.getByRole('button', { name: 'Exchange at Widow Marl, moneychanger' }).click();
   await read(page, 'in town, the exchange', 'Coins to exchange');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);

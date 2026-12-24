@@ -128,11 +128,73 @@
     "town": {
       "name": "Hollin Ferry",
       "description": "A huddle of reed-thatched houses and smokehouses on the shore of the Grey Mere. A flat-bottomed ferry crosses to Corvane's Holm when the ferryman can be paid to go. The temple of the Lantern stands at the top of the street, and its own bell has hung silent since the drowned bell began to toll.",
-      "services": [
-        "Ostler's store: weapons, armour, and adventuring gear",
-        "Temple of the Lantern: cure light wounds, cure serious wounds, cure disease, neutralize poison, remove curse, and raise dead",
-        "Widow Marl, moneychanger: buys gems and jewellery",
-        "The Smoked Eel: beds, hot food, and a quiet corner to study spells"
+      "services": [],
+      "offered_services": [
+        {
+          "kind": "outfitter",
+          "name": "Ostler's store",
+          "description": "The only shop on the street. Rope and lanterns hang from the rafters, and the mail and the blades are behind the counter."
+        },
+        {
+          "kind": "temple",
+          "name": "The temple of the Lantern",
+          "description": "Mother Aldis keeps one lamp lit before the altar. She heals for an offering to the alms box, and she is brisk about it."
+        },
+        {
+          "kind": "money_changer",
+          "name": "Widow Marl, moneychanger",
+          "description": "She weighs each coin on a brass scale by her window and pays out its worth in the coin you ask for."
+        },
+        {
+          "kind": "treasure_buyer",
+          "name": "Widow Marl, gem buyer",
+          "description": "She turns each piece under a lens, names its price once, and keeps her customers' business to herself."
+        },
+        {
+          "kind": "hiring_hall",
+          "name": "The Smoked Eel",
+          "description": "Beds, hot food, and a taproom where the eel-men sit out the evenings. Anyone in the village who will work for pay leaves word here."
+        }
+      ],
+      "features": [
+        {
+          "id": "wat_tarrow",
+          "kind": "custom",
+          "description": "Wat Tarrow the eel-catcher sits by the fire in the Smoked Eel, turning an empty mug in his hands.",
+          "referee_notes": "",
+          "cell": null,
+          "item_ids": [],
+          "magic_item_ids": [],
+          "coins": {
+            "pp": 0,
+            "gp": 0,
+            "ep": 0,
+            "sp": 0,
+            "cp": 0
+          },
+          "valuables": [],
+          "trap": null,
+          "use": {
+            "id": "buy_drink",
+            "label": "Buy Wat a drink",
+            "turns": 0,
+            "price": {
+              "value_cp": 50
+            },
+            "narrative": {
+              "refusal": "",
+              "success": "Wat drinks before he talks. \"I saw them at dusk, on the old causeway. Two, in robes, up to their knees and in no hurry.\" He wipes his mouth. \"Little scaly folk live in the priory drains. They were there before the flood, and they never robbed a trap of mine. It's the goblins that rob us.\"",
+              "fired": "",
+              "offer": "",
+              "progress": "",
+              "completion": "",
+              "failure": "",
+              "journal": "",
+              "guidance": "",
+              "speaker": ""
+            }
+          }
+        }
       ],
       "referee_notes": "Reeve Tamsin Hale runs Hollin Ferry, and Mother Aldis keeps its temple. Both want the Holm quiet: the reeve for the sake of the ferry, and Mother Aldis because the tolling has silenced her own bell.\n\nTwo people here will go to the Holm for pay: Nell Tarrow and Bram Stott. Both answer the first time the party looks for retainers.\n\nWhat the village knows, and will tell anyone who buys a drink at the Smoked Eel:\n- The bell began a month ago, on the first still night after the mere fell low.\n- Two eel-men saw robed figures walking on the drowned causeway at dusk, up to their knees in the water.\n- Goblins have robbed the ferry and the eel traps along the north shore since spring.\n\nNobody from the village has set foot inside the priory since the flood.",
       "travel_turns": {
@@ -3858,7 +3920,9 @@
                     "transition": null,
                     "manual": null
                   },
-                  "affects": "triggerer"
+                  "affects": "triggerer",
+                  "sprung_text": "Roots tear overhead, and the loose blocks come down.",
+                  "found_text": "The roots that hold the loose blocks have rotted almost through. One heavy step beneath them would bring the blocks down."
                 },
                 "treasure": null
               },
@@ -4050,9 +4114,103 @@
                   "alignment": null,
                   "aware": false,
                   "stance": "indifferent",
-                  "hoard": true
+                  "hoard": true,
+                  "description": "The Drain Folk keep their fire pots between themselves and you. All that cooks there is a thin broth of fish heads."
                 },
-                "features": [],
+                "features": [
+                  {
+                    "id": "trading_stone",
+                    "kind": "custom",
+                    "description": "Bone hooks, gut line, and one dried frog lie in a row on a flat stone between the fire pots, like goods on a stall.",
+                    "referee_notes": "",
+                    "cell": null,
+                    "item_ids": [],
+                    "magic_item_ids": [],
+                    "coins": {
+                      "pp": 0,
+                      "gp": 0,
+                      "ep": 0,
+                      "sp": 0,
+                      "cp": 0
+                    },
+                    "valuables": [],
+                    "trap": null,
+                    "uses": [
+                      {
+                        "id": "ask_red_thumbs",
+                        "label": "Ask about the Red Thumbs",
+                        "turns": 0,
+                        "shown_when": [
+                          {
+                            "condition_type": "keyed_group",
+                            "dungeon_id": "priory",
+                            "level_number": 1,
+                            "area_id": "drain_warren",
+                            "state": "calm"
+                          },
+                          {
+                            "condition_type": "flag_equals",
+                            "key": "priory.gashnak",
+                            "value": "dead",
+                            "negate": true
+                          }
+                        ],
+                        "narrative": {
+                          "refusal": "",
+                          "success": "\"Red Thumbs,\" the kobolds hiss, and every spear swings south. \"Past the long sleeping hall. Chief's room.\" Nobody offers to show you the way.",
+                          "fired": "",
+                          "offer": "",
+                          "progress": "",
+                          "completion": "",
+                          "failure": "",
+                          "journal": "",
+                          "guidance": "",
+                          "speaker": ""
+                        }
+                      },
+                      {
+                        "id": "trade_food",
+                        "label": "Trade food for news",
+                        "turns": 0,
+                        "price": {
+                          "items": [
+                            {
+                              "item_id": "rations_standard",
+                              "quantity": 3
+                            }
+                          ]
+                        },
+                        "shown_when": [
+                          {
+                            "condition_type": "keyed_group",
+                            "dungeon_id": "priory",
+                            "level_number": 1,
+                            "area_id": "drain_warren",
+                            "state": "calm"
+                          },
+                          {
+                            "condition_type": "flag_equals",
+                            "key": "priory.sluice",
+                            "value": "open",
+                            "negate": true
+                          }
+                        ],
+                        "narrative": {
+                          "refusal": "",
+                          "success": "The food is gone almost before it touches the stone. Then the oldest kobold scratches a wheel in the dirt, and a stair beside it. \"Big wheel, in the wet rooms below,\" she says. \"It lets the water out of the deep stair.\"",
+                          "fired": "",
+                          "offer": "",
+                          "progress": "",
+                          "completion": "",
+                          "failure": "",
+                          "journal": "",
+                          "guidance": "",
+                          "speaker": ""
+                        }
+                      }
+                    ]
+                  }
+                ],
                 "trap": null,
                 "treasure": null
               },
@@ -10179,7 +10337,9 @@
                     "transition": null,
                     "manual": "The planks give way under the first character in the marching order, who drops chest-deep into the water below. That character loses any torch or lantern they carry, and the party takes one round to haul them out."
                   },
-                  "affects": "triggerer"
+                  "affects": "triggerer",
+                  "sprung_text": "The planks give way with a wet crack. Whoever leads falls through into black water, chest-deep, and climbs out soaked and cold.",
+                  "found_text": "The planks down the middle of the choir are soft with rot. Under the stalls, along the walls, the boards still bear weight."
                 },
                 "treasure": null
               },
@@ -11026,7 +11186,7 @@
           "progress": "",
           "completion": "",
           "failure": "",
-          "journal": "",
+          "journal": "Osric Penn is dead. He wanted only to see Hollin Ferry again.",
           "guidance": "",
           "speaker": ""
         }
@@ -11176,7 +11336,14 @@
           "level_number": 3,
           "area_id": "choir"
         },
-        "conditions": [],
+        "conditions": [
+          {
+            "condition_type": "flag_equals",
+            "key": "priory.prior",
+            "value": "laid_to_rest",
+            "negate": true
+          }
+        ],
         "repeatable": true,
         "consequences": [],
         "narrative": {
@@ -11187,7 +11354,7 @@
           "progress": "",
           "completion": "",
           "failure": "",
-          "journal": "",
+          "journal": "Beyond the south doors the bell tolls once, close and loud, and the water under the planks shivers.",
           "guidance": "",
           "speaker": ""
         }

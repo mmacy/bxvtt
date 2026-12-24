@@ -27,7 +27,7 @@ describe('find', () => {
   it('lists title matches first, then NPCs and factions, then the contents order', () => {
     const { results } = find(entries, 'marl');
     const titles = results.map((result) => result.entry.title);
-    // Widow Marl's name matches, so she leads; the town's services name her too.
+    // Widow Marl's name matches, so she leads.
     expect(titles[0]).toBe('Widow Marl');
     const ranks = results.map((result) =>
       matchesEveryTerm(result.entry.folded.title, ['marl']) ? 0 : result.entry.roster ? 1 : 2,
@@ -36,9 +36,10 @@ describe('find', () => {
   });
 
   it('finds the town by its services and a level by its own wandering table', () => {
-    expect(find(entries, 'moneychanger').results.map((result) => result.entry.title)).toContain(
-      'Hollin Ferry',
-    );
+    // The Drowned Bell gives each place in town a card of its own, so its list of services is empty.
+    const town = { ...drownedBell.town, services: ['A cooper who mends casks'] };
+    const listed = findEntries(buildBook({ ...drownedBell, town }));
+    expect(find(listed, 'casks').results.map((result) => result.entry.title)).toContain('Hollin Ferry');
     expect(find(entries, 'stirges').results.map((result) => result.entry.title)).toContain('The Undercroft');
   });
 

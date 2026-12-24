@@ -8,7 +8,7 @@ import { describeViolations, seriousViolations } from './support/a11y';
 import { SCREENS_DIR } from './support/env';
 import { expect, test } from './support/fixtures';
 import { force, gameAtTheMarket, heronMarket, openGame, startGameWithNoReferee } from './support/game';
-import { openTable, setupTable } from './support/table';
+import { ADVENTURES, openTable, setupTable } from './support/table';
 
 const PHONE = { viewport: { width: 390, height: 844 } };
 
@@ -142,7 +142,7 @@ test('on a phone the people are under the town, and everything fits', async ({ c
 test('a town with no places of its own exchanges coins, for each member in turn', async ({ crew }) => {
   const wren = await crew.person('Wren', PHONE);
   const { page } = wren;
-  const started = await startGameWithNoReferee({ starter: wren });
+  const started = await startGameWithNoReferee({ starter: wren, adventure: ADVENTURES.barrow });
   const [first, second] = started.game.view.party;
   if (first === undefined || second === undefined) throw new Error('The party is too small.');
   await force(wren, started, [

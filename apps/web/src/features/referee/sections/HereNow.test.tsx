@@ -21,6 +21,11 @@ let games = 0;
 const HOOKS = bell.payload.hooks;
 const FIRST_HOOK = HOOKS[0] ?? '';
 
+/** Gives the town a line under **Services**, which The Drowned Bell leaves empty because its places have cards. */
+const withServices = (adventure: Adventure) => {
+  adventure.town.services = ['A cooper who mends casks'];
+};
+
 /** The Drowned Bell, changed by `edit`, with Now drawn for a referee in town or in the dungeon. */
 function renderNow(
   where: 'town' | 'exploring' | 'battle',
@@ -128,7 +133,7 @@ const lines = (count: number, what = 'text') =>
 
 describe('Now in town', () => {
   it('starts with the town’s text, then its notes, the hooks, and the services, with no heading for the town', async () => {
-    renderNow('town');
+    renderNow('town', { edit: withServices });
     const slip = await screen.findByRole('group', { name: 'Players read' });
     expect(slip).toHaveTextContent(bell.payload.town.description.slice(0, 40));
     const notes = screen.getByRole('region', { name: 'Referee notes' });
@@ -147,6 +152,7 @@ describe('Now in town', () => {
   it('shows nothing for a text that is empty or only whitespace', async () => {
     renderNow('town', {
       edit: (adventure) => {
+        withServices(adventure);
         adventure.town.description = '  \n ';
         adventure.town.referee_notes = '';
         adventure.hooks = [' ', ''];

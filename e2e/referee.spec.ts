@@ -842,19 +842,18 @@ test.describe('hooks in town', () => {
     const [first, ...others] = hooks;
     if (first === undefined) throw new Error('The Drowned Bell has no hooks.');
 
-    // Now in town: the town's text, its notes, the hooks, and the services, with no heading for the town.
+    // Now in town: the town's text, its notes, and the hooks, with no heading for the town. The places have cards.
     const now = await openRefereeSection(ruth.page, 'now');
     const slip = now.getByRole('group', { name: 'Players read' });
     const notes = now.getByRole('region', { name: 'Referee notes' });
     const list = now.getByRole('region', { name: 'Hooks' });
-    const services = now.getByRole('region', { name: 'Services' });
     await expect(slip).toBeVisible();
     await expect(notes.getByRole('heading', { level: 3, name: 'Referee notes' })).toBeVisible();
     await expect(list.getByRole('heading', { level: 3, name: 'Hooks' })).toBeVisible();
-    await expect(services.getByRole('heading', { level: 3, name: 'Services' })).toBeVisible();
+    await expect(now.getByRole('region', { name: 'Services' })).toHaveCount(0);
     await expect(now.getByText('The party is in town.')).toHaveCount(0);
     const tops = await Promise.all(
-      [slip, notes, list, services].map(async (part) => (await part.boundingBox())?.y ?? -1),
+      [slip, notes, list].map(async (part) => (await part.boundingBox())?.y ?? -1),
     );
     expect([...tops].sort((a, b) => a - b)).toEqual(tops);
     await expect(list.getByRole('listitem')).toHaveCount(hooks.length);

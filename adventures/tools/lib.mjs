@@ -83,7 +83,21 @@ export function gate(condition, beats = {}) {
 }
 
 export const hasItem = (item_id, consumes = false) => ({ condition_type: 'has_item', item_id, consumes });
-export const flagEquals = (k, value) => ({ condition_type: 'flag_equals', key: k, value });
+// `negate` makes the condition hold while the flag has any other value, or none.
+export const flagEquals = (k, value, { negate = false } = {}) => ({
+  condition_type: 'flag_equals',
+  key: k,
+  value,
+  ...(negate ? { negate } : {}),
+});
+// Holds while the monsters keyed to an area are `calm`, `present`, or `gone` (osrlib 2.38.0).
+export const keyedGroup = (dungeon_id, level_number, area_id, state) => ({
+  condition_type: 'keyed_group',
+  dungeon_id,
+  level_number,
+  area_id,
+  state,
+});
 
 export function trapEffect(spec = {}) {
   return {
@@ -102,8 +116,17 @@ export function trapEffect(spec = {}) {
   };
 }
 
-export function trap({ kind, trigger, affects = 'triggerer', ...effect }) {
-  return { kind, trigger, effect: trapEffect(effect), affects };
+// `sprung_text` and `found_text` are what the players read when the trap springs and when somebody finds it (osrlib
+// 2.38.0). They belong to the trap, and every other field to its effect.
+export function trap({ kind, trigger, affects = 'triggerer', sprung_text, found_text, ...effect }) {
+  return {
+    kind,
+    trigger,
+    effect: trapEffect(effect),
+    affects,
+    ...(sprung_text === undefined ? {} : { sprung_text }),
+    ...(found_text === undefined ? {} : { found_text }),
+  };
 }
 
 export const save = (category, on_save = 'negates', modifier = 0) => ({ category, modifier, on_save });
@@ -125,6 +148,20 @@ export function monsters(lines, options = {}) {
   };
 }
 
+// One thing the players can do with a custom feature, for its `use` or its `uses`. `price` is what the party pays, as
+// `{ value_cp }` or `{ items: [{ item_id, quantity }] }`. `shown_when` lists the conditions that have to hold for the
+// players to be offered it.
+export function featureUse({ id, label, turns = 0, price, shown_when, narrative: beats }) {
+  return {
+    id,
+    label,
+    turns,
+    ...(price === undefined ? {} : { price }),
+    ...(shown_when === undefined ? {} : { shown_when }),
+    narrative: narrative(beats),
+  };
+}
+
 export function feature(spec) {
   return {
     id: spec.id,
@@ -142,6 +179,10 @@ export function feature(spec) {
     // osrlib 2.29.0: something the party can do with a custom feature, texts that replace the description while a
     // condition holds, and the text of a cache the party has emptied.
     ...(spec.use === undefined ? {} : { use: spec.use }),
+    // osrlib 2.38.0: several things to do with one feature, and the conditions that have to hold for the players to see
+    // the feature at all.
+    ...(spec.uses === undefined ? {} : { uses: spec.uses }),
+    ...(spec.shown_when === undefined ? {} : { shown_when: spec.shown_when }),
     ...(spec.description_when === undefined ? {} : { description_when: spec.description_when }),
     ...(spec.description_emptied === undefined ? {} : { description_emptied: spec.description_emptied }),
   };

@@ -19,9 +19,17 @@ function gold(gp: number): RegExp {
   return new RegExp(`(^|\\D)${gp}\\s*gp \\(gold\\)`);
 }
 
-/** The places of a town whose author named none, by what the party does there. */
-const PLACE = { outfitter: 'Outfitter', temple: 'Temple', treasure: 'Treasure buyer' } as const;
-const VERB = { Outfitter: 'Buy', Temple: 'Heal', 'Treasure buyer': 'Sell' } as const;
+/** The places of Hollin Ferry, by what the party does there. */
+const PLACE = {
+  outfitter: "Ostler's store",
+  temple: 'The temple of the Lantern',
+  treasure: 'Widow Marl, gem buyer',
+} as const;
+const VERB = {
+  [PLACE.outfitter]: 'Buy',
+  [PLACE.temple]: 'Heal',
+  [PLACE.treasure]: 'Sell',
+} as const;
 
 /** An adventure whose town has named people for hire: Hild, Bree, Sela, and Garrick. */
 const TOLL_HOUSE = resolve(REPO_ROOT, 'apps/server/test/fixtures/toll-house.adventure.json');
@@ -42,10 +50,10 @@ async function visitInn(page: Page): Promise<void> {
   await expect(page.getByRole('heading', { name: 'Inn', level: 2 })).toBeFocused();
 }
 
-/** Opens the page for hiring and paying retainers from the town square. */
-async function visitRetainers(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Hire at Hiring hall' }).click();
-  await expect(page.getByRole('heading', { name: 'Hiring hall', level: 2 })).toBeFocused();
+/** Opens the page for hiring and paying retainers from the town square, whose place is the Smoked Eel in Hollin Ferry. */
+async function visitRetainers(page: Page, name = 'The Smoked Eel'): Promise<void> {
+  await page.getByRole('button', { name: `Hire at ${name}` }).click();
+  await expect(page.getByRole('heading', { name, level: 2 })).toBeFocused();
 }
 
 /** The button in the bar under the stage that sets out. */
@@ -855,7 +863,7 @@ test.describe('town', () => {
     await ruth.client.startGame(id, { adventure_id: adventure, seed: 1981 });
     await send(sam.client, id, { command_type: 'seek_retainers' });
     await openTable(sam.page, table.path);
-    await visitRetainers(sam.page);
+    await visitRetainers(sam.page, 'Hiring hall');
 
     const poorOffer = async (name: string) => {
       await sam.page.getByRole('button', { name: `Make an offer to ${name}` }).click();
