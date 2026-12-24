@@ -64,7 +64,7 @@ import { FriendsWithoutCharacters, PlayThisMarker } from '@/features/friends';
 import { PartySupplies } from '@/features/table/Supplies';
 import { isOverloaded } from '../town/overload';
 import { effectsBesideConditions, uniqueConditions } from './model';
-import { effectLabel, effectRemaining } from './actions';
+import { effectName, effectRemaining } from './actions';
 import { DeprivedPill } from './DeprivedPill';
 import { deprivedGroups } from './deprivation';
 import { MarchingWidth } from './MarchingWidth';
@@ -571,7 +571,7 @@ interface PersonRowProps {
   secretHp: { current: number; max: number } | null;
   /** The light the person carries, when one burns. */
   light: MemberLight | null;
-  effects: Array<{ kind: string; remaining_rounds: number | null }>;
+  effects: Array<{ kind: string; label?: string; remaining_rounds: number | null }>;
   /** The effects that every living member has, which the panel's head shows once. */
   partyStates: readonly string[];
   /** Whether the viewer sees the person's "New level" badge. */
@@ -662,7 +662,7 @@ function PersonRow({
           noReferee,
           notes: [
             ...(light ? [lightRowText(light).toLowerCase()] : []),
-            ...effects.map((e) => effectLabel(e.kind, ctx).toLowerCase()),
+            ...effects.map((e) => (e.label ? e.label : effectName(e, ctx).toLowerCase())),
           ],
         })}
       </span>
@@ -743,7 +743,7 @@ function PersonRow({
               {effects.map((e, i) => (
                 <ConditionChip
                   key={`${e.kind}-${i}`}
-                  label={effectLabel(e.kind, ctx)}
+                  label={effectName(e, ctx)}
                   tone="magic"
                   duration={effectRemaining(e.remaining_rounds)}
                 />
