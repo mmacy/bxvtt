@@ -2,7 +2,7 @@
 import type { MemberView } from '@bxvtt/shared/bxapi';
 import { count, formatCopper, possessive, shareShort, signed, wagePhrase } from '@bxvtt/shared/text';
 import { useState } from 'react';
-import { PersonToken, shortClassLine, useCanSend, useParty, usePlayerView } from '@/app';
+import { PersonToken, isDeserting, shortClassLine, useCanSend, useParty, usePlayerView } from '@/app';
 import { Badge, BadgePopover, Button, LinkButton, Panel, cx } from '@/ui';
 import { PromoteDialog, promoteLabel, usePromotions, type Promotion } from '../sheet/Promote';
 import { DismissDialog } from './DismissDialog';
@@ -56,7 +56,7 @@ function RetainerRow({
         <span className={styles.nameLine}>
           <span className={styles.name}>{member.name}</span>
           {dead && <span className="visually-hidden">, dead</span>}
-          {!dead && retainer.deserting === true && (
+          {!dead && isDeserting(member, view?.party ?? []) && (
             <Badge tone="danger" icon="footprints">
               Deserting
             </Badge>

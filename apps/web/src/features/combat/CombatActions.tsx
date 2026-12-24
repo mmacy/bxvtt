@@ -26,7 +26,7 @@ import {
 import { EncounterItems } from './EncounterItems';
 import { engageReason, fleeReasons, noWayToFlee } from './EncounterPanel';
 import { blockedNote, blockedReason, blockingMembers, ROUND_REFUSED_REASON } from './model';
-import { takesOrders, useCombatPeople } from './people';
+import { whoTakeOrders, useCombatPeople } from './people';
 import { useBoardOpen } from './phoneView';
 import { useCombatUi } from './state';
 import { useEncounterCommands } from './useEncounterCommands';
@@ -215,9 +215,7 @@ function EncounterActions() {
   });
 
   if (encounter === null) return null;
-  return (
-    <EncounterItems encounter={encounter} party={party.filter(takesOrders)} commands={commands} ctx={ctx} />
-  );
+  return <EncounterItems encounter={encounter} party={whoTakeOrders(party)} commands={commands} ctx={ctx} />;
 }
 
 function BattleActions() {

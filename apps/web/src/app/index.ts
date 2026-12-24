@@ -177,6 +177,7 @@ export {
   usePerson,
   useRefereePerson,
 } from './company';
+export { isDeserting } from './deserters';
 export type {
   CompanyEntry,
   CompanyGame,
