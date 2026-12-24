@@ -61,7 +61,7 @@ The file `.bxapi-version` in the repository names that bxapi release, and CI tes
 
 The workflow builds only commits on `main`, and a release's tag must match the version in `package.json`.
 
-On the server, `podman-auto-update.timer` checks the `stable` tags every hour. For each image that changed, it pulls the image and restarts that container. A container counts as started when its health check passes. If the new container exits or doesn't pass its health check within 2 minutes, Podman restarts that container on the previous image. Each container goes back by itself, so one can run the new version while the other runs the old one.
+On the server, `podman-auto-update.timer` checks the `stable` tags every hour. For each image that changed, it pulls the image and restarts that container. A container counts as started when its health check passes. If the new container exits or doesn't pass its health check within 2 minutes, Podman restarts that container on the previous image. Podman updates each container separately, so after a failed update one can run the new version while the other runs the old one or is stopped. To find out, see [Check which versions run](#check-which-versions-run).
 
 To update now instead of waiting for the timer, run:
 
@@ -71,9 +71,35 @@ podman auto-update
 
 To see what the next check would update without changing anything, run `podman auto-update --dry-run`.
 
+### Check which versions run
+
+1. Check whether both containers run:
+
+   ```sh
+   systemctl --user is-active bxvtt-bxapi bxvtt
+   ```
+
+   The first line of the answer is for bxapi, and the second is for bxvtt. `active` means that the container runs and has passed its health check. `activating` means that it's starting, or that systemd is trying it again after a failure. `inactive` or `failed` means that it doesn't run.
+
+2. Ask bxvtt for its version, and whether bxapi is new enough for it:
+
+   ```sh
+   curl -s http://127.0.0.1:8660/api/health
+   ```
+
+   In the answer, `"version"` is the version of bxvtt that runs. `"outdated":true` means that bxapi is older than this bxvtt needs, so bxvtt was updated and bxapi wasn't. `"reachable":false` means that bxapi doesn't answer. If there is no answer at all, bxvtt doesn't run.
+
+3. See what Podman did at each hourly check:
+
+   ```sh
+   journalctl --user -u podman-auto-update
+   ```
+
+   The `UPDATED` column has `true` for a container that Podman updated, `false` for one with no new image, `rolled back` for one that Podman restarted on its previous image, and `failed` when the previous image didn't start either or Podman couldn't get the new image. When you run `podman auto-update` yourself, it prints the same table in your terminal.
+
 ## The update to bxapi 0.25
 
-bxapi 0.25 stores its data in another layout than bxapi 0.24.0, which came with bxvtt 0.25.0 and 0.24.0. The first start after the update converts `bxapi.db` into a new file, `bxapi-layout-5.db`. Every game, save, character, and adventure keeps its ID. The hourly update brings the new version by itself, and the conversion needs no command from you. It does need free space and time, so check both before the update. The unit files haven't changed since 0.25.0, so you don't need to run the install script again.
+bxapi 0.25 stores its data in another layout than bxapi 0.24.0, which came with bxvtt 0.25.0 and 0.24.0. The first start after the update converts `bxapi.db` into a new file, `bxapi-layout-5.db`. Every game, save, character, and adventure keeps its ID. The hourly update brings the new version by itself, and the conversion needs no command from you. It does need free space and time, so check both before the update. The conversion was tested on a computer without containers. The new images haven't been started on a container host, so do the update when you have time to check the result. The unit files haven't changed since 0.25.0, so you don't need to run the install script again.
 
 ### Before the update
 
@@ -92,9 +118,9 @@ bxapi 0.25 stores its data in another layout than bxapi 0.24.0, which came with 
    df -h ~/.local/share/bxvtt
    ```
 
-   The first start copies both databases into `backups/`, and then writes the converted file. Together they need about twice the size of `bxapi.db`, plus the size of `bxvtt.db`. The new images need space too.
+   The first start copies both databases into `backups/`, and then writes the converted file. Together they need about twice the size of `bxapi.db`, plus the size of `bxvtt.db`. That's an estimate from what the two steps write, so leave some room. The new images need space too, on the disk where Podman stores images. `podman images` shows the size of the ones you have.
 
-3. If `bxapi.db` is larger than 1 GB or the disk is slow, give the conversion more time. The unit waits 2 minutes for bxapi to start (`TimeoutStartSec=120`), and the conversion is part of the start. In one test, a database of 2.6 GB took 40 seconds on a fast computer. This drop-in file raises the limit to 10 minutes:
+3. If `bxapi.db` is larger than 1 GB or the disk is slow, give the conversion more time. The unit waits 2 minutes for bxapi to start (`TimeoutStartSec=120`), and the conversion is part of the start. In one test, on a Mac and without a container, a database of 2.8 GB took 39 seconds. This drop-in file raises the limit to 10 minutes:
 
    ```sh
    mkdir -p ~/.config/systemd/user/bxvtt-bxapi.service.d
@@ -102,30 +128,86 @@ bxapi 0.25 stores its data in another layout than bxapi 0.24.0, which came with 
    systemctl --user daemon-reload
    ```
 
-4. Update, and start the timer again:
+4. Update:
 
    ```sh
    podman auto-update
-   systemctl --user start podman-auto-update.timer
    ```
 
 ### Check the conversion
 
-Read what the conversion did, and look for `bxapi-layout-5.db` beside `bxapi.db`:
+1. [Check which versions run](#check-which-versions-run). After the update, both containers are `active`, `"version"` is later than 0.25.0, and `"outdated"` is `false`.
+2. Read what the conversion did, and look for `bxapi-layout-5.db` beside `bxapi.db`:
 
-```sh
-journalctl --user -u bxvtt-bxapi | grep 'bxvtt-bxapi-start'
-ls -lh ~/.local/share/bxvtt/bxapi
-```
+   ```sh
+   journalctl --user -u bxvtt-bxapi | grep -E 'bxvtt-bxapi-start: |bxapi: '
+   ls -lh ~/.local/share/bxvtt/bxapi
+   ```
 
-Then open your games. The conversion doesn't change `bxapi.db`, which is your way back to bxapi 0.24.0, without anything played since the update. Delete it when you don't want to go back.
+   A line that begins with `bxapi: converted` has the number of games, saves, characters, and adventures in the new file. A line that says `osrlib refuses` or `osrlib can't parse` names one that the new rules engine can't use. Only an adventure that it can't parse is missing from the new file.
+
+3. Open your games.
+4. If you stopped the timer, start it again:
+
+   ```sh
+   systemctl --user start podman-auto-update.timer
+   ```
+
+The conversion doesn't change `bxapi.db`, which is your way back to bxapi 0.24.0, without anything played since the update. Delete it when you don't want to go back.
 
 If you have your own backup or restore steps, use `bxapi-layout-5.db` in them. The copies in `backups/` have it already.
 
 ### If the backup or the conversion fails
 
-- **The backup fails, such as on a full disk:** Neither container starts until a backup succeeds. The previous version makes the same backup, so going back to it doesn't help. Free some space, and follow [When a backup fails](#when-a-backup-fails).
-- **The conversion fails or runs out of time:** bxapi doesn't start, `bxapi.db` is unchanged, and Podman restarts bxapi on its previous image. bxvtt can be on the new version all the same. It then says **The game service is out of date** and opens no game until bxapi is updated too. When the log says `the conversion failed`, the lines above it have the reason. When it says `converting` and nothing after that, the start ran out of time, so raise `TimeoutStartSec`. Then run `podman auto-update` to try again.
+When a container's restart fails during an update, `podman auto-update` gives the previous image its `stable` tag back and restarts that container's unit once more. What runs afterward depends on which container Podman updated first, and Podman doesn't state an order:
+
+- **bxapi** runs on its previous image if that restart worked. `bxapi.db` is unchanged, so your games are as they were.
+- **bxvtt** can be on the new version. It then says **The game service is out of date** and opens no game until bxapi is updated too.
+- **bxvtt** can also be stopped. Its unit requires bxapi's, so systemd stops it when bxapi restarts, and doesn't start it again after a restart that failed.
+
+To finish the update:
+
+1. Stop the timer. While bxapi runs on its previous image, each hourly check tries the update again, which interrupts your games and can add another copy to `backups/`:
+
+   ```sh
+   systemctl --user stop podman-auto-update.timer
+   ```
+
+2. Find the cause in the log:
+
+   ```sh
+   journalctl --user -u bxvtt-bxapi -u bxvtt
+   ```
+
+   - **`the backup failed`:** The new version doesn't start its containers until a backup succeeds. Free some space (see [When a backup fails](#when-a-backup-fails)).
+   - **`the conversion failed`:** The lines above it have the reason.
+   - **`converting`, with no `bxapi: converted` or `the conversion failed` after it:** The start ran out of time. Raise `TimeoutStartSec`, as step 3 of [Before the update](#before-the-update) shows.
+
+3. If the backup failed, look for an incomplete copy. The backup step of 0.25.0, which runs again when Podman returns to the previous image, leaves the directory of a failed copy in `backups/`. For 10 minutes it also counts that directory as a recent copy, so the previous version can start without a backup. A complete copy has a line in the log for each database:
+
+   ```sh
+   journalctl --user -u bxvtt-bxapi -u bxvtt | grep 'bxvtt-backup: copied'
+   ls -l ~/.local/share/bxvtt/backups/*
+   ```
+
+   Delete a directory from the time of the failure that lacks one of the two lines.
+
+4. Start whichever container doesn't run, because `podman auto-update` updates only running containers. This command starts bxapi too, and does nothing when both run:
+
+   ```sh
+   systemctl --user start bxvtt
+   ```
+
+5. Try the update again. Podman compares the image of each running container with the one in the registry, so it finds the same update:
+
+   ```sh
+   podman auto-update
+   systemctl --user start bxvtt
+   ```
+
+   The second command starts bxvtt if the restart of bxapi left it stopped.
+
+6. [Check the conversion](#check-the-conversion), which also starts the timer again.
 
 ### Go back to bxvtt 0.25.0
 
@@ -138,7 +220,12 @@ bxvtt 0.25.0 can't open the `bxvtt.db` of a later version, so you restore the co
    systemctl --user stop bxvtt bxvtt-bxapi
    ```
 
-2. Find the last backup from before the update. The directories in `~/.local/share/bxvtt/backups/` have their UTC time as a name.
+2. Find the last complete backup from before the update. The directories in `~/.local/share/bxvtt/backups/` have their UTC time as a name. Each complete copy has a line in the log for `bxvtt.db` and one for `bxapi.db`:
+
+   ```sh
+   journalctl --user -u bxvtt-bxapi -u bxvtt | grep 'bxvtt-backup: copied'
+   ```
+
 3. Restore `bxvtt.db` from it. Replace the directory name with yours. Leave the files in `bxapi/` as they are, because bxapi 0.24.0 uses `bxapi.db`, which the update didn't change:
 
    ```sh
@@ -156,13 +243,17 @@ bxvtt 0.25.0 can't open the `bxvtt.db` of a later version, so you restore the co
    podman tag ghcr.io/mmacy/bxvtt-bxapi:0.24.0 ghcr.io/mmacy/bxvtt-bxapi:stable
    ```
 
+   The tags change on your server only, and the units use the image that your server has. Don't run the install script while you stay on 0.25.0, because it pulls the newest `stable` images and turns the timer on.
+
 5. Start bxvtt, which starts bxapi first:
 
    ```sh
    systemctl --user start bxvtt
    ```
 
-   If bxvtt doesn't start and its log says that the database `has table layout version` 25, the backup is from after the update. Restore an earlier one.
+   If bxvtt doesn't start and its log says that the database `has table layout version 25`, the backup is from after the update. Restore an earlier one.
+
+6. [Check which versions run](#check-which-versions-run). `"version"` is `0.25.0`, and `"outdated"` is `false`.
 
 To update again later, turn the timer on:
 
@@ -243,7 +334,7 @@ The copies are on the same disk as the databases. To survive a disk failure, cop
 
 ### When a backup fails
 
-When a copy fails, such as on a full disk, the backup removes what it wrote and the container doesn't start. To start it again:
+When a copy fails, such as on a full disk, the backup removes what it wrote and the container doesn't start. If this happens during the update from bxvtt 0.25.0, follow [If the backup or the conversion fails](#if-the-backup-or-the-conversion-fails) instead. To start the container again:
 
 1. Find the reason in the log. The line begins with `bxvtt-backup: the backup failed` and ends with the cause, such as `bxvtt.db: database or disk is full`:
 

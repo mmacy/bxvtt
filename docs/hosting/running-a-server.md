@@ -120,7 +120,7 @@ An adventure file made of invalid values can make `bxapi` use gigabytes of memor
 
 ## Update bxapi and bxvtt
 
-If your `bxapi` is 0.24.0, the update converts its database into a new file. Before you start, make sure that the disk has free space for about twice the size of `bxapi.db`: once for the backup, and once for the new file.
+If your `bxapi` is 0.24.0, the update converts its database into a new file. Before you start, make sure that there is free space for about twice the size of `bxapi.db`, once for the backup and once for the new file, and for a copy of `bxvtt.db`.
 
 1. [Back up both databases](#back-up-databases).
 2. Stop `bxvtt`, then stop `bxapi`.
@@ -161,7 +161,7 @@ Do this while both servers are stopped:
    uv run bxapi convert-database bxapi.db bxapi-layout-5.db
    ```
 
-   The command doesn't change `bxapi.db`. It prints how much it converted, and a line for each document that the new rules engine refuses.
+   The command doesn't change `bxapi.db`. It prints how much it converted, and a line for each game, save, character, or adventure that the new rules engine can't use. Only an adventure that it can't parse is missing from the new file.
 
 2. From now on, start `bxapi` with `BXAPI_DATABASE=bxapi-layout-5.db`, in addition to the settings that you use. Without it, `bxapi` finds `bxapi.db` and refuses to start:
 

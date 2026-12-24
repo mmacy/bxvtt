@@ -12,6 +12,8 @@ You need a current browser on a computer or a phone, and the address of a bxvtt 
 
 ## Begin an adventure
 
+![The home page of a new player: under Adventures, the covers of The Barrow of the Forgotten King, The Drowned Bell, and The Toll at Crookback Bridge, with the Add an adventure and Roll a dungeon buttons above them, and Open a link and Referee a table at the right](../images/first-page.webp)
+
 1. On the home page, under **Adventures**, select an adventure. A cover shows the party it suits, whether it's a small, medium, or large adventure, and the credit from its file. Its page adds what it's about, why your party would go, and, under **About**, the version, what it's based on, and the licence, when the file states them.
 2. Select **Play**. If the server asks for the host key, get it from the person who runs the server. Your browser remembers it.
 
@@ -92,7 +94,7 @@ This brings back one game. Your other games and characters stay in your old brow
 
 Anyone with a living character can act for the party: move it, open doors, rest, and answer the monsters. The line above the actions shows what a friend last did, such as "Cy opened the north door.", or what it caused, such as "Cy: The party rests until Day 7, 13:20." When your character pays for a friend's purchase, the line says how much. While a friend walks the party somewhere, the line shows where, and anyone can select **Stop**.
 
-If you and a friend act at the same moment, the game takes one act after the other. When your friend's act changes what yours was for, the game doesn't take yours, and the line says who was first, such as "Cy moved the party first." Look at what changed, and act again.
+If you and a friend act at the same moment, the game takes one act after the other. When your friend's act changes what yours was for, the game doesn't take yours, and the line says who was first, such as "Cy moved the party first."
 
 You choose when your own characters search or talk to monsters. To have a friend's character do it, ask the friend:
 

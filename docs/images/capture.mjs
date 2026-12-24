@@ -16,7 +16,8 @@
 // screenshot needs, so a stray fight can't end up in a screenshot of exploring. If you change a command before a
 // screenshot, check every image after it.
 //
-// No picture shows an invite link, a return link, or an adventure other than the two samples in `adventures/`.
+// No picture shows an invite link, a return link, or an adventure other than the ones every server lists: the two
+// samples in `adventures/`, and the one that comes with bxapi.
 //
 // Settings (environment variables):
 //
@@ -45,6 +46,11 @@ const port = process.env.BXVTT_CAPTURE_PORT ?? '8670';
 const base = `http://127.0.0.1:${port}`;
 const only = process.env.CAPTURE_ONLY?.split(',').map((name) => name.trim());
 const viewport = { width: 1440, height: 900 };
+const LISTED_ADVENTURES = [
+  'The Barrow of the Forgotten King',
+  'The Drowned Bell',
+  'The Toll at Crookback Bridge',
+];
 
 // A fixed session seed makes the dice repeat when the same commands run in the same order.
 const SESSION_SEED = 1981;
@@ -216,7 +222,7 @@ async function showNewest(page) {
     .catch(() => {});
 }
 
-/** Empties every field that shows an invite link or a return link, so no picture has one. */
+/** Hides the text of every field with an invite link or a return link, and throws when one shows anywhere else. */
 async function hideLinks(page) {
   await page.evaluate(() => {
     for (const field of document.querySelectorAll('input, textarea'))
@@ -227,16 +233,16 @@ async function hideLinks(page) {
 }
 
 /**
- * Closes stage cards and toasts, scrolls the story to its end, hides links, moves the pointer away, waits for animation,
- * and writes one screenshot.
+ * Closes stage cards and toasts, scrolls the story to its end, moves the pointer away, waits for animation, hides links,
+ * and writes one screenshot. Links are hidden last, so one that appears during the wait can't get into the picture.
  */
 async function snap(page, name, { settle = 700 } = {}) {
   await closeStageCards(page);
   await dismissToasts(page);
   await showNewest(page);
-  await hideLinks(page);
   await page.mouse.move(2, 2);
   await sleep(settle);
+  await hideLinks(page);
   if (only !== undefined && !only.includes(name)) return;
   const png = await page.screenshot({ type: 'png' });
   const webp = await toWebp(png);
@@ -457,6 +463,11 @@ async function playAlone() {
   const visitor = await (await browser.newContext({ viewport, deviceScaleFactor: 1 })).newPage();
   visitor.setDefaultTimeout(15_000);
   await visitor.goto(base);
+  for (const title of LISTED_ADVENTURES) await visitor.getByRole('link', { name: title }).waitFor();
+  const { items: covers } = await client()('GET', '/adventures');
+  if (covers.length !== LISTED_ADVENTURES.length)
+    throw new Error(`The first page lists ${covers.length} adventures, and only three may show.`);
+  await snap(visitor, 'first-page');
   await visitor.getByRole('link', { name: 'The Drowned Bell' }).click();
   await visitor.getByRole('button', { name: 'Play' }).waitFor();
   await snap(visitor, 'adventure');
@@ -512,8 +523,7 @@ async function playAlone() {
   await sleep(1500);
   await snap(page, 'end-of-game');
 
-  // The first page of a person who comes back. The shelf has an adventure that isn't one of bxvtt's samples, so the
-  // window ends above it.
+  // The first page of a person who comes back. The window ends above the adventures, which `first-page` shows.
   await page.goto(base);
   await page.getByRole('heading', { level: 1, name: 'Your games' }).waitFor();
   const shelf = await page.getByRole('heading', { name: 'Adventures', exact: true }).boundingBox();

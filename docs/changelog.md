@@ -12,17 +12,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-This version needs `bxapi` 0.25.0 or later, which runs `osrlib` 2.38.0 or later. The minimums were `bxapi` 0.24.0 and `osrlib` 2.36.0. The file `.bxapi-version` names the release `v0.25.1`. Games that began on an earlier version go on with the rules they began with.
+This version needs `bxapi` 0.25.0 or later, which runs `osrlib` 2.38.0 or later. The minimums were `bxapi` 0.24.0 and `osrlib` 2.36.0. The file `.bxapi-version` names the release `v0.25.1`. Games that began on an earlier version go on with the rule choices they began with. The changes below apply to them too, unless an entry says otherwise.
 
 **If you host a server:**
 
-- **With the containers, make sure there is free space:** The hourly update brings the new version by itself. `bxapi` 0.25 has another database layout, so its first start backs up both databases and then converts `bxapi.db` into a new file, `bxapi-layout-5.db`. Together that takes about twice the size of `bxapi.db`. See [The update to bxapi 0.25](hosting/containers.md#the-update-to-bxapi-025).
+- **With the containers, make sure there is free space:** The hourly update brings the new version by itself. `bxapi` 0.25 has another database layout, so its first start backs up both databases and then converts `bxapi.db` into a new file, `bxapi-layout-5.db`. Together that takes about twice the size of `bxapi.db`, plus the size of `bxvtt.db`. The new images haven't been started on a container host, so check the result. See [The update to bxapi 0.25](hosting/containers.md#the-update-to-bxapi-025).
 - **With the containers and a large database, give the start more time:** The conversion is part of the start of `bxapi`, which has 2 minutes. If `bxapi.db` is larger than 1 GB or the disk is slow, raise `TimeoutStartSec` before the update.
-- **A failed backup stops the start:** When the backup can't be written, such as on a full disk, the containers don't start, and the log has the reason. Free some space and start them again. See [When a backup fails](hosting/containers.md#when-a-backup-fails).
-- **A failed conversion leaves your games as they were:** `bxapi.db` is unchanged, and Podman restarts `bxapi` on its previous image. bxvtt says **The game service is out of date** until the conversion works.
+- **A failed backup stops the start:** When the backup can't be written, such as on a full disk, the new version doesn't start, and the log has the reason. The backup no longer leaves an incomplete copy, which version 0.25.0 counted as a recent one. See [When a backup fails](hosting/containers.md#when-a-backup-fails).
+- **A failed conversion leaves your games as they were:** `bxapi.db` is unchanged, and Podman restarts `bxapi` on its previous image. Until the conversion works, bxvtt says **The game service is out of date** or is stopped. See [If the backup or the conversion fails](hosting/containers.md#if-the-backup-or-the-conversion-fails).
 - **Without containers, convert the database yourself:** Update `bxapi` to 0.25.1, run `bxapi convert-database`, and start `bxapi` with the new file. See [Convert the database of bxapi 0.24.0](hosting/running-a-server.md#convert-the-database-of-bxapi-0240).
 - **Keep the way back until your games open:** bxvtt upgrades `bxvtt.db` from layout 24 to 25, and version 0.25.0 can't open it after that. To go back, you need the backup of `bxvtt.db` from before the update, and `bxapi.db`, which the conversion doesn't change. See the steps [with the containers](hosting/containers.md#go-back-to-bxvtt-0250) or [without them](hosting/running-a-server.md#go-back-to-bxvtt-0250). When you don't want to go back, delete `bxapi.db`.
 - **Change your own backup steps:** The database of `bxapi` is now `bxapi-layout-5.db`. The copies that the containers make have it already.
+- **An adventure can be too long for the new rules engine:** It refuses one with a name of more than 200 characters or a text of more than 20,000, and a game or a save that contains one no longer opens. The conversion prints a line for each game, save, and adventure that the engine refuses.
 - **Set a host key:** An adventure file of invalid values can still make `bxapi` use gigabytes of memory ([osrlib-python#979](https://github.com/mmacy/osrlib-python/issues/979)). If people you don't trust can reach your server, set [`BXVTT_HOST_KEY`](hosting/security.md).
 
 ### Added
@@ -43,6 +44,7 @@ This version needs `bxapi` 0.25.0 or later, which runs `osrlib` 2.38.0 or later.
 ### Changed
 
 - **One choice runs a whole chase (`@bxvtt/web`):** After you select **Flee**, the party runs until the chase ends or something changes, such as when a party member falls. Before, you selected **Keep running** for each round, up to 29 times. The encounter plays the rounds one at a time, and you can skip them. The story shows rounds that say the same thing as one line with a count, and says once that the party is exhausted. See [Run from a chase](playing/encounters-and-battle.md#run-from-a-chase).
+- **Monsters remember how the party left them (`bxapi`):** A group that belongs in its room and was hostile when the party left is hostile at the next visit too. Before, it could greet the party as a friend after a fight. A talk moves the monsters' mood one step at most and can't start a fight, so it can take two good answers to make an uncertain group friendly. An item that harms monsters outside a battle, such as a wand of fire balls, turns them hostile.
 - **Keys in town (`@bxvtt/web`):** `X` opens the exchange, and `Esc` goes back to the town square from any place. Each key's name in the list of shortcuts is the word on its card, such as **Buy**.
 - **The room's things stay readable beside an encounter (`@bxvtt/web`):** When the column can't show both the room's text and its things, the text folds to two lines with **Show more**. A list that continues past the edge fades there.
 - **The summary after a chase (`@bxvtt/web`):** Its title is **The party escaped**. It no longer counts the rounds of the battle before the chase or says how far away the monsters are.
@@ -99,10 +101,13 @@ This version needs `bxapi` 0.25.0 or later, which runs `osrlib` 2.38.0 or later.
 - **What a page remembers with the browser's storage full (`@bxvtt/web`):** The page read an older value back, so a room could keep the mark **Changed** and a setting could change back.
 - **Tab in the exchange dialog (`@bxvtt/web`):** After you typed a number of coins, `Tab` moved to the dialog itself. It moves to the next field.
 - **The treasure buyer for a person who can't sell (`@bxvtt/web`):** The boxes could still be ticked. They're off, and the page gives the reason once.
-- **Friends who act at the same moment (`@bxvtt/web`, `@bxvtt/server`):** In a game with no referee, two purchases at once both reach the game, as do most other acts that don't get in each other's way. The second person's act used to be dropped, sometimes without a word. An act that no longer fits is still refused, and the person reads who was first, such as "Cy moved the party first."
+- **Friends who act at the same moment (`@bxvtt/web`, `@bxvtt/server`):** In a game with no referee, two purchases at once both reach the game, as do most other acts that don't get in each other's way. The second person's act used to be dropped, sometimes without a word. An act that no longer fits is still refused, and the person reads who was first, such as "Cy moved the party first." The receipt for an earlier purchase no longer stays over a cart whose purchase failed.
+- **The result at the temple (`@bxvtt/web`):** It's above the list of services. It was below the end of the list, where you could miss it.
 - **A friend who joins while the party is away from town (`@bxvtt/web`, `@bxvtt/server`):** The line above the actions says once when they can add a character. Every control that is off because they have none gives the same reason, "You have no character in the party."
 - **Pages on a phone (`@bxvtt/web`):** The licence link was under the **Play** button on an adventure's page, and a place in town could open below its title.
 - **The line keeps what your act did (`@bxvtt/web`):** "The game changed before you acted." no longer replaces the result of a later act that went through.
+- **The name of a place's description (`@bxvtt/web`):** In a game with no referee, a screen reader no longer calls it "Players read".
+- **The rules after an update (`@bxvtt/server`):** A browser could show the rules and the prices of equipment from before an update for up to an hour. It now checks its stored copy with the server each time.
 - **Roll again before the adventure (`@bxvtt/web`):** The button reads **Roll the party again** only for the person who began the game, while every character is theirs to roll. For anyone else it reads **Roll again**, because it rolls only their own characters.
 
 ## [0.25.0] - 2026-12-23
