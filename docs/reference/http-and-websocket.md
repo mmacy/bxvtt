@@ -197,6 +197,7 @@ Both causes reach every member with the same code and `detail`, and neither name
 | `POST /tables/{t}/roster` | `addToRoster(tableId, characterId)` | Character owner, in the lobby or during a game | `TableDetail`. During a game, the entry waits for a referee to add it (`member_id` is `null`). Each offer writes a feed line, so a user has a budget of offers and withdrawals per minute, and `429 rate_limited` answers an offer beyond it. |
 | `PUT /tables/{t}/roster` | `reorderRoster(tableId, entryIds)` | Referee, or any member of a game with no referee (in lobby) | `TableDetail`. In a game with no referee, a list that doesn't match the roster gets `409 revision_conflict`, with no `revision`, because someone else changed the party first. |
 | `PUT /tables/{t}/roster/{entry_id}/player` | `setRosterPlayer(tableId, entryId, userId)` | In a game with no referee before the start: the character's player, or any member for a character with no player, who takes it for themselves | `TableDetail` |
+| `PUT /tables/{t}/roster/{entry_id}/name` | `renameRosterEntry(tableId, entryId, name)` | In a game with no referee before the start: the character's player | `TableDetail`. `name` is 1-100 characters. |
 | `DELETE /tables/{t}/roster/{entry_id}` | `removeFromRoster(tableId, entryId)` | Character owner or referee. In a game with no referee, the character's player, or any member when it has no player. | `TableDetail`. During a game, an entry that is in the game stays (`409 game_active`). An entry that waits, or that left the game (`left_game`), can be deleted. Deleting a waiting entry writes a withdrawal or decline notice and counts against the offer budget. Deleting an entry that left writes no notice. |
 | `POST /tables/{t}/roster/roll` | `rollParty(tableId, body?)` | Member of a game with no referee, before the start (rate-limited) | `TableDetail`. See [Ready-made parties](#ready-made-parties). |
 | `POST /tables/{t}/roster/roll-again` | `rollPartyAgain(tableId, body?)` | Member of a game with no referee, before the start (rate-limited) | `TableDetail`. See [Ready-made parties](#ready-made-parties). |
@@ -520,9 +521,9 @@ A game feed entry whose player events include `battle_started` or `hit_points_re
 
 ### Ready-made parties
 
-Three routes make complete, outfitted, first-level characters for a [game with no referee](../architecture.md#ready-made-parties). The caller plays the characters they make. A refereed table answers `404 not_found`.
+Three routes make complete, outfitted characters for a [game with no referee](../architecture.md#ready-made-parties). The caller plays the characters they make. Each one has the level that the game's adventure asks for, or level 1 when it asks for none, and has its spells memorized. A refereed table answers `404 not_found`.
 
-`TableDetail.ready_made_party` is `{ "size": 6, "level": 1 }`: the number of characters that a ready-made party has for the game's adventure, and their level. It is `null` at a refereed table. A roster entry with `ready_made: true` is a ready-made character.
+`TableDetail.ready_made_party` is `{ "size": 6 }`: the number of characters that a ready-made party has for the game's adventure. It is `null` at a refereed table. A roster entry with `ready_made: true` is a ready-made character.
 
 | Route | Body, every field optional | What it does |
 | --- | --- | --- |
@@ -530,11 +531,12 @@ Three routes make complete, outfitted, first-level characters for a [game with n
 | `POST /api/tables/{t}/roster/roll-again` | `entry_id`, `seed` | Replaces the ready-made character in a roster entry before the start. The entry keeps its ID and its place. Without `entry_id`, it replaces every ready-made character that the caller plays or that has no player. |
 | `POST /api/tables/{t}/game/members/roll` | `expected_revision`, `seed` | Makes one character and adds it to a game in `town`, as [Adding a character to a running game](#adding-a-character-to-a-running-game) describes. |
 
-- **Repeating a request:** a request with `size`, or with no `size` or `count`, makes only the characters still missing, so sending it twice makes one party. Use it again after a failure. Each request with `count` makes more characters.
-- **Progress:** the two roster routes send every member a `table` message after each character. When a character fails, the response is the error, and the characters made before it stay.
+- **Repeating a request:** a request with `size`, or with no `size` or `count`, makes only the characters still missing, so sending it twice makes one party. Each request with `count` makes more characters.
+- **All or none:** when `bxapi` can't make the characters, the response is the error, and the party stays as it was. Otherwise every member receives one `table` message.
+- **Order:** new characters go after the ones on the roster, in `bxapi`'s marching order. Characters from `roll-again` take the places of the ones they replace.
 - **Refusals:** the roster routes answer `409 game_active` once the game has started. A roster with too few of its 20 places left gets `403 forbidden` before the server makes any character. So does an `entry_id` whose character another person plays. An `entry_id` that isn't a ready-made character gets `404 not_found`. The game route answers `403 forbidden` outside town, and a character that doesn't join the game is deleted.
-- **Limits:** each character counts toward the caller's 60 character checks and starting rolls a minute, and `429 rate_limited` answers a request beyond it. Ready-made characters don't count toward the caller's 200 characters and aren't in `GET /api/characters`.
-- **`seed`:** makes the dice and the server's choices repeatable for the same party. The server refuses it with `403 forbidden` unless `BXVTT_ALLOW_GAME_SEEDS` is `true`.
+- **Limits:** each request counts once toward the caller's 60 character checks and starting rolls a minute, and `429 rate_limited` answers a request beyond it. Ready-made characters don't count toward the caller's 200 characters and aren't in `GET /api/characters`.
+- **`seed`:** makes the characters repeatable for the same party. The server refuses it with `403 forbidden` unless `BXVTT_ALLOW_GAME_SEEDS` is `true`.
 
 ### Ordering retainers and companions
 

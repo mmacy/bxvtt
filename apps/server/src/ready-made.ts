@@ -1,49 +1,30 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type {
-  AbilityRoll,
-  ClassSummary,
-  EquipmentSummary,
-  Rejection,
-  SpellSummary,
+  GeneratePartyRequest,
+  GeneratedPartyMember,
+  GeneratedPartyResponse,
+  PlayerView,
 } from '@bxvtt/shared/bxapi';
-import { applyKit, classMagic, pickOne, pickSome, suggestName } from '@bxvtt/shared/creation';
-import type { MagicClass, Random } from '@bxvtt/shared/creation';
-import type {
-  CharacterPreview,
-  CommandResult,
-  RosterEntry,
-  StoredCharacter,
-  TableDetail,
-  User,
-} from '@bxvtt/shared/protocol';
-import {
-  CharacterChoices,
-  LIMITS,
-  RollAgainRequest,
-  RollMemberRequest,
-  RollPartyRequest,
-} from '@bxvtt/shared/protocol';
+import type { CommandResult, RosterEntry, TableDetail, User } from '@bxvtt/shared/protocol';
+import { LIMITS, RollAgainRequest, RollMemberRequest, RollPartyRequest } from '@bxvtt/shared/protocol';
 import { sessionModeWhen } from '@bxvtt/shared/text';
 import { rollingTooFast } from './auth';
 import { BxapiProblem, callBxapi } from './bxapi';
 import { checkSeed } from './characters';
 import type { Context } from './context';
 import { ApiError, notFound, parseBody } from './errors';
-import type { RecordedRules } from './rulesets';
 import { creationRulesOf } from './rulesets';
 import { playedBy } from './game/authority';
-
-/** The level of every ready-made character, because bxapi creates no other. */
-export const READY_MADE_LEVEL = 1;
+import { strOrNull } from './db';
 
 /** The size of a ready-made party for an adventure that states no size. */
 const USUAL_SIZE = 6;
 
 /**
- * How many characters a ready-made party has unless a person asks for another number. It follows the rule of the rules
- * engine's own ready-made parties, so an adventure gets the same party when bxvtt uses those: the smallest party that
- * the adventure states, or 6, lowered to the largest party that it states. It never exceeds the roster's places.
+ * How many characters a ready-made party has unless a person asks for another number: the smallest party that the
+ * adventure states, or 6, lowered to the largest party that it states. bxapi uses the same rule when a request leaves
+ * the number out. It never exceeds the roster's places.
  *
  * @param party - The party that the adventure states, or `null` for none.
  */
@@ -52,54 +33,26 @@ export function readyMadeSize(party: { min_size?: number | null; max_size?: numb
   return Math.min(size, LIMITS.rosterPlaces);
 }
 
-/** The classes that a party has first when the scores allow a choice. The order is bxvtt's preference and no rule. */
-const CORE_CLASSES: ReadonlySet<string> = new Set(['fighter', 'cleric', 'magic_user', 'thief']);
+/** How many times a member in town is rolled at most to get a name that nobody in the party has. */
+const NAME_TRIES = 3;
 
-/** The party that a new character joins. */
-interface Company {
-  /** The class of each character in it. */
-  classIds: readonly string[];
-  /** The names that the new character can't have. */
-  names: readonly string[];
+/** What one roll of characters needs. */
+interface Roll {
+  /** How many characters to make. */
+  count: number;
+  /** The stored characters they join, whose names they don't get and whose classes they complement. */
+  joining: readonly string[];
+  /** The seed of the dice, in a test. */
+  seed: number | undefined;
 }
-
-/** Where the dice of one request come from: bxapi's and bxvtt's own, or a seed in a test. */
-interface Dice {
-  random: Random;
-  /** The seed of the next ability roll, or `undefined` for bxapi's own. */
-  nextSeed: () => number | undefined;
-}
-
-/** The dice for a request. The same seed gives the same choices and the same rolls. */
-function diceFor(seed: number | undefined): Dice {
-  if (seed === undefined) return { random: Math.random, nextSeed: () => undefined };
-  let state = seed >>> 0;
-  let next = seed;
-  return {
-    // Mulberry32, a small generator that is good enough to pick a class and a name.
-    random: () => {
-      state = (state + 0x6d2b79f5) >>> 0;
-      let t = Math.imul(state ^ (state >>> 15), state | 1);
-      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-      return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32;
-    },
-    nextSeed: () => next++,
-  };
-}
-
-/** Whether bxapi refused a character's choices. */
-const refusedChoices = (error: unknown): error is BxapiProblem =>
-  error instanceof BxapiProblem && error.code === 'character_invalid';
 
 /**
- * Makes ready-made characters for games with no referee: complete, outfitted, first-level characters that a person can
- * play at once. Each one takes the steps of the wizard's **Roll everything**. bxapi rolls every die and judges every
- * choice, and bxvtt chooses only the class among those that bxapi allows, the name, the alignment, the first spells,
- * and the kit.
+ * Makes ready-made characters for games with no referee. bxapi's `POST /v1/characters/generate-party` rolls them,
+ * chooses their classes, names, and first spells, buys their equipment, and puts them in marching order. Their level is
+ * the one that the game's adventure asks for.
  *
  * A ready-made character belongs to its game (`characters.table_id`). It isn't in its maker's list of characters and
- * doesn't count toward their limit. The ability rolls behind it aren't recorded either, so they leave alone the rolls
- * that a person has open in the wizard, and the table's limit on rerolls.
+ * doesn't count toward their limit.
  */
 export class ReadyMadeParties {
   /**
@@ -108,8 +61,8 @@ export class ReadyMadeParties {
   constructor(private readonly ctx: Context) {}
 
   /**
-   * Adds ready-made characters to the roster of a game that hasn't started. The members receive the table after each
-   * one. When one fails, the ones before it stay.
+   * Adds ready-made characters to the roster of a game that hasn't started, after the ones already there. It adds all of
+   * them or none.
    *
    * @param tableId - The game's table ID.
    * @param user - The person who plays them.
@@ -123,14 +76,15 @@ export class ReadyMadeParties {
       const { tables } = this.ctx;
       this.requireGathering(tableId, user);
       await this.ctx.game.requireEngine();
+      const roster = tables.roster(tableId);
       const size = request.size ?? tables.detailFor(tableId, user.id).ready_made_party?.size ?? USUAL_SIZE;
-      const missing = request.count ?? size - tables.roster(tableId).length;
-      if (missing > 0) tables.checkRosterRoom(tableId, missing);
-      const dice = diceFor(request.seed);
-      for (let made = 0; made < missing; made += 1) {
-        const company = this.companyOf(tableId, tables.roster(tableId));
-        await this.make(tableId, user, company, dice, requestId, (character) => {
-          tables.addRosterEntry(tableId, character.id, user.id);
+      const count = request.count ?? size - roster.length;
+      if (count > 0) {
+        tables.checkRosterRoom(tableId, count);
+        const joining = roster.map((entry) => entry.character_id);
+        await this.make(tableId, user, { count, joining, seed: request.seed }, requestId, (characters) => {
+          for (const character of characters) tables.addRosterEntry(tableId, character.id, user.id);
+          return characters.length;
         });
         tables.broadcastTable(tableId);
       }
@@ -140,7 +94,7 @@ export class ReadyMadeParties {
 
   /**
    * Replaces ready-made characters on the roster of a game that hasn't started, each with a new one in its place. The
-   * old character goes only when the new one is there, so a failure never makes the party smaller.
+   * old characters go only when the new ones are there, so a failure changes nothing.
    *
    * Joining a game doesn't wait for the table's lock, so a person who left can come back while this runs and play their
    * characters again. The server therefore checks who plays each character again just before it replaces the character.
@@ -157,45 +111,45 @@ export class ReadyMadeParties {
     return this.ctx.game.locked(tableId, async () => {
       const { tables, db } = this.ctx;
       this.requireGathering(tableId, user);
-      const readyMade = tables.roster(tableId).filter((entry) => entry.ready_made === true);
+      const roster = tables.roster(tableId);
+      const readyMade = roster.filter((entry) => entry.ready_made === true);
       const otherPlayer = (entry: RosterEntry): string | null => {
         const playerId = tables.playerOf(tableId, entry.owner_user_id, null);
         return playerId === user.id ? null : playerId;
       };
-      const requireFree = (entry: RosterEntry): void => {
-        const playerId = otherPlayer(entry);
-        if (playerId !== null) throw playedBy(this.ctx, playerId, entry.name);
+      /** The entries that the person may replace. When someone else plays every one, it refuses with who. */
+      const freeOf = (entries: readonly RosterEntry[]): RosterEntry[] => {
+        const free = entries.filter((entry) => otherPlayer(entry) === null);
+        const [taken] = entries;
+        const playerId = free.length > 0 || taken === undefined ? null : otherPlayer(taken);
+        if (taken !== undefined && playerId !== null) throw playedBy(this.ctx, playerId, taken.name);
+        return free;
       };
       let replaced = readyMade.filter((entry) => otherPlayer(entry) === null);
       if (request.entry_id !== undefined) {
         const named = readyMade.find((entry) => entry.id === request.entry_id);
         if (named === undefined) notFound('roster entry', request.entry_id);
-        requireFree(named);
-        replaced = [named];
+        replaced = freeOf([named]);
       }
+      if (replaced.length === 0) return tables.detailFor(tableId, user.id);
       await this.ctx.game.requireEngine();
-      const dice = diceFor(request.seed);
-      const leaving = new Set(replaced.map((entry) => entry.id));
-      for (const entry of replaced) {
-        if (request.entry_id === undefined && otherPlayer(entry) !== null) {
-          leaving.delete(entry.id);
-          continue;
-        }
-        // The new classes complement the characters that stay, and not the ones that are about to go.
-        const staying = tables.roster(tableId).filter((each) => !leaving.has(each.id));
-        await this.make(tableId, user, this.companyOf(tableId, staying), dice, requestId, (character) => {
-          requireFree(entry);
+      const joining = roster.filter((entry) => !replaced.includes(entry)).map((entry) => entry.character_id);
+      const roll = { count: replaced.length, joining, seed: request.seed };
+      let gone: RosterEntry[] = [];
+      await this.make(tableId, user, roll, requestId, (characters) => {
+        gone = freeOf(replaced);
+        characters.slice(0, gone.length).forEach((character, index) => {
           db.run(
             'UPDATE roster SET character_id = ?, owner_user_id = ? WHERE id = ?',
             character.id,
             user.id,
-            entry.id,
+            gone[index]?.id ?? '',
           );
         });
-        leaving.delete(entry.id);
-        await this.ctx.characters.discardReadyMade(entry.character_id);
-        tables.broadcastTable(tableId);
-      }
+        return gone.length;
+      });
+      for (const entry of gone) await this.ctx.characters.discardReadyMade(entry.character_id);
+      tables.broadcastTable(tableId);
       return tables.detailFor(tableId, user.id);
     });
   }
@@ -228,14 +182,7 @@ export class ReadyMadeParties {
         throw new ApiError('forbidden', `You can't add a party member ${sessionModeWhen(live.mode)}.`);
       }
       tables.checkRosterRoom(tableId);
-      const { party, companions } = live.view;
-      const living = party.filter((member) => !member.conditions.includes('dead'));
-      const { names } = this.companyOf(tableId, tables.roster(tableId));
-      const company = {
-        classIds: living.map((member) => member.class_id),
-        names: [...names, ...[...party, ...companions].map((member) => member.name)],
-      };
-      return this.make(tableId, user, company, diceFor(request.seed), requestId);
+      return this.makeMember(tableId, user, live.view, request.seed, requestId);
     });
     // `addMember` takes the lock itself and checks everything again.
     try {
@@ -264,188 +211,110 @@ export class ReadyMadeParties {
   }
 
   /**
-   * The party that a new character joins: the classes of some roster entries, and the names of everyone on the roster
-   * and of the ready-made characters that are about to join.
+   * Makes a character for the party in town. bxapi avoids the names and the classes of the living. It rolls again when
+   * the character has the name of a companion or of a dead member, whom bxapi isn't told about.
    */
-  private companyOf(tableId: string, complemented: readonly RosterEntry[]): Company {
-    const pending = this.ctx.db.all('SELECT name FROM characters WHERE table_id = ?', tableId);
-    return {
-      classIds: complemented.map((entry) => entry.class_id),
-      names: [
-        ...this.ctx.tables.roster(tableId).map((entry) => entry.name),
-        ...pending.map((row) => String(row.name)),
-      ],
-    };
+  private async makeMember(
+    tableId: string,
+    user: User,
+    { party, companions }: Pick<PlayerView, 'party' | 'companions'>,
+    seed: number | undefined,
+    requestId: string,
+  ): Promise<GeneratedPartyMember> {
+    const living = new Set(
+      party.filter((member) => !member.conditions.includes('dead')).map((member) => member.id),
+    );
+    const joining = this.ctx.tables
+      .roster(tableId)
+      .filter((entry) => entry.member_id != null && living.has(entry.member_id))
+      .map((entry) => entry.character_id);
+    const names = new Set([...party, ...companions].map((member) => member.name));
+    for (let attempt = 1; ; attempt += 1) {
+      const roll = { count: 1, joining, seed: seed === undefined ? undefined : seed + attempt - 1 };
+      const [character] = await this.make(tableId, user, roll, requestId, (characters) =>
+        characters.some(({ name }) => names.has(name)) && attempt < NAME_TRIES ? 0 : characters.length,
+      );
+      if (character !== undefined) return character;
+    }
   }
 
   /**
-   * Makes one character and records it for its game.
+   * Rolls characters and records them for their game, all of them or none.
    *
-   * @param place - Puts the character in its place on the roster, in the same transaction that records it.
+   * @param place - Puts the characters in their places on the roster, in the same transaction that records them, and
+   *   returns how many of them the game takes, from the front. The others go.
+   * @returns The characters that the game took, in marching order.
    */
   private async make(
     tableId: string,
     user: User,
-    company: Company,
-    dice: Dice,
+    roll: Roll,
     requestId: string,
-    place: (character: StoredCharacter) => void = () => undefined,
-  ): Promise<StoredCharacter> {
-    // A person can leave while the server makes their party.
-    this.ctx.tables.requireMember(tableId, user);
-    const retry = this.ctx.limits.characterChecks.take(user.id);
+    place: (characters: GeneratedPartyMember[]) => number,
+  ): Promise<GeneratedPartyMember[]> {
+    const { tables, limits, characters: store, janitor, db } = this.ctx;
+    const retry = limits.characterChecks.take(user.id);
     if (retry > 0) throw rollingTooFast(retry);
-    const { ruleset, ability_score_rerolls, sub_par_restart } = this.ctx.tables.settings(tableId);
-    const rules: RecordedRules = { ruleset, ability_score_rerolls, sub_par_restart };
-    const character = await callBxapi(() => this.create(rules, company, dice, requestId));
+    const { ruleset, ability_score_rerolls, sub_par_restart } = tables.settings(tableId);
+    const rules = creationRulesOf({ ruleset, ability_score_rerolls, sub_par_restart });
+    const characters = await this.generate(tableId, roll, ruleset, requestId);
+    let taken = 0;
     try {
-      this.ctx.tables.requireMember(tableId, user);
-      this.ctx.db.transaction(() => {
-        this.ctx.characters.record(character, user.id, creationRulesOf(rules), tableId);
-        place(character);
+      // A person can leave while the server makes their party.
+      tables.requireMember(tableId, user);
+      db.transaction(() => {
+        for (const character of characters) store.record(character, user.id, rules, tableId);
+        taken = place(characters);
+        for (const { id } of characters.slice(taken)) db.run('DELETE FROM characters WHERE id = ?', id);
       });
     } catch (error) {
-      await this.ctx.janitor.remove('character', character.id);
+      for (const { id } of characters) await janitor.remove('character', id);
       throw error;
     }
-    return character;
+    for (const { id } of characters.slice(taken)) await janitor.remove('character', id);
+    return characters.slice(0, taken);
   }
 
-  /** Rolls a character, chooses what a player would choose, and has bxapi store it. */
-  private async create(
-    { ruleset }: RecordedRules,
-    company: Company,
-    { random, nextSeed }: Dice,
+  /** Has bxapi roll characters for the game's adventure and store them. */
+  private async generate(
+    tableId: string,
+    { count, joining, seed }: Roll,
+    ruleset: GeneratePartyRequest['ruleset'],
     requestId: string,
-  ): Promise<StoredCharacter> {
-    const { bxapi, rules, log } = this.ctx;
-    const seed = nextSeed();
-    const roll = await bxapi.post<AbilityRoll>(
-      '/v1/ability-rolls',
-      { ruleset, ...(seed === undefined ? {} : { seed }) },
-      { requestId },
-    );
-    const { classId, spellIds, preview } = await this.chooseClass(
-      roll,
-      ruleset,
-      company.classIds,
-      random,
-      requestId,
-    );
-    const choices: CharacterChoices = {
-      name: freshName(classId, company.names, random),
-      class_id: classId,
-      alignment: pickOne(CharacterChoices.shape.alignment.options, random),
-      ...(spellIds.length === 0 ? {} : { starting_spell_ids: spellIds }),
-    };
-    const { items: equipment } = await rules.list<EquipmentSummary>('equipment');
-    const kit = applyKit(classId, equipment, preview.rolls.gold_roll.total);
-    const outfit = {
-      purchases: kit.cart.map(({ itemId, quantity }) => ({ item_id: itemId, quantity })),
-      equip_item_ids: kit.equip,
-    };
-    const store = (body: CharacterChoices) =>
-      bxapi.post<StoredCharacter>(
-        '/v1/characters',
-        { ...body, ruleset, ability_roll_id: roll.id },
-        { requestId },
-      );
-    try {
-      return await store({ ...choices, ...outfit });
-    } catch (error) {
-      if (!refusedChoices(error)) throw error;
-      // The scores, the class, and the spells passed the preview, so the kit is at fault, which is bxvtt's mistake.
-      log.error({ err: error, class: classId, kit: outfit }, 'bxapi refused a ready-made kit');
-      return store(choices);
-    }
-  }
-
-  /**
-   * Chooses a class among those that bxapi allows for the scores: one that the fewest characters in the party have, so
-   * one that the party lacks when there is one. Among those it takes the first that carries no penalty to experience,
-   * which bxapi's preview states, and the first of all when each carries one.
-   */
-  private async chooseClass(
-    roll: AbilityRoll,
-    ruleset: RecordedRules['ruleset'],
-    partyClassIds: readonly string[],
-    random: Random,
-    requestId: string,
-  ): Promise<{ classId: string; spellIds: string[]; preview: CharacterPreview }> {
-    const { items: classes } = await this.ctx.rules.list<ClassSummary>('classes');
-    // bxapi lists the normal human, a class with no levels, as one that any scores may take.
-    const adventurers = new Set(classes.filter((each) => each.max_level > 0).map((each) => each.id));
-    const eligible = roll.eligible_class_ids.filter((id) => adventurers.has(id));
-    const count = (id: string) => partyClassIds.filter((each) => each === id).length;
-    const fewest = Math.min(...eligible.map(count));
-    const wanted = pickSome(eligible, eligible.length, random)
-      .filter((id) => count(id) === fewest)
-      .sort((one, other) => Number(CORE_CLASSES.has(other)) - Number(CORE_CLASSES.has(one)));
-    let first: { classId: string; spellIds: string[]; preview: CharacterPreview } | null = null;
-    for (const classId of wanted) {
-      const choice = { classId, ...(await this.preview(roll, ruleset, classId, random, requestId)) };
-      if (choice.preview.derived.xp_modifier_pct >= 0) return choice;
-      first ??= choice;
-    }
-    if (first === null) throw new Error(`bxapi allows no class for the ability roll ${roll.id}`);
-    return first;
-  }
-
-  /**
-   * Asks bxapi what the character would be as a class. A class with a spell book needs its first spells, and bxapi's
-   * refusal of a preview without them states how many.
-   */
-  private async preview(
-    roll: AbilityRoll,
-    ruleset: RecordedRules['ruleset'],
-    classId: string,
-    random: Random,
-    requestId: string,
-  ): Promise<{ spellIds: string[]; preview: CharacterPreview }> {
-    // The name and the alignment change no roll, so the preview gets placeholders.
-    const ask = (spellIds: string[]) =>
-      this.ctx.bxapi.post<CharacterPreview>(
-        `/v1/ability-rolls/${encodeURIComponent(roll.id)}/preview`,
+  ): Promise<GeneratedPartyMember[]> {
+    const { adventures, bxapi, tables } = this.ctx;
+    const adventureId = strOrNull(tables.row(tableId) ?? {}, 'adventure_id');
+    const ask = async (uploadAgain: boolean): Promise<GeneratedPartyMember[]> => {
+      const adventure =
+        adventureId === null ? null : await adventures.resolve(tableId, adventureId, uploadAgain);
+      const { characters } = await bxapi.post<GeneratedPartyResponse>(
+        '/v1/characters/generate-party',
         {
-          name: 'Adventurer',
-          alignment: 'neutral',
-          class_id: classId,
+          adventure_id: adventure?.bxapiId ?? null,
+          count,
+          character_ids: joining,
           ruleset,
-          ...(spellIds.length === 0 ? {} : { starting_spell_ids: spellIds }),
+          ...(seed === undefined ? {} : { seed }),
         },
         { requestId },
       );
-    try {
-      return { spellIds: [], preview: await ask([]) };
-    } catch (error) {
-      const spellIds = refusedChoices(error) ? await this.firstSpells(error, classId, random) : [];
-      if (spellIds.length === 0) throw error;
-      return { spellIds, preview: await ask(spellIds) };
-    }
+      return characters;
+    };
+    return callBxapi(async () => {
+      try {
+        return await ask(false);
+      } catch (error) {
+        // bxapi has lost one of the server's own adventures, so the server uploads it again.
+        const lost =
+          error instanceof BxapiProblem &&
+          error.code === 'not_found' &&
+          error.body.resource === 'adventure' &&
+          adventureId?.startsWith('sample:') === true;
+        if (!lost) throw error;
+        return ask(true);
+      }
+    });
   }
-
-  /** The first spells of a class, as many of each level as bxapi's refusal says the class's book holds. */
-  private async firstSpells(refusal: BxapiProblem, classId: string, random: Random): Promise<string[]> {
-    const { rules } = this.ctx;
-    const magic = classMagic(await rules.json<MagicClass>(`classes/${encodeURIComponent(classId)}`));
-    if (magic === null) return [];
-    const { items: spells } = await rules.list<SpellSummary>('spells');
-    const rejections = (refusal.body.rejections ?? []) as Rejection[];
-    return rejections
-      .filter((rejection) => rejection.code === 'magic.book.capacity_mismatch')
-      .flatMap(({ params }) => {
-        const offered = spells.filter(
-          (spell) => spell.spell_list === magic.spellList && spell.level === params.spell_level,
-        );
-        return pickSome(offered, Number(params.capacity), random).map((spell) => spell.id);
-      });
-  }
-}
-
-/** A name for a class that nobody in the party has. The list of human names is longer than a full roster. */
-function freshName(classId: string, taken: readonly string[], random: Random): string {
-  const name = suggestName(classId, '', random(), taken);
-  return taken.includes(name) ? suggestName('human', '', random(), taken) : name;
 }
 
 /** The path parameters of the routes. */

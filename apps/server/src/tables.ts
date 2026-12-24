@@ -28,6 +28,7 @@ import {
   CreateTableRequest,
   JoinTableRequest,
   LIMITS,
+  RenameRosterEntryRequest,
   ReorderRosterRequest,
   SetRosterPlayerRequest,
   StartAgainRequest,
@@ -46,7 +47,7 @@ import { newTableSettings } from './rulesets';
 import { ApiError, notFound, parseBody } from './errors';
 import { requireHostKey } from './host-key';
 import { newId, newInviteCode, normalizeInviteCode, now } from './ids';
-import { READY_MADE_LEVEL, readyMadeSize } from './ready-made';
+import { readyMadeSize } from './ready-made';
 import { tooFast } from './auth';
 import { HEIR } from './places';
 import { addressKey, countOf } from './util';
@@ -666,8 +667,7 @@ export class TableStore {
       name: str(row, 'name'),
       kind: kindOf(row),
       adventure_id: strOrNull(row, 'adventure_id'),
-      ready_made_party:
-        row.ready_made_size === null ? null : { size: num(row, 'ready_made_size'), level: READY_MADE_LEVEL },
+      ready_made_party: row.ready_made_size === null ? null : { size: num(row, 'ready_made_size') },
       ...(role === 'referee' ? { invite_code: str(row, 'invite_code') } : {}),
       phase: phaseOf(row),
       settings: this.settings(tableId),
@@ -1486,6 +1486,26 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
       const character = { name: entry.name, playerId: entry.owner_user_id };
       checkMayHandOver(ctx, tableId, user, character, body.user_id);
       ctx.db.run('UPDATE roster SET owner_user_id = ? WHERE id = ?', body.user_id, entryId);
+      tables.broadcastTable(tableId);
+      return tables.detailFor(tableId, user.id);
+    });
+  });
+
+  app.put('/api/tables/:tableId/roster/:entryId/name', async (request) => {
+    const { tableId, entryId } = RosterParams.parse(request.params);
+    const user = ctx.auth.user(request);
+    tables.requireMember(tableId, user);
+    if (tables.isRefereed(tableId)) notFound('roster entry', entryId);
+    const { name } = parseBody(RenameRosterEntryRequest, request);
+    return rosterWork(tableId, user, async () => {
+      // The game copies its characters when it starts, so a later change would reach only the stored one.
+      tables.requireLobby(tableId);
+      const entry = tables.roster(tableId).find((candidate) => candidate.id === entryId);
+      if (entry === undefined) notFound('roster entry', entryId);
+      const playerId = tables.playerOf(tableId, entry.owner_user_id, null);
+      if (playerId === null) throw new ApiError('forbidden', `${entry.name} has no player.`);
+      if (playerId !== user.id) throw playedBy(ctx, playerId, entry.name);
+      await ctx.characters.rename(entry.character_id, name, request.id);
       tables.broadcastTable(tableId);
       return tables.detailFor(tableId, user.id);
     });

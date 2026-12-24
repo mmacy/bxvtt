@@ -50,6 +50,7 @@ const ROUTES: Record<string, 'member' | 'starter' | 'referee'> = {
   'PUT /api/tables/:tableId/roster': 'member',
   'DELETE /api/tables/:tableId/roster/:entryId': 'member',
   'PUT /api/tables/:tableId/roster/:entryId/player': 'member',
+  'PUT /api/tables/:tableId/roster/:entryId/name': 'member',
   'POST /api/tables/:tableId/roster/roll': 'member',
   'POST /api/tables/:tableId/roster/roll-again': 'member',
   'POST /api/tables/:tableId/ability-rolls': 'member',
@@ -294,6 +295,7 @@ describe.each([
     await bob.client.setRosterPlayer(table.id, wren, alice.id);
     const rolled = (await bob.client.rollParty(table.id, { count: 1, seed: 41 })).roster[2]?.id ?? '';
     await bob.client.rollPartyAgain(table.id, { entry_id: rolled, seed: 42 });
+    await bob.client.renameRosterEntry(table.id, rolled, 'Maud');
     await bob.client.removeFromRoster(table.id, rolled);
     await bob.client.updateTable(table.id, { settings: { sub_par_restart: true } });
     await bob.client.regenerateInviteCode(table.id);
