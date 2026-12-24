@@ -49,7 +49,11 @@ export function TownActions() {
             ? []
             : [
                 { type: 'separator' as const },
-                { label: 'Spells and gear', icon: 'book' as const, onSelect: () => afterMenu(() => setSection('rest')) },
+                {
+                  label: 'Spells and gear',
+                  icon: 'book' as const,
+                  onSelect: () => afterMenu(() => setSection('rest')),
+                },
               ]),
         ]}
         disabled={!access.allowed || !services.rest}
