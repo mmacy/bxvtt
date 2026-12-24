@@ -426,7 +426,7 @@ describe('EncounterPanel', () => {
   });
 });
 
-describe('the list of speakers with friends in a game with no referee', () => {
+describe('the choices with friends in a game with no referee', () => {
   /** The encounter with Osric played by a friend, and Tamsin by one whom `away` may name. */
   function friends(away: boolean) {
     const snapshot = fixtureSnapshot('encounter', 'player');
@@ -480,6 +480,34 @@ describe('the list of speakers with friends in a game with no referee', () => {
     const list = await screen.findByRole('listbox', { name: 'Choose a speaker' });
     expect(within(list).queryByRole('group')).not.toBeInTheDocument();
     expect(within(list).getAllByRole('option')).toHaveLength(4);
+  });
+
+  it.each([
+    ['offers only the door spells of the members the reader orders', false, ['Brenna']],
+    ['offers the door spell of a friend who is away too', true, ['Brenna', 'Osric']],
+  ])('%s', async (_name, away, casters) => {
+    const api = createFakeApi();
+    const { snapshot } = friends(away);
+    const game = snapshot.game as GameState;
+    const { encounter } = game.view;
+    if (!encounter) throw new Error('No encounter in the fixture.');
+    for (const command of game.commands)
+      if (command.command_type === 'evade') command.member_field = 'caster_id';
+    game.view.door_targets = [{ ref: 'door-north', direction: 'north', door_open: true }];
+    encounter.evade_rejections = {};
+    encounter.declarers = game.view.party.map((member) => member.id);
+    for (const member of game.view.party)
+      member.memorized_spells = ['Brenna', 'Osric'].includes(member.name)
+        ? [{ spell_id: 'hold_portal' }]
+        : [];
+    const door = { kind: 'door', params: { door_effect: 'hold_portal' } };
+    stubRules(api);
+    const items = [{ id: 'hold_portal', name: 'Hold portal', level: 1, modes: [{ effect: door }] }];
+    api.fullCatalog.mockResolvedValue({ catalog: 'spells', total: 1, items } as never);
+    const { user } = renderWithTable(<EncounterPanel />, { snapshot, api });
+    await user.click(screen.getByRole('button', { name: 'Flee' }));
+    const rows = await screen.findAllByRole('option', { name: /^Hold portal/i });
+    expect(rows.map((row) => /\((.*)\)/.exec(row.textContent)?.[1])).toEqual(casters);
   });
 });
 

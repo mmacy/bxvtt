@@ -883,7 +883,8 @@ export class GameService {
       commands.push({
         command_type: choice.command_type,
         kind: choice.kind,
-        class: orders?.class ?? (choice.kind === 'referee' ? 'referee' : 'party'),
+        // The server refuses a command that isn't in the catalog, so no control offers it to a player.
+        class: orders?.class ?? 'referee',
         member_field: orders?.member_field ?? null,
       });
     }

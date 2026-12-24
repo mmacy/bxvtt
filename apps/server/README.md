@@ -77,7 +77,7 @@ Each HTTP request logs one JSON line with method, query-stripped path, status, d
 | Delete an annotation | Annotation author or referee. |
 | Read a stored character | Character owner, or referee of a table whose lobby roster includes the character. |
 
-The server classifies commands from `/v1/rules/commands/{command_type}` JSON schemas (`classify.ts`): commands with `kind: "referee"` are referee commands; `search` and `parley` are party commands; other commands requiring a string `character_id`, `member_id`, or `actor_id` are member commands; and all remaining play commands are party commands.
+The server reads each command's `kind`, `order`, and `order_fields` from the catalog at `/v1/rules/commands` (`classify.ts`). `commandOrders` in `packages/shared/src/protocol/authority.ts` works out from them who may send the command, and the same file has the exceptions.
 
 ## Key server subsystems
 

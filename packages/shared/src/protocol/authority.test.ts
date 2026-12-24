@@ -82,6 +82,28 @@ describe('whose order a command is', () => {
     expect(commandOrders(entry('sing', null), false)).toMatchObject({ class: 'referee', member_field: null });
   });
 
+  it('is a referee’s when the entry doesn’t say in a way that bxvtt can read', () => {
+    const play = (order: unknown, ...order_fields: string[]) =>
+      ({ command_type: 'sing', kind: 'play', order, order_fields }) as CatalogOrder;
+    const unreadable = [
+      play('member'),
+      play('member', 'character_ids[]'),
+      play('member', 'character_id', 'partner_id'),
+      play('varies'),
+      play('varies', 'singers[].character_id'),
+      play('party', 'character_id'),
+      play(null, 'character_id'),
+      play('table'),
+      { ...play('party'), kind: 'host' } as unknown as CatalogOrder,
+    ];
+    for (const refereed of [true, false])
+      for (const each of unreadable)
+        expect(commandOrders(each, refereed), JSON.stringify(each)).toMatchObject({
+          class: 'referee',
+          member_field: null,
+        });
+  });
+
   it('leaves a command that may name nobody to the caller at a table with a referee', () => {
     expect(commandOrders(entry('sing', 'varies', 'singer_id'), true)).toEqual({
       class: 'party',

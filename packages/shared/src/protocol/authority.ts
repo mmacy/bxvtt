@@ -5,7 +5,7 @@
  * The game service answers both parts, and this module reads its answers: `ordered_by` on each member of the player view
  * says whose orders the member takes, and `order` and `order_fields` in the command catalog say whom a command orders.
  * Every rule of bxvtt's own that differs is here too: {@link orderSeat}'s deserter, {@link memberFieldOf}'s commands,
- * {@link VARIES_BUT_NAMES_ONE}, {@link END_TACTICAL_TURN}, and {@link LASTING_COMMANDS}.
+ * {@link VARIES_BUT_NAMES_ONE}, {@link END_TACTICAL_TURN}, {@link RESOLVE_ROUND}, and {@link LASTING_COMMANDS}.
  *
  * bxvtt's own record of the table says whether it has a referee, and never the session's ruleset. A game with no referee
  * that began on bxapi 0.24 or earlier has `referee: "present"` in its ruleset for as long as it lasts.
@@ -45,7 +45,11 @@ export const SELL_TREASURE = 'sell_treasure';
  */
 export const END_TACTICAL_TURN = 'end_tactical_turn';
 
-/** The command that resolves a battle round, which goes through the declarations routes. */
+/**
+ * The command that resolves a battle round, which goes through the declarations routes. They ask who gives the orders of
+ * the member who declares. The catalog also names `replacement_id`, the member who trades places with one who falls back.
+ * bxvtt doesn't ask that member's player, at any table.
+ */
 export const RESOLVE_ROUND = 'resolve_battle_round';
 
 /** The command that opens a tactical round, which goes through the tactical round route. */
@@ -81,7 +85,22 @@ function memberFieldOf(entry: CatalogOrder): string | null {
 }
 
 /**
- * Reads whose order a command is from its entry in the command catalog.
+ * Whether bxvtt can tell from a play command's entry whom the command orders: nobody, or one member in one field. The
+ * three commands that name members in a list are known by their type. A later release of the game service can add a
+ * command with another shape, and nobody but a referee sends that one until this module reads it.
+ */
+function readable(entry: CatalogOrder): boolean {
+  if (entry.kind !== 'play') return false;
+  if ([RESOLVE_ROUND, OPEN_TACTICAL_ROUND, SELL_TREASURE].includes(entry.command_type)) return true;
+  const [field, ...others] = entry.order_fields;
+  if (entry.order === 'party') return field === undefined;
+  if (entry.order !== 'member' && entry.order !== 'varies') return false;
+  return field !== undefined && !field.includes('[]') && others.length === 0;
+}
+
+/**
+ * Reads whose order a command is from its entry in the command catalog. A command that bxvtt can't read is a referee's,
+ * so in a game with no referee nobody sends it.
  *
  * @param entry - The entry.
  * @param refereed - Whether the table has a referee.
@@ -93,7 +112,7 @@ export function commandOrders(entry: CatalogOrder, refereed: boolean): CommandOr
     member_field: member,
     helper_field: helper,
   });
-  if (entry.kind === 'referee') return named('referee', null);
+  if (!readable(entry)) return named('referee', null);
   if (type === RESOLVE_ROUND || type === OPEN_TACTICAL_ROUND) return named('battle', null);
   const field = memberFieldOf(entry);
   if (PARTYS_FOR_NOW.has(type)) return named('party', null, refereed ? field : null);

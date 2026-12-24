@@ -8,12 +8,13 @@ import {
   createCharacter,
   createTable,
   createUser,
+  findRefereeData,
   startGamesAsBefore,
   startServer,
   waitFor,
   viewHere,
 } from './helpers';
-import { markedAdventure } from './no-referee-adventure';
+import { markedAdventure, MARKER } from './no-referee-adventure';
 
 const ADVENTURE_ID = 'sample:mill';
 const SEED = 715_202_612_239;
@@ -783,6 +784,8 @@ describe.each(KINDS)('a companion in %s', (_kind, referee) => {
     expect((await companion())?.ordered_by).toBeNull();
     expect((await outcome(send(cass, id, unequip(memberId)))).code).toBe('ok');
     expect((await outcome(send(cass, id, { command_type: 'rest', kind: 'night' }))).code).toBe('ok');
+    // Everyone reads the companion's sheet, and nothing that the adventure wrote for a referee.
+    expect(findRefereeData(cass.received, [MARKER])).toEqual([]);
   });
 });
 
