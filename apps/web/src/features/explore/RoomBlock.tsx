@@ -84,7 +84,7 @@ export function PlaceNewsAnnouncer() {
     const named = place.inSentence;
     text = [
       ...(news.text || news.changed.length > 0 ? [`${capitalizeFirst(named)} changed.`] : []),
-      ...(news.added.length > 0 ? [`New in ${named}.`] : []),
+      ...(news.added.length > 0 || news.uses.length > 0 ? [`New in ${named}.`] : []),
     ].join(' ');
   }
   if (!playsOut && text !== said) setSaid(text);
@@ -113,9 +113,10 @@ function RoomShortcut({ run }: { run: () => void }) {
 
 /**
  * The room at the top of the page column, in every mode: its name, its text on paper, and the things here with a button
- * for each act. In town it has the town's name and text. During an encounter the things stay, with their buttons off,
- * and in a battle the text folds to three lines. The texts of a dungeon and a level are in the story. While the last
- * round of a fight plays, the block stays as it was before that round.
+ * for each act. In town it has the town's name and text. During an encounter the things stay, with their buttons off
+ * except for what the party can do beside calm creatures, and in a battle the text folds to three lines. The texts of a
+ * dungeon and a level are in the story. While the last round of a fight plays, the block stays as it was before that
+ * round.
  *
  * The scene panel in the stage goes on announcing each new place, so this block has no live region of its own.
  */

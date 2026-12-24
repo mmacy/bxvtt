@@ -6,6 +6,7 @@ import type { MapTarget } from '@/map';
 import type { ExploredLevelView } from '@bxvtt/shared/bxapi';
 import { BxvttProblemError } from '@bxvtt/shared/client';
 import type { CommandResult, DoorMark, GameEvent, GameState } from '@bxvtt/shared/protocol';
+import { contextFromPlayerView } from '@bxvtt/shared/text';
 import { act, screen, waitFor } from '@testing-library/react';
 import type { UserEvent } from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -210,7 +211,7 @@ describe('a click on the map', () => {
 
 describe('what an act did, for the line beside the actions', () => {
   const party = fixtureSnapshot('exploring', 'player').game?.view.party ?? [];
-  const ctx = { characters: Object.fromEntries(party.map((member) => [member.id, member.name])) } as never;
+  const ctx = contextFromPlayerView(playerView());
   const event = (event_type: string, code: string, fields: object = {}) =>
     ({ event_type, code, visibility: 'player', ...fields }) as unknown as GameEvent;
   const moved = event('party_moved', 'exploration.party.moved', { x: 1, y: 0, facing: 'east' });
@@ -219,6 +220,19 @@ describe('what an act did, for the line beside the actions', () => {
   it('has nothing for a plain step, and what interrupted any other', () => {
     expect(outcomeText([moved], [], ctx, true)).toBeNull();
     expect(outcomeText([moved, out], [], ctx, true)).toBe('The torch burns out.');
+  });
+
+  it('has what a use did, and what the party paid only when the use has no text', () => {
+    const paid = event('items_removed', 'session.items.removed', {
+      character_id: party[0]?.id,
+      item_ids: ['torch'],
+      coins_gp_value: 0,
+    });
+    const used = (narrative: string) =>
+      event('feature_used', 'exploration.feature.used', { label: 'Light the lamp', narrative });
+    expect(outcomeText([paid, used('The lamp burns.')], [], ctx, false)).toBe('The lamp burns.');
+    expect(outcomeText([paid, used('')], [], ctx, false)).toMatch(/torch/);
+    expect(outcomeText([used('The lamp burns.'), paid], [], ctx, false)).toMatch(/^The lamp burns\. .*torch/);
   });
 
   it('has as many results as the line holds', () => {

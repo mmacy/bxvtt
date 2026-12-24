@@ -84,7 +84,7 @@ export const MIN_ENGINE_VERSION = '2.38.0';
  * and its list of a session's legal commands follows the session's ruleset. Since bxapi 0.21.0, it accepts the `ready_item` command, declaration, and
  * tactical action, and states the `item_readied` event's item names. Since bxapi 0.20.0, the provisions event has
  * `from_id`, which the feed reads to name the pack a shared ration came from. Since bxapi 0.19.0, the player view lists
- * each feature's `use_label` and `use_rejections`, which the scene panel's button for a feature reads. The battle
+ * each feature's `use_label` and `use_rejections`. The battle
  * board plays a member's hit points forward from the players' `hit_points_reported` events, which need bxapi 0.18.0. Since bxapi 0.17.0, the battle board draws a wall
  * only where the game lists one. Since bxapi 0.14.0, the `tactical` session mode, the five tactical commands, and
  * four more previews exist, and the error for an operation in the wrong mode is `wrong_mode`. Since bxapi 0.13.0,

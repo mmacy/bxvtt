@@ -18,6 +18,7 @@ export const CUSTOM_COMMANDS: ReadonlySet<string> = new Set([
   'inspect_treasure',
   'remove_treasure_trap',
   'take_treasure',
+  'use_feature',
   'light_source',
   'extinguish_source',
   'rest',

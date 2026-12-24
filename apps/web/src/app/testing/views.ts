@@ -181,8 +181,7 @@ export function hereFeature(fields: Partial<HereFeature> & Pick<HereFeature, 'id
     inReach: true,
     emptied: false,
     guarded: false,
-    useLabel: '',
-    useRejections: [],
+    uses: [],
     ...fields,
   };
 }

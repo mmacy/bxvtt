@@ -16,7 +16,6 @@ import {
   doorsHere,
   doorTrap,
   entryLabel,
-  featureUseEntry,
   openTrapsHere,
   lightEntries,
   lightUnavailableReason,
@@ -780,40 +779,5 @@ describe('cacheMoreEntries, from the treasure’s rejection maps', () => {
       { command_type: 'remove_treasure_trap', feature_id: 'feature:chest', character_id: WREN },
       undefined,
     );
-  });
-});
-
-describe('featureUseEntry', () => {
-  const lever = hereFeature({ id: 'feature:aa', kind: 'custom', useLabel: 'Pull the lever' });
-  /** The fixture's game predates `use_feature`, so it lists the command as the party's, as bxapi 0.19.0 does. */
-  const withUse = (snapshot: Snapshot) => {
-    const take = snapshot.game?.commands.find((command) => command.command_type === 'take_treasure');
-    if (take === undefined) throw new Error('The fixture lists no take_treasure.');
-    snapshot.game?.commands.push({ ...take, command_type: 'use_feature' });
-  };
-
-  it("works a feature with the author's label and its handle", () => {
-    const { ctx, run } = context('player', withUse);
-    const entry = featureUseEntry(ctx, lever);
-    expect(entry).toMatchObject({ label: 'Pull the lever', disabled: false, disabledReason: null });
-    entry?.onSelect?.();
-    expect(run).toHaveBeenCalledWith({ command_type: 'use_feature', feature_id: 'feature:aa' });
-  });
-
-  it("keeps the button, unavailable with the author's refusal, while a gate refuses", () => {
-    const { ctx } = context('player', withUse);
-    const refusal: Rejection = {
-      code: 'exploration.feature.gate_refused',
-      params: { feature: 'feature:aa', refusal: 'The winch is locked' },
-    };
-    expect(featureUseEntry(ctx, { ...lever, useRejections: [refusal] })).toMatchObject({
-      disabled: true,
-      disabledReason: 'The winch is locked.',
-    });
-  });
-
-  it('offers nothing for a feature without a use', () => {
-    const { ctx } = context('player');
-    expect(featureUseEntry(ctx, { ...lever, useLabel: '' })).toBeNull();
   });
 });

@@ -39,14 +39,21 @@ function printed(now: PlaceText): PlaceText {
     place: now.place,
     text: print(now.text),
     things: Object.fromEntries(Object.entries(now.things).map(([id, text]) => [id, print(text)])),
+    uses: now.uses,
   };
 }
 
 function isPlaceText(value: unknown): value is PlaceText {
   if (typeof value !== 'object' || value === null) return false;
-  const { place, text, things } = value as Record<string, unknown>;
+  // A place that an earlier version of the app stored has no `uses`, and counts as one never shown.
+  const { place, text, things, uses } = value as Record<string, unknown>;
   return (
-    typeof place === 'string' && typeof text === 'string' && typeof things === 'object' && things !== null
+    typeof place === 'string' &&
+    typeof text === 'string' &&
+    typeof things === 'object' &&
+    things !== null &&
+    typeof uses === 'object' &&
+    uses !== null
   );
 }
 

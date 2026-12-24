@@ -328,6 +328,17 @@ describe.each([
     expect(pulled.view.journal.map((entry) => entry.text)).toContain('The sluice gate grinds open.');
     // The act's ID and the curse's are the referee's. The players get a handle for each, and the curse's label.
     const stone = viewHere(pulled)?.features[1];
+    // The fourth use waits for a flag, so nobody reads its label, and the party can't pay for the third.
+    expect(stone?.uses.map((use) => use.label)).toEqual([
+      'Turn the stone',
+      'Read the marks',
+      'Gild the stone',
+    ]);
+    const gild = { command_type: 'use_feature', feature_id: stone?.id, use_id: stone?.uses[2]?.id };
+    const { rejections } = await alice.client.sendCommand(tableId, gild as never);
+    expect(rejections).toMatchObject([
+      { code: 'exploration.feature.cannot_pay', params: { refusal: 'The party has no such gold.' } },
+    ]);
     const cursed = await must(bob, tableId, {
       command_type: 'use_feature',
       feature_id: stone?.id,

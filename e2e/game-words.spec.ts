@@ -5,7 +5,7 @@
 import type { Page } from '@playwright/test';
 import { battleBoard, declarationRow } from './support/combat';
 import { expect, test, type Actor } from './support/fixtures';
-import { lose, meetTheGoblins, openGame, startGameWithNoReferee } from './support/game';
+import { gameOnTheJetty, lose, meetTheGoblins, openGame, startGameWithNoReferee } from './support/game';
 import { enterDungeon } from './support/table';
 
 const REFEREED = [
@@ -164,4 +164,19 @@ test('a person alone never reads a word for what the game lacks', async ({ crew 
 test('a person with a friend never reads a word for what the game lacks', async ({ crew }) => {
   test.slow();
   await readTheGame(await crew.person('Ana'), [await crew.person('Ben')]);
+});
+
+test('the uses of a thing have no word for what the game lacks', async ({ crew }) => {
+  const ana = await crew.person('Ana');
+  const { tableId } = await gameOnTheJetty({ starter: ana });
+  await openGame(ana.page, tableId);
+  for (const [thing, use] of [
+    ['A ferryman', 'Buy the ferry'],
+    ['A heron', 'Gild the heron'],
+  ] as const) {
+    const row = ana.page.getByRole('listitem').filter({ hasText: thing });
+    await row.getByRole('button', { name: 'Use' }).click();
+    await read(ana.page, `the uses of ${thing}`, use);
+    await ana.page.keyboard.press('Escape');
+  }
 });

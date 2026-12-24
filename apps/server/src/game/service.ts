@@ -251,7 +251,8 @@ const TREASURE_COMMANDS: ReadonlySet<string> = new Set([
  * for a treasure command. osrlib resolves a handle only against the features where the party stands, and refuses a
  * hidden or emptied cache by handle or by raw ID. A player has no use for a raw ID, so the server answers it with
  * osrlib's own rejection for an unknown feature and doesn't send it to bxapi. `use_feature` takes the handle of a
- * feature the party can work, and never `pile`.
+ * feature the party can work, and never `pile`. Its `use_id` is a `use:` handle for the same reason, or missing for a
+ * feature with one use.
  *
  * @param command - The command.
  * @returns The rejection, or `null` to send the command to bxapi.
@@ -260,9 +261,15 @@ function rawFeatureId(command: Command): Rejection | null {
   const treasure = TREASURE_COMMANDS.has(command.command_type);
   if (!treasure && command.command_type !== 'use_feature') return null;
   const featureId = command.feature_id;
-  if (typeof featureId !== 'string' || featureId.startsWith('feature:')) return null;
-  if (treasure && featureId === 'pile') return null;
-  return { code: 'exploration.feature.unknown', params: { feature: featureId } };
+  if (typeof featureId !== 'string') return null;
+  if (!featureId.startsWith('feature:'))
+    return treasure && featureId === 'pile'
+      ? null
+      : { code: 'exploration.feature.unknown', params: { feature: featureId } };
+  const useId = treasure ? undefined : command.use_id;
+  return typeof useId !== 'string' || useId.startsWith('use:')
+    ? null
+    : { code: 'exploration.feature.use_unknown', params: { use: useId } };
 }
 
 /**
