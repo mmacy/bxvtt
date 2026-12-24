@@ -40,20 +40,22 @@ function printed(now: PlaceText): PlaceText {
     text: print(now.text),
     things: Object.fromEntries(Object.entries(now.things).map(([id, text]) => [id, print(text)])),
     uses: now.uses,
+    groups: now.groups === '' ? '' : print(now.groups),
   };
 }
 
 function isPlaceText(value: unknown): value is PlaceText {
   if (typeof value !== 'object' || value === null) return false;
-  // A place that an earlier version of the app stored has no `uses`, and counts as one never shown.
-  const { place, text, things, uses } = value as Record<string, unknown>;
+  // A place that an earlier version of the app stored lacks a field, and counts as one never shown.
+  const { place, text, things, uses, groups } = value as Record<string, unknown>;
   return (
     typeof place === 'string' &&
     typeof text === 'string' &&
     typeof things === 'object' &&
     things !== null &&
     typeof uses === 'object' &&
-    uses !== null
+    uses !== null &&
+    typeof groups === 'string'
   );
 }
 
@@ -79,7 +81,7 @@ export const usePlaceNews = create<PlaceNewsState>()((set, get) => ({
     const next = printed(now);
     const before = places[now.place];
     const news = before === undefined ? null : placeNews(before, next);
-    if (before === undefined || news !== null) {
+    if (before === undefined || news !== null || before.groups !== next.groups) {
       storage.write(tableId, { session: sessionId, places: { ...places, [now.place]: next } });
     }
     // A view that brings nothing different leaves the marks on, because the reader may not have read them yet.

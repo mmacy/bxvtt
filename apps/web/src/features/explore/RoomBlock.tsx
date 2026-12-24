@@ -83,7 +83,7 @@ export function PlaceNewsAnnouncer() {
   if (place !== null && news !== null && news.place === place.key) {
     const named = place.inSentence;
     text = [
-      ...(news.text || news.changed.length > 0 ? [`${capitalizeFirst(named)} changed.`] : []),
+      ...(news.text || news.groups || news.changed.length > 0 ? [`${capitalizeFirst(named)} changed.`] : []),
       ...(news.added.length > 0 || news.uses.length > 0 ? [`New in ${named}.`] : []),
     ].join(' ');
   }

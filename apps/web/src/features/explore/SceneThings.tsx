@@ -1,13 +1,14 @@
 /**
  * The things where the party stands, each as a row with its action: stairs, the way back to town, passages, treasure,
- * dropped goods, doors, known traps, and features. The room in the page column and the scene panel on a phone list the
- * same rows.
+ * dropped goods, doors, known traps, and features, after the calm groups that the party left there. The room in the page
+ * column and the scene panel on a phone list the same rows.
  */
 import type { TransitionView } from '@bxvtt/shared/bxapi';
 import { directionLabel, doorStateLabel } from '@bxvtt/shared/text';
 import { useId, type ReactNode } from 'react';
 import {
   cachesNotEmptied,
+  calmGroups,
   featuresToUse,
   pileContentsLine,
   rolledTreasureNumbers,
@@ -46,6 +47,7 @@ import {
   transitionDescription,
   type ActionContext,
 } from './actions';
+import { CalmGroups } from './CalmGroups';
 import { useSummaryPicksUp, useActionContext, useSessionDoors } from './hooks';
 import { doorLoreKey } from './levels';
 import { useFocusFallsToMap } from './mapFocus';
@@ -330,6 +332,8 @@ export interface Things {
   pile: Here['pile'];
   /** How many rows the list has. */
   rows: number;
+  /** How many things are here. An emptied treasure and the room's trap don't count: the number is a cue to look. */
+  count: number;
 }
 
 /** The things where the party stands, or `null` in town and before the game loads. */
@@ -355,6 +359,14 @@ export function useThings(): Things | null {
   const doors = doorsHere(view);
   // With no referee, the badge at the room's name says all there is to say of the room's own trap.
   const openTraps = openTrapsHere(view).filter((side) => !noReferee || side.trap !== here.roomTrap);
+  const openCaches = cachesNotEmptied(here);
+  const others =
+    calmGroups(here.area).length +
+    stairs.length +
+    (townExit ? 1 : 0) +
+    passages.length +
+    doors.length +
+    here.features.length;
   return {
     here,
     ctx,
@@ -363,17 +375,10 @@ export function useThings(): Things | null {
     passages,
     doors,
     openTraps,
-    openCaches: cachesNotEmptied(here),
+    openCaches,
     pile,
-    rows:
-      stairs.length +
-      (townExit ? 1 : 0) +
-      passages.length +
-      here.caches.length +
-      (pile === null ? 0 : 1) +
-      doors.length +
-      openTraps.length +
-      here.features.length,
+    rows: others + here.caches.length + (pile === null ? 0 : 1) + openTraps.length,
+    count: others + openCaches.length + (here.pile ? 1 : 0),
   };
 }
 
@@ -405,6 +410,7 @@ export function ThingsList({ things, blocked = null }: { things: Things; blocked
   const [x, y] = here.position;
   return (
     <ul className={styles.sceneList} aria-label="Things here" onFocus={onFocus}>
+      {here.area && <CalmGroups area={here.area} ctx={ctx} />}
       {stairs.map((transition) => (
         <Row
           key={`${transition.kind}-${transition.position.join(',')}`}
