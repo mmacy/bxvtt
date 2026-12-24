@@ -217,8 +217,8 @@ export function EncounterEndAnnouncer() {
 }
 
 /**
- * Reads whom the party meets as an encounter begins, the author's line about them, and the journal entry that the adventure adds there, once, when
- * they arrive. The feed stays quiet when it's hidden and about the reader's own moves, so the stage reads both to
+ * Reads whom the party meets as an encounter begins, the author's line about them, and the journal entry that the
+ * adventure adds there, once, when they arrive. The feed stays quiet when it's hidden and about the reader's own moves, so the stage reads both to
  * everyone, the person who met the creatures too. The fight's summary leaves the journal entry out, and the journal note
  * shows no entry of a fight that gets a summary. An entry that was there when the page loaded stays quiet. Renders a
  * visually hidden live region. It also gives an encounter the focus that its start takes away.

@@ -1,13 +1,13 @@
 import type { EncounterGroupView, EncounterView, MemberView, PlayerView } from '@bxvtt/shared/bxapi';
 import {
   conditionLabel,
-  stanceLabel,
   audienceClause,
   describeRejection,
   formatFeet,
   joinList,
   signed,
   spellName,
+  stanceLabel,
   capitalizeFirst,
   type TextContext,
 } from '@bxvtt/shared/text';
@@ -82,7 +82,8 @@ function capitalize(text: string): string {
 }
 
 /**
- * The encounter: the author's line about the meeting, who the party has met, how they bear themselves, any surprise or pursuit, and the party's choices.
+ * The encounter: the author's line about the meeting, who the party has met, how they bear themselves, any surprise or
+ * pursuit, and the party's choices.
  *
  * The groups scroll, and the heading and the choices stay in view.
  *

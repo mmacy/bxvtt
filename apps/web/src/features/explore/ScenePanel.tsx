@@ -1,15 +1,16 @@
 import type { GameEntry, GameEvent } from '@bxvtt/shared/protocol';
 import {
+  commandInfo,
   describeEvent,
   directionLabel,
   extendContextWithEntryNames,
   roomName,
   type TextContext,
-  commandInfo,
 } from '@bxvtt/shared/text';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import {
   arrivalPlaces,
+  calmGroups,
   placeKey,
   scopedStorage,
   useAction,
@@ -25,10 +26,10 @@ import {
   useRevision,
   useShortcut,
   useTableId,
+  useTableStore,
   useTableUser,
   type ArrivalSheetPlace,
   type Here,
-  calmGroups,
 } from '@/app';
 import {
   ArrivalSheet,
@@ -252,6 +253,9 @@ export function ScenePanel({
   // The region is then in the page, empty, before its text arrives, which a screen reader needs to hear the text as
   // news. That covers a panel that shows in the same update as the arrival, such as entering from town.
   const [deferred, setDeferred] = useState<string | null>(null);
+  // A thing whose trap moves the party has its answer on the line beside the actions, which a screen reader hears before
+  // the new place. The game can arrive ahead of that answer.
+  const working = useTableStore((s) => s.pendingCommand === 'use_feature');
   const say = (text: string) => {
     setAnnouncement('');
     setDeferred(text);
@@ -445,14 +449,14 @@ export function ScenePanel({
     return () => clearTimeout(timer);
   }, [fresh]);
   useEffect(() => {
-    if (!onStage || deferred === null) return;
+    if (!onStage || deferred === null || working) return;
     // The text goes in after the empty live region is in the page, so the screen reader hears it as news.
     const timer = setTimeout(() => {
       setAnnouncement(deferred);
       setDeferred(null);
     }, 0);
     return () => clearTimeout(timer);
-  }, [onStage, deferred]);
+  }, [onStage, deferred, working]);
   // A press on the map folds a panel that opened by itself: the reader has turned to the map. A held panel stays.
   // Off the stage, the map belongs to the fight. A press that picks a square while the pick has folded the panel
   // leaves the reader's own choice alone. Where a walk takes two taps, the panel waits for the end of the press and stays
@@ -623,16 +627,7 @@ export function ScenePanel({
   // In a room the title is the room's name. Off every room it is the level's label, with the dungeon after it when
   // the party knows two dungeons (S-05).
   const title = area ? roomName(area.name) : qualifiedLevelLabel(names, here);
-  // An emptied treasure and the room's trap don't count: the count is the cue that something here wants attention.
-  const count =
-    calmGroups(area).length +
-    stairs.length +
-    (townExit ? 1 : 0) +
-    passages.length +
-    openCaches.length +
-    (here.pile ? 1 : 0) +
-    doors.length +
-    here.features.length;
+  const count = things.count;
   const quick = joinGroups(
     calmGroups(area).length > 0 && ctx.can('approach')
       ? [

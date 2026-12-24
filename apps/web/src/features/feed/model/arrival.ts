@@ -1,6 +1,7 @@
 /**
  * The texts the players read that the feed shows beside its lines: the arrival sheet under the line for a first
- * arrival, the room's text in the detail of a room's line, and the adventure's description on the start divider.
+ * arrival, the room's text in the detail of a room's line, the author's line under a meeting, and the adventure's
+ * description on the start divider.
  * Everything here is pure.
  */
 import type { FeedEntry, GameEntry, PlayerView, SystemEntry } from '@bxvtt/shared/protocol';
@@ -137,6 +138,41 @@ export function roomNameLookup(view: PlayerView | null): (room: RoomRef) => stri
       names.set(`${level.dungeon_id}:${level.level_number}:${area.id}`, roomName(area.name));
   }
   return (room) => names.get(roomKey(room)) ?? null;
+}
+
+/**
+ * The author's line about the creatures a game entry's party meets, or `null` when the meeting has none. An entry recorded
+ * before osrlib 2.38 has none.
+ */
+export function meetingLine(entry: GameEntry): string | null {
+  for (const event of entry.events) {
+    if (event.event_type !== 'encounter_started') continue;
+    const line: string | undefined = event.description;
+    return hasText(line) ? line.trim() : null;
+  }
+  return null;
+}
+
+/**
+ * The `seq` of each entry whose meeting the story tells with the author's line: the first in its game with that line.
+ * A meeting that the party walks up to again, with **Approach**, tells none, because the room had the line.
+ *
+ * @param feed - The loaded entries, oldest first.
+ */
+export function meetingsTold(feed: readonly FeedEntry[]): number[] {
+  const told: number[] = [];
+  let lines = new Set<string>();
+  for (const entry of feed) {
+    if (entry.kind === 'system') {
+      if (currentGameStart([entry]) > 0) lines = new Set();
+      continue;
+    }
+    const line = entry.kind === 'game' ? meetingLine(entry) : null;
+    if (entry.kind !== 'game' || line === null || lines.has(line)) continue;
+    lines.add(line);
+    if (entry.command_type !== 'approach') told.push(entry.seq);
+  }
+  return told;
 }
 
 /** Lines of about this many characters fit the feed's paper at the dock's default width. */

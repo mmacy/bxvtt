@@ -25,9 +25,8 @@ This version needs `bxapi` 0.25.0 or later, which runs `osrlib` 2.38.0 or later.
 ### Added
 
 - **Things in a room can have several uses, with prices (`@bxvtt/web`, `@bxvtt/server`):** A thing with several uses, such as a ferryman, has a **Use** menu in the room's list, and a thing with one use has its button as before. A use shows what it costs in coins and items, and one that the party can't pay for is unavailable, with the reason. When only some of the characters you give orders to can do it, you choose who does. A use that appears during play is marked **New**. See [Use a lever, a shrine, or a ferryman](playing/dungeon-exploration.md#use-a-lever-a-shrine-or-a-ferryman).
-
 - **The party can leave calm monsters where they are (`@bxvtt/web`):** **Part ways** ends an encounter with indifferent or friendly monsters. The room then lists the group with its mood, and **Approach** opens the encounter again. A walk goes past a group the party has left, and stops when the group has changed. See [Go back to a calm group](playing/encounters-and-battle.md#go-back-to-a-calm-group).
-- **An encounter shows the adventure's line about it (`@bxvtt/web`):** The line comes first in the encounter, and the room shows it beside a group that the party has left there.
+- **An encounter shows the adventure's line about it (`@bxvtt/web`):** The line comes first in the encounter, and the room shows it beside a group that the party has left there. The story tells it once, at the first meeting.
 
 ### Changed
 
@@ -55,6 +54,7 @@ This version needs `bxapi` 0.25.0 or later, which runs `osrlib` 2.38.0 or later.
 ### Fixed
 
 - **The room's card on a phone holds still (`@bxvtt/web`):** With a long list of things in the room, the card jumped between two layouts and its buttons were hard to press.
+- **What a page remembers with the browser's storage full (`@bxvtt/web`):** The page read an older value back, so a room could keep the mark **Changed** and a setting could change back.
 
 ## [0.25.0] - 2026-12-23
 

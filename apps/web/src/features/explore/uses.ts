@@ -34,8 +34,8 @@ export function usesRefusal(ctx: Pick<ActionContext, 'text'>, thing: UsableThing
 
 /**
  * One use of a thing. It is off, with the reason, while the viewer may not act for the party, which holds for every use
- * alike, and otherwise while bxapi would refuse it. When bxapi takes it from some of the members the viewer can order and not from others, it is a submenu
- * that asks who does it. Otherwise the command names nobody, and the first member who can act does it.
+ * alike, and otherwise while bxapi would refuse it. When bxapi takes it from some of the members the viewer can order and
+ * not from others, it is a submenu that asks who does it. Otherwise the command names nobody, and the first member who can act does it.
  *
  * @param fresh - Whether the use wasn't on offer when this browser last showed the thing.
  */
@@ -92,8 +92,8 @@ export function thingsBesideCalm(ctx: ActionContext): HereFeature[] {
 }
 
 /**
- * The uses of several things, for one menu. A thing with several uses has the
- * start of its description over them, and so has each of two things whose one use has the same label.
+ * The uses of several things, for one menu. A thing with several uses has the start of its description over them, and so
+ * has each of two things whose one use has the same label.
  */
 export function entriesForThings(ctx: ActionContext, things: readonly HereFeature[]): MenuEntry[] {
   const entries = (thing: HereFeature) => thing.uses.map((use) => entryForUse(ctx, thing, use));

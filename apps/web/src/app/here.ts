@@ -271,8 +271,8 @@ function groupsText(area: EnteredAreaView): string {
 }
 
 /**
- * Compares a place's text with what this browser showed there last. A thing or a use that has gone isn't reported, and neither is a
- * group that the party has just left: during its encounter the view lists none, so there is nothing to compare.
+ * Compares a place's text with what this browser showed there last. A thing or a use that has gone isn't reported, and
+ * neither is a group that the party has just left: during its encounter the view lists none, so there is nothing to compare.
  *
  * @param before - The text last shown for the same place.
  * @param now - The text of the latest view.

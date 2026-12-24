@@ -21,6 +21,22 @@ const story = (page: Page) => page.getByRole('region', { name: 'Story' });
 const line = (page: Page) => page.locator('[data-status-line]');
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 
+/** Follows the live regions from now on. The function it returns gives each text that one of them has had, in order. */
+async function liveTexts(page: Page): Promise<() => Promise<string[]>> {
+  const heard = await page.evaluateHandle(() => {
+    const texts: string[] = [];
+    new MutationObserver((changes) => {
+      for (const { target } of changes) {
+        const element = target instanceof Element ? target : target.parentElement;
+        const text = element?.closest('[aria-live="polite"], [role="status"]')?.textContent ?? '';
+        if (text !== '' && texts.at(-1) !== text) texts.push(text);
+      }
+    }).observe(document.body, { subtree: true, childList: true, characterData: true });
+    return texts;
+  });
+  return () => heard.jsonValue();
+}
+
 /** Walks to a place from the Go to menu. */
 async function goTo(page: Page, name: RegExp): Promise<void> {
   await button(page, 'Go to').click();
@@ -49,6 +65,7 @@ test('the party parts from a calm group, and goes up to it again, by keyboard', 
   await expect(page.locator('[data-scene-title]:visible')).toBeFocused();
   await expect(things(page).getByRole('listitem').first()).toHaveText(LINE);
   await expect(row(page, 'Toll-keepers')).toContainText('×2');
+  await expect(story(page).getByText(LINE)).toHaveCount(0);
   await expect(row(page, 'Toll-keepers').getByText('Indifferent')).toBeVisible();
   expect(describeViolations(await seriousViolations(page, test.info(), 'a calm group in a room'))).toEqual(
     [],
@@ -91,6 +108,9 @@ test('a walk goes past a group the party left, and stops when the group reads di
   await expect(row(page, 'The keepers stand at the window and listen.')).toContainText('Changed');
   await expect(line(page)).toHaveText('');
   await expectPartyAt(page, 1, 0);
+  // The story tells each group's line at its first meeting, once the page above shows other words.
+  await expect(story(page).getByText(LINE)).toHaveCount(1);
+  await expect(story(page).getByText('A groom combs a grey mule.')).toHaveCount(1);
   await page.screenshot({ path: `${SCREENS_DIR}/calm-changed.png` });
 });
 
@@ -100,6 +120,8 @@ test('a trap that springs during the meeting ends it before the party moves', as
   const { tableId } = await gameOnTheRoad({ starter: wren });
   await openGame(page, tableId);
   await send(client, tableId, { command_type: 'move_party', direction: 'east' });
+  await expect(encounter(page)).toBeVisible();
+  const heard = await liveTexts(page);
   await row(page, 'iron ring').getByRole('button', { name: 'Pull the ring' }).click();
   await expect(page.locator('[data-scene-title]:visible')).toHaveText('Cellar');
   await expect(encounter(page)).toHaveCount(0);
@@ -109,6 +131,13 @@ test('a trap that springs during the meeting ends it before the party moves', as
   await expect(story(page)).toContainText(
     /A trap springs[\s\S]*part ways\.[\s\S]*A trap sends the party[\s\S]*The ring turns\./,
   );
+  // A screen reader hears the trap and the parting once, and then the new place.
+  await expect
+    .poll(async () => (await heard()).filter((text) => /trap|part ways/.test(text)))
+    .toEqual([
+      expect.stringMatching(/^A trap springs on .+ part ways\.$/),
+      expect.stringMatching(/^A trap sends the party to the cellar/),
+    ]);
   await page.screenshot({ path: `${SCREENS_DIR}/calm-trap.png` });
 });
 

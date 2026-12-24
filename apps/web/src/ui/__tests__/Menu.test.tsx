@@ -204,7 +204,7 @@ describe('DropdownMenu item descriptions', () => {
 describe('a menu whose items are all off', () => {
   const off = (label: string, disabledReason: string) => ({ label, disabled: true, disabledReason });
 
-  it('says one reason once, at its head, and each item still has it', async () => {
+  it('says one reason once, at its head, to a screen reader too', async () => {
     const user = userEvent.setup();
     render(
       <DropdownMenu
@@ -221,7 +221,8 @@ describe('a menu whose items are all off', () => {
     expect(screen.getAllByText('Sam is the caller.')).toHaveLength(1);
     expect(items.map((item) => item.textContent)).toEqual(['Ring the bellNew', 'Pay the toll']);
     expect(items[0]).toHaveAccessibleDescription('Sam is the caller. New');
-    expect(items[1]).toHaveAccessibleDescription('Sam is the caller.');
+    expect(items[1]).toHaveAttribute('aria-disabled', 'true');
+    expect(items[1]).toHaveAccessibleDescription('');
   });
 
   it.each([

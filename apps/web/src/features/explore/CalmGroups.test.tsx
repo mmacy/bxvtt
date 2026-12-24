@@ -93,10 +93,21 @@ describe('the menu of the things beside calm creatures', () => {
     const area = level?.areas.find((each) => each.groups.length === 0 && each.groups_description === '');
     if (level === undefined || area === undefined) throw new Error('No room.');
     Object.assign(level, {
-      features: [{ ...slate(code), position: game.view.location.position, area_id: area.id, emptied: false }],
+      features: [
+        { ...slate(code), position: game.view.location.position, area_id: area.id, emptied: false },
+        {
+          ...slate(),
+          id: 'feature:heron',
+          uses: [],
+          position: game.view.location.position,
+          area_id: area.id,
+          emptied: false,
+        },
+      ],
     });
     const { user } = renderWithTable(<ThingsMenu />, { snapshot });
-    const button = screen.queryByRole('button', { name: '1 thing here' });
+    // The number is the room's, as on the folded card, so a thing with no use counts too.
+    const button = screen.queryByRole('button', { name: '2 things here' });
     expect(button !== null).toBe(offered);
     if (button === null) return;
     await user.click(button);
