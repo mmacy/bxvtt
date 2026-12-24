@@ -26,7 +26,7 @@ async function fact(page: Page, term: string): Promise<Locator> {
 
 /** The referee's list of saves on the end screen. */
 function endSaves(page: Page) {
-  return page.getByRole('region', { name: 'Continue from a save' }).getByRole('listitem');
+  return page.getByRole('region', { name: 'Restore a save' }).getByRole('listitem');
 }
 
 test('after a victory, the end screen tells the story and the referee restores a save', async ({ crew }) => {
@@ -61,7 +61,7 @@ test('after a victory, the end screen tells the story and the referee restores a
     await expect(page.getByRole('list', { name: 'The party' }).getByRole('listitem')).toHaveCount(2);
   }
   await expect(sam.page.getByText('The referee decides what comes next')).toBeVisible();
-  await expect(sam.page.getByRole('region', { name: 'Continue from a save' })).toHaveCount(0);
+  await expect(sam.page.getByRole('region', { name: 'Restore a save' })).toHaveCount(0);
 
   // The referee sees the newest saves, the hand-made one first.
   const saves = endSaves(ruth.page);
@@ -71,7 +71,7 @@ test('after a victory, the end screen tells the story and the referee restores a
   await shot(sam.page, 'victory-player');
 
   await ruth.page
-    .getByRole('region', { name: 'Continue from a save' })
+    .getByRole('region', { name: 'Restore a save' })
     .getByRole('button', { name: 'Restore On the Kingsway' })
     .click();
   const confirm = ruth.page.getByRole('alertdialog', { name: 'Restore “On the Kingsway”?' });
@@ -132,7 +132,7 @@ test('after a total party kill, the end screen names the fallen and the referee 
 
   // Each restore button names its save (R-301), and the confirmation shows the label as written (R-302).
   await ruth.page
-    .getByRole('region', { name: 'Continue from a save' })
+    .getByRole('region', { name: 'Restore a save' })
     .getByRole('button', { name: `Restore ${met}` })
     .click();
   await ruth.page
@@ -187,7 +187,7 @@ test('the end screen names each save in its restore button and its confirmation 
   await enterDungeon(sam.client, tableId, 'bridge');
   await send(ruth.client, tableId, { command_type: 'complete_quest', quest_id: 'open_the_kingsway' });
   await openTable(ruth.page, setup.path);
-  const region = ruth.page.getByRole('region', { name: 'Continue from a save' });
+  const region = ruth.page.getByRole('region', { name: 'Restore a save' });
   await region.getByRole('button', { name: 'Restore Autosave: Entered Crookback Bridge' }).click();
   await expect(
     ruth.page.getByRole('alertdialog', { name: 'Restore “Autosave: Entered Crookback Bridge”?' }),

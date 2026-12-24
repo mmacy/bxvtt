@@ -1,5 +1,5 @@
 /** Sending purchases and keeping what each one changed. */
-import { describeEvents } from '@bxvtt/shared/text';
+import { describeEvents, formatGold } from '@bxvtt/shared/text';
 import type { MemberView, Rejection } from '@bxvtt/shared/bxapi';
 import { useCallback, useState } from 'react';
 import { useParty, useSendCommand, useTextContext } from '@/app';
@@ -26,6 +26,7 @@ export interface PurchaseReport {
 export interface PurchaseProblem {
   memberId: string;
   memberName: string;
+  /** Why the purchase didn't happen. A purchase that the buyer can't pay for names the buyer, whose purse pays. */
   message: string;
   /** Why bxapi refused the purchase. Empty when it never reached bxapi. */
   rejections: readonly Rejection[];
@@ -34,7 +35,7 @@ export interface PurchaseProblem {
 }
 
 /** What the purchase cost, in gold pieces, when bxapi refused it because the buyer lacks the coins, or else `null`. */
-export function lackedGold(problem: PurchaseProblem): number | null {
+export function lackedGold(problem: Pick<PurchaseProblem, 'rejections'>): number | null {
   const cost = problem.rejections.find((entry) => entry.code === 'items.purchase.insufficient_funds')?.params
     ?.cost_gp;
   return typeof cost === 'number' ? cost : null;
@@ -99,13 +100,15 @@ export function usePurchase(items: readonly ShopItem[]) {
         ]);
       } else if (result.status === 'refused' || result.status === 'error' || result.status === 'skipped') {
         setReports((previous) => previous.filter((report) => report.memberId !== member.id));
+        const rejections = result.status === 'refused' ? result.rejections : [];
+        const lacked = lackedGold({ rejections });
         setProblems((previous) => [
           ...previous.filter((problem) => problem.memberId !== member.id),
           {
             memberId: member.id,
             memberName: member.name,
-            message: result.message,
-            rejections: result.status === 'refused' ? result.rejections : [],
+            message: lacked === null ? result.message : `${member.name} doesn't have ${formatGold(lacked)}.`,
+            rejections,
             purse: purseBefore,
           },
         ]);

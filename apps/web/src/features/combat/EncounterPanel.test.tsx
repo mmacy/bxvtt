@@ -4,6 +4,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { useState } from 'react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ShortcutLayer, useCombatStage, useGameMode } from '@/app';
+import { useMapFeedback } from '@/features/explore';
 import { ActionBar } from '@/ui';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable, type FakeApi } from '@/app/testing/renderWithTable';
@@ -624,10 +625,13 @@ describe('the end of an encounter', () => {
     history: Array<Array<Record<string, unknown>>>,
     end: Array<Record<string, unknown>> | null,
     focusPanel = false,
+    own = false,
   ) {
     useCombatStage.getState().closeAftermath();
     const snapshot = fixtureSnapshot('encounter', 'player');
     const game = snapshot.game as GameState;
+    // The viewer ended it, in a game with no referee.
+    if (own) snapshot.table.kind = 'no_referee';
     let seq = snapshot.feed.entries.at(-1)?.seq ?? 0;
     for (const events of history) {
       seq += 1;
@@ -640,9 +644,13 @@ describe('the end of an encounter', () => {
     );
     if (end !== null)
       act(() =>
-        rendered.store
-          .getState()
-          .receive({ type: 'feed', entry: entry(game, seq + 1, end, game.revision + 1) }),
+        rendered.store.getState().receive({
+          type: 'feed',
+          entry: {
+            ...entry(game, seq + 1, end, game.revision + 1),
+            ...(own ? { user_id: snapshot.user.id } : {}),
+          } as FeedEntry,
+        }),
       );
     return rendered;
   }
@@ -655,6 +663,14 @@ describe('the end of an encounter', () => {
     expect(screen.queryByRole('region', { name: 'Encounter' })).toBeNull();
     expect(region()?.textContent).toMatch(/^The party and .+ come to terms\.$/);
     await waitFor(() => expect(document.activeElement?.tagName).toBe('MAIN'));
+  });
+
+  it('says it on the line beside the actions, and nowhere else, to the person who ended it in a game with no referee', () => {
+    useMapFeedback.setState({ message: null });
+    endEncounter([[STARTED]], [{ event_type: 'encounter_ended', outcome: 'evaded' }], false, true);
+    expect(useMapFeedback.getState().message?.text).toMatch(/^The party gets away from .+\.$/);
+    expect(region()?.textContent ?? '').toBe('');
+    useMapFeedback.setState({ message: null });
   });
 
   it('shows the summary of a battle that turned into a chase the party escaped, and announces nothing', () => {
@@ -966,7 +982,7 @@ describe('resolveRoundReason', () => {
   it('says what the round waits for with automatic resolution on', () => {
     expect(
       resolveRoundReason({ canResolve: allowed, canResolveEarly: early, auto: true, waiting: ['Wren'] }),
-    ).toBe('The round resolves when everyone has declared.');
+    ).toBe('Not everyone has declared.');
   });
 
   it('tells a caller to wait, and a referee to resolve now, while someone has not declared', () => {

@@ -4,8 +4,8 @@
  * `remove_trap_rejections` on a treasure. Each map has an entry for every member, and an empty entry means bxapi
  * accepts the command from that member now.
  *
- * A member whose entry isn't empty leaves the menu. When nobody is left, the action stays in the menu, disabled,
- * with a sentence that names who can't and why. The sentence only words the codes bxapi sent. Nothing here decides
+ * A member whose entry isn't empty stays in the menu, off, with a sentence that says why. When nobody is left, the action
+ * itself is off, with a sentence that names who can't and why. The sentence only words the codes bxapi sent. Nothing here decides
  * a rule, and nothing reads what this browser remembers about earlier commands.
  */
 import type { MemberView, Rejection } from '@bxvtt/shared/bxapi';
@@ -22,12 +22,20 @@ export type MemberAction =
   | { kind: 'inspect' }
   | { kind: 'remove_trap' };
 
+/** A member whom bxapi would refuse, and why. */
+export interface RefusedMember {
+  member: MemberView;
+  reason: string;
+}
+
 /**
- * What a menu shows for the action: nothing (`hidden`), the members to offer, or the action alone, disabled, with
- * the reason nobody can take it.
+ * What a menu shows for the action: nothing (`hidden`), the members to offer, with any whom bxapi would refuse after them
+ * (`refused`), or the action alone, disabled, with the reason nobody can take it.
  */
 export type Offer =
-  { kind: 'hidden' } | { kind: 'offered'; members: MemberView[] } | { kind: 'refused'; reason: string };
+  | { kind: 'hidden' }
+  | { kind: 'offered'; members: MemberView[]; refused?: RefusedMember[] }
+  | { kind: 'refused'; reason: string };
 
 const REQUIRES_LIGHT = 'exploration.action.requires_light';
 const INCAPACITATED = 'session.command.member_incapacitated';
@@ -184,9 +192,28 @@ export function offerFor(
     else if (rejections.some((r) => silent.includes(r.code))) continue;
     else refused.push({ member, rejections });
   }
-  if (offered.length > 0) return { kind: 'offered', members: offered };
-  const [first] = refused;
-  if (first === undefined) return { kind: 'hidden' };
+  if (offered.length > 0)
+    return {
+      kind: 'offered',
+      members: offered,
+      ...(refused.length > 0 && {
+        refused: refused.map((each) => ({
+          member: each.member,
+          reason: reasonFor(action, [each], living, text),
+        })),
+      }),
+    };
+  if (refused.length === 0) return { kind: 'hidden' };
+  return { kind: 'refused', reason: reasonFor(action, refused, living, text) };
+}
+
+/** The sentences that say why bxapi would refuse these members, one for each cause. */
+function reasonFor(
+  action: MemberAction,
+  refused: ReadonlyArray<{ member: MemberView; rejections: readonly Rejection[] }>,
+  living: readonly MemberView[],
+  text: TextContext,
+): string {
   const sentences: string[] = [];
   for (const cause of causes(action)) {
     const members = refused
@@ -197,8 +224,8 @@ export function offerFor(
     if (sentences.length === MAX_CAUSES) break;
   }
   // A code this module doesn't word, such as one bxapi adds later, reads as bxapi's own refusal.
-  const [rejection] = first.rejections;
+  const rejection = refused[0]?.rejections[0];
   if (sentences.length === 0 && rejection !== undefined)
     sentences.push(describeRejectionsText([rejection], text));
-  return { kind: 'refused', reason: sentences.join(' ') };
+  return sentences.join(' ');
 }

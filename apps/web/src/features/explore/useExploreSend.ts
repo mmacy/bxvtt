@@ -91,7 +91,7 @@ export function outcomeText(
   return text;
 }
 
-/** The first sentence of a refusal, which is enough beside the party: `A wall blocks the way west.` */
+/** The first sentence of a refusal, which is enough beside the party: `No way west.` */
 export function firstSentence(text: string): string {
   const match = /^.*?[.!?](?=\s|$)/.exec(text);
   return match ? match[0] : text;

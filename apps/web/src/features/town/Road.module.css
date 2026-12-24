@@ -15,11 +15,6 @@
   background: var(--color-surface-1);
 }
 
-.gapsTitle {
-  margin: 0;
-  color: var(--color-text);
-}
-
 .gapList {
   margin: 0;
   padding-inline-start: var(--space-5);

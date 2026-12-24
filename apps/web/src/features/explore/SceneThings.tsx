@@ -9,7 +9,7 @@ import { useId, type ReactNode } from 'react';
 import {
   cachesNotEmptied,
   featuresToUse,
-  pileContentsSentence,
+  pileContentsLine,
   rolledTreasureNumbers,
   treasureRowText,
   useCanSend,
@@ -159,7 +159,7 @@ interface TakeState {
 function PileRow({ here, take, ctx }: { here: Here; take: TakeState; ctx: ActionContext }) {
   const contentsId = useId();
   const text = usePlayerTextContext();
-  const contents = here.pile === null ? '' : pileContentsSentence(here.pile, text);
+  const contents = here.pile === null ? '' : pileContentsLine(here.pile, text);
   const action = take.legal ? (
     <Button
       size="sm"
@@ -176,7 +176,7 @@ function PileRow({ here, take, ctx }: { here: Here; take: TakeState; ctx: Action
   ) : undefined;
   return (
     <Row icon="coins" action={action}>
-      <span>Dropped goods lie here.</span>
+      <span>Dropped goods</span>
       {contents !== '' && (
         <span id={contentsId} className={styles.sceneSub}>
           {contents}

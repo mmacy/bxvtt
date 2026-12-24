@@ -77,11 +77,11 @@ function DockTabShortcut({ tab, onSelect }: { tab: DockTabId; onSelect: (tab: Do
 }
 
 /** The key that folds the page column away and brings it back, where the window has room for the column. */
-function PageShortcut({ onToggle }: { onToggle: () => void }) {
+function PageShortcut({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }) {
   useShortcut({
     id: 'table.page',
     keys: TAB_KEYS.story,
-    label: 'Room and story',
+    label: `${collapsed ? 'Expand' : 'Collapse'} the room and story`,
     group: 'Panels',
     run: onToggle,
   });
@@ -508,7 +508,11 @@ function PlayLayout({
       {DOCK_TABS.filter((id) => !(id === 'party' && battleSheet) && !(id === 'referee' && !lens)).map((id) =>
         // In the story's place, so the list of shortcuts has the keys in order.
         id === 'story' && pageFits ? (
-          <PageShortcut key={id} onToggle={() => setPageCollapsed(!pageCollapsed)} />
+          <PageShortcut
+            key={id}
+            collapsed={pageCollapsed}
+            onToggle={() => setPageCollapsed(!pageCollapsed)}
+          />
         ) : (
           <DockTabShortcut key={id} tab={id} onSelect={selectTab} />
         ),

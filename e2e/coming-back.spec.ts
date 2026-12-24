@@ -129,7 +129,7 @@ test('a person comes back through a friend, and the first browser takes the plac
   await page.getByRole('button', { name: "I'm already in" }).click();
   await page.getByRole('button', { name: 'Come back as Ben' }).click();
   await expect(page.getByRole('heading', { name: 'Waiting to come back as Ben' })).toBeVisible();
-  await expect(page.getByText(/^A friend is playing now/)).toBeVisible();
+  await expect(page.getByText('A friend in the game has to let you in.')).toBeVisible();
   const card = ana.page.getByRole('region', { name: 'People asking to come back' });
   await expect(card).toContainText('Someone wants to come back as Ben.');
   await expectAccessible(ana.page, 'come-back-card');

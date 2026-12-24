@@ -693,7 +693,7 @@ describe('a class for a normal human', () => {
         ...fields,
       });
     const [line] = lines([award({ xp_share_pct: 50 })]);
-    expect(line?.text).toBe('Brenna gains 50 experience points.');
+    expect(line?.text).toBe('Brenna gains 50 XP.');
     expect(line?.detail).toBe('Base award 100, adjusted to 50. Brenna keeps 50% of each award.');
     expect(texts([award({ xp_share_pct: 0, gained: 0, modified_award: 0 })])).toEqual([]);
   });

@@ -393,7 +393,7 @@ describe('experience awards', () => {
 
   it('reports the experience gained, and says when the one-level limit cut the award', () => {
     const line = describeEvent(capped, ctx);
-    expect(line.text).toBe('Brenna gains 3,999 of the 4,500 experience points awarded.');
+    expect(line.text).toBe('Brenna gains 3,999 of the 4,500 XP awarded.');
     expect(line.detail).toBe(
       'Base award 5,000, adjusted to 4,500. One award can raise a character only one level.',
     );
@@ -412,7 +412,7 @@ describe('experience awards', () => {
       }),
       ctx,
     );
-    expect(line.text).toBe('Wren gains 100 experience points.');
+    expect(line.text).toBe('Wren gains 100 XP.');
     expect(line.detail).toBeUndefined();
   });
 
@@ -428,7 +428,7 @@ describe('experience awards', () => {
       }),
       ctx,
     );
-    expect(line.text).toBe('Brenna gains 110 experience points.');
+    expect(line.text).toBe('Brenna gains 110 XP.');
     expect(line.amount).toBe(110);
   });
 
@@ -437,9 +437,7 @@ describe('experience awards', () => {
       { command_type: 'award_xp', events: [capped], xp_gained: { 'character-0001': 3999 } },
       ctx,
     );
-    expect(lines.map((line) => line.text)).toEqual([
-      'Brenna gains 3,999 of the 4,500 experience points awarded.',
-    ]);
+    expect(lines.map((line) => line.text)).toEqual(['Brenna gains 3,999 of the 4,500 XP awarded.']);
   });
 });
 

@@ -580,9 +580,9 @@ describe('what Resolve now does', () => {
     );
   });
 
-  it('says what the round waits for, and nothing once it plays', () => {
+  it('says nothing of a round that resolves by itself, and what stops one', () => {
     const facts = { auto: true, everyone: false, refused: false, canResolve: true, caller: null };
-    expect(roundStartNote(facts)).toBe('The round resolves when everyone has declared.');
+    expect(roundStartNote(facts)).toBeNull();
     expect(roundStartNote({ ...facts, everyone: true })).toBeNull();
     expect(roundStartNote({ ...facts, everyone: true, refused: true })).toBe(
       "One action won't work. Change it.",

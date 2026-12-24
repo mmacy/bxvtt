@@ -20,7 +20,7 @@ import {
 import {
   cachesToTake,
   getApi,
-  pileContentsSentence,
+  pileContentsLine,
   treasureRowText,
   useCanSend,
   useCombatStage,
@@ -168,14 +168,11 @@ export function Aftermath({
   }, [onClose, playback.playing]);
 
   // The title goes into its live region after the summary mounts, so a screen reader announces it once. The levels
-  // gained and a new journal entry follow it, because the feed leaves them to the summary.
+  // gained follow it, because the feed leaves them to the summary.
   const title = useRef<HTMLHeadingElement>(null);
   const titleMore = useRef<HTMLSpanElement>(null);
   const titleText = summary?.title ?? '';
-  const moreText = [
-    ...levels.map((gain) => gain.sentence),
-    ...(journals.length === 1 ? ['New journal entry.'] : journals.length > 1 ? ['New journal entries.'] : []),
-  ].join(' ');
+  const moreText = levels.map((gain) => gain.sentence).join(' ');
   useLayoutEffect(() => {
     if (title.current) title.current.textContent = titleText;
     if (titleMore.current) titleMore.current.textContent = moreText;
@@ -348,7 +345,7 @@ export function PickUp() {
   const [outcome, setOutcome] = useState<{ tone: 'success' | 'info' | 'danger'; text: string } | null>(null);
   const caches = cachesToTake(here);
   const pile = here?.pile ?? null;
-  const contents = pile === null ? '' : pileContentsSentence(pile, playerText);
+  const contents = pile === null ? '' : pileContentsLine(pile, playerText);
   // The answer stays on screen after the goods are gone.
   if (pile === null && caches.length === 0 && outcome === null) return null;
   // Report what bxapi answered, including that there was nothing to take, so the button never fails silently.
@@ -374,7 +371,7 @@ export function PickUp() {
         <div className={styles.pickUpRow}>
           <Icon name="coins" size={16} />
           <span className={styles.pickUpBlock}>
-            <span className={styles.pickUpText}>Dropped goods lie here.</span>
+            <span className={styles.pickUpText}>Dropped goods</span>
             {contents !== '' && (
               <span id={contentsId} className={styles.pickUpSub}>
                 {contents}

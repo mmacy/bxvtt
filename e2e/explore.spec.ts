@@ -336,7 +336,7 @@ test.describe('exploration', () => {
     await expectPartyAt(sam.page, 2, 18);
   });
 
-  test('a member who already listened leaves the Listen menu, and Listen says so once both did', async ({
+  test('the Listen menu turns off a member who already listened, and Listen says so once both did', async ({
     crew,
   }) => {
     const setup = await dungeonTable(crew, { seed: 1981 });
@@ -347,12 +347,14 @@ test.describe('exploration', () => {
     const listen = partyActions(sam.page).getByRole('button', { name: 'Listen' });
     await expect(listen).not.toHaveAttribute('aria-disabled', 'true');
 
-    // Sam plays Flarg and Tinks. Once Flarg listened, the menu offers Tinks alone.
+    // Sam plays Flarg and Tinks. Once Flarg listened, the menu offers Tinks and says why Flarg can't.
     await pickFromMenu(listen, 'Flarg');
-    await expect.poll(() => menuEntries(listen)).toEqual(['Listen at door: Tinks']);
+    await expect
+      .poll(() => menuEntries(listen))
+      .toEqual(['Tinks', 'FlargFlarg has already listened at this door.']);
 
     // Once Tinks listened too, the button is off and names who did.
-    await pickFromMenu(listen, 'Listen at door: Tinks');
+    await pickFromMenu(listen, 'Tinks');
     await expect(listen).toHaveAttribute('aria-disabled', 'true');
     await expect(listen).toHaveAccessibleDescription('Flarg and Tinks have already listened at this door.');
   });
@@ -581,7 +583,7 @@ test.describe('exploration', () => {
     expect(lines).not.toMatch(/piece of jewellery/);
     // The dropped candlestick lies in a pile that the scene lists by the same phrase.
     await openScene(sam.page);
-    await expect(scene.getByText('A silver altar candlestick.', { exact: true })).toBeVisible();
+    await expect(scene.getByText('A silver altar candlestick', { exact: true })).toBeVisible();
     expectNoRawText(await feedLines(sam.page), "Sam's feed after the candlesticks");
   });
 
@@ -704,8 +706,8 @@ test.describe('exploration', () => {
       character_id: 'character-0002',
       item_ids: ['thieves_tools'],
     });
-    const pile = scene.getByRole('listitem').filter({ hasText: 'Dropped goods lie here.' });
-    const contents = '5 gold pieces, 2 torches, a tinder box, and a set of thieves’ tools.';
+    const pile = scene.getByRole('listitem').filter({ hasText: 'Dropped goods' });
+    const contents = '5 gold pieces, 2 torches, a tinder box, and a set of thieves’ tools';
     await expect(pile.getByText(contents, { exact: true })).toBeVisible();
     const pickUp = pile.getByRole('button', { name: 'Pick up dropped goods' });
     await expect(pickUp).toHaveText('Pick up');
@@ -762,7 +764,7 @@ test.describe('exploration', () => {
 
     // The night stair, in the north-west of the undercroft.
     await placer(setup)(3, 3, 'east');
-    await expect(scene.getByText('Stairs lead down.')).toBeVisible();
+    await expect(scene.getByText('Stairs down')).toBeVisible();
     await scene.getByRole('button', { name: 'Go down the stairs' }).click();
     await expect
       .poll(async () => (await sam.client.getGame(setup.table.id)).view.location)

@@ -559,7 +559,7 @@ describe('the outfitter', () => {
     await user.click(await screen.findByRole('button', { name: 'Add Leather to the cart' }));
     api.sendCommand.mockResolvedValue(refused(game, 'items.purchase.insufficient_funds', { cost_gp: 20 }));
     await user.click(screen.getByRole('button', { name: 'Buy for Brenna' }));
-    expect(await screen.findByText("You don't have 20 gp.")).toBeInTheDocument();
+    expect(await screen.findByText("Brenna doesn't have 20 gp.")).toBeInTheDocument();
     expect(useTownUi.getState().carts['character-0001']).toEqual({ leather: 1 });
   });
 
@@ -597,7 +597,7 @@ describe('the outfitter', () => {
       coins: { gp: 12 },
     });
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect(screen.queryByText("Hob can't buy that")).not.toBeInTheDocument();
+    expect(screen.queryByText("Hob doesn't have 20 gp.")).not.toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('button', { name: 'Buy for Hob' })).toHaveFocus());
   });
 
@@ -686,22 +686,22 @@ describe('the outfitter', () => {
     await user.click(await screen.findByRole('button', { name: 'Add Rope (50’) to the cart' }));
     api.sendCommand.mockResolvedValue(refused(game, 'items.purchase.insufficient_funds', { cost_gp: 1 }));
     await user.click(screen.getByRole('button', { name: 'Buy for Brenna' }));
-    expect(await screen.findByText("Brenna can't buy that")).toBeInTheDocument();
+    expect(await screen.findByText("Brenna doesn't have 1 gp.")).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /^Wren,/ }));
-    expect(screen.queryByText("Brenna can't buy that")).not.toBeInTheDocument();
+    expect(screen.queryByText("Brenna doesn't have 1 gp.")).not.toBeInTheDocument();
     await user.click(await screen.findByRole('button', { name: 'Add Rope (50’) to the cart' }));
     api.sendCommand.mockResolvedValue(accepted(game, [bought('character-0002')]));
     await user.click(screen.getByRole('button', { name: 'Buy for Wren' }));
     const receipt = await screen.findByRole('region', { name: "Wren's purchase" });
     expect(within(receipt).queryByRole('heading')).not.toBeInTheDocument();
-    expect(screen.queryByText(/can't buy that/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/doesn't have/)).not.toBeInTheDocument();
     // A refusal for the same person takes the receipt with it.
     await user.click(await screen.findByRole('button', { name: 'Add Rope (50’) to the cart' }));
     api.sendCommand.mockResolvedValue(
       refused(store.getState().game ?? game, 'items.purchase.insufficient_funds', { cost_gp: 1 }),
     );
     await user.click(screen.getByRole('button', { name: 'Buy for Wren' }));
-    expect(await screen.findByText("Wren can't buy that")).toBeInTheDocument();
+    expect(await screen.findByText("Wren doesn't have 1 gp.")).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: "Wren's purchase" })).not.toBeInTheDocument();
   });
 
@@ -887,9 +887,9 @@ describe('rest and preparation', () => {
   it('names each rest by what it is for, without a length that bxapi does not state', async () => {
     const { user } = setup();
     await user.click(screen.getByRole('button', { name: VISIT.rest }));
-    expect(await screen.findByText('Casters can prepare spells.')).toBeInTheDocument();
+    expect(await screen.findByText('Spell casters can prepare spells.')).toBeInTheDocument();
     expect(
-      screen.getByText('Casters can prepare spells. The party recovers hit points.'),
+      screen.getByText('Spell casters can prepare spells. The party recovers hit points.'),
     ).toBeInTheDocument();
     expect(screen.queryByText(/of game time$/)).not.toBeInTheDocument();
     expect(screen.queryByText(/six turns|10 minutes\./)).not.toBeInTheDocument();

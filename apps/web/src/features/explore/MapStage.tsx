@@ -12,6 +12,7 @@ import {
 import {
   canSendCommand,
   isDaylit,
+  isUnlit,
   scopedStorage,
   useAdventureDocument,
   useCombatStage,
@@ -134,8 +135,10 @@ const MINIMAP_KEY = 'minimap.open';
  *   quarter turn, and down turns the party around. A click on a neighbouring square steps there. A click or
  *   right-click on a door, the party, or a square offers what bxapi allows there.
  * - The tool rail's tool, the pick requests of other features, and focus requests come over the map bus.
+ *
+ * @param props.covered - Whether a battle's board or a summary lies over the map.
  */
-export function MapStage() {
+export function MapStage({ covered: underBoard = false }: { covered?: boolean }) {
   const view = usePlayerView();
   // The mode the shell shows, which holds a fight on screen while its last round plays back.
   const mode = useShownMode();
@@ -350,6 +353,7 @@ export function MapStage() {
     [pings, map, colorOf],
   );
   const say = useMapFeedback((s) => s.say);
+  const holdMap = useMapFeedback((s) => s.holdMap);
   const ping = useCallback(
     (point: Point) => {
       if (map === null) return;
@@ -381,6 +385,7 @@ export function MapStage() {
   const openMenu = useCallback(
     (target: MapTarget | null, at: Point, world: Point) => {
       if (map === null || actions === null) return;
+      holdMap(true);
       const items = mapMenuEntries({
         target,
         world,
@@ -406,7 +411,7 @@ export function MapStage() {
       });
       setMenu({ at, items });
     },
-    [map, actions, doors, refereeMenu, ping, move, alone],
+    [map, actions, doors, refereeMenu, ping, move, alone, holdMap],
   );
   // Keys on the focused map: move, turn, and the context menu. They run before the map's own pan keys.
   const openPartyMenu = useCallback(() => {
@@ -598,6 +603,7 @@ export function MapStage() {
       return;
     }
     if (compact && tapped !== next.key) {
+      holdMap(true);
       setTapped(next.key);
       return;
     }
@@ -652,14 +658,15 @@ export function MapStage() {
   const lightMenu = actions ? lightEntries(actions) : [];
   // The words come from the app layer, so the map's chip and the party panel say the same thing.
   const partyLightNow = usePartyLight();
+  const unlit = isUnlit(partyLightNow, partyDaylit);
   // On a daylit level the bar shows only a light that burns.
-  const lightShown = partyShown && !(partyDaylit && partyLightNow.lights.length === 0);
+  const lightShown = partyShown && (unlit || partyLightNow.darkness || partyLightNow.lights.length > 0);
   const lightText = useMemo(() => {
     if (partyLightNow.darkness) return { text: partyLightNow.text, short: 'Darkness', lit: false };
-    if (!partyLightNow.lit) return { text: partyLightNow.text, short: 'No light', lit: false };
+    if (unlit) return { text: partyLightNow.text, short: 'No light', lit: false };
     const longest = Math.max(...partyLightNow.lights.map((entry) => entry.remainingRounds ?? Infinity));
     return { text: partyLightNow.text, short: shortTimeLeft(longest), lit: true };
-  }, [partyLightNow]);
+  }, [partyLightNow, unlit]);
   const wandering = useMemo(
     () =>
       map?.layer === 'referee' && map.wandering
@@ -759,6 +766,14 @@ export function MapStage() {
         : next,
     );
   }, [sceneRect, compact, minimapOpen, bottomFree, barKey, pinsOpen, pinsFit]);
+
+  // The top bar says "No light" itself while nobody can see the map's chip.
+  const chipSaysNoLight = view !== null && unlit && partyShown && !underBoard;
+  const setNoLightOnMap = useMapFeedback((s) => s.setNoLightOnMap);
+  useLayoutEffect(() => {
+    setNoLightOnMap(chipSaysNoLight);
+    return () => setNoLightOnMap(false);
+  }, [chipSaysNoLight, setNoLightOnMap]);
 
   if (view === null) return null;
 

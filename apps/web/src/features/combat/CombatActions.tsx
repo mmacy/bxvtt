@@ -130,9 +130,8 @@ export function resolveRoundReason(facts: {
   if (!canResolve.allowed) return canResolve.reason;
   if (refused.length > 0) return blockedReason(refused);
   if (roundRefused) return ROUND_REFUSED_REASON;
-  if (auto) return 'The round resolves when everyone has declared.';
   if (waiting.length === 0) return null;
-  if (!canResolveEarly.allowed) return canResolveEarly.reason;
+  if (!auto && !canResolveEarly.allowed) return canResolveEarly.reason;
   return 'Not everyone has declared.';
 }
 

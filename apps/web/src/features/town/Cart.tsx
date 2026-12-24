@@ -89,7 +89,7 @@ export function CartPanel({
       {problem !== null && (
         <Banner
           tone="warning"
-          title={`${problem.memberName} can't buy that`}
+          title={lacked === null ? `${problem.memberName} can't buy that` : problem.message}
           onDismiss={onDismissProblem}
           actions={
             giver !== null &&
@@ -105,7 +105,7 @@ export function CartPanel({
             )
           }
         >
-          {problem.message}
+          {lacked === null ? problem.message : undefined}
         </Banner>
       )}
       {giving !== null && from !== null && buyer !== null && (

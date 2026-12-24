@@ -11,7 +11,6 @@ import {
   useFeed,
   useGame,
   useIsReferee,
-  useOlderFeed,
   usePlayerView,
   useSendCommand,
 } from '@/app';
@@ -19,15 +18,7 @@ import { Badge, BadgePopover, Banner, Button, EmptyState, Panel } from '@/ui';
 import { useFirstReason, useOfferRefusal } from './hooks';
 import { OfferDialog } from './OfferDialog';
 import { OutsiderToken, usePanelHeading } from './parts';
-import {
-  eventsOf,
-  latestSearch,
-  newApplicants,
-  offerers,
-  refusedNames,
-  searchResult,
-  searchUnknown,
-} from './hiring';
+import { eventsOf, latestSearch, newApplicants, offerers, refusedNames, searchResult } from './hiring';
 import styles from './Retainers.module.css';
 
 /** What a search takes. The fee and whether anyone could leave come from the view. */
@@ -154,7 +145,6 @@ export function Applicants() {
   const view = usePlayerView();
   const sessionId = useGame()?.session_id ?? null;
   const feed = useFeed();
-  const { hasOlder } = useOlderFeed();
   const permission = useCanSend('seek_retainers');
   const firstReason = useFirstReason();
   const offerReason = useOfferReason();
@@ -224,11 +214,7 @@ export function Applicants() {
             ))}
           </ul>
         ) : search === null ? (
-          <EmptyState
-            size="compact"
-            icon="users"
-            title={searchUnknown(feed, hasOlder, sessionId) ? 'No one for hire' : 'No one yet'}
-          />
+          <EmptyState size="compact" icon="users" title="No one for hire" />
         ) : search.applicants.length === 0 ? (
           <EmptyState size="compact" icon="users" title="No one found" />
         ) : (

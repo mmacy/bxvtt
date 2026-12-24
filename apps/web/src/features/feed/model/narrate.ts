@@ -148,6 +148,24 @@ export function readerEntry(entry: GameEntry, lens: boolean, ctx: TextContext): 
   };
 }
 
+/**
+ * An entry that wins the adventure, without the adventure's closing words. In a game with no referee the end screen has
+ * them, beside the story.
+ */
+function withoutEpilogue(entry: GameEntry, ctx: TextContext): GameEntry {
+  const won = entry.events.find((event) => event.event_type === 'adventure_completed');
+  if (ctx.noReferee !== true || won?.event_type !== 'adventure_completed' || !won.narrative) return entry;
+  return {
+    ...entry,
+    events: entry.events.map((event) =>
+      (event.event_type === 'adventure_completed' || event.event_type === 'quest_completed') &&
+      event.narrative === won.narrative
+        ? { ...event, narrative: null }
+        : event,
+    ),
+  };
+}
+
 /** A round's opening line: its number, and any declarations the text layer adds after it. */
 const ROUND = /^Round (\d+) begins\.\s*(.*)$/;
 
@@ -162,7 +180,7 @@ export function narrateEntry(entry: GameEntry, base: TextContext, options: { len
   // The text layer narrates the whole entry with the names the server recorded and the member who acted. The
   // same names tell a party member from a monster when a line is weighed.
   const ctx = extendContextWithEntryNames(base, entry.names);
-  const reader = readerEntry(entry, options.lens, ctx);
+  const reader = withoutEpilogue(readerEntry(entry, options.lens, ctx), ctx);
   // An entry that the board still plays has only its first events, and what they say can depend on a later one.
   const whole = wholeEntry(entry);
   const described = describeGameEntry(reader, base, {

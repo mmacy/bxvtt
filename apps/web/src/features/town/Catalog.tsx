@@ -159,7 +159,7 @@ export function Catalog({
     },
     {
       key: 'weight',
-      header: 'Weight',
+      header: <span className={styles.weightHeading}>Weight (coins)</span>,
       numeric: true,
       sortValue: (item) => weightCoins(item) ?? Number.MAX_SAFE_INTEGER,
       cell: (item) => {
@@ -173,7 +173,7 @@ export function Catalog({
           `${weight}`
         );
       },
-      width: '84px',
+      width: '128px',
     },
     {
       key: 'cart',
@@ -231,7 +231,6 @@ export function Catalog({
           empty={<EmptyState size="compact" icon="search" title="No matching equipment" />}
         />
       )}
-      <p className={styles.footnote}>Weights are in coins.</p>
     </section>
   );
 }

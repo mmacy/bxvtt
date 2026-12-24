@@ -198,9 +198,7 @@ describe('text from the QA pass', () => {
     expect(gained).toBeLessThan(5000);
     if (entry === undefined) throw new Error('no entry');
     const text = narrate(entry).join(' ');
-    expect(text).toContain(
-      `gains ${(gained ?? 0).toLocaleString('en-US')} of the 5,000 experience points awarded.`,
-    );
+    expect(text).toContain(`gains ${(gained ?? 0).toLocaleString('en-US')} of the 5,000 XP awarded.`);
   });
 
   it('gives a quiet wait a line in the feed (F-103)', async () => {

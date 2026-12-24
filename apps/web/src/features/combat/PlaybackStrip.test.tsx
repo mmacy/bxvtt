@@ -342,6 +342,17 @@ describe('the last round’s summary', () => {
     expect(chip('monsters', false)).toBe('The goblins acted first');
   });
 
+  it('counts a group as it was when it acted, whoever died or got away later in the round', () => {
+    const ctx = emptyContext();
+    ctx.groups['group-0001'] = { label: 'goblin', labelPlural: 'goblins', count: 1, size: 3 };
+    const chip = (fields: Partial<RoundDigest>) =>
+      digestChips({ ...digest, first: 'monsters', ...fields }, ctx)[0]?.text;
+    expect(chip({})).toBe('The goblin acted first');
+    expect(chip({ slain: [{ groupId: 'group-0001', count: 2 }] })).toBe('The goblins acted first');
+    ctx.groups['group-0001'] = { label: 'goblin', labelPlural: 'goblins', count: 2, size: 2, fled: true };
+    expect(chip({ escaped: ['group-0001'] })).toBe('The goblins acted first');
+  });
+
   it('keeps every chip in the live region for a screen reader', () => {
     renderWatched(resting());
     const live = screen.getByRole('status');

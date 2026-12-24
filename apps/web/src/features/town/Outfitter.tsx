@@ -11,7 +11,7 @@ import { shopRefusal, usePlace, useShoppers } from './hooks';
 import { ItemDetails } from './ItemDetails';
 import { readInventory, readPurse } from './inventory';
 import { MemberChooser, PlaceHeader } from './parts';
-import { usePurchase } from './purchase';
+import { lackedGold, usePurchase } from './purchase';
 import { useTownUi } from './townUi';
 import styles from './Outfitter.module.css';
 
@@ -111,10 +111,12 @@ export function Outfitter() {
               <Banner
                 key={problem.memberId}
                 tone="warning"
-                title={`${problem.memberName} can't buy that`}
+                title={
+                  lackedGold(problem) === null ? `${problem.memberName} can't buy that` : problem.message
+                }
                 onDismiss={() => clearProblem(problem.memberId)}
               >
-                {`${problem.message} Items remain in ${problem.memberName}'s cart.`}
+                {`${lackedGold(problem) === null ? `${problem.message} ` : ''}Items remain in ${problem.memberName}'s cart.`}
               </Banner>
             ))}
           <Panel title="Cart" meta={`For ${buyer.name}`}>
@@ -145,16 +147,16 @@ export function Outfitter() {
               }
             />
           </Panel>
-          <Panel title="Details">
-            <ItemDetails
-              item={selected}
-              lots={selected ? (cart[selected.summary.id] ?? 0) : 0}
-              buyerName={buyer.name}
-              onAdd={() =>
-                selected && setLots(buyer.id, selected.summary.id, (cart[selected.summary.id] ?? 0) + 1)
-              }
-            />
-          </Panel>
+          {selected !== null && (
+            <Panel title="Details">
+              <ItemDetails
+                item={selected}
+                lots={cart[selected.summary.id] ?? 0}
+                buyerName={buyer.name}
+                onAdd={() => setLots(buyer.id, selected.summary.id, (cart[selected.summary.id] ?? 0) + 1)}
+              />
+            </Panel>
+          )}
           <Panel
             title={`${buyer.name}'s pack`}
             meta={count(carrying.length, 'item')}

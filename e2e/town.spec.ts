@@ -132,7 +132,7 @@ test.describe('town', () => {
     // Flarg has 19 gp, and plate mail costs 60 gp.
     await sam.page.getByRole('button', { name: 'Add Plate mail to the cart' }).click();
     await sam.page.getByRole('button', { name: 'Buy for Flarg' }).click();
-    await expect(sam.page.getByText("You don't have 60 gp.").first()).toBeVisible();
+    await expect(sam.page.getByText("Flarg doesn't have 60 gp.").first()).toBeVisible();
     await expect.poll(async () => purseOf(await sam.client.getGame(table.table.id), 'Flarg')).toBe(19);
   });
 

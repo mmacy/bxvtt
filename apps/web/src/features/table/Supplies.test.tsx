@@ -1,7 +1,9 @@
 import type { SuppliesView } from '@bxvtt/shared/bxapi';
 import { act, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { useCombatStage } from '@/app';
+import { isUnlit, useCombatStage } from '@/app';
+import { useMapFeedback } from '@/features/explore';
+import { shortTimeLeft } from '@/features/explore/party';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { renderWithTable } from '@/app/testing/renderWithTable';
 import { osrlibDefaultRuleset } from '@bxvtt/shared/protocol';
@@ -40,7 +42,9 @@ describe('light left', () => {
   it('reads in hours from one hour, turns from one turn, and rounds below that', () => {
     expect(lightTime(2160)).toBe('6 hours');
     expect(lightTime(400)).toBe('1 hour');
-    expect(lightTime(359)).toBe('5 turns');
+    // The map's chip says the same.
+    expect(lightTime(359)).toBe('6 turns');
+    expect(shortTimeLeft(359)).toBe('6 turns');
     expect(lightTime(60)).toBe('1 turn');
     expect(lightTime(59)).toBe('59 rounds');
     expect(lightTime(0)).toBe('none');
@@ -64,7 +68,7 @@ describe('light left', () => {
       tone: 'neutral',
       tooltip: 'Burning now: none. Spare torches and oil: 6 hours.',
     });
-    const low = supplies({ light_reserve_usable: true, light_reserve_rounds: 0, light_burning_rounds: 90 });
+    const low = supplies({ light_reserve_usable: true, light_reserve_rounds: 0, light_burning_rounds: 80 });
     expect(lightBadge(low)).toMatchObject({ text: '1 turn', tone: 'warning' });
     expect(lightBadge(supplies({ light_permanent: true }))).toEqual({
       text: 'Permanent',
@@ -77,7 +81,7 @@ describe('light left', () => {
 describe('light left on a level lit by daylight', () => {
   it('never warns of no light: the time shows in the neutral tone, and no badge shows with none', () => {
     expect(lightBadge(supplies(), true)).toBeNull();
-    expect(lightBadge(supplies({ light_burning_rounds: 90 }), true)).toMatchObject({
+    expect(lightBadge(supplies({ light_burning_rounds: 80 }), true)).toMatchObject({
       text: '1 turn',
       tone: 'neutral',
     });
@@ -85,6 +89,24 @@ describe('light left on a level lit by daylight', () => {
       text: '6 hours',
       tone: 'neutral',
     });
+  });
+});
+
+describe('light left while nothing burns', () => {
+  it('is what the party has to spare in the dark, and keeps its words where daylight lights the way', () => {
+    const spare = supplies({ light_reserve_usable: true });
+    expect(lightBadge(spare, false, true)).toMatchObject({ text: '6 hours spare', tone: 'neutral' });
+    // Torches that nobody can light are still spare, and the tone and the tooltip warn of them.
+    expect(lightBadge(supplies(), false, true)).toEqual({
+      text: '6 hours spare',
+      tone: 'warning',
+      tooltip: 'Burning now: none. No one can light the spare torches and oil now.',
+    });
+    const none = supplies({ light_reserve_rounds: 0 });
+    expect(lightBadge(none, false, true)).toMatchObject({ text: 'No light', tone: 'danger' });
+    expect(isUnlit({ lights: [], darkness: false }, false)).toBe(true);
+    expect(isUnlit({ lights: [], darkness: false }, true)).toBe(false);
+    expect(isUnlit({ lights: [], darkness: true }, false)).toBe(false);
   });
 });
 
@@ -279,6 +301,17 @@ describe('the supply badges', () => {
     render(stored as SuppliesView);
     expect(screen.queryByText('Water:')).toBeNull();
     expect(screen.getAllByText('Light left:')[0]?.parentElement).toHaveTextContent('Light left: 6 hours');
+  });
+
+  it('leaves "No light" to the map while its chip is in sight, and says it while nothing else does', () => {
+    render(supplies({ light_reserve_rounds: 0 }));
+    const topBar = () =>
+      screen.queryAllByText('No light').filter((badge) => badge.closest('button') === null);
+    expect(topBar()).toHaveLength(1);
+    act(() => useMapFeedback.getState().setNoLightOnMap(true));
+    expect(topBar()).toHaveLength(0);
+    act(() => useMapFeedback.getState().setNoLightOnMap(false));
+    expect(topBar()).toHaveLength(1);
   });
 
   it('shows nothing for a stored view without supplies', () => {

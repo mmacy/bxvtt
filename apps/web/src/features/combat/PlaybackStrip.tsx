@@ -70,6 +70,21 @@ export function lineIcon(icon: EventIcon): IconName {
   return ICONS[icon] ?? 'info';
 }
 
+/** The context with each group as it was when the round began: with the creatures that died or got away in the round. */
+function beforeLosses(digest: RoundDigest, ctx: TextContext): TextContext {
+  const groups = { ...ctx.groups };
+  for (const { groupId, count } of digest.slain) {
+    const group = groupId === null ? undefined : groups[groupId];
+    if (groupId !== null && group?.count !== undefined)
+      groups[groupId] = { ...group, count: group.count + count };
+  }
+  for (const groupId of digest.escaped) {
+    const group = groups[groupId];
+    if (group !== undefined) groups[groupId] = { ...group, fled: false };
+  }
+  return { ...ctx, groups };
+}
+
 /**
  * The round in a few chips: who acted first (or won initiative, when a group has a fixed place), damage both ways,
  * who fell, what was slain, who flees.
@@ -81,7 +96,7 @@ export function digestChips(
   const chips: Array<{ text: string; tone: 'good' | 'bad' | 'neutral' }> = [];
   if (digest.first)
     chips.push({
-      text: `${digest.first === 'party' ? 'The party' : capitalizeFirst(encounterAudience(ctx).text)} ${digest.fixedPlace ? 'won initiative' : 'acted first'}`,
+      text: `${digest.first === 'party' ? 'The party' : capitalizeFirst(encounterAudience(beforeLosses(digest, ctx)).text)} ${digest.fixedPlace ? 'won initiative' : 'acted first'}`,
       tone: 'neutral',
     });
   if (digest.damageDealt > 0) chips.push({ text: `${digest.damageDealt} damage dealt`, tone: 'good' });

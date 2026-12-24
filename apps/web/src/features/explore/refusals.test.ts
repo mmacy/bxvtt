@@ -36,7 +36,7 @@ function reason(
 }
 
 describe('offerFor, from the rejection maps', () => {
-  it('leaves out a member whose entry names a rejection, and keeps the others in party order', () => {
+  it('keeps a member whose entry names a rejection apart, with the reason, and the others in party order', () => {
     const offer = offerFor(
       LISTEN,
       party,
@@ -44,14 +44,18 @@ describe('offerFor, from the rejection maps', () => {
       mapOf({ [brenna.id]: ['exploration.listen.already_tried'] }),
       text,
     );
-    expect(offer).toEqual({ kind: 'offered', members: [wren, osric, tamsin] });
+    expect(offer).toEqual({
+      kind: 'offered',
+      members: [wren, osric, tamsin],
+      refused: [{ member: brenna, reason: 'Brenna has already listened at this door.' }],
+    });
   });
 
   it('offers a member whose entry is empty, whatever the other members did', () => {
     const everyoneButOsric = Object.fromEntries(
       [brenna, wren, tamsin].map((member) => [member.id, ['exploration.listen.already_tried']]),
     );
-    expect(offerFor(LISTEN, party, party, mapOf(everyoneButOsric), text)).toEqual({
+    expect(offerFor(LISTEN, party, party, mapOf(everyoneButOsric), text)).toMatchObject({
       kind: 'offered',
       members: [osric],
     });
@@ -59,7 +63,7 @@ describe('offerFor, from the rejection maps', () => {
 
   it('offers a member the map does not list, such as one who joined after the view was built', () => {
     const map = { [brenna.id]: [reject('exploration.listen.already_tried')] };
-    expect(offerFor(LISTEN, party, party, map, text)).toEqual({
+    expect(offerFor(LISTEN, party, party, map, text)).toMatchObject({
       kind: 'offered',
       members: [wren, osric, tamsin],
     });

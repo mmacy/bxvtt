@@ -17,6 +17,8 @@ import { findRawText, type RawTextFinding } from './feed-text';
 export interface PersonOptions {
   /** The browser viewport. Defaults to 1440 by 900. */
   viewport?: { width: number; height: number };
+  /** Emulate a touch screen. */
+  hasTouch?: boolean;
   /** Record every API response body and WebSocket frame the browser receives, for the privacy spec. */
   record?: boolean;
   /** Emulate `prefers-reduced-motion: reduce`. */
@@ -191,6 +193,7 @@ async function newActor(browser: Browser, name: string, options: PersonOptions):
   const context = await browser.newContext({
     baseURL: origin,
     viewport: options.viewport ?? { width: 1440, height: 900 },
+    hasTouch: options.hasTouch ?? false,
     reducedMotion: options.reducedMotion ?? 'no-preference',
     storageState: {
       cookies: [],

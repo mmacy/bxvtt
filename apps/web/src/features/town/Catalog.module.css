@@ -86,16 +86,15 @@
   text-align: center;
 }
 
-.footnote {
-  margin: 0;
-  color: var(--color-text-subtle);
-  font-size: var(--text-sm);
-  line-height: var(--leading-normal);
-}
-
 /* The buttons in the last column stay on screen where the stage is narrow. */
 @container town (max-width: 560px) {
   .sub {
+    white-space: normal;
+  }
+
+  /* On one line, the heading pushes the last column off a phone's screen. */
+  .weightHeading {
+    line-height: 1;
     white-space: normal;
   }
 }

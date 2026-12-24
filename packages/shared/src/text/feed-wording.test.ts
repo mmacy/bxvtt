@@ -201,14 +201,14 @@ describe('experience points (F-4)', () => {
     } as unknown as GameEvent;
   }
 
-  it('counts one experience point in the singular', () => {
-    expect(text(award(1, 1))).toBe('Wren gains 1 experience point.');
-    expect(text(award(2, 2))).toBe('Wren gains 2 experience points.');
+  it('counts what a member gains in XP', () => {
+    expect(text(award(1, 1))).toBe('Wren gains 1 XP.');
+    expect(text(award(2, 2))).toBe('Wren gains 2 XP.');
   });
 
   it('counts the award of a capped gain the same way', () => {
-    expect(text(award(1, 2, true))).toBe('Wren gains 1 of the 2 experience points awarded.');
-    expect(text(award(0, 1, true))).toBe('Wren gains 0 of the 1 experience point awarded.');
+    expect(text(award(1, 2, true))).toBe('Wren gains 1 of the 2 XP awarded.');
+    expect(text(award(0, 1, true))).toBe('Wren gains 0 of the 1 XP awarded.');
   });
 });
 

@@ -6,7 +6,8 @@
  */
 import type { MemberView, SuppliesView } from '@bxvtt/shared/bxapi';
 import { ROUNDS_PER_TURN, count, joinList } from '@bxvtt/shared/text';
-import { useHungerRule, usePartyDaylit, usePlayerView, useShownGame } from '@/app';
+import { isUnlit, partyLightFrom, useHungerRule, usePartyDaylit, usePlayerView, useShownGame } from '@/app';
+import { useMapFeedback } from '@/features/explore';
 import { Badge, Popover, SectionLabel, Tooltip, type BadgeTone } from '@/ui';
 import { useShownClock } from './clock';
 import styles from './table.module.css';
@@ -24,14 +25,14 @@ export interface SupplyBadge {
 }
 
 /**
- * A time of light in the unit the clock uses for it: whole hours from one hour, whole turns from one turn, and
- * rounds below that. Zero is `none`.
+ * A time of light in the unit the clock uses for it: whole hours from one hour, turns from one turn, and rounds below
+ * that. Turns go to the nearest one, as on the map's light chip, so the two agree. Zero is `none`.
  *
  * @param rounds - The rounds of light.
  */
 export function lightTime(rounds: number): string {
   if (rounds >= ROUNDS_PER_HOUR) return count(Math.floor(rounds / ROUNDS_PER_HOUR), 'hour');
-  if (rounds >= ROUNDS_PER_TURN) return count(Math.floor(rounds / ROUNDS_PER_TURN), 'turn');
+  if (rounds >= ROUNDS_PER_TURN) return count(Math.round(rounds / ROUNDS_PER_TURN), 'turn');
   if (rounds > 0) return count(rounds, 'round');
   return 'none';
 }
@@ -39,12 +40,14 @@ export function lightTime(rounds: number): string {
 /**
  * The light badge: the light burning now plus the spare torches and oil the party can light now. On a level lit by
  * daylight, it shows that time in the neutral tone, and no badge at all when there is none, so it never warns of no
- * light where daylight lights the way.
+ * light where daylight lights the way. In the dark, the time is what the party carries to light, "26 hours spare", whether
+ * or not anyone can light it now, which the tone and the tooltip say.
  *
  * @param supplies - The player view's `supplies`.
  * @param daylit - Whether daylight lights the party's level.
+ * @param unlit - Whether the party stands in a dungeon with no light, from `isUnlit`.
  */
-export function lightBadge(supplies: SuppliesView, daylit = false): SupplyBadge | null {
+export function lightBadge(supplies: SuppliesView, daylit = false, unlit = false): SupplyBadge | null {
   if (supplies.light_permanent) {
     return { text: 'Permanent', tone: 'neutral', tooltip: "A light that doesn't burn out is lit." };
   }
@@ -52,11 +55,12 @@ export function lightBadge(supplies: SuppliesView, daylit = false): SupplyBadge 
   const reserve = supplies.light_reserve_rounds;
   const total = burning + (supplies.light_reserve_usable ? reserve : 0);
   if (daylit && total === 0) return null;
-  const text = total > 0 ? lightTime(total) : 'No light';
+  const spare = unlit && reserve > 0;
+  const text = spare ? `${lightTime(reserve)} spare` : total === 0 ? 'No light' : lightTime(total);
   const stranded = !supplies.light_reserve_usable && reserve > 0;
   const tone: BadgeTone = daylit
     ? 'neutral'
-    : total === 0
+    : total === 0 && !spare
       ? 'danger'
       : stranded || total < ROUNDS_PER_HOUR
         ? 'warning'
@@ -175,6 +179,7 @@ const HIDDEN_MODES: readonly string[] = ['game_over', 'victory'];
 function SupplyBadges({ popover = false }: { popover?: boolean }) {
   const { view } = useShownGame();
   const hunger = useHungerRule();
+  const noLightOnMap = useMapFeedback((s) => s.noLightOnMap);
   // During a battle's playback, the clock shows the moment on the board, and the light warning follows it.
   const daylit = usePartyDaylit(useShownClock()?.daytime);
   const supplies = view?.supplies;
@@ -182,7 +187,10 @@ function SupplyBadges({ popover = false }: { popover?: boolean }) {
     return null;
   const inTown = view.mode === 'town';
   const water = waterBadge(supplies, hunger);
-  const light = lightBadge(supplies, daylit);
+  const unlit = view.location.kind === 'dungeon' && isUnlit(partyLightFrom(view.effects, view.party), daylit);
+  const badge = lightBadge(supplies, daylit, unlit);
+  // The map's chip already says "No light" beside the map, and a phone's party panel covers the map.
+  const light = unlit && noLightOnMap && !popover && supplies.light_reserve_rounds === 0 ? null : badge;
   return (
     <>
       {light !== null && <SupplyItem label="Light left" icon="torch" badge={light} popover={popover} />}

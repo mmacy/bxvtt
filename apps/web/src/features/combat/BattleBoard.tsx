@@ -683,7 +683,8 @@ export function BattleBoard() {
       <header className={cx(styles.boardHead, styles.headKeepClose)}>
         <div className={styles.boardTitle}>
           <Icon name="battle" size={18} />
-          <h2 className={styles.heading}>Round {round}</h2>
+          {/* A phone's top bar is right above the board, and shows the round. */}
+          <h2 className={cx(styles.heading, phone && 'visually-hidden')}>Round {round}</h2>
           {!holding && encounter.party_free_round && (
             <Badge tone="success" icon="flag">
               Free round
@@ -1357,8 +1358,8 @@ export function resolveNowText(holding: readonly string[], fleeing: readonly str
 const ONE_REFUSED = "One action won't work. Change it.";
 
 /**
- * What starts the round, for the board's footer: everyone declaring with automatic resolution, and otherwise the
- * caller or a referee. A game with no referee has its own line, from `useRoundWaitLine`.
+ * What starts the round, for the board's footer: the caller or a referee, or nothing with automatic resolution. A game with
+ * no referee has its own line, from `useRoundWaitLine`.
  */
 export function roundStartNote(facts: {
   auto: boolean;
@@ -1381,7 +1382,7 @@ export function roundStartNote(facts: {
   const blocked = blockedNote(Array.isArray(refused) ? refused : []);
   if (blocked !== null) return blocked;
   if (everyone && refused === true) return ONE_REFUSED;
-  if (auto) return everyone ? null : 'The round resolves when everyone has declared.';
+  if (auto) return null;
   // The banner of the failure says what to do, beside Resolve now.
   if (failed && canResolve) return null;
   if (everyone)

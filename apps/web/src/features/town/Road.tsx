@@ -158,7 +158,6 @@ export function LeaveDialog() {
         <OverloadNotice variant="short" />
         {missing.length > 0 && (
           <div className={styles.gaps}>
-            <p className={styles.gapsTitle}>Ready for the dungeon?</p>
             <ul className={styles.gapList}>
               {missing.map((line) => (
                 <li key={line.key}>{line.key === 'spells' ? line.detail : line.title}</li>

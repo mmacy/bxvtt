@@ -54,6 +54,11 @@ function storeAsBefore(sessionId: string): void {
   }
 }
 
+/** What the test reads of a member's inventory, which the player view types loosely. */
+interface Pack {
+  items?: Array<{ template: { id: string }; quantity: number }>;
+}
+
 /** The top bar. */
 function topBar(page: Page) {
   return page.getByRole('banner');
@@ -144,10 +149,31 @@ test.describe('time of day', () => {
     await expect(darkness).toHaveCount(1);
     await expect(darkness).toHaveCSS('opacity', '1');
     await expect(bar.getByRole('img', { name: 'Night' })).toBeVisible();
-    await expect(bar.getByText('No light')).toBeVisible();
+    // The map warns of no light once, and the top bar has the torch that nobody can light.
+    const noLight = sam.page.getByText('No light', { exact: true });
+    await expect(noLight).toHaveCount(1);
+    await expect(noLight).toBeVisible();
+    const supply = bar.getByText('Light left:').locator('..');
+    await expect(supply).toHaveText(/^Light left: \d+ hours? spare$/);
+
+    // With the torches gone, the map's warning is the only sign, at both widths.
+    const { view } = await sam.client.getGame(setup.table.id);
+    for (const { id, inventory } of view.party)
+      for (const { template, quantity } of (inventory as Pack | null)?.items ?? [])
+        if (template.id === 'torch')
+          await send(sam.client, setup.table.id, {
+            command_type: 'drop_items',
+            character_id: id,
+            item_ids: Array.from({ length: quantity }, () => 'torch'),
+          });
+    await expect(supply).toHaveCount(0);
+    await expect(noLight).toHaveCount(1);
+    await expect(noLight).toBeVisible();
 
     await sam.page.setViewportSize({ width: 390, height: 844 });
     await expect(bar.getByRole('img', { name: 'Night' })).toBeVisible();
+    await expect(noLight).toHaveCount(1);
+    await expect(noLight).toBeVisible();
   });
 
   test('a save of another game from before this release reads the elapsed time, and the same game reads the time of day', async ({

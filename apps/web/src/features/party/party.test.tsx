@@ -1,6 +1,6 @@
 import type { PlayableAdventure, RosterEntry, TableDetail } from '@bxvtt/shared/protocol';
 import { BxvttProblemError } from '@bxvtt/shared/client';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { resetMyCharacters, useIdentity } from '@/app';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
@@ -124,6 +124,18 @@ describe('who may do what', () => {
   it('names what each person has', () => {
     expect(characterLine([entry('Wren'), entry('Osric')], ME)).toBe('Wren and Osric');
     expect(characterLine([entry('Wren')], BEN)).toBe('No character');
+  });
+});
+
+describe('the party that the adventure suits', () => {
+  it('is said once, with a warning mark while the party is outside it', async () => {
+    const { store } = open(game({ roster: [entry('Wren', ME, { level: 3 })] }));
+    const line = await screen.findByText('For 3 to 4 characters of levels 3 to 5');
+    expect(line.querySelector('svg')).not.toBeNull();
+    expect(screen.queryByText(/^Written for/)).toBeNull();
+    const roster = ['Wren', 'Osric', 'Pip'].map((name) => entry(name, ME, { level: 3 }));
+    act(() => store.getState().receiveTable(game({ roster })));
+    expect(line.querySelector('svg')).toBeNull();
   });
 });
 

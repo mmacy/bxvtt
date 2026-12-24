@@ -108,7 +108,7 @@ export {
   usageOptions,
 } from './spellUsages';
 export type { TargetPlan } from './spellUsages';
-export { itemStackPhrase, itemStackPhrases, pileContents, pileContentsSentence } from './items';
+export { itemStackPhrase, itemStackPhrases, pileContents, pileContentsLine } from './items';
 export type { ItemStack } from './items';
 export * from './rules';
 export { checksOff, levelLabelOf, ownTableLabel } from './wandering';
@@ -206,6 +206,7 @@ export {
   DARKNESS_TEXT,
   NO_LIGHT_TEXT,
   isDaylit,
+  isUnlit,
   levelLight,
   lightLine,
   lightTimeLeft,

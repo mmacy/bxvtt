@@ -1,6 +1,6 @@
 import { contextFromPlayerView } from '@bxvtt/shared/text';
 import { describe, expect, it } from 'vitest';
-import { itemStackPhrase, pileContents, pileContentsSentence } from './items';
+import { itemStackPhrase, pileContents, pileContentsLine } from './items';
 import { pileView, playerView } from './testing/views';
 
 /** The names a player view states for a vial of holy water and an unidentified potion. */
@@ -35,9 +35,7 @@ describe('pileContents', () => {
       'a torch',
       'a potion',
     ]);
-    expect(pileContentsSentence(pile, ctx)).toBe(
-      '30 gold pieces, 2 vials of holy water, a torch, and a potion.',
-    );
+    expect(pileContentsLine(pile, ctx)).toBe('30 gold pieces, 2 vials of holy water, a torch, and a potion');
   });
 
   it('collapses entries the view doesn’t name into one “something else” at the end', () => {
@@ -48,13 +46,13 @@ describe('pileContents', () => {
         { item_id: 'gilded_skull', quantity: 2 },
       ],
     });
-    expect(pileContentsSentence(pile, ctx)).toBe('3 torches and something else.');
-    expect(pileContentsSentence(pileView({ contents: [{ item_id: 'jade_idol', quantity: 1 }] }), ctx)).toBe(
-      'Something.',
+    expect(pileContentsLine(pile, ctx)).toBe('3 torches and something else');
+    expect(pileContentsLine(pileView({ contents: [{ item_id: 'jade_idol', quantity: 1 }] }), ctx)).toBe(
+      'Something',
     );
   });
 
   it('says nothing of an empty pile', () => {
-    expect(pileContentsSentence(pileView(), ctx)).toBe('');
+    expect(pileContentsLine(pileView(), ctx)).toBe('');
   });
 });

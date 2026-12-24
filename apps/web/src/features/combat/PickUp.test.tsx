@@ -99,10 +99,10 @@ describe('the aftermath pick-up', () => {
       contents: [{ item_id: 'torch', quantity: 2 }],
     });
     renderWithTable(<PickUp />, { snapshot });
-    expect(screen.getByText('Dropped goods lie here.')).toBeInTheDocument();
-    expect(screen.getByText('12 silver pieces and 2 torches.')).toBeInTheDocument();
+    expect(screen.getByText('Dropped goods')).toBeInTheDocument();
+    expect(screen.getByText('12 silver pieces and 2 torches')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Pick up' })).toHaveAccessibleDescription(
-      '12 silver pieces and 2 torches.',
+      '12 silver pieces and 2 torches',
     );
   });
 });

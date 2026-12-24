@@ -22,8 +22,8 @@ import styles from './RestAndPrepare.module.css';
 export const REST_ICONS: Record<string, IconName> = { turn: 'hourglass', night: 'moon', day: 'sun' };
 /** What each rest is for, in town. No bxapi field states a rest's length, so the panel doesn't either. */
 const REST_PURPOSE: Record<string, string> = {
-  night: 'Casters can prepare spells.',
-  day: 'Casters can prepare spells. The party recovers hit points.',
+  night: 'Spell casters can prepare spells.',
+  day: 'Spell casters can prepare spells. The party recovers hit points.',
 };
 
 /** What came of a rest or a preparation. `message` is the reason it failed, or `null` when a notice already says it. */

@@ -111,7 +111,7 @@ async function askToComeBack(page: Page): Promise<void> {
   await candidates(page).getByRole('button', { name: 'Rejoin as Sam' }).click();
   await expect(page.getByRole('heading', { name: 'Waiting to rejoin as Sam' })).toBeVisible();
   // The heading shows while the request is on its way too, so wait for the server's ticket.
-  await expect(page.getByText(/Your request lasts until/)).toBeVisible();
+  await expect(page.getByText(/^The request ends at/)).toBeVisible();
 }
 
 /** The tables of the running test, whose waiting requests the test declines when it ends. */
@@ -157,8 +157,10 @@ test.describe('rejoining a table', () => {
     await expect(offered).toHaveAccessibleName('Rejoin as Sam');
     await screenshot(page, 'rejoin-choose');
     await askToComeBack(page);
-    await expect(page.getByText(/A referee is online now\. Tell them it's you/)).toBeVisible();
-    await expect(page.getByText(/Your request lasts until .+\. Keep this page open\./)).toBeVisible();
+    await expect(page.getByText('A referee has to let you in.')).toBeVisible();
+    await expect(
+      page.getByText(/^The request ends at .+\. It also ends when you close this page\.$/),
+    ).toBeVisible();
     // While Sam waits, the page hides the "new here" path.
     await expect(page.getByRole('heading', { name: "I'm new here" })).toHaveCount(0);
     await screenshot(page, 'rejoin-waiting');
@@ -315,7 +317,7 @@ test.describe('rejoining a table', () => {
     await askToComeBack(first.page);
     await candidates(second.page).getByRole('button', { name: 'Rejoin as Pat' }).click();
     await expect(second.page.getByRole('heading', { name: 'Waiting to rejoin as Pat' })).toBeVisible();
-    await expect(second.page.getByText(/Your request lasts until/)).toBeVisible();
+    await expect(second.page.getByText(/^The request ends at/)).toBeVisible();
     await expect(requests(ruth.page)).toContainText('1 more request is waiting.');
   });
 

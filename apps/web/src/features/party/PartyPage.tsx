@@ -19,7 +19,7 @@ import {
 } from '@/app';
 import { adventurePath } from '@/features/adventures/paths';
 import { ProfileMenu, RulesReference } from '@/features/home';
-import { TableSettingsDialog, partyRecommendation, useTableRequest } from '@/features/lobby';
+import { TableSettingsDialog, partyRecommendation, sizeWarnings, useTableRequest } from '@/features/lobby';
 import { CharacterWizard, hasDraft } from '@/features/wizard';
 import {
   Banner,
@@ -140,6 +140,8 @@ function Party({ table, banner }: { table: TableDetail; banner?: ReactNode }) {
   const { rolling, failure } = rolls;
   const buttonInBar = phone && begin.block === null;
   const line = adventure === null ? null : partyRecommendation(adventure);
+  // While the game rolls the party, its size says nothing.
+  const outside = adventure !== null && rolling !== 'party' && sizeWarnings(adventure, roster).length > 0;
   const spec = adventure?.party ?? null;
   const makeLabel = unfinished ? 'Resume character' : 'Make a character';
 
@@ -209,7 +211,12 @@ function Party({ table, banner }: { table: TableDetail; banner?: ReactNode }) {
           </RouterLink>
         )}
         <h1 className={styles.title}>The party</h1>
-        {line !== null && <p className={styles.muted}>{line}</p>}
+        {line !== null && (
+          <p className={outside ? styles.outside : styles.muted}>
+            {outside && <Icon name="warning" size={16} className={styles.warningIcon} />}
+            {line}
+          </p>
+        )}
       </header>
       <p role="status" className="visually-hidden">
         {joined.text !== '' && <span key={joined.count}>{joined.text}</span>}
@@ -315,10 +322,8 @@ function Party({ table, banner }: { table: TableDetail; banner?: ReactNode }) {
         <div className={styles.side}>
           <BeginPanel
             table={table}
-            adventure={adventure}
             begin={begin}
             rolling={rolling !== null}
-            filling={rolling === 'party'}
             buttonElsewhere={buttonInBar}
             buttonRef={beginButton}
           />

@@ -25,7 +25,6 @@ import {
   stairsHere,
   transitionAction,
   treasureEntries,
-  treasureMenuLabel,
   turnEntries,
   type ActionContext,
 } from './actions';
@@ -358,13 +357,7 @@ export function ExploreActions() {
         emptyReason="The party knows no way to another place."
       />
       {treasure && (
-        <RoomKey
-          id="explore.treasure"
-          label={treasureMenuLabel(ctx.here)}
-          icon="chest"
-          keys="shift+g"
-          run={() => focusTreasure()}
-        />
+        <RoomKey id="explore.treasure" label="Take" icon="chest" keys="shift+g" run={() => focusTreasure()} />
       )}
       {transition && ctx.can('use_stairs') && (
         <RoomKey

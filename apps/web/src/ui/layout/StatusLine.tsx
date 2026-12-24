@@ -15,7 +15,7 @@ export interface StatusLineAction {
 interface StatusLineBase {
   /** One sentence, such as "Cy opened the north door." Leave it out to empty the line. */
   children?: ReactNode;
-  /** A name before the sentence, for a message or a line that doesn't name its person. */
+  /** A name before the sentence, with a colon after it, for a message or a line that doesn't name its person. */
   label?: string;
   action?: StatusLineAction;
   /**
@@ -68,7 +68,7 @@ export function StatusLine({
   }, [hasAction]);
   const sentence = (
     <>
-      {label && <strong className={styles.label}>{label} </strong>}
+      {label && <strong className={styles.label}>{label}: </strong>}
       {children}
     </>
   );

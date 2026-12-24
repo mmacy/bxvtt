@@ -81,9 +81,7 @@ describe('announcing arrivals', () => {
       level_after: 1,
       gained: 100,
     };
-    expect(announcementFor(moved([entered('dungeon'), award]), options)).toBe(
-      'A party member gains 100 experience points.',
-    );
+    expect(announcementFor(moved([entered('dungeon'), award]), options)).toBe('A party member gains 100 XP.');
   });
 
   it('leaves a level gained and a journal entry to the stage, which reads them as they show', () => {

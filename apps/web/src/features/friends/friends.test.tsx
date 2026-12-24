@@ -87,8 +87,8 @@ describe('the line beside the actions', () => {
     act(() => store.setState({ feed: [opened] }));
     expect(statusLine(container)).toBe(line);
     expect(line).toHaveTextContent('Ruth opened the north door.');
-    act(() => useMapFeedback.getState().say('A wall blocks the way west.'));
-    expect(line).toHaveTextContent('A wall blocks the way west.');
+    act(() => useMapFeedback.getState().say('No way west.'));
+    expect(line).toHaveTextContent('No way west.');
     act(() => useMapFeedback.getState().clear(useMapFeedback.getState().message?.id ?? 0));
     act(() => store.setState({ feed: [opened, entry(6, me)] }));
     expect(line).toHaveAttribute('data-empty');
@@ -146,9 +146,9 @@ describe('the line beside the actions', () => {
       expect(statusLine(container)).toHaveTextContent('Wren finds nothing.');
       friendActs();
       expect(statusLine(container)).toHaveAttribute('data-empty');
-      act(() => useMapFeedback.getState().say('A wall blocks the way west.'));
+      act(() => useMapFeedback.getState().say('No way west.'));
       friendActs();
-      expect(statusLine(container)).toHaveTextContent('A wall blocks the way west.');
+      expect(statusLine(container)).toHaveTextContent('No way west.');
       act(() => void vi.advanceTimersByTime(7000));
       expect(statusLine(container)).toHaveAttribute('data-empty');
     } finally {
@@ -177,8 +177,8 @@ describe('the line beside the actions', () => {
         ],
       }),
     );
-    act(() => useMapFeedback.getState().say('A wall blocks the way west.'));
-    expect(statusLine(container)).toHaveTextContent('A wall blocks the way west.');
+    act(() => useMapFeedback.getState().say('No way west.'));
+    expect(statusLine(container)).toHaveTextContent('No way west.');
     expect(within(statusLine(container)).getByRole('button', { name: 'Stop' })).toBeInTheDocument();
     act(() => useMapFeedback.setState({ message: null }));
     act(() => useActionLine.getState().setHint('Walk here.'));
@@ -244,7 +244,43 @@ describe('the line beside the actions', () => {
     } as unknown as FeedEntry;
     const { container, store } = play(snapshot, { preferences: { pageCollapsed: true } });
     act(() => store.setState({ feed: [chat] }));
-    expect(statusLine(container)).toHaveTextContent('Ruth Wait for me');
+    expect(statusLine(container)).toHaveTextContent('Ruth: Wait for me');
+  });
+});
+
+describe('the result of what a friend did', () => {
+  it('is on the line in the story\u2019s words, after the friend\u2019s name, for a search and a flight', () => {
+    const { snapshot, ruth } = game();
+    const session = snapshot.game?.session_id;
+    const did = (seq: number, command: string, event: Record<string, unknown>) =>
+      entry(seq, ruth, {
+        command_type: command,
+        session_id: session,
+        events: [{ visibility: 'player', ...event }] as unknown as GameEntry['events'],
+      });
+    const { container, store } = play(snapshot);
+    act(() =>
+      store.setState({
+        feed: [
+          did(1, 'search', {
+            event_type: 'search_completed',
+            code: 'exploration.search.nothing',
+            character_id: 'character-0001',
+            kind: 'secret_doors',
+            finds: [],
+          }),
+        ],
+      }),
+    );
+    expect(statusLine(container)).toHaveTextContent(
+      'Ruth: Brenna searches for secret doors and finds nothing.',
+    );
+    act(() =>
+      store.setState({
+        feed: [did(2, 'evade', { event_type: 'encounter_ended', code: 'x', outcome: 'evaded' })],
+      }),
+    );
+    expect(statusLine(container)).toHaveTextContent('Ruth: The party gets away from the monsters.');
   });
 });
 
