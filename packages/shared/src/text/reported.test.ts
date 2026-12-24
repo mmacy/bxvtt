@@ -578,8 +578,8 @@ describe('parentheses in sentences (reported)', () => {
         cost_gp: 15,
         payers: ['character-0001', 'character-0002'],
         payments_gp: [10, 5],
-      }).detail,
-    ).toBe('Brenna pays 10 gp and Wren pays 5 gp.');
+      }).text,
+    ).toMatch(/ gp\. Brenna pays 10 gp and Wren pays 5 gp\.$/);
     expect(
       line({
         event_type: 'npc_party_spawned',

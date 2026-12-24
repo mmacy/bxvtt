@@ -6,8 +6,14 @@
  *   instead of a toast, so holding an arrow key against a wall stays calm.
  * - An accepted command that produced nothing the players can see, such as a failed lock pick, says so.
  */
-import type { WalkStep } from '@bxvtt/shared/protocol';
-import { describeEvents, isPlayerVisible, type TextContext } from '@bxvtt/shared/text';
+import type { GameState, WalkStep } from '@bxvtt/shared/protocol';
+import {
+  contextFromPlayerView,
+  describeEvents,
+  hasAuthorsWords,
+  isPlayerVisible,
+  type TextContext,
+} from '@bxvtt/shared/text';
 import { useCallback, useEffect, useRef } from 'react';
 import {
   useNoReferee,
@@ -86,6 +92,19 @@ export function outcomeLine(
   return (lines.find((line) => !OUTCOME_SKIPS.has(line.category)) ?? lines[0])?.text ?? null;
 }
 
+/**
+ * The text context for what a command did, from the game that its answer brought. The answer comes before the screen
+ * renders that game, so the screen's own context can still name the creatures of an earlier encounter, and it has no clock
+ * for the end of a rest.
+ *
+ * @param ctx - The screen's context.
+ * @param game - The game in the command's answer.
+ * @param command - The command's `command_type`.
+ */
+export function contextAfter(ctx: TextContext, game: GameState, command: string): TextContext {
+  return { ...contextFromPlayerView(game.view, ctx), entryRounds: game.view.clock_rounds, command };
+}
+
 /** The most text that two lines beside the actions hold on a phone, in characters. */
 const LINE_ROOM = 110;
 
@@ -94,7 +113,7 @@ const LINE_ROOM = 110;
  * time passing, as far as the line has room, such as a trap and the damage it does.
  *
  * @param step - Whether the command was a step, whose move and door the map shows. The rest of what it did counts.
- * @param whole - Whether the line has room for everything, as it does for a use while the story is out of sight.
+ * @param whole - Whether the line has room for everything, as it does for an author's text while the story is out of sight.
  * @returns The text, or `null` when a step did nothing else.
  */
 export function outcomeText(
@@ -206,6 +225,7 @@ export function useExploreSend(): {
           ? isPlainStep(result.result.events, () => quiet)
           : options.walk !== undefined;
         if (shownAlready) return result;
+        const after = contextAfter(ctxRef.current, result.result.game, command.command_type);
         if (!result.result.events.some((event) => isPlayerVisible(event))) {
           const nothing = options.nothingText ?? NOTHING_HAPPENS;
           if (noReferee) say(nothing, 'info');
@@ -213,21 +233,15 @@ export function useExploreSend(): {
         } else if (noReferee) {
           // A step that a trap or a dying torch interrupts says so, which is also why a walk stopped there. A meeting has
           // its own place on screen.
-          // What a use did is in its author's words, and without the story beside it the line is where they're read.
-          const whole = command.command_type === 'use_feature' && onCard;
-          const line = outcomeText(
-            result.result.events,
-            result.result.messages,
-            ctxRef.current,
-            quiet,
-            whole,
-          );
+          // Without the story beside it, the line is where an author's words are read.
+          const whole = onCard && hasAuthorsWords(result.result.events);
+          const line = outcomeText(result.result.events, result.result.messages, after, quiet, whole);
           // Without the page column, the encounter's card plays what an act during the encounter did.
           const played = result.result.game.mode === 'encounter' && onCard;
           if (line !== null && !played && (!quiet || result.result.game.mode === 'exploring'))
             say(line, 'info', whole);
         } else if (!quiet) {
-          const line = outcomeLine(result.result.events, result.result.messages, ctxRef.current);
+          const line = outcomeLine(result.result.events, result.result.messages, after);
           if (line) say(line, 'info');
         }
       } else if (

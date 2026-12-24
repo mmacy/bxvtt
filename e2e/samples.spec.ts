@@ -274,7 +274,7 @@ test('alone in The Toll at Crookback Bridge: the miller, the ledger, the clerk, 
   ).toBeVisible();
   expect(copper(await client.getGame(tableId))).toBe(before - 1000);
   await button(page, 'Part ways').click();
-  await expect(line(page)).toHaveText(/part ways\.$/);
+  await expect(line(page)).toHaveText(/The party leaves [^.]+\.$/);
   // The line beside the actions reads the clerk's words, and the encounter doesn't read them again.
   expect((await heard()).filter((text) => text.includes('Up the ladder'))).toHaveLength(1);
   await expect(row(page, CLERK)).toBeVisible();
@@ -303,7 +303,7 @@ test('three friends in The Drowned Bell: who may act, and what the others read',
     for (const [card, said] of [
       ["Buy at Ostler's store", "Ben is in Ostler's store."],
       ['Heal at The temple of the Lantern', 'Ben is in the temple of the Lantern.'],
-      ['Sell at Widow Marl, gem buyer', 'Ben is in a shop.'],
+      ['Sell at Widow Marl, gem buyer', 'Ben is at Widow Marl, gem buyer.'],
       ['Hire at The Smoked Eel', 'Ben is in the Smoked Eel.'],
     ] as const) {
       await button(ben.page, card).click();
@@ -327,7 +327,7 @@ test('three friends in The Drowned Bell: who may act, and what the others read',
   for (const { page } of [ana, ben]) await expect((await openStory(page)).getByText(NEWS)).toBeVisible();
   await expect(line(ana.page)).toHaveText(/Ben.*The food is gone almost before it touches the stone\./);
   await button(ana.page, 'Part ways').click();
-  await expect(line(ben.page)).toHaveText(/Ana.*The party and the .*part ways\./);
+  await expect(line(ben.page)).toHaveText(/Ana.*The party leaves the /);
   for (const { page } of [ana, ben]) await expect(row(page, DRAIN_FOLK)).toBeVisible();
   await button(ben.page, 'Approach').click();
   await expect(line(ana.page)).toHaveText(/Ben.*The party meets 6 kobolds/);

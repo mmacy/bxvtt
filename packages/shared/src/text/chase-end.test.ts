@@ -17,7 +17,7 @@ const read = (events: LooseEvent[]) =>
 describe('the end of an encounter after a chase', () => {
   it('has no line of its own once the chase says that the party got away', () => {
     expect(read([pursuit('encounter.pursuit.escaped'), ended('escaped')])).toEqual([
-      'The party escapes the chase.',
+      'The party gets away from the monsters.',
     ]);
     expect(read([pursuit('encounter.pursuit.blocked'), ended('escaped')])).toEqual([
       'The door holds, and the party gets away.',

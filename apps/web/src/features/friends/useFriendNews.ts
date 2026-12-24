@@ -1,20 +1,23 @@
 import type { FeedEntry, GameEntry, Member, SystemEntry } from '@bxvtt/shared/protocol';
+import { hasAuthorsWords } from '@bxvtt/shared/text';
+import { useEffect, useState } from 'react';
 import {
   friendActText,
-  isRunningOn,
   useActivities,
   useAlone,
   useAuthors,
   useBoardBehind,
   useGameMode,
   useNoReferee,
+  useOrders,
   usePlayerView,
   useStoryFeed,
   useTableStore,
   useTableUser,
   useTextContext,
 } from '@/app';
-import { friendNoticeLine, messageText, storyLine, useStory } from '@/features/feed';
+import { causedLine, friendNoticeLine, messageText, storyLine, useStory } from '@/features/feed';
+import { isReadersInput } from '@/features/explore';
 import { townPlaceText, walkText } from './words';
 
 /** What a friend is doing or just did, for the line beside the actions. */
@@ -23,17 +26,14 @@ export interface FriendNews {
   /** The friend's name, before a sentence that doesn't have it. */
   label?: string;
   text: string;
-  /** Whether the text is what a use of a thing did, in its author's words. */
-  use?: boolean;
+  /** Whether the text has an author's words, which the line shows to their end while the story is out of sight. */
+  whole?: boolean;
   /** Ends the friend's walk. */
   stop?: () => void;
 }
 
 /** The notices after which an earlier act belongs to a different game. */
 const NEW_GAME: ReadonlySet<string> = new Set(['game_started', 'save_restored', 'game_ended']);
-
-/** The acts whose result the line tells, in the story's words, in place of who chose them. */
-const TOLD_BY_RESULT: ReadonlySet<string> = new Set(['search', 'evade']);
 
 /** What a friend did that the line tells: an act, a decision that the game refused, or a character that changed players. */
 type FriendAct = GameEntry | SystemEntry;
@@ -64,6 +64,27 @@ export function latestFriendAct(feed: readonly FeedEntry[], me: string | null): 
   return null;
 }
 
+/**
+ * Whether the reader has done something since an act arrived, or it was there before the line was. The act then gives way
+ * to where a friend stands in town.
+ */
+function useActPassed(seq: number | null): boolean {
+  const [passed, setPassed] = useState(seq);
+  useEffect(() => {
+    if (seq === null || seq === passed) return;
+    const pass = (event: Event) => {
+      if (isReadersInput(event)) setPassed(seq);
+    };
+    document.addEventListener('pointerdown', pass, true);
+    document.addEventListener('keydown', pass, true);
+    return () => {
+      document.removeEventListener('pointerdown', pass, true);
+      document.removeEventListener('keydown', pass, true);
+    };
+  }, [seq, passed]);
+  return seq === null || seq === passed;
+}
+
 /** The newest message from a friend that the viewer hasn't seen in the story, or `null`. */
 function unseenMessage(feed: readonly FeedEntry[], me: string | null, seen: number): FeedEntry | null {
   for (let index = feed.length - 1; index >= 0; index -= 1) {
@@ -76,8 +97,8 @@ function unseenMessage(feed: readonly FeedEntry[], me: string | null, seen: numb
 
 /**
  * What the line beside the actions says about a friend, or `null` when there is nothing to say: the walk that a friend
- * takes the party on, a message in a story that is out of sight, a place in town that a friend has open, or the last act
- * for the party. A person alone and a table with a referee have none.
+ * takes the party on, a message in a story that is out of sight, the last act for the party, or, once the reader has done
+ * something since that act, a place in town that a friend has open. A person alone and a table with a referee have none.
  */
 export function useFriendNews(): FriendNews | null {
   const noReferee = useNoReferee();
@@ -92,6 +113,9 @@ export function useFriendNews(): FriendNews | null {
   const ctx = useTextContext();
   const stopWalk = useTableStore((s) => s.stopWalk);
   const { shown, atBottom, seenSeq } = useStory();
+  const orders = useOrders();
+  const act = latestFriendAct(feed, me);
+  const passed = useActPassed(act?.seq ?? null);
   if (!noReferee || alone || view === null) return null;
   const personOf = (id: string | null) => {
     const member = authorOf(id);
@@ -104,7 +128,6 @@ export function useFriendNews(): FriendNews | null {
     return { person, text: walkText(person.name, activity, view), stop: () => stopWalk(user_id) };
   }
 
-  const act = latestFriendAct(feed, me);
   const message = shown && atBottom ? null : unseenMessage(feed, me, seenSeq);
   if (message !== null && message.seq > (act?.seq ?? 0)) {
     const person = personOf(message.user_id);
@@ -112,7 +135,7 @@ export function useFriendNews(): FriendNews | null {
     if (person !== undefined && text !== null) return { person, label: person.name, text };
   }
 
-  if (mode === 'town')
+  if (mode === 'town' && passed)
     for (const { user_id, activity } of activities) {
       const person = personOf(user_id);
       if (person === undefined || activity.kind !== 'town_place') continue;
@@ -128,12 +151,12 @@ export function useFriendNews(): FriendNews | null {
     const notice = friendNoticeLine(act, (id) => authorOf(id)?.name ?? 'A former member', ctx);
     return notice === null ? null : { person, text: notice };
   }
-  const use = act.command_type === 'use_feature';
-  const line = storyLine(act, ctx, use && !shown);
-  const own =
-    line !== null && (TOLD_BY_RESULT.has(act.command_type ?? '') || isRunningOn(act))
-      ? null
-      : friendActText(act, person.name, ctx);
+  // While the story is out of sight, the line is the one place that has what an author wrote about the act.
+  const whole = !shown && hasAuthorsWords(act.events);
+  const mine = new Set(orders.filter(({ user_id }) => user_id === me).map(({ member_id }) => member_id));
+  const caused = causedLine(act, ctx, { whole, mine });
+  const own = caused === null ? friendActText(act, person.name, ctx) : null;
   if (own !== null) return { person, text: own };
-  return line === null ? null : { person, label: person.name, text: line, use };
+  const line = caused ?? storyLine(act, ctx);
+  return line === null ? null : { person, label: person.name, text: line, whole };
 }

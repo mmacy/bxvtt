@@ -8,7 +8,6 @@
  */
 import type { FeedEntry } from '@bxvtt/shared/protocol';
 import {
-  PARTY_ESCAPES_CHASE,
   describeEvent,
   encounterAudience,
   encounterOutcomeSentence,
@@ -61,10 +60,7 @@ function endedOutcome(entry: GameEntry): string | null {
   return ended?.event_type === 'encounter_ended' ? ended.outcome : null;
 }
 
-/**
- * The sentence to announce for the first encounter end after `afterSeq`, or `null` while the entry hasn't arrived.
- * An escape from a chase reads as the chase's own line, and every other end as its outcome sentence.
- */
+/** The sentence to announce for the first encounter end after `afterSeq`, or `null` while the entry hasn't arrived. */
 function endSentence(feed: readonly FeedEntry[], afterSeq: number, ctx: TextContext): string | null {
   for (const entry of feed) {
     if (entry.kind !== 'game' || entry.seq <= afterSeq) continue;
@@ -79,8 +75,11 @@ function sentenceOf(entry: GameEntry, ctx: TextContext): string | null {
   const outcome = endedOutcome(entry);
   if (outcome === null) return null;
   if (!CLOSED_QUIETLY.has(outcome)) return '';
-  if (outcome === 'escaped') return PARTY_ESCAPES_CHASE;
-  return encounterOutcomeSentence(outcome, encounterAudience(extendContextWithEntryNames(ctx, entry.names)));
+  return encounterOutcomeSentence(
+    outcome,
+    encounterAudience(extendContextWithEntryNames(ctx, entry.names)),
+    entry.command_type,
+  );
 }
 
 /**

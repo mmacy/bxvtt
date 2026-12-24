@@ -92,7 +92,7 @@ This brings back one game. Your other games and characters stay in your old brow
 
 ## Play with friends
 
-Anyone with a living character can act for the party: move it, open doors, rest, and answer the monsters. The line above the actions shows what a friend last did, such as "Cy opened the north door." While a friend walks the party somewhere, the line shows where, and anyone can select **Stop**. If a friend acts just before you do, the game refuses your action and the line tells you who acted first.
+Anyone with a living character can act for the party: move it, open doors, rest, and answer the monsters. The line above the actions shows what a friend last did, such as "Cy opened the north door.", or what it caused, such as "Cy: The party rests until Day 7, 13:20." When your character pays for a friend's purchase, the line says how much. While a friend walks the party somewhere, the line shows where, and anyone can select **Stop**. If a friend acts just before you do, the game refuses your action and the line tells you who acted first.
 
 You choose when your own characters search or talk to monsters. To have a friend's character do it, ask the friend:
 

@@ -45,7 +45,7 @@ test('the party parts from a calm group, and goes up to it again, by keyboard', 
   await button(page, 'Part ways').focus();
   await page.keyboard.press('Enter');
   await expect(encounter(page)).toHaveCount(0);
-  await expect(line(page)).toHaveText('The party and the toll-keepers part ways.');
+  await expect(line(page)).toHaveText('The party leaves the toll-keepers.');
   await expect(page.locator('[data-scene-title]:visible')).toBeFocused();
   await expect(things(page).getByRole('listitem').first()).toHaveText(LINE);
   await expect(row(page, 'Toll-keepers')).toContainText('×2');
@@ -167,12 +167,12 @@ test('on a phone the things stay in reach, and nothing moves the map', async ({ 
   const heard = await liveTexts(page, { added: true });
   late = 300;
   await button(page, 'Part ways').click();
-  await expect(line(page)).toHaveText(/part ways\.$/);
+  await expect(line(page)).toHaveText(/The party leaves [^.]+\.$/);
   late = 0;
   await openScene(page);
   await expect(row(page, 'Toll-keepers')).toBeVisible();
   // A screen reader hears it once, from the line.
-  expect((await heard()).filter((text) => text.includes('part ways'))).toHaveLength(1);
+  expect((await heard()).filter((text) => text.includes('The party leaves'))).toHaveLength(1);
   await page.screenshot({ path: `${SCREENS_DIR}/calm-room-phone.png` });
   await scenePanel(page).getByRole('button', { name: 'Collapse' }).click();
   await scenePanel(page).getByRole('button', { name: '3 things here' }).click();
@@ -190,7 +190,7 @@ test('a friend sees the same group and mood, and reads who parted and who approa
   await button(ben.page, 'Part ways').click();
   for (const { page } of [ana, ben])
     await expect(row(page, 'Toll-keepers').getByText('Indifferent')).toBeVisible();
-  await expect(line(ana.page)).toHaveText(/Ben.*The party and the toll-keepers part ways\./);
+  await expect(line(ana.page)).toHaveText(/Ben.*The party leaves the toll-keepers\./);
   await button(ana.page, 'Approach').click();
   await expect(encounter(ben.page)).toBeVisible();
   await expect(line(ben.page)).toHaveText(/Ana.*The party meets 2 toll-keepers, 10 feet away\./);

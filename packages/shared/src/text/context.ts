@@ -180,6 +180,11 @@ export interface TextContext {
    */
   restInTown?: boolean;
   /**
+   * The `command_type` of the command whose events are being described, for an event that doesn't say who caused it, such
+   * as the end of an encounter. `describeGameEntry` sets it from the entry.
+   */
+  command?: string | null;
+  /**
    * The session mode of the latest player view, such as `tactical`, which `contextFromPlayerView` replaces with each
    * view. A refusal reads differently in a battle on the grid, where a few codes mean something other than the usual.
    */
@@ -1252,6 +1257,9 @@ export function cloneContext(ctx: TextContext): TextContext {
   if (ctx.startHour !== undefined) copy.startHour = ctx.startHour;
   if (ctx.audienceGroups !== undefined) copy.audienceGroups = [...ctx.audienceGroups];
   if (ctx.stance !== undefined) copy.stance = ctx.stance;
+  if (ctx.entryRounds !== undefined) copy.entryRounds = ctx.entryRounds;
+  if (ctx.restInTown !== undefined) copy.restInTown = ctx.restInTown;
+  if (ctx.command !== undefined) copy.command = ctx.command;
   return copy;
 }
 

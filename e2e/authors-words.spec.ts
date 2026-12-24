@@ -5,6 +5,7 @@
 import { adventureFile } from './support/adventure';
 import { expect, test } from './support/fixtures';
 import { startGameWithNoReferee } from './support/game';
+import { clickSquare } from './support/map';
 import { enterDungeon, send } from './support/table';
 
 const SPRUNG = 'The flagstone tilts, and a dart hisses out of the wall.';
@@ -109,7 +110,19 @@ test("a trap, a hazard, and a lasting effect have their author's words on a phon
   await enterDungeon(client, tableId, 'crypt');
   const first = game.view.party[0]?.name ?? '';
   await page.goto(`/tables/${tableId}`);
-  for (let step = 0; step < 3; step += 1)
+  // The line beside the actions shows the author's words whole, and a tap to read them doesn't take them away.
+  const line = page.locator('[data-status-line]');
+  const words = async (text: string) => {
+    await expect(line).toContainText(text);
+    await expect(line).toHaveAttribute('data-whole');
+    await line.click();
+    await page.waitForTimeout(300);
+    await expect(line).toContainText(text);
+  };
+  await expect(page.getByRole('heading', { name: 'Stair' })).toBeVisible();
+  await clickSquare(page, 1, 0);
+  await words(SPRUNG);
+  for (let step = 1; step < 3; step += 1)
     await send(client, tableId, { command_type: 'move_party', direction: 'east' });
   await expect(page.getByRole('heading', { name: 'Vault' })).toBeVisible();
 

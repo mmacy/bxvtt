@@ -309,7 +309,7 @@ describe('the playback of a chase', () => {
     const skip = await screen.findByRole('button', { name: 'Skip' });
     expect(screen.getByTestId('modes')).toHaveTextContent('exploring encounter');
     expect(choices()).toBeNull();
-    expect(screen.queryByText('The party escapes the chase.')).toBeNull();
+    expect(screen.queryByText(/gets away from/)).toBeNull();
     await user.click(skip);
     await waitFor(() => expect(screen.getByTestId('modes')).toHaveTextContent('exploring exploring'));
   });
@@ -383,6 +383,14 @@ describe('the playback of a chase', () => {
     await user.click(skip);
     expect(screen.getByRole('button', { name: 'Keep running' })).toBeInTheDocument();
     expect(screen.getByText('The pursuers are 40 feet behind')).toBeInTheDocument();
+  });
+
+  it('shows the number of a round and leaves its distance to the line above it', async () => {
+    arrive(null, [...rounds(20), ...escaped(22)]);
+    expect(await screen.findByText(/^Chase round \d+\.$/)).toBeInTheDocument();
+    expect(screen.getByText(/^The pursuers are \d+ feet behind$/)).toBeInTheDocument();
+    // A screen reader hears the round's sentence once, because it doesn't hear the line above change.
+    expect(screen.getByText(/^The chase goes on/)).toHaveClass('visually-hidden');
   });
 
   it('ends when another game takes its place, as after a restore', async () => {

@@ -9,7 +9,7 @@ const ctx = {
 };
 
 describe('what the party pays for together', () => {
-  const bought = (payers: string[], payments_gp: number[]) =>
+  const line = (payers: string[], payments_gp: number[]) =>
     describeEvents(
       [
         {
@@ -24,12 +24,18 @@ describe('what the party pays for together', () => {
         } as GameEvent,
       ],
       ctx,
-    )[0]?.detail;
+    )[0];
+  const bought = (payers: string[], payments_gp: number[]) => line(payers, payments_gp)?.text;
 
   it('names who paid, unless the buyer paid alone', () => {
-    expect(bought([], [])).toBeUndefined();
-    expect(bought(['character-0002'], [10])).toBe('Odo pays 10 gp.');
-    expect(bought(['character-0001', 'character-0002'], [5, 10])).toBe('Wren pays 5 gp and Odo pays 10 gp.');
+    expect(bought([], [])).toMatch(/^Wren buys [^.]+\.$/);
+    expect(bought(['character-0001'], [10])).toMatch(/^Wren buys [^.]+\.$/);
+    expect(bought(['character-0002'], [10])).toMatch(/^Wren buys [^.]+\. Odo pays 10 gp\.$/);
+    expect(bought(['character-0001', 'character-0002'], [5, 10])).toMatch(
+      /^Wren buys [^.]+\. Wren pays 5 gp and Odo pays 10 gp\.$/,
+    );
+    // It reads without opening the line, and once.
+    expect(line(['character-0002'], [10])?.detail).toBeUndefined();
   });
 
   it('refuses the party in town, and one person in the wizard', () => {
