@@ -496,6 +496,14 @@ The person who adds an adventure might play it, so the server sends them only wh
 - **A refused file:** a reason and the number of problems. `bxapi`'s own message names rooms and creatures, so the server drops it. To read the full list, an author checks the file at a table they referee. The server itself refuses a name that is empty or longer than 80 characters, a description, a hook, or a town's name or description longer than 10,000 characters, and more than 20 hooks. It names the first of these causes and its limit.
 - **A rolled dungeon:** the same fields as any other adventure. `bxapi` answers a roll with the document and what the dice put in each room. The server sends the document back to `bxapi` to store and drops the rest, so nobody can read the dungeon's stocking later.
 
+`bxapi` reviews whether an adventure can be played to its end with no referee. `apps/server/src/adventure-checks.ts` stores the four counts of each review in the `adventure_checks` table, which database layout version 25 adds, and drops the findings, because they name rooms and creatures. A browser gets a verdict and at most one of the counts. Nobody waits for a review:
+
+- **An added file or a rolled dungeon:** `bxapi` reviews the document when it stores it, so the response already has the verdict.
+- **Any other adventure:** a request for the list or the adventure gets the stored verdict. When there is none, or another version of the engine made it, the server asks `bxapi` after it answers, for one adventure at a time, and a later request gets the new verdict. An update of the engine therefore starts no burst of requests.
+- **A review that fails:** the server stores nothing and doesn't ask again for 10 minutes. When `bxapi` no longer has the adventure, the server never asks again.
+
+The review depends on `combat_mode`, so the server stores a result for each mode. `TableStore.newGameSettings` returns the mode that the reader's next game starts in, which comes from their default settings.
+
 A game refers to its adventure by ID and needs the document in `bxapi` until it starts, so removing an adventure only hides it while a game refers to it. The server deletes the row and the document when the last of those games is deleted. When a person deletes their profile, the server removes their adventures in the same way, so friends who are still in a game keep its adventure.
 
 ## The game clock and its start hour

@@ -870,6 +870,24 @@ export class TableStore {
   }
 
   /**
+   * The settings that a person's new game with no referee starts with.
+   *
+   * @param userId - The person, whose default settings count, or `null` for a visitor.
+   */
+  newGameSettings(userId: string | null): NewTableSettings {
+    return withNoReferee(this.newSettings(userId));
+  }
+
+  /**
+   * The settings that a person's new table starts from: their default settings, or the built-in values without one.
+   *
+   * @param userId - The person, or `null` for a visitor.
+   */
+  newSettings(userId: string | null): NewTableSettings {
+    return (userId === null ? null : this.ctx.tableDefaults.get(userId)) ?? newTableSettings();
+  }
+
+  /**
    * Creates a table with no caller. The creator is its referee, or a player in a game with no referee.
    *
    * @param name - The table's name.
@@ -1078,9 +1096,7 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
         ? { adventureId: body.adventure_id, readyMadeSize: readyMadeSize(adventure?.party ?? null) }
         : null;
     requireRoom(user, noReferee);
-    // A new table starts from the creator's default settings, or from the built-in values without one.
-    const settings = ctx.tableDefaults.get(user.id) ?? newTableSettings();
-    const id = tables.create(name, user, settings, game);
+    const id = tables.create(name, user, tables.newSettings(user.id), game);
     request.log.info({ table: id, user: user.id }, 'table created');
     return reply.status(201).send(tables.detailFor(id, user.id));
   });

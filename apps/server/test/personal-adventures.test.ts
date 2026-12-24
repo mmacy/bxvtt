@@ -146,6 +146,7 @@ describe('the adventures that belong to a person', () => {
       town: { name: 'Ashby', description: 'A village of potters.' },
       added_at: expect.any(String),
       ignored_fields: 2,
+      check: null,
     });
     const { id } = one.adventure;
     expect(await alice.client.getPlayableAdventure(id)).toEqual(one.adventure);

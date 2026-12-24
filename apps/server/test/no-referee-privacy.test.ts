@@ -890,7 +890,15 @@ describe.each([
     const idOf = (text: string) => (JSON.parse(text) as { id: string }).id;
     const added = await ask('POST', '/api/adventures', JSON.parse(file));
     expect(added.status).toBe(201);
-    const { adventure } = JSON.parse(added.text) as { adventure: { id: string } };
+    const { adventure } = JSON.parse(added.text) as { adventure: { id: string; check: unknown } };
+    // The game service's review of the file names things that nobody may read. A verdict and one number arrive.
+    const { ctx } = server.server;
+    const path = `/v1/adventures/${adventure.id}/review`;
+    const review = await ctx.bxapi.get<{ findings: unknown[] }>(path, {
+      ...ctx.adventureChecks.query(user.id),
+    });
+    expect(review.findings.length).toBeGreaterThan(0);
+    expect(adventure.check).toEqual({ verdict: 'some_gaps', needs_referee: expect.any(Number) });
     expect((await ask('POST', '/api/adventures', JSON.parse(file))).status).toBe(200);
     await ask('GET', `/api/adventures/${adventure.id}`);
 
@@ -993,7 +1001,18 @@ describe.each([
     // The recording covers a whole game.
     expect(everything.length).toBeGreaterThan(200);
     expect(
-      findRefereeData(everything, [MARKER, String(SEED), '"started_unread"', '"engine_detail"']),
+      findRefereeData(everything, [
+        MARKER,
+        String(SEED),
+        '"started_unread"',
+        '"engine_detail"',
+        '"findings"',
+        '"never_happens"',
+      ]),
     ).toEqual([]);
+    // No answer about a game has any of the check, not even the verdict.
+    expect(everything.filter((text) => text.includes('"verdict"') && /"table_id"|"game"/.test(text))).toEqual(
+      [],
+    );
   });
 });

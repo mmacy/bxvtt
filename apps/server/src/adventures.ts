@@ -53,6 +53,11 @@ interface Sample {
   info: AdventureInfo;
 }
 
+/** The ID of a sample in every adventure list. */
+function sampleId({ fileName }: Sample): string {
+  return SAMPLE_PREFIX + fileName.replace(/\.json$/, '');
+}
+
 /** An adventure that a game can start: the bxapi ID and the facts the server keeps about it. */
 export interface ResolvedAdventure {
   bxapiId: string;
@@ -492,13 +497,33 @@ export class AdventureCatalog {
       uploaded_at: null,
     }));
     const sampleListings = (samples ?? (await this.samples())).map((sample) => ({
-      id: SAMPLE_PREFIX + sample.fileName.replace(/\.json$/, ''),
+      id: sampleId(sample),
       source: 'sample' as const,
       info: sample.info,
       uploaded_by: null,
       uploaded_at: null,
     }));
     return [...builtins, ...sampleListings];
+  }
+
+  /**
+   * Lists the server's own adventures with the hash of each sample file, and `null` for a built-in.
+   */
+  async serverListingsWithHashes(): Promise<{ listing: AdventureListing; hash: string | null }[]> {
+    const samples = await this.samples();
+    const hashes = new Map(samples.map((sample) => [sampleId(sample), sample.hash]));
+    const listings = await this.serverListings(samples);
+    return listings.map((listing) => ({ listing, hash: hashes.get(listing.id) ?? null }));
+  }
+
+  /**
+   * Reads a sample file.
+   *
+   * @param hash - The hash of the file.
+   * @returns The text, or `null` when no sample has that hash.
+   */
+  async sampleText(hash: string): Promise<string | null> {
+    return (await this.samples()).find((sample) => sample.hash === hash)?.text ?? null;
   }
 
   /**

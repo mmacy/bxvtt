@@ -1,5 +1,12 @@
 import { BxvttProblemError } from '@bxvtt/shared/client';
-import { LIMITS, type Health, type PlayableAdventure, type Problem, type User } from '@bxvtt/shared/protocol';
+import {
+  LIMITS,
+  type AdventureCheck,
+  type Health,
+  type PlayableAdventure,
+  type Problem,
+  type User,
+} from '@bxvtt/shared/protocol';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useParams } from 'react-router-dom';
@@ -16,7 +23,7 @@ function refusal(problem: Partial<Problem> & Pick<Problem, 'code'>): BxvttProble
   return new BxvttProblemError({ type: 'about:blank', title: '', status: 422, detail: '', ...problem });
 }
 
-const reeds: PlayableAdventure = {
+const reeds = {
   id: 'sample:reeds',
   source: 'included',
   name: 'The Lantern in the Reeds',
@@ -31,7 +38,8 @@ const reeds: PlayableAdventure = {
   town: { name: 'Sallow End', description: 'Nine houses on stilts.' },
   added_at: null,
   ignored_fields: 0,
-};
+  check: null,
+} satisfies PlayableAdventure;
 const nobody: User = {
   id: 'usr_bbbbbbbbbbbbbbbbbbbbbb',
   name: '',
@@ -228,6 +236,43 @@ describe('the size and the credit', () => {
       /characters of level 1 A small adventure/,
     );
     expect(screen.getByText('Produced by Nobody')).toBeInTheDocument();
+  });
+});
+
+describe('the check of an adventure', () => {
+  const gaps = 'need a referee. The game goes on without them.';
+  const large = 'This adventure is too large to tell whether a party can finish it.';
+  it.each<[AdventureCheck, string, string]>([
+    [{ verdict: 'unfinishable' }, 'Unfinishable', 'No party can complete a quest that ends this adventure.'],
+    [{ verdict: 'not_checked', needs_referee: 0 }, 'Not checked', large],
+    [{ verdict: 'not_checked', needs_referee: 2 }, 'Not checked', `${large} 2 things ${gaps}`],
+    [{ verdict: 'some_gaps', needs_referee: 3 }, 'Some gaps', `3 things ${gaps}`],
+    [
+      { verdict: 'some_gaps', needs_referee: 1 },
+      'Some gaps',
+      '1 thing needs a referee. The game goes on without it.',
+    ],
+  ])('words %o on the page, and leaves Play on', async (check, badge, text) => {
+    api.getPlayableAdventure.mockResolvedValue({ ...reeds, check });
+    renderAt(PAGE);
+    expect(await screen.findByText(badge)).toBeInTheDocument();
+    expect(screen.getByText(text)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Play' })).toBeEnabled();
+  });
+
+  it('is on the card as a badge alone, and on neither when there is nothing to say', async () => {
+    api.listPlayableAdventures.mockResolvedValue({
+      items: [
+        { ...reeds, check: 'unfinishable' },
+        { ...reeds, id: 'sample:marsh', name: 'The Marsh', check: 'not_checked' },
+        { ...reeds, id: 'sample:mill', name: 'The Mill' },
+      ],
+    });
+    renderAt('/');
+    const link = (name: string) => screen.findByRole('link', { name });
+    expect(await link(reeds.name)).toHaveAccessibleDescription(/ Unfinishable$/);
+    expect(await link('The Marsh')).toHaveAccessibleDescription(/ Not checked$/);
+    expect(await link('The Mill')).not.toHaveAccessibleDescription(/Unfinishable|Not checked/);
   });
 });
 
