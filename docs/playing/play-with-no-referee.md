@@ -37,13 +37,13 @@ You can keep 20 adventures of your own. To remove one, open its page and select 
 
 ### What the badges mean
 
-The game checks whether an adventure can be played to its end with no referee. An adventure with no badge from the check has nothing in its way, or the server hasn't checked it yet. You can play an adventure with any of these badges:
+The game checks each adventure for play with no referee. You can play an adventure with any of these badges:
 
 | Badge | Where | Meaning |
 | --- | --- | --- |
 | **Unfinishable** | The adventure's card and page | No party can complete a quest that ends the adventure. |
 | **Not checked** | The adventure's card and page | The adventure is too large to tell whether a party can finish it. |
-| **Some gaps** | The adventure's page | A party can finish the adventure, but some things in it need a referee. The page says how many, and the game goes on without them. |
+| **Some gaps** | The adventure's page | Some things in the adventure need a referee. The page says how many, and the game goes on without them. |
 
 ## The play screen
 

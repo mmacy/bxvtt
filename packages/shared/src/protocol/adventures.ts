@@ -239,7 +239,7 @@ export type PlayableSource = z.infer<typeof PlayableSource>;
  *
  * - `unfinishable`: no party can complete a quest that ends it.
  * - `not_checked`: it is too large for the game service to tell whether a party can finish it.
- * - `some_gaps`: a party can finish it, and it leaves some things to a referee.
+ * - `some_gaps`: it leaves some things to a referee, and neither of the others applies.
  *
  * The worst case that applies is the `verdict`. `needs_referee` is how many things need a referee. The review's other
  * counts and its findings never leave the server.

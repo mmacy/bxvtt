@@ -570,6 +570,25 @@ describe('the database layout', () => {
     back.close();
   });
 
+  it('gives a version 24 database an empty table of checks, and opens it again', () => {
+    new Database(dir).close();
+    const older = new DatabaseSync(join(dir, 'bxvtt.db'));
+    older.exec(`${UNDO_VERSION_25}
+      INSERT INTO users (id, name, color, token_hash, created_at) VALUES ('usr_1', 'Rhea', '#e69f00', 'h', 'now');
+      PRAGMA user_version = 24;`);
+    older.close();
+    for (const checks of [0, 1]) {
+      const db = new Database(dir);
+      expect(db.get('SELECT name FROM users')).toEqual({ name: 'Rhea' });
+      expect(db.all('SELECT * FROM adventure_checks')).toHaveLength(checks);
+      if (checks === 0)
+        db.run(
+          "INSERT INTO adventure_checks (adventure_key, combat_mode, engine_version) VALUES ('adv_1', 'abstract', '1')",
+        );
+      db.close();
+    }
+  });
+
   it('starts the games of a version 23 database at number 0', () => {
     new Database(dir).close();
     const older = new DatabaseSync(join(dir, 'bxvtt.db'));

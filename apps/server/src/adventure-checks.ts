@@ -133,21 +133,29 @@ export class AdventureChecks {
   private async run(): Promise<void> {
     // Later than the read that asked, so the read answers first.
     await Promise.resolve();
-    if (this.ctx.engine.version === null) await checkHealth(this.ctx);
-    if (this.ctx.engine.version === null || this.ctx.engine.tooOld) this.waiting.clear();
-    for (const [id, { key, mode }] of this.waiting) {
-      try {
-        const summary = await this.review(key, { referee: 'absent', combat_mode: mode });
-        if (this.closed) break;
-        if (summary !== null) this.keep(key, mode, summary);
-        this.retryAt.delete(id);
-      } catch (error) {
-        if (this.closed) break;
-        this.failed(id, key, mode, error);
+    try {
+      if (this.ctx.engine.version === null) await checkHealth(this.ctx);
+      if (this.ctx.engine.version === null || this.ctx.engine.tooOld) this.waiting.clear();
+      for (const [id, { key, mode }] of this.waiting) {
+        try {
+          const summary = await this.review(key, { referee: 'absent', combat_mode: mode });
+          if (this.closed) break;
+          if (summary !== null) this.keep(key, mode, summary);
+          this.retryAt.delete(id);
+        } catch (error) {
+          if (this.closed) break;
+          this.failed(id, key, mode, error);
+        }
+        this.waiting.delete(id);
       }
-      this.waiting.delete(id);
+    } catch (error) {
+      // Such as a full disk, which refuses the note that an adventure is gone. The next read asks again.
+      this.waiting.clear();
+      this.ctx.log.warn({ err: error }, 'could not check the adventures');
+    } finally {
+      // In the same turn as the last look at `waiting`, so no read adds to a run that has ended.
+      this.running = null;
     }
-    this.running = null;
   }
 
   /** Asks bxapi for a review. `null` when the server no longer has the file. */
@@ -188,6 +196,8 @@ export class AdventureChecks {
     }
     if (this.logged.has(id)) return;
     this.logged.add(id);
-    this.ctx.log.warn({ err: error, adventure: key }, 'could not check an adventure; will try again');
+    // bxapi's message about a document can name its rooms, so the log has the code alone.
+    const cause = problem === null ? { err: error } : { status: problem.status, code: problem.code };
+    this.ctx.log.warn({ ...cause, adventure: key }, 'could not check an adventure; will try again');
   }
 }

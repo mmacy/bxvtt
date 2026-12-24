@@ -2,6 +2,7 @@
  * The check of an adventure for a game with no referee: which verdict each count gives, who receives it, and when the
  * server asks the game service for it. No test sends a large file. The counts of one come from the test itself.
  */
+import { inspect } from 'node:util';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { BxvttClient } from '@bxvtt/shared/client';
 import type { AdventureCheck } from '@bxvtt/shared/protocol';
@@ -268,12 +269,53 @@ describe('the check of an adventure', () => {
     expect(asked).toHaveLength(1);
   });
 
+  it('keeps nothing of an adventure that its owner removes during the check, and checks the same file again', async () => {
+    const { ctx } = server.server;
+    const file = unfinishable('Removed early');
+    const { id } = await add(file);
+    forget(id);
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const asked = reviews(() => held.then(() => ({ summary: { ...NO_COUNTS, needs_referee: 7 } })));
+    expect(await read(id)).toBeNull();
+    await vi.waitFor(() => expect(asked).toHaveLength(1));
+    await alice.client.removePlayableAdventure(id);
+    release();
+    await checks().settled();
+    // The janitor calls this too.
+    await ctx.personalAdventures.purge();
+    expect(stored(id)).toBeUndefined();
+    const again = await add(file);
+    expect(again.id).not.toBe(id);
+    expect(again.check).toEqual({ verdict: 'unfinishable' });
+  });
+
+  it('goes on after the database refuses a write', async () => {
+    const { ctx } = server.server;
+    const { id } = await add(unfinishable('Full disk'));
+    forget(id);
+    const problem = { code: 'not_found', detail: 'No such adventure.', status: 404 };
+    reviews(() => Promise.reject(new BxapiProblem(404, problem, null)));
+    const run = vi.spyOn(ctx.db, 'run').mockImplementation(() => {
+      throw new Error('database or disk is full');
+    });
+    checks().read(id, 'abstract');
+    await checks().settled();
+    run.mockRestore();
+    vi.mocked(ctx.bxapi.get).mockRestore();
+    expect(await read(id)).toBeNull();
+    await checks().settled();
+    expect(await read(id)).toEqual({ verdict: 'unfinishable' });
+  });
+
   it('stores nothing after a failure, tries again later, and logs it once at most', async () => {
     const { ctx } = server.server;
     const { id } = await add(unfinishable('Failing'));
     const now = ctx.config.clock.now.bind(ctx.config.clock);
     const warn = vi.spyOn(ctx.log, 'warn');
-    const detail = { code: 'content_invalid', detail: 'No.', status: 422 };
+    const detail = { code: 'content_invalid', detail: `${VAULT} has no floor.`, status: 422 };
     let later = 0;
     for (const [error, lines] of [
       [new BxapiUnreachable('bxapi refused the connection.', false), 0],
@@ -292,6 +334,7 @@ describe('the check of an adventure', () => {
       }
       expect(stored(id)).toBeUndefined();
       expect(warn.mock.calls.filter(([, text]) => String(text).includes('check'))).toHaveLength(lines);
+      expect(warn.mock.calls.map(([about]) => inspect(about)).join()).not.toContain(VAULT);
       vi.mocked(ctx.bxapi.get).mockRestore();
       later += 11 * 60_000;
     }

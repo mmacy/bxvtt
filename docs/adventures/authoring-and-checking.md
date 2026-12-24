@@ -518,13 +518,13 @@ An upload with `POST /v1/adventures` returns the same two fields, and `bxapi` do
 
 ### Find what needs a referee
 
-The home page and the adventure's page show a [badge](../playing/play-with-no-referee.md#what-the-badges-mean) for an adventure that has gaps with no referee, and never say where they are. To list them, ask `bxapi` to review the file for a game with no referee:
+The home page and the adventure's page show a [badge](../playing/play-with-no-referee.md#what-the-badges-mean) for some adventures, and never say what is behind it. To list what the check finds, ask `bxapi` to review the file for a game with no referee:
 
 ```sh
-curl -sS -X POST "http://127.0.0.1:8651/v1/adventures/validate?referee=absent&combat_mode=abstract" -H "Content-Type: application/json" --data-binary @path/to/my-crypt.json | jq '.review.findings[] | {location: .finding.location, message}'
+curl -sS -X POST "http://127.0.0.1:8651/v1/adventures/validate?referee=absent&combat_mode=abstract" -H "Content-Type: application/json" --data-binary @path/to/my-crypt.json | jq '.review.findings[] | {severity: .finding.severity, location: .finding.location, message}'
 ```
 
-For battles on a grid, use `combat_mode=tactical`.
+A finding with the severity `never_happens` gives no badge. For battles on a grid, use `combat_mode=tactical`.
 
 ## Specification references
 
