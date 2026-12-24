@@ -249,6 +249,19 @@ describe('what an act did, for the line beside the actions', () => {
     expect(outcomeText([used('The lamp burns.'), paid], [], ctx, false)).toMatch(/^The lamp burns\. .*torch/);
   });
 
+  it('leaves the arrival to its own announcement, unless the act did nothing else', () => {
+    const sprung = event('trap', 'exploration.trap.sprung', { narrative: 'The floor tips.' });
+    const arrived = event('location_entered', 'exploration.location.entered', {
+      location_kind: 'level',
+      location_id: 'priory',
+      display_name: 'the Priory',
+      level_number: 2,
+      via: 'trap',
+    });
+    expect(outcomeText([sprung, arrived], [], ctx, false)).toBe('The floor tips.');
+    expect(outcomeText([arrived], [], ctx, false)).toMatch(/^A trap sends the party to /);
+  });
+
   it('has as many results as the line holds', () => {
     expect(outcomeText([out, out], [], ctx, false)).toBe('The torch burns out. The torch burns out.');
     expect(outcomeText(Array(20).fill(out) as GameEvent[], [], ctx, false)?.length).toBeLessThanOrEqual(110);
