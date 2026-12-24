@@ -1,15 +1,24 @@
 import type { RejoinRequestSummary } from '@bxvtt/shared/protocol';
 import { useState } from 'react';
-import { useCameBack, useDecideRejoin, useRejoinRequests, useTableDetail, useTableUser } from '@/app';
+import {
+  useCameBack,
+  useDecideRejoin,
+  useOrderQuestions,
+  useRejoinRequests,
+  useTableDetail,
+  useTableUser,
+} from '@/app';
 import { AskCard, Banner, Button } from '@/ui';
+import { OrderCard } from '@/features/friends';
 import { RestoreCard, useRestoreCard } from '@/features/saves';
 import own from './RejoinPrompt.module.css';
 import styles from './table.module.css';
 
 /**
  * What the table says about people who come back in from another browser: the requests that this person may answer, and, in
- * a game with no referee, the news for a friend who was just let in. In such a game it also asks about restoring a save. One
- * question shows at a time. The lobby, the play screen, and the screen for a game that can't be loaded render it.
+ * a game with no referee, the news for a friend who was just let in. In such a game it also asks about restoring a save and
+ * about an order that a friend wants. One question shows at a time. The lobby, the play screen, and the screen for a game
+ * that can't be loaded render it.
  */
 export function RejoinPrompt() {
   const game = useTableDetail()?.kind === 'no_referee';
@@ -22,17 +31,27 @@ export function useQuestionShown(): boolean {
   const card = useRestoreCard();
   const requests = useRejoinRequests();
   const back = useCameBack((s) => s.tableId !== null && s.tableId === table?.id);
-  return table?.kind === 'no_referee' && (card !== null || requests.length > 0 || back);
+  const { toAnswer } = useOrderQuestions();
+  return table?.kind === 'no_referee' && (card !== null || requests.length > 0 || back || toAnswer !== null);
 }
 
 /**
  * One question at a time. The one about a save goes first while it waits for this person's answer. A friend who wants to come
- * back goes before a wait for the others' answers, so nobody waits at the door for as long as that takes.
+ * back goes before a wait for the others' answers, so nobody waits at the door for as long as that takes. A friend who wants
+ * one of this person's characters to talk or search comes between those two.
  */
 function Questions() {
   const card = useRestoreCard();
   const requests = useRejoinRequests();
-  if (card === null || (!card.asks && requests.length > 0)) return <ComeBack />;
+  const { toAnswer } = useOrderQuestions();
+  if (card?.asks !== true && requests.length > 0) return <ComeBack />;
+  if (card?.asks !== true && toAnswer !== null)
+    return (
+      <div className={own.comeBack}>
+        <OrderCard key={toAnswer.id} question={toAnswer} />
+      </div>
+    );
+  if (card === null) return <ComeBack />;
   return (
     <div className={own.comeBack}>
       <RestoreCard key={card.question.id} question={card.question} />
