@@ -192,7 +192,8 @@ export function EncounterPanel({ docked = false }: { docked?: boolean }) {
         : encounter;
   // Between the last beat and the screen that follows, the panel stays as that beat left it.
   const [last, setLast] = useState<{ encounter: EncounterView; gap: number | null } | null>(null);
-  const nowGap = beatGap ?? now?.pursuit_gap_feet ?? null;
+  // A flight that pursuers catch in its first round never leaves the meeting, whose groups say nothing of a pursuit.
+  const nowGap = now?.pursuit_gap_feet == null ? null : (beatGap ?? now.pursuit_gap_feet);
   if (now !== null && (last?.encounter !== now || last.gap !== nowGap))
     setLast({ encounter: now, gap: nowGap });
   const shown = now ?? last?.encounter ?? null;

@@ -169,6 +169,9 @@ test('pursuers who are faster catch the party, and the battle comes after the ch
   await waitForGame(client, tableId, (game) => game.mode === 'battle', 'the wolves to catch the party');
   await expect(encounterPanel(page).getByText(/^Chase round \d+\.$/)).toBeVisible();
   await expect(battleBoard(page)).toHaveCount(0);
+  // Nothing beside the round contradicts it.
+  await expect(encounterPanel(page).getByText('Left behind')).toHaveCount(0);
+  await expect(encounterPanel(page).getByRole('heading', { name: 'The party meets' })).toBeVisible();
   await page.screenshot({ path: test.info().outputPath('caught-playing.png') });
   await expect(battleBoard(page)).toBeVisible({ timeout: 30_000 });
   await expect(story(page).getByText(/catch the party/)).toHaveCount(1);
