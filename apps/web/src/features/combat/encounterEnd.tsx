@@ -10,7 +10,6 @@ import type { FeedEntry } from '@bxvtt/shared/protocol';
 import {
   PARTY_ESCAPES_CHASE,
   describeEvent,
-  describeEvents,
   encounterAudience,
   encounterOutcomeSentence,
   extendContextWithEntryNames,
@@ -85,22 +84,20 @@ function sentenceOf(entry: GameEntry, ctx: TextContext): string | null {
 }
 
 /**
- * Whether the line beside the actions says all that the reader's own act did: it ended the encounter with no summary, in
- * a game with no referee. A screen reader hears the line, so the card that closes leaves the entry out. An act that did
- * more, such as a parley that changed how the creatures feel, isn't one, because the line says only the end.
+ * Whether the line beside the actions says how the reader's own act ended an encounter, which it does in a game with no
+ * referee when the encounter closes with no summary. A screen reader hears the line. The card closes as soon as the game
+ * without the encounter arrives, so it leaves the entry out and doesn't start to say the same.
  *
  * @param state - The table store's state.
  * @param entry - The entry of the act.
  */
 export function lineTellsEnd(
-  { table, user, feed, baseTextContext }: ReturnType<TableStore['getState']>,
+  { table, user, feed }: ReturnType<TableStore['getState']>,
   entry: GameEntry,
 ): boolean {
   if (table?.kind !== 'no_referee' || user === null || entry.user_id !== user.id) return false;
   const outcome = endedOutcome(entry);
   if (outcome === null || !CLOSED_QUIETLY.has(outcome)) return false;
-  const lines = describeEvents(entry.events, baseTextContext, { only: 'player', messages: entry.messages });
-  if (lines.some((line) => line.eventType !== 'encounter_ended')) return false;
   return !encounterHadBattle(feed.filter((each) => each.seq <= entry.seq));
 }
 

@@ -129,6 +129,21 @@ test('on a phone the things stay in reach, and nothing moves the map', async ({ 
   const wren = await crew.person('Wren', PHONE);
   const { page, client } = wren;
   const { tableId } = await gameOnTheRoad({ starter: wren });
+  // The story's entry can come before the game that closes the card. Here it always does.
+  let late = 0;
+  await page.routeWebSocket(/\/ws$/, (socket) => {
+    const server = socket.connectToServer();
+    server.onMessage((message) => {
+      const { type } = JSON.parse(message.toString()) as { type: string };
+      if (type === 'game' && late > 0) setTimeout(() => socket.send(message), late);
+      else socket.send(message);
+    });
+  });
+  await page.route(/\/commands$/, async (route) => {
+    const response = await route.fetch();
+    await new Promise((resolve) => setTimeout(resolve, late));
+    await route.fulfill({ response });
+  });
   await openGame(page, tableId);
   await send(client, tableId, { command_type: 'move_party', direction: 'east' });
   await expect(encounter(page).getByText(LINE)).toBeVisible();
@@ -149,9 +164,11 @@ test('on a phone the things stay in reach, and nothing moves the map', async ({ 
   await expect(line(page)).toHaveText('');
   await expect(button(page, 'Part ways')).toBeInViewport({ ratio: 1 });
 
-  const heard = await liveTexts(page);
+  const heard = await liveTexts(page, { added: true });
+  late = 300;
   await button(page, 'Part ways').click();
   await expect(line(page)).toHaveText(/part ways\.$/);
+  late = 0;
   await openScene(page);
   await expect(row(page, 'Toll-keepers')).toBeVisible();
   // A screen reader hears it once, from the line.
