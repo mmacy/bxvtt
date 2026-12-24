@@ -217,8 +217,10 @@ export function useEncounterCommands(): EncounterCommands {
             const fled = await send({ command_type: 'evade', ...evasion });
             // A refusal, or a friend who acted first, starts no chase of this person's. Nor does a flight that nobody follows.
             if (fled.status !== 'accepted') return;
-            const { mode, view } = fled.result.game;
-            if (mode === 'encounter' && view.encounter?.pursuit_gap_feet != null) await send(RUN_ON);
+            const { mode, view, session_id, revision } = fled.result.game;
+            // The running belongs to this flight alone, so it's dropped once a friend has acted or a save is back.
+            if (mode === 'encounter' && view.encounter?.pursuit_gap_feet != null)
+              await send(RUN_ON, { after: { session_id, revision } });
           } finally {
             setFlight(false);
           }

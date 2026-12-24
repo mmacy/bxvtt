@@ -32,6 +32,7 @@ import {
   useCombatStage,
   useShownGame,
   useCompany,
+  useGameMode,
   useLegalCommand,
   usePartyLight,
   usePartyLocation,
@@ -137,7 +138,10 @@ export function PartyPanel() {
   const classChoice = useClassChoice();
   const newLevel = useNewLevels();
   const openSheet = useTableUi((s) => s.openCharacterSheet);
-  const reorderLegal = useLegalCommand('reorder_party');
+  // A fight or a chase that still plays keeps the order as it was in it, so the button doesn't tell that it's over.
+  const playsOut = useGameMode() !== shownMode;
+  const reorderNow = useLegalCommand('reorder_party');
+  const reorderLegal = playsOut ? null : reorderNow;
   const reorderPermission = useCanSend('reorder_party');
   const { send, pending } = useSendCommand();
   const waking = useWaking();

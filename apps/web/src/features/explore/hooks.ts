@@ -9,6 +9,7 @@ import {
   getApi,
   useAdventureDocument,
   useAskFriend,
+  useBoardBehind,
   useCombatStage,
   useMembers,
   useNoReferee,
@@ -76,14 +77,19 @@ export function useActionContext(): ActionContext | null {
 
 /**
  * What is known about doors, by `{dungeon}:{level}:{edge key}`: what the table learned this session, and in a game with
- * no referee the marks that everyone gets on the doors that wouldn't open.
+ * no referee the marks that everyone gets on the doors that wouldn't open. While a round plays, it's what was known before
+ * the round, so a door that the party wedges in a flight doesn't tell how the flight went.
  */
 export function useSessionDoors(): Readonly<Lore['doors']> {
   const tableId = useTableId();
   const sessionId = useTableStore((s) => s.game?.session_id ?? null);
   const marks = useTableStore((s) => s.game?.door_marks);
   const lore = useLorePart(tableId, sessionId, 'doors');
-  return useMemo(() => knownDoors(lore, marks), [lore, marks]);
+  const doors = useMemo(() => knownDoors(lore, marks), [lore, marks]);
+  const behind = useBoardBehind();
+  const [kept, setKept] = useState({ sessionId, doors });
+  if ((!behind || kept.sessionId !== sessionId) && kept.doors !== doors) setKept({ sessionId, doors });
+  return behind && kept.sessionId === sessionId ? kept.doors : doors;
 }
 
 /** The source of each member's burning light this session, such as `torch`. */

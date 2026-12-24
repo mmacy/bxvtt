@@ -1,6 +1,6 @@
 import type { GameEntry } from '@bxvtt/shared/protocol';
 import { expect, it } from 'vitest';
-import { foldLines, foldWaits } from './FeedRows';
+import { foldLines, foldWaits, joinRounds } from './FeedRows';
 import type { NarrationItem } from './model/narrate';
 
 const said = (seq: number, command_type: string) => ({
@@ -44,5 +44,31 @@ it('folds the rounds of a chase that say the same thing, and no other line', () 
     ['d', 1],
     ['e', 1],
     ['f', 1],
+  ]);
+});
+
+it('joins the flight and the running after it where they say the same thing, and keeps a round that differs', () => {
+  const line = (key: string, text: string) =>
+    foldLines([
+      {
+        kind: 'line',
+        line: { key, text, eventType: 'pursuit', visibility: 'player' },
+      } as unknown as NarrationItem,
+    ])[0];
+  const lines = (...items: Array<ReturnType<typeof line>>) => items.filter((item) => item !== undefined);
+  const joined = joinRounds([
+    lines(line('a', 'The goblins give chase.'), line('b', '20 feet ahead.')),
+    lines(line('c', '20 feet ahead.'), line('d', '40 feet ahead.')),
+    [],
+    lines(line('e', '40 feet ahead.')),
+  ]);
+  expect(joined.map((block) => block.map(({ key, times }) => [key, times]))).toEqual([
+    [['a', 1]],
+    [
+      ['c', 2],
+      ['d', 1],
+    ],
+    [],
+    [['e', 1]],
   ]);
 });

@@ -169,7 +169,7 @@ test('a chase that is on offers Keep running first, states the distance once, an
   await page.keyboard.press('w');
   await waitForGame(client, tableId, (next) => next.mode === 'exploring', 'the chase to end');
   await expect(panel).toHaveCount(0, { timeout: 30_000 });
-  await expect(story(page).getByText(/^The chase goes on, .* 28 times$/)).toHaveCount(1);
+  await expect(story(page).getByText(/^The chase goes on, .* 29 times$/)).toHaveCount(1);
 });
 
 test('a result is in the story once, and the encounter keeps its room', async ({ crew }) => {

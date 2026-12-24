@@ -68,7 +68,7 @@ Before the party commits, each player can **Use an item**, **Ready an item**, **
 
 ### After an encounter with no battle
 
-When an encounter ends with no battle, such as after a parley, an escape, or the monsters leaving, it closes, and nothing plays back. A battle that the referee ends before any round resolves closes the same way. The story says how the encounter ended, such as "The party and the goblins come to terms.", "The party gets away from the goblins.", or "The undead are driven off.", and a screen reader hears the same sentence once. If focus was in the encounter, it moves to the room's name, or to the stage in town. The room lists anything the party can take.
+When an encounter ends with no battle, such as after a parley, an escape, or the monsters leaving, it closes. Only the rounds of a chase play back. A battle that the referee ends before any round resolves closes the same way. The story says how the encounter ended, such as "The party and the goblins come to terms.", "The party gets away from the goblins.", or "The undead are driven off.", and a screen reader hears the same sentence once. If focus was in the encounter, it moves to the room's name, or to the stage in town. The room lists anything the party can take.
 
 ## Fight a battle on a grid
 

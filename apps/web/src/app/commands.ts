@@ -15,6 +15,7 @@ import type {
   CommandResult,
   DeclarationBody,
   DeclarationsState,
+  GameState,
   Rejection,
   ResolveRoundResult,
   WalkStep,
@@ -62,6 +63,12 @@ export interface SendOptions {
   walk?: WalkStep;
   /** The friend's question that the command answers. The server sends the command that the question names. */
   questionId?: string;
+  /**
+   * The game that the command answers, for one that goes on from an earlier command. When anything has changed the game
+   * since, also while the command waited its turn, the client drops it without a word, because the person chose it for
+   * what is no longer so.
+   */
+  after?: Pick<GameState, 'session_id' | 'revision'>;
 }
 
 /** Why the client didn't send a command. */
@@ -280,6 +287,7 @@ interface Waiting {
   display: RefusalDisplay;
   walk: WalkStep | undefined;
   questionId: string | undefined;
+  after: SendOptions['after'];
   situation: Situation;
   queuedAt: number;
   ctx: { current: TextContext };
@@ -334,12 +342,17 @@ function transmit(
   ctx: { current: TextContext },
   walk?: WalkStep,
   questionId?: string,
+  after?: SendOptions['after'],
 ): Promise<SendResult> {
   const state = store.getState();
   const game = state.game;
   if (game === null) {
     pump(store, lane);
     return Promise.resolve({ status: 'skipped', reason: 'no_game', message: 'No game is running.' });
+  }
+  if (after !== undefined && (after.session_id !== game.session_id || after.revision !== game.revision)) {
+    pump(store, lane);
+    return Promise.resolve({ status: 'skipped', reason: 'stale', message: 'The game changed.' });
   }
   const run = async (): Promise<SendResult> => {
     store.setState({ pendingCommand: command.command_type });
@@ -465,6 +478,7 @@ function pump(store: TableStore, lane: Lane): void {
       head.ctx,
       head.walk,
       head.questionId,
+      head.after,
     );
     void sent.then(head.resolve);
     break;
@@ -520,7 +534,7 @@ export function useSendCommand(): {
   const send = useCallback(
     async (command: GameCommand, options: SendOptions = {}): Promise<SendResult> => {
       const display = options.display ?? 'toast';
-      const { walk, questionId } = options;
+      const { walk, questionId, after } = options;
       if (walk === undefined) store.getState().endWalk();
       const lane = laneOf(store);
       if (store.getState().game === null) {
@@ -540,7 +554,7 @@ export function useSendCommand(): {
             reason: 'throttled',
             message: "You're acting too quickly.",
           };
-        return transmit(store, lane, commandKey(command), command, display, ctxRef, walk, questionId);
+        return transmit(store, lane, commandKey(command), command, display, ctxRef, walk, questionId, after);
       }
 
       const key = commandKey(command);
@@ -548,7 +562,7 @@ export function useSendCommand(): {
       const twin = lane.queue.find((waiting) => waiting.key === key);
       if (twin) return twin.promise;
       if (!busy && takeSendSlot(store))
-        return transmit(store, lane, key, command, display, ctxRef, walk, questionId);
+        return transmit(store, lane, key, command, display, ctxRef, walk, questionId, after);
       if (lane.queue.length >= MAX_QUEUED_COMMANDS) {
         const message = 'Several actions are still on their way.';
         if (display === 'toast') toast.info(message, { id: 'command-queue-full' });
@@ -564,6 +578,7 @@ export function useSendCommand(): {
         display,
         walk,
         questionId,
+        after,
         situation: situationOf(store, command.command_type),
         queuedAt: Date.now(),
         ctx: ctxRef,

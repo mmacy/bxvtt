@@ -992,14 +992,21 @@ export function buildBeats(events: readonly AnyEvent[], ctx: TextContext, option
   for (const event of events) {
     at = beatOf.get(event) ?? at;
     if (!options.includeReferee && event.visibility === 'referee') continue;
-    // A desertion that another beat tells applies at that beat, so the badge never comes before the words.
-    applies[beatOf.has(event) ? at : (desertionBeat(event, beats) ?? at)]?.push(event);
+    // What another beat tells applies at that beat, so the badge never comes before the words.
+    applies[beatOf.has(event) ? at : (toldByBeat(event, beats) ?? at)]?.push(event);
   }
   return beats.map((beat, i) => ({ ...beat, applies: applies[i] ?? [] }));
 }
 
-/** The first beat that tells the desertion an event repeats: the change of orders, or the deserter's removal. */
-function desertionBeat(event: AnyEvent, beats: readonly Beat[]): number | null {
+/**
+ * The first beat that tells what an event with no beat of its own repeats: a desertion, by the change of orders or the
+ * deserter's removal, or a member's exhaustion, by the party's.
+ */
+function toldByBeat(event: AnyEvent, beats: readonly Beat[]): number | null {
+  if (event.event_type === 'condition_gained' && event.condition === 'exhausted') {
+    const tired = beats.findIndex((beat) => beat.events.some((other) => other.event_type === 'exhaustion'));
+    return tired === -1 ? null : tired;
+  }
   if (event.event_type !== 'retainer_set' && event.event_type !== 'control_changed') return null;
   const found = beats.findIndex((beat) =>
     beat.events.some(

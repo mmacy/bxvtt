@@ -2,10 +2,11 @@
 import type { CommandResult, GameEntry, GameState } from '@bxvtt/shared/protocol';
 import { act, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { ShownGameProvider, ShownModeProvider, useGameMode, useHeldMode } from '@/app';
+import { ShownGameProvider, ShownModeProvider, useGameMode, useHeldMode, usePartyLight } from '@/app';
 import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable, type FakeApi } from '@/app/testing/renderWithTable';
 import { useCombatStage } from '@/app/combatStage';
+import { memberEffect } from '@/app/testing/views';
 import { EncounterPanel } from './EncounterPanel';
 import { resetCombatMemory } from './memory';
 import { buildBeats, firstOfRun, gapAtBeat, PACE, type AnyEvent } from './playback';
@@ -93,6 +94,10 @@ const entry = (
 const sent = (api: FakeApi) => api.sendCommand.mock.calls.map((call) => call[1]);
 const choices = () => screen.queryByRole('list', { name: 'Encounter actions' });
 
+function Light() {
+  return <p data-testid="light">{usePartyLight().text}</p>;
+}
+
 /** The panel as the stage shows it, for as long as the shown mode is the encounter. */
 function Host() {
   const mode = useHeldMode();
@@ -100,6 +105,7 @@ function Host() {
     <ShownModeProvider mode={mode}>
       <ShownGameProvider>
         <p data-testid="modes">{`${useGameMode()} ${mode}`}</p>
+        <Light />
         {mode === 'encounter' && <EncounterPanel />}
       </ShownGameProvider>
     </ShownModeProvider>
@@ -146,6 +152,30 @@ describe('a flight', () => {
     api.sendCommand.mockResolvedValue(answer(game, 'encounter.evade.no_food'));
     await run(api, snapshot);
     await waitFor(() => expect(choices()).toBeInTheDocument());
+    expect(sent(api)).toHaveLength(1);
+  });
+
+  it.each([
+    ['a friend has run on', (chased: GameState) => after(chased, 1, 40)],
+    [
+      'a save is back',
+      (chased: GameState) => ({
+        ...chased,
+        session_id: 'ses_restored',
+        game_number: (chased.game_number ?? 0) + 1,
+      }),
+    ],
+  ])('sends nothing more once %s, and the choices are back', async (_what, next) => {
+    const { snapshot, game } = met();
+    const chased = after(game, 1, 20);
+    const api = createFakeApi();
+    let arrive: (result: CommandResult) => void = () => {};
+    api.sendCommand.mockReturnValueOnce(new Promise((resolve) => (arrive = resolve)));
+    const { store } = await run(api, snapshot);
+    // The change comes on the table's connection before the answer to the flight does.
+    act(() => store.getState().receiveGame(next(chased)));
+    await act(async () => arrive(answer(chased)));
+    expect(await screen.findByRole('button', { name: 'Keep running' })).toBeInTheDocument();
     expect(sent(api)).toHaveLength(1);
   });
 
@@ -224,6 +254,30 @@ describe('the playback of a chase', () => {
     expect(screen.queryByText('The party escapes the chase.')).toBeNull();
     await user.click(skip);
     await waitFor(() => expect(screen.getByTestId('modes')).toHaveTextContent('exploring exploring'));
+  });
+
+  it('keeps a torch that burns out in the chase alight until the chase has played', async () => {
+    const { snapshot, game } = met(20);
+    const { store, user } = renderWithTable(<Host />, { snapshot, api: createFakeApi() });
+    const torch = memberEffect({
+      character_id: game.view.party[0]?.id ?? '',
+      kind: 'light',
+      light_source: 'torch',
+      remaining_rounds: 5,
+    });
+    const lit = { ...game, view: { ...game.view, effects: [torch] } };
+    act(() => store.getState().receiveGame({ ...lit, revision: game.revision + 1 }));
+    expect(screen.getByTestId('light')).toHaveTextContent('torch');
+    const over = after(lit, 2, null);
+    act(() => {
+      const events = [...rounds(20), ...escaped(22)];
+      store.getState().receive({ type: 'feed', entry: entry(snapshot, game, 2, 'wait', events) });
+      store.getState().receiveGame({ ...over, view: { ...over.view, effects: [] } });
+    });
+    const skip = await screen.findByRole('button', { name: 'Skip' });
+    expect(screen.getByTestId('light')).toHaveTextContent('torch');
+    await user.click(skip);
+    await waitFor(() => expect(screen.getByTestId('light')).toHaveTextContent('The party has no light.'));
   });
 
   it('gives the choices back when the chase stops early', async () => {

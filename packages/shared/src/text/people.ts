@@ -541,6 +541,7 @@ export function describePeople(event: PeopleEvent, entry: Entry, ctx: TextContex
  * - An accepted offer and a new retainer, which `retainer_hired` says.
  * - A change of orders or terms that comes with the member's change of kind or their desertion.
  * - A settlement that nobody stayed for, and an award to a member who keeps none of it.
+ * - A member's exhaustion after a chase, which one line says of the party.
  *
  * @param event - The event.
  * @param entry - Every event of its entry that the reader sees.
@@ -556,6 +557,10 @@ export function saidElsewhere(event: GameEvent | LooseEvent, entry: Entry): bool
       return typed.character_ids.length === 0;
     case 'xp_awarded':
       return typed.xp_share_pct === 0;
+    case 'condition_gained':
+      return (
+        typed.condition === 'exhausted' && entry.some((other) => other.code === 'encounter.exhaustion.gained')
+      );
     case 'control_changed':
       return typed.code === 'session.retainer.deserting'
         ? eventAbout(entry, 'member_removed', typed.character_id) !== undefined
