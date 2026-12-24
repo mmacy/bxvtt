@@ -120,7 +120,7 @@ function PersonTitle({ person }: { person: CompanyEntry }) {
 /** What stands at the end of a person's item: that they desert, their loyalty, or that they are a companion. */
 function personMeta(person: CompanyEntry, retainer: RetainerRecord | undefined) {
   if (retainer === undefined) return capitalizeFirst(kindPhrase(person) ?? '');
-  if (retainer.deserting)
+  if (person.deserting)
     return (
       <Badge tone="danger" icon="footprints">
         Deserting

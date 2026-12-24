@@ -150,7 +150,7 @@ export const TablePhase = z.enum(['lobby', 'playing', 'finished']);
 /** Where the table is: in its lobby, playing a game, or finished. */
 export type TablePhase = z.infer<typeof TablePhase>;
 
-/** How a `no_referee` game finished: `won` on victory, and `lost` when nobody is left to lead the party. */
+/** How a `no_referee` game finished: `won` on victory, and `lost` when nobody in the party stands. */
 export const GameResult = z.enum(['won', 'lost']);
 /** How a `no_referee` game finished. */
 export type GameResult = z.infer<typeof GameResult>;
