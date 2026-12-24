@@ -413,6 +413,89 @@ describe('FeedPanel', () => {
     expect(sheet.closest('li')?.textContent).toMatch(/^The party enters the priory on Corvane's Holm/);
   });
 
+  describe('the author’s line about the creatures the party meets', () => {
+    const LINE = 'Two keepers play dice.';
+    const met = (
+      seq: number,
+      revision: number,
+      session_id: string,
+      command_type = 'move_party',
+      description = LINE,
+    ): GameEntry =>
+      ({
+        seq,
+        created_at: '2026-11-22T05:40:00Z',
+        user_id: SAM,
+        visibility: 'everyone',
+        to: [],
+        kind: 'game',
+        command_type,
+        revision,
+        session_id,
+        messages: [],
+        events: [
+          {
+            code: 'encounter.started',
+            event_type: 'encounter_started',
+            visibility: 'player',
+            monster_name: 'keeper',
+            monster_name_plural: 'keepers',
+            count: 2,
+            distance_feet: 20,
+            description,
+          },
+        ],
+      }) as unknown as GameEntry;
+
+    /** The party in its room after it met the keepers twice, where the room has a line about them, or none. */
+    function afterMeetings(roomLine: string): Snapshot {
+      const snapshot = fixtureSnapshot('exploring', 'player');
+      const game = snapshot.game;
+      if (!game) throw new Error('No game in the fixture.');
+      const [x, y] = game.view.location.position ?? [];
+      for (const area of game.view.explored.flatMap((level) => level.areas))
+        if (area.cells.some((cell) => cell[0] === x && cell[1] === y)) area.groups_description = roomLine;
+      const last = snapshot.feed.entries.at(-1)?.seq ?? 0;
+      snapshot.feed.entries.push(
+        met(last + 1, game.revision, game.session_id),
+        met(last + 2, game.revision, game.session_id, 'approach'),
+        met(last + 3, game.revision, game.session_id),
+      );
+      return snapshot;
+    }
+    const told = () => screen.queryAllByText(LINE).map((text) => text.closest('li')?.textContent);
+
+    it('follows the first meeting alone, once the room no longer shows it', () => {
+      const { unmount } = renderWithTable(<Story />, { snapshot: afterMeetings(LINE) });
+      expect(told()).toEqual([]);
+      unmount();
+      renderWithTable(<Story />, { snapshot: afterMeetings('The keepers listen.') });
+      expect(told()).toEqual([expect.stringMatching(/^The party meets 2 keepers, 20 feet away\..*dice\.$/)]);
+    });
+
+    it('waits for the game that the entry belongs to', () => {
+      const snapshot = afterMeetings('');
+      const { game } = snapshot;
+      if (!game) throw new Error('No game in the fixture.');
+      snapshot.feed.entries = [met(900, game.revision + 1, game.session_id)];
+      renderWithTable(<Story />, { snapshot });
+      expect(told()).toEqual([]);
+    });
+
+    it('is in a phone’s story while the room has it, because the story covers the room', () => {
+      narrowWindow();
+      renderWithTable(<Story />, { snapshot: afterMeetings(LINE) });
+      expect(told()).toHaveLength(1);
+    });
+
+    it('is found by a search while the room has it', async () => {
+      const { user } = renderWithTable(<Story />, { snapshot: afterMeetings(LINE) });
+      await user.click(screen.getByRole('button', { name: 'Search the story' }));
+      await user.type(screen.getByRole('searchbox', { name: 'Search the story' }), 'play dice');
+      expect(document.querySelectorAll('li [data-adventure-words] mark')).toHaveLength(1);
+    });
+  });
+
   it("heads a lone place's text with its name, and leaves out a place with no text", () => {
     renderWithTable(<Story />, { snapshot: arrivedSnapshot(arrival('  ', UNDERCROFT, '')) });
     const [sheet] = sheets();

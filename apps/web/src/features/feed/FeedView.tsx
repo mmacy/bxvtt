@@ -30,6 +30,8 @@ export interface FeedView {
   roomNames: (room: RoomRef) => string | null;
   /** The key of the room whose text the page column shows above the story, or `null`. */
   roomAbove: string | null;
+  /** The author's line about the creatures of a meeting, for the entry that tells it, or `null`. */
+  meetingText: (entry: GameEntry) => string | null;
   memberOf: (userId: string | null | undefined) => Member | null;
   /** Whether a roll arrived while the reader watched, so it should tumble. */
   animate: (seq: number) => boolean;

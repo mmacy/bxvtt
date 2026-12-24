@@ -358,8 +358,8 @@ export function buildRows(entries: readonly FeedEntry[], options: RowOptions): F
 
 /** What {@link estimateRowHeight} needs to know beyond the row. */
 export interface EstimateOptions {
-  /** The room texts that show open in an entry's room lines, such as those a search opens. */
-  openRoomTexts?: (entry: GameEntry) => readonly string[];
+  /** The author's texts that show under an entry's lines: of a room, or about the creatures the party meets. */
+  openTexts?: (entry: GameEntry) => readonly string[];
   /** Whether a command has a heading with who gave it. Defaults to `true`. */
   headed?: boolean;
 }
@@ -388,7 +388,7 @@ export function estimateRowHeight(row: FeedRow, options: EstimateOptions = {}): 
         row.parts.reduce((sum, part) => {
           if (part.kind === 'steps') return sum + 26;
           const lines = Math.max(1, Math.ceil(part.entry.events.length * 0.7)) * 24;
-          const rooms = (options.openRoomTexts?.(part.entry) ?? []).reduce(
+          const rooms = (options.openTexts?.(part.entry) ?? []).reduce(
             (total, text) => total + roomDetailHeight(text),
             0,
           );

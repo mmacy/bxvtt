@@ -10,7 +10,14 @@ import { contextFromPlayerView } from '@bxvtt/shared/text';
 import { act, screen, waitFor } from '@testing-library/react';
 import type { UserEvent } from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { COMMANDS_PER_SECOND, ShortcutLayer, useActionLine, useSendCommand } from '@/app';
+import {
+  COMMANDS_PER_SECOND,
+  ShortcutLayer,
+  placeText,
+  useActionLine,
+  usePlaceNews,
+  useSendCommand,
+} from '@/app';
 import { takeSendSlot } from '@/app/commands';
 import { announceNotice } from '@/app/table/session';
 import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
@@ -33,7 +40,9 @@ import { useWalk } from './useWalk';
  */
 const HALL: Square[] = [0, 1, 2, 3, 4, 5].map((x) => [x, 0]);
 
-function hall(options: { at?: number; open?: boolean; store?: boolean } = {}): GameState['view'] {
+function hall(
+  options: { at?: number; open?: boolean; store?: boolean; line?: string } = {},
+): GameState['view'] {
   const door = {
     kind: 'door' as const,
     door_open: options.open ?? false,
@@ -49,6 +58,11 @@ function hall(options: { at?: number; open?: boolean; store?: boolean } = {}): G
     description: `The text of ${name}.`,
     cells: cells.map(([x, y]) => [x, y]),
     trap_state: null,
+    groups:
+      id === 'store' && options.line !== undefined
+        ? [{ label: 'keeper', label_plural: 'keepers', count: 2, stance: 'indifferent' }]
+        : [],
+    groups_description: options.line ?? '',
   });
   const level = {
     dungeon_id: 'pit',
@@ -296,6 +310,7 @@ describe('a walk', () => {
     useLoreStore.setState({ byTable: {} });
     useActionLine.setState({ notice: null, hint: null });
     useMapFeedback.setState({ message: null });
+    usePlaceNews.getState().clear();
   });
 
   function Walker({ to }: { to: Place }) {
@@ -500,6 +515,19 @@ describe('a walk', () => {
     await walk();
     await over();
     expect(at()).toBe(1);
+  });
+
+  it.each([
+    ['walks on past a calm group that the party has left', 'Two keepers play dice.', 5],
+    ['stops in the room when the group reads differently', 'The keepers listen at the window.', 4],
+  ])('%s', async (_name, left, end) => {
+    const { store, walk, over, at } = setup({ line: 'Two keepers play dice.' });
+    const session = store.getState().game?.session_id ?? '';
+    const last = placeText(hall({ at: 4, line: left }));
+    act(() => usePlaceNews.getState().observe(store.getState().tableId, session, last));
+    await walk();
+    await over();
+    expect(at()).toBe(end);
   });
 
   it('names who stopped it or acted first, and says nothing of a walk that is over', async () => {

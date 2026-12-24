@@ -60,6 +60,21 @@ export async function gameInThePriory(setup: Omit<GameSetup, 'adventure'>): Prom
   return { ...started, game };
 }
 
+/** The Toll Road, whose rooms have calm groups, and a trap that carries the party away (see `apps/server/test/fixtures`). */
+export function tollRoad(): AdventureDocument {
+  const file = 'apps/server/test/fixtures/toll-road.adventure.json';
+  return JSON.parse(readFileSync(resolve(REPO_ROOT, file), 'utf8')) as AdventureDocument;
+}
+
+/** Starts a game with no referee of The Toll Road, with the party at the start of the road. */
+export async function gameOnTheRoad(setup: Omit<GameSetup, 'adventure'>): Promise<StartedGame> {
+  const { client } = setup.starter;
+  const { adventure } = await client.addPlayableAdventure(tollRoad());
+  const started = await startGameWithNoReferee({ ...setup, adventure: adventure.id });
+  const game = await enterDungeon(client, started.tableId, 'toll');
+  return { ...started, game };
+}
+
 /** The Reed Landing, whose things have several uses, prices, and a use that is hidden (see `apps/server/test/fixtures`). */
 export function reedLanding(): AdventureDocument {
   const file = 'apps/server/test/fixtures/reed-landing.adventure.json';
