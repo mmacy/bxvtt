@@ -14,12 +14,16 @@ export interface CoverProps {
   name: ReactNode;
   /** The party line under the name, such as "For 3 to 6 characters of level 1". Leave it out when there is none. */
   line?: string;
+  /** The adventure's size under the party line, such as "A medium adventure". Leave it out when it isn't known. */
+  sizeLine?: string;
+  /** The author's own credit under the name. Leave it out when the file has none. */
+  credit?: string;
   /**
    * The address of the cover's image. Without one, or when it doesn't load, the cover is a plate: a sheet of parchment
-   * with the name and the party line.
+   * with the name and the lines.
    */
   image?: string | null;
-  /** Called when the image doesn't load, so you can take away the name and the party line you show beside an image. */
+  /** Called when the image doesn't load, so you can take away the name and the lines you show beside an image. */
   onImageError?: () => void;
   /** Defaults to `md`. Below 720 px of window width, `md` and `lg` become bands across their container. */
   size?: CoverSize;
@@ -27,18 +31,20 @@ export interface CoverProps {
   headingLevel?: 1 | 2 | 3 | 4 | 'none';
   /** The id of the name on the plate, for `aria-labelledby`. */
   nameId?: string;
-  /** The id of the party line on the plate, for `aria-describedby`. */
+  /** The id of the party line and the size on the plate, for `aria-describedby`. */
   lineId?: string;
   className?: string;
 }
 
 /**
- * An adventure's cover. The plate says the name and the party line, so don't repeat them beside it. An image says
+ * An adventure's cover. The plate says the name, the credit, the party line, and the size, so don't repeat them beside it. An image says
  * neither, and a screen reader skips it, so show both as text beside the image.
  */
 export function Cover({
   name,
   line,
+  sizeLine,
+  credit,
   image,
   onImageError,
   size = 'md',
@@ -67,11 +73,13 @@ export function Cover({
       <Name id={nameId} className={styles.name}>
         {name}
       </Name>
+      {credit && <p className={styles.credit}>{credit}</p>}
       <span className={styles.rule} aria-hidden="true" />
-      {line && (
-        <p id={lineId} className={styles.line}>
-          {line}
-        </p>
+      {(line || sizeLine) && (
+        <div id={lineId} className={styles.lines}>
+          {line && <p>{line}</p>}
+          {sizeLine && <p>{sizeLine}</p>}
+        </div>
       )}
     </Parchment>
   );

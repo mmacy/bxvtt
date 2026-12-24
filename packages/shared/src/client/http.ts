@@ -1067,14 +1067,14 @@ export class BxvttClient {
 
   /**
    * Lists the adventures that the user can start a game with no referee from: their own, newest first, and then the
-   * server's. Without a token, only the server's.
+   * server's. Without a token, only the server's. No adventure in the list has its licence.
    */
   listPlayableAdventures(): Promise<PlayableAdventureList> {
     return this.request('GET', '/api/adventures');
   }
 
   /**
-   * Reads one adventure from {@link BxvttClient.listPlayableAdventures}.
+   * Reads one adventure from {@link BxvttClient.listPlayableAdventures}, with its licence.
    *
    * @param adventureId - The adventure's `id` from the list.
    */

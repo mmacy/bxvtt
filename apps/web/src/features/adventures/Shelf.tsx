@@ -1,9 +1,10 @@
-import type { PlayableAdventure } from '@bxvtt/shared/protocol';
+import type { ListedAdventure } from '@bxvtt/shared/protocol';
 import { useEffect, useRef, useState } from 'react';
 import { Link as RouterLink, useLocation, useNavigate } from 'react-router-dom';
 import { getApi, useIdentity } from '@/app';
 import { partyRecommendation } from '@/features/lobby/partyLine';
 import { AdventureCard, Badge, Banner, Button, EmptyState, Skeleton, cx, toast } from '@/ui';
+import { sizeLine } from './About';
 import { addProblem, readAdventureFile, type AdventureProblem } from './addProblems';
 import { adventurePath } from './paths';
 import { ProblemBanner } from './ProblemBanner';
@@ -159,7 +160,7 @@ export function Shelf({ playing, titlesPage = false }: ShelfProps) {
 }
 
 interface ShelfCardProps {
-  adventure: PlayableAdventure;
+  adventure: ListedAdventure;
   playing: boolean;
   headingLevel: 2 | 3;
 }
@@ -170,6 +171,8 @@ function ShelfCard({ adventure, playing, headingLevel }: ShelfCardProps) {
     <AdventureCard
       name={adventure.name}
       line={partyRecommendation(adventure) ?? undefined}
+      sizeLine={sizeLine(adventure)}
+      credit={adventure.author.trim() || undefined}
       description={adventure.description}
       link={<RouterLink to={adventurePath(adventure.id)} />}
       headingLevel={headingLevel}
