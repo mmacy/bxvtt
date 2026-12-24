@@ -24,6 +24,8 @@ This version needs `bxapi` 0.25.0 or later, which runs `osrlib` 2.38.0 or later.
 
 ### Changed
 
+- **New characters come from the town in a game with no referee (`@bxvtt/web`, `@bxvtt/server`):** **Add a character** rolls ability scores, and then you choose a name, a class, and an alignment. The character arrives with coin and no gear, and each roll takes time in the game. Before, you could add a ready-made character or a character you had made earlier. You can still do both before the adventure begins.
+- **Leave in town replaces Retire and Remove from party in a game with no referee (`@bxvtt/web`, `@bxvtt/server`):** It's in the menu on a character's sheet while the party is in town. The character leaves for good with everything they carry, except what the party still needs. You no longer choose who takes the belongings, and a dead character stays in the party until it's in town.
 - **A retainer can take over for an employer turned to stone (`@bxvtt/web`, `@bxvtt/server`):** Before, the employer had to be dead.
 - **The party pays for equipment (`@bxvtt/web`):** The buyer pays first, and then the rest of the party in marching order. The feed says who paid. The outfitter refuses a purchase only when the whole party doesn't have the coins, so it no longer offers **Give coins**.
 - **Your characters' things stay yours in a game with friends and no referee (`@bxvtt/web`, `@bxvtt/server`):** Anyone who could act for the party could sell every gem and piece of jewellery, give a whole treasure to any member, and have any caster hold a door shut during a flight. Now each of these needs someone who gives that member's orders. Friends can still do it for a person who is away.
@@ -33,6 +35,7 @@ This version needs `bxapi` 0.25.0 or later, which runs `osrlib` 2.38.0 or later.
   - **Players' copies of events:** `redactEvent` also empties `use_id`, `modifier_id`, and, for a companion whose sheet is hidden, `manual`.
   - **The rule `referee`:** A new game with no referee has `absent`, and every other game has `present`, including a game with no referee that began on an earlier version. Read a table's `kind` to learn whether it has a referee. A request to change the rule in a game with no referee gets 403 `referee_required`.
   - **Who gives orders:** `orderSeat` reads `ordered_by` from the player view. In a game with no referee, `take_treasure`, `evade`, and `use_feature` in `GameState.commands` have a `member_field`, and `sell_treasure` needs the orders of every member who carries the goods. `commandOrders`, `rulingOnMember`, and `rulingOnCommand` in `@bxvtt/shared/protocol` have the rules.
+  - **Members in a game with no referee:** Send `roll_recruit`, `enrol_recruit`, and `leave_behind` as commands. `POST /api/tables/{table_id}/game/members` and `POST /api/tables/{table_id}/game/members/{member_id}/remove` answer 403 `referee_required` there, and `POST /api/tables/{table_id}/roster` answers 409 `game_active` during the game. The route `POST /api/tables/{table_id}/game/members/roll`, `RollMemberRequest`, `BxvttClient.rollGameMember`, the problem reason `follower`, and the problem field `member_kind` are gone.
   - **The start hour:** `clockStartHour` is gone from `@bxvtt/shared/text`. Read `start_hour` from the player view.
 
 ## [0.25.0] - 2026-12-23

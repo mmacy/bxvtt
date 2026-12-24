@@ -1,12 +1,10 @@
 import { joinList, sessionModeWhen } from '@bxvtt/shared/text';
 import { useRef, useState } from 'react';
 import {
-  mayDecideFor,
   useGameMode,
   useIsReferee,
   useNoReferee,
   useParty,
-  usePermissionContext,
   usePlayerView,
   useTableDetail,
   useTableUi,
@@ -54,14 +52,13 @@ function leavingText(name: string, dead: boolean, retainers: readonly string[], 
 /**
  * The sheet header's **Retire** button for a living player character, or **Remove from party** for anyone who is dead,
  * and the dialog that confirms it and says who takes the belongings. It shows to the person who gives the orders and to
- * a referee. After the member leaves, the sheet closes and focus moves to the party panel's **Marching order** heading.
+ * a referee, at a table with a referee. After the member leaves, the sheet closes and focus moves to the party panel's **Marching order** heading.
  *
  * @param person - The person the sheet shows.
  */
 export function RetireMember({ person }: { person: CompanyEntry }) {
   const referee = useIsReferee();
   const noReferee = useNoReferee();
-  const permission = usePermissionContext();
   const mode = useGameMode();
   const party = useParty();
   const view = usePlayerView();
@@ -73,9 +70,8 @@ export function RetireMember({ person }: { person: CompanyEntry }) {
   const [refusal, setRefusal] = useState<string | null>(null);
   const keepOpen = useRef(false);
 
-  // In a game with no referee, anyone takes out a member whom nobody plays.
-  const mayRemove = person.yours || (noReferee && mayDecideFor(permission, person.id).allowed);
-  if (mode === null || (!referee && !mayRemove)) return null;
+  // In a game with no referee, a person leaves a member in town from the sheet's menu.
+  if (mode === null || noReferee || (!referee && !person.yours)) return null;
 
   const { name, dead } = person;
   // bxapi takes a member's retainers out with them, the dead ones too, so none of them can take the belongings.

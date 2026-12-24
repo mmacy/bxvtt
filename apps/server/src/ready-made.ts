@@ -11,25 +11,17 @@ import { applyKit, classMagic, pickOne, pickSome, suggestName } from '@bxvtt/sha
 import type { MagicClass, Random } from '@bxvtt/shared/creation';
 import type {
   CharacterPreview,
-  CommandResult,
   RosterEntry,
   StoredCharacter,
   TableDetail,
   User,
 } from '@bxvtt/shared/protocol';
-import {
-  CharacterChoices,
-  LIMITS,
-  RollAgainRequest,
-  RollMemberRequest,
-  RollPartyRequest,
-} from '@bxvtt/shared/protocol';
-import { sessionModeWhen } from '@bxvtt/shared/text';
+import { CharacterChoices, LIMITS, RollAgainRequest, RollPartyRequest } from '@bxvtt/shared/protocol';
 import { rollingTooFast } from './auth';
 import { BxapiProblem, callBxapi } from './bxapi';
 import { checkSeed } from './characters';
 import type { Context } from './context';
-import { ApiError, notFound, parseBody } from './errors';
+import { notFound, parseBody } from './errors';
 import type { RecordedRules } from './rulesets';
 import { creationRulesOf } from './rulesets';
 import { playedBy } from './game/authority';
@@ -200,63 +192,6 @@ export class ReadyMadeParties {
     });
   }
 
-  /**
-   * Makes one ready-made character and adds it to a game in town. When the game doesn't take the character, the
-   * character goes.
-   *
-   * @param tableId - The game's table ID.
-   * @param user - The person who plays the character.
-   * @param request - The revision of the state the person acted on.
-   * @param requestId - The request ID, for bxapi's log.
-   * @returns What the game answered, as for a character that a person brings.
-   * @throws ApiError `no_game` before the start, `forbidden` outside town or when the roster is full,
-   *   `revision_conflict`, `party_invalid` when the party is full, or a bxapi failure.
-   */
-  async join(
-    tableId: string,
-    user: User,
-    request: RollMemberRequest,
-    requestId: string,
-  ): Promise<CommandResult> {
-    const { tables, game, characters } = this.ctx;
-    this.ctx.away.ordered(tableId, user.id);
-    const character = await game.lockedOrder(tableId, user.id, request.game_number, async () => {
-      tables.requireMember(tableId, user);
-      const live = await game.require(tableId);
-      game.checkRevision(live, request.expected_revision, user.id);
-      if (live.mode !== 'town') {
-        throw new ApiError('forbidden', `You can't add a party member ${sessionModeWhen(live.mode)}.`);
-      }
-      tables.checkRosterRoom(tableId);
-      const { party, companions } = live.view;
-      const living = party.filter((member) => !member.conditions.includes('dead'));
-      const { names } = this.companyOf(tableId, tables.roster(tableId));
-      const company = {
-        classIds: living.map((member) => member.class_id),
-        names: [...names, ...[...party, ...companions].map((member) => member.name)],
-      };
-      return this.make(tableId, user, company, diceFor(request.seed), requestId);
-    });
-    // `addMember` takes the lock itself and checks everything again.
-    try {
-      return await game.addMember(
-        tableId,
-        user,
-        'player',
-        {
-          character_id: character.id,
-          expected_revision: request.expected_revision,
-          game_number: request.game_number,
-        },
-        requestId,
-      );
-    } finally {
-      // A character that the game took is on the roster.
-      const joined = tables.roster(tableId).some((entry) => entry.character_id === character.id);
-      if (!joined) await characters.discardReadyMade(character.id);
-    }
-  }
-
   /** Checks that a member asks, and that the game hasn't started. */
   private requireGathering(tableId: string, user: User): void {
     this.ctx.tables.requireMember(tableId, user);
@@ -289,7 +224,7 @@ export class ReadyMadeParties {
     company: Company,
     dice: Dice,
     requestId: string,
-    place: (character: StoredCharacter) => void = () => undefined,
+    place: (character: StoredCharacter) => void,
   ): Promise<StoredCharacter> {
     // A person can leave while the server makes their party.
     this.ctx.tables.requireMember(tableId, user);
@@ -482,14 +417,5 @@ export function registerReadyMadeRoutes(app: FastifyInstance, ctx: Context): voi
     const body = parseBody(RollAgainRequest, request);
     checkSeed(ctx.config.allowGameSeeds, body.seed);
     return readyMade.rollAgain(tableId, user, body, request.id);
-  });
-
-  app.post('/api/tables/:tableId/game/members/roll', async (request) => {
-    const { tableId } = TableParams.parse(request.params);
-    const user = ctx.auth.user(request);
-    requireGame(tableId, user);
-    const body = parseBody(RollMemberRequest, request);
-    checkSeed(ctx.config.allowGameSeeds, body.seed);
-    return readyMade.join(tableId, user, body, request.id);
   });
 }

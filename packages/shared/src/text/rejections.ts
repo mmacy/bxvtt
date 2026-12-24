@@ -664,7 +664,11 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
   'party.leave_behind.employs_retainers': '{character|member} employs {retainers|members}.',
   // The member can be dead, so the sentence is about the others.
   'party.leave_behind.last_player_character': 'The party has no other player character standing.',
-  'party.leave_behind.still_standing': '{character|member} is still standing.',
+  // A player character who stands can be left in town, so standing alone isn't the cause.
+  'party.leave_behind.still_standing': [
+    { is: { kind: 'retainer' }, text: '{character|member} is a retainer and still stands.' },
+    { text: '{character|member} is a companion and still stands.' },
+  ],
   'party.leave.not_companion': [
     { is: { kind: 'retainer' }, text: '{character|member} is a retainer now, not a companion.' },
     { text: '{character|member} is a player character now, not a companion.' },

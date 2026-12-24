@@ -105,7 +105,7 @@ When a referee sends a command for a member whom only a referee orders, the play
 
 Seats change with the party. `offer_retainer`, `join_party`, and a retainer who quits or deserts change no seat. When `promote_retainer` makes a retainer a player character, the user who gave the retainer's orders gets the new character's seat, and the feed has a `seat_changed` notice with no actor. A stored character whom a referee makes a retainer loses the seat, and the server remembers who played them in case the member becomes a player character again. A save records all of this, and a restore puts it back.
 
-Two referee commands have their own routes, where the server sends the command for a player after it checks the player's request. Each route parses its body with a zod schema from `@bxvtt/shared/protocol`, and the server sends nothing to `bxapi` for a request it refuses:
+At a table with a referee, two referee commands have their own routes, where the server sends the command for a player after it checks the player's request. Each route parses its body with a zod schema from `@bxvtt/shared/protocol`, and the server sends nothing to `bxapi` for a request it refuses:
 
 | Route | Command | A referee may | A player may |
 | --- | --- | --- | --- |
@@ -113,6 +113,14 @@ Two referee commands have their own routes, where the server sends the command f
 | `POST /api/tables/{t}/game/members/{member_id}/remove` | `remove_member` | Remove any member. | Remove only a player character in their own seat, in `town`, or a dead member whose orders they gave, in `town` or `exploring`. |
 
 A player can't remove a living retainer or companion with this route. A retainer leaves with `dismiss_retainer`.
+
+In a game with no referee, both routes answer `403 referee_required`, and the server never sends `bxapi` a referee command at a person's request. A person sends the play commands `roll_recruit`, `enrol_recruit`, and `leave_behind` instead, in `town`:
+
+- **Who may send them:** anyone who is here may send `roll_recruit` and `enrol_recruit`, including a person with no living character. `leave_behind` needs the person who gives the member's orders, or anyone here when the member has no player. Nobody sends it for a player who is away.
+- **Who plays the new character:** `bxapi` has one set of ability scores for the whole party and doesn't record who asked for it. The server gives the seat to the person who sent `enrol_recruit`, from the ID in the `member_added` event, before it stores the event. No stored character stands behind the new member, so the member isn't on the roster.
+- **Two people at once:** everyone sees the same scores in `PlayerView.town_recruit`, and a new roll replaces them. A command that names an older `expected_revision` gets `409 revision_conflict`, so nobody adds a character with scores that they didn't see.
+
+A game that began on an earlier version of `bxapi` works the same way. At a table with a referee, the server refuses the three commands from a player with `403 referee_command`.
 
 A player's request for another user's stored character gets `404 not_found`, the same answer as for a character that doesn't exist. `bxapi` still decides legality within those limits, such as a full party, a wrong mode for a referee, or a member who carries an item the adventure needs.
 
@@ -216,7 +224,6 @@ Every member is a player, so what a member may do depends on the characters they
 | Who gives a member's orders? | `checkMayOrder` | The user in the seat that `orderSeat` names. Any member of the game when the seat is empty, or when `orderSeat` returns `null`, as it does for a companion when a newer game has no player character left. While the seat's user is [away](#people-who-are-away), any member who is present. |
 | Who acts for the party? | `checkMayActForParty` | Anyone who may give the orders of at least one living party member, including someone who stands in for a player who is away. |
 | Who takes control of a companion, dismisses a retainer, or leaves a member behind? | `checkMayDecideFor` | The member's player, or any member of the game when the member has no player. Nobody does it in place of a player who is away. |
-| Who takes a member out of the party? | `checkMayRemoveMember` | The member's player, or any member of the game when the character has no player. The limits on where and when are the same as at a refereed table. |
 | Who gives a character to someone? | `checkMayHandOver` | The character's player gives it to another member of the game. When it has no player, any member takes it for themselves. |
 | Who manages the game? | `checkMayManage` | Any member with a character on the roster starts the game. Before the start, any member changes the rules and the order of the roster. Any member replaces the invite code at any time. Only the starter removes a person or deletes the game. |
 
@@ -224,10 +231,11 @@ Every member is a player, so what a member may do depends on the characters they
 
 - **A command that orders members** comes from someone who may give the orders of every member it orders. `sell_treasure` orders the members who carry the goods. `take_treasure`, `evade`, and `use_feature` order the member they name.
 - **A command that names nobody** comes from anyone who acts for the party.
+- **`roll_recruit` and `enrol_recruit`** come from anyone who is here, including a person with no living character.
 - **`search` and `parley`** come from anyone who acts for the party, and may name any member.
 - **`purchase_healing`** comes from anyone who acts for the party, or from the person who gives the patient's orders.
 - **`end_tactical_turn` with no member** ends every turn that is due, and comes from anyone who acts for the party.
-- **A command whose `kind` is `referee`** comes from nobody. `bxapi` would accept one, because the server's key may send any command, so the server refuses it with `referee_command`.
+- **A command whose `kind` is `referee`** comes from nobody. `bxapi` would accept one, because the server's key may send any command, so the server refuses it with `referee_command`. `apps/server/test/no-referee-privacy.test.ts` calls every route and checks that none of them sends `bxapi` a referee command.
 
 `apps/server/test/command-senders.test.ts` has a row for every play command and checks who may send it in both kinds of game with no referee and at a refereed table. It fails when `bxapi` adds a play command or changes whose order one is.
 
@@ -235,8 +243,8 @@ Other requests follow these rules:
 
 - **Rules:** a member may change `ruleset`, `ability_score_rerolls`, and `sub_par_restart` until the game starts. The other settings and the name never change, and nobody changes the rules after the start.
 - **Characters before the start:** the roster entry's `owner_user_id` is the user who plays the character. `PUT /api/tables/{table_id}/roster/{entry_id}/player` changes it. An entry whose owner has left the game has no player.
-- **Characters during the game:** `PUT /api/tables/{table_id}/game/seats/{member_id}` changes the seat. A retainer or a companion takes orders from the seat of the character it follows, so it goes with that character. A user who brings a stored character into a game in progress plays it.
-- **Ready-made characters:** any member may fill the party before the start, or roll one character for themselves in `town` during play, and plays the characters they roll. A member may replace the ready-made characters that they play or that have no player. See [Ready-made parties](#ready-made-parties).
+- **Characters during the game:** `PUT /api/tables/{table_id}/game/seats/{member_id}` changes the seat. A retainer or a companion takes orders from the seat of the character it follows, so it goes with that character. A person who adds a new character in town plays it. A stored character can't join a game in progress.
+- **Ready-made characters:** any member may fill the party before the start, and plays the characters they roll. A member may replace the ready-made characters that they play or that have no player. See [Ready-made parties](#ready-made-parties).
 - **Deleting a character:** the person who made a stored character can't delete it while another person plays it in the game.
 - **Sheets:** any member may read the stored character behind each roster entry with `GET /api/characters/{character_id}`.
 - **Saves:** any member saves. The user who made a save renames or deletes it, and any member may once that user has left. Any member may also rename or delete an autosave, because `created_by` is `null`.

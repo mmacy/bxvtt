@@ -5,7 +5,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { describeProblem, type ClassDetail, type EquipmentDetail } from '@/app';
 import { createFakeApi } from '@/app/testing/renderWithTable';
 import catalog from './__fixtures__/catalog.json';
-import { characterNameProblem, continueBlock, type ContinueFacts } from './CharacterWizard';
+import { characterNameProblem } from './characterName';
+import { continueBlock, type ContinueFacts } from './CharacterWizard';
 import { autoEquip } from './OutfitStep';
 import {
   draftKey,

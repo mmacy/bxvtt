@@ -8,6 +8,7 @@
  * flight waits its turn, and a repeatable input such as a held key is dropped instead.
  */
 import { isProblem } from '@bxvtt/shared/client';
+import type { RecruitView } from '@bxvtt/shared/bxapi';
 import type {
   ActedFirst,
   CommandResult,
@@ -207,6 +208,18 @@ interface Situation {
   cell: string | null;
   /** Whether bxapi listed the command as legal. */
   legal: boolean;
+  /** The ability scores of the character who waits in town, or `null` when nobody waits. */
+  recruit: string | null;
+}
+
+/**
+ * Tells one character who waits in town from the next by their dice, or `null` when nobody waits. The game service gives a
+ * recruit no ID.
+ *
+ * @param recruit - `PlayerView.town_recruit`.
+ */
+export function recruitKey(recruit: RecruitView | null | undefined): string | null {
+  return recruit == null ? null : JSON.stringify(recruit.ability_rolls);
 }
 
 function situationOf(store: TableStore, commandType: string): Situation {
@@ -220,6 +233,7 @@ function situationOf(store: TableStore, commandType: string): Situation {
         ? `${location.dungeon_id}:${location.level_number}:${location.position?.join(',') ?? ''}`
         : null,
     legal: game?.commands.some((command) => command.command_type === commandType) ?? false,
+    recruit: recruitKey(game?.view.town_recruit),
   };
 }
 
@@ -247,6 +261,9 @@ function staleReason(command: GameCommand, then: Situation, now: Situation, ctx:
   if (then.legal && !now.legal) return "it's no longer available";
   if (now.cell !== then.cell && PLACE_FIELDS.some((field) => field in command))
     return 'the party moved first';
+  // The person chose for one set of scores, and a friend's roll replaced them.
+  if (command.command_type === 'enrol_recruit' && now.recruit !== then.recruit)
+    return 'the situation changed';
   return null;
 }
 
