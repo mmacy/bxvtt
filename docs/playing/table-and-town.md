@@ -80,6 +80,8 @@ A card at the top of the stage, or of the page in town, tells everyone when a co
 
 ### Bring in or retire a character
 
+This section is for tables with a referee. In a game with no referee, you [add a new character](play-with-no-referee.md#add-a-character-in-town) or [leave one in town](play-with-no-referee.md#leave-a-character-in-town).
+
 Every member of the table has a button under the marching order to bring in one of their own characters. Its dialog lists your characters that aren't on the table's roster, and **Create a character** in the dialog makes a new one.
 
 - **In town,** the button reads **Add a character**. Choose a character and select **Add to party**, and the character joins at the back of the marching order, in your seat. The button is unavailable while the party is full (see [When the party is full](#when-the-party-is-full)).

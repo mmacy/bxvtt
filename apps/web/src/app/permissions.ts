@@ -26,11 +26,12 @@ import {
   orderedBy,
   orderSeat,
   partyIsFull,
-  rulingForParty,
+  rulingOnPartyCommand,
   rulingOnLasting,
   rulingOnMember,
   rulingOnOrder,
   SELL_TREASURE,
+  type AskedOrder,
   type AwayPerson,
   type GameState,
   type OrderRuling,
@@ -194,6 +195,27 @@ function othersMember(ctx: PermissionContext, game: GameState, player: string, m
 }
 
 /**
+ * The friend whom the user can ask for an order to a member, in a game with no referee: the one who is here and gives the
+ * member's orders. Nobody is asked for a member whom the user orders or stands in for, or by someone who can't act for
+ * the party or stepped away.
+ *
+ * @param ctx - The permission context.
+ * @param commandType - The order, which must be one that the game has now.
+ * @param memberId - The party member.
+ * @returns The friend's user ID, or `null`.
+ */
+export function friendToAsk(
+  ctx: PermissionContext,
+  commandType: AskedOrder['command_type'],
+  memberId: string,
+) {
+  const { game } = ctx;
+  if (ctx.noReferee !== true || game === null || !canSendCommand(ctx, commandType).allowed) return null;
+  const ruling = rulingOnOrder(ordersQuestion(ctx, game), memberId, false);
+  return !ruling.allowed && ruling.because === 'played' ? ruling.playerId : null;
+}
+
+/**
  * Whether the user may decide something about a member that lasts, such as letting a retainer go: they give the member's
  * orders or, in a game with no referee, nobody plays the member. Standing in for a player who is away isn't enough.
  *
@@ -216,9 +238,12 @@ function mayOrderInGame(
   return permissionOf(ctx, game, rulingOnMember(ordersQuestion(ctx, game), commandType, memberId), memberId);
 }
 
-/** {@link canActForParty} in a game with no referee: anyone who may give a living member's orders. */
-function mayActInGame(ctx: PermissionContext, game: GameState): Permission {
-  return permissionOf(ctx, game, rulingForParty(ordersQuestion(ctx, game)));
+/**
+ * {@link canActForParty} in a game with no referee: anyone who may give a living member's orders, and for a command that
+ * brings a new character, anyone who is here.
+ */
+function mayActInGame(ctx: PermissionContext, game: GameState, commandType = ''): Permission {
+  return permissionOf(ctx, game, rulingOnPartyCommand(ordersQuestion(ctx, game), commandType));
 }
 
 /**
@@ -353,7 +378,7 @@ export function canSendCommand(
         (command.member_field !== null || commandType === SELL_TREASURE)
       )
         return mayOrderInGame(ctx, game, commandType, memberId);
-      return canActForParty(ctx, phrase);
+      return ctx.noReferee === true ? mayActInGame(ctx, game, commandType) : canActForParty(ctx, phrase);
   }
 }
 

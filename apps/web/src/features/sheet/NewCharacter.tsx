@@ -1,0 +1,439 @@
+import type { Rejection } from '@bxvtt/shared/bxapi';
+import { RECRUIT_COMMANDS } from '@bxvtt/shared/protocol';
+import { abilityLabel, classLabel, describeRejectionsText, spellName } from '@bxvtt/shared/text';
+import { useId, useRef, useState } from 'react';
+import {
+  GAME_CHANGED,
+  recruitKey,
+  useAlone,
+  useAuthors,
+  useCanSend,
+  usePlayerView,
+  useRuleTable,
+  useSendCommand,
+  useSpellCatalog,
+  useStoryFeed,
+  useTableUser,
+  useTextContext,
+  type SendResult,
+} from '@/app';
+import { Banner, Button, Dialog, Field, RadioGroup, StatBox, StatusLine, Stepper, TextInput } from '@/ui';
+import { storyLine } from '../feed';
+import { AdjustStep } from '../wizard/AdjustStep';
+import { characterNameProblem } from '../wizard/characterName';
+import { adjustedScores, STEP_LABELS, type Adjustment, type Alignment } from '../wizard/draft';
+import { AlignmentChoice, FirstSpells, LanguageChoice } from '../wizard/IdentityStep';
+import { ABILITIES, headlineModifier, isAbilityTables, readScores } from '../wizard/tables';
+import { tradeContinueBlock, tradeStatus, type LimitsState } from '../wizard/tradeControls';
+import wizard from '../wizard/wizard.module.css';
+import { useClassDetail } from './catalogs';
+import { focusWhenSettled, memberRowButton } from './focusAfter';
+import { hasNoLivingCharacter } from './joinGame';
+import styles from './waiting.module.css';
+
+const STEPS = [
+  { id: 'roll', label: STEP_LABELS.roll },
+  { id: 'class', label: STEP_LABELS.class },
+];
+
+const NO_TRADE: Adjustment = { lowered: {}, raised: {} };
+
+/** What a person chose for one set of ability scores. A friend's roll replaces the scores, and these choices go with them. */
+interface Choices {
+  /** The scores that the choices are for, from [`recruitKey`][recruitKey]. */
+  recruit: string | null;
+  classId: string | null;
+  adjustment: Adjustment;
+  spells: string[];
+  languages: string[];
+  /** Whether the person pressed **Add to party** with something missing. */
+  showErrors: boolean;
+}
+
+/** A command that failed, over the reason. */
+interface Failure {
+  /** The scores that were on screen. */
+  recruit: string | null;
+  title: string;
+  detail: string;
+}
+
+/** Whether the viewer plays nobody alive in a game that they share with friends. */
+export function useNeedsCharacter(
+  mySeats: readonly string[],
+  party: Parameters<typeof hasNoLivingCharacter>[1],
+): boolean {
+  const alone = useAlone();
+  return !alone && hasNoLivingCharacter(mySeats, party);
+}
+
+/** The card for a person with no character, at the top of the party panel: a button in town, and when to come back anywhere else. */
+export function NoCharacterCard({ mode }: { mode: string }) {
+  return (
+    <section className={styles.ownCard} aria-label="Your characters">
+      <p className={styles.empty}>
+        {mode === 'town'
+          ? 'You have no character in the party.'
+          : 'You can add a character when the party is back in town.'}
+      </p>
+      {mode === 'town' && <NewCharacter primary />}
+    </section>
+  );
+}
+
+/** The game's reasons as one text, or `null` with none. */
+function useReasonText(): (rejections: readonly Rejection[] | undefined, command: string) => string | null {
+  const ctx = useTextContext();
+  return (rejections, command) =>
+    rejections === undefined || rejections.length === 0
+      ? null
+      : describeRejectionsText([...rejections], ctx, { command });
+}
+
+/**
+ * **Add a character** in the town of a game with no referee, and its dialog of two steps: `roll_recruit` rolls ability
+ * scores, and `enrol_recruit` makes them a party member.
+ *
+ * The game holds one set of scores for the whole party, so everyone who opens the dialog sees the same scores, after a
+ * reload too. A new roll replaces them, and with them whatever a friend had chosen for the old ones. Focus moves to the new
+ * member's name after an add.
+ *
+ * @param primary - Whether the button is the panel's main one, for a person with no character.
+ */
+export function NewCharacter({ primary = false }: { primary?: boolean }) {
+  const view = usePlayerView();
+  const [open, setOpen] = useState(false);
+  const permission = useCanSend('roll_recruit');
+  const reason = useReasonText();
+  // Scores that wait can still be given a class, so a refused roll disables the button only when none do.
+  const blocked =
+    permission.reason ??
+    (view?.town_recruit ? null : reason(view?.town_roll_recruit_rejections, 'roll_recruit'));
+  return (
+    <>
+      <div>
+        <Button
+          size="sm"
+          variant={primary ? 'primary' : 'ghost'}
+          icon="plus"
+          disabled={blocked !== null}
+          disabledReason={blocked}
+          onClick={() => setOpen(true)}
+        >
+          Add a character
+        </Button>
+      </div>
+      {open && <NewCharacterDialog onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
+/**
+ * What a friend did to the scores while the dialog is open, or `null`. The dialog covers the line beside the actions, which
+ * says it too, and the friend's act clears what the viewer chose.
+ */
+function useFriendsRecruit(): { person: { name: string; color?: string }; text: string } | null {
+  const { entries } = useStoryFeed();
+  const [opened] = useState(() => entries.at(-1)?.seq ?? 0);
+  const me = useTableUser()?.id ?? null;
+  const authorOf = useAuthors();
+  const ctx = useTextContext();
+  const act = entries.findLast(
+    (entry) => entry.kind === 'game' && RECRUIT_COMMANDS.has(entry.command_type ?? ''),
+  );
+  if (act?.kind !== 'game' || act.seq <= opened || act.user_id === me) return null;
+  const person = authorOf(act.user_id);
+  const text = storyLine(act, ctx);
+  return person === null || text === null ? null : { person, text };
+}
+
+function NewCharacterDialog({ onClose }: { onClose: () => void }) {
+  const view = usePlayerView();
+  const ctx = useTextContext();
+  const reason = useReasonText();
+  const { send, pending, pendingType } = useSendCommand();
+  const mayRoll = useCanSend('roll_recruit');
+  const mayEnrol = useCanSend('enrol_recruit');
+  const abilityTable = useRuleTable('abilities');
+  const tables = isAbilityTables(abilityTable.data) ? abilityTable.data : null;
+  const spellCatalog = useSpellCatalog().data;
+  const classHeading = useId();
+  const tradeHeading = useId();
+  const scoresGroup = useRef<HTMLDivElement>(null);
+  const nameInput = useRef<HTMLInputElement>(null);
+  const classPart = useRef<HTMLElement>(null);
+  const alignmentPart = useRef<HTMLDivElement>(null);
+  const spellPart = useRef<HTMLDivElement>(null);
+  const news = useFriendsRecruit();
+
+  const recruit = view?.town_recruit ?? null;
+  const scores = readScores(recruit?.ability_rolls.scores);
+  const key = recruitKey(recruit);
+  const [name, setName] = useState('');
+  const [alignment, setAlignment] = useState<Alignment | null>(null);
+  const [stored, setStored] = useState<Choices | null>(null);
+  const [failed, setFailed] = useState<Failure | null>(null);
+
+  const choices: Choices =
+    stored !== null && stored.recruit === key
+      ? stored
+      : { recruit: key, classId: null, adjustment: NO_TRADE, spells: [], languages: [], showErrors: false };
+  const choose = (changes: Partial<Choices>) => setStored({ ...choices, ...changes });
+  const failure = failed !== null && failed.recruit === key ? failed : null;
+
+  const refusals = view?.town_enrol_recruit_rejections ?? {};
+  const reasons = (recruit?.classes ?? []).map((entry) => ({
+    id: entry.class_id,
+    reason: reason(refusals[entry.class_id], 'enrol_recruit'),
+  }));
+  const [first] = reasons;
+  const everyClass =
+    first !== undefined && first.reason !== null && reasons.every((entry) => entry.reason === first.reason)
+      ? first.reason
+      : null;
+  const chosen =
+    recruit?.classes.find(
+      (entry) =>
+        entry.class_id === choices.classId &&
+        reasons.find((other) => other.id === entry.class_id)?.reason === null,
+    ) ?? null;
+  const classEntry = useClassDetail(chosen?.class_id ?? null);
+
+  // The engine states the limits of a trade and has no check of one before the character joins, so the step shows no verdict.
+  const limits: LimitsState =
+    chosen === null ? { status: 'loading' } : { status: 'ready', limits: chosen.adjustment };
+  const trade = tradeContinueBlock(tradeStatus(limits, choices.adjustment, 'failed'));
+  const intelligence = scores === null ? null : adjustedScores(scores, choices.adjustment).int;
+  const extraLanguages =
+    intelligence === null ? 0 : (recruit?.extra_languages_by_int[String(intelligence)] ?? 0);
+
+  const nameProblem = characterNameProblem(name);
+  const rollBlock = mayRoll.reason ?? reason(view?.town_roll_recruit_rejections, 'roll_recruit');
+  const addBlock = mayEnrol.reason ?? everyClass ?? (chosen === null ? null : (trade?.reason ?? null));
+
+  /** Shows why a command failed. After a friend's roll the scores differ, and the friend's line says so instead. */
+  const fail = (title: string, result: SendResult) => {
+    if (result.status === 'refused') setFailed({ recruit: key, title, detail: result.message });
+    if (result.status === 'error') setFailed({ recruit: key, title, detail: result.problem.detail });
+    if (result.status === 'conflict') setFailed({ recruit: key, title, detail: GAME_CHANGED });
+    if (result.status === 'skipped') setFailed({ recruit: key, title, detail: result.message });
+  };
+
+  const roll = async () => {
+    setFailed(null);
+    const result = await send({ command_type: 'roll_recruit' }, { display: 'inline' });
+    if (result.status !== 'accepted') return fail("Couldn't roll ability scores", result);
+    scoresGroup.current?.focus();
+  };
+
+  const add = async () => {
+    setFailed(null);
+    const spellsMissing = chosen !== null && choices.spells.length !== chosen.starting_spell_count;
+    if (nameProblem !== null || chosen === null || alignment === null || spellsMissing) {
+      choose({ showErrors: true });
+      // The part that misses something can be out of sight, so focus goes to the first one.
+      if (nameProblem !== null) nameInput.current?.focus();
+      else {
+        const part = chosen === null ? classPart : alignment === null ? alignmentPart : spellPart;
+        part.current?.querySelector<HTMLElement>('button:not(:disabled)')?.focus();
+      }
+      return;
+    }
+    const { adjustment } = choices;
+    const traded = Object.keys(adjustment.lowered).length + Object.keys(adjustment.raised).length > 0;
+    const result = await send(
+      {
+        command_type: 'enrol_recruit',
+        name: name.trim(),
+        class_id: chosen.class_id,
+        alignment,
+        adjustment: traded ? adjustment : null,
+        starting_spell_ids: choices.spells,
+        extra_languages: choices.languages,
+      },
+      { display: 'inline' },
+    );
+    if (result.status !== 'accepted') return fail(`Couldn't add ${name.trim()}`, result);
+    const joined = result.result.events.find((event) => event.event_type === 'member_added');
+    onClose();
+    if (joined !== undefined && 'character_id' in joined) {
+      const memberId = joined.character_id;
+      focusWhenSettled(() => memberRowButton(memberId));
+    }
+  };
+
+  // A roll takes time in the game, and no field says how long, so no line beside the buttons that roll says so. When the
+  // engine states it (mmacy/osrlib-python#992), the line goes in the footer, before the button that rolls on each step.
+  const footer =
+    recruit === null ? (
+      <Button
+        variant="primary"
+        icon="dice"
+        loading={pendingType === 'roll_recruit'}
+        disabled={rollBlock !== null}
+        disabledReason={rollBlock}
+        onClick={() => void roll()}
+      >
+        Roll ability scores
+      </Button>
+    ) : (
+      <>
+        <Button
+          variant="secondary"
+          icon="dice"
+          loading={pendingType === 'roll_recruit'}
+          disabled={rollBlock !== null || pending}
+          disabledReason={rollBlock}
+          onClick={() => void roll()}
+        >
+          Roll again
+        </Button>
+        <Button
+          variant="primary"
+          loading={pendingType === 'enrol_recruit'}
+          disabled={addBlock !== null || pending}
+          disabledReason={addBlock}
+          onClick={() => void add()}
+        >
+          Add to party
+        </Button>
+      </>
+    );
+
+  return (
+    <Dialog
+      open
+      onOpenChange={(next) => !next && onClose()}
+      title="Add a character"
+      description="A new character arrives with coin and no gear."
+      size="lg"
+      footer={footer}
+      dismissOnOutsideClick={false}
+    >
+      <div className={wizard.stepBody}>
+        <div>
+          <Stepper steps={STEPS} current={recruit === null ? 0 : 1} aria-label="Add a character" />
+          <StatusLine
+            className={styles.news}
+            person={news?.person}
+            label={news?.person.name}
+            announce="status"
+          >
+            {news?.text}
+          </StatusLine>
+        </div>
+        {failure !== null && (
+          <Banner tone="warning" title={failure.title}>
+            {failure.detail}
+          </Banner>
+        )}
+        {recruit !== null && scores !== null && (
+          <>
+            <div
+              ref={scoresGroup}
+              tabIndex={-1}
+              role="group"
+              aria-label="Ability scores"
+              className={wizard.reviewAbilities}
+            >
+              {ABILITIES.map((ability) => (
+                <StatBox
+                  key={ability}
+                  abbreviation={abilityLabel(ability, 'short')}
+                  name={abilityLabel(ability)}
+                  score={scores[ability]}
+                  modifier={tables ? headlineModifier(tables, ability, scores[ability]) : undefined}
+                  prime={classEntry.data?.prime_requisites.includes(ability) ?? false}
+                />
+              ))}
+            </div>
+            <Field label="Name" required error={choices.showErrors ? (nameProblem ?? undefined) : undefined}>
+              <TextInput
+                ref={nameInput}
+                value={name}
+                maxLength={100}
+                autoComplete="off"
+                onChange={(event) => setName(event.target.value)}
+              />
+            </Field>
+            <div className={wizard.identityGrid}>
+              <section ref={classPart} className={wizard.fieldset} aria-labelledby={classHeading}>
+                <h3 id={classHeading} className={wizard.subTitle}>
+                  Class
+                </h3>
+                <RadioGroup
+                  aria-labelledby={classHeading}
+                  value={chosen?.class_id ?? ''}
+                  onValueChange={(classId) =>
+                    choose({ classId, adjustment: NO_TRADE, spells: [], languages: [] })
+                  }
+                  options={reasons.map((entry) => ({
+                    value: entry.id,
+                    label: classLabel(entry.id),
+                    disabled: entry.reason !== null,
+                    ...(entry.reason !== null && everyClass === null ? { description: entry.reason } : {}),
+                  }))}
+                />
+                {choices.showErrors && chosen === null && (
+                  <p className={wizard.fieldError}>Choose a class.</p>
+                )}
+              </section>
+              <div ref={alignmentPart}>
+                <AlignmentChoice
+                  alignment={alignment}
+                  onAlignment={setAlignment}
+                  showErrors={choices.showErrors}
+                />
+              </div>
+            </div>
+            {chosen?.adjustment.can_trade === true && (
+              <section className={wizard.fieldset} aria-labelledby={tradeHeading}>
+                <h3 id={tradeHeading} className={wizard.subTitle}>
+                  {STEP_LABELS.adjust}
+                </h3>
+                <AdjustStep
+                  scores={scores}
+                  adjustment={choices.adjustment}
+                  onChange={(adjustment) => choose({ adjustment, languages: [] })}
+                  detail={classEntry.data}
+                  detailFailed={classEntry.failed}
+                  tables={tables}
+                  check={{ status: 'failed' }}
+                  limits={limits}
+                  onRetry={() => undefined}
+                  classId={chosen.class_id}
+                />
+              </section>
+            )}
+            {chosen !== null && chosen.starting_spell_count > 0 && (
+              <div ref={spellPart}>
+                <FirstSpells
+                  bookSize={chosen.starting_spell_count}
+                  offered={chosen.starting_spell_ids.map(
+                    (id) =>
+                      spellCatalog?.find((spell) => spell.id === id) ?? { id, name: spellName(id, ctx) },
+                  )}
+                  spells={choices.spells}
+                  onSpells={(spells) => choose({ spells })}
+                  showErrors={choices.showErrors}
+                />
+              </div>
+            )}
+            {chosen !== null && extraLanguages > 0 && (classEntry.data !== null || classEntry.failed) && (
+              <LanguageChoice
+                detail={classEntry.data}
+                extraLanguages={extraLanguages}
+                choosable={chosen.extra_language_ids.map((id) => ({
+                  id,
+                  name: recruit.language_names[id] ?? id,
+                }))}
+                languages={choices.languages}
+                onLanguages={(languages) => choose({ languages })}
+              />
+            )}
+          </>
+        )}
+      </div>
+    </Dialog>
+  );
+}

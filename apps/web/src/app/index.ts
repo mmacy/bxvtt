@@ -33,6 +33,7 @@ export {
   canResolveRound,
   canSendCommand,
   canStandIn,
+  friendToAsk,
   hasSteppedAway,
   isReferee,
   mayDecideFor,
@@ -70,6 +71,7 @@ export {
   COMMANDS_PER_SECOND,
   MAX_QUEUED_COMMANDS,
   QUEUED_COMMAND_MAX_WAIT_MS,
+  recruitKey,
   useApiAction,
   useSendCommand,
   useSendDeclaration,
@@ -154,7 +156,8 @@ export {
   useShortcut,
 } from './shortcuts';
 export type { ActionDefinition, ShortcutDefinition } from './shortcuts';
-export { useFocusRescue } from './focusRescue';
+export { useFocusAfterAnswer, useFocusRescue } from './focusRescue';
+export { useAskFriend, useOrderQuestions } from './orderQuestions';
 export { levelClassLine, memberClassName, shortClassLine, tokenClass } from './display';
 export type { ClassedPerson } from './display';
 export {

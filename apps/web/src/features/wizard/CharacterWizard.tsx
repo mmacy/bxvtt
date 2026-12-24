@@ -1,4 +1,3 @@
-import type { AbilityTables } from '@bxvtt/shared/bxapi';
 import { isProblem } from '@bxvtt/shared/client';
 import type {
   AbilityRoll,
@@ -13,7 +12,6 @@ import { alignmentLabel, classLabel, emptyContext, resolveItemNoun } from '@bxvt
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   displayStringIssue,
-  displayStringProblem,
   getApi,
   LicenseLink,
   useClassCatalog,
@@ -31,6 +29,7 @@ import { explainAdjustCheck } from './adjustCheck';
 import { ClassStep } from './ClassStep';
 import {
   STEP_IDS,
+  STEP_LABELS,
   adjustedScores,
   draftKey,
   emptyDraft,
@@ -43,6 +42,7 @@ import {
   type StepId,
   type WizardDraft,
 } from './draft';
+import { characterNameProblem } from './characterName';
 import { IdentityStep } from './IdentityStep';
 import { applyKit, classMagic, describeKit, kitLabel, type Random } from '@bxvtt/shared/creation';
 import { OutfitStep, cartCost, type GoldState } from './OutfitStep';
@@ -61,7 +61,7 @@ import {
   problemText,
 } from './server';
 import { StartingRollsStep } from './StartingRollsStep';
-import { extraLanguageCount, headlineModifier, readScores, spellSlotsAt } from './tables';
+import { extraLanguageCount, headlineModifier, isAbilityTables, readScores, spellSlotsAt } from './tables';
 import {
   fitTrade,
   tradeContinueBlock,
@@ -90,16 +90,6 @@ export interface CharacterWizardProps {
    */
   random?: Random;
 }
-
-const STEP_LABELS: Record<StepId, string> = {
-  roll: 'Roll abilities',
-  class: 'Choose a class',
-  adjust: 'Adjust scores',
-  identity: 'Alignment and languages',
-  hp_gold: 'Hit points and gold',
-  outfit: 'Outfit',
-  review: 'Review',
-};
 
 /** What the roll step says under its title, by the table's method. The other steps have a title alone. */
 const ROLL_DESCRIPTIONS: Record<AbilityScoreMethod, string> = {
@@ -153,25 +143,6 @@ function openingDraft(
 const NAME_REFUSED = "This name won't work.";
 
 /**
- * Why the character's name can't be used, worded for the name field, or `null` when it can. The shared check's
- * own sentences say "character" for a letter, which reads as the adventurer here.
- *
- * @param name - The name as the player typed it.
- */
-export function characterNameProblem(name: string): string | null {
-  switch (displayStringIssue(name, 100)) {
-    case 'empty':
-      return 'Enter a name.';
-    case 'invisible':
-      return 'Remove tabs and other invisible marks.';
-    case 'too_long':
-      return displayStringProblem(name, 100);
-    case null:
-      return null;
-  }
-}
-
-/**
  * The creates in flight, by the storage key of the unfinished character they store. The player can close the wizard
  * while the server stores the character and open it again before the answer. The new wizard then holds the same
  * character, so it waits for that answer instead of offering Create character a second time.
@@ -180,10 +151,6 @@ const pendingCreates = new Map<string, { rollId: string; stored: Promise<boolean
 
 /** Debounce for the live checks, in milliseconds. The server allows 60 checks a minute per user. */
 const CHECK_DELAY_MS = 600;
-
-function isAbilityTables(value: unknown): value is AbilityTables {
-  return typeof value === 'object' && value !== null && 'strength' in value && 'intelligence' in value;
-}
 
 function stepIndex(step: StepId): number {
   return STEP_IDS.indexOf(step);

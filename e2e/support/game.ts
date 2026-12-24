@@ -2,10 +2,12 @@
  * Creates and starts games with no referee through the API, so a spec about the play screen can choose the seeds and
  * skip the home page.
  */
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import type { BxvttClient } from '@bxvtt/shared/client';
-import type { GameState, RefereeTableDetail } from '@bxvtt/shared/protocol';
+import type { AdventureDocument, GameState, RefereeTableDetail } from '@bxvtt/shared/protocol';
 import { expect, type Page } from '@playwright/test';
-import { BXAPI_URL } from './env';
+import { BXAPI_URL, REPO_ROOT } from './env';
 import type { Actor } from './fixtures';
 import { ADVENTURES, enterDungeon, send, waitForGame } from './table';
 
@@ -56,6 +58,42 @@ export async function gameInThePriory(setup: Omit<GameSetup, 'adventure'>): Prom
   const started = await startGameWithNoReferee(setup);
   const game = await enterDungeon(setup.starter.client, started.tableId, 'priory');
   return { ...started, game };
+}
+
+/** The Reed Landing, whose things have several uses, prices, and a use that is hidden (see `apps/server/test/fixtures`). */
+export function reedLanding(): AdventureDocument {
+  const file = 'apps/server/test/fixtures/reed-landing.adventure.json';
+  return JSON.parse(readFileSync(resolve(REPO_ROOT, file), 'utf8')) as AdventureDocument;
+}
+
+/**
+ * Starts a game with no referee of The Reed Landing, gives the first member 40 gold pieces and 4 torches, and takes the
+ * party to the jetty, where the things are.
+ */
+export async function gameOnTheJetty(setup: Omit<GameSetup, 'adventure'>): Promise<StartedGame> {
+  const { client } = setup.starter;
+  const { adventure } = await client.addPlayableAdventure(reedLanding());
+  const started = await startGameWithNoReferee({ ...setup, adventure: adventure.id });
+  const character_id = started.game.view.party[0]?.id;
+  await force(setup.starter, started, [
+    { command_type: 'grant_coins', character_id, coins: { gp: 40 } },
+    { command_type: 'grant_item', character_id, item_id: 'torch', quantity: 4 },
+  ]);
+  await enterDungeon(client, started.tableId, 'landing');
+  const game = await send(client, started.tableId, { command_type: 'move_party', direction: 'east' });
+  return { ...started, game };
+}
+
+/** Lights a torch of the first member who has one. */
+export async function lightTorchOf(client: BxvttClient, tableId: string, game: GameState): Promise<void> {
+  const holder = game.view.party.find((member) => JSON.stringify(member.inventory).includes('"torch"'));
+  if (holder === undefined) throw new Error('Nobody has a torch.');
+  await send(client, tableId, {
+    command_type: 'light_source',
+    character_id: holder.id,
+    item_id: 'torch',
+    until_lit: true,
+  });
 }
 
 /** Walks north from the stair into the guardroom, where two goblins are. */

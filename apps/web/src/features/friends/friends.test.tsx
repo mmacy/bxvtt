@@ -162,6 +162,54 @@ describe('the line beside the actions', () => {
     expect(statusLine(container)).toHaveAttribute('data-empty');
   });
 
+  it('waits for a friend to answer, with Cancel, and gives way to what just happened', async () => {
+    const { snapshot, me, ruth } = game();
+    const api = createFakeApi();
+    api.answerOrder.mockResolvedValue({ result: null });
+    const { container, store, user } = play(snapshot, { api });
+    act(() => useMapFeedback.getState().say('No way west.'));
+    act(() =>
+      store.setState({
+        orderQuestions: [
+          {
+            id: 'orq_1',
+            user_id: me,
+            player_id: ruth,
+            command: { command_type: 'search', character_id: OSRIC, kind: 'secret_doors' },
+            asked_at: AT,
+          },
+        ],
+      }),
+    );
+    expect(statusLine(container)).toHaveTextContent('Waiting for Ruth to answer.');
+    act(() => useMapFeedback.getState().say('No way east.'));
+    expect(statusLine(container)).toHaveTextContent('No way east.');
+    act(() => useMapFeedback.setState({ message: null }));
+    await user.click(within(statusLine(container)).getByRole('button', { name: 'Cancel' }));
+    expect(api.answerOrder).toHaveBeenCalledWith(store.getState().tableId, 'orq_1', 'withdraw');
+  });
+
+  it('keeps the keyboard on the line when a question ends while Cancel has focus', () => {
+    const { snapshot, me, ruth } = game();
+    const { container, store } = play(snapshot);
+    const question = {
+      id: 'orq_1',
+      user_id: me,
+      player_id: ruth,
+      command: { command_type: 'search', character_id: OSRIC, kind: 'secret_doors' },
+      asked_at: AT,
+    } as const;
+    act(() => store.setState({ orderQuestions: [question] }));
+    act(() => within(statusLine(container)).getByRole('button', { name: 'Cancel' }).focus());
+    act(() => store.setState({ orderQuestions: [] }));
+    expect(statusLine(container)).toHaveFocus();
+    // Nothing takes focus from a person who was somewhere else.
+    act(() => store.setState({ orderQuestions: [question] }));
+    act(() => (document.activeElement as HTMLElement).blur());
+    act(() => store.setState({ orderQuestions: [] }));
+    expect(document.body).toHaveFocus();
+  });
+
   it("shows a refusal over a friend's walk, with the walk's Stop beside it", async () => {
     const { snapshot, ruth } = game();
     const { container, store, user } = play(snapshot);
@@ -528,25 +576,12 @@ describe('who plays a character', () => {
     expect(api.setSeat).toHaveBeenCalledWith(snapshot.table.id, OSRIC, me);
   });
 
-  it('offers a person with no character three ways to add one in town, and says when anywhere else', async () => {
+  it('offers a person with no character a new one in town, and says when anywhere else', () => {
     const town = game('town');
     seats(town.snapshot, () => town.ruth);
-    const api = createFakeApi();
-    api.listCharacters.mockResolvedValue({ items: [] });
-    const { user, unmount } = play(town.snapshot, { api });
+    const { unmount } = play(town.snapshot);
     expect(screen.getByText('You have no character in the party.')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Add a character' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Add a character' });
-    expect(within(dialog).getByRole('button', { name: 'Make a character' })).toBeInTheDocument();
-    api.rollGameMember.mockResolvedValue({
-      accepted: true,
-      rejections: [],
-      events: [],
-      messages: [],
-      game: town.snapshot.game,
-    } as never);
-    await user.click(within(dialog).getByRole('button', { name: 'Roll a character' }));
-    expect(api.rollGameMember).toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Add a character' })).toBeInTheDocument();
     unmount();
 
     const dungeon = game();

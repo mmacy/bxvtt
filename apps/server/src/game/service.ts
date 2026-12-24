@@ -27,6 +27,7 @@ import type {
 } from '@bxvtt/shared/protocol';
 import {
   Arrival as ArrivalSchema,
+  actsForParty,
   commandOrders,
   END_TACTICAL_TURN,
   memberOf,
@@ -77,6 +78,7 @@ import {
   personName,
 } from './authority';
 import { checkHelper, onlyRefereeOrders, unseenGoods } from './orders';
+import { OrderQuestions } from './order-questions';
 import { RestoreQuestions } from './restores';
 import { SaveService, type TakenSave } from './saves';
 import { firstToAct, SharedRefusals } from './shared-refusals';
@@ -209,6 +211,9 @@ function partyTests(...views: Array<PlayerView | undefined>): [isMember: IsMembe
   ];
 }
 
+/** The command that makes a party member of the recruit who waits in town. */
+const ENROL_RECRUIT = 'enrol_recruit';
+
 /** The refusal of a newcomer because the party has as many members as bxapi lets a command add to. */
 function partyFull(): ApiError {
   return new ApiError('party_invalid', 'The party is full.');
@@ -246,7 +251,8 @@ const TREASURE_COMMANDS: ReadonlySet<string> = new Set([
  * for a treasure command. osrlib resolves a handle only against the features where the party stands, and refuses a
  * hidden or emptied cache by handle or by raw ID. A player has no use for a raw ID, so the server answers it with
  * osrlib's own rejection for an unknown feature and doesn't send it to bxapi. `use_feature` takes the handle of a
- * feature the party can work, and never `pile`.
+ * feature the party can work, and never `pile`. Its `use_id` is a `use:` handle for the same reason, or missing for a
+ * feature with one use.
  *
  * @param command - The command.
  * @returns The rejection, or `null` to send the command to bxapi.
@@ -255,9 +261,15 @@ function rawFeatureId(command: Command): Rejection | null {
   const treasure = TREASURE_COMMANDS.has(command.command_type);
   if (!treasure && command.command_type !== 'use_feature') return null;
   const featureId = command.feature_id;
-  if (typeof featureId !== 'string' || featureId.startsWith('feature:')) return null;
-  if (treasure && featureId === 'pile') return null;
-  return { code: 'exploration.feature.unknown', params: { feature: featureId } };
+  if (typeof featureId !== 'string') return null;
+  if (!featureId.startsWith('feature:'))
+    return treasure && featureId === 'pile'
+      ? null
+      : { code: 'exploration.feature.unknown', params: { feature: featureId } };
+  const useId = treasure ? undefined : command.use_id;
+  return typeof useId !== 'string' || useId.startsWith('use:')
+    ? null
+    : { code: 'exploration.feature.use_unknown', params: { use: useId } };
 }
 
 /**
@@ -280,6 +292,8 @@ export class GameService {
   readonly saves: SaveService;
   /** The questions about restoring a save in games with no referee. */
   readonly restores: RestoreQuestions;
+  /** The questions to a friend about an order in games with no referee. */
+  readonly orderQuestions: OrderQuestions;
 
   /**
    * @param ctx - The server's services.
@@ -291,6 +305,7 @@ export class GameService {
     this.refusals = new SharedRefusals(ctx, this.catalog);
     this.saves = new SaveService(ctx, this);
     this.restores = new RestoreQuestions(ctx, this.saves);
+    this.orderQuestions = new OrderQuestions(ctx);
   }
 
   /**
@@ -936,6 +951,7 @@ export class GameService {
   async pushStateLocked(tableId: string): Promise<void> {
     const live = await this.current(tableId);
     this.ctx.activities.review(tableId, live);
+    this.orderQuestions.review(tableId, live);
     if (live === null) {
       this.ctx.hub.broadcast(tableId, { type: 'game', game: null });
       return;
@@ -1257,6 +1273,7 @@ export class GameService {
    * @param request - The command and the expected revision.
    * @param requestId - The request ID, for bxapi's log.
    * @param signInId - The sign-in of the sender's browser, for the notice of a walk.
+   * @param questionId - The friend's question that the sender answers with the command, which has to be open still.
    */
   async command(
     tableId: string,
@@ -1265,6 +1282,7 @@ export class GameService {
     request: CommandRequest,
     requestId: string,
     signInId: string | null = null,
+    questionId: string | null = null,
   ): Promise<CommandResult> {
     this.ctx.away.ordered(tableId, user.id);
     const command = request.command;
@@ -1291,6 +1309,7 @@ export class GameService {
     return this.lockedOrder(tableId, user.id, request.game_number, async () => {
       const live = await this.require(tableId);
       this.checkRevision(live, request.expected_revision, user.id);
+      if (questionId !== null) this.orderQuestions.require(tableId, user.id, questionId);
       const sessionPlays =
         role !== 'referee' && entry.command_type === END_TACTICAL_TURN
           ? await this.tactical.sessionPlays(live)
@@ -1317,6 +1336,7 @@ export class GameService {
       const taken = await this.saves.captureLocked(live, command.command_type);
       try {
         const outcome = await this.executeLocked(live, command, requestId, user.id);
+        if (outcome.accepted) this.orderQuestions.given(tableId, command);
         const marked =
           !outcome.accepted &&
           this.markDoors(live, (marks) => markRefusedDoor(marks, live.view, command, outcome.rejections));
@@ -1324,6 +1344,12 @@ export class GameService {
           if (walk !== undefined) this.ctx.activities.end(tableId, user.id);
           await this.refusals.share(live, user.id, command, entry, outcome.rejections);
         }
+        if (
+          outcome.accepted &&
+          command.command_type === ENROL_RECRUIT &&
+          !this.ctx.tables.isRefereed(tableId)
+        )
+          this.seatRecruit(live, user, outcome);
         const result = await this.settleLocked(live, role, outcome, {
           userId: user.id,
           commandType: command.command_type,
@@ -1340,6 +1366,28 @@ export class GameService {
       } finally {
         await this.saves.releaseLocked(taken);
       }
+    });
+  }
+
+  /**
+   * Gives the character that `enrol_recruit` added to the person who sent it. The game service holds one recruit for the
+   * whole party and doesn't know who asked. The seat is on record before the server applies the outcome, so nobody ever
+   * receives a game or a feed entry in which the new character has no player. No stored character stands behind them.
+   *
+   * @param live - The game.
+   * @param user - The person who sent the command.
+   * @param outcome - The accepted outcome, with the new member's ID in its `member_added` event.
+   */
+  private seatRecruit(live: LiveGame, user: User, outcome: CommandOutcome): void {
+    const added = outcome.events.find((event) => event.event_type === 'member_added');
+    if (added === undefined) return;
+    appendSeat(this.ctx.db, live.tableId, live.sessionId, {
+      member_id: added.character_id,
+      name: added.name,
+      // A person can leave the game while bxapi answers, and then nobody plays the character.
+      user_id: this.ctx.tables.roleOf(live.tableId, user.id) === null ? null : user.id,
+      character_id: null,
+      player_character: true,
     });
   }
 
@@ -1404,7 +1452,7 @@ export class GameService {
   }
 
   /**
-   * Adds a character to the game in progress. bxapi adds a copy of the stored character, and the new member's seat
+   * Adds a character to the game in progress at a table with a referee. bxapi adds a copy of the stored character, and the new member's seat
    * goes to the character's owner. The outcome is a command's: a refusal from bxapi comes back with
    * `accepted: false`, and nothing changes. An accepted add reaches the table as any accepted command does, with the
    * new member in each role's game state and a `member_added` entry in the feed.
@@ -1438,14 +1486,8 @@ export class GameService {
       const listed = this.ctx.tables
         .roster(tableId)
         .find((item) => item.character_id === request.character_id);
-      // A player names only their own character, so another's reads as one that doesn't exist. A person who came back to a
-      // game through a friend also names the listed characters of the profile whose place they have.
-      const entry =
-        role === 'referee' ||
-        owned !== null ||
-        this.ctx.places.hasPlaceOfOwner(tableId, user.id, request.character_id)
-          ? listed
-          : undefined;
+      // A player names only their own character, so another's reads as one that doesn't exist.
+      const entry = role === 'referee' || owned !== null ? listed : undefined;
       if (entry === undefined && owned === null) notFound('character', request.character_id);
       if (role !== 'referee' && live.mode !== 'town') {
         throw new ApiError('forbidden', `You can't add a party member ${sessionModeWhen(live.mode)}.`);
@@ -1476,12 +1518,8 @@ export class GameService {
         throw error;
       }
       if (outcome.accepted) {
-        // In a game with no referee, whoever brings their character plays it, whoever played it before.
-        const refereed = this.ctx.tables.isRefereed(tableId);
-        const ownerId = refereed ? (entry?.owner_user_id ?? user.id) : user.id;
+        const ownerId = entry?.owner_user_id ?? user.id;
         if (entry === undefined) this.ctx.tables.addRosterEntry(tableId, request.character_id, user.id);
-        else if (!refereed)
-          this.ctx.db.run('UPDATE roster SET owner_user_id = ? WHERE id = ?', user.id, entry.id);
         const added = outcome.events.find((event) => event.event_type === 'member_added');
         if (added !== undefined) {
           appendSeat(this.ctx.db, tableId, live.sessionId, {
@@ -1506,7 +1544,7 @@ export class GameService {
   }
 
   /**
-   * Takes a member out of the party for good with bxapi's `remove_member`, and gives what they carry to `give_to`.
+   * Takes a member out of the party for good at a table with a referee, with bxapi's `remove_member`, and gives what they carry to `give_to`.
    * The seat goes with the member, and the member's roster entry is marked as having left the game. A referee may
    * remove any member, in any mode bxapi allows. A player may remove only a player character in their own seat, in
    * `town`, or in `exploring` when the member is dead, and the body of a retainer or a companion whose orders they
@@ -2089,7 +2127,7 @@ export class GameService {
         ...confusedTurnsField,
       },
     });
-    if (meta.class === 'party' && meta.userId !== null)
+    if (actsForParty(meta.commandType, meta.class) && meta.userId !== null)
       this.ctx.activities.acted(live.tableId, { user_id: meta.userId, seq }, meta.walkId ?? null);
     this.tellInheritedSeats(live, previous);
     // In town the caller keeps the role, because they may be about to add a character. Once the party sets out, the
@@ -2147,6 +2185,7 @@ export class GameService {
       this.ctx.activities.forgetTable(tableId);
       this.refusals.forgetTable(tableId);
       this.restores.forgetTable(tableId);
+      this.orderQuestions.forgetTable(tableId);
       // A deletion that fails is remembered and tried again later (see BxapiJanitor).
       for (const row of this.ctx.db.all('SELECT id FROM saves WHERE table_id = ?', tableId)) {
         await this.ctx.janitor.remove('save', str(row, 'id'));

@@ -245,9 +245,8 @@ A user with an empty `name` can create a game with no referee and play it alone.
 | `GET /tables/{t}/game` | `getGame(tableId)` | Table member | `GameState` |
 | `DELETE /tables/{t}/game` | `endGame(tableId)` | Referee | `204` |
 | `POST /tables/{t}/game/commands` | `sendCommand(tableId, cmd, expectedRevision?, walk?)` | Command permission class | `CommandResult` |
-| `POST /tables/{t}/game/members` | `addGameMember(tableId, characterId, expectedRevision?)` | Referee, or a player for their own character in town | `CommandResult`. See [Adding a character to a running game](#adding-a-character-to-a-running-game). |
-| `POST /tables/{t}/game/members/roll` | `rollGameMember(tableId, body?)` | Member of a game with no referee, in town (rate-limited) | `CommandResult`. See [Ready-made parties](#ready-made-parties). |
-| `POST /tables/{t}/game/members/{member_id}/remove` | `removeGameMember(tableId, memberId, giveTo, expectedRevision?)` | Referee, or the player who gives the member's orders, with limits. In a game with no referee, also any member when the character has no player. | `CommandResult`. See [Removing a member from a running game](#removing-a-member-from-a-running-game). |
+| `POST /tables/{t}/game/members` | `addGameMember(tableId, characterId, expectedRevision?)` | Referee, or a player for their own character in town. Nobody in a game with no referee. | `CommandResult`. See [Adding a character to a running game](#adding-a-character-to-a-running-game). |
+| `POST /tables/{t}/game/members/{member_id}/remove` | `removeGameMember(tableId, memberId, giveTo, expectedRevision?)` | Referee, or the player who gives the member's orders, with limits. Nobody in a game with no referee. | `CommandResult`. See [Removing a member from a running game](#removing-a-member-from-a-running-game). |
 | `GET /tables/{t}/game/events` | `listEvents(tableId, query?)` | Table member (`referee` visibility requires referee) | `bxapi` `EventPage` |
 | `GET /tables/{t}/game/referee` | `getRefereeState(tableId)` | Referee | `RefereeState` |
 | `GET /tables/{t}/game/adventure` | `getAdventureDocument(tableId)` | Referee | `bxapi` `Adventure`, compressed, with a weak `ETag` |
@@ -273,6 +272,8 @@ A user with an empty `name` can create a game with no referee and play it alone.
 | `POST /tables/{t}/saves/{save_id}/restore` | `restoreSave(tableId, saveId)` | Referee | `GameState` |
 | `POST /tables/{t}/saves/{save_id}/restore` | `askToRestore(tableId, saveId)` | Member of a game with no referee who is present | `RestoreAnswer`, with `201` for a restored game and `202` for a question. See [Restoring by agreement](#restoring-by-agreement). |
 | `POST /tables/{t}/restore-question/{question_id}/answer` | `answerRestore(tableId, questionId, answer)` | Member of a game with no referee: `agree` or `refuse` for anyone present except the asker, and `withdraw` for the asker | `RestoreQuestionResponse` |
+| `POST /tables/{t}/order-questions` | `askOrder(tableId, command, expectedRevision?)` | Member of a game with no referee who acts for the party | `AskOrderResponse`, with `201`. See [Asking a friend for an order](#asking-a-friend-for-an-order). |
+| `POST /tables/{t}/order-questions/{question_id}/answer` | `answerOrder(tableId, questionId, answer)` | Member of a game with no referee: `agree` or `refuse` for the member's player, and `withdraw` for the person who asked | `AnswerOrderResponse` |
 | `GET /tables/{t}/saves/{save_id}/document` | `exportSave(tableId, saveId)` | Referee | `bxapi` save JSON document |
 | `GET /tables/{t}/feed` | `getFeed(tableId, query?)` | Table member | `FeedPage` |
 | `POST /tables/{t}/feed` | `postFeed(tableId, body)` | Table member | `FeedEntry` |
@@ -381,7 +382,7 @@ Clients send `auth` as their first frame within 10 seconds of connecting. `Table
 | Client to server | `resync` | Optional `feed_after`; requests a fresh `snapshot`. |
 | Client to server | `activity` | `activity`: the place in town that the person has open, or `null` to end their notice. See [What people see of each other](#what-people-see-of-each-other). |
 | Client to server | `stop_walk` | `user_id` of the walker. |
-| Server to client | `snapshot` | `user`, `role`, `table`, `presence`, `game`, `declarations`, `tactical`, `feed`, `annotations`, `notes`, `server_time`, `rejoin_requests` (referees, and every member of a game with no referee), and `activities` and `restore_question` (games with no referee only). |
+| Server to client | `snapshot` | `user`, `role`, `table`, `presence`, `game`, `declarations`, `tactical`, `feed`, `annotations`, `notes`, `server_time`, `rejoin_requests` (referees, and every member of a game with no referee), and `activities`, `restore_question`, and `order_questions` (games with no referee only). |
 | Server to client | `presence` | `presence.online` list of connected user IDs. A game with no referee also has `presence.away` and `presence.long_waits`. |
 | Server to client | `table` | Complete updated `TableDetail`, built for the recipient's current role (`invite_code` for referees only). |
 | Server to client | `game` | Complete role-projected `GameState`, or `null` in the lobby. |
@@ -395,6 +396,7 @@ Clients send `auth` as their first frame within 10 seconds of connecting. `Table
 | Server to client | `activities` | `activities`: what the others in a game with no referee are doing. It replaces the client's list. |
 | Server to client | `walk_stopped` | `walk_id` of the recipient's walk, and `user_id` of the person who stopped it. |
 | Server to client | `restore_question` | `question`, the open `RestoreQuestion` or `null`, and `ended`, which states how the last one ended. Games with no referee only. See [Restoring by agreement](#restoring-by-agreement). |
+| Server to client | `order_questions` | `questions`, every open `OrderQuestion` that the recipient asked or has to answer, oldest first, and `ended`, which states how one ended or is `null`. Only those two people receive it, in games with no referee. See [Asking a friend for an order](#asking-a-friend-for-an-order). |
 | Server to client | `notice` | `code` (`table_changed`, `game_restored`, `game_started`, or `game_ended`) and `detail`. In a game with no referee that has one member, the browser that asked for a restore doesn't receive `game_restored`. |
 | Server to client | `heartbeat` | `server_time`. |
 | Server to client | `error` | `code` and `detail` when a client frame fails validation or rate limits, or before the server closes a socket whose snapshot it can't build (`bxapi_unavailable`, `bxapi_outdated`, or `game_missing`; see [A game that can't be loaded](#a-game-that-cant-be-loaded)). When the client sends one kind of frame too often, `refused` has that kind (`activity`, `stop_walk`, `ping`, or `resync`), and `retry_after` has the seconds to wait. When an IP address sends too many tokens that don't work, the answer to `auth` is `rate_limited` with `retry_after` and `reason: "unauthorized"`. |
@@ -448,7 +450,6 @@ One `code` can cover several causes. For the causes in this table, the problem h
 | `key_missing` | `host_key_required` | The request has no host key. | `act` |
 | `key_wrong` | `host_key_required` | The host key is wrong. | `act` |
 | `starter_only` | `forbidden` | Only the person whose game it is can remove someone or delete the game. | `act`, and `name` of that person |
-| `follower` | `forbidden` | The member is a living retainer or companion, who doesn't leave the party this way. | `character`, and `member_kind` (`retainer` or `companion`) |
 | `not_offered` | `forbidden` | The request isn't one that the person can make, such as an answer to a question they asked themselves. | None |
 | `person_gone` | `validation_error` | The person who would get the character has left the game. | `name`, or `null` when the server has no name |
 | `seed_not_allowed` | `validation_error` | The request to start a game with no referee has a `seed`, and the server doesn't accept one. | `errors` |
@@ -474,11 +475,11 @@ The player view (`game.view`) states everything the party perceives, and the ser
 - **Areas:** `explored[].areas`, each entered area with its name, description, walked cells, and `trap_state`: `found` or `sprung` for a room trap the party knows, and `null` otherwise, including for a room with no trap. A room never shows `removed`.
 - **Features:** `explored[].features`, each visible feature with an opaque `feature:` handle in `id`, its `description`, its `trap_state`, and `emptied`, which is `true` for an authored treasure cache the party has emptied. An emptied cache stays in the list under the same handle.
 - **Caches in reach:** `features_here`, the `feature:` handles that `take_treasure`, `inspect_treasure`, and `remove_treasure_trap` accept from where the party stands. It's empty unless the game is exploring.
-- **Features to work:** a feature in `explored[].features[]` whose `use_label` isn't empty is one the party can work with `use_feature`, such as a lever. `use_label` is the author's text for the button, and `use_rejections` has the rejections that `use_feature` would get now, one list for the whole party. `features_here` doesn't list these features.
+- **Features to work:** a feature in `explored[].features[]` or `town_features` that has `uses` is one the party can work with `use_feature`, such as a lever. Each use has a `use:` handle in `id`, the author's `label`, and a `price` (`value_cp` and `items`) or `null`. `rejections` has the rejections that `use_feature` would get now when it names nobody, and `member_rejections` has them for each member it could name. Send the handle in `use_id` every time, because the use on offer can change before the command arrives. `use_label` and `use_rejections` describe a feature with one use, and are empty for one with several. `features_here` doesn't list these features.
 - **Item names:** `item_names` and `item_names_plural`, the singular and plural name of every item ID that the view shows, such as `vial of holy water` and `vials of holy water`. An unidentified magic item has its masked name, such as `potion`. `PileView.contents` lists each `item_id` and `quantity` in a pile of dropped goods.
 - **The rest of the map:** `explored[].transitions`, `explored[].entrance`, `dungeons`, and `can_travel_to_town`. A transition doesn't say where it leads, and a trap doesn't state its trigger.
 
-A player's `take_treasure`, `inspect_treasure`, or `remove_treasure_trap` names a `feature:` handle or `pile` in `feature_id`, and a player's `use_feature` names a `feature:` handle. For any other `feature_id` from a player, the server answers `accepted: false` with `exploration.feature.unknown` and doesn't call `bxapi`, because raw authored feature IDs still reach players in trap and search events and in `PlayerView.emptied_caches` ([osrlib-python#322](https://github.com/mmacy/osrlib-python/issues/322)). A referee can send either form, and the referee's tools send the handle from `RefereeState.feature_handles`, which maps each raw feature reference (`{dungeon}:{level}:{feature id}`, or a generated cache's ID) to its handle. `osrlib` refuses a hidden or guessed cache with `exploration.feature.unknown`, answers `remove_treasure_trap` with the same code whether the cache has no trap or an unfound one, and refuses to take an emptied cache with `exploration.feature.emptied`.
+A player's `take_treasure`, `inspect_treasure`, or `remove_treasure_trap` names a `feature:` handle or `pile` in `feature_id`, and a player's `use_feature` names a `feature:` handle, and in `use_id` a `use:` handle. The server answers any other `use_id` from a player with `accepted: false` and `exploration.feature.use_unknown`. For any other `feature_id` from a player, the server answers `accepted: false` with `exploration.feature.unknown` and doesn't call `bxapi`, because raw authored feature IDs still reach players in trap and search events and in `PlayerView.emptied_caches` ([osrlib-python#322](https://github.com/mmacy/osrlib-python/issues/322)). A referee can send either form, and the referee's tools send the handle from `RefereeState.feature_handles`, which maps each raw feature reference (`{dungeon}:{level}:{feature id}`, or a generated cache's ID) to its handle. `osrlib` refuses a hidden or guessed cache with `exploration.feature.unknown`, answers `remove_treasure_trap` with the same code whether the cache has no trap or an unfound one, and refuses to take an emptied cache with `exploration.feature.emptied`.
 
 A player names a monster or NPC adventurer by the ID that the view lists in `view.encounter.groups[].members` (`{ id, status }`), in `targets` of `cast_spell`, `use_item`, and a battle declaration, and in `target_id` of `use_item`.
 
@@ -518,9 +519,21 @@ A game feed entry whose player events include `battle_started` or `hit_points_re
 - **The answer:** a `CommandResult`, with the `member_added` event, the new `game` state, and `accepted: true`. When `bxapi` refuses, the answer has `accepted: false` and `bxapi`'s rejections, such as `session.command.wrong_mode` (the game accepts a new member in town and while exploring) or `party.add.under_effects` (the character has a condition, a modifier, or a magic item or valuable). Nothing changes and nobody else hears of it. A full party, with dead members counted until someone removes them, gives `422 party_invalid`. For a referee, a character that is neither on the roster nor the referee's own gives `404 not_found`.
 - **What the table receives:** after an accepted add, every member gets a `game` message with the new member and seat (a player's has `referee: null`), a `table` message with the roster's `member_id`, and a feed entry for `member_added`. Any accepted command that changes a roster entry's `member_id` or `left_game`, such as `remove_member`, pushes a `table` message after its `game` message, so every browser lists the entry as it stands. The server reads no referee data for a player, and the browser never calls `bxapi`.
 
+### New characters and goodbyes with no referee
+
+In a [game with no referee](../architecture.md#who-may-do-what), the routes that add and remove a member answer `403 referee_required`. Send these commands to `POST /api/tables/{t}/game/commands` while the game is in `town`:
+
+| Command | What it does | What the player view states |
+| --- | --- | --- |
+| `roll_recruit` | Rolls ability scores for a new character. A new roll replaces scores that wait. | `town_recruit` has the scores and each class's choices. `town_roll_recruit_rejections` has the reasons against a roll. |
+| `enrol_recruit` | Gives the scores a name and a class, and adds the character to the party in the sender's seat. | `town_enrol_recruit_rejections` has the reasons against each class. |
+| `leave_behind` | Takes a member out of the game for good, and their seat with them. | `town_leave_behind_rejections` has the reasons against each member. |
+
+The scores belong to the whole party. Send `expected_revision` with `enrol_recruit`, so that a friend's roll gives you `409 revision_conflict` and doesn't add a character with other scores. While a game with no referee runs, `POST /api/tables/{t}/roster` refuses a stored character with `409 game_active`.
+
 ### Ready-made parties
 
-Three routes make complete, outfitted, first-level characters for a [game with no referee](../architecture.md#ready-made-parties). The caller plays the characters they make. A refereed table answers `404 not_found`.
+Two routes make complete, outfitted, first-level characters before the start of a [game with no referee](../architecture.md#ready-made-parties). The caller plays the characters they make. A refereed table answers `404 not_found`.
 
 `TableDetail.ready_made_party` is `{ "size": 6, "level": 1 }`: the number of characters that a ready-made party has for the game's adventure, and their level. It is `null` at a refereed table. A roster entry with `ready_made: true` is a ready-made character.
 
@@ -528,11 +541,10 @@ Three routes make complete, outfitted, first-level characters for a [game with n
 | --- | --- | --- |
 | `POST /api/tables/{t}/roster/roll` | `size` or `count` (1-20, not both), `seed` | Adds characters before the start. `size` fills the party up to that number, and the default is `ready_made_party.size`. `count` adds that many more. |
 | `POST /api/tables/{t}/roster/roll-again` | `entry_id`, `seed` | Replaces the ready-made character in a roster entry before the start. The entry keeps its ID and its place. Without `entry_id`, it replaces every ready-made character that the caller plays or that has no player. |
-| `POST /api/tables/{t}/game/members/roll` | `expected_revision`, `seed` | Makes one character and adds it to a game in `town`, as [Adding a character to a running game](#adding-a-character-to-a-running-game) describes. |
 
 - **Repeating a request:** a request with `size`, or with no `size` or `count`, makes only the characters still missing, so sending it twice makes one party. Use it again after a failure. Each request with `count` makes more characters.
-- **Progress:** the two roster routes send every member a `table` message after each character. When a character fails, the response is the error, and the characters made before it stay.
-- **Refusals:** the roster routes answer `409 game_active` once the game has started. A roster with too few of its 20 places left gets `403 forbidden` before the server makes any character. So does an `entry_id` whose character another person plays. An `entry_id` that isn't a ready-made character gets `404 not_found`. The game route answers `403 forbidden` outside town, and a character that doesn't join the game is deleted.
+- **Progress:** both routes send every member a `table` message after each character. When a character fails, the response is the error, and the characters made before it stay.
+- **Refusals:** the routes answer `409 game_active` once the game has started. A roster with too few of its 20 places left gets `403 forbidden` before the server makes any character. So does an `entry_id` whose character another person plays. An `entry_id` that isn't a ready-made character gets `404 not_found`.
 - **Limits:** each character counts toward the caller's 60 character checks and starting rolls a minute, and `429 rate_limited` answers a request beyond it. Ready-made characters don't count toward the caller's 200 characters and aren't in `GET /api/characters`.
 - **`seed`:** makes the dice and the server's choices repeatable for the same party. The server refuses it with `403 forbidden` unless `BXVTT_ALLOW_GAME_SEEDS` is `true`.
 
@@ -623,12 +635,36 @@ A restore starts the revision at 0 again, at a table with a referee too, so an o
 
 | Orders | Where `game_number` goes |
 | --- | --- |
-| `POST …/game/commands`, `POST …/game/members`, `POST …/game/members/roll`, `POST …/game/members/{member_id}/remove`, `PUT …/game/seats/{member_id}` | Body |
+| `POST …/game/commands`, `POST …/game/members`, `POST …/game/members/{member_id}/remove`, `PUT …/game/seats/{member_id}` | Body |
 | `PUT …/game/declarations/{member_id}`, `POST …/game/declarations/resolve`, `POST …/game/declarations/hold-for-away` | Body |
 | `PUT …/game/tactical/declarations/{member_id}`, `POST …/game/tactical/round` | Body |
 | `DELETE …/game/declarations/{member_id}`, `DELETE …/game/tactical/declarations/{member_id}` | Query string |
 
 `game_number` is optional, and an order without it runs in the game that is on. `BxvttClient` adds it to every order by itself. It learns the number from each `GameState` in a response, and from the WebSocket when you pass it to the connection: `new TableConnection({ token, tableId, client })`. A client that reads the game only over HTTP isn't told about a restore, so its next order gets a `revision_conflict`. Call `getGame` again before you send another order. Until then, the client still sends the old number.
+
+### Asking a friend for an order
+
+In a game with no referee, `askOrder` asks a member's player to have the member talk or search. [Asking a friend for an order](../architecture.md#asking-a-friend-for-an-order) in the architecture document states the rules. `command` is one of these:
+
+- `{ "command_type": "parley", "character_id": "character-0002" }`
+- `{ "command_type": "search", "character_id": "character-0002", "kind": "secret_doors" }`, where `kind` can also be `room_traps` or `construction`
+
+An `OrderQuestion` has the question's `id`, the `user_id` of the person who asked, the `player_id` of the member's player, the `command`, and `asked_at`. Asking for the same order again returns the open question.
+
+`askOrder` answers `403 forbidden` when the person can give the order themselves, doesn't act for the party, or stepped away, and when the command isn't available now. It answers `409 revision_conflict` when the game has moved on.
+
+`answerOrder` returns `result`. After `agree` it is the `CommandResult` of the order, with `accepted: false` when `bxapi` refused it, and otherwise it is `null`. The request answers `404 not_found` for a question that isn't open or that involves two other people, and `403 forbidden` for an answer that isn't the person's to give.
+
+When a question ends, `ended.reason` in the `order_questions` frame is one of these:
+
+| `reason` | Cause |
+| --- | --- |
+| `answered` | The member's player gave the order. If the game refused it, `ended.rejections` has the reasons, as in a `CommandResult`. Otherwise `ended.rejections` is empty, as it is for every other `reason`. |
+| `refused` | The member's player refused. |
+| `withdrawn` | The person who asked withdrew the question, asked something else, became away, or left. |
+| `over` | The question no longer fits the game, or the member's player is away, left, or no longer plays the member. |
+
+A question also ends when the server restarts, and no frame says so.
 
 ### Restoring by agreement
 

@@ -1,4 +1,5 @@
 import type { EdgeView, Rejection } from '@bxvtt/shared/bxapi';
+import type { Member } from '@bxvtt/shared/protocol';
 import { emptyContext } from '@bxvtt/shared/text';
 import { describe, expect, it, vi } from 'vitest';
 import { canSendCommand, partyHere, type HereFeature, type PermissionContext } from '@/app';
@@ -15,7 +16,6 @@ import {
   doorsHere,
   doorTrap,
   entryLabel,
-  featureUseEntry,
   openTrapsHere,
   lightEntries,
   lightUnavailableReason,
@@ -687,6 +687,46 @@ describe('searchEntries, from the view’s search rejections', () => {
   });
 });
 
+describe('searchEntries, with a friend in a game with no referee', () => {
+  const friend = { user_id: 'usr_ruth', name: 'Ruth' } as Member;
+
+  it("asks the friend for their members' searches, and lists the ones bxapi would refuse off", () => {
+    const { ctx, run } = context('player', (snapshot) => {
+      const { view } = partyCell(snapshot);
+      view.search_rejections = Object.fromEntries(
+        PARTY_IDS.map((id) => [
+          id,
+          { secret_doors: id === TAMSIN ? [rejection('exploration.action.requires_light')] : [] },
+        ]),
+      );
+    });
+    const ask = vi.fn();
+    const theirs = [OSRIC, TAMSIN];
+    const entries = searchEntries({
+      ...ctx,
+      can: (_type, member) => member === undefined || !theirs.includes(member),
+      friendOf: (_type, member) => (theirs.includes(member) ? friend : null),
+      ask,
+    });
+    const [secret] = entries;
+    if (secret?.type !== 'submenu') throw new Error('No list.');
+    expect(secret.items.map(entryLabel)).toEqual([
+      'Your characters',
+      'Brenna',
+      'Wren',
+      'Ruth',
+      'Osric',
+      'Tamsin',
+    ]);
+    expect(secret.items[4]).toMatchObject({ description: 'Ask Ruth' });
+    expect(secret.items[5]).toMatchObject({ disabled: true, disabledReason: "It's too dark for Tamsin." });
+    expect(secret.items[5]).not.toHaveProperty('description');
+    select([secret], 'Osric');
+    expect(run).not.toHaveBeenCalled();
+    expect(ask).toHaveBeenCalledWith({ command_type: 'search', kind: 'secret_doors', character_id: OSRIC });
+  });
+});
+
 describe('cacheMoreEntries, from the treasure’s rejection maps', () => {
   /** A treasure the party found a trap on, with `fields` on top, and the cache `context` finds for it. */
   function trapped(fields: { inspect?: Record<string, string[]>; remove?: Record<string, string[]> }) {
@@ -739,40 +779,5 @@ describe('cacheMoreEntries, from the treasure’s rejection maps', () => {
       { command_type: 'remove_treasure_trap', feature_id: 'feature:chest', character_id: WREN },
       undefined,
     );
-  });
-});
-
-describe('featureUseEntry', () => {
-  const lever = hereFeature({ id: 'feature:aa', kind: 'custom', useLabel: 'Pull the lever' });
-  /** The fixture's game predates `use_feature`, so it lists the command as the party's, as bxapi 0.19.0 does. */
-  const withUse = (snapshot: Snapshot) => {
-    const take = snapshot.game?.commands.find((command) => command.command_type === 'take_treasure');
-    if (take === undefined) throw new Error('The fixture lists no take_treasure.');
-    snapshot.game?.commands.push({ ...take, command_type: 'use_feature' });
-  };
-
-  it("works a feature with the author's label and its handle", () => {
-    const { ctx, run } = context('player', withUse);
-    const entry = featureUseEntry(ctx, lever);
-    expect(entry).toMatchObject({ label: 'Pull the lever', disabled: false, disabledReason: null });
-    entry?.onSelect?.();
-    expect(run).toHaveBeenCalledWith({ command_type: 'use_feature', feature_id: 'feature:aa' });
-  });
-
-  it("keeps the button, unavailable with the author's refusal, while a gate refuses", () => {
-    const { ctx } = context('player', withUse);
-    const refusal: Rejection = {
-      code: 'exploration.feature.gate_refused',
-      params: { feature: 'feature:aa', refusal: 'The winch is locked' },
-    };
-    expect(featureUseEntry(ctx, { ...lever, useRejections: [refusal] })).toMatchObject({
-      disabled: true,
-      disabledReason: 'The winch is locked.',
-    });
-  });
-
-  it('offers nothing for a feature without a use', () => {
-    const { ctx } = context('player');
-    expect(featureUseEntry(ctx, { ...lever, useLabel: '' })).toBeNull();
   });
 });

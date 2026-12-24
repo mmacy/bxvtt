@@ -108,6 +108,7 @@ export async function buildSnapshot(
       ...(role === 'referee' || !refereed ? { rejoin_requests: ctx.rejoin.pending(tableId) } : {}),
       ...(refereed ? {} : { activities: ctx.activities.others(tableId, user.id) }),
       ...(refereed ? {} : { restore_question: ctx.game.restores.question(tableId) }),
+      ...(refereed ? {} : { order_questions: ctx.game.orderQuestions.forPerson(tableId, user.id) }),
     };
   });
 }

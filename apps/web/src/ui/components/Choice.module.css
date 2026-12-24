@@ -18,11 +18,12 @@
 }
 
 /*
- * A disabled checkbox or switch dims its control and its label, and leaves its description alone. A description
+ * A disabled checkbox, switch, or radio button dims its control and its label, and leaves its description alone. A description
  * isn't exempt from the contrast minimum, and it often says why the choice is off.
  */
 .disabledControl .checkbox,
 .disabledControl .switch,
+.disabledControl .radio,
 .disabledControl .label {
   opacity: 0.5;
 }

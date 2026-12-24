@@ -69,7 +69,7 @@ import { DeprivedPill } from './DeprivedPill';
 import { deprivedGroups } from './deprivation';
 import { MarchingWidth } from './MarchingWidth';
 import { AddCharacter } from './AddCharacter';
-import { AddOwnCharacter, NoCharacterCard, useNeedsCharacter } from './AddOwnCharacter';
+import { NewCharacter, NoCharacterCard, useNeedsCharacter } from './NewCharacter';
 import { ChooseClassDialog, useClassChoice } from './ChooseClass';
 import { useNewLevels } from './newLevel';
 import { PromoteDialog, promoteLabel, usePromotions } from './Promote';
@@ -484,7 +484,7 @@ export function PartyPanel() {
         })}
       </ol>
       {!noReferee && shownMode !== null && <AddCharacter mode={shownMode} />}
-      {noReferee && shownMode === 'town' && !needsCharacter && <AddOwnCharacter />}
+      {noReferee && shownMode === 'town' && !needsCharacter && <NewCharacter />}
       {dialog?.kind === 'promote' && (
         <PromoteDialog
           key={dialog.memberId}

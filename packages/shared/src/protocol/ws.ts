@@ -13,6 +13,7 @@ import { FeedEntry, FeedPage } from './feed';
 import { GameState } from './game';
 import { Notes } from './notes';
 import { RejoinRequestSummary } from './rejoin';
+import { OrderQuestion, OrderQuestionEnd } from './order-questions';
 import { RestoreQuestion, RestoreQuestionEnd } from './saves';
 import { TacticalState } from './tactical';
 import { TableDetail } from './tables';
@@ -171,6 +172,8 @@ export const SnapshotMessage = z.object({
   activities: z.array(PersonActivity).optional(),
   /** The open question about restoring a save, or `null` for none. Only a `no_referee` game has it. */
   restore_question: RestoreQuestion.nullable().optional(),
+  /** The open questions that the user asked a friend or has to answer, oldest first. Only a `no_referee` game has it. */
+  order_questions: z.array(OrderQuestion).optional(),
 });
 
 /** Who is connected changed or, in a game with no referee, who is away or which members the round has waited for. */
@@ -252,6 +255,17 @@ export const RestoreQuestionMessage = z.object({
   ended: RestoreQuestionEnd.nullable(),
 });
 
+/**
+ * A question to a friend about an order opened or ended. Only the person who asked and the person who is asked receive it.
+ * `questions` holds every open question of the recipient's, oldest first, so it replaces the client's list. `ended` says
+ * how one ended, or is `null` when one opened.
+ */
+export const OrderQuestionsMessage = z.object({
+  type: z.literal('order_questions'),
+  questions: z.array(OrderQuestion),
+  ended: OrderQuestionEnd.nullable(),
+});
+
 /** The answer to a client `heartbeat`. */
 export const ServerHeartbeatMessage = z.object({ type: z.literal('heartbeat'), server_time: Timestamp });
 
@@ -308,6 +322,7 @@ export const ServerMessage = z.discriminatedUnion('type', [
   ActivitiesMessage,
   WalkStoppedMessage,
   RestoreQuestionMessage,
+  OrderQuestionsMessage,
 ]);
 /** Every message the server sends. */
 export type ServerMessage = z.infer<typeof ServerMessage>;

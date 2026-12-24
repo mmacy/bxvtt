@@ -34,6 +34,8 @@ export interface ExploreSendOptions {
   repeatable?: boolean;
   /** The walk that the command is a step of. The line beside the actions says the walk, so the step says nothing more. */
   walk?: WalkStep;
+  /** The friend's question that the command answers. */
+  questionId?: string;
 }
 
 /** Commands whose result the map already shows, so no line appears beside the party. */
@@ -48,6 +50,20 @@ const QUIET_COMMANDS: ReadonlySet<string> = new Set([
 const OUTCOME_SKIPS: ReadonlySet<string> = new Set(['time', 'journal', 'quest']);
 
 /**
+ * The events of a command without what the party paid for a use of a thing, when the use has a text of its own. The use
+ * had its price on it, so the line has room for what the use did. The story has both.
+ */
+function withoutPrice(events: Parameters<typeof describeEvents>[0]): Parameters<typeof describeEvents>[0] {
+  const used = events.findIndex(
+    (event) =>
+      event.event_type === 'feature_used' &&
+      typeof event['narrative'] === 'string' &&
+      event['narrative'].trim() !== '',
+  );
+  return events.filter((event, index) => index > used || event.event_type !== 'items_removed');
+}
+
+/**
  * The line that says what an accepted command did, for the short note beside the party: the first player-visible
  * line that isn't about time passing.
  */
@@ -56,7 +72,7 @@ export function outcomeLine(
   messages: readonly string[],
   ctx: TextContext,
 ): string | null {
-  const lines = describeEvents(events, ctx, { only: 'player', messages: [...messages] });
+  const lines = describeEvents(withoutPrice(events), ctx, { only: 'player', messages: [...messages] });
   return (lines.find((line) => !OUTCOME_SKIPS.has(line.category)) ?? lines[0])?.text ?? null;
 }
 
@@ -76,7 +92,7 @@ export function outcomeText(
   ctx: TextContext,
   step: boolean,
 ): string | null {
-  const lines = describeEvents(events, ctx, { only: 'player', messages: [...messages] });
+  const lines = describeEvents(withoutPrice(events), ctx, { only: 'player', messages: [...messages] });
   const told = lines.filter(
     (line) =>
       !OUTCOME_SKIPS.has(line.category) &&
@@ -133,6 +149,7 @@ export function useExploreSend(): {
         display: onMap || onLine || options.feedback === 'inline' ? 'inline' : 'toast',
         repeatable: options.repeatable,
         walk: options.walk,
+        questionId: options.questionId,
       });
       if (before === null) return result;
       const { tableId } = store.getState();

@@ -442,6 +442,11 @@ describe('the choices with friends in a game with no referee', () => {
       ...seat,
       user_id: seat.member_id === 'character-0003' ? friend.user_id : viewer,
     }));
+    game.commands = game.commands.map((command) =>
+      command.command_type === 'parley'
+        ? { ...command, class: 'member', member_field: 'character_id' }
+        : command,
+    );
     snapshot.presence.away = away
       ? [{ user_id: friend.user_id, since: '2026-12-23T10:00:00Z', stepped_away: false }]
       : [];
@@ -464,12 +469,30 @@ describe('the choices with friends in a game with no referee', () => {
     const theirs = within(list).getByRole('group', { name: friend.name });
     expect(within(theirs).getAllByRole('option')).toHaveLength(1);
     expect(within(theirs).getByRole('option', { name: /Osric/ })).toHaveTextContent(/Reaction/);
-    // The list is a courtesy: the reader may choose the friend's member.
+    // Osric's word is the friend's to give, so the reader asks.
+    expect(within(theirs).getByText(`Ask ${friend.name}`)).toBeInTheDocument();
+    const mine = within(list).getByRole('group', { name: 'Your characters' });
+    expect(within(mine).queryByText(/^Ask/)).toBeNull();
     await user.click(within(theirs).getByRole('option', { name: /Osric/ }));
-    expect(api.sendCommand.mock.calls[0]?.[1]).toEqual({
+    expect(api.sendCommand).not.toHaveBeenCalled();
+    expect(api.askOrder.mock.calls[0]?.[1]).toEqual({
       command_type: 'parley',
       character_id: 'character-0003',
     });
+  });
+
+  it("turns a friend's member off, with the reason, for someone who stepped away", async () => {
+    const api = createFakeApi();
+    stubRules(api);
+    const { snapshot } = friends(false);
+    snapshot.presence.away = [
+      { user_id: snapshot.user.id, since: '2026-12-23T10:00:00Z', stepped_away: true },
+    ];
+    const { user } = renderWithTable(<EncounterPanel />, { snapshot, api });
+    await user.click(screen.getByRole('button', { name: 'Talk' }));
+    const osric = await screen.findByRole('option', { name: /Osric/ });
+    expect(osric).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.queryByText(/^Ask/)).toBeNull();
   });
 
   it('has no headings when the friend is away', async () => {

@@ -14,7 +14,6 @@ import type {
   RollDungeonRequest,
   RolledDungeon,
   RollAgainRequest,
-  RollMemberRequest,
   RollPartyRequest,
   ReturnLink,
   RevokeReturnLinksResponse,
@@ -70,7 +69,11 @@ import type {
   RejoinTicket,
   ResolveRoundResult,
   Role,
+  AnswerOrderRequest,
+  AnswerOrderResponse,
   AnswerRestoreRequest,
+  AskedOrder,
+  AskOrderResponse,
   RestoreAnswer,
   RestoreQuestionResponse,
   SaveEntry,
@@ -1235,7 +1238,7 @@ export class BxvttClient {
   }
 
   /**
-   * Adds a character to the game in progress. A referee may add a character from the table's roster or one of their
+   * Adds a character to the game in progress at a table with a referee. A referee may add a character from the table's roster or one of their
    * own stored characters. A player may add only their own character, and only in town. A character that isn't on
    * the roster goes on it first, with no offer in the feed. The new member's seat goes to the character's owner. A
    * refusal from the game has `accepted: false`, as for a command.
@@ -1251,20 +1254,7 @@ export class BxvttClient {
   }
 
   /**
-   * Makes one ready-made character and adds it to a game with no referee, in town. The user plays it. A refusal from the
-   * game has `accepted: false`, as for a command, and the character is gone.
-   *
-   * @param tableId - The table ID.
-   * @param body - The revision of the state the user acted on.
-   */
-  rollGameMember(tableId: string, body: RollMemberRequest = {}): Promise<CommandResult> {
-    return this.request('POST', `/api/tables/${enc(tableId)}/game/members/roll`, {
-      body: { ...this.orderFor(tableId), ...body },
-    });
-  }
-
-  /**
-   * Takes a member out of the party for good. A referee may remove any member. A player may remove only a member in
+   * Takes a member out of the party for good at a table with a referee. A referee may remove any member. A player may remove only a member in
    * their own seat, in town, or while exploring when the member is dead. A refusal from the game has
    * `accepted: false`, as for a command.
    *
@@ -1608,6 +1598,38 @@ export class BxvttClient {
     answer: AnswerRestoreRequest['answer'],
   ): Promise<RestoreQuestionResponse> {
     return this.request('POST', `/api/tables/${enc(tableId)}/restore-question/${enc(questionId)}/answer`, {
+      body: { answer },
+    });
+  }
+
+  /**
+   * Asks a friend in a game with no referee to have their character talk or search.
+   *
+   * @param tableId - The game's table ID.
+   * @param command - The order, which names the friend's character.
+   * @param expectedRevision - The revision of the state the user acted on.
+   * @returns The open question, which takes the place of the user's last one.
+   */
+  askOrder(tableId: string, command: AskedOrder, expectedRevision?: number): Promise<AskOrderResponse> {
+    return this.request('POST', `/api/tables/${enc(tableId)}/order-questions`, {
+      body: { command, expected_revision: expectedRevision, ...this.orderFor(tableId) },
+    });
+  }
+
+  /**
+   * Answers a friend's question about an order, or takes back the user's own.
+   *
+   * @param tableId - The game's table ID.
+   * @param questionId - The question's ID.
+   * @param answer - `agree`, which gives the order, or `refuse`, or `withdraw` from the person who asked.
+   * @returns What the order did after `agree`, and otherwise `null`.
+   */
+  answerOrder(
+    tableId: string,
+    questionId: string,
+    answer: AnswerOrderRequest['answer'],
+  ): Promise<AnswerOrderResponse> {
+    return this.request('POST', `/api/tables/${enc(tableId)}/order-questions/${enc(questionId)}/answer`, {
       body: { answer },
     });
   }

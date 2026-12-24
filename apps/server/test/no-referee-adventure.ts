@@ -278,7 +278,8 @@ export function markedAdventure(goblin: Record<string, unknown>): string {
             },
             {
               id: secret('FeatureUseSpec-id'),
-              label: 'Ask about the flour',
+              // Nobody hears of a use before it is on offer, so its label is as secret as its ID.
+              label: secret('FeatureUseSpec-label'),
               turns: 0,
               shown_when: [flagIs],
             },
@@ -391,6 +392,19 @@ export function markedAdventure(goblin: Record<string, unknown>): string {
                     uses: [
                       { id: secret('FeatureUseSpec-id'), label: 'Turn the stone', turns: 0 },
                       { id: askUse, label: 'Read the marks', turns: 0 },
+                      {
+                        id: secret('FeatureUseSpec-id'),
+                        label: 'Gild the stone',
+                        turns: 0,
+                        price: { value_cp: 100_000_000, items: [{ item_id: 'torch', quantity: 2 }] },
+                        narrative: narrative({ refusal: 'The party has no such gold.' }),
+                      },
+                      {
+                        id: secret('FeatureUseSpec-id'),
+                        label: secret('FeatureUseSpec-label'),
+                        turns: 0,
+                        shown_when: [flagIs],
+                      },
                     ],
                   },
                 ],

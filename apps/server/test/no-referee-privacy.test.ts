@@ -5,10 +5,10 @@ import type { GameState, ServerMessage, User } from '@bxvtt/shared/protocol';
 import { BxapiProblem } from '../src/bxapi';
 import type { TestConnection, TestServer, TestUser } from './helpers';
 import {
+  addNewCharacter,
   BXAPI_URL,
   connect,
   createCharacter,
-  createFromRoll,
   createUser,
   findRefereeData,
   startGamesAsBefore,
@@ -68,9 +68,8 @@ const ROUTES: Record<string, 'member' | 'starter' | 'referee'> = {
   'POST /api/tables/:tableId/game': 'member',
   'DELETE /api/tables/:tableId/game': 'referee',
   'POST /api/tables/:tableId/game/commands': 'member',
-  'POST /api/tables/:tableId/game/members': 'member',
-  'POST /api/tables/:tableId/game/members/roll': 'member',
-  'POST /api/tables/:tableId/game/members/:memberId/remove': 'member',
+  'POST /api/tables/:tableId/game/members': 'referee',
+  'POST /api/tables/:tableId/game/members/:memberId/remove': 'referee',
   'GET /api/tables/:tableId/game/events': 'member',
   'GET /api/tables/:tableId/game/referee': 'referee',
   'GET /api/tables/:tableId/game/adventure': 'referee',
@@ -96,6 +95,8 @@ const ROUTES: Record<string, 'member' | 'starter' | 'referee'> = {
   'DELETE /api/tables/:tableId/saves/:saveId': 'member',
   'POST /api/tables/:tableId/saves/:saveId/restore': 'member',
   'POST /api/tables/:tableId/restore-question/:questionId/answer': 'member',
+  'POST /api/tables/:tableId/order-questions': 'member',
+  'POST /api/tables/:tableId/order-questions/:questionId/answer': 'member',
   'GET /api/tables/:tableId/saves/:saveId/document': 'referee',
   'GET /api/tables/:tableId/feed': 'member',
   'POST /api/tables/:tableId/feed': 'member',
@@ -187,6 +188,7 @@ const FRAMES: Record<ServerMessage['type'], boolean> = {
   activities: true,
   walk_stopped: true,
   restore_question: true,
+  order_questions: true,
 };
 
 /** The parts of a marked adventure file that the test breaks. */
@@ -231,6 +233,8 @@ describe.each([
   /** Every frame that either member received, as text. */
   const frames: string[] = [];
   const connections: TestConnection[] = [];
+  /** The type of every command that the server sent to bxapi, and `members` if it added a stored character. */
+  const posted = new Set<string>();
 
   /** The body of one request, as the server sent it, added to what Alice or Bob received. */
   const request = async (user: TestUser, method: string, path: string, body?: unknown) => {
@@ -324,6 +328,17 @@ describe.each([
     expect(pulled.view.journal.map((entry) => entry.text)).toContain('The sluice gate grinds open.');
     // The act's ID and the curse's are the referee's. The players get a handle for each, and the curse's label.
     const stone = viewHere(pulled)?.features[1];
+    // The fourth use waits for a flag, so nobody reads its label, and the party can't pay for the third.
+    expect(stone?.uses.map((use) => use.label)).toEqual([
+      'Turn the stone',
+      'Read the marks',
+      'Gild the stone',
+    ]);
+    const gild = { command_type: 'use_feature', feature_id: stone?.id, use_id: stone?.uses[2]?.id };
+    const { rejections } = await alice.client.sendCommand(tableId, gild as never);
+    expect(rejections).toMatchObject([
+      { code: 'exploration.feature.cannot_pay', params: { refusal: 'The party has no such gold.' } },
+    ]);
     const cursed = await must(bob, tableId, {
       command_type: 'use_feature',
       feature_id: stone?.id,
@@ -412,6 +427,17 @@ describe.each([
     alice = await createUser(server, 'Alice');
     bob = await createUser(server, 'Bob');
     aliceUser = await alice.client.me();
+    // By hand and not as a mock, because the play restores every mock.
+    const { bxapi } = server.server.ctx;
+    const send = bxapi.request.bind(bxapi);
+    bxapi.request = (method, path, options) => {
+      const route =
+        method === 'POST' ? /^\/v1\/sessions\/[^/]+\/(commands|members)$/.exec(path)?.[1] : undefined;
+      if (route === 'members') posted.add(route);
+      if (route === 'commands')
+        posted.add((JSON.parse(options?.rawBody ?? '{}') as { command_type: string }).command_type);
+      return send(method, path, options);
+    };
     if (referee === 'present') startGamesAsBefore(server);
   });
 
@@ -444,24 +470,16 @@ describe.each([
     expect(started).toMatchObject({ referee: null });
     expect(started).not.toHaveProperty('started_unread');
 
-    // A magic-user comes to the town, reads a spell, and leaves the party and the roster again.
-    const mira = await createFromRoll(
-      bob,
-      { name: 'Mira', class_id: 'magic_user', alignment: 'neutral', starting_spell_ids: ['sleep'] },
-      14,
-      tableId,
-    );
-    const joined = await bob.client.addGameMember(tableId, mira.id);
-    expect(joined).toMatchObject({ accepted: true, game: { referee: null } });
+    // A stored character no longer joins a game in progress, and a new one does and stays in town again.
+    const rolled = await must(bob, tableId, { command_type: 'roll_recruit' });
+    expect(rolled.view.town_recruit?.classes.length).toBeGreaterThan(0);
+    const { game: joined } = await addNewCharacter(bob, tableId, 'Mira', {
+      class_id: 'magic_user',
+      starting_spell_ids: ['sleep'],
+    });
+    expect(joined.seats.at(-1)).toEqual({ member_id: 'character-0003', name: 'Mira', user_id: bob.id });
     await bob.client.getSessionSpell(tableId, 'sleep');
-    const left = await bob.client.removeGameMember(tableId, 'character-0003', null);
-    expect(left).toMatchObject({ accepted: true, game: { referee: null } });
-    const entry = (await bob.client.getTable(tableId)).roster.find((each) => each.character_id === mira.id);
-    await bob.client.removeFromRoster(tableId, entry?.id ?? '');
-    // So does a ready-made character.
-    const rolled = await bob.client.rollGameMember(tableId, { seed: 43 });
-    expect(rolled).toMatchObject({ accepted: true, game: { referee: null } });
-    await bob.client.removeGameMember(tableId, rolled.game.view.party.at(-1)?.id ?? '', null);
+    await must(bob, tableId, { command_type: 'leave_behind', character_id: 'character-0003' });
     await alice.client.setSeat(tableId, 'character-0001', bob.id);
     await bob.client.setSeat(tableId, 'character-0001', alice.id);
 
@@ -480,12 +498,6 @@ describe.each([
       party = offer.game.view.party.length;
     }
     expect(party).toBe(view.party.length + 1);
-    // A refusal names a member of the party, and has nothing else about them.
-    const retainer = (await bob.client.getGame(tableId)).view.party.find((each) => each.kind === 'retainer');
-    await expect(alice.client.removeGameMember(tableId, retainer?.id ?? '', null)).rejects.toMatchObject({
-      problem: { reason: 'follower', member_kind: 'retainer', character: retainer?.name },
-    });
-
     expect((await walkToTheStore(tableId)).mode).toBe('encounter');
     // The author's words for a trap, a hazard, and a lasting effect reach the players, without the ID of any.
     const { entries } = await bob.client.getFeed(tableId, { limit: 100 });
@@ -583,6 +595,14 @@ describe.each([
     expect(late.text).toContain('"revision_conflict"');
 
     await readWhileUnreadable(tableId);
+
+    // Bob asks for a word with the goblin from Alice's character, who says no and then has it.
+    const talk = { command_type: 'parley', character_id: 'character-0001' } as const;
+    const no = await bob.client.askOrder(tableId, talk);
+    await alice.client.answerOrder(tableId, no.question.id, 'refuse');
+    const yes = await bob.client.askOrder(tableId, talk);
+    const { result } = await alice.client.answerOrder(tableId, yes.question.id, 'agree');
+    expect(result).toMatchObject({ accepted: true, game: { referee: null } });
 
     // Everything else that sends a frame.
     const level = { dungeon_id: 'mill', level_number: 1 };
@@ -919,6 +939,16 @@ describe.each([
     settings.ruleset.combat_mode = 'tactical';
     return settingsFileOf(settings);
   };
+
+  it('sent bxapi no referee command, on any route', async () => {
+    const page = (await (await fetch(`${BXAPI_URL}/v1/rules/commands?limit=200`)).json()) as {
+      items: Array<{ command_type: string; kind: string }>;
+    };
+    const play = page.items.filter((entry) => entry.kind !== 'referee').map((entry) => entry.command_type);
+    expect([...posted]).toEqual(expect.arrayContaining(['roll_recruit', 'enrol_recruit', 'leave_behind']));
+    // The test itself sent this one, to lose a game.
+    expect([...posted].filter((type) => !play.includes(type))).toEqual(['damage_member']);
+  });
 
   it('sends every kind of frame, and no referee data in any frame or body', () => {
     for (const connection of connections) {

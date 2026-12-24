@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import type { EventPage, GameEvent } from '@bxvtt/shared/protocol';
+import type { EventPage, GameEvent, Role, User } from '@bxvtt/shared/protocol';
 import { memberTest, redactForPlayers } from '@bxvtt/shared/protocol';
 import {
   AddMemberRequest,
@@ -33,6 +33,17 @@ const SeatParams = z.object({ tableId: z.string(), memberId: z.string() });
  */
 export function registerGameRoutes(app: FastifyInstance, ctx: Context): void {
   const { game, tables } = ctx;
+
+  /**
+   * Checks that a person is at a table with a referee, and returns their role. The routes that add and remove a member send
+   * bxapi a referee's command for a player. In a game with no referee a person sends `roll_recruit`, `enrol_recruit`, and
+   * `leave_behind` as commands of their own, so these routes refuse everyone there.
+   */
+  const requireRefereedMember = (tableId: string, user: User): Role => {
+    const role = tables.requireMember(tableId, user);
+    if (!tables.isRefereed(tableId)) tables.requireReferee(tableId, user);
+    return role;
+  };
 
   app.post('/api/tables/:tableId/game', async (request, reply) => {
     const { tableId } = TableParams.parse(request.params);
@@ -69,7 +80,7 @@ export function registerGameRoutes(app: FastifyInstance, ctx: Context): void {
   app.post('/api/tables/:tableId/game/members', async (request) => {
     const { tableId } = TableParams.parse(request.params);
     const user = ctx.auth.user(request);
-    const role = tables.requireMember(tableId, user);
+    const role = requireRefereedMember(tableId, user);
     const body = parseBody(AddMemberRequest, request);
     return game.addMember(tableId, user, role, body, request.id);
   });
@@ -77,7 +88,7 @@ export function registerGameRoutes(app: FastifyInstance, ctx: Context): void {
   app.post('/api/tables/:tableId/game/members/:memberId/remove', async (request) => {
     const { tableId, memberId } = SeatParams.parse(request.params);
     const user = ctx.auth.user(request);
-    const role = tables.requireMember(tableId, user);
+    const role = requireRefereedMember(tableId, user);
     const body = parseBody(RemoveMemberRequest, request);
     return game.removeMember(tableId, user, role, memberId, body, request.id);
   });

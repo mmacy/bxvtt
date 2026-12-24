@@ -23,7 +23,7 @@ The encounter is at the foot of the page column, under the story, and a folded c
 
 Choose how the party responds. At a table with a referee, the caller chooses. In a game with no referee, anyone in the game can.
 
-- **Talk** (`T`): Choose a speaker from the list. Each row shows the character's reaction modifier, and the highest is first. When you play with friends and no referee, your characters come first, and each friend's characters are under the friend's name. You also speak for the characters of a friend who is away. If the talk settles the encounter at a table with a referee, the referee ends it from the referee panel.
+- **Talk** (`T`): Choose a speaker from the list. Each row shows the character's reaction modifier, and the highest is first. When you play with friends and no referee, your characters come first, and each friend's characters are under the friend's name. Selecting a friend's character asks the friend, who answers **Talk** or **Not now**. While a friend is away, you choose for their characters yourself. If the talk settles the encounter at a table with a referee, the referee ends it from the referee panel.
 - **Wait** (`W`): Let a round pass. The monsters act on their mood. During a chase, the button is **Keep running**.
 - **Flee** (`Shift+F`): Run before a battle begins. Choose **Run**, **Scatter every coin**, or **Drop food**.
 - **Fight** (`F`): Start a battle. At a table that fights on a grid, the battle opens at the declare step for round 1. During a chase, the button is **Turn and fight**.

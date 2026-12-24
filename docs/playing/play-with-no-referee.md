@@ -51,12 +51,26 @@ On a phone, the map fills the screen, and the room is a panel over it. **Collaps
 
 ![A game on a phone: the folded panel of the Gatehouse stair over the map, and the party's actions as icons at the bottom](../images/phone.webp)
 
+## Add a character in town
+
+A new character arrives with coin and no gear.
+
+1. In the **Party** tab, select **Add a character**, and then **Roll ability scores**.
+2. Enter a name, and choose a class and an alignment. A class that the scores don't allow is off, with the reason. Some classes also ask for a spell, and some scores allow a trade of points or extra languages.
+3. Select **Add to party**. You play the new character.
+
+Each roll takes time in the game. The scores wait in town for the whole party: your friends see the same ones, and anyone can use them. **Roll again** replaces them for everyone, and you choose a class again.
+
+## Leave a character in town
+
+Open the character's sheet, open the menu beside their name, and select **Leave in town**. The character leaves the game for good with everything they carry, except what the party still needs. You can leave your own characters, and ones with no player. The menu states the reason when a character can't stay, such as the last player character standing.
+
 ## Join a friend's game
 
 1. Open the invite link that your friend sent you. The page shows the adventure, who plays, and where the party is.
 2. Enter your name and select **Join**. If your browser already has your name, select **Join as** followed by your name.
 
-If the game has begun and you have no character in the party, select **Add a character** in the **Party** tab while the party is in town. You can roll a character, use one you made before, or make a new one. While the party is away from town, a friend can still give you one of theirs.
+If the game has begun and you have no character in the party, select **Add a character** in the **Party** tab while the party is in town. See [Add a character in town](#add-a-character-in-town). While the party is away from town, a friend can still give you one of theirs.
 
 If you're already in the game and you lost your browser, a friend can let you back in:
 
@@ -68,7 +82,15 @@ This brings back one game. Your other games and characters stay in your old brow
 
 ## Play with friends
 
-Anyone with a living character can act for the party: move it, open doors, search, rest, and answer the monsters. The line above the actions shows what a friend last did, such as "Cy opened the north door." While a friend walks the party somewhere, the line shows where, and anyone can select **Stop**. If a friend acts just before you do, the game refuses your action and the line tells you who acted first.
+Anyone with a living character can act for the party: move it, open doors, rest, and answer the monsters. The line above the actions shows what a friend last did, such as "Cy opened the north door." While a friend walks the party somewhere, the line shows where, and anyone can select **Stop**. If a friend acts just before you do, the game refuses your action and the line tells you who acted first.
+
+You choose when your own characters search or talk to monsters. To have a friend's character do it, ask the friend:
+
+1. Open **Search** or **Talk**. Your characters come first, and each friend's characters are under the friend's name.
+2. Select a friend's character, such as the one marked **Ask Ben**. The line above the actions shows that you're waiting, and **Cancel** takes the question back.
+3. Your friend sees a card and selects **Search** or **Talk**, or **Not now**.
+
+The question goes away if the party moves or the encounter changes. While a friend is away, you give the order yourself.
 
 ![Three friends in the Gatehouse stair: the Friends list open under the avatars, with the characters each person plays and the Invite friends button, and "Ben moved the party." above the actions](../images/friends.webp)
 
