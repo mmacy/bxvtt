@@ -34,6 +34,8 @@ export interface ExploreSendOptions {
   repeatable?: boolean;
   /** The walk that the command is a step of. The line beside the actions says the walk, so the step says nothing more. */
   walk?: WalkStep;
+  /** The friend's question that the command answers. */
+  questionId?: string;
 }
 
 /** Commands whose result the map already shows, so no line appears beside the party. */
@@ -133,6 +135,7 @@ export function useExploreSend(): {
         display: onMap || onLine || options.feedback === 'inline' ? 'inline' : 'toast',
         repeatable: options.repeatable,
         walk: options.walk,
+        questionId: options.questionId,
       });
       if (before === null) return result;
       const { tableId } = store.getState();

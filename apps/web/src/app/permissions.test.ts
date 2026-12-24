@@ -7,6 +7,7 @@ import {
   canResolveRound,
   canSendCommand,
   canStandIn,
+  friendToAsk,
   mayDecideFor,
   orderableMemberIds,
   orderedMemberIds,
@@ -350,7 +351,7 @@ describe('a game with no referee', () => {
       ({ command_type, kind: 'play', class: 'party', member_field }) as const;
     ctx.game = {
       ...(ctx.game as GameState),
-      commands: [party('take_treasure', 'recipient_id'), party('sell_treasure', null), party('search', null)],
+      commands: [party('take_treasure', 'recipient_id'), party('sell_treasure', null)],
     };
     for (const command of ['take_treasure', 'sell_treasure']) {
       expect(canSendCommand(ctx, command).allowed).toBe(true);
@@ -361,8 +362,27 @@ describe('a game with no referee', () => {
         canSendCommand({ ...ctx, noReferee: false }, command),
       );
     }
-    // The searcher may still be anyone.
-    expect(canSendCommand(ctx, 'search', OSRIC).allowed).toBe(true);
+  });
+
+  it('names the friend to ask for a search, and nobody for a member the user orders', () => {
+    const ctx = shared();
+    ctx.game = {
+      ...(ctx.game as GameState),
+      commands: [{ command_type: 'search', kind: 'play', class: 'member', member_field: 'character_id' }],
+    };
+    const ruth = ctx.members?.find((member) => member.name === 'Ruth')?.user_id;
+    expect(canSendCommand(ctx, 'search', OSRIC)).toEqual({ allowed: false, reason: 'Ruth plays Osric.' });
+    expect(friendToAsk(ctx, 'search', OSRIC)).toBe(ruth);
+    expect(friendToAsk(ctx, 'search', BRENNA)).toBeNull();
+    // The game has no parley now.
+    expect(friendToAsk(ctx, 'parley', OSRIC)).toBeNull();
+    // Anyone stands in for a friend who is away, and someone who stepped away asks for nothing.
+    const away = (user_id: string | null | undefined, stepped_away: boolean) => [
+      { user_id: user_id ?? '', since: '2026-12-23T10:00:00Z', stepped_away },
+    ];
+    expect(friendToAsk({ ...ctx, away: away(ruth, false) }, 'search', OSRIC)).toBeNull();
+    expect(friendToAsk({ ...ctx, away: away(ctx.userId, true) }, 'search', OSRIC)).toBeNull();
+    expect(friendToAsk({ ...ctx, noReferee: false }, 'search', OSRIC)).toBeNull();
   });
 
   it('lets whoever acts for the party pay for healing, and leaves what lasts to the player', () => {

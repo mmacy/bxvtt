@@ -95,7 +95,7 @@ function openRound(ctx: Context, live: LiveGame): OpenRound | null {
  * chose to step away, when the server has heard nothing from their browsers for {@link GONE_MS}, or when the game waits
  * for them and they have done nothing for {@link IDLE_MS}. The game waits for the people whom a round needs, for the
  * people who can act for the party while someone here can't, and for the people who haven't answered an open question
- * about restoring a save. A person who is alone in a game is never away.
+ * about restoring a save or a friend's question about an order. A person who is alone in a game is never away.
  *
  * It also times how long a round has waited for a member whose player is here. After {@link LONG_WAIT_MS}, anyone here
  * may give that member's orders until the round ends.
@@ -485,7 +485,7 @@ export class AwayService {
     const round = live === null ? null : openRound(this.ctx, live);
     if (round === null || game.round !== round.key) game.waits.clear();
     game.round = round?.key ?? null;
-    this.computeQuestion(tableId, game, here, now);
+    this.computeQuestions(tableId, game, here, now);
     if (live === null || live.ended) return;
     const seats = readSeats(this.ctx.db, tableId, live.sessionId);
     // The longest idle first, so that of two people who wait for each other, one stays.
@@ -500,14 +500,19 @@ export class AwayService {
   }
 
   /**
-   * Marks the people who haven't answered the open question about restoring a save and have done nothing. The time counts
-   * from the moment the question opened, so someone who was already idle doesn't lose their say at once.
+   * Marks the people who haven't answered an open question and have done nothing: the one about restoring a save, and a
+   * friend's about an order. The time counts from the moment the question opened, so someone who was already idle doesn't
+   * lose their say at once.
    */
-  private computeQuestion(tableId: string, game: GamePeople, here: Set<string>, now: number): void {
-    const question = this.ctx.game.restores.unanswered(tableId);
-    for (const id of question?.userIds ?? []) {
+  private computeQuestions(tableId: string, game: GamePeople, here: Set<string>, now: number): void {
+    const restore = this.ctx.game.restores.unanswered(tableId);
+    const waits: [string, number][] = [
+      ...(restore?.userIds ?? []).map((id): [string, number] => [id, restore?.since ?? now]),
+      ...this.ctx.game.orderQuestions.unanswered(tableId),
+    ];
+    for (const [id, since] of waits) {
       const person = game.people.get(id);
-      if (person === undefined || !here.has(id) || !this.idle(person, question?.since)) continue;
+      if (person === undefined || !here.has(id) || !this.idle(person, since)) continue;
       person.idleAt = now;
       here.delete(id);
     }

@@ -15,6 +15,8 @@ import {
   usePermissionContext,
   canSendCommand,
   useSendCommand,
+  useAskFriend,
+  friendToAsk,
   type Permission,
 } from '@/app';
 import { useBattlePeople, type BattlePerson } from './people';
@@ -77,6 +79,11 @@ export interface Speaker {
    * for a member whose player is away or who has no player, whom the reader speaks for too.
    */
   player: Member | null;
+  /**
+   * Why the reader can neither have them speak nor ask their player, or `null`. It's for someone who stepped away, because
+   * the reader asks a friend who is here.
+   */
+  refusal: string | null;
 }
 
 /**
@@ -86,11 +93,13 @@ export interface Speaker {
  * @param people - The party, with the sheets this user plans from.
  * @param declarers - The members who can act, from `view.encounter.declarers`.
  * @param friendOf - The friend who is here and plays a member, or `null`. Leave it out at a table with a referee.
+ * @param refusalOf - Why the reader can neither order a member to speak nor ask for it, or `null`.
  */
 export function speakersOf(
   people: readonly BattlePerson[],
   declarers: readonly string[],
   friendOf: (person: BattlePerson['person']) => Member | null = () => null,
+  refusalOf: (memberId: string) => string | null = () => null,
 ): Speaker[] {
   return people
     .filter(({ person, sheet }) => sheet !== null && !person.deserting && declarers.includes(person.id))
@@ -99,6 +108,7 @@ export function speakersOf(
       name: person.name,
       reaction: person.member?.npc_reaction_modifier ?? null,
       player: friendOf(person),
+      refusal: refusalOf(person.id),
     }))
     .sort((a, b) => (b.reaction ?? -Infinity) - (a.reaction ?? -Infinity) || 0);
 }
@@ -137,6 +147,7 @@ export interface EncounterCommands {
   pendingType: string | null;
   /** Everyone who can speak for the party, the best first. */
   speakers: readonly Speaker[];
+  /** Has a member speak, or asks the friend who plays them. */
   talk: (speakerId: string) => void;
   wait: () => void;
   flee: (drop: 'none' | 'treasure' | 'food') => void;
@@ -153,6 +164,7 @@ export function useEncounterCommands(): EncounterCommands {
   const noReferee = useNoReferee();
   const away = useAway();
   const { send, pending, pendingType } = useSendCommand();
+  const ask = useAskFriend();
   const pursuit = encounter?.pursuit_gap_feet !== null && encounter?.pursuit_gap_feet !== undefined;
   return useMemo(
     () => ({
@@ -162,12 +174,23 @@ export function useEncounterCommands(): EncounterCommands {
       partyPermission,
       pending,
       pendingType,
-      speakers: speakersOf(people, encounter?.declarers ?? [], (person) =>
-        !noReferee || person.yours || person.orderedBy === null || away.has(person.orderedBy.user_id)
-          ? null
-          : person.orderedBy,
+      speakers: speakersOf(
+        people,
+        encounter?.declarers ?? [],
+        (person) =>
+          !noReferee || person.yours || person.orderedBy === null || away.has(person.orderedBy.user_id)
+            ? null
+            : person.orderedBy,
+        (memberId) =>
+          !noReferee || friendToAsk(ctx, 'parley', memberId) !== null
+            ? null
+            : canSendCommand(ctx, 'parley', memberId).reason,
       ),
-      talk: (speakerId: string) => void send({ command_type: 'parley', character_id: speakerId }),
+      talk: (speakerId: string) => {
+        const order = { command_type: 'parley', character_id: speakerId } as const;
+        if (friendToAsk(ctx, 'parley', speakerId) === null) void send(order);
+        else void ask(order);
+      },
       wait: () => void send({ command_type: 'wait' }),
       flee: (drop: 'none' | 'treasure' | 'food') => void send({ command_type: 'evade', drop }),
       fight: () => void send({ command_type: 'engage_battle' }),
@@ -185,6 +208,7 @@ export function useEncounterCommands(): EncounterCommands {
       noReferee,
       away,
       send,
+      ask,
     ],
   );
 }

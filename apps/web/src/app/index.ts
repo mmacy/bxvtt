@@ -33,6 +33,7 @@ export {
   canResolveRound,
   canSendCommand,
   canStandIn,
+  friendToAsk,
   hasSteppedAway,
   isReferee,
   mayDecideFor,
@@ -154,7 +155,8 @@ export {
   useShortcut,
 } from './shortcuts';
 export type { ActionDefinition, ShortcutDefinition } from './shortcuts';
-export { useFocusRescue } from './focusRescue';
+export { useFocusAfterAnswer, useFocusRescue } from './focusRescue';
+export { useAskFriend, useOrderQuestions } from './orderQuestions';
 export { levelClassLine, memberClassName, shortClassLine, tokenClass } from './display';
 export type { ClassedPerson } from './display';
 export {

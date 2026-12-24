@@ -58,6 +58,18 @@ export async function gameInThePriory(setup: Omit<GameSetup, 'adventure'>): Prom
   return { ...started, game };
 }
 
+/** Lights a torch of the first member who has one. */
+export async function lightTorchOf(client: BxvttClient, tableId: string, game: GameState): Promise<void> {
+  const holder = game.view.party.find((member) => JSON.stringify(member.inventory).includes('"torch"'));
+  if (holder === undefined) throw new Error('Nobody has a torch.');
+  await send(client, tableId, {
+    command_type: 'light_source',
+    character_id: holder.id,
+    item_id: 'torch',
+    until_lit: true,
+  });
+}
+
 /** Walks north from the stair into the guardroom, where two goblins are. */
 export async function meetTheGoblins(client: BxvttClient, tableId: string): Promise<GameState> {
   let game = await client.getGame(tableId);

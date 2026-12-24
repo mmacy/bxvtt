@@ -5,9 +5,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   canSendCommand,
+  friendToAsk,
   getApi,
   useAdventureDocument,
+  useAskFriend,
   useCombatStage,
+  useMembers,
   useNoReferee,
   usePermissionContext,
   orderedMemberIds,
@@ -37,6 +40,8 @@ export function useActionContext(): ActionContext | null {
   const permissions = usePermissionContext();
   const { send } = useExploreSend();
   const text = useTextContext();
+  const ask = useAskFriend();
+  const members = useMembers();
   const can = useCallback(
     (commandType: string, memberId?: string) => canSendCommand(permissions, commandType, memberId).allowed,
     [permissions],
@@ -56,11 +61,16 @@ export function useActionContext(): ActionContext | null {
             permission,
             text,
             own: orderedMemberIds(permissions),
+            friendOf: (commandType, memberId) => {
+              const friend = friendToAsk(permissions, commandType, memberId);
+              return members.find((member) => member.user_id === friend) ?? null;
+            },
+            ask: (order) => void ask(order),
             run: (command, options) => {
               void send(command, options);
             },
           },
-    [view, here, can, permission, permissions, send, text],
+    [view, here, can, permission, permissions, send, ask, members, text],
   );
 }
 

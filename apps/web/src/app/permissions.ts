@@ -31,6 +31,7 @@ import {
   rulingOnMember,
   rulingOnOrder,
   SELL_TREASURE,
+  type AskedOrder,
   type AwayPerson,
   type GameState,
   type OrderRuling,
@@ -191,6 +192,27 @@ function othersMember(ctx: PermissionContext, game: GameState, player: string, m
   if (leader === null || leader === memberId) return deny(`${playerName} plays ${name}.`);
   const leaderName = memberName(ctx, leader);
   return deny(`${name} takes orders from ${leaderName}, and ${playerName} plays ${leaderName}.`);
+}
+
+/**
+ * The friend whom the user can ask for an order to a member, in a game with no referee: the one who is here and gives the
+ * member's orders. Nobody is asked for a member whom the user orders or stands in for, or by someone who can't act for
+ * the party or stepped away.
+ *
+ * @param ctx - The permission context.
+ * @param commandType - The order, which must be one that the game has now.
+ * @param memberId - The party member.
+ * @returns The friend's user ID, or `null`.
+ */
+export function friendToAsk(
+  ctx: PermissionContext,
+  commandType: AskedOrder['command_type'],
+  memberId: string,
+) {
+  const { game } = ctx;
+  if (ctx.noReferee !== true || game === null || !canSendCommand(ctx, commandType).allowed) return null;
+  const ruling = rulingOnOrder(ordersQuestion(ctx, game), memberId, false);
+  return !ruling.allowed && ruling.because === 'played' ? ruling.playerId : null;
 }
 
 /**

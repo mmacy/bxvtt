@@ -21,6 +21,7 @@ import { FeedStore, registerFeedRoutes } from './feed';
 import { registerBattleRoutes } from './game/battle';
 import { registerTacticalRoutes } from './game/tactical';
 import { registerGameRoutes } from './game/routes';
+import { registerOrderQuestionRoutes } from './game/order-questions';
 import { registerRestoreRoutes } from './game/restores';
 import { registerSaveRoutes } from './game/saves';
 import { GameService } from './game/service';
@@ -194,6 +195,7 @@ export async function createServer(config: Config): Promise<Server> {
   ctx.personalAdventures = new PersonalAdventures(ctx);
   ctx.game = new GameService(ctx);
   app.addHook('onClose', async () => ctx.game.restores.close());
+  app.addHook('onClose', async () => ctx.game.orderQuestions.close());
   ctx.readyMade = new ReadyMadeParties(ctx);
   ctx.places = new Places(ctx);
   ctx.rejoin = new RejoinService(ctx);
@@ -281,6 +283,7 @@ export async function createServer(config: Config): Promise<Server> {
   registerTacticalRoutes(app, ctx);
   registerSaveRoutes(app, ctx);
   registerRestoreRoutes(app, ctx);
+  registerOrderQuestionRoutes(app, ctx);
   registerFeedRoutes(app, ctx);
   registerAnnotationRoutes(app, ctx);
   registerNotesRoutes(app, ctx);
