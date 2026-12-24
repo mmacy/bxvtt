@@ -24,6 +24,7 @@ function viewOf(fields: Partial<TacticalView>): TacticalView {
     left: [],
     round_open: true,
     acting: [],
+    session_played: [],
     movement_left: {},
     casting: [],
     npc_casting: [],

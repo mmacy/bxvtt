@@ -1291,11 +1291,7 @@ export class GameService {
     return this.lockedOrder(tableId, user.id, request.game_number, async () => {
       const live = await this.require(tableId);
       this.checkRevision(live, request.expected_revision, user.id);
-      const sessionPlays =
-        role !== 'referee' && entry.command_type === END_TACTICAL_TURN
-          ? await this.tactical.sessionPlays(live)
-          : [];
-      const forUserId = this.checkPermission(live, user, role, entry, command, sessionPlays);
+      const forUserId = this.checkPermission(live, user, role, entry, command);
       const unseen = role === 'referee' ? null : (rawFeatureId(command) ?? unseenGoods(command, live.view));
       if (unseen !== null) {
         return {
@@ -1676,7 +1672,6 @@ export class GameService {
    * @param role - The sender's role.
    * @param entry - The command's entry in bxapi's catalog.
    * @param command - The command.
-   * @param sessionPlays - For `end_tactical_turn`, the members whose turns the session plays, which nobody ends.
    * @returns The member's player, when the sender stands in for them, or `null`.
    * @throws ApiError when the user may not send it.
    */
@@ -1686,7 +1681,6 @@ export class GameService {
     role: Role,
     entry: CatalogOrder,
     command: Command,
-    sessionPlays: readonly string[],
   ): string | null {
     if (role === 'referee') return null;
     const refereed = this.ctx.tables.isRefereed(live.tableId);
@@ -1704,8 +1698,7 @@ export class GameService {
     }
     if (!refereed) return checkMaySend(this.ctx, live, user, entry, command);
     if (memberId !== undefined) {
-      const forParty =
-        entry.command_type === PURCHASE_HEALING || this.endsForParty(live, command, memberId, sessionPlays);
+      const forParty = entry.command_type === PURCHASE_HEALING || this.endsForParty(live, command, memberId);
       if (forParty && this.controlsParty(live, user)) return null;
       return checkMayOrder(this.ctx, live, user, role, memberId, 'act');
     }
@@ -1713,8 +1706,7 @@ export class GameService {
     const helperId = memberOf(command, orders.helper_field);
     if (helperId !== undefined) checkHelper(live.view, helperId);
     if (entry.command_type === END_TACTICAL_TURN) {
-      for (const endingId of turnsEndedTogether(live.view, live.ruleset, sessionPlays))
-        checkHelper(live.view, endingId);
+      for (const endingId of turnsEndedTogether(live.view, live.ruleset)) checkHelper(live.view, endingId);
     }
     return null;
   }
@@ -1724,20 +1716,13 @@ export class GameService {
    * one while it would end the turn of a member whom only a referee orders, so whoever acts for the party ends the
    * others' turns by name instead. Delaying a turn stays the choice of the person who gives the member's orders.
    */
-  private endsForParty(
-    live: LiveGame,
-    command: Command,
-    memberId: string,
-    sessionPlays: readonly string[],
-  ): boolean {
+  private endsForParty(live: LiveGame, command: Command, memberId: string): boolean {
     if (command.command_type !== END_TACTICAL_TURN || !this.ctx.tables.isRefereed(live.tableId)) return false;
     // bxapi reads values such as `1` and `"true"` as true, so anything but a missing or `false` delay is a delay.
     if (command.delay !== undefined && command.delay !== false) return false;
     return (
       orderSeat(live.view, memberId) !== null &&
-      turnsEndedTogether(live.view, live.ruleset, sessionPlays).some(
-        (id) => orderSeat(live.view, id) === null,
-      )
+      turnsEndedTogether(live.view, live.ruleset).some((id) => orderSeat(live.view, id) === null)
     );
   }
 

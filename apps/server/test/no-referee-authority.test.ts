@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { readFile } from 'node:fs/promises';
 import { BxvttProblemError } from '@bxvtt/shared/client';
 import type { Command, GameState, StoredCharacter } from '@bxvtt/shared/protocol';
 import type { TestServer, TestUser } from './helpers';
@@ -106,11 +107,14 @@ const force = async (id: string, command: Command): Promise<void> => {
 };
 
 /** Takes the party to the goblin and opens the battle. */
-const fight = async (mode: 'battle' | 'tactical' = 'battle'): Promise<Game> => {
+const fight = async (
+  mode: 'battle' | 'tactical' = 'battle',
+  prepare: (game: Game) => Promise<unknown> = ({ id }) => start(alice, id),
+): Promise<Game> => {
   const game = await gather();
   if (mode === 'tactical')
     await alice.client.updateTable(game.id, { settings: { ruleset: { combat_mode: 'tactical' } } });
-  await start(alice, game.id);
+  await prepare(game);
   await must(alice, game.id, { command_type: 'enter_dungeon', dungeon_id: 'mill' });
   await must(alice, game.id, { command_type: 'move_party', direction: 'east' });
   const beside = await must(alice, game.id, { command_type: 'move_party', direction: 'east' });
@@ -667,6 +671,89 @@ describe.each(KINDS)('a character with no player in %s', (_kind, referee) => {
     await bob.client.leaveTable(id);
     expect((await cass.client.removeGameMember(id, ODO, null)).accepted).toBe(true);
   });
+});
+
+/** A magic-user of the 7th level who knows *confusion*, and whom Alice plays. */
+async function confuser(): Promise<string> {
+  const file = new URL('./fixtures/hedge-mage.character.json', import.meta.url);
+  const document = JSON.parse(await readFile(file, 'utf8')) as { payload: object };
+  const response = await fetch(`${BXAPI_URL}/v1/characters/import`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      ...document,
+      payload: {
+        ...document.payload,
+        name: 'Osk',
+        class_id: 'magic_user',
+        custom_class: null,
+        level: 7,
+        xp: 80_000,
+        max_hp: 60,
+        current_hp: 60,
+        spell_book: ['confusion'],
+      },
+    }),
+  });
+  const mage = (await response.json()) as StoredCharacter;
+  expect(response.ok, JSON.stringify(mage)).toBe(true);
+  server.server.ctx.db.run(
+    'INSERT INTO characters (id, owner_user_id, name, class_id, level, max_hp, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    mage.id,
+    alice.id,
+    mage.name,
+    mage.class_id,
+    mage.level,
+    mage.character.max_hp,
+    mage.created_at,
+  );
+  return mage.id;
+}
+
+describe.each(KINDS)('members who take no orders on the grid in %s', (_kind, referee) => {
+  playAs(referee);
+  const OSK = 'character-0003';
+
+  it('never hold up a round, and a round with nobody else in it ends by itself', async () => {
+    const { id } = await fight('tactical', async (game) => {
+      await alice.client.addToRoster(game.id, await confuser());
+      await start(alice, game.id, 25);
+      await must(alice, game.id, { command_type: 'rest', kind: 'night' });
+      await must(alice, game.id, {
+        command_type: 'prepare_spells',
+        character_id: OSK,
+        selections: [{ spell_id: 'confusion' }],
+      });
+    });
+    const grid = (game: GameState) => game.view.encounter?.tactical;
+    await alice.client.declareTactical(id, OSK, { spell_id: 'confusion' });
+    let { game } = await alice.client.openTacticalRound(id);
+    expect(grid(game)?.session_played).toEqual([]);
+    const aim = grid(game)?.combatants.find((combatant) => combatant.id === WREN)?.square;
+    const cast = { character_id: OSK, action: 'cast', spell_id: 'confusion', spell_mode: 'confuse', aim };
+    game = await must(alice, id, { command_type: 'take_tactical_action', action: cast });
+    if (grid(game)?.round_open) game = await must(alice, id, { command_type: 'end_tactical_turn' });
+
+    let closed = 0;
+    let waited = 0;
+    for (let round = 0; round < 8 && game.view.mode === 'tactical'; round += 1) {
+      ({ game } = await alice.client.openTacticalRound(id));
+      const opened = grid(game);
+      if (!opened) break;
+      if (!opened.round_open) {
+        // Everyone was confused, so the round that opened has ended.
+        closed += 1;
+        continue;
+      }
+      if (opened.session_played.length > 0) waited += 1;
+      for (const member of opened.session_played) expect(opened.acting).not.toContain(member);
+      // Alice ends the turns that are left, and nobody ends one for the members in the list.
+      game = await must(alice, id, { command_type: 'end_tactical_turn' });
+      expect(grid(game)?.round_open ?? false).toBe(false);
+    }
+    // The battle has rounds of both sorts.
+    expect({ closed, waited }).toEqual({ closed: 4, waited: 2 });
+  }, 60_000);
 });
 
 /** Hires a retainer for Wren, and returns the retainer's member ID and name. */

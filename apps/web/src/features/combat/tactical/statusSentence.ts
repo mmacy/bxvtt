@@ -5,7 +5,7 @@
  */
 import { joinList, memberName } from '@bxvtt/shared/text';
 import { useCaller, useCanActForParty, useIsReferee, useNoReferee, useTextContext } from '@/app';
-import { actsWithoutOrders } from '../confusion';
+import { takesNoOrders } from '../confusion';
 import { useFrame } from './frame';
 import { useMyCombatants, useShownPeople, useTacticalSlice, useTacticalView } from './hooks';
 import { deserterHint, memberStatus, moveHint, roundToShow } from './model';
@@ -69,11 +69,11 @@ export function useStatusSentence(): string | null {
   if (
     selected !== null &&
     mine.includes(selected) &&
-    // Nobody gives a deserter orders, so there are none to act without.
+    // Nobody gives a deserter orders, so their badge says enough.
     !people.isDeserting(selected) &&
-    memberStatus(view, selected, state.session_plays) === 'confused'
+    memberStatus(view, selected) === 'played'
   )
-    return actsWithoutOrders(memberName(selected, ctx));
+    return takesNoOrders(memberName(selected, ctx));
   const preview = selected !== null && mine.includes(selected) ? state.turns[selected] : undefined;
   // The hint stays while the panel holds, so the line doesn't blink.
   if (preview && (fresh || held)) {

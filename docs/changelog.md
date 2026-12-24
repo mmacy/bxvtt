@@ -24,6 +24,7 @@ This version needs `bxapi` 0.25.0 or later, which runs `osrlib` 2.38.0 or later.
 
 ### Changed
 
+- **Takes no orders (`@bxvtt/web`):** In a battle on a grid, a character whose turn the game takes this round, such as one who is confused, has the status **Takes no orders** and a mark on their figure. The status was **Confused**.
 - **A retainer can take over for an employer turned to stone (`@bxvtt/web`, `@bxvtt/server`):** Before, the employer had to be dead.
 - **The party pays for equipment (`@bxvtt/web`):** The buyer pays first, and then the rest of the party in marching order. The feed says who paid. The outfitter refuses a purchase only when the whole party doesn't have the coins, so it no longer offers **Give coins**.
 - **Your characters' things stay yours in a game with friends and no referee (`@bxvtt/web`, `@bxvtt/server`):** Anyone who could act for the party could sell every gem and piece of jewellery, give a whole treasure to any member, and have any caster hold a door shut during a flight. Now each of these needs someone who gives that member's orders. Friends can still do it for a person who is away.
@@ -33,6 +34,7 @@ This version needs `bxapi` 0.25.0 or later, which runs `osrlib` 2.38.0 or later.
   - **Players' copies of events:** `redactEvent` also empties `use_id`, `modifier_id`, and, for a companion whose sheet is hidden, `manual`.
   - **The rule `referee`:** A new game with no referee has `absent`, and every other game has `present`, including a game with no referee that began on an earlier version. Read a table's `kind` to learn whether it has a referee. A request to change the rule in a game with no referee gets 403 `referee_required`.
   - **Who gives orders:** `orderSeat` reads `ordered_by` from the player view. In a game with no referee, `take_treasure`, `evade`, and `use_feature` in `GameState.commands` have a `member_field`, and `sell_treasure` needs the orders of every member who carries the goods. `commandOrders`, `rulingOnMember`, and `rulingOnCommand` in `@bxvtt/shared/protocol` have the rules.
+  - **Turns that the session plays:** `TacticalState` has no `session_plays`. Read `encounter.tactical.session_played` in the player view. `turnsEndedTogether` takes only the view and the ruleset.
   - **The start hour:** `clockStartHour` is gone from `@bxvtt/shared/text`. Read `start_hour` from the player view.
 
 ## [0.25.0] - 2026-12-23

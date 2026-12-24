@@ -1551,6 +1551,7 @@
           "left": [],
           "round_open": true,
           "acting": ["character-0001", "character-0002", "character-0003", "character-0004"],
+          "session_played": [],
           "movement_left": {
             "character-0001": 12,
             "character-0002": 12,
@@ -2557,7 +2558,6 @@
         ]
       }
     },
-    "session_plays": [],
     "unavailable": false
   },
   "feed": {

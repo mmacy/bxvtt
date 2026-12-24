@@ -6,7 +6,6 @@ import type { ReactNode } from 'react';
 import { PersonToken, useTableUi } from '@/app';
 import { Badge, ConditionChip, HpBar, IconButton, cx, type BadgeTone } from '@/ui';
 import type { BattlePerson } from '../people';
-import { useTacticalView } from './hooks';
 import { STATUS_LABELS, type MemberStatus } from './model';
 import { useTacticalUi } from './state';
 import styles from './tactical.module.css';
@@ -15,16 +14,17 @@ import styles from './tactical.module.css';
 const STATUS_TONES: Partial<Record<Exclude<MemberStatus, null>, BadgeTone>> = {
   acting: 'accent',
   confused: 'warning',
+  played: 'warning',
   disrupted: 'danger',
 };
 
 /**
  * That someone is dead or deserts, or where they stand in the round, or nothing. Only one of them shows. A deserter
- * whose turn the game plays in their confusion reads Confused, because they don't flee on that turn.
+ * whose turn the game plays reads as anyone who takes no orders, because they don't flee on that turn.
  */
 export function MemberBadge({ person, status }: { person: BattlePerson['person']; status: MemberStatus }) {
   if (person.dead) return <ConditionChip label="Dead" tone="harm" icon="skull" />;
-  if (person.deserting && status !== 'left' && status !== 'confused')
+  if (person.deserting && status !== 'left' && status !== 'played')
     return <Badge tone="danger">Deserting</Badge>;
   if (!status) return null;
   return (
@@ -56,10 +56,9 @@ export function MemberLine({
   const openSheet = useTableUi((s) => s.openCharacterSheet);
   const selected = useTacticalUi((s) => s.selected === member.id);
   const setSelected = useTacticalUi((s) => s.setSelected);
-  const roundOpen = useTacticalView()?.round_open === true;
   const left = status === 'left';
-  // As in the badge, a turn that the game plays in a deserter's confusion isn't the deserter's flight.
-  const deserting = member.deserting && !member.dead && !(roundOpen && status === 'confused');
+  // As in the badge, a turn that the game plays isn't the deserter's flight.
+  const deserting = member.deserting && !member.dead && !(status === 'played');
   return (
     <div
       className={cx(styles.member, selected && styles.memberSelected, left && styles.memberLeft, className)}

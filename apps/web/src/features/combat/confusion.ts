@@ -8,7 +8,7 @@ export function mightNotHappen(name: string): string {
   return `What you declare for ${name} might not happen.`;
 }
 
-/** The hint on a turn that the game plays for a confused character. */
-export function actsWithoutOrders(name: string): string {
-  return `${name} acts without your orders this round.`;
+/** The hint on a turn that the game plays for a character. The view doesn't say why, so the hint doesn't either. */
+export function takesNoOrders(name: string): string {
+  return `${name} takes no orders this round.`;
 }

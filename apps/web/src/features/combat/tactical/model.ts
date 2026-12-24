@@ -28,7 +28,16 @@ import { attackPhase, type Phase } from './tactics';
 
 /** Where a member stands in the round, for a badge. A member shows one status at a time. */
 export type MemberStatus =
-  'acting' | 'done' | 'waiting' | 'delayed' | 'entering' | 'left' | 'disrupted' | 'confused' | null;
+  | 'acting'
+  | 'done'
+  | 'waiting'
+  | 'delayed'
+  | 'entering'
+  | 'left'
+  | 'disrupted'
+  | 'confused'
+  | 'played'
+  | null;
 
 /** The badge text of each status. */
 export const STATUS_LABELS: Record<Exclude<MemberStatus, null>, string> = {
@@ -40,28 +49,25 @@ export const STATUS_LABELS: Record<Exclude<MemberStatus, null>, string> = {
   left: 'Left the battle',
   disrupted: 'Spell disrupted',
   confused: 'Confused',
+  played: 'Takes no orders',
 };
 
 /**
  * A member's status. A member off the field or gone from it is that and nothing else, and a member whose spell was
- * disrupted shows that. A confused member whose turn the session plays reads Confused until that turn is over. Between
- * rounds, a member who is on the field has no status.
+ * disrupted shows that. A member whose turn the session plays (`session_played`) takes no
+ * orders until that turn is over. Between rounds, a member who is on the field has no status here, and the declare step
+ * gives a confused one theirs.
  *
  * @param view - The tactical view.
  * @param id - The member.
- * @param sessionPlays - The members whose turns the session plays this round, from `TacticalState.session_plays`.
  */
-export function memberStatus(
-  view: TacticalView,
-  id: string,
-  sessionPlays: readonly string[] = [],
-): MemberStatus {
+export function memberStatus(view: TacticalView, id: string): MemberStatus {
   if (view.left.includes(id)) return 'left';
   if (view.waiting.includes(id)) return 'entering';
   if (!view.round_open) return null;
   const combatant = view.combatants.find((entry) => entry.id === id);
-  // A member who can't act, such as one asleep, does nothing in the confusion either.
-  if (sessionPlays.includes(id) && combatant?.able && !combatant.turn_over) return 'confused';
+  // A member who can't act, such as one asleep, has no turn for the session to play either.
+  if (view.session_played.includes(id) && combatant?.able && !combatant.turn_over) return 'played';
   if (view.disrupted.includes(id)) return 'disrupted';
   if (view.delayed.includes(id)) return 'delayed';
   if (view.acting.includes(id)) return 'acting';

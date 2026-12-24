@@ -33,28 +33,31 @@ describe('the turns that end together', () => {
     turn_over: false,
     ...patch,
   });
-  const grid = view({
-    tactical: {
-      side_acting: 'party',
-      acting: ['wren'],
-      combatants: [
-        combatant('wren'),
-        combatant('mirel'),
-        combatant('odo', 'party', { turn_over: true }),
-        combatant('hild', 'party', { able: false }),
-        combatant('monster-0001', 'monsters'),
-      ],
-    },
-  });
+  const played = (session_played: string[]) =>
+    view({
+      tactical: {
+        session_played,
+        side_acting: 'party',
+        acting: ['wren'],
+        combatants: [
+          combatant('wren'),
+          combatant('mirel'),
+          combatant('odo', 'party', { turn_over: true }),
+          combatant('hild', 'party', { able: false }),
+          combatant('monster-0001', 'monsters'),
+        ],
+      },
+    });
+  const grid = played([]);
 
   it("leaves out a member whose turn the session plays when the whole party's run passes", () => {
     const rules = { tactical_side_turns: 'combatants' } as const;
-    expect(turnsEndedTogether(grid, rules, [])).toEqual(['wren', 'mirel']);
-    expect(turnsEndedTogether(grid, rules, ['mirel'])).toEqual(['wren']);
+    expect(turnsEndedTogether(grid, rules)).toEqual(['wren', 'mirel']);
+    expect(turnsEndedTogether(played(['mirel']), rules)).toEqual(['wren']);
   });
 
   it('is the members who may act under any other rule', () => {
-    expect(turnsEndedTogether(grid, { tactical_side_turns: 'phases' }, [])).toEqual(['wren']);
+    expect(turnsEndedTogether(grid, { tactical_side_turns: 'phases' })).toEqual(['wren']);
   });
 });
 

@@ -32,7 +32,7 @@ import {
   useTextContext,
 } from '@/app';
 import { conditionTone } from '@/features/sheet/SheetSections';
-import { actsWithoutOrders } from '../confusion';
+import { takesNoOrders } from '../confusion';
 import { FreeReadyButton, readyingIsFree } from '../FreeReady';
 import { type ActingMember } from '../model';
 import type { BattlePerson } from '../people';
@@ -285,7 +285,7 @@ export function TurnPanel({ fighter }: { fighter: BattlePerson }) {
   const section = useRef<HTMLElement>(null);
   if (view === null || state === null) return null;
 
-  const status = memberStatus(view, member.id, state.session_plays);
+  const status = memberStatus(view, member.id);
   const owner = people.ownerOf(member.id);
   const yours = mine.includes(member.id);
   const preview = state.turns[member.id];
@@ -309,9 +309,9 @@ export function TurnPanel({ fighter }: { fighter: BattlePerson }) {
     );
   } else if (status === 'left') {
     body = null;
-  } else if (status === 'confused') {
-    // Nobody gives a deserter orders, so there are none to act without.
-    body = yours && !member.deserting && <p className={styles.hint}>{actsWithoutOrders(member.name)}</p>;
+  } else if (status === 'played') {
+    // Nobody gives a deserter orders, so their badge says enough.
+    body = yours && !member.deserting && <p className={styles.hint}>{takesNoOrders(member.name)}</p>;
   } else if (sheet === null) {
     // A companion whom the referee controls. The status line says who everyone waits for.
     body = referee && acting && (

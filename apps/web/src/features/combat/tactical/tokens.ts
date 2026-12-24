@@ -17,6 +17,7 @@ import { creatureNames } from '@bxvtt/shared/text';
 import { initialsForName } from '@/ui';
 import { sheetOfCompanion } from '../model';
 import { spriteFor, type BoardToken, type Facing } from './board';
+import { memberStatus } from './model';
 
 const FACINGS: readonly Facing[] = [
   'north',
@@ -168,6 +169,7 @@ export function tacticalTokens(input: TokenInput): BoardToken[] {
       acting: view.acting.includes(combatant.id),
       selected: combatant.id === input.selected,
       target: targets.has(combatant.id),
+      played: memberStatus(view, combatant.id) === 'played',
     } satisfies Partial<BoardToken>;
     if (combatant.side === 'party') {
       const companion = input.companions?.find((entry) => entry.id === combatant.id);

@@ -125,9 +125,7 @@ export function TacticalActions() {
   // a companion, a player ends each other turn by name.
   const refereeOrders = (id: string) => game !== null && orderSeat(game.view, id) === null;
   const byName =
-    !isReferee &&
-    game !== null &&
-    turnsEndedTogether(game.view, game.ruleset, state?.session_plays ?? []).some(refereeOrders);
+    !isReferee && game !== null && turnsEndedTogether(game.view, game.ruleset).some(refereeOrders);
   const ending = byName ? acting.filter((id) => !refereeOrders(id)) : acting;
   const current = selected !== null && myActing.includes(selected) ? selected : null;
   const preview = current && state ? state.turns[current] : undefined;
