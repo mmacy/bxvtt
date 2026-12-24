@@ -462,8 +462,8 @@ describe('a new name', () => {
   });
 
   it('reaches every game whose party the character is in', async () => {
-    const wren = await createCharacter(alice, 'Wren', 'fighter', 21);
     const [here, there] = [await gather(), await gather()];
+    const wren = await createCharacter(alice, 'Wren', 'fighter', 21, here.id);
     const mine = (await alice.client.addToRoster(here.id, wren.id)).roster[0]?.id ?? '';
     const other = (await alice.client.addToRoster(there.id, wren.id)).roster[0]?.id ?? '';
     const bobs = await connect(server, bob, there.id);
