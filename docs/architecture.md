@@ -315,7 +315,7 @@ A table with a referee has none of this. `apps/server/test/no-referee-friends.te
 
 In a game with no referee, talking and searching are the order of the member who does it. A person who acts for the party can ask that member's player for either one, and play continues while the player decides. `OrderQuestions` in `apps/server/src/game/order-questions.ts` implements the questions. The server sends a question only to the person who asked and to the member's player.
 
-When the player agrees, the server sends the command as the player's, through the same checks as any order. If `bxapi` refuses the command, the feed tells everyone why, because the person who asked is waiting for the result. If the command never reaches `bxapi`, the question stays open and the player can answer again.
+When the player agrees, the server sends the command as the player's, through the same checks as any order. If `bxapi` refuses the command, the player and the person who asked learn why, and nobody else does. If the command never reaches `bxapi`, the question stays open and the player can answer again.
 
 A person can ask only about a member whose player is present. While the player is [away](#people-who-are-away), anyone who is present gives the order themselves. Each person has at most one open question, and a new one replaces it. The game waits for the player's answer, so a player who does nothing for 2 minutes after the question opens becomes away.
 

@@ -1,5 +1,6 @@
+import { readFile } from 'node:fs/promises';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { isProblem } from '@bxvtt/shared/client';
+import { BxvttClient, isProblem } from '@bxvtt/shared/client';
 import type {
   AskedOrder,
   Command,
@@ -22,6 +23,8 @@ import {
 import { clock, pass, Tab, tabs } from './tabs';
 
 const BARROW = 'builtin-barrow';
+/** An adventure whose first quest wins the game. */
+const TOLL = 'sample:toll';
 const MINUTE = 60_000;
 /** Alice's fighter. */
 const WREN = 'character-0001';
@@ -67,7 +70,8 @@ interface Game {
 }
 
 beforeAll(async () => {
-  server = await startServer({ clock, quotas: { tablesPerUser: 10_000 } });
+  const toll = await readFile(new URL('../../../adventures/the-toll-bridge.json', import.meta.url), 'utf8');
+  server = await startServer({ clock, quotas: { tablesPerUser: 10_000 } }, { 'toll.json': toll });
   alice = await createUser(server, 'Alice');
   bob = await createUser(server, 'Bob');
   cass = await createUser(server, 'Cass');
@@ -104,6 +108,9 @@ const force = async (id: string, command: Command): Promise<void> => {
   expect(result.rejections).toEqual([]);
 };
 
+const kill = (id: string, character_id: string) =>
+  force(id, { command_type: 'damage_member', character_id, amount: 1000 });
+
 const questions = (tab: Tab): ServerMessageOf<'order_questions'>[] =>
   tab.messages.filter((message) => message.type === 'order_questions');
 /** How the last question ended, as a tab heard it, once one has. */
@@ -125,9 +132,9 @@ describe.each([
   ['a new game with no referee', false],
   ['a game with no referee that began on an older release', true],
 ])('in %s', (_name, older) => {
-  /** A game of three in the barrow. */
-  const begin = async (): Promise<Game> => {
-    const { id, invite_code } = await alice.client.createTable({ kind: 'no_referee', adventure_id: BARROW });
+  /** A game of three in the barrow, or in another adventure's dungeon. */
+  const begin = async (adventure_id = BARROW, dungeon_id = 'barrow'): Promise<Game> => {
+    const { id, invite_code } = await alice.client.createTable({ kind: 'no_referee', adventure_id });
     await bob.client.joinTable(invite_code);
     await cass.client.joinTable(invite_code);
     // The test's clock runs ahead of the computer's.
@@ -139,10 +146,10 @@ describe.each([
     await alice.client.addToRoster(id, wrenId);
     await bob.client.addToRoster(id, odoId);
     const restore = older ? startGamesAsBefore(server) : () => {};
-    const game = await alice.client.startGame(id, { adventure_id: BARROW, seed: 1 });
+    const game = await alice.client.startGame(id, { adventure_id, seed: 1 });
     restore();
     expect(game.ruleset?.referee).toBe(older ? 'present' : 'absent');
-    await alice.client.sendCommand(id, { command_type: 'enter_dungeon', dungeon_id: 'barrow' });
+    await alice.client.sendCommand(id, { command_type: 'enter_dungeon', dungeon_id });
     const torch = { command_type: 'light_source', character_id: WREN, item_id: 'torch', until_lit: true };
     expect((await alice.client.sendCommand(id, torch)).rejections).toEqual([]);
     return {
@@ -189,6 +196,9 @@ describe.each([
     expect(entry).toMatchObject({ command_type: 'search', user_id: bob.id, actor_id: ODO });
     expect(entry).not.toHaveProperty('for_user_id');
     expect(await outcome(bob.client.answerOrder(id, question.id, 'agree'))).toBe(ENDED);
+    // The server has answered Cass's browser after all of that, so nothing is on its way to it.
+    await open.cass.beat();
+    expect(questions(open.cass)).toEqual([]);
   });
 
   it('gives one order for two answers that arrive together', async () => {
@@ -335,15 +345,101 @@ describe.each([
     expect(await outcome(alice.client.askOrder(id, SEARCH, revision))).toMatch(/^revision_conflict/);
   });
 
-  it('tells both people when the game refuses the order', async () => {
+  it('tells only the two people when the game refuses the order', async () => {
     const { id, tabs: open } = await begin();
     await bob.client.sendCommand(id, SEARCH);
+    const before = (await alice.client.getFeed(id, { limit: 5 })).entries.at(-1)?.seq;
+    await open.cass.beat();
+    const mark = open.cass.messages.length;
     const question = await ask(alice, id, SEARCH);
     const { result } = await bob.client.answerOrder(id, question.id, 'agree');
-    expect(result).toMatchObject({ accepted: false });
-    expect(await ended(open.alice)).toMatchObject({ reason: 'answered' });
-    const { entries } = await alice.client.getFeed(id, { limit: 5 });
-    expect(entries.at(-1)).toMatchObject({ code: 'action_refused', user_id: bob.id });
+    expect(result).toMatchObject({
+      accepted: false,
+      rejections: [{ code: 'exploration.search.already_tried' }],
+    });
+    expect(await ended(open.alice)).toEqual({
+      id: question.id,
+      user_id: alice.id,
+      player_id: bob.id,
+      reason: 'answered',
+      rejections: result?.rejections,
+    });
+    // Nobody else hears of it, over the socket or in the story.
+    await open.cass.beat();
+    const heard = open.cass.messages.slice(mark).map((message) => message.type);
+    expect(heard.filter((type) => type !== 'heartbeat' && type !== 'presence')).toEqual([]);
+    for (const user of [alice, bob, cass])
+      expect((await user.client.getFeed(id, { limit: 5 })).entries.at(-1)?.seq).toBe(before);
+  });
+
+  it('gives one order for two people who ask for the same one', async () => {
+    const { id, tabs: open } = await begin();
+    // Cass gets a character of their own to ask with.
+    await alice.client.setSeat(id, WREN, cass.id);
+    await ask(cass, id, SEARCH);
+    await cass.client.setSeat(id, WREN, alice.id);
+    await ask(alice, id, SEARCH);
+    await waitFor(() => questions(open.bob).at(-1)?.questions.length === 2);
+    const [first, second] = questions(open.bob).at(-1)?.questions ?? [];
+    expect([first?.user_id, second?.user_id]).toEqual([cass.id, alice.id]);
+    // Each person who asked has only their own question.
+    expect(questions(open.alice).at(-1)?.questions).toEqual([second]);
+    expect(questions(open.cass).at(-1)?.questions).toEqual([first]);
+    expect((await bob.client.answerOrder(id, first?.id ?? '', 'agree')).result?.accepted).toBe(true);
+    expect(await ended(open.alice)).toMatchObject({ id: second?.id, reason: 'answered', rejections: [] });
+    expect(await ended(open.cass)).toMatchObject({ id: first?.id, reason: 'answered', rejections: [] });
+    expect(await outcome(bob.client.answerOrder(id, second?.id ?? '', 'agree'))).toBe(ENDED);
+  });
+
+  it('ends when the member dies, and nobody asks about the dead', async () => {
+    const { id, tabs: open } = await begin();
+    const question = await ask(alice, id, SEARCH);
+    await kill(id, ODO);
+    expect(await ended(open.alice)).toMatchObject({ id: question.id, reason: 'over' });
+    expect(await ended(open.bob)).toMatchObject({ id: question.id, reason: 'over' });
+    expect(await outcome(bob.client.answerOrder(id, question.id, 'agree'))).toBe(ENDED);
+    expect(await outcome(alice.client.askOrder(id, SEARCH))).toBe(NOT_OFFERED);
+  });
+
+  it('ends when a save is restored, although the party stands where it stood', async () => {
+    const { id, tabs: open } = await begin();
+    const save = await alice.client.createSave(id, 'In the barrow');
+    const question = await ask(alice, id, SEARCH);
+    const { ctx } = server.server;
+    await ctx.game.saves.restore(id, await alice.client.me(), save.id);
+    expect(await ended(open.alice)).toMatchObject({ id: question.id, reason: 'over' });
+    expect(await ended(open.bob)).toMatchObject({ id: question.id, reason: 'over' });
+    const { revision } = await alice.client.getGame(id);
+    expect(await outcome(bob.client.answerOrder(id, question.id, 'agree'))).toBe(ENDED);
+    expect((await alice.client.getGame(id)).revision).toBe(revision);
+  });
+
+  it('ends when the game ends with the member alive', async () => {
+    const { id, tabs: open } = await begin(TOLL, 'bridge');
+    const question = await ask(alice, id, SEARCH);
+    await force(id, { command_type: 'complete_quest', quest_id: 'open_the_kingsway' });
+    expect((await alice.client.getGame(id)).mode).toBe('victory');
+    expect(await ended(open.alice)).toMatchObject({ id: question.id, reason: 'over' });
+    expect(await ended(open.bob)).toMatchObject({ id: question.id, reason: 'over' });
+    expect(await outcome(bob.client.answerOrder(id, question.id, 'agree'))).toBe(ENDED);
+    expect(await outcome(alice.client.askOrder(id, SEARCH))).toBe(NOT_OFFERED);
+  });
+
+  it('is closed to a stranger, to a person who was removed, and to a visitor', async () => {
+    const { id } = await begin();
+    const question = await ask(alice, id, SEARCH);
+    const dan = await createUser(server, 'Dan');
+    const visitor = new BxvttClient({ baseUrl: server.url, token: null });
+    expect(await outcome(dan.client.askOrder(id, SEARCH))).toMatch(/^not_found/);
+    expect(await outcome(dan.client.answerOrder(id, question.id, 'agree'))).toMatch(/^not_found/);
+    expect(await outcome(visitor.askOrder(id, SEARCH))).toMatch(/^unauthorized/);
+    expect(await outcome(visitor.answerOrder(id, question.id, 'agree'))).toMatch(/^unauthorized/);
+    // A question of one game isn't open in another that the same person plays.
+    const other = await begin();
+    expect(await outcome(bob.client.answerOrder(other.id, question.id, 'agree'))).toBe(ENDED);
+    await alice.client.removeMember(id, bob.id);
+    expect(await outcome(bob.client.answerOrder(id, question.id, 'agree'))).toMatch(/^not_found/);
+    expect(await outcome(bob.client.askOrder(id, SEARCH))).toMatch(/^not_found/);
   });
 
   it('stays open when the order fails to reach the game', async () => {
@@ -362,3 +458,20 @@ it('has no questions at a table with a referee', async () => {
   expect(await outcome(alice.client.askOrder(table.id, SEARCH))).toMatch(/^not_found/);
   expect(await outcome(bob.client.answerOrder(table.id, 'orq_1', 'agree'))).toBe(ENDED);
 });
+
+it("counts questions and answers against a person's limit for changes", async () => {
+  const strict = await startServer({ rateLimits: { userWrites: { capacity: 3, windowMs: MINUTE } } });
+  try {
+    const dan = await createUser(strict, 'Dan');
+    const tries = [
+      await outcome(dan.client.askOrder('tbl_1', SEARCH)),
+      await outcome(dan.client.answerOrder('tbl_1', 'orq_1', 'withdraw')),
+      await outcome(dan.client.askOrder('tbl_1', SEARCH)),
+    ];
+    for (const each of tries) expect(each).toMatch(/^not_found/);
+    expect(await outcome(dan.client.askOrder('tbl_1', SEARCH))).toMatch(/^rate_limited/);
+    expect(await outcome(dan.client.answerOrder('tbl_1', 'orq_1', 'withdraw'))).toMatch(/^rate_limited/);
+  } finally {
+    await strict.close();
+  }
+}, 60_000);

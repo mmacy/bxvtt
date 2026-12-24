@@ -1,5 +1,5 @@
 import type { AskedOrder, GameState, OrderQuestion } from '@bxvtt/shared/protocol';
-import { screen } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { useCameBack } from '@/app';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
@@ -149,6 +149,20 @@ describe("a friend's question about an order", () => {
     expect(screen.getByRole('button', { name: 'Talk' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Not now' }));
     expect(api.answerOrder).toHaveBeenCalledWith(store.getState().tableId, 'orq_1', 'refuse');
+  });
+
+  it('gives the keyboard back to the page when it ends while it has focus', async () => {
+    const { snapshot, question } = asked(SEARCH);
+    const { store } = renderWithTable(
+      <main tabIndex={-1}>
+        <RejoinPrompt />
+      </main>,
+      { snapshot, data: { orderQuestions: [question] } },
+    );
+    act(() => screen.getByRole('button', { name: 'Search' }).focus());
+    act(() => store.setState({ orderQuestions: [] }));
+    expect(screen.queryByRole('group')).toBeNull();
+    await waitFor(() => expect(screen.getByRole('main')).toHaveFocus());
   });
 
   it('waits behind a person who wants to come back, and shows nothing to the person who asked', () => {

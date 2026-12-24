@@ -1332,7 +1332,7 @@ export class GameService {
           this.markDoors(live, (marks) => markRefusedDoor(marks, live.view, command, outcome.rejections));
         if (!outcome.accepted) {
           if (walk !== undefined) this.ctx.activities.end(tableId, user.id);
-          await this.refusals.share(live, user.id, command, entry, outcome.rejections, questionId !== null);
+          await this.refusals.share(live, user.id, command, entry, outcome.rejections);
         }
         const result = await this.settleLocked(live, role, outcome, {
           userId: user.id,

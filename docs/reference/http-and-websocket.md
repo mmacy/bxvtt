@@ -650,7 +650,7 @@ When a question ends, `ended.reason` in the `order_questions` frame is one of th
 
 | `reason` | Cause |
 | --- | --- |
-| `answered` | The member's player gave the order. The game may have refused it. |
+| `answered` | The member's player gave the order. If the game refused it, `ended.rejections` has the reasons, as in a `CommandResult`. Otherwise `ended.rejections` is empty, as it is for every other `reason`. |
 | `refused` | The member's player refused. |
 | `withdrawn` | The person who asked withdrew the question, asked something else, became away, or left. |
 | `over` | The question no longer fits the game, or the member's player is away, left, or no longer plays the member. |

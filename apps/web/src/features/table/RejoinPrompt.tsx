@@ -17,7 +17,8 @@ import styles from './table.module.css';
 /**
  * What the table says about people who come back in from another browser: the requests that this person may answer, and, in
  * a game with no referee, the news for a friend who was just let in. In such a game it also asks about restoring a save and
- * about an order that a friend wants. One question shows at a time. The lobby, the play screen, and the screen for a game that can't be loaded render it.
+ * about an order that a friend wants. One question shows at a time. The lobby, the play screen, and the screen for a game
+ * that can't be loaded render it.
  */
 export function RejoinPrompt() {
   const game = useTableDetail()?.kind === 'no_referee';

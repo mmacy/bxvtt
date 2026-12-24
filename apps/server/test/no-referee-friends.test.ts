@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { BxvttClient, BxvttProblemError } from '@bxvtt/shared/client';
 import type {
-  AskedOrder,
   Command,
   PersonActivity,
   Problem,
@@ -475,27 +474,16 @@ describe('what the people in a game with no referee see of each other', () => {
 
     it('names the member it is about, as the players know them', async () => {
       const { id, bobs } = await inTheMill();
-      const search: AskedOrder = {
-        command_type: 'search',
-        character_id: 'character-0001',
-        kind: 'secret_doors',
-      };
-      // Each search that the game accepts changes the game, and the second one here is refused.
-      const first = await alice.client.sendCommand(id, search);
-      const second = await alice.client.sendCommand(id, search);
-      expect([first.accepted, second.accepted]).toEqual([true, false]);
-      await settled(bobs);
-      expect(refusals(bobs)).toEqual([]);
-      // Alice's own order is hers alone, and one that Bob asked for is news to him.
-      const { question } = await bob.client.askOrder(id, search);
-      const { result } = await alice.client.answerOrder(id, question.id, 'agree');
-      expect(result?.accepted).toBe(false);
+      const coins = { command_type: 'grant_coins', character_id: 'character-0001', coins: { gp: 5000 } };
+      const user = await alice.client.me();
+      const { game } = server.server.ctx;
+      const given = await game.command(id, user, 'referee', { command: coins }, 'req_coins');
+      expect(given.rejections).toEqual([]);
+      expect((await bob.client.sendCommand(id, WEST)).accepted).toBe(false);
       await waitFor(() => refusals(bobs).length === 1);
       const [entry] = refusals(bobs);
-      expect(entry).toMatchObject({ user_id: alice.id, names: { members: { 'character-0001': 'Wren' } } });
-      expect(describeRecordedRejections(entry?.rejections ?? [], namesOnly(entry))).toMatch(
-        /^Wren has already/,
-      );
+      expect(entry).toMatchObject({ user_id: bob.id, names: { members: { 'character-0001': 'Wren' } } });
+      expect(describeRecordedRejections(entry?.rejections ?? [], namesOnly(entry))).toMatch(/Wren/);
     });
 
     it('stays out of the feed of a game that a person plays alone', async () => {

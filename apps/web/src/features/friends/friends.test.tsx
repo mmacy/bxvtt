@@ -189,6 +189,27 @@ describe('the line beside the actions', () => {
     expect(api.answerOrder).toHaveBeenCalledWith(store.getState().tableId, 'orq_1', 'withdraw');
   });
 
+  it('keeps the keyboard on the line when a question ends while Cancel has focus', () => {
+    const { snapshot, me, ruth } = game();
+    const { container, store } = play(snapshot);
+    const question = {
+      id: 'orq_1',
+      user_id: me,
+      player_id: ruth,
+      command: { command_type: 'search', character_id: OSRIC, kind: 'secret_doors' },
+      asked_at: AT,
+    } as const;
+    act(() => store.setState({ orderQuestions: [question] }));
+    act(() => within(statusLine(container)).getByRole('button', { name: 'Cancel' }).focus());
+    act(() => store.setState({ orderQuestions: [] }));
+    expect(statusLine(container)).toHaveFocus();
+    // Nothing takes focus from a person who was somewhere else.
+    act(() => store.setState({ orderQuestions: [question] }));
+    act(() => (document.activeElement as HTMLElement).blur());
+    act(() => store.setState({ orderQuestions: [] }));
+    expect(document.body).toHaveFocus();
+  });
+
   it("shows a refusal over a friend's walk, with the walk's Stop beside it", async () => {
     const { snapshot, ruth } = game();
     const { container, store, user } = play(snapshot);

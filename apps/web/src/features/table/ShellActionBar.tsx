@@ -66,9 +66,10 @@ function CallerStatus() {
 
 /**
  * The line beside the actions: the person's own walk with **Stop**, what just happened, such as a refusal, a friend's
- * walk, the wait for a friend's answer with **Cancel**, what the control under the pointer does, or what a friend just did. It stays mounted while it is empty, so a
- * screen reader hears the next refusal. The newest of the two things that happened takes the line from the other. At a
- * table with a referee a refusal shows beside the party on the map, so the line leaves it out.
+ * walk, the wait for a friend's answer with **Cancel**, what the control under the pointer does, or what a friend just
+ * did. It stays mounted while it is empty, so a screen reader hears the next refusal. The newest of the two things that
+ * happened takes the line from the other. At a table with a referee a refusal shows beside the party on the map, so the
+ * line leaves it out.
  */
 function ActionLine() {
   const noReferee = useNoReferee();

@@ -44,8 +44,8 @@ export type StatusLineProps = StatusLineBase &
 
 /**
  * The line beside the party's actions: a hint, a walk with **Stop**, a refusal, or what a friend just did. Pass it as
- * the `status` of an `ActionBar`. A long sentence wraps to two lines and then ends in an ellipsis. When a press takes the
- * button away, focus goes to the line, so the next Tab starts there.
+ * the `status` of an `ActionBar`. A long sentence wraps to two lines and then ends in an ellipsis. When the
+ * button goes after a press or while it has focus, focus goes to the line, so the next Tab starts there.
  */
 export function StatusLine({
   children,
@@ -59,11 +59,12 @@ export function StatusLine({
   const empty = children === undefined || children === null || children === '';
   const spoken = !empty && announce === 'status';
   const line = useRef<HTMLDivElement>(null);
-  const pressed = useRef(false);
+  /** Whether the person pressed the button or is on it. A button that leaves the page sends no blur event. */
+  const held = useRef(false);
   const hasAction = !empty && action !== undefined;
   useLayoutEffect(() => {
-    if (!pressed.current) return;
-    pressed.current = false;
+    if (!held.current) return;
+    held.current = false;
     if (document.activeElement === document.body) line.current?.focus();
   }, [hasAction]);
   const sentence = (
@@ -96,8 +97,15 @@ export function StatusLine({
           size="sm"
           loading={action.loading}
           className={styles.action}
+          onFocus={() => {
+            held.current = true;
+          }}
+          onBlur={(event) => {
+            // The button keeps focus while the person is in another window.
+            held.current = document.activeElement === event.currentTarget;
+          }}
           onClick={() => {
-            pressed.current = true;
+            held.current = true;
             action.onClick();
           }}
         >

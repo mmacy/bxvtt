@@ -9,6 +9,7 @@ import type {
   OrderQuestion,
   OrderQuestionEnd,
   PlayerView,
+  Rejection,
   User,
 } from '@bxvtt/shared/protocol';
 import {
@@ -56,6 +57,12 @@ function situationOf({ mode, location, encounter }: PlayerView): string {
           encounter.groups.map((group) => [group.id, group.count, group.fled]),
         ],
   ]);
+}
+
+/** Whether a member is in the party and alive, so they can still do what a question asks for. */
+function canStillAct({ party }: PlayerView, memberId: string): boolean {
+  const member = party.find(({ id }) => id === memberId);
+  return member !== undefined && !member.conditions.includes('dead');
 }
 
 /** Whether a command is the order that a question asks for. */
@@ -108,8 +115,11 @@ export class OrderQuestions {
       const live = await game.require(tableId);
       game.checkRevision(live, request.expected_revision, user.id);
       const playerId = playerToAsk(this.ctx, live, user, command.character_id);
-      // The screens offer the act only while the game has it.
-      if (!live.legal.some(({ command_type }) => command_type === command.command_type))
+      // The screens offer the act only while the game has it, and only for a living member.
+      if (
+        !live.legal.some(({ command_type }) => command_type === command.command_type) ||
+        !canStillAct(live.view, command.character_id)
+      )
         throw new ApiError('forbidden', NOT_OFFERED, { reason: 'not_offered' });
       const mine = this.of(tableId).find((question) => question.askerId === user.id);
       if (mine !== undefined && mine.playerId === playerId && isAskedOrder(command, mine.command))
@@ -132,7 +142,8 @@ export class OrderQuestions {
 
   /**
    * Takes an answer to an open question. After `agree`, it sends the order as the member's player's. An order that fails to
-   * reach the game leaves the question open, so the player can answer again.
+   * reach the game leaves the question open, so the player can answer again. When the game refuses the order, only the
+   * player and the people who asked for it learn why.
    *
    * @param tableId - The game's table ID.
    * @param user - The person who answers.
@@ -172,8 +183,10 @@ export class OrderQuestions {
       signInId,
       questionId,
     );
-    // An accepted order has ended the question already. The game refused this one, and the feed says why.
-    this.end(tableId, question, 'answered');
+    // An accepted order has ended the question already. The game refused this one, and would refuse the same order again.
+    if (!result.accepted)
+      for (const each of this.of(tableId))
+        if (isAskedOrder(command, each.command)) this.end(tableId, each, 'answered', result.rejections);
     return result;
   }
 
@@ -229,7 +242,7 @@ export class OrderQuestions {
    * @param command - The order, which the game accepted.
    */
   given(tableId: string, command: Command): void {
-    for (const question of [...this.of(tableId)])
+    for (const question of this.of(tableId))
       if (isAskedOrder(command, question.command)) this.end(tableId, question, 'answered');
   }
 
@@ -240,21 +253,19 @@ export class OrderQuestions {
    * @param live - The game now, or `null` when none runs.
    */
   review(tableId: string, live: LiveGame | null): void {
-    const questions = [...this.of(tableId)];
+    const questions = this.of(tableId);
     if (questions.length === 0) return;
     const seats = live === null ? [] : readSeats(this.ctx.db, tableId, live.sessionId);
     const situation = live === null ? null : situationOf(live.view);
     for (const question of questions) {
       const { command, playerId, sessionId } = question;
-      const member = live?.view.party.find(({ id }) => id === command.character_id);
       const stands =
         live !== null &&
         !live.ended &&
         live.sessionId === sessionId &&
         situation === question.situation &&
-        member !== undefined &&
-        !member.conditions.includes('dead') &&
-        orderedBy(live.view, seats, member.id) === playerId;
+        canStillAct(live.view, command.character_id) &&
+        orderedBy(live.view, seats, command.character_id) === playerId;
       if (!stands) this.end(tableId, question, 'over');
     }
   }
@@ -267,7 +278,7 @@ export class OrderQuestions {
    * @param userId - The profile that had the place.
    */
   memberMoved(tableId: string, userId: string): void {
-    for (const question of [...this.of(tableId)]) {
+    for (const question of this.of(tableId)) {
       if (question.askerId === userId) this.end(tableId, question, 'withdrawn');
       else if (question.playerId === userId) this.end(tableId, question, 'over');
     }
@@ -282,19 +293,25 @@ export class OrderQuestions {
     this.open.delete(tableId);
   }
 
+  /** The open questions of a table. {@link end} replaces the list, so a loop over it can end them. */
   private of(tableId: string): readonly OpenQuestion[] {
     return this.open.get(tableId) ?? [];
   }
 
-  /** Ends a question, if it is still open, and tells its two people how. */
-  private end(tableId: string, question: OpenQuestion, reason: OrderQuestionEnd['reason']): void {
+  /** Ends a question, if it is still open, and tells its two people how, and why the game refused the order if it did. */
+  private end(
+    tableId: string,
+    question: OpenQuestion,
+    reason: OrderQuestionEnd['reason'],
+    rejections: Rejection[] = [],
+  ): void {
     const questions = this.of(tableId);
     if (!questions.includes(question)) return;
     const left = questions.filter((each) => each !== question);
     if (left.length === 0) this.open.delete(tableId);
     else this.open.set(tableId, left);
     const { id, askerId, playerId } = question;
-    this.send(tableId, question, { id, user_id: askerId, player_id: playerId, reason });
+    this.send(tableId, question, { id, user_id: askerId, player_id: playerId, reason, rejections });
   }
 
   /** Sends the two people of a question the questions that each of them has now. */
@@ -310,7 +327,7 @@ export class OrderQuestions {
     const { away, tables } = this.ctx;
     for (const [tableId, questions] of [...this.open]) {
       try {
-        for (const question of [...questions]) {
+        for (const question of questions) {
           const { askerId, playerId } = question;
           if (tables.roleOf(tableId, askerId) === null || away.isAway(tableId, askerId))
             this.end(tableId, question, 'withdrawn');

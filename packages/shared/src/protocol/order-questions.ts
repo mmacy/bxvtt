@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { GameNumber, MemberId, Timestamp, UserId } from './common';
-import { CommandResult } from './game';
+import { CommandResult, type Rejection } from './game';
 
 /**
  * Questions to a friend in a `no_referee` game. Talking and searching are the named member's own order, so a person who
@@ -38,13 +38,15 @@ export const OrderQuestionEnd = z.strictObject({
   user_id: UserId,
   player_id: UserId,
   /**
-   * - `answered`: the member's player gave the order. The game may still have refused it.
+   * - `answered`: the member's player gave the order. The game may still have refused it, and `rejections` says why.
    * - `refused`: the member's player said no.
    * - `withdrawn`: the person who asked took it back, asked something else, went away, or left the game.
    * - `over`: the question no longer fits the game. The encounter changed or ended, the party moved, or the member's
    *   player is away or plays the member no more.
    */
   reason: z.enum(['answered', 'refused', 'withdrawn', 'over']),
+  /** Why the game refused the order that the player agreed to, and otherwise empty. */
+  rejections: z.array(z.custom<Rejection>()),
 });
 /** How an {@link OrderQuestion} ended. */
 export type OrderQuestionEnd = z.infer<typeof OrderQuestionEnd>;
