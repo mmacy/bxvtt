@@ -69,20 +69,6 @@ describe('canSendCommand', () => {
     expect(canSendCommand(anyone, 'move_party').allowed).toBe(true);
   });
 
-  it('refuses every order once only deserters are left', () => {
-    const sam = context('exploring', 'player');
-    if (sam.game === null) throw new Error('The fixture has no game.');
-    const last_standing = {
-      kind: 'deserters' as const,
-      member_ids: [memberId(sam, 'Wren')],
-      may_play_on: [],
-    };
-    expect(canSendCommand({ ...sam, game: { ...sam.game, last_standing } }, 'move_party')).toEqual({
-      allowed: false,
-      reason: 'The adventure is over.',
-    });
-  });
-
   it("allows a member command for the player's own seat only", () => {
     const sam = context('exploring', 'player');
     expect(canSendCommand(sam, 'light_source', memberId(sam, 'Brenna')).allowed).toBe(true);

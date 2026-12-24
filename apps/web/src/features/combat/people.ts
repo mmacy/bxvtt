@@ -9,6 +9,7 @@ import type { MemberView } from '@bxvtt/shared/bxapi';
 import type { Member } from '@bxvtt/shared/protocol';
 import { useMemo } from 'react';
 import {
+  isDeserting,
   ringColor,
   useCompany,
   useIsReferee,
@@ -147,9 +148,11 @@ export function useCombatPeople(held: HeldParty | null = null): CombatPeople {
 }
 
 /**
- * Whether bxapi takes an order from the member in an encounter before a battle. It refuses every command that names a
+ * The members from whom bxapi takes an order in an encounter before a battle. It refuses every command that names a
  * deserter, so the panel's member lists leave deserters out.
+ *
+ * @param party - The whole party.
  */
-export function takesOrders(member: Pick<MemberView, 'retainer'>): boolean {
-  return member.retainer?.deserting !== true;
+export function whoTakeOrders(party: readonly MemberView[]): MemberView[] {
+  return party.filter((member) => !isDeserting(member, party));
 }

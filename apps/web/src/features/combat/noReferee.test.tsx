@@ -174,8 +174,7 @@ describe('the action bar in a game with no referee', () => {
 describe('a fight with no player character standing', () => {
   it('says who still takes orders, and goes on', () => {
     const snapshot = battle();
-    if (snapshot.game)
-      snapshot.game.last_standing = { kind: 'retainer', member_ids: ['character-0003'], may_play_on: [] };
+    if (snapshot.game) snapshot.game.last_standing = ['character-0003'];
     show(snapshot);
     const banner = screen.getByText('No player character is standing').closest('[role="status"]');
     expect(banner).toHaveTextContent('Osric still takes orders.');
@@ -184,12 +183,7 @@ describe('a fight with no player character standing', () => {
 
   it('counts several, and says nothing at a table with a referee', () => {
     const snapshot = battle();
-    if (snapshot.game)
-      snapshot.game.last_standing = {
-        kind: 'retainer',
-        member_ids: ['character-0003', 'character-0004'],
-        may_play_on: [],
-      };
+    if (snapshot.game) snapshot.game.last_standing = ['character-0003', 'character-0004'];
     const { unmount } = show(snapshot);
     expect(screen.getByText('Osric and Tamsin still take orders.')).toBeInTheDocument();
     unmount();

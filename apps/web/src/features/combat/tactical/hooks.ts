@@ -24,6 +24,7 @@ import {
   canStandIn,
   describeProblem,
   getApi,
+  isDeserting,
   toParamMap,
   useControllableMembers,
   useIsReferee,
@@ -126,7 +127,7 @@ export function useTacticalSlice(): TacticalSlice {
   const latest = held === null ? live : held.tactical;
   const party = useShownGame()?.view.party;
   const state = useMemo(() => {
-    const deserters = (party ?? []).filter((member) => member.retainer?.deserting === true);
+    const deserters = (party ?? []).filter((member, _index, all) => isDeserting(member, all));
     const turns = deserters.flatMap(({ id }): [string, TacticalTurnPreview][] => {
       const preview = latest?.turns[id];
       return preview === undefined ? [] : [[id, deserterTurn(preview)]];

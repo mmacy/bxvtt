@@ -5,7 +5,7 @@ import type { EncounterView, MemberView } from '@bxvtt/shared/bxapi';
 import { count, describeRejection, memberName, type TextContext } from '@bxvtt/shared/text';
 import { useMemo, useState, type ComponentProps, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { toParamMap, useParty, useSendCommand } from '@/app';
+import { isDeserting, toParamMap, useParty, useSendCommand } from '@/app';
 import {
   ActionBarItem,
   ActionBarMenu,
@@ -23,7 +23,6 @@ import { useWaking, type Waking } from '../sheet/wake';
 import { readiedSentence, readyingIsFree } from './FreeReady';
 import { memberGear, putAwayNote, readyOptions, readyTitle, type CarriedItem } from './model';
 import { theGroup, viewLabels } from './names';
-import { takesOrders } from './people';
 import { useEncounterCreatures } from './text';
 import type { EncounterCommands } from './useEncounterCommands';
 import styles from './combat.module.css';
@@ -222,7 +221,7 @@ function UseItemPopover({
   const [error, setError] = useState<string | null>(null);
   const party = useParty();
   const drinkers = encounter.declarers.filter((id) =>
-    party.every((person) => person.id !== id || takesOrders(person)),
+    party.every((person) => person.id !== id || !isDeserting(person, party)),
   );
   const targets =
     item?.kind === 'potion'
