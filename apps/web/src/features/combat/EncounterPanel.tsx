@@ -14,12 +14,14 @@ import {
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {
   formatShortcut,
+  isChaseEntry,
   useEncounter,
+  useEncounterHeld,
   useGame,
   useParty,
   usePlayerView,
+  usePreferences,
   useRefereeLens,
-  useSendCommand,
   useSpellDetail,
   useTableId,
   useTableStore,
@@ -49,10 +51,10 @@ import {
 } from '@/ui';
 import { ThingsMenu } from '@/features/explore';
 import { closeEncounter, gameGaveWay, openEncounter, usePanelFocus } from './encounterEnd';
-import { playbackStart, rememberPlayedTo, snapshotBefore } from './memory';
+import { playbackStart, rememberPlayedTo, snapshotBefore, useCombatMemory } from './memory';
 import { turningRejections } from './model';
 import { PlaybackStrip } from './PlaybackStrip';
-import type { AnyEvent } from './playback';
+import { gapAtBeat, type AnyEvent } from './playback';
 import { MonsterRoster, RefereeActions } from './RefereeTools';
 import {
   NO_SPEAKER,
@@ -65,7 +67,13 @@ import {
 import { takesOrders } from './people';
 import { StanceBadge } from './StanceBadge';
 import { useCombatUi } from './state';
-import { ACCEPT_ALL, ACCEPT_NONE, usePlayback } from './usePlayback';
+import {
+  ACCEPT_ALL,
+  usePlayback,
+  usePlaybackStory,
+  usePublishPlayback,
+  type PlaybackView,
+} from './usePlayback';
 import { EncounterResult } from './EncounterResult';
 import { useRecordSnapshots } from './useSnapshots';
 import styles from './combat.module.css';
@@ -101,15 +109,22 @@ export function EncounterPanel({ docked = false }: { docked?: boolean }) {
   const commands = useEncounterCommands();
   // Entries since the encounter began on this client are news, so a result that arrives while the panel's code
   // loads still plays (#29). `usePlayback` reads `afterSeq` once, when the panel mounts.
-  // In the page column a result is the newest line of the story above, so nothing plays here.
+  // In the page column a result is the newest line of the story above, so only a chase plays here.
   const told = docked;
+  const startPaused = usePreferences((s) => s.startPaused);
+  const newestChase = useTableStore((s) => {
+    const entry = s.feed.findLast((each) => each.kind === 'game');
+    return entry?.kind === 'game' && isChaseEntry(entry);
+  });
   const playback = usePlayback({
-    accept: told ? ACCEPT_NONE : ACCEPT_ALL,
+    accept: told ? isChaseEntry : ACCEPT_ALL,
     afterSeq: playbackStart(tableId, store.getState().modeStartSeq),
+    pauseNew: startPaused && newestChase,
+    untilBattle: true,
   });
   const newest = useTableStore((s) => s.feed.at(-1)?.seq);
   // A result that the story told doesn't play when the column folds and the card moves over the map.
-  const played = told ? newest : playback.last?.seq;
+  const played = !told ? playback.last?.seq : playback.fresh ? playback.done : newest;
   useEffect(() => {
     if (played !== undefined) rememberPlayedTo(tableId, played);
   }, [tableId, played]);
@@ -125,6 +140,23 @@ export function EncounterPanel({ docked = false }: { docked?: boolean }) {
   // the page goes back to the room. Every other end, such as a battle that turned into a chase or a victory with
   // no battle, shows its summary.
   const sessionId = useGame()?.session_id ?? null;
+  const chasePlays = usePlayingChase(playback, party);
+  const flight = useCombatUi((s) => s.flight);
+  const held = useEncounterHeld();
+  // Nothing for the party to choose shows until this screen has the round it would answer.
+  const waits = held || flight || chasePlays;
+  useFocusBetweenChoices(waits);
+  // Someone may act before this viewer's playback ends, and the close is of the encounter, not of that command.
+  const endRevision = useRef<number | null>(null);
+  const playedEnd = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    if (!held) endRevision.current = null;
+    else endRevision.current ??= store.getState().game?.revision ?? null;
+  }, [held, store]);
+  const playing = playback.current;
+  useLayoutEffect(() => {
+    if (chasePlays) playedEnd.current = playing?.revision ?? null;
+  }, [chasePlays, playing]);
   useLayoutEffect(() => {
     const afterSeq = store.getState().modeStartSeq;
     openEncounter();
@@ -132,18 +164,41 @@ export function EncounterPanel({ docked = false }: { docked?: boolean }) {
       const { game } = store.getState();
       if (gameGaveWay(store, sessionId)) return;
       if (game?.mode !== 'exploring' && game?.mode !== 'town') return;
-      closeEncounter(store, afterSeq, lastFocused());
+      const ended = endRevision.current;
+      closeEncounter(store, afterSeq, lastFocused(), {
+        endRevision: ended,
+        played: ended !== null && ended === playedEnd.current,
+      });
     };
   }, [store, sessionId, lastFocused]);
 
-  if (encounter === null) return null;
   // While a round plays back, the heading, the cards, and the banners show the encounter as it stood before that
   // round, so nothing here runs ahead of the playback. The party's choices read the live view, so the table can act.
-  const before =
-    playback.current !== null ? snapshotBefore(sessionId ?? '', playback.current.revision) : null;
-  const shown = before?.encounter ?? encounter;
-  const gap = shown.pursuit_gap_feet;
-  const chase = gap !== null && gap !== undefined;
+  const before = playing !== null ? snapshotBefore(sessionId ?? '', playing.revision) : null;
+  const beatGap = playing?.chase === true ? gapAtBeat(playing.beats, playback.beatIndex) : null;
+  // The flight itself turns the meeting into a chase at its first round.
+  const joined = useCombatMemory((s) =>
+    beatGap === null || before?.encounter?.pursuit_gap_feet != null
+      ? null
+      : (s.snapshots.find(
+          (snapshot) => snapshot.sessionId === sessionId && snapshot.revision === playing?.revision,
+        )?.encounter ?? null),
+  );
+  const now =
+    playing !== null
+      ? ((joined?.pursuit_gap_feet != null ? joined : before?.encounter) ?? encounter)
+      : held
+        ? null
+        : encounter;
+  // Between the last beat and the screen that follows, the panel stays as that beat left it.
+  const [last, setLast] = useState<{ encounter: EncounterView; gap: number | null } | null>(null);
+  const nowGap = beatGap ?? now?.pursuit_gap_feet ?? null;
+  if (now !== null && (last?.encounter !== now || last.gap !== nowGap))
+    setLast({ encounter: now, gap: nowGap });
+  const shown = now ?? last?.encounter ?? null;
+  if (shown === null) return null;
+  const gap = now === null ? (last?.gap ?? null) : nowGap;
+  const chase = gap !== null;
   const stance = shown.stance;
   // A view recorded before osrlib 2.38 has no line.
   const description: string | undefined = shown.description;
@@ -213,7 +268,7 @@ export function EncounterPanel({ docked = false }: { docked?: boolean }) {
               group={group}
               behind={chase && leftBehind(group)}
               // The banner states the distance of the nearest pursuer.
-              told={chase && pursues(group) && group.distance_feet === gap}
+              told={chase && pursues(group) && (beatGap !== null || held || group.distance_feet === gap)}
             />
           ))}
         </ul>
@@ -231,9 +286,8 @@ export function EncounterPanel({ docked = false }: { docked?: boolean }) {
       </div>
 
       <div className={styles.metFoot}>
-        {told ? (
-          <EncounterResult />
-        ) : (
+        {told && <EncounterResult />}
+        {(!told || playback.playing) && (
           <PlaybackStrip
             playback={playback}
             ctx={ctx}
@@ -242,16 +296,56 @@ export function EncounterPanel({ docked = false }: { docked?: boolean }) {
           />
         )}
         {/* bxapi refuses every command that names a deserter, so the choices list only the people who take orders. */}
-        <PartyOptions
-          encounter={encounter}
-          party={party.filter(takesOrders)}
-          commands={commands}
-          ctx={ctx}
-          large={!docked}
-        />
+        {!waits && encounter !== null && (
+          <PartyOptions
+            encounter={encounter}
+            party={party.filter(takesOrders)}
+            commands={commands}
+            ctx={ctx}
+            large={!docked}
+          />
+        )}
       </div>
     </div>
   );
+}
+
+/**
+ * Plays a chase as the battle's board plays a round: the story, the top bar, and the party wait for each beat, and the
+ * actions wait for the last.
+ *
+ * @returns Whether a chase plays that this viewer hasn't watched to the end.
+ */
+function usePlayingChase(playback: PlaybackView, party: readonly MemberView[]): boolean {
+  const plays = playback.fresh && playback.current?.chase === true;
+  const setPlayback = useCombatUi((s) => s.setPlayback);
+  const { skip } = playback;
+  useLayoutEffect(() => {
+    if (!plays) return;
+    setPlayback(true, skip, true);
+    return () => setPlayback(false, null);
+  }, [plays, skip, setPlayback]);
+  usePublishPlayback(plays ? playback : { ...playback, current: null, playing: false }, party);
+  usePlaybackStory(playback, isChaseEntry);
+  return plays;
+}
+
+/**
+ * Gives focus to the panel's heading when the choices or the playback's controls go with the focus on them. The heading
+ * comes before both.
+ */
+function useFocusBetweenChoices(waits: boolean): void {
+  const was = useRef(waits);
+  useEffect(() => {
+    if (was.current === waits) return;
+    was.current = waits;
+    const frame = requestAnimationFrame(() => {
+      const active = document.activeElement;
+      if (active !== null && active !== document.body) return;
+      document.querySelector<HTMLElement>('[data-encounter-title]')?.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [waits]);
 }
 
 /** What the monsters' bearing looks like after a quiet round, as a verb phrase for one or several. */
@@ -549,7 +643,6 @@ function FleeList({
   close: () => void;
 }) {
   const view = usePlayerView();
-  const { send } = useSendCommand();
   // A view recorded before osrlib 2.21 has no list of doors.
   const targets: PlayerView['door_targets'] | undefined = view?.door_targets;
   const doors = (targets ?? []).filter((door) => door.door_open);
@@ -562,13 +655,14 @@ function FleeList({
     close();
     const [kind, direction, casterId, spellId] = value.split(':');
     if (direction === undefined) {
-      commands.flee(value as FleeDrop);
+      commands.flee({ drop: value as FleeDrop });
       return;
     }
-    const door = { command_type: 'evade', drop: 'none', through: direction };
-    if (kind === 'wedge') void send({ ...door, spike: true });
-    else if (kind === 'spell') void send({ ...door, door_spell: spellId, caster_id: casterId });
-    else void send(door);
+    const door = { drop: 'none', through: direction } as const;
+    if (kind === 'wedge') commands.flee({ ...door, spike: true });
+    else if (kind === 'spell' && spellId !== undefined && casterId !== undefined)
+      commands.flee({ ...door, door_spell: spellId, caster_id: casterId });
+    else commands.flee(door);
   };
   return (
     <List aria-label="How to flee" onValueChange={choose}>

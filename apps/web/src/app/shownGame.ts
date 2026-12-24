@@ -12,13 +12,18 @@ import type { RefereeState } from '@bxvtt/shared/protocol';
 import { createContext, createElement, useContext, useMemo, useState, type ReactNode } from 'react';
 import { useCombatStage, type PlaybackMemberState } from './combatStage';
 import { useStoryWaits } from './storyHold';
+import { useEncounterHeld } from './shownMode';
 import { usePlayerView, useRefereeState } from './table/hooks';
 
-/** Whether the board hasn't yet shown everything the game state holds: a round plays, or waits to play. */
+/**
+ * Whether the screen hasn't yet shown everything the game state holds: a round plays, or waits to play, or the shell
+ * holds an encounter whose chase is over.
+ */
 export function useBoardBehind(): boolean {
   const playing = useCombatStage((s) => s.playing);
   const waits = useStoryWaits();
-  return playing || waits;
+  const held = useEncounterHeld();
+  return playing || waits || held;
 }
 
 interface KeptGame {

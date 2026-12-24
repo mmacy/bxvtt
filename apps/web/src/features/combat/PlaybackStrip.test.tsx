@@ -40,6 +40,8 @@ function playingBeat(beat: Beat): PlaybackView {
       before: null,
       digest: digestRound([], () => null),
       clockBefore: null,
+    chase: false,
+    opensBattle: false,
     },
     beat,
     beatIndex: 0,

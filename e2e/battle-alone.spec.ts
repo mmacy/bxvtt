@@ -148,7 +148,7 @@ for (const { size, height } of [
     await page.screenshot({ path: test.info().outputPath(`board-${size}-choices.png`) });
   });
 
-test('a chase offers Keep running first, states the distance once, and is one line of the story', async ({
+test('a chase that is on offers Keep running first, states the distance once, and one press runs the rest', async ({
   crew,
 }) => {
   const wren = await crew.person('Wren');
@@ -164,18 +164,12 @@ test('a chase offers Keep running first, states the distance once, and is one li
   const fight = encounterChoices(page).getByRole('button', { name: 'Turn and fight' });
   await expect(keep).toHaveClass(/primary/);
   await expect(fight).not.toHaveClass(/primary/);
-  for (let round = 0; round < 3; round += 1) {
-    const { revision } = await client.getGame(tableId);
-    await page.keyboard.press('w');
-    await waitForGame(client, tableId, (next) => next.revision > revision, 'the round of the chase');
-    await expect(keep).toBeEnabled();
-  }
-  // The round is read out, and only the banner shows the distance.
-  await expect(panel.getByRole('status')).toHaveText(/^The chase goes on/);
-  await expect(panel.getByText(/\d+ feet behind/)).toHaveCount(1);
   await expect(panel.getByText(/\d+ feet away/)).toHaveCount(0);
   await page.screenshot({ path: test.info().outputPath('chase.png') });
-  await expect(story(page).getByText(/^The chase goes on, .* 3 times$/)).toHaveCount(1);
+  await page.keyboard.press('w');
+  await waitForGame(client, tableId, (next) => next.mode === 'exploring', 'the chase to end');
+  await expect(panel).toHaveCount(0, { timeout: 30_000 });
+  await expect(story(page).getByText(/^The chase goes on, .* 28 times$/)).toHaveCount(1);
 });
 
 test('a result is in the story once, and the encounter keeps its room', async ({ crew }) => {

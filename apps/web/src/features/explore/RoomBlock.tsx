@@ -5,6 +5,7 @@ import {
   placeKey,
   setPageCollapsed,
   useAction,
+  useBoardBehind,
   useGame,
   useGameMode,
   usePlaceNews,
@@ -67,7 +68,9 @@ function usePlaceNow(): PlaceNow | null {
 function useFightPlaysOut(): boolean {
   const shown = useShownMode();
   const now = useGameMode();
-  return (shown === 'battle' || shown === 'tactical') && now !== shown;
+  // A chase can also take the party straight to other creatures, and the mode is then the same.
+  const chase = useBoardBehind() && shown === 'encounter';
+  return chase || ((shown === 'battle' || shown === 'tactical') && now !== shown);
 }
 
 /**

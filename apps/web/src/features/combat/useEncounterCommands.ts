@@ -21,6 +21,7 @@ import {
 } from '@/app';
 import { useBattlePeople, type BattlePerson } from './people';
 import type { AnyEvent } from './playback';
+import { useCombatUi } from './state';
 
 /** The surprise the encounter opened with, from the newest `encounter_started` event in the feed. */
 export function useEncounterOpening(): {
@@ -137,6 +138,18 @@ export function speakerGroups(
 /** Why Talk is unavailable when nobody in the party can act, so nobody can speak. */
 export const NO_SPEAKER = 'No one in the party can act.';
 
+/** How the party flees: what it drops, and the door it closes behind it. */
+export interface Evasion {
+  drop: 'none' | 'treasure' | 'food';
+  through?: string;
+  spike?: true;
+  door_spell?: string;
+  caster_id?: string;
+}
+
+/** Runs on until the chase ends, or until something changes that the party may want to answer. */
+const RUN_ON = { command_type: 'wait', until_pursuit_ends: true } as const;
+
 export interface EncounterCommands {
   pursuit: boolean;
   /** Permission for each party command, with a reason to show when it is refused. */
@@ -149,8 +162,10 @@ export interface EncounterCommands {
   speakers: readonly Speaker[];
   /** Has a member speak, or asks the friend who plays them. */
   talk: (speakerId: string) => void;
+  /** Waits a round, or in a chase runs until it ends or changes. */
   wait: () => void;
-  flee: (drop: 'none' | 'treasure' | 'food') => void;
+  /** Flees, and runs until the chase ends or changes. */
+  flee: (evade: Evasion) => void;
   fight: () => void;
   turn: (memberId: string) => void;
   /** Leaves calm monsters be, which ends the encounter. */
@@ -167,6 +182,7 @@ export function useEncounterCommands(): EncounterCommands {
   const away = useAway();
   const { send, pending, pendingType } = useSendCommand();
   const ask = useAskFriend();
+  const setFlight = useCombatUi((s) => s.setFlight);
   const pursuit = encounter?.pursuit_gap_feet !== null && encounter?.pursuit_gap_feet !== undefined;
   return useMemo(
     () => ({
@@ -193,8 +209,22 @@ export function useEncounterCommands(): EncounterCommands {
         if (friendToAsk(ctx, 'parley', speakerId) === null) void send(order);
         else void ask(order);
       },
-      wait: () => void send({ command_type: 'wait' }),
-      flee: (drop: 'none' | 'treasure' | 'food') => void send({ command_type: 'evade', drop }),
+      wait: () => void send(pursuit ? RUN_ON : { command_type: 'wait' }),
+      flee: (evasion: Evasion) => {
+        const flight = async () => {
+          setFlight(true);
+          try {
+            const fled = await send({ command_type: 'evade', ...evasion });
+            // A refusal, or a friend who acted first, starts no chase of this person's. Nor does a flight that nobody follows.
+            if (fled.status !== 'accepted') return;
+            const { mode, view } = fled.result.game;
+            if (mode === 'encounter' && view.encounter?.pursuit_gap_feet != null) await send(RUN_ON);
+          } finally {
+            setFlight(false);
+          }
+        };
+        void flight();
+      },
       fight: () => void send({ command_type: 'engage_battle' }),
       turn: (memberId: string) => void send({ command_type: 'turn_undead', character_id: memberId }),
       partWays: () => void send({ command_type: 'part_ways' }),
@@ -212,6 +242,7 @@ export function useEncounterCommands(): EncounterCommands {
       away,
       send,
       ask,
+      setFlight,
     ],
   );
 }

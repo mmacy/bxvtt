@@ -1,7 +1,8 @@
 /**
  * The mode the play screen shows, which can lag the game's mode while the last round of a fight plays back: when a
  * battle ends, however it ends, the shell keeps the battle on screen while this browser plays the last round, and
- * only then shows what follows, such as exploring with the fight's summary, a pursuit, or the end screen. The hold
+ * only then shows what follows, such as exploring with the fight's summary, a pursuit, or the end screen. It keeps an
+ * encounter the same way while the rounds of a chase that ended it play. The hold
  * is this browser's alone: nothing about it reaches the server or another browser. A feature that lays itself out
  * by mode, such as the map chrome or the action bar, reads `useShownMode()` so it matches what the shell shows.
  *
@@ -11,7 +12,9 @@
  * ```
  */
 import { createContext, createElement, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { isChaseEntry } from './chase';
 import { useCombatStage } from './combatStage';
+import { useReduceMotion } from './preferences';
 import { useTableStore } from './table/context';
 import { useGameMode, useRevision } from './table/hooks';
 import type { TableState } from './table/store';
@@ -72,6 +75,21 @@ export function roundEndedBattle(
 }
 
 /**
+ * Whether the game's entry at `revision` has rounds of a chase for the encounter's panel to play, or `null` while the
+ * entry hasn't arrived.
+ */
+export function entryPlaysChase(
+  state: Pick<TableState, 'feed'>,
+  revision: number | null,
+  session: string | null,
+): boolean | null {
+  const entry = state.feed.findLast(
+    (e) => e.kind === 'game' && e.revision === revision && e.session_id === session,
+  );
+  return entry?.kind === 'game' ? isChaseEntry(entry) : null;
+}
+
+/**
  * The game's mode, or `game_over` in a game with no referee that is lost because only deserting retainers stand. `bxapi`
  * leaves such a game in the mode it was in, and the server says that it's lost.
  */
@@ -88,6 +106,9 @@ function usePlayedMode(): string | null {
  * revision moves past the one that ended the fight, because someone has acted since. A battle that ends without a
  * round, such as when the referee ends the encounter or restores a save, has no last round to play, so it holds
  * nothing. While the viewer has paused, the hold lasts until they resume or skip.
+ *
+ * An encounter that ends in a chase, or turns into a battle in one, is held the same way until its rounds have played.
+ * With reduced motion they don't play by themselves, so nothing is held.
  */
 export function useHeldMode(): string | null {
   const mode = usePlayedMode();
@@ -96,12 +117,19 @@ export function useHeldMode(): string | null {
   const paused = useCombatStage((s) => s.paused);
   const beat = useCombatStage((s) => s.beat);
   const session = useTableStore((s) => s.game?.session_id ?? null);
-  const [previous, setPrevious] = useState({ mode, session });
+  const feed = useTableStore((s) => s.feed);
+  const chased = useTableStore((s) => s.game?.view.encounter?.pursuit_gap_feet != null);
+  const fleeing = useTableStore((s) => s.pendingCommand === 'evade');
+  const reduce = useReduceMotion();
+  const [previous, setPrevious] = useState({ mode, session, chased });
   const [held, setHeld] = useState<{ mode: string | null; revision: number | null } | null>(null);
   const heldRevision = isBattle(held?.mode ?? null) ? (held?.revision ?? null) : null;
   const byRound = useTableStore((s) =>
     heldRevision === null ? null : roundEndedBattle(s, heldRevision, session),
   );
+  // Whether the entry that ended the encounter plays a chase, or `null` before it arrives.
+  const chase = useTableStore((s) => entryPlaysChase(s, held?.revision ?? revision, session));
+  const heldEncounter = held?.mode === 'encounter';
   const started = useRef(0);
   const sawPlayback = useRef(false);
 
@@ -109,16 +137,24 @@ export function useHeldMode(): string | null {
   // hold, and so does any command after the one that ended the fight.
   // A restored save is another game, so nothing of the old one stays on screen.
   if (mode !== previous.mode || session !== previous.session) {
-    setPrevious({ mode, session });
+    setPrevious({ mode, session, chased });
+    // The game can arrive before its entry. Then what the party was doing says whether a chase is on its way.
+    const plays =
+      previous.mode === 'encounter' &&
+      mode !== null &&
+      !reduce &&
+      (entryPlaysChase({ feed }, revision, session) ?? (previous.chased || fleeing));
     setHeld(
-      session === previous.session && holdsMode(previous.mode, mode)
+      session === previous.session && (plays || holdsMode(previous.mode, mode))
         ? { mode: previous.mode, revision }
         : null,
     );
   } else if (held !== null && revision !== null && held.revision !== null && revision > held.revision) {
     setHeld(null);
-  } else if (byRound === false) {
+  } else if (byRound === false || (heldEncounter && !isEnded(mode) && chase === false)) {
     setHeld(null);
+  } else if (chased !== previous.chased) {
+    setPrevious({ mode, session, chased });
   }
 
   useEffect(() => {
@@ -132,10 +168,12 @@ export function useHeldMode(): string | null {
     // A viewer who paused on the last round reads it at their own pace.
     if (playing && paused) return;
     // Each new beat restarts the wait, so the hold lasts as long as the playback keeps moving.
-    const wait = playing ? END_STALL_MS : sawPlayback.current ? 0 : END_GRACE_MS - elapsed;
+    // The flight that began a chase can end its playback before the entry with the rest of the chase arrives.
+    const over = sawPlayback.current && !(heldEncounter && chase === null);
+    const wait = playing ? END_STALL_MS : over ? 0 : END_GRACE_MS - elapsed;
     const timer = setTimeout(() => setHeld(null), Math.max(0, wait));
     return () => clearTimeout(timer);
-  }, [held, playing, paused, beat]);
+  }, [held, heldEncounter, chase, playing, paused, beat]);
 
   useEffect(() => {
     if (held === null) started.current = 0;
@@ -159,4 +197,11 @@ export function useShownMode(): string | null {
   const shown = useContext(ShownModeContext);
   const mode = useGameMode();
   return shown === undefined ? mode : shown;
+}
+
+/** Whether the screen still shows an encounter that the game has left, while the chase that ended it plays. */
+export function useEncounterHeld(): boolean {
+  const shown = useShownMode();
+  const mode = useGameMode();
+  return shown === 'encounter' && mode !== 'encounter';
 }

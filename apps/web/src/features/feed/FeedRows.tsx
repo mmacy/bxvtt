@@ -600,8 +600,43 @@ function EntryRolls({ entry }: { entry: GameEntry }) {
   );
 }
 
+/** An item of an entry, with how many of the entry's items in a row it stands for. */
+interface FoldedItem {
+  item: NarrationItem;
+  /** The key of the first of them, which stays the same while the entry grows. */
+  key: string;
+  times: number;
+}
+
+function unfolded(item: NarrationItem): FoldedItem {
+  return { item, key: item.kind === 'line' ? item.line.key : item.key, times: 1 };
+}
+
+/**
+ * Folds each line of an entry that says what the line before it said into one, such as the rounds of a chase at one
+ * speed. The line is the newest of them.
+ *
+ * @param items - The entry's items, in order.
+ */
+export function foldLines(items: readonly NarrationItem[]): FoldedItem[] {
+  const folded: FoldedItem[] = [];
+  for (const item of items) {
+    const previous = folded.at(-1);
+    if (
+      item.kind === 'line' &&
+      previous?.item.kind === 'line' &&
+      item.line.eventType === 'pursuit' &&
+      item.line.text === previous.item.line.text &&
+      item.line.visibility === previous.item.line.visibility
+    )
+      folded[folded.length - 1] = { item, key: previous.key, times: previous.times + 1 };
+    else folded.push(unfolded(item));
+  }
+  return folded;
+}
+
 /** The lines of one entry inside a command group. */
-function EntryLines({ entry, times = 1 }: { entry: GameEntry; times?: number }) {
+function EntryLines({ entry, times = 1, folds }: { entry: GameEntry; times?: number; folds: boolean }) {
   const view = useFeedView();
   const narration = useMemo(
     () => narrateEntry(entry, view.ctx, { lens: view.lens }),
@@ -619,13 +654,13 @@ function EntryLines({ entry, times = 1 }: { entry: GameEntry; times?: number }) 
   const sheetLine = arrivalKey?.kind === 'line' ? arrivalKey.line.key : null;
   return (
     <>
-      {items.map((item) =>
+      {(folds ? foldLines(items) : items.map(unfolded)).map(({ item, key, times: repeats }) =>
         item.kind === 'line' ? (
           <LineView
-            key={item.line.key}
+            key={key}
             line={item.line}
             entry={entry}
-            times={times}
+            times={times * repeats}
             {...(item.line.key === sheetLine ? { sheet } : {})}
           />
         ) : item.kind === 'shares' ? (
@@ -753,7 +788,7 @@ const CommandBlock = memo(function CommandBlock({ row }: { row: Extract<FeedRow,
           ) : view.rollsOf !== null ? (
             <EntryRolls key={part.key} entry={part.entry} />
           ) : (
-            <EntryLines key={part.key} entry={part.entry} times={times} />
+            <EntryLines key={part.key} entry={part.entry} times={times} folds={folds} />
           ),
         )}
       </ul>

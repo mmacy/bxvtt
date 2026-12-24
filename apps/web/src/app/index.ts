@@ -222,11 +222,19 @@ export {
   viewLevelLight,
 } from './light';
 export type { LevelLight, MemberLight, PartyLight } from './light';
-export { END_GRACE_MS, END_STALL_MS, ShownModeProvider, useHeldMode, useShownMode } from './shownMode';
+export {
+  END_GRACE_MS,
+  END_STALL_MS,
+  ShownModeProvider,
+  useEncounterHeld,
+  useHeldMode,
+  useShownMode,
+} from './shownMode';
 export type { CombatStageState, PlaybackMemberState, PlaybackMoment } from './combatStage';
 export { lazyPart, type LazyPart } from './lazyPart';
 export { placeKey } from './places';
 export { useReaderInput } from './readerInput';
+export { isChaseEntry, isRunningOn } from './chase';
 export { usePlaceNews, useWatchPlace } from './placeNews';
 export { useActionLine } from './actionLine';
 export { actedFirstText, friendActText } from './friendActs';

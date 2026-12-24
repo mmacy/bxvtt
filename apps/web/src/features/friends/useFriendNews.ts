@@ -1,6 +1,7 @@
 import type { FeedEntry, GameEntry, Member, SystemEntry } from '@bxvtt/shared/protocol';
 import {
   friendActText,
+  isRunningOn,
   useActivities,
   useAlone,
   useAuthors,
@@ -127,7 +128,9 @@ export function useFriendNews(): FriendNews | null {
   }
   const line = storyLine(act, ctx);
   const own =
-    line !== null && TOLD_BY_RESULT.has(act.command_type ?? '') ? null : friendActText(act, person.name, ctx);
+    line !== null && (TOLD_BY_RESULT.has(act.command_type ?? '') || isRunningOn(act))
+      ? null
+      : friendActText(act, person.name, ctx);
   if (own !== null) return { person, text: own };
   return line === null ? null : { person, label: person.name, text: line };
 }

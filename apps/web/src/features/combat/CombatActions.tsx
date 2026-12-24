@@ -144,7 +144,10 @@ function EncounterActions() {
   const encounter = useEncounter();
   const party = useParty();
   const ctx = useTextContext();
-  const allowed = (type: string) => commands.legal(type) && commands.can(type).allowed && !commands.pending;
+  // While this person's flight is on its way, or a chase plays for the first time, nothing for the next round shows.
+  const chasePlays = useCombatUi((s) => s.fresh || s.flight);
+  const allowed = (type: string) =>
+    !chasePlays && commands.legal(type) && commands.can(type).allowed && !commands.pending;
   // `canSendCommand` explains a command that isn't legal now too, from the command catalog. While a command is on
   // its way, the buttons wait without a reason.
   const reason = (type: string) => commands.can(type).reason;
@@ -214,7 +217,7 @@ function EncounterActions() {
     disabledReason: reason('wait'),
   });
 
-  if (encounter === null) return null;
+  if (encounter === null || chasePlays) return null;
   return (
     <EncounterItems encounter={encounter} party={party.filter(takesOrders)} commands={commands} ctx={ctx} />
   );

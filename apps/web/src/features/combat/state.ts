@@ -25,6 +25,9 @@ interface CombatUiState {
   requestFleeMenu: () => void;
   talkMenuRequests: number;
   requestTalkMenu: () => void;
+  /** Whether this person's flight is on its way: the choice to flee, and then the running that goes on from it. */
+  flight: boolean;
+  setFlight: (flight: boolean) => void;
   /** Whether a round is playing back, and how to skip it. */
   playing: boolean;
   skip: (() => void) | null;
@@ -54,6 +57,8 @@ export const useCombatUi = create<CombatUiState>()((set) => ({
   requestFleeMenu: () => set((state) => ({ fleeMenuRequests: state.fleeMenuRequests + 1 })),
   talkMenuRequests: 0,
   requestTalkMenu: () => set((state) => ({ talkMenuRequests: state.talkMenuRequests + 1 })),
+  flight: false,
+  setFlight: (flight) => set({ flight }),
   playing: false,
   skip: null,
   fresh: false,
@@ -70,6 +75,7 @@ export function resetCombatUi(): void {
     beatOf: null,
     fleeMenuRequests: 0,
     talkMenuRequests: 0,
+    flight: false,
     playing: false,
     skip: null,
     fresh: false,
