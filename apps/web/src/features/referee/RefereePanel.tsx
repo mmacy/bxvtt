@@ -197,7 +197,7 @@ function StatusStrip({ data }: { data: RefereeData }) {
   );
 }
 
-/** While the game is over, a line that says so and points at the saves. */
+/** While the game is over, a line that says so, with the saves behind a button. */
 function EndedBanner() {
   const ended = useGameEnded();
   const setSavesOpen = useTableUi((s) => s.setSavesOpen);
@@ -212,9 +212,7 @@ function EndedBanner() {
             View saves
           </Button>
         }
-      >
-        Restore a save to play on.
-      </Banner>
+      />
     </div>
   );
 }

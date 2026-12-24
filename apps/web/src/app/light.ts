@@ -142,6 +142,18 @@ export function partyLightFrom(effects: readonly LightEffect[], party: readonly 
   return { lights, darkness, lit, text };
 }
 
+/**
+ * Whether the party stands in the dark for want of a light: none burns on a living member, and no daylight lights the
+ * level. The map's light chip says "No light" then, and the top bar calls the supply spare. Magical darkness has a text of
+ * its own.
+ *
+ * @param light - The party's light.
+ * @param daylit - Whether daylight lights the party's level.
+ */
+export function isUnlit(light: Pick<PartyLight, 'lights' | 'darkness'>, daylit: boolean): boolean {
+  return light.lights.length === 0 && !light.darkness && !daylit;
+}
+
 /** The party's light, in the words the map and the party panel share. */
 export function usePartyLight(): PartyLight {
   const view = usePlayerView();

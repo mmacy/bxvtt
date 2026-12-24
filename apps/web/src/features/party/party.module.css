@@ -87,15 +87,6 @@
 .rows,
 .stored,
 .people,
-.warnings {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
 .stored {
   gap: var(--space-3);
 }
@@ -142,17 +133,18 @@
   gap: var(--space-3);
 }
 
-.warnings li {
+/* The adventure's recommendation while the party is outside it. */
+.outside {
   display: flex;
   gap: var(--space-2);
+  margin: 0;
   font-size: var(--text-sm);
-  color: var(--color-text);
+  color: var(--color-warning);
 }
 
 .warningIcon {
   flex: none;
   margin-top: 2px;
-  color: var(--color-warning);
 }
 
 .reason {

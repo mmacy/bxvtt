@@ -1,7 +1,7 @@
 /**
  * The close of an encounter that ends with no battle fought after a parley, an evasion, the monsters leaving, a
  * turning, or an escape from a chase. A battle counts as fought once a round resolves in it. The encounter panel closes with no summary, so the stage says once, in a polite
- * live region, how the encounter ended, and focus that was in the panel moves to the scene panel's title, or to the
+ * live region, how the encounter ended, or the line beside the actions says it to the person who ended it, and focus that was in the panel moves to the scene panel's title, or to the
  * stage when the scene panel isn't shown. Every other end, such as a victory with no battle, gets the summary.
  */
 import type { FeedEntry } from '@bxvtt/shared/protocol';
@@ -16,6 +16,7 @@ import {
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FocusEvent } from 'react';
 import { create } from 'zustand';
 import { useEncounter, useFeed, useShownMode, useTextContext, type TableStore } from '@/app';
+import { useMapFeedback } from '@/features/explore';
 import { StageLiveRegion } from '@/ui';
 import { showAftermath, type AftermathOptions } from './Aftermath';
 import { CLOSED_QUIETLY, encounterHadBattle, entryHasBattle, isMeetingEntry } from './fight';
@@ -65,16 +66,19 @@ function endedOutcome(entry: GameEntry): string | null {
 function endSentence(feed: readonly FeedEntry[], afterSeq: number, ctx: TextContext): string | null {
   for (const entry of feed) {
     if (entry.kind !== 'game' || entry.seq <= afterSeq) continue;
-    const outcome = endedOutcome(entry);
-    if (outcome === null) continue;
-    if (!CLOSED_QUIETLY.has(outcome)) return '';
-    if (outcome === 'escaped') return PARTY_ESCAPES_CHASE;
-    return encounterOutcomeSentence(
-      outcome,
-      encounterAudience(extendContextWithEntryNames(ctx, entry.names)),
-    );
+    const sentence = sentenceOf(entry, ctx);
+    if (sentence !== null) return sentence;
   }
   return null;
+}
+
+/** How the encounter that `entry` ended ended, `''` when it gets a summary, or `null` when the entry ended none. */
+function sentenceOf(entry: GameEntry, ctx: TextContext): string | null {
+  const outcome = endedOutcome(entry);
+  if (outcome === null) return null;
+  if (!CLOSED_QUIETLY.has(outcome)) return '';
+  if (outcome === 'escaped') return PARTY_ESCAPES_CHASE;
+  return encounterOutcomeSentence(outcome, encounterAudience(extendContextWithEntryNames(ctx, entry.names)));
 }
 
 /**
@@ -136,7 +140,12 @@ export function closeEncounter(
       showAftermath(store, { ...aftermath, endRevision });
       return;
     }
-    useEncounterEnd.getState().close(afterSeq);
+    const { table, user, baseTextContext } = store.getState();
+    // In a game with no referee the line beside the actions says what the person's own act did, and a screen reader hears
+    // the line. Everyone else hears the stage.
+    if (table?.kind === 'no_referee' && user !== null && entry.user_id === user.id)
+      useMapFeedback.getState().say(sentenceOf(entry, baseTextContext) ?? '', 'info');
+    else useEncounterEnd.getState().close(afterSeq);
     if (focused === null) return;
     // On a phone the scene panel shows once the stage renders the mode after the encounter. Elsewhere the room heads the
     // page column, beside the stage.

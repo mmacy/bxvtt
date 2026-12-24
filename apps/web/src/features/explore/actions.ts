@@ -4,8 +4,8 @@
  *
  * An action appears only when bxapi lists its command as legal now and the viewer may send it: a party command
  * needs the caller or a referee, and a member command lists only the members the viewer controls. Where bxapi
- * states who it would refuse (`refusals.ts`), a member it would refuse leaves the list. Whether the action works is
- * bxapi's decision, and its refusal explains why.
+ * states who it would refuse (`refusals.ts`), a member it would refuse stays in the list, off, with the reason. Whether the
+ * action works is bxapi's decision, and its refusal explains why.
  */
 import type { EdgeView, MapFeatureView, MemberView, Rejection, TransitionView } from '@bxvtt/shared/bxapi';
 import type { PlayerView } from '@bxvtt/shared/protocol';
@@ -96,8 +96,17 @@ function offer(
   return offerFor(action, actors(ctx, commandType), living, map, ctx.text, storedFilter);
 }
 
+/** The members whom bxapi would refuse, off, with the reason, after the ones who can act. */
+function refusedItems(who: Extract<Offer, { kind: 'offered' }>): MenuEntry[] {
+  return (who.refused ?? []).map(({ member, reason }) => ({
+    label: memberLabel(member),
+    disabled: true,
+    disabledReason: reason,
+  }));
+}
+
 /**
- * One entry for each member, as a submenu, or a single item that names the member when only one can act. When
+ * One entry for each member, as a submenu, or a single item that names the member when the list has only one. When
  * bxapi would refuse everyone, the action alone, disabled, with the reason.
  *
  * @param label - The action, such as "Force it open".
@@ -121,7 +130,8 @@ function perMember(
     const extra = detail?.(member);
     return extra ? `${memberLabel(member)} (${extra})` : memberLabel(member);
   };
-  const only = members.length === 1 ? members[0] : undefined;
+  const refused = refusedItems(who);
+  const only = members.length === 1 && refused.length === 0 ? members[0] : undefined;
   if (only !== undefined) {
     return [
       { label: `${label}: ${name(only)}`, icon, onSelect: () => ctx.run(command(only), options?.(only)) },
@@ -132,10 +142,13 @@ function perMember(
       type: 'submenu',
       label,
       icon,
-      items: members.map((member) => ({
-        label: name(member),
-        onSelect: () => ctx.run(command(member), options?.(member)),
-      })),
+      items: [
+        ...members.map((member) => ({
+          label: name(member),
+          onSelect: () => ctx.run(command(member), options?.(member)),
+        })),
+        ...refused,
+      ],
     },
   ];
 }
@@ -346,14 +359,17 @@ export function searchEntries(ctx: ActionContext): MenuEntry[] {
         type: 'submenu',
         label,
         icon: 'search',
-        items: who.members.map((member) => ({
-          label: member.name,
-          onSelect: () =>
-            ctx.run(
-              { command_type: 'search', kind, character_id: member.id },
-              { nothingText: `${member.name} finds nothing.` },
-            ),
-        })),
+        items: [
+          ...who.members.map((member) => ({
+            label: member.name,
+            onSelect: () =>
+              ctx.run(
+                { command_type: 'search', kind, character_id: member.id },
+                { nothingText: `${member.name} finds nothing.` },
+              ),
+          })),
+          ...refusedItems(who),
+        ],
       },
     ];
   });
@@ -612,9 +628,9 @@ export function transitionAction(transition: Pick<TransitionView, 'kind'>): stri
 export function transitionDescription(transition: Pick<TransitionView, 'kind'>): string {
   switch (transition.kind) {
     case 'stairs_down':
-      return 'Stairs lead down.';
+      return 'Stairs down';
     case 'stairs_up':
-      return 'Stairs lead up.';
+      return 'Stairs up';
     case 'trapdoor':
       return "There's a trapdoor here.";
     case 'chute':
@@ -726,14 +742,6 @@ export function featureUseEntries(ctx: ActionContext): MenuEntry[] {
     const entry = featureUseEntry(ctx, feature);
     return entry ? [entry] : [];
   });
-}
-
-/** The name of the bar's treasure menu, by what lies here: "Treasure", "Dropped goods", or both. */
-export function treasureMenuLabel(here: Here | null): string {
-  const caches = cachesToTake(here).length > 0;
-  const pile = (here?.pile ?? null) !== null;
-  if (caches && pile) return 'Treasure and dropped goods';
-  return pile ? 'Dropped goods' : 'Treasure';
 }
 
 /** Joins groups of entries with separators, dropping empty groups. */

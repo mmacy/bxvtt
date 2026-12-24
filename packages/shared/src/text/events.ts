@@ -1640,7 +1640,7 @@ function describeKnown(
       };
     case 'party_reordered':
       return {
-        text: `The marching order is now ${joinList(event.order.map((id) => memberName(id, ctx)))}.`,
+        text: `The marching order is ${joinList(event.order.map((id) => memberName(id, ctx)))}.`,
         category: 'movement',
         tone: 'neutral',
         icon: 'party',
@@ -2862,7 +2862,7 @@ function describeKnown(
       return {
         text: clamped
           ? `${who} gains ${formatInteger(gained)} of the ${count(event.modified_award, 'experience point')} awarded.`
-          : `${who} gains ${count(gained, 'experience point')}.`,
+          : `${who} gains ${ctx.noReferee === true ? `${formatInteger(gained)} XP` : count(gained, 'experience point')}.`,
         detail: parts.length > 0 ? parts.join(' ') : undefined,
         category: 'xp',
         tone: 'good',

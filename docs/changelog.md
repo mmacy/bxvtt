@@ -33,7 +33,7 @@ You can now play an adventure with no referee, alone or with friends, and the ho
   - **The end of a game:** After a loss, **Start again** plays the adventure again with the same people, and the newest saves are there to restore. After a victory, **Choose another adventure** opens the adventures, and **Read the journal** opens the journal. When only deserting retainers are left, the game is lost.
 - **Friends in a game with no referee (`@bxvtt/web`, `@bxvtt/server`):** Send friends a link, and they join before the adventure begins or during play. The page behind the link shows the adventure, who plays, and what the party is doing. When you play alone, the screen shows none of the parts below.
   - **Who is here:** Select the avatars in the top bar to open **Friends**, which lists who plays which characters and who is away. The person who started the game can remove a friend.
-  - **What a friend does:** The line above the actions shows what a friend last did for the party, and a friend's walk with **Stop**. When a friend acts just before you, the game refuses your action and the line names the friend.
+  - **What a friend does:** The line above the actions shows what a friend last did for the party, such as what a search found or how a flight ended, and a friend's walk with **Stop**. When a friend acts just before you, the game refuses your action and the line names the friend.
   - **Stepping away:** **Step away** lets your friends give orders for your characters until you select **I'm back**. The story shows both names for such an order, and a notice tells you about the orders when you return.
   - **Who plays whom:** Give a character to a friend from the character's sheet, or select **Play this character** for one with no player. A friend who joins with no character adds one while the party is in town.
   - **Restoring a save:** Anyone in the game can select **Restore** in **Saves**. A card asks the friends who are there to **Agree** or **Keep playing**, and everyone goes to the save when they all agree.
@@ -66,6 +66,8 @@ You can now play an adventure with no referee, alone or with friends, and the ho
 - **Exploring (`@bxvtt/web`):** The action bar always has the same buttons, so they keep their places. The room's list has the buttons for treasure, dropped goods, and stairs. The controls for marching order and width are in the party panel.
   - **A closed door takes two inputs:** A step or a click toward a closed door opens it, and the party stays in front. The next one goes through. To choose another action at a door, right-click it or use its row in the room's list.
   - **Who comes first:** **Force door** lists the best chance first, and **Light** lists your own characters first.
+  - **Who can't act:** The menus for searching, listening, locks, and traps list a character who can't do it as unavailable, with the reason, such as "Brenna has already listened at this door." They used to leave the character out.
+  - **No light:** While nothing burns in the dark, the map says **No light** and the top bar calls the light that the party carries spare, such as "6 hours spare". The two seemed to disagree.
   - **Tired characters:** A badge above the party says it when anyone is tired. A character's row has the badge only when others aren't tired.
 - **The town (`@bxvtt/web`):** The town has one column beside the room and the story, and a bar with **Rest** and **Set out** under it. Each action has one button, so the **Leave town**, **Quests and journal**, **Recently in town**, and **Other town actions** cards are gone.
   - **Coming home:** A card on the town square shows the experience the trip brought, new levels, and the dead.
@@ -99,10 +101,11 @@ You can now play an adventure with no referee, alone or with friends, and the ho
   - **Actions that wait (`@bxvtt/web`):** The browser drops an action that was still waiting when a referee restores a save, and says so. It could send the action to the restored game.
 - **Battles:**
   - **Hits that need no roll (`@bxvtt/web`):** In a battle on a grid, the board no longer shows **Miss** for a blow that lands without a roll, such as one on a sleeping creature. A blow that lands and can't harm its target shows **No effect**.
-  - **A target out of reach (`@bxvtt/web`):** The reason says when the distance is the one left after the member closes in. It seemed to disagree with the distance on the board.
+  - **A target out of reach (`@bxvtt/web`):** The reason says when the distance is the one left after the member closes in, for a thrown weapon too. It seemed to disagree with the distance on the board.
   - **Moving away from an enemy in melee (`@bxvtt/shared`):** The refusal in a battle on a grid names the enemy that the member is in melee with.
   - **Counts during playback (`@bxvtt/web`):** When a monster dies, its conditions leave its group's counts. Two wolves could show "3 asleep".
   - **The end of a battle (`@bxvtt/web`, `@bxvtt/shared`):** The end is one line in the story, and the line for what the monsters leave names them, such as "The bandits leave behind 89 gold pieces." The summary leaves out the journal entry that the adventure adds when the party first meets the creatures.
+  - **Who acted first (`@bxvtt/web`):** The last result counts the monsters as they were when they acted. It could say "The goblin acted first" after the others died in the same round.
   - **A narrow board (`@bxvtt/web`):** The labels on the range track's ruler no longer overlap, and the board shows the results that fit and counts the others.
 - **Exploring:**
   - **A dead character's torch (`@bxvtt/web`):** The map no longer shows light from a torch that a dead character carries. The game refused a search for lack of light while the map was lit.

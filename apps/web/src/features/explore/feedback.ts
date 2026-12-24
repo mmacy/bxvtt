@@ -38,6 +38,12 @@ interface FeedbackState {
   askForScene: () => void;
   /** Marks a message as read. */
   markRead: (id: number) => void;
+  /**
+   * Whether the press under way on the map needs the map to stay where it is, because it showed the way for a second tap
+   * or opened a menu at the finger. The scene panel then stays open, since folding it moves the map.
+   */
+  mapHeld: boolean;
+  holdMap: (held: boolean) => void;
 }
 
 let counter = 0;
@@ -47,6 +53,8 @@ export const useMapFeedback = create<FeedbackState>()((set, get) => ({
   bump: null,
   sceneRect: null,
   sceneAsked: 0,
+  mapHeld: false,
+  holdMap: (mapHeld) => set({ mapHeld }),
   askForScene: () => set((s) => ({ sceneAsked: s.sceneAsked + 1 })),
   setSceneRect: (sceneRect) => {
     // The panel reports on every frame of its resizing, so an unchanged place changes nothing.

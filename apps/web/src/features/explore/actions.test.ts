@@ -24,7 +24,6 @@ import {
   transitionAction,
   transitionDescription,
   treasureEntries,
-  treasureMenuLabel,
   type ActionContext,
 } from './actions';
 
@@ -243,10 +242,8 @@ describe('treasureEntries', () => {
     );
     // The emptied cache offers nothing, so the one left needs no number.
     expect(labels).not.toContain('Treasure 2');
-    expect(treasureMenuLabel(here)).toBe('Treasure and dropped goods');
     here.caches = [{ ...chest, emptied: true }];
     expect(treasureEntries(ctx).map(entryLabel)).toEqual(['Pick up dropped goods']);
-    expect(treasureMenuLabel(here)).toBe('Dropped goods');
   });
 
   it('names each treasure by its description when several lie here', () => {
@@ -332,7 +329,7 @@ describe('lightUnavailableReason', () => {
 describe('transitions', () => {
   it('names the action and the transition from its kind', () => {
     expect(transitionAction({ kind: 'stairs_down' })).toBe('Go down the stairs');
-    expect(transitionDescription({ kind: 'stairs_up' })).toBe('Stairs lead up.');
+    expect(transitionDescription({ kind: 'stairs_up' })).toBe('Stairs up');
     expect(transitionDescription({ kind: 'chute' })).toBe("There's a chute here.");
     expect(transitionDescription({ kind: 'trapdoor' })).toBe("There's a trapdoor here.");
   });
@@ -400,13 +397,18 @@ function withNorthDoor(fields: Partial<EdgeView>): (snapshot: Snapshot) => void 
 const CLOSED = { open: false, wedged: false };
 
 describe('doorEntries, from the door’s rejection maps', () => {
-  it('leaves out a member who already listened, and lists the others', () => {
+  it('lists a member who already listened after the others, off, with the reason', () => {
     const { ctx, run } = context(
       'referee',
       withNorthDoor({ listen_rejections: memberMap({ [BRENNA]: ['exploration.listen.already_tried'] }) }),
     );
     const listen = find(doorEntries(ctx, 'north', CLOSED), 'Listen at door');
-    expect(listen?.type === 'submenu' && listen.items.map(entryLabel)).toEqual(['Wren', 'Osric', 'Tamsin']);
+    if (listen?.type !== 'submenu') throw new Error('No list.');
+    expect(listen.items.map(entryLabel)).toEqual(['Wren', 'Osric', 'Tamsin', 'Brenna']);
+    expect(listen.items.at(-1)).toMatchObject({
+      disabled: true,
+      disabledReason: 'Brenna has already listened at this door.',
+    });
     select(doorEntries(ctx, 'north', CLOSED), 'Wren');
     expect(run).toHaveBeenCalledWith(
       { command_type: 'listen_at_door', direction: 'north', character_id: WREN },
@@ -414,13 +416,13 @@ describe('doorEntries, from the door’s rejection maps', () => {
     );
   });
 
-  it('names the one member left, as a single item', () => {
+  it('keeps the list when one member is left and another is refused', () => {
     const { ctx } = context(
       'player',
       withNorthDoor({ listen_rejections: memberMap({ [BRENNA]: ['exploration.listen.already_tried'] }) }),
     );
-    expect(doorEntries(ctx, 'north', CLOSED).map(entryLabel)).toContain('Listen at door: Wren');
-    expect(doorEntries(ctx, 'north', CLOSED).map(entryLabel)).not.toContain('Listen at door: Brenna');
+    const listen = find(doorEntries(ctx, 'north', CLOSED), 'Listen at door');
+    expect(listen?.type === 'submenu' && listen.items.map(entryLabel)).toEqual(['Wren', 'Brenna']);
   });
 
   it('keeps Listen at door, disabled, with who already listened, when no one the viewer controls can', () => {
@@ -598,7 +600,7 @@ describe('searchEntries, from the view’s search rejections', () => {
     };
   }
 
-  it('leaves out a member who already searched for that kind only', () => {
+  it('turns a member off who already searched, for that kind only', () => {
     const { ctx } = context(
       'player',
       searchMap({ [BRENNA]: { secret_doors: ['exploration.search.already_tried'] } }),
@@ -606,7 +608,12 @@ describe('searchEntries, from the view’s search rejections', () => {
     const entries = searchEntries(ctx);
     const secret = entries[0];
     const traps = entries[1];
-    expect(secret?.type === 'submenu' && secret.items.map(entryLabel)).toEqual(['Wren', 'Osric', 'Tamsin']);
+    if (secret?.type !== 'submenu') throw new Error('No list.');
+    expect(secret.items.map(entryLabel)).toEqual(['Wren', 'Osric', 'Tamsin', 'Brenna']);
+    expect(secret.items.at(-1)).toMatchObject({
+      disabled: true,
+      disabledReason: 'Brenna has already searched here for secret doors.',
+    });
     expect(traps?.type === 'submenu' && traps.items.map(entryLabel)).toEqual([
       'Brenna',
       'Wren',

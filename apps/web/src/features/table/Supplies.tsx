@@ -6,7 +6,7 @@
  */
 import type { MemberView, SuppliesView } from '@bxvtt/shared/bxapi';
 import { ROUNDS_PER_TURN, count, joinList } from '@bxvtt/shared/text';
-import { useHungerRule, usePartyDaylit, usePlayerView, useShownGame } from '@/app';
+import { isUnlit, partyLightFrom, useHungerRule, usePartyDaylit, usePlayerView, useShownGame } from '@/app';
 import { Badge, Popover, SectionLabel, Tooltip, type BadgeTone } from '@/ui';
 import { useShownClock } from './clock';
 import styles from './table.module.css';
@@ -39,12 +39,13 @@ export function lightTime(rounds: number): string {
 /**
  * The light badge: the light burning now plus the spare torches and oil the party can light now. On a level lit by
  * daylight, it shows that time in the neutral tone, and no badge at all when there is none, so it never warns of no
- * light where daylight lights the way.
+ * light where daylight lights the way. While the map says "No light", the time is what the party has to spare.
  *
  * @param supplies - The player view's `supplies`.
  * @param daylit - Whether daylight lights the party's level.
+ * @param unlit - Whether the party stands in a dungeon with no light, from `isUnlit`.
  */
-export function lightBadge(supplies: SuppliesView, daylit = false): SupplyBadge | null {
+export function lightBadge(supplies: SuppliesView, daylit = false, unlit = false): SupplyBadge | null {
   if (supplies.light_permanent) {
     return { text: 'Permanent', tone: 'neutral', tooltip: "A light that doesn't burn out is lit." };
   }
@@ -52,7 +53,7 @@ export function lightBadge(supplies: SuppliesView, daylit = false): SupplyBadge 
   const reserve = supplies.light_reserve_rounds;
   const total = burning + (supplies.light_reserve_usable ? reserve : 0);
   if (daylit && total === 0) return null;
-  const text = total > 0 ? lightTime(total) : 'No light';
+  const text = total === 0 ? 'No light' : `${lightTime(total)}${unlit ? ' spare' : ''}`;
   const stranded = !supplies.light_reserve_usable && reserve > 0;
   const tone: BadgeTone = daylit
     ? 'neutral'
@@ -182,7 +183,8 @@ function SupplyBadges({ popover = false }: { popover?: boolean }) {
     return null;
   const inTown = view.mode === 'town';
   const water = waterBadge(supplies, hunger);
-  const light = lightBadge(supplies, daylit);
+  const unlit = view.location.kind === 'dungeon' && isUnlit(partyLightFrom(view.effects, view.party), daylit);
+  const light = lightBadge(supplies, daylit, unlit);
   return (
     <>
       {light !== null && <SupplyItem label="Light left" icon="torch" badge={light} popover={popover} />}

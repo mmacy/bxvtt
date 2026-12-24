@@ -167,8 +167,8 @@ When a caster in the party has nothing memorized and could prepare spells, the t
 Select **Rest** in the bar under the town, or **Visit** on the inn's card (`Shift+R`), and choose a rest:
 
 - **Rest for one turn:** A short break.
-- **Rest for a night:** Casters can prepare spells.
-- **Rest for a full day:** Casters can prepare spells. The party recovers hit points.
+- **Rest for a night:** Spell casters can prepare spells.
+- **Rest for a full day:** Spell casters can prepare spells. The party recovers hit points.
 
 At the inn, each rest is a row with a **Rest** button. The story lists the hit points each character recovered and says when the rest ends, such as "The party rests until Day 1, 16:00." Under **Spells and gear**, each character's row shows their level and class, and for a character with spells to prepare how many spells are in the spell book and how many are memorized, such as "Level 1 magic-user, 1 in spell book, none memorized". Select **Open spells** in that row (or use the **Party** panel) to prepare spells on the character sheet. For anyone else, the button is **Open sheet**.
 
@@ -217,7 +217,7 @@ Select **Dismiss** beside a retainer on the **Employers** card. The dialog says 
 
 1. Select **Set out** in the bar under the town (`G`).
 2. When the adventure has more than one dungeon, choose where to go.
-3. Read what the dialog lists under **Ready for the dungeon?**, such as who is hurt or **Rations**. **Go to the outfitter** opens the outfitter's page instead.
+3. Read what the dialog lists, such as who is hurt or **Rations**. **Go to the outfitter** opens the outfitter's page instead.
 4. Leave **Prepare spells first** on to prepare the spells of the casters you play before the party leaves. The dialog says what each one prepares, and whether the party rests for a night first. The party stays in town if the game refuses a step.
 5. Select **Set out** in the dialog.
 

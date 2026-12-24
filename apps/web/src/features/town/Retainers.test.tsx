@@ -161,7 +161,7 @@ describe('looking for people', () => {
     expect(
       screen.getByText('Looking takes a day and costs 5 gp, and you might find no one.'),
     ).toBeInTheDocument();
-    expect(screen.getByText('No one yet')).toBeInTheDocument();
+    expect(screen.getByText('No one for hire')).toBeInTheDocument();
     const event = {
       event_type: 'applicants_found',
       code: 'town.hiring.applicants_found',
@@ -202,20 +202,6 @@ describe('looking for people', () => {
     first.unmount();
     after([KESTREL.id]);
     expect(screen.getByText('No one left')).toBeInTheDocument();
-  });
-
-  it("doesn't say that nobody has looked when the feed here might leave the search out", () => {
-    const snapshot = town();
-    snapshot.feed.has_more = true;
-    const first = setup(snapshot);
-    expect(screen.getByText('No one for hire')).toBeInTheDocument();
-    expect(screen.queryByText('No one yet')).not.toBeInTheDocument();
-    first.unmount();
-    // A restored save is another session, and the feed keeps the entries of the one before.
-    const restored = town();
-    restored.feed.entries = [gameEntry(9, 'seek_retainers', [])];
-    setup(restored);
-    expect(screen.getByText('No one for hire')).toBeInTheDocument();
   });
 
   it('gives the reason when the party cannot pay for a search', () => {

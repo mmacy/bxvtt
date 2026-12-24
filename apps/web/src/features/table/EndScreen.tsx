@@ -235,7 +235,7 @@ function RefereeChoices() {
   const [ending, setEnding] = useState(false);
   return (
     <>
-      <EndSaves title="Continue from a save">
+      <EndSaves title="Restore a save">
         <Button variant="ghost" icon="home" loading={pending && ending} onClick={() => setEnding(true)}>
           Return to lobby
         </Button>
@@ -469,7 +469,7 @@ export function EndScreen() {
         {!noReferee && <EndParty />}
 
         {referee && <RefereeChoices />}
-        {!referee && !noReferee && <Banner tone="neutral" title="The referee decides what comes next" />}
+        {!referee && !noReferee && <Banner tone="neutral" title="The referee decides what comes next." />}
       </div>
     </div>
   );

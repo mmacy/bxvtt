@@ -823,7 +823,7 @@ test.describe('battle', () => {
       await expect(summary.getByRole('term').filter({ hasText: 'Experience' })).toHaveCount(0);
       await expect(summary).not.toContainText(/worth|undefined/);
       // The summary calls the coins dropped goods, as the scene does (D-308).
-      await expect(summary).toContainText('Dropped goods lie here.');
+      await expect(summary).toContainText('Dropped goods');
       await expect(summary.getByRole('button', { name: 'Pick up', exact: true })).toBeVisible();
       await expect(battleBoard(actor.page)).toHaveCount(0);
     }
@@ -1849,7 +1849,7 @@ test.describe('the end of a battle (#86)', () => {
     const bar = sam.page.getByRole('toolbar', { name: 'Party actions' });
     await expect(bar.getByRole('button', { name: /^Skip playback/ })).toBeVisible();
     await expect(bar.getByRole('button', { name: /^Search/ })).toHaveCount(0);
-    await expect(sam.page.getByText('Dropped goods lie here.')).toHaveCount(0);
+    await expect(sam.page.getByText('Dropped goods')).toHaveCount(0);
     await shot(sam.page, 'battle-end-held');
 
     // Sam's second tab didn't wait for him: its playback ended, and it shows the summary.
@@ -1888,7 +1888,7 @@ test.describe('the end of a battle (#86)', () => {
     expect(Math.round((await summary.boundingBox())?.width ?? 0)).toBe(width);
     await expect(summary.getByRole('figure', { name: /^Battlefield/ })).toBeVisible();
     await expect(summary.getByRole('term').filter({ hasText: 'Defeated' })).toBeVisible();
-    await expect(summary.getByText('Dropped goods lie here.')).toBeVisible();
+    await expect(summary.getByText('Dropped goods')).toBeVisible();
     // The pick up row lists the coins, so the facts don't list them again.
     await expect(summary.getByRole('term').filter({ hasText: 'Left behind' })).toHaveCount(0);
     await sam.page.waitForTimeout(500);

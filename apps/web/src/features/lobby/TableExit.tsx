@@ -7,6 +7,7 @@ import {
   useApiAction,
   useIsReferee,
   useMembers,
+  useMySeats,
   useTableDetail,
   useTableStoreApi,
   useTableUser,
@@ -38,7 +39,11 @@ export interface TableExitTarget {
   members: readonly { role: 'referee' | 'player' }[];
   referee: boolean;
   /** For a game with no referee: whether this user started it, and so may delete it. */
-  game?: { starter: boolean };
+  game?: {
+    starter: boolean;
+    /** Whether this user plays a character. */
+    plays: boolean;
+  };
 }
 
 /**
@@ -58,6 +63,7 @@ export function useTableExit(): {
   const referee = useIsReferee();
   const store = useTableStoreApi();
   const selfId = useTableUser()?.id ?? null;
+  const seats = useMySeats();
   // The server tells this client's connection that it was removed before the request answers. The flag tells the
   // table page that the removal is the user's own, so it shows no notice about it.
   return useTableExitFor(
@@ -67,7 +73,18 @@ export function useTableExit(): {
           table,
           members,
           referee,
-          ...(table.kind === 'no_referee' ? { game: { starter: table.created_by === selfId } } : {}),
+          ...(table.kind === 'no_referee'
+            ? {
+                game: {
+                  starter: table.created_by === selfId,
+                  // Once a game runs, its seats say who plays each character.
+                  plays:
+                    table.phase === 'lobby'
+                      ? table.roster.some((entry) => entry.owner_user_id === selfId)
+                      : seats.length > 0,
+                },
+              }
+            : {}),
         },
     (requested) => store.getState().setExitRequested(requested),
   );
@@ -138,7 +155,9 @@ export function useTableExitFor(
             open={open === 'leave'}
             onOpenChange={close}
             title="Leave this game?"
-            description="Your characters stay in the party, and anyone can play them."
+            description={
+              game.plays ? 'Your characters stay in the party, and anyone can play them.' : undefined
+            }
             confirmLabel="Leave game"
             tone="danger"
             onConfirm={() => exit(() => getApi().leaveTable(table.id), "Couldn't leave the game")}

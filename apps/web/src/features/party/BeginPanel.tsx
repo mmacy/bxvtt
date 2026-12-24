@@ -1,4 +1,4 @@
-import type { PlayableAdventure, TableDetail } from '@bxvtt/shared/protocol';
+import type { TableDetail } from '@bxvtt/shared/protocol';
 import { useId, useState, type Ref } from 'react';
 import {
   describeProblem,
@@ -9,8 +9,8 @@ import {
   useTableUser,
   type ProblemMessage,
 } from '@/app';
-import { hasStandardGameRules, sizeWarnings, useStartingRulesets } from '@/features/lobby';
-import { Banner, Button, Card, ConfirmDialog, Icon } from '@/ui';
+import { hasStandardGameRules, useStartingRulesets } from '@/features/lobby';
+import { Banner, Button, Card, ConfirmDialog } from '@/ui';
 import { beginBlock, friendsWithoutCharacter, refusalOf } from './party';
 import styles from './party.module.css';
 
@@ -102,23 +102,18 @@ export function BeginButton({
   );
 }
 
-/** The start of the adventure: what is outside its recommendation, the button, and the game's rules. */
+/** The start of the adventure: the button and the game's rules. */
 export function BeginPanel({
   table,
-  adventure,
   begin,
   rolling,
-  filling,
   buttonElsewhere,
   buttonRef,
 }: {
   table: TableDetail;
-  adventure: PlayableAdventure | null;
   begin: Begin;
   /** Whether the person is rolling characters. */
   rolling: boolean;
-  /** Whether the game is still rolling the party, so its size says nothing yet. */
-  filling: boolean;
   /** Whether the button is in the bar at the bottom of a phone, so the panel has none. */
   buttonElsewhere: boolean;
   buttonRef?: Ref<HTMLButtonElement>;
@@ -126,20 +121,9 @@ export function BeginPanel({
   const starting = useStartingRulesets();
   const openRules = useTableUi((s) => s.setSettingsOpen);
   const reasonId = useId();
-  const warnings = adventure === null || filling ? [] : sizeWarnings(adventure, table.roster);
   const { block, problem, asking } = begin;
   return (
     <Card padding="lg" className={styles.begin}>
-      {warnings.length > 0 && (
-        <ul className={styles.warnings}>
-          {warnings.map((text) => (
-            <li key={text}>
-              <Icon name="warning" size={16} className={styles.warningIcon} />
-              {text}
-            </li>
-          ))}
-        </ul>
-      )}
       {problem !== null && (
         <Banner tone="danger" title={problem.title}>
           {problem.detail === '' ? undefined : problem.detail}

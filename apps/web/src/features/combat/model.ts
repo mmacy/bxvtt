@@ -975,10 +975,17 @@ function capitalize(text: string): string {
 
 // Refusals -----------------------------------------------------------------------------------------------------
 
+/** The refusals of an attack that state how far the member is from the target. */
+const DISTANCE_REFUSALS: ReadonlySet<string> = new Set([
+  'combat.attack.out_of_reach',
+  'combat.attack.out_of_range',
+]);
+
 /**
  * bxapi judges a member who closes in from where the move ends, so the distance in its refusal is what is left, not the
  * distance on the board. This adds that to the refusal's text. A member whom a heavy load or another group holds in place
- * closes no distance, and then the two are the same and the text stays as it is.
+ * closes no distance, and then the two are the same and the text stays as it is. It covers a blow out of reach and a throw or
+ * a shot out of range.
  *
  * @param refusal - The refusal.
  * @param text - The refusal, in words.
@@ -991,8 +998,9 @@ export function afterTheMove(
   body: Pick<DeclarationBody, 'move'> | null | undefined,
   now: number | null,
 ): string {
-  if (body?.move !== 'close' || refusal.code !== 'combat.attack.out_of_reach') return text;
-  if (refusal.params.distance_feet === now) return text;
+  if (body?.move !== 'close' || !DISTANCE_REFUSALS.has(refusal.code)) return text;
+  const left = refusal.params.distance_feet;
+  if (typeof left !== 'number' || left === now) return text;
   return `After closing in, ${text.replace(/^The /, 'the ')}`;
 }
 

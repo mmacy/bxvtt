@@ -150,7 +150,7 @@ describe('the first page', () => {
   it('reminds a person of the return link after their first game begins, until they close it', async () => {
     renderFor(ana, [gameSummary({ phase: 'lobby' })]);
     expect(await screen.findByRole('heading', { name: 'Your games' })).toBeInTheDocument();
-    const hint = 'To play from another browser, copy your return link.';
+    const hint = 'Return link';
     expect(screen.queryByText(hint)).toBeNull();
     api.listTables.mockResolvedValue({ items: [gameSummary()] });
     act(() => void window.dispatchEvent(new Event('focus')));
@@ -201,13 +201,15 @@ describe('the first page', () => {
     const people = [person('Ana'), person('Ben')];
     renderFor(ana, [gameSummary({ id: 'tbl_1', people })]);
     const { table } = fixtureSnapshot('lobby', 'player');
-    api.getTable.mockResolvedValue({ ...table, created_by: person('Ben').user_id });
+    api.getTable.mockResolvedValue({ ...table, created_by: person('Ben').user_id, roster: [] });
     api.leaveTable.mockResolvedValue(undefined);
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: /^More actions for/ }));
     expect(screen.queryByRole('menuitem', { name: 'Delete game' })).toBeNull();
     await user.click(await screen.findByRole('menuitem', { name: 'Leave game' }));
     const dialog = await screen.findByRole('alertdialog', { name: 'Leave this game?' });
+    // Ana has no character in the party, so nothing of theirs stays.
+    expect(dialog).not.toHaveTextContent('Your characters');
     await user.click(within(dialog).getByRole('button', { name: 'Leave game' }));
     await waitFor(() => expect(api.leaveTable).toHaveBeenCalledWith('tbl_1'));
     // The list loads again without the game.

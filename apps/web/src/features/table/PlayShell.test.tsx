@@ -9,12 +9,19 @@ import {
   useCombatStage,
   usePreferences,
   useRefereePerson,
+  useRegisteredShortcuts,
   useTableUi,
 } from '@/app';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { renderWithTable } from '@/app/testing/renderWithTable';
 import type { AftermathProps } from '@/features/combat/Aftermath';
 import { PlayShell } from './PlayShell';
+
+/** What the shortcuts list says of the key of the page column. */
+function PageKey() {
+  const key = useRegisteredShortcuts().find((each) => each.id === 'table.page');
+  return <p data-testid="page-key">{key?.label}</p>;
+}
 
 describe('PlayShell', () => {
   it("shows the mode, the clock, and the caller in a player's exploring game", () => {
@@ -58,6 +65,21 @@ describe('PlayShell', () => {
     expect(encounter()).toBe('MAIN');
     await user.click(screen.getByRole('button', { name: 'Expand the room and story' }));
     expect(encounter()).toBe('ASIDE');
+  });
+
+  it('names the key of the page column by what it does next', async () => {
+    const { user } = renderWithTable(
+      <>
+        <PlayShell />
+        <ShortcutLayer />
+        <PageKey />
+      </>,
+      { snapshot: fixtureSnapshot('exploring', 'player') },
+    );
+    const label = () => screen.getByTestId('page-key').textContent;
+    expect(label()).toBe('Collapse the room and story');
+    await user.keyboard('{Alt>}2{/Alt}');
+    expect(label()).toBe('Expand the room and story');
   });
 
   it('reads a new room out from the stage while the page column has the room', async () => {

@@ -111,7 +111,7 @@ describe("the return's card", () => {
     const card = returnCard();
     expect(within(card).getByText('From treasure').nextSibling).toHaveTextContent('900');
     expect(within(card).getByText('From monsters').nextSibling).toHaveTextContent('45');
-    expect(within(card).getByText('Wren gains 247 XP.')).toBeInTheDocument();
+    expect(within(card).getByText('Wren').closest('li')).toHaveTextContent(/^Wren[^0-9]*\+247$/);
     expect(within(card).getByText('Fallen')).toBeInTheDocument();
     expect(within(card).getByText('Osric')).toBeInTheDocument();
     expect(within(card).queryByText(/hurt/)).not.toBeInTheDocument();

@@ -206,7 +206,7 @@ describe('a round that the server failed to resolve', () => {
 });
 
 describe('BattleBoard', () => {
-  it('shows a player each saved declaration, who the table waits for, and what starts the round', () => {
+  it('shows a player each saved declaration, and whom the table waits for', () => {
     const api = createFakeApi();
     stubRules(api);
     renderWithTable(<BattleBoard />, { snapshot: fixtureSnapshot('battle', 'player'), api });
@@ -217,7 +217,7 @@ describe('BattleBoard', () => {
     expect(within(row('Osric')).getByText('Waiting for Ruth')).toBeInTheDocument();
     expect(footer()).toHaveTextContent('1 of 4 declared');
     expect(footer()).toHaveTextContent(/Waiting for.*you \(Wren\).*Ruth \(Osric and Tamsin\)/);
-    expect(footer()).toHaveTextContent('The round resolves when everyone has declared.');
+    expect(footer()).not.toHaveTextContent('The round resolves');
     // Only a referee can resolve early.
     expect(screen.queryByRole('button', { name: 'Resolve now' })).not.toBeInTheDocument();
   });
@@ -276,7 +276,7 @@ describe('BattleBoard', () => {
     expect(within(row('Brenna')).getByText(/Declared:/)).toBeInTheDocument();
     expect(footer()).toHaveTextContent('1 of 4 declared');
     expect(footer()).toHaveTextContent(/Waiting for.*Sam \(Wren\).*you \(Osric and Tamsin\)/);
-    expect(footer()).toHaveTextContent('The round resolves when everyone has declared.');
+    expect(footer()).not.toHaveTextContent('The round resolves');
     expect(screen.getByRole('button', { name: 'Resolve now' })).toBeInTheDocument();
   });
 

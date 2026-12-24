@@ -5,7 +5,7 @@ import { describeItem, itemIcon, weightCoins, type ShopItem } from './equipment'
 import styles from './ItemDetails.module.css';
 
 export interface ItemDetailsProps {
-  item: ShopItem | null;
+  item: ShopItem;
   lots: number;
   onAdd: () => void;
   buyerName: string | null;
@@ -14,14 +14,6 @@ export interface ItemDetailsProps {
 /** What a buyer needs to know about one item, with a button that puts a lot in the cart. */
 export function ItemDetails({ item, lots, onAdd, buyerName }: ItemDetailsProps) {
   const ctx = useTextContext();
-  if (item === null) {
-    return (
-      <div className={styles.empty}>
-        <Icon name="search" size={20} />
-        <p>Select an item.</p>
-      </div>
-    );
-  }
   const facts = describeItem(item, ctx);
   const weight = weightCoins(item);
   return (

@@ -1,15 +1,22 @@
 /** A person alone on a phone, 390 by 844: the result of an act on the line above the bar, and the town's text. */
+import type { BxvttClient } from '@bxvtt/shared/client';
+import type { GameState } from '@bxvtt/shared/protocol';
 import { expect, test } from './support/fixtures';
-import { force, gameInThePriory, openGame, startGameWithNoReferee } from './support/game';
-import { partyActions, scenePanel } from './support/map';
+import { force, gameInThePriory, meetTheGoblins, openGame, startGameWithNoReferee } from './support/game';
+import {
+  dungeonMap,
+  expectPartyAt,
+  lightStatus,
+  partyActions,
+  partyPosition,
+  scenePanel,
+} from './support/map';
 import { send } from './support/table';
 
 const PHONE = { viewport: { width: 390, height: 844 } };
 
-test('what a search finds stays on screen until the next act', async ({ crew }) => {
-  const wren = await crew.person('Wren', PHONE);
-  const { page, client } = wren;
-  const { tableId, game } = await gameInThePriory({ starter: wren });
+/** Lights a torch of the first member who has one. */
+async function lightTorchOf(client: BxvttClient, tableId: string, game: GameState): Promise<void> {
   const holder = game.view.party.find((member) => JSON.stringify(member.inventory).includes('"torch"'));
   if (holder === undefined) throw new Error('Nobody has a torch.');
   await send(client, tableId, {
@@ -18,6 +25,13 @@ test('what a search finds stays on screen until the next act', async ({ crew }) 
     item_id: 'torch',
     until_lit: true,
   });
+}
+
+test('what a search finds stays on screen until the next act', async ({ crew }) => {
+  const wren = await crew.person('Wren', PHONE);
+  const { page, client } = wren;
+  const { tableId, game } = await gameInThePriory({ starter: wren });
+  await lightTorchOf(client, tableId, game);
   await openGame(page, tableId);
   const bar = partyActions(page);
   for (const button of await bar.getByRole('button').all())
@@ -84,4 +98,62 @@ test('the line says what a rest in town did', async ({ crew }) => {
   await partyActions(page).getByRole('button', { name: 'Rest' }).click();
   await page.getByRole('menuitem', { name: 'Rest for a night' }).click();
   await expect(page.locator('[data-status-line]')).toHaveText(/^The party rests/);
+});
+
+test('two taps on one square walk there, and the first moves neither the map nor the room', async ({
+  crew,
+}) => {
+  const wren = await crew.person('Wren', { ...PHONE, hasTouch: true });
+  const { page, client } = wren;
+  const { tableId, game } = await gameInThePriory({ starter: wren });
+  await lightTorchOf(client, tableId, game);
+  await openGame(page, tableId);
+  const scene = scenePanel(page);
+  await expect(scene.getByRole('button', { name: 'Collapse' })).toBeVisible();
+  const { x, y } = await partyPosition(page);
+  // The camera glides to its place clear of the panel: the party is halfway between the panel and the bottom of the map.
+  await page.waitForTimeout(1500);
+  const [map, panel] = [await dungeonMap(page).boundingBox(), await scene.boundingBox()];
+  if (map === null || panel === null) throw new Error('The map or the room is not on screen.');
+  const middle = (panel.y + panel.height + map.y + map.height) / 2;
+  const point = [map.x + map.width / 2 + 48, middle - 19 - 48] as const;
+  await page.touchscreen.tap(...point);
+  await expect(page.locator('[data-way-dot]').first()).toBeAttached();
+  await page.waitForTimeout(1000);
+  await expect(scene.getByRole('button', { name: 'Collapse' })).toBeVisible();
+  await expectPartyAt(page, x, y);
+  await page.touchscreen.tap(...point);
+  await expectPartyAt(page, x + 1, y - 1);
+});
+
+test('the map says No light on arrival, and the supply says what is spare', async ({ crew }) => {
+  const wren = await crew.person('Wren', PHONE);
+  const { page, client } = wren;
+  const { tableId, game } = await gameInThePriory({ starter: wren });
+  expect(game.view.supplies?.light_burning_rounds).toBe(0);
+  await openGame(page, tableId);
+  await expect(lightStatus(page)).toHaveText('The party has no light.');
+  await expect(page.getByRole('main').getByText('No light', { exact: true })).toBeVisible();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(page.getByRole('main').getByText('No light', { exact: true })).toBeVisible();
+  const supply = page.getByRole('banner').getByText('Light left:').locator('..');
+  await expect(supply).toHaveText(/^Light left: \d+ hours? spare$/);
+  await lightTorchOf(client, tableId, game);
+  await expect(supply).toHaveText(/^Light left: \d+ hours?$/);
+  await expect(page.getByText('No light', { exact: true })).toHaveCount(0);
+});
+
+test('the line beside the actions says how a flight went', async ({ crew }) => {
+  const wren = await crew.person('Wren', PHONE);
+  const { page, client } = wren;
+  const { tableId } = await gameInThePriory({ starter: wren });
+  await meetTheGoblins(client, tableId);
+  await openGame(page, tableId);
+  await page.getByRole('button', { name: 'Flee' }).click();
+  await page
+    .getByRole('dialog', { name: 'Flee' })
+    .getByRole('option', { name: /^Run\b/ })
+    .click();
+  await expect.poll(async () => (await client.getGame(tableId)).mode).toBe('exploring');
+  await expect(page.locator('[data-status-line]')).toHaveText('The party gets away from the goblins.');
 });

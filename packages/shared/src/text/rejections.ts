@@ -384,7 +384,7 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
   'exploration.move.blocked': [
     {
       when: ['direction'],
-      text: 'A wall or a closed door blocks the way {direction|direction}.',
+      text: 'No way {direction|direction}.',
     },
     { text: 'A wall or a closed door blocks the way.' },
   ],

@@ -133,7 +133,7 @@ function Referee({ tables, onGone }: { tables: readonly TableSummary[]; onGone: 
   );
 }
 
-/** One line that tells a person how to play from another browser, until they copy a link or close it. */
+/** The person's return link, until they copy it or close the line. */
 function ReturnHint({ userId }: { userId: string }) {
   const done = useReturnHintDone(userId);
   if (done) return null;
@@ -145,7 +145,7 @@ function ReturnHint({ userId }: { userId: string }) {
       actions={<CopyReturnLink />}
       onDismiss={() => useReturnHint.getState().finish(userId)}
     >
-      To play from another browser, copy your return link.
+      Return link
     </Banner>
   );
 }

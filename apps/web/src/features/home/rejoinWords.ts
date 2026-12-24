@@ -98,9 +98,9 @@ export const GAME_WORDS: RejoinWords = {
   waiting: (name) => `Waiting to come back as ${name}`,
   asking: 'Asking your friends.',
   stopping: 'Cancelling.',
-  someone: "A friend is playing now. Tell them it's you.",
+  someone: 'A friend in the game has to let you in.',
   nobody: 'Nobody is playing now.',
-  until: (time) => `Your request lasts until ${time}. Keep this page open.`,
+  until: (time) => `The request ends at ${time}. It also ends when you close this page.`,
   stop: 'Cancel',
   cancelled: (reason, name) => {
     switch (reason) {

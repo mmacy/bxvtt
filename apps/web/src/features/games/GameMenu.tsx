@@ -1,3 +1,4 @@
+import type { TableDetail } from '@bxvtt/shared/protocol';
 import { useState } from 'react';
 import { getApi, useApiAction, useIdentity } from '@/app';
 import { ConfirmDialog, DropdownMenu, IconButton } from '@/ui';
@@ -14,6 +15,19 @@ export interface GameMenuProps {
 }
 
 /**
+ * Whether the person plays a character of the game. Once a game runs, its seats say who plays each one. A game that can't be
+ * loaded answers `true`, because the characters that they may have stay.
+ */
+async function playsCharacter(table: TableDetail, userId: string | undefined): Promise<boolean> {
+  if (table.phase === 'lobby') return table.roster.some((entry) => entry.owner_user_id === userId);
+  try {
+    return (await getApi().getGame(table.id)).seats.some((seat) => seat.user_id === userId);
+  } catch {
+    return true;
+  }
+}
+
+/**
  * The menu of a game on the first page. The person whose game it is deletes it, and anyone else leaves it. The list of games
  * doesn't say whose a game is, so with other people in it the menu asks the server when it opens.
  */
@@ -23,6 +37,8 @@ export function GameMenu({ game, size = 'sm', onGone }: GameMenuProps) {
   const alone = game.card.people.length <= 1;
   const [open, setOpen] = useState(false);
   const [starter, setStarter] = useState<string | null>(null);
+  /** Whether the person plays a character. */
+  const [plays, setPlays] = useState(true);
   const [exit, setExit] = useState<Exit | null>(null);
   const mine = alone || (starter !== null && starter === userId);
 
@@ -33,7 +49,9 @@ export function GameMenu({ game, size = 'sm', onGone }: GameMenuProps) {
     }
     const result = await run(() => getApi().getTable(game.id));
     if (!result.ok) return;
-    setStarter(result.value.created_by);
+    const table = result.value;
+    setStarter(table.created_by);
+    setPlays(await playsCharacter(table, userId));
     setOpen(true);
   };
 
@@ -79,7 +97,7 @@ export function GameMenu({ game, size = 'sm', onGone }: GameMenuProps) {
         open={exit === 'leave'}
         onOpenChange={(next) => !next && setExit(null)}
         title="Leave this game?"
-        description="Your characters stay in the party, and anyone can play them."
+        description={plays ? 'Your characters stay in the party, and anyone can play them.' : undefined}
         confirmLabel="Leave game"
         tone="danger"
         onConfirm={leave}

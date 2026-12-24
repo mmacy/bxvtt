@@ -29,6 +29,9 @@ export interface FriendNews {
 /** The notices after which an earlier act belongs to a different game. */
 const NEW_GAME: ReadonlySet<string> = new Set(['game_started', 'save_restored', 'game_ended']);
 
+/** The acts whose result the line tells, in the story's words, in place of who chose them. */
+const TOLD_BY_RESULT: ReadonlySet<string> = new Set(['search', 'evade']);
+
 /** What a friend did that the line tells: an act, a decision that the game refused, or a character that changed players. */
 type FriendAct = GameEntry | SystemEntry;
 
@@ -122,8 +125,9 @@ export function useFriendNews(): FriendNews | null {
     const notice = friendNoticeLine(act, (id) => authorOf(id)?.name ?? 'A former member', ctx);
     return notice === null ? null : { person, text: notice };
   }
-  const own = friendActText(act, person.name, ctx);
-  if (own !== null) return { person, text: own };
   const line = storyLine(act, ctx);
+  const own =
+    line !== null && TOLD_BY_RESULT.has(act.command_type ?? '') ? null : friendActText(act, person.name, ctx);
+  if (own !== null) return { person, text: own };
   return line === null ? null : { person, label: person.name, text: line };
 }

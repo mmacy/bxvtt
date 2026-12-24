@@ -39,6 +39,7 @@ import {
   Prose,
   StageLiveRegion,
   cx,
+  usePageFits,
 } from '@/ui';
 import {
   doorEntries,
@@ -194,7 +195,7 @@ function SceneShortcut({ run }: { run: () => void }) {
  * with something new to act on, and never with the referee lens on. Only the reader folds it. A panel the reader
  * opened (Expand, `I`, or the palette) stays open until the reader presses Collapse, through the reader's own steps,
  * presses on the map, and new places (lead ruling 102). A panel that opened by itself folds on a step the reader
- * sent inside the same place or on a press on the map. Nothing folds it on a timer, and another member's step
+ * sent inside the same place or on a press on the map, except a first tap on a phone that shows the way. Nothing folds it on a timer, and another member's step
  * changes nothing. It announces each new place to screen readers without moving focus.
  *
  * The stage keeps the panel mounted for the whole game and passes `onStage` false while the party is in town, in a
@@ -458,17 +459,31 @@ export function ScenePanel({
   }, [onStage, deferred]);
   // A press on the map folds a panel that opened by itself: the reader has turned to the map. A held panel stays.
   // Off the stage, the map belongs to the fight. A press that picks a square while the pick has folded the panel
-  // leaves the reader's own choice alone.
+  // leaves the reader's own choice alone. Where a walk takes two taps, the panel waits for the end of the press and stays
+  // when the map asks for it, because folding moves the map, and the second tap has to find the square of the first.
+  const tapsTwice = !usePageFits();
   useEffect(() => {
     if (!drawn || pickFolds || held) return;
+    let onMap = false;
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target;
-      if (target instanceof HTMLCanvasElement && target.getAttribute('aria-roledescription') === 'map')
-        setOpen(false);
+      onMap = target instanceof HTMLCanvasElement && target.getAttribute('aria-roledescription') === 'map';
+      if (!onMap) return;
+      if (tapsTwice) useMapFeedback.getState().holdMap(false);
+      else setOpen(false);
+    };
+    // The map has answered the tap by the time the event reaches the document.
+    const onPointerUp = () => {
+      if (onMap && tapsTwice && !useMapFeedback.getState().mapHeld) setOpen(false);
+      onMap = false;
     };
     document.addEventListener('pointerdown', onPointerDown, true);
-    return () => document.removeEventListener('pointerdown', onPointerDown, true);
-  }, [drawn, pickFolds, held]);
+    document.addEventListener('pointerup', onPointerUp);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true);
+      document.removeEventListener('pointerup', onPointerUp);
+    };
+  }, [drawn, pickFolds, held, tapsTwice]);
   // `I` opens the panel and moves focus to its title, so a screen reader starts reading at the place.
   const openAndFocus = () => {
     setOpen(true);

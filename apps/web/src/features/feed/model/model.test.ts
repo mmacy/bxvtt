@@ -1195,6 +1195,52 @@ describe('the blocks of the story in a game with no referee', () => {
     ]);
   });
 
+  it("leaves the adventure's closing words to the end screen, and keeps them at a table with a referee", () => {
+    const closing = 'The carts roll again.';
+    const won = [
+      {
+        event_type: 'quest_completed',
+        code: 'q',
+        visibility: 'player',
+        quest_id: 'road',
+        name: 'The road',
+        narrative: closing,
+      },
+      {
+        event_type: 'adventure_completed',
+        code: 'a',
+        visibility: 'player',
+        quest_id: 'road',
+        name: 'The road',
+        narrative: closing,
+      },
+    ];
+    const words = (context: TextContext) =>
+      items('move_party', won, context).flatMap((item) => (item.kind === 'line' ? [item.line.text] : []));
+    expect(words(party)).toEqual([
+      'Quest complete: The road.',
+      'The road is complete. The party wins the adventure.',
+    ]);
+    expect(words({ ...party, noReferee: false }).filter((text) => text.includes(closing))).toHaveLength(2);
+  });
+
+  it('counts what each member gains in XP', () => {
+    const gained = (id: string) => ({
+      event_type: 'xp_awarded',
+      code: 'xp',
+      visibility: 'player',
+      character_id: id,
+      award: 18,
+      modified_award: 18,
+      gained: 18,
+      clamped: false,
+    });
+    const lines = items('grant', [gained('character-0001'), gained('character-0002')]);
+    expect(lines.map((item) => (item.kind === 'line' ? item.line.text : ''))).toEqual([
+      'Brenna and Wren each gain 18 XP.',
+    ]);
+  });
+
   it('leaves one share as its own line, and leaves every share a line at a table with a referee', () => {
     expect(items('take_treasure', [took('character-0001', 41)]).map((item) => item.kind)).toEqual(['line']);
     const refereed = items('take_treasure', [took('character-0001', 41), took('character-0002', 40)], {

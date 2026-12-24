@@ -324,9 +324,7 @@ export function PartyPanel() {
         <span data-marching-order-heading="">Marching order</span>
       </SectionLabel>
       <MarchingWidth />
-      {editing && (
-        <p className={styles.hint}>Drag a character, or focus a handle and press the Up or Down arrow key.</p>
-      )}
+      {editing && <p className={styles.hint}>Drag a member, or press ↑ or ↓ on its grip.</p>}
 
       <ol ref={list} className={styles.list} aria-label="Marching order">
         {ordered.map((person, index) => {

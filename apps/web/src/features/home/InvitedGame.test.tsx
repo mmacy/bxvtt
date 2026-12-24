@@ -128,7 +128,7 @@ describe('the invite to a game with no referee', () => {
     await userEvent.click(await screen.findByRole('button', { name: "I'm already in" }));
     await userEvent.click(screen.getByRole('button', { name: 'Come back as Cy' }));
     expect(await screen.findByRole('heading', { name: 'Waiting to come back as Cy' })).toBeInTheDocument();
-    expect(screen.getByText(/^A friend is playing now\./)).toBeInTheDocument();
+    expect(screen.getByText('A friend in the game has to let you in.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Join' })).toBeNull();
     await act(() => vi.advanceTimersByTimeAsync(REJOIN_POLL_MS));
     expect(await screen.findByText('At table tbl_1')).toBeInTheDocument();

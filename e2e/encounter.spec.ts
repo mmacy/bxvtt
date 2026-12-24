@@ -104,7 +104,9 @@ test.describe('alone', () => {
     await page.keyboard.press('Enter');
     await expect(encounterPanel(page)).toHaveCount(0);
     expect(await modeOf(wren, tableId)).toBe('exploring');
-    await expect(announced(page, 'The party gets away from the goblins.')).toHaveCount(1);
+    // The line beside the actions says it, so the stage doesn't say it again.
+    await expect(page.locator('[data-status-line]')).toHaveText('The party gets away from the goblins.');
+    await expect(announced(page, 'The party gets away from the goblins.')).toHaveCount(0);
     await expect(page.getByRole('heading', { name: 'Gatehouse stair' })).toBeFocused();
   });
 

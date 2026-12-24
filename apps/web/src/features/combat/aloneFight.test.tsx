@@ -185,8 +185,20 @@ describe('a target out of reach', () => {
     expect(afterTheMove(refusal('combat.attack.reload'), reach, { move: 'close' }, 55)).toBe(reach);
   });
 
-  it('leaves the move out for a member who gets no closer', () => {
+  it('says it of a thrown weapon that is out of range too', () => {
+    const range = 'Corwin is 35 feet from the target, out of range for that weapon.';
+    const outOfRange = refusal('combat.attack.out_of_range');
+    expect(afterTheMove(outOfRange, range, { move: 'close' }, 80)).toBe(`After closing in, ${range}`);
+    expect(afterTheMove(outOfRange, range, { move: null }, 80)).toBe(range);
+  });
+
+  it('leaves the move out for a member who gets no closer, and for a refusal that states no distance', () => {
     expect(afterTheMove(tooFar, reach, { move: 'close' }, 35)).toBe(reach);
+    expect(afterTheMove(refusal('combat.attack.out_of_range'), reach, { move: 'close' }, 35)).toBe(reach);
+    const bare = { code: 'combat.attack.out_of_range', params: {} };
+    expect(afterTheMove(bare, 'The target is out of range.', { move: 'close' }, 80)).toBe(
+      'The target is out of range.',
+    );
   });
 });
 

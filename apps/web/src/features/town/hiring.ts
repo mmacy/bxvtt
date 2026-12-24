@@ -98,18 +98,6 @@ export function latestSearch(
   return null;
 }
 
-/**
- * Whether the party could have searched although the feed here has no search from this game: older entries are still
- * to load, or the feed has another game's entries, as after a referee restores a save.
- */
-export function searchUnknown(
-  feed: readonly FeedEntry[],
-  hasOlder: boolean,
-  sessionId: string | null,
-): boolean {
-  return hasOlder || feed.some((entry) => entry.kind === 'game' && entry.session_id !== sessionId);
-}
-
 /** The people to mark as new: those the last search found, when it left others in the list. */
 export function newApplicants(search: EventOf<'applicants_found'> | null): ReadonlySet<string> {
   if (search === null || search.new_applicant_ids.length === search.applicants.length) return new Set();

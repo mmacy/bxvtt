@@ -690,7 +690,7 @@ describe('ScenePanel', () => {
     api.sendCommand.mockResolvedValue(result(game, { events: [] }));
     const { user } = renderWithTable(<ScenePanel />, { snapshot, api });
     const rows = within(screen.getByRole('list', { name: 'Things here' })).getAllByRole('listitem');
-    expect(rows[0]).toHaveTextContent('Stairs lead up.');
+    expect(rows[0]).toHaveTextContent('Stairs up');
     expect(rows[1]).toHaveTextContent('The way back to town');
     await user.click(within(rows[1] as HTMLElement).getByRole('button', { name: 'Return to town' }));
     await waitFor(() =>
@@ -739,7 +739,7 @@ describe('ScenePanel', () => {
     const api = createFakeApi();
     api.sendCommand.mockResolvedValue(result(game, { events: [] }));
     const { user } = renderWithTable(<ScenePanel />, { snapshot, api });
-    expect(screen.getByText('Dropped goods lie here.')).toBeInTheDocument();
+    expect(screen.getByText('Dropped goods')).toBeInTheDocument();
     const pickUp = screen.getByRole('button', { name: 'Pick up dropped goods' });
     expect(pickUp).toHaveTextContent(/^Pick up$/);
     await user.click(pickUp);
@@ -768,7 +768,7 @@ describe('ScenePanel', () => {
       { holy_water: ['vial of holy water', 'vials of holy water'], 'magic-item-0003': ['potion', 'potions'] },
     );
     renderWithTable(<ScenePanel />, { snapshot });
-    const line = '30 gold pieces, 2 vials of holy water, a torch, a potion, and something else.';
+    const line = '30 gold pieces, 2 vials of holy water, a torch, a potion, and something else';
     expect(screen.getByText(line)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Pick up dropped goods' })).toHaveAccessibleDescription(line);
   });
@@ -2266,15 +2266,17 @@ describe('ExploreActions', () => {
     expect(listen).toHaveFocus();
   });
 
-  it('leaves a member who already listened out of the Listen menu', async () => {
+  it('shows a member who already listened in the Listen menu, off, with the reason', async () => {
     const { snapshot } = exploring();
     addNorthDoor(snapshot, {
       listen_rejections: rejectionMap({ 'character-0001': ['exploration.listen.already_tried'] }),
     });
     const { user } = renderWithTable(<Bar />, { snapshot });
     await user.click(screen.getByRole('button', { name: 'Listen' }));
-    expect(await screen.findByRole('menuitem', { name: 'Listen at door: Wren' })).toBeInTheDocument();
-    expect(screen.queryByRole('menuitem', { name: /Brenna/ })).toBeNull();
+    expect(await screen.findByRole('menuitem', { name: 'Wren' })).not.toHaveAttribute('aria-disabled');
+    const brenna = screen.getByRole('menuitem', { name: /^Brenna/ });
+    expect(brenna).toHaveAttribute('aria-disabled', 'true');
+    expect(brenna).toHaveTextContent('Brenna has already listened at this door.');
   });
 
   it('turns Listen off, with who already listened, when every member the player controls did', () => {

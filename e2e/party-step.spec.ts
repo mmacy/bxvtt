@@ -104,13 +104,17 @@ test('a person makes one character and the game rolls the rest', async ({ crew }
   await expect(rows(page).first()).toContainText('Wren Underbough');
   // Wren isn't the game's to roll again.
   await expect(page.getByRole('button', { name: 'Roll the party again' })).toHaveCount(0);
-  await expect(page.getByText('Written for 3 to 4 characters.')).toBeVisible();
+  // The recommendation takes the warning's tone while the party is outside it, and is said once.
+  const suits = page.getByText('For 3 to 4 characters of level 1');
+  await expect(suits).toHaveCount(1);
+  await expect(suits.locator('svg')).toBeVisible();
 
   await page.getByRole('button', { name: 'Roll a character' }).click();
   await expect(rows(page)).toHaveCount(2);
   await page.getByRole('button', { name: 'Roll a character' }).click();
   await expect(rows(page)).toHaveCount(3);
-  await expect(page.getByText('Written for 3 to 4 characters.')).toHaveCount(0);
+  await expect(suits).toBeVisible();
+  await expect(suits.locator('svg')).toHaveCount(0);
 
   // Wren leaves, and joins again from the list of Ana's own characters.
   await page.getByRole('button', { name: 'More actions for Wren Underbough' }).click();

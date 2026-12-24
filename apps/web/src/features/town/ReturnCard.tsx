@@ -14,7 +14,7 @@ function GainRow({ gain }: { gain: MemberGain }) {
   return (
     <li className={styles.gain}>
       <div className={styles.gainLine}>
-        <span aria-hidden="true">{gain.name}</span>
+        <span>{gain.name}</span>
         {gain.level !== null && (
           <button
             type="button"
@@ -28,8 +28,7 @@ function GainRow({ gain }: { gain: MemberGain }) {
             <Icon name={open ? 'chevron-up' : 'chevron-down'} size={14} />
           </button>
         )}
-        <span className={styles.amount} aria-hidden="true">{`+${gain.gained}`}</span>
-        <span className="visually-hidden">{`${gain.name} gains ${gain.gained} XP.`}</span>
+        <span className={styles.amount}>{`+${gain.gained}`}</span>
       </div>
       {open && gain.level !== null && (
         <div id={detailId}>

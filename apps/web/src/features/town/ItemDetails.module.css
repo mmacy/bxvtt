@@ -4,19 +4,6 @@
   gap: var(--space-3);
 }
 
-.empty {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-3);
-  color: var(--color-text-muted);
-}
-
-.empty p {
-  margin: 0;
-  font-size: var(--text-sm);
-  line-height: var(--leading-normal);
-}
-
 .head {
   display: flex;
   gap: var(--space-3);

@@ -65,10 +65,10 @@ export function pileContents(pile: Pick<PileView, 'coins' | 'contents'>, ctx: Te
 }
 
 /**
- * The contents of a dropped pile as one sentence, such as "30 gold pieces, 2 vials of holy water, a torch, and a
- * potion.", or an empty string for a pile with nothing in it.
+ * The contents of a dropped pile as one line, such as "30 gold pieces, 2 vials of holy water, a torch, and a
+ * potion", or an empty string for a pile with nothing in it.
  */
-export function pileContentsSentence(pile: Pick<PileView, 'coins' | 'contents'>, ctx: TextContext): string {
+export function pileContentsLine(pile: Pick<PileView, 'coins' | 'contents'>, ctx: TextContext): string {
   const entries = pileContents(pile, ctx);
-  return entries.length === 0 ? '' : `${capitalizeFirst(joinList(entries))}.`;
+  return capitalizeFirst(joinList(entries));
 }

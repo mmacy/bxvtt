@@ -1,7 +1,7 @@
 import type { SuppliesView } from '@bxvtt/shared/bxapi';
 import { act, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { useCombatStage } from '@/app';
+import { isUnlit, useCombatStage } from '@/app';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { renderWithTable } from '@/app/testing/renderWithTable';
 import { osrlibDefaultRuleset } from '@bxvtt/shared/protocol';
@@ -85,6 +85,17 @@ describe('light left on a level lit by daylight', () => {
       text: '6 hours',
       tone: 'neutral',
     });
+  });
+});
+
+describe('light left while nothing burns', () => {
+  it('is what the party has to spare in the dark, and keeps its words where daylight lights the way', () => {
+    const spare = supplies({ light_reserve_usable: true });
+    expect(lightBadge(spare, false, true)).toMatchObject({ text: '6 hours spare', tone: 'neutral' });
+    expect(lightBadge(supplies(), false, true)).toMatchObject({ text: 'No light', tone: 'danger' });
+    expect(isUnlit({ lights: [], darkness: false }, false)).toBe(true);
+    expect(isUnlit({ lights: [], darkness: false }, true)).toBe(false);
+    expect(isUnlit({ lights: [], darkness: true }, false)).toBe(false);
   });
 });
 

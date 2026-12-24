@@ -93,7 +93,7 @@ describe('rejections', () => {
   });
 
   it.each([
-    ['exploration.move.blocked', { direction: 'north' }, 'A wall or a closed door blocks the way north.'],
+    ['exploration.move.blocked', { direction: 'north' }, 'No way north.'],
     ['exploration.door.no_door', { direction: 'east' }, "There's no door to the east."],
     ['exploration.door.stuck', {}, 'The door is stuck.'],
     ['exploration.action.requires_light', { character: 'character-0003' }, "It's too dark for Wren."],
