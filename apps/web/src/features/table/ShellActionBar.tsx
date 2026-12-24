@@ -126,6 +126,8 @@ function ActionLine() {
   const stop = news?.stop;
   const friends = news !== null && said === null && (stop !== undefined || hint === null) ? news : null;
   // The story reads out the same act while it is on screen.
+  // What a use did can run long, and while the story is out of sight the line is the one place that has it.
+  const whole = !shown && (friends === null ? said !== null && told?.whole === true : friends.use === true);
   const spoken = friends === null ? said !== null : stop !== undefined || !shown;
   if (walk !== null) {
     return (
@@ -154,6 +156,7 @@ function ActionLine() {
         person={friends?.person}
         label={friends?.label}
         announce={spoken ? 'status' : 'none'}
+        whole={whole}
         action={stop && { label: 'Stop', onClick: stop }}
       >
         {friends?.text ?? said ?? hint ?? told?.text}

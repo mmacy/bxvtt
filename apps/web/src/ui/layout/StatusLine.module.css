@@ -29,6 +29,17 @@
   -webkit-line-clamp: 2;
 }
 
+.line[data-whole] {
+  align-items: flex-start;
+  max-height: 40vh;
+  overflow-y: auto;
+}
+
+.line[data-whole] .text {
+  display: block;
+  overflow: visible;
+}
+
 /* The live region while it has nothing to say. */
 .silent {
   position: absolute;

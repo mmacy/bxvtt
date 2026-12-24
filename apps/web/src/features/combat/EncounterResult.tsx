@@ -10,12 +10,13 @@ import {
   useTextContext,
 } from '@/app';
 import { announcementFor } from '@/features/feed';
+import { lineTellsEnd } from './encounterEnd';
 
 /**
  * Reads the result of what the reader did in an encounter. The story beside it shows the result and reads out only what
  * other people do. The panel's strip reads a chase as it plays, so this reads one only with reduced motion. In a game with
- * no referee the line beside the actions reads what a thing did, so this leaves it out. Renders a visually hidden live
- * region.
+ * no referee the line beside the actions reads what a thing did and how the encounter ended, so this leaves both out.
+ * Renders a visually hidden live region.
  */
 export function EncounterResult() {
   const store = useTableStoreApi();
@@ -31,7 +32,9 @@ export function EncounterResult() {
     const newest = feed.findLast((entry) => entry.kind === 'game');
     if (newest === undefined || newest.seq <= openedAt || newest.session_id !== sessionId) return null;
     if (newest.user_id !== selfId) return null;
-    if (isChaseEntry(newest) && !reduce) return null;
+    if (isChaseEntry(newest)) {
+      if (!reduce) return null;
+    } else if (lineTellsEnd(store.getState(), newest)) return null;
     if (noReferee && newest.command_type === 'use_feature') return null;
     return announcementFor(newest, {
       ctx,
@@ -42,7 +45,7 @@ export function EncounterResult() {
       mapShown: true,
       inFight: true,
     });
-  }, [feed, openedAt, sessionId, ctx, noReferee, reduce, selfId]);
+  }, [feed, openedAt, sessionId, ctx, noReferee, reduce, selfId, store]);
   return (
     <div className="visually-hidden" role="status" aria-live="polite" aria-atomic="true">
       {text ?? ''}

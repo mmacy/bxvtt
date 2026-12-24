@@ -84,6 +84,24 @@ function sentenceOf(entry: GameEntry, ctx: TextContext): string | null {
 }
 
 /**
+ * Whether the line beside the actions says how the reader's own act ended an encounter, which it does in a game with no
+ * referee when the encounter closes with no summary. A screen reader hears the line, so the encounter's own live regions
+ * leave the entry out.
+ *
+ * @param state - The table store's state.
+ * @param entry - The entry of the act.
+ */
+export function lineTellsEnd(
+  { table, user, feed }: ReturnType<TableStore['getState']>,
+  entry: GameEntry,
+): boolean {
+  if (table?.kind !== 'no_referee' || user === null || entry.user_id !== user.id) return false;
+  const outcome = endedOutcome(entry);
+  if (outcome === null || !CLOSED_QUIETLY.has(outcome)) return false;
+  return !encounterHadBattle(feed.filter((each) => each.seq <= entry.seq));
+}
+
+/**
  * Calls `then` with the feed entry of the game state at `revision` once it has arrived, or with `null` when a later
  * entry arrives first. A game state can arrive before its entry.
  */

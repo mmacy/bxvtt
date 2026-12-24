@@ -157,6 +157,14 @@ describe('a status line', () => {
     expect(screen.getAllByText('Cy moved the party first.')).toHaveLength(1);
   });
 
+  it('marks a sentence that shows to its end, and never an empty line', () => {
+    const { container, rerender } = render(<StatusLine whole>Wat drinks before he talks.</StatusLine>);
+    const line = container.querySelector('[data-status-line]');
+    expect(line).toHaveAttribute('data-whole');
+    rerender(<StatusLine whole />);
+    expect(line).not.toHaveAttribute('data-whole');
+  });
+
   it('takes the focus of a button that goes after a press', async () => {
     const user = userEvent.setup();
     const { container, rerender } = render(

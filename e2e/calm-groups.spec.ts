@@ -3,8 +3,7 @@
  * that carries the party away during the meeting. Alone, with a friend, at 390 by 844, and at a table with a referee.
  */
 import type { Page } from '@playwright/test';
-import { describeViolations, seriousViolations } from './support/a11y';
-import { liveTexts } from './support/a11y';
+import { describeViolations, liveTexts, seriousViolations } from './support/a11y';
 import { SCREENS_DIR } from './support/env';
 import { expect, test } from './support/fixtures';
 import { gameOnTheRoad, openGame, tollRoad } from './support/game';
@@ -150,9 +149,13 @@ test('on a phone the things stay in reach, and nothing moves the map', async ({ 
   await expect(line(page)).toHaveText('');
   await expect(button(page, 'Part ways')).toBeInViewport({ ratio: 1 });
 
+  const heard = await liveTexts(page);
   await button(page, 'Part ways').click();
+  await expect(line(page)).toHaveText(/part ways\.$/);
   await openScene(page);
   await expect(row(page, 'Toll-keepers')).toBeVisible();
+  // A screen reader hears it once, from the line.
+  expect((await heard()).filter((text) => text.includes('part ways'))).toHaveLength(1);
   await page.screenshot({ path: `${SCREENS_DIR}/calm-room-phone.png` });
   await scenePanel(page).getByRole('button', { name: 'Collapse' }).click();
   await scenePanel(page).getByRole('button', { name: '3 things here' }).click();

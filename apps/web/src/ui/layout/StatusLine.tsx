@@ -24,6 +24,8 @@ interface StatusLineBase {
    * it's empty, because a screen reader hears only changes to a line that is already on the page.
    */
   announce?: 'status' | 'none';
+  /** Shows a long sentence to its end and not only two lines of it. Past a part of the window, the line scrolls. */
+  whole?: boolean;
   className?: string;
 }
 
@@ -44,7 +46,7 @@ export type StatusLineProps = StatusLineBase &
 
 /**
  * The line beside the party's actions: a hint, a walk with **Stop**, a refusal, or what a friend just did. Pass it as
- * the `status` of an `ActionBar`. A long sentence wraps to two lines and then ends in an ellipsis. When the
+ * the `status` of an `ActionBar`. A long sentence wraps to two lines and then ends in an ellipsis, unless `whole` is set. When the
  * button goes after a press or while it has focus, focus goes to the line, so the next Tab starts there.
  */
 export function StatusLine({
@@ -54,6 +56,7 @@ export function StatusLine({
   icon,
   action,
   announce = 'none',
+  whole = false,
   className,
 }: StatusLineProps) {
   const empty = children === undefined || children === null || children === '';
@@ -80,6 +83,7 @@ export function StatusLine({
       className={cx(styles.line, className)}
       data-status-line=""
       data-empty={empty ? '' : undefined}
+      data-whole={whole && !empty ? '' : undefined}
     >
       {!empty &&
         (person ? (

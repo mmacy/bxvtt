@@ -23,6 +23,8 @@ export interface FriendNews {
   /** The friend's name, before a sentence that doesn't have it. */
   label?: string;
   text: string;
+  /** Whether the text is what a use of a thing did, in its author's words. */
+  use?: boolean;
   /** Ends the friend's walk. */
   stop?: () => void;
 }
@@ -132,5 +134,7 @@ export function useFriendNews(): FriendNews | null {
       ? null
       : friendActText(act, person.name, ctx);
   if (own !== null) return { person, text: own };
-  return line === null ? null : { person, label: person.name, text: line };
+  return line === null
+    ? null
+    : { person, label: person.name, text: line, use: act.command_type === 'use_feature' };
 }

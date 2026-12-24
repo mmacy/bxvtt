@@ -202,15 +202,19 @@ export async function layoutProblems(page: Page): Promise<string[]> {
   });
 }
 
-/** Follows the live regions from now on. The function it returns gives each text that one of them has had, in order. */
+/** Follows the live regions from now on. The function it returns gives each text that one of them has had, in order. Two regions with the same text give it twice. */
 export async function liveTexts(page: Page): Promise<() => Promise<string[]>> {
   const heard = await page.evaluateHandle(() => {
     const texts: string[] = [];
+    const last = new WeakMap<Element, string>();
     new MutationObserver((changes) => {
       for (const { target } of changes) {
         const element = target instanceof Element ? target : target.parentElement;
-        const text = element?.closest('[aria-live="polite"], [role="status"]')?.textContent ?? '';
-        if (text !== '' && texts.at(-1) !== text) texts.push(text);
+        const region = element?.closest('[aria-live="polite"], [role="status"]');
+        const text = region?.textContent ?? '';
+        if (region == null || last.get(region) === text) continue;
+        last.set(region, text);
+        if (text !== '') texts.push(text);
       }
     }).observe(document.body, { subtree: true, childList: true, characterData: true });
     return texts;

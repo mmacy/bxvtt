@@ -79,6 +79,7 @@ This version needs `bxapi` 0.25.0 or later, which runs `osrlib` 2.38.0 or later.
 
 ### Fixed
 
+- **What a thing says on a phone (`@bxvtt/web`):** In a game with no referee, the line beside the actions shows all that a use of a thing did while the story isn't beside it. It showed two lines and cut off the rest.
 - **The room's card on a phone holds still (`@bxvtt/web`):** With a long list of things in the room, the card jumped between two layouts and its buttons were hard to press.
 - **What a page remembers with the browser's storage full (`@bxvtt/web`):** The page read an older value back, so a room could keep the mark **Changed** and a setting could change back.
 

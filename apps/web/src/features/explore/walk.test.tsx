@@ -250,6 +250,14 @@ describe('what an act did, for the line beside the actions', () => {
     expect(outcomeText([used('The lamp burns.'), paid], [], ctx, false)).toMatch(/^The lamp burns\. .*torch/);
   });
 
+  it('keeps each event with its own message, for one that the text has no words for', () => {
+    const paid = event('items_removed', 'session.items.removed', { item_ids: ['torch'], coins_gp_value: 0 });
+    const used = event('feature_used', 'exploration.feature.used', { label: 'Ring', narrative: 'It rings.' });
+    const newer = event('echo_heard', 'exploration.echo.heard');
+    const messages = ['The party paid.', 'The bell was used.', 'An echo answers.'];
+    expect(outcomeText([paid, used, newer], messages, ctx, false)).toBe('It rings. An echo answers.');
+  });
+
   it('leaves the arrival to its own announcement, unless the act did nothing else', () => {
     const sprung = event('trap', 'exploration.trap.sprung', { narrative: 'The floor tips.' });
     const arrived = event('location_entered', 'exploration.location.entered', {
@@ -266,6 +274,9 @@ describe('what an act did, for the line beside the actions', () => {
   it('has as many results as the line holds', () => {
     expect(outcomeText([out, out], [], ctx, false)).toBe('The torch burns out. The torch burns out.');
     expect(outcomeText(Array(20).fill(out) as GameEvent[], [], ctx, false)?.length).toBeLessThanOrEqual(110);
+    expect(
+      outcomeText([out, out, out, out, out, out], [], ctx, false, true)?.match(/burns out/g),
+    ).toHaveLength(6);
   });
 });
 
