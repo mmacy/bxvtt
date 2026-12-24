@@ -1,5 +1,5 @@
 /** The parts of a class's entry in bxapi's catalog that say what magic the class casts. */
-export interface MagicClass {
+interface MagicClass {
   id: string;
   abilities: readonly { tag: string; params?: unknown }[];
 }

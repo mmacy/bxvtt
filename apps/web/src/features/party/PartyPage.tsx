@@ -45,30 +45,23 @@ import styles from './party.module.css';
 /** Where the button that begins the adventure moves to a bar at the bottom of the screen. */
 const PHONE_QUERY = `(max-width: ${breakpoints.phone - 1}px)`;
 
-/** A roll that failed. A party that was partly rolled keeps its characters, and the same request makes the rest. */
-interface RollFailure {
-  problem: ProblemMessage;
-  /** The size that the party was to have, when rolling a party failed. */
-  size: number | null;
-}
-
 /** The rolls of ready-made characters: the one that runs, and why the last one failed. */
 function useRolls(tableId: string) {
   const request = useTableRequest();
   const [rolling, setRolling] = useState<Rolling | null>(null);
-  const [failure, setFailure] = useState<RollFailure | null>(null);
+  const [failure, setFailure] = useState<ProblemMessage | null>(null);
   const [partiesRolled, setPartiesRolled] = useState(0);
 
-  const roll = async (what: Rolling, work: () => Promise<TableDetail>, size: number | null = null) => {
+  const roll = async (what: Rolling, work: () => Promise<TableDetail>) => {
     setRolling(what);
     setFailure(null);
     const result = await request(work, { display: 'inline' });
-    if (!result.ok) setFailure({ problem: refusalOf(result.problem), size });
+    if (!result.ok) setFailure(refusalOf(result.problem));
     else if (what === 'party') setPartiesRolled((count) => count + 1);
     setRolling(null);
   };
   const fill = (what: 'party' | 'one', body: RollPartyRequest) =>
-    void roll(what, () => getApi().rollParty(tableId, body), body.size ?? null);
+    void roll(what, () => getApi().rollParty(tableId, body));
 
   return {
     rolling,
@@ -142,7 +135,6 @@ function Party({ table, banner }: { table: TableDetail; banner?: ReactNode }) {
   const line = adventure === null ? null : partyRecommendation(adventure);
   // While the game rolls the party, its size says nothing.
   const outside = adventure !== null && rolling !== 'party' && sizeWarnings(adventure, roster).length > 0;
-  const spec = adventure?.party ?? null;
   const makeLabel = unfinished ? 'Resume character' : 'Make a character';
 
   const addStored = async ({ id, name }: Pick<StoredCharacter, 'id' | 'name'>) =>
@@ -252,32 +244,13 @@ function Party({ table, banner }: { table: TableDetail; banner?: ReactNode }) {
           >
             <div className={styles.party}>
               {failure !== null && (
-                <Banner
-                  tone="danger"
-                  title={failure.problem.title}
-                  onDismiss={rolls.dismiss}
-                  actions={
-                    // With nobody rolled, the panel under the banner has the same button.
-                    failure.size !== null && !empty && roster.length < failure.size ? (
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        onClick={() => rolls.rollParty(failure.size ?? 1)}
-                      >
-                        Roll a party
-                      </Button>
-                    ) : undefined
-                  }
-                >
-                  {failure.problem.detail === '' ? undefined : failure.problem.detail}
+                <Banner tone="danger" title={failure.title} onDismiss={rolls.dismiss}>
+                  {failure.detail === '' ? undefined : failure.detail}
                 </Banner>
               )}
               {empty ? (
                 // A section of its own, so focus goes to the party's heading when the first character takes its place.
                 <section className={styles.choices}>
-                  {spec !== null && usual !== null && spec.min_level > usual.level && (
-                    <p className={styles.muted}>{`The game rolls level ${usual.level} characters.`}</p>
-                  )}
                   <div className={styles.fill}>
                     <Field label="Characters">
                       <NumberInput

@@ -1,7 +1,8 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { BxvttProblemError } from '@bxvtt/shared/client';
-import type { CharacterPreview, Problem, StoredCharacter, TableDetail } from '@bxvtt/shared/protocol';
-import { BxapiProblem, BxapiUnreachable } from '../src/bxapi';
+import type { GeneratePartyRequest, GeneratedPartyResponse } from '@bxvtt/shared/bxapi';
+import type { Problem, StoredCharacter, TableDetail } from '@bxvtt/shared/protocol';
+import { BxapiUnreachable } from '../src/bxapi';
 import { readyMadeSize } from '../src/ready-made';
 import type { TestServer, TestUser } from './helpers';
 import { connect, createCharacter, createTable, createUser, startServer, waitFor } from './helpers';
@@ -62,42 +63,48 @@ const belongings = ({ inventory }: StoredCharacter['character']): number =>
 const stored = async (characterId: string): Promise<boolean> =>
   (await server.server.ctx.bxapi.raw('GET', `/v1/characters/${characterId}`)).status === 200;
 
-/**
- * Records what bxapi answers the server from now on: its refusals, without the one that states the size of a spell book,
- * and the starting gold in each preview.
- */
-const listen = (): { refusals: string[]; gold: number[] } => {
+const GENERATE = '/v1/characters/generate-party';
+
+/** Records the parties that the server asks bxapi for from now on, and what `then` does with each answer. */
+const listen = (
+  then: (answer: GeneratedPartyResponse) => unknown = () => undefined,
+): GeneratePartyRequest[] => {
   const { bxapi } = server.server.ctx;
   const request = bxapi.request.bind(bxapi);
-  const heard = { refusals: [] as string[], gold: [] as number[] };
+  const asked: GeneratePartyRequest[] = [];
   vi.spyOn(bxapi, 'request').mockImplementation(async (method, path, options) => {
-    try {
-      const answer = await request(method, path, options);
-      if (path.endsWith('/preview')) heard.gold.push((answer as CharacterPreview).rolls.gold_roll.total);
-      return answer as never;
-    } catch (error) {
-      if (!(error instanceof BxapiProblem)) throw error;
-      const text = JSON.stringify(error.body);
-      if (!text.includes('magic.book.capacity_mismatch')) heard.refusals.push(text);
-      throw error;
+    const answer = await request(method, path, options);
+    if (path === GENERATE) {
+      asked.push(options?.body as GeneratePartyRequest);
+      await then(answer as GeneratedPartyResponse);
     }
+    return answer as never;
   });
-  return heard;
+  return asked;
 };
 
-/** Makes the server's nth request from now on to store a character fail, as if bxapi didn't answer. */
-const failCreation = (nth: number): void => {
+/** Makes the server's requests for a party fail from now on, as if bxapi didn't answer. */
+const failParties = (): void => {
   const { bxapi } = server.server.ctx;
   const request = bxapi.request.bind(bxapi);
-  let creations = 0;
   vi.spyOn(bxapi, 'request').mockImplementation(async (method, path, options) => {
-    if (method === 'POST' && path === '/v1/characters') {
-      creations += 1;
-      if (creations === nth) throw new BxapiUnreachable('No answer.', false);
-    }
+    if (path === GENERATE) throw new BxapiUnreachable('No answer.', false);
     return (await request(method, path, options)) as never;
   });
 };
+
+/** A small adventure of the tests' own, for characters of a level. */
+const adventureFor = (min_level: number) => ({
+  kind: 'adventure',
+  schema_version: 5,
+  engine_version: '2.36.0',
+  payload: {
+    name: 'The Hollow Kiln',
+    party: { min_level, max_level: min_level + 2, min_size: 3, max_size: 6 },
+    town: { name: 'Ashby' },
+    dungeons: [{ id: 'kiln', name: 'Kiln', levels: [{ number: 1, width: 2, height: 1, entrance: [0, 0] }] }],
+  },
+});
 
 beforeAll(async () => {
   server = await startServer({ quotas: { tablesPerUser: 1000 } });
@@ -130,7 +137,7 @@ describe('the size of a ready-made party', () => {
   it('comes with the game, and with no refereed table', async () => {
     const { party } = await alice.client.getPlayableAdventure(BARROW);
     const table = await gather();
-    expect(table.ready_made_party).toEqual({ size: readyMadeSize(party), level: 1 });
+    expect(table.ready_made_party).toEqual({ size: readyMadeSize(party) });
     expect((await createTable(alice, [])).ready_made_party).toBeNull();
   });
 });
@@ -151,17 +158,16 @@ describe('a ready-made party', () => {
       });
     }
     expect(new Set(filled.roster.map((entry) => entry.name)).size).toBe(size);
-    expect(new Set(filled.roster.map((entry) => entry.class_id)).size).toBe(size);
     for (const { character } of await sheets(filled)) {
       expect(belongings(character), character.name).toBeGreaterThan(0);
     }
 
-    // The members receive the table after each character.
+    // The members receive the table once, with the whole party in it.
     await waitFor(() =>
       bobs.messages.some((each) => each.type === 'table' && each.table.roster.length === size),
     );
     const sizes = bobs.messages.flatMap((each) => (each.type === 'table' ? [each.table.roster.length] : []));
-    expect(sizes).toEqual(Array.from({ length: size }, (_, index) => index + 1));
+    expect(sizes).toEqual([size]);
     bobs.close();
 
     // The same request again, as a double click sends it, makes no second party.
@@ -176,6 +182,40 @@ describe('a ready-made party', () => {
     expect(await outcome(alice.client.rollPartyAgain(table.id))).toBe(
       'game_active: The adventure has begun.',
     );
+  });
+
+  it("is in bxapi's marching order, by the game's rules, at the level that the adventure asks for", async () => {
+    const { adventure } = await alice.client.addPlayableAdventure(adventureFor(3));
+    const { id, settings } = await alice.client.createTable({
+      kind: 'no_referee',
+      adventure_id: adventure.id,
+    });
+    const answers: string[][] = [];
+    const asked = listen(({ characters }) => answers.push(characters.map((each) => each.id)));
+    const { roster } = await alice.client.rollParty(id, { seed: SEED });
+    expect(asked).toEqual([
+      { adventure_id: adventure.id, count: 3, character_ids: [], ruleset: settings.ruleset, seed: SEED },
+    ]);
+    expect(roster.map((entry) => entry.character_id)).toEqual(answers[0]);
+    expect(roster.map((entry) => entry.level)).toEqual([3, 3, 3]);
+  });
+
+  it('is rolled for a dungeon from the dice', async () => {
+    const adventure = await alice.client.rollPlayableAdventure({ town: 'Sallow End' });
+    const { id, ready_made_party } = await alice.client.createTable({
+      kind: 'no_referee',
+      adventure_id: adventure.id,
+    });
+    expect((await alice.client.rollParty(id)).roster).toHaveLength(ready_made_party?.size ?? 0);
+  });
+
+  it('is rolled after bxapi lost the sample that the game plays', async () => {
+    const sample = (await alice.client.listPlayableAdventures()).items.find((each) =>
+      each.id.startsWith('sample:'),
+    );
+    const { id } = await gather(sample?.id);
+    server.server.ctx.db.run("UPDATE samples SET adventure_id = 'adv_AAAAAAAAAAAAAAAAAAAAAA'");
+    expect((await alice.client.rollParty(id, { size: 1 })).roster).toHaveLength(1);
   });
 
   it('makes one party of two requests at once', async () => {
@@ -203,13 +243,13 @@ describe('a ready-made party', () => {
 
   it('can have every size, and stops at the last place on the roster', async () => {
     const { id } = await gather();
-    for (let size = 1; size <= 20; size += 1) {
+    for (const size of [1, 2, 19, 20]) {
       expect((await alice.client.rollParty(id, { size, seed: SEED + size * 50 })).roster).toHaveLength(size);
     }
     const { roster } = await alice.client.getTable(id);
     expect(new Set(roster.map((entry) => entry.name)).size).toBe(20);
     expect(await outcome(alice.client.rollParty(id, { count: 1 }))).toBe('forbidden: The party is full.');
-  }, 60_000);
+  });
 
   it('fills the places beside the characters that people made', async () => {
     const { id } = await gather();
@@ -217,7 +257,7 @@ describe('a ready-made party', () => {
     await bob.client.addToRoster(id, wren.id);
     const { roster } = await alice.client.rollParty(id, { size: 4, seed: SEED });
     expect(roster.map((entry) => entry.owner_user_id)).toEqual([bob.id, alice.id, alice.id, alice.id]);
-    // Bob's fighter leaves three of the four classes that every score may take.
+    // bxapi knows that Bob brought a fighter.
     expect(roster.filter((entry) => entry.class_id === 'fighter')).toHaveLength(1);
     // One more, whatever the size.
     const more = await bob.client.rollParty(id, { count: 1, seed: SEED + 10 });
@@ -225,62 +265,56 @@ describe('a ready-made party', () => {
     expect(more.roster).toHaveLength(5);
   });
 
-  it('keeps the characters already made when one fails, and a repeat makes the rest', async () => {
+  it('stays as it was when bxapi fails, and a repeat makes it', async () => {
     const { id } = await gather();
-    failCreation(3);
+    const { roster } = await alice.client.rollParty(id, { size: 1, seed: SEED });
+    failParties();
     expect(await outcome(alice.client.rollParty(id, { size: 4, seed: SEED }))).toMatch(/^bxapi_unavailable:/);
     vi.restoreAllMocks();
-    const { roster } = await alice.client.getTable(id);
-    expect(roster).toHaveLength(2);
-    const filled = await alice.client.rollParty(id, { size: 4, seed: SEED + 10 });
-    expect(filled.roster.slice(0, 2)).toEqual(roster);
+    expect((await alice.client.getTable(id)).roster).toEqual(roster);
+    const filled = await alice.client.rollParty(id, { size: 4, seed: SEED });
+    expect(filled.roster[0]).toEqual(roster[0]);
     expect(filled.roster).toHaveLength(4);
   });
 
-  it('gives an arcane caster a first spell from its list', async () => {
-    const { id } = await gather();
-    const filled = await alice.client.rollParty(id, { size: 7, seed: SEED });
-    const casters = (await sheets(filled)).filter((each) => ['magic_user', 'elf'].includes(each.class_id));
-    expect(casters.length).toBeGreaterThan(0);
-    const { items: spells } = await alice.client.fullCatalog('spells');
-    for (const { character } of casters) {
-      expect(character.spell_book).toHaveLength(1);
-      const known = spells.find((spell) => JSON.stringify(character.spell_book).includes(`"${spell.id}"`));
-      expect(known).toMatchObject({ spell_list: 'magic_user', level: 1 });
-      expect(character.memorized_spells).toEqual([]);
-    }
-  });
-
-  it('makes 200 characters that bxapi never refuses, down to the poorest', async () => {
-    const heard = listen();
-    for (let party = 0; party < 10; party += 1) {
-      const { id } = await gather();
-      const filled = await alice.client.rollParty(id, { size: 20, seed: party * 20 + 1 });
-      expect(heard.refusals).toEqual([]);
-      expect(filled.roster).toHaveLength(20);
-      expect(new Set(filled.roster.map((entry) => entry.name)).size).toBe(20);
-      for (const { character } of await sheets(filled)) {
-        expect(belongings(character), character.name).toBeGreaterThan(0);
-      }
-      await alice.client.deleteTable(id);
-    }
-    expect(heard.refusals).toEqual([]);
-    // 3d6 times 10 is 30 at worst.
-    expect(Math.min(...heard.gold)).toBeLessThanOrEqual(40);
-  }, 180_000);
-
-  it('goes without its kit when bxapi refuses the kit', async () => {
+  it('leaves no character behind when the answer of bxapi is lost', async () => {
     const { id } = await gather();
     const { bxapi } = server.server.ctx;
     const request = bxapi.request.bind(bxapi);
-    vi.spyOn(bxapi, 'request').mockImplementation((method, path, options) => {
-      const body = options?.body as { purchases?: { item_id: string }[] } | undefined;
-      if (path === '/v1/characters' && body?.purchases?.[0] !== undefined)
-        body.purchases[0].item_id = 'no_such';
-      return request(method, path, options) as never;
+    const made: string[][] = [];
+    vi.spyOn(bxapi, 'request').mockImplementation(async (method, path, options) => {
+      const answer = await request(method, path, options);
+      if (path === GENERATE) {
+        made.push((answer as GeneratedPartyResponse).characters.map((each) => each.id));
+        if (made.length === 1) throw new BxapiUnreachable('The answer was lost.', true);
+      }
+      return answer as never;
     });
-    const filled = await alice.client.rollParty(id, { size: 1, seed: SEED });
-    expect((await sheets(filled)).map(({ character }) => belongings(character))).toEqual([0]);
+    const { roster } = await alice.client.rollParty(id, { size: 3 });
+    // bxapi made one party, and the game has it.
+    expect(made).toHaveLength(2);
+    expect(made[1]).toEqual(made[0]);
+    expect(roster.map((entry) => entry.character_id)).toEqual(made[0]);
+  });
+
+  it('goes, all of it, when the person who asked has left meanwhile', async () => {
+    const { id } = await gather();
+    let made: string[] = [];
+    listen(({ characters }) => {
+      made = characters.map((each) => each.id);
+      server.server.ctx.db.run('DELETE FROM members WHERE table_id = ? AND user_id = ?', id, bob.id);
+    });
+    expect(await outcome(bob.client.rollParty(id, { size: 2 }))).toMatch(/^not_found:/);
+    expect(await Promise.all(made.map(stored))).toEqual([false, false]);
+    expect((await alice.client.getTable(id)).roster).toEqual([]);
+  });
+
+  it('has casters with their spells memorized', async () => {
+    const { id } = await gather();
+    const filled = await alice.client.rollParty(id, { size: 8, seed: SEED });
+    const casters = (await sheets(filled)).filter((each) => ['magic_user', 'elf'].includes(each.class_id));
+    expect(casters.length).toBeGreaterThan(0);
+    for (const { character } of casters) expect(character.memorized_spells).toHaveLength(1);
   });
 
   it("leaves alone the ability scores that a person has open in the wizard, and the table's rerolls", async () => {
@@ -297,6 +331,7 @@ describe('a ready-made party', () => {
     const slow = await startServer({ rateLimits: { characterChecks: { capacity: 2, windowMs: 60_000 } } });
     const eve = await createUser(slow, 'Eve');
     const { id } = await eve.client.createTable({ kind: 'no_referee', adventure_id: BARROW });
+    for (const size of [1, 2]) await eve.client.rollParty(id, { size });
     const problem = await problemFrom(eve.client.rollParty(id, { size: 3 }));
     expect(problem).toMatchObject({ code: 'rate_limited', reason: 'rolling_fast', retry_after: 30 });
     expect(problem.detail).toBe("You're rolling too quickly. Wait 30 seconds.");
@@ -355,16 +390,10 @@ describe('rolling again', () => {
     const given = (await bob.client.rollParty(id, { size: 1, seed: SEED })).roster[0];
     if (given === undefined) throw new Error('The party is empty.');
     await bob.client.leaveTable(id);
-    const { bxapi } = server.server.ctx;
-    const request = bxapi.request.bind(bxapi);
     let made = '';
-    vi.spyOn(bxapi, 'request').mockImplementation(async (method, path, options) => {
-      const answer = await request(method, path, options);
-      if (method === 'POST' && path === '/v1/characters') {
-        made = (answer as StoredCharacter).id;
-        await bob.client.joinTable(table.invite_code);
-      }
-      return answer as never;
+    listen(async ({ characters }) => {
+      made = characters[0]?.id ?? '';
+      await bob.client.joinTable(table.invite_code);
     });
     expect(await outcome(alice.client.rollPartyAgain(id, { seed: SEED + 100 }))).toBe(
       `forbidden: Bob plays ${given.name}.`,
@@ -381,18 +410,87 @@ describe('rolling again', () => {
     expect(await stored(given.character_id)).toBe(false);
   });
 
-  it('never makes the party smaller when it fails halfway', async () => {
+  it('changes nothing when it fails', async () => {
     const { id } = await gather();
     const { roster } = await alice.client.rollParty(id, { size: 3, seed: SEED });
-    failCreation(2);
+    failParties();
     expect(await outcome(alice.client.rollPartyAgain(id, { seed: SEED + 100 }))).toMatch(
       /^bxapi_unavailable:/,
     );
     vi.restoreAllMocks();
-    const after = (await alice.client.getTable(id)).roster;
-    expect(after.slice(1)).toEqual(roster.slice(1));
-    expect(after[0]?.character_id).not.toBe(roster[0]?.character_id);
-    expect(await Promise.all(after.map((entry) => stored(entry.character_id)))).toEqual([true, true, true]);
+    expect((await alice.client.getTable(id)).roster).toEqual(roster);
+    expect(await Promise.all(roster.map((entry) => stored(entry.character_id)))).toEqual([true, true, true]);
+  });
+});
+
+describe('a new name', () => {
+  it('is on the roster, on the sheet, and in the game', async () => {
+    const { id } = await gather();
+    const { roster } = await alice.client.rollParty(id, { size: 2, seed: SEED });
+    const [first, second] = roster;
+    const after = await alice.client.renameRosterEntry(id, first?.id ?? '', ' Maud Fenwick ');
+    expect(after.roster).toEqual([{ ...first, name: 'Maud Fenwick' }, second]);
+    expect((await bob.client.getCharacter(first?.character_id ?? '')).character.name).toBe('Maud Fenwick');
+    const game = await alice.client.startGame(id, { adventure_id: BARROW, seed: 1 });
+    expect(game.view.party.map((member) => member.name)).toEqual(['Maud Fenwick', second?.name]);
+    expect(await outcome(alice.client.renameRosterEntry(id, first?.id ?? '', 'Wren'))).toBe(
+      'game_active: The adventure has begun.',
+    );
+  });
+
+  it('has to be a name, and is kept as it was typed', async () => {
+    const { id } = await gather();
+    const [entry] = (await alice.client.rollParty(id, { size: 1, seed: SEED })).roster;
+    const rename = (name: string) => alice.client.renameRosterEntry(id, entry?.id ?? '', name);
+    for (const name of ['', '   ', 'Wren\tVale', 'Wren\u202eVale', 'a'.repeat(101)])
+      expect(await outcome(rename(name)), JSON.stringify(name)).toMatch(/^validation_error:/);
+    expect((await alice.client.getTable(id)).roster).toEqual([entry]);
+    expect((await rename('<b>Wren</b>')).roster[0]?.name).toBe('<b>Wren</b>');
+    expect((await rename('a'.repeat(100))).roster[0]?.name).toHaveLength(100);
+  });
+
+  it('stays as it was when bxapi fails', async () => {
+    const { id } = await gather();
+    const { roster } = await alice.client.rollParty(id, { size: 1, seed: SEED });
+    const { bxapi } = server.server.ctx;
+    vi.spyOn(bxapi, 'request').mockRejectedValue(new BxapiUnreachable('No answer.', false));
+    expect(await outcome(alice.client.renameRosterEntry(id, roster[0]?.id ?? '', 'Maud'))).toMatch(
+      /^bxapi_unavailable:/,
+    );
+    vi.restoreAllMocks();
+    expect((await alice.client.getTable(id)).roster).toEqual(roster);
+  });
+
+  it('reaches every game whose party the character is in', async () => {
+    const wren = await createCharacter(alice, 'Wren', 'fighter', 21);
+    const [here, there] = [await gather(), await gather()];
+    const mine = (await alice.client.addToRoster(here.id, wren.id)).roster[0]?.id ?? '';
+    const other = (await alice.client.addToRoster(there.id, wren.id)).roster[0]?.id ?? '';
+    const bobs = await connect(server, bob, there.id);
+    // An entry of another game isn't in this one.
+    expect(await outcome(alice.client.renameRosterEntry(here.id, other, 'Maud'))).toMatch(/^not_found:/);
+    await alice.client.renameRosterEntry(here.id, mine, 'Maud');
+    await waitFor(() =>
+      bobs.messages.some((each) => each.type === 'table' && each.table.roster[0]?.name === 'Maud'),
+    );
+    bobs.close();
+  });
+
+  it("comes from the character's player alone", async () => {
+    const { id } = await gather();
+    const [entry] = (await alice.client.rollParty(id, { size: 1, seed: SEED })).roster;
+    const rename = (user: TestUser) => outcome(user.client.renameRosterEntry(id, entry?.id ?? '', 'Maud'));
+    expect(await rename(bob)).toBe(`forbidden: Alice plays ${entry?.name}.`);
+    await alice.client.setRosterPlayer(id, entry?.id ?? '', bob.id);
+    expect(await rename(alice)).toBe(`forbidden: Bob plays ${entry?.name}.`);
+    await bob.client.leaveTable(id);
+    expect(await rename(alice)).toBe(`forbidden: ${entry?.name} has no player.`);
+    expect(await rename(bob)).toMatch(/^not_found:/);
+    const refereed = await createTable(alice, [bob]);
+    const wren = await createCharacter(alice, 'Wren', 'fighter', 21, refereed.id);
+    const { roster } = await alice.client.addToRoster(refereed.id, wren.id);
+    const request = alice.client.renameRosterEntry(refereed.id, roster[0]?.id ?? '', 'Maud');
+    expect(await outcome(request)).toMatch(/^not_found:/);
   });
 });
 

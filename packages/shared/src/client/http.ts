@@ -1166,9 +1166,19 @@ export class BxvttClient {
   }
 
   /**
-   * Makes ready-made characters for a game with no referee that hasn't started, played by the user. The table's members
-   * receive a `table` message after each. When one fails, the ones already made stay, and the same request makes the
-   * rest.
+   * Renames a character that the user plays on the roster of a game with no referee. It works until the game starts.
+   *
+   * @param tableId - The table ID.
+   * @param entryId - The roster entry ID.
+   * @param name - The new name.
+   */
+  renameRosterEntry(tableId: string, entryId: string, name: string): Promise<TableDetail> {
+    return this.request('PUT', `/api/tables/${enc(tableId)}/roster/${enc(entryId)}/name`, { body: { name } });
+  }
+
+  /**
+   * Makes ready-made characters for a game with no referee that hasn't started, played by the user. When bxapi
+   * can't make them all, the party stays as it was.
    *
    * @param tableId - The table ID.
    * @param body - The size to fill the party to, or how many more to make. With neither, the size is the table's

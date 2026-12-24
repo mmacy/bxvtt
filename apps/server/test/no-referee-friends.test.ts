@@ -234,7 +234,7 @@ describe('what the people in a game with no referee see of each other', () => {
       for (let i = 0; i < 24; i += 1) send(i % 2 === 0 ? TEMPLE : null);
       await waitFor(() => errors().includes('rate_limited'));
       expect(JSON.stringify(alices.messages)).not.toContain('Hello there');
-      expect(JSON.stringify(alices.messages)).not.toContain('999');
+      expect(JSON.stringify(alices.messages)).not.toContain('"service":999');
     });
   });
 

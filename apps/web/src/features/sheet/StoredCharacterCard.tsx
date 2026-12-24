@@ -162,7 +162,7 @@ export function DeleteCharacterButton({ characterId, name }: DeleteCharacterButt
 
 /** A stored character's sheet in a drawer, with delete for its owner. */
 function StoredSheetDrawer({ characterId, name, color, inGame, onClose }: DrawerProps) {
-  const { data, loading, error } = useStoredCharacter(characterId);
+  const { data, loading, error } = useStoredCharacter(characterId, name);
   const mine = useMyCharacters();
   const [confirming, setConfirming] = useState(false);
   const owned = characterId !== null && (mine.items ?? []).some((c) => c.id === characterId);
