@@ -10,6 +10,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { toast } from '@/ui';
 import { useActionLine } from '../actionLine';
 import { getApi } from '../api';
+import { orderEndNotice } from '../orderEnd';
 import { restoreEndNotice } from './restoring';
 import { walkStoppedText } from '../walk';
 import { createTableStore, type TableStore } from './store';
@@ -169,6 +170,16 @@ function openSession(tableId: string, token: string): Entry {
       if (news !== null) {
         const show = news.detail === undefined ? toast.info : toast.error;
         show(news.title, { description: news.detail, id: 'restore-question' });
+      }
+    }
+    if (message.type === 'order_questions' && message.ended !== null) {
+      const { table, user, baseTextContext } = store.getState();
+      const news =
+        table === null ? null : orderEndNotice(message.ended, table, user?.id ?? null, baseTextContext);
+      if (news !== null) {
+        const line = useActionLine.getState();
+        if (line.onScreen) line.setNotice(news);
+        else toast.info(news, { id: 'order-question' });
       }
     }
   });

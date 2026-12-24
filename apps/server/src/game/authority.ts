@@ -145,6 +145,31 @@ export function checkMaySend(
   throw refusalOf(ctx, live, ruling, memberId ?? '');
 }
 
+/**
+ * Finds the person to ask for an order to a member, for someone who acts for the party in a game with no referee and may
+ * not give the order themselves. A person asks only a friend who is here, because anyone may stand in for one who is away.
+ *
+ * It runs under the table's lock, as {@link checkMayOrder} does.
+ *
+ * @param ctx - The server's services.
+ * @param live - The game.
+ * @param user - The person who would ask.
+ * @param memberId - The member.
+ * @returns The user ID of the member's player.
+ * @throws ApiError `forbidden` when the person doesn't act for the party, stepped away, or may give the order, and
+ *   `not_found` when nobody in the party has the ID.
+ */
+export function playerToAsk(ctx: Context, live: OrdersGame, user: User, memberId: string): string {
+  requireInParty(ctx, live, user, memberId);
+  const question = ordersQuestion(ctx, live, user);
+  const party = rulingForParty(question);
+  if (!party.allowed) throw refusalOf(ctx, live, party, memberId);
+  const ruling = rulingOnOrder(question, memberId, false);
+  if (ruling.allowed) throw new ApiError('forbidden', NOT_OFFERED, { reason: 'not_offered' });
+  if (ruling.because === 'played') return ruling.playerId;
+  throw refusalOf(ctx, live, ruling, memberId);
+}
+
 /** What the shared rules of a game with no referee ask about: this game, and the person who would give an order. */
 function ordersQuestion(ctx: Context, live: OrdersGame, user: User): OrdersQuestion {
   const { tableId } = live;

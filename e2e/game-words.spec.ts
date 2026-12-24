@@ -124,6 +124,15 @@ async function readTheGame(starter: Actor, friends: Actor[]) {
   await expect(map).toBeVisible();
   await readPanels(page, 'in the dungeon', first.name);
   await readSheet(page, 'in the dungeon', second.name);
+  if (friend !== undefined) {
+    const search = (character_id: string) =>
+      ({ command_type: 'search', character_id, kind: 'secret_doors' }) as const;
+    await client.askOrder(tableId, search(second.id));
+    await read(page, 'in the dungeon, waiting for an answer', 'Waiting for');
+    const { question } = await friend.client.askOrder(tableId, search(first.id));
+    await read(page, "in the dungeon, a friend's question", `wants ${first.name} to search`);
+    await client.answerOrder(tableId, question.id, 'refuse');
+  }
   await map.focus();
   await page.keyboard.press('Shift+F10');
   await expect(page.getByRole('menu')).toBeVisible();

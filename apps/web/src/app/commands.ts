@@ -11,6 +11,7 @@ import { isProblem } from '@bxvtt/shared/client';
 import type { RecruitView } from '@bxvtt/shared/bxapi';
 import type {
   ActedFirst,
+  AskedOrder,
   CommandResult,
   DeclarationBody,
   DeclarationsState,
@@ -59,6 +60,8 @@ export interface SendOptions {
   repeatable?: boolean;
   /** The walk that the command is a step of. Any command without one ends this browser's walk. */
   walk?: WalkStep;
+  /** The friend's question that the command answers. The server sends the command that the question names. */
+  questionId?: string;
 }
 
 /** Why the client didn't send a command. */
@@ -276,6 +279,7 @@ interface Waiting {
   command: GameCommand;
   display: RefusalDisplay;
   walk: WalkStep | undefined;
+  questionId: string | undefined;
   situation: Situation;
   queuedAt: number;
   ctx: { current: TextContext };
@@ -313,6 +317,13 @@ function commandKey(command: GameCommand): string {
   );
 }
 
+/** Gives the order that a friend asked for. */
+async function agreeToOrder(tableId: string, questionId: string): Promise<CommandResult> {
+  const { result } = await getApi().answerOrder(tableId, questionId, 'agree');
+  if (result === null) throw new Error('The answer has no result.');
+  return result;
+}
+
 /** Sends one command now and records it as the lane's command in flight. */
 function transmit(
   store: TableStore,
@@ -322,6 +333,7 @@ function transmit(
   display: RefusalDisplay,
   ctx: { current: TextContext },
   walk?: WalkStep,
+  questionId?: string,
 ): Promise<SendResult> {
   const state = store.getState();
   const game = state.game;
@@ -332,9 +344,11 @@ function transmit(
   const run = async (): Promise<SendResult> => {
     store.setState({ pendingCommand: command.command_type });
     try {
-      const result = await (walk === undefined
-        ? getApi().sendCommand(state.tableId, command, game.revision)
-        : getApi().sendCommand(state.tableId, command, game.revision, walk));
+      const result = await (questionId !== undefined
+        ? agreeToOrder(state.tableId, questionId)
+        : walk === undefined
+          ? getApi().sendCommand(state.tableId, command, game.revision)
+          : getApi().sendCommand(state.tableId, command, game.revision, walk));
       store.getState().receiveGame(result.game);
       if (!result.accepted) {
         const sentences = describeRejections(result.rejections, ctx.current, {
@@ -442,7 +456,16 @@ function pump(store: TableStore, lane: Lane): void {
     }
     lane.queue.shift();
     takeSendSlot(store, now);
-    const sent = transmit(store, lane, head.key, head.command, head.display, head.ctx, head.walk);
+    const sent = transmit(
+      store,
+      lane,
+      head.key,
+      head.command,
+      head.display,
+      head.ctx,
+      head.walk,
+      head.questionId,
+    );
     void sent.then(head.resolve);
     break;
   }
@@ -497,7 +520,7 @@ export function useSendCommand(): {
   const send = useCallback(
     async (command: GameCommand, options: SendOptions = {}): Promise<SendResult> => {
       const display = options.display ?? 'toast';
-      const { walk } = options;
+      const { walk, questionId } = options;
       if (walk === undefined) store.getState().endWalk();
       const lane = laneOf(store);
       if (store.getState().game === null) {
@@ -517,14 +540,15 @@ export function useSendCommand(): {
             reason: 'throttled',
             message: "You're acting too quickly.",
           };
-        return transmit(store, lane, commandKey(command), command, display, ctxRef, walk);
+        return transmit(store, lane, commandKey(command), command, display, ctxRef, walk, questionId);
       }
 
       const key = commandKey(command);
       if (lane.inFlight?.key === key) return lane.inFlight.promise;
       const twin = lane.queue.find((waiting) => waiting.key === key);
       if (twin) return twin.promise;
-      if (!busy && takeSendSlot(store)) return transmit(store, lane, key, command, display, ctxRef, walk);
+      if (!busy && takeSendSlot(store))
+        return transmit(store, lane, key, command, display, ctxRef, walk, questionId);
       if (lane.queue.length >= MAX_QUEUED_COMMANDS) {
         const message = 'Several actions are still on their way.';
         if (display === 'toast') toast.info(message, { id: 'command-queue-full' });
@@ -539,6 +563,7 @@ export function useSendCommand(): {
         command,
         display,
         walk,
+        questionId,
         situation: situationOf(store, command.command_type),
         queuedAt: Date.now(),
         ctx: ctxRef,
@@ -561,6 +586,27 @@ export function useSendCommand(): {
     pendingType: queued.at(-1) ?? inFlightType,
     pendingTypes,
   };
+}
+
+/**
+ * Asks a friend for an order. The open question arrives on the table's connection. Like any act, it ends this browser's
+ * walk, which would take the party away from what the question is about.
+ *
+ * @param store - The open table.
+ * @param order - The order, for a member whom the friend plays.
+ */
+export async function askFriend(store: TableStore, order: AskedOrder): Promise<void> {
+  const { tableId, game, endWalk } = store.getState();
+  if (game === null) return;
+  endWalk();
+  try {
+    await getApi().askOrder(tableId, order, game.revision);
+  } catch (error) {
+    if (isProblem(error, 'revision_conflict')) {
+      await refreshGame(store);
+      announceNotice('table_changed', { noReferee: true, actedFirst: actedFirst(error, store) });
+    } else errorResult(error, 'toast', store);
+  }
 }
 
 /** Whether the user may send this command, the one inside a `hold_until_encounter_ends` included. */

@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useActionLine } from '@/app';
 import { announceNotice } from '@/app/table/session';
 import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
-import { renderWithTable, type RenderWithTableOptions } from '@/app/testing/renderWithTable';
+import { createFakeApi, renderWithTable, type RenderWithTableOptions } from '@/app/testing/renderWithTable';
 import { actedFirstText, friendActText } from '@/app/friendActs';
 import { useMapFeedback } from '@/features/explore';
 import { PlayShell } from '@/features/table';
@@ -160,6 +160,54 @@ describe('the line beside the actions', () => {
     useMapFeedback.getState().say('Wren finds nothing.', 'info');
     const { container } = play(game().snapshot);
     expect(statusLine(container)).toHaveAttribute('data-empty');
+  });
+
+  it('waits for a friend to answer, with Cancel, and gives way to what just happened', async () => {
+    const { snapshot, me, ruth } = game();
+    const api = createFakeApi();
+    api.answerOrder.mockResolvedValue({ result: null });
+    const { container, store, user } = play(snapshot, { api });
+    act(() => useMapFeedback.getState().say('No way west.'));
+    act(() =>
+      store.setState({
+        orderQuestions: [
+          {
+            id: 'orq_1',
+            user_id: me,
+            player_id: ruth,
+            command: { command_type: 'search', character_id: OSRIC, kind: 'secret_doors' },
+            asked_at: AT,
+          },
+        ],
+      }),
+    );
+    expect(statusLine(container)).toHaveTextContent('Waiting for Ruth to answer.');
+    act(() => useMapFeedback.getState().say('No way east.'));
+    expect(statusLine(container)).toHaveTextContent('No way east.');
+    act(() => useMapFeedback.setState({ message: null }));
+    await user.click(within(statusLine(container)).getByRole('button', { name: 'Cancel' }));
+    expect(api.answerOrder).toHaveBeenCalledWith(store.getState().tableId, 'orq_1', 'withdraw');
+  });
+
+  it('keeps the keyboard on the line when a question ends while Cancel has focus', () => {
+    const { snapshot, me, ruth } = game();
+    const { container, store } = play(snapshot);
+    const question = {
+      id: 'orq_1',
+      user_id: me,
+      player_id: ruth,
+      command: { command_type: 'search', character_id: OSRIC, kind: 'secret_doors' },
+      asked_at: AT,
+    } as const;
+    act(() => store.setState({ orderQuestions: [question] }));
+    act(() => within(statusLine(container)).getByRole('button', { name: 'Cancel' }).focus());
+    act(() => store.setState({ orderQuestions: [] }));
+    expect(statusLine(container)).toHaveFocus();
+    // Nothing takes focus from a person who was somewhere else.
+    act(() => store.setState({ orderQuestions: [question] }));
+    act(() => (document.activeElement as HTMLElement).blur());
+    act(() => store.setState({ orderQuestions: [] }));
+    expect(document.body).toHaveFocus();
   });
 
   it("shows a refusal over a friend's walk, with the walk's Stop beside it", async () => {

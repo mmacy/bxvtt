@@ -502,6 +502,7 @@ export class Places {
       // These two before the line in the feed, because each looks at who is a member and who is here.
       away.memberMoved(tableId, fromId, toId);
       game.restores.memberMoved(tableId, fromId, toId);
+      game.orderQuestions.memberMoved(tableId, fromId);
       // A walk or an open place in town belongs to the browser that opened it, so nothing of it moves.
       activities.end(tableId, fromId);
     }
