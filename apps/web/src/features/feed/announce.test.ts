@@ -178,3 +178,21 @@ describe('announcing the start divider', () => {
     expect(announcementFor(started({}), options)).toBe('Ruth started the game.');
   });
 });
+
+describe('announcing a chase', () => {
+  it('says the rounds that are the same once', () => {
+    const round = (number: number, gap: number) => ({
+      event_type: 'pursuit',
+      code: 'encounter.pursuit.round',
+      visibility: 'player',
+      round: number,
+      gap_feet: gap,
+    });
+    const text = announcementFor(
+      { ...moved([round(2, 20), round(3, 20), round(4, 20), round(5, 40)]), command_type: 'wait' },
+      options,
+    );
+    expect(text?.match(/20 feet/g)).toHaveLength(1);
+    expect(text?.match(/40 feet/g)).toHaveLength(1);
+  });
+});

@@ -26,7 +26,7 @@ import {
   useMediaQuery,
   type IconName,
 } from '@/ui';
-import type { Beat, RoundDigest } from './playback';
+import { firstOfRun, type Beat, type RoundDigest } from './playback';
 import { SPEEDS } from './transport';
 import type { PlaybackItem, PlaybackView } from './usePlayback';
 import styles from './combat.module.css';
@@ -243,7 +243,12 @@ export function PlaybackStrip({
         </div>
         <StripText bodyRef={setBody}>
           <div className={styles.stripLive} role="status" aria-live="polite" aria-atomic="true">
-            <BeatText beat={beat} box={body} key={`${current.seq}-${beatIndex}`} />
+            <BeatText
+              beat={beat}
+              box={body}
+              numbered={current.chase}
+              key={`${current.seq}-${firstOfRun(current.beats, beatIndex)}`}
+            />
           </div>
         </StripText>
         <PlaybackControls playback={playback} focus={focus} />
@@ -397,8 +402,10 @@ function useFold(
  *
  * @param beat - The beat on screen.
  * @param box - The strip's text box, or `null` before it is attached.
+ * @param numbered - Whether a round of a chase shows its number. A screen reader doesn't read it, because the rounds go by
+ *   faster than it speaks.
  */
-function BeatText({ beat, box }: { beat: Beat; box: HTMLDivElement | null }) {
+function BeatText({ beat, box, numbered }: { beat: Beat; box: HTMLDivElement | null; numbered: boolean }) {
   const [first, ...rest] = beat.lines;
   const { shown, content } = useFold(box, Math.min(2, rest.length));
   const { visible, folded, more } = foldLines(rest, shown);
@@ -420,6 +427,11 @@ function BeatText({ beat, box }: { beat: Beat; box: HTMLDivElement | null }) {
             </Badge>
           )}{' '}
           {first.text}
+        </p>
+      )}
+      {numbered && first?.eventType === 'pursuit' && first.detail !== undefined && (
+        <p className={styles.stripSub} aria-hidden="true">
+          {first.detail}
         </p>
       )}
       {visible.map((line, i) => (

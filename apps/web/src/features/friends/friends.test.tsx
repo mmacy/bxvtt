@@ -346,6 +346,8 @@ describe('what a friend did', () => {
     // The door stayed shut, so nobody opened it.
     expect(say('open_door')).toBeNull();
     expect(say('evade')).toBe('Cy had the party flee.');
+    const chase = [{ event_type: 'pursuit', code: 'encounter.pursuit.round', round: 2, gap_feet: 20 }];
+    expect(say('wait', { events: chase as never })).toBe('Cy had the party flee.');
     expect(say('end_tactical_turn')).toBe("Cy ended the party's turn.");
     expect(
       say('enter_dungeon', {

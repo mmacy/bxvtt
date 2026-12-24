@@ -19,7 +19,6 @@ import {
   useActionLine,
   useAlone,
   playedFeed,
-  useFeed,
   useNoReferee,
   useIsReferee,
   useMapBus,
@@ -27,17 +26,17 @@ import {
   usePermissionContext,
   usePings,
   usePlayerTextContext,
-  usePlayerView,
   usePreferences,
   useReduceMotion,
   useRefereeLens,
-  useRefereeState,
   useSendPing,
   useSendRefereeCommand,
   useShortcut,
   usePartyDaylit,
   usePartyLight,
+  useShownGame,
   useShownMode,
+  useStoryFeed,
   useTableStore,
   useTableStoreApi,
   useTableUser,
@@ -139,12 +138,12 @@ const MINIMAP_KEY = 'minimap.open';
  * @param props.covered - Whether a battle's board or a summary lies over the map.
  */
 export function MapStage({ covered: underBoard = false }: { covered?: boolean }) {
-  const view = usePlayerView();
+  // While a chase plays beside the map, the party stays where it was before it.
+  const { view, referee: refereeState } = useShownGame();
   // The mode the shell shows, which holds a fight on screen while its last round plays back.
   const mode = useShownMode();
   const lens = useRefereeLens();
   const isReferee = useIsReferee();
-  const refereeState = useRefereeState();
   const adventure = useAdventureDocument();
   const theme = usePreferences((s) => s.mapTheme);
   const setPreference = usePreferences((s) => s.set);
@@ -225,7 +224,7 @@ export function MapStage({ covered: underBoard = false }: { covered?: boolean })
     partyLevel?.key ??
     levels[0]?.key ??
     null;
-  const feed = useFeed();
+  const { entries: feed } = useStoryFeed();
   const placementAt = lastPlacement(playedFeed(feed));
   const placedX = placementAt?.x ?? null;
   const placedY = placementAt?.y ?? null;

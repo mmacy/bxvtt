@@ -37,6 +37,7 @@ This version needs `bxapi` 0.25.0 or later, which runs `osrlib` 2.38.0 or later.
 
 ### Changed
 
+- **One choice runs a whole chase (`@bxvtt/web`):** After you select **Flee**, the party runs until the chase ends or something changes, such as when a party member falls. Before, you selected **Keep running** for each round, up to 29 times. The encounter plays the rounds one at a time, and you can skip them. The story shows rounds that say the same thing as one line with a count, and says once that the party is exhausted. See [Run from a chase](playing/encounters-and-battle.md#run-from-a-chase).
 - **The cards in town say what you do there (`@bxvtt/web`):** The button is **Buy**, **Sell**, **Exchange**, **Heal**, or **Hire** in place of **Visit**. The town no longer guesses its places from the lines of text under `services` in an adventure, and shows those lines with the town's description. The inn has no card. **Rest** is in the bar under the town, and **Spells and gear** in its menu, or `Shift+R`, opens the page for resting.
 - **The cart shows what the party has (`@bxvtt/web`):** **Buy for** is unavailable when the cart costs more than the whole party can pay.
 - **No line for a hazard without words (`@bxvtt/web`):** The story and the feed no longer say "A hazard strikes" someone. The lines that follow say what happened to whom.

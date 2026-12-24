@@ -1499,11 +1499,11 @@ test.describe('fleeing through a door, waking a sleeper, and fighting', () => {
       await expect(door.getByRole('option', { name: 'Wedge it shut' })).toBeFocused();
       await sam.page.keyboard.press('Enter');
       await expect(menu).toBeHidden();
-      await expect(encounterPanel(sam.page).getByText(/^The pursuers are \d+ feet behind$/)).toBeVisible();
 
-      // The wedge goes in at the end of the first round of the chase, and the next round finds the door wedged.
-      await send(sam.client, id, { command_type: 'wait' });
+      // The wedge goes in at the end of the first round of the chase, and the next round finds the door wedged. The same
+      // choice runs both.
       await expect.poll(async () => (await sam.client.getGame(id)).mode).toBe('exploring');
+      await expect(encounterPanel(sam.page)).toHaveCount(0, { timeout: 30_000 });
       // The player sees it twice: the scene panel says the door, now behind the party, is wedged shut, and the feed narrates the wedge.
       // On a phone the account of the chase covers the scene panel until it is closed.
       const escaped = sam.page.getByRole('region', { name: 'Escaped' });
@@ -1534,8 +1534,8 @@ test.describe('fleeing through a door, waking a sleeper, and fighting', () => {
     const menu = sam.page.getByRole('dialog', { name: 'Flee' });
     await menu.getByRole('option', { name: 'Hold Portal (Mazpar)' }).click();
     await expect(menu).toBeHidden();
-    await send(sam.client, id, { command_type: 'wait' });
     await expect.poll(async () => (await sam.client.getGame(id)).mode).toBe('exploring');
+    await expect(encounterPanel(sam.page)).toHaveCount(0, { timeout: 30_000 });
     await openScene(sam.page);
     await expect(scenePanel(sam.page).getByText('Held', { exact: true })).toBeVisible();
     expect(await feedLines(sam.page)).toContain('The door holds, and the party gets away.');

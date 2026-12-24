@@ -14,6 +14,7 @@ import {
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { MemberView } from '@bxvtt/shared/bxapi';
 import {
+  isChaseEntry,
   useCombatStage,
   useEncounter,
   useFeed,
@@ -197,6 +198,10 @@ export interface PlaybackItem {
    */
   before: Omit<CombatSnapshot, 'sessionId' | 'revision'> | null;
   digest: RoundDigest;
+  /** Whether the entry has rounds of a chase outside a battle. */
+  chase: boolean;
+  /** Whether the entry opens a battle whose board plays the rest of it. */
+  opensBattle: boolean;
   /** The game clock, in rounds, before the entry's command ran, when the feed recorded it. */
   clockBefore: number | null;
 }
@@ -238,9 +243,6 @@ export interface PlaybackView {
 /** Plays every game entry. */
 export const ACCEPT_ALL = (): boolean => true;
 
-/** Plays nothing, where the story alone tells the results. */
-export const ACCEPT_NONE = (): boolean => false;
-
 export interface PlaybackOptions {
   /** Which game entries to play. Pass a stable function, such as `ACCEPT_ALL` or one from `useCallback`. */
   accept: (entry: GameEntry) => boolean;
@@ -255,6 +257,11 @@ export interface PlaybackOptions {
    * paused" preference. Defaults to `false`, so new entries play by themselves.
    */
   pauseNew?: boolean;
+  /**
+   * Whether to play an entry that starts a battle up to the battle, instead of from it on. The encounter's panel passes
+   * it, and the battle's board then plays the rest.
+   */
+  untilBattle?: boolean;
 }
 
 /**
@@ -275,6 +282,7 @@ export function usePlayback(options: PlaybackOptions): PlaybackView {
   const setPreference = usePreferences((s) => s.set);
   const accept = options.accept;
   const pauseNew = options.pauseNew ?? false;
+  const untilBattle = options.untilBattle ?? false;
   const pauseRef = useRef(pauseNew);
   useEffect(() => {
     pauseRef.current = pauseNew;
@@ -351,11 +359,13 @@ export function usePlayback(options: PlaybackOptions): PlaybackView {
         // What led to a battle, such as the party walking into the room, is over before its board opens. The board
         // starts at the battle, and the story has those lines at the board's first beat.
         const lead = beatsBeforeBattle(told, events);
-        const beats = told.slice(lead).map((beat, index) => ({ ...beat, index }));
+        const opensBattle = untilBattle && lead > 0;
+        const [from, to] = opensBattle ? [0, lead] : [lead, told.length];
+        const beats = told.slice(from, to).map((beat, index) => ({ ...beat, index }));
         const start =
-          first === null || lead === 0
+          first === null || from === 0
             ? first
-            : (trackStates(first, told.slice(0, lead), local).at(-1) ?? first);
+            : (trackStates(first, told.slice(0, from), local).at(-1) ?? first);
         return {
           seq: entry.seq,
           revision: entry.revision,
@@ -363,11 +373,11 @@ export function usePlayback(options: PlaybackOptions): PlaybackView {
           events,
           beats,
           storyCuts: storyCuts(
-            beats,
+            told,
             events,
             eventPlaces(original.events, events.length, isMember, isHidden),
             original.events.length,
-          ),
+          ).slice(from, to),
           start,
           before,
           // A command between rounds states what it changes in its events, as a round does (osrlib 2.18.0): a
@@ -383,6 +393,8 @@ export function usePlayback(options: PlaybackOptions): PlaybackView {
               )
             : [],
           digest: digestRound(events, local),
+          chase: isChaseEntry(original),
+          opensBattle,
           clockBefore:
             feed
               .filter((e): e is GameEntry => e.kind === 'game' && e.seq < entry.seq)
@@ -391,7 +403,7 @@ export function usePlayback(options: PlaybackOptions): PlaybackView {
               .at(-1) ?? null,
         };
       }),
-    [entries, ctx, lens, lookup, feed, snapshots],
+    [entries, ctx, lens, lookup, feed, snapshots, untilBattle],
   );
 
   // The tape: the entries that have something to play, oldest first.
@@ -472,14 +484,16 @@ export function usePlayback(options: PlaybackOptions): PlaybackView {
 
 /**
  * Holds each entry out of the story until the board plays it, and lets the story grow with each beat. A step back
- * takes nothing back out of the story, and a replay changes nothing.
+ * takes nothing back out of the story, and a replay changes nothing. An entry that opens a battle stays out of the story
+ * from the battle on, until the battle's board takes over.
  *
  * @param playback - The playback.
  * @param plays - Whether the board plays an entry, whether or not everything it needs has arrived. Pass a stable
  *   function.
  */
 export function usePlaybackStory(playback: PlaybackView, plays: (entry: GameEntry) => boolean): void {
-  const { current, beatIndex, done, fresh } = playback;
+  const { current, beatIndex, done, fresh, last } = playback;
+  const opening = current === null && last?.opensBattle === true && last.seq === done ? last : null;
   const markSpoken = useStoryHold((s) => s.markSpoken);
   const seq = fresh && current !== null && current.seq > done ? current.seq : null;
   const now = seq === null ? 0 : (current?.storyCuts[beatIndex] ?? 0);
@@ -487,10 +501,15 @@ export function usePlaybackStory(playback: PlaybackView, plays: (entry: GameEntr
   const [told, setTold] = useState<{ seq: number | null; events: number }>({ seq: null, events: 0 });
   const events = told.seq === seq ? Math.max(told.events, now) : now;
   if (told.seq !== seq || told.events !== events) setTold({ seq, events });
+  const openingSeq = opening?.seq ?? null;
+  const openingEvents = opening?.storyCuts.at(-1) ?? 0;
   useHoldStory(
     useMemo(
-      () => ({ plays, done, partial: seq === null ? null : { seq, events } }),
-      [plays, done, seq, events],
+      () =>
+        openingSeq === null
+          ? { plays, done, partial: seq === null ? null : { seq, events } }
+          : { plays, done: openingSeq - 1, partial: { seq: openingSeq, events: openingEvents } },
+      [plays, done, seq, events, openingSeq, openingEvents],
     ),
   );
   useEffect(() => {
