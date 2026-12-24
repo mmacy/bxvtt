@@ -6,7 +6,7 @@ import type { Page } from '@playwright/test';
 import { describeViolations, liveTexts, seriousViolations } from './support/a11y';
 import { SCREENS_DIR } from './support/env';
 import { expect, test } from './support/fixtures';
-import { gameOnTheRoad, openGame, tollRoad } from './support/game';
+import { gameOnTheRoad, openGame, startGameWithNoReferee, tollRoad } from './support/game';
 import { dungeonMap, expectPartyAt, openScene, scenePanel } from './support/map';
 import { enterDungeon, openTable, send, setupTable } from './support/table';
 
@@ -194,6 +194,62 @@ test('a friend sees the same group and mood, and reads who parted and who approa
   await button(ana.page, 'Approach').click();
   await expect(encounter(ben.page)).toBeVisible();
   await expect(line(ben.page)).toHaveText(/Ana.*The party meets 2 toll-keepers, 10 feet away\./);
+});
+
+test('on phones a long result scrolls in the line for the person who acted and for a friend', async ({
+  crew,
+}) => {
+  const ana = await crew.person('Ana', PHONE);
+  const ben = await crew.person('Ben', PHONE);
+  const words = Array.from({ length: 60 }, (_, index) => `Bell ${index + 1} rings over the road.`).join(' ');
+  const text = JSON.stringify(tollRoad());
+  expect(text).toContain('A bell rings over the road.');
+  const { adventure } = await ana.client.addPlayableAdventure(
+    JSON.parse(text.replace('A bell rings over the road.', words)) as ReturnType<typeof tollRoad>,
+  );
+  const { tableId, game } = await startGameWithNoReferee({
+    starter: ana,
+    friends: [ben],
+    adventure: adventure.id,
+  });
+  await ana.client.setSeat(tableId, game.view.party[0]?.id ?? '', ben.id);
+  await enterDungeon(ana.client, tableId, 'toll');
+  const east = { command_type: 'move_party', direction: 'east' };
+  for (const command of [east, { command_type: 'part_ways' }, east, east, { command_type: 'part_ways' }])
+    await send(ana.client, tableId, command);
+  for (const { page } of [ana, ben]) await openGame(page, tableId);
+  const heard = await Promise.all([ana, ben].map(({ page }) => liveTexts(page)));
+  await openScene(ana.page);
+  await row(ana.page, 'A rope').getByRole('button', { name: 'Pull the rope' }).click();
+  for (const { page, name } of [ana, ben]) {
+    await expect(line(page)).toContainText('Bell 60 rings over the road.');
+    const height = await line(page).evaluate((each) => each.clientHeight);
+    expect(height).toBeLessThanOrEqual(Math.ceil(844 * 0.4));
+    await expect(line(page)).toBeInViewport({ ratio: 1 });
+    await expect(button(page, 'Go to')).toBeInViewport({ ratio: 1 });
+    // The map keeps room above the bar.
+    await expect(page.getByRole('application', { name: /^Dungeon map/ })).toBeInViewport({ ratio: 0.3 });
+    await page.screenshot({ path: `${SCREENS_DIR}/long-result-${name}.png` });
+    const { revision } = await ana.client.getGame(tableId);
+    await line(page).click();
+    await line(page).focus();
+    await page.keyboard.press('End');
+    await expect
+      .poll(() => line(page).evaluate((each) => each.scrollHeight - each.clientHeight - each.scrollTop))
+      .toBeLessThanOrEqual(1);
+    expect((await ana.client.getGame(tableId)).revision).toBe(revision);
+    await expect(line(page)).toContainText('Bell 60 rings over the road.');
+    expect(describeViolations(await seriousViolations(page, test.info(), `a long result, ${name}`))).toEqual(
+      [],
+    );
+  }
+  // After the time to read a short sentence, the line still has all of it.
+  await ana.page.waitForTimeout(8000);
+  for (const { page } of [ana, ben]) await expect(line(page)).toHaveAttribute('data-whole');
+  for (const texts of heard)
+    expect((await texts()).filter((each) => each.includes('Bell 60'))).toHaveLength(1);
+  await send(ana.client, tableId, { command_type: 'move_party', direction: 'west' });
+  for (const { page } of [ana, ben]) await expect(line(page)).not.toContainText('Bell 60');
 });
 
 test('at a table with a referee the caller decides, and another player reads why not', async ({ crew }) => {

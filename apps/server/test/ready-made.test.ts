@@ -483,11 +483,35 @@ describe('a new name', () => {
     const rename = (user: TestUser, name: string) => outcome(user.client.renameRosterEntry(id, entry, name));
     expect(await rename(bob, 'Maud')).toBe('forbidden: Alice plays Wren.');
     await alice.client.setRosterPlayer(id, entry, bob.id);
-    expect(await rename(bob, 'Maud')).toBe('forbidden: Bob plays Wren.');
+    // Bob plays her, so "Bob plays Wren." would give him no reason.
+    expect(await rename(bob, 'Maud')).toBe("forbidden: That didn't work.");
+    const cara = await createUser(server, 'Cara');
+    const { invite_code } = await alice.client.getTable(id);
+    await cara.client.joinTable(invite_code ?? '');
+    expect(await rename(cara, 'Maud')).toBe('forbidden: Bob plays Wren.');
     expect((await alice.client.getCharacter(wren.id)).name).toBe('Wren');
     expect((await alice.client.renameRosterEntry(id, entry, 'Edda')).roster[0]?.name).toBe('Edda');
     await bob.client.leaveTable(id);
     expect((await alice.client.renameRosterEntry(id, entry, 'Maud')).roster[0]?.name).toBe('Maud');
+    expect(await rename(cara, 'Wren')).toBe('forbidden: Maud has no player.');
+    expect(await rename(bob, 'Wren')).toMatch(/^not_found:/);
+    // Whoever leaves the game no longer reaches the character through it, also the owner.
+    await alice.client.setRosterPlayer(id, entry, alice.id);
+    await alice.client.leaveTable(id);
+    expect(await rename(alice, 'Wren')).toMatch(/^not_found:/);
+    expect(await rename(cara, 'Wren')).toBe('forbidden: Maud has no player.');
+  });
+
+  it('comes before the adventure begins, and later from another game that has not begun', async () => {
+    const [here, there] = [await gather(), await gather()];
+    const wren = await createCharacter(alice, 'Wren', 'fighter', 21, here.id);
+    const begun = (await alice.client.addToRoster(here.id, wren.id)).roster[0]?.id ?? '';
+    const waiting = (await alice.client.addToRoster(there.id, wren.id)).roster[0]?.id ?? '';
+    await alice.client.startGame(here.id, { adventure_id: BARROW, seed: 1 });
+    expect(await outcome(alice.client.renameRosterEntry(here.id, begun, 'Maud'))).toMatch(/^game_active:/);
+    expect((await alice.client.renameRosterEntry(there.id, waiting, 'Maud')).roster[0]?.name).toBe('Maud');
+    // The game that has begun plays its own copy.
+    expect((await alice.client.getGame(here.id)).view.party[0]?.name).toBe('Wren');
   });
 
   it("comes from a ready-made character's player alone", async () => {

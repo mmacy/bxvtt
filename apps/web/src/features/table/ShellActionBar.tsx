@@ -125,9 +125,11 @@ function ActionLine() {
   const { shown } = useStory();
   const stop = news?.stop;
   const friends = news !== null && said === null && (stop !== undefined || hint === null) ? news : null;
+  // What a use did can run long, and while the story is out of sight the line is the one place that has it. It stays whole
+  // for as long as it's on the line, also once there was time to read it.
+  const tells = friends === null && (told?.read === true ? notice === null && hint === null : told !== null);
+  const whole = !shown && (tells ? told?.whole === true : friends?.use === true);
   // The story reads out the same act while it is on screen.
-  // What a use did can run long, and while the story is out of sight the line is the one place that has it.
-  const whole = !shown && (friends === null ? said !== null && told?.whole === true : friends.use === true);
   const spoken = friends === null ? said !== null : stop !== undefined || !shown;
   if (walk !== null) {
     return (

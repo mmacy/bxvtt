@@ -16,7 +16,7 @@ than --min-interval, it copies nothing. It keeps the --keep newest copies and th
 --keep-days days, so a unit that restarts again and again can't push out every copy from before the trouble started.
 
 A copy gets its timestamp for a name once it is whole. When a copy fails, such as on a full disk, the command removes
-what it wrote and exits with an error.
+what it wrote, says why, and exits with an error.
 """
 
 import argparse
@@ -68,6 +68,15 @@ def _copy_database(source: Path, copy: Path) -> None:
     copy.chmod(0o600)
 
 
+def _copy_all(sources: list[Path], partial: Path) -> None:
+    """Copy each database into `partial`, and name the one that fails."""
+    for source in sources:
+        try:
+            _copy_database(source, partial / source.name)
+        except sqlite3.Error as error:
+            raise sqlite3.OperationalError(f"{source.name}: {error}") from error
+
+
 def _is_done_with(old: Path, new: Path) -> bool:
     """Return whether everything in bxapi's old file is in its converted file, so that the old one needs no copy."""
     record = read_record(new)
@@ -92,7 +101,7 @@ def _to_copy(databases: list[Path]) -> list[Path]:
     return found
 
 
-def main() -> int:
+def _parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(prog="bxvtt-backup", description=__doc__.splitlines()[0])
     parser.add_argument("--dest", type=Path, required=True, help="directory that holds the copies")
     parser.add_argument("--keep", type=int, default=20, help="how many copies to keep (default 20)")
@@ -103,20 +112,23 @@ def main() -> int:
         "--min-interval", type=int, default=600, help="seconds since the newest copy before another (default 600)"
     )
     parser.add_argument("databases", type=Path, nargs="+", help="SQLite database files to copy")
-    args = parser.parse_args()
+    return parser.parse_args()
 
+
+def _back_up(args: argparse.Namespace) -> None:
+    """Make a new copy unless the newest is recent, and remove the old ones."""
     args.dest.mkdir(mode=0o700, parents=True, exist_ok=True)
     existing = _copies(args.dest)
     if existing:
         newest = datetime.strptime(existing[-1].name, _STAMP).replace(tzinfo=UTC).timestamp()
         if time.time() - newest < args.min_interval:
             print(f"bxvtt-backup: the newest copy, {existing[-1].name}, is recent, so nothing was copied.")
-            return 0
+            return
 
     sources = _to_copy(args.databases)
     if not sources:
         print("bxvtt-backup: no database exists yet, so nothing was copied.")
-        return 0
+        return
 
     _remove_leftovers(args.dest)
     target = args.dest / datetime.now(UTC).strftime(_STAMP)
@@ -125,12 +137,19 @@ def main() -> int:
         partial.mkdir(mode=0o700)
     except FileExistsError:
         print(f"bxvtt-backup: another run is making {target.name}, so nothing was copied.")
-        return 0
+        return
     try:
-        for source in sources:
-            _copy_database(source, partial / source.name)
+        _copy_all(sources, partial)
         # The name changes once every database is whole, so a run that fails or is killed leaves nothing that counts.
-        partial.rename(target)
+        try:
+            partial.rename(target)
+        except OSError:
+            if not target.is_dir():
+                raise
+            # A run that began in the same second finished first.
+            shutil.rmtree(partial, ignore_errors=True)
+            print(f"bxvtt-backup: another run made {target.name}, so nothing was copied.")
+            return
     except BaseException:
         shutil.rmtree(partial, ignore_errors=True)
         raise
@@ -149,6 +168,19 @@ def main() -> int:
             # Another run might have removed it already.
             shutil.rmtree(old, ignore_errors=True)
             print(f"bxvtt-backup: removed the old copy {old.name}.")
+
+
+def main() -> int:
+    args = _parse_args()
+    try:
+        _back_up(args)
+    except (OSError, sqlite3.Error) as error:
+        # The unit doesn't start its container after an error, so the journal has to say why.
+        print(
+            f"bxvtt-backup: the backup failed, and the container starts only after one succeeds: {error}",
+            file=sys.stderr,
+        )
+        return 1
     return 0
 
 

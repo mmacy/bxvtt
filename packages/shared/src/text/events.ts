@@ -3686,9 +3686,7 @@ interface DayLines {
  * companion who went hungry while others ate their rations "gives" the food rather than "shares" it.
  *
  * @param run - The day's events.
- * @param ctx - The text context.
- * In a rest in town the line counts no rations, because the town feeds whoever carries none.
- *
+ * @param ctx - The text context. In a rest in town the line counts no rations, because the town feeds whoever carries none.
  * @param daysRested - Whether the day is one of a rest of several. When everyone eats, such a day doesn't say who shared,
  *   because the same member shares on each of them.
  */

@@ -198,7 +198,12 @@ describe('a backup that fails', () => {
     for (const name of [stale, busy]) mkdirSync(join(dest, name));
     const old = new Date(Date.now() - 2 * 3_600_000);
     utimesSync(join(dest, stale), old, old);
-    expect(run().status).not.toBe(0);
+    const failed = run();
+    expect(failed.status).toBe(1);
+    // The journal has one line with the cause, and no traceback.
+    expect(failed.stderr).toMatch(
+      /^bxvtt-backup: the backup failed, .*: bxapi\.db: file is not a database\n$/,
+    );
     expect(readdirSync(dest)).toEqual([busy]);
 
     rmSync(join(data, OLD));

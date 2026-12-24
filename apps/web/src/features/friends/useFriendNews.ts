@@ -128,13 +128,12 @@ export function useFriendNews(): FriendNews | null {
     const notice = friendNoticeLine(act, (id) => authorOf(id)?.name ?? 'A former member', ctx);
     return notice === null ? null : { person, text: notice };
   }
-  const line = storyLine(act, ctx);
+  const use = act.command_type === 'use_feature';
+  const line = storyLine(act, ctx, use && !shown);
   const own =
     line !== null && (TOLD_BY_RESULT.has(act.command_type ?? '') || isRunningOn(act))
       ? null
       : friendActText(act, person.name, ctx);
   if (own !== null) return { person, text: own };
-  return line === null
-    ? null
-    : { person, label: person.name, text: line, use: act.command_type === 'use_feature' };
+  return line === null ? null : { person, label: person.name, text: line, use };
 }

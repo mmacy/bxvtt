@@ -14,8 +14,8 @@ import { announcementFor } from '@/features/feed';
 /**
  * Reads the result of what the reader did in an encounter. The story beside it shows the result and reads out only what
  * other people do. The panel's strip reads a chase as it plays, so this reads one only with reduced motion. In a game with
- * no referee the line beside the actions reads what a thing did, so this leaves it out.
- * Renders a visually hidden live region.
+ * no referee the line beside the actions reads what a thing did, so this leaves it out. Renders a visually hidden live
+ * region.
  */
 export function EncounterResult() {
   const store = useTableStoreApi();

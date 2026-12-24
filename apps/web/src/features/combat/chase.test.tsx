@@ -229,6 +229,34 @@ describe('a command of a flight that gets no answer', () => {
     expect(choices()).toBeInTheDocument();
     expect(await screen.findByText("The bxvtt server isn't responding")).toBeInTheDocument();
   });
+
+  it.each([['the flight'], ['the running']])(
+    'does nothing with an answer to %s that comes late',
+    async (which) => {
+      const { snapshot, game } = met();
+      const chased = after(game, 1, 20);
+      const api = createFakeApi();
+      const running = which === 'the running';
+      if (running) api.sendCommand.mockResolvedValueOnce(answer(chased));
+      let arrive: (result: CommandResult) => void = () => {};
+      api.sendCommand.mockReturnValueOnce(new Promise((resolve) => (arrive = resolve)));
+      const { store } = await run(api, snapshot);
+      await waitFor(() => expect(sent(api)).toHaveLength(running ? 2 : 1));
+      await act(() => vi.advanceTimersByTimeAsync(COMMAND_TIME_LIMIT_MS));
+      expect(choices()).toBeInTheDocument();
+      // The server did apply it. The table's connection has the new game, and then the answer comes too.
+      const next = running ? after(game, 2, 40) : chased;
+      act(() => store.getState().receiveGame(next));
+      expect(screen.queryByRole('button', { name: 'Flee' })).toBeNull();
+      const before = store.getState();
+      await act(async () => arrive(answer(next)));
+      await act(() => vi.advanceTimersByTimeAsync(2000));
+      expect(sent(api)).toHaveLength(running ? 2 : 1);
+      expect(store.getState().game).toBe(before.game);
+      expect(store.getState().feed).toBe(before.feed);
+      expect(await screen.findAllByRole('button', { name: 'Keep running' })).toHaveLength(1);
+    },
+  );
 });
 
 describe('waiting', () => {

@@ -1539,6 +1539,8 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
       const mayRename = owner === undefined ? playerId : str(owner, 'owner_user_id');
       if (mayRename !== user.id) {
         if (playerId === null) throw new ApiError('forbidden', `${entry.name} has no player.`);
+        // Someone who plays a friend's character has no Rename in the menu, and who plays them isn't the reason.
+        if (playerId === user.id) throw new ApiError('forbidden', NOT_OFFERED, { reason: 'not_offered' });
         throw playedBy(ctx, playerId, entry.name);
       }
       await ctx.characters.rename(entry.character_id, name, request.id);
