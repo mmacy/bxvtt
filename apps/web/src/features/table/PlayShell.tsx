@@ -34,7 +34,7 @@ import { JournalPanel, PartyQuests, useUnreadJournal } from '@/features/journal'
 import { TableSettingsDialog } from '@/features/lobby';
 import { SavesDialog } from '@/features/referee';
 import { BookSlot, PlayAdventureBook, usePlayPane } from '@/features/referee/book';
-import { CharacterSheet, PartyPanel } from '@/features/sheet';
+import { CharacterSheet, NewCharacterOverlay, PartyPanel } from '@/features/sheet';
 import { LoadingScreen } from './LoadingScreen';
 import { FriendTools, MapToolRail } from './MapToolRail';
 import { SeatsDialog } from './SeatsDialog';
@@ -216,6 +216,7 @@ function ShellOverlays() {
           <PlayAdventureBook />
         </Suspense>
       )}
+      <NewCharacterOverlay />
       <SavesDialog open={savesOpen} onOpenChange={setSavesOpen} />
       <TableSettingsDialog />
       {!noReferee && <SeatsDialog />}

@@ -1,4 +1,4 @@
-import type { PlayableAdventure, RosterEntry, TableDetail } from '@bxvtt/shared/protocol';
+import type { CharacterSummary, PlayableAdventure, RosterEntry, TableDetail } from '@bxvtt/shared/protocol';
 import { BxvttProblemError } from '@bxvtt/shared/client';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -62,10 +62,10 @@ function game(more: Partial<TableDetail> = {}): TableDetail {
   };
 }
 
-function open(table: TableDetail, online = [ME, BEN], readable = [adventure]) {
+function open(table: TableDetail, online = [ME, BEN], readable = [adventure], own: string[] = []) {
   const api = createFakeApi();
   api.listPlayableAdventures.mockResolvedValue({ items: readable });
-  api.listCharacters.mockResolvedValue({ items: [] });
+  api.listCharacters.mockResolvedValue({ items: own.map((id) => ({ id })) as CharacterSummary[] });
   api.listRulesets.mockResolvedValue({
     items: [{ id: 'standard', ruleset: { ...table.settings.ruleset, companion_control: 'referee' } }],
   });
@@ -322,6 +322,38 @@ describe('friends', () => {
     const link = await screen.findByRole('textbox', { name: 'Invite link' });
     expect((link as HTMLInputElement).value).toMatch(/\/join\/AAAAA-BBBBB-CCCCC-DDDDD$/);
     expect(await navigator.clipboard.readText()).toBe((link as HTMLInputElement).value);
+  });
+
+  it('offers Rename for a stored character to its owner, whoever plays it, and to nobody else', async () => {
+    const { api, user } = open(
+      game({
+        members: [person(ME, 'Ana'), person(BEN, 'Ben')],
+        roster: [
+          entry('Wren'),
+          entry('Osric', BEN),
+          entry('Edda'),
+          entry('Maud', ME, { ready_made: true }),
+          entry('Tamsin', BEN, { ready_made: true }),
+        ],
+      }),
+      [ME, BEN],
+      [adventure],
+      ['chr_Wren', 'chr_Osric'],
+    );
+    await waitFor(() => expect(api.listCharacters).toHaveBeenCalled());
+    const renames = async (name: string) => {
+      await user.click(await screen.findByRole('button', { name: `More actions for ${name}` }));
+      const found = screen.queryByRole('menuitem', { name: 'Rename' }) !== null;
+      await user.keyboard('{Escape}');
+      return found;
+    };
+    expect(await renames('Wren')).toBe(true);
+    // Ben plays Osric, whom Ana made.
+    expect(await renames('Osric')).toBe(true);
+    // Ana plays Edda, whom Ben made.
+    expect(await renames('Edda')).toBe(false);
+    expect(await renames('Maud')).toBe(true);
+    expect(screen.queryByRole('button', { name: 'More actions for Tamsin' })).toBeNull();
   });
 
   it('offers each row’s actions by who plays the character', async () => {

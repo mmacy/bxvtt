@@ -2,7 +2,7 @@
 import { readFile } from 'node:fs/promises';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { AdventureDocument, GameEntry, GameState } from '@bxvtt/shared/protocol';
-import { contextFromPlayerView, describeEvents } from '@bxvtt/shared/text';
+import { contextFromPlayerView, describeEvents, describeGameEntry } from '@bxvtt/shared/text';
 import { findRepoRoot } from '../src/config';
 import type { TestServer, TestUser } from './helpers';
 import {
@@ -65,15 +65,7 @@ describe.each([
         entry.kind === 'game' && entry.events.some((event) => event.event_type === 'rest_ended'),
     );
   const lines = (entry: GameEntry, game: GameState): string[] =>
-    describeEvents(
-      entry.events,
-      {
-        ...contextFromPlayerView(game.view),
-        entryRounds: game.view.clock_rounds,
-        startHour: game.start_hour ?? null,
-      },
-      { only: 'player' },
-    ).map((line) => line.text);
+    describeGameEntry(entry, contextFromPlayerView(game.view), { only: 'player' }).map((line) => line.text);
 
   it('is one entry of a few lines in town, and ends when the view said', async () => {
     const before = await alice.client.getGame(tableId);
@@ -91,6 +83,8 @@ describe.each([
       expect(findRefereeData([JSON.stringify(entry)])).toEqual([]);
       const text = lines(entry, game);
       expect(text.length).toBeLessThanOrEqual(5);
+      expect(entry.rest_in_town).toBe(true);
+      expect(text).toContain('The party eats and drinks for 28 days.');
       expect(text.at(-1)).toMatch(/^The party rests until Day 29, \d\d:\d\d\.$/);
     }
   });
@@ -106,6 +100,7 @@ describe.each([
     const entry = (await rests(bob)).at(-1);
     if (entry === undefined) throw new Error('No entry.');
     expect(findRefereeData([JSON.stringify(entry)])).toEqual([]);
+    expect(entry).not.toHaveProperty('rest_in_town');
     const ended = entry.events.find((event) => event.event_type === 'rest_ended');
     expect(ended).toMatchObject({ days_asked: 28 });
     expect(ended).not.toMatchObject({ reason: 'completed' });

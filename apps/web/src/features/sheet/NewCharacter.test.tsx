@@ -3,13 +3,13 @@ import { BxvttProblemError } from '@bxvtt/shared/client';
 import type { Rejection, RecruitView } from '@bxvtt/shared/bxapi';
 import type { AdjustmentLimits, CommandResult, GameState } from '@bxvtt/shared/protocol';
 import { act, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
-import { useCompany } from '@/app';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { useCompany, useTableUi } from '@/app';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { renderWithTable } from '@/app/testing/renderWithTable';
 import limits from '../wizard/__fixtures__/adjustment-limits.json';
 import { gameEntry } from '../town/testKit';
-import { NewCharacter } from './NewCharacter';
+import { NewCharacter, NewCharacterOverlay } from './NewCharacter';
 import { PersonActions } from './PersonActions';
 
 const SCORES = limits.fighter_5.scores;
@@ -84,10 +84,48 @@ const withRecruit = (game: GameState, next: RecruitView | null): GameState => ({
   view: { ...game.view, town_recruit: next },
 });
 
+/** The button in the party column, and the dialog that the shell renders beside it. */
+function Town({ column = 'dock' }: { column?: string }) {
+  return (
+    <>
+      <main tabIndex={-1} />
+      <NewCharacter key={column} />
+      <NewCharacterOverlay />
+    </>
+  );
+}
+
+beforeEach(() => useTableUi.getState().reset());
+
 describe('Add a character', () => {
+  it('keeps what the person entered when the party column becomes a drawer, and gives focus back', async () => {
+    const { snapshot } = town({ town_recruit: recruit() });
+    const { user, rerender } = renderWithTable(<Town />, { snapshot });
+    await user.click(screen.getByRole('button', { name: 'Add a character' }));
+    await user.type(screen.getByRole('textbox', { name: /Name/ }), 'Una');
+    await user.click(screen.getByRole('radio', { name: 'Fighter' }));
+    // The column is rendered again in its new place, so the button that opened the dialog is gone.
+    rerender(<Town column="drawer" />);
+    expect(screen.getByRole('textbox', { name: /Name/ })).toHaveValue('Una');
+    expect(screen.getByRole('radio', { name: 'Fighter' })).toBeChecked();
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Add a character' })).toHaveFocus());
+  });
+
+  it('closes when the party sets out, and stays closed when it comes back', async () => {
+    const { snapshot, game } = town({ town_recruit: recruit() });
+    const { store, user } = renderWithTable(<Town />, { snapshot });
+    await user.click(screen.getByRole('button', { name: 'Add a character' }));
+    act(() => store.getState().receiveGame({ ...game, revision: game.revision + 1, mode: 'exploring' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    act(() => store.getState().receiveGame({ ...game, revision: game.revision + 2 }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
   it('rolls, and then sends the choices that the class asks for', async () => {
     const { snapshot, game } = town();
-    const { api, user } = renderWithTable(<NewCharacter />, { snapshot });
+    const { api, user } = renderWithTable(<Town />, { snapshot });
     await user.click(screen.getByRole('button', { name: 'Add a character' }));
     const dialog = screen.getByRole('dialog', { name: 'Add a character' });
     expect(dialog).toHaveAccessibleDescription('A new character arrives with coin and no gear.');
@@ -139,7 +177,7 @@ describe('Add a character', () => {
 
   it("opens on the scores that wait, and drops the class when a friend's roll replaces them", async () => {
     const { snapshot, game } = town({ town_recruit: recruit() });
-    const { store, user, api } = renderWithTable(<NewCharacter />, { snapshot });
+    const { store, user, api } = renderWithTable(<Town />, { snapshot });
     await user.click(screen.getByRole('button', { name: 'Add a character' }));
     await user.type(screen.getByRole('textbox', { name: /Name/ }), 'Una');
     await user.click(screen.getByRole('radio', { name: 'Fighter' }));
@@ -164,7 +202,7 @@ describe('Add a character', () => {
       town_roll_recruit_rejections: [FULL],
       town_enrol_recruit_rejections: { fighter: [FULL], magic_user: [FULL], dwarf: [FULL] },
     });
-    const { user } = renderWithTable(<NewCharacter />, { snapshot });
+    const { user } = renderWithTable(<Town />, { snapshot });
     await user.click(screen.getByRole('button', { name: 'Add a character' }));
     expect(screen.getByRole('radio', { name: 'Fighter' })).toBeDisabled();
     expect(screen.getByRole('radio', { name: 'Fighter' })).not.toHaveAccessibleDescription();
@@ -176,7 +214,7 @@ describe('Add a character', () => {
 
   it('is off with the reason of the game while nobody waits and nobody can come', () => {
     const { snapshot } = town({ town_roll_recruit_rejections: [FULL] });
-    renderWithTable(<NewCharacter />, { snapshot });
+    renderWithTable(<Town />, { snapshot });
     const add = screen.getByRole('button', { name: 'Add a character' });
     expect(add).toHaveAttribute('aria-disabled', 'true');
     expect(add).toHaveAccessibleDescription('The party is full.');
@@ -184,7 +222,7 @@ describe('Add a character', () => {
 
   it("says why the game refused, under the act's title", async () => {
     const { snapshot, game } = town();
-    const { api, user } = renderWithTable(<NewCharacter />, { snapshot });
+    const { api, user } = renderWithTable(<Town />, { snapshot });
     await user.click(screen.getByRole('button', { name: 'Add a character' }));
     api.sendCommand.mockResolvedValueOnce({ ...accepted(game), accepted: false, rejections: [FULL] });
     await user.click(screen.getByRole('button', { name: 'Roll ability scores' }));
@@ -194,7 +232,7 @@ describe('Add a character', () => {
 
   it('says that the game changed when a friend acted before the new character joined', async () => {
     const { snapshot, game } = town({ town_recruit: recruit() });
-    const { api, user } = renderWithTable(<NewCharacter />, { snapshot });
+    const { api, user } = renderWithTable(<Town />, { snapshot });
     await user.click(screen.getByRole('button', { name: 'Add a character' }));
     await user.type(screen.getByRole('textbox', { name: /Name/ }), 'Una');
     await user.click(screen.getByRole('radio', { name: 'Fighter' }));

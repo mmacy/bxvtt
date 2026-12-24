@@ -3599,6 +3599,9 @@ function roomLevelDetail(
 
 // Whole outcomes ---------------------------------------------------------------------------------------------
 
+/** The ends of a chase whose lines say that the party got away. */
+const ESCAPES: ReadonlySet<string> = new Set(['encounter.pursuit.escaped', 'encounter.pursuit.blocked']);
+
 export interface DescribeEventsOptions {
   /** Join an attack with the damage it dealt. Defaults to true. */
   mergeAttacks?: boolean;
@@ -3606,8 +3609,8 @@ export interface DescribeEventsOptions {
    * Drop lines that repeat what another line says: a `dead` condition that a death event repeats, a `turned`
    * condition that ends with the monster's defeat, a hit point report that states the same numbers as the
    * last report for that creature, and a change of the monsters' bearing that a later change in the same list
-   * replaces, so the list states the bearing the encounter ends up with, and an evasion that the encounter's end
-   * repeats. Defaults to true.
+   * replaces, so the list states the bearing the encounter ends up with, an evasion that the encounter's end
+   * repeats, and the end of an encounter that an escape from a chase already told. Defaults to true.
    */
   dropRedundant?: boolean;
   /** Collapse a run of wandering-monster checks that found nothing into one line. Defaults to true. */
@@ -3666,6 +3669,8 @@ export function isPlayerVisible(event: { visibility?: string }): boolean {
 
 type ProvisionsEvent = Extract<GameEvent, { event_type: 'provisions' }>;
 
+const eatsAndDrinks = (plural: boolean) => (plural ? 'eat and drink' : 'eats and drinks');
+
 /** A day's lines, and for a day that reads as one line of members who ate and drank, that line's subject. */
 interface DayLines {
   lines: EventLine[];
@@ -3682,6 +3687,8 @@ interface DayLines {
  *
  * @param run - The day's events.
  * @param ctx - The text context.
+ * In a rest in town the line counts no rations, because the town feeds whoever carries none.
+ *
  * @param daysRested - Whether the day is one of a rest of several. When everyone eats, such a day doesn't say who shared,
  *   because the same member shares on each of them.
  */
@@ -3723,7 +3730,11 @@ function describeDay(run: readonly ProvisionsEvent[], ctx: TextContext, daysRest
     if (food === 'short') push(ids, 'food', (plural) => `${plural ? 'have' : 'has'} no food for the day`);
     if (water === 'short') push(ids, 'water', (plural) => `${plural ? 'have' : 'has'} no water for the day`);
     if (food === 'ate' && water === 'ate')
-      push(ids, 'food', (plural) => `${plural ? 'eat and drink' : 'eats and drinks'} the day's rations`);
+      push(
+        ids,
+        'food',
+        (plural) => eatsAndDrinks(plural) + (ctx.restInTown === true ? '' : " the day's rations"),
+      );
     else if (food === 'ate') push(ids, 'food', (plural) => `${plural ? 'eat' : 'eats'} the day's food`);
     else if (water === 'ate')
       push(ids, 'water', (plural) => `${plural ? 'drink' : 'drinks'} the day's water`);
@@ -3795,6 +3806,7 @@ export function describeEvents(
   const daysRested =
     entry.some((event) => event.event_type === 'rest_ended') ||
     entry.filter((event) => event.event_type === 'rested').length > 1;
+  const escaped = entry.some((event) => event.event_type === 'pursuit' && ESCAPES.has(event.code));
   const messageOption = (index: number): { message?: string } => {
     const message = messages[index];
     return message === undefined ? {} : { message };
@@ -3831,6 +3843,9 @@ export function describeEvents(
       event.code === 'encounter.evasion.succeeded' &&
       list.some((other) => other.event_type === 'encounter_ended' && other.outcome === 'evaded')
     )
+      continue;
+    // An escape from a chase already says that the encounter is over.
+    if (dropRedundant && event.event_type === 'encounter_ended' && event.outcome === 'escaped' && escaped)
       continue;
     const learned = contextAt(index);
     // A condition that ends on a dead creature has no line: the death already said what happened (spec F-25,
@@ -4100,8 +4115,9 @@ export function describeEvents(
         ) {
           // Ordinary days in a row read as one line: "The party eats and drinks 3 days' rations."
           const days: number = ordinaryDays.days + 1;
-          const verb = ordinary.plural ? 'eat and drink' : 'eats and drinks';
-          const joined: EventLine = { ...last, text: `${ordinary.who} ${verb} ${days} days' rations.` };
+          const meals = learned.restInTown === true ? `for ${days} days` : `${days} days' rations`;
+          const text = `${ordinary.who} ${eatsAndDrinks(ordinary.plural)} ${meals}.`;
+          const joined: EventLine = { ...last, text };
           lines[at] = joined;
           ordinaryDays = { line: joined, days, who: ordinary.who, plural: ordinary.plural };
           continue;
@@ -4351,6 +4367,8 @@ export interface GameEntryLike {
   start_hour?: number | null;
   /** The confused members whose turns the session played in the command. */
   confused_turns?: readonly string[];
+  /** Whether the command was a rest in town. */
+  rest_in_town?: boolean;
 }
 
 /**
@@ -4380,6 +4398,7 @@ export function describeGameEntry(
     // An entry names the groups it recorded, and never those of a later encounter the context also knows.
     ...(entry.names === undefined ? {} : { audienceGroups: Object.keys(entry.names.groups ?? {}) }),
     ...(stance === undefined ? {} : { stance }),
+    restInTown: entry.rest_in_town === true,
   };
   const counts = options.groupCounts ?? entryGroupCounts(entry.names);
   const described = describeEvents(entry.events, context, {

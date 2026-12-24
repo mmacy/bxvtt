@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { isProblem } from '@bxvtt/shared/client';
 import type { BxvttProblemError } from '@bxvtt/shared/client';
 import type { AdventureDocument, Health } from '@bxvtt/shared/protocol';
@@ -153,6 +153,7 @@ describe('what bxvtt deletes in bxapi', () => {
        SELECT 'adv_gone', table_id, info_json, uploaded_by, uploaded_at, source, unread FROM adventures WHERE id = ?`,
       id,
     );
+    const warn = vi.spyOn(server.server.ctx.log, 'warn');
     await server.server.ctx.janitor.sweep();
     const stored = new Map(
       db
@@ -161,6 +162,13 @@ describe('what bxvtt deletes in bxapi', () => {
     );
     expect(stored.get(id)).toEqual(info);
     expect(stored.get('adv_gone')).not.toHaveProperty('size');
+    // The cleanup comes back every hour, and the log names the adventure once.
+    await server.server.ctx.janitor.sweep();
+    const lines = warn.mock.calls.filter(
+      ([about]) => (about as { adventure?: string }).adventure === 'adv_gone',
+    );
+    expect(lines).toHaveLength(1);
+    warn.mockRestore();
   });
 });
 

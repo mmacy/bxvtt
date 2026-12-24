@@ -40,7 +40,7 @@ export function useRest(): {
       if (result.status === 'accepted') {
         const { events, messages, game } = result.result;
         // The clock after the rest, so the text says when it ended, as the story does.
-        const after = { ...ctx, entryRounds: game.view.clock_rounds };
+        const after = { ...ctx, entryRounds: game.view.clock_rounds, restInTown: ctx.mode === 'town' };
         return { ok: true, outcome: outcomeText(events, messages, after, false) };
       }
       return { ok: false, message: result.status === 'conflict' ? null : result.message };

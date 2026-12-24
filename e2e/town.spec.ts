@@ -341,11 +341,11 @@ test.describe('town', () => {
       await expect(page.getByRole('banner').getByText('Exploring')).toBeVisible({ timeout: 20_000 });
       await expect(page.getByRole('application', { name: /^Dungeon map/ })).toBeVisible();
     }
-    // The day's rest reads in a few lines: one for the rations, none for members who regain nothing (R-505).
+    // The day's rest reads in a few lines: one for the food, none for members who regain nothing (R-505).
     await openStory(alice.page);
     await expect(alice.page.getByRole('region', { name: 'Story' })).toBeVisible();
     const lines = (await readFeedLines(alice.page)).join('\n');
-    expect(lines).toContain("The party eats and drinks the day's rations.");
+    expect(lines).toContain('The party eats and drinks.');
     expect(lines).not.toContain('regains no hit points');
     expect(lines).not.toContain("eats the day's food");
   });

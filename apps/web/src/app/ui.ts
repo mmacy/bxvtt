@@ -89,6 +89,10 @@ export interface TableUiState {
   /** Brings the journal into view. */
   readJournal: () => void;
 
+  /** Whether the dialog that adds a character is open, in the town of a game with no referee. */
+  newCharacterOpen: boolean;
+  setNewCharacterOpen: (open: boolean) => void;
+
   paletteOpen: boolean;
   setPaletteOpen: (open: boolean) => void;
 
@@ -113,6 +117,7 @@ const CLOSED = {
   settingsTab: 'table',
   seatsOpen: false,
   shortcutsOpen: false,
+  newCharacterOpen: false,
   paletteOpen: false,
   inviteOpen: false,
 } as const;
@@ -144,6 +149,7 @@ export const useTableUi = create<TableUiState>()((set) => ({
   setSettingsTab: (tab) => set({ settingsTab: tab }),
   setSeatsOpen: (open) => set({ seatsOpen: open }),
   setShortcutsOpen: (open) => set({ shortcutsOpen: open }),
+  setNewCharacterOpen: (open) => set({ newCharacterOpen: open }),
   setPaletteOpen: (open) => set({ paletteOpen: open }),
   setInviteOpen: (open) => set({ inviteOpen: open }),
   reset: () => set({ ...CLOSED }),

@@ -14,6 +14,9 @@ is copied.
 It skips a database file that doesn't exist yet, such as on the first start. When the newest copy in DIR is younger
 than --min-interval, it copies nothing. It keeps the --keep newest copies and the newest copy of each of the last
 --keep-days days, so a unit that restarts again and again can't push out every copy from before the trouble started.
+
+A copy gets its timestamp for a name once it is whole. When a copy fails, such as on a full disk, the command removes
+what it wrote and exits with an error.
 """
 
 import argparse
@@ -28,6 +31,8 @@ from pathlib import Path
 from bxapi_files import NEW_NAME, OLD_NAME, has_new_play, read_record
 
 _STAMP = "%Y%m%dT%H%M%SZ"
+_PARTIAL = ".partial"
+_LEFTOVER_AGE = 3600
 
 
 def _copies(dest: Path) -> list[Path]:
@@ -41,6 +46,26 @@ def _copies(dest: Path) -> list[Path]:
         if path.is_dir():
             found.append(path)
     return sorted(found, key=lambda path: path.name)
+
+
+def _remove_leftovers(dest: Path) -> None:
+    """Remove the unfinished copies of runs that were killed. One that changed in the last hour can still be running."""
+    for path in dest.glob(f".*{_PARTIAL}"):
+        # Another run might have removed or renamed it already.
+        with contextlib.suppress(FileNotFoundError):
+            changed = max(each.stat().st_mtime for each in [path, *path.iterdir()])
+            if time.time() - changed > _LEFTOVER_AGE:
+                shutil.rmtree(path, ignore_errors=True)
+
+
+def _copy_database(source: Path, copy: Path) -> None:
+    """Copy one SQLite database with the online backup, readable by its owner alone."""
+    with (
+        contextlib.closing(sqlite3.connect(f"file:{source}?mode=ro", uri=True)) as src,
+        contextlib.closing(sqlite3.connect(copy)) as dst,
+    ):
+        src.backup(dst)
+    copy.chmod(0o600)
 
 
 def _is_done_with(old: Path, new: Path) -> bool:
@@ -93,21 +118,24 @@ def main() -> int:
         print("bxvtt-backup: no database exists yet, so nothing was copied.")
         return 0
 
+    _remove_leftovers(args.dest)
     target = args.dest / datetime.now(UTC).strftime(_STAMP)
+    partial = args.dest / f".{target.name}{_PARTIAL}"
     try:
-        target.mkdir(mode=0o700)
+        partial.mkdir(mode=0o700)
     except FileExistsError:
-        print(f"bxvtt-backup: another run made {target.name} this second, so nothing was copied.")
+        print(f"bxvtt-backup: another run is making {target.name}, so nothing was copied.")
         return 0
+    try:
+        for source in sources:
+            _copy_database(source, partial / source.name)
+        # The name changes once every database is whole, so a run that fails or is killed leaves nothing that counts.
+        partial.rename(target)
+    except BaseException:
+        shutil.rmtree(partial, ignore_errors=True)
+        raise
     for source in sources:
-        copy = target / source.name
-        with (
-            contextlib.closing(sqlite3.connect(f"file:{source}?mode=ro", uri=True)) as src,
-            contextlib.closing(sqlite3.connect(copy)) as dst,
-        ):
-            src.backup(dst)
-        copy.chmod(0o600)
-        print(f"bxvtt-backup: copied {source} to {copy}.")
+        print(f"bxvtt-backup: copied {source} to {target / source.name}.")
 
     copies = _copies(args.dest)
     keep = set(copies[-args.keep :]) if args.keep > 0 else set()

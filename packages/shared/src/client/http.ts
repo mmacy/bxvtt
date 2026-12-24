@@ -1166,7 +1166,8 @@ export class BxvttClient {
   }
 
   /**
-   * Renames a character that the user plays on the roster of a game with no referee. It works until the game starts.
+   * Renames a character on the roster of a game with no referee: the user's own stored character, or a ready-made one that
+   * they play. It works until the game starts.
    *
    * @param tableId - The table ID.
    * @param entryId - The roster entry ID.

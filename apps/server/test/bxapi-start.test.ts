@@ -175,6 +175,44 @@ const backup = (data: string): string[] => {
   return copy === undefined ? [] : readdirSync(join(dest, copy)).sort();
 };
 
+describe('a backup that fails', () => {
+  it('leaves no copy that counts as the newest, so the next run copies again', () => {
+    const data = mkdtempSync(join(root, 'data-'));
+    const dest = mkdtempSync(join(root, 'backups-'));
+    const run = () =>
+      spawnSync(
+        'python3',
+        [join(deploy, 'bxvtt-backup.py'), '--dest', dest, join(data, 'bxvtt.db'), join(data, OLD)],
+        { env: { ...process.env, PYTHONDONTWRITEBYTECODE: '1' }, encoding: 'utf8' },
+      );
+    const good = (name: string) => {
+      const db = new DatabaseSync(join(data, name));
+      db.exec('CREATE TABLE games (id TEXT)');
+      db.close();
+    };
+    good('bxvtt.db');
+    // The first database is copied before SQLite fails on the second, as it does when the disk is full.
+    writeFileSync(join(data, OLD), 'x'.repeat(8192));
+    // A run that was killed two hours ago left its files, and another run has just started.
+    const [stale, busy] = ['.20260101T000000Z.partial', '.20260101T020000Z.partial'];
+    for (const name of [stale, busy]) mkdirSync(join(dest, name));
+    const old = new Date(Date.now() - 2 * 3_600_000);
+    utimesSync(join(dest, stale), old, old);
+    expect(run().status).not.toBe(0);
+    expect(readdirSync(dest)).toEqual([busy]);
+
+    rmSync(join(data, OLD));
+    good(OLD);
+    const again = run();
+    expect(again.stderr).toBe('');
+    expect(again.status).toBe(0);
+    const [copy, ...others] = readdirSync(dest).filter((name) => name !== busy);
+    expect(others).toEqual([]);
+    expect(copy).toMatch(/^\d{8}T\d{6}Z$/);
+    expect(readdirSync(join(dest, copy ?? '')).sort()).toEqual(['bxapi.db', 'bxvtt.db']);
+  });
+});
+
 describe.skipIf(BXAPI_BIN === '' || BXAPI_PREVIOUS_BIN === '')('the start of the bxapi image', () => {
   it('starts on a new server, and starts again', async () => {
     const data = dataDirectory();

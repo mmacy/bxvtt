@@ -2,7 +2,7 @@
  * The party's encounter commands, shared by the encounter panel, its keys, and the item actions in the action bar, so
  * all of them have the same permissions.
  */
-import type { FeedEntry, Member } from '@bxvtt/shared/protocol';
+import { COMMAND_TIME_LIMIT_MS, type FeedEntry, type Member } from '@bxvtt/shared/protocol';
 import { useMemo } from 'react';
 import {
   useAway,
@@ -150,6 +150,9 @@ export interface Evasion {
 /** Runs on until the chase ends, or until something changes that the party may want to answer. */
 const RUN_ON = { command_type: 'wait', until_pursuit_ends: true } as const;
 
+/** No choice shows while the party flees, so an answer that never comes gives them back after a while. */
+const FLIGHT = { timeLimitMs: COMMAND_TIME_LIMIT_MS } as const;
+
 export interface EncounterCommands {
   pursuit: boolean;
   /** Permission for each party command, with a reason to show when it is refused. */
@@ -209,18 +212,18 @@ export function useEncounterCommands(): EncounterCommands {
         if (friendToAsk(ctx, 'parley', speakerId) === null) void send(order);
         else void ask(order);
       },
-      wait: () => void send(pursuit ? RUN_ON : { command_type: 'wait' }),
+      wait: () => void (pursuit ? send(RUN_ON, FLIGHT) : send({ command_type: 'wait' })),
       flee: (evasion: Evasion) => {
         const flight = async () => {
           setFlight(true);
           try {
-            const fled = await send({ command_type: 'evade', ...evasion });
+            const fled = await send({ command_type: 'evade', ...evasion }, FLIGHT);
             // A refusal, or a friend who acted first, starts no chase of this person's. Nor does a flight that nobody follows.
             if (fled.status !== 'accepted') return;
             const { mode, view, session_id, revision } = fled.result.game;
             // The running belongs to this flight alone, so it's dropped once a friend has acted or a save is back.
             if (mode === 'encounter' && view.encounter?.pursuit_gap_feet != null)
-              await send(RUN_ON, { after: { session_id, revision } });
+              await send(RUN_ON, { ...FLIGHT, after: { session_id, revision } });
           } finally {
             setFlight(false);
           }

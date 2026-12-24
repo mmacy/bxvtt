@@ -435,8 +435,9 @@ export type SetRosterPlayerRequest = z.infer<typeof SetRosterPlayerRequest>;
 
 /**
  * Body of `PUT /api/tables/{table_id}/roster/{entry_id}/name`: a new name for a character on the roster of a
- * `no_referee` game that hasn't started. Only the person who plays the character may send it. A `refereed` table has no
- * such route and answers `404 not_found`.
+ * `no_referee` game that hasn't started. Only the owner of a stored character may send it, whoever plays the character. A
+ * ready-made character has no owner, so the person who plays it may. A `refereed` table has no such route and answers
+ * `404 not_found`.
  */
 export const RenameRosterEntryRequest = z.strictObject({
   name: displayString(LIMITS.characterName),

@@ -60,6 +60,12 @@ export const RESOLVE_ROUND = 'resolve_battle_round';
 export const RECRUIT_COMMANDS: ReadonlySet<string> = new Set(['roll_recruit', 'enrol_recruit']);
 
 /**
+ * How long a command may take, in milliseconds. The server waits this long for each request to the game service, and the
+ * browser this long for the answer to a command that keeps the person's choices off the screen.
+ */
+export const COMMAND_TIME_LIMIT_MS = 15_000;
+
+/**
  * The town commands that only a game with no referee has. At a table with a referee, the referee adds and removes members
  * with commands of their own, so the server refuses these from a player.
  */

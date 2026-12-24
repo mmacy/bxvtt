@@ -180,6 +180,8 @@ A feed entry also records the levels its events name and the places its command 
 
 A feed entry also records the members whose turns the session played because of confusion, in `confused_turns`. The players' copies of `tactical_turn` events look the same whether a person or the session gave a turn, so the feed and the playback couldn't tell them apart. The server works them out in `confusedTurnsPlayed` in `apps/server/src/game/tactical.ts`. It takes each member whose turn ended in the command, who was confused and able to act as that turn began, and whom the referee view's round doesn't list as freed by the saving throw. The member whom the command names never counts. The conditions come from the player view before the command and from the events that add or remove one. The players already see each saving throw and who is confused, so the field tells them nothing new.
 
+The entry of a rest that began in town has `rest_in_town: true`. In town the party eats the rations it has, and the town feeds everyone else, so the story says how many days the party ate for and counts no rations. The events of a rest are the same in town and in a dungeon, so the server records the difference from the game's mode before the command.
+
 A feed entry whose players' events start a battle or report a member's hit points also records each party member's current and maximum hit points from the player view before the command, in `hit_points_before`. The players' events state a member's hit points only after each change, so the battle board starts from these and sets each member's hit points from each `hit_points_reported` event in order to play back a free round that the monsters took in the same command. The monsters' account starts from them too, and counts what a member lost between two reports, so damage past 0 doesn't count as hit points lost. The maximum matters because a level drain in that round lowers it. Both copies of the entry carry the same values, so a browser that opens the table after the command plays the round from them too.
 
 A player's `take_treasure`, `inspect_treasure`, or `remove_treasure_trap` must name a `feature:` handle or `pile` for dropped goods, and a player's `use_feature` must name a `feature:` handle. The server answers any other `feature_id` from a player with `exploration.feature.unknown` and doesn't call `bxapi`. In the same way, it answers a `use_id` that isn't a `use:` handle with `exploration.feature.use_unknown`. The check exists because raw authored feature IDs still reach players in trap and search events and in `PlayerView.emptied_caches` ([osrlib-python#322](https://github.com/mmacy/osrlib-python/issues/322)), and a raw ID must not work as a way to test whether a hidden cache exists. A referee's tools send the same handles, which the referee state maps from each raw feature reference in `RefereeState.feature_handles`. `osrlib` refuses a hidden or guessed cache with `exploration.feature.unknown` and an emptied one with `exploration.feature.emptied`.
@@ -438,7 +440,7 @@ The kits and names in `@bxvtt/shared/creation` are for characters that a person 
 
 The server makes the characters under the table's lock and sends the table once. `bxapi` stores all of them or none, so a failure leaves the party as it was. To replace characters, the server makes the new ones before it deletes the old ones.
 
-A character's player can rename them until the adventure begins. The server renames the character in `bxapi` and in `characters`. The game copies its characters when it starts, so it refuses a new name after that.
+The owner of a stored character can rename them until the adventure begins, whoever plays the character. A ready-made character has no owner, so the person who plays them can. The server renames the character in `bxapi` and in `characters`. The game copies its characters when it starts, so it refuses a new name after that.
 
 A ready-made character belongs to its game. Its row in `characters` has the game's ID in `table_id`, a column that database layout version 18 adds, with these effects:
 
@@ -500,7 +502,7 @@ The person who adds an adventure might play it, so the server sends them only wh
 
 - **An added file or a rolled dungeon:** `bxapi` reviews the document when it stores it, so the response already has the verdict.
 - **Any other adventure:** a request for the list or the adventure gets the stored verdict. When there is none, or another version of the engine made it, the server asks `bxapi` after it answers, for one adventure at a time, and a later request gets the new verdict. An update of the engine therefore starts no burst of requests.
-- **A review that fails:** the server stores nothing and doesn't ask again for 10 minutes. When `bxapi` no longer has the adventure, the server never asks again.
+- **A review that fails:** the server stores nothing and doesn't ask again for 10 minutes. When `bxapi` no longer has the adventure, the server doesn't ask again until it restarts. The server remembers this only in memory, because a host can restore a backup of `bxapi`'s database that has the adventure.
 
 The review depends on `combat_mode`, so the server stores a result for each mode. `TableStore.newGameSettings` returns the mode that the reader's next game starts in, which comes from their default settings.
 

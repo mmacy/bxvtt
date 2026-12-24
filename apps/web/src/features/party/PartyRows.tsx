@@ -1,6 +1,6 @@
 import type { Member, RosterEntry } from '@bxvtt/shared/protocol';
 import { useState, type ReactNode } from 'react';
-import { getApi, useMembers, useTableDetail, useTableUser } from '@/app';
+import { getApi, useMembers, useMyCharacters, useTableDetail, useTableUser } from '@/app';
 import { CreationRulesMark, useMarchingOrder, useTableRequest } from '@/features/lobby';
 import { StoredCharacterCard } from '@/features/sheet';
 import { DropdownMenu, IconButton, PlayerChip, Skeleton, toast, type MenuEntry } from '@/ui';
@@ -28,11 +28,17 @@ function PartyRow({
   const members = useMembers();
   const me = useTableUser()?.id ?? null;
   const request = useTableRequest();
+  const myCharacters = useMyCharacters();
   const [sheetOpen, setSheetOpen] = useState(false);
   const [renaming, setRenaming] = useState(false);
   if (table === null) return null;
   const player = playerOf(entry, members);
   const mine = player !== null && player.user_id === me;
+  // A stored character is its owner's to rename, whoever plays it. A character that the game rolled is its player's.
+  const mayRename =
+    entry.ready_made === true
+      ? mine
+      : (myCharacters.items?.some((each) => each.id === entry.character_id) ?? false);
 
   const remove = () =>
     request(() => getApi().removeFromRoster(table.id, entry.id), {
@@ -55,29 +61,28 @@ function PartyRow({
   const items: MenuEntry[] = [{ label: 'Open sheet', icon: 'eye', onSelect: () => setSheetOpen(true) }];
   if (player === null && me !== null)
     items.push({ label: 'Play this character', icon: 'user', onSelect: () => void take(me) });
-  if (mayChange(entry, members, me)) {
-    if (entry.ready_made === true)
-      items.push({
-        label: 'Roll another',
-        icon: 'dice',
-        disabled: rolling !== null,
-        onSelect: onRollAnother,
-      });
-    if (mine) {
-      items.push({ label: 'Rename', icon: 'edit', onSelect: () => setRenaming(true) });
-      for (const friend of members)
-        if (friend.user_id !== me)
-          items.push({
-            label: `Give to ${friend.name}`,
-            icon: 'user',
-            onSelect: () => void give(friend),
-          });
-    }
+  const changeable = mayChange(entry, members, me);
+  if (changeable && entry.ready_made === true)
+    items.push({
+      label: 'Roll another',
+      icon: 'dice',
+      disabled: rolling !== null,
+      onSelect: onRollAnother,
+    });
+  if (mayRename) items.push({ label: 'Rename', icon: 'edit', onSelect: () => setRenaming(true) });
+  if (mine)
+    for (const friend of members)
+      if (friend.user_id !== me)
+        items.push({
+          label: `Give to ${friend.name}`,
+          icon: 'user',
+          onSelect: () => void give(friend),
+        });
+  if (changeable)
     items.push(
       { type: 'separator' },
       { label: 'Remove from party', icon: 'close', danger: true, onSelect: () => void remove() },
     );
-  }
 
   const chip =
     player === null ? (

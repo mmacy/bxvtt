@@ -44,6 +44,10 @@ for (const line of describeEvents(outcome.events, ctx, { messages: outcome.messa
 
 In a battle on a grid, the session plays the turn of a confused member who doesn't make the round's saving throw. The events of that turn don't say so. A feed entry lists the members in `confused_turns`, and `describeGameEntry` opens each of their turns with a line: "Wren acts in confusion." or "Wren is confused and does nothing." When you call `describeEvents` yourself, pass `confusedTurns(events, entry.confused_turns)` as the option `confusedTurns`. Without it, the turns have no line of their own.
 
+### A rest in town
+
+The events of a rest are the same in town and in a dungeon. A feed entry has `rest_in_town` when the rest began in town, and `describeGameEntry` then counts no rations: "The party eats and drinks for 28 days." When you call `describeEvents` yourself, set `restInTown` in the context.
+
 ### Refused dice
 
 `diceIssueText(issue)` words an entry of a `validation_error` problem's `errors` that's about dice, from its `type` and `ctx`: "These dice can roll 5,999,994, and the limit is 1,000,000." It returns `null` for any other error. The entry's `path` names the field to show the sentence on.

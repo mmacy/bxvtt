@@ -3,6 +3,7 @@ import {
   contextFromPlayerView,
   describeEvent,
   describeEvents,
+  describeGameEntry,
   emptyContext,
   type LooseEvent,
   type TextContext,
@@ -63,6 +64,29 @@ describe('osrlib 2.30.0 shared rations in the feed', () => {
       "Wren shares the day's food with Osric and Tamsin.",
     ]);
     expect(lines[1]?.actorIds).toEqual(['character-0001', 'character-0002', 'character-0003']);
+  });
+
+  it('counts no rations in a rest in town, where the town feeds whoever has none', () => {
+    const ids = ['character-0001', 'character-0002', 'character-0003'];
+    const day = ids.flatMap((id) => [meal(id, 'food'), meal(id, 'water')]).map(event);
+    const read = (events: LooseEvent[], rest_in_town?: boolean) =>
+      describeGameEntry(
+        { command_type: 'rest', events, ...(rest_in_town ? { rest_in_town } : {}) },
+        context(),
+      ).map((line) => line.text);
+    expect(read(day, true)).toEqual(['The party eats and drinks.']);
+    expect(read([...day, ...day, ...day], true)).toEqual(['The party eats and drinks for 3 days.']);
+    expect(read(day)).toEqual(["The party eats and drinks the day's rations."]);
+    expect(read([...day, ...day, ...day])).toEqual(["The party eats and drinks 3 days' rations."]);
+    const two = ids
+      .slice(0, 2)
+      .flatMap((id) => [meal(id, 'food'), meal(id, 'water')])
+      .map(event);
+    // Tamsin is here and doesn't eat, so the line names those who do.
+    const ctx = { ...context(), notEating: ids, restInTown: true };
+    expect(describeEvents([...two, ...two], ctx).map((line) => line.text)).toEqual([
+      'Wren and Osric eat and drink for 2 days.',
+    ]);
   });
 
   it('names the givers in marching order', () => {

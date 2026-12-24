@@ -29,7 +29,6 @@ import {
   memberClassName,
   rowDescription,
   useCanSend,
-  useCombatStage,
   useShownGame,
   useCompany,
   useGameMode,
@@ -109,8 +108,7 @@ export function PartyPanel() {
   const location = usePartyLocation();
   // While the board plays a round, the panel shows each member at the beat on screen, so nobody shows dead before the
   // blow that kills them lands.
-  const { view, referee } = useShownGame();
-  const memberStates = useCombatStage((st) => st.memberStates);
+  const { view, referee, states: memberStates } = useShownGame();
   const seats = useSeats();
   const company = useCompany(view === null ? undefined : { view, seats });
   const party = useMemo(() => view?.party ?? [], [view]);

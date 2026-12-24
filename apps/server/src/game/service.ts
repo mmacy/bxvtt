@@ -2055,6 +2055,7 @@ export class GameService {
       live.view,
     );
     const confusedTurnsField = confusedTurns.length === 0 ? {} : { confused_turns: confusedTurns };
+    const restField = meta.commandType === 'rest' && previousMode === 'town' ? { rest_in_town: true } : {};
     if (actorId !== null) this.ctx.away.memberActed(live.tableId, actorId);
     const standInField = {
       ...(meta.forUserId == null ? {} : { for_user_id: meta.forUserId }),
@@ -2086,6 +2087,7 @@ export class GameService {
         ...arrivalField,
         ...hitPointsField,
         ...confusedTurnsField,
+        ...restField,
         ...standInField,
       },
       referee: {
@@ -2113,6 +2115,7 @@ export class GameService {
         ...arrivalField,
         ...hitPointsField,
         ...confusedTurnsField,
+        ...restField,
       },
     });
     if (actsForParty(meta.commandType, meta.class) && meta.userId !== null)

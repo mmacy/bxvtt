@@ -7,6 +7,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { BxvttClient } from '@bxvtt/shared/client';
 import type { AdventureCheck } from '@bxvtt/shared/protocol';
 import { ListedAdventure, PlayableAdventure } from '@bxvtt/shared/protocol';
+import { AdventureChecks } from '../src/adventure-checks';
 import { BxapiProblem, BxapiUnreachable } from '../src/bxapi';
 import { checkHealth } from '../src/health';
 import type { TestServer, TestUser } from './helpers';
@@ -250,7 +251,7 @@ describe('the check of an adventure', () => {
     expect(await read(id)).toBeNull();
   });
 
-  it('never asks again about an adventure that the game service no longer has', async () => {
+  it('asks no more about an adventure that the game service no longer has, until bxvtt restarts', async () => {
     const { id } = await add(unfinishable('Gone'));
     forget(id);
     const problem = { code: 'not_found', detail: 'No such adventure.', status: 404 };
@@ -267,6 +268,13 @@ describe('the check of an adventure', () => {
       engine.version = version;
     }
     expect(asked).toHaveLength(1);
+    expect(stored(id)).toBeUndefined();
+    // The host has put back a copy of the game service's database that has the adventure.
+    vi.mocked(server.server.ctx.bxapi.get).mockRestore();
+    const restarted = new AdventureChecks(server.server.ctx);
+    expect(restarted.read(id, 'abstract')).toBeNull();
+    await restarted.settled();
+    expect(restarted.read(id, 'abstract')).toEqual({ verdict: 'unfinishable' });
   });
 
   it('keeps nothing of an adventure that its owner removes during the check, and checks the same file again', async () => {
@@ -296,15 +304,14 @@ describe('the check of an adventure', () => {
     const { ctx } = server.server;
     const { id } = await add(unfinishable('Full disk'));
     forget(id);
-    const problem = { code: 'not_found', detail: 'No such adventure.', status: 404 };
-    reviews(() => Promise.reject(new BxapiProblem(404, problem, null)));
     const run = vi.spyOn(ctx.db, 'run').mockImplementation(() => {
       throw new Error('database or disk is full');
     });
     checks().read(id, 'abstract');
     await checks().settled();
     run.mockRestore();
-    vi.mocked(ctx.bxapi.get).mockRestore();
+    const later = ctx.config.clock.now() + 11 * 60_000;
+    vi.spyOn(ctx.config.clock, 'now').mockReturnValue(later);
     expect(await read(id)).toBeNull();
     await checks().settled();
     expect(await read(id)).toEqual({ verdict: 'unfinishable' });

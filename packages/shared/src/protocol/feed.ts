@@ -295,6 +295,12 @@ export const GameEntry = FeedEntryBase.extend({
    */
   confused_turns: z.array(z.string()).optional(),
   /**
+   * `true` when the command was a rest that began in town. The events of a rest are the same in town and in a dungeon, so
+   * the server records it, and `describeGameEntry` then counts no rations. Missing on every other entry, and on every
+   * entry written before the server recorded it. Both copies of an entry carry the same value.
+   */
+  rest_in_town: z.boolean().optional(),
+  /**
    * The places the command put on the party's map for the first time, with their names and texts as the player
    * view after the command showed them. See {@link Arrival}. Missing on an entry whose command reached no new
    * place, and on every entry written before the server recorded arrivals, which the server doesn't fill in. Both

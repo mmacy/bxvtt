@@ -476,7 +476,21 @@ describe('a new name', () => {
     bobs.close();
   });
 
-  it("comes from the character's player alone", async () => {
+  it('comes from the owner of a stored character alone, whoever plays it', async () => {
+    const { id } = await gather();
+    const wren = await createCharacter(alice, 'Wren', 'fighter', 21, id);
+    const entry = (await alice.client.addToRoster(id, wren.id)).roster[0]?.id ?? '';
+    const rename = (user: TestUser, name: string) => outcome(user.client.renameRosterEntry(id, entry, name));
+    expect(await rename(bob, 'Maud')).toBe('forbidden: Alice plays Wren.');
+    await alice.client.setRosterPlayer(id, entry, bob.id);
+    expect(await rename(bob, 'Maud')).toBe('forbidden: Bob plays Wren.');
+    expect((await alice.client.getCharacter(wren.id)).name).toBe('Wren');
+    expect((await alice.client.renameRosterEntry(id, entry, 'Edda')).roster[0]?.name).toBe('Edda');
+    await bob.client.leaveTable(id);
+    expect((await alice.client.renameRosterEntry(id, entry, 'Maud')).roster[0]?.name).toBe('Maud');
+  });
+
+  it("comes from a ready-made character's player alone", async () => {
     const { id } = await gather();
     const [entry] = (await alice.client.rollParty(id, { size: 1, seed: SEED })).roster;
     const rename = (user: TestUser) => outcome(user.client.renameRosterEntry(id, entry?.id ?? '', 'Maud'));

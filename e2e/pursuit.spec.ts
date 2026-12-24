@@ -51,6 +51,7 @@ test('a chase at equal speed takes one flight, from Flee to its end', async ({ c
   await expect(story(page).getByText(/^The chase goes on, .* 29 times$/)).toHaveCount(1);
   await expect(story(page).getByText(/exhausted/)).toHaveText('The party is exhausted from running.');
   await expect(story(page).getByText(/^The party escapes the chase/)).toHaveCount(1);
+  await expect(story(page)).not.toContainText('The encounter ends');
   await page.screenshot({ path: test.info().outputPath('after.png') });
 });
 

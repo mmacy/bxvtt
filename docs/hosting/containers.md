@@ -137,6 +137,8 @@ To see whether bxapi reached the limit, run `journalctl --user -u bxvtt-bxapi` a
 
 Each container's unit copies both databases into `backups/` before the container starts, so you have a copy from before every update and every restart. It skips the copy when the newest one is less than 10 minutes old. It keeps the 20 newest copies and the newest copy from each of the last 30 days. The copy uses SQLite's online backup, so each file is consistent while the other server is running, but the two files can be a few seconds apart.
 
+When a copy fails, such as on a full disk, the backup removes what it wrote and the container doesn't start. Free some space, and then start the container again.
+
 The copies are on the same disk as the databases. To survive a disk failure, copy `backups/` to another machine on a schedule.
 
 To restore a copy:

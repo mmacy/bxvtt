@@ -7,7 +7,7 @@
  * notice. A client sends one command at a time per table. A deliberate action that arrives while another is in
  * flight waits its turn, and a repeatable input such as a held key is dropped instead.
  */
-import { isProblem } from '@bxvtt/shared/client';
+import { BxvttProblemError, isProblem } from '@bxvtt/shared/client';
 import type { RecruitView } from '@bxvtt/shared/bxapi';
 import type {
   ActedFirst,
@@ -69,6 +69,12 @@ export interface SendOptions {
    * what is no longer so.
    */
   after?: Pick<GameState, 'session_id' | 'revision'>;
+  /**
+   * How long to wait for the answer once the command is sent, in milliseconds. Then `send` gives the error of a server
+   * that doesn't respond. The server may still have applied the command, and the new state then comes on the table's
+   * connection. Without it, `send` waits as long as the browser does.
+   */
+  timeLimitMs?: number;
 }
 
 /** Why the client didn't send a command. */
@@ -288,6 +294,7 @@ interface Waiting {
   walk: WalkStep | undefined;
   questionId: string | undefined;
   after: SendOptions['after'];
+  timeLimitMs: number | undefined;
   situation: Situation;
   queuedAt: number;
   ctx: { current: TextContext };
@@ -332,6 +339,32 @@ async function agreeToOrder(tableId: string, questionId: string): Promise<Comman
   return result;
 }
 
+/** The answer to a request, or the error of a server that doesn't respond when none has come within the limit. */
+async function answerWithin<T>(request: Promise<T>, limitMs: number | undefined): Promise<T> {
+  if (limitMs === undefined) return request;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(
+      () =>
+        reject(
+          new BxvttProblemError({
+            type: 'about:blank',
+            title: 'Service Unavailable',
+            status: 503,
+            code: 'server_unavailable',
+            detail: 'The server gave no answer in time.',
+          }),
+        ),
+      limitMs,
+    );
+  });
+  try {
+    return await Promise.race([request, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** Sends one command now and records it as the lane's command in flight. */
 function transmit(
   store: TableStore,
@@ -343,6 +376,7 @@ function transmit(
   walk?: WalkStep,
   questionId?: string,
   after?: SendOptions['after'],
+  timeLimitMs?: number,
 ): Promise<SendResult> {
   const state = store.getState();
   const game = state.game;
@@ -357,11 +391,13 @@ function transmit(
   const run = async (): Promise<SendResult> => {
     store.setState({ pendingCommand: command.command_type });
     try {
-      const result = await (questionId !== undefined
-        ? agreeToOrder(state.tableId, questionId)
-        : walk === undefined
-          ? getApi().sendCommand(state.tableId, command, game.revision)
-          : getApi().sendCommand(state.tableId, command, game.revision, walk));
+      const request =
+        questionId !== undefined
+          ? agreeToOrder(state.tableId, questionId)
+          : walk === undefined
+            ? getApi().sendCommand(state.tableId, command, game.revision)
+            : getApi().sendCommand(state.tableId, command, game.revision, walk);
+      const result = await answerWithin(request, timeLimitMs);
       store.getState().receiveGame(result.game);
       if (!result.accepted) {
         const sentences = describeRejections(result.rejections, ctx.current, {
@@ -479,6 +515,7 @@ function pump(store: TableStore, lane: Lane): void {
       head.walk,
       head.questionId,
       head.after,
+      head.timeLimitMs,
     );
     void sent.then(head.resolve);
     break;
@@ -534,7 +571,7 @@ export function useSendCommand(): {
   const send = useCallback(
     async (command: GameCommand, options: SendOptions = {}): Promise<SendResult> => {
       const display = options.display ?? 'toast';
-      const { walk, questionId, after } = options;
+      const { walk, questionId, after, timeLimitMs } = options;
       if (walk === undefined) store.getState().endWalk();
       const lane = laneOf(store);
       if (store.getState().game === null) {
@@ -554,7 +591,18 @@ export function useSendCommand(): {
             reason: 'throttled',
             message: "You're acting too quickly.",
           };
-        return transmit(store, lane, commandKey(command), command, display, ctxRef, walk, questionId, after);
+        return transmit(
+          store,
+          lane,
+          commandKey(command),
+          command,
+          display,
+          ctxRef,
+          walk,
+          questionId,
+          after,
+          timeLimitMs,
+        );
       }
 
       const key = commandKey(command);
@@ -562,7 +610,7 @@ export function useSendCommand(): {
       const twin = lane.queue.find((waiting) => waiting.key === key);
       if (twin) return twin.promise;
       if (!busy && takeSendSlot(store))
-        return transmit(store, lane, key, command, display, ctxRef, walk, questionId, after);
+        return transmit(store, lane, key, command, display, ctxRef, walk, questionId, after, timeLimitMs);
       if (lane.queue.length >= MAX_QUEUED_COMMANDS) {
         const message = 'Several actions are still on their way.';
         if (display === 'toast') toast.info(message, { id: 'command-queue-full' });
@@ -579,6 +627,7 @@ export function useSendCommand(): {
         walk,
         questionId,
         after,
+        timeLimitMs,
         situation: situationOf(store, command.command_type),
         queuedAt: Date.now(),
         ctx: ctxRef,

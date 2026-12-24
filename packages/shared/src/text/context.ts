@@ -174,6 +174,12 @@ export interface TextContext {
    */
   entryRounds?: number | null;
   /**
+   * Whether the events being described are those of a rest in town, where the town feeds whoever carries no rations, so
+   * no line counts any. The events are the same as those of a rest in a dungeon. `describeGameEntry` sets it from the
+   * entry's `rest_in_town`.
+   */
+  restInTown?: boolean;
+  /**
    * The session mode of the latest player view, such as `tactical`, which `contextFromPlayerView` replaces with each
    * view. A refusal reads differently in a battle on the grid, where a few codes mean something other than the usual.
    */
