@@ -11,6 +11,7 @@ import type {
   StoredCharacter,
 } from '@bxvtt/shared/protocol';
 import { RefereeTableDetail, memberTest, redactEvent } from '@bxvtt/shared/protocol';
+import { vi } from 'vitest';
 import { createServer } from '../src/app';
 import type { Server } from '../src/app';
 import type { Config } from '../src/config';
@@ -299,6 +300,36 @@ export async function createTable(
   const table = await referee.client.createTable({ name });
   for (const player of players) await player.client.joinTable(table.invite_code);
   return RefereeTableDetail.parse(await referee.client.getTable(table.id));
+}
+
+/**
+ * Has the server start its games as bxvtt 0.25.0 did, with `referee: "present"` in the ruleset of a game with no referee
+ * too. Such a game keeps that ruleset for as long as it lasts.
+ *
+ * @param server - The server.
+ * @returns Puts the server back.
+ */
+export function startGamesAsBefore(server: TestServer): () => void {
+  const { bxapi } = server.server.ctx;
+  const post = bxapi.post.bind(bxapi) as (
+    path: string,
+    body?: unknown,
+    ...rest: unknown[]
+  ) => Promise<unknown>;
+  const spy = vi.spyOn(bxapi, 'post').mockImplementation(((
+    path: string,
+    body?: unknown,
+    ...rest: unknown[]
+  ) => {
+    const { ruleset } = (body ?? {}) as { ruleset?: object };
+    const older = path === '/v1/sessions' && ruleset !== undefined;
+    return post(
+      path,
+      older ? { ...(body as object), ruleset: { ...ruleset, referee: 'present' } } : body,
+      ...rest,
+    );
+  }) as typeof bxapi.post);
+  return () => spy.mockRestore();
 }
 
 /**

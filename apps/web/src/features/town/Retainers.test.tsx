@@ -775,7 +775,13 @@ describe('the employers', () => {
         promote_rejections: {},
         party: game.view.party.map((member) =>
           member.id === 'character-0005'
-            ? { ...member, kind: 'player_character', controller_id: null, retainer: null }
+            ? {
+                ...member,
+                kind: 'player_character',
+                controller_id: member.id,
+                ordered_by: member.id,
+                retainer: null,
+              }
             : member,
         ),
       }),

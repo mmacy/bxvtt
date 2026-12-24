@@ -539,12 +539,13 @@ export function cacheMoreEntries(ctx: ActionContext, cache: HereFeature): MenuEn
   // bxapi accepts every treasure command only for a cache in reach, so nothing is offered for any other.
   if (!actionable(cache) || cache.guarded) return entries;
   const living = livingMembers(ctx.view.party);
-  if (ctx.can('take_treasure') && living.length > 1) {
+  const takers = living.filter((member) => ctx.can('take_treasure', member.id));
+  if (living.length > 1 && takers.length > 0) {
     entries.push({
       type: 'submenu',
       label: 'Give all to one member',
       icon: 'user',
-      items: living.map((member) => ({
+      items: takers.map((member) => ({
         label: member.name,
         onSelect: () =>
           ctx.run({ command_type: 'take_treasure', feature_id: cache.id, recipient_id: member.id }),

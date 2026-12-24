@@ -6,7 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Command, GameEntry, GameState } from '@bxvtt/shared/protocol';
 import { BxvttClient } from '@bxvtt/shared/client';
-import { clockStartHour, formatGameClock } from '@bxvtt/shared/text';
+import { formatGameClock } from '@bxvtt/shared/text';
 import { findRepoRoot } from '../src/config';
 import type { TestServer, TestUser } from './helpers';
 import { createCharacter, createTable, createUser, startServer } from './helpers';
@@ -79,7 +79,7 @@ describe('the clock reads the time of day the engine states', () => {
     const check = (game: GameState) => {
       const { hour, clock_rounds: rounds } = game.view;
       expect(hour).not.toBeNull();
-      expect(game.start_hour).toBe(clockStartHour(hour, rounds));
+      expect(game.start_hour).toBe(game.view.start_hour);
       const text = formatGameClock(rounds, { startHour: game.start_hour });
       expect(clockHour(text), `${text} at round ${rounds}`).toBe(hour);
     };

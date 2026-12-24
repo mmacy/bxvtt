@@ -1,6 +1,22 @@
 import { commandInfo } from '@bxvtt/shared/text';
-import { orderSeat, orderedBy, rulingForParty, rulingOnLasting, rulingOnOrder } from '@bxvtt/shared/protocol';
-import type { OrderRuling, OrdersQuestion, PlayerView, Role, User } from '@bxvtt/shared/protocol';
+import {
+  membersOrdered,
+  orderSeat,
+  orderedBy,
+  rulingForParty,
+  rulingOnCommand,
+  rulingOnLasting,
+  rulingOnOrder,
+} from '@bxvtt/shared/protocol';
+import type {
+  CatalogOrder,
+  Command,
+  OrderRuling,
+  OrdersQuestion,
+  PlayerView,
+  Role,
+  User,
+} from '@bxvtt/shared/protocol';
 import type { Context } from '../context';
 import { str } from '../db';
 import { ApiError, notFound } from '../errors';
@@ -98,6 +114,35 @@ export function checkMayOrder(
   const ruling = rulingOnOrder(ordersQuestion(ctx, live, user), memberId, verb === 'declare');
   if (ruling.allowed) return ruling.standsInFor;
   throw refusalOf(ctx, live, ruling, memberId);
+}
+
+/**
+ * Checks that a person may send a play command in a game with no referee: they may give the orders of each member the
+ * command orders, or act for the party when it orders nobody. `rulingOnCommand` decides.
+ *
+ * It runs under the table's lock, as {@link checkMayOrder} does.
+ *
+ * @param ctx - The server's services.
+ * @param live - The game.
+ * @param user - The person.
+ * @param entry - The command's entry in bxapi's catalog, a play command's.
+ * @param command - The command.
+ * @returns The player the person stands in for, or `null` when they stand in for nobody.
+ * @throws ApiError `forbidden` when the person may not, and `not_found` when nobody in the party has an ID that the
+ *   command names.
+ */
+export function checkMaySend(
+  ctx: Context,
+  live: OrdersGame,
+  user: User,
+  entry: CatalogOrder,
+  command: Command,
+): string | null {
+  ctx.tables.requireMember(live.tableId, user);
+  for (const memberId of membersOrdered(entry, command, live.view)) requireInParty(ctx, live, user, memberId);
+  const { ruling, memberId } = rulingOnCommand(ordersQuestion(ctx, live, user), entry, command);
+  if (ruling.allowed) return ruling.standsInFor;
+  throw refusalOf(ctx, live, ruling, memberId ?? '');
 }
 
 /** What the shared rules of a game with no referee ask about: this game, and the person who would give an order. */

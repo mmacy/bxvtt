@@ -2,16 +2,18 @@
 import { describeEvents, formatCoins, formatGold, joinList } from '@bxvtt/shared/text';
 import { useMemo, useState } from 'react';
 import {
+  canSendCommand,
   PersonToken,
   shortClassLine,
   useFocusRescue,
   useParty,
+  usePermissionContext,
   useSendCommand,
   useTextContext,
   useUnsaidReason,
 } from '@/app';
 import { Badge, Banner, Button, Checkbox, CoinPurse, EmptyState, Icon, Panel } from '@/ui';
-import { usePartyAccess, usePlace } from './hooks';
+import { usePlace } from './hooks';
 import { readInventory, totalValue, type Valuable } from './inventory';
 import { OverloadNotice } from './OverloadNotice';
 import { membersOverloadedBySale } from './overload';
@@ -23,6 +25,8 @@ interface Holder {
   name: string;
   detail: string;
   valuables: Valuable[];
+  /** Why the viewer can't sell what this member carries, or `null`. Only a game with no referee tells members apart. */
+  refusal: string | null;
 }
 
 /** The line under a sale row when the sale could leave members unable to move. Nothing for an empty list. */
@@ -39,8 +43,7 @@ function SaleWarning({ names }: { names: readonly string[] }) {
 export function Treasure() {
   const party = useParty();
   const ctx = useTextContext();
-  const access = usePartyAccess('sell_treasure');
-  const unsaid = useUnsaidReason(access.explanation);
+  const permissions = usePermissionContext();
   const { send, pending } = useSendCommand();
   // When Lighten purse frees the last member, the notice goes and focus moves to the place's heading.
   const rescue = useFocusRescue();
@@ -55,17 +58,24 @@ export function Treasure() {
           name: member.name,
           detail: shortClassLine(member),
           valuables: readInventory(member).valuables,
+          refusal: canSendCommand(permissions, 'sell_treasure', member.id).reason,
         }))
         .filter((holder) => holder.valuables.length > 0),
-    [party],
+    [party, permissions],
   );
-  const all = holders.flatMap((holder) => holder.valuables);
+  // The viewer sells what the members they order carry. When that is nobody, every row reads as it would for them.
+  const open = holders.filter((holder) => holder.refusal === null);
+  const sellers = open.length > 0 ? open : holders;
+  const allowed = open.length > 0;
+  const explanation = allowed ? '' : (holders[0]?.refusal ?? '');
+  const unsaid = useUnsaidReason(explanation);
+  const all = sellers.flatMap((holder) => holder.valuables);
   const live = new Set(all.map((valuable) => valuable.instanceId));
   const chosen = all.filter((valuable) => picked.has(valuable.instanceId) && live.has(valuable.instanceId));
   const place = usePlace('treasure');
   // The members a sale could leave unable to move: the selection, and everything.
-  const selectedWarned = chosen.length > 0 ? membersOverloadedBySale(party, holders, picked) : [];
-  const everythingWarned = membersOverloadedBySale(party, holders, null);
+  const selectedWarned = chosen.length > 0 ? membersOverloadedBySale(party, sellers, picked) : [];
+  const everythingWarned = membersOverloadedBySale(party, sellers, null);
 
   const toggle = (id: string, on: boolean) =>
     setPicked((previous) => {
@@ -122,6 +132,7 @@ export function Treasure() {
         <div className={styles.layout}>
           <div className={styles.holders}>
             {holders.map((holder) => {
+              const refusal = allowed ? holder.refusal : null;
               const ids = holder.valuables.map((valuable) => valuable.instanceId);
               const count = ids.filter((id) => picked.has(id)).length;
               return (
@@ -138,6 +149,8 @@ export function Treasure() {
                     <Button
                       size="sm"
                       variant="ghost"
+                      disabled={refusal !== null}
+                      disabledReason={refusal}
                       onClick={() =>
                         setPicked((previous) => {
                           const next = new Set(previous);
@@ -158,7 +171,8 @@ export function Treasure() {
                       <li key={valuable.instanceId} className={styles.valuable}>
                         <Checkbox
                           label={valuable.name}
-                          checked={picked.has(valuable.instanceId)}
+                          checked={picked.has(valuable.instanceId) && refusal === null}
+                          disabled={refusal !== null}
                           onCheckedChange={(on) => toggle(valuable.instanceId, on)}
                         />
                         <Badge tone={valuable.kind === 'gem' ? 'info' : 'magic'}>
@@ -196,8 +210,8 @@ export function Treasure() {
                   variant="primary"
                   icon="coins"
                   loading={pending}
-                  disabled={chosen.length === 0 || !access.allowed}
-                  disabledReason={access.allowed ? 'Select something to sell.' : access.explanation}
+                  disabled={chosen.length === 0 || !allowed}
+                  disabledReason={allowed ? 'Select something to sell.' : explanation}
                   onClick={() => void sell(chosen)}
                 >
                   Sell selected
@@ -205,8 +219,8 @@ export function Treasure() {
                 <Button
                   variant="secondary"
                   loading={pending}
-                  disabled={all.length === 0 || !access.allowed}
-                  disabledReason={access.explanation}
+                  disabled={all.length === 0 || !allowed}
+                  disabledReason={explanation}
                   onClick={() => void sell(all)}
                 >
                   Sell everything

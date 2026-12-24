@@ -4,7 +4,9 @@ import type { CommandOutcome, RefereeView, SessionCommands, SessionInfo } from '
 import type {
   AddMemberRequest,
   Arrival,
+  CatalogOrder,
   Command,
+  CommandClass,
   CommandRequest,
   CommandResult,
   EntryNames,
@@ -24,8 +26,12 @@ import type {
   StartGameRequest,
 } from '@bxvtt/shared/protocol';
 import {
-  LASTING_COMMANDS,
   Arrival as ArrivalSchema,
+  commandOrders,
+  END_TACTICAL_TURN,
+  memberOf,
+  OPEN_TACTICAL_ROUND,
+  PURCHASE_HEALING,
   memberTest,
   REFEREE_VIEW_OMITTED_FIELDS,
   hooksInJournal,
@@ -36,7 +42,7 @@ import {
   turnsEndedTogether,
   WALK_COMMANDS,
 } from '@bxvtt/shared/protocol';
-import { clockStartHour, sessionModeWhen } from '@bxvtt/shared/text';
+import { sessionModeWhen } from '@bxvtt/shared/text';
 import {
   BxapiProblem,
   BxapiUnreachable,
@@ -60,20 +66,13 @@ import type { GameRecord } from '../tables';
 import { KeyedMutex, sleep } from '../util';
 import { BattleService } from './battle';
 import { confusedTurnsPlayed, TacticalService } from './tactical';
-import type { CommandInfo } from './classify';
-import {
-  CommandClassifier,
-  END_TACTICAL_TURN,
-  OPEN_TACTICAL_ROUND,
-  PURCHASE_HEALING,
-  memberOf,
-} from './classify';
+import { CommandCatalog } from './classify';
 import {
   checkMayActForParty,
-  checkMayDecideFor,
   checkMayHandOver,
   checkMayOrder,
   checkMayRemoveMember,
+  checkMaySend,
   leaveBehindFirst,
   personName,
 } from './authority';
@@ -123,7 +122,7 @@ export interface LiveGame {
   labels: LabelBook;
   /** The arrival whose texts the players are being shown, for `GameState.arrival`. */
   arrival: Arrival | null;
-  /** The ruleset the session plays by, from the referee view, for `GameState.ruleset`. It never changes. */
+  /** The ruleset the session plays by, for `GameState.ruleset`. It never changes. */
   ruleset: Ruleset;
 }
 
@@ -131,7 +130,7 @@ export interface LiveGame {
 export interface CommandMeta {
   userId: string | null;
   commandType: string;
-  class: CommandInfo['class'];
+  class: CommandClass;
   /** The party member who acted, when the command names one. */
   actorId?: string | null;
   /** The member's player, when the sender stood in for them. */
@@ -269,8 +268,8 @@ export class GameService {
   private readonly live = new Map<string, LiveGame>();
   private readonly mutex = new KeyedMutex();
   private readonly adventureCache = new Map<string, { etag: string; body: string }>();
-  /** The command classifier. */
-  readonly classifier: CommandClassifier;
+  /** What bxapi's catalog says of each command. */
+  readonly catalog: CommandCatalog;
   /** The battle declarations. */
   readonly battle: BattleService;
   /** The tactical battle. */
@@ -286,10 +285,10 @@ export class GameService {
    * @param ctx - The server's services.
    */
   constructor(private readonly ctx: Context) {
-    this.classifier = new CommandClassifier(ctx.rules);
+    this.catalog = new CommandCatalog(ctx.rules);
     this.battle = new BattleService(ctx, this);
     this.tactical = new TacticalService(ctx, this);
-    this.refusals = new SharedRefusals(ctx);
+    this.refusals = new SharedRefusals(ctx, this.catalog);
     this.saves = new SaveService(ctx, this);
     this.restores = new RestoreQuestions(ctx, this.saves);
   }
@@ -457,7 +456,7 @@ export class GameService {
       refereeRevision: -1,
       labels,
       arrival: this.arrivalFromFeed(tableId, sessionId, view),
-      ruleset: refereeView.ruleset,
+      ruleset: info.ruleset,
     };
     if (info.revision === commands.revision) {
       live.referee = refereeState(refereeView);
@@ -630,7 +629,7 @@ export class GameService {
   private recordStartHour(tableId: string, sessionId: string, view: PlayerView): void {
     const game = this.ctx.tables.game(tableId);
     if (game === null || game.sessionId !== sessionId) return;
-    const startHour = clockStartHour(view.hour, view.clock_rounds) ?? undefined;
+    const startHour = view.start_hour ?? undefined;
     const stored = game.record.sessions ?? this.restoredLineage(tableId, sessionId);
     const sessions = stored.includes(sessionId) ? stored : [...stored, sessionId];
     if (
@@ -874,16 +873,18 @@ export class GameService {
     // When a read of this revision already failed, the caller reads again first, once, as `stateFor` and
     // `pushStateLocked` do, so each projection doesn't read on its own.
     if (live.legalFailedRevision !== live.revision) await this.refreshLegal(live);
-    const catalog = await this.classifier.all();
+    const catalog = await this.catalog.all();
+    const refereed = this.ctx.tables.isRefereed(live.tableId);
     const commands: LegalCommand[] = [];
     for (const choice of live.legal) {
       if (role !== 'referee' && choice.kind !== 'play') continue;
-      const info = catalog.get(choice.command_type);
+      const entry = catalog.get(choice.command_type);
+      const orders = entry === undefined ? null : commandOrders(entry, refereed);
       commands.push({
         command_type: choice.command_type,
         kind: choice.kind,
-        class: info?.class ?? (choice.kind === 'referee' ? 'referee' : 'party'),
-        member_field: info?.memberField ?? null,
+        class: orders?.class ?? (choice.kind === 'referee' ? 'referee' : 'party'),
+        member_field: orders?.member_field ?? null,
       });
     }
     const game = this.ctx.tables.game(live.tableId);
@@ -901,13 +902,12 @@ export class GameService {
       seats: readSeats(this.ctx.db, live.tableId, live.sessionId),
       caller_user_id: this.ctx.tables.settings(live.tableId).caller_user_id,
       referee: role === 'referee' ? await this.refereeFor(live) : null,
-      start_hour: clockStartHour(live.view.hour, live.view.clock_rounds),
+      start_hour: live.view.start_hour ?? null,
       ...(role === 'referee' ? { started_unread: game?.record.started_unread === true } : {}),
       arrival: live.arrival,
-      // The game's rules go to every member. Nothing else of the referee view does.
       ruleset: live.ruleset,
       max_party_size: this.ctx.engine.maxPartySize,
-      ...(this.ctx.tables.isRefereed(live.tableId)
+      ...(refereed
         ? {}
         : { last_standing: lastStanding(live.view), door_marks: [...(game?.record.door_marks ?? [])] }),
     };
@@ -1267,33 +1267,34 @@ export class GameService {
   ): Promise<CommandResult> {
     this.ctx.away.ordered(tableId, user.id);
     const command = request.command;
-    const info = await callBxapi(() => this.classifier.classify(command.command_type));
-    if (info === null) {
+    const entry = await callBxapi(() => this.catalog.find(command.command_type));
+    if (entry === null) {
       throw new ApiError('unknown_command', 'Unknown action.', {
         command_type: command.command_type,
       });
     }
-    if (info.class === 'battle') {
+    const { class: commandClass } = commandOrders(entry, this.ctx.tables.isRefereed(tableId));
+    if (commandClass === 'battle') {
       throw new ApiError(
         'use_declarations',
-        info.commandType === OPEN_TACTICAL_ROUND
+        entry.command_type === OPEN_TACTICAL_ROUND
           ? 'Declare for each party member, then open the round.'
           : 'Declare actions for the round first.',
       );
     }
     // A referee command is refused below whatever it holds. Every command's `source` is the issuer note, and since
     // osrlib 2.19.0 `heal_member` states the kind of healing in `healing_source` instead.
-    if (role !== 'referee' && info.class !== 'referee' && 'source' in command) {
+    if (role !== 'referee' && commandClass !== 'referee' && 'source' in command) {
       throw new ApiError('referee_required', "Only a referee can set a command's source.");
     }
     return this.lockedOrder(tableId, user.id, request.game_number, async () => {
       const live = await this.require(tableId);
       this.checkRevision(live, request.expected_revision, user.id);
       const sessionPlays =
-        role !== 'referee' && info.commandType === END_TACTICAL_TURN
+        role !== 'referee' && entry.command_type === END_TACTICAL_TURN
           ? await this.tactical.sessionPlays(live)
           : [];
-      const forUserId = this.checkPermission(live, user, role, info, command, sessionPlays);
+      const forUserId = this.checkPermission(live, user, role, entry, command, sessionPlays);
       const unseen = role === 'referee' ? null : (rawFeatureId(command) ?? unseenGoods(command, live.view));
       if (unseen !== null) {
         return {
@@ -1320,13 +1321,14 @@ export class GameService {
           this.markDoors(live, (marks) => markRefusedDoor(marks, live.view, command, outcome.rejections));
         if (!outcome.accepted) {
           if (walk !== undefined) this.ctx.activities.end(tableId, user.id);
-          this.refusals.share(live, user.id, command, info, outcome.rejections);
+          await this.refusals.share(live, user.id, command, entry, outcome.rejections);
         }
         const result = await this.settleLocked(live, role, outcome, {
           userId: user.id,
           commandType: command.command_type,
-          class: info.class,
-          actorId: memberOf(command, info.memberField ?? 'character_id') ?? null,
+          class: commandClass,
+          // The feed names the same member at every table: the one who acts, and not one who takes the treasure.
+          actorId: memberOf(command, commandOrders(entry, true).member_field ?? 'character_id') ?? null,
           forUserId,
           ...(walk === undefined ? {} : { walkId: walk.id }),
           taken,
@@ -1657,7 +1659,8 @@ export class GameService {
 
   /**
    * Checks that a user may send a command. The server calls bxapi as a referee, so bxapi carries out whatever this
-   * lets through.
+   * lets through. In a game with no referee, `checkMaySend` decides about every play command, and nobody sends a
+   * referee command. At a table with a referee:
    *
    * - A command that a member carries out, or that is about their service, comes from the person who gives the member's
    *   orders (see `orderSeat`).
@@ -1667,13 +1670,10 @@ export class GameService {
    * - The temple's patient does nothing, so whoever acts for the party may pay for anyone's healing, and a player may
    *   pay for a member whose orders they give.
    *
-   * In a game with no referee, no member takes orders from a referee alone, so the limits on naming one don't apply.
-   * Someone who stands in for a player who is away gives any of the member's orders but {@link LASTING_COMMANDS}.
-   *
    * @param live - The game.
    * @param user - The sender.
    * @param role - The sender's role.
-   * @param info - The command's class.
+   * @param entry - The command's entry in bxapi's catalog.
    * @param command - The command.
    * @param sessionPlays - For `end_tactical_turn`, the members whose turns the session plays, which nobody ends.
    * @returns The member's player, when the sender stands in for them, or `null`.
@@ -1683,39 +1683,35 @@ export class GameService {
     live: LiveGame,
     user: User,
     role: Role,
-    info: CommandInfo,
+    entry: CatalogOrder,
     command: Command,
     sessionPlays: readonly string[],
   ): string | null {
     if (role === 'referee') return null;
-    if (info.class === 'referee') {
+    const refereed = this.ctx.tables.isRefereed(live.tableId);
+    const orders = commandOrders(entry, refereed);
+    if (orders.class === 'referee') {
       throw new ApiError('referee_command', 'Only a referee can use that action.', {
         command_type: command.command_type,
       });
     }
-    const memberId = memberOf(command, info.memberField);
-    // A party command that may name a member is that member's command when it does.
-    const named = info.class === 'party' && memberId !== undefined;
-    if ((info.class === 'member' || named) && info.memberField !== null) {
-      if (memberId === undefined) {
-        throw new ApiError('validation_error', 'Choose which party member performs this action.', {
-          errors: [{ path: ['command', ...info.memberField.split('.')], message: 'Required.' }],
-        });
-      }
-      if (info.commandType === PURCHASE_HEALING && this.controlsParty(live, user)) return null;
-      if (this.endsForParty(live, command, memberId, sessionPlays) && this.controlsParty(live, user))
-        return null;
-      if (LASTING_COMMANDS.has(info.commandType)) {
-        checkMayDecideFor(this.ctx, live, user, role, memberId);
-        return null;
-      }
+    const memberId = memberOf(command, orders.member_field);
+    if (orders.class === 'member' && orders.member_field !== null && memberId === undefined) {
+      throw new ApiError('validation_error', 'Choose which party member performs this action.', {
+        errors: [{ path: ['command', ...orders.member_field.split('.')], message: 'Required.' }],
+      });
+    }
+    if (!refereed) return checkMaySend(this.ctx, live, user, entry, command);
+    if (memberId !== undefined) {
+      const forParty =
+        entry.command_type === PURCHASE_HEALING || this.endsForParty(live, command, memberId, sessionPlays);
+      if (forParty && this.controlsParty(live, user)) return null;
       return checkMayOrder(this.ctx, live, user, role, memberId, 'act');
     }
     checkMayActForParty(this.ctx, live, user, role);
-    if (!this.ctx.tables.isRefereed(live.tableId)) return null;
-    const helperId = memberOf(command, info.helperField);
+    const helperId = memberOf(command, orders.helper_field);
     if (helperId !== undefined) checkHelper(live.view, helperId);
-    if (info.commandType === END_TACTICAL_TURN) {
+    if (entry.command_type === END_TACTICAL_TURN) {
       for (const endingId of turnsEndedTogether(live.view, live.ruleset, sessionPlays))
         checkHelper(live.view, endingId);
     }
@@ -2004,7 +2000,7 @@ export class GameService {
       const before = previous.party.find((candidate) => candidate.id === member.id);
       if (before !== undefined && member.xp !== before.xp) xpGained[member.id] = member.xp - before.xp;
     }
-    const startHour = clockStartHour(live.view.hour, live.view.clock_rounds);
+    const startHour = live.view.start_hour ?? null;
     // The places the command put on the map for the first time. Both copies carry the same value, from the player
     // view, and the game state takes it before anyone hears of the command.
     const arrival = firstArrival(previous, live.view);

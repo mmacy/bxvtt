@@ -218,7 +218,7 @@ describe('members who take orders from another character, or from the referee', 
     const followerId = memberId(ctx, 'Osric');
     const follower = {
       kind: 'retainer' as const,
-      controller_id: controller === null ? null : memberId(ctx, controller),
+      ordered_by: controller === null ? null : memberId(ctx, controller),
       ...patch,
     };
     return {
@@ -356,6 +356,27 @@ describe('a game with no referee', () => {
     const encounter = context('tactical-round', 'player').game?.view.encounter ?? null;
     ctx.game = { ...game, view: { ...game.view, encounter } };
     expect(orderableMemberIds(ctx)).toContain(OSRIC);
+  });
+
+  it('reads a party command that names a member, or sells what a member carries, as that member’s', () => {
+    const ctx = shared();
+    const party = (command_type: string, member_field: string | null) =>
+      ({ command_type, kind: 'play', class: 'party', member_field }) as const;
+    ctx.game = {
+      ...(ctx.game as GameState),
+      commands: [party('take_treasure', 'recipient_id'), party('sell_treasure', null), party('search', null)],
+    };
+    for (const command of ['take_treasure', 'sell_treasure']) {
+      expect(canSendCommand(ctx, command).allowed).toBe(true);
+      expect(canSendCommand(ctx, command, BRENNA).allowed).toBe(true);
+      expect(canSendCommand(ctx, command, OSRIC)).toEqual({ allowed: false, reason: 'Ruth plays Osric.' });
+      // At a table with a referee the caller decides, whoever takes it or carries it.
+      expect(canSendCommand({ ...ctx, noReferee: false }, command, OSRIC)).toEqual(
+        canSendCommand({ ...ctx, noReferee: false }, command),
+      );
+    }
+    // The searcher may still be anyone.
+    expect(canSendCommand(ctx, 'search', OSRIC).allowed).toBe(true);
   });
 
   it('lets whoever acts for the party pay for healing, and leaves what lasts to the player', () => {

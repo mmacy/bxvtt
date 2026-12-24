@@ -228,6 +228,27 @@ describe('cacheSnippet', () => {
   });
 });
 
+describe('giving a whole treasure to one member', () => {
+  it('lists the members who may take it, and is left out when there is none', () => {
+    const { ctx } = context('player');
+    const chest = hereFeature({ id: 'feature:chest' });
+    const label = 'Give all to one member';
+    const takers = () => {
+      const entry = find(cacheMoreEntries(ctx, chest), label);
+      return entry?.type === 'submenu' ? entry.items.map(entryLabel) : null;
+    };
+    expect(takers()).toEqual(['Brenna', 'Wren', 'Osric', 'Tamsin']);
+    const only = (allowed: string[]): void => {
+      ctx.can = (type, member) =>
+        type === 'take_treasure' && (member === undefined || allowed.includes(member));
+    };
+    only(['character-0002']);
+    expect(takers()).toEqual(['Wren']);
+    only([]);
+    expect(takers()).toBeNull();
+  });
+});
+
 describe('treasureEntries', () => {
   it('names the treasure and the dropped goods when both lie here, with the scene panel’s verbs', () => {
     const { ctx } = context('player');

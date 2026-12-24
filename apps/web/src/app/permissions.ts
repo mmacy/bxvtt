@@ -19,17 +19,18 @@
  * In a game with no referee nobody has a role that the others lack. A person orders the characters they play and those
  * characters' followers, and whoever is here orders the rest: the members nobody plays, and the members whose player is
  * away. Someone who stepped away orders only their own. Anyone who may order a living member acts for the party. The
- * server decides with the same functions, `rulingOnOrder`, `rulingOnLasting`, and `rulingForParty`.
+ * server decides with the same functions, in `packages/shared/src/protocol/authority.ts`.
  */
 import {
-  LASTING_COMMANDS,
   membersOrderedBy,
   orderedBy,
   orderSeat,
   partyIsFull,
   rulingForParty,
   rulingOnLasting,
+  rulingOnMember,
   rulingOnOrder,
+  SELL_TREASURE,
   type AwayPerson,
   type GameState,
   type OrderRuling,
@@ -205,6 +206,16 @@ export function mayDecideFor(ctx: PermissionContext, memberId: string): Permissi
   return permissionOf(ctx, game, rulingOnLasting(ordersQuestion(ctx, game), memberId), memberId);
 }
 
+/** Whether the user may send a command for one member in a game with no referee. */
+function mayOrderInGame(
+  ctx: PermissionContext,
+  game: GameState,
+  commandType: string,
+  memberId: string,
+): Permission {
+  return permissionOf(ctx, game, rulingOnMember(ordersQuestion(ctx, game), commandType, memberId), memberId);
+}
+
 /** {@link canActForParty} in a game with no referee: anyone who may give a living member's orders. */
 function mayActInGame(ctx: PermissionContext, game: GameState): Permission {
   return permissionOf(ctx, game, rulingForParty(ordersQuestion(ctx, game)));
@@ -297,7 +308,7 @@ function notLegal(ctx: PermissionContext, game: GameState, commandType: string):
  *
  * @param ctx - The permission context.
  * @param commandType - The command, such as `move_party` or `cast_spell`.
- * @param memberId - The acting member, for a member command.
+ * @param memberId - The member the command is for: the one who acts, or who carries what `sell_treasure` sells.
  * @param act - The act as the reason names it, such as `pull the lever` for the author's label of a feature, in
  *   place of the command's phrase.
  */
@@ -330,16 +341,18 @@ export function canSendCommand(
         if (ctx.noReferee === true) return mayActInGame(ctx, game);
         return isReferee(ctx) || seatedMemberIds(ctx).length > 0 ? ALLOWED : deny(NO_CHARACTER);
       }
-      // The temple's patient does nothing, so whoever acts for the party pays for anyone's healing.
-      if (ctx.noReferee === true && commandType === 'purchase_healing' && mayActInGame(ctx, game).allowed)
-        return ALLOWED;
-      return LASTING_COMMANDS.has(commandType)
-        ? mayDecideFor(ctx, memberId)
+      return ctx.noReferee === true
+        ? mayOrderInGame(ctx, game, commandType, memberId)
         : canControlMember(ctx, memberId);
     case 'party':
-      // A party command that names a member in the member's field, such as the end of one turn on a grid, is theirs.
-      if (ctx.noReferee === true && command.member_field !== null && memberId !== undefined)
-        return canControlMember(ctx, memberId);
+      // A party command that names a member, such as the end of one turn on a grid, is that member's order. A sale
+      // names what the member carries.
+      if (
+        ctx.noReferee === true &&
+        memberId !== undefined &&
+        (command.member_field !== null || commandType === SELL_TREASURE)
+      )
+        return mayOrderInGame(ctx, game, commandType, memberId);
       return canActForParty(ctx, phrase);
   }
 }

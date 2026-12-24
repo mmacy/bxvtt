@@ -280,6 +280,7 @@ export function addRetainer(
     level: fixture.level ?? 1,
     kind: 'retainer',
     controller_id: fixture.deserting === true ? null : employer.id,
+    ordered_by: fixture.deserting === true ? null : employer.id,
     conditions: fixture.conditions ?? [],
     retainer: {
       employer_id: employer.id,
@@ -318,6 +319,7 @@ export function allowRetainers(snapshot: Snapshot): GameState {
     Object.assign(member, {
       kind: 'player_character',
       controller_id: member.id,
+      ordered_by: member.id,
       retainer: null,
       retainer_limit: 4,
       reputation: 0,

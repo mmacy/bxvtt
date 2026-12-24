@@ -69,6 +69,7 @@ function party(role: FixtureRole, { mode = 'exploring', hild, terms, dead = [] }
       name: 'Hild',
       kind: 'retainer',
       controller_id: BRENNA,
+      ordered_by: BRENNA,
       class_id: 'normal_human',
       class_name: 'Normal Human',
       title: null,
@@ -92,7 +93,15 @@ function party(role: FixtureRole, { mode = 'exploring', hild, terms, dead = [] }
       },
       ...hild,
     },
-    { ...brenna, id: ALDOUS, name: 'Brother Aldous', kind: 'companion', controller_id: WREN, conditions: [] },
+    {
+      ...brenna,
+      id: ALDOUS,
+      name: 'Brother Aldous',
+      kind: 'companion',
+      controller_id: WREN,
+      ordered_by: WREN,
+      conditions: [],
+    },
   );
   game.view.party = game.view.party.map((member) =>
     dead.includes(member.id) ? { ...member, current_hp: 0, conditions: ['dead'] } : member,
@@ -487,7 +496,7 @@ describe('Hand over', () => {
     api.sendCommand.mockResolvedValue(
       accepted(snapshot, (game) => {
         game.view.party = game.view.party.map((member) =>
-          member.id === ALDOUS ? { ...member, controller_id: OSRIC } : member,
+          member.id === ALDOUS ? { ...member, controller_id: OSRIC, ordered_by: OSRIC } : member,
         );
       }),
     );

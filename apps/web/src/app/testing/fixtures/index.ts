@@ -62,5 +62,7 @@ export function fixtureSnapshot(stage: FixtureStage, role: FixtureRole): Snapsho
   const snapshot = SnapshotMessage.parse(structuredClone(RAW[stage][role]));
   // The server fills in a rule that bxapi added after the table was stored, so a fixture has every rule too.
   snapshot.table.settings.ruleset = completeRuleset(snapshot.table.settings.ruleset);
+  // The game service says whose orders each member takes. Everyone in the fixtures is a player character.
+  for (const member of snapshot.game?.view.party ?? []) member.ordered_by = member.id;
   return snapshot;
 }

@@ -82,8 +82,8 @@ describe('clocks in the feed text', () => {
   });
 
   it('takes the start hour from the view', () => {
-    expect(contextFromPlayerView({ hour: 9, clock_rounds: 400 }).startHour).toBe(8);
-    expect(contextFromPlayerView({ hour: null, clock_rounds: 400 }).startHour).toBeNull();
+    expect(contextFromPlayerView({ start_hour: 8, clock_rounds: 400 }).startHour).toBe(8);
+    expect(contextFromPlayerView({ start_hour: null, clock_rounds: 400 }).startHour).toBeNull();
   });
 
   it('reads an entry by its own start hour, and an entry stored before the server recorded one as elapsed time', () => {

@@ -540,7 +540,7 @@ Three routes make complete, outfitted, first-level characters for a [game with n
 
 `GameState.seats` lists player characters only. For every other member of the party, `@bxvtt/shared/protocol` has functions that say who gives the orders. Each takes the player view and applies the rule in [Who gives a member's orders](../architecture.md#who-gives-a-members-orders):
 
-- **`orderSeat(view, memberId)`** returns the player character whose seat gives the member's orders, or `null` when only a referee does.
+- **`orderSeat(view, memberId)`** returns the player character whose seat gives the member's orders, which is `bxapi`'s `ordered_by` except for a deserter during an encounter. It returns `null` when only a referee gives them, and in a game with no referee when anyone does.
 - **`orderedBy(view, seats, memberId)`** returns the user in that seat, or `null`.
 - **`membersOrderedBy(view, seats, userId)`** returns the members whose orders a player gives, in the order of `view.party`.
 - **`marchingMembers(view)`** returns the whole party in marching order. Each entry has a `member` from `view.party` or a `companion` from `view.companions`, because a companion whom the referee controls isn't in `party`.
@@ -708,7 +708,7 @@ A new table has the `standard` starting ruleset, `ability_score_rerolls: 0`, and
 
 The client names a table's creation rules after the starting ruleset whose `ability_score_method`, `hp_reroll_at_first_level`, and `max_hp_at_first_level` they match, if any. It calls the rules of play standard when every other `Ruleset` field matches `standard`.
 
-`GameState.ruleset` is the `Ruleset` that the game plays by, read from `bxapi`'s referee view each time the server loads the game, so a restored save shows the rules it started with. It reaches every member, because it holds the ruleset alone and none of the referee view's other data. A later change to `settings.ruleset` doesn't change it.
+`GameState.ruleset` is the `Ruleset` that the game plays by, read from `bxapi`'s session info each time the server loads the game, so a restored save shows the rules it started with. It reaches every member. Don't read its `referee` to learn whether a game has a referee: a game with no referee that began on bxvtt 0.25.0 or earlier has `present` there. Read the table's `kind`. A later change to `settings.ruleset` doesn't change it.
 
 ### Table settings files and defaults
 

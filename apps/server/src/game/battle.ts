@@ -19,6 +19,7 @@ import {
   HoldForAwayRequest,
   OrderQuery,
   PreviewCandidatesRequest,
+  RESOLVE_ROUND,
   ResolveRoundRequest,
   SaveDeclarationRequest,
 } from '@bxvtt/shared/protocol';
@@ -32,7 +33,6 @@ import type { Context } from '../context';
 import { json, str, strOrNull } from '../db';
 import { ApiError, notFound, parseBody, parseQuery } from '../errors';
 import { now } from '../ids';
-import { RESOLVE_ROUND } from './classify';
 import type { PreviewVisibility } from './companions';
 import { hiddenCompanions, playerRefusals, withoutHidden } from './companions';
 import { checkHere, checkMayActForParty, checkMayOrder, membersOfNobodyHere } from './authority';

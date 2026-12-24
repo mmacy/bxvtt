@@ -550,7 +550,7 @@ function FleeList({
   // `EncounterView.declarers` lists the members who are able to act, and bxapi refuses a door spell from a caster
   // who can't (asleep, paralysed, petrified, or confused), so a row for that caster could never work.
   const casters = party
-    .filter((member) => encounter.declarers.includes(member.id))
+    .filter((member) => encounter.declarers.includes(member.id) && commands.can('evade', member.id).allowed)
     .map((member) => ({ member, spells: memorizedSpellIds(member) }));
   const choose = (value: string) => {
     close();

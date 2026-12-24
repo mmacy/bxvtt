@@ -10,7 +10,6 @@ import {
   classLabel,
   clockDays,
   clockHour,
-  clockStartHour,
   clockTurns,
   coinLabel,
   conditionGained,
@@ -199,18 +198,11 @@ describe('game time', () => {
     expect(formatElapsedIn(240)).toBe('40 minutes in');
   });
 
-  it('works the start hour back from the hour and the clock', () => {
-    expect(clockStartHour(null, 5000)).toBeNull();
-    expect(clockStartHour(undefined, 5000)).toBeNull();
-    expect(clockStartHour(8, 0)).toBe(8);
-    expect(clockStartHour(8, 359)).toBe(8);
-    expect(clockStartHour(9, 360)).toBe(8);
-    expect(clockStartHour(0, 96 * 60)).toBe(8);
+  it('reads the hour that the start hour and the clock give', () => {
     for (let start = 0; start < 24; start += 1) {
       for (const rounds of [0, 1, 359, 360, 361, 3599, 8639, 8640, 8641, 17280 + 4321, 123457]) {
         // osrlib's GameSession.hour: (start_hour + rounds // 360) % 24.
         const hour = (start + Math.floor(rounds / 360)) % 24;
-        expect(clockStartHour(hour, rounds), `${start} at ${rounds}`).toBe(start);
         expect(clockHour(start, rounds), `${start} at ${rounds}`).toBe(hour);
         expect(formatGameClock(rounds, { startHour: start }).slice(-5, -3)).toBe(
           String(hour).padStart(2, '0'),
