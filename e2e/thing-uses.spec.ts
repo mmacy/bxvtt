@@ -161,6 +161,16 @@ test('on a phone the menu, the list of members, and the reasons fit the screen',
   ]);
   await openGame(page, started.tableId);
   await openScene(page);
+  // The list is longer than the card has room for, and the card settles on one layout.
+  const tops = await row(page, 'green bell').evaluate(async (element) => {
+    const seen: number[] = [];
+    for (let frame = 0; frame < 60; frame += 1) {
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      if (frame >= 30) seen.push(Math.round(element.getBoundingClientRect().top));
+    }
+    return [...new Set(seen)];
+  });
+  expect(tops).toHaveLength(1);
   await row(page, 'ferryman').getByRole('button', { name: 'Use' }).click();
   await page.getByRole('menuitem', { name: 'Pay the toll, 2 gp and 5 sp' }).click();
   const member = page.getByRole('menuitem', { name: second?.name ?? '' });

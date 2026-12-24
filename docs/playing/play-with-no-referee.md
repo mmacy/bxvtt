@@ -68,7 +68,15 @@ This brings back one game. Your other games and characters stay in your old brow
 
 ## Play with friends
 
-Anyone with a living character can act for the party: move it, open doors, search, rest, and answer the monsters. The line above the actions shows what a friend last did, such as "Cy opened the north door." While a friend walks the party somewhere, the line shows where, and anyone can select **Stop**. If a friend acts just before you do, the game refuses your action and the line tells you who acted first.
+Anyone with a living character can act for the party: move it, open doors, rest, and answer the monsters. The line above the actions shows what a friend last did, such as "Cy opened the north door." While a friend walks the party somewhere, the line shows where, and anyone can select **Stop**. If a friend acts just before you do, the game refuses your action and the line tells you who acted first.
+
+You choose when your own characters search or talk to monsters. To have a friend's character do it, ask the friend:
+
+1. Open **Search** or **Talk**. Your characters come first, and each friend's characters are under the friend's name.
+2. Select a friend's character, such as the one marked **Ask Ben**. The line above the actions shows that you're waiting, and **Cancel** takes the question back.
+3. Your friend sees a card and selects **Search** or **Talk**, or **Not now**.
+
+The question goes away if the party moves or the encounter changes. While a friend is away, you give the order yourself.
 
 ![Three friends in the Gatehouse stair: the Friends list open under the avatars, with the characters each person plays and the Invite friends button, and "Ben moved the party." above the actions](../images/friends.webp)
 

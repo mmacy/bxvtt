@@ -550,7 +550,9 @@ export function ScenePanel({
         section.clientHeight +
         (header?.offsetHeight ?? 0) +
         (body?.scrollHeight ?? 0) +
-        (footer?.offsetHeight ?? 0);
+        // The whole list, and not what shows of it: the list shrinks once the panel is over, and its shown height would then
+        // say that everything fits, which gives the list its height back, and so on without end.
+        (footer === null ? 0 : footer.offsetHeight - footer.clientHeight + footer.scrollHeight);
       const over = body !== null && content > sceneMaxHeight(measured ?? windowStage()) + 1;
       setFooterScrolls(footer !== null && footer.scrollHeight > footer.clientHeight + 1);
       setOverflow(over);

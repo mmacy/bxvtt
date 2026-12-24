@@ -620,7 +620,8 @@ function reasonFor(commands: EncounterCommands, type: string, memberId?: string)
 
 /**
  * The list of who speaks for the party, each with their reaction modifier and the highest first. With friends in a game
- * with no referee, the reader's own members come first, and each friend's members are under the friend's name.
+ * with no referee, the reader's own members come first, and each friend's members are under the friend's name. Choosing one of
+ * those asks the friend.
  */
 function SpeakerList({
   speakers,
@@ -629,11 +630,14 @@ function SpeakerList({
   speakers: readonly Speaker[];
   onChoose: (memberId: string) => void;
 }) {
-  const row = ({ id, name, reaction }: Speaker) => (
+  const row = ({ id, name, reaction, player, refusal }: Speaker) => (
     <ListItem
       key={id}
       value={id}
       title={name}
+      description={player !== null && refusal === null ? `Ask ${player.name}` : undefined}
+      disabled={refusal !== null}
+      disabledReason={refusal}
       trailing={reaction !== null && <span className={styles.popoverMeta}>Reaction {signed(reaction)}</span>}
     />
   );

@@ -1,4 +1,5 @@
 import type { EdgeView, Rejection } from '@bxvtt/shared/bxapi';
+import type { Member } from '@bxvtt/shared/protocol';
 import { emptyContext } from '@bxvtt/shared/text';
 import { describe, expect, it, vi } from 'vitest';
 import { canSendCommand, partyHere, type HereFeature, type PermissionContext } from '@/app';
@@ -683,6 +684,46 @@ describe('searchEntries, from the view’s search rejections', () => {
     });
     const first = searchEntries(ctx)[0];
     expect(first?.type === 'submenu' && first.items).toHaveLength(4);
+  });
+});
+
+describe('searchEntries, with a friend in a game with no referee', () => {
+  const friend = { user_id: 'usr_ruth', name: 'Ruth' } as Member;
+
+  it("asks the friend for their members' searches, and lists the ones bxapi would refuse off", () => {
+    const { ctx, run } = context('player', (snapshot) => {
+      const { view } = partyCell(snapshot);
+      view.search_rejections = Object.fromEntries(
+        PARTY_IDS.map((id) => [
+          id,
+          { secret_doors: id === TAMSIN ? [rejection('exploration.action.requires_light')] : [] },
+        ]),
+      );
+    });
+    const ask = vi.fn();
+    const theirs = [OSRIC, TAMSIN];
+    const entries = searchEntries({
+      ...ctx,
+      can: (_type, member) => member === undefined || !theirs.includes(member),
+      friendOf: (_type, member) => (theirs.includes(member) ? friend : null),
+      ask,
+    });
+    const [secret] = entries;
+    if (secret?.type !== 'submenu') throw new Error('No list.');
+    expect(secret.items.map(entryLabel)).toEqual([
+      'Your characters',
+      'Brenna',
+      'Wren',
+      'Ruth',
+      'Osric',
+      'Tamsin',
+    ]);
+    expect(secret.items[4]).toMatchObject({ description: 'Ask Ruth' });
+    expect(secret.items[5]).toMatchObject({ disabled: true, disabledReason: "It's too dark for Tamsin." });
+    expect(secret.items[5]).not.toHaveProperty('description');
+    select([secret], 'Osric');
+    expect(run).not.toHaveBeenCalled();
+    expect(ask).toHaveBeenCalledWith({ command_type: 'search', kind: 'secret_doors', character_id: OSRIC });
   });
 });
 

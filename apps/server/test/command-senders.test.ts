@@ -74,9 +74,9 @@ const ROWS: Row[] = [
   ...['unequip_item', 'ready_item', 'use_item', 'prepare_spells', 'learn_spell', 'cast_spell'].map(member),
   ...['purchase_equipment', 'exchange_coins', 'turn_undead', 'wake_member', 'move_combatant'].map(member),
   ...['offer_retainer', 'choose_class', 'leave_behind'].map(member),
-  // Item 3 of mmacy/bxvtt#335 makes these two the named member's in a game with no referee.
-  ['search', 'member character_id', { character_id: WREN }, 'party', 'party'],
-  ['parley', 'member character_id', { character_id: WREN }, 'party', 'party'],
+  // At a table with a referee, whoever acts for the party chooses who does these two.
+  ['search', 'member character_id', { character_id: WREN }, 'Wren', 'party'],
+  ['parley', 'member character_id', { character_id: WREN }, 'Wren', 'party'],
   // The person who orders the companion now decides, and `member_id` names the companion.
   [
     'take_control',

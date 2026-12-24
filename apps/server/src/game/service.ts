@@ -27,6 +27,7 @@ import type {
 } from '@bxvtt/shared/protocol';
 import {
   Arrival as ArrivalSchema,
+  actsForParty,
   commandOrders,
   END_TACTICAL_TURN,
   memberOf,
@@ -77,6 +78,7 @@ import {
   personName,
 } from './authority';
 import { checkHelper, onlyRefereeOrders, unseenGoods } from './orders';
+import { OrderQuestions } from './order-questions';
 import { RestoreQuestions } from './restores';
 import { SaveService, type TakenSave } from './saves';
 import { firstToAct, SharedRefusals } from './shared-refusals';
@@ -287,6 +289,8 @@ export class GameService {
   readonly saves: SaveService;
   /** The questions about restoring a save in games with no referee. */
   readonly restores: RestoreQuestions;
+  /** The questions to a friend about an order in games with no referee. */
+  readonly orderQuestions: OrderQuestions;
 
   /**
    * @param ctx - The server's services.
@@ -298,6 +302,7 @@ export class GameService {
     this.refusals = new SharedRefusals(ctx, this.catalog);
     this.saves = new SaveService(ctx, this);
     this.restores = new RestoreQuestions(ctx, this.saves);
+    this.orderQuestions = new OrderQuestions(ctx);
   }
 
   /**
@@ -943,6 +948,7 @@ export class GameService {
   async pushStateLocked(tableId: string): Promise<void> {
     const live = await this.current(tableId);
     this.ctx.activities.review(tableId, live);
+    this.orderQuestions.review(tableId, live);
     if (live === null) {
       this.ctx.hub.broadcast(tableId, { type: 'game', game: null });
       return;
@@ -1264,6 +1270,7 @@ export class GameService {
    * @param request - The command and the expected revision.
    * @param requestId - The request ID, for bxapi's log.
    * @param signInId - The sign-in of the sender's browser, for the notice of a walk.
+   * @param questionId - The friend's question that the sender answers with the command, which has to be open still.
    */
   async command(
     tableId: string,
@@ -1272,6 +1279,7 @@ export class GameService {
     request: CommandRequest,
     requestId: string,
     signInId: string | null = null,
+    questionId: string | null = null,
   ): Promise<CommandResult> {
     this.ctx.away.ordered(tableId, user.id);
     const command = request.command;
@@ -1298,6 +1306,7 @@ export class GameService {
     return this.lockedOrder(tableId, user.id, request.game_number, async () => {
       const live = await this.require(tableId);
       this.checkRevision(live, request.expected_revision, user.id);
+      if (questionId !== null) this.orderQuestions.require(tableId, user.id, questionId);
       const sessionPlays =
         role !== 'referee' && entry.command_type === END_TACTICAL_TURN
           ? await this.tactical.sessionPlays(live)
@@ -1324,6 +1333,7 @@ export class GameService {
       const taken = await this.saves.captureLocked(live, command.command_type);
       try {
         const outcome = await this.executeLocked(live, command, requestId, user.id);
+        if (outcome.accepted) this.orderQuestions.given(tableId, command);
         const marked =
           !outcome.accepted &&
           this.markDoors(live, (marks) => markRefusedDoor(marks, live.view, command, outcome.rejections));
@@ -2096,7 +2106,7 @@ export class GameService {
         ...confusedTurnsField,
       },
     });
-    if (meta.class === 'party' && meta.userId !== null)
+    if (actsForParty(meta.commandType, meta.class) && meta.userId !== null)
       this.ctx.activities.acted(live.tableId, { user_id: meta.userId, seq }, meta.walkId ?? null);
     this.tellInheritedSeats(live, previous);
     // In town the caller keeps the role, because they may be about to add a character. Once the party sets out, the
@@ -2154,6 +2164,7 @@ export class GameService {
       this.ctx.activities.forgetTable(tableId);
       this.refusals.forgetTable(tableId);
       this.restores.forgetTable(tableId);
+      this.orderQuestions.forgetTable(tableId);
       // A deletion that fails is remembered and tried again later (see BxapiJanitor).
       for (const row of this.ctx.db.all('SELECT id FROM saves WHERE table_id = ?', tableId)) {
         await this.ctx.janitor.remove('save', str(row, 'id'));

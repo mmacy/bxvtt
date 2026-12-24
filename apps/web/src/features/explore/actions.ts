@@ -8,7 +8,7 @@
  * action works is bxapi's decision, and its refusal explains why.
  */
 import type { EdgeView, MapFeatureView, MemberView, Rejection, TransitionView } from '@bxvtt/shared/bxapi';
-import type { PlayerView } from '@bxvtt/shared/protocol';
+import type { AskedOrder, Member, PlayerView } from '@bxvtt/shared/protocol';
 import {
   describeRejection,
   directionLabel,
@@ -36,6 +36,9 @@ import { offerFor, type MemberAction, type Offer, type RejectionMap } from './re
 
 export const DIRECTIONS: readonly Direction[] = ['north', 'east', 'south', 'west'];
 
+const SEARCH_KINDS = ['secret_doors', 'room_traps', 'construction'] as const;
+type SearchKind = (typeof SEARCH_KINDS)[number];
+
 /** What the builders read. */
 export interface ActionContext {
   view: PlayerView;
@@ -50,6 +53,10 @@ export interface ActionContext {
   permission: (commandType: string, act?: string) => Permission;
   /** The members the viewer plays, whom the menus list before a friend's. */
   own?: readonly string[];
+  /** The friend whom the viewer can ask for an order to a member, or `null`. Only a game with no referee has one. */
+  friendOf?: (commandType: AskedOrder['command_type'], memberId: string) => Member | null;
+  /** Asks the friend. */
+  ask?: (order: AskedOrder) => void;
   /** Sends a command. */
   run: (command: GameCommand, options?: ExploreSendOptions) => void;
   /** Names for items and members, from `useTextContext`. */
@@ -336,16 +343,68 @@ function searchRejections(view: PlayerView, kind: string): RejectionMap | undefi
   return map;
 }
 
+/** How a search tells its result when nothing else does. */
+export function searchOptions(name: string): ExploreSendOptions {
+  return { nothingText: `${name} finds nothing.` };
+}
+
+/**
+ * Who searches for one kind. In a game with no referee the viewer's own members and those they stand in for come first,
+ * and then each friend's, whom the viewer asks for the search. With no friend to ask, the list has no headings.
+ */
+function searcherItems(
+  ctx: ActionContext,
+  kind: SearchKind,
+  who: Extract<Offer, { kind: 'offered' }>,
+): MenuEntry[] {
+  const friendOf = (member: MemberView) => ctx.friendOf?.('search', member.id) ?? null;
+  const itemsFor = (friend: Member | null): MenuEntry[] => {
+    const theirs = (member: MemberView) => friendOf(member)?.user_id === friend?.user_id;
+    return [
+      ...who.members.filter(theirs).map((member): MenuEntry => {
+        const order = { command_type: 'search', kind, character_id: member.id } as const;
+        return friend === null
+          ? { label: member.name, onSelect: () => ctx.run(order, searchOptions(member.name)) }
+          : {
+              label: member.name,
+              description: `Ask ${friend.name}`,
+              onSelect: () => ctx.ask?.(order),
+            };
+      }),
+      ...refusedItems({ ...who, refused: who.refused?.filter(({ member }) => theirs(member)) }),
+    ];
+  };
+  const own = itemsFor(null);
+  const friends = new Map<string, Member>();
+  for (const member of livingMembers(ctx.view.party)) {
+    const friend = friendOf(member);
+    if (friend !== null) friends.set(friend.user_id, friend);
+  }
+  if (friends.size === 0) return own;
+  return [
+    ...(own.length === 0 ? [] : [{ type: 'label' as const, label: 'Your characters' }, ...own]),
+    ...[...friends.values()].flatMap((friend): MenuEntry[] => {
+      const items = itemsFor(friend);
+      return items.length === 0 ? [] : [{ type: 'label', label: friend.name }, ...items];
+    }),
+  ];
+}
+
 /**
  * The search actions: one submenu for each kind, listing who searches. A kind that nobody can search now stays,
  * disabled, with the reason.
  */
 export function searchEntries(ctx: ActionContext): MenuEntry[] {
   if (!ctx.can('search')) return [];
-  if (actors(ctx, 'search').length === 0) return [];
-  return (['secret_doors', 'room_traps', 'construction'] as const).flatMap((kind): MenuEntry[] => {
+  const living = livingMembers(ctx.view.party);
+  const searchers = living.filter(
+    (member) => ctx.can('search', member.id) || (ctx.friendOf?.('search', member.id) ?? null) !== null,
+  );
+  if (searchers.length === 0) return [];
+  return SEARCH_KINDS.flatMap((kind): MenuEntry[] => {
     const label = `Search for ${searchKindLabel(kind).toLowerCase()}`;
-    const who = offer(ctx, { kind: 'search', searchKind: kind }, 'search', searchRejections(ctx.view, kind));
+    const action: MemberAction = { kind: 'search', searchKind: kind };
+    const who = offerFor(action, searchers, living, searchRejections(ctx.view, kind), ctx.text);
     if (who.kind === 'hidden') return [];
     if (who.kind === 'refused')
       return [
@@ -356,17 +415,7 @@ export function searchEntries(ctx: ActionContext): MenuEntry[] {
         type: 'submenu',
         label,
         icon: 'search',
-        items: [
-          ...who.members.map((member) => ({
-            label: member.name,
-            onSelect: () =>
-              ctx.run(
-                { command_type: 'search', kind, character_id: member.id },
-                { nothingText: `${member.name} finds nothing.` },
-              ),
-          })),
-          ...refusedItems(who),
-        ],
+        items: searcherItems(ctx, kind, who),
       },
     ];
   });
