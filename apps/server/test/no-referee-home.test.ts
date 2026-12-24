@@ -12,6 +12,7 @@ import {
   createUser,
   received,
   recordBxapi,
+  startGamesAsBefore,
   startServer,
   waitFor,
 } from './helpers';
@@ -242,7 +243,16 @@ describe('the end of a game', () => {
   });
 });
 
-describe('a game with no player character left', () => {
+describe.each([
+  ['a new game', 'absent'],
+  ['a game that began on an older release', 'present'],
+] as const)('with no player character left, %s', (_name, referee) => {
+  let restore = () => {};
+  beforeAll(() => {
+    if (referee === 'present') restore = startGamesAsBefore(server);
+  });
+  afterAll(() => restore());
+
   it('goes on with a loyal retainer, who can take over outside a fight', async () => {
     // With this seed the retainer stays loyal.
     const id = await begin(5);
@@ -252,7 +262,7 @@ describe('a game with no player character left', () => {
     await kill(id, WREN);
     expect(await alice.client.getGame(id)).toMatchObject({
       ended: false,
-      last_standing: { kind: 'retainer', member_ids: [retainer], may_play_on: [retainer] },
+      last_standing: [retainer],
     });
     expect((await alice.client.getTable(id)).phase).toBe('playing');
     const promoted = await must(id, { command_type: 'promote_retainer', member_id: retainer });
@@ -267,11 +277,7 @@ describe('a game with no player character left', () => {
     await petrify(ODO);
     await petrify(WREN);
     // The game service promotes a retainer whose employer is dead or turned to stone.
-    expect((await alice.client.getGame(id)).last_standing).toEqual({
-      kind: 'retainer',
-      member_ids: [retainer],
-      may_play_on: [retainer],
-    });
+    expect((await alice.client.getGame(id)).last_standing).toEqual([retainer]);
     expect((await alice.client.getTable(id)).phase).toBe('playing');
     await petrify(retainer);
     expect(await listed(alice, id)).toMatchObject({
@@ -301,25 +307,24 @@ describe('a game with no player character left', () => {
     const game = await alice.client.getGame(id);
     expect(game).toMatchObject({
       mode,
-      last_standing: { kind: 'retainer', member_ids: [retainer], may_play_on: [] },
+      last_standing: [retainer],
     });
     // The game service says nothing about any member in a fight, so nobody knows yet whether the retainer can take over.
     expect(game.view.promote_rejections).toEqual({});
     expect((await alice.client.getTable(id)).phase).toBe('playing');
   });
 
-  it.each(['encounter', 'battle'] as const)(
-    'is lost at once in a fight with only a deserter (%s)',
-    async (mode) => {
-      const { id, retainer } = await aloneInFight(2, mode);
-      expect(await alice.client.getGame(id)).toMatchObject({
-        mode,
-        ended: false,
-        last_standing: { kind: 'deserters', member_ids: [retainer], may_play_on: [] },
-      });
-      expect(await listed(alice, id)).toMatchObject({ phase: 'finished', game: { mode, result: 'lost' } });
-    },
-  );
+  it.each(['encounter', 'battle'] as const)('goes on in a fight with only a deserter (%s)', async (mode) => {
+    const { id, retainer } = await aloneInFight(2, mode);
+    expect(await alice.client.getGame(id)).toMatchObject({ mode, ended: false, last_standing: [retainer] });
+    expect(await listed(alice, id)).toMatchObject({ phase: 'playing', game: { mode, result: null } });
+    // Nobody is left to leave, so the deserter fights as anyone does.
+    if (mode === 'battle') {
+      // Nobody else declares, so the round resolves with the deserter's order.
+      const { round, refusals } = await alice.client.declare(id, retainer, { action: 'hold' });
+      expect({ round, refusals }).toEqual({ round: 1, refusals: [] });
+    }
+  });
 
   it('goes on with a companion', async () => {
     const id = await begin();
@@ -330,33 +335,68 @@ describe('a game with no player character left', () => {
     const companion = game.view.party.find((member) => member.kind === 'companion');
     expect(game).toMatchObject({
       ended: false,
-      last_standing: { kind: 'companion', member_ids: [companion?.id], may_play_on: [] },
+      last_standing: [companion?.id],
     });
     expect((await alice.client.getTable(id)).phase).toBe('playing');
+    const promoted = await must(id, { command_type: 'promote_retainer', member_id: companion?.id });
+    expect(promoted.last_standing).toBeNull();
+    expect(promoted.view.party.find((member) => member.id === companion?.id)?.kind).toBe('player_character');
+    // Alice plays Wren, who had the companion's orders.
+    expect(promoted.seats.find((seat) => seat.member_id === companion?.id)?.user_id).toBe(alice.id);
   });
 
-  it('is lost when only a deserter stands', async () => {
+  // With `referee: "absent"` a companion always takes orders from a player character.
+  it.runIf(referee === 'present')(
+    'leaves someone whom nobody ordered to anyone here, until a person takes them',
+    async () => {
+      const id = await begin();
+      const { payload } = JSON.parse(millFile) as { payload: { characters: { id: string }[] } };
+      await force(id, { command_type: 'join_party', character_ref: payload.characters[0]?.id });
+      const joined = (await alice.client.getGame(id)).view.party.find(
+        (member) => member.kind === 'companion',
+      );
+      const companion = joined?.id ?? '';
+      await force(id, { command_type: 'revoke_control', member_id: companion });
+      for (const member of [WREN, ODO]) await kill(id, member);
+      const promoted = await must(id, { command_type: 'promote_retainer', member_id: companion });
+      const player = (state: GameState) => state.seats.find((seat) => seat.member_id === companion)?.user_id;
+      expect(player(promoted)).toBeNull();
+      for (const { client } of [alice, bob]) {
+        const { rejections } = await client.sendCommand(id, { command_type: 'rest', kind: 'night' });
+        expect(rejections).toEqual([]);
+      }
+      await bob.client.setSeat(id, companion, bob.id);
+      expect(player(await bob.client.getGame(id))).toBe(bob.id);
+    },
+  );
+
+  it('goes on with a deserter, who can take over and stay', async () => {
     // With this seed the retainer fails the loyalty check that follows the employer's death.
     const id = await begin(2);
     const { id: retainer } = await hire(id);
-    const save = await alice.client.createSave(id, 'In town');
-    const ws = await connect(server, bob, id);
     for (const member of [ODO, WREN]) await kill(id, member);
-    // The game service doesn't end the game here.
-    expect(await alice.client.getGame(id)).toMatchObject({
-      ended: false,
-      last_standing: { kind: 'deserters', member_ids: [retainer], may_play_on: [] },
-    });
-    expect(await listed(alice, id)).toMatchObject({ phase: 'finished', game: { result: 'lost' } });
-    await received(ws, 'table', (message) => message.table.phase === 'finished');
-    // The feed says no more about who comes and goes, as when the game service ends a game.
-    await bob.client.setAway(id, true);
-    const { entries } = await alice.client.getFeed(id, { limit: 200 });
-    expect(entries.some((entry) => entry.kind === 'system' && entry.code === 'member_away')).toBe(false);
-    ws.close();
-    await server.server.ctx.game.saves.restore(id, await alice.client.me(), save.id);
+    const game = await alice.client.getGame(id);
+    expect(game).toMatchObject({ ended: false, last_standing: [retainer] });
+    expect(game.view.party.find((member) => member.id === retainer)?.retainer?.deserting).toBe(true);
+    expect(game.view.promote_rejections[retainer]).toEqual([]);
     expect(await listed(alice, id)).toMatchObject({ phase: 'playing', game: { result: null } });
-    expect((await alice.client.getGame(id)).last_standing).toBeNull();
+
+    // Before bxapi 0.25 the server recorded such a game as lost.
+    const lost = JSON.stringify({ result: 'lost', at: '2026-01-02T03:04:05Z' });
+    server.server.ctx.db.run(
+      `UPDATE tables SET game_json = json_set(game_json, '$.progress.finished', json(?)) WHERE id = ?`,
+      lost,
+      id,
+    );
+    expect(await listed(alice, id)).toMatchObject({
+      phase: 'playing',
+      game: { result: null, finished_at: null },
+    });
+
+    const promoted = await must(id, { command_type: 'promote_retainer', member_id: retainer });
+    expect(promoted.last_standing).toBeNull();
+    expect(promoted.seats.find((seat) => seat.member_id === retainer)?.user_id).toBe(alice.id);
+    expect((await listed(alice, id)).game?.result).toBeNull();
   });
 });
 

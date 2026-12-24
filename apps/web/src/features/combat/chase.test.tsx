@@ -187,7 +187,10 @@ describe('the playback of a chase', () => {
 
   it('has one short beat for each round', () => {
     const { game } = met(20);
-    const beats = buildBeats([...rounds(4), round(6, 40), ...escaped(7)], contextFromPlayerView(game.view));
+    const beats = buildBeats([...rounds(4), round(6, 40), ...escaped(7)], contextFromPlayerView(game.view), {
+      includeReferee: false,
+      lookup: () => null,
+    });
     expect(beats.slice(0, 5).map((beat) => beat.events)).toEqual([
       ...rounds(4).map((event) => [event]),
       [round(6, 40)],

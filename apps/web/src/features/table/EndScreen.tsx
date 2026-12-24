@@ -342,20 +342,6 @@ function LossChoices() {
   );
 }
 
-/** Who deserted, when only deserting retainers are left of a party with no referee. */
-function Deserted() {
-  const last = useGame()?.last_standing;
-  const company = useCompany();
-  if (last?.kind !== 'deserters') return null;
-  const names = company.filter((person) => last.member_ids.includes(person.id)).map((person) => person.name);
-  if (names.length === 0) return null;
-  return (
-    <p className={styles.endNote}>
-      {`${joinList(names)} ${names.length === 1 ? 'deserts' : 'desert'}, and nobody is left to lead the party.`}
-    </p>
-  );
-}
-
 /** The party as it stands at the end, for a table with a referee. */
 function EndParty() {
   const company = useCompany();
@@ -431,8 +417,6 @@ export function EndScreen() {
           {victory ? 'Victory' : 'The party has fallen'}
         </h2>
         {victory && closing !== null && <p className={styles.endClosing}>{closing}</p>}
-
-        <Deserted />
 
         <dl className={styles.endFacts}>
           <div className={styles.endFact}>

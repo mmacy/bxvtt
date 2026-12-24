@@ -129,6 +129,16 @@ function kindOf(row: Row): TableKind {
 }
 
 /**
+ * How and when a game with no referee finished, or `undefined` while it goes on. A record from before bxapi 0.25 can say
+ * that a game was lost while only deserting retainers stood, although bxapi hasn't ended it, and such a game goes on.
+ *
+ * @param record - The game's record.
+ */
+function finishedOf(record: GameRecord): GameProgress['finished'] {
+  return record.ended ? record.progress?.finished : undefined;
+}
+
+/**
  * Where a table is. Only a game with no referee is ever finished.
  *
  * @param row - The table's row.
@@ -136,7 +146,7 @@ function kindOf(row: Row): TableKind {
 function phaseOf(row: Row): TablePhase {
   if (strOrNull(row, 'session_id') === null) return 'lobby';
   if (kindOf(row) === 'refereed') return 'playing';
-  return json<GameRecord>(row, 'game_json').progress?.finished === undefined ? 'playing' : 'finished';
+  return finishedOf(json<GameRecord>(row, 'game_json')) === undefined ? 'playing' : 'finished';
 }
 
 /**
@@ -851,8 +861,8 @@ export class TableStore {
       missing: record.missing === true,
       ...(kindOf(row) === 'no_referee'
         ? {
-            result: record.progress?.finished?.result ?? null,
-            finished_at: record.progress?.finished?.at ?? null,
+            result: finishedOf(record)?.result ?? null,
+            finished_at: finishedOf(record)?.at ?? null,
             unreadable: this.isUnreadable(str(row, 'id'), sessionId),
           }
         : {}),

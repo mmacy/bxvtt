@@ -64,7 +64,7 @@ import {
   type EncounterCommands,
   type Speaker,
 } from './useEncounterCommands';
-import { takesOrders } from './people';
+import { whoTakeOrders } from './people';
 import { StanceBadge } from './StanceBadge';
 import { useCombatUi } from './state';
 import {
@@ -299,7 +299,7 @@ export function EncounterPanel({ docked = false }: { docked?: boolean }) {
         {!waits && encounter !== null && (
           <PartyOptions
             encounter={encounter}
-            party={party.filter(takesOrders)}
+            party={whoTakeOrders(party)}
             commands={commands}
             ctx={ctx}
             large={!docked}
