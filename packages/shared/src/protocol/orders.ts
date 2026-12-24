@@ -47,17 +47,15 @@ export function partyIsFull(game: {
 /**
  * The members whose turns `end_tactical_turn` would end when it names nobody. bxapi ends the turn of each member who
  * may act now, and under side initiative by combatants, of each able member whose turn isn't over, because the whole
- * party's run passes. A confused member whose turn the session plays isn't one of them, because nobody ends that turn.
+ * party's run passes. A member whose turn the session plays (`session_played`) isn't one of them,
+ * because nobody ends that turn.
  *
  * @param view - The player view.
  * @param ruleset - The ruleset the game plays by.
- * @param sessionPlays - The members whose turns the session plays this round, from `TacticalState.session_plays`. The
- *   player view alone can't tell such a member from a confused one who made the round's saving throw.
  */
 export function turnsEndedTogether(
   view: Pick<PlayerView, 'encounter'>,
   ruleset: Pick<Ruleset, 'tactical_side_turns'> | null | undefined,
-  sessionPlays: readonly string[],
 ): string[] {
   const tactical = view.encounter?.tactical;
   if (tactical == null) return [];
@@ -68,7 +66,7 @@ export function turnsEndedTogether(
         combatant.side === 'party' &&
         combatant.able &&
         !combatant.turn_over &&
-        !sessionPlays.includes(combatant.id),
+        !tactical.session_played.includes(combatant.id),
     )
     .map((combatant) => combatant.id);
 }

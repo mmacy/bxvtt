@@ -67,6 +67,25 @@ describe('the pointer tip', () => {
     expect(lines.length).toBeLessThanOrEqual(TIP_LINES);
   });
 
+  it('says that a member whose turn the game plays takes no orders, after everything else', () => {
+    const member = {
+      class_id: 'fighter',
+      class_name: 'Fighter',
+      level: 1,
+      current_hp: 5,
+      max_hp: 6,
+      conditions: ['confused'],
+    } as unknown as TipInput['member'];
+    const token = { name: 'Aldous', side: 'party', played: true } as const;
+    expect(tipLines(input({ token, member }))).toEqual([
+      'Aldous',
+      'Level 1 Fighter',
+      '5 of 6 hit points',
+      'Confused',
+      'Takes no orders',
+    ]);
+  });
+
   it('says a move, a hazard on the way, and what a touch does', () => {
     expect(tipLines(input({ choices: [move] }))).toEqual(['Move here', 'The way crosses a web.']);
     expect(tipLines(input({ choices: [move], touch: true }))[0]).toBe('Tap again to move here');
