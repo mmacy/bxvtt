@@ -490,12 +490,12 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
   ],
   'items.equip.weapon_forbidden': "{class|classcap} can't use {item|item}.",
   'items.equip.weapon_not_allowed': "{class|classcap} can't wield {item|item}.",
-  // A search for retainers that the party can't pay for has the code and the params of a purchase.
+  // The party pays for a search for retainers, a purchase in town, and the temple. A new character pays for their gear.
   'items.purchase.insufficient_funds': [
-    {
-      is: { for_command: 'seek_retainers' },
+    ...['seek_retainers', 'purchase_equipment', 'purchase_healing'].map((command) => ({
+      is: { for_command: command },
       text: "The party doesn't have {cost_gp|gp}.",
-    },
+    })),
     { text: "You don't have {cost_gp|gp}." },
   ],
   'items.purchase.not_stocked': "Merchants in town don't sell {item|item}.",

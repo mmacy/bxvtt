@@ -167,9 +167,11 @@ describe('the lair hoard of the drain warren', () => {
     });
     expect(grab.accepted).toBe(false);
     expect(grab.rejections.map((rejection) => rejection.code)).toEqual(['exploration.feature.unknown']);
-    // The kobolds are back the next time the party walks in, and the hoard stays out of sight.
+    // The party left the kobolds calm, so they're there the next time it walks in, and no encounter opens (osrlib
+    // 2.37.0). The hoard stays out of sight.
     const back = await alice.client.sendCommand(tableId, { command_type: 'move_party', direction: 'east' });
-    expect(back.game.mode).toBe('encounter');
+    expect(back.game.mode).toBe('exploring');
+    expect(viewHere(back.game)?.area?.groups).toMatchObject([{ count: 6, stance: 'indifferent' }]);
     expect(shownHoards(back.game)).toEqual([]);
   });
 

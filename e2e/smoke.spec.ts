@@ -6,8 +6,7 @@
  * rolls the same dice. The route is the one a first group takes on the rebalanced map: talk at the one-cell toll
  * gate and let the referee settle the toll, light a torch, fight the clerk and his bandit in the counting room and
  * pick up what they drop, climb the stairs from the counting room's door to the captain's loft, sleep the captain,
- * take her chest, then walk into the east gatehouse to raise the portcullis. The torch gives the party away in the
- * loft, and Mag Corrie kills Mazpar before anyone can act, on every run.
+ * take her chest, then walk into the east gatehouse to raise the portcullis.
  */
 import type { Locator, Page } from '@playwright/test';
 import { expect, test, type Actor } from './support/fixtures';
@@ -133,6 +132,13 @@ async function castSleep(page: Page, name: string, group: string) {
     .getByRole('radio', { name: 'Put creatures of 4 Hit Dice or lower to sleep' })
     .click();
   await declaring(page, () => composer.getByRole('button', { name: `Cast sleep at ${group}` }).click());
+}
+
+/** Declares that a member holds, through the Hold tab. */
+async function hold(page: Page, name: string) {
+  const composer = await choicesFor(page, name);
+  await composer.getByRole('radio', { name: 'Hold' }).click();
+  await declaring(page, () => composer.getByRole('button', { name: /^Hold/ }).first().click());
 }
 
 /** Waits until the board shows a round with nobody declared yet. */
@@ -352,16 +358,15 @@ test('a referee and two players play The Toll at Crookback Bridge from table cre
     await expect(scene.getByRole('button', { name: 'Pick up dropped goods' })).toHaveCount(0);
   });
 
-  await test.step('the party climbs to the captain’s loft, where the captain attacks at once', async () => {
+  await test.step('the party climbs to the captain’s loft, and fights the captain', async () => {
     await openScene(sam.page);
     await scenePanel(sam.page)
       .getByRole('button', { name: /^Climb the stairs/ })
       .click();
+    await encounterPanel(sam.page).getByRole('button', { name: 'Fight' }).click();
     for (const page of everyone) {
       await expect(battleBoard(page)).toBeVisible({ timeout: 30_000 });
     }
-    // The torch gives the party away, so Mag Corrie isn't surprised, and her first blow kills Mazpar.
-    await expect(declarationRow(ann.page, 'Mazpar')).toContainText('Dead');
     // The board names Mag Corrie and her bodyguard by their own labels (D-312).
     for (const label of ['Mag Corrie', "Mag's bodyguard"]) {
       await expect(battleBoard(sam.page)).toContainText(label);
@@ -375,6 +380,7 @@ test('a referee and two players play The Toll at Crookback Bridge from table cre
     await castSleep(ann.page, 'Elfy', 'Mag Corrie');
     await attack(sam.page, 'Flarg', "Mag's bodyguard");
     await attack(sam.page, 'Clarence', "Mag's bodyguard");
+    await hold(ann.page, 'Mazpar');
     await shot(sam.page, 'captains-loft-round-2');
     for (let round = 3; round <= 10; round += 1) {
       const fresh = battleBoard(sam.page).getByText(/(?<!\d)0 of \d declared/);
@@ -390,6 +396,7 @@ test('a referee and two players play The Toll at Crookback Bridge from table cre
       await attack(sam.page, 'Flarg', "Mag's bodyguard", 'Mag Corrie');
       await attack(sam.page, 'Clarence', "Mag's bodyguard", 'Mag Corrie');
       await attack(ann.page, 'Elfy', "Mag's bodyguard", 'Mag Corrie');
+      await hold(ann.page, 'Mazpar');
     }
     for (const page of everyone) await expect(battleBoard(page)).toHaveCount(0, { timeout: 30_000 });
     await shot(sam.page, 'captains-loft-won');
@@ -439,7 +446,7 @@ test('a referee and two players play The Toll at Crookback Bridge from table cre
       );
       await expect(page.getByRole('main')).toContainText(/Quests completed\s*.*Open the Kingsway/);
       await expect(page.getByRole('main')).toContainText("Miller Aske's strongbox");
-      await expect(page.getByRole('main')).toContainText(/Fallen\s*Mazpar/);
+      await expect(page.getByRole('main')).toContainText(/Fallen\s*Nobody/);
     }
     await expect(ann.page.getByText('The referee decides what comes next')).toBeVisible();
     await expect(ruth.page.getByRole('button', { name: /lobby/i }).first()).toBeVisible();

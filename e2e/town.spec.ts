@@ -122,17 +122,18 @@ test.describe('town', () => {
     await expectSheetCoins(ruth.page, 'Clarence', 15);
   });
 
-  test('a purchase the member can’t afford is refused with the reason', async ({ crew }) => {
+  test('a purchase the party can’t afford is refused with the reason', async ({ crew }) => {
     const ruth = await crew.person('Ruth');
     const sam = await crew.person('Sam');
     const alice = await crew.person('Alice');
     const table = await townTable(ruth, sam, alice);
     await openTable(sam.page, table.path);
     await visit(sam.page, PLACE.outfitter);
-    // Flarg has 19 gp, and plate mail costs 60 gp.
+    // The party has 113 gp and pays together, and plate mail costs 60 gp.
     await sam.page.getByRole('button', { name: 'Add Plate mail to the cart' }).click();
+    await sam.page.getByRole('button', { name: /^Add one .*plate mail$/ }).click();
     await sam.page.getByRole('button', { name: 'Buy for Flarg' }).click();
-    await expect(sam.page.getByText("Flarg doesn't have 60 gp.").first()).toBeVisible();
+    await expect(sam.page.getByText("The party doesn't have 120 gp.").first()).toBeVisible();
     await expect.poll(async () => purseOf(await sam.client.getGame(table.table.id), 'Flarg')).toBe(19);
   });
 

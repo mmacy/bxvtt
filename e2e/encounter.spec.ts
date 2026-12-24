@@ -58,7 +58,7 @@ test.describe('alone', () => {
   test('meets goblins, hears who they are, and talks from the keyboard', async ({ crew }) => {
     const wren = await crew.person('Wren');
     const { page } = wren;
-    const { tableId } = await meetGoblins({ starter: wren, seed: 29 });
+    const { tableId } = await meetGoblins({ starter: wren, seed: 5 });
 
     const panel = encounterPanel(page);
     await expect(panel.getByRole('heading', { name: 'The party meets' })).toBeVisible();
@@ -254,7 +254,7 @@ for (const [width, height] of [
 test('two friends: either one chooses, and the other screen follows', async ({ crew }) => {
   const wren = await crew.person('Wren');
   const ben = await crew.person('Ben');
-  const { tableId } = await meetGoblins({ starter: wren, friends: [ben], seed: 29 });
+  const { tableId } = await meetGoblins({ starter: wren, friends: [ben], seed: 5 });
   await expect(encounterPanel(ben.page)).toBeVisible();
   await expect(announced(ben.page, 'The party meets 2 goblins')).toHaveCount(1);
 

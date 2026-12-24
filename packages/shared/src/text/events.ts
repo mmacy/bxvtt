@@ -394,6 +394,19 @@ function durationPhrase(amount: number, unit: TimeUnitName): string {
 const NPC_PARTY_LEVELS: Record<string, string> = { basic: 'low-level', expert: 'higher-level' };
 
 /**
+ * Who paid for something the party bought, when anyone but the buyer did: "Wren pays 5 gp and Odo pays 10 gp."
+ * An event from before osrlib 2.37.0 has no payers for equipment, which the buyer paid for alone.
+ */
+function paymentText(
+  event: { character_id: string; payers?: readonly string[]; payments_gp?: readonly number[] },
+  ctx: TextContext,
+): string | undefined {
+  const { payers = [], payments_gp: payments = [] } = event;
+  if (payers.every((payer) => payer === event.character_id)) return undefined;
+  return `${joinList(payers.map((payer, index) => `${memberName(payer, ctx)} pays ${formatGold(payments[index] ?? 0)}`))}.`;
+}
+
+/**
  * The items and coins an event moved: `a rope, 3 gold pieces, and 4 silver pieces`. The coins come from the
  * event's exact `coins` when it has them, and otherwise from `coins_gp_value`, the worth in whole gold pieces.
  */
@@ -1994,7 +2007,7 @@ function describeKnown(
           ? exact
             ? 'Every coin is shared out, and the odd ones go to the front of the marching order.'
             : 'Coins count by their worth in whole gold pieces, rounded down. Every coin is shared out, and the odd ones go to the front of the marching order.'
-          : undefined,
+          : paymentText(event, ctx),
         category: event.origin === 'treasure' ? 'treasure' : 'item',
         tone: 'good',
         icon: event.item_ids.length === 0 ? 'coins' : 'chest',
@@ -2806,13 +2819,9 @@ function describeKnown(
     case 'healing_purchased': {
       const who = memberName(event.character_id, ctx);
       const service = healingServiceLabel(event.service).toLowerCase();
-      let detail: string | undefined;
-      if (event.payers.length > 1) {
-        detail = `${joinList(event.payers.map((payer, index) => `${memberName(payer, ctx)} pays ${formatGold(event.payments_gp[index] ?? 0)}`))}.`;
-      }
       return {
         text: `${who} buys ${service} at the temple for ${formatGold(event.cost_gp)}.`,
-        detail,
+        detail: paymentText(event, ctx),
         category: 'town',
         tone: 'info',
         icon: 'heart',
@@ -4321,7 +4330,10 @@ export function describeGameEntry(
     ...(entry.messages === undefined ? {} : { messages: entry.messages }),
     ...(entry.confused_turns === undefined ? {} : { confusedTurns: entry.confused_turns }),
   });
-  const lines = cappedAwards(described, entry, context);
+  const told = cappedAwards(described, entry, context);
+  // A wait's own line says that the round passed.
+  const lines =
+    entry.command_type === 'wait' ? told.filter((line) => line.eventType !== 'encounter_round_passed') : told;
   if (lines.length === 0 && entry.command_type === 'wait') return [waitLine(entry, context)];
   if (entry.command_type !== 'parley' || !entry.actor_id) return lines;
   // An answered parley's line names the speaker and the answer (osrlib 2.29.0), and an unanswered parley's line
