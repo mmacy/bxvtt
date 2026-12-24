@@ -39,7 +39,7 @@ export function useRest(): {
       const result = await send(restCommand(kind, days), { display: 'inline' });
       if (result.status === 'accepted') {
         const { events, messages, game } = result.result;
-        const after = { ...contextAfter(ctx, game), restInTown: ctx.mode === 'town' };
+        const after = { ...contextAfter(ctx, game, 'rest'), restInTown: ctx.mode === 'town' };
         return { ok: true, outcome: outcomeText(events, messages, after, false) };
       }
       return { ok: false, message: result.status === 'conflict' ? null : result.message };

@@ -115,6 +115,34 @@ describe('a sale', () => {
   });
 });
 
+describe('an entry whose events also teach names', () => {
+  const names = { groups: { 'group-0001': { label: 'goblin', label_plural: 'goblins', count: 1 } } };
+  // The name of a thing the reader doesn't know yet.
+  const taken = event('item_acquired', 'session.items.acquired', {
+    character_id: 'character-0001',
+    item_ids: ['item-0009'],
+    item_names: { 'item-0009': 'jade idol' },
+    item_names_plural: { 'item-0009': 'jade idols' },
+    coins: NO_COINS,
+    coins_gp_value: 0,
+    origin: 'grant',
+  });
+  const told = (command_type: string, told: GameEvent) =>
+    describeGameEntry(
+      { command_type, events: [told, taken], names, clock_rounds: 360, start_hour: 8 },
+      ctx,
+    ).map((line) => line.text)[0];
+
+  it('still says who left whom, and when a rest ended', () => {
+    const ended = event('encounter_ended', 'encounter.ended', { outcome: 'departed' });
+    expect(told('part_ways', ended)).toBe('The party leaves the goblin.');
+    expect(told('wait', ended)).toBe('The party and the goblin part ways.');
+    expect(told('rest', event('rested', 'exploration.rest.completed', { kind: 'turn' }))).toBe(
+      'The party rests until Day 1, 09:00.',
+    );
+  });
+});
+
 describe('an escape', () => {
   it('has one sentence, before a chase and at the end of one', () => {
     const names = { groups: { 'group-0001': { label: 'goblin', label_plural: 'goblins', count: 1 } } };

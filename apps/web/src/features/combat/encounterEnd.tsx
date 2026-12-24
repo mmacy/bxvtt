@@ -75,7 +75,11 @@ function sentenceOf(entry: GameEntry, ctx: TextContext): string | null {
   const outcome = endedOutcome(entry);
   if (outcome === null) return null;
   if (!CLOSED_QUIETLY.has(outcome)) return '';
-  return encounterOutcomeSentence(outcome, encounterAudience(extendContextWithEntryNames(ctx, entry.names)));
+  return encounterOutcomeSentence(
+    outcome,
+    encounterAudience(extendContextWithEntryNames(ctx, entry.names)),
+    entry.command_type,
+  );
 }
 
 /**

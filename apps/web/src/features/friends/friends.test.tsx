@@ -438,6 +438,8 @@ describe('the result of what a friend did', () => {
       distance_feet: 50,
     };
     expect(reads('move_party', moved, met)).toMatch(/Ruth: The party meets .*50 feet away\.$/);
+    const out = { event_type: 'light', code: 'exploration.light.expired', source: 'torch' };
+    expect(reads('move_party', moved, out, met)).toMatch(/Ruth: The party meets .*50 feet away\.$/);
     const rested = { event_type: 'rested', code: 'exploration.rest.completed', kind: 'night' };
     expect(reads('rest', rested)).toMatch(/Ruth: The party rests until Day 1, 09:00\.$/);
     const found = {

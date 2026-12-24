@@ -129,7 +129,7 @@ for (const mode of ['abstract', 'tactical'] as const) {
     if (mode === 'tactical') expect((await sam.client.openTacticalRound(id)).accepted).toBe(true);
     else await ruth.client.resolveRound(id, true);
     await send(ruth.client, id, { command_type: 'end_encounter', outcome: 'departed' });
-    const summary = page.getByRole('region', { name: 'The party leaves the goblins' });
+    const summary = page.getByRole('region', { name: 'The party and the goblins part ways' });
     await expect(summary).toBeVisible({ timeout: 30_000 });
     await expect(note).toHaveCount(0);
     await page.screenshot({ path: `${SCREENS_DIR}/moments-after-${mode}-390.png` });

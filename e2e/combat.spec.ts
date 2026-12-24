@@ -319,7 +319,7 @@ test.describe('encounters', () => {
     await expect(scenePanel(sam.page)).toBeVisible();
     await expect(sam.page.locator('[data-slot="aftermath"]')).toHaveCount(0);
     await expect(
-      sam.page.locator('[aria-live="polite"]').filter({ hasText: 'The party leaves the goblins.' }),
+      sam.page.locator('[aria-live="polite"]').filter({ hasText: 'The party and the goblins part ways.' }),
     ).toHaveCount(1);
     await expect(scenePanel(sam.page).getByRole('heading', { level: 2 })).toBeFocused();
     // A reload shows no summary either.

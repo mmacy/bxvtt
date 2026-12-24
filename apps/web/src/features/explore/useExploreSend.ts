@@ -99,9 +99,10 @@ export function outcomeLine(
  *
  * @param ctx - The screen's context.
  * @param game - The game in the command's answer.
+ * @param command - The command's `command_type`.
  */
-export function contextAfter(ctx: TextContext, game: GameState): TextContext {
-  return { ...contextFromPlayerView(game.view, ctx), entryRounds: game.view.clock_rounds };
+export function contextAfter(ctx: TextContext, game: GameState, command: string): TextContext {
+  return { ...contextFromPlayerView(game.view, ctx), entryRounds: game.view.clock_rounds, command };
 }
 
 /** The most text that two lines beside the actions hold on a phone, in characters. */
@@ -224,6 +225,7 @@ export function useExploreSend(): {
           ? isPlainStep(result.result.events, () => quiet)
           : options.walk !== undefined;
         if (shownAlready) return result;
+        const after = contextAfter(ctxRef.current, result.result.game, command.command_type);
         if (!result.result.events.some((event) => isPlayerVisible(event))) {
           const nothing = options.nothingText ?? NOTHING_HAPPENS;
           if (noReferee) say(nothing, 'info');
@@ -233,19 +235,13 @@ export function useExploreSend(): {
           // its own place on screen.
           // Without the story beside it, the line is where an author's words are read.
           const whole = onCard && hasAuthorsWords(result.result.events);
-          const line = outcomeText(
-            result.result.events,
-            result.result.messages,
-            contextAfter(ctxRef.current, result.result.game),
-            quiet,
-            whole,
-          );
+          const line = outcomeText(result.result.events, result.result.messages, after, quiet, whole);
           // Without the page column, the encounter's card plays what an act during the encounter did.
           const played = result.result.game.mode === 'encounter' && onCard;
           if (line !== null && !played && (!quiet || result.result.game.mode === 'exploring'))
             say(line, 'info', whole);
         } else if (!quiet) {
-          const line = outcomeLine(result.result.events, result.result.messages, ctxRef.current);
+          const line = outcomeLine(result.result.events, result.result.messages, after);
           if (line) say(line, 'info');
         }
       } else if (

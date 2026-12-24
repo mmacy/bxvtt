@@ -2396,7 +2396,7 @@ function describeKnown(
       };
     }
     case 'encounter_ended': {
-      const sentence = encounterOutcomeSentence(event.outcome, encounterAudience(ctx));
+      const sentence = encounterOutcomeSentence(event.outcome, encounterAudience(ctx), ctx.command);
       // An encounter that can end with no battle has no summary card, so its line states how it ended.
       const told = OUTCOMES_TOLD.has(event.outcome);
       return {
@@ -4463,6 +4463,7 @@ export function describeGameEntry(
     ...(entry.names === undefined ? {} : { audienceGroups: Object.keys(entry.names.groups ?? {}) }),
     ...(stance === undefined ? {} : { stance }),
     restInTown: entry.rest_in_town === true,
+    command: entry.command_type ?? null,
   };
   const counts = options.groupCounts ?? entryGroupCounts(entry.names);
   const described = describeEvents(entry.events, context, {

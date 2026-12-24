@@ -189,6 +189,8 @@ function resultLine(entry: GameEntry, ctx: TextContext, whole: boolean): string 
     .filter((line) => line.weight !== 'minor' && !OF_THE_ACT.has(line.eventType));
   const setOff = lines.find((line) => SET_OFF.has(line.eventType));
   if (SAY_ENOUGH.has(entry.command_type)) return setOff?.text ?? null;
+  // A torch can burn out on the step that begins a meeting, and the meeting matters more.
+  if (entry.command_type === 'move_party') return (setOff ?? lines[0])?.text ?? null;
   // A rest reads by when it ended, after the lines for food and wounds, unless something came during it.
   const rested =
     entry.command_type === 'rest'

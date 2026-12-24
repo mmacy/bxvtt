@@ -692,7 +692,7 @@ const ENCOUNTER_OUTCOMES: Record<
   parley: { label: 'Parley', sentence: (subject) => `The party and ${subject.text} come to terms.` },
   departed: {
     label: 'Departed',
-    sentence: (subject) => `The party leaves ${subject.text}.`,
+    sentence: (subject) => `The party and ${subject.text} part ways.`,
   },
 };
 
@@ -706,8 +706,15 @@ export function encounterOutcomeLabel(outcome: string): string {
  *
  * @param outcome - The encounter's outcome, such as `evaded`.
  * @param subject - The company the party faced.
+ * @param command - The `command_type` of the act that ended it, when known. After **Part ways** the party leaves the
+ *   creatures. Any other calm end, such as creatures who go their own way after **Wait**, is both sides' doing.
  */
-export function encounterOutcomeSentence(outcome: string, subject: Audience): string {
+export function encounterOutcomeSentence(
+  outcome: string,
+  subject: Audience,
+  command?: string | null,
+): string {
+  if (outcome === 'departed' && command === 'part_ways') return `The party leaves ${subject.text}.`;
   const sentence = lookup(ENCOUNTER_OUTCOMES, outcome)?.sentence;
   if (sentence === undefined)
     return `The encounter ended with the outcome ${prettifyId(outcome).toLowerCase()}.`;
