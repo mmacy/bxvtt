@@ -139,7 +139,7 @@ test('the way from the first page to the first room takes no more inputs than be
   await enter(page.getByRole('button', { name: 'Roll a party' }));
   await expect(begin(page)).toBeFocused();
   await enter(begin(page));
-  expect(presses).toBeLessThanOrEqual(19);
+  expect(presses).toBeLessThanOrEqual(16);
   await expectTown(page, 'Hollin Ferry');
   await expect(page.getByRole('main')).toBeFocused();
   // Then G sets out, and Enter confirms.
@@ -147,6 +147,7 @@ test('the way from the first page to the first room takes no more inputs than be
   await expect(page.getByRole('dialog').getByRole('button', { name: 'Set out' })).toBeFocused();
   await press('Enter');
   await expect(room(page)).toBeVisible({ timeout: 30_000 });
+  expect(presses).toBeLessThanOrEqual(18);
 });
 
 test('a person makes one character and the game rolls the rest', async ({ crew }) => {

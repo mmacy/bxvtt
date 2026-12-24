@@ -1508,7 +1508,12 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
       if (playerId === null) throw new ApiError('forbidden', `${entry.name} has no player.`);
       if (playerId !== user.id) throw playedBy(ctx, playerId, entry.name);
       await ctx.characters.rename(entry.character_id, name, request.id);
-      tables.broadcastTable(tableId);
+      // A character of a person's own can be on the roster of several tables.
+      const listing = ctx.db.all(
+        'SELECT DISTINCT table_id FROM roster WHERE character_id = ?',
+        entry.character_id,
+      );
+      for (const row of listing) tables.broadcastTable(str(row, 'table_id'));
       return tables.detailFor(tableId, user.id);
     });
   });

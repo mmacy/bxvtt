@@ -277,6 +277,26 @@ describe('a ready-made party', () => {
     expect(filled.roster).toHaveLength(4);
   });
 
+  it('leaves no character behind when the answer of bxapi is lost', async () => {
+    const { id } = await gather();
+    const { bxapi } = server.server.ctx;
+    const request = bxapi.request.bind(bxapi);
+    const made: string[][] = [];
+    vi.spyOn(bxapi, 'request').mockImplementation(async (method, path, options) => {
+      const answer = await request(method, path, options);
+      if (path === GENERATE) {
+        made.push((answer as GeneratedPartyResponse).characters.map((each) => each.id));
+        if (made.length === 1) throw new BxapiUnreachable('The answer was lost.', true);
+      }
+      return answer as never;
+    });
+    const { roster } = await alice.client.rollParty(id, { size: 3 });
+    // bxapi made one party, and the game has it.
+    expect(made).toHaveLength(2);
+    expect(made[1]).toEqual(made[0]);
+    expect(roster.map((entry) => entry.character_id)).toEqual(made[0]);
+  });
+
   it('goes, all of it, when the person who asked has left meanwhile', async () => {
     const { id } = await gather();
     let made: string[] = [];
@@ -416,6 +436,44 @@ describe('a new name', () => {
     expect(await outcome(alice.client.renameRosterEntry(id, first?.id ?? '', 'Wren'))).toBe(
       'game_active: The adventure has begun.',
     );
+  });
+
+  it('has to be a name, and is kept as it was typed', async () => {
+    const { id } = await gather();
+    const [entry] = (await alice.client.rollParty(id, { size: 1, seed: SEED })).roster;
+    const rename = (name: string) => alice.client.renameRosterEntry(id, entry?.id ?? '', name);
+    for (const name of ['', '   ', 'Wren\tVale', 'Wren\u202eVale', 'a'.repeat(101)])
+      expect(await outcome(rename(name)), JSON.stringify(name)).toMatch(/^validation_error:/);
+    expect((await alice.client.getTable(id)).roster).toEqual([entry]);
+    expect((await rename('<b>Wren</b>')).roster[0]?.name).toBe('<b>Wren</b>');
+    expect((await rename('a'.repeat(100))).roster[0]?.name).toHaveLength(100);
+  });
+
+  it('stays as it was when bxapi fails', async () => {
+    const { id } = await gather();
+    const { roster } = await alice.client.rollParty(id, { size: 1, seed: SEED });
+    const { bxapi } = server.server.ctx;
+    vi.spyOn(bxapi, 'request').mockRejectedValue(new BxapiUnreachable('No answer.', false));
+    expect(await outcome(alice.client.renameRosterEntry(id, roster[0]?.id ?? '', 'Maud'))).toMatch(
+      /^bxapi_unavailable:/,
+    );
+    vi.restoreAllMocks();
+    expect((await alice.client.getTable(id)).roster).toEqual(roster);
+  });
+
+  it('reaches every game whose party the character is in', async () => {
+    const wren = await createCharacter(alice, 'Wren', 'fighter', 21);
+    const [here, there] = [await gather(), await gather()];
+    const mine = (await alice.client.addToRoster(here.id, wren.id)).roster[0]?.id ?? '';
+    const other = (await alice.client.addToRoster(there.id, wren.id)).roster[0]?.id ?? '';
+    const bobs = await connect(server, bob, there.id);
+    // An entry of another game isn't in this one.
+    expect(await outcome(alice.client.renameRosterEntry(here.id, other, 'Maud'))).toMatch(/^not_found:/);
+    await alice.client.renameRosterEntry(here.id, mine, 'Maud');
+    await waitFor(() =>
+      bobs.messages.some((each) => each.type === 'table' && each.table.roster[0]?.name === 'Maud'),
+    );
+    bobs.close();
   });
 
   it("comes from the character's player alone", async () => {

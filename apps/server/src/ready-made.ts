@@ -1,10 +1,11 @@
+import { randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { GeneratePartyRequest, GeneratedPartyMember, GeneratedPartyResponse } from '@bxvtt/shared/bxapi';
 import type { RosterEntry, TableDetail, User } from '@bxvtt/shared/protocol';
 import { LIMITS, RollAgainRequest, RollPartyRequest } from '@bxvtt/shared/protocol';
 import { rollingTooFast } from './auth';
-import { BxapiProblem, callBxapi } from './bxapi';
+import { BxapiProblem, BxapiUnreachable, callBxapi } from './bxapi';
 import { checkSeed } from './characters';
 import type { Context } from './context';
 import { notFound, parseBody } from './errors';
@@ -200,17 +201,24 @@ export class ReadyMadeParties {
     const ask = async (uploadAgain: boolean): Promise<GeneratedPartyMember[]> => {
       const adventure =
         adventureId === null ? null : await adventures.resolve(tableId, adventureId, uploadAgain);
-      const { characters } = await bxapi.post<GeneratedPartyResponse>(
-        '/v1/characters/generate-party',
-        {
-          adventure_id: adventure?.bxapiId ?? null,
-          count,
-          character_ids: joining,
-          ruleset,
-          ...(seed === undefined ? {} : { seed }),
-        },
-        { requestId },
-      );
+      const body = {
+        adventure_id: adventure?.bxapiId ?? null,
+        count,
+        character_ids: [...joining],
+        ruleset,
+        ...(seed === undefined ? {} : { seed }),
+      };
+      const idempotencyKey = randomUUID();
+      const send = () =>
+        bxapi.post<GeneratedPartyResponse>('/v1/characters/generate-party', body, {
+          requestId,
+          idempotencyKey,
+        });
+      const { characters } = await send().catch((error: unknown) => {
+        // When only the answer was lost, bxapi has stored characters that nothing here knows. The same key gets them.
+        if (error instanceof BxapiUnreachable && error.maybeApplied) return send();
+        throw error;
+      });
       return characters;
     };
     return callBxapi(async () => {
