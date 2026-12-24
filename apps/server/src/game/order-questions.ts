@@ -22,6 +22,7 @@ import { ApiError, notFound, parseBody } from '../errors';
 import { NOT_OFFERED } from '../game-words';
 import { newId, now } from '../ids';
 import { playerToAsk } from './authority';
+import { CancelledQuestions } from './cancelled-questions';
 import { readSeats } from './seats';
 import type { LiveGame } from './service';
 
@@ -83,12 +84,14 @@ function isAskedOrder(command: Command, asked: AskedOrder): boolean {
 export class OrderQuestions {
   /** The open questions of each game, oldest first. */
   private readonly open = new Map<string, OpenQuestion[]>();
+  private readonly cancelled: CancelledQuestions;
   private readonly stopSweep: () => void;
 
   /**
    * @param ctx - The server's services.
    */
   constructor(private readonly ctx: Context) {
+    this.cancelled = new CancelledQuestions(ctx);
     this.stopSweep = ctx.config.clock.every(SWEEP_MS, () => this.sweep());
   }
 
@@ -170,6 +173,8 @@ export class OrderQuestions {
     if ((answer === 'withdraw') !== (user.id === question.askerId))
       throw new ApiError('forbidden', NOT_OFFERED, { reason: 'not_offered' });
     if (answer !== 'agree') {
+      if (answer === 'withdraw')
+        this.cancelled.add(questionId, { tableId, askerId: user.id, playerId: question.playerId });
       this.end(tableId, question, answer === 'refuse' ? 'refused' : 'withdrawn');
       return null;
     }
@@ -201,10 +206,7 @@ export class OrderQuestions {
   require(tableId: string, userId: string, questionId: string): OpenQuestion {
     const question = this.of(tableId).find(({ id }) => id === questionId);
     if (question === undefined || (question.askerId !== userId && question.playerId !== userId)) {
-      throw new ApiError('not_found', 'The question ended before you answered.', {
-        resource: 'question',
-        id: questionId,
-      });
+      throw this.cancelled.refusal(tableId, userId, questionId);
     }
     return question;
   }

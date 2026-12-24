@@ -413,19 +413,30 @@ export function useDeclareCommands(): DeclareCommands {
     },
     [storeApi, ctx],
   );
+  /**
+   * Takes the state of an answer, unless the server has pushed one since the request. The server pushes to this browser
+   * before it answers, so an answer that arrives after a push says nothing new, and it can be older: a friend can start
+   * the round while the answer is on its way.
+   */
+  const take = useCallback(
+    (tactical: TacticalState, before: TacticalState | null) => {
+      if (storeApi.getState().tactical === before) storeApi.getState().receiveTactical(tactical);
+    },
+    [storeApi],
+  );
   return useMemo(
     () => ({
       pending,
       store: (memberId, declaration) =>
         failed(async () => {
-          const next = await getApi().declareTactical(storeApi.getState().tableId, memberId, declaration);
-          storeApi.getState().receiveTactical(next);
+          const { tableId, tactical: before } = storeApi.getState();
+          take(await getApi().declareTactical(tableId, memberId, declaration), before);
           return { status: 'done' };
         }),
       clear: (memberId) =>
         failed(async () => {
-          const next = await getApi().clearTacticalDeclaration(storeApi.getState().tableId, memberId);
-          storeApi.getState().receiveTactical(next);
+          const { tableId, tactical: before } = storeApi.getState();
+          take(await getApi().clearTacticalDeclaration(tableId, memberId), before);
           return { status: 'done' };
         }),
       startRound: ({ quiet = false } = {}) =>
@@ -433,10 +444,10 @@ export function useDeclareCommands(): DeclareCommands {
           const state = storeApi.getState();
           const result = await getApi().openTacticalRound(state.tableId, state.game?.revision);
           storeApi.getState().receiveGame(result.game);
-          storeApi.getState().receiveTactical(result.tactical);
+          take(result.tactical, state.tactical);
           return { status: 'done' };
         }, quiet),
     }),
-    [pending, failed, storeApi],
+    [pending, failed, storeApi, take],
   );
 }

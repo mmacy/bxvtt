@@ -1,12 +1,18 @@
 import type { RecruitView } from '@bxvtt/shared/bxapi';
 import { BxvttProblemError } from '@bxvtt/shared/client';
-import type { CommandResult, GameState } from '@bxvtt/shared/protocol';
+import type { CommandResult, DeclarationsState, GameState } from '@bxvtt/shared/protocol';
 import { describeRejection } from '@bxvtt/shared/text';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { useActionLine } from './actionLine';
-import { QUEUED_COMMAND_MAX_WAIT_MS, useSendCommand, type GameCommand, type SendResult } from './commands';
+import {
+  QUEUED_COMMAND_MAX_WAIT_MS,
+  useSendCommand,
+  useSendDeclaration,
+  type GameCommand,
+  type SendResult,
+} from './commands';
 import { announceNotice } from './table/session';
 import { fixtureSnapshot } from './testing/fixtures';
 import { renderWithTable } from './testing/renderWithTable';
@@ -402,5 +408,67 @@ describe('useSendCommand while a command is on its way', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('useSendDeclaration', () => {
+  function Hold() {
+    const { declare } = useSendDeclaration();
+    return (
+      <button type="button" onClick={() => void declare('character-0001', { action: 'hold' })}>
+        Hold
+      </button>
+    );
+  }
+
+  /** A battle in which this person has declared, and whose answer is still on its way. */
+  async function declaring() {
+    const snapshot = fixtureSnapshot('battle', 'player');
+    const { declarations } = snapshot;
+    if (declarations === null) throw new Error('No battle.');
+    const { api, store, user } = renderWithTable(<Hold />, { snapshot });
+    const answer = deferred<DeclarationsState>();
+    api.declare.mockReturnValue(answer.promise);
+    await user.click(screen.getByRole('button', { name: 'Hold' }));
+    const late = { ...declarations, declared: declarations.declarers.slice(0, -1) };
+    return {
+      store,
+      late,
+      push: (pushed: DeclarationsState) =>
+        act(() => store.getState().receive({ type: 'declarations', declarations: pushed })),
+      arrive: async () => {
+        await act(async () => answer.resolve(late));
+        await waitFor(() => expect(store.getState().pendingDeclaration).toBe(false));
+      },
+    };
+  }
+
+  it("keeps the new round when a friend's declaration ended the last one before the answer arrived", async () => {
+    const { store, late, push, arrive } = await declaring();
+    const next = {
+      ...late,
+      round: (late.round ?? 0) + 1,
+      revision: late.revision + 1,
+      declared: [],
+      declarations: {},
+    };
+    push(late);
+    push(next);
+    await arrive();
+    expect(store.getState().declarations).toEqual(next);
+  });
+
+  it("keeps a friend's declaration in the same round that came before the answer", async () => {
+    const { store, late, push, arrive } = await declaring();
+    push(late);
+    push({ ...late, declared: late.declarers });
+    await arrive();
+    expect(store.getState().declarations?.declared).toEqual(late.declarers);
+  });
+
+  it('takes the answer when the server has pushed nothing since', async () => {
+    const { store, late, arrive } = await declaring();
+    await arrive();
+    expect(store.getState().declarations).toEqual(late);
   });
 });

@@ -203,9 +203,13 @@ export function FriendsWithoutCharacters() {
       !company.some((person) => playable(person) && person.orderedBy?.user_id === member.user_id),
   );
   const mine = company.filter((person) => person.yours && playable(person));
+  const lost = (userId: string) =>
+    company.some((person) => person.dead && person.orderedBy?.user_id === userId);
   return without.map((friend) => (
     <section key={friend.user_id} className={styles.card} aria-label={friend.name}>
-      <p className={styles.line}>{`${friend.name} has no character in the party.`}</p>
+      <p
+        className={styles.line}
+      >{`${friend.name} has no ${lost(friend.user_id) ? 'living ' : ''}character in the party.`}</p>
       {mine.length > 0 && (
         <DropdownMenu
           trigger={

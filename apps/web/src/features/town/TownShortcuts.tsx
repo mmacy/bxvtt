@@ -89,7 +89,7 @@ export function TownShortcuts() {
   useShortcut({
     id: 'town.leave',
     keys: 'g',
-    label: 'Set out for the dungeon',
+    label: 'Set out',
     group: 'Town',
     enabled: canLeave && on,
     run: () => {
@@ -98,7 +98,7 @@ export function TownShortcuts() {
   });
   useAction({
     id: 'town.leave',
-    label: 'Set out for the dungeon',
+    label: 'Set out',
     group: 'Town',
     icon: 'door',
     shortcut: 'g',

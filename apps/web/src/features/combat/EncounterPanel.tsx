@@ -92,7 +92,8 @@ function capitalize(text: string): string {
  * The encounter: the author's line about the meeting, who the party has met, how they bear themselves, any surprise or
  * pursuit, and the party's choices.
  *
- * The groups scroll, and the heading and the choices stay in view.
+ * The groups scroll, and the heading and the choices stay in view. In the page column the block takes a shorter form
+ * where the height runs out, and **Show more** in its heading has the rest (`columnFit.ts` in the explore feature).
  *
  * @param docked - Whether the panel is the last block of the page column. Without it, the panel is a card over the stage,
  *   as on a phone.
@@ -133,6 +134,18 @@ export function EncounterPanel({ docked = false }: { docked?: boolean }) {
   }, [tableId, played]);
   const titleId = useId();
   const body = useRef<HTMLDivElement>(null);
+  const bodyId = useId();
+  const [opened, setOpened] = useState(false);
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const panel = useRef<HTMLDivElement>(null);
+  const tools = useRef<HTMLDetailsElement>(null);
+  // The column scrolls to what the reader opens.
+  useLayoutEffect(() => {
+    if (docked && opened) panel.current?.scrollIntoView({ block: 'start' });
+  }, [docked, opened]);
+  useLayoutEffect(() => {
+    if (docked && toolsOpen) tools.current?.scrollIntoView({ block: 'start' });
+  }, [docked, toolsOpen]);
   const scrolls = useScrolls(body);
   useMoreEdge(body);
 
@@ -211,8 +224,10 @@ export function EncounterPanel({ docked = false }: { docked?: boolean }) {
 
   return (
     <div
+      ref={panel}
       className={docked ? styles.met : cx(styles.board, styles.metCard)}
       data-encounter-panel=""
+      data-opened={docked && opened ? 'all' : docked && toolsOpen ? 'tools' : undefined}
       onFocus={onFocus}
       role="region"
       aria-label="Encounter"
@@ -233,17 +248,34 @@ export function EncounterPanel({ docked = false }: { docked?: boolean }) {
             Referee lens
           </Badge>
         )}
+        {docked && (
+          <Button
+            variant="ghost"
+            size="sm"
+            icon={opened ? 'chevron-up' : 'chevron-down'}
+            className={styles.metMore}
+            aria-expanded={opened}
+            aria-controls={bodyId}
+            onClick={() => {
+              setOpened(!opened);
+              if (opened) setToolsOpen(false);
+            }}
+          >
+            {opened ? 'Show less' : 'Show more'}
+          </Button>
+        )}
       </header>
 
       <div
         ref={body}
+        id={bodyId}
         className={cx(styles.metBody, fadesClass)}
         tabIndex={scrolls ? 0 : undefined}
         role={scrolls ? 'group' : undefined}
         aria-labelledby={scrolls ? titleId : undefined}
       >
         {line !== '' && (
-          <Parchment variant="note">
+          <Parchment variant="note" className={styles.metLine}>
             <Prose text={line} variant="card" />
           </Parchment>
         )}
@@ -279,8 +311,20 @@ export function EncounterPanel({ docked = false }: { docked?: boolean }) {
         </ul>
 
         {lens && (
-          <details className={styles.refereeBlock}>
-            <summary className={styles.refereeSummary}>
+          <details
+            ref={tools}
+            className={styles.refereeBlock}
+            open={toolsOpen}
+            onToggle={(event) => setToolsOpen(event.currentTarget.open)}
+          >
+            <summary
+              className={styles.refereeSummary}
+              onClick={(event) => {
+                // The state changes with the click, so the column never measures open tools as shut ones.
+                event.preventDefault();
+                setToolsOpen(!toolsOpen);
+              }}
+            >
               <Icon name="referee" size={14} /> Monsters and referee tools
             </summary>
             <RefereeFacts events={opening.refereeEvents} />
@@ -435,6 +479,7 @@ function GroupCard({ group, behind, told }: { group: EncounterGroupView; behind:
         kind="monster"
         size={40}
         state={group.count === 0 ? 'dead' : 'normal'}
+        className={styles.groupToken}
         decorative
       />
       <div className={styles.groupInfo}>
@@ -446,7 +491,7 @@ function GroupCard({ group, behind, told }: { group: EncounterGroupView; behind:
           {behind && <Badge tone="neutral">Left behind</Badge>}
         </span>
         {facts.length > 0 && <span className={styles.groupMeta}>{facts.join(' · ')}</span>}
-        {intro !== '' && <span className={styles.groupMeta}>{intro}</span>}
+        {intro !== '' && <span className={cx(styles.groupMeta, styles.groupIntro)}>{intro}</span>}
         {conditions.length > 0 && (
           <span className={styles.groupConditionsRow}>
             {conditions.map(([condition, count]) => (

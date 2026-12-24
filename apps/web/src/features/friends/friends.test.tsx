@@ -965,6 +965,15 @@ describe('who plays a character', () => {
     expect(api.setSeat).toHaveBeenCalledWith(snapshot.table.id, OSRIC, ruth);
   });
 
+  it('says that a friend whose character died has no living one', () => {
+    const { snapshot, me, ruth } = game();
+    seats(snapshot, (seat) => (seat.member_id === OSRIC ? ruth : me));
+    const osric = snapshot.game?.view.party.find((member) => member.id === OSRIC);
+    osric?.conditions.push('dead');
+    play(snapshot);
+    expect(screen.getByText('Ruth has no living character in the party.')).toBeInTheDocument();
+  });
+
   it('takes a character that nobody plays', async () => {
     const { snapshot, me, ruth } = game();
     seats(snapshot, (seat) => (seat.member_id === OSRIC ? null : seat.user_id === me ? me : ruth));

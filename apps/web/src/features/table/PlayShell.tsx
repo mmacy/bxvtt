@@ -305,7 +305,9 @@ function PlayPage({ mode }: { mode: string | null }) {
   return (
     <div className={styles.page}>
       {panel('The room', <RoomBlock />)}
-      <div className={styles.pageStory}>{panel('The story', <FeedPanel />)}</div>
+      <div className={styles.pageStory} data-page-story="">
+        {panel('The story', <FeedPanel />)}
+      </div>
       {mode === 'encounter' && panel('The encounter', <EncounterPanel key={session} docked />)}
     </div>
   );

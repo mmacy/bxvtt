@@ -186,6 +186,45 @@ test('two friends declare, and one declares for the other who is away', async ({
   });
 });
 
+test("an answer that a friend's declaration overtook leaves the new round on the board", async ({ crew }) => {
+  const dee = await crew.person('Dee');
+  const hal = await crew.person('Hal');
+  const { tableId, game } = await gameInThePriory({ starter: dee, friends: [hal], seed: WIN_SEED });
+  const [own, lent, ...others] = game.view.party;
+  if (own === undefined || lent === undefined) throw new Error('The party has fewer than two members.');
+  await dee.client.setSeat(tableId, lent.id, hal.id);
+  await meetTheGoblins(dee.client, tableId);
+  await send(dee.client, tableId, { command_type: 'engage_battle' });
+  for (const { id } of others) await dee.client.declare(tableId, id, { action: 'hold' });
+  await openGame(dee.page, tableId);
+
+  // The answer to Dee's declaration waits on its way while Hal's ends the round.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  let answered = () => {};
+  const arrived = new Promise<void>((resolve) => (answered = resolve));
+  await dee.page.route('**/game/declarations/character-*', async (route) => {
+    const response = await route.fetch();
+    answered();
+    await held;
+    await route.fulfill({ response });
+  });
+  const declared = declareSuggested(dee.page, own.name);
+  await arrived;
+  const { revision } = await dee.client.getGame(tableId);
+  await hal.client.declare(tableId, lent.id, { action: 'hold' });
+  await waitForGame(dee.client, tableId, (next) => next.revision > revision, 'round 1 to resolve');
+  const board = battleBoard(dee.page);
+  await dee.page.keyboard.press('Escape');
+  await expect(board.getByRole('heading', { name: 'Round 2' })).toBeVisible();
+  await expect(board).toContainText(/(?<!\d)0 of \d declared/);
+  release();
+  expect(await declared).toBe(true);
+  // The page has taken the answer once the next frame is drawn.
+  await dee.page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 200)));
+  await expect(board).toContainText(/(?<!\d)0 of \d declared/);
+});
+
 test('a friend who is away leaves a deserter, and the round still resolves', async ({ crew }) => {
   const wren = await crew.person('Wren');
   const ana = await crew.person('Ana');

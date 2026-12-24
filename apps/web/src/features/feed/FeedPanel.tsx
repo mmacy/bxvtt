@@ -474,7 +474,7 @@ export function FeedPanel({ inTab = false }: { inTab?: boolean }) {
             )}
           </div>
         )}
-        <div className={styles.listWrap}>
+        <div className={styles.listWrap} data-story-lines="">
           {empty !== null ? (
             <div className={styles.empty}>
               {header}

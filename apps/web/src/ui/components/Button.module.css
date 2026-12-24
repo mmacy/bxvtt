@@ -45,9 +45,17 @@
   cursor: not-allowed;
 }
 
-/* The fade would dim the focus ring too, so a focused unavailable button fades less. */
+/* The fade would dim the focus ring too, so a focused unavailable button fades its own colors as much. */
 .button[data-unavailable]:focus-visible {
-  opacity: 0.8;
+  border-color: color-mix(in srgb, var(--button-border) 45%, transparent);
+  background: color-mix(in srgb, var(--button-bg) 45%, transparent);
+  box-shadow: none;
+  color: color-mix(in srgb, var(--button-fg) 45%, transparent);
+  opacity: 1;
+}
+
+.button[data-unavailable]:focus-visible .shortcut {
+  opacity: 0.45;
 }
 
 .label {

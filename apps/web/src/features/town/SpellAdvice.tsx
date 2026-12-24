@@ -12,7 +12,7 @@ import { joinList } from '@bxvtt/shared/text';
 import { useMemo, useRef } from 'react';
 import { useControllableMembers, useParty, usePlayerView, useTableUi } from '@/app';
 import { Banner, Button } from '@/ui';
-import { restActionLabel, useRest } from '@/features/rest';
+import { useNightRestLabel, useRest } from '@/features/rest';
 import { usePartyAccess, useTellReason, useTownServices } from './hooks';
 import { memberStatus } from './members';
 import { spellPlan, type SpellPlan } from './spellPlans';
@@ -133,6 +133,7 @@ export function SpellActions({ advice }: { advice: SpellAdvice }) {
     if (!result.ok) tell(result.message);
   };
   const waiting = preparing || pending;
+  const restLabel = useNightRestLabel();
   return (
     <>
       {(advice.needRest.length > 0 || preparing) && (
@@ -146,7 +147,7 @@ export function SpellActions({ advice }: { advice: SpellAdvice }) {
           disabledReason={access.explanation || services.reasons.rest}
           onClick={() => void restAndPrepare()}
         >
-          {plans.length > 0 ? 'Rest and prepare' : restActionLabel('night')}
+          {restLabel}
         </Button>
       )}
       {!preparing &&

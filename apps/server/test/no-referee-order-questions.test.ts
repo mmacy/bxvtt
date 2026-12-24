@@ -220,7 +220,11 @@ describe.each([
     await waitFor(() => questions(open.bob).at(-1)?.questions.length === 1);
     expect(await alice.client.answerOrder(id, second.id, 'withdraw')).toEqual({ result: null });
     expect(await ended(open.bob)).toMatchObject({ id: second.id, reason: 'withdrawn' });
-    expect(await outcome(bob.client.answerOrder(id, second.id, 'agree'))).toBe(ENDED);
+    // The person whose answer crossed it reads who cancelled, and nobody else learns that there was a question.
+    expect(await outcome(bob.client.answerOrder(id, second.id, 'agree'))).toBe(
+      'not_found: Alice cancelled the question.',
+    );
+    expect(await outcome(cass.client.answerOrder(id, second.id, 'agree'))).toBe(ENDED);
   });
 
   it('has one question for each person who asks, and the newest takes the place of the last', async () => {

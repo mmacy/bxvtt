@@ -19,7 +19,7 @@ A table fights a battle in a dungeon one of two ways, and the badge reads **Batt
 
 ![The party meets two goblins in the Guardroom: the encounter at the foot of the page column, with the badge Indifferent and the Talk, Wait, Flee, Fight, and Part ways buttons](../images/encounter.webp)
 
-The encounter is at the foot of the page column, under the story, and a folded column opens for it. When you fold the column, and in a window narrower than 640 pixels, it's a panel over the map instead. It shows the adventure's line about the meeting, if there is one, each group of monsters with its distance in feet, any surprise, and one badge for the monsters' mood: **Attacking**, **Hostile**, **Uncertain**, **Indifferent**, or **Friendly**.
+The encounter is at the foot of the page column, under the story, and a folded column opens for it. When you fold the column, and in a window narrower than 640 pixels, it's a panel over the map instead. It shows the adventure's line about the meeting, if there is one, each group of monsters with its distance in feet, any surprise, and one badge for the monsters' mood: **Attacking**, **Hostile**, **Uncertain**, **Indifferent**, or **Friendly**. On a short screen, the adventure's line and the groups' descriptions can be cut short. Select **Show more** beside the mood to read them.
 
 Choose how the party responds. At a table with a referee, the caller chooses. In a game with no referee, anyone in the game can.
 
@@ -351,7 +351,7 @@ When the playback ends, a summary takes the board's place, with the range track 
 In the summary:
 
 - **Pick up** collects dropped goods, and the line under "Dropped goods" lists what lies there. Each treasure the party can reach appears as a row with its full description and a **Take** button. When the party has found a trap on a treasure, the row shows a **Trapped** badge and the button reads **Take anyway**, so the table decides. The card never says whether a treasure the party hasn't checked has a trap.
-- Select **Replay last round** to rewatch the decisive round, or **Close** (`Esc`) to dismiss the summary. The key press that skipped the playback never closes the summary too.
+- Select **Replay last round** to rewatch the decisive round (**Replay the chase** after a chase), or **Close** (`Esc`) to dismiss the summary. The key press that skipped the playback never closes the summary too.
 
 ### When only one person is left
 

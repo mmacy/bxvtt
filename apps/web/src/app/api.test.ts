@@ -266,6 +266,10 @@ describe('describeProblem in a game with no referee', () => {
       'That person is no longer in this game',
     );
     expect(read('not_found', { resource: 'question' })[0]).toBe('The question ended before you answered');
+    expect(read('not_found', { resource: 'question', name: 'Dee' })).toEqual([
+      'Dee cancelled the question.',
+      '',
+    ]);
     expect(read('not_found', { resource: 'adventure' }, 'Adventure not found.')).toEqual([
       'Adventure not found',
       '',

@@ -62,6 +62,8 @@ function gameSentence(entry: SystemEntry, nameOf: NameOf, ctx: TextContext, alon
     case 'seat_changed': {
       const userId = param(entry, 'user_id');
       if (userId === null) return null;
+      // The line that a retainer became a player character is enough when the person has no name.
+      if (subject === '') return '';
       const member = memberName(param(entry, 'member_id'), ctx);
       // Nobody gives a character to someone who takes one with no player, or whose retainer became a player character.
       return entry.user_id === null || entry.user_id === userId

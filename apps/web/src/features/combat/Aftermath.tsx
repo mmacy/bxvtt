@@ -300,7 +300,7 @@ export function Aftermath({
             <PickUp />
             {!summary.tactical && playback.last && playback.last.beats.length > 0 && (
               <Button size="sm" variant="ghost" icon="rotate" onClick={playback.replay}>
-                {summary.rounds > 0 ? 'Replay last round' : 'Replay encounter'}
+                {chased ? 'Replay the chase' : summary.rounds > 0 ? 'Replay last round' : 'Replay encounter'}
               </Button>
             )}
           </EndControls>

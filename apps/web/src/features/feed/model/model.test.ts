@@ -334,7 +334,7 @@ describe('game entries', () => {
         { turned: false, facing: 'east' },
         { turned: true, facing: 'west' },
       ]),
-    ).toBe('The party moves 2 steps and turns once, facing west.');
+    ).toBe('The party moves 2 steps and faces west.');
     expect(movementRunText([{ turned: false, facing: 'north' }])).toBe('The party moves north.');
     expect(
       movementRunText([
@@ -706,6 +706,16 @@ describe('notices in a game with no referee', () => {
     expect(say('save_restored', { label: 'Autosave: Entered the priory' })).toBe(
       'Ruth restored “Entered the priory”.',
     );
+  });
+
+  it('leaves out who plays a new player character when the person has no name', () => {
+    const seat = {
+      ...system('seat_changed', { user_id: 'usr_ruth', member_id: 'character-0001' }),
+      user_id: null,
+    };
+    const game = { ...ctx, noReferee: true };
+    expect(systemSentence(seat, () => 'Ruth', game)).toMatch(/^Ruth plays /);
+    expect(systemSentence(seat, () => '', game, true)).toBe('');
   });
 
   it('names nobody to a person who plays alone', () => {

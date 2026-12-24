@@ -45,6 +45,7 @@ import {
   cx,
   fadesClass,
   moreEdge,
+  useMoreEdge,
   type MoreEdge,
   usePageFits,
 } from '@/ui';
@@ -57,7 +58,8 @@ import { levelKey } from '@/map';
 import { isStageCompact, sameStage, sceneMaxHeight, windowStage, type StageSize } from './sceneSize';
 import { useMoveParty } from './useMoveParty';
 import { thingUseEntries } from './uses';
-import { ThingsList, treasureTrapBadge, useThings } from './SceneThings';
+import { ALL_ROWS, FOLDED_LINES, MORE_HEIGHT, fitRows, sameRows, showRows, type RowFit } from './columnFit';
+import { FoldedThings, treasureTrapBadge, useThings } from './SceneThings';
 import styles from './explore.module.css';
 
 const prefs = scopedStorage('explore');
@@ -263,7 +265,7 @@ export function ScenePanel({
   const [heldBeforeSummary, setHeldBeforeSummary] = useState(false);
   const [focusTitle, setFocusTitle] = useState(0);
   const [overflow, setOverflow] = useState(false);
-  const [footerScrolls, setFooterScrolls] = useState(false);
+  const [fit, setFit] = useState<RowFit>(ALL_ROWS);
   const [more, setMore] = useState<MoreEdge>('none');
   const [stageSize, setStageSize] = useState<StageSize | null>(null);
   const [pickOpened, setPickOpened] = useState(false);
@@ -287,6 +289,9 @@ export function ScenePanel({
   const bodyRef = useRef<HTMLDivElement>(null);
   const textRef = useRef<HTMLDivElement>(null);
   const footerRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  useMoreEdge(contentRef);
+  const listRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const titleId = useId();
   const contentId = useId();
@@ -490,6 +495,8 @@ export function ScenePanel({
       if (now.sceneAsked === before.sceneAsked) return;
       setOpen(true);
       setHeld(true);
+      // The treasure can be in a row that doesn't fit.
+      if (listRef.current?.querySelector('[data-past] [data-treasure-act]')) setTall(true);
     });
   }, [drawn]);
   useEffect(() => {
@@ -544,16 +551,40 @@ export function ScenePanel({
       const body = bodyRef.current;
       const header = headerRef.current;
       const footer = footerRef.current;
-      const content =
-        section.offsetHeight -
-        section.clientHeight +
-        (header?.offsetHeight ?? 0) +
-        (body?.scrollHeight ?? 0) +
-        // The whole list, and not what shows of it: the list shrinks once the panel is over, and its shown height would then
-        // say that everything fits, which gives the list its height back, and so on without end.
-        (footer === null ? 0 : footer.offsetHeight - footer.clientHeight + footer.scrollHeight);
-      const over = body !== null && content > sceneMaxHeight(measured ?? windowStage()) + 1;
-      setFooterScrolls(footer !== null && footer.scrollHeight > footer.clientHeight + 1);
+      const list = listRef.current;
+      const frame = section.offsetHeight - section.clientHeight + (header?.offsetHeight ?? 0);
+      const text = body?.scrollHeight ?? 0;
+      // The list as it is with every row, and the padding and the line around it.
+      const rowsHeight = (list?.firstElementChild as HTMLElement | null | undefined)?.offsetHeight ?? 0;
+      const footerStyle = footer === null ? null : getComputedStyle(footer);
+      const around =
+        footerStyle === null
+          ? 0
+          : [footerStyle.paddingTop, footerStyle.paddingBottom, footerStyle.borderTopWidth].reduce(
+              (sum, value) => sum + (Number.parseFloat(value) || 0),
+              0,
+            );
+      const most = sceneMaxHeight(measured ?? windowStage());
+      const over = frame + text + rowsHeight + around > most + 1;
+      // The list has the height under the text's first lines, in whole rows. The panel's one Show more is under the list
+      // when a row is left out, and otherwise under the text.
+      if (list !== null) {
+        const line = textRef.current?.querySelector<HTMLElement>('[data-voice]') ?? null;
+        const least =
+          body === null || line === null
+            ? 0
+            : Math.min(
+                text,
+                line.getBoundingClientRect().top -
+                  body.getBoundingClientRect().top +
+                  body.scrollTop +
+                  FOLDED_LINES * (Number.parseFloat(getComputedStyle(line).lineHeight) || 0),
+              );
+        // While the panel is tall the fit stays, so the button that the reader pressed stays where it is.
+        const next =
+          tall || !over ? showRows(list) : fitRows(list, most - frame - around - least - MORE_HEIGHT, 0);
+        setFit((was) => (tall || sameRows(was, next) ? was : next));
+      }
       setOverflow(over);
       // A panel that a pick has folded measures nothing, so it keeps the tall state it will return to.
       if (!over && expanded) setTall(false);
@@ -570,7 +601,13 @@ export function ScenePanel({
     window.addEventListener('resize', later);
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(later);
     if (observer !== null) {
-      for (const element of [section, headerRef.current, textRef.current, footerRef.current]) {
+      for (const element of [
+        section,
+        headerRef.current,
+        textRef.current,
+        footerRef.current,
+        listRef.current?.firstElementChild,
+      ]) {
         if (element) observer.observe(element);
       }
       const stage = section.offsetParent instanceof HTMLElement ? section.offsetParent.offsetParent : null;
@@ -581,7 +618,7 @@ export function ScenePanel({
       window.removeEventListener('resize', later);
       observer?.disconnect();
     };
-  }, [expanded, place, hasBody, drawn]);
+  }, [expanded, place, hasBody, drawn, tall]);
   // A new place's text starts at its top.
   useLayoutEffect(() => {
     bodyRef.current?.scrollTo?.({ top: 0 });
@@ -673,6 +710,7 @@ export function ScenePanel({
     }),
   );
   const scrolls = more !== 'none';
+  const listCut = fit.rows !== null;
 
   return (
     <section
@@ -741,13 +779,12 @@ export function ScenePanel({
       </header>
       <StageLiveRegion className={styles.srOnly}>{announcement}</StageLiveRegion>
       {expanded && foldable && (
-        <div id={contentId} className={styles.sceneContent}>
+        <div ref={contentRef} id={contentId} className={cx(styles.sceneContent, fadesClass)}>
           {hasBody && (
             <div
               ref={bodyRef}
               id={bodyId}
               className={cx(styles.sceneBody, fadesClass)}
-              data-over={overflow || tall ? '' : undefined}
               data-more={more}
               tabIndex={scrolls ? 0 : undefined}
               aria-labelledby={scrolls ? titleId : undefined}
@@ -770,7 +807,7 @@ export function ScenePanel({
               </div>
             </div>
           )}
-          {(overflow || tall) && (
+          {(overflow || tall) && !listCut && (
             <div className={cx(styles.sceneMore, rows === 0 && styles.sceneMoreLast)}>
               <Button
                 variant="ghost"
@@ -785,13 +822,14 @@ export function ScenePanel({
             </div>
           )}
           {rows > 0 && (
-            <div
-              ref={footerRef}
-              className={cx(styles.sceneFooter, !hasBody && styles.sceneFooterAlone)}
-              tabIndex={footerScrolls ? 0 : undefined}
-              aria-labelledby={footerScrolls ? titleId : undefined}
-            >
-              <ThingsList things={things} />
+            <div ref={footerRef} className={cx(styles.sceneFooter, !hasBody && styles.sceneFooterAlone)}>
+              <FoldedThings
+                ref={listRef}
+                things={things}
+                fit={fit}
+                open={tall && listCut}
+                onOpenChange={setTall}
+              />
             </div>
           )}
         </div>

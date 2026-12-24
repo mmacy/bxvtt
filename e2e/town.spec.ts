@@ -195,6 +195,20 @@ test.describe('town', () => {
     const buy = sam.page.getByRole('button', { name: 'Buy for Flarg' });
     await expect(buy).toBeDisabled();
     await expect(buy).toHaveAccessibleDescription('The party can pay 113 gp.');
+    // With the keyboard on it, it looks as off as before: only the focus ring has its whole color.
+    await sam.page.keyboard.press('Tab');
+    await buy.focus();
+    await expect(buy).toHaveCSS('outline-style', 'solid');
+    await expect
+      .poll(() =>
+        buy.evaluate((each) => {
+          const { backgroundColor, color, opacity } = getComputedStyle(each);
+          const alpha = (value: string) =>
+            Number(/[,/] ?([\d.]+)\)$/.exec(value)?.[1] ?? 1) * Number(opacity);
+          return [alpha(backgroundColor), alpha(color)].map((each) => Math.round(each * 100));
+        }),
+      )
+      .toEqual([45, 45]);
   });
 
   test('the temple heals a wounded member, and the party pays the fee', async ({ crew }) => {

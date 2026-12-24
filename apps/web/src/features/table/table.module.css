@@ -398,25 +398,34 @@
   min-height: 0;
 }
 
+/* The story keeps its newest three lines: a line of the story's text with the room around it, and the space under the
+   last one. */
 .pageStory {
+  --story-least: calc(3 * (var(--text-sm) * var(--leading-snug) + var(--space-2)) + var(--space-3));
   flex: 1 1 0;
-  min-height: 0;
-}
-
-/* In an encounter the story gives up its height first, down to its newest line and the message field, which a person alone
-   doesn't have. Then the encounter's text gives up more than the room does, because the room has the things that the party
-   can use, and each scrolls and fades where it's cut. */
-.page:has(> [data-encounter-panel]) > .pageStory {
-  --story-least: var(--space-10);
   min-height: auto;
 }
 
+/* In an encounter `columnFit.ts` in the explore feature shares the column out, so nothing here has to shrink. Where a
+   window is too short for that, the encounter's texts scroll, and then the room. */
 .page:has(> [data-encounter-panel]) > [data-room] {
   flex-shrink: 1;
+  max-height: none;
 }
 
 .page:has(> [data-encounter-panel]) > [data-encounter-panel] {
   flex-shrink: 3;
+}
+
+/* Once the reader opens a part with **Show more**, every part has its whole height, and the column scrolls. */
+.page:has(> [data-opened]) {
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.page:has(> [data-opened]) > :is([data-room], [data-page-story], [data-encounter-panel]) {
+  flex-shrink: 0;
+  max-height: none;
 }
 
 .pageNote {

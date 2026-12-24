@@ -661,7 +661,7 @@ An `OrderQuestion` has the question's `id`, the `user_id` of the person who aske
 
 `askOrder` answers `403 forbidden` when the person can give the order themselves, doesn't act for the party, or stepped away, and when the command isn't available now. It answers `409 revision_conflict` when the game has moved on.
 
-`answerOrder` returns `result`. After `agree` it is the `CommandResult` of the order, with `accepted: false` when `bxapi` refused it, and otherwise it is `null`. The request answers `404 not_found` for a question that isn't open or that involves two other people, and `403 forbidden` for an answer that isn't the person's to give.
+`answerOrder` returns `result`. After `agree` it is the `CommandResult` of the order, with `accepted: false` when `bxapi` refused it, and otherwise it is `null`. The request answers `404 not_found` for a question that isn't open or that involves two other people (with the `name` of the person who asked, when they cancelled it), and `403 forbidden` for an answer that isn't the person's to give.
 
 When a question ends, `ended.reason` in the `order_questions` frame is one of these:
 

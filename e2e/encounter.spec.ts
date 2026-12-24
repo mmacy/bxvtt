@@ -288,7 +288,13 @@ test('at a table with a referee, the encounter has the referee tools beside the 
     // The column opens for the encounter, and the composer in it has its full height.
     const composer = await ruth.page.getByRole('textbox', { name: 'Message the table' }).boundingBox();
     expect(composer?.height).toBeGreaterThan(30);
+    // The story stays at its newest line as the tools take their height.
+    const newest = ruth.page.getByRole('button', { name: 'Newest' });
+    if (await newest.isVisible()) await newest.click();
+    await expect(newest).toHaveCount(0);
     await panel.getByText('Monsters and referee tools').click();
+    await expect(panel.getByRole('button', { name: 'Show more' })).toHaveCount(0);
+    await expect(newest).toHaveCount(0);
     await panel.getByRole('button', { name: 'End in parley' }).scrollIntoViewIfNeeded();
     await expect(panel.getByRole('button', { name: 'End in parley' })).toBeInViewport();
     // The choices stay at the foot, whatever the tools' height, and the map's bar is clear.

@@ -787,19 +787,32 @@ export function useSendDeclaration(): {
     [store],
   );
 
+  /**
+   * Takes the declarations of an answer, unless the server has pushed some since the request. The server pushes to this
+   * browser before it answers, so an answer that arrives after a push says nothing new, and it can be older: a friend's
+   * declaration can end the round while the answer is on its way.
+   */
+  const take = useCallback(
+    (declarations: DeclarationsState, before: DeclarationsState | null) => {
+      if (store.getState().declarations === before) store.getState().receiveDeclarations(declarations);
+    },
+    [store],
+  );
+
   const save = useCallback(
     async (
       work: (tableId: string) => Promise<DeclarationsState>,
       options: SendOptions,
     ): Promise<DeclarationResult> => {
+      const before = store.getState().declarations;
       const outcome = await run(work);
       if (outcome === null)
         return { status: 'skipped', reason: 'busy', message: 'Your last action is still on its way.' };
       if (!outcome.ok) return errorResult(outcome.error, options.display ?? 'toast', store);
-      store.getState().receiveDeclarations(outcome.value);
+      take(outcome.value, before);
       return { status: 'saved', declarations: outcome.value };
     },
-    [run, store],
+    [run, store, take],
   );
 
   const declare = useCallback(
@@ -828,13 +841,14 @@ export function useSendDeclaration(): {
   const resolve = useCallback(
     async (options: SendOptions & { fillWithHold?: boolean } = {}): Promise<ResolveResult> => {
       const display = options.display ?? 'toast';
+      const before = store.getState().declarations;
       const outcome = await run((tableId) => getApi().resolveRound(tableId, options.fillWithHold ?? false));
       if (outcome === null)
         return { status: 'skipped', reason: 'busy', message: 'The round is already resolving.' };
       if (!outcome.ok) return errorResult(outcome.error, display, store);
       const result = outcome.value;
       store.getState().receiveGame(result.game);
-      store.getState().receiveDeclarations(result.declarations);
+      take(result.declarations, before);
       if (result.accepted) return { status: 'resolved', result };
       const refusals = result.declarations.refusals.map((refusal) => ({
         memberId: refusal.member_id,
@@ -844,7 +858,7 @@ export function useSendDeclaration(): {
       if (display === 'toast') refusalToast(refusals.map((r) => r.text));
       return { status: 'refused', message, refusals, result };
     },
-    [run, store, ctxRef],
+    [run, store, ctxRef, take],
   );
 
   return { declare, clear, holdForAway, resolve, pending };
