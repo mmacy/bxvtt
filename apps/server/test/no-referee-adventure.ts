@@ -257,6 +257,33 @@ export function markedAdventure(goblin: Record<string, unknown>): string {
       description_when: [{ condition: flagIs, text: 'A village beside a dry pond.' }],
       referee_notes: secret('TownSpec-referee_notes'),
       travel_turns: { mill: 1 },
+      offered_services: [
+        { kind: 'outfitter', name: 'The chandler', description: 'Rope hangs from the beams.' },
+        { kind: 'hiring_hall', name: 'The green', description: 'Two people lean on the pump.' },
+      ],
+      features: [
+        {
+          id: 'miller',
+          kind: 'custom',
+          description: 'The miller sits on a sack.',
+          referee_notes: secret('FeatureSpec-referee_notes'),
+          uses: [
+            { id: secret('FeatureUseSpec-id'), label: 'Ask about the mill', turns: 0 },
+            {
+              id: secret('FeatureUseSpec-id'),
+              label: 'Buy the mill',
+              turns: 0,
+              price: { value_cp: 100_000_000 },
+            },
+            {
+              id: secret('FeatureUseSpec-id'),
+              label: 'Ask about the flour',
+              turns: 0,
+              shown_when: [flagIs],
+            },
+          ],
+        },
+      ],
       retainers: {
         // As many applicants as there are candidates.
         applicants_dice: '1d2+1',
@@ -372,6 +399,7 @@ export function markedAdventure(goblin: Record<string, unknown>): string {
                 referee_notes: secret('AreaSpec-referee_notes'),
                 cells: [[3, 0]],
                 encounter: {
+                  description: 'Something chews on a sack.',
                   monsters: [{ template_id: DISGUISED, count_fixed: 1, hit_points: [1] }],
                   aware: true,
                   party_aware: true,

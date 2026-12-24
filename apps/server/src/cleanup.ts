@@ -148,7 +148,8 @@ export class BxapiJanitor {
 
   /**
    * Cleans up everything it can: the games with no referee that nobody used for a day, the sessions every table no longer
-   * plays, and the deletions that failed before. It also brings the copies of the adventures' info up to date. The server runs it at startup and every hour.
+   * plays, and the deletions that failed before. It also brings the copies of the adventures' info up to date. The
+   * server runs it at startup and every hour.
    *
    * @returns How many bxapi resources it deleted.
    */

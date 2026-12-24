@@ -630,8 +630,7 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
     },
     { text: "{character|member} isn't {condition|condition}." },
   ],
-  // The game's own limit for a whole party, which is far above the size that bxapi allows.
-  'party.full': 'The party already has {limit|count:member}.',
+  'party.full': 'The party is full.',
   'party.heal.blocked': [
     {
       is: { reason: 'diseased' },
@@ -956,7 +955,7 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
   'town.retainers.retainer_petrified': '{character|member} is turned to stone.',
   'town.retainers.unsettled': "The party hasn't settled up with {retainers|members}.",
   'town.recruit.none_held': 'No new character is waiting in town.',
-  'town.recruit.party_full': 'The party already has {player_characters|count:player character}.',
+  'town.recruit.party_full': 'The party is full.',
   'town.sell.no_fixed_value': 'Merchants in town buy only gems and jewellery.',
   'town.sell.still_needed': 'The party still needs {item|item}.',
   'town.service.not_offered': [

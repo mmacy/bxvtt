@@ -78,8 +78,8 @@ export const MIN_ENGINE_VERSION = '2.38.0';
 /**
  * The oldest bxapi that bxvtt runs with. bxapi 0.25.0 requires osrlib 2.38, so the engine's version alone settles
  * it, and the bxapi version is checked as well. Since bxapi 0.25.0, an adventure's info has its size and credits. bxapi
- * 0.25.1 has the same API and adds the command that converts a database from 0.24.0. Since bxapi 0.24.0, `GET /v1/meta` states `max_party_size`, the error
- * for a dice expression has a `type` and a `ctx` of its own, and `GET /v1/generate/adventure-sizes` exists. Since bxapi 0.23.0, the battle previews take `visibility`, which the
+ * 0.25.1 has the same API and adds the command that converts a database from 0.24.0. Since bxapi 0.24.0,
+ * `GET /v1/meta` states `max_party_size`, the error for a dice expression has a `type` and a `ctx` of its own, and `GET /v1/generate/adventure-sizes` exists. Since bxapi 0.23.0, the battle previews take `visibility`, which the
  * server passes as `referee` to plan the turn of a companion whom the referee controls. Since bxapi 0.22.0, it takes `readying_takes_action` in a session's ruleset,
  * and its list of a session's legal commands follows the session's ruleset. Since bxapi 0.21.0, it accepts the `ready_item` command, declaration, and
  * tactical action, and states the `item_readied` event's item names. Since bxapi 0.20.0, the provisions event has

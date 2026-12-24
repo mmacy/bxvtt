@@ -177,10 +177,10 @@ Starting runs the backup step again, unless the newest copy is less than 10 minu
 
 bxapi 0.25 stores its data in another layout than 0.24.0. The first start after the update converts `bxapi.db` into `bxapi-layout-5.db`. Every game, save, character, and adventure keeps its ID, so you have nothing to do.
 
-- **Free space:** The conversion needs about as much free space as the size of `bxapi.db`. If it fails, bxapi doesn't start, the log says why, and Podman goes back to the previous image after an hourly update.
+- **Free space:** The conversion needs about as much free space as the size of `bxapi.db`, and the copy in `backups/` that comes before it needs as much again. If the conversion fails, bxapi doesn't start, the log says why, and Podman goes back to the previous image after an hourly update.
 - **Time:** A database of 2.6 GB took 40 seconds on a fast computer. By default bxapi stores at most 1 GB. The unit gives bxapi 2 minutes to start. On a server with a slow disk and a large database, raise the limit before the update with a drop-in file, as in [Change the memory limit](#change-the-memory-limit), that has `[Service]` and `TimeoutStartSec=600`.
 - **The old file:** The conversion doesn't change `bxapi.db`. It's your way back to bxapi 0.24.0, without anything played since the update. Delete it when you have opened your games and don't want to go back.
-- **After a return to bxapi 0.24.0:** If people play there and you update again, the start sees that `bxapi.db` changed and converts it again. It renames the earlier `bxapi-layout-5.db`, such as to `bxapi-layout-5-until-20261230T031608Z.db`, and deletes nothing. If nothing changed, the games go on from `bxapi-layout-5.db`.
+- **After a return to bxapi 0.24.0:** If people play there and you update again, the start finds what they played in `bxapi.db` and converts it again. It renames the earlier `bxapi-layout-5.db`, such as to `bxapi-layout-5-until-20261230T031608Z.db`, and deletes nothing. What people played on bxapi 0.25 before the return is in that file. If nobody played on 0.24.0, the games go on from `bxapi-layout-5.db`.
 
 If you have your own backup or restore steps, use `bxapi-layout-5.db` in them. The copies in `backups/` have the new file already.
 

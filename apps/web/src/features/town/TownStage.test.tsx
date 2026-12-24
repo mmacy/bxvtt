@@ -599,6 +599,27 @@ describe('the outfitter', () => {
     expect(ids).toEqual(['character-0001', 'character-0002', 'character-0003', 'character-0004']);
   });
 
+  it('keeps the refusal of a cart that follows a purchase, which changed what the party has', async () => {
+    const { api, user, store } = setup();
+    const game = store.getState().game;
+    if (!game) throw new Error('No game.');
+    await user.click(screen.getByRole('button', { name: VISIT.outfitter }));
+    await user.click(await screen.findByRole('button', { name: 'Add Rope (50’) to the cart' }));
+    await user.click(screen.getByRole('button', { name: 'Copy to your other characters' }));
+    // Brenna's rope takes coins from Wren too, and then the party can't pay for Wren's.
+    const party = structuredClone(game.view.party);
+    for (const member of party)
+      Object.assign(member.inventory, { purse: { pp: 0, gp: 0, ep: 0, sp: 0, cp: 3 } });
+    api.sendCommand.mockResolvedValueOnce(accepted(game, [], { party }));
+    api.sendCommand.mockImplementationOnce(async () =>
+      refused(store.getState().game ?? game, 'items.purchase.insufficient_funds', { cost_gp: 1 }),
+    );
+    await user.click(screen.getByRole('button', { name: /^Buy all carts/ }));
+    expect(
+      await screen.findByText("The party doesn't have 1 gp.", {}, { timeout: 3000 }),
+    ).toBeInTheDocument();
+  });
+
   it('copies a cart only to members who can shop, and says who it skipped', async () => {
     const snapshot = fixtureSnapshot('town', 'referee');
     const osric = snapshot.game?.view.party.find((member) => member.name === 'Osric');

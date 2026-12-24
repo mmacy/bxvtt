@@ -2,7 +2,7 @@
 import { describeEvents, formatGold } from '@bxvtt/shared/text';
 import type { MemberView, Rejection } from '@bxvtt/shared/bxapi';
 import { useCallback, useState } from 'react';
-import { useParty, useSendCommand, useTextContext } from '@/app';
+import { useParty, useSendCommand, useTableStoreApi, useTextContext } from '@/app';
 import { cartLines, purchaseItemIds } from './cartLines';
 import type { ShopItem } from './equipment';
 import { COIN_KEYS } from './exchange';
@@ -66,13 +66,18 @@ const PAUSE_MS = 300;
  */
 export function usePurchase(items: readonly ShopItem[]) {
   const party = useParty();
+  const store = useTableStoreApi();
   const ctx = useTextContext();
   const { send, pending } = useSendCommand();
   const [reports, setReports] = useState<PurchaseReport[]>([]);
   const [problems, setProblems] = useState<PurchaseProblem[]>([]);
 
   const buyFor = useCallback(
-    async (member: MemberView): Promise<void> => {
+    async (memberId: string): Promise<void> => {
+      // Each purchase draws on every purse, so one that follows another reads the party as it is by then.
+      const partyNow = (): readonly MemberView[] => store.getState().game?.view.party ?? [];
+      const member = partyNow().find((candidate) => candidate.id === memberId);
+      if (member === undefined) return;
       const state = useTownUi.getState();
       const lines = cartLines(state.carts[member.id] ?? {}, items);
       if (lines.length === 0) return;
@@ -115,12 +120,12 @@ export function usePurchase(items: readonly ShopItem[]) {
             memberName: member.name,
             message: lacked === null ? result.message : `The party doesn't have ${formatGold(lacked)}.`,
             rejections,
-            purses: pursesOf(party),
+            purses: pursesOf(partyNow()),
           },
         ]);
       }
     },
-    [items, send, ctx, party],
+    [items, send, ctx, store],
   );
 
   const buy = useCallback(
@@ -128,13 +133,11 @@ export function usePurchase(items: readonly ShopItem[]) {
       // A refusal is about the last try, so it goes with the next one, whoever buys.
       setProblems([]);
       for (const [index, id] of memberIds.entries()) {
-        const member = party.find((candidate) => candidate.id === id);
-        if (member === undefined) continue;
         if (index > 0) await new Promise((resolve) => setTimeout(resolve, PAUSE_MS));
-        await buyFor(member);
+        await buyFor(id);
       }
     },
-    [party, buyFor],
+    [buyFor],
   );
 
   const dismiss = useCallback((memberId: string) => {

@@ -8,6 +8,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  statSync,
   symlinkSync,
   utimesSync,
   writeFileSync,
@@ -113,10 +114,10 @@ class Service {
     throw new Error(`bxapi didn't answer: ${service.log}`);
   }
 
-  async stop(): Promise<void> {
+  async stop(signal: NodeJS.Signals = 'SIGTERM'): Promise<void> {
     running.delete(this);
     if (this.child.exitCode !== null) return;
-    this.child.kill('SIGTERM');
+    this.child.kill(signal);
     await once(this.child, 'exit');
   }
 
@@ -272,6 +273,59 @@ describe.skipIf(BXAPI_BIN === '' || BXAPI_PREVIOUS_BIN === '')('the start of the
     kept.close();
     expect(await play('current', null)).toEqual(['Bree', 'Wren']);
     expect(setAside(data)).toEqual([aside]);
+  });
+
+  it('goes on with the converted file when nobody played on bxapi 0.24.0, however that file changed', async () => {
+    const data = dataDirectory();
+    const removeOld = () => {
+      for (const suffix of ['', '-wal', '-shm']) rmSync(join(data, OLD + suffix), { force: true });
+    };
+    // A server that is killed leaves what it stored in its write-ahead log.
+    const before = await Service.start(data, 'previous');
+    await before.newCharacter('Wren');
+    await before.stop('SIGKILL');
+    expect(statSync(join(data, `${OLD}-wal`)).size).toBeGreaterThan(0);
+    const after = await Service.start(data, 'current');
+    await after.newCharacter('Odo');
+    await after.stop();
+
+    const goesOn = async () => {
+      expect(backup(data)).toEqual([NEW]);
+      const service = await Service.start(data, 'current');
+      expect(await service.names()).toEqual(['Odo', 'Wren']);
+      await service.stop();
+      expect(setAside(data)).toEqual([]);
+    };
+    // bxapi 0.24.0 moves the log into the file.
+    await (await Service.start(data, 'previous')).stop();
+    await goesOn();
+    // The host deleted the old file, and bxapi 0.24.0 makes an empty one.
+    removeOld();
+    await goesOn();
+    await (await Service.start(data, 'previous')).stop();
+    await goesOn();
+    removeOld();
+    writeFileSync(join(data, OLD), 'not a database');
+    await goesOn();
+  });
+
+  it('sees another file of the same size and time, and converts once when two containers start', async () => {
+    const data = dataDirectory();
+    const before = await Service.start(data, 'previous');
+    await before.newCharacter('Wren');
+    await before.stop();
+    await (await Service.start(data, 'current')).stop();
+    const { size, atime, mtime } = statSync(join(data, OLD));
+    const file = new DatabaseSync(join(data, OLD));
+    file.exec("UPDATE characters SET name = 'Bree'; PRAGMA wal_checkpoint(TRUNCATE)");
+    file.close();
+    utimesSync(join(data, OLD), atime, mtime);
+    expect(statSync(join(data, OLD)).size).toBe(size);
+
+    const both = await Promise.all([Service.start(data, 'current'), Service.start(data, 'current')]);
+    for (const service of both) expect(await service.names()).toEqual(['Bree']);
+    expect(both.filter((service) => service.log.includes('converting'))).toHaveLength(1);
+    expect(setAside(data)).toHaveLength(1);
   });
 
   it('never opens an empty file beside an old one that it can’t convert', async () => {

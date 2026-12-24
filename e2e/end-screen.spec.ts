@@ -6,10 +6,26 @@
 import type { Locator, Page } from '@playwright/test';
 import { describeViolations, seriousViolations } from './support/a11y';
 import { expect, test } from './support/fixtures';
-import { combatTable, fightThroughSdk, openFeed, walkIntoGuardroom } from './support/combat';
+import {
+  battleBoard,
+  combatTable,
+  declarationRow,
+  encounterPanel,
+  fightThroughSdk,
+  openFeed,
+  walkIntoGuardroom,
+} from './support/combat';
 import { SCREENS_DIR } from './support/env';
 import { expectSiteInfo } from './support/site-info';
-import { ADVENTURES, enterDungeon, openTable, send, setupTable, waitForGame } from './support/table';
+import {
+  ADVENTURES,
+  enterDungeon,
+  openTable,
+  placeParty,
+  send,
+  setupTable,
+  waitForGame,
+} from './support/table';
 
 const shot = (page: Page, name: string) => page.screenshot({ path: `${SCREENS_DIR}/end-${name}.png` });
 
@@ -80,6 +96,64 @@ test('after a victory, the end screen tells the story and the referee restores a
     await expect(actor.page.getByRole('heading', { name: 'Victory' })).toHaveCount(0, { timeout: 20_000 });
     await expect(actor.page.getByRole('banner').getByText('Exploring', { exact: true })).toBeVisible();
     await expect(actor.page.getByRole('application', { name: /^Dungeon map/ })).toBeVisible();
+  }
+});
+
+test('a wolf attacks before anyone can act, and the member it kills is dead on the board and among the fallen of the victory', async ({
+  crew,
+}) => {
+  const ruth = await crew.person('Ruth');
+  const sam = await crew.person('Sam');
+  const ann = await crew.person('Ann');
+  const setup = await setupTable({
+    referee: ruth,
+    players: [sam, ann],
+    // With this seed the wolf surprises the party, and its first bite kills Flarg, who has 1 hit point.
+    seed: 3,
+    adventure: ADVENTURES.toll,
+    settings: { ruleset: { hp_reroll_at_first_level: false } },
+    party: [
+      {
+        owner: sam,
+        name: 'Flarg',
+        classId: 'fighter',
+        seed: 106,
+        buy: ['leather', 'sword'],
+        equip: ['leather', 'sword'],
+      },
+      { owner: ann, name: 'Clarence', classId: 'cleric' },
+      { owner: sam, name: 'Tinks', classId: 'thief', buy: ['leather', 'sword'] },
+    ],
+  });
+  const tableId = setup.table.id;
+  await enterDungeon(sam.client, tableId, 'bridge');
+  await placeParty(ruth.client, tableId, { dungeon: 'bridge', level: 1, x: 4, y: 5, facing: 'north' });
+  await send(sam.client, tableId, { command_type: 'open_door', direction: 'north' });
+  const actors = [ruth, sam, ann];
+  for (const { page } of actors) await openTable(page, setup.path);
+
+  // The step into the kennel opens the battle, with no choice to talk, run, or fight.
+  await sam.page.getByRole('application', { name: /^Dungeon map/ }).focus();
+  await sam.page.keyboard.press('ArrowUp');
+  for (const { page } of actors) {
+    await expect(battleBoard(page)).toBeVisible({ timeout: 20_000 });
+    await expect(encounterPanel(page).getByRole('button', { name: 'Fight' })).toHaveCount(0);
+    await expect(declarationRow(page, 'Flarg')).toContainText('Dead');
+    await expect(declarationRow(page, 'Flarg').getByRole('button')).toHaveCount(0);
+    await expect(battleBoard(page)).toContainText(/(?<!\d)0 of 2 declared/);
+  }
+
+  // The referee calls the wolf off, and completes the quest that ends the game.
+  const game = await send(ruth.client, tableId, { command_type: 'end_encounter', outcome: 'departed' });
+  expect(game.mode).toBe('exploring');
+  await send(ruth.client, tableId, { command_type: 'complete_quest', quest_id: 'open_the_kingsway' });
+  for (const { page } of actors) {
+    await expect(page.getByRole('heading', { name: 'Victory', level: 2 })).toBeVisible({ timeout: 20_000 });
+    await expect(await fact(page, 'Fallen')).toHaveText('Flarg');
+    const party = page.getByRole('list', { name: 'The party' }).getByRole('listitem');
+    await expect(party).toHaveCount(3);
+    await expect(party.filter({ hasText: 'Flarg' })).toContainText('Dead');
+    await expect(party.filter({ hasText: 'Clarence' })).not.toContainText('Dead');
   }
 });
 
