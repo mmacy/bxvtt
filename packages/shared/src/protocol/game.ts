@@ -364,7 +364,8 @@ export const CommandResult = z.object({
 export type CommandResult = z.infer<typeof CommandResult>;
 
 /**
- * Body of `POST /api/tables/{table_id}/game/members`: add a character to the game in progress. `character_id` names
+ * Body of `POST /api/tables/{table_id}/game/members`: add a character to the game in progress at a table
+ * with a referee. A `no_referee` game has the commands `roll_recruit` and `enrol_recruit` instead. `character_id` names
  * a character on the table's roster or one of the caller's own stored characters, which the server puts on the
  * roster first. A referee may add any roster entry, in any mode bxapi allows. A player may add only their own
  * character, and only in `town`. Pass the `revision` of the state the caller acted on as `expected_revision`, as for
@@ -384,8 +385,7 @@ export type AddMemberRequest = z.infer<typeof AddMemberRequest>;
  * `give_to` names another member, who takes everything the leaving member carries. Leave it out or pass `null` and
  * the belongings leave the game with the member. A referee may remove any member. A player may remove only a player
  * character in their own seat, and only in `town`, or in `exploring` when the member is dead. A player may also remove a dead
- * retainer or companion whose orders they gave. In a `no_referee` game any member may remove one with no player, within
- * the same limits.
+ * retainer or companion whose orders they gave. A `no_referee` game has the command `leave_behind` instead.
  */
 export const RemoveMemberRequest = z.strictObject({
   give_to: MemberId.nullable().optional(),

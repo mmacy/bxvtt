@@ -81,26 +81,6 @@ export class Places {
   }
 
   /**
-   * Whether a person has the place in a game of the profile that owns a character, so that they may bring the character into
-   * the party while it's on the roster.
-   *
-   * @param tableId - The game's table ID.
-   * @param holderId - The person.
-   * @param characterId - The character.
-   */
-  hasPlaceOfOwner(tableId: string, holderId: string, characterId: string): boolean {
-    return (
-      this.db.get(
-        `SELECT 1 FROM moved_places p JOIN characters c ON c.owner_user_id = p.user_id
-          WHERE p.table_id = ? AND p.holder_user_id = ? AND c.id = ?`,
-        tableId,
-        holderId,
-        characterId,
-      ) !== undefined
-    );
-  }
-
-  /**
    * The places that a person hasn't said anything about since they moved, newest first.
    *
    * @param userId - The person.

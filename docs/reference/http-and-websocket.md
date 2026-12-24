@@ -245,9 +245,8 @@ A user with an empty `name` can create a game with no referee and play it alone.
 | `GET /tables/{t}/game` | `getGame(tableId)` | Table member | `GameState` |
 | `DELETE /tables/{t}/game` | `endGame(tableId)` | Referee | `204` |
 | `POST /tables/{t}/game/commands` | `sendCommand(tableId, cmd, expectedRevision?, walk?)` | Command permission class | `CommandResult` |
-| `POST /tables/{t}/game/members` | `addGameMember(tableId, characterId, expectedRevision?)` | Referee, or a player for their own character in town | `CommandResult`. See [Adding a character to a running game](#adding-a-character-to-a-running-game). |
-| `POST /tables/{t}/game/members/roll` | `rollGameMember(tableId, body?)` | Member of a game with no referee, in town (rate-limited) | `CommandResult`. See [Ready-made parties](#ready-made-parties). |
-| `POST /tables/{t}/game/members/{member_id}/remove` | `removeGameMember(tableId, memberId, giveTo, expectedRevision?)` | Referee, or the player who gives the member's orders, with limits. In a game with no referee, also any member when the character has no player. | `CommandResult`. See [Removing a member from a running game](#removing-a-member-from-a-running-game). |
+| `POST /tables/{t}/game/members` | `addGameMember(tableId, characterId, expectedRevision?)` | Referee, or a player for their own character in town. Nobody in a game with no referee. | `CommandResult`. See [Adding a character to a running game](#adding-a-character-to-a-running-game). |
+| `POST /tables/{t}/game/members/{member_id}/remove` | `removeGameMember(tableId, memberId, giveTo, expectedRevision?)` | Referee, or the player who gives the member's orders, with limits. Nobody in a game with no referee. | `CommandResult`. See [Removing a member from a running game](#removing-a-member-from-a-running-game). |
 | `GET /tables/{t}/game/events` | `listEvents(tableId, query?)` | Table member (`referee` visibility requires referee) | `bxapi` `EventPage` |
 | `GET /tables/{t}/game/referee` | `getRefereeState(tableId)` | Referee | `RefereeState` |
 | `GET /tables/{t}/game/adventure` | `getAdventureDocument(tableId)` | Referee | `bxapi` `Adventure`, compressed, with a weak `ETag` |
@@ -451,7 +450,6 @@ One `code` can cover several causes. For the causes in this table, the problem h
 | `key_missing` | `host_key_required` | The request has no host key. | `act` |
 | `key_wrong` | `host_key_required` | The host key is wrong. | `act` |
 | `starter_only` | `forbidden` | Only the person whose game it is can remove someone or delete the game. | `act`, and `name` of that person |
-| `follower` | `forbidden` | The member is a living retainer or companion, who doesn't leave the party this way. | `character`, and `member_kind` (`retainer` or `companion`) |
 | `not_offered` | `forbidden` | The request isn't one that the person can make, such as an answer to a question they asked themselves. | None |
 | `person_gone` | `validation_error` | The person who would get the character has left the game. | `name`, or `null` when the server has no name |
 | `seed_not_allowed` | `validation_error` | The request to start a game with no referee has a `seed`, and the server doesn't accept one. | `errors` |
@@ -521,9 +519,21 @@ A game feed entry whose player events include `battle_started` or `hit_points_re
 - **The answer:** a `CommandResult`, with the `member_added` event, the new `game` state, and `accepted: true`. When `bxapi` refuses, the answer has `accepted: false` and `bxapi`'s rejections, such as `session.command.wrong_mode` (the game accepts a new member in town and while exploring) or `party.add.under_effects` (the character has a condition, a modifier, or a magic item or valuable). Nothing changes and nobody else hears of it. A full party, with dead members counted until someone removes them, gives `422 party_invalid`. For a referee, a character that is neither on the roster nor the referee's own gives `404 not_found`.
 - **What the table receives:** after an accepted add, every member gets a `game` message with the new member and seat (a player's has `referee: null`), a `table` message with the roster's `member_id`, and a feed entry for `member_added`. Any accepted command that changes a roster entry's `member_id` or `left_game`, such as `remove_member`, pushes a `table` message after its `game` message, so every browser lists the entry as it stands. The server reads no referee data for a player, and the browser never calls `bxapi`.
 
+### New characters and goodbyes with no referee
+
+In a [game with no referee](../architecture.md#who-may-do-what), the routes that add and remove a member answer `403 referee_required`. Send these commands to `POST /api/tables/{t}/game/commands` while the game is in `town`:
+
+| Command | What it does | What the player view states |
+| --- | --- | --- |
+| `roll_recruit` | Rolls ability scores for a new character. A new roll replaces scores that wait. | `town_recruit` has the scores and each class's choices. `town_roll_recruit_rejections` has the reasons against a roll. |
+| `enrol_recruit` | Gives the scores a name and a class, and adds the character to the party in the sender's seat. | `town_enrol_recruit_rejections` has the reasons against each class. |
+| `leave_behind` | Takes a member out of the game for good, and their seat with them. | `town_leave_behind_rejections` has the reasons against each member. |
+
+The scores belong to the whole party. Send `expected_revision` with `enrol_recruit`, so that a friend's roll gives you `409 revision_conflict` and doesn't add a character with other scores. While a game with no referee runs, `POST /api/tables/{t}/roster` refuses a stored character with `409 game_active`.
+
 ### Ready-made parties
 
-Three routes make complete, outfitted, first-level characters for a [game with no referee](../architecture.md#ready-made-parties). The caller plays the characters they make. A refereed table answers `404 not_found`.
+Two routes make complete, outfitted, first-level characters before the start of a [game with no referee](../architecture.md#ready-made-parties). The caller plays the characters they make. A refereed table answers `404 not_found`.
 
 `TableDetail.ready_made_party` is `{ "size": 6, "level": 1 }`: the number of characters that a ready-made party has for the game's adventure, and their level. It is `null` at a refereed table. A roster entry with `ready_made: true` is a ready-made character.
 
@@ -531,11 +541,10 @@ Three routes make complete, outfitted, first-level characters for a [game with n
 | --- | --- | --- |
 | `POST /api/tables/{t}/roster/roll` | `size` or `count` (1-20, not both), `seed` | Adds characters before the start. `size` fills the party up to that number, and the default is `ready_made_party.size`. `count` adds that many more. |
 | `POST /api/tables/{t}/roster/roll-again` | `entry_id`, `seed` | Replaces the ready-made character in a roster entry before the start. The entry keeps its ID and its place. Without `entry_id`, it replaces every ready-made character that the caller plays or that has no player. |
-| `POST /api/tables/{t}/game/members/roll` | `expected_revision`, `seed` | Makes one character and adds it to a game in `town`, as [Adding a character to a running game](#adding-a-character-to-a-running-game) describes. |
 
 - **Repeating a request:** a request with `size`, or with no `size` or `count`, makes only the characters still missing, so sending it twice makes one party. Use it again after a failure. Each request with `count` makes more characters.
-- **Progress:** the two roster routes send every member a `table` message after each character. When a character fails, the response is the error, and the characters made before it stay.
-- **Refusals:** the roster routes answer `409 game_active` once the game has started. A roster with too few of its 20 places left gets `403 forbidden` before the server makes any character. So does an `entry_id` whose character another person plays. An `entry_id` that isn't a ready-made character gets `404 not_found`. The game route answers `403 forbidden` outside town, and a character that doesn't join the game is deleted.
+- **Progress:** both routes send every member a `table` message after each character. When a character fails, the response is the error, and the characters made before it stay.
+- **Refusals:** the routes answer `409 game_active` once the game has started. A roster with too few of its 20 places left gets `403 forbidden` before the server makes any character. So does an `entry_id` whose character another person plays. An `entry_id` that isn't a ready-made character gets `404 not_found`.
 - **Limits:** each character counts toward the caller's 60 character checks and starting rolls a minute, and `429 rate_limited` answers a request beyond it. Ready-made characters don't count toward the caller's 200 characters and aren't in `GET /api/characters`.
 - **`seed`:** makes the dice and the server's choices repeatable for the same party. The server refuses it with `403 forbidden` unless `BXVTT_ALLOW_GAME_SEEDS` is `true`.
 
@@ -626,7 +635,7 @@ A restore starts the revision at 0 again, at a table with a referee too, so an o
 
 | Orders | Where `game_number` goes |
 | --- | --- |
-| `POST …/game/commands`, `POST …/game/members`, `POST …/game/members/roll`, `POST …/game/members/{member_id}/remove`, `PUT …/game/seats/{member_id}` | Body |
+| `POST …/game/commands`, `POST …/game/members`, `POST …/game/members/{member_id}/remove`, `PUT …/game/seats/{member_id}` | Body |
 | `PUT …/game/declarations/{member_id}`, `POST …/game/declarations/resolve`, `POST …/game/declarations/hold-for-away` | Body |
 | `PUT …/game/tactical/declarations/{member_id}`, `POST …/game/tactical/round` | Body |
 | `DELETE …/game/declarations/{member_id}`, `DELETE …/game/tactical/declarations/{member_id}` | Query string |

@@ -239,7 +239,7 @@ export const COMMAND_INFO: Record<string, CommandInfo> = {
     'Add a character',
     'Add',
     'add a character',
-    'A new character arrives with coin and no gear.',
+    'Name the character who waits in town, choose their class and alignment, and add them to the party.',
   ),
   leave_behind: play(
     'Leave in town',
@@ -987,14 +987,14 @@ export const COMMAND_FIELD_TEXT: Record<string, Record<string, FieldText>> = {
     modifier_id: field('Effect', 'The ID that the adventure gives the effect.'),
   },
   leave_behind: {
-    character_id: field('Member', 'Who stays in town, with everything they carry.'),
+    character_id: field('Member', 'Who stays in town.'),
   },
   enrol_recruit: {
     name: field('Name', "The new character's name."),
     class_id: field('Class', 'A class that the ability scores allow.'),
     alignment: field('Alignment', 'Lawful, neutral, or chaotic.'),
     adjustment: field('Ability trade', 'Leave it empty to keep the scores as rolled.'),
-    starting_spell_ids: field('Starting spell', 'One first-level spell for a magic-user or an elf.'),
+    starting_spell_ids: field('First spell', 'What a new magic-user or elf has in their spell book.'),
     extra_languages: field('Extra languages', 'Languages that a high Intelligence allows.'),
   },
   evade: {

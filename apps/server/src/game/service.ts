@@ -211,6 +211,9 @@ function partyTests(...views: Array<PlayerView | undefined>): [isMember: IsMembe
   ];
 }
 
+/** The command that makes a party member of the recruit who waits in town. */
+const ENROL_RECRUIT = 'enrol_recruit';
+
 /** The refusal of a newcomer because the party has as many members as bxapi lets a command add to. */
 function partyFull(): ApiError {
   return new ApiError('party_invalid', 'The party is full.');
@@ -1341,6 +1344,12 @@ export class GameService {
           if (walk !== undefined) this.ctx.activities.end(tableId, user.id);
           await this.refusals.share(live, user.id, command, entry, outcome.rejections);
         }
+        if (
+          outcome.accepted &&
+          command.command_type === ENROL_RECRUIT &&
+          !this.ctx.tables.isRefereed(tableId)
+        )
+          this.seatRecruit(live, user, outcome);
         const result = await this.settleLocked(live, role, outcome, {
           userId: user.id,
           commandType: command.command_type,
@@ -1357,6 +1366,28 @@ export class GameService {
       } finally {
         await this.saves.releaseLocked(taken);
       }
+    });
+  }
+
+  /**
+   * Gives the character that `enrol_recruit` added to the person who sent it. The game service holds one recruit for the
+   * whole party and doesn't know who asked. The seat is on record before the server applies the outcome, so nobody ever
+   * receives a game or a feed entry in which the new character has no player. No stored character stands behind them.
+   *
+   * @param live - The game.
+   * @param user - The person who sent the command.
+   * @param outcome - The accepted outcome, with the new member's ID in its `member_added` event.
+   */
+  private seatRecruit(live: LiveGame, user: User, outcome: CommandOutcome): void {
+    const added = outcome.events.find((event) => event.event_type === 'member_added');
+    if (added === undefined) return;
+    appendSeat(this.ctx.db, live.tableId, live.sessionId, {
+      member_id: added.character_id,
+      name: added.name,
+      // A person can leave the game while bxapi answers, and then nobody plays the character.
+      user_id: this.ctx.tables.roleOf(live.tableId, user.id) === null ? null : user.id,
+      character_id: null,
+      player_character: true,
     });
   }
 
@@ -1421,7 +1452,7 @@ export class GameService {
   }
 
   /**
-   * Adds a character to the game in progress. bxapi adds a copy of the stored character, and the new member's seat
+   * Adds a character to the game in progress at a table with a referee. bxapi adds a copy of the stored character, and the new member's seat
    * goes to the character's owner. The outcome is a command's: a refusal from bxapi comes back with
    * `accepted: false`, and nothing changes. An accepted add reaches the table as any accepted command does, with the
    * new member in each role's game state and a `member_added` entry in the feed.
@@ -1455,14 +1486,8 @@ export class GameService {
       const listed = this.ctx.tables
         .roster(tableId)
         .find((item) => item.character_id === request.character_id);
-      // A player names only their own character, so another's reads as one that doesn't exist. A person who came back to a
-      // game through a friend also names the listed characters of the profile whose place they have.
-      const entry =
-        role === 'referee' ||
-        owned !== null ||
-        this.ctx.places.hasPlaceOfOwner(tableId, user.id, request.character_id)
-          ? listed
-          : undefined;
+      // A player names only their own character, so another's reads as one that doesn't exist.
+      const entry = role === 'referee' || owned !== null ? listed : undefined;
       if (entry === undefined && owned === null) notFound('character', request.character_id);
       if (role !== 'referee' && live.mode !== 'town') {
         throw new ApiError('forbidden', `You can't add a party member ${sessionModeWhen(live.mode)}.`);
@@ -1493,12 +1518,8 @@ export class GameService {
         throw error;
       }
       if (outcome.accepted) {
-        // In a game with no referee, whoever brings their character plays it, whoever played it before.
-        const refereed = this.ctx.tables.isRefereed(tableId);
-        const ownerId = refereed ? (entry?.owner_user_id ?? user.id) : user.id;
+        const ownerId = entry?.owner_user_id ?? user.id;
         if (entry === undefined) this.ctx.tables.addRosterEntry(tableId, request.character_id, user.id);
-        else if (!refereed)
-          this.ctx.db.run('UPDATE roster SET owner_user_id = ? WHERE id = ?', user.id, entry.id);
         const added = outcome.events.find((event) => event.event_type === 'member_added');
         if (added !== undefined) {
           appendSeat(this.ctx.db, tableId, live.sessionId, {
@@ -1523,7 +1544,7 @@ export class GameService {
   }
 
   /**
-   * Takes a member out of the party for good with bxapi's `remove_member`, and gives what they carry to `give_to`.
+   * Takes a member out of the party for good at a table with a referee, with bxapi's `remove_member`, and gives what they carry to `give_to`.
    * The seat goes with the member, and the member's roster entry is marked as having left the game. A referee may
    * remove any member, in any mode bxapi allows. A player may remove only a player character in their own seat, in
    * `town`, or in `exploring` when the member is dead, and the body of a retainer or a companion whose orders they

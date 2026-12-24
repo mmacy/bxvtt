@@ -88,15 +88,34 @@ async function readTheGame(starter: Actor, friends: Actor[]) {
   await readSheet(page, 'in town', first.name);
   await readSheet(page, 'in town', second.name);
   if (friend !== undefined) {
-    // A friend brings a character in and takes them out again, which bxapi counts as a referee's commands.
-    const added = await friend.client.rollGameMember(tableId, { seed: 3 });
+    // A friend adds a new character and leaves them in town.
+    const story = page.getByRole('region', { name: 'Story' });
+    const add = page.getByRole('button', { name: 'Add a character' });
+    await add.click();
+    await read(page, 'in town, the first step of a new character', 'Roll ability scores');
+    await friend.client.sendCommand(tableId, { command_type: 'roll_recruit' });
+    const dialog = page.getByRole('dialog', { name: 'Add a character' });
+    await dialog.getByRole('button', { name: 'Add to party' }).click();
+    await dialog.getByRole('radio', { name: /^Magic-user/i }).click();
+    await read(page, 'in town, the second step of a new character', 'Enter a name.');
+    await page.keyboard.press('Escape');
+    const added = await friend.client.sendCommand(tableId, {
+      command_type: 'enrol_recruit',
+      name: 'Una',
+      class_id: 'fighter',
+      alignment: 'neutral',
+    });
     const newest = added.game.view.party.at(-1);
     if (newest === undefined) throw new Error('Nobody joined.');
-    const story = page.getByRole('region', { name: 'Story' });
     await expect(story.getByRole('article', { name: /Add a character/ })).toBeVisible();
-    await friend.client.removeGameMember(tableId, newest.id, null);
-    await expect(story.getByRole('article', { name: /Remove from party/ })).toBeVisible();
-    await read(page, 'in town, after a friend adds and removes a character', newest.name);
+    await friend.client.setSeat(tableId, newest.id, (await client.me()).id);
+    await page.getByRole('button', { name: 'Una', exact: true }).click();
+    await page.getByRole('button', { name: 'More actions for Una' }).click();
+    await page.getByRole('menuitem', { name: 'Leave in town' }).click();
+    await read(page, 'in town, the question before Una stays', 'Una leaves the game');
+    await page.getByRole('button', { name: 'Leave in town' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await read(page, 'in town, after a character came and went', newest.name);
   }
   const visits = page.getByRole('button', { name: /^Visit/ });
   for (let place = 0; place < (await visits.count()); place += 1) {

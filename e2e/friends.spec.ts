@@ -2,16 +2,16 @@
  * Friends in a game with no referee: who plays whom, what a friend does, stepping away and standing in, a friend who joins
  * a running game with no character, giving a character, removing a person, and two acts at once.
  */
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { describeViolations, seriousViolations } from './support/a11y';
 import { expect, test, type Actor } from './support/fixtures';
-import { gameInThePriory, openGame, startGameWithNoReferee } from './support/game';
-import { createCharacter, enterDungeon, send } from './support/table';
+import { force, gameInThePriory, openGame, startGameWithNoReferee } from './support/game';
+import { enterDungeon, send } from './support/table';
 
 const PHONE = { width: 390, height: 844 };
 
 /** The line beside the party's actions. */
-function line(page: Page) {
+function line(page: Page | Locator) {
   return page.locator('[data-status-line]');
 }
 
@@ -129,15 +129,115 @@ test('a friend joins a running game with no character and adds one in town', asy
   await expect(panel.getByText('You have no character in the party.')).toBeVisible();
   await expectAccessible(ben.page, 'no-character');
   await panel.getByRole('button', { name: 'Add a character' }).click();
-  await panel
-    .getByRole('dialog', { name: 'Add a character' })
-    .getByRole('button', { name: 'Roll a character' })
-    .click();
+  const dialog = panel.getByRole('dialog', { name: 'Add a character' });
+  await dialog.getByRole('button', { name: 'Roll ability scores' }).click();
+  await expect(dialog.getByRole('group', { name: 'Ability scores' })).toBeFocused();
+  await expectAccessible(ben.page, 'new-character');
+  // The scores are the party's, so they stay after a reload, and Ana sees them too.
+  const scores = () => dialog.getByRole('group', { name: /^(Strength|Charisma) / }).allTextContents();
+  const rolled = await scores();
+  await panel.reload();
+  await panel.getByRole('button', { name: 'Add a character' }).click();
+  await expect.poll(scores).toEqual(rolled);
+  await ana.page.getByRole('button', { name: 'Add a character' }).click();
+  await expect(ana.page.getByRole('dialog').getByRole('button', { name: 'Roll again' })).toBeVisible();
+  await ana.page.keyboard.press('Escape');
+  await dialog.getByRole('textbox', { name: 'Name' }).fill('Una');
+  await dialog.getByRole('radio', { name: 'Fighter' }).click();
+  await dialog.getByRole('radio', { name: 'Neutral' }).click();
+  await dialog.getByRole('button', { name: 'Add to party' }).click();
+  await expect(panel.getByRole('button', { name: 'Una', exact: true })).toBeFocused();
   await expect(panel.getByText('You have no character in the party.')).toHaveCount(0);
   await expect(ana.page.getByText('Ben has no character in the party.')).toHaveCount(0);
   const now = await ben.client.getGame(tableId);
   expect(now.view.party).toHaveLength(game.view.party.length + 1);
   expect(now.seats.filter((seat) => seat.user_id === ben.id)).toHaveLength(1);
+});
+
+test("a friend's roll clears the class another person chose, and the dialog says who rolled", async ({
+  crew,
+}) => {
+  crew.allowIssues(/409/);
+  const ana = await crew.person('Ana');
+  const ben = await crew.person('Ben');
+  const { tableId } = await startGameWithNoReferee({ starter: ana, friends: [ben] });
+  await openGame(ana.page, tableId);
+  await openGame(ben.page, tableId);
+  const at = (page: Page) => page.getByRole('dialog', { name: 'Add a character' });
+  const mine = at(ana.page);
+  await ana.page.getByRole('button', { name: 'Add a character' }).click();
+  await mine.getByRole('button', { name: 'Roll ability scores' }).click();
+  await mine.getByRole('textbox', { name: 'Name' }).fill('Una');
+  await mine.getByRole('radio', { name: 'Fighter' }).click();
+  await mine.getByRole('radio', { name: 'Neutral' }).click();
+
+  await ben.page.getByRole('button', { name: 'Add a character' }).click();
+  await at(ben.page).getByRole('button', { name: 'Roll again' }).click();
+  await expect(line(mine)).toHaveText(/Ben: A new character comes to town\.$/);
+  await expect(mine.getByRole('radio', { name: 'Fighter' })).not.toBeChecked();
+  await expect(mine.getByRole('radio', { name: 'Neutral' })).toBeChecked();
+  await expect(mine.getByRole('textbox', { name: 'Name' })).toHaveValue('Una');
+  // Ben's own dialog doesn't tell him what he did.
+  await expect(line(at(ben.page))).toHaveText('');
+
+  // Ben's next roll reaches the server before Ana's character, who was for the scores that it replaces.
+  await mine.getByRole('radio', { name: 'Fighter' }).click();
+  await ana.page.route(
+    '**/game/commands',
+    async (route) => {
+      await send(ben.client, tableId, { command_type: 'roll_recruit' });
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  await mine.getByRole('button', { name: 'Add to party' }).click();
+  await expect(mine.getByRole('radio', { name: 'Fighter' })).not.toBeChecked();
+  await expect(line(mine)).toHaveText(/Ben: A new character comes to town\.$/);
+  const { view } = await ana.client.getGame(tableId);
+  expect(view.party.map((member) => member.name)).not.toContain('Una');
+});
+
+test('a person whose only character died leaves them in town and adds another, by keyboard on a phone', async ({
+  crew,
+}) => {
+  crew.allowIssues(/409/);
+  const ana = await crew.person('Ana');
+  const ben = await crew.person('Ben');
+  const started = await gameInThePriory({ starter: ana, friends: [ben] });
+  const { tableId, game } = started;
+  const [, fallen] = game.view.party;
+  if (fallen === undefined) throw new Error('The party is too small.');
+  await ana.client.setSeat(tableId, fallen.id, ben.id);
+  await force(ana, started, [{ command_type: 'damage_member', character_id: fallen.id, amount: 1000 }]);
+  const { page } = ben;
+  await page.setViewportSize(PHONE);
+  await openGame(page, tableId);
+  await page.getByRole('button', { name: 'Open panels' }).click();
+  await page.getByRole('tab', { name: 'Party' }).click();
+  await expect(page.getByText('You can add a character when the party is back in town.')).toBeVisible();
+  await send(ana.client, tableId, { command_type: 'travel_to_town' });
+  await expect(page.getByText('You have no character in the party.')).toBeVisible();
+
+  await page.getByRole('button', { name: fallen.name, exact: true }).click();
+  await page.getByRole('button', { name: `More actions for ${fallen.name}` }).press('Enter');
+  await page.getByRole('menuitem', { name: 'Leave in town' }).press('Enter');
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Leave in town' }).press('Enter');
+  await expect(page.getByRole('button', { name: fallen.name, exact: true })).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Add a character' }).press('Enter');
+  const dialog = page.getByRole('dialog', { name: 'Add a character' });
+  await dialog.getByRole('button', { name: 'Roll ability scores' }).press('Enter');
+  await expect(dialog.getByRole('group', { name: 'Ability scores' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await page.keyboard.type('Una');
+  await dialog.getByRole('radio', { name: 'Fighter' }).press('Space');
+  await dialog.getByRole('radio', { name: 'Neutral' }).press('Space');
+  const wide = await dialog.evaluate((element) => element.scrollWidth > element.clientWidth);
+  expect(wide).toBe(false);
+  await dialog.getByRole('button', { name: 'Add to party' }).press('Enter');
+  await expect(page.getByRole('button', { name: 'Una', exact: true })).toBeFocused();
+  const now = await ben.client.getGame(tableId);
+  expect(now.seats.filter((seat) => seat.user_id === ben.id).map((seat) => seat.name)).toEqual(['Una']);
 });
 
 test('one person gives a character to another, and the starter removes a person', async ({ crew }) => {
@@ -285,26 +385,24 @@ test("a friend's walk shows where it goes, and anyone stops it", async ({ crew }
   await expect(step()).rejects.toThrow();
 });
 
-test('a friend with no character brings one they made, or makes one', async ({ crew }) => {
+test('a person leaves their character in town by keyboard', async ({ crew }) => {
   const ana = await crew.person('Ana');
-  const ben = await crew.person('Ben');
-  const { tableId, inviteCode } = await startGameWithNoReferee({ starter: ana });
-  await ben.client.joinTable(inviteCode);
-  const made = await createCharacter(ben.client, { name: 'Odo', classId: 'fighter' });
-  const { page } = ben;
+  const { tableId, game } = await startGameWithNoReferee({ starter: ana });
+  const [first] = game.view.party;
+  if (first === undefined) throw new Error('The party is empty.');
+  const { page } = ana;
   await openGame(page, tableId);
-  await page.getByRole('button', { name: 'Add a character' }).click();
-  const ways = page.getByRole('dialog', { name: 'Add a character' });
-  await ways.getByRole('button', { name: 'Make a character' }).click();
-  const wizard = page.getByRole('dialog');
-  await expect(wizard).toContainText(/class/i);
-  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: first.name, exact: true }).click();
+  await page.getByRole('button', { name: `More actions for ${first.name}` }).focus();
+  await page.keyboard.press('Enter');
+  await page.getByRole('menuitem', { name: 'Leave in town' }).focus();
+  await page.keyboard.press('Enter');
+  const question = page.getByRole('alertdialog', { name: `Leave ${first.name} in ${game.view.town_name}?` });
+  await question.getByRole('button', { name: 'Leave in town' }).focus();
+  await page.keyboard.press('Enter');
   await expect(page.getByRole('dialog')).toHaveCount(0);
-
-  await page.getByRole('button', { name: 'Add a character' }).click();
-  await ways.getByRole('button', { name: 'Use your characters' }).click();
-  await page.getByRole('checkbox', { name: /Odo/ }).check();
-  await page.getByRole('dialog').getByRole('button', { name: /^Add/ }).click();
-  await expect(page.getByRole('button', { name: made.name, exact: true })).toBeFocused();
-  await expect(page.getByText('You have no character in the party.')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Marching order' })).toBeFocused();
+  await expect(page.getByRole('button', { name: first.name, exact: true })).toHaveCount(0);
+  const now = await ana.client.getGame(tableId);
+  expect(now.seats.map((seat) => seat.member_id)).not.toContain(first.id);
 });
