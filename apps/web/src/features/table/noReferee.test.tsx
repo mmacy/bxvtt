@@ -61,16 +61,16 @@ describe('a game with no referee, for one person alone', () => {
     const { container } = renderWithTable(<PlayShell />, { snapshot: gameSnapshot(true) });
     const line = container.querySelector('[data-status-line]');
     expect(line).toHaveAttribute('data-empty');
-    act(() => useMapFeedback.getState().say('A wall blocks the way west.'));
+    act(() => useMapFeedback.getState().say('No way west.'));
     expect(container.querySelector('[data-status-line]')).toBe(line);
-    expect(line).toHaveTextContent('A wall blocks the way west.');
-    expect(screen.getAllByText('A wall blocks the way west.')).toHaveLength(1);
+    expect(line).toHaveTextContent('No way west.');
+    expect(screen.getAllByText('No way west.')).toHaveLength(1);
   });
 
   it('says once that the game changed first: in the line beside the actions, and as a notice where there is no line', async () => {
     const { container, unmount } = renderWithTable(<PlayShell />, { snapshot: gameSnapshot(true) });
     act(() => {
-      useMapFeedback.getState().say('A wall blocks the way west.');
+      useMapFeedback.getState().say('No way west.');
     });
     // The server's notice and the refused act both say it.
     act(() => announceNotice('table_changed', { noReferee: true }));
@@ -79,8 +79,8 @@ describe('a game with no referee, for one person alone', () => {
     expect(line).toHaveTextContent('The game changed before you acted.');
     expect(screen.getAllByText('The game changed before you acted.')).toHaveLength(1);
     // Something newer takes the line.
-    act(() => useMapFeedback.getState().say('A wall blocks the way north.'));
-    expect(line).toHaveTextContent('A wall blocks the way north.');
+    act(() => useMapFeedback.getState().say('No way north.'));
+    expect(line).toHaveTextContent('No way north.');
     unmount();
     // The town has the line too.
     const town = fixtureSnapshot('town', 'player');

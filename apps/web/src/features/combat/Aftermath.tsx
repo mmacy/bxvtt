@@ -172,7 +172,7 @@ export function Aftermath({
   const title = useRef<HTMLHeadingElement>(null);
   const titleMore = useRef<HTMLSpanElement>(null);
   const titleText = summary?.title ?? '';
-  const moreText = [...levels.map((gain) => gain.sentence)].join(' ');
+  const moreText = levels.map((gain) => gain.sentence).join(' ');
   useLayoutEffect(() => {
     if (title.current) title.current.textContent = titleText;
     if (titleMore.current) titleMore.current.textContent = moreText;

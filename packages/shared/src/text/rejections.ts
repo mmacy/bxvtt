@@ -386,7 +386,7 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
       when: ['direction'],
       text: 'No way {direction|direction}.',
     },
-    { text: 'A wall or a closed door blocks the way.' },
+    { text: 'No way on.' },
   ],
   'exploration.move.cannot_move': [
     // The refusal names nobody, so `describeRejection` adds `overloaded`, the living members that the text context

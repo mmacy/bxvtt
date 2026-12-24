@@ -144,7 +144,7 @@ export function partyLightFrom(effects: readonly LightEffect[], party: readonly 
 
 /**
  * Whether the party stands in the dark for want of a light: none burns on a living member, and no daylight lights the
- * level. The map's light chip says "No light" then, and the top bar calls the supply spare. Magical darkness has a text of
+ * level. The map's light chip says "No light" then, and the top bar calls what the party carries spare. Magical darkness has a text of
  * its own.
  *
  * @param light - The party's light.

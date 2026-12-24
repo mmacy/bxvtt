@@ -1368,7 +1368,7 @@ describe('the last QA run (F-102, F-103, F-204, F-208)', () => {
   });
 
   it('says what a member kept of a capped award (F-204)', () => {
-    // Reported: "Wren gains 2,600 experience points." when the award was capped at 2,399.
+    // Reported: "Wren gains 2,600 XP." when the award was capped at 2,399.
     const award = {
       event_type: 'xp_awarded',
       code: 'session.xp.awarded',
@@ -1382,12 +1382,12 @@ describe('the last QA run (F-102, F-103, F-204, F-208)', () => {
       { command_type: 'award_xp', events: [award] as never, xp_gained: { 'character-0002': 2399 } },
       party,
     );
-    expect(lines[0]?.text).toBe('Wren gains 2,399 of the 2,600 experience points awarded.');
+    expect(lines[0]?.text).toBe('Wren gains 2,399 of the 2,600 XP awarded.');
     const whole = describeGameEntry(
       { command_type: 'award_xp', events: [award] as never, xp_gained: { 'character-0002': 2600 } },
       party,
     );
-    expect(whole[0]?.text).toBe('Wren gains 2,600 experience points.');
+    expect(whole[0]?.text).toBe('Wren gains 2,600 XP.');
   });
 
   it('writes a line for a wait that changes nothing the players can see (F-103)', () => {

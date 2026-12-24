@@ -17,10 +17,16 @@ import { renderWithTable } from '@/app/testing/renderWithTable';
 import type { AftermathProps } from '@/features/combat/Aftermath';
 import { PlayShell } from './PlayShell';
 
-/** What the shortcuts list says of the key of the page column. */
-function PageKey() {
-  const key = useRegisteredShortcuts().find((each) => each.id === 'table.page');
-  return <p data-testid="page-key">{key?.label}</p>;
+/** What the shortcuts list says of the key of the page column, and of the key of the room in it. */
+function PageKeys() {
+  const keys = useRegisteredShortcuts();
+  const labelOf = (id: string) => keys.find((each) => each.id === id)?.label;
+  return (
+    <>
+      <p data-testid="page-key">{labelOf('table.page')}</p>
+      <p data-testid="room-key">{labelOf('explore.scene')}</p>
+    </>
+  );
 }
 
 describe('PlayShell', () => {
@@ -67,19 +73,22 @@ describe('PlayShell', () => {
     expect(encounter()).toBe('ASIDE');
   });
 
-  it('names the key of the page column by what it does next', async () => {
+  it('names the key of the page column by what it does next, and the key of the room by where it goes', async () => {
     const { user } = renderWithTable(
       <>
         <PlayShell />
         <ShortcutLayer />
-        <PageKey />
+        <PageKeys />
       </>,
       { snapshot: fixtureSnapshot('exploring', 'player') },
     );
     const label = () => screen.getByTestId('page-key').textContent;
+    const room = () => screen.getByTestId('room-key').textContent;
     expect(label()).toBe('Collapse the room and story');
+    expect(room()).toBe('Room and story');
     await user.keyboard('{Alt>}2{/Alt}');
     expect(label()).toBe('Expand the room and story');
+    expect(room()).toBe('Room and story');
   });
 
   it('reads a new room out from the stage while the page column has the room', async () => {

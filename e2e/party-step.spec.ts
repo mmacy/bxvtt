@@ -102,6 +102,11 @@ test('a person makes one character and the game rolls the rest', async ({ crew }
   await createFromReview(page, dialog, 'Wren Underbough');
   await expect(rows(page)).toHaveCount(1);
   await expect(rows(page).first()).toContainText('Wren Underbough');
+  // Each row has its own rank, so the list has no numbers from the browser.
+  await expect(page.getByRole('list', { name: 'Party in marching order' })).toHaveCSS(
+    'list-style-type',
+    'none',
+  );
   // Wren isn't the game's to roll again.
   await expect(page.getByRole('button', { name: 'Roll the party again' })).toHaveCount(0);
   // The recommendation takes the warning's tone while the party is outside it, and is said once.

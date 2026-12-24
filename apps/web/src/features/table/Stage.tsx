@@ -250,7 +250,7 @@ export function Stage() {
           <TownStage />
         ) : (
           <Suspense fallback={<LoadingScreen compact />}>
-            <MapStage />
+            <MapStage covered={covered} />
           </Suspense>
         )}
       </div>

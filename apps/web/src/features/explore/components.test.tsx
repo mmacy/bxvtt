@@ -465,6 +465,18 @@ describe('MapStage', () => {
     );
   });
 
+  it('tells the top bar that the map says so, unless a board covers the map', () => {
+    const { snapshot } = exploring();
+    const { rerender, unmount } = renderWithTable(<MapStage />, { snapshot });
+    expect(useMapFeedback.getState().noLightOnMap).toBe(true);
+    rerender(<MapStage covered />);
+    expect(useMapFeedback.getState().noLightOnMap).toBe(false);
+    rerender(<MapStage />);
+    expect(useMapFeedback.getState().noLightOnMap).toBe(true);
+    unmount();
+    expect(useMapFeedback.getState().noLightOnMap).toBe(false);
+  });
+
   it('tells a referee which map they see', () => {
     const { snapshot } = exploring('referee');
     renderWithTable(<MapStage />, { snapshot, preferences: { refereeLens: false } });

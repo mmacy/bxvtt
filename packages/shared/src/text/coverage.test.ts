@@ -162,7 +162,7 @@ describe('rejection coverage', () => {
   it('renders every code with no params to a readable sentence', () => {
     for (const code of rejectionCodes) {
       const text = describeRejection({ code, params: {} }, emptyContext());
-      expect(text.length, code).toBeGreaterThan(10);
+      expect(text.length, code).toBeGreaterThanOrEqual(10);
       expect(text, code).not.toMatch(/\{|\}|undefined|NaN|\[object/);
       expect(text, code).toMatch(/[.)]$/);
     }

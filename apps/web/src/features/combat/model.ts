@@ -984,8 +984,8 @@ const DISTANCE_REFUSALS: ReadonlySet<string> = new Set([
 /**
  * bxapi judges a member who closes in from where the move ends, so the distance in its refusal is what is left, not the
  * distance on the board. This adds that to the refusal's text. A member whom a heavy load or another group holds in place
- * closes no distance, and then the two are the same and the text stays as it is. It covers a blow out of reach and a throw or
- * a shot out of range.
+ * closes no distance, and then the two are the same and the text stays as it is. The text also stays when the view has no
+ * distance to compare. This covers a blow out of reach and a throw or a shot out of range.
  *
  * @param refusal - The refusal.
  * @param text - The refusal, in words.
@@ -1000,7 +1000,7 @@ export function afterTheMove(
 ): string {
   if (body?.move !== 'close' || !DISTANCE_REFUSALS.has(refusal.code)) return text;
   const left = refusal.params.distance_feet;
-  if (typeof left !== 'number' || left === now) return text;
+  if (typeof left !== 'number' || now === null || left === now) return text;
   return `After closing in, ${text.replace(/^The /, 'the ')}`;
 }
 

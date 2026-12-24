@@ -192,7 +192,8 @@ describe('a target out of reach', () => {
     expect(afterTheMove(outOfRange, range, { move: null }, 80)).toBe(range);
   });
 
-  it('leaves the move out for a member who gets no closer, and for a refusal that states no distance', () => {
+  it('leaves the move out for a member who gets no closer, and where the refusal or the view has no distance', () => {
+    expect(afterTheMove(tooFar, reach, { move: 'close' }, null)).toBe(reach);
     expect(afterTheMove(tooFar, reach, { move: 'close' }, 35)).toBe(reach);
     expect(afterTheMove(refusal('combat.attack.out_of_range'), reach, { move: 'close' }, 35)).toBe(reach);
     const bare = { code: 'combat.attack.out_of_range', params: {} };

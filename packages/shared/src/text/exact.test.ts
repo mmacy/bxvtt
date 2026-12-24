@@ -630,7 +630,7 @@ describe('events', () => {
         modified_award: 2310,
         level_after: 2,
       },
-      'Brenna gains 2,310 experience points.',
+      'Brenna gains 2,310 XP.',
       'good',
       'xp',
     ],

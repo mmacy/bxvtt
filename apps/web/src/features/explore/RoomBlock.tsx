@@ -96,13 +96,13 @@ function RoomShortcut({ run }: { run: () => void }) {
   useShortcut({
     id: 'explore.scene',
     keys: 'i',
-    label: 'Expand the room and story',
+    label: 'Room and story',
     group: 'Panels',
     run,
   });
   useAction({
     id: 'explore.scene',
-    label: 'Expand the room and story',
+    label: 'Room and story',
     group: 'Panels',
     icon: 'map',
     shortcut: 'i',

@@ -87,8 +87,8 @@ describe('the line beside the actions', () => {
     act(() => store.setState({ feed: [opened] }));
     expect(statusLine(container)).toBe(line);
     expect(line).toHaveTextContent('Ruth opened the north door.');
-    act(() => useMapFeedback.getState().say('A wall blocks the way west.'));
-    expect(line).toHaveTextContent('A wall blocks the way west.');
+    act(() => useMapFeedback.getState().say('No way west.'));
+    expect(line).toHaveTextContent('No way west.');
     act(() => useMapFeedback.getState().clear(useMapFeedback.getState().message?.id ?? 0));
     act(() => store.setState({ feed: [opened, entry(6, me)] }));
     expect(line).toHaveAttribute('data-empty');
@@ -146,9 +146,9 @@ describe('the line beside the actions', () => {
       expect(statusLine(container)).toHaveTextContent('Wren finds nothing.');
       friendActs();
       expect(statusLine(container)).toHaveAttribute('data-empty');
-      act(() => useMapFeedback.getState().say('A wall blocks the way west.'));
+      act(() => useMapFeedback.getState().say('No way west.'));
       friendActs();
-      expect(statusLine(container)).toHaveTextContent('A wall blocks the way west.');
+      expect(statusLine(container)).toHaveTextContent('No way west.');
       act(() => void vi.advanceTimersByTime(7000));
       expect(statusLine(container)).toHaveAttribute('data-empty');
     } finally {
@@ -177,8 +177,8 @@ describe('the line beside the actions', () => {
         ],
       }),
     );
-    act(() => useMapFeedback.getState().say('A wall blocks the way west.'));
-    expect(statusLine(container)).toHaveTextContent('A wall blocks the way west.');
+    act(() => useMapFeedback.getState().say('No way west.'));
+    expect(statusLine(container)).toHaveTextContent('No way west.');
     expect(within(statusLine(container)).getByRole('button', { name: 'Stop' })).toBeInTheDocument();
     act(() => useMapFeedback.setState({ message: null }));
     act(() => useActionLine.getState().setHint('Walk here.'));

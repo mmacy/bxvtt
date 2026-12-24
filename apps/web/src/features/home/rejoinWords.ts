@@ -40,9 +40,9 @@ export const TABLE_WORDS: RejoinWords = {
   waiting: (name) => `Waiting to rejoin as ${name}`,
   asking: 'Asking the referee.',
   stopping: 'Cancelling.',
-  someone: "A referee is online now. Tell them it's you.",
+  someone: 'A referee has to let you in.',
   nobody: 'No referee is online now.',
-  until: (time) => `Your request lasts until ${time}. Keep this page open.`,
+  until: (time) => `The request ends at ${time}. It also ends when you close this page.`,
   stop: 'Cancel',
   cancelled: (reason, name) => {
     switch (reason) {

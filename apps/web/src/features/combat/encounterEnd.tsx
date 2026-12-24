@@ -1,8 +1,10 @@
 /**
  * The close of an encounter that ends with no battle fought after a parley, an evasion, the monsters leaving, a
- * turning, or an escape from a chase. A battle counts as fought once a round resolves in it. The encounter panel closes with no summary, so the stage says once, in a polite
- * live region, how the encounter ended, or the line beside the actions says it to the person who ended it, and focus that was in the panel moves to the scene panel's title, or to the
- * stage when the scene panel isn't shown. Every other end, such as a victory with no battle, gets the summary.
+ * turning, or an escape from a chase. A battle counts as fought once a round resolves in it. The encounter panel closes
+ * with no summary, so the stage says once, in a polite live region, how the encounter ended. In a game with no referee, the
+ * line beside the actions says it instead to the person who ended it. Focus that was in the panel moves to the scene
+ * panel's title, or to the stage when the scene panel isn't shown. Every other end, such as a victory with no battle, gets
+ * the summary.
  */
 import type { FeedEntry } from '@bxvtt/shared/protocol';
 import {

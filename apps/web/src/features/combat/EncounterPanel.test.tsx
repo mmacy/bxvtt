@@ -982,7 +982,7 @@ describe('resolveRoundReason', () => {
   it('says what the round waits for with automatic resolution on', () => {
     expect(
       resolveRoundReason({ canResolve: allowed, canResolveEarly: early, auto: true, waiting: ['Wren'] }),
-    ).toBe('The round resolves when everyone has declared.');
+    ).toBe('Not everyone has declared.');
   });
 
   it('tells a caller to wait, and a referee to resolve now, while someone has not declared', () => {

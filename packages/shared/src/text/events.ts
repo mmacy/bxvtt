@@ -2861,8 +2861,8 @@ function describeKnown(
       ];
       return {
         text: clamped
-          ? `${who} gains ${formatInteger(gained)} of the ${count(event.modified_award, 'experience point')} awarded.`
-          : `${who} gains ${ctx.noReferee === true ? `${formatInteger(gained)} XP` : count(gained, 'experience point')}.`,
+          ? `${who} gains ${formatInteger(gained)} of the ${formatInteger(event.modified_award)} XP awarded.`
+          : `${who} gains ${formatInteger(gained)} XP.`,
         detail: parts.length > 0 ? parts.join(' ') : undefined,
         category: 'xp',
         tone: 'good',
@@ -4292,7 +4292,7 @@ function cappedAwards(lines: EventLine[], entry: GameEntryLike, ctx: TextContext
     if (kept === undefined || line.amount === undefined || kept >= line.amount) return line;
     return {
       ...line,
-      text: `${memberName(memberId, ctx)} gains ${formatInteger(kept)} of the ${count(line.amount, 'experience point')} awarded.`,
+      text: `${memberName(memberId, ctx)} gains ${formatInteger(kept)} of the ${formatInteger(line.amount)} XP awarded.`,
       detail: line.detail ? `${line.detail} ${LEVEL_LIMIT}` : LEVEL_LIMIT,
       amount: kept,
     };

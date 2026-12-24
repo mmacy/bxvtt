@@ -44,6 +44,9 @@ interface FeedbackState {
    */
   mapHeld: boolean;
   holdMap: (held: boolean) => void;
+  /** Whether the map's light chip says "No light" where the person can see it, so the top bar doesn't say it again. */
+  noLightOnMap: boolean;
+  setNoLightOnMap: (shown: boolean) => void;
 }
 
 let counter = 0;
@@ -55,6 +58,8 @@ export const useMapFeedback = create<FeedbackState>()((set, get) => ({
   sceneAsked: 0,
   mapHeld: false,
   holdMap: (mapHeld) => set({ mapHeld }),
+  noLightOnMap: false,
+  setNoLightOnMap: (noLightOnMap) => set({ noLightOnMap }),
   askForScene: () => set((s) => ({ sceneAsked: s.sceneAsked + 1 })),
   setSceneRect: (sceneRect) => {
     // The panel reports on every frame of its resizing, so an unchanged place changes nothing.

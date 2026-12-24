@@ -67,7 +67,7 @@ You can now play an adventure with no referee, alone or with friends, and the ho
   - **A closed door takes two inputs:** A step or a click toward a closed door opens it, and the party stays in front. The next one goes through. To choose another action at a door, right-click it or use its row in the room's list.
   - **Who comes first:** **Force door** lists the best chance first, and **Light** lists your own characters first.
   - **Who can't act:** The menus for searching, listening, locks, and traps list a character who can't do it as unavailable, with the reason, such as "Brenna has already listened at this door." They used to leave the character out.
-  - **No light:** While nothing burns in the dark, the map says **No light** and the top bar calls the light that the party carries spare, such as "6 hours spare". The two seemed to disagree.
+  - **No light:** While nothing burns in the dark, the map says **No light** and the top bar calls the torches and oil that the party carries spare, such as "6 hours spare". The two seemed to disagree. When the party carries none, only the map says **No light**.
   - **Tired characters:** A badge above the party says it when anyone is tired. A character's row has the badge only when others aren't tired.
 - **The town (`@bxvtt/web`):** The town has one column beside the room and the story, and a bar with **Rest** and **Set out** under it. Each action has one button, so the **Leave town**, **Quests and journal**, **Recently in town**, and **Other town actions** cards are gone.
   - **Coming home:** A card on the town square shows the experience the trip brought, new levels, and the dead.

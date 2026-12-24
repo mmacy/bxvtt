@@ -135,8 +135,10 @@ const MINIMAP_KEY = 'minimap.open';
  *   quarter turn, and down turns the party around. A click on a neighbouring square steps there. A click or
  *   right-click on a door, the party, or a square offers what bxapi allows there.
  * - The tool rail's tool, the pick requests of other features, and focus requests come over the map bus.
+ *
+ * @param props.covered - Whether a battle's board or a summary lies over the map.
  */
-export function MapStage() {
+export function MapStage({ covered: underBoard = false }: { covered?: boolean }) {
   const view = usePlayerView();
   // The mode the shell shows, which holds a fight on screen while its last round plays back.
   const mode = useShownMode();
@@ -764,6 +766,14 @@ export function MapStage() {
         : next,
     );
   }, [sceneRect, compact, minimapOpen, bottomFree, barKey, pinsOpen, pinsFit]);
+
+  // The top bar says "No light" itself while nobody can see the map's chip.
+  const chipSaysNoLight = view !== null && unlit && partyShown && !underBoard;
+  const setNoLightOnMap = useMapFeedback((s) => s.setNoLightOnMap);
+  useLayoutEffect(() => {
+    setNoLightOnMap(chipSaysNoLight);
+    return () => setNoLightOnMap(false);
+  }, [chipSaysNoLight, setNoLightOnMap]);
 
   if (view === null) return null;
 

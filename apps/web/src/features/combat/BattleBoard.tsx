@@ -1358,7 +1358,8 @@ export function resolveNowText(holding: readonly string[], fleeing: readonly str
 const ONE_REFUSED = "One action won't work. Change it.";
 
 /**
- * What starts the round, for the board's footer: the caller or a referee, or nothing with automatic resolution. A game with no referee has its own line, from `useRoundWaitLine`.
+ * What starts the round, for the board's footer: the caller or a referee, or nothing with automatic resolution. A game with
+ * no referee has its own line, from `useRoundWaitLine`.
  */
 export function roundStartNote(facts: {
   auto: boolean;
