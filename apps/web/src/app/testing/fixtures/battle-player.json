@@ -739,7 +739,8 @@
               "trap_state": null,
               "emptied": false,
               "use_label": "",
-              "use_rejections": []
+              "use_rejections": [],
+              "uses": []
             }
           ],
           "transitions": [],

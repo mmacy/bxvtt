@@ -326,9 +326,10 @@ export type Command = z.infer<typeof Command>;
  *
  * A player's `take_treasure`, `inspect_treasure`, or `remove_treasure_trap` names a `feature:` handle from the
  * player view (`features_here`), or `pile` for dropped goods. A player's `use_feature` names the `feature:` handle of
- * a feature in `explored[].features[]` whose `use_label` isn't empty. The server refuses any other `feature_id` from
- * a player with `exploration.feature.unknown` and doesn't send it to bxapi, because the player view doesn't show
- * raw feature IDs. A referee's tools send the same handles, from the referee state's `feature_handles`.
+ * a feature in `explored[].features[]` or `town_features[]` that has `uses`, and the `use:` handle of one of them in
+ * `use_id`. The server refuses any other `feature_id` from a player with `exploration.feature.unknown`, and any other
+ * `use_id` with `exploration.feature.use_unknown`, and doesn't send it to bxapi, because the player view doesn't show
+ * raw IDs. A referee's tools send the same handles, from the referee state's `feature_handles`.
  *
  * A `move_party` or `open_door` that is a step of a walk to a place on the map has `walk`. In a game with no referee,
  * the others then see where the person is walking the party, and any of them can stop the walk. The server answers 409
@@ -363,7 +364,8 @@ export const CommandResult = z.object({
 export type CommandResult = z.infer<typeof CommandResult>;
 
 /**
- * Body of `POST /api/tables/{table_id}/game/members`: add a character to the game in progress. `character_id` names
+ * Body of `POST /api/tables/{table_id}/game/members`: add a character to the game in progress at a table
+ * with a referee. A `no_referee` game has the commands `roll_recruit` and `enrol_recruit` instead. `character_id` names
  * a character on the table's roster or one of the caller's own stored characters, which the server puts on the
  * roster first. A referee may add any roster entry, in any mode bxapi allows. A player may add only their own
  * character, and only in `town`. Pass the `revision` of the state the caller acted on as `expected_revision`, as for
@@ -383,8 +385,7 @@ export type AddMemberRequest = z.infer<typeof AddMemberRequest>;
  * `give_to` names another member, who takes everything the leaving member carries. Leave it out or pass `null` and
  * the belongings leave the game with the member. A referee may remove any member. A player may remove only a player
  * character in their own seat, and only in `town`, or in `exploring` when the member is dead. A player may also remove a dead
- * retainer or companion whose orders they gave. In a `no_referee` game any member may remove one with no player, within
- * the same limits.
+ * retainer or companion whose orders they gave. A `no_referee` game has the command `leave_behind` instead.
  */
 export const RemoveMemberRequest = z.strictObject({
   give_to: MemberId.nullable().optional(),

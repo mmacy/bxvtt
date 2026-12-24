@@ -1,19 +1,13 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import type {
-  GeneratePartyRequest,
-  GeneratedPartyMember,
-  GeneratedPartyResponse,
-  PlayerView,
-} from '@bxvtt/shared/bxapi';
-import type { CommandResult, RosterEntry, TableDetail, User } from '@bxvtt/shared/protocol';
-import { LIMITS, RollAgainRequest, RollMemberRequest, RollPartyRequest } from '@bxvtt/shared/protocol';
-import { sessionModeWhen } from '@bxvtt/shared/text';
+import type { GeneratePartyRequest, GeneratedPartyMember, GeneratedPartyResponse } from '@bxvtt/shared/bxapi';
+import type { RosterEntry, TableDetail, User } from '@bxvtt/shared/protocol';
+import { LIMITS, RollAgainRequest, RollPartyRequest } from '@bxvtt/shared/protocol';
 import { rollingTooFast } from './auth';
 import { BxapiProblem, callBxapi } from './bxapi';
 import { checkSeed } from './characters';
 import type { Context } from './context';
-import { ApiError, notFound, parseBody } from './errors';
+import { notFound, parseBody } from './errors';
 import { creationRulesOf } from './rulesets';
 import { playedBy } from './game/authority';
 import { strOrNull } from './db';
@@ -32,9 +26,6 @@ export function readyMadeSize(party: { min_size?: number | null; max_size?: numb
   const size = party?.min_size ?? Math.min(USUAL_SIZE, party?.max_size ?? USUAL_SIZE);
   return Math.min(size, LIMITS.rosterPlaces);
 }
-
-/** How many times a member in town is rolled at most to get a name that nobody in the party has. */
-const NAME_TRIES = 3;
 
 /** What one roll of characters needs. */
 interface Roll {
@@ -154,88 +145,10 @@ export class ReadyMadeParties {
     });
   }
 
-  /**
-   * Makes one ready-made character and adds it to a game in town. When the game doesn't take the character, the
-   * character goes.
-   *
-   * @param tableId - The game's table ID.
-   * @param user - The person who plays the character.
-   * @param request - The revision of the state the person acted on.
-   * @param requestId - The request ID, for bxapi's log.
-   * @returns What the game answered, as for a character that a person brings.
-   * @throws ApiError `no_game` before the start, `forbidden` outside town or when the roster is full,
-   *   `revision_conflict`, `party_invalid` when the party is full, or a bxapi failure.
-   */
-  async join(
-    tableId: string,
-    user: User,
-    request: RollMemberRequest,
-    requestId: string,
-  ): Promise<CommandResult> {
-    const { tables, game, characters } = this.ctx;
-    this.ctx.away.ordered(tableId, user.id);
-    const character = await game.lockedOrder(tableId, user.id, request.game_number, async () => {
-      tables.requireMember(tableId, user);
-      const live = await game.require(tableId);
-      game.checkRevision(live, request.expected_revision, user.id);
-      if (live.mode !== 'town') {
-        throw new ApiError('forbidden', `You can't add a party member ${sessionModeWhen(live.mode)}.`);
-      }
-      tables.checkRosterRoom(tableId);
-      return this.makeMember(tableId, user, live.view, request.seed, requestId);
-    });
-    // `addMember` takes the lock itself and checks everything again.
-    try {
-      return await game.addMember(
-        tableId,
-        user,
-        'player',
-        {
-          character_id: character.id,
-          expected_revision: request.expected_revision,
-          game_number: request.game_number,
-        },
-        requestId,
-      );
-    } finally {
-      // A character that the game took is on the roster.
-      const joined = tables.roster(tableId).some((entry) => entry.character_id === character.id);
-      if (!joined) await characters.discardReadyMade(character.id);
-    }
-  }
-
   /** Checks that a member asks, and that the game hasn't started. */
   private requireGathering(tableId: string, user: User): void {
     this.ctx.tables.requireMember(tableId, user);
     this.ctx.tables.requireLobby(tableId);
-  }
-
-  /**
-   * Makes a character for the party in town. bxapi avoids the names and the classes of the living. It rolls again when
-   * the character has the name of a companion or of a dead member, whom bxapi isn't told about.
-   */
-  private async makeMember(
-    tableId: string,
-    user: User,
-    { party, companions }: Pick<PlayerView, 'party' | 'companions'>,
-    seed: number | undefined,
-    requestId: string,
-  ): Promise<GeneratedPartyMember> {
-    const living = new Set(
-      party.filter((member) => !member.conditions.includes('dead')).map((member) => member.id),
-    );
-    const joining = this.ctx.tables
-      .roster(tableId)
-      .filter((entry) => entry.member_id != null && living.has(entry.member_id))
-      .map((entry) => entry.character_id);
-    const names = new Set([...party, ...companions].map((member) => member.name));
-    for (let attempt = 1; ; attempt += 1) {
-      const roll = { count: 1, joining, seed: seed === undefined ? undefined : seed + attempt - 1 };
-      const [character] = await this.make(tableId, user, roll, requestId, (characters) =>
-        characters.some(({ name }) => names.has(name)) && attempt < NAME_TRIES ? 0 : characters.length,
-      );
-      if (character !== undefined) return character;
-    }
   }
 
   /**
@@ -351,14 +264,5 @@ export function registerReadyMadeRoutes(app: FastifyInstance, ctx: Context): voi
     const body = parseBody(RollAgainRequest, request);
     checkSeed(ctx.config.allowGameSeeds, body.seed);
     return readyMade.rollAgain(tableId, user, body, request.id);
-  });
-
-  app.post('/api/tables/:tableId/game/members/roll', async (request) => {
-    const { tableId } = TableParams.parse(request.params);
-    const user = ctx.auth.user(request);
-    requireGame(tableId, user);
-    const body = parseBody(RollMemberRequest, request);
-    checkSeed(ctx.config.allowGameSeeds, body.seed);
-    return readyMade.join(tableId, user, body, request.id);
   });
 }

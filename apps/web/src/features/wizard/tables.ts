@@ -11,6 +11,11 @@ export const ABILITIES = ['str', 'int', 'wis', 'dex', 'con', 'cha'] as const;
 /** An ability key, as bxapi spells it. */
 export type Ability = (typeof ABILITIES)[number];
 
+/** Whether a rules table from the server is bxapi's ability tables. */
+export function isAbilityTables(value: unknown): value is AbilityTables {
+  return typeof value === 'object' && value !== null && 'strength' in value && 'intelligence' in value;
+}
+
 /** Ability scores keyed by ability. */
 export type Scores = Record<Ability, number>;
 

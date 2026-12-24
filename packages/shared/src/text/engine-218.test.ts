@@ -495,6 +495,9 @@ describe('osrlib 2.18.0 feed lines', () => {
     expect(line({ ...paid, change: { pp: 0, gp: 0, ep: 1, sp: 0, cp: 0 } })).toBe(
       'Brenna pays 1 gold piece and gets 1 electrum piece in change.',
     );
+    expect(
+      line({ ...paid, item_ids: ['torch', 'torch'], change: { pp: 0, gp: 0, ep: 1, sp: 0, cp: 0 } }),
+    ).toBe('Brenna pays 2 torches and 1 gold piece and gets 1 electrum piece in change.');
     expect(line({ ...paid, change: { pp: 0, gp: 0, ep: 0, sp: 0, cp: 0 } })).toBe(
       'Brenna loses 1 gold piece.',
     );

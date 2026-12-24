@@ -105,7 +105,7 @@ When a referee sends a command for a member whom only a referee orders, the play
 
 Seats change with the party. `offer_retainer`, `join_party`, and a retainer who quits or deserts change no seat. When `promote_retainer` makes a retainer a player character, the user who gave the retainer's orders gets the new character's seat, and the feed has a `seat_changed` notice with no actor. A stored character whom a referee makes a retainer loses the seat, and the server remembers who played them in case the member becomes a player character again. A save records all of this, and a restore puts it back.
 
-Two referee commands have their own routes, where the server sends the command for a player after it checks the player's request. Each route parses its body with a zod schema from `@bxvtt/shared/protocol`, and the server sends nothing to `bxapi` for a request it refuses:
+At a table with a referee, two referee commands have their own routes, where the server sends the command for a player after it checks the player's request. Each route parses its body with a zod schema from `@bxvtt/shared/protocol`, and the server sends nothing to `bxapi` for a request it refuses:
 
 | Route | Command | A referee may | A player may |
 | --- | --- | --- | --- |
@@ -113,6 +113,14 @@ Two referee commands have their own routes, where the server sends the command f
 | `POST /api/tables/{t}/game/members/{member_id}/remove` | `remove_member` | Remove any member. | Remove only a player character in their own seat, in `town`, or a dead member whose orders they gave, in `town` or `exploring`. |
 
 A player can't remove a living retainer or companion with this route. A retainer leaves with `dismiss_retainer`.
+
+In a game with no referee, both routes answer `403 referee_required`, and the server never sends `bxapi` a referee command at a person's request. A person sends the play commands `roll_recruit`, `enrol_recruit`, and `leave_behind` instead, in `town`:
+
+- **Who may send them:** anyone who is here may send `roll_recruit` and `enrol_recruit`, including a person with no living character. `leave_behind` needs the person who gives the member's orders, or anyone here when the member has no player. Nobody sends it for a player who is away.
+- **Who plays the new character:** `bxapi` has one set of ability scores for the whole party and doesn't record who asked for it. The server gives the seat to the person who sent `enrol_recruit`, from the ID in the `member_added` event, before it stores the event. No stored character stands behind the new member, so the member isn't on the roster.
+- **Two people at once:** everyone sees the same scores in `PlayerView.town_recruit`, and a new roll replaces them. A command that names an older `expected_revision` gets `409 revision_conflict`, so nobody adds a character with scores that they didn't see.
+
+A game that began on an earlier version of `bxapi` works the same way. At a table with a referee, the server refuses the three commands from a player with `403 referee_command`.
 
 A player's request for another user's stored character gets `404 not_found`, the same answer as for a character that doesn't exist. `bxapi` still decides legality within those limits, such as a full party, a wrong mode for a referee, or a member who carries an item the adventure needs.
 
@@ -162,7 +170,7 @@ After every accepted command, bxvtt fetches the full outcome from `bxapi` and co
 The `PlayerView` states everything the party perceives, and the server sends it to players as `bxapi` returns it, adding nothing derived from the referee view:
 
 - **The map:** entered `areas` with their names, descriptions, walked cells, and the room trap the party knows (`EnteredAreaView.trap_state`, `found` or `sprung`), visible `features` with opaque `feature:` handles, `trap_state`, and `emptied` for an authored cache the party emptied, known `transitions`, the `entrance`, `dungeons`, and `can_travel_to_town`.
-- **What the party can reach:** `features_here` lists the `feature:` handles that the treasure commands accept from where the party stands. A feature that the party can work, such as a lever, isn't in that list. It has a `use_label` in `explored[].features[]`, and its `use_rejections` say why `use_feature` would refuse it now.
+- **What the party can reach:** `features_here` lists the `feature:` handles that the treasure commands accept from where the party stands. A feature that the party can work, such as a lever, isn't in that list. It has `uses` in `explored[].features[]`, one for each act on offer, with a `use:` handle, the author's label, the price, why `use_feature` would refuse the act now (`rejections`), and why it would refuse each member who could be named (`member_rejections`). A use that isn't on offer isn't in the list. The client's buttons read `uses`, because `use_label` and `use_rejections` are empty for a feature with several.
 - **Text that changes:** an area's and a feature's `description` and the view's `town_description` can change with the state of the game, and no event reports the change. The client shows the text of the latest view and keeps none of it.
 - **Item names:** `item_names` and `item_names_plural` name every item ID the view shows, singular and plural. An unidentified magic item has its masked name.
 
@@ -174,7 +182,7 @@ A feed entry also records the members whose turns the session played because of 
 
 A feed entry whose players' events start a battle or report a member's hit points also records each party member's current and maximum hit points from the player view before the command, in `hit_points_before`. The players' events state a member's hit points only after each change, so the battle board starts from these and sets each member's hit points from each `hit_points_reported` event in order to play back a free round that the monsters took in the same command. The monsters' account starts from them too, and counts what a member lost between two reports, so damage past 0 doesn't count as hit points lost. The maximum matters because a level drain in that round lowers it. Both copies of the entry carry the same values, so a browser that opens the table after the command plays the round from them too.
 
-A player's `take_treasure`, `inspect_treasure`, or `remove_treasure_trap` must name a `feature:` handle or `pile` for dropped goods, and a player's `use_feature` must name a `feature:` handle. The server answers any other `feature_id` from a player with `exploration.feature.unknown` and doesn't call `bxapi`. The check exists because raw authored feature IDs still reach players in trap and search events and in `PlayerView.emptied_caches` ([osrlib-python#322](https://github.com/mmacy/osrlib-python/issues/322)), and a raw ID must not work as a way to test whether a hidden cache exists. A referee's tools send the same handles, which the referee state maps from each raw feature reference in `RefereeState.feature_handles`. `osrlib` refuses a hidden or guessed cache with `exploration.feature.unknown` and an emptied one with `exploration.feature.emptied`.
+A player's `take_treasure`, `inspect_treasure`, or `remove_treasure_trap` must name a `feature:` handle or `pile` for dropped goods, and a player's `use_feature` must name a `feature:` handle. The server answers any other `feature_id` from a player with `exploration.feature.unknown` and doesn't call `bxapi`. In the same way, it answers a `use_id` that isn't a `use:` handle with `exploration.feature.use_unknown`. The check exists because raw authored feature IDs still reach players in trap and search events and in `PlayerView.emptied_caches` ([osrlib-python#322](https://github.com/mmacy/osrlib-python/issues/322)), and a raw ID must not work as a way to test whether a hidden cache exists. A referee's tools send the same handles, which the referee state maps from each raw feature reference in `RefereeState.feature_handles`. `osrlib` refuses a hidden or guessed cache with `exploration.feature.unknown` and an emptied one with `exploration.feature.emptied`.
 
 A player names a monster or NPC adventurer by the ID that the player view lists in `view.encounter.groups[].members`, in `targets` or `target_id`, and a group by its ID in a declaration's `target_group_id`. The server doesn't check a target itself. `bxapi` refuses an ID that the player view doesn't list with the same rejection whether the creature exists or not (`magic.cast.unknown_target`, `items.use.unknown_target`, or `battle.declaration.unknown_group`), and a rejection names only what the command named. So the server forwards commands and declarations as they are, and sends a player `bxapi`'s rejections and preview refusals unchanged. A referee's command gets the same refusal. Players read names such as `Goblin 2`, which `creatureNames` in `@bxvtt/shared/text` builds from the player view and numbers by ID, so a number doesn't change when a group splits.
 
@@ -216,7 +224,6 @@ Every member is a player, so what a member may do depends on the characters they
 | Who gives a member's orders? | `checkMayOrder` | The user in the seat that `orderSeat` names. Any member of the game when the seat is empty, or when `orderSeat` returns `null`, as it does for a companion when a newer game has no player character left. While the seat's user is [away](#people-who-are-away), any member who is present. |
 | Who acts for the party? | `checkMayActForParty` | Anyone who may give the orders of at least one living party member, including someone who stands in for a player who is away. |
 | Who takes control of a companion, dismisses a retainer, or leaves a member behind? | `checkMayDecideFor` | The member's player, or any member of the game when the member has no player. Nobody does it in place of a player who is away. |
-| Who takes a member out of the party? | `checkMayRemoveMember` | The member's player, or any member of the game when the character has no player. The limits on where and when are the same as at a refereed table. |
 | Who gives a character to someone? | `checkMayHandOver` | The character's player gives it to another member of the game. When it has no player, any member takes it for themselves. |
 | Who manages the game? | `checkMayManage` | Any member with a character on the roster starts the game. Before the start, any member changes the rules and the order of the roster. Any member replaces the invite code at any time. Only the starter removes a person or deletes the game. |
 
@@ -224,10 +231,11 @@ Every member is a player, so what a member may do depends on the characters they
 
 - **A command that orders members** comes from someone who may give the orders of every member it orders. `sell_treasure` orders the members who carry the goods. `take_treasure`, `evade`, and `use_feature` order the member they name.
 - **A command that names nobody** comes from anyone who acts for the party.
+- **`roll_recruit` and `enrol_recruit`** come from anyone who is here, including a person with no living character.
 - **`search` and `parley`** order the member they name. A person who acts for the party can ask that member's player for one. See [Asking a friend for an order](#asking-a-friend-for-an-order).
 - **`purchase_healing`** comes from anyone who acts for the party, or from the person who gives the patient's orders.
 - **`end_tactical_turn` with no member** ends every turn that is due, and comes from anyone who acts for the party.
-- **A command whose `kind` is `referee`** comes from nobody. `bxapi` would accept one, because the server's key may send any command, so the server refuses it with `referee_command`.
+- **A command whose `kind` is `referee`** comes from nobody. `bxapi` would accept one, because the server's key may send any command, so the server refuses it with `referee_command`. `apps/server/test/no-referee-privacy.test.ts` calls every route and checks that none of them sends `bxapi` a referee command.
 
 `apps/server/test/command-senders.test.ts` has a row for every play command and checks who may send it in both kinds of game with no referee and at a refereed table. It fails when `bxapi` adds a play command or changes whose order one is.
 
@@ -235,8 +243,8 @@ Other requests follow these rules:
 
 - **Rules:** a member may change `ruleset`, `ability_score_rerolls`, and `sub_par_restart` until the game starts. The other settings and the name never change, and nobody changes the rules after the start.
 - **Characters before the start:** the roster entry's `owner_user_id` is the user who plays the character. `PUT /api/tables/{table_id}/roster/{entry_id}/player` changes it. An entry whose owner has left the game has no player.
-- **Characters during the game:** `PUT /api/tables/{table_id}/game/seats/{member_id}` changes the seat. A retainer or a companion takes orders from the seat of the character it follows, so it goes with that character. A user who brings a stored character into a game in progress plays it.
-- **Ready-made characters:** any member may fill the party before the start, or roll one character for themselves in `town` during play, and plays the characters they roll. A member may replace the ready-made characters that they play or that have no player. See [Ready-made parties](#ready-made-parties).
+- **Characters during the game:** `PUT /api/tables/{table_id}/game/seats/{member_id}` changes the seat. A retainer or a companion takes orders from the seat of the character it follows, so it goes with that character. A person who adds a new character in town plays it. A stored character can't join a game in progress.
+- **Ready-made characters:** any member may fill the party before the start, and plays the characters they roll. A member may replace the ready-made characters that they play or that have no player. See [Ready-made parties](#ready-made-parties).
 - **Deleting a character:** the person who made a stored character can't delete it while another person plays it in the game.
 - **Sheets:** any member may read the stored character behind each roster entry with `GET /api/characters/{character_id}`.
 - **Saves:** any member saves. The user who made a save renames or deletes it, and any member may once that user has left. Any member may also rename or delete an autosave, because `created_by` is `null`.
@@ -429,8 +437,6 @@ The kits and names in `@bxvtt/shared/creation` are for characters that a person 
 `readyMadeSize` decides how many characters the party has: the adventure's `min_size`, or 6 when it states none, lowered to its `max_size`. It never exceeds the 20 places on the roster. The server stores the size in `tables.ready_made_size` when the game is created and sends it as `TableDetail.ready_made_party`, so the browser never works it out.
 
 The server makes the characters under the table's lock and sends the table once. `bxapi` stores all of them or none, so a failure leaves the party as it was. To replace characters, the server makes the new ones before it deletes the old ones.
-
-In town, the server tells `bxapi` about the living members only, so a new character can have the class of a dead one. When the new character has the name of a companion or a dead member, the server rolls again, three times at most.
 
 A character's player can rename them until the adventure begins. The server renames the character in `bxapi` and in `characters`. The game copies its characters when it starts, so it refuses a new name after that.
 

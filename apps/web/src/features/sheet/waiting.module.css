@@ -90,7 +90,7 @@
   overflow-y: auto;
 }
 
-/* A person with no character in a game with no referee, and their ways to add one. */
+/* A person with no character in a game with no referee, and the button that adds one. */
 .ownCard {
   display: grid;
   gap: var(--space-2-5);
@@ -100,8 +100,7 @@
   background: var(--color-surface-1);
 }
 
-.ways {
-  display: grid;
-  justify-items: start;
-  gap: var(--space-2-5);
+/* What a friend did to the scores, under the steps of the dialog. */
+.news:not([data-empty]) {
+  margin-top: var(--space-2-5);
 }

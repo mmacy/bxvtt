@@ -38,7 +38,6 @@ import {
   doorEntries,
   doorLoreText,
   doorsHere,
-  featureUseEntry,
   guardedReason,
   openTrapsHere,
   stairsHere,
@@ -50,6 +49,7 @@ import {
 import { useSummaryPicksUp, useActionContext, useSessionDoors } from './hooks';
 import { doorLoreKey } from './levels';
 import { useFocusFallsToMap } from './mapFocus';
+import { ThingUses } from './ThingUses';
 import { useMoveParty } from './useMoveParty';
 import styles from './explore.module.css';
 
@@ -274,10 +274,9 @@ function TreasureRow({
 }
 
 /**
- * One feature where the party stands: its description, which the latest view states, and for a feature the party
- * can work, such as a lever, a button with the author's label. bxapi's reasons disable the button while it would
- * refuse the act. A feature the party can't reach from its square has no button, and says to step closer while the
- * party explores.
+ * One feature where the party stands: its description, which the latest view states, and for a feature the party can
+ * work, such as a lever, its uses. A feature the party can't reach from its square has no button, and says to step closer
+ * while the party explores.
  */
 function FeatureRow({
   feature,
@@ -292,23 +291,18 @@ function FeatureRow({
 }) {
   const descriptionId = useId();
   const usable = featuresToUse(here).some((candidate) => candidate.id === feature.id);
-  const entry = usable ? featureUseEntry(ctx, feature) : null;
-  const action = entry ? (
-    <Button
-      size="sm"
-      variant="secondary"
-      aria-describedby={feature.description.trim() === '' ? undefined : descriptionId}
-      disabled={blocked !== null || entry.disabled}
-      disabledReason={blocked ?? entry.disabledReason}
-      onClick={() => entry.onSelect?.()}
-    >
-      {entry.label}
-    </Button>
+  const action = usable ? (
+    <ThingUses
+      ctx={ctx}
+      thing={feature}
+      blocked={blocked}
+      describedBy={feature.description.trim() === '' ? undefined : descriptionId}
+    />
   ) : undefined;
-  const outOfReach = here.exploring && feature.useLabel !== '' && !usable;
+  const outOfReach = here.exploring && feature.uses.length > 0 && !usable;
   return (
     <Row
-      icon={feature.kind === 'construction_trick' ? 'search' : feature.useLabel !== '' ? 'hand' : 'eye'}
+      icon={feature.kind === 'construction_trick' ? 'search' : feature.uses.length > 0 ? 'hand' : 'eye'}
       action={action}
     >
       <span className={styles.sceneLine}>
@@ -388,11 +382,13 @@ export function useThings(): Things | null {
  *
  * @param things - From {@link useThings}.
  * @param blocked - Why nothing here can be worked now, such as the creatures the party has met, which turns the buttons
- *   off. `null` while the party explores.
+ *   off. `null` while the party explores. In an encounter it doesn't hold for a feature's uses, because calm creatures
+ *   don't stop them and bxapi's view has the answer for each.
  */
 export function ThingsList({ things, blocked = null }: { things: Things; blocked?: string | null }) {
   const { here, ctx, stairs, townExit, passages, doors, openTraps, openCaches, pile } = things;
   const { caches } = here;
+  const usesBlocked = ctx.view.mode === 'encounter' ? null : blocked;
   const moveParty = useMoveParty();
   const doorLore = useSessionDoors();
   const onFocus = useFocusFallsToMap();
@@ -550,7 +546,7 @@ export function ThingsList({ things, blocked = null }: { things: Things; blocked
         );
       })}
       {here.features.map((feature) => (
-        <FeatureRow key={feature.id} feature={feature} here={here} ctx={ctx} blocked={blocked} />
+        <FeatureRow key={feature.id} feature={feature} here={here} ctx={ctx} blocked={usesBlocked} />
       ))}
     </ul>
   );

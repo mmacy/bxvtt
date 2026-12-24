@@ -71,6 +71,7 @@ export {
   COMMANDS_PER_SECOND,
   MAX_QUEUED_COMMANDS,
   QUEUED_COMMAND_MAX_WAIT_MS,
+  recruitKey,
   useApiAction,
   useSendCommand,
   useSendDeclaration,

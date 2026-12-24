@@ -436,61 +436,6 @@ describe('a new name', () => {
   });
 });
 
-describe('a ready-made character during a game', () => {
-  const begin = async (): Promise<string> => {
-    const { id } = await gather();
-    await alice.client.rollParty(id, { size: 2, seed: SEED });
-    await alice.client.startGame(id, { adventure_id: BARROW, seed: 1 });
-    return id;
-  };
-
-  it('joins the party in town for the person who asks, once for a double click', async () => {
-    const id = await begin();
-    const { revision } = await bob.client.getGame(id);
-    const [first, second] = await Promise.all([
-      outcome(bob.client.rollGameMember(id, { expected_revision: revision, seed: SEED + 50 })),
-      outcome(bob.client.rollGameMember(id, { expected_revision: revision, seed: SEED + 60 })),
-    ]);
-    expect([first, second].filter((each) => each === 'ok')).toHaveLength(1);
-    expect(`${first} ${second}`).toContain('revision_conflict');
-    const { seats, view } = await bob.client.getGame(id);
-    expect(seats.map((seat) => seat.user_id)).toEqual([alice.id, alice.id, bob.id]);
-    expect(new Set(view.party.map((member) => member.name)).size).toBe(3);
-    const { roster } = await bob.client.getTable(id);
-    expect(roster).toHaveLength(3);
-    expect(roster[2]).toMatchObject({ owner_user_id: bob.id, ready_made: true, member_id: 'character-0003' });
-    // The character that didn't join is gone.
-    expect(server.server.ctx.db.all('SELECT id FROM characters WHERE table_id = ?', id)).toHaveLength(3);
-  });
-
-  it('comes back to its game, and goes when it leaves the roster', async () => {
-    const id = await begin();
-    await bob.client.rollGameMember(id, { seed: SEED + 50 });
-    const entry = (await bob.client.getTable(id)).roster[2];
-    const characterId = entry?.character_id ?? '';
-    await bob.client.removeGameMember(id, 'character-0003', null);
-    expect((await bob.client.addGameMember(id, characterId)).accepted).toBe(true);
-    await bob.client.removeGameMember(id, 'character-0004', null);
-    await bob.client.removeFromRoster(id, entry?.id ?? '');
-    expect(await stored(characterId)).toBe(false);
-  });
-
-  it('waits for the start, and for town', async () => {
-    const { id } = await gather();
-    expect(await outcome(bob.client.rollGameMember(id))).toBe("no_game: The adventure hasn't begun.");
-    const game = await begin();
-    const entered = await alice.client.sendCommand(game, {
-      command_type: 'enter_dungeon',
-      dungeon_id: 'barrow',
-    });
-    expect(entered.accepted).toBe(true);
-    expect(await outcome(bob.client.rollGameMember(game))).toMatch(
-      /^forbidden: You can't add a party member /,
-    );
-    expect(server.server.ctx.db.all('SELECT id FROM characters WHERE table_id = ?', game)).toHaveLength(2);
-  });
-});
-
 describe('who a ready-made character belongs to', () => {
   it("is its game: it isn't in the person's list, their limit, or another game", async () => {
     const strict = await startServer({ quotas: { charactersPerUser: 1 } });
@@ -539,14 +484,12 @@ describe('who a ready-made character belongs to', () => {
     const { id } = await createTable(alice, [bob]);
     expect(await outcome(alice.client.rollParty(id))).toMatch(/^not_found:/);
     expect(await outcome(alice.client.rollPartyAgain(id))).toMatch(/^not_found:/);
-    expect(await outcome(alice.client.rollGameMember(id))).toMatch(/^not_found:/);
   });
 
   it('is nobody outside the game', async () => {
     const { id } = await alice.client.createTable({ kind: 'no_referee', adventure_id: BARROW });
     expect(await outcome(bob.client.rollParty(id))).toMatch(/^not_found:/);
     expect(await outcome(bob.client.rollPartyAgain(id))).toMatch(/^not_found:/);
-    expect(await outcome(bob.client.rollGameMember(id))).toMatch(/^not_found:/);
   });
 });
 
@@ -558,8 +501,6 @@ describe('a seed', () => {
     expect(await outcome(eve.client.rollParty(id, { seed: 1 }))).toMatch(/^forbidden:/);
     expect((await eve.client.rollParty(id, { size: 1 })).roster).toHaveLength(1);
     expect(await outcome(eve.client.rollPartyAgain(id, { seed: 1 }))).toMatch(/^forbidden:/);
-    await eve.client.startGame(id, { adventure_id: BARROW });
-    expect(await outcome(eve.client.rollGameMember(id, { seed: 1 }))).toMatch(/^forbidden:/);
     await strict.close();
   });
 });
