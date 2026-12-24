@@ -35,7 +35,7 @@ function muddled(
   if (!view || !grid || !snapshot.tactical) throw new Error('The fixture has no battle on the grid.');
   for (const person of [...view.party, ...view.companions])
     if (confused.includes(person.id)) person.conditions = [...person.conditions, 'confused'];
-  snapshot.tactical.session_plays = plays;
+  grid.session_played = plays;
   grid.acting = grid.acting.filter((id) => !plays.includes(id));
   return snapshot;
 }
@@ -198,38 +198,31 @@ describe('declaring for a confused member', () => {
 });
 
 describe('a round in which the game plays the turn of a confused member', () => {
-  it('says so in the list and under the card of the person who orders them', () => {
+  it('says so once, in the list, to the person who orders them', () => {
     screenOf(muddled('tactical-round', 'player', [WREN], { plays: [WREN] }), WREN);
-    expect(screen.getByRole('button', { name: 'Wren, confused' })).toBeInTheDocument();
-    expect(screen.getByText('Wren acts without your orders this round.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Wren, takes no orders' })).toBeInTheDocument();
+    expect(screen.getAllByText(/takes no orders/i)).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: "End Wren's turn" })).not.toBeInTheDocument();
   });
 
-  it('gives no hint to anyone else', () => {
-    screenOf(muddled('tactical-round', 'player', [OSRIC], { plays: [OSRIC] }), OSRIC);
-    expect(screen.getByRole('button', { name: 'Osric, confused' })).toBeInTheDocument();
-    expect(screen.queryByText(/acts without your orders/)).not.toBeInTheDocument();
-  });
-
-  it('gives no hint for a deserter, who takes no orders', () => {
-    screenOf(muddled('tactical-round', 'player', [HILD], { plays: [HILD], deserting: true }), HILD);
-    expect(screen.getByRole('button', { name: 'Hild, confused' })).toBeInTheDocument();
-    expect(screen.queryByText(/acts without your orders/)).not.toBeInTheDocument();
-  });
-
-  it('gives a referee the hint for a companion with the lens on alone', () => {
+  it('offers a referee nothing to do for a companion, with the lens on or off', () => {
     const snapshot = () => muddled('tactical-round', 'referee', [MIREL], { plays: [MIREL] });
-    const { unmount } = screenOf(snapshot(), MIREL);
-    expect(screen.getByText('Mirel acts without your orders this round.')).toBeInTheDocument();
-    unmount();
-    screenOf(snapshot(), MIREL, { refereeLens: false });
-    expect(screen.queryByText(/acts without your orders|Turn on the referee lens/)).not.toBeInTheDocument();
+    for (const refereeLens of [true, false]) {
+      const { unmount } = screenOf(snapshot(), MIREL, { refereeLens });
+      expect(screen.getAllByText(/takes no orders/i)).toHaveLength(1);
+      expect(screen.queryByText(/Turn on the referee lens/)).not.toBeInTheDocument();
+      unmount();
+    }
   });
 
-  it('reads Confused in place of Deserting', () => {
-    screenOf(muddled('tactical-round', 'player', [HILD], { plays: [HILD], deserting: true }), OSRIC);
-    expect(screen.getByRole('button', { name: 'Hild, confused' })).toBeInTheDocument();
-    expect(screen.queryByText('Deserting')).not.toBeInTheDocument();
-  });
+  it.each([HILD, OSRIC])(
+    'reads that they take no orders in place of Deserting, with %s selected',
+    (selected) => {
+      screenOf(muddled('tactical-round', 'player', [HILD], { plays: [HILD], deserting: true }), selected);
+      expect(screen.getByRole('button', { name: 'Hild, takes no orders' })).toBeInTheDocument();
+      expect(screen.queryByText('Deserting')).not.toBeInTheDocument();
+    },
+  );
 
   it('reads Done after the turn, and Dead after a death', () => {
     const snapshot = muddled('tactical-round', 'player', [WREN, HILD], { plays: [WREN, HILD] });
@@ -243,14 +236,14 @@ describe('a round in which the game plays the turn of a confused member', () => 
     expect(screen.getByRole('button', { name: 'Wren, done' })).toBeInTheDocument();
     const party = within(screen.getByRole('region', { name: 'Party' }));
     expect(party.getByText('Dead')).toBeInTheDocument();
-    expect(party.queryByText('Confused')).not.toBeInTheDocument();
+    expect(party.queryByText('Takes no orders')).not.toBeInTheDocument();
   });
 
   it('treats a confused member who may still act like anyone else', () => {
     screenOf(muddled('tactical-round', 'player', [WREN]), WREN);
-    expect(screen.queryByRole('button', { name: 'Wren, confused' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Wren, takes no orders' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: "End Wren's turn" })).toBeInTheDocument();
-    expect(screen.queryByText(/acts without your orders/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/takes no orders/i)).not.toBeInTheDocument();
   });
 
   it('holds the choices back while the turn plays', () => {
@@ -293,13 +286,12 @@ describe('the battle sheet of a confused member', () => {
     expect(useFrame.getState().sheetExpanded).toBe(false);
   });
 
-  it('shows Confused and the hint at rest', () => {
+  it('shows once at rest that they take no orders', () => {
     useTacticalUi.getState().setSelected(WREN);
     renderWithTable(<BattleSheet />, {
       snapshot: muddled('tactical-round', 'player', [WREN], { plays: [WREN] }),
     });
     const sheet = within(screen.getByRole('region', { name: 'Battle' }));
-    expect(sheet.getByText('Confused')).toBeInTheDocument();
-    expect(sheet.getByText('Wren acts without your orders this round.')).toBeInTheDocument();
+    expect(sheet.getByText(/takes no orders/i)).toHaveTextContent('Takes no orders');
   });
 });

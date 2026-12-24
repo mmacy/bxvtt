@@ -37,21 +37,22 @@ function Peek() {
   const undirected = useUndirectedTurn();
   const line = useStatusSentence();
   const inPhases = usePartyInPhases();
-  const { state } = useTacticalSlice();
   if (view === null || undirected) return null;
   const person = fighters.find((entry) => entry.person.id === selected)?.person;
   const member = person?.member ?? person?.companion;
-  const status = member ? listedStatus(memberStatus(view, member.id, state?.session_plays), inPhases) : null;
+  const status = member ? listedStatus(memberStatus(view, member.id), inPhases) : null;
   const condition = member?.conditions.find((entry) => entry !== 'dead' && entry !== CONFUSED);
-  // Between rounds every confused member shows it. During a round, only one whose turn the game plays does, because
+  // Between rounds every confused member shows it. During a round, one whose turn the game plays takes no orders, and
   // any other may still act as usual.
-  const confused = status === 'confused' || (person !== undefined && !view.round_open && isConfused(person));
+  const confused = person !== undefined && !view.round_open && isConfused(person);
   return (
     <div className={styles.peek}>
       {member && (
         <p className={styles.peekMember}>
           <strong>{member.name}</strong>
-          {confused && !(person?.deserting && !view.round_open) ? (
+          {status === 'played' ? (
+            <Badge tone="warning">{STATUS_LABELS.played}</Badge>
+          ) : confused && !person.deserting ? (
             <Badge tone="warning">{STATUS_LABELS.confused}</Badge>
           ) : person?.deserting ? (
             <Badge tone="danger">Deserting</Badge>

@@ -34,6 +34,12 @@ function viewOf(ids: readonly string[], groupId: string): TacticalView {
       turn_over: false,
     })),
     acting: [],
+    session_played: [],
+    left: [],
+    waiting: [],
+    delayed: [],
+    disrupted: [],
+    round_open: true,
   } as unknown as TacticalView;
 }
 
