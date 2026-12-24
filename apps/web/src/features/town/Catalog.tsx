@@ -159,7 +159,7 @@ export function Catalog({
     },
     {
       key: 'weight',
-      header: 'Weight (coins)',
+      header: <span className={styles.weightHeading}>Weight (coins)</span>,
       numeric: true,
       sortValue: (item) => weightCoins(item) ?? Number.MAX_SAFE_INTEGER,
       cell: (item) => {

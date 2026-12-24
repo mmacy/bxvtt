@@ -91,4 +91,10 @@
   .sub {
     white-space: normal;
   }
+
+  /* On one line, the heading pushes the last column off a phone's screen. */
+  .weightHeading {
+    line-height: 1;
+    white-space: normal;
+  }
 }

@@ -336,7 +336,7 @@ test.describe('exploration', () => {
     await expectPartyAt(sam.page, 2, 18);
   });
 
-  test('a member who already listened leaves the Listen menu, and Listen says so once both did', async ({
+  test('the Listen menu turns off a member who already listened, and Listen says so once both did', async ({
     crew,
   }) => {
     const setup = await dungeonTable(crew, { seed: 1981 });
@@ -347,12 +347,14 @@ test.describe('exploration', () => {
     const listen = partyActions(sam.page).getByRole('button', { name: 'Listen' });
     await expect(listen).not.toHaveAttribute('aria-disabled', 'true');
 
-    // Sam plays Flarg and Tinks. Once Flarg listened, the menu offers Tinks alone.
+    // Sam plays Flarg and Tinks. Once Flarg listened, the menu offers Tinks and says why Flarg can't.
     await pickFromMenu(listen, 'Flarg');
-    await expect.poll(() => menuEntries(listen)).toEqual(['Listen at door: Tinks']);
+    await expect
+      .poll(() => menuEntries(listen))
+      .toEqual(['Tinks', 'FlargFlarg has already listened at this door.']);
 
     // Once Tinks listened too, the button is off and names who did.
-    await pickFromMenu(listen, 'Listen at door: Tinks');
+    await pickFromMenu(listen, 'Tinks');
     await expect(listen).toHaveAttribute('aria-disabled', 'true');
     await expect(listen).toHaveAccessibleDescription('Flarg and Tinks have already listened at this door.');
   });
