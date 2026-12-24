@@ -320,7 +320,8 @@ describe.each([
     await askTheMiller(tableId);
     await tellEachOther(tableId);
     await must(alice, tableId, { command_type: 'move_party', direction: 'east' });
-    const beside = await must(bob, tableId, { command_type: 'move_party', direction: 'east' });
+    await must(bob, tableId, { command_type: 'move_party', direction: 'east' });
+    const beside = await partFromTheKeeper(tableId);
     const pulled = await must(bob, tableId, {
       command_type: 'use_feature',
       feature_id: viewHere(beside)?.features[0]?.id,
@@ -346,6 +347,23 @@ describe.each([
     });
     expect(new Set(cursed.view.effects.map((effect) => effect.label))).toContain('The miller’s curse');
     return must(alice, tableId, { command_type: 'move_party', direction: 'east' });
+  };
+
+  /** Meets the calm keeper beside the lever, parts from them, goes up to them, and parts again. */
+  const partFromTheKeeper = async (tableId: string): Promise<GameState> => {
+    const words = {
+      description: 'A keeper oils the axle.',
+      stance: 'friendly',
+      groups: [{ label: 'weir-keeper', intro: 'A keeper with oil on both sleeves.' }],
+    };
+    expect((await alice.client.getGame(tableId)).view.encounter).toMatchObject(words);
+    const parted = await must(bob, tableId, { command_type: 'part_ways' });
+    // Everyone reads the group and its line in the room, and nobody the group behind the stuck door.
+    expect(
+      parted.view.explored.flatMap((level) => level.areas).filter((area) => area.groups.length > 0),
+    ).toMatchObject([{ name: 'Wheel room', groups: words.groups, groups_description: words.description }]);
+    expect((await must(alice, tableId, { command_type: 'approach' })).view.encounter).toMatchObject(words);
+    return must(alice, tableId, { command_type: 'part_ways' });
   };
 
   /** Reads about someone in the town, asks them something, and tries an act that the party can't pay for. */
@@ -427,7 +445,7 @@ describe.each([
       string,
       unknown
     >;
-    file = markedAdventure(goblin);
+    file = markedAdventure(goblin, { calmKeeper: true });
     server = await startServer({}, { 'mill.json': file });
     alice = await createUser(server, 'Alice');
     bob = await createUser(server, 'Bob');

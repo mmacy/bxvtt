@@ -111,7 +111,11 @@ describe('entryForUse', () => {
 
   it('is off with the reason that the viewer may not act for the party', () => {
     const { ctx } = context([], 'Rhea is the caller.');
-    expect(entryForUse(ctx, ferryman, ask)).toMatchObject({ disabledReason: 'Rhea is the caller.' });
+    // The same reason for every use, whatever bxapi says of each, so a menu can say it once.
+    for (const rejections of [[], [refusal('exploration.feature.cannot_pay')]])
+      expect(entryForUse(ctx, ferryman, { ...ask, rejections })).toMatchObject({
+        disabledReason: 'Rhea is the caller.',
+      });
   });
 });
 

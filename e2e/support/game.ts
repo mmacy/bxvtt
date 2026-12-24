@@ -72,6 +72,18 @@ export const reedLanding = () => fixture('reed-landing');
 /** The Heron Market, whose town has a shop, a gem buyer, and people with uses (see `apps/server/test/fixtures`). */
 export const heronMarket = () => fixture('heron-market');
 
+/** The Toll Road, whose rooms have calm groups, and a trap that carries the party away (see `apps/server/test/fixtures`). */
+export const tollRoad = () => fixture('toll-road');
+
+/** Starts a game with no referee of The Toll Road, with the party at the start of the road. */
+export async function gameOnTheRoad(setup: Omit<GameSetup, 'adventure'>): Promise<StartedGame> {
+  const { client } = setup.starter;
+  const { adventure } = await client.addPlayableAdventure(tollRoad());
+  const started = await startGameWithNoReferee({ ...setup, adventure: adventure.id });
+  const game = await enterDungeon(client, started.tableId, 'toll');
+  return { ...started, game };
+}
+
 /**
  * Starts a game with no referee of The Heron Market, and brings the party back to town with a pearl, and with the seal that
  * the harbourmaster wants.

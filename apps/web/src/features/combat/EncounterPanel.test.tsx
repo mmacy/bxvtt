@@ -97,6 +97,47 @@ describe('EncounterPanel', () => {
     ).toEqual([1, 1, 1, 1]);
   });
 
+  it('starts with the author’s line, and has no paper without one', () => {
+    const snapshot = fixtureSnapshot('encounter', 'player');
+    const encounter = snapshot.game?.view.encounter;
+    if (!encounter) throw new Error('No encounter in the fixture.');
+    encounter.description = 'Three goblins roll dice for a boot.';
+    const { unmount } = renderWithTable(<EncounterPanel />, { snapshot });
+    const line = screen.getByText('Three goblins roll dice for a boot.');
+    const groups = screen.getByRole('list', { name: 'Groups the party meets' });
+    expect(line.compareDocumentPosition(groups)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    unmount();
+    encounter.description = ' ';
+    renderWithTable(<EncounterPanel />, { snapshot });
+    expect(document.querySelector('[data-surface="paper"]')).toBeNull();
+  });
+
+  it.each([
+    ['indifferent', null, true],
+    ['friendly', null, true],
+    ['uncertain', null, false],
+    ['hostile', null, false],
+    ['friendly', 60, false],
+  ] as const)('offers Part ways with a mood of %s and a pursuit of %s: %s', async (stance, gap, offered) => {
+    const snapshot = fixtureSnapshot('encounter', 'player');
+    const game = snapshot.game as GameState;
+    if (!game.view.encounter) throw new Error('No encounter in the fixture.');
+    Object.assign(game.view.encounter, { stance, pursuit_gap_feet: gap });
+    game.commands.push({ ...(game.commands[0] as object), command_type: 'part_ways' } as never);
+    const api = createFakeApi();
+    api.sendCommand.mockResolvedValue(accepted(game));
+    const { user, store } = renderWithTable(<EncounterPanel />, { snapshot, api });
+    const button = screen.queryByRole('button', { name: 'Part ways' });
+    expect(button !== null).toBe(offered);
+    if (button === null) return;
+    await user.click(button);
+    expect(api.sendCommand).toHaveBeenCalledWith(
+      store.getState().tableId,
+      { command_type: 'part_ways' },
+      game.revision,
+    );
+  });
+
   it('says that both sides are surprised', () => {
     const api = createFakeApi();
     stubRules(api);
@@ -686,6 +727,7 @@ describe('the end of an encounter', () => {
     end: Array<Record<string, unknown>> | null,
     focusPanel = false,
     own = false,
+    command = 'parley',
   ) {
     useCombatStage.getState().closeAftermath();
     const snapshot = fixtureSnapshot('encounter', 'player');
@@ -708,6 +750,7 @@ describe('the end of an encounter', () => {
           type: 'feed',
           entry: {
             ...entry(game, seq + 1, end, game.revision + 1),
+            command_type: command,
             ...(own ? { user_id: snapshot.user.id } : {}),
           } as FeedEntry,
         }),
@@ -730,6 +773,17 @@ describe('the end of an encounter', () => {
     endEncounter([[STARTED]], [{ event_type: 'encounter_ended', outcome: 'evaded' }], false, true);
     expect(useMapFeedback.getState().message?.text).toMatch(/^The party gets away from .+\.$/);
     expect(region()?.textContent ?? '').toBe('');
+    useMapFeedback.setState({ message: null });
+  });
+
+  it('leaves the line to a thing whose trap carried the party away, which says the end in its place', () => {
+    useMapFeedback.setState({ message: null });
+    const end = [{ event_type: 'encounter_ended', outcome: 'departed' }];
+    endEncounter([[STARTED]], end, false, true, 'use_feature');
+    expect(useMapFeedback.getState().message).toBeNull();
+    expect(region()?.textContent ?? '').toBe('');
+    endEncounter([[STARTED]], end, false, true, 'part_ways');
+    expect(useMapFeedback.getState().message?.text).toMatch(/^The party and .+ part ways\.$/);
     useMapFeedback.setState({ message: null });
   });
 

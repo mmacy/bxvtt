@@ -845,6 +845,17 @@
   border-top: var(--border-hair) solid var(--color-border);
 }
 
+/* The line, the groups, and their button read as one row. */
+.sceneRow + .sceneRowJoined {
+  border-top: none;
+}
+
+/* The author's line about the calm groups in the room, and their one button, take the whole row. */
+.sceneRowWhole {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+
 .sceneRowIcon {
   margin-top: 1px;
   color: var(--color-text-subtle);

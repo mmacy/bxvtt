@@ -29,6 +29,8 @@ This version needs `bxapi` 0.25.0 or later, which runs `osrlib` 2.38.0 or later.
 - **People and places in town (`@bxvtt/web`, `@bxvtt/server`):** People to talk to and things to use are listed under the town's description, with a button and a price for each thing the party can do.
 - **The money changer has a card (`@bxvtt/web`):** Its **Exchange** button opens the exchange dialog, where you choose the member.
 - **Still needed (`@bxvtt/web`):** The page for selling treasure marks each piece that the party still needs. A sale that includes one is refused as a whole.
+- **The party can leave calm monsters where they are (`@bxvtt/web`):** **Part ways** ends an encounter with indifferent or friendly monsters. The room then lists the group with its mood, and **Approach** opens the encounter again. A walk goes past a group the party has left, and stops when the group has changed. See [Go back to a calm group](playing/encounters-and-battle.md#go-back-to-a-calm-group).
+- **An encounter shows the adventure's line about it (`@bxvtt/web`):** The line comes first in the encounter, and the room shows it beside a group that the party has left there. The story tells it once, at the first meeting.
 
 ### Changed
 
@@ -36,7 +38,8 @@ This version needs `bxapi` 0.25.0 or later, which runs `osrlib` 2.38.0 or later.
 - **The cart shows what the party has (`@bxvtt/web`):** **Buy for** is unavailable when the cart costs more than the whole party can pay.
 - **New characters come from the town in a game with no referee (`@bxvtt/web`, `@bxvtt/server`):** **Add a character** rolls ability scores, and then you choose a name, a class, and an alignment. The character arrives with coin and no gear, and each roll takes time in the game. Before, you could add a ready-made character or a character you had made earlier. You can still do both before the adventure begins.
 - **Leave in town replaces Retire and Remove from party in a game with no referee (`@bxvtt/web`, `@bxvtt/server`):** It's in the menu on a character's sheet while the party is in town. The character leaves for good with everything they carry, except what the party still needs. You no longer choose who takes the belongings, and a dead character stays in the party until it's in town.
-- **Calm monsters don't stop you from using what's in the room (`@bxvtt/web`):** During an encounter with calm monsters, the levers and other things in the room keep their buttons. With other monsters there, each button is unavailable, with a reason such as "The goblins are here."
+- **Calm monsters don't stop you from using what's in the room (`@bxvtt/web`):** During an encounter with calm monsters, the levers and other things in the room keep their buttons. On a phone, a button in the encounter's heading opens a menu of them. With other monsters there, each button is unavailable, with a reason such as "The goblins are here."
+- **A menu gives a shared reason once (`@bxvtt/web`):** When every item of a menu is unavailable for the same reason, such as "Sam is the caller.", the reason is at the top of the menu.
 - **A long menu item wraps (`@bxvtt/web`):** Before, the end of a long label was cut off.
 - **The room's list replaces Use something here (`@bxvtt/web`):** The **More** menu no longer has the form.
 - **A retainer can take over for an employer turned to stone (`@bxvtt/web`, `@bxvtt/server`):** Before, the employer had to be dead.
@@ -45,7 +48,7 @@ This version needs `bxapi` 0.25.0 or later, which runs `osrlib` 2.38.0 or later.
 - **You ask a friend before their character talks or searches (`@bxvtt/web`, `@bxvtt/server`):** In a game with friends and no referee, anyone who could act for the party could have any character talk to monsters or search. Now the character's player decides. Select a friend's character under **Talk** or **Search** to ask, and the friend answers on a card. You still choose for a friend who is away. Playing alone and playing with a referee work as before.
 - **A deserting retainer still follows their employer's player (`@bxvtt/web`, `@bxvtt/server`):** In a new game with no referee, the deserter takes that player's orders until they leave the party. In a game that began on an earlier version, anyone gives them orders after the encounter, as before.
 - **For client authors (`@bxvtt/server`, `@bxvtt/shared`):**
-  - **New commands, events, and refusals:** `@bxvtt/shared/text` has words for each one that `bxapi` 0.25 added. The screens have no controls for the new commands, except that a referee can send the referee's ones under **All commands**.
+  - **New commands, events, and refusals:** `@bxvtt/shared/text` has words for each one that `bxapi` 0.25 added. A referee can send the referee's new commands under **All commands**.
   - **Players' copies of events:** `redactEvent` also empties `use_id`, `modifier_id`, and, for a companion whose sheet is hidden, `manual`.
   - **Commands in town:** `GameState.commands` leaves out a command for a service that the town lacks. The `service` of a `town_place` activity is now a position in `town_offered_services`, not in `town_services`.
   - **The rule `referee`:** A new game with no referee has `absent`, and every other game has `present`, including a game with no referee that began on an earlier version. Read a table's `kind` to learn whether it has a referee. A request to change the rule in a game with no referee gets 403 `referee_required`.
@@ -58,6 +61,7 @@ This version needs `bxapi` 0.25.0 or later, which runs `osrlib` 2.38.0 or later.
 ### Fixed
 
 - **The room's card on a phone holds still (`@bxvtt/web`):** With a long list of things in the room, the card jumped between two layouts and its buttons were hard to press.
+- **What a page remembers with the browser's storage full (`@bxvtt/web`):** The page read an older value back, so a room could keep the mark **Changed** and a setting could change back.
 
 ## [0.25.0] - 2026-12-23
 

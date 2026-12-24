@@ -8,12 +8,13 @@ import { expect, test, type Actor } from './support/fixtures';
 import {
   gameAtTheMarket,
   gameOnTheJetty,
+  gameOnTheRoad,
   lose,
   meetTheGoblins,
   openGame,
   startGameWithNoReferee,
 } from './support/game';
-import { enterDungeon } from './support/table';
+import { enterDungeon, send } from './support/table';
 
 const REFEREED = [
   /referee/i,
@@ -199,4 +200,14 @@ test("a town's own places and people have no word for what the game lacks", asyn
   await read(ana.page, 'in the market', 'The harbourmaster counts boats');
   await ana.page.getByRole('button', { name: 'Sell at Ada Marl, gem buyer' }).click();
   await read(ana.page, "at the gem buyer's", 'Still needed');
+});
+
+test('a calm meeting and the group in the room have no word for what the game lacks', async ({ crew }) => {
+  const ana = await crew.person('Ana');
+  const { tableId } = await gameOnTheRoad({ starter: ana, friends: [await crew.person('Ben')] });
+  await openGame(ana.page, tableId);
+  await send(ana.client, tableId, { command_type: 'move_party', direction: 'east' });
+  await read(ana.page, 'in a calm meeting', 'Part ways');
+  await ana.page.getByRole('button', { name: 'Part ways' }).click();
+  await read(ana.page, 'beside a calm group', 'Approach');
 });
