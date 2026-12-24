@@ -1,5 +1,6 @@
 import type { FastifyBaseLogger } from 'fastify';
 import type { ActivityService } from './activities';
+import type { AdventureChecks } from './adventure-checks';
 import type { AdventureCatalog } from './adventures';
 import type { Auth } from './auth';
 import type { AwayService } from './away';
@@ -49,6 +50,8 @@ export interface Context {
   adventures: AdventureCatalog;
   /** The adventures that belong to a person, for games with no referee. */
   personalAdventures: PersonalAdventures;
+  /** Whether each adventure can be played with no referee. */
+  adventureChecks: AdventureChecks;
   /** The characters that the server makes for games with no referee. */
   readyMade: ReadyMadeParties;
   game: GameService;

@@ -10,8 +10,12 @@ import { standardRuleset } from './rulesets';
 import { SignIns } from './sign-ins';
 import { SYSTEM_CLOCK } from './util';
 
+/** Takes a new database back to layout version 24, before the checks of adventures. */
+const UNDO_VERSION_25 = 'DROP TABLE adventure_checks;';
+
 /** Takes a new database back to layout version 23, before games had numbers, and unreadable sessions and doors had marks. */
-const UNDO_VERSION_24 = `ALTER TABLE tables DROP COLUMN game_number;
+const UNDO_VERSION_24 = `${UNDO_VERSION_25}
+  ALTER TABLE tables DROP COLUMN game_number;
   ALTER TABLE table_sessions DROP COLUMN unreadable;
   ALTER TABLE saves DROP COLUMN door_marks_json;`;
 
@@ -564,6 +568,25 @@ describe('the database layout', () => {
       { id: 'usr_2', token_hash: 'usr_2' },
     ]);
     back.close();
+  });
+
+  it('gives a version 24 database an empty table of checks, and opens it again', () => {
+    new Database(dir).close();
+    const older = new DatabaseSync(join(dir, 'bxvtt.db'));
+    older.exec(`${UNDO_VERSION_25}
+      INSERT INTO users (id, name, color, token_hash, created_at) VALUES ('usr_1', 'Rhea', '#e69f00', 'h', 'now');
+      PRAGMA user_version = 24;`);
+    older.close();
+    for (const checks of [0, 1]) {
+      const db = new Database(dir);
+      expect(db.get('SELECT name FROM users')).toEqual({ name: 'Rhea' });
+      expect(db.all('SELECT * FROM adventure_checks')).toHaveLength(checks);
+      if (checks === 0)
+        db.run(
+          "INSERT INTO adventure_checks (adventure_key, combat_mode, engine_version) VALUES ('adv_1', 'abstract', '1')",
+        );
+      db.close();
+    }
   });
 
   it('starts the games of a version 23 database at number 0', () => {
