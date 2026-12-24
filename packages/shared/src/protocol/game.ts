@@ -304,9 +304,10 @@ export type Command = z.infer<typeof Command>;
  *
  * A player's `take_treasure`, `inspect_treasure`, or `remove_treasure_trap` names a `feature:` handle from the
  * player view (`features_here`), or `pile` for dropped goods. A player's `use_feature` names the `feature:` handle of
- * a feature in `explored[].features[]` whose `use_label` isn't empty. The server refuses any other `feature_id` from
- * a player with `exploration.feature.unknown` and doesn't send it to bxapi, because the player view doesn't show
- * raw feature IDs. A referee's tools send the same handles, from the referee state's `feature_handles`.
+ * a feature in `explored[].features[]` or `town_features[]` that has `uses`, and the `use:` handle of one of them in
+ * `use_id`. The server refuses any other `feature_id` from a player with `exploration.feature.unknown`, and any other
+ * `use_id` with `exploration.feature.use_unknown`, and doesn't send it to bxapi, because the player view doesn't show
+ * raw IDs. A referee's tools send the same handles, from the referee state's `feature_handles`.
  *
  * A `move_party` or `open_door` that is a step of a walk to a place on the map has `walk`. In a game with no referee,
  * the others then see where the person is walking the party, and any of them can stop the walk. The server answers 409

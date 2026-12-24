@@ -93,6 +93,8 @@ export type MenuEntry =
       label: string;
       icon?: IconName;
       items: MenuEntry[];
+      /** Text under the label, as on a plain item. */
+      description?: string | null;
       disabled?: boolean;
       /** Why the submenu is unavailable, shown under its label while `disabled` is true. */
       disabledReason?: string | null;
@@ -188,7 +190,7 @@ interface MenuParts {
   Separator: ComponentType<ChildProps>;
   Label: ComponentType<ChildProps>;
   Sub: ComponentType<{ children?: ReactNode }>;
-  SubTrigger: ComponentType<ChildProps & { disabled?: boolean }>;
+  SubTrigger: ComponentType<ChildProps & { disabled?: boolean; 'aria-describedby'?: string }>;
   SubContent: ComponentType<
     ChildProps & {
       sideOffset?: number;
@@ -235,7 +237,12 @@ function UnavailableItem({
   const described = description !== undefined && description !== null && description !== '';
   return (
     <parts.Item
-      className={cx(styles.item, styles.unavailable, danger && styles.danger)}
+      className={cx(
+        styles.item,
+        styles.unavailable,
+        checked === undefined && styles.wraps,
+        danger && styles.danger,
+      )}
       {...(checked === undefined ? {} : { role: 'menuitemcheckbox', 'aria-checked': checked })}
       aria-disabled={true}
       data-disabled=""
@@ -274,7 +281,7 @@ function PlainItem({
   const described = description !== undefined && description !== null && description !== '';
   return (
     <parts.Item
-      className={cx(styles.item, described && styles.described, entry.danger && styles.danger)}
+      className={cx(styles.item, styles.wraps, described && styles.described, entry.danger && styles.danger)}
       disabled={entry.disabled}
       onSelect={() => entry.onSelect?.()}
       aria-keyshortcuts={entry.shortcut ? ariaKeyShortcuts(entry.shortcut) : undefined}
@@ -294,6 +301,37 @@ function PlainItem({
       )}
       {entry.shortcut && <Kbd keys={entry.shortcut} decorative className={styles.shortcut} />}
     </parts.Item>
+  );
+}
+
+/** An item that opens a submenu, with its description, when it has one, under its label. */
+function SubMenuTrigger({
+  parts,
+  entry,
+}: {
+  parts: MenuParts;
+  entry: Extract<MenuEntry, { type: 'submenu' }>;
+}) {
+  const descriptionId = useId();
+  const { description } = entry;
+  const described = description !== undefined && description !== null && description !== '';
+  return (
+    <parts.SubTrigger
+      className={cx(styles.item, styles.wraps, described && styles.described)}
+      disabled={entry.disabled}
+      aria-describedby={described ? descriptionId : undefined}
+    >
+      <span className={styles.iconSlot}>{entry.icon && <Icon name={entry.icon} size={16} />}</span>
+      <span className={styles.itemText}>
+        <span className={styles.itemLabel}>{entry.label}</span>
+        {described && (
+          <span id={descriptionId} className={styles.itemReason} aria-hidden="true">
+            {description}
+          </span>
+        )}
+      </span>
+      <Icon name="chevron-right" size={14} className={styles.subChevron} />
+    </parts.SubTrigger>
   );
 }
 
@@ -413,7 +451,7 @@ function renderEach(entries: MenuEntry[], parts: MenuParts): ReactNode {
           icon={entry.icon}
           reason={entry.disabledReason}
           danger={entry.type !== 'submenu' && entry.danger}
-          description={entry.type !== 'submenu' ? entry.description : undefined}
+          description={entry.description}
         />
       );
     }
@@ -491,11 +529,7 @@ function renderEach(entries: MenuEntry[], parts: MenuParts): ReactNode {
       case 'submenu':
         return (
           <parts.Sub key={key}>
-            <parts.SubTrigger className={styles.item} disabled={entry.disabled}>
-              <span className={styles.iconSlot}>{entry.icon && <Icon name={entry.icon} size={16} />}</span>
-              <span className={styles.itemLabel}>{entry.label}</span>
-              <Icon name="chevron-right" size={14} className={styles.subChevron} />
-            </parts.SubTrigger>
+            <SubMenuTrigger parts={parts} entry={entry} />
             <parts.Portal>
               <SubMenuContent parts={parts}>{renderEntries(entry.items, parts)}</SubMenuContent>
             </parts.Portal>

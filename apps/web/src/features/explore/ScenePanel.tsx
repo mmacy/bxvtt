@@ -41,14 +41,7 @@ import {
   cx,
   usePageFits,
 } from '@/ui';
-import {
-  doorEntries,
-  featureUseEntries,
-  joinGroups,
-  transitionAction,
-  townEntries,
-  treasureEntries,
-} from './actions';
+import { doorEntries, joinGroups, transitionAction, townEntries, treasureEntries } from './actions';
 import { useMapFeedback, type SceneRect } from './feedback';
 import { useActionContext, useDungeonNames, useSessionDoors } from './hooks';
 import { playerLevelNames, qualifiedLevelLabel } from './levelNames';
@@ -56,6 +49,7 @@ import { doorLoreKey } from './levels';
 import { levelKey } from '@/map';
 import { isStageCompact, sameStage, sceneMaxHeight, windowStage, type StageSize } from './sceneSize';
 import { useMoveParty } from './useMoveParty';
+import { thingUseEntries } from './uses';
 import { ThingsList, treasureTrapBadge, useThings } from './SceneThings';
 import styles from './explore.module.css';
 
@@ -556,7 +550,9 @@ export function ScenePanel({
         section.clientHeight +
         (header?.offsetHeight ?? 0) +
         (body?.scrollHeight ?? 0) +
-        (footer?.offsetHeight ?? 0);
+        // The whole list, and not what shows of it: the list shrinks once the panel is over, and its shown height would then
+        // say that everything fits, which gives the list its height back, and so on without end.
+        (footer === null ? 0 : footer.offsetHeight - footer.clientHeight + footer.scrollHeight);
       const over = body !== null && content > sceneMaxHeight(measured ?? windowStage()) + 1;
       setFooterScrolls(footer !== null && footer.scrollHeight > footer.clientHeight + 1);
       setOverflow(over);
@@ -655,7 +651,7 @@ export function ScenePanel({
         }))
       : [],
     treasureEntries(ctx),
-    featureUseEntries(ctx),
+    thingUseEntries(ctx),
     doors.flatMap((door) => {
       const entries = doorEntries(
         ctx,

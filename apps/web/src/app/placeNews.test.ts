@@ -2,8 +2,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { placeNews } from './here';
 import { usePlaceNews } from './placeNews';
 
-const HALL = { place: 'priory:1:hall', text: 'A bare hall.', things: { chest: 'A shut chest.' } };
-const CELL = { place: 'priory:1:cell', text: 'A cell.', things: {} };
+const HALL = { place: 'priory:1:hall', text: 'A bare hall.', things: { chest: 'A shut chest.' }, uses: {} };
+const CELL = { place: 'priory:1:cell', text: 'A cell.', things: {}, uses: {} };
 
 describe('placeNews', () => {
   it('names the texts that differ and the things that are new, and nothing for a thing that has gone', () => {
@@ -11,7 +11,22 @@ describe('placeNews', () => {
     expect(placeNews(HALL, { ...HALL, things: {} })).toBeNull();
     expect(
       placeNews(HALL, { ...HALL, text: 'A wet hall.', things: { chest: 'An open chest.', key: 'A key.' } }),
-    ).toEqual({ place: HALL.place, text: true, changed: ['chest'], added: ['key'] });
+    ).toEqual({ place: HALL.place, text: true, changed: ['chest'], added: ['key'], uses: [] });
+  });
+
+  it('names a use that a thing gains, by its handle, and nothing for one that goes or that a new thing has', () => {
+    const before = { ...HALL, uses: { chest: ['use:ask', 'use:pay'] } };
+    expect(placeNews(before, { ...HALL, uses: { chest: ['use:ask', 'use:board'] } })).toMatchObject({
+      changed: [],
+      added: [],
+      uses: ['use:board'],
+    });
+    expect(placeNews(before, { ...HALL, uses: { chest: ['use:ask'] } })).toBeNull();
+    const more = {
+      things: { ...HALL.things, bell: 'A bell.' },
+      uses: { ...before.uses, bell: ['use:ring'] },
+    };
+    expect(placeNews(before, { ...before, ...more })).toMatchObject({ added: ['bell'], uses: [] });
   });
 });
 
