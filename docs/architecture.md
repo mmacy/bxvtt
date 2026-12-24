@@ -68,35 +68,38 @@ In a game with no referee, a person can also come back through a friend, without
 
 ## Command authorization
 
-Before forwarding a command to `bxapi`, the server classifies it from `bxapi`'s JSON command schemas (`/v1/rules/commands/{command_type}`) and checks the sender's role and whether the sender gives the acting member's orders. This section describes a refereed table. In a game with no referee, other rules decide who may send each command, as [Who may do what](#who-may-do-what) states. `apps/server/src/game/authority.ts` contains the checks for both kinds of table.
+Before forwarding a command to `bxapi`, the server reads whose order it is from `bxapi`'s command catalog (`GET /v1/rules/commands`), and checks the sender's role and whether the sender gives the acting member's orders. This section describes a refereed table. In a game with no referee, other rules decide who may send each command, as [Who may do what](#who-may-do-what) states. `apps/server/src/game/authority.ts` contains the checks for both kinds of table.
 
 | Command class | Examples | Authorized senders |
 | --- | --- | --- |
 | Member command | `equip_item`, `cast_spell`, `give_items`, `use_item`, `ready_item`, `purchase_equipment`, `force_door`, `pick_lock`, `move_combatant`, `take_tactical_action` | The user who gives the acting member's orders, or a referee. |
 | Party command | `move_party`, `turn_party`, `open_door`, `search`, `rest`, `enter_dungeon`, `engage_battle`, `evade`, `parley`, `wait`, `take_treasure`, `use_feature`, `reorder_party`, `end_tactical_turn` without a `character_id` | A referee, the caller, or any seated player when `party_control` is `anyone`. |
-| Referee command | All 46 commands with `kind: "referee"` | A referee. |
+| Referee command | Every command with `kind: "referee"` | A referee. |
 | Battle resolution | `resolve_battle_round`, `declare_tactical_round` | Never accepted directly (`409 use_declarations`); assembled by the server from saved declarations. |
 
-Because the server identifies member commands by inspecting required string fields (`character_id`, `member_id`, or `actor_id`) in `bxapi`'s command schema (with `search` and `parley` overridden as party commands), newly added `bxapi` commands classify automatically without server code changes. Four commands are the exceptions, and `LegalCommand` states each one as the server enforces it:
+Each entry in the catalog has a `kind` (`play` or `referee`), an `order` (`party`, `member`, or `varies`), and `order_fields`, the fields that name the members whose order the command is. `commandOrders(entry, refereed)` in `packages/shared/src/protocol/authority.ts` turns an entry into the class and the `member_field` that `LegalCommand` states. A command that a later `bxapi` adds needs no change to the server when its entry orders nobody, or one member in one field. The server treats a new command with any other entry, such as one that lists several members, as a referee command, so players can't send it. A command whose order varies is the party's when it names nobody. At a refereed table it is also the party's when it names someone, as `take_treasure` does with `recipient_id`.
+
+The same file has every rule that differs from the catalog. `search` and `parley` are party commands. These commands have a rule of their own too:
 
 - **`take_tactical_action`:** a member command whose member is nested, so `member_field` is the dotted path `action.character_id`.
 - **`end_tactical_turn`:** a party command whose `member_field` is `character_id`. Without a member it ends the party's turn, and the caller's rule applies. With one, it is that member's command, and only the user who gives the member's orders or a referee may send it. A player's command without a member is refused while it would end the turn of a member whom only a referee orders. During that time, whoever acts for the party may also end the turn of any member whom a player orders, by name. `turnsEndedTogether(view, ruleset, sessionPlays)` in `@bxvtt/shared/protocol` lists the members whose turns the unnamed command would end. `sessionPlays` is `TacticalState.session_plays`, because nobody ends the turn of a confused member whom the session plays.
 - **`declare_tactical_round`:** the class `battle`, because the server opens a round from the stored declarations.
+- **`resolve_battle_round`:** the class `battle`, for the same reason. The catalog also orders the member in a declaration's `replacement_id`, who trades places with a member who falls back. The server checks only the orders of the member who declares.
 - **`take_control`:** a member command whose `member_field` is `member_id`, the companion. The user who gives the companion's orders now hands the companion to the player character in `character_id`.
 
 ### Who gives a member's orders
 
-The server sends every command to `bxapi` as a referee, so `bxapi` never refuses a player's order to someone else's retainer. The server checks it instead. `orderSeat(view, memberId)` in `@bxvtt/shared/protocol` identifies the player character whose seat gives a member's orders, from the player view alone, and the web client uses the same function:
+The server sends every command to `bxapi` as a referee, so `bxapi` never refuses a player's order to someone else's retainer. The server checks it instead. `bxapi` states whose orders a member takes in the `ordered_by` field of each member in the player view: a player character's ID, or `null`. `orderSeat(view, memberId)` in `@bxvtt/shared/protocol` reads it, and the web client uses the same function. It adds one rule, for a deserter whose `ordered_by` is `null`:
 
 | Member | Who gives the orders |
 | --- | --- |
 | Player character | The user in the character's seat. |
-| Retainer | The user in the seat of the employer, who is the member's `controller_id`. The employer's death changes nothing. |
-| Companion with a `controller_id` | The user in the seat of that player character. |
-| Companion in the view's `companions`, or any other member with no `controller_id` | A referee. |
+| Retainer | The user in the seat of the employer, who is the member's `ordered_by`. The employer's death changes nothing. |
+| Companion with an `ordered_by` | The user in the seat of that player character. |
+| Companion in the view's `companions`, or any other member whose `ordered_by` is `null` | A referee. |
 | Deserting retainer while an encounter is open | The user in the seat of `retainer.employer_id`. `bxapi` accepts only what gets the deserter away. |
 
-A referee may give every member's orders. The rule applies to member commands, to the declarations of a battle round, and to the declarations and turns of a battle on a grid. `search`, `parley`, `take_treasure`, and `evade` are the party's decisions, and each names a member who does part of the work. The caller may name any member whom a player orders, and the server refuses a player who names one whom only a referee orders. `purchase_healing` names the patient, so both the user who gives the patient's orders and whoever acts for the party may send it. The patient can be a companion whom the referee controls. The temple's answer about that companion can then tell the caller whether the companion is hurt or cursed, because `bxapi` refuses a service that the patient doesn't need.
+A referee may give every member's orders. The rule applies to member commands, to the declarations of a battle round, and to the declarations and turns of a battle on a grid. `search`, `parley`, `take_treasure`, `evade`, and `use_feature` are the party's decisions, and each can name a member who does part of the work. The caller may name any member whom a player orders, and the server refuses a player who names one whom only a referee orders. `purchase_healing` names the patient, so both the user who gives the patient's orders and whoever acts for the party may send it. The patient can be a companion whom the referee controls. The temple's answer about that companion can then tell the caller whether the companion is hurt or cursed, because `bxapi` refuses a service that the patient doesn't need.
 
 When a referee sends a command for a member whom only a referee orders, the players' feed treats it as a referee command. Their entry has the events they may see, with no `command_type` and no `actor_id`, and they get no entry when there are none. Otherwise a `prepare_spells` would tell them that a companion who poses as a fighter casts spells.
 
@@ -153,7 +156,7 @@ The code is in `apps/server/src/game/tactical.ts`: `TacticalService` builds and 
 
 After every accepted command, bxvtt fetches the full outcome from `bxapi` and constructs separate projections:
 
-- **Players** receive `bxapi`'s `PlayerView`, player-visibility events, and the legal commands of kind `play`. Their `GameState.referee` is `null`. They also receive `GameState.ruleset`, the ruleset the game plays by, which the server copies from the referee view's `ruleset` and from no other part of that view, and `GameState.max_party_size`, the most members a party can have, from `bxapi`'s `GET /v1/meta`.
+- **Players** receive `bxapi`'s `PlayerView`, player-visibility events, and the legal commands of kind `play`. Their `GameState.referee` is `null`. They also receive `GameState.ruleset`, the ruleset the game plays by, which the server reads from the session's info, and `GameState.max_party_size`, the most members a party can have, from `bxapi`'s `GET /v1/meta`.
 - **Referees** also receive dynamic `RefereeState`, referee-visibility events, pending `rejoin_requests`, and HTTP access to the cached full adventure document and full event log. Before a game starts, a referee can also read any adventure that the table can play, except a rolled dungeon, from `GET /api/tables/{t}/adventures/{id}/document`, and the referee's adventure listing counts each adventure's referee text. A player's listing never includes those counts. Both adventure document routes answer compressed with brotli or gzip, with `Vary: Accept-Encoding` and a weak `ETag`.
 
 The `PlayerView` states everything the party perceives, and the server sends it to players as `bxapi` returns it, adding nothing derived from the referee view:
@@ -200,7 +203,9 @@ The server also closes three other ways to learn what comes:
 - **`engine_detail`:** a refusal leaves out `bxapi`'s own message, which can name rooms in the adventure.
 - **The feed:** the server stores no referee's copy of an entry.
 
-Some settings have one value in the game, whatever its creator's default settings say: `party_control` is `anyone`, `auto_resolve` and `autosave` are on, `caller_user_id` is `null`, and the ruleset's `companion_control` is `player`. The creator's other default settings apply. The ruleset's `referee` is `present` in every game, at a table with a referee too.
+Some settings have one value in the game, whatever its creator's default settings say: `party_control` is `anyone`, `auto_resolve` and `autosave` are on, `caller_user_id` is `null`, and the ruleset has `companion_control` as `player` and `referee` as `absent`. The creator's other default settings apply. At a table with a referee, the ruleset's `referee` is `present`.
+
+A game that began on bxvtt 0.25.0 or earlier has `referee` as `present` in its session's ruleset for as long as it lasts, also after a restore. So the server and the browser never read the ruleset to learn whether a game has a referee. They read the table's `refereed` column, which clients get as `kind`. `bxapi` treats the two kinds of game differently for a deserting retainer. In a newer game the deserter still takes orders from the employer's seat until they leave the party. In an older one they do so only while an encounter is open, and then anyone in the game may give their orders.
 
 ### Who may do what
 
@@ -208,12 +213,23 @@ Every member is a player, so what a member may do depends on the characters they
 
 | Question | Function | In a game with no referee |
 | --- | --- | --- |
-| Who gives a member's orders? | `checkMayOrder` | The user in the seat that `orderSeat` names. Any member of the game when the seat is empty, or when `orderSeat` returns `null`, as it does for a deserting retainer after a fight. While the seat's user is [away](#people-who-are-away), any member who is present. |
+| Who gives a member's orders? | `checkMayOrder` | The user in the seat that `orderSeat` names. Any member of the game when the seat is empty, or when `orderSeat` returns `null`, as it does for a companion when a newer game has no player character left. While the seat's user is [away](#people-who-are-away), any member who is present. |
 | Who acts for the party? | `checkMayActForParty` | Anyone who may give the orders of at least one living party member, including someone who stands in for a player who is away. |
-| Who takes control of a companion or dismisses a retainer? | `checkMayDecideFor` | The member's player, or any member of the game when the member has no player. Nobody does it in place of a player who is away. |
+| Who takes control of a companion, dismisses a retainer, or leaves a member behind? | `checkMayDecideFor` | The member's player, or any member of the game when the member has no player. Nobody does it in place of a player who is away. |
 | Who takes a member out of the party? | `checkMayRemoveMember` | The member's player, or any member of the game when the character has no player. The limits on where and when are the same as at a refereed table. |
 | Who gives a character to someone? | `checkMayHandOver` | The character's player gives it to another member of the game. When it has no player, any member takes it for themselves. |
 | Who manages the game? | `checkMayManage` | Any member with a character on the roster starts the game. Before the start, any member changes the rules and the order of the roster. Any member replaces the invite code at any time. Only the starter removes a person or deletes the game. |
+
+`checkMaySend` decides about each command in the catalog with `rulingOnCommand` from `@bxvtt/shared/protocol`, and the browser enables its controls with the rules in the same file:
+
+- **A command that orders members** comes from someone who may give the orders of every member it orders. `sell_treasure` orders the members who carry the goods. `take_treasure`, `evade`, and `use_feature` order the member they name.
+- **A command that names nobody** comes from anyone who acts for the party.
+- **`search` and `parley`** come from anyone who acts for the party, and may name any member.
+- **`purchase_healing`** comes from anyone who acts for the party, or from the person who gives the patient's orders.
+- **`end_tactical_turn` with no member** ends every turn that is due, and comes from anyone who acts for the party.
+- **A command whose `kind` is `referee`** comes from nobody. `bxapi` would accept one, because the server's key may send any command, so the server refuses it with `referee_command`.
+
+`apps/server/test/command-senders.test.ts` has a row for every play command and checks who may send it in both kinds of game with no referee and at a refereed table. It fails when `bxapi` adds a play command or changes whose order one is.
 
 Other requests follow these rules:
 
@@ -255,7 +271,7 @@ When several people do nothing, the server marks the one who has been idle longe
 
 The five-minute limit covers a person who is present and doesn't declare. When a round has waited five minutes in a row for a member, any member of the game who is present may give that member's orders until the round ends. The player isn't away, can still change the order, and ends the wait by declaring. On a grid, the wait starts again each time the member acts. Without a grid, it starts again when nobody else who is present has finished declaring. The limit doesn't cover orders outside the round, and nobody holds for the member with the request described below.
 
-Someone who stands in may give any order the player could give, including one that gives away items from the character's pack. They can't give the character to someone, take it, remove a member from the party, take control of a companion, or dismiss a retainer. A person who stepped away gives only their own characters' orders until they come back, and can't take a character that has no player.
+Someone who stands in may give any order the player could give, including one that gives away items from the character's pack. They can't give the character to someone, take it, remove a member from the party, leave a member behind, take control of a companion, or dismiss a retainer. A person who stepped away gives only their own characters' orders until they come back, and can't take a character that has no player.
 
 `checkMayOrder` applies these rules under the table's lock. The server records a person's return before their request or connection waits for the lock, so the person wins over an order that someone else sent earlier and that still waits. An order that the server already accepted stays, and the player may change a declaration until the round resolves.
 
@@ -461,7 +477,7 @@ A game refers to its adventure by ID and needs the document in `bxapi` until it 
 
 ## The game clock and its start hour
 
-`bxapi`'s player view states the hour of the day (`hour`, 0 to 23) and the rounds since the game began (`clock_rounds`). It doesn't state the hour at which the game began, and the adventure's start, dawn, and dusk hours stay in the adventure document that only referees receive. The server works the start hour back with `clockStartHour` from `@bxvtt/shared/text`, as `(hour - floor(clock_rounds / 360)) mod 24`, and records it as `start_hour`:
+`bxapi`'s player view states the hour of the day (`hour`, 0 to 23), the rounds since the game began (`clock_rounds`), and the hour at which the game began (`start_hour`). The adventure's dawn and dusk hours stay in the adventure document that only referees receive. The server copies the start hour to these places:
 
 - **`GameState.start_hour`:** The start hour of the table's game, or `null` when the view states no hour.
 - **`GameEntry.start_hour`:** The start hour when the server wrote the feed entry, beside the entry's `clock_rounds`.

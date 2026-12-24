@@ -76,7 +76,8 @@ describe('LastStanding', () => {
       // The helper makes everyone a player character, so this puts Hild’s terms back.
       const hild = snapshot.game?.view.party.find((member) => member.id === HILD);
       if (!hild) throw new Error('The fixture has no Hild.');
-      const terms = { kind: hild.kind, controller_id: hild.controller_id, retainer: hild.retainer };
+      const { kind, controller_id, ordered_by, retainer } = hild;
+      const terms = { kind, controller_id, ordered_by, retainer };
       allowRetainers(snapshot);
       Object.assign(hild, terms);
       const { unmount } = renderWithTable(<TownStage />, { snapshot });

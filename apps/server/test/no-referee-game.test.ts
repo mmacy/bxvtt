@@ -117,13 +117,17 @@ describe('a game with no referee', () => {
       game.id,
     );
     expect((await bob.client.getTable(game.id)).settings).toMatchObject(forced);
-    // Every session has a referee, at a table and in a game with no referee, whatever a row or a file says.
-    for (const { id } of [game, table]) {
+    // The kind of game says whether the engine's game has a referee, whatever a row or a file says.
+    for (const [id, stored, referee] of [
+      [game.id, 'present', 'absent'],
+      [table.id, 'absent', 'present'],
+    ] as const) {
       server.server.ctx.db.run(
-        "UPDATE tables SET ruleset_json = json_set(ruleset_json, '$.referee', 'absent') WHERE id = ?",
+        "UPDATE tables SET ruleset_json = json_set(ruleset_json, '$.referee', ?) WHERE id = ?",
+        stored,
         id,
       );
-      expect((await bob.client.getTable(id)).settings.ruleset.referee).toBe('present');
+      expect((await bob.client.getTable(id)).settings.ruleset.referee).toBe(referee);
     }
     const change = bob.client.updateTable(game.id, { settings: { auto_resolve: false } });
     expect((await refused(change)).code).toBe('referee_required');

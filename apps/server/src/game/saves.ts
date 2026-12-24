@@ -1,4 +1,4 @@
-import { clockStartHour, countedGroups, joinList, nameInSentence } from '@bxvtt/shared/text';
+import { countedGroups, joinList, nameInSentence } from '@bxvtt/shared/text';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { SaveInfo, SessionInfo } from '@bxvtt/shared/bxapi';
@@ -230,7 +230,7 @@ export class SaveService {
       tableId: live.tableId,
       sessionId: live.sessionId,
       seats: snapshotSeats(this.ctx.db, live.tableId, live.sessionId),
-      startHour: clockStartHour(live.view.hour, live.view.clock_rounds),
+      startHour: live.view.start_hour ?? null,
       startedOn: record?.started_on ?? null,
       startedUnread: record?.started_unread === true,
       doorMarks: record?.door_marks === undefined ? null : JSON.stringify(record.door_marks),

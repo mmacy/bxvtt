@@ -8,11 +8,13 @@ import {
   createCharacter,
   createTable,
   createUser,
+  findRefereeData,
+  startGamesAsBefore,
   startServer,
   waitFor,
   viewHere,
 } from './helpers';
-import { markedAdventure } from './no-referee-adventure';
+import { markedAdventure, MARKER } from './no-referee-adventure';
 
 const ADVENTURE_ID = 'sample:mill';
 const SEED = 715_202_612_239;
@@ -188,8 +190,8 @@ const BEFORE: Row[] = [
     none,
   ],
   [
-    'sends the referee away',
-    (user, { id }) => user.client.updateTable(id, { settings: { ruleset: { referee: 'absent' } } }),
+    'brings a referee in',
+    (user, { id }) => user.client.updateTable(id, { settings: { ruleset: { referee: 'present' } } }),
     'referee_required',
     'referee_required',
     'referee_required',
@@ -575,11 +577,30 @@ const ON_A_GRID: Row[] = [
   ['opens the round', (user, { id }) => user.client.openTacticalRound(id), 'ok', 'ok', NO_LIVING, none],
 ];
 
-describe('who may do what in a game with no referee', () => {
+/** Both kinds of game with no referee: the engine knows that a new one has none, and thinks that an older one has. */
+const KINDS = [
+  ['a game with no referee', 'absent'],
+  ['a game with no referee that began on an older release', 'present'],
+] as const;
+
+/** Has the games of a block of tests start as the given kind, and checks that they do. */
+function playAs(referee: 'absent' | 'present'): void {
+  let restore = () => {};
+  beforeAll(async () => {
+    if (referee === 'present') restore = startGamesAsBefore(server);
+    const { id } = await begin();
+    expect((await alice.client.getGame(id)).ruleset?.referee).toBe(referee);
+  });
+  afterAll(() => restore());
+}
+
+describe.each(KINDS)('who may do what in %s', (_kind, referee) => {
+  playAs(referee);
   const people = () => [alice, bob, cass, dan];
 
   for (const [when, rows, open] of [
-    ['before the start', BEFORE, gather],
+    // The two kinds differ once they begin.
+    ['before the start', referee === 'absent' ? BEFORE : [], gather],
     ['during the game', DURING, begin],
     ['in a battle', IN_BATTLE, () => fight()],
     ['in a battle on a grid', ON_A_GRID, () => fight('tactical')],
@@ -599,7 +620,9 @@ describe('who may do what in a game with no referee', () => {
   }
 });
 
-describe('a character with no player', () => {
+describe.each(KINDS)('a character with no player in %s', (_kind, referee) => {
+  playAs(referee);
+
   it('waits for whoever takes it before the start, and starts with nobody in its seat', async () => {
     const game = await gather();
     await bob.client.leaveTable(game.id);
@@ -663,7 +686,9 @@ const hire = async (id: string) => {
   throw new Error('Nobody took the offer.');
 };
 
-describe('a retainer', () => {
+describe.each(KINDS)('a retainer in %s', (_kind, referee) => {
+  playAs(referee);
+
   it('goes with the character it follows', async () => {
     const { id } = await begin();
     const { id: retainer, name } = await hire(id);
@@ -695,7 +720,31 @@ describe('a retainer', () => {
     expect(promoted.seats.find((seat) => seat.member_id === retainer)?.user_id).toBe(alice.id);
   });
 
-  it('takes orders from anyone in the game once it deserts, because it follows nobody', async () => {
+  it("takes orders from its employer's player while it deserts in an encounter", async () => {
+    const { id } = await begin();
+    const { id: retainer } = await hire(id);
+    await must(alice, id, { command_type: 'enter_dungeon', dungeon_id: 'mill' });
+    await force(id, {
+      command_type: 'spawn_monsters',
+      template_id: 'goblin',
+      count_fixed: 1,
+      distance_feet: 30,
+    });
+    await force(id, { command_type: 'check_loyalty', member_id: retainer, modifier: -12 });
+    const member = (await alice.client.getGame(id)).view.party.find((each) => each.id === retainer);
+    expect(member).toMatchObject({
+      ordered_by: referee === 'absent' ? WREN : null,
+      retainer: { deserting: true },
+    });
+    for (const user of [bob, cass])
+      expect(await refusal(send(user, id, unequip(retainer)))).toMatch(/Alice plays Wren\.$/);
+    // bxapi decides what the deserter does, and the server lets Alice ask.
+    expect((await outcome(send(alice, id, unequip(retainer)))).code).toBe('ok');
+  });
+
+  const whose =
+    referee === 'absent' ? 'the person who plays its employer, until it leaves,' : 'anyone in the game';
+  it(`takes orders from ${whose} once it deserts`, async () => {
     // With this seed the retainer fails the loyalty check that follows the employer's death.
     const { id } = await begin(2);
     const { id: retainer } = await hire(id);
@@ -703,7 +752,40 @@ describe('a retainer', () => {
       await force(id, { command_type: 'damage_member', character_id, amount: 1000 });
     const { view } = await cass.client.getGame(id);
     expect(view.party.find((member) => member.id === retainer)?.retainer?.deserting).toBe(true);
-    await must(cass, id, { command_type: 'rest', kind: 'night' });
+    if (referee === 'absent')
+      expect(await refusal(send(cass, id, unequip(retainer)))).toMatch(/Alice plays Wren\.$/);
+    await must(referee === 'absent' ? alice : cass, id, { command_type: 'rest', kind: 'night' });
+  });
+});
+
+describe.each(KINDS)('a companion in %s', (_kind, referee) => {
+  playAs(referee);
+
+  it(`takes orders from a player, and from ${referee === 'absent' ? 'anyone' : 'nobody'} once the party has no player character`, async () => {
+    const { id } = await begin();
+    const [spec] = (JSON.parse(adventureFile) as { payload: { characters: Array<{ id: string }> } }).payload
+      .characters;
+    await force(id, { command_type: 'join_party', character_ref: spec?.id ?? '' });
+    const companion = async () =>
+      (await cass.client.getGame(id)).view.party.find((member) => member.kind === 'companion');
+    const joined = await companion();
+    expect(joined?.ordered_by).toBe(WREN);
+    const memberId = joined?.id ?? '';
+    expect(await refusal(send(cass, id, unequip(memberId)))).toMatch(/Alice plays Wren\.$/);
+    for (const character_id of [ODO, WREN]) await force(id, { command_type: 'remove_member', character_id });
+    if (referee === 'present') {
+      // The companion goes to the engine's referee, and is no longer in `party`, as before.
+      expect((await cass.client.getGame(id)).view).toMatchObject({
+        party: [],
+        companions: [{ id: memberId }],
+      });
+      return;
+    }
+    expect((await companion())?.ordered_by).toBeNull();
+    expect((await outcome(send(cass, id, unequip(memberId)))).code).toBe('ok');
+    expect((await outcome(send(cass, id, { command_type: 'rest', kind: 'night' }))).code).toBe('ok');
+    // Everyone reads the companion's sheet, and nothing that the adventure wrote for a referee.
+    expect(findRefereeData(cass.received, [MARKER])).toEqual([]);
   });
 });
 

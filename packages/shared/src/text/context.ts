@@ -28,7 +28,6 @@ import { adventureGates, gateConditions, triggerTitle, triggerTitles, type GateS
 import {
   capitalizeFirst,
   classInSentence,
-  clockStartHour,
   formatCopper,
   formatInteger,
   joinList,
@@ -203,7 +202,7 @@ export interface TextContext {
    */
   hidden?: Record<string, HiddenPlace>;
   /**
-   * The hour of the day at which the game clock read zero, from `clockStartHour`, so a clock in the text reads the
+   * The hour of the day at which the game clock read zero, so a clock in the text reads the
    * time of day as the top bar does. `null` or absent reads the elapsed time. `contextFromPlayerView` fills it from
    * the view, and `describeGameEntry` replaces it with the entry's own `start_hour`.
    */
@@ -361,8 +360,8 @@ export interface PlayerViewLike {
    * `{ 'valuable-0007': "the prior's chain of office" }`. A view from before osrlib 2.10.0 has none.
    */
   valuable_phrases?: Readonly<Record<string, string>>;
-  /** The hour of the day (0 to 23), or `null` on a view from before osrlib 2.19.0. */
-  hour?: number | null;
+  /** The hour of the day when play started (0 to 23), or `null` on a view that states none. */
+  start_hour?: number | null;
   /** The game clock in rounds. */
   clock_rounds?: number;
   /** The party's map, with the areas it has entered on each level. */
@@ -522,7 +521,7 @@ function priceText(price: components['schemas']['PriceView']): string {
 export function contextFromPlayerView(view: PlayerViewLike, base?: TextContext): TextContext {
   const ctx = cloneContext(base ?? emptyContext());
   if (view.mode !== undefined) ctx.mode = view.mode;
-  if (view.clock_rounds !== undefined) ctx.startHour = clockStartHour(view.hour, view.clock_rounds);
+  if (view.start_hour !== undefined) ctx.startHour = view.start_hour;
   if (view.party !== undefined) {
     ctx.overloaded = view.party
       .filter((member) => member.movement_rate_feet === 0 && !(member.conditions ?? []).includes('dead'))

@@ -549,7 +549,7 @@ export interface GameClockOptions {
   /** Include seconds, as in `Day 2, 10:40:20`. */
   seconds?: boolean;
   /**
-   * The hour of the day at which the game clock read zero, from [`clockStartHour`][clockStartHour]. With an hour, the
+   * The hour of the day at which the game clock read zero, from the player view's `start_hour`. With an hour, the
    * clock reads the time of day and the calendar day, which changes at midnight. `null` or absent reads the elapsed
    * time since the game began, for a record from before osrlib stated the hour.
    */
@@ -560,23 +560,8 @@ export interface GameClockOptions {
 const ROUNDS_PER_HOUR = ROUNDS_PER_TURN * 6;
 
 /**
- * The hour of the day at which a game's clock read zero, worked back from one moment of the game: the player view's
- * `hour` and its `clock_rounds`. osrlib states the hour as the adventure's start hour plus the whole hours the clock
- * has run, wrapped at 24, so this returns the adventure's start hour exactly. It is time arithmetic, not a rule.
- *
- * @param hour - The hour of the day at that moment (0 to 23), or `null` on a view from before osrlib 2.19.0.
- * @param clockRounds - The game clock at that moment, in rounds.
- * @returns The start hour (0 to 23), or `null` when `hour` is `null` or absent.
- */
-export function clockStartHour(hour: number | null | undefined, clockRounds: number): number | null {
-  if (hour === null || hour === undefined) return null;
-  const hours = Math.floor(Math.max(0, clockRounds) / ROUNDS_PER_HOUR);
-  return (((hour - hours) % 24) + 24) % 24;
-}
-
-/**
  * The hour of the day at a moment of a game, as osrlib states it: the start hour plus the whole hours the clock has
- * run, wrapped at 24. The inverse of {@link clockStartHour}. It is time arithmetic, not a rule.
+ * run, wrapped at 24. It is time arithmetic, not a rule.
  *
  * @param startHour - The hour of the day at which the game's clock read zero (0 to 23).
  * @param clockRounds - The game clock at the moment, in rounds.

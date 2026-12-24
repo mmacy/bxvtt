@@ -1,9 +1,10 @@
-import type { ActedFirst, Command, PlayerView, Rejection } from '@bxvtt/shared/protocol';
+import type { ActedFirst, CatalogOrder, Command, PlayerView, Rejection } from '@bxvtt/shared/protocol';
+import { commandOrders, membersOrdered } from '@bxvtt/shared/protocol';
 import { contextFromPlayerView, recordRejections } from '@bxvtt/shared/text';
 import type { Context } from '../context';
 import { num, str, strOrNull } from '../db';
 import { RateLimiter } from '../util';
-import { type CommandInfo, memberOf } from './classify';
+import type { CommandCatalog } from './classify';
 import { dungeonNames, entryNames, itemNames } from './labels';
 import type { LiveGame } from './service';
 
@@ -30,12 +31,12 @@ function repeatsSender(
   rejections: readonly Rejection[],
   command: Command,
   view: PlayerView,
-  info: CommandInfo,
+  schemaWords: ReadonlySet<string>,
 ): boolean {
   const known = addStrings(view, new Set());
   const { command_type: _type, ...fields } = command;
   const written = [...addStrings(Object.values(fields), new Set())].filter(
-    (text) => text !== '' && !known.has(text) && !info.schemaWords.has(text),
+    (text) => text !== '' && !known.has(text) && !schemaWords.has(text),
   );
   if (written.length === 0) return false;
   const refused = [...addStrings(rejections, new Set())];
@@ -50,8 +51,12 @@ export class SharedRefusals {
 
   /**
    * @param ctx - The server's services.
+   * @param catalog - bxapi's command catalog.
    */
-  constructor(private readonly ctx: Context) {}
+  constructor(
+    private readonly ctx: Context,
+    private readonly catalog: CommandCatalog,
+  ) {}
 
   /**
    * Adds a refused decision of the party to the feed, as codes and names that each browser words. A refused order for one
@@ -60,21 +65,24 @@ export class SharedRefusals {
    * @param live - The game, which the refusal left as it was.
    * @param userId - Who tried.
    * @param command - The command.
-   * @param info - The command's class.
+   * @param entry - The command's entry in bxapi's catalog.
    * @param rejections - Why bxapi refused it.
    */
-  share(
+  async share(
     live: LiveGame,
     userId: string,
     command: Command,
-    info: CommandInfo,
+    entry: CatalogOrder,
     rejections: readonly Rejection[],
-  ): void {
+  ): Promise<void> {
     const { tableId } = live;
-    if (info.class !== 'party' || memberOf(command, info.memberField) !== undefined) return;
     if (rejections.length === 0 || this.ctx.tables.isRefereed(tableId)) return;
-    if (repeatsSender(rejections, command, live.view, info)) return;
+    if (commandOrders(entry, false).class !== 'party') return;
+    if (membersOrdered(entry, command, live.view).length > 0) return;
     if (this.ctx.db.all('SELECT user_id FROM members WHERE table_id = ? LIMIT 2', tableId).length < 2) return;
+    // Without the schema the server can't tell the sender's own text, so the refusal stays with the sender.
+    const words = await this.catalog.schemaWords(entry.command_type).catch(() => null);
+    if (words === null || repeatsSender(rejections, command, live.view, words)) return;
     const commandType = command.command_type;
     const ctx = { ...contextFromPlayerView(live.view), noReferee: true };
     const recorded = recordRejections(rejections, ctx, { command: commandType });

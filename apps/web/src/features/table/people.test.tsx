@@ -27,6 +27,7 @@ function company(role: FixtureRole, hildDead = true): Snapshot {
     name: 'Hild',
     kind: 'retainer',
     controller_id: BRENNA,
+    ordered_by: BRENNA,
     conditions: hildDead ? ['dead'] : [],
     current_hp: hildDead ? 0 : 4,
     retainer: {

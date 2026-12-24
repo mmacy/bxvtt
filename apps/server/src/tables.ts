@@ -142,7 +142,11 @@ function phaseOf(row: Row): TablePhase {
 /**
  * The settings of a game with no referee. The settings that give someone else the referee's work, or that only a
  * referee can stand in for, have one value: anyone who gives a member's orders sends the party's commands, a battle
- * round resolves when everyone has declared, the server saves the game, and a player orders each companion.
+ * round resolves when everyone has declared, the server saves the game, and the players order each companion.
+ *
+ * `ruleset.referee` is `absent`, whatever the row says, so the game begins with it. bxapi refuses that together with a
+ * `companion_control` of `referee`. A game that began before the server set it plays on under the ruleset of its session,
+ * which `GameState.ruleset` has.
  *
  * @param settings - The settings, such as the creator's default.
  */
@@ -152,7 +156,7 @@ function withNoReferee(settings: NewTableSettings): NewTableSettings {
     party_control: 'anyone',
     auto_resolve: true,
     autosave: true,
-    ruleset: { ...settings.ruleset, companion_control: 'player' },
+    ruleset: { ...settings.ruleset, companion_control: 'player', referee: 'absent' },
   };
 }
 
@@ -200,9 +204,9 @@ function requireName(
 }
 
 /**
- * A ruleset as bxvtt plays it, whatever a person's default or a settings file says: `referee` is `present`, in a game
- * with no referee too. With `absent`, bxapi shows the players every companion's sheet, and it refuses a ruleset
- * whose `companion_control` is `referee`.
+ * A ruleset with `referee` as `present`, whatever a person's default or a settings file says. With `absent`, bxapi shows
+ * the players every companion's sheet, and it refuses a ruleset whose `companion_control` is `referee`. A game with no
+ * referee sets it back in {@link withNoReferee}.
  */
 function withRefereePresent(ruleset: Ruleset): Ruleset {
   return ruleset.referee === 'present' ? ruleset : { ...ruleset, referee: 'present' };
@@ -218,7 +222,7 @@ function changesFixedSettings({ name, settings }: UpdateTableRequest): boolean {
     settings?.auto_resolve !== undefined ||
     settings?.autosave !== undefined ||
     (companions !== undefined && companions !== 'player') ||
-    (referee !== undefined && referee !== 'present')
+    (referee !== undefined && referee !== 'absent')
   );
 }
 

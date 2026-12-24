@@ -22,6 +22,7 @@ import type {
   User,
 } from '@bxvtt/shared/protocol';
 import {
+  OPEN_TACTICAL_ROUND,
   OpenTacticalRoundRequest,
   OrderQuery,
   SaveTacticalDeclarationRequest,
@@ -35,7 +36,6 @@ import type { Context } from '../context';
 import { json, str, strOrNull } from '../db';
 import { ApiError, parseBody, parseQuery } from '../errors';
 import { now } from '../ids';
-import { OPEN_TACTICAL_ROUND } from './classify';
 import type { PreviewVisibility } from './companions';
 import { hiddenCompanions, playerRefusals, withoutHidden } from './companions';
 import { checkMayActForParty, checkMayOrder } from './authority';

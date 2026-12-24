@@ -43,6 +43,7 @@ function snapshot(role: FixtureRole, hild: Partial<MemberView> = {}): Snapshot {
     name: 'Hild',
     kind: 'retainer',
     controller_id: BRENNA,
+    ordered_by: BRENNA,
     class_id: 'normal_human',
     class_name: 'Normal Human',
     level: 0,
@@ -130,7 +131,11 @@ describe('the company', () => {
   it('says that a deserter deserts in place of who gives the orders', () => {
     const { retainer } = person(HILD).member ?? {};
     if (!retainer) throw new Error('Hild has no terms.');
-    const shot = snapshot('player', { controller_id: null, retainer: { ...retainer, deserting: true } });
+    const shot = snapshot('player', {
+      controller_id: null,
+      ordered_by: null,
+      retainer: { ...retainer, deserting: true },
+    });
     expect(rowDescription(person(HILD, shot))).toMatch(/^deserting, normal human, /);
     renderWithTable(<OrdersMark id={HILD} />, { snapshot: shot });
     expect(screen.queryByText(/yours|sam|referee|empty seat/i)).not.toBeInTheDocument();

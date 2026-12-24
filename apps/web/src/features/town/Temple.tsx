@@ -157,8 +157,11 @@ export function Temple() {
   const mayNeedCoin =
     permission.allowed &&
     services.treasure &&
-    canSendCommand(permissionContext, 'sell_treasure').allowed &&
-    party.some((member) => readInventory(member).valuables.length > 0);
+    party.some(
+      (member) =>
+        readInventory(member).valuables.length > 0 &&
+        canSendCommand(permissionContext, 'sell_treasure', member.id).allowed,
+    );
   const tooDear = (row: ServiceRow) =>
     (row.rejections ?? []).length === 0 && funds !== null && (prices[row.service] ?? 0) > funds;
   const sellBeside = mayNeedCoin ? rows.find(tooDear)?.key : undefined;

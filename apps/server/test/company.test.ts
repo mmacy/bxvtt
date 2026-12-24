@@ -222,6 +222,19 @@ describe('a party with retainers and a companion of the referee', () => {
           });
     });
 
+    it("refuses the caller who names the referee's companion for a part of the party's work", async () => {
+      for (const command of [
+        { command_type: 'search', character_id: MIREL, kind: 'room' },
+        { command_type: 'take_treasure', feature_id: 'chest', recipient_id: MIREL },
+        { command_type: 'evade', caster_id: MIREL },
+        { command_type: 'use_feature', feature_id: 'lever', character_id: MIREL },
+      ])
+        expect(await refused(table.send(alice, command))).toMatchObject({
+          code: 'forbidden',
+          detail: 'The referee controls Mirel.',
+        });
+    });
+
     it('refuses a player who removes a retainer or offers work from another seat', async () => {
       expect(
         (await refused(table.send(alice, { command_type: 'remove_member', character_id: HILD }))).code,

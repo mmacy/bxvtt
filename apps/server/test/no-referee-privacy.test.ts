@@ -11,6 +11,7 @@ import {
   createFromRoll,
   createUser,
   findRefereeData,
+  startGamesAsBefore,
   startServer,
   viewHere,
   waitFor,
@@ -215,7 +216,10 @@ interface RolledAnswer {
  * Two people play a marked adventure with no referee, once with battles in rounds and once with a battle on a grid. The
  * test records every HTTP body and every frame that either of them receives.
  */
-describe('what the members of a game with no referee receive', () => {
+describe.each([
+  ['a game with no referee', 'absent'],
+  ['a game with no referee that began on an older release', 'present'],
+] as const)('what the members of %s receive', (_kind, referee) => {
   let server: TestServer;
   let alice: TestUser;
   let bob: TestUser;
@@ -408,6 +412,7 @@ describe('what the members of a game with no referee receive', () => {
     alice = await createUser(server, 'Alice');
     bob = await createUser(server, 'Bob');
     aliceUser = await alice.client.me();
+    if (referee === 'present') startGamesAsBefore(server);
   });
 
   afterAll(async () => {

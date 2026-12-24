@@ -2,9 +2,11 @@
 import { formatCopper, formatCopperSum } from '@bxvtt/shared/text';
 import { useLayoutEffect, useRef, useState } from 'react';
 import {
+  canSendCommand,
   PersonToken,
   underTitle,
   usePartyMember,
+  usePermissionContext,
   usePlayerView,
   useSendCommand,
   useUnsaidReason,
@@ -150,7 +152,7 @@ function SettleForm({ settlement }: { settlement: Settlement }) {
   const view = usePlayerView();
   const access = usePartyAccess('settle_retainers');
   const unsaid = useUnsaidReason(access.explanation);
-  const sale = usePartyAccess('sell_treasure');
+  const permissions = usePermissionContext();
   const services = useTownServices();
   const ticked = useTownUi((s) => s.settleDraft);
   const setBonus = useTownUi((s) => s.setBonus);
@@ -186,7 +188,12 @@ function SettleForm({ settlement }: { settlement: Settlement }) {
   const rows = retainers.map((member) => ({ member, bonus: choiceFor(member) }));
   const offersBonus = rows.some((row) => row.bonus !== null);
   const canSell =
-    services.treasure && sale.allowed && party.some((member) => readInventory(member).valuables.length > 0);
+    services.treasure &&
+    party.some(
+      (member) =>
+        readInventory(member).valuables.length > 0 &&
+        canSendCommand(permissions, 'sell_treasure', member.id).allowed,
+    );
   const actions = access.allowed || canSell;
   return (
     <Panel title="Settle up" bodyPadding="none">

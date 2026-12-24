@@ -82,7 +82,8 @@ export type GameEvent = BxapiEvent extends infer Event
  * - `party`: the command moves or speaks for the whole party. A referee or the caller may send it, or any
  *   member with a seat when `party_control` is `anyone`. A `party` command with a `member_field` may name a member
  *   there instead (`end_tactical_turn` with a `character_id`), and then it is a `member` command for that member.
- *   In a `no_referee` game, anyone who may give a living member's orders may send it.
+ *   In a `no_referee` game, anyone who may give a living member's orders may send it, and `sell_treasure` also needs the
+ *   orders of each member who carries what it sells.
  * - `referee`: a referee command. Only a referee may send it.
  * - `battle`: `resolve_battle_round` and `declare_tactical_round`. Nobody sends them directly. Use the declarations
  *   routes, or the tactical routes for a tactical battle.
@@ -101,7 +102,9 @@ export const LegalCommand = z.object({
    * The field that names the acting member, such as `character_id`, or `null` when the command names none. A
    * dotted path reaches into a field that is an object: `take_tactical_action` names its member in
    * `action.character_id`. It is set for every `member` command, and for a `party` command that may name a member
-   * (`end_tactical_turn`'s `character_id`, which ends the party's turn when left out).
+   * (`end_tactical_turn`'s `character_id`, which ends the party's turn when left out). In a `no_referee` game these
+   * include `take_treasure`'s `recipient_id`, `evade`'s `caster_id`, and `use_feature`'s `character_id`. At a table with
+   * a referee those three have `null`, because the caller names any member whom a player orders.
    */
   member_field: z.string().nullable(),
 });
@@ -237,9 +240,8 @@ export const GameState = z.object({
   caller_user_id: UserId.nullable(),
   referee: z.custom<RefereeState>().nullable(),
   /**
-   * The hour of the day at which the game clock read zero, worked back from the view's `hour` and `clock_rounds`
-   * with `clockStartHour` from `@bxvtt/shared/text`, or `null` when the view has no `hour` (a game from before
-   * osrlib 2.19.0). Pass it to `formatGameClock` so the clock reads the time of day. The same value goes on each
+   * The hour of the day at which the game clock read zero, the view's `start_hour`, or `null` when the view has none.
+   * Pass it to `formatGameClock` so the clock reads the time of day. The same value goes on each
    * feed entry and save of the game, so every clock reads the same moment the same way. Optional in the type so that
    * older fixtures still compile. This server always sends it.
    */
@@ -251,10 +253,10 @@ export const GameState = z.object({
   started_unread: z.boolean().optional(),
   /**
    * The ruleset the game plays by: the one the server sent bxapi when the game started, or for a restored game, the
-   * one its save kept, as bxapi's referee view states it. It can differ from the table's `settings.ruleset`, which a
-   * referee changes for the next game. Every member receives it, because a game's rules aren't referee data. It is
-   * the ruleset alone, never another part of the referee view. `null` when the server doesn't know it. Optional in
-   * the type so that older fixtures still compile. This server always sends it.
+   * one its save kept, as bxapi's session info states it. It can differ from the table's `settings.ruleset`, which a
+   * referee changes for the next game. Every member receives it, because a game's rules aren't referee data.
+   * `null` when the server doesn't know it. Optional in the type so that older fixtures still compile. This server
+   * always sends it.
    */
   ruleset: z.custom<Ruleset>().nullable().optional(),
   /**

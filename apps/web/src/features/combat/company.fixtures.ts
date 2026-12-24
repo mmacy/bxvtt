@@ -29,6 +29,7 @@ export function withCompany(
     name: 'Hild',
     kind: 'retainer',
     controller_id: BRENNA,
+    ordered_by: BRENNA,
     current_hp: 4,
     max_hp: 4,
     retainer: {
