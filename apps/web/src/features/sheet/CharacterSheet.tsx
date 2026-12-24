@@ -28,14 +28,14 @@ import {
   TabsList,
   TabsTrigger,
 } from '@/ui';
-import { effectLabel, effectRemaining } from './actions';
+import { effectName, effectRemaining } from './actions';
 import { ChooseClassDialog, ClassBanner, useClassChoice } from './ChooseClass';
 import { CompanionSheet } from './CompanionSheet';
 import { deprivationText } from './deprivation';
 import { focusWhenSettled, marchingOrderHeading } from './focusAfter';
 import { InventoryTab } from './InventoryTab';
 import { useSheetNewLevel } from './newLevel';
-import { effectsBesideConditions, sheetFromMember } from './model';
+import { effectParts, effectsBesideConditions, sheetFromMember } from './model';
 import { PersonActions } from './PersonActions';
 import { FallenRetainers, PromoteBanner, PromoteDialog, usePromotions } from './Promote';
 import { RefereeNotes } from './RefereeNotes';
@@ -125,6 +125,19 @@ function useMemberRowRef(memberId: string | null): RefObject<HTMLElement | null>
  * One party member's sheet: abilities, saves, inventory, spells, and the member actions the user may take.
  * The shell renders it and opens it from `useTableUi().openCharacterSheet(memberId)`.
  */
+/** What a lasting effect changes, under its name. The member's attack, saves, and armour class don't include it. */
+function EffectParts({ modifiers }: { modifiers: Parameters<typeof effectParts>[0] }) {
+  const parts = effectParts(modifiers);
+  if (parts.length === 0) return null;
+  return (
+    <ul className={styles.effectParts}>
+      {parts.map((part, index) => (
+        <li key={index}>{part}</li>
+      ))}
+    </ul>
+  );
+}
+
 export function CharacterSheet({ memberId, onClose, tab }: CharacterSheetProps) {
   const live = usePerson(memberId);
   // While the board plays a round, the sheet shows the member at the beat on screen, as the party panel does.
@@ -264,11 +277,12 @@ function SheetContent({
                         {effects.map((effect, index) => (
                           <li key={`${effect.kind}-${index}`}>
                             <ConditionChip
-                              label={effectLabel(effect.kind, ctx)}
+                              label={effectName(effect, ctx)}
                               tone={effect.kind === 'light' ? 'boon' : 'magic'}
                               icon={effect.kind === 'light' ? 'torch' : undefined}
                               duration={effectRemaining(effect.remaining_rounds)}
                             />
+                            <EffectParts modifiers={effect.modifiers} />
                           </li>
                         ))}
                       </ul>

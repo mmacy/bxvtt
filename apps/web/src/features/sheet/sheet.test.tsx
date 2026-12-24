@@ -401,6 +401,53 @@ describe('CharacterSheet', () => {
     expect(screen.queryByText('You play this character')).not.toBeInTheDocument();
   });
 
+  it('lists a lasting effect under its own name, with what it changes', async () => {
+    const snapshot = fixtureSnapshot('exploring', 'player');
+    const brenna = snapshot.game?.view.party[0];
+    if (snapshot.game == null || brenna === undefined) throw new Error('The fixture has no party.');
+    const change = (kind: string, value: number, more: object = {}) => ({
+      kind,
+      value,
+      versus_other_alignment: false,
+      save_categories: [],
+      melee_only: false,
+      from_item: false,
+      ...more,
+    });
+    snapshot.game.view.effects = [
+      memberEffect({
+        character_id: brenna.id,
+        kind: 'lasting_modifier',
+        modifier_handle: 'modifier:0f3a',
+        label: "The idol's curse",
+        modifiers: [
+          change('attack_bonus', -2),
+          change('damage_bonus', 1),
+          change('save_bonus', -1),
+          change('save_bonus', 2, { save_categories: ['breath', 'wands'] }),
+          change('save_bonus', 2, { element: 'fire' }),
+          change('ac_bonus', -2),
+          change('ac_bonus', 1),
+          change('strength_set', 3),
+        ] as never,
+      }),
+    ];
+    renderWithTable(<CharacterSheet memberId={brenna.id} onClose={() => {}} />, { snapshot });
+    const effects = await screen.findByRole('list', { name: 'Active effects' });
+    expect(within(effects).getByText("The idol's curse")).toBeInTheDocument();
+    const parts = within(within(effects).getByRole('list')).getAllByRole('listitem');
+    expect(parts.map((part) => part.textContent)).toEqual([
+      '−2 to hit',
+      '+1 to damage',
+      '−1 to saving throws',
+      '+2 to saving throws against dragon breath and magic wands',
+      '+2 to saving throws against fire',
+      'Armour class worse by 2',
+      'Armour class better by 1',
+      'Strength 3',
+    ]);
+  });
+
   it('unequips a worn item for a member in the player’s seat', async () => {
     const api = createFakeApi();
     const snapshot = fixtureSnapshot('exploring', 'player');

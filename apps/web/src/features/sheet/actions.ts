@@ -75,6 +75,12 @@ export function effectLabel(kind: string, ctx?: TextContext): string {
   return EFFECT_KINDS[kind] ?? capitalizeFirst(prettifyId(kind).toLowerCase());
 }
 
+/** The name of an effect on a member: the author's for one that a hazard or a trap laid, or {@link effectLabel}. */
+export function effectName(effect: { kind: string; label?: string }, ctx?: TextContext): string {
+  const label = effect.label?.trim() ?? '';
+  return label === '' ? effectLabel(effect.kind, ctx) : label;
+}
+
 /** The time left on an effect, as bxapi reports it in rounds, or `null` when it has no end players can see. */
 export function effectRemaining(rounds: number | null | undefined): string | undefined {
   if (rounds === null || rounds === undefined) return undefined;

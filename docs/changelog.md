@@ -22,8 +22,13 @@ This version needs `bxapi` 0.25.0 or later, which runs `osrlib` 2.38.0 or later.
 - **Delete the old file when you're ready:** The conversion doesn't change `bxapi.db`. It's your way back to `bxapi` 0.24.0, without anything played since the update. You can delete it when your games open.
 - **Set a host key:** An adventure file of invalid values can still make `bxapi` use gigabytes of memory ([osrlib-python#979](https://github.com/mmacy/osrlib-python/issues/979)). If people you don't trust can reach your server, set [`BXVTT_HOST_KEY`](hosting/security.md).
 
+### Added
+
+- **An adventure's own words for traps and lasting effects (`@bxvtt/web`):** When a trap springs or a search finds it, the story has what the author wrote for it, and then what the trap did. A trap with no text has the line it had before. The sheet lists a curse or another lasting effect under its own name, with what it changes. The attack bonus, saving throws, and armour class on the sheet don't include it.
+
 ### Changed
 
+- **No line for a hazard without words (`@bxvtt/web`):** The story and the feed no longer say "A hazard strikes" someone. The lines that follow say what happened to whom.
 - **A retainer can take over for an employer turned to stone (`@bxvtt/web`, `@bxvtt/server`):** Before, the employer had to be dead.
 - **The party pays for equipment (`@bxvtt/web`):** The buyer pays first, and then the rest of the party in marching order. The feed says who paid. The outfitter refuses a purchase only when the whole party doesn't have the coins, so it no longer offers **Give coins**.
 - **Your characters' things stay yours in a game with friends and no referee (`@bxvtt/web`, `@bxvtt/server`):** Anyone who could act for the party could sell every gem and piece of jewellery, give a whole treasure to any member, and have any caster hold a door shut during a flight. Now each of these needs someone who gives that member's orders. Friends can still do it for a person who is away.

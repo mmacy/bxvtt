@@ -1097,6 +1097,55 @@ describe('trap events', () => {
     expect(safe?.text).toBe("The trap doesn't go off.");
   });
 
+  it("tells a trap in its author's words, beside the search's line and the trap's area", () => {
+    const named = emptyContext();
+    named.members['character-0001'] = { name: 'Brenna' };
+    named.areas['area:3'] = 'Scriptorium';
+    const trap = (code: string, narrative: string) => ({
+      event_type: 'trap',
+      code: `exploration.trap.${code}`,
+      visibility: 'player',
+      character_id: 'character-0001',
+      area_handle: 'area:3',
+      narrative,
+    });
+    const search = {
+      event_type: 'search_completed',
+      code: 'exploration.search.found',
+      visibility: 'player',
+      character_id: 'character-0001',
+      kind: 'room_traps',
+      finds: [{ kind: 'room_trap', area_handle: 'area:3' }],
+    };
+    const lines = (...events: Record<string, unknown>[]) =>
+      describeEvents(events as never, named).map((line) => line.text);
+    expect(lines(trap('found', 'A wire crosses the aisle.'), search)).toEqual([
+      'A wire crosses the aisle.',
+      'Brenna searches for room traps and finds a trap in the scriptorium.',
+    ]);
+    const [sprung] = describeEvents([trap('sprung', 'The shelves topple.')] as never, named);
+    expect(sprung).toMatchObject({ text: 'The shelves topple.', detail: 'Trap: Scriptorium.' });
+  });
+
+  it('gives a hazard a line only when its author wrote one', () => {
+    const lines = (narrative: string | null) =>
+      describeEvents(
+        [
+          {
+            event_type: 'hazard_applied',
+            code: 'party.hazard.applied',
+            visibility: 'player',
+            character_ids: ['character-0001'],
+            narrative,
+          },
+        ],
+        ctx,
+      ).map((line) => line.text);
+    expect(lines('The idol’s eyes flare.')).toEqual(['The idol’s eyes flare.']);
+    expect(lines(null)).toEqual([]);
+    expect(lines(' ')).toEqual([]);
+  });
+
   it('names a sprung room trap by its area only when the view names it, and never reads an authored id', () => {
     const named = emptyContext();
     named.members['character-0001'] = { name: 'Brenna' };
