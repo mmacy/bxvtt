@@ -656,7 +656,7 @@ export const EVENT_SAMPLES: Record<string, EventSample> = {
     codes: { 'session.retainer.wage_owed': { paid_cp: 40, owed_cp: 60, payments_cp: [40] } },
   },
   encounter_round_passed: { base: { round: 2, stance: 'uncertain', monster_ids: ['monster-0001'] } },
-  hazard_applied: { base: { character_ids: [A, B], narrative: null } },
+  hazard_applied: { base: { character_ids: [A, B], narrative: "The idol's eyes flare." } },
   lasting_modifier: {
     base: {
       character_id: A,

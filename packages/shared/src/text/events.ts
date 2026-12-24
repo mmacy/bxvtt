@@ -1920,10 +1920,13 @@ function describeKnown(
     case 'trap': {
       const who = event.character_id ? memberName(event.character_id, ctx) : undefined;
       const ids = [event.character_id];
+      // What the author wrote for a trap that springs or is found. The events after this one say what the trap did to
+      // whom, and the search's own line says who found it.
+      const narrative = nonEmpty(event.narrative);
       switch (event.code) {
         case 'exploration.trap.sprung':
           return {
-            text: who ? `A trap springs on ${who}.` : 'A trap springs.',
+            text: narrative ?? (who ? `A trap springs on ${who}.` : 'A trap springs.'),
             ...sprungTrapDetail(event, ctx),
             category: 'exploration',
             tone: 'danger',
@@ -1942,7 +1945,7 @@ function describeKnown(
           // The side can be an opening with no door (osrlib 2.18.0), so the line names the side (spec 218 T-12).
           const beyond = event.direction ? ` beyond the ${doorSide(event.direction)} side` : '';
           return {
-            text: `${who ?? 'The party'} finds a trap${beyond}.`,
+            text: narrative ?? `${who ?? 'The party'} finds a trap${beyond}.`,
             category: 'exploration',
             tone: 'good',
             icon: 'trap',
@@ -3241,17 +3244,19 @@ function describeKnown(
     case 'encounter_round_passed':
       // The mood is a badge on the encounter, so the line leaves out the event's `stance`.
       return { text: 'A round passes.', category: 'encounter', tone: 'neutral', icon: 'clock' };
-    case 'hazard_applied':
-      // The author's words replace the line, and the events after this one say what the hazard did to whom.
+    case 'hazard_applied': {
+      // The events after this one say what the hazard did to whom. `describeEvents` skips a hazard whose author wrote
+      // nothing, and a direct call reads as the code's words.
+      const narrative = nonEmpty(event.narrative);
+      if (narrative === undefined) return unknownCode(event);
       return {
-        text:
-          nonEmpty(event.narrative) ??
-          `A hazard strikes ${joinList(event.character_ids.map((id) => memberName(id, ctx)))}.`,
+        text: narrative,
         category: 'exploration',
         tone: 'danger',
         icon: 'trap',
         ids: event.character_ids,
       };
+    }
     case 'lasting_modifier': {
       const who = memberName(event.character_id, ctx);
       const what = capitalizeFirst(nonEmpty(event.label) ?? 'a lasting effect');
@@ -3980,10 +3985,17 @@ export function describeEvents(
         );
       if (slain) continue;
     }
+    // The lines after it say what happened, so a hazard has a line only when its author wrote one.
+    if (
+      event.event_type === 'hazard_applied' &&
+      nonEmpty((event as Extract<GameEvent, { event_type: 'hazard_applied' }>).narrative) === undefined
+    )
+      continue;
     if (
       dropRedundant &&
       event.event_type === 'trap' &&
       event.code === 'exploration.trap.found' &&
+      nonEmpty((event as TrapEvent).narrative) === undefined &&
       list.some(
         (other) =>
           other.event_type === 'search_completed' &&

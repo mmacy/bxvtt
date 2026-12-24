@@ -4,17 +4,20 @@
  * here is bxapi's. The functions only rename fields and read the inventory's JSON.
  */
 import type { MemberView } from '@bxvtt/shared/bxapi';
-import type { RefereeState, StoredCharacter } from '@bxvtt/shared/protocol';
+import type { PlayerView, RefereeState, StoredCharacter } from '@bxvtt/shared/protocol';
 import {
   capitalizeFirst,
   emptyContext,
   itemLabel,
+  joinList,
   magicItemTemplateName,
   classCatalogName,
   classInLabel,
   classLabel,
   pluralize,
   resolveItemNoun,
+  saveVersus,
+  signed,
   type TextContext,
 } from '@bxvtt/shared/text';
 import { memberClassName, type ClassDetail } from '@/app';
@@ -391,6 +394,35 @@ export function effectsBesideConditions<E extends { kind: string; remaining_roun
       !conditions.includes(effectCondition(effect.kind) ?? effect.kind) ||
       (effect.remaining_rounds ?? null) !== null,
   );
+}
+
+/**
+ * What a lasting effect changes, one part for each thing, as the adventure's author set it. The sheet shows the parts
+ * beside the member's numbers and adds nothing up, because bxapi counts them when it rolls.
+ *
+ * @param modifiers - The effect's `modifiers`, from the player view.
+ */
+export function effectParts(modifiers: PlayerView['effects'][number]['modifiers']): string[] {
+  return modifiers.flatMap(({ kind, value, save_categories, element }) => {
+    switch (kind) {
+      case 'attack_bonus':
+        return [`${signed(value)} to hit`];
+      case 'damage_bonus':
+        return [`${signed(value)} to damage`];
+      case 'save_bonus': {
+        const saves = [...save_categories.map(saveVersus), ...(element ? [element] : [])];
+        return [`${signed(value)} to saving throws${saves.length > 0 ? ` against ${joinList(saves)}` : ''}`];
+      }
+      case 'ac_bonus':
+        // A lower armour class is the better one.
+        return [`Armour class ${value > 0 ? 'better' : 'worse'} by ${Math.abs(value)}`];
+      case 'strength_set':
+        return [`Strength ${value}`];
+      default:
+        // An author can lay no other kind.
+        return [];
+    }
+  });
 }
 
 function conditionList(value: unknown): string[] {

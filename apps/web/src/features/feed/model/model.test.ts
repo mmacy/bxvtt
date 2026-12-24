@@ -1250,6 +1250,34 @@ describe('the blocks of the story in a game with no referee', () => {
     expect(refereed.some((item) => item.kind === 'shares')).toBe(false);
   });
 
+  it("leads the block with a trap's own words, and says the same words once", () => {
+    const journal = (text: string) => ({
+      event_type: 'journal_entry_added',
+      code: 'adventure.journal',
+      visibility: 'player',
+      text,
+      speaker: null,
+    });
+    const told = items('move_party', [
+      {
+        event_type: 'trap',
+        code: 'exploration.trap.sprung',
+        visibility: 'player',
+        character_id: 'character-0001',
+        narrative: 'The floor gives way.',
+      },
+      { event_type: 'death', code: 'combat.death', visibility: 'player', target_id: 'character-0001' },
+      journal('The floor gives way.'),
+      journal('The shaft leads to the crypt.'),
+    ]);
+    const [block, after] = told;
+    if (block?.kind !== 'trap' || after?.kind !== 'line') throw new Error('No trap block.');
+    expect(block.lines.map((line) => line.eventType)).toEqual(['trap', 'death']);
+    expect(block.lines[0]?.text).toBe('The floor gives way.');
+    expect(after.line.journal?.text).toBe('The shaft leads to the crypt.');
+    expect(told).toHaveLength(2);
+  });
+
   it("puts the adventure's words before what the trap did, in one block", () => {
     const [moved, block] = items('move_party', [
       step('north'),
