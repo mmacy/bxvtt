@@ -318,6 +318,7 @@ A `PlayableAdventure` has only these fields:
 - **`town`:** the town's `name` and `description`.
 - **`added_at`:** when the user added or rolled the adventure, or `null` for one of the server's.
 - **`ignored_fields`:** how many fields of the user's file the game ignores.
+- **`check`:** what stands in the adventure's way with no referee, or `null` when nothing does or the server has no result yet. `verdict` is `unfinishable`, `not_checked`, or `some_gaps`. With the last two, `needs_referee` is how many things need a referee. In the items of `GET /api/adventures`, `check` is the verdict alone, and `null` in place of `some_gaps`. The server never sends the rest of `bxapi`'s review, which names rooms and creatures.
 
 On a server with a host key, `POST /api/adventures` and `POST /api/adventures/roll` need it in the `X-Host-Key` header, percent-encoded as `encodeURIComponent` does it. A missing or wrong key gets `403 host_key_required`. Its [reason](#reasons-and-names-in-a-refusal) tells the two apart.
 

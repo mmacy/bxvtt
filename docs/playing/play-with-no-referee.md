@@ -35,6 +35,16 @@ The party starts in town. Read [Prepare in town](table-and-town.md#prepare-in-to
 
 You can keep 20 adventures of your own. To remove one, open its page and select **Remove adventure** in its menu. Games you started from it go on.
 
+### What the badges mean
+
+The game checks whether an adventure can be played to its end with no referee. An adventure with no badge from the check has nothing in its way, or the server hasn't checked it yet. You can play an adventure with any of these badges:
+
+| Badge | Where | Meaning |
+| --- | --- | --- |
+| **Unfinishable** | The adventure's card and page | No party can complete a quest that ends the adventure. |
+| **Not checked** | The adventure's card and page | The adventure is too large to tell whether a party can finish it. |
+| **Some gaps** | The adventure's page | A party can finish the adventure, but some things in it need a referee. The page says how many, and the game goes on without them. |
+
 ## The play screen
 
 The room and the story are at the left, the map is in the middle, and the party is at the right. The buttons under the map are the party's actions. [Tour the play screen](table-and-town.md#tour-the-play-screen) describes each part.

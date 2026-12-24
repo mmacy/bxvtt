@@ -8,6 +8,7 @@ import { AdventureCatalog, registerAdventureRoutes } from './adventures';
 import { registerAnnotationRoutes } from './annotations';
 import { Auth } from './auth';
 import { ActivityService } from './activities';
+import { AdventureChecks } from './adventure-checks';
 import { AwayService, registerAwayRoutes } from './away';
 import { registerCatalogRoutes } from './catalogs';
 import { BxapiJanitor } from './cleanup';
@@ -193,6 +194,8 @@ export async function createServer(config: Config): Promise<Server> {
   ctx.feed = new FeedStore(ctx);
   ctx.adventures = new AdventureCatalog(ctx);
   ctx.personalAdventures = new PersonalAdventures(ctx);
+  ctx.adventureChecks = new AdventureChecks(ctx);
+  app.addHook('preClose', async () => ctx.adventureChecks.close());
   ctx.game = new GameService(ctx);
   app.addHook('onClose', async () => ctx.game.restores.close());
   app.addHook('onClose', async () => ctx.game.orderQuestions.close());

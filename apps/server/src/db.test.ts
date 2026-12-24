@@ -10,8 +10,12 @@ import { standardRuleset } from './rulesets';
 import { SignIns } from './sign-ins';
 import { SYSTEM_CLOCK } from './util';
 
+/** Takes a new database back to layout version 24, before the checks of adventures. */
+const UNDO_VERSION_25 = 'DROP TABLE adventure_checks;';
+
 /** Takes a new database back to layout version 23, before games had numbers, and unreadable sessions and doors had marks. */
-const UNDO_VERSION_24 = `ALTER TABLE tables DROP COLUMN game_number;
+const UNDO_VERSION_24 = `${UNDO_VERSION_25}
+  ALTER TABLE tables DROP COLUMN game_number;
   ALTER TABLE table_sessions DROP COLUMN unreadable;
   ALTER TABLE saves DROP COLUMN door_marks_json;`;
 

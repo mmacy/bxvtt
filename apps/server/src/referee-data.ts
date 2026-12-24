@@ -89,6 +89,8 @@ const REFEREE_FIELDS: Record<string, (value: unknown, parent: string) => boolean
   consequences: Array.isArray,
   // What bxapi's review of an adventure finds, which names rooms, creatures, and flags.
   findings: Array.isArray,
+  // The review's counts. A browser gets a verdict in their place.
+  never_happens: (value) => typeof value === 'number',
 };
 
 /** The fields that {@link assertNoRefereeData} tests. */

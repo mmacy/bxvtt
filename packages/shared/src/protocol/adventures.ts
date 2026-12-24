@@ -235,6 +235,24 @@ export const PlayableSource = z.enum(['included', 'added', 'rolled']);
 export type PlayableSource = z.infer<typeof PlayableSource>;
 
 /**
+ * What stands in the way of an adventure when it is played with no referee, from the game service's review of it:
+ *
+ * - `unfinishable`: no party can complete a quest that ends it.
+ * - `not_checked`: it is too large for the game service to tell whether a party can finish it.
+ * - `some_gaps`: a party can finish it, and it leaves some things to a referee.
+ *
+ * The worst case that applies is the `verdict`. `needs_referee` is how many things need a referee. The review's other
+ * counts and its findings never leave the server.
+ */
+export const AdventureCheck = z.discriminatedUnion('verdict', [
+  z.strictObject({ verdict: z.literal('unfinishable') }),
+  z.strictObject({ verdict: z.literal('not_checked'), needs_referee: z.number().int().nonnegative() }),
+  z.strictObject({ verdict: z.literal('some_gaps'), needs_referee: z.number().int().positive() }),
+]);
+/** What stands in the way of an adventure when it is played with no referee. */
+export type AdventureCheck = z.infer<typeof AdventureCheck>;
+
+/**
  * An adventure that a person can start a game with no referee from, with only what a player may read before play. It
  * never says how many dungeons, levels, or rooms the adventure has. `id` is what `POST /api/tables` takes as
  * `adventure_id`.
@@ -271,15 +289,19 @@ export const PlayableAdventure = z.strictObject({
   added_at: Timestamp.nullable(),
   /** How many fields of the person's file the game ignores. 0 for an adventure that the person didn't add. */
   ignored_fields: z.number().int().nonnegative(),
+  /** What stands in its way with no referee, or `null` when nothing does or the server doesn't know. */
+  check: AdventureCheck.nullable(),
 });
 /** An adventure that a person can start a game with no referee from. */
 export type PlayableAdventure = z.infer<typeof PlayableAdventure>;
 
 /**
  * An adventure in a list, without `license_notice`, whose length has no limit of its own. Read the adventure itself to
- * show its licence.
+ * show its licence. `check` is the verdict alone, and `null` for `some_gaps`, which only the adventure's page shows.
  */
-export const ListedAdventure = PlayableAdventure.omit({ license_notice: true });
+export const ListedAdventure = PlayableAdventure.omit({ license_notice: true, check: true }).extend({
+  check: z.enum(['unfinishable', 'not_checked']).nullable(),
+});
 /** An adventure in a list. */
 export type ListedAdventure = z.infer<typeof ListedAdventure>;
 

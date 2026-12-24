@@ -516,6 +516,16 @@ curl -sS -X POST http://127.0.0.1:8651/v1/adventures/validate -H "Content-Type: 
 
 An upload with `POST /v1/adventures` returns the same two fields, and `bxapi` doesn't store them.
 
+### Find what needs a referee
+
+The home page and the adventure's page show a [badge](../playing/play-with-no-referee.md#what-the-badges-mean) for an adventure that has gaps with no referee, and never say where they are. To list them, ask `bxapi` to review the file for a game with no referee:
+
+```sh
+curl -sS -X POST "http://127.0.0.1:8651/v1/adventures/validate?referee=absent&combat_mode=abstract" -H "Content-Type: application/json" --data-binary @path/to/my-crypt.json | jq '.review.findings[] | {location: .finding.location, message}'
+```
+
+For battles on a grid, use `combat_mode=tactical`.
+
 ## Specification references
 
 - **osrlib adventure models:** `osrlib/crawl/adventure.py`, `dungeon.py`, `gates.py`, `triggers.py`, `quests.py`, and `narrative.py`, documented at [osrlib-python documentation](https://mmacy.github.io/osrlib-python/) (see [Building an adventure](https://mmacy.github.io/osrlib-python/getting-started/building-an-adventure/) and [Gates, triggers, and quests](https://mmacy.github.io/osrlib-python/guides/gates-triggers-quests/)).

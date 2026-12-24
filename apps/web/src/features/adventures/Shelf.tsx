@@ -5,6 +5,7 @@ import { getApi, useIdentity } from '@/app';
 import { partyRecommendation } from '@/features/lobby/partyLine';
 import { AdventureCard, Badge, Banner, Button, EmptyState, Skeleton, cx, toast } from '@/ui';
 import { sizeLine } from './About';
+import { CheckBadge } from './Check';
 import { addProblem, readAdventureFile, type AdventureProblem } from './addProblems';
 import { adventurePath } from './paths';
 import { ProblemBanner } from './ProblemBanner';
@@ -167,6 +168,7 @@ interface ShelfCardProps {
 
 function ShelfCard({ adventure, playing, headingLevel }: ShelfCardProps) {
   const source = SOURCE_BADGE[adventure.source];
+  const { check } = adventure;
   return (
     <AdventureCard
       name={adventure.name}
@@ -177,10 +179,11 @@ function ShelfCard({ adventure, playing, headingLevel }: ShelfCardProps) {
       link={<RouterLink to={adventurePath(adventure.id)} />}
       headingLevel={headingLevel}
       badges={
-        playing || source !== null ? (
+        playing || source !== null || check !== null ? (
           <>
             {playing && <Badge tone="success">Playing</Badge>}
             {source !== null && <Badge>{source}</Badge>}
+            {check !== null && <CheckBadge verdict={check} />}
           </>
         ) : undefined
       }

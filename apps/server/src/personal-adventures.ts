@@ -1,3 +1,4 @@
+import type { ReviewSummary } from '@bxvtt/shared/bxapi';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
@@ -12,6 +13,7 @@ import type {
   User,
 } from '@bxvtt/shared/protocol';
 import { AdventureDocument, LIMITS, RollPlayableRequest } from '@bxvtt/shared/protocol';
+import { sampleKey } from './adventure-checks';
 import { infoOf } from './adventures';
 import { BxapiProblem, REFUSED_DOCUMENT, toApiError } from './bxapi';
 import type { Context } from './context';
@@ -23,8 +25,17 @@ import { now } from './ids';
 import { KeyedMutex, countOf } from './util';
 import { finishUpload } from './web';
 
-/** What bxapi answers for a stored adventure: its info, and the fields of the document that the game ignores. */
-type StoredAdventure = AdventureInfo & { unknown_fields?: unknown; unknown_field_count?: number };
+/**
+ * What bxapi answers for a stored adventure: its info, the fields of the document that the game ignores, and its review.
+ */
+type StoredAdventure = AdventureInfo & {
+  unknown_fields?: unknown;
+  unknown_field_count?: number;
+  review?: { combat_mode: 'abstract' | 'tactical'; summary: ReviewSummary };
+};
+
+/** What the file of an adventure says about it, which is the same for everyone. */
+type DescribedAdventure = Omit<PlayableAdventure, 'check'>;
 
 /** The path parameters of a route about one adventure. */
 const AdventureParams = z.object({ adventureId: z.string() });
@@ -34,6 +45,12 @@ const AdventureFile = z.looseObject({
   kind: z.literal('adventure'),
   payload: z.record(z.string(), z.unknown()),
 });
+
+/** One of the server's own adventures, with its key in {@link AdventureChecks}. */
+interface IncludedAdventure {
+  adventure: DescribedAdventure;
+  checkKey: string;
+}
 
 /**
  * How long the server keeps its own adventures for the list. Anyone can ask for the list with no sign-in, and reading
@@ -58,7 +75,7 @@ function playable(
   id: string,
   source: PlayableSource,
   own: { addedAt: string | null; ignoredFields: number } = { addedAt: null, ignoredFields: 0 },
-): PlayableAdventure {
+): DescribedAdventure {
   const { party, town } = info;
   const { size, author, based_on, license_notice, document_version }: Partial<AdventureInfo> = info;
   return {
@@ -87,13 +104,14 @@ function playable(
   };
 }
 
-/** An adventure as a list has it, without its licence. */
-function listed({ license_notice: _licence, ...adventure }: PlayableAdventure): ListedAdventure {
-  return adventure;
+/** An adventure as a list has it, without its licence, and with a verdict only where its card has a badge. */
+function listed({ license_notice: _licence, check, ...adventure }: PlayableAdventure): ListedAdventure {
+  const verdict = check?.verdict ?? null;
+  return { ...adventure, check: verdict === 'some_gaps' ? null : verdict };
 }
 
-/** What a person may read about an adventure of their own. */
-function fromRow(row: Row): PlayableAdventure {
+/** What the file of a person's own adventure says about it. */
+function fromRow(row: Row): DescribedAdventure {
   return playable(
     json<AdventureInfo>(row, 'info_json'),
     str(row, 'id'),
@@ -219,7 +237,7 @@ function bodyError(error: unknown): unknown {
 export class PersonalAdventures {
   /** Runs one person's additions one at a time, so the same file twice at once makes one adventure. */
   private readonly additions = new KeyedMutex();
-  private includedList: { items: Promise<PlayableAdventure[]>; at: number } | null = null;
+  private includedList: { items: Promise<IncludedAdventure[]>; at: number } | null = null;
 
   /**
    * @param ctx - The server's services.
@@ -232,7 +250,9 @@ export class PersonalAdventures {
    * @param userId - The person, or `null` for a visitor who hasn't signed in, who gets the server's alone.
    */
   async list(userId: string | null): Promise<ListedAdventure[]> {
-    const included = await this.included();
+    const included = (await this.included()).map(({ adventure, checkKey }) =>
+      this.checked(userId, adventure, checkKey),
+    );
     return (userId === null ? included : [...this.ownedBy(userId), ...included]).map(listed);
   }
 
@@ -245,9 +265,10 @@ export class PersonalAdventures {
    */
   async read(userId: string | null, adventureId: string): Promise<PlayableAdventure> {
     const own = userId === null ? null : this.owned(userId, adventureId);
-    const found = own ?? (await this.included()).find((each) => each.id === adventureId);
+    if (own !== null) return own;
+    const found = await this.includedWith(adventureId);
     if (found === undefined) notFound('adventure', adventureId);
-    return found;
+    return this.checked(userId, found.adventure, found.checkKey);
   }
 
   /**
@@ -264,7 +285,7 @@ export class PersonalAdventures {
       adventureId,
       userId,
     );
-    return row === undefined ? null : fromRow(row);
+    return row === undefined ? null : this.checked(userId, fromRow(row));
   }
 
   /**
@@ -310,7 +331,7 @@ export class PersonalAdventures {
     const found =
       own !== null
         ? playable(own, adventureId, 'added')
-        : (await this.included().catch(() => [])).find((each) => each.id === adventureId);
+        : (await this.includedWith(adventureId).catch(() => undefined))?.adventure;
     if (found === undefined) return null;
     const { name, description, hooks, party, town } = found;
     const { size, author, based_on, license_notice, document_version } = found;
@@ -347,13 +368,13 @@ export class PersonalAdventures {
         user.id,
         hashOf(document),
       );
-      if (known !== undefined) return { adventure: fromRow(known), added: false };
+      if (known !== undefined) return { adventure: this.checked(user.id, fromRow(known)), added: false };
       const unfit = unfitText(envelope.data.payload);
       if (unfit !== null) throw unfit;
       this.requireRoom(user.id);
       let stored: StoredAdventure;
       try {
-        stored = await this.ctx.bxapi.request('POST', '/v1/adventures', { rawBody: document });
+        stored = await this.upload(user.id, document);
       } catch (error) {
         throw fileError(error);
       }
@@ -382,7 +403,7 @@ export class PersonalAdventures {
       try {
         const generated = await this.ctx.adventures.generate(choices, taken, requestId);
         document = JSON.stringify(AdventureDocument.parse(generated.document));
-        stored = await this.ctx.bxapi.request('POST', '/v1/adventures', { rawBody: document });
+        stored = await this.upload(user.id, document);
       } catch (error) {
         throw rollError(error);
       }
@@ -406,7 +427,7 @@ export class PersonalAdventures {
       user.id,
     );
     if (removed === 0) {
-      if ((await this.included()).some((each) => each.id === adventureId)) {
+      if ((await this.includedWith(adventureId)) !== undefined) {
         throw new ApiError('adventure_read_only', 'This adventure is included with bxvtt.');
       }
       notFound('adventure', adventureId);
@@ -440,6 +461,10 @@ export class PersonalAdventures {
         );
         db.run('DELETE FROM personal_adventures WHERE id = ?', id);
       }
+      // One that a review stored after its adventure went goes too.
+      db.run(
+        "DELETE FROM adventure_checks WHERE adventure_key LIKE 'adv!_%' ESCAPE '!' AND adventure_key NOT IN (SELECT id FROM personal_adventures)",
+      );
       return unused;
     });
     let deleted = 0;
@@ -489,17 +514,50 @@ export class PersonalAdventures {
           ORDER BY added_at DESC, rowid DESC`,
         userId,
       )
-      .map(fromRow);
+      .map((row) => this.checked(userId, fromRow(row)));
+  }
+
+  /**
+   * Adds what the server knows of the check of an adventure.
+   *
+   * @param userId - The reader, or `null` for a visitor. Their default settings decide the mode of the check.
+   * @param adventure - The adventure.
+   * @param checkKey - Its key in {@link AdventureChecks}.
+   */
+  private checked(
+    userId: string | null,
+    adventure: DescribedAdventure,
+    checkKey = adventure.id,
+  ): PlayableAdventure {
+    const { adventureChecks } = this.ctx;
+    const { combat_mode } = adventureChecks.query(userId);
+    return { ...adventure, check: adventureChecks.read(checkKey, combat_mode) };
+  }
+
+  /** Stores a person's document in bxapi, which reviews it for the games that the person starts. */
+  private upload(userId: string, document: string): Promise<StoredAdventure> {
+    return this.ctx.bxapi.request('POST', '/v1/adventures', {
+      rawBody: document,
+      query: { ...this.ctx.adventureChecks.query(userId) },
+    });
+  }
+
+  /** One of the server's own adventures, by ID. */
+  private async includedWith(adventureId: string): Promise<IncludedAdventure | undefined> {
+    return (await this.included()).find(({ adventure }) => adventure.id === adventureId);
   }
 
   /** The server's own adventures. */
-  private included(): Promise<PlayableAdventure[]> {
+  private included(): Promise<IncludedAdventure[]> {
     if (this.includedList !== null && Date.now() - this.includedList.at < INCLUDED_MS) {
       return this.includedList.items;
     }
-    const items = this.ctx.adventures
-      .serverListings()
-      .then((listings) => listings.map(({ id, info }) => playable(info, id, 'included')));
+    const items = this.ctx.adventures.serverListingsWithHashes().then((found) =>
+      found.map(({ listing: { id, info }, hash }) => ({
+        adventure: playable(info, id, 'included'),
+        checkKey: hash === null ? id : sampleKey(hash),
+      })),
+    );
     const entry = { items, at: Date.now() };
     this.includedList = entry;
     items.catch(() => {
@@ -547,6 +605,7 @@ export class PersonalAdventures {
       await this.ctx.janitor.remove('adventure', id);
       throw error;
     }
+    if (stored.review) this.ctx.adventureChecks.keep(id, stored.review.combat_mode, stored.review.summary);
     const adventure = this.owned(user.id, id);
     if (adventure === null) notFound('adventure', id);
     return adventure;

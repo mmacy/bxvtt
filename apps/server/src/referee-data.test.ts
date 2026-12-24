@@ -82,6 +82,7 @@ describe('assertNoRefereeData', () => {
       { feature_handles: { 'mill:1:lever': 'feature:97' } },
       'feature_handles',
     ],
+    ['the counts of a review', { summary: { never_happens: 0 } }, 'summary.never_happens'],
     ['an adventure’s triggers', { triggers: [{ id: 'flood' }] }, 'triggers'],
     ['an adventure document', { dungeons: [{ referee_notes: '' }] }, 'dungeons.0.referee_notes'],
   ])('finds %s', (_what, value, path) => {
