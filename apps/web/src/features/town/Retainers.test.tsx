@@ -122,10 +122,10 @@ beforeEach(() => {
 describe('the square', () => {
   it('has a card for the retainers, and returns focus to it from their page', async () => {
     const { user } = setup(town(), 'square');
-    await user.click(screen.getByRole('button', { name: 'Visit people for hire' }));
-    expect(screen.getByRole('heading', { level: 2, name: 'Retainers' })).toHaveFocus();
+    await user.click(screen.getByRole('button', { name: 'Hire at Hiring hall' }));
+    expect(screen.getByRole('heading', { level: 2, name: 'Hiring hall' })).toHaveFocus();
     await user.click(screen.getByRole('button', { name: 'Back to the town square' }));
-    expect(screen.getByRole('button', { name: 'Visit people for hire' })).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Hire at Hiring hall' })).toHaveFocus();
   });
 
   it('says whom to settle up with and opens the page', async () => {
@@ -702,7 +702,7 @@ describe('settling up', () => {
     const { user } = setup(snapshot);
     await user.click(screen.getByRole('checkbox', { name: BONUS }));
     await user.click(screen.getByRole('button', { name: 'Sell treasure first' }));
-    expect(screen.getByRole('heading', { name: 'Widow Marl, moneychanger' })).toHaveFocus();
+    expect(screen.getByRole('heading', { name: 'Treasure buyer' })).toHaveFocus();
     await user.click(screen.getByRole('button', { name: 'Back to retainers' }));
     expect(screen.getByRole('heading', { name: 'Settle up' })).toHaveFocus();
     expect(screen.getByRole('checkbox', { name: BONUS })).toBeChecked();

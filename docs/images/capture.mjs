@@ -661,7 +661,7 @@ async function playTheGame() {
     adventure_id: 'sample:the-drowned-bell',
     seed: SESSION_SEED,
   });
-  await samPage.getByRole('button', { name: "Visit Ostler's store" }).waitFor();
+  await samPage.getByRole('button', { name: 'Buy at Outfitter' }).waitFor();
   await sleep(1500);
 
   // From here on, every game command that no screenshot shows goes through the API in a fixed order, so the
@@ -694,7 +694,7 @@ async function playTheGame() {
   await snap(samPage, 'town-square');
 
   // Town: Sam shops for Tinks.
-  await samPage.getByRole('button', { name: "Visit Ostler's store" }).click();
+  await samPage.getByRole('button', { name: 'Buy at Outfitter' }).click();
   await samPage
     .getByRole('button', { name: /^Tinks\b.*gp/ })
     .first()
@@ -1200,7 +1200,7 @@ async function playTheCompany() {
   const theoPage = await newPage(theo);
   const ruthPage = await newPage(ruth);
   for (const page of [priyaPage, theoPage, ruthPage, samPage]) await page.goto(`${base}/tables/${tableId}`);
-  await samPage.getByRole('button', { name: "Visit Ostler's store" }).waitFor();
+  await samPage.getByRole('button', { name: 'Buy at Outfitter' }).waitFor();
   await samPage.keyboard.press('h');
   await samPage.getByRole('heading', { name: 'Settle up' }).waitFor();
   await samPage.getByRole('button', { name: 'Make an offer' }).first().waitFor();

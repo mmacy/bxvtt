@@ -213,6 +213,18 @@ export interface PlaceNews {
   uses: readonly string[];
 }
 
+/** The descriptions of a place's things, and the handles of their uses, by the thing's ID. */
+function thingTexts(
+  things: readonly Pick<MapFeatureView, 'id' | 'description' | 'uses'>[],
+): Pick<PlaceText, 'things' | 'uses'> {
+  return {
+    things: Object.fromEntries(things.map((thing) => [thing.id, thing.description])),
+    uses: Object.fromEntries(
+      things.flatMap(({ id, uses }) => (uses.length === 0 ? [] : [[id, uses.map((use) => use.id)]])),
+    ),
+  };
+}
+
 /**
  * The text of the place the party is in, or `null` where a place has none of its own, such as a passage between rooms.
  * bxapi can change the text of a room, a thing in it, or the town as the game goes on, and no event reports it, so the
@@ -223,7 +235,7 @@ export interface PlaceNews {
  */
 export function placeText(view: PlayerView): PlaceText | null {
   if (view.location.kind === 'town')
-    return { place: TOWN_PLACE, text: view.town_description, things: {}, uses: {} };
+    return { place: TOWN_PLACE, text: view.town_description, ...thingTexts(view.town_features) };
   const here = partyHere(view);
   if (here === null || here.area === null) return null;
   const { id } = here.area;
@@ -231,12 +243,7 @@ export function placeText(view: PlayerView): PlaceText | null {
   return {
     place: placeKey(here.dungeonId, here.levelNumber, id),
     text: here.area.description,
-    things: Object.fromEntries(things.map((thing) => [thing.id, thing.description])),
-    uses: Object.fromEntries(
-      things.flatMap(({ id: thing, uses }) =>
-        uses.length === 0 ? [] : [[thing, uses.map((use) => use.id)]],
-      ),
-    ),
+    ...thingTexts(things),
   };
 }
 

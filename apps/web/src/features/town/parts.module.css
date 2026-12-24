@@ -71,21 +71,15 @@
   font-variant-numeric: tabular-nums;
 }
 
+.chosen .choiceMeta {
+  color: var(--color-text-muted);
+}
+
 .place {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   gap: var(--space-3) var(--space-4);
-}
-
-.placeText {
-  grid-column: 1 / -1;
-  max-width: 68ch;
-  margin: 0;
-  color: var(--color-text);
-  font-size: var(--text-md);
-  line-height: var(--leading-relaxed);
-  text-wrap: pretty;
 }
 
 .emblem {

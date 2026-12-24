@@ -13,15 +13,10 @@ export interface TownUiState {
   /** Starts over when the town shows another game, whose `character-0001` is someone else. */
   enterGame: (sessionId: string) => void;
   section: TownSection;
-  /** The name of the card that opened the page, or `null` when a shortcut, the palette, or a button did. */
-  placeName: string | null;
   /** The index of the card on the square that opened the page, or `null` when no card did. */
   originCard: number | null;
-  /**
-   * Shows the square or a service page. A card on the square passes its name and index, and every other caller
-   * passes `null` for both.
-   */
-  setSection: (section: TownSection, placeName: string | null, originCard: number | null) => void;
+  /** Shows the square or a service page. A card on the square passes its index. */
+  setSection: (section: TownSection, originCard?: number) => void;
   /** Whether the treasure page was opened to pay the retainers, so its return button leads back to them. */
   sellingToSettle: boolean;
   /** Opens the treasure page from the settle panel. The card that opened the retainers' page is kept for the way back. */
@@ -59,7 +54,6 @@ export interface TownUiState {
 const INITIAL = {
   sessionId: null,
   section: 'square',
-  placeName: null,
   originCard: null,
   sellingToSettle: false,
   settleDraft: [],
@@ -77,8 +71,8 @@ export const useTownUi = create<TownUiState>()((set) => ({
       if (state.sessionId === sessionId) return state;
       return state.sessionId === null ? { sessionId } : { ...INITIAL, sessionId };
     }),
-  setSection: (section, placeName, originCard) =>
-    set({ section, placeName, originCard, sellingToSettle: false }),
+  setSection: (section, originCard) =>
+    set({ section, originCard: originCard ?? null, sellingToSettle: false }),
   sellToSettle: () => set({ section: 'treasure', sellingToSettle: true }),
   returnToSettle: () => set({ section: 'retainers', sellingToSettle: false }),
   setBonus: (memberId, ticked) =>

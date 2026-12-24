@@ -234,7 +234,10 @@ export const GameState = z.object({
   game_number: GameNumber.optional(),
   /** bxapi's player view at `revision`. */
   view: z.custom<PlayerView>(),
-  /** The commands that are legal now and that this user's role may send. */
+  /**
+   * The commands that are legal now and that this user's role may send. In town they leave out what the town has nobody
+   * for, such as `purchase_healing` in a town with no temple.
+   */
   commands: z.array(LegalCommand),
   seats: z.array(Seat),
   caller_user_id: UserId.nullable(),

@@ -894,6 +894,9 @@ export class GameService {
     for (const choice of live.legal) {
       if (role !== 'referee' && choice.kind !== 'play') continue;
       const entry = catalog.get(choice.command_type);
+      // bxapi refuses a command whose kind of service the town lacks, so no control offers it.
+      const service = entry?.town_service ?? null;
+      if (service !== null && !live.view.town_service_kinds.includes(service)) continue;
       const orders = entry === undefined ? null : commandOrders(entry, refereed);
       commands.push({
         command_type: choice.command_type,

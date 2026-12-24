@@ -148,7 +148,9 @@ function OnlyOneLeft() {
   const referee = useIsReferee();
   const lens = useRefereeLens();
   const raisable = useRaisable();
-  const legal = usePlayerView()?.can_travel_to_town ?? false;
+  const view = usePlayerView();
+  const legal = view?.can_travel_to_town ?? false;
+  const temple = view?.town_service_kinds.includes('temple') === true;
   const mayTravel = useCanSend('travel_to_town').allowed;
   const { send, pendingType } = useSendCommand();
   const onTemple = useTownUi((s) => s.section === 'temple');
@@ -162,9 +164,9 @@ function OnlyOneLeft() {
   const body = !last.deserting
     ? `${referee ? 'You control them' : 'The referee controls them'} and can act for the party.`
     : !inTown
-      ? `${last.name} is deserting. The party can still return to town, where the temple might raise the dead.`
+      ? `${last.name} is deserting. The party can still return to town${temple ? ', where the temple might raise the dead' : ''}.`
       : lost
-        ? `${last.name} is deserting, and the temple can't help. ${referee ? 'You decide' : 'The referee decides'} what happens next.`
+        ? `${last.name} is deserting${temple ? ", and the temple can't help" : ''}. ${referee ? 'You decide' : 'The referee decides'} what happens next.`
         : `${last.name} is deserting, but the temple can raise ${joinList(raisable, 'or')}.`;
 
   const actions = [
@@ -181,7 +183,7 @@ function OnlyOneLeft() {
       </Button>
     ),
     last.deserting && inTown && !lost && !onTemple && (
-      <Button key="temple" size="sm" variant="primary" onClick={() => setSection('temple', null, null)}>
+      <Button key="temple" size="sm" variant="primary" onClick={() => setSection('temple')}>
         Visit the temple
       </Button>
     ),

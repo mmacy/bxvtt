@@ -876,6 +876,12 @@
   white-space: normal;
 }
 
+/* Several uses under a person's description in town. */
+.useList {
+  flex-wrap: wrap;
+  margin-top: var(--space-1);
+}
+
 /* A line of text with a status badge after it, such as a treasure's description and "Trapped". */
 .sceneLine {
   display: flex;

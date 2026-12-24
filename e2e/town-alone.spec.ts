@@ -4,8 +4,7 @@
  */
 import type { Page } from '@playwright/test';
 import { expect, test } from './support/fixtures';
-import { adventureFile } from './support/adventure';
-import { force, openGame, startGameWithNoReferee } from './support/game';
+import { force, openGame } from './support/game';
 import { homeFromTheBarrow, PLACES } from './support/homecoming';
 import { partyActions, scenePanel } from './support/map';
 
@@ -199,38 +198,4 @@ test('the store opens on the first member who lives, and shows one result at a t
   await page.getByRole('button', { name: 'Add Rope (50’) to the cart' }).click();
   await page.getByRole('button', { name: `Buy for ${second.name}` }).click();
   await expect(main(page).getByText(new RegExp(`^${second.name} buys `))).toHaveCount(1);
-});
-
-test('a service with no name has the kind of place as its title and the words in the text face', async ({
-  crew,
-}) => {
-  const wren = await crew.person('Wren');
-  const { page } = wren;
-  const smith =
-    'The smith keeps blades, shields, and lamp oil behind a half door. She sells to anyone who pays in silver.';
-  const well = 'Children fish for coins in the old well.';
-  const { adventure } = await wren.client.addPlayableAdventure(
-    JSON.parse(
-      adventureFile({
-        party: { min_level: 1, max_level: 1, min_size: 3, max_size: 4 },
-        town: {
-          name: 'Sallow End',
-          description: 'Nine houses on stilts, and one of them is an inn.',
-          services: [smith, well, 'The Heron: beds and supper'],
-        },
-      }),
-    ),
-  );
-  const { tableId } = await startGameWithNoReferee({ starter: wren, adventure: adventure.id });
-  await openGame(page, tableId);
-  // A line about nothing the party can use is part of the town's description, and makes no card.
-  await expect(page.locator('[data-room]').getByText(well)).toBeVisible();
-  await expect(main(page).getByText(well)).toHaveCount(0);
-  await expect(main(page).getByRole('heading', { name: well })).toHaveCount(0);
-  await expect(main(page).getByRole('heading', { name: 'The Heron' })).toBeVisible();
-  await expect(main(page).getByRole('heading', { name: /smith/ })).toHaveCount(0);
-  await expect(main(page).getByText(smith)).toHaveCount(1);
-  await page.getByRole('button', { name: 'Visit the outfitter' }).click();
-  await expect(main(page).getByRole('heading', { name: 'Outfitter', level: 2 })).toBeFocused();
-  await expect(main(page).getByText(smith)).toBeVisible();
 });

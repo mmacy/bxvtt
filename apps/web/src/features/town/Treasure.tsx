@@ -8,17 +8,21 @@ import {
   useFocusRescue,
   useParty,
   usePermissionContext,
+  usePlayerView,
   useSendCommand,
   useTextContext,
   useUnsaidReason,
 } from '@/app';
 import { Badge, Banner, Button, Checkbox, CoinPurse, EmptyState, Icon, Panel } from '@/ui';
-import { usePlace } from './hooks';
+import { usePlaceTitle } from './hooks';
 import { readInventory, totalValue, type Valuable } from './inventory';
 import { OverloadNotice } from './OverloadNotice';
 import { membersOverloadedBySale } from './overload';
 import { PlaceHeader } from './parts';
 import styles from './Treasure.module.css';
+
+/** The game's reason for a piece that the adventure still depends on. */
+const STILL_NEEDED = 'town.sell.still_needed';
 
 interface Holder {
   id: string;
@@ -44,6 +48,7 @@ export function Treasure() {
   const party = useParty();
   const ctx = useTextContext();
   const permissions = usePermissionContext();
+  const rejections = usePlayerView()?.town_sell_rejections ?? {};
   const { send, pending } = useSendCommand();
   // When Lighten purse frees the last member, the notice goes and focus moves to the place's heading.
   const rescue = useFocusRescue();
@@ -72,7 +77,7 @@ export function Treasure() {
   const all = sellers.flatMap((holder) => holder.valuables);
   const live = new Set(all.map((valuable) => valuable.instanceId));
   const chosen = all.filter((valuable) => picked.has(valuable.instanceId) && live.has(valuable.instanceId));
-  const place = usePlace('treasure');
+  const title = usePlaceTitle('treasure');
   // The members a sale could leave unable to move: the selection, and everything.
   const selectedWarned = chosen.length > 0 ? membersOverloadedBySale(party, sellers, picked) : [];
   const everythingWarned = membersOverloadedBySale(party, sellers, null);
@@ -106,7 +111,7 @@ export function Treasure() {
 
   return (
     <div ref={rescue} className={styles.treasure}>
-      <PlaceHeader icon="gem" {...place} />
+      <PlaceHeader icon="gem" title={title} />
 
       {unsaid !== null && <Banner tone="info">{unsaid}</Banner>}
 
@@ -169,12 +174,16 @@ export function Treasure() {
                   <ul className={styles.valuables}>
                     {holder.valuables.map((valuable) => (
                       <li key={valuable.instanceId} className={styles.valuable}>
-                        <Checkbox
-                          label={valuable.name}
-                          checked={picked.has(valuable.instanceId) && refusal === null}
-                          disabled={refusal !== null}
-                          onCheckedChange={(on) => toggle(valuable.instanceId, on)}
-                        />
+                        <span className={styles.piece}>
+                          <Checkbox
+                            label={valuable.name}
+                            checked={picked.has(valuable.instanceId) && refusal === null}
+                            disabled={refusal !== null}
+                            onCheckedChange={(on) => toggle(valuable.instanceId, on)}
+                          />
+                          {rejections[valuable.instanceId]?.some(({ code }) => code === STILL_NEEDED) ===
+                            true && <Badge tone="warning">Still needed</Badge>}
+                        </span>
                         <Badge tone={valuable.kind === 'gem' ? 'info' : 'magic'}>
                           {valuable.kind === 'gem' ? 'Gem' : 'Jewellery'}
                         </Badge>

@@ -13,7 +13,7 @@ import { readInventory } from './inventory';
 import { healthLines, memberStatus } from './members';
 import { readFields } from './schemaForm';
 import { spellPlan, spellPlanText } from './spellPlans';
-import { parseService, placeName, sectionsOf, townCards, townText } from './services';
+import { pageTitle, townCards, townText, type ServiceKind } from './services';
 
 function shopItem(id: string, name: string, cost: number, lotSize = 1): ShopItem {
   const detail = {
@@ -391,59 +391,6 @@ describe('the fields of a command', () => {
   });
 });
 
-describe("the town's service lines", () => {
-  const lines = [
-    "Ostler's store: weapons, armour, and adventuring gear",
-    'Temple of the Lantern: cure light wounds, cure serious wounds, and raise dead',
-    'Widow Marl, moneychanger: buys gems, jewellery, and coin',
-    'The Smoked Eel: beds, hot food, and a quiet corner to study spells',
-  ];
-
-  it('splits a line into a name and what it offers', () => {
-    expect(parseService(lines[0] ?? '')).toEqual({
-      name: "Ostler's store",
-      offer: 'weapons, armour, and adventuring gear',
-    });
-    expect(parseService('The ferry')).toEqual({ name: 'The ferry', offer: '' });
-  });
-
-  it('gives a line of sentences no name, and keeps a short title and a bare name', () => {
-    const slate = "Ede's Loft. Rope and lamps hang from the beams. Ede sells gear: ask at the hatch.";
-    expect(parseService(slate)).toEqual({ name: '', offer: slate });
-    expect(parseService('A healer sees anyone who knocks.').name).toBe('');
-    expect(parseService('St. Brannoc: cures and healing').name).toBe('St. Brannoc');
-    expect(parseService('J. R. Fenn, smith: blades').name).toBe('J. R. Fenn, smith');
-    expect(placeName('outfitter', [slate])).toBeNull();
-  });
-
-  it('puts the lines that describe no place under the town, and leaves the rest to the cards', () => {
-    const well = 'The well. Nobody drinks from it after dark.';
-    expect(townText('Marl End is small.', [well, 'The Lamp: beds'])).toBe(`Marl End is small.\n\n${well}`);
-    expect(townText('', ['The Lamp: beds'])).toBe('');
-  });
-
-  it('matches each line to the part of town that does the job', () => {
-    expect(lines.map(sectionsOf)).toEqual([['outfitter'], ['temple'], ['treasure'], ['rest']]);
-    expect(placeName('treasure', lines)).toBe('Widow Marl, moneychanger');
-    expect(placeName('temple', ['Hob Tanner: weapons'])).toBeNull();
-  });
-
-  it('finds every kind of place that a line describes', () => {
-    const line = "Pell's counter: rope, lamp oil, and other gear for sale, and the owner buys gems";
-    expect(sectionsOf(line)).toEqual(['outfitter', 'treasure']);
-    expect(placeName('outfitter', [line])).toBe("Pell's counter");
-    expect(placeName('treasure', [line])).toBe("Pell's counter");
-  });
-
-  it('counts a word that fits many places only in a line that names no kind', () => {
-    expect(sectionsOf("Marl's shop: buys gems")).toEqual(['treasure']);
-    expect(sectionsOf('The Crooked House: food and rooms')).toEqual(['rest']);
-    expect(sectionsOf('The general store')).toEqual(['outfitter']);
-    expect(sectionsOf('Temple of the Forest: restores the sick to health and cures')).toEqual(['temple']);
-    expect(sectionsOf('Guild hall')).toEqual([]);
-  });
-});
-
 describe('what a caster prepares before setting out', () => {
   const LEVELS = { sleep: 1, 'spell-1': 1, cure_light_wounds: 1, protection_from_evil: 1 };
   function planFor(classId: string, options: Parameters<typeof makeCaster>[3]) {
@@ -578,73 +525,59 @@ describe('why a town service is unavailable', () => {
   });
 });
 
-describe('the cards on the town square', () => {
-  const none = { outfitter: null, temple: null, treasure: null, rest: null, retainers: null };
+describe('the places in town', () => {
+  const place = (kind: ServiceKind, name: string, description = '') => ({ kind, name, description });
+  const KINDS: ServiceKind[] = ['outfitter', 'treasure_buyer', 'money_changer', 'temple', 'hiring_hall'];
 
-  it('gives no card to a place that is unavailable with no reason to give', () => {
-    const cards = townCards(['The Smoked Eel: beds'], {
-      outfitter: false,
-      temple: false,
-      treasure: false,
-      rest: false,
-      retainers: false,
-      reasons: none,
+  it('has a card for each place that the author named, in order, with the verb of its kind', () => {
+    const cards = townCards({
+      town_offered_services: [
+        place('temple', 'Chapel of the Reed', 'A bell and a cold floor.'),
+        place('outfitter', "Pell's counter"),
+        place('treasure_buyer', "Pell's counter"),
+      ],
+      town_service_kinds: ['outfitter', 'treasure_buyer', 'temple'],
     });
-    expect(cards).toEqual([]);
-  });
-
-  it('titles a line of sentences with the kind of place, and names its buttons after the kind', () => {
-    const all = { outfitter: true, temple: true, treasure: true, rest: true, retainers: true, reasons: none };
-    const loft = 'Rope and lamps hang from the beams. Ede sells gear and buys gems.';
-    const nook = 'A healer sees anyone who knocks.';
-    const [store, healer] = townCards([loft, nook], all);
-    expect(store).toMatchObject({ name: 'Outfitter', offer: loft, prose: true, line: 0 });
-    expect(store?.uses.map((use) => use.name)).toEqual(['Buy at the outfitter', 'Sell at the outfitter']);
-    expect(healer).toMatchObject({ name: 'Temple', offer: nook, prose: true, line: 1 });
-    expect(healer?.uses.map((use) => use.name)).toEqual(['Visit the temple']);
-  });
-
-  it("adds an unnamed service after the lines, and leaves out one the party can't use and a line about no place", () => {
-    const cards = townCards(['Guild hall', "Ostler's store: gear"], {
-      outfitter: true,
-      temple: false,
-      treasure: true,
-      rest: true,
-      retainers: true,
-      reasons: { ...none, temple: 'Hollin Ferry has no temple that offers healing.' },
-    });
-    expect(cards.map((card) => [card.name, card.uses.length > 0])).toEqual([
-      ["Ostler's store", true],
-      ['Treasure buyers', true],
-      ['Inn', true],
-      ['Retainers', true],
+    expect(cards.map(({ name, description, verb }) => [name, description, verb])).toEqual([
+      ['Chapel of the Reed', 'A bell and a cold floor.', 'Heal'],
+      ["Pell's counter", '', 'Buy'],
+      ["Pell's counter", '', 'Sell'],
     ]);
   });
 
-  it('gives a place that does two jobs a button for each, and one that does one job Visit', () => {
-    const all = { outfitter: true, temple: true, treasure: true, rest: true, retainers: true, reasons: none };
-    const [counter, inn] = townCards(["Pell's counter: gear, and buys gems", 'The Lamp: beds'], all);
-    expect(counter?.uses).toEqual([
-      { section: 'outfitter', label: 'Buy', name: "Buy at Pell's counter", reason: null },
-      { section: 'treasure', label: 'Sell', name: "Sell at Pell's counter", reason: null },
+  it('has a general card for each kind in a town whose author named no place', () => {
+    const cards = townCards({ town_offered_services: [], town_service_kinds: KINDS });
+    expect(cards.map(({ name, description, verb }) => [name, description, verb])).toEqual([
+      ['Outfitter', '', 'Buy'],
+      ['Treasure buyer', '', 'Sell'],
+      ['Money changer', '', 'Exchange'],
+      ['Temple', '', 'Heal'],
+      ['Hiring hall', '', 'Hire'],
     ]);
-    expect(inn?.uses).toEqual([{ section: 'rest', label: 'Visit', name: 'Visit The Lamp', reason: null }]);
   });
 
-  it('matches a line about people for hire before any other place', () => {
-    const line = 'The notice board: hirelings and help wanted, by the market';
-    expect(sectionsOf(line)).toEqual(['retainers']);
-    const cards = townCards([line, "Ostler's store: gear"], {
-      outfitter: true,
-      temple: false,
-      treasure: false,
-      rest: false,
-      retainers: true,
-      reasons: none,
+  it('heads a page with the card that opened it, or with the first place that does its job', () => {
+    const cards = townCards({
+      town_offered_services: [
+        place('temple', 'Chapel of the Reed'),
+        place('outfitter', "Pell's counter"),
+        place('temple', 'Shrine of the Heron'),
+      ],
+      town_service_kinds: ['outfitter', 'temple'],
     });
-    expect(cards.map((card) => [card.name, card.section])).toEqual([
-      ['The notice board', 'retainers'],
-      ["Ostler's store", 'outfitter'],
-    ]);
+    expect(pageTitle(cards, 'temple', 2)).toBe('Shrine of the Heron');
+    expect(pageTitle(cards, 'temple')).toBe('Chapel of the Reed');
+    // The card belongs to another page, or to another town.
+    expect(pageTitle(cards, 'temple', 1)).toBe('Chapel of the Reed');
+    expect(pageTitle(cards, 'temple', 9)).toBe('Chapel of the Reed');
+    expect(pageTitle(cards, 'retainers')).toBe('Retainers');
+  });
+
+  it("puts the author's list of services under the town's description, as text", () => {
+    const well = 'The well. Nobody drinks from it after dark.';
+    expect(townText('Marl End is small.', [well, 'The Lamp: beds'])).toBe(
+      `Marl End is small.\n\n${well}\n\nThe Lamp: beds`,
+    );
+    expect(townText('', ['', 'The Lamp: beds'])).toBe('The Lamp: beds');
   });
 });

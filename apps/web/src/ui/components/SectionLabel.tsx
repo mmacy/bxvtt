@@ -13,6 +13,8 @@ export interface SectionLabelProps {
   level?: 2 | 3 | 4 | 'none';
   /** "paper" sets the label in rubric red, for sections of a sheet or handout. */
   tone?: 'chrome' | 'paper';
+  /** The heading's ID, for a section that it labels. */
+  id?: string;
   className?: string;
 }
 
@@ -26,12 +28,13 @@ export function SectionLabel({
   actions,
   level = 3,
   tone = 'chrome',
+  id,
   className,
 }: SectionLabelProps) {
   const Tag = level === 'none' ? 'p' : (`h${level}` as const);
   return (
     <div className={cx(styles.row, className)}>
-      <Tag className={cx(styles.label, styles[tone])}>
+      <Tag id={id} className={cx(styles.label, styles[tone])}>
         {children}
         {count !== undefined && <span className={styles.count}>{count}</span>}
       </Tag>

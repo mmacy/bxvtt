@@ -4,4 +4,5 @@ export { ScenePanel } from './ScenePanel';
 export { messageDuration, useMapFeedback, useMessageLife } from './feedback';
 export { mapCanvas } from './mapFocus';
 export { outcomeText } from './useExploreSend';
+export { TownPeople } from './TownPeople';
 export { PlaceNewsAnnouncer, RoomBlock } from './RoomBlock';

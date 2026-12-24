@@ -350,7 +350,12 @@ describe.each([
 
   /** Reads about someone in the town, asks them something, and tries an act that the party can't pay for. */
   const askTheMiller = async (tableId: string): Promise<void> => {
-    const miller = (await alice.client.getGame(tableId)).view.town_features[0];
+    const { town_features: people, town_offered_services: places } = (await alice.client.getGame(tableId))
+      .view;
+    const [miller] = people;
+    // The second place in the town waits for a flag, so nobody hears of it.
+    expect(people.map((person) => person.description)).toEqual(['The miller sits on a sack.']);
+    expect(places.map((place) => place.name)).toEqual(['The chandler', 'The green']);
     // The third act waits for a flag, so nobody hears of it.
     expect(miller?.uses.map((use) => use.label)).toEqual(['Ask about the mill', 'Buy the mill']);
     const use = (index: number) => ({

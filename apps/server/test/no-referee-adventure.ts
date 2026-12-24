@@ -284,6 +284,14 @@ export function markedAdventure(goblin: Record<string, unknown>): string {
             },
           ],
         },
+        {
+          id: secret('FeatureSpec-id'),
+          kind: 'custom',
+          // Nobody hears of a place before it is in the town.
+          description: secret('FeatureSpec-description'),
+          shown_when: [flagIs],
+          use: { label: secret('FeatureUseSpec-label'), turns: 0 },
+        },
       ],
       retainers: {
         // As many applicants as there are candidates.

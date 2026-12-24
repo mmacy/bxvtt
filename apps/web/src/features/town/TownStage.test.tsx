@@ -9,15 +9,19 @@ import { useGameMode } from '@/app';
 import { resetDungeonCache, useSquareOnArrival } from './hooks';
 import {
   accepted,
+  allowExchange,
+  allowRetainers,
   givePurse,
   giveValuables,
   makeCaster,
+  offer,
   partyWithPackItem,
   refused,
   stubCatalog,
 } from './testKit';
 import { useTableUi } from '@/app';
 import { ActionBar } from '@/ui';
+import { TownPeople } from '@/features/explore';
 import { TownActions } from './TownActions';
 import { TownStage } from './TownStage';
 import { useTownUi } from './townUi';
@@ -70,24 +74,60 @@ function servicesCard(): HTMLElement {
   return card;
 }
 
-/** The accessible names of the fixture town's **Visit** buttons, by the page each opens. */
-const VISIT = {
-  outfitter: "Visit Ostler's store",
-  temple: 'Visit Temple of the Lantern',
-  treasure: 'Visit Widow Marl, moneychanger',
-  rest: 'Visit The Smoked Eel',
+/** The accessible names of the general cards' buttons. */
+const CARD = {
+  outfitter: 'Buy at Outfitter',
+  treasure: 'Sell at Treasure buyer',
+  exchange: 'Exchange at Money changer',
+  temple: 'Heal at Temple',
+  hire: 'Hire at Hiring hall',
 } as const;
 
-/** The accessible names of the **Visit** buttons on the square, in order. */
-function visitNames(): string[] {
+/** The accessible names of the buttons of the places in town, in order. */
+function cardNames(): string[] {
   return screen
-    .queryAllByRole('button', { name: /^Visit / })
+    .queryAllByRole('button', { name: / at / })
     .map((button) => button.getAttribute('aria-label') ?? '');
+}
+
+/** Puts a person with two uses and some gulls in the town. */
+function withPeople(snapshot: Snapshot): void {
+  if (!snapshot.game) throw new Error('No game.');
+  const feature = { kind: 'custom', cell: null, area_id: null, trap_state: null, emptied: false };
+  const use = { rejections: [], member_rejections: {}, price: null };
+  snapshot.game.view.town_features = [
+    {
+      ...feature,
+      id: 'feature:1',
+      description: 'The harbourmaster counts boats.',
+      uses: [
+        { ...use, id: 'use:1', label: 'Ask about the boats' },
+        {
+          ...use,
+          id: 'use:2',
+          label: 'Pay for the key',
+          price: { value_cp: 250, items: [] },
+          rejections: [
+            { code: 'exploration.feature.cannot_pay', params: { refusal: 'She laughs at the purse.' } },
+          ],
+        },
+      ],
+    },
+    { ...feature, id: 'feature:2', description: 'Gulls stand on the wall.', uses: [] },
+  ] as unknown as GameState['view']['town_features'];
+  snapshot.game.commands.push({
+    command_type: 'use_feature',
+    kind: 'play',
+    class: 'party',
+    member_field: null,
+  } as GameState['commands'][number]);
 }
 
 /** Lists the town's shortcuts by label, as the shortcut help does. */
 function TownShortcutList() {
-  const shortcuts = useRegisteredShortcuts().filter((shortcut) => shortcut.group === 'Town');
+  const shortcuts = useRegisteredShortcuts().filter(
+    (shortcut) => shortcut.group === 'Town' && shortcut.enabled !== false,
+  );
   return (
     <ul aria-label="Town shortcuts">
       {shortcuts.map((shortcut) => (
@@ -110,7 +150,7 @@ describe('the town square', () => {
 
   it('shows the town and what it offers in one column, and nothing that another part of the screen has', () => {
     setup();
-    expect(screen.getByRole('heading', { name: "Ostler's store" })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Outfitter' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Set out' })).toBeInTheDocument();
     for (const name of ['Quests and journal', 'Recently in town', 'Leave town'])
       expect(screen.queryByRole('heading', { name })).not.toBeInTheDocument();
@@ -118,132 +158,153 @@ describe('the town square', () => {
     expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
   });
 
-  it('gives each line of the text a card with a Visit button named after the place', async () => {
-    const { user } = setup();
+  it('has a general card for each kind of service in a town whose author named no place', async () => {
+    const snapshot = fixtureSnapshot('town', 'player');
+    allowExchange(snapshot);
+    allowRetainers(snapshot);
+    const { user } = setup(snapshot);
+    expect(cardNames()).toEqual([CARD.outfitter, CARD.treasure, CARD.exchange, CARD.temple, CARD.hire]);
     const card = servicesCard();
-    expect(within(card).queryByText(/places$/)).not.toBeInTheDocument();
-    expect(visitNames()).toEqual([VISIT.outfitter, VISIT.temple, VISIT.treasure, VISIT.rest]);
-    expect(within(card).getByRole('button', { name: VISIT.outfitter })).toHaveTextContent('Visit');
+    expect(within(card).getByRole('button', { name: CARD.temple })).toHaveTextContent('Heal');
+    expect(within(card).queryAllByText(/\./)).toEqual([]);
     // The page is headed by the card's name and takes focus. Its Town square button returns focus to the card.
-    await user.click(within(card).getByRole('button', { name: VISIT.rest }));
-    expect(screen.getByRole('heading', { level: 2, name: 'The Smoked Eel' })).toHaveFocus();
+    await user.click(within(card).getByRole('button', { name: CARD.temple }));
+    expect(screen.getByRole('heading', { level: 2, name: 'Temple' })).toHaveFocus();
     expect(screen.queryByRole('heading', { name: 'Town services' })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Back to the town square' }));
-    expect(screen.getByRole('button', { name: VISIT.rest })).toHaveFocus();
+    expect(screen.getByRole('button', { name: CARD.temple })).toHaveFocus();
     expect(screen.queryByRole('button', { name: 'Back to the town square' })).not.toBeInTheDocument();
   });
 
-  it('shows a card for each service the party can use when the text names no place', async () => {
+  it("has the author's places with their names and texts, and each opens its page under its own name", async () => {
     const snapshot = fixtureSnapshot('town', 'player');
-    if (!snapshot.game) throw new Error('No game.');
-    snapshot.game.view.town_services = [];
+    offer(snapshot, [
+      { kind: 'temple', name: 'Chapel of the Reed', description: 'A bell and a cold floor.' },
+      { kind: 'outfitter', name: "Pell's counter", description: '' },
+      { kind: 'temple', name: 'Shrine of the Heron', description: '' },
+    ]);
     const { user } = setup(snapshot);
-    expect(visitNames()).toEqual([
-      'Visit the outfitter',
+    expect(cardNames()).toEqual([
+      'Heal at Chapel of the Reed',
+      "Buy at Pell's counter",
+      'Heal at Shrine of the Heron',
+    ]);
+    expect(within(servicesCard()).getByText('A bell and a cold floor.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Heal at Shrine of the Heron' }));
+    expect(screen.getByRole('heading', { level: 2, name: 'Shrine of the Heron' })).toHaveFocus();
+    await user.click(screen.getByRole('button', { name: 'Back to the town square' }));
+    expect(screen.getByRole('button', { name: 'Heal at Shrine of the Heron' })).toHaveFocus();
+  });
+
+  it('has no control for a kind of service that the town lacks', () => {
+    const snapshot = fixtureSnapshot('town', 'player');
+    allowExchange(snapshot);
+    const game = allowRetainers(snapshot);
+    offer(snapshot, [{ kind: 'temple', name: 'Chapel of the Reed', description: '' }]);
+    givePurse(snapshot, 'Wren', { cp: 9000 });
+    giveValuables(snapshot, 'Wren', [{ id: 'valuable-0001', kind: 'gem', name: 'agate', value: 50 }]);
+    game.view.town_healing_funds_gp = 0;
+    renderWithTable(
+      <>
+        <ShortcutLayer />
+        <Town />
+        <TownShortcutList />
+      </>,
+      { snapshot, api: stubbed() },
+    );
+    expect(cardNames()).toEqual(['Heal at Chapel of the Reed']);
+    expect(screen.queryByRole('button', { name: 'Shop' })).not.toBeInTheDocument();
+    const shortcuts = within(screen.getByRole('list', { name: 'Town shortcuts' }));
+    expect(shortcuts.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
       'Visit the temple',
-      'Visit the treasure buyers',
       'Visit the inn',
+      'Set out for the dungeon',
     ]);
-    const card = servicesCard();
-    expect(within(card).getByRole('heading', { name: 'Inn' })).toBeInTheDocument();
-    expect(within(card).getByText('Rest')).toBeInTheDocument();
-    expect(within(card).getByText('Gold for gems and jewellery')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Visit the inn' }));
-    expect(screen.getByRole('heading', { level: 2, name: 'Inn' })).toHaveFocus();
+    act(() => useTownUi.getState().setSection('temple'));
+    expect(screen.queryByRole('button', { name: 'Sell treasure' })).not.toBeInTheDocument();
+    // A page of the town that a shortcut can't open doesn't open some other way.
+    act(() => useTownUi.getState().setSection('outfitter'));
+    expect(screen.getByText('Town services')).toBeInTheDocument();
+    // The party can still pay and dismiss its retainers, with nobody to look for.
+    act(() => useTownUi.getState().setSection('retainers'));
+    expect(screen.getByRole('heading', { level: 2, name: 'Retainers' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Look for retainers' })).not.toBeInTheDocument();
   });
 
-  it("offers every service the party can use when the town's text names only a smith", () => {
-    const snapshot = fixtureSnapshot('town', 'player');
-    if (!snapshot.game) throw new Error('No game.');
-    snapshot.game.view.town_services = ["Hob Tanner's smithy and store: weapons, armour, and gear"];
-    setup(snapshot);
-    expect(visitNames()).toEqual([
-      "Visit Hob Tanner's smithy and store",
-      'Visit the temple',
-      'Visit the treasure buyers',
-      'Visit the inn',
-    ]);
+  it("opens the exchange at the money changer's card, for any member the viewer orders who has coins", async () => {
+    const snapshot = fixtureSnapshot('town', 'referee');
+    allowExchange(snapshot);
+    for (const member of snapshot.game?.view.party ?? []) givePurse(snapshot, member.name, {});
+    givePurse(snapshot, 'Osric', { gp: 12 });
+    givePurse(snapshot, 'Wren', { sp: 40 });
+    const { user, api } = setup(snapshot);
+    await user.click(screen.getByRole('button', { name: CARD.exchange }));
+    const dialog = await screen.findByRole('dialog');
+    const members = within(within(dialog).getByRole('group', { name: 'Member' }));
+    await user.click(members.getByRole('button', { name: /^Osric.*12 gp$/ }));
+    expect(within(dialog).getByRole('spinbutton', { name: /^Gold/ })).toHaveValue('12');
+    await user.click(members.getByRole('button', { name: /^Wren.*40 sp$/ }));
+    api.sendCommand.mockResolvedValueOnce(accepted(snapshot.game as GameState, []));
+    await user.click(within(dialog).getByRole('button', { name: 'Exchange' }));
+    expect(api.sendCommand.mock.calls[0]?.[1]).toMatchObject({
+      command_type: 'exchange_coins',
+      coins: { sp: 40 },
+    });
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.getByRole('button', { name: CARD.exchange })).toHaveFocus();
   });
 
-  it('gives a shop that also buys gems a button for each, and focus goes back to the one that was used', async () => {
+  it("compares the cart's total with what the whole party can pay", async () => {
     const snapshot = fixtureSnapshot('town', 'player');
     if (!snapshot.game) throw new Error('No game.');
-    snapshot.game.view.town_services = [
-      "Pell's counter: rope, lamp oil, and other gear for sale, and the owner buys gems",
-    ];
+    snapshot.game.view.town_healing_funds_gp = 11;
     const { user } = setup(snapshot);
-    expect(visitNames()).toEqual(['Visit the temple', 'Visit the inn']);
-    expect(screen.getByRole('button', { name: "Buy at Pell's counter" })).toHaveTextContent('Buy');
-    await user.click(screen.getByRole('button', { name: "Sell at Pell's counter" }));
-    expect(screen.getByRole('heading', { level: 2, name: "Pell's counter" })).toHaveFocus();
-    expect(useTownUi.getState().section).toBe('treasure');
-    await user.click(screen.getByRole('button', { name: 'Back to the town square' }));
-    expect(screen.getByRole('button', { name: "Sell at Pell's counter" })).toHaveFocus();
+    await user.click(screen.getByRole('button', { name: CARD.outfitter }));
+    await user.click(await screen.findByRole('button', { name: 'Add Sword to the cart' }));
+    expect(screen.getByText('The party has 11 gp.')).toBeInTheDocument();
+    const buy = screen.getByRole('button', { name: 'Buy for Brenna' });
+    expect(buy).not.toHaveAttribute('aria-disabled', 'true');
+    await user.click(screen.getByRole('button', { name: 'Add Torches (6) to the cart' }));
+    await user.click(screen.getByRole('button', { name: 'Add one lot of torches' }));
+    expect(buy).toHaveAttribute('aria-disabled', 'true');
+    expect(buy).toHaveAccessibleDescription("The party doesn't have 12 gp.");
   });
 
-  it("keeps the card of a place it can't open with the reason, and gives a line about no place no card", () => {
+  it('lists the people of the town under its text, with their uses as buttons, and says what a use did', async () => {
     const snapshot = fixtureSnapshot('town', 'player');
-    if (!snapshot.game) throw new Error('No game.');
-    snapshot.game.view.town_services = [
-      "Hob Tanner's smithy and store: weapons, armour, and gear",
-      'Shrine of Saint Corvane: healing',
-      'Guild hall',
-    ];
-    snapshot.game.view.town_healing_prices = {};
-    setup(snapshot);
-    const card = servicesCard();
-    expect(within(card).queryByText('Guild hall')).not.toBeInTheDocument();
-    expect(visitNames()).toEqual([
-      "Visit Hob Tanner's smithy and store",
-      'Visit Shrine of Saint Corvane',
-      'Visit the treasure buyers',
-      'Visit the inn',
-    ]);
-    const shrine = within(card).getByRole('button', { name: 'Visit Shrine of Saint Corvane' });
-    expect(shrine).toHaveAttribute('aria-disabled', 'true');
-    expect(shrine).toHaveAccessibleDescription('Hollin Ferry has no temple that offers healing.');
+    withPeople(snapshot);
+    const api = stubbed();
+    const { user } = renderWithTable(<TownPeople />, { snapshot, api });
+    const people = screen.getByRole('region', { name: 'People and places' });
+    const [harbourmaster, gulls] = within(people).getAllByRole('listitem');
+    if (!harbourmaster || !gulls) throw new Error('No people.');
+    expect(
+      within(harbourmaster)
+        .getAllByRole('button')
+        .map((button) => button.textContent),
+    ).toEqual(['Ask about the boats', 'Pay for the key, 2 gp and 5 sp']);
+    const pay = within(harbourmaster).getByRole('button', { name: /^Pay for the key/ });
+    expect(pay).toHaveAttribute('aria-disabled', 'true');
+    expect(pay).toHaveAccessibleDescription(/She laughs at the purse\./);
+    expect(within(gulls).queryByRole('button')).not.toBeInTheDocument();
+    const game = snapshot.game as GameState;
+    // The answer takes the asked use away, and focus goes to the use that is left.
+    const [asked] = game.view.town_features;
+    const left = { ...asked, uses: asked?.uses.slice(1) ?? [] } as (typeof game.view.town_features)[number];
+    api.sendCommand.mockResolvedValueOnce(accepted(game, [], { town_features: [left] }));
+    await user.click(within(harbourmaster).getByRole('button', { name: 'Ask about the boats' }));
+    expect(api.sendCommand.mock.calls[0]?.[1]).toEqual({
+      command_type: 'use_feature',
+      feature_id: 'feature:1',
+      use_id: 'use:1',
+    });
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Pay for the key/ })).toHaveFocus());
   });
 
-  it("sets an author's sentences as text on the card and on the place's page, under the kind of place", async () => {
-    const snapshot = fixtureSnapshot('town', 'player');
-    if (!snapshot.game) throw new Error('No game.');
-    const loft = 'Rope and lamps hang from the beams. Ede sells gear at the hatch.';
-    snapshot.game.view.town_services = [loft];
-    const { user } = setup(snapshot);
-    const card = servicesCard();
-    expect(within(card).getByRole('heading', { name: 'Outfitter' })).toBeInTheDocument();
-    expect(within(card).getByText(loft, { selector: 'p' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Visit the outfitter' }));
-    expect(screen.getByRole('heading', { level: 2, name: 'Outfitter' })).toHaveFocus();
-    expect(screen.getByText(loft, { selector: 'p' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Back to the town square' }));
-    expect(screen.getByRole('button', { name: 'Visit the outfitter' })).toHaveFocus();
-  });
-
-  it('gives two temples a card each, and each opens the temple under its own name', async () => {
-    const snapshot = fixtureSnapshot('town', 'player');
-    if (!snapshot.game) throw new Error('No game.');
-    snapshot.game.view.town_services = ['Temple of the Lantern: healing', 'Shrine of the Shepherd: cures'];
-    const { user } = setup(snapshot);
-    expect(visitNames()).toEqual([
-      'Visit Temple of the Lantern',
-      'Visit Shrine of the Shepherd',
-      'Visit the outfitter',
-      'Visit the treasure buyers',
-      'Visit the inn',
-    ]);
-    await user.click(screen.getByRole('button', { name: 'Visit Shrine of the Shepherd' }));
-    expect(screen.getByRole('heading', { level: 2, name: 'Shrine of the Shepherd' })).toHaveFocus();
-    await user.click(screen.getByRole('button', { name: 'Back to the town square' }));
-    expect(screen.getByRole('button', { name: 'Visit Shrine of the Shepherd' })).toHaveFocus();
-    await user.click(screen.getByRole('button', { name: 'Visit Temple of the Lantern' }));
-    expect(screen.getByRole('heading', { level: 2, name: 'Temple of the Lantern' })).toHaveFocus();
-  });
-
-  it("heads a page with the town's own name when the stored card name belongs to another town", () => {
-    useTownUi.getState().setSection('temple', 'Chapel of the Drowned', 1);
+  it("heads a page with the town's own name when the stored card belongs to another town", () => {
+    useTownUi.getState().setSection('temple', 7);
     setup();
-    expect(screen.getByRole('heading', { level: 2, name: 'Temple of the Lantern' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Temple' })).toBeInTheDocument();
   });
 
   it('leaves focus in the dock when a page closes and reopens because its service changed', async () => {
@@ -262,14 +323,14 @@ describe('the town square', () => {
       act(() => {
         store.setState((state) => (state.game ? { game: { ...state.game, commands: next } } : {}));
       });
-    await user.click(screen.getByRole('button', { name: VISIT.temple }));
+    await user.click(screen.getByRole('button', { name: CARD.temple }));
     const send = screen.getByRole('button', { name: 'Send' });
     send.focus();
     setCommands(commands.filter((command) => command.command_type !== 'purchase_healing'));
     expect(screen.getByRole('heading', { name: 'Town services' })).toBeInTheDocument();
     expect(send).toHaveFocus();
     setCommands(commands);
-    expect(screen.getByRole('heading', { level: 2, name: 'Temple of the Lantern' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Temple' })).toBeInTheDocument();
     expect(send).toHaveFocus();
   });
 
@@ -280,8 +341,8 @@ describe('the town square', () => {
       (command) => command.command_type !== 'purchase_equipment' && command.command_type !== 'sell_treasure',
     );
     setup(snapshot);
-    expect(screen.getByRole('button', { name: VISIT.temple })).toBeEnabled();
-    for (const name of [VISIT.outfitter, VISIT.treasure]) {
+    expect(screen.getByRole('button', { name: CARD.temple })).toBeEnabled();
+    for (const name of [CARD.outfitter, CARD.treasure]) {
       expect(screen.getByRole('button', { name })).toHaveAttribute('aria-disabled', 'true');
     }
   });
@@ -357,9 +418,7 @@ describe('leaving town', () => {
     expect(within(dialog).getByText('Rations')).toBeInTheDocument();
     expect(within(dialog).getByText('Waterskin')).toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: 'Go to the outfitter' }));
-    await waitFor(() =>
-      expect(screen.getByRole('heading', { level: 2, name: "Ostler's store" })).toHaveFocus(),
-    );
+    await waitFor(() => expect(screen.getByRole('heading', { level: 2, name: 'Outfitter' })).toHaveFocus());
   });
 
   it('with the hunger rule off, keeps the rations line and adds no waterskin line', async () => {
@@ -477,7 +536,7 @@ describe('the outfitter', () => {
     const snapshot = fixtureSnapshot('town', 'player');
     for (const member of snapshot.game?.view.party ?? []) givePurse(snapshot, member.name, { pp: 22 });
     const { user } = setup(snapshot);
-    await user.click(screen.getByRole('button', { name: VISIT.outfitter }));
+    await user.click(screen.getByRole('button', { name: CARD.outfitter }));
     const shopping = await screen.findByRole('group', { name: 'Shopping for' });
     const [first] = within(shopping).getAllByRole('button');
     expect(first).toHaveTextContent('22 pp');
@@ -488,7 +547,7 @@ describe('the outfitter', () => {
     const { api, user, store } = setup();
     const game = store.getState().game;
     if (!game) throw new Error('No game.');
-    await user.click(screen.getByRole('button', { name: VISIT.outfitter }));
+    await user.click(screen.getByRole('button', { name: CARD.outfitter }));
     expect(await screen.findByRole('button', { name: 'Add Torches (6) to the cart' })).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Add Torches (6) to the cart' }));
@@ -554,7 +613,7 @@ describe('the outfitter', () => {
     const { api, user, store } = setup();
     const game = store.getState().game;
     if (!game) throw new Error('No game.');
-    await user.click(screen.getByRole('button', { name: VISIT.outfitter }));
+    await user.click(screen.getByRole('button', { name: CARD.outfitter }));
     await user.click(await screen.findByRole('button', { name: 'Add Leather to the cart' }));
     api.sendCommand.mockResolvedValue(refused(game, 'items.purchase.insufficient_funds', { cost_gp: 20 }));
     await user.click(screen.getByRole('button', { name: 'Buy for Brenna' }));
@@ -564,7 +623,7 @@ describe('the outfitter', () => {
 
   it('copies one cart to the other members the viewer shops for, and shops for each in turn', async () => {
     const { user } = setup();
-    await user.click(screen.getByRole('button', { name: VISIT.outfitter }));
+    await user.click(screen.getByRole('button', { name: CARD.outfitter }));
     await user.click(await screen.findByRole('button', { name: 'Add Rope (50’) to the cart' }));
     await user.click(screen.getByRole('button', { name: 'Copy to your other characters' }));
     expect(useTownUi.getState().carts['character-0002']).toEqual({ rope: 1 });
@@ -573,12 +632,12 @@ describe('the outfitter', () => {
 
   it('keeps each cart while the viewer visits another part of town', async () => {
     const { user } = setup();
-    await user.click(screen.getByRole('button', { name: VISIT.outfitter }));
+    await user.click(screen.getByRole('button', { name: CARD.outfitter }));
     await user.click(await screen.findByRole('button', { name: 'Add Rope (50’) to the cart' }));
     await user.click(screen.getByRole('button', { name: 'Back to the town square' }));
-    await user.click(screen.getByRole('button', { name: VISIT.temple }));
+    await user.click(screen.getByRole('button', { name: CARD.temple }));
     await user.click(screen.getByRole('button', { name: 'Back to the town square' }));
-    await user.click(screen.getByRole('button', { name: VISIT.outfitter }));
+    await user.click(screen.getByRole('button', { name: CARD.outfitter }));
     expect(await screen.findByRole('list', { name: 'Cart' })).toHaveTextContent('Rope (50’)');
   });
 
@@ -590,7 +649,7 @@ describe('the outfitter', () => {
     api.sendCommand
       .mockResolvedValueOnce(accepted(game))
       .mockResolvedValueOnce(refused(game, 'items.purchase.insufficient_funds', { cost_gp: 20 }));
-    await user.click(screen.getByRole('button', { name: VISIT.outfitter }));
+    await user.click(screen.getByRole('button', { name: CARD.outfitter }));
     await user.click(await screen.findByRole('button', { name: 'Add Rope (50’) to the cart' }));
     await user.click(screen.getByRole('button', { name: 'Copy to your other characters' }));
     await user.click(screen.getByRole('button', { name: /^Buy all carts/ }));
@@ -603,7 +662,7 @@ describe('the outfitter', () => {
     const { api, user, store } = setup();
     const game = store.getState().game;
     if (!game) throw new Error('No game.');
-    await user.click(screen.getByRole('button', { name: VISIT.outfitter }));
+    await user.click(screen.getByRole('button', { name: CARD.outfitter }));
     await user.click(await screen.findByRole('button', { name: 'Add Rope (50’) to the cart' }));
     await user.click(screen.getByRole('button', { name: 'Copy to your other characters' }));
     // Brenna's rope takes coins from Wren too, and then the party can't pay for Wren's.
@@ -627,7 +686,7 @@ describe('the outfitter', () => {
     osric.conditions = ['dead'];
     osric.current_hp = 0;
     const { user } = setup(snapshot);
-    await user.click(screen.getByRole('button', { name: VISIT.outfitter }));
+    await user.click(screen.getByRole('button', { name: CARD.outfitter }));
     await user.click(await screen.findByRole('button', { name: 'Add Rope (50’) to the cart' }));
     await user.click(screen.getByRole('button', { name: 'Copy to your other characters' }));
     expect(screen.getByText('Skips Osric, who is dead.')).toBeInTheDocument();
@@ -643,7 +702,7 @@ describe('the outfitter', () => {
     // The store keeps the choice from before the member died.
     useTownUi.getState().setBuyerId(brenna.id);
     const { user } = setup(snapshot);
-    await user.click(screen.getByRole('button', { name: VISIT.outfitter }));
+    await user.click(screen.getByRole('button', { name: CARD.outfitter }));
     const group = await screen.findByRole('group', { name: 'Shopping for' });
     const dead = within(group).getByRole('button', { name: /^Brenna,/ });
     expect(dead).toHaveAttribute('aria-disabled', 'true');
@@ -664,7 +723,7 @@ describe('the outfitter', () => {
         character_id: id,
         item_ids: ['rope'],
       });
-    await user.click(screen.getByRole('button', { name: VISIT.outfitter }));
+    await user.click(screen.getByRole('button', { name: CARD.outfitter }));
     await user.click(await screen.findByRole('button', { name: 'Add Rope (50’) to the cart' }));
     api.sendCommand.mockResolvedValue(refused(game, 'items.purchase.insufficient_funds', { cost_gp: 1 }));
     await user.click(screen.getByRole('button', { name: 'Buy for Brenna' }));
@@ -689,7 +748,7 @@ describe('the outfitter', () => {
 
   it('keeps focus on the item as it goes into the cart and comes out again', async () => {
     const { user } = setup();
-    await user.click(screen.getByRole('button', { name: VISIT.outfitter }));
+    await user.click(screen.getByRole('button', { name: CARD.outfitter }));
     await user.click(await screen.findByRole('button', { name: 'Add Sword to the cart' }));
     expect(screen.getByRole('button', { name: 'Add one sword' })).toHaveFocus();
     await user.click(screen.getByRole('button', { name: 'Remove one sword' }));
@@ -698,7 +757,7 @@ describe('the outfitter', () => {
 
   it("offers only the viewer's own members as buyers", async () => {
     const { user } = setup();
-    await user.click(screen.getByRole('button', { name: VISIT.outfitter }));
+    await user.click(screen.getByRole('button', { name: CARD.outfitter }));
     const group = await screen.findByRole('group', { name: 'Shopping for' });
     expect(
       within(group)
@@ -709,7 +768,7 @@ describe('the outfitter', () => {
 
   it('filters by search and type', async () => {
     const { user } = setup();
-    await user.click(screen.getByRole('button', { name: VISIT.outfitter }));
+    await user.click(screen.getByRole('button', { name: CARD.outfitter }));
     await screen.findByRole('button', { name: 'Add Sword to the cart' });
     expect(screen.getByRole('button', { name: /^Sword, 1d8, melee, show details$/ })).toBeInTheDocument();
     await user.type(screen.getByRole('searchbox', { name: 'Search equipment' }), 'rope');
@@ -732,7 +791,7 @@ describe('the temple', () => {
     const snapshot = fixtureSnapshot('town', 'referee');
     hurtParty(snapshot);
     const { user } = setup(snapshot);
-    await user.click(screen.getByRole('button', { name: VISIT.temple }));
+    await user.click(screen.getByRole('button', { name: CARD.temple }));
     const group = await screen.findByRole('group', { name: 'Patient' });
     expect(
       within(group)
@@ -749,7 +808,7 @@ describe('the temple', () => {
     const { api, user, store } = setup(snapshot);
     const game = store.getState().game;
     if (!game) throw new Error('No game.');
-    await user.click(screen.getByRole('button', { name: VISIT.temple }));
+    await user.click(screen.getByRole('button', { name: CARD.temple }));
     api.sendCommand.mockResolvedValue(
       accepted(game, [
         event({
@@ -782,7 +841,7 @@ describe('the temple', () => {
     const snapshot = fixtureSnapshot('town', 'player');
     hurtParty(snapshot);
     const { user } = setup(snapshot);
-    await user.click(screen.getByRole('button', { name: VISIT.temple }));
+    await user.click(screen.getByRole('button', { name: CARD.temple }));
     await user.click(await screen.findByRole('button', { name: /^Osric/ }));
     const button = screen.getByRole('button', { name: 'Buy raise dead for Osric' });
     expect(button).toHaveAttribute('aria-disabled', 'true');
@@ -802,8 +861,8 @@ describe('the treasure buyers', () => {
     const { api, user, store } = setup(snapshot);
     const game = store.getState().game;
     if (!game) throw new Error('No game.');
-    await user.click(screen.getByRole('button', { name: VISIT.treasure }));
-    expect(await screen.findByText('Widow Marl, moneychanger')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: CARD.treasure }));
+    expect(await screen.findByText('Treasure buyer')).toBeInTheDocument();
     await user.click(screen.getByRole('checkbox', { name: "The abbot's seal ring" }));
     expect(screen.getByText('1 for 900 gp')).toBeInTheDocument();
     expect(screen.getByText('2 for 1,000 gp')).toBeInTheDocument();
@@ -831,7 +890,7 @@ describe('the treasure buyers', () => {
 
   it('says so when nobody carries treasure', async () => {
     const { user } = setup();
-    await user.click(screen.getByRole('button', { name: VISIT.treasure }));
+    await user.click(screen.getByRole('button', { name: CARD.treasure }));
     expect(await screen.findByText('No gems or jewellery to sell')).toBeInTheDocument();
   });
 });
@@ -847,7 +906,7 @@ describe('rest and preparation', () => {
     api.rules.mockImplementation(async () => {
       throw new Error('not stubbed');
     });
-    await user.click(screen.getByRole('button', { name: VISIT.rest }));
+    act(() => useTownUi.getState().setSection('rest'));
     api.sendCommand.mockResolvedValue(
       accepted(game, [event({ event_type: 'rested', code: 'exploration.rest.rested', kind: 'night' })], {
         clock_rounds: 2880,
@@ -867,8 +926,8 @@ describe('rest and preparation', () => {
   });
 
   it('names each rest by what it is for, without a length that bxapi does not state', async () => {
-    const { user } = setup();
-    await user.click(screen.getByRole('button', { name: VISIT.rest }));
+    setup();
+    act(() => useTownUi.getState().setSection('rest'));
     expect(await screen.findByText('Spell casters can prepare spells.')).toBeInTheDocument();
     expect(
       screen.getByText('Spell casters can prepare spells. The party recovers hit points.'),
@@ -878,8 +937,8 @@ describe('rest and preparation', () => {
   });
 
   it('offers no spells to a 1st-level cleric, whose spell levels have no slots yet', async () => {
-    const { user } = setup();
-    await user.click(screen.getByRole('button', { name: VISIT.rest }));
+    setup();
+    act(() => useTownUi.getState().setSection('rest'));
     expect(await screen.findByRole('button', { name: 'Open sheet for Osric' })).toBeInTheDocument();
     expect(screen.queryByText(/none memorized/)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Open spells/ })).not.toBeInTheDocument();
@@ -887,7 +946,7 @@ describe('rest and preparation', () => {
 
   it('opens the character sheet from the party list', async () => {
     const { user } = setup();
-    await user.click(screen.getByRole('button', { name: VISIT.rest }));
+    act(() => useTownUi.getState().setSection('rest'));
     await user.click(screen.getByRole('button', { name: 'Open sheet for Wren' }));
     const { useTableUi } = await import('@/app');
     expect(useTableUi.getState().sheetMemberId).toBe('character-0002');
@@ -899,7 +958,7 @@ describe('the rest panel caster line', () => {
     const snapshot = fixtureSnapshot('town', 'player');
     makeCaster(snapshot, 'Tamsin', 'magic_user', { book: 1, className: 'Magic-User' });
     const { user } = setup(snapshot);
-    await user.click(screen.getByRole('button', { name: VISIT.rest }));
+    act(() => useTownUi.getState().setSection('rest'));
     expect(
       await screen.findByText('Level 1 Magic-User, 1 in spell book, none memorized'),
     ).toBeInTheDocument();
@@ -929,7 +988,7 @@ describe('shortcuts', () => {
     expect(within(screen.getByRole('list', { name: 'Town shortcuts' })).getAllByRole('listitem')).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ textContent: 'Visit the store' }),
-        expect.objectContaining({ textContent: 'Visit the moneychanger' }),
+        expect.objectContaining({ textContent: 'Visit the treasure buyer' }),
         expect.objectContaining({ textContent: 'Visit the inn' }),
       ]),
     );
@@ -937,14 +996,14 @@ describe('shortcuts', () => {
     expect(screen.getByRole('heading', { name: 'Town services' })).toBeInTheDocument();
     // A shortcut opens the page under the name the town's text gives the place.
     await user.keyboard('m');
-    expect(screen.getByRole('heading', { level: 2, name: 'Widow Marl, moneychanger' })).toHaveFocus();
+    expect(screen.getByRole('heading', { level: 2, name: 'Treasure buyer' })).toHaveFocus();
     await user.keyboard('{Shift>}r{/Shift}');
-    expect(screen.getByRole('heading', { level: 2, name: 'The Smoked Eel' })).toHaveFocus();
+    expect(screen.getByRole('heading', { level: 2, name: 'Inn' })).toHaveFocus();
     // No card opened the page, so focus returns to the Town services heading.
     await user.click(screen.getByRole('button', { name: 'Back to the town square' }));
     expect(screen.getByRole('heading', { name: 'Town services' })).toHaveFocus();
     await user.keyboard('o');
-    expect(screen.getByRole('heading', { level: 2, name: "Ostler's store" })).toHaveFocus();
+    expect(screen.getByRole('heading', { level: 2, name: 'Outfitter' })).toHaveFocus();
     await user.keyboard('g');
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
   });
@@ -1040,7 +1099,7 @@ describe('the temple and what the party can pay', () => {
     view.town_healing_prices = { ...view.town_healing_prices, cure_disease: 0 };
     view.town_healing_funds_gp = 150;
     const { api, user } = setup(snapshot);
-    await user.click(screen.getByRole('button', { name: VISIT.temple }));
+    await user.click(screen.getByRole('button', { name: CARD.temple }));
     const dear = buy('raise dead');
     expect(dear).toHaveAttribute('aria-disabled', 'true');
     expect(dear).toHaveAccessibleDescription('The party has 150 gp.');
@@ -1060,7 +1119,7 @@ describe('the temple and what the party can pay', () => {
     if (!view) throw new Error('No view.');
     view.town_healing_funds_gp = null;
     const { user } = setup(snapshot);
-    await user.click(screen.getByRole('button', { name: VISIT.temple }));
+    await user.click(screen.getByRole('button', { name: CARD.temple }));
     expect(buy('raise dead')).not.toHaveAttribute('aria-disabled');
   });
 });
@@ -1131,7 +1190,7 @@ describe('the temple and what the engine would refuse', () => {
   it('lists the services in one order for everyone, and disables what would do nothing with the reason', async () => {
     const { snapshot } = withAnswers();
     const { user } = setup(snapshot);
-    await user.click(screen.getByRole('button', { name: VISIT.temple }));
+    await user.click(screen.getByRole('button', { name: CARD.temple }));
     await user.click(await screen.findByRole('button', { name: /^Brenna/ }));
     const names = screen
       .getAllByRole('button', { name: /^Buy .* for Brenna$/ })
@@ -1163,7 +1222,7 @@ describe('the temple and what the engine would refuse', () => {
     const game = store.getState().game;
     if (!game) throw new Error('No game.');
     api.sendCommand.mockResolvedValue(accepted(game, []));
-    await user.click(screen.getByRole('button', { name: VISIT.temple }));
+    await user.click(screen.getByRole('button', { name: CARD.temple }));
     await user.click(await screen.findByRole('button', { name: /^Osric/ }));
     expect(screen.queryByText(/Cleric level/)).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Buy raise dead for Osric' }));
@@ -1182,7 +1241,7 @@ describe('the temple and what the engine would refuse', () => {
     const game = store.getState().game;
     if (!game) throw new Error('No game.');
     api.sendCommand.mockResolvedValue(accepted(game, []));
-    await user.click(screen.getByRole('button', { name: VISIT.temple }));
+    await user.click(screen.getByRole('button', { name: CARD.temple }));
     await user.click(await screen.findByRole('button', { name: /^Wren/ }));
     await user.click(screen.getByRole('button', { name: 'Buy cure paralysis for Wren' }));
     await waitFor(() =>
@@ -1213,7 +1272,7 @@ describe('the temple and a dead member in a stored view', () => {
 
   it('names the button "Osric, yours, dead" for the referee who plays him', async () => {
     const { user } = setup(withDeadOsric());
-    await user.click(screen.getByRole('button', { name: VISIT.temple }));
+    await user.click(screen.getByRole('button', { name: CARD.temple }));
     const group = await screen.findByRole('group', { name: 'Patient' });
     expect(within(group).getByRole('button', { name: 'Osric, yours, dead' })).toBeInTheDocument();
     expect(within(group).getByRole('button', { name: /^Brenna, \d+ of \d+ hp$/ })).toBeInTheDocument();
@@ -1233,7 +1292,7 @@ describe('the temple and a dead member in a stored view', () => {
         reason: 'dead',
       }),
     );
-    await user.click(screen.getByRole('button', { name: VISIT.temple }));
+    await user.click(screen.getByRole('button', { name: CARD.temple }));
     await user.click(await screen.findByRole('button', { name: /^Osric/ }));
     await user.click(screen.getByRole('button', { name: 'Buy cure light wounds for Osric' }));
     expect(await screen.findByText("Couldn't treat Osric")).toBeInTheDocument();
@@ -1265,7 +1324,7 @@ describe('member choosers name what they show', () => {
     tamsin.conditions = ['poisoned'];
     tamsin.current_hp = 2;
     const { user } = setup(snapshot);
-    await user.click(screen.getByRole('button', { name: VISIT.temple }));
+    await user.click(screen.getByRole('button', { name: CARD.temple }));
     const temple = await screen.findByRole('group', { name: 'Patient' });
     for (const button of chooserButtons(temple)) {
       expect(words(button.getAttribute('aria-label') ?? '')).toContain(words(button.textContent ?? ''));
@@ -1274,7 +1333,7 @@ describe('member choosers name what they show', () => {
       'Osric, yours, dead',
     );
     await user.click(screen.getByRole('button', { name: 'Back to the town square' }));
-    await user.click(screen.getByRole('button', { name: VISIT.outfitter }));
+    await user.click(screen.getByRole('button', { name: CARD.outfitter }));
     const shopping = await screen.findByRole('group', { name: 'Shopping for' });
     await user.click(await screen.findByRole('button', { name: 'Add Rope (50’) to the cart' }));
     for (const button of chooserButtons(shopping)) {
@@ -1288,7 +1347,7 @@ describe('town tokens', () => {
   it("wear the color of the player in the member's seat", async () => {
     const snapshot = fixtureSnapshot('town', 'player');
     const { user } = setup(snapshot);
-    await user.click(screen.getByRole('button', { name: VISIT.temple }));
+    await user.click(screen.getByRole('button', { name: CARD.temple }));
     const sam = snapshot.table.members.find((member) => member.name === 'Sam');
     const ruth = snapshot.table.members.find((member) => member.name === 'Ruth');
     if (!sam || !ruth) throw new Error('The fixture table changed.');
@@ -1312,7 +1371,7 @@ describe('town tokens', () => {
 describe('which characters are yours', () => {
   it("marks Sam's members as yours in the temple chooser", async () => {
     const { user } = setup(fixtureSnapshot('town', 'player'));
-    await user.click(screen.getByRole('button', { name: VISIT.temple }));
+    await user.click(screen.getByRole('button', { name: CARD.temple }));
     const group = await screen.findByRole('group', { name: 'Patient' });
     expect(within(group).getByRole('button', { name: /^Wren, yours, / })).toBeInTheDocument();
     expect(within(group).getByRole('button', { name: /^Osric, / })).not.toHaveAccessibleName(/yours/);
@@ -1329,7 +1388,7 @@ describe('returning to town', () => {
     const api = createFakeApi();
     stubCatalog(api, ADVENTURES);
     const { store } = renderWithTable(<Host />, { snapshot: fixtureSnapshot('town', 'player'), api });
-    act(() => useTownUi.getState().setSection('outfitter', "Ostler's store", 0));
+    act(() => useTownUi.getState().setSection('outfitter', 0));
     expect(await screen.findByRole('button', { name: 'Back to the town square' })).toBeInTheDocument();
     // Someone else sets out while the viewer has the dialog open.
     act(() => useTownUi.getState().setLeaveOpen(true));
@@ -1337,7 +1396,7 @@ describe('returning to town', () => {
     act(() => store.getState().receiveGame({ ...game, mode: 'exploring', revision: game.revision + 1 }));
     expect(screen.getByText('The dungeon')).toBeInTheDocument();
     act(() => store.getState().receiveGame({ ...game, mode: 'town', revision: game.revision + 2 }));
-    expect(useTownUi.getState()).toMatchObject({ section: 'square', placeName: null, originCard: null });
+    expect(useTownUi.getState()).toMatchObject({ section: 'square', originCard: null });
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(await screen.findByText('Town services')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Back to the town square' })).toBeNull();

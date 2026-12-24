@@ -10,7 +10,7 @@ export function SettleBanner() {
   const access = usePartyAccess('settle_retainers');
   const setSection = useTownUi((s) => s.setSection);
   if (waiting.length === 0) return null;
-  const open = () => setSection('retainers', null, null);
+  const open = () => setSection('retainers');
   return (
     <Banner
       tone="warning"

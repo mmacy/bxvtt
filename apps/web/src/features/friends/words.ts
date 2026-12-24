@@ -16,7 +16,6 @@ import {
   nameInSentence,
   type TextContext,
 } from '@bxvtt/shared/text';
-import { parseService } from '@/features/town/services';
 
 /**
  * How long a person has been away, to follow the **Away** badge: "for 5 minutes". It's `null` for the first minute.
@@ -69,7 +68,7 @@ export function walkText(name: string, walk: WalkActivity, view: PlayerView): st
 }
 
 /**
- * What to call a place that no line of the town's text names, after "is in". `null` for people for hire, who are in no
+ * What to call a place that the adventure's author didn't name, after "is in". `null` for people for hire, who are in no
  * place of their own.
  */
 const UNNAMED: Readonly<Record<TownPlaceActivity['place'], string | null>> = {
@@ -86,11 +85,10 @@ const UNNAMED: Readonly<Record<TownPlaceActivity['place'], string | null>> = {
  *
  * @param name - The friend's name.
  * @param activity - The place.
- * @param view - The player view, which has the names that the town's text gives.
+ * @param view - The player view, which has the names of the town's places.
  */
 export function townPlaceText(name: string, activity: TownPlaceActivity, view: PlayerView): string | null {
-  const line = view.town_services[activity.service ?? -1];
-  const named = line === undefined ? '' : parseService(line).name;
+  const named = view.town_offered_services[activity.service ?? -1]?.name ?? '';
   // "Widow Marl, moneychanger" names a person, and nobody is in one.
   const place = named !== '' && !named.includes(',') ? nameInSentence(named) : UNNAMED[activity.place];
   return place === null ? null : `${name} is in ${place}.`;

@@ -26,7 +26,7 @@ import { useStoryShown } from '@/features/feed';
 import { townPlaceText } from '@/features/friends/words';
 import { eventsOf, waitingToSettle } from './hiring';
 import { memberStatus } from './members';
-import { GENERIC_PLACE, parseService, sectionsOf, serviceIndex, type ServiceSection } from './services';
+import { cardOf, pageTitle, townCards, type ServiceSection } from './services';
 import { useTownUi, type TownSection } from './townUi';
 
 /** A dungeon the party can set out for. */
@@ -192,8 +192,10 @@ export interface TownServices {
   temple: boolean;
   treasure: boolean;
   rest: boolean;
-  /** Whether the party can look for, hire, pay, or dismiss retainers. bxapi allows it in every town. */
+  /** Whether the party can pay or dismiss retainers, or hire them. bxapi allows the first two in every town. */
   retainers: boolean;
+  /** Whether the party can look for people to hire. */
+  hire: boolean;
   leave: boolean;
   /** Why each service is unavailable, or `null` while it is available. */
   reasons: Record<ServiceSection | 'leave', string | null>;
@@ -223,8 +225,9 @@ export function serviceReason(
 const RETAINER_COMMANDS = ['seek_retainers', 'offer_retainer', 'settle_retainers', 'dismiss_retainer'];
 
 /**
- * Reads which services the town offers the viewer. A service shows whenever its command is legal now and the
- * viewer's role may send it, whatever the town's text names, and the temple also needs prices from the town.
+ * Reads which services the town offers the viewer. A service is available whenever its command is legal now and the
+ * viewer's role may send it, and the temple also needs prices from the town. The server leaves out the commands of a kind
+ * that the town lacks.
  */
 export function useTownServices(): TownServices {
   const commands = useLegalCommands();
@@ -246,6 +249,7 @@ export function useTownServices(): TownServices {
     treasure: has('sell_treasure'),
     rest: has('rest'),
     retainers,
+    hire: has('seek_retainers'),
     leave: has('enter_dungeon'),
     reasons: {
       outfitter: has('purchase_equipment') ? null : equipment.reason,
@@ -264,27 +268,13 @@ export function useTownServices(): TownServices {
 }
 
 /**
- * The heading of a service page: the name of the card that opened it, else the name the town's text gives the
- * place, else the place's plain name, such as "Inn". The stored card name counts only while the town's text still
- * names that place for this page, because the store outlives a table and a town. A place that the text describes in
- * sentences with no name has the plain name, and the sentences go under it.
- *
- * @param section - The page's section.
- * @returns The heading, and the author's sentences, or `null` for a place with a name or with no text.
+ * The heading of a service page: the name of the card that opened it, or else of the first place in town that does the
+ * page's job.
  */
-export function usePlace(section: ServiceSection): { title: string; text: string | null } {
+export function usePlaceTitle(section: ServiceSection): string {
   const view = usePlayerView();
-  const opened = useTownUi((s) => (s.section === section ? s.placeName : null));
-  const card = useTownUi((s) => (s.section === section ? s.originCard : null));
-  const lines = view?.town_services ?? [];
-  const describes = lines.filter((line) => sectionsOf(line).includes(section));
-  if (opened !== null && describes.some((line) => parseService(line).name === opened))
-    return { title: opened, text: null };
-  const from = card === null ? undefined : lines[card];
-  const line = from !== undefined && describes.includes(from) ? from : describes[0];
-  if (line === undefined) return { title: GENERIC_PLACE[section].name, text: null };
-  const { name, offer } = parseService(line);
-  return name === '' ? { title: GENERIC_PLACE[section].name, text: offer } : { title: name, text: null };
+  const opened = useTownUi((s) => (s.section === section ? s.originCard : null));
+  return pageTitle(view === null ? [] : townCards(view), section, opened);
 }
 
 /**
@@ -336,7 +326,7 @@ export function useSquareOnArrival(): void {
         const mode = state.game?.mode ?? null;
         const before = previous.game?.mode ?? null;
         if (mode !== 'town' || before === null || before === 'town') return;
-        useTownUi.getState().setSection('square', null, null);
+        useTownUi.getState().setSection('square');
         useTownUi.getState().setLeaveOpen(false);
       }),
     [store],
@@ -391,14 +381,12 @@ export function useShareOpenPlace(section: TownSection): void {
   // The server ignores a place at a table with a referee, and a person alone has nobody to tell.
   const shares = useTableStore((s) => s.table?.kind === 'no_referee' && s.table.members.length > 1);
   const opened = useTownUi((s) => s.originCard);
-  const lines = usePlayerView()?.town_services;
-  const card = opened === null ? undefined : lines?.[opened];
+  const view = usePlayerView();
+  // A general card has no place of the author's behind it, so the others read the kind.
   const service =
-    section === 'square'
+    view === null || view.town_offered_services.length === 0
       ? null
-      : card !== undefined && sectionsOf(card).includes(section)
-        ? opened
-        : serviceIndex(section, lines ?? []);
+      : cardOf(townCards(view), section, opened);
   useEffect(() => {
     if (!shares || section === 'square') return;
     const activity: TownPlaceActivity = { kind: 'town_place', place: section, service };

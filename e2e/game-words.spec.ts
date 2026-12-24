@@ -5,7 +5,14 @@
 import type { Page } from '@playwright/test';
 import { battleBoard, declarationRow } from './support/combat';
 import { expect, test, type Actor } from './support/fixtures';
-import { gameOnTheJetty, lose, meetTheGoblins, openGame, startGameWithNoReferee } from './support/game';
+import {
+  gameAtTheMarket,
+  gameOnTheJetty,
+  lose,
+  meetTheGoblins,
+  openGame,
+  startGameWithNoReferee,
+} from './support/game';
 import { enterDungeon } from './support/table';
 
 const REFEREED = [
@@ -110,7 +117,7 @@ async function readTheGame(starter: Actor, friends: Actor[]) {
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await read(page, 'in town, after a character came and went', newest.name);
   }
-  const visits = page.getByRole('button', { name: /^Visit/ });
+  const visits = page.getByRole('button', { name: /^(Buy|Sell|Heal|Hire) at / });
   for (let place = 0; place < (await visits.count()); place += 1) {
     await visits.nth(place).click();
     await expect(visits).toHaveCount(0);
@@ -118,6 +125,10 @@ async function readTheGame(starter: Actor, friends: Actor[]) {
     await page.getByRole('button', { name: 'Back to the town square' }).click();
     await expect(visits.first()).toBeVisible();
   }
+  await page.getByRole('button', { name: 'Exchange at Money changer' }).click();
+  await read(page, 'in town, the exchange', 'Coins to exchange');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
 
   await enterDungeon(client, tableId, 'priory');
   const map = page.getByRole('application', { name: /^Dungeon map/ });
@@ -179,4 +190,13 @@ test('the uses of a thing have no word for what the game lacks', async ({ crew }
     await read(ana.page, `the uses of ${thing}`, use);
     await ana.page.keyboard.press('Escape');
   }
+});
+
+test("a town's own places and people have no word for what the game lacks", async ({ crew }) => {
+  const ana = await crew.person('Ana');
+  const { tableId } = await gameAtTheMarket({ starter: ana });
+  await openGame(ana.page, tableId);
+  await read(ana.page, 'in the market', 'The harbourmaster counts boats');
+  await ana.page.getByRole('button', { name: 'Sell at Ada Marl, gem buyer' }).click();
+  await read(ana.page, "at the gem buyer's", 'Still needed');
 });
