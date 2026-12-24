@@ -22,6 +22,10 @@ This version needs `bxapi` 0.25.0 or later, which runs `osrlib` 2.38.0 or later.
 - **Delete the old file when you're ready:** The conversion doesn't change `bxapi.db`. It's your way back to `bxapi` 0.24.0, without anything played since the update. You can delete it when your games open.
 - **Set a host key:** An adventure file of invalid values can still make `bxapi` use gigabytes of memory ([osrlib-python#979](https://github.com/mmacy/osrlib-python/issues/979)). If people you don't trust can reach your server, set [`BXVTT_HOST_KEY`](hosting/security.md).
 
+### Added
+
+- **Size and credits of an adventure (`@bxvtt/web`, `@bxvtt/server`):** The home page, the adventure's page, and the invite page say whether an adventure is small, medium, or large. The adventure's page and the invite page also show the file's credit, what it's based on, its licence, and its version. The two sample adventures state their credit and version.
+
 ### Changed
 
 - **A retainer can take over for an employer turned to stone (`@bxvtt/web`, `@bxvtt/server`):** Before, the employer had to be dead.
@@ -35,6 +39,7 @@ This version needs `bxapi` 0.25.0 or later, which runs `osrlib` 2.38.0 or later.
   - **The rule `referee`:** A new game with no referee has `absent`, and every other game has `present`, including a game with no referee that began on an earlier version. Read a table's `kind` to learn whether it has a referee. A request to change the rule in a game with no referee gets 403 `referee_required`.
   - **Who gives orders:** `orderSeat` reads `ordered_by` from the player view. In a game with no referee, `take_treasure`, `evade`, and `use_feature` in `GameState.commands` have a `member_field`, and `sell_treasure` needs the orders of every member who carries the goods. `commandOrders`, `rulingOnMember`, and `rulingOnCommand` in `@bxvtt/shared/protocol` have the rules.
   - **Orders to talk and search:** In a game with no referee, `parley` and `search` in `GameState.commands` have the class `member`, and the server refuses them from anyone who doesn't give the member's orders. `askOrder` and `answerOrder` in `@bxvtt/shared/client` ask that member's player. The `order_questions` message and the snapshot field of the same name have the open questions.
+  - **Size and credits:** `PlayableAdventure` and `InvitedAdventure` have `size`, `author`, `based_on`, `license_notice`, and `document_version`.
   - **The start hour:** `clockStartHour` is gone from `@bxvtt/shared/text`. Read `start_hour` from the player view.
 
 ## [0.25.0] - 2026-12-23

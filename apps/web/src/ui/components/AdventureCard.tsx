@@ -10,9 +10,11 @@ export interface AdventureCardProps {
   name: string;
   /** The party line, such as "For 3 to 6 characters of level 1". Leave it out when the adventure has none. */
   line?: string;
+  /** The adventure's size, such as "A medium adventure". Leave it out when it isn't known. */
+  sizeLine?: string;
   /** The adventure's description for the players. The card shows two lines of it. */
   description?: string;
-  /** The address of the cover's image. Without one, the cover is a plate with the name and the party line. */
+  /** The address of the cover's image. Without one, the cover is a plate with the name, the party line, and the size. */
   image?: string | null;
   /** `Badge` elements, such as `Playing` and `Added`. */
   badges?: ReactNode;
@@ -30,6 +32,7 @@ export interface AdventureCardProps {
 export function AdventureCard({
   name,
   line,
+  sizeLine,
   description,
   image,
   badges,
@@ -43,7 +46,7 @@ export function AdventureCard({
   const Name = `h${headingLevel}` as const;
   const text = Boolean(description?.trim());
   const body = pictured || text || Boolean(badges);
-  const describedBy = [!pictured && line ? `${id}-line` : '', body ? `${id}-body` : '']
+  const describedBy = [!pictured && (line || sizeLine) ? `${id}-line` : '', body ? `${id}-body` : '']
     .filter(Boolean)
     .join(' ');
   // The link is the name alone, stretched over the card, so a screen reader doesn't read the whole card as its name.
@@ -57,6 +60,7 @@ export function AdventureCard({
       <Cover
         name={linkedName}
         line={line}
+        sizeLine={sizeLine}
         lineId={`${id}-line`}
         image={pictured ? image : null}
         onImageError={() => setFailed(image ?? null)}
@@ -69,6 +73,7 @@ export function AdventureCard({
           {pictured && <Name className={styles.name}>{linkedName}</Name>}
           <div id={`${id}-body`} className={styles.facts}>
             {pictured && line && <p className={styles.line}>{line}</p>}
+            {pictured && sizeLine && <p className={styles.line}>{sizeLine}</p>}
             {text && <p className={styles.description}>{description}</p>}
             {badges && <div className={styles.badges}>{badges}</div>}
           </div>

@@ -23,6 +23,11 @@ const reeds: PlayableAdventure = {
   description: 'A lantern burns every night.',
   hooks: ['The eel catchers pay for a quiet marsh.'],
   party: { min_level: 1, max_level: 1, min_size: 1, max_size: 4 },
+  size: 'small',
+  author: '',
+  based_on: '',
+  license_notice: '',
+  document_version: '',
   town: { name: 'Sallow End', description: 'Nine houses on stilts.' },
   added_at: null,
   ignored_fields: 0,
@@ -177,6 +182,52 @@ describe('adding an adventure', () => {
     expect(api.createUser).toHaveBeenCalledTimes(1);
     expect(api.createUser).toHaveBeenCalledWith(undefined);
     expect(api.addPlayableAdventure).toHaveBeenCalledWith({ kind: 'adventure' }, undefined);
+  });
+});
+
+describe('the size and the credit', () => {
+  it('are on the page as the file states them', async () => {
+    api.getPlayableAdventure.mockResolvedValue({
+      ...reeds,
+      size: 'medium',
+      author: 'Produced by the Sallow End Players',
+      based_on: 'A song of the eel catchers',
+      license_notice: 'Keep this notice.\nCopy the rest.',
+      document_version: '1.2',
+    });
+    renderAt(PAGE);
+    expect(await screen.findByText('A medium adventure')).toBeInTheDocument();
+    expect(screen.getByText('Produced by the Sallow End Players')).toBeInTheDocument();
+    const about = within(screen.getByRole('region', { name: 'About' }));
+    expect(about.getAllByRole('term').map((term) => term.textContent)).toEqual([
+      'Based on',
+      'Licence',
+      'Version',
+    ]);
+    expect(about.getByText(/Keep this notice\.\s+Copy the rest\./)).toBeInTheDocument();
+  });
+
+  it('leave out what the file lacks', async () => {
+    api.getPlayableAdventure.mockResolvedValue({ ...reeds, size: null, document_version: '3' });
+    renderAt(PAGE);
+    const about = within(await screen.findByRole('region', { name: 'About' }));
+    expect(about.getAllByRole('term').map((term) => term.textContent)).toEqual(['Version']);
+    expect(screen.queryByText(/^A .* adventure$/)).toBeNull();
+  });
+
+  it('show no block for a file with none', async () => {
+    renderAt(PAGE);
+    expect(await screen.findByText('A small adventure')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'About' })).toBeNull();
+  });
+
+  it('put the size on the card, and not the credit', async () => {
+    api.listPlayableAdventures.mockResolvedValue({ items: [{ ...reeds, author: 'Produced by Nobody' }] });
+    renderAt('/');
+    expect(await screen.findByRole('link', { name: reeds.name })).toHaveAccessibleDescription(
+      /characters of level 1 A small adventure/,
+    );
+    expect(screen.queryByText('Produced by Nobody')).toBeNull();
   });
 });
 

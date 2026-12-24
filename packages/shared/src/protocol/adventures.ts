@@ -256,6 +256,16 @@ export const PlayableAdventure = z.strictObject({
       max_size: z.number().int().nullable(),
     })
     .nullable(),
+  /** How long the adventure is, or `null` until the server has read it from the game service. */
+  size: z.enum(['small', 'medium', 'large']).nullable(),
+  /** The file's one line of credit, as its author wrote it, or `""`. */
+  author: z.string(),
+  /** The file's one line about what the adventure is based on, or `""`. */
+  based_on: z.string(),
+  /** The licence text that has to go wherever the credit does, with its line breaks, or `""`. */
+  license_notice: z.string(),
+  /** The author's version of the file, in any form, or `""`. */
+  document_version: z.string(),
   town: z.strictObject({ name: z.string(), description: z.string() }),
   /** When the person added or rolled it, or `null` for an adventure that comes with the server. */
   added_at: Timestamp.nullable(),
@@ -271,6 +281,11 @@ export const InvitedAdventure = PlayableAdventure.pick({
   description: true,
   hooks: true,
   party: true,
+  size: true,
+  author: true,
+  based_on: true,
+  license_notice: true,
+  document_version: true,
   town: true,
 });
 /** What the page of an invite code says about a game's adventure. */

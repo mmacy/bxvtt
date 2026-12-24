@@ -313,6 +313,8 @@ A `PlayableAdventure` has only these fields:
 - **`id`, `name`, `description`, and `hooks`:** `hooks` lists the author's reasons for the party to go.
 - **`source`:** `included` for one of the server's adventures, `added` for one from the user's file, and `rolled` for a dungeon the user rolled.
 - **`party`:** `min_level`, `max_level`, `min_size`, and `max_size`, or `null` when the adventure states no party. Either size can be `null`.
+- **`size`:** `small`, `medium`, or `large`, or `null` until the server has read it from `bxapi`. The server never sends the counts of levels and rooms behind it.
+- **`author`, `based_on`, `license_notice`, and `document_version`:** the credit, the source, the licence, and the version that the file states, each as its author wrote it, or an empty string. Show `license_notice` wherever you show `author`.
 - **`town`:** the town's `name` and `description`.
 - **`added_at`:** when the user added or rolled the adventure, or `null` for one of the server's.
 - **`ignored_fields`:** how many fields of the user's file the game ignores.

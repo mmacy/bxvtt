@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { BxvttClient, BxvttProblemError, isProblem } from '@bxvtt/shared/client';
 import type { Command, GameState, StoredCharacter, TableSummary } from '@bxvtt/shared/protocol';
-import { RejoinLookup, TableDetail, TableList } from '@bxvtt/shared/protocol';
+import { InvitedAdventure, RejoinLookup, TableDetail, TableList } from '@bxvtt/shared/protocol';
 import type { TestServer, TestUser } from './helpers';
 import {
   BXAPI_URL,
@@ -381,6 +381,11 @@ describe('the invite page', () => {
           description: 'The mill has stood silent since the spring.',
           hooks: ['The miller owes the town a year of flour.'],
           party: null,
+          size: 'small',
+          author: '',
+          based_on: '',
+          license_notice: '',
+          document_version: '',
           town: { name: 'Weirford', description: 'A village beside a millpond.' },
         },
         people: [alice, bob].map(({ name }) => ({ name, color: expect.any(String) as string })),
@@ -421,7 +426,7 @@ describe('the invite page', () => {
     await alice.client.removePlayableAdventure(adventure.id);
     const shown = (await look(game.invite_code)).game?.adventure;
     expect(shown?.town.name).toBe('Weirford');
-    expect(Object.keys(shown ?? {}).sort()).toEqual(['description', 'hooks', 'name', 'party', 'town']);
+    expect(Object.keys(shown ?? {}).sort()).toEqual(Object.keys(InvitedAdventure.shape).sort());
 
     const table = await createTable(alice, [bob], 'Thursday');
     expect(await look(table.invite_code)).toEqual({

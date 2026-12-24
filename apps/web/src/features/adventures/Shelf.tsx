@@ -4,6 +4,7 @@ import { Link as RouterLink, useLocation, useNavigate } from 'react-router-dom';
 import { getApi, useIdentity } from '@/app';
 import { partyRecommendation } from '@/features/lobby/partyLine';
 import { AdventureCard, Badge, Banner, Button, EmptyState, Skeleton, cx, toast } from '@/ui';
+import { sizeLine } from './About';
 import { addProblem, readAdventureFile, type AdventureProblem } from './addProblems';
 import { adventurePath } from './paths';
 import { ProblemBanner } from './ProblemBanner';
@@ -170,6 +171,7 @@ function ShelfCard({ adventure, playing, headingLevel }: ShelfCardProps) {
     <AdventureCard
       name={adventure.name}
       line={partyRecommendation(adventure) ?? undefined}
+      sizeLine={sizeLine(adventure)}
       description={adventure.description}
       link={<RouterLink to={adventurePath(adventure.id)} />}
       headingLevel={headingLevel}

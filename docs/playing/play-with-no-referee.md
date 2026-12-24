@@ -53,7 +53,7 @@ On a phone, the map fills the screen, and the room is a panel over it. **Collaps
 
 ## Join a friend's game
 
-1. Open the invite link that your friend sent you. The page shows the adventure, who plays, and where the party is.
+1. Open the invite link that your friend sent you. The page shows the adventure with its size and credit, who plays, and where the party is.
 2. Enter your name and select **Join**. If your browser already has your name, select **Join as** followed by your name.
 
 If the game has begun and you have no character in the party, select **Add a character** in the **Party** tab while the party is in town. You can roll a character, use one you made before, or make a new one. While the party is away from town, a friend can still give you one of theirs.
