@@ -17,7 +17,7 @@ A table fights a battle in a dungeon one of two ways, and the badge reads **Batt
 
 ## Respond to an encounter
 
-![The party meets two goblins in the Guardroom: the encounter at the foot of the page column, with the badge Indifferent and the Talk, Wait, Flee, and Fight buttons](../images/encounter.webp)
+![The party meets two goblins in the Guardroom: the encounter at the foot of the page column, with the badge Indifferent and the Talk, Wait, Flee, Fight, and Part ways buttons](../images/encounter.webp)
 
 The encounter is at the foot of the page column, under the story, and a folded column opens for it. When you fold the column, and in a window narrower than 640 pixels, it's a panel over the map instead. It shows the adventure's line about the meeting, if there is one, each group of monsters with its distance in feet, any surprise, and one badge for the monsters' mood: **Attacking**, **Hostile**, **Uncertain**, **Indifferent**, or **Friendly**.
 
@@ -297,7 +297,7 @@ Once you have declared for all your characters, the board's footer says who the 
 
 ### Declare in a game with no referee
 
-![The battle board in round 1 of a game with three friends: 3 of 4 characters have declared, and the footer says that the round waits for Ben to declare for Fennick Rye](../images/battle-friends.webp)
+![The battle board in round 1 of a game with three friends: 3 of 4 characters have declared, and the footer says that the round waits for Ben to declare for Hedda](../images/battle-friends.webp)
 
 Every round resolves by itself once everyone has declared, so there is no **Resolve now**. You declare on the battle board. The action bar has the same buttons only while the board is collapsed, or while you look at the map on a phone. The footer depends on who plays:
 
@@ -358,7 +358,7 @@ In the summary:
 At a table with a referee, the game goes on while anyone in the party is alive, even when no player can give that person orders. A notice then names the person and says what the party can do:
 
 - **A retainer in a dungeon:** The party can still travel. When it stands where it can leave for town, the caller and the referee have a **Return to town** button.
-- **A retainer in town:** When the town has a temple and the party can pay it to raise someone, the notice names who, and **Visit** followed by the temple's name opens its page. Otherwise the referee decides what happens next.
+- **A retainer in town:** When the town has a temple and the party can pay it to raise someone, the notice names who, and **Go to** followed by the temple's name opens its page. Otherwise the referee decides what happens next.
 - **A companion whom the referee controls:** The referee acts for the party.
 
 A retainer who was deserting stays while no player character stands, and the referee gives their orders.

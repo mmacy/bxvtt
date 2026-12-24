@@ -54,7 +54,7 @@ Each server maintains a separate SQLite database:
 | `bxvtt` | `.data/bxvtt.db` (created with mode `0700`) | `BXVTT_DATA_DIR` | Users, hashes of tokens and return links, tables, roles, seats, chat feed, notes, map annotations, and pending battle declarations. |
 | `bxapi` | `bxapi.db` (in the directory where `bxapi` starts) | `BXAPI_DATABASE` | Characters, uploaded adventures, active sessions, and saved games. |
 
-Because rows in `bxvtt.db` reference session, save, character, and adventure IDs in `bxapi.db`, always back up and restore both databases as a matched pair. If you set `BXAPI_DATABASE`, use that file in place of `bxapi.db` on this page.
+Because rows in `bxvtt.db` reference session, save, character, and adventure IDs in `bxapi.db`, always back up and restore both databases as a matched pair. If you set `BXAPI_DATABASE`, use that file in place of `bxapi.db` on this page. After you [convert the database of `bxapi` 0.24.0](#convert-the-database-of-bxapi-0240), that's `bxapi-layout-5.db`.
 
 ### Back up databases
 
@@ -120,7 +120,9 @@ An adventure file made of invalid values can make `bxapi` use gigabytes of memor
 
 ## Update bxapi and bxvtt
 
-1. Back up `bxvtt.db` and `bxapi.db`.
+If your `bxapi` is 0.24.0, the update converts its database into a new file. Before you start, make sure that there is free space for about twice the size of `bxapi.db`, once for the backup and once for the new file, and for a copy of `bxvtt.db`.
+
+1. [Back up both databases](#back-up-databases).
 2. Stop `bxvtt`, then stop `bxapi`.
 3. From your `bxvtt` directory, update `bxapi`:
 
@@ -140,33 +142,54 @@ An adventure file made of invalid values can make `bxapi` use gigabytes of memor
    npm run build
    ```
 
-5. If your `bxapi` was 0.24.0, [convert its database](#convert-the-database-of-bxapi-0240).
-6. Start `bxapi`, then start `bxvtt`.
+5. If your `bxapi` was 0.24.0, [convert its database](#convert-the-database-of-bxapi-0240), which also changes the command that starts `bxapi`.
+6. Start `bxapi`, then start `bxvtt`, and open your games.
 
-This version of bxvtt needs `bxapi` 0.25.0 or later, built on `osrlib` 2.38.0 or later, so run the `git pull` in step 3 before you start the new bxvtt. bxvtt checks both versions when it starts, every 10 minutes, and on every health request. bxvtt checks the `bxapi` version as well as the engine version. With an older `bxapi` or engine, bxvtt logs an error, and it serves no game and rolls no ability scores until you update `bxapi`. See ["The game service is out of date"](#the-game-service-is-out-of-date).
+This version of bxvtt needs `bxapi` 0.25.0 or later, built on `osrlib` 2.38.0 or later, so update `bxapi` before you start the new bxvtt. bxvtt checks both versions when it starts, every 10 minutes, and on every health request. With an older `bxapi` or engine, bxvtt logs an error, and it serves no game and rolls no ability scores until you update `bxapi`. See ["The game service is out of date"](#the-game-service-is-out-of-date).
 
-When it starts, bxvtt upgrades the layout of an older `bxvtt.db` by itself, and refuses to open a database with a newer layout than it knows. To go back to an older version of bxvtt, restore the backup of both databases from before the update. Keep your pre-update backup until you verify your next session.
+When it starts, bxvtt upgrades the layout of an older `bxvtt.db` by itself, and refuses to open a database with a newer layout than it knows. Keep the backup from before the update until you don't want to [go back](#go-back-to-bxvtt-0250).
 
 ### Convert the database of bxapi 0.24.0
 
 `bxapi` 0.25 can't open a database that 0.24.0 wrote. Its command `convert-database`, which `bxapi` 0.25.1 added, writes the contents to a new file, with every game, save, character, and adventure under the same ID. The [containers](containers.md#the-update-to-bxapi-025) run it by themselves.
 
-1. Stop `bxvtt`, then stop `bxapi`.
-2. In the `bxapi` directory, convert the database. You need about as much free space as the size of `bxapi.db`:
+Do this while both servers are stopped:
+
+1. In the `bxapi` directory, convert the database:
 
    ```sh
    uv run bxapi convert-database bxapi.db bxapi-layout-5.db
    ```
 
-   The command doesn't change `bxapi.db`. It prints how much it converted, and a line for each document that the new rules engine refuses.
+   The command doesn't change `bxapi.db`. It prints how much it converted, and a line for each game, save, character, or adventure that the new rules engine can't use. Only an adventure that it can't parse is missing from the new file.
 
-3. Start `bxapi` with `BXAPI_DATABASE=bxapi-layout-5.db`, from now on, in addition to the settings that you use. Without it, `bxapi` finds `bxapi.db` and refuses to start:
+2. From now on, start `bxapi` with `BXAPI_DATABASE=bxapi-layout-5.db`, in addition to the settings that you use. Without it, `bxapi` finds `bxapi.db` and refuses to start:
 
    ```sh
    BXAPI_DATABASE=bxapi-layout-5.db BXAPI_ALLOW_ANONYMOUS=true BXAPI_RATE_LIMIT_PER_MINUTE=0 uv run bxapi
    ```
 
-4. Start `bxvtt`, and open your games. You can then delete `bxapi.db`. Until you do, it's your way back to `bxapi` 0.24.0, without anything played since.
+3. Change your own backup steps to copy `bxapi-layout-5.db`.
+
+When your games open and you don't want to go back, you can delete `bxapi.db`.
+
+### Go back to bxvtt 0.25.0
+
+`bxapi.db` still holds every game as it was before the conversion. You lose what people did since then, in the games and at the tables.
+
+1. Stop `bxvtt`, then stop `bxapi`.
+2. Restore `bxvtt.db` from the backup you made before the update, as [Restore from backup](#restore-from-backup) describes. bxvtt 0.25.0 can't open the file of a later version.
+3. In the `bxapi` directory, run `git checkout v0.24.0`, and start `bxapi` without `BXAPI_DATABASE`, so it uses `bxapi.db`.
+4. In the `bxvtt` directory, install and build the earlier version, and start it:
+
+   ```sh
+   git checkout v0.25.0
+   npm install
+   npm run build
+   npm start
+   ```
+
+To update again later, run `git checkout main` in both directories, and then follow [Update bxapi and bxvtt](#update-bxapi-and-bxvtt). When `bxapi-layout-5.db` exists, `convert-database` leaves it as it is, so give the new file another name to convert what people played on 0.24.0.
 
 ## Troubleshoot common issues
 
@@ -187,12 +210,13 @@ bxvtt refuses every game request and every ability roll until you update `bxapi`
 - **Visitors without a profile** see the same title with "Games can't run until the server host updates it."
 - **Players at a table** see **The game service is out of date** when they open or play a game.
 
-To fix it, update `bxapi` and restart it:
+In the [containers](containers.md#if-the-backup-or-the-conversion-fails), this can mean that the conversion of the database failed. With a source checkout, update `bxapi` and restart it:
 
 1. Stop `bxapi`.
 2. In the `bxapi` directory, run `git pull` to get `main`.
-3. Start `bxapi` again.
-4. Run `curl -s http://127.0.0.1:8660/api/health`. The health check reads the new versions, and games run again without a bxvtt restart. bxvtt also checks the versions every 10 minutes and whenever someone opens the home page.
+3. If your `bxapi` was 0.24.0, [convert its database](#convert-the-database-of-bxapi-0240).
+4. Start `bxapi` again.
+5. Run `curl -s http://127.0.0.1:8660/api/health`. The health check reads the new versions, and games run again without a bxvtt restart. bxvtt also checks the versions every 10 minutes and whenever someone opens the home page.
 
 ### `EADDRINUSE: address already in use 127.0.0.1:8660`
 
