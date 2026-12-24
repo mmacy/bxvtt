@@ -18,7 +18,7 @@ Relative filesystem paths configured through environment variables resolve again
 | `BXVTT_DATA_DIR` | `.data` | Directory storing `bxvtt.db` (created with mode `0700`). |
 | `BXAPI_URL` | `http://127.0.0.1:8640` | Base URL of `bxapi` (`npm run dev` sets `http://127.0.0.1:8651` when unset). |
 | `BXAPI_KEY` | unset | `bxapi` bearer API key with the `referee` role. Leave unset when `bxapi` runs with `BXAPI_ALLOW_ANONYMOUS=true`. |
-| `BXVTT_HOST_KEY` | unset | Secret required to create a table (`POST /api/tables`), to start a finished game again, to add or roll an adventure of one's own, and to check or add an adventure file at a table (`npm run share` generates a 24-character base64url key when unset). |
+| `BXVTT_HOST_KEY` | unset | Secret required to create a table or start a game with no referee (`POST /api/tables`), to start a finished game again, to add or roll an adventure of one's own, and to check or add an adventure file at a table (`npm run share` generates a 24-character base64url key when unset). |
 | `BXVTT_PUBLIC_ORIGINS` | unset | Comma-separated origins (such as `https://table.example.com`) permitted in WebSocket `Origin` headers (`npm run share` appends the quick-tunnel URL). |
 | `BXVTT_TRUSTED_PROXY` | unset | Which header has a visitor's IP address when a proxy on the same machine forwards requests: `cloudflare` (`CF-Connecting-IP`) or `x-forwarded-for` (the last `X-Forwarded-For` entry). Any other value stops the server at startup. When unset, the server ignores both headers, and everyone behind a proxy shares one address for the [rate limits](../hosting/security.md) (`npm run share` always sets `cloudflare`). |
 | `BXVTT_WEB_DIST` | `apps/web/dist` | Directory of the built web client; static serving activates when `index.html` exists there. |
@@ -35,13 +35,14 @@ Relative filesystem paths configured through environment variables resolve again
 | `BXVTT_WEB_PORT` | `apps/web/vite.config.ts` | `5180` | Port for the Vite development server (`strictPort: true`). |
 | `BXVTT_SERVER_URL` | `apps/web/vite.config.ts` | `http://127.0.0.1:8660` | Target bxvtt server URL for Vite's `/api` and `/ws` proxy. |
 | `BXAPI_DIR` | `scripts/dev-bxapi.sh`, `scripts/gen-bxapi-types.mjs` | `$HOME/repos/bxapi` | Path to the local `bxapi` checkout. |
-| `BXAPI_URL` | `scripts/gen-bxapi-types.mjs`, `adventures/tools/check.mjs`, `docs/images/capture.mjs` | unset / `:8651` / `:8640` | Live `bxapi` URL (fetches `/openapi.json` over HTTP in `gen-bxapi-types.mjs`, targets `:8651` in `check.mjs`, and targets `:8640` in `capture.mjs`). |
+| `BXAPI_URL` | `scripts/gen-bxapi-types.mjs`, `adventures/tools/check.mjs`, `docs/images/capture.mjs` | unset / `:8651` / `:8651` | Live `bxapi` URL. `gen-bxapi-types.mjs` fetches `/openapi.json` from it. |
 | `BXAPI_PORT` | `scripts/dev-bxapi.sh` | `8651` | Port for the local development `bxapi` server. |
 | `BXAPI_DATABASE` | `scripts/dev-bxapi.sh` | `.data/bxapi-dev-<port>.db` | SQLite file path passed to `bxapi`. |
 | `BXAPI_RATE_LIMIT_PER_MINUTE` | `bxapi`, `scripts/dev-bxapi.sh` | `600` (`0` in `dev-bxapi.sh` and the `bxvtt-bxapi` image) | Maximum requests per minute from one `bxapi` client (`0` disables the limit). Use `0` for bxvtt, which is one client for every game. |
 | `BXAPI_MAX_CLIENT_BYTES` | `bxapi`, `scripts/dev-bxapi.sh` | `1073741824` (`0` in `dev-bxapi.sh`) | Maximum storage bytes per `bxapi` client (`0` disables the cap). |
 | `BXVTT_CAPTURE_PORT` | `docs/images/capture.mjs` | `8670` | Temporary server port used while capturing documentation screenshots. |
 | `CAPTURE_ONLY` | `docs/images/capture.mjs` | unset | Comma-separated screenshot basenames (such as `explore,battle`) to write selectively. |
+| `CAPTURE_PARTS` | `docs/images/capture.mjs` | all of them | Comma-separated games to play for the screenshots: `alone`, `friends`, `game`, `grid`, and `company`. |
 
 ## End-to-end test suite (`e2e/`)
 

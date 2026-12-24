@@ -126,7 +126,9 @@ function announce() {
   announced = true;
   console.log('');
   console.log(`  bxvtt is shared at ${publicUrl}`);
-  console.log(`  Host key (needed to create a table): ${hostKey}`);
+  console.log(
+    `  Host key (needed to create a table, add an adventure file, or start or roll an adventure with no referee): ${hostKey}`,
+  );
   console.log(`  Run your own table at http://127.0.0.1:${port}, so your sign-in survives the next session.`);
   console.log(
     '  Players open the shared address and paste your invite link into "Open a link". They need no key.',

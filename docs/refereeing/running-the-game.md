@@ -33,7 +33,7 @@ Turning the lens off changes only what your browser renders; the server still tr
 
 ### Play solo
 
-One person can serve as both referee and the entire party. Create a table, roll a party of characters in the lobby, start the game, and press `Shift+L` to turn off the **Referee lens**. You hold every seat and act as caller while exploring unspoiled; press `Shift+L` only when you want to adjudicate a parley or grant a quest reward.
+To play an adventure alone, start it from the home page with no referee (see [Play alone or with friends](../playing/play-with-no-referee.md)). Play solo at a table instead when you want the referee's tools within reach. One person can be both the referee and the entire party. Create a table, roll a party of characters in the lobby, start the game, and press `Shift+L` to turn off the **Referee lens**. You hold every seat and act as caller while exploring unspoiled; press `Shift+L` only when you want to adjudicate a parley or grant a quest reward.
 
 ## Tour the referee panel
 

@@ -12,7 +12,7 @@ A hosted bxvtt deployment runs two processes on the same machine:
 - **`bxapi`** enforces the B/X rules, rolls dice, and stores characters, adventures, sessions, and saves in its local SQLite database (`127.0.0.1:8640` by default).
 - **`bxvtt`** serves the pre-compressed web client (Brotli and gzip), authenticates browser tokens, stores table state in its SQLite database, and coordinates real-time WebSocket updates (`127.0.0.1:8660` by default).
 
-Players install nothing and connect solely to bxvtt in a desktop browser.
+Players install nothing and connect only to bxvtt, in a browser on a computer or a phone.
 
 This page covers running both from source checkouts. To run them as containers that update themselves from each release, see [Run bxvtt in containers](containers.md).
 
@@ -78,7 +78,7 @@ If `sqlite3` is not installed, wait until the session is over, stop `bxvtt` firs
 
 ## Use a permanent address with a named tunnel
 
-`npm run share` creates a quick tunnel whose `https://*.trycloudflare.com` URL changes every run (see [Play over the internet](../getting-started/share-online.md)). If you own a domain on Cloudflare, you can configure a [named Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/) so your URL stays constant and players never have to use the rejoin flow between sessions:
+`npm run share` creates a quick tunnel whose `https://*.trycloudflare.com` URL changes every run (see [Play over the internet](../getting-started/share-online.md)). If you own a domain on Cloudflare, you can configure a [named Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/) so your URL stays constant and nobody has to sign in again between sessions:
 
 1. Create a named tunnel in Cloudflare pointing a hostname such as `https://table.example.com` to `http://127.0.0.1:8660`, and enable **Always Use HTTPS** (plus Cloudflare Access if you want pre-authentication at the edge).
 2. Generate a permanent host key with `openssl rand -base64 24`.
@@ -144,7 +144,7 @@ An adventure file made of invalid values can make `bxapi` use gigabytes of memor
 
 This version of bxvtt needs `bxapi` 0.24.0 or later, built on `osrlib` 2.36.0 or later, so run the `git pull` in step 3 before you start the new bxvtt. bxvtt checks both versions when it starts, every 10 minutes, and on every health request. bxvtt checks the `bxapi` version as well as the engine version. With an older `bxapi` or engine, bxvtt logs an error, and it serves no game and rolls no ability scores until you update `bxapi`. See ["The game service is out of date"](#the-game-service-is-out-of-date).
 
-On startup, bxvtt migrates older SQLite schemas forward automatically and refuses to open a database created by a newer schema version. Schema version 10 adds `seats.character_id`, which records the stored character behind each seat so the server can tell which characters are already in a game, `saves.seats_json`, which records each save's seats so a restore puts them back, and `roster.left_game`, which marks a character whose member a referee removed from the game. Schema version 9 adds the `previous_declarations` table, which keeps each member's action from the last battle round so the board can offer it again. Schema version 8 stores each table's rules and ties ability rolls to tables. Every existing table gets the **Standard B/X** rules with the hit die reroll turned on, so that reroll is on for every new character until a referee changes it, and an ability roll that a player made before the update no longer counts, so the player rolls again. Schema version 7 dropped the `target_handles` and `battle_refusals` tables, which bxvtt no longer uses, and cleared stored battle declarations, so players redeclared in a round that was in progress. Keep your pre-update backup until you verify your next session.
+When it starts, bxvtt upgrades the layout of an older `bxvtt.db` by itself, and refuses to open a database with a newer layout than it knows. To go back to an older version of bxvtt, restore the backup of both databases from before the update. Keep your pre-update backup until you verify your next session.
 
 ## Troubleshoot common issues
 
@@ -188,7 +188,7 @@ Check these causes in order:
 
 1. **The player clicked a `127.0.0.1` link directly:** Loopback URLs work only on the host computer. Replace `http://127.0.0.1:8660` in the copied `/join/<code>` link with your public `https://...` URL and send that link to the player (works for both first-time and returning players).
 2. **The tunnel stopped:** If Cloudflare returns a tunnel error page, restart `npm run share` and share the new URL.
-3. **Invalid or rate-limited invite code:** Confirm the code, or select **Replace invite link** in the lobby. Each IP address is limited to 20 invite attempts every 10 minutes.
+3. **Invalid or rate-limited invite code:** Confirm the code, or make a new link with **Replace invite link** in the lobby, or **Replace link** on the party page of a game with no referee. Each IP address is limited to 20 invite attempts every 10 minutes.
 4. **"Reconnecting" on a custom tunnel:** WebSocket handshakes verify the `Origin` header. When running your own tunnel instead of `npm run share`, set `BXVTT_PUBLIC_ORIGINS` to your public `https://...` origin and restart bxvtt.
 
 ### Host key rejected (`That host key isn't right`)

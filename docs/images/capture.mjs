@@ -5,11 +5,10 @@
 //
 //   node docs/images/capture.mjs
 //
-// The script starts its own bxvtt server on a temporary data directory, sets up a table that plays The Drowned
-// Bell with four named characters, drives a referee and three players in headless Chromium at 1440 by 900, and
-// writes one WebP file for each screen. A second table fights a battle on a grid, and a third hires retainers and takes
-// a companion along. When it finishes, the script stops the server, deletes what the server stored in bxapi, and
-// deletes the data directory.
+// The script starts its own bxvtt server on a temporary data directory and plays The Drowned Bell in headless Chromium
+// at 1440 by 900, first with no referee, alone and with friends, and then at three tables with a referee and three
+// players. It writes one WebP file for each screen. When it finishes, the script stops the server, deletes what the
+// server stored in bxapi, and deletes the data directory.
 //
 // The browsers send only the commands that a screenshot shows, such as the town purchase. Every other game command,
 // declaration, and fight goes through the HTTP API in a fixed order, so the session's dice come out the same on
@@ -23,9 +22,11 @@
 // - BXVTT_CAPTURE_PORT: the port of the temporary bxvtt server. Default: 8670
 // - CAPTURE_ONLY: a comma-separated list of file names (without the extension) to keep. The script still plays
 //   the whole game, but it writes only those files.
-// - CAPTURE_PARTS: a comma-separated list of the games to play: `game`, `grid`, and `company`. Default: all three.
-//   The `game` part makes the screens of a table that fights without a map, the `grid` part makes the screens of a
-//   battle on a grid, and the `company` part makes the screens with retainers and a companion.
+// - CAPTURE_PARTS: a comma-separated list of the games to play: `alone`, `friends`, `game`, `grid`, and `company`.
+//   Default: all five. The `alone` part makes the first page, an adventure's page, and the screens of a game that one
+//   person plays with no referee. The `friends` part makes the screens of a game that friends play with no referee. The
+//   other three have a referee: the `game` part makes the screens of a table that fights without a map, the `grid` part
+//   makes the screens of a battle on a grid, and the `company` part makes the screens with retainers and a companion.
 import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -49,6 +50,11 @@ const SESSION_SEED = 1981;
 const GRID_SEED = 3;
 // The third table's seed, under which both of the town's people for hire take their offers.
 const COMPANY_SEED = 7;
+// Seeds for the games with no referee: the party that the server rolls, the dice of a game that meets the goblins on
+// even terms, and the dice of a game whose party falls to them.
+const PARTY_SEED = 41;
+const EVEN_SEED = 7;
+const LOSS_SEED = 5;
 const TABLE_NAME = 'Thursday at the Drowned Bell';
 
 const dataDir = mkdtempSync(join(tmpdir(), 'bxvtt-capture-'));
@@ -99,6 +105,7 @@ async function startServer() {
         BXAPI_URL: bxapiUrl,
         BXVTT_RELAX_LIMITS: 'true',
         BXVTT_ALLOW_CHARACTER_SEEDS: 'true',
+        BXVTT_ALLOW_GAME_SEEDS: 'true',
         BXVTT_LOG_LEVEL: 'silent',
       },
     },
@@ -119,10 +126,10 @@ async function newPerson(name) {
 }
 
 /** Opens a browser context that is already signed in as a person. */
-async function newPage(person, { seedRolls } = {}) {
+async function newPage(person, { seedRolls, phone = false } = {}) {
   const context = await browser.newContext({
-    viewport,
-    deviceScaleFactor: 1,
+    viewport: phone ? { width: 390, height: 844 } : viewport,
+    deviceScaleFactor: phone ? 2 : 1,
     storageState: {
       cookies: [],
       origins: [
@@ -193,10 +200,25 @@ async function closeStageCards(page) {
   }
 }
 
-/** Closes stage cards and toasts, moves the pointer away, waits for animation, and writes one screenshot. */
+/** Takes focus off whatever has it, so that no focus ring shows after a dialog closes or a page moves focus. */
+const blur = (page) => page.evaluate(() => document.activeElement?.blur());
+
+/** Scrolls the story to its last entry when a button over it offers that. An open dialog leaves the story as it is. */
+async function showNewest(page) {
+  if ((await page.getByRole('dialog').count()) > 0) return;
+  const button = page.getByRole('button', { name: /^(Newest|\d+ new entr(y|ies))$/ });
+  if ((await button.count()) === 0) return;
+  await button
+    .first()
+    .click({ timeout: 2000 })
+    .catch(() => {});
+}
+
+/** Closes stage cards and toasts, scrolls the story to its end, moves the pointer away, waits for animation, and writes one screenshot. */
 async function snap(page, name, { settle = 700 } = {}) {
   await closeStageCards(page);
   await dismissToasts(page);
+  await showNewest(page);
   await page.mouse.move(2, 2);
   await sleep(settle);
   if (only !== undefined && !only.includes(name)) return;
@@ -360,6 +382,167 @@ async function createCharacter(tableId, person, spec) {
   return character;
 }
 
+/**
+ * Makes a game of The Drowned Bell with no referee: the friends join, the server rolls the party, and each friend gets
+ * the character at their place in the marching order, after the starter's. Returns its table ID and each person's API.
+ */
+async function newGame(starter, friends, seed) {
+  const table = await starter.call('POST', '/tables', {
+    kind: 'no_referee',
+    adventure_id: 'sample:the-drowned-bell',
+  });
+  for (const friend of friends) await friend.call('POST', '/join', { invite_code: table.invite_code });
+  const { roster } = await starter.call('POST', `/tables/${table.id}/roster/roll`, {
+    seed: PARTY_SEED,
+    size: 4,
+  });
+  for (const [index, friend] of friends.entries()) {
+    await starter.call('PUT', `/tables/${table.id}/roster/${roster[index + 1].id}/player`, {
+      user_id: friend.user.id,
+    });
+  }
+  const begin = () =>
+    starter.call('POST', `/tables/${table.id}/game`, { adventure_id: 'sample:the-drowned-bell', seed });
+  return { tableId: table.id, begin, api: at(starter, table.id) };
+}
+
+/** Takes the party into the priory and lights the first torch that someone carries. */
+async function enterThePriory(api) {
+  const { game } = await api.send({ command_type: 'enter_dungeon', dungeon_id: 'priory' });
+  const holder = game.view.party.find((member) => JSON.stringify(member.inventory).includes('"torch"'));
+  if (holder === undefined) throw new Error('Nobody has a torch.');
+  await api.send({
+    command_type: 'light_source',
+    character_id: holder.id,
+    item_id: 'torch',
+    until_lit: true,
+  });
+}
+
+/** Walks north from the stair until the party meets the goblins in the guardroom. */
+async function meetTheGoblins(api) {
+  let game = await api.game();
+  for (let step = 0; step < 4 && game.mode === 'exploring'; step += 1) {
+    game = (await api.send({ command_type: 'move_party', direction: 'north' })).game;
+  }
+  if (game.mode !== 'encounter') throw new Error(`The party met no one in the guardroom (${game.mode}).`);
+  return game;
+}
+
+/** Opens a game, and waits for the play screen. */
+async function openPlay(page, tableId) {
+  await page.goto(`${base}/tables/${tableId}`);
+  await page.getByRole('button', { name: 'Game menu' }).waitFor();
+}
+
+/** The way into a game with no referee, and a game that one person plays. */
+async function playAlone() {
+  // A visitor has no profile.
+  const visitor = await (await browser.newContext({ viewport, deviceScaleFactor: 1 })).newPage();
+  // These two pages are short, so the window is too.
+  await visitor.setViewportSize({ width: viewport.width, height: 720 });
+  visitor.setDefaultTimeout(15_000);
+  await visitor.goto(base);
+  await visitor.getByRole('link', { name: 'The Drowned Bell' }).waitFor();
+  await snap(visitor, 'home');
+  await visitor.getByRole('link', { name: 'The Drowned Bell' }).click();
+  await visitor.getByRole('button', { name: 'Play' }).waitFor();
+  await snap(visitor, 'adventure');
+
+  // The party explores the first rooms, then meets the goblins.
+  const ana = await newPerson('Ana');
+  const { tableId, begin, api } = await newGame(ana, [], EVEN_SEED);
+  await begin();
+  await enterThePriory(api);
+  await api.send({ command_type: 'move_party', direction: 'north' });
+  const page = await newPage(ana);
+  await openPlay(page, tableId);
+  await expectMode(page, 'Exploring');
+  await sleep(1500);
+  await snap(page, 'play-alone');
+
+  const phone = await newPage(ana, { phone: true });
+  await openPlay(phone, tableId);
+  // The room's panel scrolls on a phone, so it is folded to show the map.
+  await phone.getByRole('button', { name: 'Collapse', exact: true }).first().click();
+  await sleep(1500);
+  await snap(phone, 'phone');
+
+  await meetTheGoblins(api);
+  await page.getByRole('region', { name: 'Encounter' }).getByRole('button', { name: 'Fight' }).waitFor();
+  await sleep(1500);
+  await snap(page, 'encounter');
+
+  // Another party falls to the goblins, so the game ends.
+  const lost = await newGame(ana, [], LOSS_SEED);
+  await lost.begin();
+  await enterThePriory(lost.api);
+  await meetTheGoblins(lost.api);
+  await lost.api.send({ command_type: 'engage_battle' });
+  let game = await lost.api.game();
+  for (let round = 0; round < 40 && game.mode === 'battle'; round += 1) {
+    const before = game.revision;
+    for (const id of game.view.encounter.declarers) await lost.api.declare(id, { action: 'hold' });
+    game = await waitForGame(lost.api, (next) => next.revision > before, 'the round to resolve');
+  }
+  if (game.mode !== 'game_over') throw new Error(`The party didn't fall (${game.mode}).`);
+  await openPlay(page, lost.tableId);
+  await page.getByRole('button', { name: 'Start again' }).waitFor();
+  await blur(page);
+  await sleep(1500);
+  await snap(page, 'end-of-game');
+}
+
+/** A game that three friends play with no referee: the party page, the priory, and a battle that waits for a friend. */
+async function playWithFriends() {
+  const ana = await newPerson('Ana');
+  const ben = await newPerson('Ben');
+  const cy = await newPerson('Cy');
+  const { tableId, begin, api } = await newGame(ana, [ben, cy], EVEN_SEED);
+  const pages = [];
+  for (const person of [ana, ben, cy]) {
+    const page = await newPage(person);
+    await page.goto(`${base}/tables/${tableId}`);
+    await page.getByRole('heading', { level: 1, name: 'The party' }).waitFor();
+    pages.push(page);
+  }
+  const [anaPage] = pages;
+  await sleep(1200);
+  await anaPage.setViewportSize({ width: viewport.width, height: 800 });
+  await snap(anaPage, 'party');
+  await anaPage.setViewportSize(viewport);
+
+  await begin();
+  await enterThePriory(api);
+  for (const page of pages) await expectMode(page, 'Exploring');
+  await ben.call('POST', `/tables/${tableId}/feed`, { text: 'I have the lantern oil. North?' });
+  await at(ben, tableId).send({ command_type: 'move_party', direction: 'north' });
+  await sleep(1500);
+  await anaPage.getByRole('button', { name: 'Friends', exact: true }).click();
+  await anaPage.getByRole('dialog', { name: 'Friends' }).waitFor();
+  await snap(anaPage, 'friends');
+  await anaPage.keyboard.press('Escape');
+  await blur(anaPage);
+
+  // Ana and Cy have declared, and the round waits for Ben.
+  await meetTheGoblins(api);
+  await api.send({ command_type: 'engage_battle' });
+  const game = await api.game();
+  const goblins = firstGroup(game);
+  for (const { member_id: id, user_id: player } of game.seats) {
+    const person = [ana, cy].find((candidate) => candidate.user.id === player);
+    if (person === undefined) continue;
+    await at(person, tableId).declare(id, { action: 'move', move: 'close', target_group_id: goblins.id });
+  }
+  await anaPage
+    .getByText(/^Waiting for Ben/)
+    .first()
+    .waitFor();
+  await sleep(1200);
+  await blur(anaPage);
+  await snap(anaPage, 'battle-friends');
+}
+
 async function playTheGame() {
   // The table and its people.
   const ruth = await newPerson('Ruth');
@@ -520,6 +703,7 @@ async function playTheGame() {
   await samPage.getByRole('button', { name: /^Add Rations \(standard/ }).click();
   await samPage.getByRole('button', { name: /^Add Rope/ }).click();
   await samPage.getByRole('button', { name: /^Add Oil/ }).click();
+  await samPage.getByRole('button', { name: /^Add Battle axe/ }).scrollIntoViewIfNeeded();
   await sleep(500);
   await snap(samPage, 'town');
   await samPage.getByRole('button', { name: /^Buy for Tinks/ }).click();
@@ -571,7 +755,10 @@ async function playTheGame() {
   const theoPlay = theoPage;
   await theoPlay.goto(`${base}/tables/${tableId}`);
   for (const page of [samPage, priyaPage, theoPlay]) {
-    await page.getByRole('button', { name: 'Actions', exact: true }).first().waitFor();
+    await page
+      .getByRole('button', { name: /^Actions\b/ })
+      .first()
+      .waitFor();
   }
   game = await apis.ruth.game();
   const goblins = firstGroup(game);
@@ -647,7 +834,10 @@ async function playTheGame() {
   game = (await apis.sam.send({ command_type: 'move_party', direction: 'south' })).game;
   if (game.mode !== 'encounter') throw new Error(`The party met no one in the warden's cell (${game.mode}).`);
   await apis.sam.send({ command_type: 'engage_battle' });
-  await samPage.getByRole('button', { name: 'Actions', exact: true }).first().waitFor();
+  await samPage
+    .getByRole('button', { name: /^Actions\b/ })
+    .first()
+    .waitFor();
   // Mazpar opens with sleep on the largest group.
   await fightOut(apis, {
     pause: 1500,
@@ -692,10 +882,7 @@ async function playTheGame() {
   // The rules compendium.
   await samPage.locator('h1').first().click();
   await samPage.keyboard.press('b');
-  const search = samPage
-    .getByRole('searchbox')
-    .or(samPage.getByPlaceholder(/Search spells/))
-    .first();
+  const search = samPage.getByRole('combobox', { name: 'Search the rules' });
   await search.fill('sleep');
   await sleep(600);
   await search.press('Enter');
@@ -889,23 +1076,7 @@ async function playTheGrid() {
   await snap(ruthPage, 'grid-lens');
 
   // On a phone, the board fills the screen, and the sheet sits at its short height with the acting character.
-  const phone = await browser.newContext({
-    viewport: { width: 390, height: 844 },
-    deviceScaleFactor: 2,
-    storageState: {
-      cookies: [],
-      origins: [
-        {
-          origin: base,
-          localStorage: [
-            { name: 'bxvtt.identity', value: JSON.stringify({ token: sam.token, user: sam.user }) },
-          ],
-        },
-      ],
-    },
-  });
-  const phonePage = await phone.newPage();
-  phonePage.setDefaultTimeout(15_000);
+  const phonePage = await newPage(sam, { phone: true });
   await phonePage.goto(`${base}/tables/${tableId}`);
   await phonePage.getByRole('region', { name: 'Battle' }).waitFor();
   await sleep(1200);
@@ -1056,7 +1227,10 @@ async function playTheCompany() {
   }
   if (game.mode !== 'encounter') throw new Error(`The party met no one in the guardroom (${game.mode}).`);
   await apis.sam.send({ command_type: 'engage_battle' });
-  await samPage.getByRole('button', { name: 'Actions', exact: true }).first().waitFor();
+  await samPage
+    .getByRole('button', { name: /^Actions\b/ })
+    .first()
+    .waitFor();
 
   // Round 1, as Sam sees it: Flarg and his retainer close in, and the rest of the table hasn't declared.
   const goblins = firstGroup(await apis.ruth.game());
@@ -1075,7 +1249,11 @@ async function playTheCompany() {
 async function main() {
   await startServer();
   browser = await chromium.launch();
-  const parts = (process.env.CAPTURE_PARTS ?? 'game,grid,company').split(',').map((part) => part.trim());
+  const parts = (process.env.CAPTURE_PARTS ?? 'alone,friends,game,grid,company')
+    .split(',')
+    .map((part) => part.trim());
+  if (parts.includes('alone')) await playAlone();
+  if (parts.includes('friends')) await playWithFriends();
   if (parts.includes('game')) await playTheGame();
   if (parts.includes('grid')) await playTheGrid();
   if (parts.includes('company')) await playTheCompany();

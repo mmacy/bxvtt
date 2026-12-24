@@ -12,7 +12,7 @@ sidebar_position: 2
 - **`src/ui` (`@/ui`):** Design tokens, self-hosted variable fonts, icons, and accessible React + Radix primitives.
 - **`src/map` (`@/map`):** Standalone HTML canvas dungeon renderer, minimap, themes, and keyboard cursor.
 - **`src/app` (`@/app`):** Router, `BxvttClient` + `TableConnection` wiring, Zustand table stores, permission helpers, command queue, and shortcut/palette registries.
-- **`src/features` (`@/features/*`):** Screen modules (`home`, `lobby`, `table`, `wizard`, `sheet`, `town`, `explore`, `combat`, `feed`, `journal`, `compendium`, and `referee`).
+- **`src/features` (`@/features/*`):** Screen modules (`home`, `games`, `adventures`, `party`, `friends`, `saves`, `lobby`, `table`, `wizard`, `sheet`, `town`, `explore`, `combat`, `feed`, `journal`, `compendium`, and `referee`).
 
 ## Design system and UI kit (`apps/web/src/ui`)
 

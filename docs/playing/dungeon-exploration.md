@@ -1,7 +1,7 @@
 ---
 title: Explore the dungeon
 description: Read the dungeon map, manage light, move the party, handle doors and traps, and collaborate with map tools.
-sidebar_position: 3
+sidebar_position: 4
 ---
 
 # Explore the dungeon
@@ -12,10 +12,10 @@ Once the party enters a dungeon, the page column on the left shows the room the 
 
 ## Read the map and controls
 
-- **Party token:** A red circular token marks the party's square, with an arrow pointing in the direction the party faces.
+- **Party token:** A round token marks the party's square, with an arrow pointing in the direction the party faces.
 - **Map toolbar (top right):** On a phone, the toolbar moves to the bottom left, as described under [Use the map on a narrow screen](#use-the-map-on-a-narrow-screen).
   - **Level selector:** Names the level the map shows, by the name the adventure gives it, or by its number (such as **Level 2**) when it has none. When the party has entered two or more dungeons, the dungeon's name follows the level's, as in **The Pan Halls in the Old Saltworks**. A name too long for the toolbar ends in an ellipsis, and hovering it shows the whole name. Once the party knows two or more levels, the name is a button: select it to switch the map to another level the party has visited. Its menu lists the levels under each dungeon's name, with a named level's number beside the name. While the map shows another level, a banner under the toolbar says where the party is, such as "The party is on another level, the Pan Halls.", and **Show party** takes the map back there. A level that is open to the sky shows a sun or a moon beside its name (**Open sky, day** or **Open sky, night**), and a level that is lit at every hour shows a sun (**Daylight**). See [Day, night, and open sky](#day-night-and-open-sky).
-  - **Map menu:** Choose how the map looks (**Torchlit**, **Blueprint**, or **Parchment**), open **Pins**, show or hide the **Small map**, or select **Fit the map** to see everything the party has explored. The look and the small map apply only to your own browser. **Pins** lists every note pin on the current level, with buttons to center on a pin, read it, or **Add pin at party**.
+  - **Map menu:** Choose how the map looks (**Torchlit**, **Blueprint**, or **Parchment**), open **Pins**, show or hide the **Small map**, or select **Fit the map** to see everything the party has explored. The look and the small map apply only to your own browser. **Pins** lists every note pin on the current level, with buttons to center on a pin, read it, or **Add pin at party**. In a game with no referee, the menu also has **Add a pin**, which puts a note on the party's square.
   - **Light status:** Shows remaining light duration (such as `6 turns`), **No light** (`The party has no light.`), or **Darkness** (`Magical darkness covers the party.`). On a level that daylight lights, it doesn't warn of no light. Click this button at any time to light a torch or lantern or put out an active light.
 - **The room (top of the page column):** Names where the party stands and lists what the party perceives there, each with its action: stairs, passages, treasure, dropped goods, doors, and features. In a room the title is the room's name. Outside every room the title is the level's name, or its number (such as **Level 2**) when it has none, with the dungeon's name after it when the party has entered two or more dungeons. The room's text sits above the list. When the party knows about a trap in the room, a **Trapped**, **Trap sprung**, or **Trap disarmed** badge appears beside the room's name. A stairway says which way it leads, and a trapdoor, chute, or passage says what it is, but none says where it takes the party. On a phone, the same title, text, and list are in the **scene panel** over the map (see [Use the map on a narrow screen](#use-the-map-on-a-narrow-screen)).
 - **The story (below the room):** What has happened, newest last. See [Read the story](chat-journal-compendium.md#read-the-story). **Collapse the room and story** beside the room's name folds the whole column to give the map more space, and the folded strip counts what you haven't read.
@@ -49,7 +49,7 @@ Press `I` to move keyboard focus to the room's name, so a screen reader starts r
 
 ## Move, turn, and track time
 
-If you are the caller (or if **Anyone with a character** is enabled), move the party one 10-foot square at a time:
+In a game with no referee, anyone who plays a living character moves the party. At a table with a referee, the caller does, or anyone with a character when the referee allows it. The party moves one 10-foot square at a time:
 
 - **Move and turn:** Press the up arrow key to move the party one square the way it faces. Press the left or right arrow key to turn the party a quarter turn, and the down arrow key to turn it around. A turn never moves the party, so to go east while the party faces north, press the right arrow key and then the up arrow key. You can also click an adjacent square with the **Select and move** (`V`) tool, which turns the party toward the square and steps onto it. A step toward a closed door opens the door, and the party stays where it is. Your next press or click goes through. If the game refuses to open the door, such as a stuck or locked door, the reason shows beside the party, as it does for a wall, and the party stays where it is. A step toward a door whose trap the party has seen spring stops before the door, because the trap can go off again, and the line beside the party reads "The door to the north is trapped." Open that door from its menu. A door whose trap the party found, or the referee disarmed, opens like any other.
 - **Pan the camera:** Hold `Shift` and press an arrow key, hold `Space` and drag, middle-click and drag, or switch to **Pan the map** (`H`).
@@ -76,7 +76,7 @@ A walk opens closed doors that the party has already been through. When it knows
 
 The party moves at the speed of its slowest member. A member who carries too much to move can't move at all, so the whole party can't move. The **Party** tab then shows **Can't move** and an **Overloaded** marker on each such member, and a move is refused with a sentence that names them. Open the marker's inventory and give coins or gear to a member who can carry more, or drop some. You can't exchange coins outside town.
 
-Dungeon actions advance the game clock in the top bar, which reads the day and the time of day. A lit torch or lantern burns down as turns pass, and the light status shows how much light is left. The game rolls for wandering monsters as turns pass, and the story reports what the party meets. Rest (`Z`) when your referee calls for it, as the B/X rules for dungeon exploration describe.
+Dungeon actions advance the game clock in the top bar, which reads the day and the time of day. A lit torch or lantern burns down as turns pass, and the light status shows how much light is left. The game rolls for wandering monsters as turns pass, and the story reports what the party meets. Under the standard B/X rules, a party that goes six turns without a rest is fatigued and fights worse, and a **Fatigued** badge in the **Party** tab says so. Rest (`Z`) for a turn in every hour to prevent it.
 
 ## Day, night, and open sky
 
@@ -151,7 +151,7 @@ Items read by the names the party knows. A magic item the party hasn't identifie
 
 ## Collaborate with map tools
 
-Switch tools from the left-hand tool rail or by pressing their single-letter shortcuts:
+Switch tools from the left-hand tool rail or by pressing their single-letter shortcuts. In a game with no referee that you play with friends, the rail has **Measure**, **Ping**, **Draw**, and **Erase**, and **Add a pin** is in the **Map** menu. When you play alone, there is no rail.
 
 - **Select and move** (`V`): Click adjacent squares to step, click a farther square to walk there, click a door to open it, and drag to pan.
 - **Pan the map** (`H`): Drag the map freely without clicking cells or doors.
@@ -159,7 +159,7 @@ Switch tools from the left-hand tool rail or by pressing their single-letter sho
 - **Ping** (`P`): Click any spot to pulse a ring in your player color for everyone at the table (`Alt`+click or long-press works from any tool). A screen reader announces a ping from someone else, and names the level or the dungeon when the ping isn't on the level your map shows.
 - **Draw** (`D`): Drag freehand lines in your player color, visible to everyone on mapped levels until erased.
 - **Pin a note** (`N`): Place a numbered pin with a note up to 280 characters that anyone can read on hover or from **Pins** in the **Map** menu.
-- **Erase** (`E`): Click or drag across drawings to remove them. Players erase strokes they drew; referees can erase any stroke or clear a level.
+- **Erase** (`E`): Click or drag across drawings to remove them. You can erase strokes you drew. A referee can erase any stroke or clear a level.
 
 ### Use map tools from the keyboard
 

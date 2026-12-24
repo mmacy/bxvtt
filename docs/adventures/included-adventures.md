@@ -1,23 +1,23 @@
 ---
 title: Included and custom adventures
 sidebar_label: Included and custom
-description: Choose among the three ready-to-play adventures, upload custom osrlib JSON dungeons to a table, or add shared modules on disk.
+description: Choose among the three ready-to-play adventures, add your own from a file or from dice, upload one to a table, or offer one to everyone on a server.
 sidebar_position: 1
 ---
 
 # Included and custom adventures
 
-An adventure is an `osrlib` JSON document defining a town, one or more multi-level dungeons, monster rosters, treasure caches, traps, triggers, and quests. `bxapi` executes the adventure's logic, and bxvtt projects its player-visible state and full referee key to the table.
+An adventure is an `osrlib` JSON document defining a town, one or more multi-level dungeons, monster rosters, treasure caches, traps, triggers, and quests. `bxapi` runs the adventure. bxvtt shows the players what their party sees, and shows a referee everything.
 
 ## Ready-to-play adventures
 
-Every bxvtt server offers three adventures in the lobby without requiring any upload:
+Every bxvtt server has three adventures. You can start each one from the home page to play with no referee, or choose it in the lobby of a table that you referee. The badge shows in the lobby:
 
 | Title | Badge | Recommended party | Scope |
 | --- | --- | --- | --- |
 | **The Drowned Bell** | `Sample` | 3-6 characters of level 1 | Hollin Ferry and 3 dungeon levels (36 keyed areas, 3 quests, multi-session) |
 | **The Toll at Crookback Bridge** | `Sample` | 4-6 characters of levels 1-2 | Wethercote and 2 levels (13 keyed areas, 2 quests, about 1 hour) |
-| **The Barrow of the Forgotten King** | `Comes with bxapi` | Unspecified on card | Built-in barrow adventure bundled directly inside `bxapi` |
+| **The Barrow of the Forgotten King** | `Built-in` | Not stated | Built-in barrow adventure bundled directly inside `bxapi` |
 
 Both sample adventures fill in the text fields an adventure has for the referee and the players, so you can read them as examples: referee notes on the town, the dungeon, each level, and most rooms, headed sections for the referee, NPCs and factions, and a name and a description for each dungeon and level. Each town also has two people for hire as retainers, and each adventure has a character who can join the party as a companion. The Drowned Bell's levels are the Undercroft, the Crypts, and the Drowned Belfry, and the Toll's are the Deck and the Pier.
 
@@ -31,7 +31,7 @@ Nell Tarrow, a torchbearer, and Bram Stott, a first-level fighter, are for hire 
 
 Mag Corrie's bandits have seized the toll tower on Crookback Bridge and extort travelers crossing the gorge. Reeve Odo Pell of Wethercote wants the bandits driven off and the east portcullis raised, while Miller Aske wants his stolen strongbox recovered. Built for a single evening of play, it pits a small party against human brigands in a compact 13-area tower and bridge.
 
-Wilf Garth, a carter who carries a lantern, and Hester Lorne, a first-level cleric, are for hire in Wethercote, where looking for retainers costs 2 gp. The toll clerk, Ambrose Tew, changes sides for a price. No trigger adds him, so use **Add companion** when the party makes the deal. The players see him as a normal human while you run him, and he is a magic-user.
+Wilf Garth, a carter who carries a lantern, and Hester Lorne, a first-level cleric, are for hire in Wethercote, where looking for retainers costs 2 gp. The toll clerk, Ambrose Tew, changes sides for a price. No trigger adds him, so at a table with a referee, use **Add companion** when the party makes the deal. The players see him as a normal human while you run him, and he is a magic-user.
 
 Play starts at 06:00, before dawn. The days are short, as they are in a deep gorge: dawn comes at 07:00 and dusk at 16:00. The first level, the Deck, holds the bridge and its towers, the gatehouse, the far road, the ledge, and the river. It is open to the sky, so it is lit by day and dark at night. The pier undercroft and the smugglers' hole are on a second level, the Pier, that no sky reaches, so the party needs its own light there at any hour. An iron ladder joins the two levels, and so does a passage from the undercroft to the ledge. The Deck's wandering monster table is rolled on 2d6, and the Pier's on 1d6.
 
@@ -41,11 +41,17 @@ A party that sets out at once reaches the bridge at 06:10 and sees dawn in its f
 
 A plundered burial mound outside town contains an idol that the local temple wants recovered. `bxapi` includes this adventure internally (`builtin-barrow`), so it is always present even if the `adventures/` directory is empty.
 
+## Add an adventure to play with no referee
+
+On the home page, select **Add an adventure** to add an `osrlib` JSON file of up to 8 MB, or **Roll a dungeon** to make one with dice. The adventure is yours: only you see it on the home page, and friends play it when you invite them. See [Add an adventure of your own](../playing/play-with-no-referee.md#add-an-adventure-of-your-own).
+
+The page never shows what the file contains, so when the game refuses a file, it gives a short reason. To read the full list of problems, check the file at a table you referee.
+
 ## Upload a custom adventure to one table
 
 Referees can upload any valid `osrlib` adventure JSON document (exported from `osr-editor`, `osr-forge`, or a build script) directly in a table's lobby:
 
-1. In the lobby's **Adventure** panel, select **Upload an adventure**.
+1. In the lobby's **Adventure** panel, select **Upload an adventure**. If the server has a host key, your browser asks for it once.
 2. Choose a `.json` file up to 8 MB (`8,388,608` bytes).
 3. Wait while `bxapi` validates the document. If validation fails, a warning banner identifies the file and reports the exact schema or dungeon defect without storing anything.
 4. When the banner confirms that the file is a valid adventure (for example, **The Sunken Vault is a valid adventure**), select **Add adventure**. The adventure is added to this table's list (up to 20 uploaded adventures per table) and selected automatically.
@@ -54,12 +60,12 @@ Players read the `description` of every treasure cache that comes into their par
 
 To remove an uploaded adventure from the table's picker, select the trash icon on its card and confirm **Delete adventure**. Existing saves from games that ran that adventure continue to work.
 
-## Offer custom adventures to every table on a server
+## Offer custom adventures to everyone on a server
 
-Every `*.json` file placed in the server's `adventures/` directory appears automatically as a `Sample` adventure in every table's lobby:
+Every `*.json` file placed in the server's `adventures/` directory appears on the home page, and as a `Sample` adventure in every table's lobby:
 
 1. Validate your file first (see [Author and validate adventures](authoring-and-checking.md#validate-and-play-test-with-checkmjs)), then copy it into `adventures/` (for example, `adventures/sunken-vault.json`).
-2. Reload the lobby in your browser. You do not need to restart bxvtt; the server scans `adventures/` whenever a lobby requests the adventure list.
-3. Select your adventure in the **Adventure** panel.
+2. Reload the home page or the lobby in your browser. You do not need to restart bxvtt, because the server reads `adventures/` whenever a page asks for the list.
+3. Select your adventure under **Adventures** on the home page, or in the lobby's **Adventure** panel.
 
-The first time a table starts a game with a sample file, bxvtt uploads it to `bxapi` and caches the upload by content hash. If you later edit and rebuild the JSON file, the next new game automatically uploads the updated version. If a JSON file in `adventures/` fails `bxapi` validation, the server omits it from the lobby and logs a warning with `content_invalid` and the reason. Set `BXVTT_ADVENTURES_DIR` before starting the server if you store shared adventures in another directory.
+The first time someone starts a game with a sample file, bxvtt uploads it to `bxapi` and caches the upload by content hash. If you later edit and rebuild the JSON file, the next new game automatically uploads the updated version. If a JSON file in `adventures/` fails `bxapi` validation, the server leaves it out of both lists and logs a warning with `content_invalid` and the reason. Set `BXVTT_ADVENTURES_DIR` before starting the server if you store shared adventures in another directory.

@@ -1,0 +1,111 @@
+---
+title: Play alone or with friends
+description: Pick an adventure, gather a party, and play with no referee, alone or with friends who join by a link.
+sidebar_position: 1
+---
+
+# Play alone or with friends
+
+You can play any adventure on the home page with no referee. The game keeps the rules, rolls the dice, and plays the monsters. You make the party and give its orders, and friends can join you before the adventure begins or while you play.
+
+You need a current browser on a computer or a phone, and the address of a bxvtt server. To run a server on your own computer, follow [Quickstart](../getting-started/quickstart.md). To play at a table that somebody referees, read [Join a table and make a character](getting-started.md).
+
+## Begin an adventure
+
+![The home page with the covers of three adventures under Adventures, the Add an adventure and Roll a dungeon buttons above them, and Open a link and Referee a table at the right](../images/home.webp)
+
+1. Under **Adventures**, select an adventure to read what it's about and why your party would go.
+2. Select **Play**. If the server asks for the host key, get it from the person who runs the server. Your browser remembers it.
+
+   ![The page of The Drowned Bell, with its cover and the Play button at the left, and its description, the reasons to go, and the town at the right](../images/adventure.webp)
+
+3. Fill the party. Select **Roll a party** and the game makes the characters, or select **Make a character** to choose the class, the gear, and the name yourself, as [Create a character](getting-started.md#create-a-character) describes. **Use your characters** adds ones you made before.
+4. To play with friends, select **Copy link** and send them the link. They can join now or after the adventure begins.
+5. To play by other rules than standard B/X, select **Change rules**. For example, **Battles in dungeons** puts battles on a grid. You can't change the rules after the adventure begins.
+6. Select **Begin the adventure**. You need at least one character of your own in the party.
+
+![The party page with four characters in marching order, played by Ana, Ben, and Cy, the Begin the adventure button, and the Friends panel with the invite link](../images/party.webp)
+
+The party starts in town. Read [Prepare in town](table-and-town.md#prepare-in-town) to buy gear and set out, and [Explore the dungeon](dungeon-exploration.md) for what comes next.
+
+### Add an adventure of your own
+
+- **From a file:** Select **Add an adventure** and choose a `.json` adventure file of up to 8 MB. If the game can't use the file, the page says why.
+- **From the dice:** Select **Roll a dungeon**, name the town where the party starts, and select **Roll**. **Show more** has the size, the dungeon level, and the setting. The page doesn't say what the dice put in the dungeon.
+
+You can keep 20 adventures of your own. To remove one, open its page and select **Remove adventure** in its menu. Games you started from it go on.
+
+## The play screen
+
+The room and the story are at the left, the map is in the middle, and the party is at the right. The buttons under the map are the party's actions. [Tour the play screen](table-and-town.md#tour-the-play-screen) describes each part.
+
+![A game played alone: the Gatehouse stair and the story at the left, the torchlit map in the middle with the actions under it, and the party of four at the right](../images/play-alone.webp)
+
+The **Game menu** in the top bar has **Save game**, **Saves**, **Invite friends**, **Game rules**, **Rules reference**, **Keyboard shortcuts**, **Sound and motion**, **About**, **Home**, and **Delete game**. **Invite friends** opens the link to the game, with a button that copies it. With friends, the menu also has **Leave game**. **Home** leaves the game as it is, so you can come back to it.
+
+When you play alone, the screen has no message box, no tools beside the map, and no name on the story's lines. Roll your own dice with **Roll dice** under **More** in the action bar.
+
+### On a phone
+
+On a phone, the map fills the screen, and the room is a panel over it. **Collapse** folds the panel. The story, the party, and the journal are tabs behind **Open table panels** at the top right. See [Use the map on a narrow screen](dungeon-exploration.md#use-the-map-on-a-narrow-screen).
+
+![A game on a phone: the folded panel of the Gatehouse stair over the map, and the party's actions as icons at the bottom](../images/phone.webp)
+
+## Join a friend's game
+
+1. Open the invite link that your friend sent you. The page shows the adventure, who plays, and where the party is.
+2. Enter your name and select **Join**. If your browser already has your name, select **Join as** followed by your name.
+
+If the game has begun and you have no character in the party, select **Add a character** in the **Party** tab while the party is in town. You can roll a character, use one you made before, or make a new one. While the party is away from town, a friend can still give you one of theirs.
+
+If you're already in the game and you lost your browser, a friend can let you back in:
+
+1. Open the game's invite link in the new browser and select **I'm already in**.
+2. Select **Come back as** followed by your name, and keep the page open.
+3. Tell a friend who is playing that it's you. When they select **Let** followed by your name and **in**, the game opens with your characters.
+
+This brings back one game. Your other games and characters stay in your old browser, and a [return link](getting-started.md#play-from-another-browser) from there brings them over. If someone else took your place this way, your old browser says so on the home page and at the game. Select **Take it back** to get your place back at once, or **That was me** if the move was yours.
+
+## Play with friends
+
+Anyone with a living character can act for the party: move it, open doors, search, rest, and answer the monsters. The line above the actions shows what a friend last did, such as "Cy opened the north door." While a friend walks the party somewhere, the line shows where, and anyone can select **Stop**. If a friend acts just before you do, the game refuses your action and the line tells you who acted first.
+
+![Three friends in the Gatehouse stair: the Friends list open under the avatars, with the characters each person plays and the Invite friends button, and "Ben moved the party." above the actions](../images/friends.webp)
+
+Select the avatars in the top bar to open **Friends**. The list shows each person in the game, the characters they play, and who is away. The plus button beside the avatars opens the invite link. On a phone, that button is **Invite friends** at the end of the list. The person who started the game can select **Remove from game** in the menu beside a friend. The friend's characters stay in the party, and the current invite link stops working.
+
+The tools beside the map are the ones you share: **Measure**, **Ping**, **Draw**, and **Erase**. Select a tool again to put it away.
+
+### Who plays each character
+
+A character whose player left the game shows **No player** in the **Party** tab. Select **Play this character** under the name to become their player. To give a character of yours to a friend, open the character's sheet, open the menu beside the name, and select **Give to** followed by the friend's name. When a friend has no living character, the **Party** tab says so and has a **Give a character** button.
+
+### Step away
+
+When you have to leave for a while, open **Friends** and select **Step away** beside your name. Your friends can then give orders for your characters, and you can give orders only for your own. Select **I'm back** when you return. The game also marks you as away when you close the browser, or when you do nothing while your friends wait for you.
+
+An order that a friend gives in your place shows both names in the story, such as "Ana, for Garrick". When you come back, a notice names who gave orders for your characters and what your characters gave away.
+
+## Meet monsters and fight
+
+When the party meets monsters, anyone in the game can choose **Talk**, **Wait**, **Flee**, or **Fight** (see [Respond to an encounter](encounters-and-battle.md#respond-to-an-encounter)). In a battle, you declare for your own characters, and the round resolves when everyone has declared (see [Declare in a game with no referee](encounters-and-battle.md#declare-in-a-game-with-no-referee)).
+
+When the party wins the adventure or falls, the game ends and says what you can do next (see [End of the game](encounters-and-battle.md#end-of-the-game)).
+
+## Come back to a game
+
+Your games are at the top of the home page when you come back, and **Continue** opens one. To delete a game that you started, or to leave one that a friend started, open the menu on its card. When you leave, your characters stay in the party, and a friend can play them.
+
+To open your games in another browser, use a return link (see [Play from another browser](getting-started.md#play-from-another-browser)).
+
+### Restore a save
+
+The game saves itself as you play, for example when the party enters a dungeon or meets monsters. To make a save of your own, select **Save game** in the **Game menu**.
+
+1. Open the **Game menu** and select **Saves**.
+2. Select **Restore** beside a save.
+3. If nobody else is in the game right now, confirm with **Restore**. Otherwise, a card asks each friend who is there to **Agree** or **Keep playing**, and you can take the question back with **Cancel**.
+
+The save is restored when every friend who was asked agrees. One refusal, or no answer, leaves the game as it is. A friend who is away isn't asked. The game saves the current moment before a restore, so you can come back to it.
+
+If the game service has lost the game or can't read it, the page says so and has a **Restore a save** button. Friends agree there in the same way, but the game can't save the current moment first.
