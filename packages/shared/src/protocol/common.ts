@@ -49,6 +49,8 @@ export const LIMITS = {
   feedPage: 200,
   /** Most autosaves the server keeps for one table. */
   autosaves: 10,
+  /** Longest name of a character, in characters. bxapi has the same limit. */
+  characterName: 100,
   /** Most characters a table's roster holds. */
   rosterPlaces: 20,
 } as const;

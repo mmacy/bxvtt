@@ -2,7 +2,7 @@
  * A pursuit in one input. The two goblins of the priory's guardroom run as fast as the party of these games, so the
  * pursuit lasts for as many rounds as the game allows, and one flight runs them all.
  */
-import type { Locator, Page } from '@playwright/test';
+import type { Locator, Page, WebSocketRoute } from '@playwright/test';
 import { battleBoard, encounterChoices, encounterPanel } from './support/combat';
 import { expect, test, type Actor } from './support/fixtures';
 import { force, gameInThePriory, meetTheGoblins, openGame } from './support/game';
@@ -120,15 +120,22 @@ test('a friend sees the same chase once, also after a lost connection', async ({
   const { tableId, game } = await gameInThePriory({ starter: ana, friends: [ben], seed: CHASED });
   await client.setSeat(tableId, game.view.party[0]?.id ?? '', ben.id);
   await meetTheGoblins(client, tableId);
+  // Each connection of Ben's page passes through here, so the test can cut the one that is open.
+  const lines: WebSocketRoute[] = [];
+  await ben.page.routeWebSocket(/\/ws$/, (socket) => {
+    socket.connectToServer();
+    lines.push(socket);
+  });
   for (const { page } of [ana, ben]) await openGame(page, tableId);
+  const before = lines.length;
   await encounterChoices(ana.page).getByRole('button', { name: 'Flee' }).click();
   await ana.page.getByRole('option', { name: 'Run', exact: true }).click();
   const watched = encounterPanel(ben.page);
   await expect(watched.getByText(/^Chase round \d+\.$/)).toBeVisible();
   await expect(encounterChoices(ben.page)).toHaveCount(0);
-  await ben.context.setOffline(true);
-  await ben.page.waitForTimeout(500);
-  await ben.context.setOffline(false);
+  await lines.at(-1)?.close({ code: 1012, reason: 'cut' });
+  await expect.poll(() => lines.length, 'a new connection').toBeGreaterThan(before);
+  await expect(watched.getByText(/^Chase round \d+\.$/)).toBeVisible();
   await expect(encounterPanel(ana.page)).toHaveCount(0, { timeout: 30_000 });
   await expect(watched).toHaveCount(0, { timeout: 60_000 });
   await expect(story(ben.page).getByText(/^The chase goes on, .* 28 times$/)).toHaveCount(1);

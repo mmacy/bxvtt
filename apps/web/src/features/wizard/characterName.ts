@@ -1,3 +1,4 @@
+import { LIMITS } from '@bxvtt/shared/protocol';
 import { displayStringIssue, displayStringProblem } from '@/app';
 
 /**
@@ -7,13 +8,13 @@ import { displayStringIssue, displayStringProblem } from '@/app';
  * @param name - The name as the player typed it.
  */
 export function characterNameProblem(name: string): string | null {
-  switch (displayStringIssue(name, 100)) {
+  switch (displayStringIssue(name, LIMITS.characterName)) {
     case 'empty':
       return 'Enter a name.';
     case 'invisible':
       return 'Remove tabs and other invisible marks.';
     case 'too_long':
-      return displayStringProblem(name, 100);
+      return displayStringProblem(name, LIMITS.characterName);
     case null:
       return null;
   }

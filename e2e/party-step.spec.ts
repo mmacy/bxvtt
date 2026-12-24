@@ -2,7 +2,7 @@
  * The party page of a game with no referee, from **Play** to the first screen of play: a person alone, a person who makes a
  * character and fills the rest, and two friends. A table with a referee keeps its lobby.
  */
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { describeViolations, seriousViolations } from './support/a11y';
 import { adventureFile } from './support/adventure';
 import { expect, test, type Actor } from './support/fixtures';
@@ -81,6 +81,16 @@ test('a new visitor presses Play, rolls a party, and begins alone', async ({ cre
   await expect(rows(page).nth(1)).not.toContainText(names[0] ?? '');
   await expect(rows(page)).toHaveCount(3);
 
+  // The first character gets a name of the player's own.
+  await page.getByRole('button', { name: `More actions for ${names[1]}` }).click();
+  await page.getByRole('menuitem', { name: 'Rename' }).click();
+  const rename = page.getByRole('dialog', { name: `Rename ${names[1]}` });
+  await expect(rename.getByRole('textbox', { name: 'Name' })).toBeFocused();
+  await page.keyboard.type('Maud Fenwick');
+  await page.keyboard.press('Enter');
+  await expect(rename).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'More actions for Maud Fenwick' })).toBeFocused();
+
   await begin(page).click();
   await expectTown(page, 'Hollin Ferry');
   // The button that began the adventure went with its page, so the stage has focus.
@@ -88,6 +98,56 @@ test('a new visitor presses Play, rolls a party, and begins alone', async ({ cre
   await page.getByRole('button', { name: 'Set out' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Set out' }).click();
   await expect(page.getByRole('heading', { name: 'Gatehouse stair' })).toBeVisible({ timeout: 30_000 });
+});
+
+test('the way from the first page to the first room takes no more inputs than before', async ({ crew }) => {
+  const mouse = await crew.person('Mouse', { signedIn: false });
+  let clicks = 0;
+  const click = async (target: Locator) => {
+    await target.click();
+    clicks += 1;
+  };
+  const room = (page: Page) => page.getByRole('heading', { name: 'Gatehouse stair' });
+  await mouse.page.goto('/');
+  await click(mouse.page.getByRole('link', { name: 'The Drowned Bell' }));
+  await click(mouse.page.getByRole('button', { name: 'Play' }));
+  await click(mouse.page.getByRole('button', { name: 'Roll a party' }));
+  await click(begin(mouse.page));
+  await click(mouse.page.getByRole('button', { name: 'Set out' }));
+  await click(mouse.page.getByRole('dialog').getByRole('button', { name: 'Set out' }));
+  await expect(room(mouse.page)).toBeVisible({ timeout: 30_000 });
+  expect(clicks).toBeLessThanOrEqual(6);
+
+  const { page } = await crew.person('Keys', { signedIn: false });
+  let presses = 0;
+  const press = async (key: string) => {
+    await page.keyboard.press(key);
+    presses += 1;
+  };
+  /** Moves focus to a control with Tab, when it isn't there already, and presses Enter. */
+  const enter = async (target: Locator) => {
+    await expect(target).toBeEnabled({ timeout: 30_000 });
+    while (!(await target.evaluate((element) => element === document.activeElement))) {
+      expect(presses).toBeLessThan(40);
+      await press('Tab');
+    }
+    await press('Enter');
+  };
+  await page.goto('/');
+  await enter(page.getByRole('link', { name: 'The Drowned Bell' }));
+  await enter(page.getByRole('button', { name: 'Play' }));
+  await enter(page.getByRole('button', { name: 'Roll a party' }));
+  await expect(begin(page)).toBeFocused();
+  await enter(begin(page));
+  expect(presses).toBeLessThanOrEqual(16);
+  await expectTown(page, 'Hollin Ferry');
+  await expect(page.getByRole('main')).toBeFocused();
+  // Then G sets out, and Enter confirms.
+  await press('g');
+  await expect(page.getByRole('dialog').getByRole('button', { name: 'Set out' })).toBeFocused();
+  await press('Enter');
+  await expect(room(page)).toBeVisible({ timeout: 30_000 });
+  expect(presses).toBeLessThanOrEqual(18);
 });
 
 test('a person makes one character and the game rolls the rest', async ({ crew }) => {

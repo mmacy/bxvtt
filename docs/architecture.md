@@ -425,20 +425,20 @@ Both rights end when the place does. After **Take it back**, what the profile in
 
 ### Ready-made parties
 
-One request fills the party of a game with no referee, so a person can start play without making a character by hand. `apps/server/src/ready-made.ts` makes each character with the steps of the wizard's **Roll everything**:
+One request fills the party of a game with no referee, so a person can start play without making a character by hand. `apps/server/src/ready-made.ts` sends one `POST /v1/characters/generate-party` for all the characters, with the game's adventure, its ruleset, and the IDs of the characters who are already in the party. `bxapi` does the rest:
 
-1. `bxapi` rolls the ability scores under the game's ruleset. The server never rerolls them.
-2. The server chooses a class that the party lacks from the classes `bxapi` allows for the scores. When `bxapi`'s preview shows a penalty to experience for the class, the server tries the next one, and it accepts a penalty only when every choice has one.
-3. The same preview states the hit points and the starting gold.
-4. A magic-user or an elf gets a random first spell from the class's list. `bxapi`'s refusal of a preview without spells states how many the class needs.
-5. The server buys the class's kit with the gold and chooses a name that nobody else in the party has.
-6. `bxapi` creates the character, and refuses it if a choice breaks a rule.
+- It rolls the dice, and gives the new characters classes that the party lacks and names that nobody in it has.
+- It makes them the level that the adventure asks for.
+- It buys their equipment and memorizes their spells.
+- It returns them in marching order. They go on the roster in that order, after the characters who are already there.
 
-The class mix, the kits, and the names are bxvtt's choices and not rules of the game. The wizard and the server share them through `@bxvtt/shared/creation`. Every ready-made character is first level, because `bxapi` creates no other. No spell is memorized and no torch is lit.
+The kits and names in `@bxvtt/shared/creation` are for characters that a person makes in the wizard.
 
 `readyMadeSize` decides how many characters the party has: the adventure's `min_size`, or 6 when it states none, lowered to its `max_size`. It never exceeds the 20 places on the roster. The server stores the size in `tables.ready_made_size` when the game is created and sends it as `TableDetail.ready_made_party`, so the browser never works it out.
 
-The server makes the characters one at a time under the table's lock and sends the table after each. When one fails, the ones before it stay, and the same request again makes the rest. To replace a character, the server makes the new one before it deletes the old one, so a failure never makes the party smaller.
+The server makes the characters under the table's lock and sends the table once. `bxapi` stores all of them or none, so a failure leaves the party as it was. To replace characters, the server makes the new ones before it deletes the old ones.
+
+A character's player can rename them until the adventure begins. The server renames the character in `bxapi` and in `characters`. The game copies its characters when it starts, so it refuses a new name after that.
 
 A ready-made character belongs to its game. Its row in `characters` has the game's ID in `table_id`, a column that database layout version 18 adds, with these effects:
 

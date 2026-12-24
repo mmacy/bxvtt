@@ -246,6 +246,14 @@ const BEFORE: Row[] = [
     none,
   ],
   [
+    'renames Wren',
+    (user, game) => user.client.renameRosterEntry(game.id, game.wren, 'Wren'),
+    'ok',
+    ALICE,
+    ALICE,
+    none,
+  ],
+  [
     'takes Wren off the roster',
     (user, game) => user.client.removeFromRoster(game.id, game.wren),
     'ok',
