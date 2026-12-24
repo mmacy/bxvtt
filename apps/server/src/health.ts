@@ -69,14 +69,17 @@ export const SERVER_VERSION = (
  * 2.35, a party can include retainers and companions: the player view lists the marching order, each member's
  * `controller_id`, and the companions whom the referee controls. Since osrlib 2.36, the session plays the turn of a
  * confused member in a tactical battle, the player view keeps a failed quest with its `status`, and the players read a
- * bundled monster's `player_intro` and never its `intro`, so the server passes a group's `intro` on as it is.
+ * bundled monster's `player_intro` and never its `intro`, so the server passes a group's `intro` on as it is. Since osrlib
+ * 2.37, the player view lists the calm groups in a room, each use of a feature, and what a town offers, and the shared
+ * text has words for the events of 2.37 and 2.38.
  */
-export const MIN_ENGINE_VERSION = '2.36.0';
+export const MIN_ENGINE_VERSION = '2.38.0';
 
 /**
- * The oldest bxapi that bxvtt runs with. bxapi 0.24.0 requires osrlib 2.36, so the engine's version alone settles
- * it, and the bxapi version is checked as well. Since bxapi 0.24.0, `GET /v1/meta` states `max_party_size`, the error
- * for a dice expression has a `type` and a `ctx` of its own, and `GET /v1/generate/adventure-sizes` exists. Since bxapi 0.23.0, the battle previews take `visibility`, which the
+ * The oldest bxapi that bxvtt runs with. bxapi 0.25.0 requires osrlib 2.38, so the engine's version alone settles
+ * it, and the bxapi version is checked as well. Since bxapi 0.25.0, an adventure's info has its size and credits. bxapi
+ * 0.25.1 has the same API and adds the command that converts a database from 0.24.0. Since bxapi 0.24.0,
+ * `GET /v1/meta` states `max_party_size`, the error for a dice expression has a `type` and a `ctx` of its own, and `GET /v1/generate/adventure-sizes` exists. Since bxapi 0.23.0, the battle previews take `visibility`, which the
  * server passes as `referee` to plan the turn of a companion whom the referee controls. Since bxapi 0.22.0, it takes `readying_takes_action` in a session's ruleset,
  * and its list of a session's legal commands follows the session's ruleset. Since bxapi 0.21.0, it accepts the `ready_item` command, declaration, and
  * tactical action, and states the `item_readied` event's item names. Since bxapi 0.20.0, the provisions event has
@@ -89,7 +92,7 @@ export const MIN_ENGINE_VERSION = '2.36.0';
  * adventure has `errors` and `error_count`, and `GET /v1/adventures/{adventure_id}/parsed` returns an adventure as
  * osrlib reads it.
  */
-export const MIN_BXAPI_VERSION = '0.24.0';
+export const MIN_BXAPI_VERSION = '0.25.0';
 
 /**
  * Whether a dotted numeric version, such as `2.10.0`, is at least another. Missing parts count as zero, so `2.8`

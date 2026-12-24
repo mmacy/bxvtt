@@ -3,6 +3,7 @@
  * the inputs that produced it, and states the text the layer writes now.
  */
 import { describe, expect, it } from 'vitest';
+import type { GameEvent } from '../protocol';
 import codes from './data/codes.json' with { type: 'json' };
 import outcomes from './fixtures/outcomes.json' with { type: 'json' };
 import bell from '../../../../adventures/the-drowned-bell.json' with { type: 'json' };
@@ -1424,5 +1425,17 @@ describe('the last QA run (F-102, F-103, F-204, F-208)', () => {
       party,
     );
     expect(alone[0]?.text).toBe('The party waits. Mag Corrie holds back.');
+    // Since osrlib 2.37.0, a quiet round has an event, and the wait's line says what it does.
+    const passed = {
+      event_type: 'encounter_round_passed',
+      code: 'encounter.round.passed',
+      visibility: 'player',
+      round: 1,
+      stance: 'indifferent',
+      monster_ids: [],
+    } as GameEvent;
+    expect(
+      describeGameEntry({ command_type: 'wait', events: [passed] }, emptyContext()).map((line) => line.text),
+    ).toEqual(['The party waits.']);
   });
 });

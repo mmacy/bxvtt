@@ -2,7 +2,7 @@
 import { describeEvents, formatGold } from '@bxvtt/shared/text';
 import type { MemberView, Rejection } from '@bxvtt/shared/bxapi';
 import { useCallback, useState } from 'react';
-import { useParty, useSendCommand, useTextContext } from '@/app';
+import { useParty, useSendCommand, useTableStoreApi, useTextContext } from '@/app';
 import { cartLines, purchaseItemIds } from './cartLines';
 import type { ShopItem } from './equipment';
 import { COIN_KEYS } from './exchange';
@@ -26,28 +26,33 @@ export interface PurchaseReport {
 export interface PurchaseProblem {
   memberId: string;
   memberName: string;
-  /** Why the purchase didn't happen. A purchase that the buyer can't pay for names the buyer, whose purse pays. */
+  /** Why the purchase didn't happen. */
   message: string;
   /** Why bxapi refused the purchase. Empty when it never reached bxapi. */
   rejections: readonly Rejection[];
-  /** What the buyer carried in coins when the purchase failed. */
-  purse: Purse;
+  /** What each member carried in coins when the purchase failed, because the whole party pays. */
+  purses: Readonly<Record<string, Purse>>;
 }
 
-/** What the purchase cost, in gold pieces, when bxapi refused it because the buyer lacks the coins, or else `null`. */
+/** What the purchase cost, in gold pieces, when bxapi refused it because the party lacks the coins, or else `null`. */
 export function lackedGold(problem: Pick<PurchaseProblem, 'rejections'>): number | null {
   const cost = problem.rejections.find((entry) => entry.code === 'items.purchase.insufficient_funds')?.params
     ?.cost_gp;
   return typeof cost === 'number' ? cost : null;
 }
 
-/** Whether a refusal for lack of coins still stands. Once the buyer's coins change, the next try can end differently. */
+/** What each member of a party carries in coins, by member ID. */
+const pursesOf = (party: readonly MemberView[]): Record<string, Purse> =>
+  Object.fromEntries(party.map((member) => [member.id, readPurse(member)]));
+
+/** Whether a refusal for lack of coins still stands. Once anyone's coins change, the next try can end differently. */
 function stands(problem: PurchaseProblem, party: readonly MemberView[]): boolean {
   if (lackedGold(problem) === null) return true;
-  const buyer = party.find((member) => member.id === problem.memberId);
-  if (buyer === undefined) return true;
-  const purse = readPurse(buyer);
-  return COIN_KEYS.every((key) => purse[key] === problem.purse[key]);
+  const purses = pursesOf(party);
+  const ids = new Set([...Object.keys(purses), ...Object.keys(problem.purses)]);
+  return [...ids].every((id) =>
+    COIN_KEYS.every((key) => (purses[id]?.[key] ?? 0) === (problem.purses[id]?.[key] ?? 0)),
+  );
 }
 
 let nextReportId = 1;
@@ -61,13 +66,18 @@ const PAUSE_MS = 300;
  */
 export function usePurchase(items: readonly ShopItem[]) {
   const party = useParty();
+  const store = useTableStoreApi();
   const ctx = useTextContext();
   const { send, pending } = useSendCommand();
   const [reports, setReports] = useState<PurchaseReport[]>([]);
   const [problems, setProblems] = useState<PurchaseProblem[]>([]);
 
   const buyFor = useCallback(
-    async (member: MemberView): Promise<void> => {
+    async (memberId: string): Promise<void> => {
+      // Each purchase draws on every purse, so one that follows another reads the party as it is by then.
+      const partyNow = (): readonly MemberView[] => store.getState().game?.view.party ?? [];
+      const member = partyNow().find((candidate) => candidate.id === memberId);
+      if (member === undefined) return;
       const state = useTownUi.getState();
       const lines = cartLines(state.carts[member.id] ?? {}, items);
       if (lines.length === 0) return;
@@ -80,7 +90,8 @@ export function usePurchase(items: readonly ShopItem[]) {
         const sentences = describeEvents(result.result.events, ctx, {
           messages: result.result.messages,
           only: 'player',
-        }).map((line) => line.text);
+          // The detail says who paid when the buyer didn't pay alone.
+        }).flatMap((line) => (line.detail === undefined ? [line.text] : [line.text, line.detail]));
         useTownUi.getState().clearCart(member.id);
         setReports((previous) => [
           {
@@ -107,14 +118,14 @@ export function usePurchase(items: readonly ShopItem[]) {
           {
             memberId: member.id,
             memberName: member.name,
-            message: lacked === null ? result.message : `${member.name} doesn't have ${formatGold(lacked)}.`,
+            message: lacked === null ? result.message : `The party doesn't have ${formatGold(lacked)}.`,
             rejections,
-            purse: purseBefore,
+            purses: pursesOf(partyNow()),
           },
         ]);
       }
     },
-    [items, send, ctx],
+    [items, send, ctx, store],
   );
 
   const buy = useCallback(
@@ -122,13 +133,11 @@ export function usePurchase(items: readonly ShopItem[]) {
       // A refusal is about the last try, so it goes with the next one, whoever buys.
       setProblems([]);
       for (const [index, id] of memberIds.entries()) {
-        const member = party.find((candidate) => candidate.id === id);
-        if (member === undefined) continue;
         if (index > 0) await new Promise((resolve) => setTimeout(resolve, PAUSE_MS));
-        await buyFor(member);
+        await buyFor(id);
       }
     },
-    [party, buyFor],
+    [buyFor],
   );
 
   const dismiss = useCallback((memberId: string) => {

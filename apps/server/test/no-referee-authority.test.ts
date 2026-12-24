@@ -188,6 +188,14 @@ const BEFORE: Row[] = [
     none,
   ],
   [
+    'sends the referee away',
+    (user, { id }) => user.client.updateTable(id, { settings: { ruleset: { referee: 'absent' } } }),
+    'referee_required',
+    'referee_required',
+    'referee_required',
+    none,
+  ],
+  [
     'renames the game',
     (user, { id }) => user.client.updateTable(id, { name: 'Ours' }),
     'referee_required',

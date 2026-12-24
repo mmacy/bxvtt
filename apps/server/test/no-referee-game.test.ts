@@ -117,6 +117,14 @@ describe('a game with no referee', () => {
       game.id,
     );
     expect((await bob.client.getTable(game.id)).settings).toMatchObject(forced);
+    // Every session has a referee, at a table and in a game with no referee, whatever a row or a file says.
+    for (const { id } of [game, table]) {
+      server.server.ctx.db.run(
+        "UPDATE tables SET ruleset_json = json_set(ruleset_json, '$.referee', 'absent') WHERE id = ?",
+        id,
+      );
+      expect((await bob.client.getTable(id)).settings.ruleset.referee).toBe('present');
+    }
     const change = bob.client.updateTable(game.id, { settings: { auto_resolve: false } });
     expect((await refused(change)).code).toBe('referee_required');
     await bob.client.clearTableDefaults();

@@ -381,7 +381,7 @@ export type StartAgainRequest = z.infer<typeof StartAgainRequest>;
 /**
  * Body of `PATCH /api/tables/{table_id}`: rename the table, change settings, or both. At a `refereed` table only a
  * referee may. In a `no_referee` game any member may change `ruleset`, `ability_score_rerolls`, and `sub_par_restart`
- * before the game starts, and nobody may change the rest, `companion_control` included. `ruleset` holds
+ * before the game starts, and nobody may change the rest, `companion_control` and `referee` included. `ruleset` holds
  * only the rules to change, which the server merges into the table's ruleset. Each key must be a `Ruleset` field
  * and each value one that bxapi's `Ruleset` schema allows, or the server answers 422 `validation_error`. A change
  * of rules applies to the next ability roll and the next game. An ability roll keeps the rules it was made under.

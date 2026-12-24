@@ -9,6 +9,7 @@
  * A context is plain data (records of strings), so it can be cloned, stored, or sent over a WebSocket.
  */
 
+import type { components } from '../bxapi';
 import {
   classCatalogName,
   equipmentLotSize,
@@ -23,11 +24,13 @@ import {
   type ItemNoun,
 } from './catalog';
 import { creatureNames } from './creatures';
-import { adventureGates, triggerTitle, triggerTitles, type GateSource } from './story';
+import { adventureGates, gateConditions, triggerTitle, triggerTitles, type GateSource } from './story';
 import {
   capitalizeFirst,
   classInSentence,
   clockStartHour,
+  formatCopper,
+  formatInteger,
   joinList,
   lowerFirst,
   pluralize,
@@ -159,6 +162,11 @@ export interface TextContext {
    * `use_feature` names the feature by its handle, so its sentence can name the act.
    */
   featureActs?: Record<string, string>;
+  /**
+   * What each use of a feature costs, by the feature's handle and then the use's: `150 gp and a torch`. A use with no
+   * price has no entry.
+   */
+  featurePrices?: Record<string, Record<string, string>>;
   /**
    * The game clock in rounds when the feed entry being described was written, which `describeGameEntry` sets from
    * the entry's `clock_rounds`. An event that happened earlier in the same command, such as a count of turns that a
@@ -362,7 +370,11 @@ export interface PlayerViewLike {
     dungeon_id: string;
     level_number: number;
     areas?: ReadonlyArray<{ id?: string; name?: string; handle?: string }>;
-    features?: ReadonlyArray<{ id: string; use_label?: string }>;
+    features?: ReadonlyArray<{
+      id: string;
+      use_label?: string;
+      uses?: ReadonlyArray<{ id: string; price?: components['schemas']['PriceView'] | null }>;
+    }>;
   }>;
 }
 
@@ -479,6 +491,19 @@ function registerItemNames(
   }
 }
 
+/** What a use costs, for the middle of a sentence: `150 gp`, or `10 gp and 2 torches`. */
+function priceText(price: components['schemas']['PriceView']): string {
+  const coin = price.value_cp ?? 0;
+  return joinList([
+    ...(coin > 0 ? [formatCopper(coin)] : []),
+    ...(price.items ?? []).map(({ name = '', name_plural = '', quantity = 1 }) =>
+      quantity === 1
+        ? itemPhrase(itemNounFromName(name))
+        : `${formatInteger(quantity)} ${name_plural || name}`,
+    ),
+  ]);
+}
+
 /**
  * Build a context from a player view: the party members (name and class), the current monster groups and the
  * monsters in them, the names of the items the view shows (`item_names` and `item_names_plural`, the own names
@@ -545,6 +570,10 @@ export function contextFromPlayerView(view: PlayerViewLike, base?: TextContext):
       for (const feature of level.features ?? []) {
         const label = feature.use_label?.trim() ?? '';
         if (label !== '') ctx.featureActs[feature.id] = lowerFirst(label);
+        for (const use of feature.uses ?? []) {
+          if (use.price != null)
+            ((ctx.featurePrices ??= {})[feature.id] ??= {})[use.id] = priceText(use.price);
+        }
       }
     }
   }
@@ -855,11 +884,9 @@ function readFlags(
   }
   if (!Array.isArray(adventure.dungeons)) return flags;
   for (const gate of adventureGates(adventure as unknown as GateSource)) {
-    const condition: unknown = gate.requires.condition;
-    if (isRecord(condition) && condition.condition_type === 'flag_equals') {
-      const key = asString(condition.key);
-      if (key) info(key).readBy.push(`the gate ${gate.title}`);
-    }
+    const reads = new Set<string>();
+    for (const condition of gateConditions(gate.requires)) flagUses(condition, new Set(), reads);
+    for (const key of reads) info(key).readBy.push(`the gate ${gate.title}`);
   }
   return flags;
 }
@@ -1184,6 +1211,7 @@ export function cloneContext(ctx: TextContext): TextContext {
   if (ctx.overloaded !== undefined) copy.overloaded = [...ctx.overloaded];
   if (ctx.notEating !== undefined) copy.notEating = [...ctx.notEating];
   if (ctx.featureActs !== undefined) copy.featureActs = { ...ctx.featureActs };
+  if (ctx.featurePrices !== undefined) copy.featurePrices = { ...ctx.featurePrices };
   if (ctx.mode !== undefined) copy.mode = ctx.mode;
   if (ctx.noReferee !== undefined) copy.noReferee = ctx.noReferee;
   if (ctx.townName !== undefined) copy.townName = ctx.townName;
@@ -1218,6 +1246,7 @@ export function mergeContexts(...contexts: readonly TextContext[]): TextContext 
     if (ctx.overloaded !== undefined) merged.overloaded = [...ctx.overloaded];
     if (ctx.notEating !== undefined) merged.notEating = [...ctx.notEating];
     if (ctx.featureActs !== undefined) merged.featureActs = { ...ctx.featureActs };
+    if (ctx.featurePrices !== undefined) merged.featurePrices = { ...ctx.featurePrices };
     if (ctx.mode !== undefined) merged.mode = ctx.mode;
     if (ctx.townName !== undefined) merged.townName = ctx.townName;
     if (ctx.triggers !== undefined) merged.triggers = { ...merged.triggers, ...ctx.triggers };

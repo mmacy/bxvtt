@@ -309,6 +309,7 @@ describe('what the members of a game with no referee receive', () => {
 
   /** Takes the party from the town to the goblin in the store, past both traps and the lever. */
   const walkToTheStore = async (tableId: string): Promise<GameState> => {
+    await askTheMiller(tableId);
     await tellEachOther(tableId);
     await must(alice, tableId, { command_type: 'move_party', direction: 'east' });
     const beside = await must(bob, tableId, { command_type: 'move_party', direction: 'east' });
@@ -317,7 +318,30 @@ describe('what the members of a game with no referee receive', () => {
       feature_id: viewHere(beside)?.features[0]?.id,
     });
     expect(pulled.view.journal.map((entry) => entry.text)).toContain('The sluice gate grinds open.');
+    // The act's ID and the curse's are the referee's. The players get a handle for each, and the curse's label.
+    const stone = viewHere(pulled)?.features[1];
+    const cursed = await must(bob, tableId, {
+      command_type: 'use_feature',
+      feature_id: stone?.id,
+      use_id: stone?.uses[1]?.id,
+    });
+    expect(new Set(cursed.view.effects.map((effect) => effect.label))).toContain('The miller’s curse');
     return must(alice, tableId, { command_type: 'move_party', direction: 'east' });
+  };
+
+  /** Reads about someone in the town, asks them something, and tries an act that the party can't pay for. */
+  const askTheMiller = async (tableId: string): Promise<void> => {
+    const miller = (await alice.client.getGame(tableId)).view.town_features[0];
+    // The third act waits for a flag, so nobody hears of it.
+    expect(miller?.uses.map((use) => use.label)).toEqual(['Ask about the mill', 'Buy the mill']);
+    const use = (index: number) => ({
+      command_type: 'use_feature' as const,
+      feature_id: miller?.id ?? '',
+      use_id: miller?.uses[index]?.id ?? '',
+    });
+    await must(alice, tableId, use(0));
+    const { rejections } = await bob.client.sendCommand(tableId, use(1));
+    expect(rejections.map((rejection) => rejection.code)).toEqual(['exploration.feature.cannot_pay']);
   };
 
   /**

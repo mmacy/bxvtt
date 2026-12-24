@@ -59,6 +59,19 @@ export interface ResolvedAdventure {
   info: AdventureInfo;
 }
 
+/**
+ * bxapi's info from its answer to an upload, without the review of the adventure and its length, which bxapi sends since
+ * 0.25.0. Both tell the reader what is in rooms that nobody has entered.
+ *
+ * @param stored - bxapi's answer to `POST /v1/adventures`.
+ */
+export function infoOf<T extends AdventureInfo & { review?: unknown; length?: unknown }>(
+  stored: T,
+): Omit<T, 'review' | 'length'> {
+  const { review: _review, length: _length, ...info } = stored;
+  return info;
+}
+
 /** The path parameters of an adventure route. */
 const AdventureParams = z.object({ tableId: z.string(), adventureId: z.string() });
 /** The path parameters of a table route. */
@@ -723,6 +736,12 @@ export class AdventureCatalog {
           dungeons: info.dungeons.map(({ id, name }) => ({ id, name })),
           builtin: info.builtin,
           created_at: null,
+          size: info.size,
+          author: '',
+          based_on: '',
+          license_notice: '',
+          document_version: '',
+          cover: '',
         },
         uploaded_by: null,
         uploaded_at: null,
@@ -750,9 +769,11 @@ export class AdventureCatalog {
       );
       if (known !== undefined && !forceUpload)
         return { bxapiId: str(known, 'adventure_id'), info: sample.info };
-      const info = await callBxapiWithDocument(
-        () => this.ctx.bxapi.request<AdventureInfo>('POST', '/v1/adventures', { rawBody: sample.text }),
-        REFUSED_DOCUMENT.serverAdventure,
+      const info = infoOf(
+        await callBxapiWithDocument(
+          () => this.ctx.bxapi.request<AdventureInfo>('POST', '/v1/adventures', { rawBody: sample.text }),
+          REFUSED_DOCUMENT.serverAdventure,
+        ),
       );
       this.ctx.db.run(
         `INSERT OR REPLACE INTO samples (file_name, content_hash, adventure_id, info_json, uploaded_at)
@@ -877,7 +898,7 @@ export class AdventureCatalog {
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       info.id ?? '',
       tableId,
-      JSON.stringify(info),
+      JSON.stringify(infoOf(info)),
       user.id,
       now(),
       rolled === null ? 'uploaded' : 'rolled',

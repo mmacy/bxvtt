@@ -22,6 +22,7 @@ import {
   mapFeature,
   partyCell,
   setRoomTrap,
+  memberEffect,
 } from '@/app/testing/views';
 import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
 import { ExploreActions } from './ExploreActions';
@@ -565,13 +566,12 @@ describe('MapStage for keyboard and screen reader users', () => {
   it('names the light and its time in the same words as the party panel', () => {
     const { snapshot, game } = exploring();
     game.view.effects = [
-      {
+      memberEffect({
         character_id: 'character-0001',
         kind: 'light',
         remaining_rounds: 360,
         light_source: 'torch',
-        in_hand: false,
-      },
+      }),
     ];
     renderWithTable(<MapStage />, { snapshot });
     expect(screen.getByText("Brenna's torch, about 6 turns left")).toBeInTheDocument();

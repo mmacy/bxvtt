@@ -211,8 +211,17 @@ describe('EncounterPanel', () => {
           command_type: 'wait',
           revision: game.revision + 1,
           session_id: game.session_id,
-          events: [],
-          messages: [],
+          events: [
+            {
+              event_type: 'encounter_round_passed',
+              code: 'encounter.round.passed',
+              visibility: 'player',
+              round: 1,
+              stance: 'indifferent',
+              monster_ids: [],
+            },
+          ],
+          messages: ['A round passes.'],
         },
       });
       store.getState().receive({ type: 'game', game: { ...game, revision: game.revision + 1 } });

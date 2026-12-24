@@ -602,6 +602,8 @@ export interface Beat {
 
 /** Bookkeeping events that stay in the feed and out of the playback. */
 const QUIET_EVENTS = new Set([
+  // The wait's own line, 'The party waits.', says that the round passed.
+  'encounter_round_passed',
   'effect_attached',
   'effect_expired',
   'effect_released',

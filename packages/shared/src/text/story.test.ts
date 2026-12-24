@@ -3,6 +3,7 @@ import bell from '../../../../adventures/the-drowned-bell.json' with { type: 'js
 import { emptyContext, extendContextWithReferee } from './context';
 import {
   adventureGates,
+  gateConditions,
   levelInDungeon,
   refereeAreaInSentence,
   triggerTitle,
@@ -182,5 +183,15 @@ describe('titles that two parts share', () => {
       'Door in a corridor (cell 3, 4, north side)',
       'Door in a corridor (cell 9, 9, west side)',
     ]);
+  });
+});
+
+describe('gateConditions', () => {
+  const lit = { condition_type: 'flag_equals', key: 'lit', value: true, negate: false } as const;
+  const open = { ...lit, key: 'open' };
+
+  it('reads a gate with one condition and a gate with a list', () => {
+    expect(gateConditions({ condition: lit })).toEqual([lit]);
+    expect(gateConditions({ condition: null, conditions: [lit, open] })).toEqual([lit, open]);
   });
 });

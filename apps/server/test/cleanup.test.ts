@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { isProblem } from '@bxvtt/shared/client';
 import type { BxvttProblemError } from '@bxvtt/shared/client';
-import type { Health } from '@bxvtt/shared/protocol';
+import type { AdventureDocument, Health } from '@bxvtt/shared/protocol';
 import { BxapiProblem, BxapiUnreachable, toApiError } from '../src/bxapi';
 import { ApiError } from '../src/errors';
 import { storageWarning } from '../src/health';
@@ -20,7 +20,11 @@ async function exists(server: TestServer, path: string): Promise<boolean> {
 }
 
 /** A small adventure document that bxapi accepts, for an upload. */
-async function sampleDocument(server: TestServer, tableId: string, referee: TestUser): Promise<unknown> {
+async function sampleDocument(
+  server: TestServer,
+  tableId: string,
+  referee: TestUser,
+): Promise<AdventureDocument> {
   const adventures = await referee.client.listAdventures(tableId);
   const builtin = adventures.items.find((item) => item.id === 'builtin-barrow');
   expect(builtin).toBeDefined();
@@ -132,6 +136,31 @@ describe('what bxvtt deletes in bxapi', () => {
     expect(await exists(server, `/v1/sessions/${ended.sessionId}`)).toBe(false);
     expect(await exists(server, `/v1/sessions/${current.sessionId}`)).toBe(true);
     expect((await referee.client.getGame(current.tableId)).session_id).toBe(current.sessionId);
+  });
+
+  it("reads bxapi's info again for the adventures it stored before bxapi 0.25.0", async () => {
+    const { db } = server.server.ctx;
+    const tableId = (await createTable(referee, [])).id;
+    const document = await sampleDocument(server, tableId, referee);
+    const { id, info } = await referee.client.uploadAdventure(tableId, document);
+    expect(info.size).toEqual(expect.any(String));
+    // bxapi sends its review with an upload. It names rooms, so the server keeps none of it.
+    expect(info).not.toHaveProperty('review');
+    db.run("UPDATE adventures SET info_json = json_remove(info_json, '$.size', '$.author') WHERE id = ?", id);
+    // One that bxapi no longer has stays as it is, and stops nothing.
+    db.run(
+      `INSERT INTO adventures (id, table_id, info_json, uploaded_by, uploaded_at, source, unread)
+       SELECT 'adv_gone', table_id, info_json, uploaded_by, uploaded_at, source, unread FROM adventures WHERE id = ?`,
+      id,
+    );
+    await server.server.ctx.janitor.sweep();
+    const stored = new Map(
+      db
+        .all('SELECT id, info_json FROM adventures WHERE table_id = ?', tableId)
+        .map((row) => [row.id, JSON.parse(String(row.info_json))]),
+    );
+    expect(stored.get(id)).toEqual(info);
+    expect(stored.get('adv_gone')).not.toHaveProperty('size');
   });
 });
 

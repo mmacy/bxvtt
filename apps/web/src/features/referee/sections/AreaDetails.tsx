@@ -9,6 +9,7 @@ import {
   formatCoins,
   formatElapsed,
   formatGameClock,
+  gateConditions,
   itemList,
   roomName,
   stripArticle,
@@ -57,7 +58,7 @@ import {
 } from '../model/adventure';
 import {
   clauseRich,
-  conditionRich,
+  conditionsRich,
   encounterTags,
   encounterText,
   trapText,
@@ -471,7 +472,7 @@ export function DoorRow({
         <div className={styles.gate}>
           <p className={styles.prose}>
             <strong>Opens when </strong>
-            <RichText parts={conditionRich(gate.condition, ctx, adventure)} />.
+            <RichText parts={conditionsRich(gateConditions(gate), ctx, adventure)} />.
           </p>
           {gate.narrative?.refusal && <p className={styles.quote}>{gate.narrative.refusal}</p>}
         </div>
@@ -711,7 +712,7 @@ export function AreaDetails({
               </div>
               {t.requires && (
                 <p className={styles.secondaryLine}>
-                  Needs: <RichText parts={conditionRich(t.requires.condition, ctx, adventure)} />.
+                  Needs: <RichText parts={conditionsRich(gateConditions(t.requires), ctx, adventure)} />.
                 </p>
               )}
               {t.hidden && (

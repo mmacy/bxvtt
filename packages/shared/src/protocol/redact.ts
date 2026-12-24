@@ -336,6 +336,7 @@ function outcomeMessage(event: GameEvent): string {
  *   `defender_ac` and `required`. `target_sheet_hidden` empties a saving throw's `modifier` and `required`.
  * - `sheet_hidden` empties a move's `movement_left` and makes its `cost` 0. `source_hidden` empties `from_id` in a meal.
  * - A companion who joins has the class the players see, and a `level` of 0.
+ * - `target_sheet_hidden` empties `manual` in a spell, which says whether a *remove curse* lifted anything.
  *
  * bxapi keeps the companion's numbers in an individual initiative roll, whose `modifier` is on the sheet and has no
  * flag. `isHidden` names the companions, and their entries lose the numbers a monster's entry loses.
@@ -401,10 +402,18 @@ export function redactEvent(
       const intro: string | undefined = event.intro;
       return intro === undefined || intro === '' ? event : { ...event, intro: '' };
     }
-    case 'feature_used':
-      // The authored ID of the feature the party worked. `feature_handle` stands in for it, and the engine's copy
-      // blanks it too (osrlib 2.29.0).
-      return event.feature_id === '' ? event : { ...event, feature_id: '' };
+    case 'feature_used': {
+      // The authored IDs of the feature the party worked and of what it did there. `feature_handle` and `use_handle`
+      // stand in for them, and the engine's copy blanks both too. An event from before osrlib 2.37.0 has no `use_id`.
+      const use: string | undefined = event.use_id;
+      return event.feature_id === '' && !use ? event : { ...event, feature_id: '', use_id: '' };
+    }
+    case 'lasting_modifier':
+      // The authored ID of the effect, which can say what laid it. The players read its label.
+      return event.modifier_id === '' ? event : { ...event, modifier_id: '' };
+    case 'spell_cast':
+      // On a *remove curse* cast at a companion the referee controls, `manual` says whether the spell lifted a curse.
+      return event.target_sheet_hidden === true && event.manual ? { ...event, manual: false } : event;
     case 'undead_turned':
       return withoutTurningNumbers(event);
     case 'monster_defeated':

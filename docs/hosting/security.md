@@ -122,7 +122,7 @@ The server uses the header only when the connection comes from loopback (`127.0.
 6. Set `BXVTT_PUBLIC_ORIGINS` strictly to your tunnel's HTTPS origin (`npm run share` sets this automatically).
 7. On a named Cloudflare tunnel, enable **Always Use HTTPS** and consider gating access with **Cloudflare Access**.
 8. Share invite links over private channels; rotate the link (**Replace invite link**) if exposed, and remove former members.
-9. Back up `.data/bxvtt.db` and `bxapi.db` together into a `0700`-restricted directory.
+9. Back up `.data/bxvtt.db` and the database of `bxapi` together into a `0700`-restricted directory.
 10. Run `npm audit` and update dependencies regularly before hosting public sessions.
 11. Monitor JSON server logs for unexpected `401`, `403`, or `429` spikes (request logs record method, query-stripped path, status, user ID, and client IP, never tokens, invite codes, return link secrets, or bodies).
 

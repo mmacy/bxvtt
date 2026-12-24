@@ -655,4 +655,19 @@ export const EVENT_SAMPLES: Record<string, EventSample> = {
     },
     codes: { 'session.retainer.wage_owed': { paid_cp: 40, owed_cp: 60, payments_cp: [40] } },
   },
+  encounter_round_passed: { base: { round: 2, stance: 'uncertain', monster_ids: ['monster-0001'] } },
+  hazard_applied: { base: { character_ids: [A, B], narrative: null } },
+  lasting_modifier: {
+    base: {
+      character_id: A,
+      modifier_id: '',
+      modifier_handle: 'modifier:0f3a',
+      label: "The idol's curse",
+      modifiers: [],
+    },
+  },
+  recruit_rolled: {
+    base: { ability_rolls: { scores: { str: 12, int: 9, wis: 10, dex: 14, con: 11, cha: 8 } } },
+  },
+  rest_ended: { base: { reason: 'completed', days: 3, days_asked: 3, rounds_total: 25920 } },
 };

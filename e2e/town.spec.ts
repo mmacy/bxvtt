@@ -122,17 +122,66 @@ test.describe('town', () => {
     await expectSheetCoins(ruth.page, 'Clarence', 15);
   });
 
-  test('a purchase the member can’t afford is refused with the reason', async ({ crew }) => {
+  test('a member gives coins to another from the sheet in town, from the keyboard and on a phone', async ({
+    crew,
+  }) => {
+    const ruth = await crew.person('Ruth');
+    const sam = await crew.person('Sam');
+    const alice = await crew.person('Alice');
+    const table = await townTable(ruth, sam, alice);
+    const { page } = sam;
+    const purses = async () => {
+      const game = await sam.client.getGame(table.table.id);
+      return [purseOf(game, 'Flarg') ?? 0, purseOf(game, 'Tinks') ?? 0] as const;
+    };
+    const [flarg, tinks] = await purses();
+    await openTable(page, table.path);
+    const sheet = page.getByRole('dialog', { name: /Flarg/ }).first();
+    const dialog = page.getByRole('dialog', { name: "Give from Flarg's pack" });
+    const openSheet = page
+      .getByRole('list', { name: 'Marching order' })
+      .getByRole('button', { name: 'Flarg', exact: true });
+
+    await openSheet.focus();
+    await page.keyboard.press('Enter');
+    await sheet.getByRole('tab', { name: 'Inventory' }).click();
+    await sheet.getByRole('button', { name: 'Give', exact: true }).focus();
+    await page.keyboard.press('Enter');
+    await dialog.getByRole('combobox', { name: 'Give to' }).focus();
+    await page.keyboard.press('Enter');
+    await page.getByRole('option', { name: 'Tinks' }).press('Enter');
+    await dialog.getByRole('spinbutton', { name: /^Gold/ }).fill('2');
+    await dialog.getByRole('button', { name: 'Give', exact: true }).focus();
+    await page.keyboard.press('Enter');
+    await expect(dialog).toHaveCount(0);
+    expect(await purses()).toEqual([flarg - 2, tinks + 2]);
+    await page.keyboard.press('Escape');
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole('button', { name: 'Open table panels' }).click();
+    await page.getByRole('tablist', { name: 'Table panels' }).getByRole('tab', { name: 'Party' }).click();
+    await openSheet.click();
+    await sheet.getByRole('tab', { name: 'Inventory' }).click();
+    await sheet.getByRole('button', { name: 'Give', exact: true }).click();
+    await choose(page, dialog.getByRole('combobox', { name: 'Give to' }), 'Tinks');
+    await dialog.getByRole('button', { name: 'More gold pieces' }).click();
+    await dialog.getByRole('button', { name: 'Give', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    expect(await purses()).toEqual([flarg - 3, tinks + 3]);
+  });
+
+  test('a purchase the party can’t afford is refused with the reason', async ({ crew }) => {
     const ruth = await crew.person('Ruth');
     const sam = await crew.person('Sam');
     const alice = await crew.person('Alice');
     const table = await townTable(ruth, sam, alice);
     await openTable(sam.page, table.path);
     await visit(sam.page, PLACE.outfitter);
-    // Flarg has 19 gp, and plate mail costs 60 gp.
+    // The party has 113 gp and pays together, and plate mail costs 60 gp.
     await sam.page.getByRole('button', { name: 'Add Plate mail to the cart' }).click();
+    await sam.page.getByRole('button', { name: /^Add one .*plate mail$/ }).click();
     await sam.page.getByRole('button', { name: 'Buy for Flarg' }).click();
-    await expect(sam.page.getByText("Flarg doesn't have 60 gp.").first()).toBeVisible();
+    await expect(sam.page.getByText("The party doesn't have 120 gp.").first()).toBeVisible();
     await expect.poll(async () => purseOf(await sam.client.getGame(table.table.id), 'Flarg')).toBe(19);
   });
 

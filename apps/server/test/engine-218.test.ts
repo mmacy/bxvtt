@@ -225,7 +225,7 @@ describe('osrlib 2.18.0 events and what a player receives', () => {
         })
       ).events,
     );
-    // A fixed-stance group doesn't answer a parley. The referee sends it away.
+    // A group with a fixed stance answers a parley with that stance (osrlib 2.37.0). The referee sends it away.
     log((await place(0, 0)).events);
     log(
       (
@@ -297,7 +297,7 @@ describe('osrlib 2.18.0 events and what a player receives', () => {
       ['items_removed', undefined],
       ['journal_entry_added', undefined],
       ['door', 'exploration.door.pick_failed'],
-      ['parley_unanswered', undefined],
+      ['parley_answered', undefined],
       ['initiative_rolled', undefined],
       ['encounter_group_joined', undefined],
       ['door', 'exploration.door.held'],
@@ -322,7 +322,7 @@ describe('osrlib 2.18.0 events and what a player receives', () => {
         'initiative_rolled',
         'items_removed',
         'journal_entry_added',
-        'parley_unanswered',
+        'parley_answered',
         'party_moved',
         'search_completed',
       ]),
@@ -355,7 +355,7 @@ describe('osrlib 2.18.0 events and what a player receives', () => {
       ['socket', socket],
     ] as const) {
       // The channel carried the round's player events, so its check means something.
-      expect(text, channel).toContain('"parley_unanswered"');
+      expect(text, channel).toContain('"parley_answered"');
       for (const type of REFEREE_EVENTS) expect(text, `${channel}: ${type}`).not.toContain(`"${type}"`);
       expect(text, channel).not.toContain('vault:1:east_vault');
       expect(text, channel).not.toContain('hidden_purse_1_1');

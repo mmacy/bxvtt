@@ -108,7 +108,18 @@ jobs:
           cat "$RUNNER_TEMP/bxapi.log"
           exit 1
 
+      # The test of the bxapi image's start converts a database that the bxapi release before wrote, so it needs both.
+      - uses: actions/checkout@v7
+        with:
+          repository: mmacy/bxapi
+          ref: v0.24.0
+          path: .bxapi-previous
+      - run: uv sync --locked
+        working-directory: .bxapi-previous
       - run: npm test -- --project '!web'
+        env:
+          BXAPI_BIN: ${{ github.workspace }}/.bxapi/.venv/bin/bxapi
+          BXAPI_PREVIOUS_BIN: ${{ github.workspace }}/.bxapi-previous/.venv/bin/bxapi
       - run: node adventures/tools/check.mjs --no-maps
 
   # The suite runs in five shards on separate runners. Each shard starts its own bxapi and bxvtt server. e2e/shards.mjs

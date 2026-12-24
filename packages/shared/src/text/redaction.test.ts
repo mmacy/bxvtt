@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { memberTest, redactEvent, redactForPlayers, type GameEvent } from '../protocol';
+import { EVENT_SAMPLES } from './fixtures/event-samples';
 import { describeEvents, emptyContext, type TextContext } from './index';
 
 function context(): TextContext {
@@ -740,6 +741,34 @@ describe("a player's copy of a report of hit points", () => {
     );
     expect(player.events).toEqual([step, member]);
     expect(player.messages).toEqual(['Goblin 1 acts.', 'character-0001 has 3/8 hp.']);
+  });
+});
+
+describe('a player’s copy of what osrlib 2.37 and 2.38 added', () => {
+  const nobody = () => false;
+  const sample = (event_type: string, fields: object) =>
+    ({
+      ...EVENT_SAMPLES[event_type]?.base,
+      event_type,
+      code: '',
+      visibility: 'player',
+      ...fields,
+    }) as GameEvent;
+
+  it('leaves out the authored ID of a use and of a lasting effect', () => {
+    expect(redactEvent(sample('feature_used', { use_id: 'ask_about_the_well' }), nobody)).toMatchObject({
+      use_id: '',
+    });
+    expect(redactEvent(sample('lasting_modifier', { modifier_id: 'idol_curse' }), nobody)).toMatchObject({
+      modifier_id: '',
+    });
+  });
+
+  it('leaves out whether a spell lifted a curse from a companion with a hidden sheet', () => {
+    const hidden = sample('spell_cast', { manual: true, target_sheet_hidden: true });
+    expect(redactEvent(hidden, nobody)).toMatchObject({ manual: false });
+    const cast = sample('spell_cast', { manual: true, target_sheet_hidden: false });
+    expect(redactEvent(cast, nobody)).toBe(cast);
   });
 });
 

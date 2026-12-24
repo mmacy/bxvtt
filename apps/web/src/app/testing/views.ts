@@ -80,6 +80,14 @@ export function playerView(fields: Partial<PlayerView> = {}): PlayerView {
     hour: 8,
     daytime: true,
     wake_member_rejections: {},
+    rests: [],
+    town_offered_services: [],
+    town_service_kinds: ['outfitter', 'treasure_buyer', 'money_changer', 'temple', 'hiring_hall'],
+    town_features: [],
+    town_sell_rejections: {},
+    town_leave_behind_rejections: {},
+    town_roll_recruit_rejections: [],
+    town_enrol_recruit_rejections: {},
     ...fields,
   };
 }
@@ -104,7 +112,32 @@ export function exploredLevel(
 
 /** An entered area with no trap the party knows, with `fields` on top. */
 export function enteredArea(fields: Partial<EnteredAreaView> & Pick<EnteredAreaView, 'id'>): EnteredAreaView {
-  return { name: '', description: '', cells: [], handle: '', trap_state: null, ...fields };
+  return {
+    name: '',
+    description: '',
+    cells: [],
+    handle: '',
+    trap_state: null,
+    groups: [],
+    groups_description: '',
+    ...fields,
+  };
+}
+
+/** An effect on a member that no adventure's hazard laid, with `fields` on top. */
+export function memberEffect(
+  fields: Partial<PlayerView['effects'][number]> &
+    Pick<PlayerView['effects'][number], 'character_id' | 'kind'>,
+): PlayerView['effects'][number] {
+  return {
+    remaining_rounds: null,
+    light_source: null,
+    in_hand: false,
+    modifier_handle: '',
+    label: '',
+    modifiers: [],
+    ...fields,
+  };
 }
 
 /** A treasure cache of the player view that the party hasn't emptied and knows no trap on, with `fields` on top. */
@@ -121,6 +154,7 @@ export function mapFeature(fields: Partial<MapFeatureView> & Pick<MapFeatureView
     remove_trap_rejections: {},
     use_label: '',
     use_rejections: [],
+    uses: [],
     ...fields,
   };
 }

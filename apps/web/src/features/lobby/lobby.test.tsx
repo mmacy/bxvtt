@@ -46,6 +46,12 @@ const bell: AdventureListing = {
     id: null,
     builtin: false,
     created_at: null,
+    size: 'small',
+    author: '',
+    based_on: '',
+    license_notice: '',
+    document_version: '',
+    cover: '',
   } as AdventureListing['info'],
 };
 

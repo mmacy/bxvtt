@@ -302,6 +302,9 @@ export function playerViewFrom(
             remaining_rounds: 300,
             light_source: 'torch',
             in_hand: true,
+            modifier_handle: '',
+            label: '',
+            modifiers: [],
           },
         ]
       : [],
@@ -315,5 +318,13 @@ export function playerViewFrom(
     door_targets: [],
     party_columns_rejections: {},
     wake_member_rejections: {},
+    rests: [],
+    town_offered_services: [],
+    town_service_kinds: [],
+    town_features: [],
+    town_sell_rejections: {},
+    town_leave_behind_rejections: {},
+    town_roll_recruit_rejections: [],
+    town_enrol_recruit_rejections: {},
   };
 }
