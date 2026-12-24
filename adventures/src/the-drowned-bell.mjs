@@ -1045,6 +1045,8 @@ const triggerSpec = (id, when, consequences, beats, extra = {}) => ({
 
 const payload = {
   name: 'The Drowned Bell',
+  author: 'Produced by Slophaus Games, with the assistance of AI: Claude Fable 5.2 and Claude Opus 5.6.',
+  document_version: '1.0',
   description:
     "On still nights, the people of Hollin Ferry hear a bell tolling under the Grey Mere, from the sunken priory on Corvane's Holm. Since it began, the drowned dead have been seen walking on the causeway. An introductory adventure for three to six characters of first level.",
   hooks: [
@@ -1196,7 +1198,7 @@ const payload = {
     services: [
       "Ostler's store: weapons, armour, and adventuring gear",
       'Temple of the Lantern: cure light wounds, cure serious wounds, cure disease, neutralize poison, remove curse, and raise dead',
-      'Widow Marl, moneychanger: buys gems, jewellery, and coin',
+      'Widow Marl, moneychanger: buys gems and jewellery',
       'The Smoked Eel: beds, hot food, and a quiet corner to study spells',
     ],
     referee_notes: prose(

@@ -1,4 +1,4 @@
-import type { PlayableAdventure } from '@bxvtt/shared/protocol';
+import type { ListedAdventure } from '@bxvtt/shared/protocol';
 import { useEffect, useState } from 'react';
 import { getApi } from '@/app';
 
@@ -10,8 +10,8 @@ import { getApi } from '@/app';
  *
  * @param id - The adventure's ID, from the table.
  */
-export function useAdventure(id: string | null): PlayableAdventure | null {
-  const [readable, setReadable] = useState<PlayableAdventure[]>([]);
+export function useAdventure(id: string | null): ListedAdventure | null {
+  const [readable, setReadable] = useState<ListedAdventure[]>([]);
   useEffect(() => {
     if (id === null) return;
     let cancelled = false;

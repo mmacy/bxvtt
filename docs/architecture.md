@@ -492,7 +492,7 @@ The `personal_adventures` table, which database layout version 17 adds, has a ro
 
 The person who adds an adventure might play it, so the server sends them only what a player may read before play:
 
-- **An adventure:** a `PlayableAdventure`, which the server builds by copying named fields from `AdventureInfo`. It never contains the dungeons, a count of levels or rooms, or any text for the referee.
+- **An adventure:** a `PlayableAdventure`, which the server builds by copying named fields from `AdventureInfo`. It has the adventure's size, its credit, and its licence. It never contains the dungeons, a count of levels or rooms, or any text for the referee.
 - **A refused file:** a reason and the number of problems. `bxapi`'s own message names rooms and creatures, so the server drops it. To read the full list, an author checks the file at a table they referee. The server itself refuses a name that is empty or longer than 80 characters, a description, a hook, or a town's name or description longer than 10,000 characters, and more than 20 hooks. It names the first of these causes and its limit.
 - **A rolled dungeon:** the same fields as any other adventure. `bxapi` answers a roll with the document and what the dice put in each room. The server sends the document back to `bxapi` to store and drops the rest, so nobody can read the dungeon's stocking later.
 

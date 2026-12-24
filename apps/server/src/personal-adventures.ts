@@ -5,6 +5,7 @@ import type {
   AddedAdventure,
   AdventureInfo,
   InvitedAdventure,
+  ListedAdventure,
   PlayableAdventure,
   PlayableSource,
   RefusedAdventureReason,
@@ -44,6 +45,9 @@ const INCLUDED_MS = 5_000;
  * What a person may read about an adventure before play. It copies each field by name, so a field that bxapi adds
  * never reaches a player by itself. The dungeons stay out, because a player would learn how many there are.
  *
+ * A copy of the info that bxapi 0.24.0 or earlier wrote has no size and no credit until
+ * {@link PersonalAdventures.refreshInfo} reads it again.
+ *
  * @param info - bxapi's info.
  * @param id - The ID that starts a game of the adventure.
  * @param source - Where the adventure comes from.
@@ -56,6 +60,7 @@ function playable(
   own: { addedAt: string | null; ignoredFields: number } = { addedAt: null, ignoredFields: 0 },
 ): PlayableAdventure {
   const { party, town } = info;
+  const { size, author, based_on, license_notice, document_version }: Partial<AdventureInfo> = info;
   return {
     id,
     source,
@@ -71,10 +76,20 @@ function playable(
             min_size: party.min_size ?? null,
             max_size: party.max_size ?? null,
           },
+    size: size ?? null,
+    author: author ?? '',
+    based_on: based_on ?? '',
+    license_notice: license_notice ?? '',
+    document_version: document_version ?? '',
     town: { name: town.name, description: town.description },
     added_at: own.addedAt,
     ignored_fields: own.ignoredFields,
   };
+}
+
+/** An adventure as a list has it, without its licence. */
+function listed({ license_notice: _licence, ...adventure }: PlayableAdventure): ListedAdventure {
+  return adventure;
 }
 
 /** What a person may read about an adventure of their own. */
@@ -216,9 +231,9 @@ export class PersonalAdventures {
    *
    * @param userId - The person, or `null` for a visitor who hasn't signed in, who gets the server's alone.
    */
-  async list(userId: string | null): Promise<PlayableAdventure[]> {
+  async list(userId: string | null): Promise<ListedAdventure[]> {
     const included = await this.included();
-    return userId === null ? included : [...this.ownedBy(userId), ...included];
+    return (userId === null ? included : [...this.ownedBy(userId), ...included]).map(listed);
   }
 
   /**
@@ -298,7 +313,19 @@ export class PersonalAdventures {
         : (await this.included().catch(() => [])).find((each) => each.id === adventureId);
     if (found === undefined) return null;
     const { name, description, hooks, party, town } = found;
-    return { name, description, hooks, party, town };
+    const { size, author, based_on, license_notice, document_version } = found;
+    return {
+      name,
+      description,
+      hooks,
+      party,
+      town,
+      size,
+      author,
+      based_on,
+      license_notice,
+      document_version,
+    };
   }
 
   /**

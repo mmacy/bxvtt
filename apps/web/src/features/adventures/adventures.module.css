@@ -142,6 +142,25 @@
   line-height: var(--leading-relaxed);
 }
 
+.about {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.about dt {
+  color: var(--color-text-muted);
+}
+
+/* A licence can be long and have line breaks of its own. */
+.about dd {
+  margin: 0;
+  line-height: var(--leading-relaxed);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
 @media (max-width: 720px) {
   .shelfHead .shelfTitle {
     flex: 1 0 100%;
