@@ -5,6 +5,7 @@ import {
   extendContextWithEntryNames,
   roomName,
   type TextContext,
+  commandInfo,
 } from '@bxvtt/shared/text';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import {
@@ -27,6 +28,7 @@ import {
   useTableUser,
   type ArrivalSheetPlace,
   type Here,
+  calmGroups,
 } from '@/app';
 import {
   ArrivalSheet,
@@ -623,6 +625,7 @@ export function ScenePanel({
   const title = area ? roomName(area.name) : qualifiedLevelLabel(names, here);
   // An emptied treasure and the room's trap don't count: the count is the cue that something here wants attention.
   const count =
+    calmGroups(area).length +
     stairs.length +
     (townExit ? 1 : 0) +
     passages.length +
@@ -631,6 +634,15 @@ export function ScenePanel({
     doors.length +
     here.features.length;
   const quick = joinGroups(
+    calmGroups(area).length > 0 && ctx.can('approach')
+      ? [
+          {
+            label: commandInfo('approach').button,
+            icon: 'users' as const,
+            onSelect: () => ctx.run({ command_type: 'approach' }),
+          },
+        ]
+      : [],
     [
       ...(stairs.length > 0 && ctx.can('use_stairs')
         ? [

@@ -19,7 +19,7 @@ A table fights a battle in a dungeon one of two ways, and the badge reads **Batt
 
 ![The party meets two goblins in the Guardroom: the encounter at the foot of the page column, with the badge Indifferent and the Talk, Wait, Flee, and Fight buttons](../images/encounter.webp)
 
-The encounter is at the foot of the page column, under the story, and a folded column opens for it. When you fold the column, and in a window narrower than 640 pixels, it's a panel over the map instead. It shows each group of monsters with its distance in feet, any surprise, and one badge for the monsters' mood: **Attacking**, **Hostile**, **Uncertain**, **Indifferent**, or **Friendly**.
+The encounter is at the foot of the page column, under the story, and a folded column opens for it. When you fold the column, and in a window narrower than 640 pixels, it's a panel over the map instead. It shows the adventure's line about the meeting, if there is one, each group of monsters with its distance in feet, any surprise, and one badge for the monsters' mood: **Attacking**, **Hostile**, **Uncertain**, **Indifferent**, or **Friendly**.
 
 Choose how the party responds. At a table with a referee, the caller chooses. In a game with no referee, anyone in the game can.
 
@@ -28,8 +28,17 @@ Choose how the party responds. At a table with a referee, the caller chooses. In
 - **Flee** (`Shift+F`): Run before a battle begins. Choose **Run**, **Scatter every coin**, or **Drop food**.
 - **Fight** (`F`): Start a battle. At a table that fights on a grid, the battle opens at the declare step for round 1. During a chase, the button is **Turn and fight**.
 - **Turn undead**: Present a holy symbol to the undead. The button appears when the party faces undead and has a character who can turn them, such as a cleric. You can use it if you control any character whom the game lets turn undead now. If you control more than one, choose who turns.
+- **Part ways**: Leave calm monsters where they are. The button appears when their mood is **Indifferent** or **Friendly** and nobody is chasing the party. The encounter ends, and a group that belongs in the room stays there. See [Go back to a calm group](#go-back-to-a-calm-group).
 
 A button that the game would refuse is unavailable, and it gives the game's reason. **Flee** is unavailable only when no way to flee works, and inside its menu each refused way shows its own reason, such as "No living party member carries food."
+
+Beside calm monsters, you can still [use the things in the room](dungeon-exploration.md#use-a-lever-a-shrine-or-a-ferryman). When the encounter is a panel over the map, a button in its heading, such as **2 things here**, opens a menu of them.
+
+### Go back to a calm group
+
+After the party parts from a group in its room, the room's list shows the group with its number and mood. Select **Approach** to meet it again. When the room has several calm groups, the party meets all of them. The game saves automatically as the encounter opens. Monsters that wandered in leave when the party parts from them, so the room doesn't list them.
+
+The party can walk through the room without starting an encounter. A walk stops there only when the adventure has changed the group, such as its line or its mood, and the room marks the group **Changed**.
 
 ### Flee through a door
 

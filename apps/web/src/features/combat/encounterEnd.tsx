@@ -145,9 +145,11 @@ export function closeEncounter(
     const { table, user, baseTextContext } = store.getState();
     // In a game with no referee the line beside the actions says what the person's own act did, and a screen reader hears
     // the line. Everyone else hears the stage.
-    if (table?.kind === 'no_referee' && user !== null && entry.user_id === user.id)
-      useMapFeedback.getState().say(sentenceOf(entry, baseTextContext) ?? '', 'info');
-    else useEncounterEnd.getState().close(afterSeq);
+    if (table?.kind === 'no_referee' && user !== null && entry.user_id === user.id) {
+      // A thing whose trap carries the party away from calm creatures says all that it did, in order, and so the end too.
+      if (entry.command_type !== 'use_feature')
+        useMapFeedback.getState().say(sentenceOf(entry, baseTextContext) ?? '', 'info');
+    } else useEncounterEnd.getState().close(afterSeq);
     if (focused === null) return;
     // On a phone the scene panel shows once the stage renders the mode after the encounter. Elsewhere the room heads the
     // page column, beside the stage.
@@ -215,7 +217,7 @@ export function EncounterEndAnnouncer() {
 }
 
 /**
- * Reads whom the party meets as an encounter begins, and the journal entry that the adventure adds there, once, when
+ * Reads whom the party meets as an encounter begins, the author's line about them, and the journal entry that the adventure adds there, once, when
  * they arrive. The feed stays quiet when it's hidden and about the reader's own moves, so the stage reads both to
  * everyone, the person who met the creatures too. The fight's summary leaves the journal entry out, and the journal note
  * shows no entry of a fight that gets a summary. An entry that was there when the page loaded stays quiet. Renders a
@@ -250,8 +252,12 @@ function meetingTexts(entry: GameEntry, ctx: TextContext): string[] {
         event.event_type === 'journal_entry_added' && event.visibility !== 'referee' ? [event.text] : [],
       )
     : [];
+  // An event recorded before osrlib 2.38 has no line.
+  const description: string | undefined = started.description;
+  const line = description?.trim() ?? '';
   return [
     describeEvent(started, extendContextWithEntryNames(ctx, entry.names)).text,
+    ...(line === '' ? [] : [line]),
     ...(journal.length > 0 ? [`Journal entry. ${journal.join(' ')}`] : []),
   ];
 }

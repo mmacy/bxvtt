@@ -212,6 +212,8 @@ function narrative(lines: Record<string, string> = {}): Record<string, string> {
 }
 
 const DISGUISED = secret('MonsterTemplate-id');
+const KEEPER = secret('MonsterTemplate-id');
+const UNMET = secret('MonsterTemplate-id');
 const openEdge = { kind: 'open', door: null };
 const pondFlag = secret('SetFlag-key');
 const pondValue = secret('SetFlag-value');
@@ -232,7 +234,7 @@ const flagIs = {
 
 /**
  * The adventure's document: a mill with a trap in its yard, a trap that only the referee can work out, a lever that
- * fires a trigger, and a goblin that isn't one. Two people for hire live in the town.
+ * fires a trigger, a calm keeper beside the lever, a calm group that the party never meets, and a goblin that isn't one. Two people for hire live in the town.
  *
  * @param goblin - bxapi's goblin, which the disguised creature copies.
  */
@@ -348,6 +350,19 @@ export function markedAdventure(goblin: Record<string, unknown>): string {
             },
             areas: [
               {
+                // Behind the stuck door, so nobody hears of the room or of the calm group in it.
+                id: 'loft',
+                name: secret('AreaSpec-name'),
+                description: secret('AreaSpec-description'),
+                referee_notes: secret('AreaSpec-referee_notes'),
+                cells: [[0, 1]],
+                encounter: {
+                  description: secret('KeyedEncounter-description'),
+                  monsters: [{ template_id: UNMET, count_fixed: 2 }],
+                  stance: 'friendly',
+                },
+              },
+              {
                 id: 'yard',
                 name: 'Yard',
                 description: 'Loose stones cover the yard.',
@@ -367,6 +382,17 @@ export function markedAdventure(goblin: Record<string, unknown>): string {
                 description: 'The wheel stands still.',
                 referee_notes: secret('AreaSpec-referee_notes'),
                 cells: [[2, 0]],
+                encounter: {
+                  description: 'A keeper oils the axle.',
+                  description_when: [{ condition: flagIs, text: secret('DescriptionVariant-text') }],
+                  monsters: [{ template_id: KEEPER, count_fixed: 1 }],
+                  hoard: false,
+                  carried_treasure: false,
+                  aware: true,
+                  party_aware: true,
+                  stance: 'friendly',
+                  stance_fixed: true,
+                },
                 trap: {
                   kind: 'room',
                   trigger: 'enter',
@@ -435,6 +461,24 @@ export function markedAdventure(goblin: Record<string, unknown>): string {
         // The players learn the family when the disguise falls.
         family_id: 'hollow_goblin',
         appears_as: 'goblin',
+        intro: secret('MonsterTemplate-intro'),
+      },
+      {
+        ...goblin,
+        id: KEEPER,
+        name: secret('MonsterTemplate-name'),
+        display_name: 'weir-keeper',
+        display_name_plural: 'weir-keepers',
+        player_intro: 'A keeper with oil on both sleeves.',
+        intro: secret('MonsterTemplate-intro'),
+      },
+      {
+        ...goblin,
+        id: UNMET,
+        name: secret('MonsterTemplate-name'),
+        display_name: secret('MonsterTemplate-display_name'),
+        display_name_plural: secret('MonsterTemplate-display_name_plural'),
+        player_intro: secret('MonsterTemplate-player_intro'),
         intro: secret('MonsterTemplate-intro'),
       },
     ],

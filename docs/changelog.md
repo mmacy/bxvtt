@@ -26,9 +26,13 @@ This version needs `bxapi` 0.25.0 or later, which runs `osrlib` 2.38.0 or later.
 
 - **Things in a room can have several uses, with prices (`@bxvtt/web`, `@bxvtt/server`):** A thing with several uses, such as a ferryman, has a **Use** menu in the room's list, and a thing with one use has its button as before. A use shows what it costs in coins and items, and one that the party can't pay for is unavailable, with the reason. When only some of the characters you give orders to can do it, you choose who does. A use that appears during play is marked **New**. See [Use a lever, a shrine, or a ferryman](playing/dungeon-exploration.md#use-a-lever-a-shrine-or-a-ferryman).
 
+- **The party can leave calm monsters where they are (`@bxvtt/web`):** **Part ways** ends an encounter with indifferent or friendly monsters. The room then lists the group with its mood, and **Approach** opens the encounter again. A walk goes past a group the party has left, and stops when the group has changed. See [Go back to a calm group](playing/encounters-and-battle.md#go-back-to-a-calm-group).
+- **An encounter shows the adventure's line about it (`@bxvtt/web`):** The line comes first in the encounter, and the room shows it beside a group that the party has left there.
+
 ### Changed
 
-- **Calm monsters don't stop you from using what's in the room (`@bxvtt/web`):** During an encounter with calm monsters, the levers and other things in the room keep their buttons. With other monsters there, each button is unavailable, with a reason such as "The goblins are here."
+- **Calm monsters don't stop you from using what's in the room (`@bxvtt/web`):** During an encounter with calm monsters, the levers and other things in the room keep their buttons. On a phone, a button in the encounter's heading opens a menu of them. With other monsters there, each button is unavailable, with a reason such as "The goblins are here."
+- **A menu gives a shared reason once (`@bxvtt/web`):** When every item of a menu is unavailable for the same reason, such as "Sam is the caller.", the reason is at the top of the menu.
 - **A long menu item wraps (`@bxvtt/web`):** Before, the end of a long label was cut off.
 - **The room's list replaces Use something here (`@bxvtt/web`):** The **More** menu no longer has the form.
 - **A retainer can take over for an employer turned to stone (`@bxvtt/web`, `@bxvtt/server`):** Before, the employer had to be dead.
@@ -37,7 +41,7 @@ This version needs `bxapi` 0.25.0 or later, which runs `osrlib` 2.38.0 or later.
 - **You ask a friend before their character talks or searches (`@bxvtt/web`, `@bxvtt/server`):** In a game with friends and no referee, anyone who could act for the party could have any character talk to monsters or search. Now the character's player decides. Select a friend's character under **Talk** or **Search** to ask, and the friend answers on a card. You still choose for a friend who is away. Playing alone and playing with a referee work as before.
 - **A deserting retainer still follows their employer's player (`@bxvtt/web`, `@bxvtt/server`):** In a new game with no referee, the deserter takes that player's orders until they leave the party. In a game that began on an earlier version, anyone gives them orders after the encounter, as before.
 - **For client authors (`@bxvtt/server`, `@bxvtt/shared`):**
-  - **New commands, events, and refusals:** `@bxvtt/shared/text` has words for each one that `bxapi` 0.25 added. The screens have no controls for the new commands, except that a referee can send the referee's ones under **All commands**.
+  - **New commands, events, and refusals:** `@bxvtt/shared/text` has words for each one that `bxapi` 0.25 added. The screens have controls for `part_ways` and `approach`, and a referee can send the referee's new commands under **All commands**.
   - **Players' copies of events:** `redactEvent` also empties `use_id`, `modifier_id`, and, for a companion whose sheet is hidden, `manual`.
   - **The rule `referee`:** A new game with no referee has `absent`, and every other game has `present`, including a game with no referee that began on an earlier version. Read a table's `kind` to learn whether it has a referee. A request to change the rule in a game with no referee gets 403 `referee_required`.
   - **Who gives orders:** `orderSeat` reads `ordered_by` from the player view. In a game with no referee, `take_treasure`, `evade`, and `use_feature` in `GameState.commands` have a `member_field`, and `sell_treasure` needs the orders of every member who carries the goods. `commandOrders`, `rulingOnMember`, and `rulingOnCommand` in `@bxvtt/shared/protocol` have the rules.

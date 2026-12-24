@@ -33,8 +33,8 @@ export function usesRefusal(ctx: Pick<ActionContext, 'text'>, thing: UsableThing
 }
 
 /**
- * One use of a thing. It is off, with the reason, while bxapi would refuse it, and otherwise while the viewer may not act
- * for the party. When bxapi takes it from some of the members the viewer can order and not from others, it is a submenu
+ * One use of a thing. It is off, with the reason, while the viewer may not act for the party, which holds for every use
+ * alike, and otherwise while bxapi would refuse it. When bxapi takes it from some of the members the viewer can order and not from others, it is a submenu
  * that asks who does it. Otherwise the command names nobody, and the first member who can act does it.
  *
  * @param fresh - Whether the use wasn't on offer when this browser last showed the thing.
@@ -48,9 +48,8 @@ export function entryForUse(
   const label = featureUseLabel(use);
   const icon = 'hand';
   const reason =
-    use.rejections.length > 0
-      ? describeRejectionsText(use.rejections, ctx.text)
-      : ctx.permission('use_feature', lowerFirst(use.label)).reason;
+    ctx.permission('use_feature', lowerFirst(use.label)).reason ??
+    (use.rejections.length > 0 ? describeRejectionsText(use.rejections, ctx.text) : null);
   const description = fresh ? 'New' : null;
   if (reason !== null) return { label, icon, description, disabled: true, disabledReason: reason };
   const command: GameCommand = { command_type: 'use_feature', feature_id: thing.id, use_id: use.id };
@@ -80,13 +79,23 @@ export function entryForUse(
   };
 }
 
+/** The uses of every thing where the party stands, for a menu, while the party explores. */
+export function thingUseEntries(ctx: ActionContext): MenuEntry[] {
+  return ctx.here?.exploring === true ? entriesForThings(ctx, featuresToUse(ctx.here)) : [];
+}
+
 /**
- * The uses of every thing where the party stands, for a menu, while the party explores. A thing with several uses has the
+ * The things where the party stands that calm creatures don't keep it from. A thing out of the party's reach isn't one.
+ */
+export function thingsBesideCalm(ctx: ActionContext): HereFeature[] {
+  return featuresToUse(ctx.here).filter((thing) => usesRefusal(ctx, thing) === null);
+}
+
+/**
+ * The uses of several things, for one menu. A thing with several uses has the
  * start of its description over them, and so has each of two things whose one use has the same label.
  */
-export function thingUseEntries(ctx: ActionContext): MenuEntry[] {
-  if (ctx.here?.exploring !== true) return [];
-  const things = featuresToUse(ctx.here);
+export function entriesForThings(ctx: ActionContext, things: readonly HereFeature[]): MenuEntry[] {
   const entries = (thing: HereFeature) => thing.uses.map((use) => entryForUse(ctx, thing, use));
   const plain = ({ id, uses: [use, ...others] }: HereFeature) =>
     others.length === 0 &&

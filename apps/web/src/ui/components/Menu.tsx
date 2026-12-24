@@ -188,7 +188,7 @@ interface MenuParts {
   >;
   ItemIndicator: ComponentType<ChildProps>;
   Separator: ComponentType<ChildProps>;
-  Label: ComponentType<ChildProps>;
+  Label: ComponentType<ChildProps & { id?: string }>;
   Sub: ComponentType<{ children?: ReactNode }>;
   SubTrigger: ComponentType<ChildProps & { disabled?: boolean; 'aria-describedby'?: string }>;
   SubContent: ComponentType<
@@ -204,7 +204,7 @@ interface MenuParts {
 }
 
 /**
- * An item that can't be chosen, with the reason under its label. It stays focusable, unlike a Radix disabled
+ * An item that can't be chosen, with the reason under its label, or at the menu's head when every item has the same. It stays focusable, unlike a Radix disabled
  * item, so a keyboard or screen reader user reaches the reason too.
  */
 function UnavailableItem({
@@ -212,6 +212,7 @@ function UnavailableItem({
   label,
   icon,
   reason,
+  sharedId,
   danger,
   checked,
   secondary,
@@ -222,6 +223,8 @@ function UnavailableItem({
   label: string;
   icon?: IconName;
   reason: string;
+  /** The ID of the element at the menu's head that says the reason for every item, or `null` when the item says it. */
+  sharedId: string | null;
   /** For a plain item, the sentence after the reason. */
   description?: string | null;
   danger?: boolean;
@@ -232,7 +235,8 @@ function UnavailableItem({
   /** For a checkbox item, its marks after the label. */
   marks?: readonly MenuMark[];
 }) {
-  const reasonId = useId();
+  const ownId = useId();
+  const reasonId = sharedId ?? ownId;
   const descriptionId = useId();
   const described = description !== undefined && description !== null && description !== '';
   return (
@@ -254,9 +258,11 @@ function UnavailableItem({
       <span className={styles.iconSlot}>{icon && <Icon name={icon} size={16} />}</span>
       <span className={styles.itemText}>
         <span className={styles.itemLabel}>{label}</span>
-        <span id={reasonId} className={styles.itemReason} aria-hidden="true">
-          {reason}
-        </span>
+        {sharedId === null && (
+          <span id={ownId} className={styles.itemReason} aria-hidden="true">
+            {reason}
+          </span>
+        )}
         {described && (
           <span id={descriptionId} className={styles.itemReason} aria-hidden="true">
             {description}
@@ -413,11 +419,34 @@ function radioValue(entry: Extract<MenuEntry, { type: 'radio' }>, index: number)
 }
 
 /**
- * Renders a menu's entries. A menu with radio entries is one radio group, with its labels and separators inside it,
+ * The reason that every item of a menu is unavailable, when there are several and all have the same one, or `null`.
+ */
+function sharedReason(entries: readonly MenuEntry[]): string | null {
+  const reasons = entries.flatMap((entry) => {
+    if (entry.type === 'separator' || entry.type === 'label') return [];
+    return [entry.type !== 'radio' && entry.disabled === true ? (entry.disabledReason ?? '') : ''];
+  });
+  const [first] = reasons;
+  return reasons.length > 1 && first && reasons.every((reason) => reason === first) ? first : null;
+}
+
+/**
+ * A menu's entries. When one reason makes every item unavailable, the menu says it once, at its head. A menu with radio entries is one radio group, with its labels and separators inside it,
  * so its checked entry is the group's value. When a label starts the menu and is its only one, it names the group.
  */
-function renderEntries(entries: MenuEntry[], parts: MenuParts): ReactNode {
-  const rendered = renderEach(entries, parts);
+function Entries({ entries, parts }: { entries: MenuEntry[]; parts: MenuParts }) {
+  const sharedId = useId();
+  const reason = sharedReason(entries);
+  if (reason !== null)
+    return (
+      <>
+        <parts.Label id={sharedId} className={cx(styles.label, styles.sharedReason)}>
+          {reason}
+        </parts.Label>
+        {renderEach(entries, parts, sharedId)}
+      </>
+    );
+  const rendered = renderEach(entries, parts, null);
   if (!entries.some((entry) => entry.type === 'radio')) return rendered;
   const checked = entries.flatMap((entry, index) =>
     entry.type === 'radio' && entry.checked ? [radioValue(entry, index)] : [],
@@ -432,7 +461,8 @@ function renderEntries(entries: MenuEntry[], parts: MenuParts): ReactNode {
   );
 }
 
-function renderEach(entries: MenuEntry[], parts: MenuParts): ReactNode {
+/** @param sharedId - The ID of the reason at the menu's head, which each item then points to, or `null`. */
+function renderEach(entries: MenuEntry[], parts: MenuParts, sharedId: string | null): ReactNode {
   return entries.map((entry, index) => {
     const key =
       entry.type === 'radio' && entry.id !== undefined
@@ -450,6 +480,7 @@ function renderEach(entries: MenuEntry[], parts: MenuParts): ReactNode {
           label={entry.label}
           icon={entry.icon}
           reason={entry.disabledReason}
+          sharedId={sharedId}
           danger={entry.type !== 'submenu' && entry.danger}
           description={entry.description}
         />
@@ -464,6 +495,7 @@ function renderEach(entries: MenuEntry[], parts: MenuParts): ReactNode {
           icon={entry.checked ? 'check' : undefined}
           checked={entry.checked}
           reason={entry.disabledReason}
+          sharedId={sharedId}
           secondary={entry.secondary}
           marks={marksOf(entry.after)}
         />
@@ -531,7 +563,9 @@ function renderEach(entries: MenuEntry[], parts: MenuParts): ReactNode {
           <parts.Sub key={key}>
             <SubMenuTrigger parts={parts} entry={entry} />
             <parts.Portal>
-              <SubMenuContent parts={parts}>{renderEntries(entry.items, parts)}</SubMenuContent>
+              <SubMenuContent parts={parts}>
+                <Entries entries={entry.items} parts={parts} />
+              </SubMenuContent>
             </parts.Portal>
           </parts.Sub>
         );
@@ -574,7 +608,7 @@ const contextParts: MenuParts = {
  * `ActionBarMenu`. Features use `DropdownMenu`.
  */
 export function renderDropdownEntries(entries: MenuEntry[]): ReactNode {
-  return renderEntries(entries, dropdownParts);
+  return <Entries entries={entries} parts={dropdownParts} />;
 }
 
 /** The class name of a menu's content, for a kit component that builds its own menu. */
@@ -646,7 +680,7 @@ export function DropdownMenu({
           ref={focusChecked}
           onCloseAutoFocus={onClosed}
         >
-          {renderEntries(items, dropdownParts)}
+          <Entries entries={items} parts={dropdownParts} />
         </DropdownPrimitive.Content>
       </DropdownPrimitive.Portal>
     </DropdownPrimitive.Root>
@@ -670,7 +704,7 @@ export function ContextMenu({ children, items, onOpenChange }: ContextMenuProps)
       <ContextPrimitive.Trigger asChild>{children}</ContextPrimitive.Trigger>
       <ContextPrimitive.Portal>
         <ContextPrimitive.Content className={styles.content} collisionPadding={MENU_GUTTER}>
-          {renderEntries(items, contextParts)}
+          <Entries entries={items} parts={contextParts} />
         </ContextPrimitive.Content>
       </ContextPrimitive.Portal>
     </ContextPrimitive.Root>

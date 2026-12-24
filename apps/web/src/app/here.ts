@@ -3,7 +3,13 @@
  * knows and what it can reach. These functions only pick out the parts at the party's cell, so a screen can list
  * them. Whether a command works there is bxapi's decision, and its refusal explains why.
  */
-import type { EnteredAreaView, MapFeatureView, PileView, TransitionView } from '@bxvtt/shared/bxapi';
+import type {
+  AreaGroupView,
+  EnteredAreaView,
+  MapFeatureView,
+  PileView,
+  TransitionView,
+} from '@bxvtt/shared/bxapi';
 import type { PlayerView } from '@bxvtt/shared/protocol';
 import { placeKey } from './places';
 
@@ -198,6 +204,8 @@ export interface PlaceText {
   things: Readonly<Record<string, string>>;
   /** The handles of what the party can do with each thing, by the thing's ID. */
   uses: Readonly<Record<string, readonly string[]>>;
+  /** How the room's calm groups read, or `''` when the view lists none. */
+  groups: string;
 }
 
 /** What reads differently in a place from the last time this browser showed it. */
@@ -211,6 +219,8 @@ export interface PlaceNews {
   added: readonly string[];
   /** The handles of the uses that weren't on offer before, on a thing that was there. */
   uses: readonly string[];
+  /** Whether the calm groups that the party left in the room read differently. */
+  groups: boolean;
 }
 
 /**
@@ -223,7 +233,7 @@ export interface PlaceNews {
  */
 export function placeText(view: PlayerView): PlaceText | null {
   if (view.location.kind === 'town')
-    return { place: TOWN_PLACE, text: view.town_description, things: {}, uses: {} };
+    return { place: TOWN_PLACE, text: view.town_description, things: {}, uses: {}, groups: '' };
   const here = partyHere(view);
   if (here === null || here.area === null) return null;
   const { id } = here.area;
@@ -237,11 +247,32 @@ export function placeText(view: PlayerView): PlaceText | null {
         uses.length === 0 ? [] : [[thing, uses.map((use) => use.id)]],
       ),
     ),
+    groups: groupsText(here.area),
   };
 }
 
 /**
- * Compares a place's text with what this browser showed there last. A thing or a use that has gone isn't reported.
+ * The calm groups that the party has met and left in a room. The view lists none while an encounter with them is open, and
+ * a view recorded before osrlib 2.38 has no list.
+ */
+export function calmGroups(area: EnteredAreaView | null): readonly AreaGroupView[] {
+  const groups: readonly AreaGroupView[] | undefined = area?.groups;
+  return groups ?? [];
+}
+
+/** The mood, the number, and the author's line of the calm groups in a room, or `''` when the view lists none. */
+function groupsText(area: EnteredAreaView): string {
+  const groups = calmGroups(area);
+  if (groups.length === 0) return '';
+  return JSON.stringify([
+    area.groups_description,
+    ...groups.map(({ label, count, stance }) => [label, count, stance]),
+  ]);
+}
+
+/**
+ * Compares a place's text with what this browser showed there last. A thing or a use that has gone isn't reported, and neither is a
+ * group that the party has just left: during its encounter the view lists none, so there is nothing to compare.
  *
  * @param before - The text last shown for the same place.
  * @param now - The text of the latest view.
@@ -255,6 +286,7 @@ export function placeNews(before: PlaceText, now: PlaceText): PlaceNews | null {
     id in before.things ? (now.uses[id] ?? []).filter((use) => before.uses[id]?.includes(use) !== true) : [],
   );
   const text = before.text !== now.text;
-  if (!text && added.length === 0 && changed.length === 0 && uses.length === 0) return null;
-  return { place: now.place, text, changed, added, uses };
+  const groups = before.groups !== '' && now.groups !== '' && before.groups !== now.groups;
+  if (!text && !groups && added.length === 0 && changed.length === 0 && uses.length === 0) return null;
+  return { place: now.place, text, changed, added, uses, groups };
 }

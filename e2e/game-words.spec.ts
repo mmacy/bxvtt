@@ -5,8 +5,15 @@
 import type { Page } from '@playwright/test';
 import { battleBoard, declarationRow } from './support/combat';
 import { expect, test, type Actor } from './support/fixtures';
-import { gameOnTheJetty, lose, meetTheGoblins, openGame, startGameWithNoReferee } from './support/game';
-import { enterDungeon } from './support/table';
+import {
+  gameOnTheJetty,
+  gameOnTheRoad,
+  lose,
+  meetTheGoblins,
+  openGame,
+  startGameWithNoReferee,
+} from './support/game';
+import { enterDungeon, send } from './support/table';
 
 const REFEREED = [
   /referee/i,
@@ -160,4 +167,14 @@ test('the uses of a thing have no word for what the game lacks', async ({ crew }
     await read(ana.page, `the uses of ${thing}`, use);
     await ana.page.keyboard.press('Escape');
   }
+});
+
+test('a calm meeting and the group in the room have no word for what the game lacks', async ({ crew }) => {
+  const ana = await crew.person('Ana');
+  const { tableId } = await gameOnTheRoad({ starter: ana, friends: [await crew.person('Ben')] });
+  await openGame(ana.page, tableId);
+  await send(ana.client, tableId, { command_type: 'move_party', direction: 'east' });
+  await read(ana.page, 'in a calm meeting', 'Part ways');
+  await ana.page.getByRole('button', { name: 'Part ways' }).click();
+  await read(ana.page, 'beside a calm group', 'Approach');
 });

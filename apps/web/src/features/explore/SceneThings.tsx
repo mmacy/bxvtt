@@ -1,6 +1,6 @@
 /**
  * The things where the party stands, each as a row with its action: stairs, the way back to town, passages, treasure,
- * dropped goods, doors, known traps, and features. The room in the page column and the scene panel on a phone list the
+ * dropped goods, doors, known traps, and features, after the calm groups that the party left there. The room in the page column and the scene panel on a phone list the
  * same rows.
  */
 import type { TransitionView } from '@bxvtt/shared/bxapi';
@@ -8,6 +8,7 @@ import { directionLabel, doorStateLabel } from '@bxvtt/shared/text';
 import { useId, type ReactNode } from 'react';
 import {
   cachesNotEmptied,
+  calmGroups,
   featuresToUse,
   pileContentsLine,
   rolledTreasureNumbers,
@@ -46,6 +47,7 @@ import {
   transitionDescription,
   type ActionContext,
 } from './actions';
+import { CalmGroups } from './CalmGroups';
 import { useSummaryPicksUp, useActionContext, useSessionDoors } from './hooks';
 import { doorLoreKey } from './levels';
 import { useFocusFallsToMap } from './mapFocus';
@@ -366,6 +368,7 @@ export function useThings(): Things | null {
     openCaches: cachesNotEmptied(here),
     pile,
     rows:
+      calmGroups(here.area).length +
       stairs.length +
       (townExit ? 1 : 0) +
       passages.length +
@@ -405,6 +408,7 @@ export function ThingsList({ things, blocked = null }: { things: Things; blocked
   const [x, y] = here.position;
   return (
     <ul className={styles.sceneList} aria-label="Things here" onFocus={onFocus}>
+      {here.area && <CalmGroups area={here.area} ctx={ctx} />}
       {stairs.map((transition) => (
         <Row
           key={`${transition.kind}-${transition.position.join(',')}`}
