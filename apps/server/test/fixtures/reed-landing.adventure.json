@@ -1,0 +1,298 @@
+{
+  "kind": "adventure",
+  "schema_version": 5,
+  "engine_version": "2.38.0",
+  "payload": {
+    "name": "The Reed Landing",
+    "description": "A ferry crosses the marsh when somebody pays for it.",
+    "hooks": ["The ferry has not come back since the new moon."],
+    "town": {
+      "name": "Reedham",
+      "description": "Six houses stand on stilts.",
+      "referee_notes": "REFEREE-ONLY The town is safe.",
+      "travel_turns": {
+        "landing": 1
+      }
+    },
+    "dungeons": [
+      {
+        "id": "landing",
+        "name": "The landing",
+        "description": "A plank road crosses the reeds.",
+        "referee_notes": "REFEREE-ONLY The road is safe.",
+        "levels": [
+          {
+            "number": 1,
+            "width": 4,
+            "height": 1,
+            "name": "The plank road",
+            "description": "",
+            "referee_notes": "REFEREE-ONLY One road.",
+            "light": "daylight",
+            "entrance": [0, 0],
+            "edges": {
+              "1,0:west": {
+                "kind": "open",
+                "door": null
+              },
+              "2,0:west": {
+                "kind": "open",
+                "door": null
+              },
+              "3,0:west": {
+                "kind": "open",
+                "door": null
+              }
+            },
+            "wandering": {
+              "chance_in_six": 0
+            },
+            "areas": [
+              {
+                "id": "jetty",
+                "name": "Jetty",
+                "description": "A flat ferry knocks against the piles.",
+                "referee_notes": "REFEREE-ONLY The ferryman is honest.",
+                "cells": [[1, 0]],
+                "features": [
+                  {
+                    "id": "bell",
+                    "kind": "custom",
+                    "description": "A green bell hangs from a post.",
+                    "referee_notes": "REFEREE-ONLY The bell calls nobody.",
+                    "use": {
+                      "label": "Ring the bell",
+                      "turns": 0,
+                      "narrative": {
+                        "success": "The note goes out over the reeds."
+                      }
+                    }
+                  },
+                  {
+                    "id": "ferryman",
+                    "kind": "custom",
+                    "description": "A ferryman leans on his pole.",
+                    "referee_notes": "REFEREE-ONLY He knew the drowned man.",
+                    "uses": [
+                      {
+                        "id": "ask-secret",
+                        "label": "Ask about the river",
+                        "turns": 0,
+                        "narrative": {
+                          "success": "He says the water is low."
+                        }
+                      },
+                      {
+                        "id": "toll-secret",
+                        "label": "Pay the toll",
+                        "turns": 0,
+                        "price": {
+                          "value_cp": 250
+                        },
+                        "shown_when": [
+                          {
+                            "condition_type": "flag_equals",
+                            "key": "toll",
+                            "value": "paid",
+                            "negate": true
+                          }
+                        ],
+                        "narrative": {
+                          "success": "He bites the coin."
+                        }
+                      },
+                      {
+                        "id": "board-secret",
+                        "label": "Board the ferry",
+                        "turns": 0,
+                        "shown_when": [
+                          {
+                            "condition_type": "flag_equals",
+                            "key": "toll",
+                            "value": "paid"
+                          }
+                        ],
+                        "narrative": {
+                          "success": "The deck tips under the party."
+                        }
+                      },
+                      {
+                        "id": "buy-secret",
+                        "label": "Buy the ferry",
+                        "turns": 0,
+                        "price": {
+                          "value_cp": 90000000
+                        },
+                        "narrative": {
+                          "refusal": "He laughs at the purse."
+                        }
+                      },
+                      {
+                        "id": "name-secret",
+                        "label": "REFEREE-ONLY Name the drowned man",
+                        "turns": 0,
+                        "shown_when": [
+                          {
+                            "condition_type": "flag_equals",
+                            "key": "drowned-secret",
+                            "value": "named"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "id": "shrine",
+                    "kind": "custom",
+                    "description": "A heron of black wood stands in a niche.",
+                    "referee_notes": "REFEREE-ONLY The heron does nothing.",
+                    "uses": [
+                      {
+                        "id": "lamp-secret",
+                        "label": "Light the lamp",
+                        "turns": 0,
+                        "price": {
+                          "items": [
+                            {
+                              "item_id": "torch",
+                              "quantity": 1
+                            }
+                          ]
+                        },
+                        "narrative": {
+                          "success": "The lamp smokes and catches."
+                        }
+                      },
+                      {
+                        "id": "gift-secret",
+                        "label": "Leave an offering",
+                        "turns": 0,
+                        "price": {
+                          "value_cp": 500,
+                          "items": [
+                            {
+                              "item_id": "torch",
+                              "quantity": 2
+                            }
+                          ]
+                        },
+                        "narrative": {
+                          "success": "The coins drop out of sight."
+                        }
+                      },
+                      {
+                        "id": "gild-secret",
+                        "label": "Gild the heron",
+                        "turns": 0,
+                        "price": {
+                          "value_cp": 80000000
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "shed",
+                "name": "Boat shed",
+                "description": "Coils of rope fill the shed.",
+                "referee_notes": "REFEREE-ONLY Nothing here is hidden.",
+                "cells": [[2, 0]],
+                "encounter": {
+                  "description": "",
+                  "monsters": [
+                    {
+                      "template_id": "goblin",
+                      "count_fixed": 2
+                    }
+                  ],
+                  "aware": true,
+                  "party_aware": true,
+                  "stance": "indifferent",
+                  "stance_fixed": true,
+                  "distance_feet": 20
+                },
+                "features": [
+                  {
+                    "id": "winch",
+                    "kind": "custom",
+                    "description": "A winch stands over the slip.",
+                    "referee_notes": "REFEREE-ONLY It lifts boats.",
+                    "use": {
+                      "label": "Turn the winch",
+                      "turns": 0,
+                      "narrative": {
+                        "success": "The cradle comes up empty."
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "loft",
+                "name": "Net loft",
+                "description": "Nets hang from the beams.",
+                "referee_notes": "REFEREE-ONLY Nothing here is hidden.",
+                "cells": [[3, 0]],
+                "encounter": {
+                  "description": "",
+                  "monsters": [
+                    {
+                      "template_id": "goblin",
+                      "count_fixed": 2
+                    }
+                  ],
+                  "aware": true,
+                  "party_aware": true,
+                  "stance": "hostile",
+                  "stance_fixed": true,
+                  "distance_feet": 20
+                },
+                "features": [
+                  {
+                    "id": "chest",
+                    "kind": "custom",
+                    "description": "An eel tank stands by the wall.",
+                    "referee_notes": "REFEREE-ONLY Eels.",
+                    "uses": [
+                      {
+                        "id": "lid-secret",
+                        "label": "Lift the lid",
+                        "turns": 0
+                      },
+                      {
+                        "id": "tap-secret",
+                        "label": "Tap the glass",
+                        "turns": 0
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "triggers": [
+      {
+        "id": "toll-paid-secret",
+        "name": "REFEREE-ONLY The toll",
+        "when": {
+          "pattern_type": "feature_used",
+          "dungeon_id": "landing",
+          "level_number": 1,
+          "feature_id": "ferryman",
+          "use_id": "toll-secret"
+        },
+        "consequences": [
+          {
+            "command_type": "set_flag",
+            "key": "toll",
+            "value": "paid"
+          }
+        ]
+      }
+    ]
+  }
+}

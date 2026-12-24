@@ -5,6 +5,7 @@ import {
   describeEvents,
   describeGameEntry,
   describeRejection,
+  featureUseLabel,
   emptyContext,
   type LooseEvent,
   type TextContext,
@@ -192,5 +193,53 @@ describe('osrlib 2.29.0 refusals of a feature', () => {
     expect(
       describeRejection({ code: 'exploration.feature.not_usable', params: { feature: 'feature:aa' } }, ctx),
     ).toBe("There's nothing the party can do with that.");
+  });
+});
+
+describe('the uses of a feature', () => {
+  const torch = { item_id: 'torch', name: 'torch', name_plural: 'torches' };
+
+  it('names what a use costs after its label', () => {
+    const label = (price: Parameters<typeof featureUseLabel>[0]['price']) =>
+      featureUseLabel({ label: 'Light the lamp', price });
+    expect(label(null)).toBe('Light the lamp');
+    expect(label({ value_cp: 250, items: [] })).toBe('Light the lamp, 2 gp and 5 sp');
+    expect(label({ value_cp: 0, items: [{ ...torch, quantity: 1 }] })).toBe('Light the lamp, torch');
+    expect(label({ value_cp: 1000, items: [{ ...torch, quantity: 2 }] })).toBe(
+      'Light the lamp, 10 gp and 2 torches',
+    );
+  });
+
+  it('words the refusal of one of several uses, in a room and in town', () => {
+    const uses = [
+      { id: 'use:ask', label: 'Ask about the mill' },
+      { id: 'use:buy', label: 'Buy the mill', price: { value_cp: 1000, items: [{ ...torch, quantity: 2 }] } },
+    ];
+    for (const view of [
+      { explored: [{ dungeon_id: 'mill', level_number: 1, features: [{ id: 'feature:aa', uses }] }] },
+      { explored: [], town_features: [{ id: 'feature:aa', uses }] },
+    ]) {
+      const ctx = contextFromPlayerView(view);
+      const refused = (code: string, use: string) =>
+        describeRejection({ code, params: { feature: 'feature:aa', use } }, ctx);
+      expect(refused('exploration.feature.gate_refused', 'use:ask')).toBe(
+        "The party can't ask about the mill.",
+      );
+      expect(refused('exploration.feature.cannot_pay', 'use:buy')).toBe(
+        "The party doesn't have 10 gp and 2 torches.",
+      );
+    }
+  });
+
+  it('gives one cause for a thing that monsters stop, and names them', () => {
+    const refused = (count: number) =>
+      describeRejection(
+        { code: 'exploration.feature.not_calm', params: { stance: 'hostile' } },
+        contextFromPlayerView({
+          encounter: { groups: [{ id: 'group-0001', label: 'goblin', label_plural: 'goblins', count }] },
+        } as Parameters<typeof contextFromPlayerView>[0]),
+      );
+    expect(refused(2)).toBe('The goblins are here.');
+    expect(refused(1)).toBe('The goblin is here.');
   });
 });

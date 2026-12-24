@@ -11,11 +11,9 @@ import type { EdgeView, MapFeatureView, MemberView, Rejection, TransitionView } 
 import type { PlayerView } from '@bxvtt/shared/protocol';
 import {
   describeRejection,
-  describeRejectionsText,
   directionLabel,
   itemPhrase,
   joinList,
-  lowerFirst,
   resolveItemNoun,
   restKindLabel,
   searchKindLabel,
@@ -23,7 +21,6 @@ import {
 } from '@bxvtt/shared/text';
 import {
   cachesToTake,
-  featuresToUse,
   rolledTreasureNumbers,
   type GameCommand,
   type Here,
@@ -711,38 +708,6 @@ export function treasureEntries(ctx: ActionContext): MenuEntry[] {
     return [...named, { type: 'separator' }, { type: 'label', label: 'Dropped goods' }, ...goods];
   }
   return [...caches, ...goods];
-}
-
-/**
- * The action that works a feature with `use_feature`, such as "Pull the lever", or `null` outside the exploring mode,
- * where bxapi doesn't offer the command. The label is the author's `use_label`. The action is disabled while bxapi
- * would refuse it, with bxapi's reasons from `use_rejections`, which hold for the whole party, and otherwise while
- * the viewer may not act for the party, with the reason that names the act. A game reason comes first.
- */
-export function featureUseEntry(
-  ctx: ActionContext,
-  feature: HereFeature,
-): Extract<MenuEntry, { type?: 'item' }> | null {
-  if (feature.useLabel === '' || ctx.here?.exploring !== true) return null;
-  const permission = ctx.permission('use_feature', lowerFirst(feature.useLabel));
-  const refused =
-    feature.useRejections.length > 0 ? describeRejectionsText(feature.useRejections, ctx.text) : null;
-  const reason = refused ?? permission.reason;
-  return {
-    label: feature.useLabel,
-    icon: 'hand',
-    disabled: reason !== null,
-    disabledReason: reason,
-    onSelect: () => ctx.run({ command_type: 'use_feature', feature_id: feature.id }),
-  };
-}
-
-/** The actions that work the features where the party stands, in the view's order. */
-export function featureUseEntries(ctx: ActionContext): MenuEntry[] {
-  return featuresToUse(ctx.here).flatMap((feature) => {
-    const entry = featureUseEntry(ctx, feature);
-    return entry ? [entry] : [];
-  });
 }
 
 /** Joins groups of entries with separators, dropping empty groups. */

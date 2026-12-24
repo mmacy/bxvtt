@@ -41,14 +41,7 @@ import {
   cx,
   usePageFits,
 } from '@/ui';
-import {
-  doorEntries,
-  featureUseEntries,
-  joinGroups,
-  transitionAction,
-  townEntries,
-  treasureEntries,
-} from './actions';
+import { doorEntries, joinGroups, transitionAction, townEntries, treasureEntries } from './actions';
 import { useMapFeedback, type SceneRect } from './feedback';
 import { useActionContext, useDungeonNames, useSessionDoors } from './hooks';
 import { playerLevelNames, qualifiedLevelLabel } from './levelNames';
@@ -56,6 +49,7 @@ import { doorLoreKey } from './levels';
 import { levelKey } from '@/map';
 import { isStageCompact, sameStage, sceneMaxHeight, windowStage, type StageSize } from './sceneSize';
 import { useMoveParty } from './useMoveParty';
+import { thingUseEntries } from './uses';
 import { ThingsList, treasureTrapBadge, useThings } from './SceneThings';
 import styles from './explore.module.css';
 
@@ -655,7 +649,7 @@ export function ScenePanel({
         }))
       : [],
     treasureEntries(ctx),
-    featureUseEntries(ctx),
+    thingUseEntries(ctx),
     doors.flatMap((door) => {
       const entries = doorEntries(
         ctx,
