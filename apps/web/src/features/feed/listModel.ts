@@ -17,6 +17,11 @@ export interface Anchor {
   delta: number;
 }
 
+/**
+ * What keeps the list from following its newest row: the reader scrolled back, or the list opened at the unread divider.
+ */
+export type Hold = 'reader' | 'divider';
+
 /** Finds the last index whose offset is at or before `value`. */
 export function lowerBound(offsets: readonly number[], value: number): number {
   let low = 0;
@@ -38,8 +43,19 @@ export class ListModel {
   /** The scroll position at the last render. Small scrolls don't render, because the window has overscan. */
   private renderedTop = 0;
   anchor: Anchor | null = null;
+  /** Whether the viewport is at the newest row and stays there. */
   atBottom = true;
+  /** Why the list doesn't follow its newest row, or `null` while the next arrival brings the viewport to it. */
+  hold: Hold | null = null;
+  /** The newest arrival that the list has placed, or `null` before the first render. */
+  arrival: number | null = null;
+  /** The row that has focus, which stays rendered wherever the viewport goes. */
+  focusKey: string | null = null;
+  /** Whether focus just moved in the list, so the scroll that follows is the browser showing what has it. */
+  focusMoved = false;
   scrollTop = 0;
+  /** The height of the rows and the viewport when the list last looked. */
+  private height = '';
   viewportHeight = 0;
   headerHeight = 0;
 
@@ -76,6 +92,79 @@ export class ListModel {
   }
 
   /**
+   * Tells what a scroll or a resize means. Only a reader moves the viewport up, so a move up holds the list where it is,
+   * unless the browser made it to show what Tab reached. Any other way off the bottom is the page's own, such as a panel
+   * that opens under the story and makes it shorter.
+   *
+   * @param scrollTop - Where the viewport is now.
+   * @param atBottom - Whether that is the bottom.
+   * @param height - The height of the rows and the viewport together. When it changed, the browser may have moved the
+   * viewport to fit it, so the move isn't the reader's.
+   * @returns Whether the viewport goes back to the bottom.
+   */
+  moved(scrollTop: number, atBottom: boolean, height: string): boolean {
+    const refitted = height !== this.height;
+    this.height = height;
+    if (atBottom) {
+      this.hold = null;
+      return false;
+    }
+    if (this.atBottom && refitted) return true;
+    if (scrollTop < this.scrollTop - 1) {
+      if (!this.focusMoved) this.hold = 'reader';
+      return false;
+    }
+    return this.atBottom;
+  }
+
+  /**
+   * Records the newest arrival. The list then follows it, unless something holds the list.
+   *
+   * @param arrival - The newest entry.
+   * @param own - Whether the reader's own act brought it, which also takes the list on from the unread divider.
+   */
+  arrive(arrival: number, own: boolean): void {
+    if (this.arrival === arrival) return;
+    const first = this.arrival === null;
+    this.arrival = arrival;
+    if (first || this.hold === 'reader' || (this.hold === 'divider' && !own)) return;
+    this.follow();
+  }
+
+  /** Follows the newest row from now on. */
+  follow(): void {
+    this.hold = null;
+    this.atBottom = true;
+  }
+
+  /** Holds the list at the unread divider. */
+  stopAtDivider(): void {
+    this.hold = 'divider';
+    this.atBottom = false;
+  }
+
+  /** Records where the list itself put the viewport, so the scroll event that follows isn't taken for a reader's. */
+  placedAt(scrollTop: number, height: string): void {
+    this.scrollTop = scrollTop;
+    this.height = height;
+  }
+
+  /** Records that focus moved in the list, to the row with this key or to something outside the rows. */
+  focusIn(key: string | null): void {
+    this.focusKey = key;
+    this.focusMoved = true;
+  }
+
+  /** The browser has shown what has the focus, so the next scroll is the reader's. */
+  focusSettled = (): void => {
+    this.focusMoved = false;
+  };
+
+  focusOut = (): void => {
+    this.focusKey = null;
+  };
+
+  /**
    * Records the viewport after a scroll or a resize. It asks React to render only when the window of rows could
    * change: the viewport moved more than `slack` pixels since the last render, resized, or reached the bottom.
    */
@@ -106,9 +195,9 @@ export class ListModel {
   }
 
   /** Where the viewport should be: at the bottom while following, or with the anchor row where it was. */
-  targetTop(keys: readonly string[], offsets: readonly number[], follow: boolean): number {
+  targetTop(keys: readonly string[], offsets: readonly number[]): number {
     const total = offsets[keys.length] ?? 0;
-    if (this.atBottom && follow) return Math.max(0, total + this.headerHeight - this.viewportHeight);
+    if (this.atBottom) return Math.max(0, total + this.headerHeight - this.viewportHeight);
     if (this.anchor !== null) {
       const index = keys.indexOf(this.anchor.key);
       if (index !== -1) return Math.max(0, (offsets[index] ?? 0) + this.headerHeight - this.anchor.delta);

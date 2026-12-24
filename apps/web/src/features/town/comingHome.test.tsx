@@ -343,7 +343,7 @@ describe('friends in town', () => {
     await user.click(screen.getByRole('button', { name: 'Set out' }));
     const dialog = await screen.findByRole('dialog');
     open('treasure', 1);
-    expect(within(dialog).getByText(`${friend.name} is in a shop.`)).toBeInTheDocument();
+    expect(within(dialog).getByText(`${friend.name} is at Ada Marl, gem buyer.`)).toBeInTheDocument();
     open('temple', null);
     expect(within(dialog).getByText(`${friend.name} is in the temple.`)).toBeInTheDocument();
     open('retainers', null);

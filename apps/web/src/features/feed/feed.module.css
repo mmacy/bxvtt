@@ -95,28 +95,11 @@
   box-shadow: var(--shadow-2);
 }
 
-.newPill {
-  position: absolute;
-  bottom: var(--space-3);
-  left: 50%;
-  transform: translateX(-50%);
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1-5);
-  height: var(--control-sm);
-  padding: 0 var(--space-3);
-  border-radius: var(--radius-pill);
-  background: var(--color-accent);
-  color: var(--color-on-accent);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-semibold);
-  white-space: nowrap;
-  box-shadow: var(--shadow-2);
-  animation: rise var(--duration-base) var(--ease-out);
-}
-
-.newPill:not(.jump):hover {
-  background: var(--color-accent-hover);
+.newest {
+  flex: none;
+  display: flex;
+  justify-content: center;
+  padding: var(--space-1-5) var(--space-3);
 }
 
 .roundHeader {
@@ -145,26 +128,6 @@
   border-radius: var(--radius-pill);
   background: var(--color-surface-3);
   color: var(--color-text-muted);
-}
-
-.jump {
-  background: var(--color-surface-3);
-  color: var(--color-text-strong);
-  box-shadow:
-    var(--shadow-2),
-    0 0 0 var(--border-hair) var(--color-border-strong);
-}
-
-.jump:hover {
-  background: var(--color-surface-3);
-  color: var(--color-accent-text);
-}
-
-@keyframes rise {
-  from {
-    opacity: 0;
-    transform: translate(-50%, 6px);
-  }
 }
 
 /* Shared bits */
@@ -901,12 +864,6 @@
   color: var(--color-text-subtle);
   background: transparent;
   box-shadow: inset 0 0 0 1px var(--color-border);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .newPill {
-    animation: none;
-  }
 }
 
 /* An engine roll in the Rolls view: the die or a dice icon, what was rolled, its outcome, and its dice. */

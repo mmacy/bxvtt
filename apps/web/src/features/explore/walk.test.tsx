@@ -27,7 +27,7 @@ import { StoryProvider } from '@/features/feed';
 import { RestCard } from '@/features/rest';
 import { ShellActionBar } from '@/features/table/ShellActionBar';
 import { aimAt, aimHint } from './aim';
-import { outcomeText } from './useExploreSend';
+import { contextAfter, outcomeText, useExploreSend } from './useExploreSend';
 import { knownDoors } from './doorMarks';
 import { useMapFeedback } from './feedback';
 import { useLoreStore } from './lore';
@@ -277,6 +277,99 @@ describe('what an act did, for the line beside the actions', () => {
     expect(
       outcomeText([out, out, out, out, out, out], [], ctx, false, true)?.match(/burns out/g),
     ).toHaveLength(6);
+  });
+});
+
+describe('the context for what an act did', () => {
+  it('names the creatures of the answer, and never those of the encounter before it', () => {
+    const met = fixtureSnapshot('encounter', 'player').game;
+    if (!met?.view.encounter) throw new Error('The fixture has no encounter.');
+    const group = met.view.encounter.groups[0];
+    if (group === undefined) throw new Error('The encounter has no group.');
+    // The party beat goblins here, and the screen still knows them when the answer to a rest brings stirges.
+    const known = contextFromPlayerView(met.view);
+    const stirges = { ...group, id: 'group-0009', label: 'stirge', label_plural: 'stirges', count: 4 };
+    const next = {
+      ...met,
+      view: { ...met.view, encounter: { ...met.view.encounter, groups: [stirges] } },
+    } as typeof met;
+    const hostile = {
+      event_type: 'stance_changed',
+      code: 'encounter.stance.changed',
+      visibility: 'player',
+      stance: 'hostile',
+    } as unknown as GameEvent;
+    expect(outcomeText([hostile], [], known, false)).toBe('The goblins are hostile.');
+    expect(outcomeText([hostile], [], contextAfter(known, next, 'rest'), false)).toBe(
+      'The stirges are hostile.',
+    );
+  });
+
+  it('says when a rest ended, as the story does', () => {
+    const { game } = fixtureSnapshot('exploring', 'player');
+    if (!game) throw new Error('The fixture has no game.');
+    const after = { ...game, view: { ...game.view, start_hour: 8, clock_rounds: 60 * 6 } } as typeof game;
+    const rested = {
+      event_type: 'rested',
+      code: 'exploration.rest.completed',
+      visibility: 'player',
+      kind: 'turn',
+    } as unknown as GameEvent;
+    const ctx = contextFromPlayerView(after.view);
+    expect(outcomeText([rested], [], contextAfter(ctx, after, 'rest'), false)).toBe(
+      'The party rests until Day 1, 09:00.',
+    );
+  });
+});
+
+describe('the line for an act at a table with a referee', () => {
+  it('reads from the game in the answer, as the story does', async () => {
+    const snapshot = fixtureSnapshot('encounter', 'player');
+    const { game } = snapshot;
+    const group = game?.view.encounter?.groups[0];
+    if (!game?.view.encounter || group === undefined) throw new Error('The fixture has no encounter.');
+    const stirges = { ...group, id: 'group-0009', label: 'stirge', label_plural: 'stirges', count: 4 };
+    const next = {
+      ...game,
+      revision: game.revision + 1,
+      view: {
+        ...game.view,
+        start_hour: 8,
+        clock_rounds: 60 * 6,
+        encounter: { ...game.view.encounter, groups: [stirges] },
+      },
+    } as typeof game;
+    const api = createFakeApi();
+    const answers = (event: Record<string, unknown>) =>
+      api.sendCommand.mockResolvedValueOnce({
+        accepted: true,
+        rejections: [],
+        events: [{ visibility: 'player', ...event }] as unknown as GameEvent[],
+        messages: [''],
+        mode: next.mode,
+        ended: false,
+        revision: next.revision,
+        game: next,
+      });
+    function Doer() {
+      const { send } = useExploreSend();
+      return (
+        <button type="button" onClick={() => void send({ command_type: 'rest', kind: 'turn' })}>
+          Do
+        </button>
+      );
+    }
+    const { user } = renderWithTable(<Doer />, { snapshot, api });
+    const said = async () => {
+      useMapFeedback.setState({ message: null });
+      await user.click(screen.getByRole('button', { name: 'Do' }));
+      await waitFor(() => expect(useMapFeedback.getState().message).not.toBeNull());
+      return useMapFeedback.getState().message?.text;
+    };
+    answers({ event_type: 'stance_changed', code: 'encounter.stance.changed', stance: 'hostile' });
+    expect(await said()).toBe('The stirges are hostile.');
+    answers({ event_type: 'rested', code: 'exploration.rest.completed', kind: 'turn' });
+    expect(await said()).toBe('The party rests until Day 1, 09:00.');
   });
 });
 

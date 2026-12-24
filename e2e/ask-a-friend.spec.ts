@@ -60,6 +60,9 @@ test('a friend searches when they are asked, says not now, and the person who as
   await ana.page.keyboard.press('Escape');
   await ana.page.keyboard.press('Escape');
 
+  // What Ben did before the question is older than the answer, so it doesn't come back in the answer's place.
+  await send(ben.client, tableId, { command_type: 'turn_party', facing: 'south' });
+  await expect(line(ana.page)).toContainText('Ben');
   await ask();
   await expect(card(ben.page, question)).toBeVisible();
   await expectAccessible(ben.page, 'order-question');

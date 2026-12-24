@@ -95,6 +95,14 @@ export function messageDuration(text: string): number {
 /** Keys that move focus or only change another key, so pressing one isn't the person's next act. */
 const NOT_AN_ACT: ReadonlySet<string> = new Set(['Tab', 'Shift', 'Control', 'Alt', 'Meta']);
 
+/** Whether an input is a person's next act, and not a way to read the line: a move of the focus, or a scroll of a long text. */
+export function isReadersInput(event: Event): boolean {
+  if (event instanceof KeyboardEvent && NOT_AN_ACT.has(event.key)) return false;
+  return !(
+    event.target instanceof Element && event.target.closest('[data-status-line][data-whole]') !== null
+  );
+}
+
 /**
  * Takes a message away. At a table with a referee it goes once there was time to read it. In a game with no referee, where
  * the message is in the line beside the actions, it stays until the person's next input, because on a phone the line is the
@@ -134,11 +142,7 @@ export function useMessageLife(): void {
       if (read || !holds) clear(id);
     };
     const act = (event: Event) => {
-      if (event instanceof KeyboardEvent && NOT_AN_ACT.has(event.key)) return;
-      // A long result scrolls in the line, and scrolling is part of reading it.
-      if (event.target instanceof Element && event.target.closest('[data-status-line][data-whole]') !== null)
-        return;
-      pass();
+      if (isReadersInput(event)) pass();
     };
     // The message comes after the state that its own act led to, so any other state is someone else's doing.
     const stateNow = () => {

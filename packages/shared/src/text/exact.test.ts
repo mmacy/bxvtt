@@ -730,7 +730,7 @@ describe('events', () => {
         payers: ['character-0002', 'character-0001'],
         payments_gp: [19, 6],
       },
-      'Tomas buys cure light wounds at the temple for 25 gp.',
+      'Tomas buys cure light wounds at the temple for 25 gp. Tomas pays 19 gp and Brenna pays 6 gp.',
       'info',
       'town',
     ],
@@ -1120,8 +1120,8 @@ describe('trap events', () => {
     const lines = (...events: Record<string, unknown>[]) =>
       describeEvents(events as never, named).map((line) => line.text);
     expect(lines(trap('found', 'A wire crosses the aisle.'), search)).toEqual([
-      'A wire crosses the aisle.',
       'Brenna searches for room traps and finds a trap in the scriptorium.',
+      'A wire crosses the aisle.',
     ]);
     const [sprung] = describeEvents([trap('sprung', 'The shelves topple.')] as never, named);
     expect(sprung).toMatchObject({ text: 'The shelves topple.', detail: 'Trap: Scriptorium.' });

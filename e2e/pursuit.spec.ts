@@ -45,12 +45,12 @@ test('a chase at equal speed takes one flight, from Flee to its end', async ({ c
   expect(await flee(page), 'Flee, and the way to flee').toBe(2);
   expect(await modeOf(wren, tableId)).toBe('exploring');
   // The line beside the actions has the result, and the story has the whole chase in a few lines.
-  await expect(page.locator('[data-status-line]')).toHaveText('The party escapes the chase.');
+  await expect(page.locator('[data-status-line]')).toHaveText('The party gets away from the goblins.');
   await expect(story(page).getByText(/^The goblins give chase/)).toHaveCount(1);
   await expect(story(page).getByText(/^The chase goes on/)).toHaveCount(1);
   await expect(story(page).getByText(/^The chase goes on, .* 29 times$/)).toHaveCount(1);
   await expect(story(page).getByText(/exhausted/)).toHaveText('The party is exhausted from running.');
-  await expect(story(page).getByText(/^The party escapes the chase/)).toHaveCount(1);
+  await expect(story(page).getByText(/^The party gets away/)).toHaveCount(1);
   await expect(story(page)).not.toContainText('The encounter ends');
   await page.screenshot({ path: test.info().outputPath('after.png') });
 });
@@ -73,19 +73,19 @@ test('the chase plays its rounds, and nothing beside it tells the end first', as
   await expect(encounterChoices(page)).toHaveCount(0);
   await expect(panel.getByText(/^The pursuers are 20 feet behind$/)).toBeVisible();
   await expect(room(page)).toHaveText(place ?? '');
-  await expect(story(page)).not.toContainText('escapes the chase');
+  await expect(story(page)).not.toContainText('gets away');
   // The marching order changes only outside an encounter, so its button would tell that the chase is over.
   await expect(page.getByRole('button', { name: 'Change order' })).toHaveCount(0);
   await expect(story(page)).not.toContainText('exhausted');
   // The encounter still shows the adventure's line about the goblins, so the story leaves it out.
   await expect(story(page)).not.toContainText('Small, ugly humanoids');
-  await expect(page.locator('body')).not.toContainText(/exhausted|escapes the chase/i);
+  await expect(page.locator('body')).not.toContainText(/exhausted|gets away/i);
   await page.screenshot({ path: test.info().outputPath('playing.png') });
   await page.keyboard.press('Escape');
   await expect(panel).toHaveCount(0);
   await expect(room(page)).not.toHaveText(place ?? '');
   await expect(room(page)).toBeFocused();
-  await expect(story(page)).toContainText('The party escapes the chase.');
+  await expect(story(page)).toContainText('The party gets away from the goblins.');
 });
 
 test('on a phone the card plays the chase, and Skip ends it', async ({ crew }) => {
@@ -106,7 +106,7 @@ test('on a phone the card plays the chase, and Skip ends it', async ({ crew }) =
   await page.screenshot({ path: test.info().outputPath('playing.png') });
   await skip(page).tap();
   await expect(encounterPanel(page)).toHaveCount(0);
-  await expect(page.locator('[data-status-line]')).toHaveText('The party escapes the chase.');
+  await expect(page.locator('[data-status-line]')).toHaveText('The party gets away from the goblins.');
 });
 
 test('with reduced motion the chase is over at once, and is read out once', async ({ crew }) => {
@@ -116,7 +116,7 @@ test('with reduced motion the chase is over at once, and is read out once', asyn
   await meetTheGoblins(client, tableId);
   await openGame(page, tableId);
   expect(await flee(page)).toBe(2);
-  await expect(page.locator('[data-status-line]')).toHaveText('The party escapes the chase.');
+  await expect(page.locator('[data-status-line]')).toHaveText('The party gets away from the goblins.');
 });
 
 test('a friend sees the same chase once, also after a lost connection', async ({ crew }) => {
@@ -145,7 +145,7 @@ test('a friend sees the same chase once, also after a lost connection', async ({
   await expect(encounterPanel(ana.page)).toHaveCount(0, { timeout: 30_000 });
   await expect(watched).toHaveCount(0, { timeout: 60_000 });
   await expect(story(ben.page).getByText(/^The chase goes on, .* 29 times$/)).toHaveCount(1);
-  await expect(ben.page.locator('[data-status-line]')).toContainText('The party escapes the chase.');
+  await expect(ben.page.locator('[data-status-line]')).toContainText('The party gets away from the goblins.');
   await ben.page.waitForTimeout(1000);
   await expect(watched).toHaveCount(0);
 });

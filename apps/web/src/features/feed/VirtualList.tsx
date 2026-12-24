@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type FocusEvent,
   type ForwardedRef,
   type HTMLAttributes,
   type ReactElement,
@@ -23,8 +24,11 @@ const RENDER_ALL_BELOW = 60;
 const OVERSCAN = 900;
 
 export interface VirtualListHandle {
-  scrollToBottom: (behavior?: ScrollBehavior) => void;
-  /** Scrolls so the row with this key is near the top of the viewport. */
+  /** Goes to the newest row, and follows it from then on. */
+  scrollToBottom: () => void;
+  /** Gives the list the focus, and leaves the viewport where it is. */
+  focus: () => void;
+  /** Scrolls so the row with this key is near the top of the viewport. The reader's own next act takes the list on. */
   scrollToKey: (key: string) => void;
 }
 
@@ -39,8 +43,8 @@ export interface VirtualListProps<T> extends Omit<HTMLAttributes<HTMLDivElement>
   getKey: (item: T) => string;
   estimateSize: (item: T) => number;
   renderItem: (item: T) => ReactNode;
-  /** Keeps the newest row in view when rows arrive, while the reader is at the bottom. */
-  followOutput: boolean;
+  /** The newest entry, and whether the reader's own act brought it. The list follows it unless the reader scrolled back. */
+  arrival: { id: number; own: boolean };
   onScrollStateChange?: (state: ScrollState) => void;
   /** Content above the first row, such as a "load older" control. */
   header?: ReactNode;
@@ -66,10 +70,13 @@ function RowInner<T>({ rowKey, item, renderItem, measure }: RowProps<T>) {
 /** One row. It renders again only when its item changes, so a scroll or a measurement leaves the rest alone. */
 const Row = memo(RowInner) as typeof RowInner;
 
+/** The heights of the rows and of the viewport, which change when the page changes and not when a reader scrolls. */
+const heightOf = (element: HTMLElement) => `${element.scrollHeight} ${element.clientHeight}`;
+
 /**
  * A scrolling list that renders only the rows near the viewport. Rows measure themselves, the list keeps the row
- * at the top of the viewport still when rows above it change (such as older entries loading), and it sticks to
- * the bottom while the reader is there.
+ * at the top of the viewport still when rows above it change (such as older entries loading). Each arrival brings the
+ * viewport to the newest row, until the reader scrolls back. Tab passing through the rows isn't scrolling back.
  */
 function VirtualListInner<T>(
   {
@@ -77,7 +84,7 @@ function VirtualListInner<T>(
     getKey,
     estimateSize,
     renderItem,
-    followOutput,
+    arrival,
     onScrollStateChange,
     header,
     bodyProps,
@@ -99,7 +106,7 @@ function VirtualListInner<T>(
     [model, items, keys, estimateSize, measureVersion],
   );
   const total = offsets[items.length] ?? 0;
-  const targetTop = model.targetTop(keys, offsets, followOutput);
+  const targetTop = model.targetTop(keys, offsets);
   const viewportHeight = model.viewportHeight;
   const headerHeight = model.headerHeight;
 
@@ -112,6 +119,12 @@ function VirtualListInner<T>(
       items.length,
       lowerBound(offsets, targetTop - headerHeight + viewportHeight + OVERSCAN) + 1,
     );
+    // A row that left the page would take the focus with it.
+    const focused = model.focusKey === null ? -1 : keys.indexOf(model.focusKey);
+    if (focused !== -1) {
+      start = Math.min(start, focused);
+      end = Math.max(end, focused + 1);
+    }
   }
   const padTop = windowed ? (offsets[start] ?? 0) : 0;
   const padBottom = windowed ? total - (offsets[end] ?? total) : 0;
@@ -119,7 +132,11 @@ function VirtualListInner<T>(
   const readScroll = useCallback(() => {
     const element = scroller.current;
     if (!element) return;
-    const atBottom = element.scrollHeight - element.scrollTop - element.clientHeight <= BOTTOM_SLACK;
+    let atBottom = element.scrollHeight - element.scrollTop - element.clientHeight <= BOTTOM_SLACK;
+    if (model.moved(element.scrollTop, atBottom, heightOf(element))) {
+      element.scrollTop = element.scrollHeight;
+      atBottom = true;
+    }
     model.updateAnchor(keys, offsets, element.scrollTop);
     model.setViewport(element.scrollTop, element.clientHeight, atBottom);
     onScrollStateChange?.({ atBottom, scrollTop: element.scrollTop });
@@ -132,7 +149,8 @@ function VirtualListInner<T>(
   useLayoutEffect(() => {
     const element = scroller.current;
     if (!element) return;
-    const follow = model.atBottom && followOutput;
+    model.arrive(arrival.id, arrival.own);
+    const follow = model.atBottom;
     const last = placed.current;
     if (last?.offsets === offsets && last.follow === follow && last.height === viewportHeight) return;
     placed.current = { offsets, follow, height: viewportHeight };
@@ -141,6 +159,7 @@ function VirtualListInner<T>(
     } else if (Math.abs(element.scrollTop - targetTop) >= 1) {
       element.scrollTop = targetTop;
     }
+    model.placedAt(element.scrollTop, heightOf(element));
     model.updateAnchor(keys, offsets, element.scrollTop);
   });
 
@@ -184,7 +203,7 @@ function VirtualListInner<T>(
         ? null
         : new ResizeObserver(() => {
             // A reader at the bottom stays there when the list gets shorter, such as when the composer grows.
-            if (model.atBottom && followOutput) element.scrollTop = element.scrollHeight;
+            if (model.atBottom) element.scrollTop = element.scrollHeight;
             // Read the viewport on the next frame, for the same reason as the row observer above.
             if (frame === null) {
               frame = requestAnimationFrame(() => {
@@ -198,7 +217,7 @@ function VirtualListInner<T>(
       resize?.disconnect();
       if (frame !== null) cancelAnimationFrame(frame);
     };
-  }, [readScroll, model, followOutput]);
+  }, [readScroll, model]);
 
   useEffect(() => {
     const element = headerElement.current;
@@ -219,27 +238,36 @@ function VirtualListInner<T>(
   useImperativeHandle(
     ref,
     () => ({
-      scrollToBottom: (behavior: ScrollBehavior = 'auto') => {
+      scrollToBottom: () => {
         const element = scroller.current;
         if (!element) return;
-        model.atBottom = true;
-        if (typeof element.scrollTo === 'function') element.scrollTo({ top: element.scrollHeight, behavior });
-        else element.scrollTop = element.scrollHeight;
+        model.follow();
+        element.scrollTop = element.scrollHeight;
+        readScroll();
       },
+      focus: () => scroller.current?.focus({ preventScroll: true }),
       scrollToKey: (key: string) => {
         const element = scroller.current;
         const index = keys.indexOf(key);
         if (!element || index === -1) return;
-        model.atBottom = false;
+        model.stopAtDivider();
         element.scrollTop = Math.max(0, (offsets[index] ?? 0) + headerHeight - 48);
+        model.placedAt(element.scrollTop, heightOf(element));
         readScroll();
       },
     }),
     [model, keys, offsets, headerHeight, readScroll],
   );
 
+  const noteFocus = (event: FocusEvent<HTMLDivElement>) => {
+    if (event.target === event.currentTarget) return;
+    model.focusIn(event.target.closest<HTMLElement>('[data-row-key]')?.dataset.rowKey ?? null);
+    // The browser reports the scroll that shows the focus at its next frame, before that frame's callbacks run.
+    requestAnimationFrame(() => requestAnimationFrame(model.focusSettled));
+  };
+
   return (
-    <div ref={scroller} onScroll={readScroll} {...rest}>
+    <div ref={scroller} onScroll={readScroll} onFocus={noteFocus} onBlur={model.focusOut} {...rest}>
       {header !== undefined && <div ref={headerElement}>{header}</div>}
       <div {...bodyProps}>
         {padTop > 0 && <div aria-hidden="true" style={{ height: padTop }} />}

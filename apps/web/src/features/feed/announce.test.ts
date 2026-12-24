@@ -120,6 +120,12 @@ describe('announcing arrivals', () => {
     expect(announcementFor({ ...moved([used]), command_type: 'use_feature' }, options)).toBe(narrative);
   });
 
+  it("reads a trap's own words to the end too", () => {
+    const narrative = `${'The blocks groan. '.repeat(30)}One falls.`;
+    const found = { event_type: 'trap', code: 'exploration.trap.found', visibility: 'player', narrative };
+    expect(announcementFor({ ...moved([found]), command_type: 'search' }, options)).toBe(narrative);
+  });
+
   it('leaves a companion who joins to the card on the stage, except in a fight', () => {
     const joins = {
       event_type: 'member_added',

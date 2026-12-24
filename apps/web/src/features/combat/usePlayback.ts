@@ -312,7 +312,10 @@ export function usePlayback(options: PlaybackOptions): PlaybackView {
       entries.map((original): PlaybackItem => {
         // The entry's own names label each monster by its group, even after a reload or once the encounter
         // has closed. The round's attacks and spells, and those labels, place each monster's numbers on its group.
-        const named = extendContextWithEntryNames(ctx, original.names);
+        const named = {
+          ...extendContextWithEntryNames(ctx, original.names),
+          command: original.command_type,
+        };
         // A referee with the lens off reads a roll of a monster, or of a companion the referee controls, as a player
         // does: the outcome, without the numbers.
         const companions = new Set(original.names?.companions);

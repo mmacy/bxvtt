@@ -804,7 +804,7 @@ describe('the end of an encounter', () => {
       );
     // The entry comes a moment before the game that closes the card.
     receive(2, 'departed', snapshot.user.id);
-    expect(screen.queryByText(/part ways\.$/)).toBeNull();
+    expect(screen.queryByText(/^The party leaves /)).toBeNull();
     receive(3, null, snapshot.user.id);
     expect(screen.getAllByText(/The torch burns out/).length).toBeGreaterThan(0);
   });
@@ -816,7 +816,7 @@ describe('the end of an encounter', () => {
     expect(useMapFeedback.getState().message).toBeNull();
     expect(region()?.textContent ?? '').toBe('');
     endEncounter([[STARTED]], end, false, true, 'part_ways');
-    expect(useMapFeedback.getState().message?.text).toMatch(/^The party and .+ part ways\.$/);
+    expect(useMapFeedback.getState().message?.text).toMatch(/^The party leaves .+\.$/);
     useMapFeedback.setState({ message: null });
   });
 
@@ -858,7 +858,7 @@ describe('the end of an encounter', () => {
       ],
     );
     expect(useCombatStage.getState().aftermath).toBeNull();
-    expect(region()?.textContent).toBe('The party escapes the chase.');
+    expect(region()?.textContent).toBe('The party gets away from the goblins.');
   });
 
   it('closes with no summary when the battle ended before a round resolved, and says how it ended', async () => {

@@ -343,6 +343,13 @@ describe('game entries', () => {
       ]),
     ).toBe('The party moves 2 steps north.');
     expect(movementRunText([{ turned: true, facing: 'west' }])).toBe('The party turns to face west.');
+    expect(
+      movementRunText([
+        { turned: true, facing: 'west' },
+        { turned: true, facing: 'north' },
+        { turned: true, facing: 'east' },
+      ]),
+    ).toBe('The party turns to face east.');
   });
 });
 

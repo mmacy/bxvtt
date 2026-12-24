@@ -31,7 +31,6 @@ import {
   SearchInput,
   SegmentedControl,
   Spinner,
-  cx,
   usePageFits,
   type SegmentedOption,
 } from '@/ui';
@@ -350,9 +349,8 @@ export function FeedPanel({ inTab = false }: { inTab?: boolean }) {
 
   useFeedSounds(feed, selfId);
 
-  const newCount = atBottom
-    ? 0
-    : feed.filter((entry) => entry.seq > seenSeq && entry.user_id !== selfId).length;
+  const newest = feed.at(-1);
+  const arrival = { id: newest?.seq ?? 0, own: selfId !== null && newest?.user_id === selfId };
 
   const filters: Array<{ value: FeedFilter; label: string }> = [
     { value: 'all', label: 'All' },
@@ -506,7 +504,7 @@ export function FeedPanel({ inTab = false }: { inTab?: boolean }) {
               getKey={getKey}
               estimateSize={estimateSize}
               renderItem={renderRow}
-              followOutput
+              arrival={arrival}
               onScrollStateChange={onScrollStateChange}
               header={header}
               tabIndex={0}
@@ -520,27 +518,23 @@ export function FeedPanel({ inTab = false }: { inTab?: boolean }) {
               <Spinner size={14} label="" />
             </div>
           )}
-          {newCount > 0 && (
-            <button
-              type="button"
-              className={styles.newPill}
-              onClick={() => list.current?.scrollToBottom('smooth')}
-            >
-              <Icon name="arrow-down" size={14} />
-              {newCount === 1 ? '1 new entry' : `${newCount} new entries`}
-            </button>
-          )}
-          {!atBottom && newCount === 0 && empty === null && (
-            <button
-              type="button"
-              className={cx(styles.newPill, styles.jump)}
-              onClick={() => list.current?.scrollToBottom('smooth')}
-            >
-              <Icon name="arrow-down" size={14} />
-              Newest
-            </button>
-          )}
         </div>
+        {/* Under the list and not over it, so it covers no line. */}
+        {!atBottom && empty === null && (
+          <div className={styles.newest}>
+            <Button
+              size="sm"
+              icon="arrow-down"
+              onClick={() => {
+                list.current?.scrollToBottom();
+                // The button goes, and the story it was for keeps the focus.
+                list.current?.focus();
+              }}
+            >
+              Newest
+            </Button>
+          </div>
+        )}
         <Composer onPosted={onPosted} insert={insert} />
         <div className="visually-hidden" aria-live="polite" aria-atomic="true">
           {announcement}

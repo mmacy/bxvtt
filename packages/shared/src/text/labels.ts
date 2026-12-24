@@ -678,13 +678,16 @@ export function healingServiceDescription(service: string): string {
   return lookup(HEALING_SERVICES, service)?.description ?? `${fallbackLabel(service)}.`;
 }
 
+/** An escape reads the same before a chase and at the end of one. */
+const getsAway = (subject: Audience) => `The party gets away from ${subject.text}.`;
+
 const ENCOUNTER_OUTCOMES: Record<
   string,
   { label: string; sentence: string | ((subject: Audience) => string) }
 > = {
   victory: { label: 'Victory', sentence: 'The party wins the fight.' },
-  evaded: { label: 'Evaded', sentence: (subject) => `The party gets away from ${subject.text}.` },
-  escaped: { label: 'Escaped', sentence: 'The party escaped the chase.' },
+  evaded: { label: 'Evaded', sentence: getsAway },
+  escaped: { label: 'Escaped', sentence: getsAway },
   turned: { label: 'Turned', sentence: 'The undead are driven off.' },
   parley: { label: 'Parley', sentence: (subject) => `The party and ${subject.text} come to terms.` },
   departed: {
@@ -703,8 +706,15 @@ export function encounterOutcomeLabel(outcome: string): string {
  *
  * @param outcome - The encounter's outcome, such as `evaded`.
  * @param subject - The company the party faced.
+ * @param command - The `command_type` of the act that ended it, when known. After **Part ways** the party leaves the
+ *   creatures. Any other calm end, such as creatures who go their own way after **Wait**, is both sides' doing.
  */
-export function encounterOutcomeSentence(outcome: string, subject: Audience): string {
+export function encounterOutcomeSentence(
+  outcome: string,
+  subject: Audience,
+  command?: string | null,
+): string {
+  if (outcome === 'departed' && command === 'part_ways') return `The party leaves ${subject.text}.`;
   const sentence = lookup(ENCOUNTER_OUTCOMES, outcome)?.sentence;
   if (sentence === undefined)
     return `The encounter ended with the outcome ${prettifyId(outcome).toLowerCase()}.`;
