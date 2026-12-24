@@ -121,10 +121,6 @@ function useMemberRowRef(memberId: string | null): RefObject<HTMLElement | null>
   );
 }
 
-/**
- * One party member's sheet: abilities, saves, inventory, spells, and the member actions the user may take.
- * The shell renders it and opens it from `useTableUi().openCharacterSheet(memberId)`.
- */
 /** What a lasting effect changes, under its name. The member's attack, saves, and armour class don't include it. */
 function EffectParts({ modifiers }: { modifiers: Parameters<typeof effectParts>[0] }) {
   const parts = effectParts(modifiers);
@@ -138,6 +134,10 @@ function EffectParts({ modifiers }: { modifiers: Parameters<typeof effectParts>[
   );
 }
 
+/**
+ * One party member's sheet: abilities, saves, inventory, spells, and the member actions the user may take.
+ * The shell renders it and opens it from `useTableUi().openCharacterSheet(memberId)`.
+ */
 export function CharacterSheet({ memberId, onClose, tab }: CharacterSheetProps) {
   const live = usePerson(memberId);
   // While the board plays a round, the sheet shows the member at the beat on screen, as the party panel does.
