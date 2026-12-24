@@ -1,5 +1,6 @@
 /**
- * Taking over a retainer whose employer is dead. The person who played the employer gets the retainer as their new
+ * Taking over a retainer whose employer is dead, or in a game with no referee anyone who stands while no player character
+ * does. The person who played the employer gets the retainer as their new
  * character, and a referee can promote the retainer for them. bxapi says who can be promoted in
  * `promote_rejections`, which is empty during a fight.
  */
@@ -11,34 +12,37 @@ import {
   levelClassLine,
   useCombatStage,
   useCompany,
+  useNoReferee,
   usePermissionContext,
   usePlayerView,
   useSendCommand,
   useTableUi,
   type CompanyEntry,
 } from '@/app';
+import { NO_CHARACTER_STANDS } from '@/features/combat';
 import { Banner, Button, Dialog, Icon } from '@/ui';
 import { focusWhenSettled } from './focusAfter';
 import { sheetName, useCloseWhenGone, useReturnToPerson } from './sheetFocus';
 import styles from './people.module.css';
 
-/** A retainer whom the viewer may promote now. */
+/** A retainer or a companion whom the viewer may promote now. */
 export interface Promotion {
   retainer: CompanyEntry;
-  /** The dead character the retainer works for. */
-  employer: CompanyEntry;
+  /** The character the retainer works for, or `null` for a companion. */
+  employer: CompanyEntry | null;
   /** Whether the viewer played the employer, so the retainer becomes their own character. */
   forViewer: boolean;
 }
 
 /**
- * The retainers the viewer may promote now, by member ID, in marching order. bxapi accepts a dead retainer too, but
+ * The people the viewer may promote now, by member ID, in marching order. bxapi accepts a dead retainer too, but
  * nobody is offered one to play. The map is empty while a round plays back, so it never tells how the fight ends.
  */
 export function usePromotions(): ReadonlyMap<string, Promotion> {
   const company = useCompany();
   const rejections = usePlayerView()?.promote_rejections;
   const permissions = usePermissionContext();
+  const noReferee = useNoReferee();
   const playing = useCombatStage((s) => s.playing);
   return useMemo(() => {
     const promotions = new Map<string, Promotion>();
@@ -47,13 +51,14 @@ export function usePromotions(): ReadonlyMap<string, Promotion> {
       if (retainer.dead) continue;
       // Someone with no entry can't be promoted here and now, and an empty list means that bxapi accepts it.
       if (rejections?.[retainer.id]?.length !== 0) continue;
-      const employer = company.find((person) => person.id === retainer.member?.retainer?.employer_id);
-      if (employer === undefined) continue;
+      const employer = company.find((person) => person.id === retainer.member?.retainer?.employer_id) ?? null;
+      // At a table with a referee, the referee rules on a companion.
+      if (employer === null && !noReferee) continue;
       if (!canSendCommand(permissions, 'promote_retainer', retainer.id).allowed) continue;
       promotions.set(retainer.id, { retainer, employer, forViewer: retainer.yours });
     }
     return promotions;
-  }, [company, rejections, permissions, playing]);
+  }, [company, rejections, permissions, noReferee, playing]);
 }
 
 /** The words on a control that promotes a retainer. A referee promotes them for someone else. */
@@ -134,8 +139,12 @@ export function PromoteDialog({ memberId, open, onOpenChange }: PromoteDialogPro
       }
     >
       <div className={styles.promotion} aria-hidden="true">
-        <PersonToken id={employer.id} person={employer} size={48} />
-        <Icon name="arrow-right" size={20} />
+        {employer !== null && (
+          <>
+            <PersonToken id={employer.id} person={employer} size={48} />
+            <Icon name="arrow-right" size={20} />
+          </>
+        )}
         <PersonToken id={retainer.id} person={retainer} size={64} coin={false} />
       </div>
       <ul className={styles.points}>
@@ -158,7 +167,7 @@ export function PromoteDialog({ memberId, open, onOpenChange }: PromoteDialogPro
 }
 
 /**
- * The banner at the top of a retainer's sheet when their employer is dead.
+ * The banner at the top of the sheet of someone who can take over.
  *
  * @param promotion - The retainer's entry from `usePromotions`.
  * @param onPromote - Opens the dialog.
@@ -171,7 +180,7 @@ export function PromoteBanner({ promotion, onPromote }: { promotion: Promotion; 
       tone="info"
       icon="user"
       announce="none"
-      title={`${employer.name} is dead`}
+      title={employer?.dead === true ? `${employer.name} is dead` : NO_CHARACTER_STANDS}
       actions={
         <Button
           size="sm"
@@ -205,7 +214,7 @@ export function FallenRetainers({
   employerId: string;
   onPromote: (memberId: string) => void;
 }) {
-  const promotions = [...usePromotions().values()].filter(({ employer }) => employer.id === employerId);
+  const promotions = [...usePromotions().values()].filter(({ employer }) => employer?.id === employerId);
   const [first] = promotions;
   if (first === undefined) return null;
   return (

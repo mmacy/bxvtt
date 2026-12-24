@@ -23,6 +23,7 @@ import {
 } from '@bxvtt/shared/text';
 
 import type { CombatSnapshot } from './memory';
+import { isDeserting } from '../../app/deserters';
 import { sheetOfCompanion } from './companionSheet';
 
 /** An event as the feed delivers it. Fields are read defensively, because bxapi can add event types. */
@@ -133,7 +134,7 @@ export function trackFromView(
       conditions: [...person.conditions],
       down,
       ...(companion ? { companion: true } : {}),
-      ...(member?.retainer?.deserting === true ? { deserting: true } : {}),
+      ...(member !== null && isDeserting(member, party) ? { deserting: true } : {}),
     };
   }
   const groups: Record<string, TrackGroup> = {};
