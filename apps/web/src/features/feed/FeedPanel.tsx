@@ -5,9 +5,11 @@ import {
   useIsReferee,
   useAlone,
   useGame,
-  useHere,
   useNoReferee,
+  partyHere,
   placeKey,
+  useEncounterHeld,
+  useShownGame,
   useAuthors,
   useOlderFeed,
   usePlayerView,
@@ -153,13 +155,15 @@ export function FeedPanel({ inTab = false }: { inTab?: boolean }) {
 
   const roomNames = useMemo(() => roomNameLookup(playerView), [playerView]);
   // The room at the head of the page column shows its own text, so the story leaves that one out.
-  const here = useHere();
+  // While a chase that took the party out of the room plays, the page still shows the room and the encounter.
+  const { view: shownView } = useShownGame();
+  const pageView = useEncounterHeld() ? shownView : playerView;
+  const here = useMemo(() => (pageView === null ? null : partyHere(pageView)), [pageView]);
   const roomAbove =
     pageFits && here?.area != null ? placeKey(here.dungeonId, here.levelNumber, here.area.id) : null;
 
   // The same goes for the author's line about creatures: the encounter shows it, and then the room they stay in.
-  const lineMet =
-    pageFits && playerView?.mode === 'encounter' ? playerView.encounter?.description : undefined;
+  const lineMet = pageFits && pageView?.mode === 'encounter' ? pageView.encounter?.description : undefined;
   const lineHere = pageFits ? here?.area?.groups_description : undefined;
   // An entry can arrive before the game that has its encounter, and waits for it.
   const revision = useRevision();

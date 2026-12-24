@@ -11,6 +11,7 @@ import {
   possessive,
   type TextContext,
 } from '@bxvtt/shared/text';
+import { isRunningOn } from '@/app';
 import { proseHeight, roomDetailHeight, sheetHeight, startDescription } from './arrival';
 import { movementSteps, visibleEvents, type PartyStep } from './narrate';
 import type { EngineRoll, RollsWhose } from './rolls';
@@ -117,6 +118,8 @@ function commandGroup(entry: GameEntry, noReferee: boolean): string {
     return `end_tactical_turn:${entry.actor_id ?? 'party'}:${isDelay(entry) ? 'delay' : 'end'}`;
   }
   if (entry.command_type !== null && MOVEMENT_COMMANDS.has(entry.command_type)) return 'movement';
+  // The flight, and the running that goes on from it, are one act.
+  if (isRunningOn(entry)) return 'evade';
   return entry.command_type ?? (noReferee ? partyChangeLabel(entry) : null) ?? 'referee';
 }
 
@@ -435,7 +438,7 @@ export function commandLabel(entry: GameEntry, ctx: TextContext, lens: boolean):
     const used = entry.events.find((event) => event.event_type === 'feature_used');
     if (used?.event_type === 'feature_used' && used.label.trim() !== '') return used.label;
   }
-  return commandInfo(entry.command_type).label;
+  return commandInfo(isRunningOn(entry) ? 'evade' : entry.command_type).label;
 }
 
 /**

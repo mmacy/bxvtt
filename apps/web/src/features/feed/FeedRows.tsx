@@ -600,8 +600,67 @@ function EntryRolls({ entry }: { entry: GameEntry }) {
   );
 }
 
-/** The lines of one entry inside a command group. */
-function EntryLines({ entry, times = 1 }: { entry: GameEntry; times?: number }) {
+/** An item of an entry, with how many of the entry's items in a row it stands for. */
+interface FoldedItem {
+  item: NarrationItem;
+  /** The key of the first of them, which stays the same while the entry grows. */
+  key: string;
+  times: number;
+}
+
+function unfolded(item: NarrationItem): FoldedItem {
+  return { item, key: item.kind === 'line' ? item.line.key : item.key, times: 1 };
+}
+
+/** Whether two items in a row are rounds of a chase that say the same thing. */
+function sameRound(before: NarrationItem, item: NarrationItem): boolean {
+  return (
+    before.kind === 'line' &&
+    item.kind === 'line' &&
+    item.line.eventType === 'pursuit' &&
+    item.line.text === before.line.text &&
+    item.line.visibility === before.line.visibility
+  );
+}
+
+/**
+ * Folds each line of an entry that says what the line before it said into one, such as the rounds of a chase at one
+ * speed. The line is the newest of them.
+ *
+ * @param items - The entry's items, in order.
+ */
+export function foldLines(items: readonly NarrationItem[]): FoldedItem[] {
+  const folded: FoldedItem[] = [];
+  for (const item of items) {
+    const previous = folded.at(-1);
+    if (previous !== undefined && sameRound(previous.item, item))
+      folded[folded.length - 1] = { item, key: previous.key, times: previous.times + 1 };
+    else folded.push(unfolded(item));
+  }
+  return folded;
+}
+
+/**
+ * Joins the rounds of a chase that say the same thing across the entries of a block, such as the flight's own round and the
+ * running after it. The joined line is in the later entry.
+ *
+ * @param blocks - The folded lines of each part of the block, in order, and none for a part that isn't an entry.
+ */
+export function joinRounds(blocks: ReadonlyArray<readonly FoldedItem[]>): FoldedItem[][] {
+  const joined = blocks.map((lines) => [...lines]);
+  joined.forEach((lines, index) => {
+    const before = joined[index - 1];
+    const [last, first] = [before?.at(-1), lines[0]];
+    if (before === undefined || last === undefined || first === undefined) return;
+    if (!sameRound(last.item, first.item)) return;
+    lines[0] = { ...first, times: last.times + first.times };
+    before.pop();
+  });
+  return joined;
+}
+
+/** The lines of one entry inside a command group. `lines` has them folded, and without it each one shows. */
+function EntryLines({ entry, lines }: { entry: GameEntry; lines?: readonly FoldedItem[] | undefined }) {
   const view = useFeedView();
   const narration = useMemo(
     () => narrateEntry(entry, view.ctx, { lens: view.lens }),
@@ -619,10 +678,10 @@ function EntryLines({ entry, times = 1 }: { entry: GameEntry; times?: number }) 
   const sheetLine = arrivalKey?.kind === 'line' ? arrivalKey.line.key : null;
   return (
     <>
-      {items.map((item) =>
+      {(lines ?? items.map(unfolded)).map(({ item, key, times }) =>
         item.kind === 'line' ? (
           <LineView
-            key={item.line.key}
+            key={key}
             line={item.line}
             entry={entry}
             times={times}
@@ -710,6 +769,22 @@ const CommandBlock = memo(function CommandBlock({ row }: { row: Extract<FeedRow,
       ? foldWaits(shown, (entry) => onlyLine(entry, view.ctx, view.lens))
       : shown.map((part) => ({ part, times: 1 }));
   }, [row, folds, view.hiddenOnly, view.ctx, view.lens]);
+  const lines = useMemo(
+    () =>
+      folds
+        ? joinRounds(
+            parts.map(({ part, times }) =>
+              part.kind === 'entry'
+                ? foldLines(narrateEntry(part.entry, view.ctx, { lens: view.lens }).items).map((line) => ({
+                    ...line,
+                    times: line.times * times,
+                  }))
+                : [],
+            ),
+          )
+        : null,
+    [folds, parts, view.ctx, view.lens],
+  );
   if (first === undefined || last === undefined) return null;
   const named = !view.alone;
   const headingId = `feed-${first.seq}`;
@@ -747,13 +822,13 @@ const CommandBlock = memo(function CommandBlock({ row }: { row: Extract<FeedRow,
         </ul>
       )}
       <ul className={styles.lines}>
-        {parts.map(({ part, times }) =>
+        {parts.map(({ part }, index) =>
           part.kind === 'steps' ? (
             <StepsLine key={part.key} part={part} />
           ) : view.rollsOf !== null ? (
             <EntryRolls key={part.key} entry={part.entry} />
           ) : (
-            <EntryLines key={part.key} entry={part.entry} times={times} />
+            <EntryLines key={part.key} entry={part.entry} lines={lines?.[index]} />
           ),
         )}
       </ul>

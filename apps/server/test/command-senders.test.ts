@@ -66,6 +66,8 @@ const ROWS: Row[] = [
   ...['use_stairs', 'enter_dungeon', 'travel_to_town', 'engage_battle', 'wait', 'set_party_columns'].map(
     party,
   ),
+  // The wait that runs a whole pursuit is the party's too, as the wait for one round is.
+  ['wait', 'party', { until_pursuit_ends: true }, 'party', 'party'],
   ...['seek_retainers', 'settle_retainers', 'part_ways', 'approach'].map(party),
   // At a table with a referee, the referee adds and removes members with commands of their own (mmacy/bxvtt#335, item 5).
   ['roll_recruit', 'party', null, 'anyone', 'referee'],

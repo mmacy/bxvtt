@@ -1,7 +1,7 @@
 import type { Rejection } from '@bxvtt/shared/bxapi';
 import { describeRejectionsText } from '@bxvtt/shared/text';
 import { useState } from 'react';
-import { usePlayerView, useCanSend, useSendCommand, useTextContext } from '@/app';
+import { useCanSend, useSendCommand, useShownGame, useTextContext } from '@/app';
 import { Banner, Field, Select, breakpoints, useMediaQuery, type SelectOption } from '@/ui';
 import styles from './party.module.css';
 
@@ -34,7 +34,8 @@ export function widthOptions(map: Readonly<Record<string, readonly Rejection[]>>
  * one sends `set_party_columns` at once.
  */
 export function MarchingWidth() {
-  const view = usePlayerView();
+  // While a round plays, the choices are the ones from before it, so they don't tell that the fight or the chase is over.
+  const { view } = useShownGame();
   const permission = useCanSend('set_party_columns');
   const { send, pendingTypes } = useSendCommand();
   const ctx = useTextContext();

@@ -10,6 +10,7 @@ import {
   nameInSentence,
   type TextContext,
 } from '@bxvtt/shared/text';
+import { isRunningOn } from './chase';
 
 /** The commands that say the same thing each time. */
 const FIXED_ACTS: Readonly<Record<string, string>> = {
@@ -27,7 +28,8 @@ const FIXED_ACTS: Readonly<Record<string, string>> = {
 
 /** What an entry says a person did, to follow their name with no full stop, or `null` for an act with no words here. */
 function actOf(entry: GameEntry, ctx: TextContext): string | null {
-  const command = entry.command_type;
+  // A friend who runs on in a chase is still fleeing.
+  const command = isRunningOn(entry) ? 'evade' : entry.command_type;
   if (command === null) return null;
   const fixed = FIXED_ACTS[command];
   if (fixed !== undefined) return fixed;
