@@ -35,7 +35,7 @@ This version needs `bxapi` 0.25.0 or later, which runs `osrlib` 2.38.0 or later.
 
 ### Changed
 
-- **The cards in town say what you do there (`@bxvtt/web`):** The button is **Buy**, **Sell**, **Exchange**, **Heal**, or **Hire** in place of **Visit**. The town no longer guesses its places from the lines of text under `services` in an adventure, and shows those lines with the town's description. The inn has no card. **Rest** is in the bar under the town, and `Shift+R` opens the page for resting.
+- **The cards in town say what you do there (`@bxvtt/web`):** The button is **Buy**, **Sell**, **Exchange**, **Heal**, or **Hire** in place of **Visit**. The town no longer guesses its places from the lines of text under `services` in an adventure, and shows those lines with the town's description. The inn has no card. **Rest** is in the bar under the town, and **Spells and gear** in its menu, or `Shift+R`, opens the page for resting.
 - **The cart shows what the party has (`@bxvtt/web`):** **Buy for** is unavailable when the cart costs more than the whole party can pay.
 - **Rolled characters suit the adventure (`@bxvtt/web`, `@bxvtt/server`):** In a game with no referee, **Roll a party**, **Roll a character**, and **Roll another** make characters of the level that the adventure asks for. Before, they were always level 1. Casters come with their spells memorized, and a rolled party comes in marching order. `bxapi` now makes the whole party, so a roll that fails leaves the party as it was.
 - **Takes no orders (`@bxvtt/web`):** In a battle on a grid, a character whose turn the game takes this round, such as one who is confused, has the status **Takes no orders** and a mark on their figure. The status was **Confused**.

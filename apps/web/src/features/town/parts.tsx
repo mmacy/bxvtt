@@ -140,7 +140,8 @@ export function MemberChooser({
 }
 
 /**
- * The heading of a part of town: an emblem and the place's name in the display face. The name takes focus from script, so `TownStage` can move focus to it when the page opens.
+ * The heading of a part of town: an emblem and the place's name in the display face. The name takes focus from script, so
+ * `TownStage` can move focus to it when the page opens.
  */
 export function PlaceHeader({
   icon,

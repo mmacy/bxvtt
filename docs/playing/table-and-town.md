@@ -125,7 +125,7 @@ The town square's **Town services** card lists the places where the party can do
 | **Heal** | **Temple** | `T` |
 | **Hire** | **Hiring hall** | `H` |
 
-**Exchange** opens a dialog, and each other button opens a page. Select **Town square** at the top of the page to return to the square. The bar under the town has **Rest** and **Set out** in every town, and `Shift+R` opens a page for resting.
+**Exchange** opens a dialog, and each other button opens a page. Select **Town square** at the top of the page to return to the square. The bar under the town has **Rest** and **Set out** in every town. **Spells and gear** in the **Rest** menu, or `Shift+R`, opens a page for resting and for the casters' spells.
 
 ### People and places in town
 
@@ -135,7 +135,7 @@ Some towns have people to talk to and things to use. They're listed under **Peop
 
 ### Day and night in town
 
-The town square's picture follows the time of day. By day the sky is blue with a sun and the windows are dark, and by night the sky has stars and a moon. The picture fades from one to the other over about a second, or changes at once if you reduce motion. The clock in the top bar says the same time. Resting at the inn moves the clock, and the picture changes when the time of day does.
+The town square's picture follows the time of day. By day the sky is blue with a sun and the windows are dark, and by night the sky has stars and a moon. The picture fades from one to the other over about a second, or changes at once if you reduce motion. The clock in the top bar says the same time. Resting moves the clock, and the picture changes when the time of day does.
 
 ### Buy gear at the outfitter
 
@@ -180,7 +180,7 @@ A referee can exchange coins for any member. A player can exchange coins only fo
 
 When a caster in the party has nothing memorized and could prepare spells, the town square shows a **Spells to prepare** banner. It names who needs a night's rest before preparing spells and who can prepare spells now. **Rest and prepare** rests the party for a night and then prepares the spells of the casters you play. A caster with more spells than slots has a choice to make, so a dialog asks you which spells to prepare. If you play none of the casters, the button is **Rest for a night**. A caster who can prepare spells now has an **Open** button (such as **Open Mazpar's spells**). While the banner shows, the **Spells to prepare** line of the readiness checklist shows only its status.
 
-Select **Rest** in the bar under the town, or press `Shift+R` for the page with every rest and the casters' spells, and choose a rest:
+Select **Rest** in the bar under the town and choose a rest. **Spells and gear** in the same menu, or `Shift+R`, opens a page with every rest and the casters' spells.
 
 - **Rest for one turn:** A short break.
 - **Rest for a night:** Spell casters can prepare spells.

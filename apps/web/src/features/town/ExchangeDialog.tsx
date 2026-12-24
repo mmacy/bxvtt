@@ -61,11 +61,12 @@ interface ExchangeDialogProps {
 
 /** Changes some of a member's coins into other coins. Starts with the whole purse chosen, into the fewest coins. */
 export function ExchangeDialog({ members, onClose }: ExchangeDialogProps) {
-  const [memberId, setMemberId] = useState<string | null>(null);
-  const member =
-    members.find((candidate) => candidate.id === memberId) ??
-    members.find((candidate) => coinRefusal(candidate) === null) ??
-    members[0];
+  // Chosen once, as the dialog opens. A friend's purchase can empty this purse while it's open, and the dialog then stays
+  // with the member instead of turning to another one with this one's amounts.
+  const [memberId, setMemberId] = useState(
+    () => (members.find((candidate) => coinRefusal(candidate) === null) ?? members[0])?.id ?? null,
+  );
+  const member = members.find((candidate) => candidate.id === memberId);
   return member === undefined ? null : (
     <MemberExchange member={member} members={members} onMember={setMemberId} onClose={onClose} />
   );

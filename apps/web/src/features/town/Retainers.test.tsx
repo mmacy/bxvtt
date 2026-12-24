@@ -13,6 +13,7 @@ import {
   allowRetainers,
   gameEntry,
   giveValuables,
+  offer,
   refused,
   stubCatalog,
 } from './testKit';
@@ -137,6 +138,21 @@ describe('the square', () => {
     expect(screen.getByText('Ysolde Fenn is owed 3 gp.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Settle up' }));
     expect(screen.getByRole('heading', { name: 'Settle up' })).toBeInTheDocument();
+  });
+
+  it('leads to paying what is still owed in a town with no hiring hall', async () => {
+    const snapshot = town();
+    addRetainer(snapshot, 'Brenna', { owed: 300 });
+    gameOf(snapshot).view.town_settle_rejections = [];
+    const withHall = setup(snapshot, 'square');
+    expect(screen.queryByText('Ysolde Fenn is owed 3 gp.')).not.toBeInTheDocument();
+    withHall.unmount();
+    offer(snapshot, [{ kind: 'outfitter', name: "Pell's counter", description: '' }]);
+    const { user } = setup(snapshot, 'square');
+    expect(screen.getByText('Ysolde Fenn is owed 3 gp.')).toBeInTheDocument();
+    expect(screen.queryByText('Settle up before you leave town')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Settle up' }));
+    expect(screen.getByRole('heading', { level: 2, name: 'Retainers' })).toHaveFocus();
   });
 
   it('closes the question about leaving when the party has to settle up first', async () => {

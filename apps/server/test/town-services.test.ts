@@ -29,6 +29,25 @@ const AT_A_PLACE = [
   'sell_treasure',
 ];
 
+/** An order for each command that a town needs a place for, with the kind of place. */
+const ORDERS = [
+  ['outfitter', { command_type: 'purchase_equipment', character_id: WREN, item_ids: ['torch'] }],
+  ['treasure_buyer', { command_type: 'sell_treasure', item_ids: ['valuable-0001'] }],
+  ['money_changer', { command_type: 'exchange_coins', character_id: WREN, coins: { gp: 1 }, into: 'sp' }],
+  ['temple', { command_type: 'purchase_healing', character_id: WREN, service: 'cure_light_wounds' }],
+  ['hiring_hall', { command_type: 'seek_retainers' }],
+  [
+    'hiring_hall',
+    {
+      command_type: 'offer_retainer',
+      character_id: WREN,
+      applicant_id: 'applicant-0001',
+      wage_cp_per_day: 100,
+      treasure_share_pct: 50,
+    },
+  ],
+] as const;
+
 const placed = (game: GameState) =>
   game.commands.map((command) => command.command_type).filter((type) => AT_A_PLACE.includes(type));
 
@@ -86,8 +105,17 @@ describe.each([
       "Pell's counter",
       'Ada Marl, gem buyer',
     ]);
-    const exchange = { command_type: 'exchange_coins', character_id: WREN, coins: { gp: 1 }, into: 'fewest' };
-    expect(await codes(exchange)).toEqual(['town.service.not_offered']);
+    // The game refuses each command that the server leaves out, whoever sends it.
+    const offered: readonly string[] = now.view.town_service_kinds;
+    const senders = kind === 'refereed' ? [alice, ruth] : [alice];
+    for (const [service, command] of ORDERS) {
+      if (offered.includes(service)) continue;
+      for (const { client } of senders) {
+        const { rejections } = await client.sendCommand(tableId, command);
+        expect(rejections).toEqual([{ code: 'town.service.not_offered', params: { kind: service } }]);
+      }
+    }
+    if (kind === 'refereed') expect(placed(await ruth.client.getGame(tableId))).toEqual(placed(now));
   });
 
   it('shows the people of the town and their uses, and nothing that is hidden', async () => {
@@ -135,5 +163,39 @@ describe.each([
       'town.sell.still_needed',
     ]);
     await must({ command_type: 'sell_treasure', item_ids: [pearl] });
+  });
+});
+
+describe('the places that the author gave', () => {
+  let server: TestServer;
+  let alice: TestUser;
+
+  /** The town's game, with these kinds of place in the adventure. */
+  const townWith = async (adventure: string): Promise<GameState> => {
+    const { id } = await alice.client.createTable({ kind: 'no_referee', adventure_id: adventure });
+    const character = await createCharacter(alice, 'Wren', 'fighter', 21, id);
+    await alice.client.addToRoster(id, character.id);
+    return alice.client.startGame(id, { adventure_id: adventure, seed: 5 });
+  };
+
+  beforeAll(async () => {
+    const text = await readFile(FIXTURE, 'utf8');
+    const market = (kinds: readonly string[]) => {
+      const document = JSON.parse(text) as { payload: { town: { offered_services: unknown[] } } };
+      document.payload.town.offered_services = kinds.map((kind) => ({ kind, name: kind, description: '' }));
+      return JSON.stringify(document);
+    };
+    server = await startServer({}, { 'shrine.json': market(['temple']), 'plain.json': market([]) });
+    alice = await createUser(server, 'Alice');
+  });
+
+  afterAll(() => server.close());
+
+  it('leave out the shop and the buyer in a town with only a temple', async () => {
+    expect(placed(await townWith('sample:shrine'))).toEqual(['purchase_healing']);
+  });
+
+  it('leave out nothing when the author gave none', async () => {
+    expect(placed(await townWith('sample:plain')).sort()).toEqual(AT_A_PLACE);
   });
 });

@@ -254,6 +254,23 @@ describe('the town square', () => {
     expect(screen.getByRole('button', { name: CARD.exchange })).toHaveFocus();
   });
 
+  it('keeps the exchange with the member it opened for when a friend spends their coins', async () => {
+    const snapshot = fixtureSnapshot('town', 'referee');
+    allowExchange(snapshot);
+    for (const member of snapshot.game?.view.party ?? []) givePurse(snapshot, member.name, {});
+    givePurse(snapshot, 'Wren', { sp: 40 });
+    givePurse(snapshot, 'Osric', { gp: 12 });
+    const { user, store } = setup(snapshot);
+    await user.click(screen.getByRole('button', { name: CARD.exchange }));
+    expect(await screen.findByRole('dialog', { name: "Exchange Wren's coins" })).toBeInTheDocument();
+    const spent = structuredClone(snapshot);
+    givePurse(spent, 'Wren', {});
+    act(() => store.setState({ game: spent.game }));
+    const dialog = screen.getByRole('dialog', { name: "Exchange Wren's coins" });
+    await user.click(within(dialog).getByRole('button', { name: /^Osric/ }));
+    expect(within(dialog).getByRole('spinbutton', { name: /^Gold/ })).toHaveValue('12');
+  });
+
   it("compares the cart's total with what the whole party can pay", async () => {
     const snapshot = fixtureSnapshot('town', 'player');
     if (!snapshot.game) throw new Error('No game.');

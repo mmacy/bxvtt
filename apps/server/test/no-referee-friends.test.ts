@@ -228,13 +228,15 @@ describe('what the people in a game with no referee see of each other', () => {
       send({ ...TEMPLE, text: 'Hello there' });
       send({ ...TEMPLE, place: 'Hello there' });
       send({ kind: 'walk', dungeon_id: 'mill', level_number: 1, to: { kind: 'way_out' } });
-      await waitFor(() => errors().length === 3);
-      expect(errors()).toEqual(Array(3).fill('validation_error'));
-      send({ ...TEMPLE, service: 999 });
+      for (const service of [-1, 0.5, 1e9]) send({ ...TEMPLE, service });
+      await waitFor(() => errors().length === 6);
+      expect(errors()).toEqual(Array(6).fill('validation_error'));
+      // The town has two places, so this is the first position that names none.
+      send({ ...TEMPLE, service: 2 });
       for (let i = 0; i < 24; i += 1) send(i % 2 === 0 ? TEMPLE : null);
       await waitFor(() => errors().includes('rate_limited'));
       expect(JSON.stringify(alices.messages)).not.toContain('Hello there');
-      expect(JSON.stringify(alices.messages)).not.toContain('"service":999');
+      expect(JSON.stringify(alices.messages)).not.toContain('"service":2');
     });
   });
 
