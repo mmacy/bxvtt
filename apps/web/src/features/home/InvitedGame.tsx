@@ -10,6 +10,7 @@ import {
   useIdentity,
   type ProblemMessage,
 } from '@/app';
+import { About, sizeLine } from '@/features/adventures/About';
 import { modeBadge, withNames } from '@/features/games';
 import { partyRecommendation } from '@/features/lobby/partyLine';
 import { Avatar, Badge, Banner, Button, Card, Cover, Field, TextInput, TokenPortrait } from '@/ui';
@@ -118,6 +119,8 @@ export function InvitedGame({ code, lookup, game }: { code: string; lookup: Rejo
         <Cover
           name={lookup.table_name}
           line={(game.adventure && partyRecommendation(game.adventure)) ?? undefined}
+          sizeLine={game.adventure ? sizeLine(game.adventure) : undefined}
+          credit={game.adventure?.author.trim() || undefined}
           size="lg"
           headingLevel={1}
         />
@@ -164,6 +167,7 @@ export function InvitedGame({ code, lookup, game }: { code: string; lookup: Rejo
               <Rejoin inviteCode={code} members={lookup.members} game onActiveChange={setAsking} />
             )}
           </div>
+          {game.adventure !== null && <About adventure={game.adventure} className={styles.inviteAbout} />}
         </div>
       </Card>
     </>

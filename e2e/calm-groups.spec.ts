@@ -127,15 +127,15 @@ test('a trap that springs during the meeting ends it before the party moves', as
   await expect(encounter(page)).toHaveCount(0);
   await expect(row(page, 'barrel has a tap')).toBeVisible();
   await expect(row(page, 'Toll-keepers')).toHaveCount(0);
-  await expect(line(page)).toHaveText(/^A trap springs on .+\. The party and the toll-keepers part ways\./);
+  await expect(line(page)).toHaveText(/^The floor tips\. The party and the toll-keepers part ways\./);
   await expect(story(page)).toContainText(
-    /A trap springs[\s\S]*part ways\.[\s\S]*A trap sends the party[\s\S]*The ring turns\./,
+    /The floor tips\.[\s\S]*part ways\.[\s\S]*A trap sends the party[\s\S]*The ring turns\./,
   );
-  // A screen reader hears the trap and the parting once, and then the new place.
+  // A screen reader hears the trap, the parting, and the use once, and then the new place.
   await expect
-    .poll(async () => (await heard()).filter((text) => /trap|part ways/.test(text)))
+    .poll(async () => (await heard()).filter((text) => /floor tips|trap|part ways/.test(text)))
     .toEqual([
-      expect.stringMatching(/^A trap springs on .+ part ways\.$/),
+      'The floor tips. The party and the toll-keepers part ways. The ring turns.',
       expect.stringMatching(/^A trap sends the party to the cellar/),
     ]);
   await page.screenshot({ path: `${SCREENS_DIR}/calm-trap.png` });

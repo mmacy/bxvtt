@@ -258,6 +258,15 @@
   list-style: none;
 }
 
+/* What a lasting effect changes, one part to a line. */
+.effectParts {
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+  list-style: none;
+}
+
 /* Drawer ------------------------------------------------------------------------------------------------------ */
 
 .drawerBody {

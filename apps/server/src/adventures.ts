@@ -450,7 +450,7 @@ export class AdventureCatalog {
   constructor(private readonly ctx: Context) {}
 
   /**
-   * Lists the adventures a table can play.
+   * Lists the adventures a table can play. The list leaves out each licence, whose length has no limit of its own.
    *
    * @param tableId - The table ID.
    * @param samples - The sample files, when the caller has read them.
@@ -459,7 +459,10 @@ export class AdventureCatalog {
     const uploaded = this.ctx.db
       .all(`${LISTING_SELECT} WHERE table_id = ? ORDER BY uploaded_at DESC, rowid DESC`, tableId)
       .map((row) => this.listing(row));
-    return [...(await this.serverListings(samples)), ...uploaded];
+    return [...(await this.serverListings(samples)), ...uploaded].map((listing) => ({
+      ...listing,
+      info: { ...listing.info, license_notice: '' },
+    }));
   }
 
   /**

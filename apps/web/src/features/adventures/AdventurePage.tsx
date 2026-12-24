@@ -19,6 +19,7 @@ import {
   PageLayout,
   Skeleton,
 } from '@/ui';
+import { About, sizeLine } from './About';
 import { ProblemBanner } from './ProblemBanner';
 import { useHostKey } from './useHostKey';
 import type { AdventureProblem } from './addProblems';
@@ -153,6 +154,8 @@ function AdventureView({ adventure }: { adventure: PlayableAdventure }) {
         <Cover
           name={adventure.name}
           line={partyRecommendation(adventure) ?? undefined}
+          sizeLine={sizeLine(adventure)}
+          credit={adventure.author.trim() || undefined}
           size="lg"
           headingLevel={1}
         />
@@ -229,6 +232,7 @@ function AdventureView({ adventure }: { adventure: PlayableAdventure }) {
             <GameRows games={games} onGone={reload} />
           </section>
         )}
+        <About adventure={adventure} />
       </div>
       {hostKeyDialog}
     </div>

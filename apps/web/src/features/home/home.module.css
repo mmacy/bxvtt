@@ -349,6 +349,10 @@
     order: 1;
   }
 
+  .inviteAbout {
+    order: 2;
+  }
+
   .inviteJoin {
     padding-top: 0;
     border-top: 0;

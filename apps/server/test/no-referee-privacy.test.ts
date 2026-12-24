@@ -519,6 +519,24 @@ describe.each([
     }
     expect(party).toBe(view.party.length + 1);
     expect((await walkToTheStore(tableId)).mode).toBe('encounter');
+    // The author's words for a trap, a hazard, and a lasting effect reach the players, without the ID of any.
+    const { entries } = await bob.client.getFeed(tableId, { limit: 100 });
+    const told = entries.flatMap((entry) => (entry.kind === 'game' ? entry.events : []));
+    const sprung = told.find((event) => event.code === 'exploration.trap.sprung');
+    expect(sprung).toMatchObject({ narrative: 'The stones slide from under you.' });
+    expect(sprung).not.toHaveProperty('trap_ref');
+    expect(told.find((event) => event.event_type === 'hazard_applied')).toMatchObject({
+      narrative: 'The stone grows cold.',
+    });
+    const laid = told.filter((event) => event.event_type === 'lasting_modifier');
+    expect(new Set(laid.map((event) => `${event.code} ${event.label}`))).toEqual(
+      new Set([
+        'party.modifier.laid The miller’s curse',
+        'party.modifier.laid The river’s curse',
+        'party.modifier.lifted The river’s curse',
+      ]),
+    );
+    expect(laid.every((event) => event.modifier_id === '' && event.modifier_handle !== '')).toBe(true);
     const save = await bob.client.createSave(tableId, 'Before the fight');
     let game = await must(alice, tableId, { command_type: 'engage_battle' });
     expect(game.mode).toBe('battle');

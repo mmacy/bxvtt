@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { BxvttClient, BxvttProblemError } from '@bxvtt/shared/client';
-import { PlayableAdventure } from '@bxvtt/shared/protocol';
+import { ListedAdventure, PlayableAdventure } from '@bxvtt/shared/protocol';
 import type { GameState, StoredCharacter } from '@bxvtt/shared/protocol';
 import { BxapiProblem } from '../src/bxapi';
 import { authoredIdsAdventure } from './authored-ids-adventure';
@@ -110,8 +110,8 @@ describe('the adventures that belong to a person', () => {
     expect(items.map((each) => each.id)).toEqual(expect.arrayContaining([BARROW, 'sample:kiln']));
     for (const item of items) {
       // The schema is strict, so this fails for a field that it doesn't name.
-      expect(PlayableAdventure.parse(item)).toMatchObject({ source: 'included', added_at: null });
-      expect(await visitor.getPlayableAdventure(item.id)).toEqual(item);
+      expect(ListedAdventure.parse(item)).toMatchObject({ source: 'included', added_at: null });
+      expect(await visitor.getPlayableAdventure(item.id)).toEqual({ ...item, license_notice: '' });
     }
     expect(JSON.stringify(items)).not.toContain('Hollow Kiln');
     expect((await refused(visitor.getPlayableAdventure('sample:none'))).code).toBe('not_found');
@@ -138,13 +138,18 @@ describe('the adventures that belong to a person', () => {
       description: 'Smoke rises from a kiln that nobody lit.',
       hooks: ['The potter pays for an answer.', 'The clay is worth more than it was.'],
       party: { min_level: 1, max_level: 2, min_size: 3, max_size: 6 },
+      size: 'small',
+      author: '',
+      based_on: '',
+      license_notice: '',
+      document_version: '',
       town: { name: 'Ashby', description: 'A village of potters.' },
       added_at: expect.any(String),
       ignored_fields: 2,
     });
     const { id } = one.adventure;
     expect(await alice.client.getPlayableAdventure(id)).toEqual(one.adventure);
-    expect((await alice.client.listPlayableAdventures()).items[0]).toEqual(one.adventure);
+    expect((await alice.client.listPlayableAdventures()).items[0]?.id).toBe(id);
     expect(alice.received.join()).not.toMatch(/Hollow Kiln|Glazed Vault|potter lies|dungeons|colour/);
 
     expect(await ownIds(bob)).toEqual([]);
@@ -155,6 +160,53 @@ describe('the adventures that belong to a person', () => {
     const bobs = await bob.client.addPlayableAdventure(file);
     expect(bobs.added).toBe(true);
     expect(bobs.adventure.id).not.toBe(id);
+  });
+
+  it('shows the credit as the author wrote it, and no count of levels or rooms', async () => {
+    const credit = {
+      author: 'Produced by the Ashby Players',
+      based_on: 'A winter tale told in Ashby',
+      license_notice: 'You may copy this.\n\nKeep this notice with every copy.',
+      document_version: '2026-12-01',
+    };
+    alice.received.length = 0;
+    const { adventure } = await alice.client.addPlayableAdventure(
+      adventureFile('A Credited Kiln', { ...credit, cover: 'kiln.png' }),
+    );
+    expect(adventure).toMatchObject({ ...credit, size: 'small' });
+    expect(await alice.client.getPlayableAdventure(adventure.id)).toEqual(adventure);
+    // A licence can be as long as the file, so a list leaves it out.
+    const { license_notice: licence, ...listed } = adventure;
+    const { items } = await alice.client.listPlayableAdventures();
+    expect(items.find((each) => each.id === adventure.id)).toEqual(listed);
+    const table = await createGame(alice, adventure.id);
+    const lookup = await new BxvttClient({ baseUrl: server.url }).lookupRejoin(table.invite_code);
+    expect(lookup.game?.adventure).toMatchObject({ ...credit, size: 'small' });
+
+    // A referee's check and upload answer without the counts too.
+    const refereed = await createTable(alice, []);
+    const file = adventureFile('A Kiln for a Referee', credit);
+    const checked = await alice.client.validateAdventure(refereed.id, file);
+    expect(checked).toMatchObject({ valid: true, adventure: { size: 'small' } });
+    expect((await alice.client.uploadAdventure(refereed.id, file)).info.license_notice).toBe(licence);
+    const own = (await alice.client.listAdventures(refereed.id)).items.find(
+      (each) => each.source === 'uploaded',
+    );
+    expect(own?.info).toMatchObject({ author: credit.author, license_notice: '' });
+    expect(alice.received.join()).toContain('Ashby Players');
+    expect(alice.received.join()).not.toMatch(/"length"|"levels"|"areas"|"keyed_encounters"|kiln\.png/);
+  });
+
+  it('refuses a credit that the game service refuses, with the reason of any other problem', async () => {
+    for (const more of [{ author: 'Two\nlines' }, { document_version: 7 }, { based_on: 'x'.repeat(501) }]) {
+      expect(
+        await refused(alice.client.addPlayableAdventure(adventureFile('Bad credit', more))),
+      ).toMatchObject({
+        code: 'content_invalid',
+        reason: 'problems',
+        problem_count: 1,
+      });
+    }
   });
 
   it('stays out of a table with a referee', async () => {
@@ -309,6 +361,11 @@ describe('the adventures that belong to a person', () => {
     const rolled = await alice.client.rollPlayableAdventure({ town: 'Hollin', size: 'medium' });
     expect(PlayableAdventure.parse(rolled)).toMatchObject({
       source: 'rolled',
+      size: 'medium',
+      author: '',
+      based_on: '',
+      license_notice: '',
+      document_version: '',
       town: { name: 'Hollin', description: '' },
       ignored_fields: 0,
     });

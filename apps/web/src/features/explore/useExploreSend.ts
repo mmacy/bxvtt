@@ -101,8 +101,10 @@ export function outcomeText(
       !(step && (line.category === 'movement' || line.category === 'door' || line.category === 'encounter')),
   );
   if (told.length === 0) return step ? null : (lines[0]?.text ?? null);
+  // The page announces where the party arrives, so the line has an arrival only when the command did nothing else.
+  const others = told.filter((line) => line.eventType !== 'location_entered');
   let text = '';
-  for (const line of told) {
+  for (const line of others.length > 0 ? others : told) {
     if (text !== '' && text.length + line.text.length >= LINE_ROOM) break;
     text = text === '' ? line.text : `${text} ${line.text}`;
   }

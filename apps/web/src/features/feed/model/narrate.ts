@@ -304,6 +304,13 @@ const AFTER_TRAP = new Set([
   'game_over',
 ]);
 
+/** What the author wrote for the first trap that sprang in an entry, or `null` for a trap with no text of its own. */
+function sprungText(events: GameEntry['events']): string | null {
+  const sprung = events.find((event) => event.code === 'exploration.trap.sprung');
+  const text = sprung?.event_type === 'trap' ? (sprung.narrative ?? '').trim() : '';
+  return text === '' ? null : text;
+}
+
 /**
  * The blocks of an entry: treasure that several members shared, the experience of a trip, and a trap that sprang. Each
  * block replaces its first line in `lines`, by whose key `at` finds it, and the block's other lines go.
@@ -321,15 +328,22 @@ function storyBlocks(
     const line = lines[index];
     if (line === undefined) continue;
     if (line.code === 'exploration.trap.sprung') {
-      // The adventure's words are the journal entry that the same step wrote.
-      const words = lines.filter((other) => other.journal !== undefined);
+      const own = sprungText(events);
       let end = index + 1;
       while (end < lines.length && !AFTER_TRAP.has(lines[end]?.eventType ?? '')) end += 1;
+      const journal = lines.filter((other) => other.journal !== undefined);
+      // A trap with no text of its own takes its words from the journal entry that the same step wrote. Beside a text
+      // of its own, an entry with the same words goes, and any other entry stays a line outside the block.
+      const words = own === null ? journal : [];
+      const gone = new Set(
+        own === null ? journal : journal.filter((other) => other.journal?.text.trim() === own),
+      );
       const told = lines.slice(index, end).filter((other) => other.journal === undefined);
-      const before = kept.filter((other) => other.journal === undefined);
+      const before = kept.filter((other) => !gone.has(other));
       kept.splice(0, kept.length, ...before, line);
       at.set(line.key, { kind: 'trap', key: `${line.key}-trap`, lines: [...words, ...told] });
-      kept.push(...lines.slice(end).filter((other) => other.journal === undefined));
+      const inside = new Set(told);
+      kept.push(...lines.slice(index + 1).filter((other) => !gone.has(other) && !inside.has(other)));
       break;
     }
     if (line.eventType === 'item_acquired') {
