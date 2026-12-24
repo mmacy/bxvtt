@@ -287,6 +287,8 @@ test('at a table with a referee the caller and the referee have the same row, an
   const ask = kim.page.getByRole('menuitem', { name: 'Ask about the river' });
   await expect(ask).toHaveAttribute('aria-disabled', 'true');
   await expect(ask).toHaveAccessibleDescription('Sam is the caller.');
+  // One reason keeps every use from Kim, so the menu says it once.
+  await expect(kim.page.getByRole('menu').getByText('Sam is the caller.')).toHaveCount(1);
   await sam.page.getByRole('menuitem', { name: 'Ask about the river' }).click();
   await expect(
     sam.page.getByRole('region', { name: 'Story' }).getByText('He says the water is low.'),

@@ -256,7 +256,8 @@ const MessageGroup = memo(function MessageGroup({ entries }: { entries: MessageE
 
 /**
  * One line of a game entry. An arrival line carries the sheet of the places its entry reached for the first time
- * (F-04), and a room's line opens to show the room's level and the room's text (F-06, F-07).
+ * (F-04), a room's line opens to show the room's level and the room's text (F-06, F-07), and the line for a first meeting
+ * carries the author's line about the creatures.
  */
 function LineView({
   line,
@@ -311,6 +312,13 @@ function LineView({
       ? { name: view.roomNames(room) ?? '', text: known }
       : null;
   const roomText = setOut === null ? known : null;
+  const meeting = line.eventType === 'encounter_started' && entry ? view.meetingText(entry) : null;
+  // The line above the author's words names the creatures.
+  const words = [
+    ...sheet,
+    ...(setOut === null ? [] : [setOut]),
+    ...(meeting === null ? [] : [{ name: '', text: meeting }]),
+  ];
   const needle = foldText(view.query.trim());
   const searchOpen = roomText !== null && needle !== '' && foldText(roomText).includes(needle);
   const shownOpen = searchOpen ? (searchChoice?.query === needle ? searchChoice.open : true) : open;
@@ -329,9 +337,9 @@ function LineView({
         ? 'chevron-down'
         : 'dice';
   const sheetView =
-    sheet.length === 0 && setOut === null ? null : (
+    words.length === 0 ? null : (
       <>
-        {[...sheet, ...(setOut === null ? [] : [setOut])].map((place, index) => (
+        {words.map((place, index) => (
           <AdventureWords key={index} {...place} />
         ))}
       </>

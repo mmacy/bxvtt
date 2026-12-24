@@ -38,13 +38,16 @@ import {
   Icon,
   List,
   ListItem,
+  Parchment,
   Popover,
+  Prose,
   SectionLabel,
   TokenPortrait,
   useMediaQuery,
   useScrolls,
   type IconName,
 } from '@/ui';
+import { ThingsMenu } from '@/features/explore';
 import { closeEncounter, gameGaveWay, openEncounter, usePanelFocus } from './encounterEnd';
 import { playbackStart, rememberPlayedTo, snapshotBefore } from './memory';
 import { turningRejections } from './model';
@@ -60,6 +63,7 @@ import {
   type Speaker,
 } from './useEncounterCommands';
 import { whoTakeOrders } from './people';
+import { StanceBadge } from './StanceBadge';
 import { useCombatUi } from './state';
 import { ACCEPT_ALL, ACCEPT_NONE, usePlayback } from './usePlayback';
 import { EncounterResult } from './EncounterResult';
@@ -73,20 +77,13 @@ function anyEncounter(encounter: EncounterView | null): EncounterView | null {
   return encounter;
 }
 
-const STANCE_TONE: Record<string, 'danger' | 'warning' | 'neutral' | 'success'> = {
-  attacks: 'danger',
-  hostile: 'danger',
-  uncertain: 'warning',
-  indifferent: 'neutral',
-  friendly: 'success',
-};
-
 function capitalize(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 /**
- * The encounter: who the party has met, how they bear themselves, any surprise or pursuit, and the party's choices.
+ * The encounter: the author's line about the meeting, who the party has met, how they bear themselves, any surprise or
+ * pursuit, and the party's choices.
  *
  * The groups scroll, and the heading and the choices stay in view.
  *
@@ -148,6 +145,9 @@ export function EncounterPanel({ docked = false }: { docked?: boolean }) {
   const gap = shown.pursuit_gap_feet;
   const chase = gap !== null && gap !== undefined;
   const stance = shown.stance;
+  // A view recorded before osrlib 2.38 has no line.
+  const description: string | undefined = shown.description;
+  const line = description?.trim() ?? '';
 
   return (
     <div
@@ -166,7 +166,8 @@ export function EncounterPanel({ docked = false }: { docked?: boolean }) {
         >
           {chase ? chaseTitle(shown.groups) : 'The party meets'}
         </h2>
-        {stance && !chase && <Badge tone={STANCE_TONE[stance] ?? 'neutral'}>{stanceLabel(stance)}</Badge>}
+        {stance && !chase && <StanceBadge stance={stance} />}
+        {!docked && !chase && <ThingsMenu />}
         {lens && (
           <Badge tone="referee" appearance="outline">
             Referee lens
@@ -181,6 +182,11 @@ export function EncounterPanel({ docked = false }: { docked?: boolean }) {
         role={scrolls ? 'group' : undefined}
         aria-labelledby={scrolls ? titleId : undefined}
       >
+        {line !== '' && (
+          <Parchment variant="note">
+            <Prose text={line} variant="card" />
+          </Parchment>
+        )}
         {chase && (
           <Banner tone="warning" title={`The pursuers are ${formatFeet(gap)} behind`} icon="footprints" />
         )}
@@ -815,6 +821,16 @@ function PartyOptions({
             }
           : undefined,
       onClick: () => ownTurner && commands.turn(ownTurner.id),
+    });
+  }
+  const calm = encounter.stance === 'indifferent' || encounter.stance === 'friendly';
+  if (calm && !commands.pursuit && commands.legal('part_ways')) {
+    options.push({
+      icon: 'arrow-left',
+      label: 'Part ways',
+      disabledReason: reasonFor(commands, 'part_ways'),
+      loading: busy('part_ways'),
+      onClick: commands.partWays,
     });
   }
 

@@ -92,6 +92,7 @@ export {
   TOWN_PLACE,
   cachesNotEmptied,
   cachesToTake,
+  calmGroups,
   featuresToUse,
   partyHere,
   rolledTreasureNumbers,

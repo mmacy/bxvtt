@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { useFeed, useGame, useTableStoreApi, useTableUser, useTextContext } from '@/app';
+import { useFeed, useGame, useNoReferee, useTableStoreApi, useTableUser, useTextContext } from '@/app';
 import { announcementFor } from '@/features/feed';
 
 /**
@@ -11,6 +11,7 @@ export function EncounterResult() {
   const feed = useFeed();
   const sessionId = useGame()?.session_id;
   const ctx = useTextContext();
+  const noReferee = useNoReferee();
   const selfId = useTableUser()?.id ?? null;
   // The meeting and everything before the panel opened has been read, or is history.
   const [openedAt] = useState(() => store.getState().feed.at(-1)?.seq ?? 0);
@@ -18,6 +19,9 @@ export function EncounterResult() {
     const newest = feed.findLast((entry) => entry.kind === 'game');
     if (newest === undefined || newest.seq <= openedAt || newest.session_id !== sessionId) return null;
     if (newest.user_id !== selfId) return null;
+    // The line beside the actions says all that a thing did when it ended the encounter, and a screen reader hears the line.
+    const ended = newest.events.some((event) => event.event_type === 'encounter_ended');
+    if (noReferee && ended && newest.command_type === 'use_feature') return null;
     return announcementFor(newest, {
       ctx,
       lens: false,
@@ -27,7 +31,7 @@ export function EncounterResult() {
       mapShown: true,
       inFight: true,
     });
-  }, [feed, openedAt, sessionId, ctx, selfId]);
+  }, [feed, openedAt, sessionId, ctx, noReferee, selfId]);
   return (
     <div className="visually-hidden" role="status" aria-live="polite" aria-atomic="true">
       {text ?? ''}
