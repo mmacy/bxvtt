@@ -5,7 +5,7 @@ import { useCombatStage } from '@/app';
 import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
 import { BATTLE_END_WAIT_MS, RestoreAftermath } from './Aftermath';
-import { resetCombatMemory } from './memory';
+import { recordSnapshot, resetCombatMemory } from './memory';
 
 /** The entry of a battle's last round, which the party won, at the given revision. */
 function lastRound(snapshot: Snapshot, revision: number): FeedEntry {
@@ -100,6 +100,53 @@ describe('the summary of a battle that ended before this browser opened the tabl
     expect(screen.queryByRole('button', { name: 'Play' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Pause' })).not.toBeInTheDocument();
   });
+
+  it.each([
+    ['a battle', 'evaded', true],
+    ['a chase', 'escaped', false],
+  ])(
+    'after an escape from %s, it shows the rounds and the board only when they are of the escape',
+    async (_what, outcome, shown) => {
+      const snapshot = fixtureSnapshot('exploring', 'player');
+      const revision = snapshot.game?.revision ?? 0;
+      // The browser saw the battle, so the board can draw where the monsters stood.
+      const battle = fixtureSnapshot('battle', 'player').game?.view;
+      recordSnapshot({
+        sessionId: snapshot.game?.session_id ?? '',
+        revision: revision - 1,
+        encounter: battle?.encounter ?? null,
+        party: battle?.party ?? [],
+        referee: null,
+      });
+      snapshot.feed.entries.push(gameEntry(snapshot, revision - 1, [{ event_type: 'encounter_started' }]));
+      snapshot.feed.entries.push(
+        gameEntry(snapshot, revision, [
+          { event_type: 'battle_round', code: 'battle.round.started', round: 2 },
+          {
+            event_type: 'group_moved',
+            code: 'battle.group.moved',
+            group_id: 'group-0001',
+            label: 'skeleton',
+            label_plural: 'skeletons',
+            count: 2,
+            distance_feet: 30,
+          },
+          { event_type: 'battle_ended', code: 'battle.ended.fled' },
+          { event_type: 'encounter_ended', code: 'encounter.ended', outcome },
+        ]),
+      );
+      renderWithTable(
+        <>
+          <RestoreAftermath />
+          <Slot />
+        </>,
+        { snapshot },
+      );
+      const summary = within(await screen.findByRole('region', { name: 'The party escaped' }));
+      expect(summary.queryAllByText('2 rounds')).toHaveLength(shown ? 1 : 0);
+      expect(summary.queryAllByText('Party line')).toHaveLength(shown ? 1 : 0);
+    },
+  );
 
   it('lists who deserted, who joined, and who left, each in a row', async () => {
     const snapshot = fixtureSnapshot('exploring', 'player');

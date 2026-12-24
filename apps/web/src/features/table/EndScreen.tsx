@@ -453,7 +453,7 @@ export function EndScreen() {
         {!noReferee && <EndParty />}
 
         {referee && <RefereeChoices />}
-        {!referee && !noReferee && <Banner tone="neutral" title="The referee decides what comes next." />}
+        {!referee && !noReferee && <Banner tone="neutral" title="The referee decides what happens next." />}
       </div>
     </div>
   );

@@ -12,6 +12,7 @@ import {
   useSetOut,
   useTownServices,
   type Dungeon,
+  usePlaceInText,
 } from './hooks';
 import { OverloadNotice } from './OverloadNotice';
 import { spellPlanText } from './spellPlans';
@@ -66,6 +67,7 @@ export function LeaveDialog() {
   const view = usePlayerView();
   const supplies = view?.supplies ?? null;
   const setOut = useSetOut();
+  const store = usePlaceInText('outfitter');
   const mustSettle =
     view?.town_enter_dungeon_rejections?.some((rejection) => rejection.code === 'town.retainers.unsettled') ??
     false;
@@ -132,7 +134,7 @@ export function LeaveDialog() {
       footer={
         <>
           <Button variant="secondary" onClick={() => close(false)}>
-            Stay in town
+            Cancel
           </Button>
           <Button
             ref={setOutButton}
@@ -168,7 +170,7 @@ export function LeaveDialog() {
           <div className={styles.gaps}>
             <ul className={styles.gapList}>
               {missing.map((line) => (
-                <li key={line.key}>{line.key === 'spells' ? line.detail : line.title}</li>
+                <li key={line.key}>{line.gap}</li>
               ))}
             </ul>
             {services.outfitter && missing.some((line) => line.search !== '') && (
@@ -180,7 +182,7 @@ export function LeaveDialog() {
                   close(false);
                 }}
               >
-                Go to the outfitter
+                {`Go to ${store}`}
               </Button>
             )}
           </div>

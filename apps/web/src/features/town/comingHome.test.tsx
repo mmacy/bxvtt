@@ -187,7 +187,7 @@ describe('the temple for a party that is home hurt', () => {
     expect(wren).toHaveAttribute('aria-pressed', 'true');
     const cure = screen.getByRole('button', { name: 'Buy cure light wounds for Wren' });
     expect(cure).toHaveAttribute('aria-disabled', 'true');
-    expect(cure).toHaveAccessibleDescription('The party has 5 gp.');
+    expect(cure).toHaveAccessibleDescription('The party can pay 5 gp.');
     await user.click(screen.getByRole('button', { name: 'Sell treasure' }));
     expect(screen.getByRole('heading', { level: 2, name: 'Treasure buyer' })).toHaveFocus();
   });

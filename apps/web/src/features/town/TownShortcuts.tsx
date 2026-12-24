@@ -1,7 +1,9 @@
-import { useAction, useShortcut } from '@/app';
+import { useAction, usePlayerView, useShortcut } from '@/app';
 import { useDialogOpen } from '@/ui';
 import { useRestUi } from '@/features/rest';
+import { useExchangers } from './ExchangeDialog';
 import { usePartyAccess, useSetOut, useTownServices } from './hooks';
+import { serviceVerb, townCards } from './services';
 import { useTownUi, type TownSection } from './townUi';
 
 /** Registers the shortcut that opens one page of the town. */
@@ -26,7 +28,7 @@ function HireAction() {
   const setSection = useTownUi((s) => s.setSection);
   useAction({
     id: 'town.retainers',
-    label: 'Hire and pay retainers',
+    label: serviceVerb('hiring_hall'),
     group: 'Town',
     icon: 'users',
     shortcut: 'h',
@@ -37,7 +39,7 @@ function HireAction() {
 
 /**
  * The town's keyboard shortcuts and command palette actions: the outfitter, the temple, the treasure buyer, the
- * retainers, resting, and setting out. They add no controls to the screen, because the square's cards and the
+ * retainers, the money changer, resting, and setting out. A shortcut to a place has the verb of the place's card. They add no controls to the screen, because the square's cards and the
  * town's bar already show them. Each is enabled only when its command is legal and the viewer may send
  * it, which leaves out what the town lacks.
  */
@@ -47,14 +49,31 @@ export function TownShortcuts() {
   const leaveOpen = useTownUi((s) => s.leaveOpen);
   const setLeaveOpen = useTownUi((s) => s.setLeaveOpen);
   const showRest = useRestUi((s) => s.show);
+  const closeRest = useRestUi((s) => s.close);
+  const restOpen = useRestUi((s) => s.card === 'rest');
   const restAccess = usePartyAccess('rest');
+  const setExchangeOpen = useTownUi((s) => s.setExchangeOpen);
+  const view = usePlayerView();
+  // The money changer's card opens the dialog, so the key works where the card's button does.
+  const changer = view !== null && townCards(view).some((card) => card.page === null);
+  const exchanges = useExchangers().reason === null && changer;
 
   const dialogOpen = useDialogOpen();
   const on = !leaveOpen;
-  usePlaceShortcut('outfitter', 'outfitter', 'o', 'Visit the store', services.outfitter && on);
-  usePlaceShortcut('temple', 'temple', 't', 'Visit the temple', services.temple && on);
-  usePlaceShortcut('treasure', 'treasure', 'm', 'Visit the treasure buyer', services.treasure && on);
-  usePlaceShortcut('retainers', 'retainers', 'h', 'Hire and pay retainers', services.hire && on);
+  usePlaceShortcut('outfitter', 'outfitter', 'o', serviceVerb('outfitter'), services.outfitter && on);
+  usePlaceShortcut('temple', 'temple', 't', serviceVerb('temple'), services.temple && on);
+  usePlaceShortcut('treasure', 'treasure', 'm', serviceVerb('treasure_buyer'), services.treasure && on);
+  usePlaceShortcut('retainers', 'retainers', 'h', serviceVerb('hiring_hall'), services.hire && on);
+  useShortcut({
+    id: 'town.exchange',
+    keys: 'x',
+    label: serviceVerb('money_changer'),
+    group: 'Town',
+    enabled: exchanges && on,
+    run: () => {
+      if (!dialogOpen) setExchangeOpen(true);
+    },
+  });
   useShortcut({
     id: 'town.rest',
     keys: 'shift+r',
@@ -62,7 +81,9 @@ export function TownShortcuts() {
     group: 'Town',
     enabled: services.rest && on,
     run: () => {
-      if (!dialogOpen) showRest('rest');
+      if (dialogOpen) return;
+      if (restOpen) closeRest();
+      else showRest('rest');
     },
   });
   useShortcut({

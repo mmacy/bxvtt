@@ -67,6 +67,20 @@ describe('the readiness checklist', () => {
     expect(light?.detail).toBe('Brenna and Tamsin carry torches or a lantern.');
     expect(gaps(checklist).map((line) => line.key)).toEqual(['tinder', 'rations', 'rope']);
   });
+
+  it('says in a sentence what nobody carries, and what only the dead do', () => {
+    const party = packWith(fixtureSnapshot('town', 'player').game?.view.party ?? [], ['Brenna'], ['rope']);
+    const said = () => gaps(readinessChecklist(party)).map((line) => line.gap);
+    expect(said()).toEqual([
+      'Nobody carries torches or a lantern.',
+      'Nobody carries a tinder box.',
+      'Nobody carries rations.',
+    ]);
+    const brenna = party.find((member) => member.name === 'Brenna');
+    if (brenna === undefined) throw new Error('No Brenna.');
+    brenna.conditions = ['dead'];
+    expect(said()).toContain('Only the dead carry rope.');
+  });
 });
 
 function packWith(party: MemberView[], names: string[], ids: string[]): MemberView[] {
@@ -117,6 +131,7 @@ describe('the checklist under the hunger rule', () => {
       covered: false,
       detail: 'Wren, Osric, and Tamsin go hungry on the first day out of town.',
       status: 'too few',
+      gap: 'Wren, Osric, and Tamsin go hungry on the first day out of town.',
       search: 'rations',
     });
     expect(gaps(list).map((candidate) => candidate.title)).toEqual(['Rations']);
@@ -147,6 +162,7 @@ describe('the checklist under the hunger rule', () => {
       title: 'Waterskin',
       covered: false,
       detail: 'Everyone goes thirsty on the first day out of town.',
+      gap: 'Everyone goes thirsty on the first day out of town.',
       search: 'waterskin',
     });
     expect(gaps(list).map((candidate) => candidate.title)).toEqual(['Rations', 'Waterskin']);

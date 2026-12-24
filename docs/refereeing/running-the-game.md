@@ -403,7 +403,7 @@ Select **Seats** in the **Table menu** and set each absent player's character to
 
 When everyone else is dead or turned to stone, a notice at the top of the stage names the one person left, for you and the players. You decide how the game goes on:
 
-- **A retainer whose orders you give:** Act for the party yourself. A retainer who was deserting stays until a player character stands again, and then leaves. To keep them after that, select **Set terms** with the lens on and clear **Deserting**. In town, when the temple can't raise anyone the party can pay for, **Open saves** opens the saves, so you can restore an earlier one.
+- **A retainer whose orders you give:** Act for the party yourself. A retainer who was deserting stays until a player character stands again, and then leaves. To keep them after that, select **Set terms** with the lens on and clear **Deserting**. In town, when the temple can't raise anyone the party can pay for, **View saves** opens the saves, so you can restore an earlier one.
 - **A companion you control:** Act for the party yourself. **Referee panel** opens the companion there.
 
 ### Fix a mistake

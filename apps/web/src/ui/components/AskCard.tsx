@@ -48,6 +48,11 @@ export interface AskCardProps {
    * itself after a time. Pass `status` to the person who asked, who then hears each change to the wait.
    */
   announce?: BannerAnnounce;
+  /**
+   * Whether each answer's accessible name is its label and then the question, for a card beside which the page can have a
+   * button of the same label, such as **Talk**.
+   */
+  namesQuestion?: boolean;
   className?: string;
 }
 
@@ -66,6 +71,7 @@ export function AskCard({
   progress,
   people = [],
   announce = 'alert',
+  namesQuestion = false,
   className,
 }: AskCardProps) {
   const id = useId();
@@ -121,7 +127,9 @@ export function AskCard({
             {answers.map((answer, index) => (
               <Button
                 key={index}
+                id={`${id}-answer-${index}`}
                 size="sm"
+                aria-labelledby={namesQuestion ? `${id}-answer-${index} ${id}-question` : undefined}
                 loading={sending === index}
                 disabled={sending !== null && sending !== index}
                 onClick={() => {

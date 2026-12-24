@@ -170,7 +170,7 @@ describe('whole rules catalogs', () => {
     });
     expect(identity.status).toBe(200);
     expect(identity.headers.get('content-encoding')).toBeNull();
-    expect(identity.headers.get('cache-control')).toBe('private, max-age=3600');
+    expect(identity.headers.get('cache-control')).toBe('private, no-cache');
     const etag = identity.headers.get('etag') ?? '';
     expect(etag).toMatch(/^"[0-9a-f]{32}"$/);
     const body = await identity.text();

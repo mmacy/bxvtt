@@ -70,9 +70,9 @@ You don't have to choose at once. The button stays until you use it, but it's hi
 
 When a companion follows your orders, you can give them to another character. Open the companion's sheet, select **Hand over**, and choose the character. From then on, that character's player controls the companion.
 
-#### Play on as a retainer
+#### Play as a retainer
 
-When your character dies, you can take over one of their living retainers as your new character. Outside a fight, select **Play as** followed by the retainer's name in the retainer's row, or open either sheet and use the button there. The retainer keeps their level, their gear, and their place in the marching order. The party stops paying them a wage, and they earn full shares of experience and treasure. Their sheet opens when you take over.
+When your character dies, you can take over one of their living retainers as your new character. Outside a fight, select **Play as** followed by the retainer's name in the retainer's row, or open either sheet and use the button there. The retainer keeps their level, their gear, and their place in the marching order. The party stops paying them a wage, and they earn full shares of experience and treasure. At a table with a referee, their sheet opens when you take over. In a game with no referee, when no player character is standing, the button is only on the notice that says so.
 
 #### Changes in the party
 
@@ -180,7 +180,7 @@ A referee can exchange coins for any member. A player can exchange coins only fo
 
 When a caster in the party has nothing memorized and could prepare spells, the town square shows a **Spells to prepare** banner. It names who needs a night's rest before preparing spells and who can prepare spells now. **Rest and prepare** rests the party for a night and then prepares the spells of the casters you play. A caster with more spells than slots has a choice to make, so a dialog asks you which spells to prepare. If you play none of the casters, the button is **Rest for a night**. A caster who can prepare spells now has an **Open** button (such as **Open Mazpar's spells**). While the banner shows, the **Spells to prepare** line of the readiness checklist shows only its status.
 
-Select **Rest** in the bar under the town, or press `Shift+R`, to open the rest card. **A night** is already chosen, so select **Rest** or press `Enter` to rest for a night. For a longer rest, select **Days** and enter how many, up to 28. `Enter` in that field starts the rest too.
+Select **Rest** in the bar under the town, or press `Shift+R`, to open the rest card. A night's rest is already chosen, with its length as the label, such as **8 hours**. Select **Rest** or press `Enter` to start it. For a longer rest, select **Days** and enter how many, up to 28. `Enter` in that field starts the rest too. To close the card without a rest, press `Esc` or `Shift+R` again.
 
 The card shows what the rest does before you start it:
 
@@ -239,7 +239,7 @@ Select **Dismiss** beside a retainer on the **Employers** card. The dialog says 
 
 1. Select **Set out** in the bar under the town (`G`).
 2. When the adventure has more than one dungeon, choose where to go.
-3. Read what the dialog lists, such as who is hurt or **Rations**. **Go to the outfitter** opens the outfitter's page instead, in a town that has one.
+3. Read what the dialog lists, such as who is hurt, or "Nobody carries rations." To shop first, select **Go to** followed by the store's name, such as **Go to Ostler's store**, in a town that has one.
 4. Leave **Prepare spells first** on to prepare the spells of the casters you play before the party leaves. The dialog says what each one prepares, and whether the party rests for a night first. The party stays in town if the game refuses a step.
 5. Select **Set out** in the dialog.
 

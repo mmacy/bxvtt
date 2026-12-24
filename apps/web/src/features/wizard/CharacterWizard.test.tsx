@@ -821,7 +821,7 @@ describe("the table's reroll limit", () => {
     expect(await screen.findByText('You rolled newer ability scores')).toBeInTheDocument();
     expect(screen.getByText('They replace the scores you had here.')).toBeInTheDocument();
     // The wizard changed the step by itself, so it shows the new step from the top, with focus on its heading.
-    const heading = screen.getByRole('heading', { name: 'Roll abilities', level: 3 });
+    const heading = screen.getByRole('heading', { name: 'Ability scores', level: 3 });
     await waitFor(() => expect(heading).toHaveFocus());
     expect(scrolled).toHaveBeenCalledWith({ block: 'start' });
     expect(api.createCharacter).not.toHaveBeenCalled();
@@ -871,7 +871,7 @@ describe("the table's reroll limit", () => {
     await waitFor(() => expect(button).not.toHaveAttribute('aria-busy'));
     await user.click(button);
     await waitFor(() =>
-      expect(screen.getByRole('heading', { name: 'Roll abilities', level: 3 })).toHaveFocus(),
+      expect(screen.getByRole('heading', { name: 'Ability scores', level: 3 })).toHaveFocus(),
     );
   });
 

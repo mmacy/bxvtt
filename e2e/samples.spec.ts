@@ -79,10 +79,10 @@ test('alone in The Drowned Bell: the town, a drink for Wat, a trade with the Dra
     await expect(cards(page)).toHaveCount(5);
     for (const name of [
       "Buy at Ostler's store",
-      'Heal at The temple of the Lantern',
+      'Heal at the temple of the Lantern',
       'Exchange at Widow Marl, moneychanger',
       'Sell at Widow Marl, gem buyer',
-      'Hire at The Smoked Eel',
+      'Hire at the Smoked Eel',
     ])
       await expect(button(page, name)).toBeVisible();
     await page.screenshot({ path: `${SCREENS_DIR}/samples-town.png` });
@@ -244,7 +244,7 @@ test('alone in The Toll at Crookback Bridge: the miller, the ledger, the clerk, 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.screenshot({ path: `${SCREENS_DIR}/samples-town-phone.png`, fullPage: true });
   await page.setViewportSize({ width: 1440, height: 900 });
-  await button(page, 'Exchange at The wool hall').click();
+  await button(page, 'Exchange at the wool hall').click();
   await expect(page.getByRole('dialog', { name: /^Exchange / })).toBeVisible();
   await page.keyboard.press('Escape');
   await people(page).getByRole('button', { name: 'Hear the miller out', exact: true }).click();
@@ -302,9 +302,9 @@ test('three friends in The Drowned Bell: who may act, and what the others read',
   await test.step('a friend in each place is named by it', async () => {
     for (const [card, said] of [
       ["Buy at Ostler's store", "Ben is in Ostler's store."],
-      ['Heal at The temple of the Lantern', 'Ben is in the temple of the Lantern.'],
+      ['Heal at the temple of the Lantern', 'Ben is in the temple of the Lantern.'],
       ['Sell at Widow Marl, gem buyer', 'Ben is in a shop.'],
-      ['Hire at The Smoked Eel', 'Ben is in the Smoked Eel.'],
+      ['Hire at the Smoked Eel', 'Ben is in the Smoked Eel.'],
     ] as const) {
       await button(ben.page, card).click();
       await expect(line(ana.page)).toContainText(said);

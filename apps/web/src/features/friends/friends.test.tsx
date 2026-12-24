@@ -198,6 +198,26 @@ describe('the line beside the actions', () => {
     }
   });
 
+  it("keeps a friend's answer until the viewer's own input, whatever else happens", () => {
+    vi.useFakeTimers();
+    try {
+      const { snapshot } = game();
+      const { container, store } = play(snapshot);
+      act(() => useActionLine.getState().setAnswer('Ruth said not now.'));
+      expect(statusLine(container)).toHaveTextContent('Ruth said not now.');
+      act(() => void vi.advanceTimersByTime(20_000));
+      act(() => {
+        const { game: now } = store.getState();
+        if (now) store.setState({ game: { ...now, revision: now.revision + 1 } });
+      });
+      expect(statusLine(container)).toHaveTextContent('Ruth said not now.');
+      fireEvent.pointerDown(document.body);
+      expect(statusLine(container)).toHaveAttribute('data-empty');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('starts empty, whatever the last game left', () => {
     useMapFeedback.getState().say('Wren finds nothing.', 'info');
     const { container } = play(game().snapshot);

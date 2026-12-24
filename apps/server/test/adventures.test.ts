@@ -211,7 +211,7 @@ describe('adventures, rules, and generators', () => {
     expect(first.status).toBe(200);
     const etag = first.headers.get('etag');
     expect(etag).toMatch(/^W\/"/);
-    expect(first.headers.get('cache-control')).toBe('private, max-age=3600');
+    expect(first.headers.get('cache-control')).toBe('private, no-cache');
     const body = (await first.json()) as { items: { id: string }[] };
     expect(body.items.map((item) => item.id)).toContain('fighter');
     const second = await fetch(`${server.url}/api/rules/classes`, {

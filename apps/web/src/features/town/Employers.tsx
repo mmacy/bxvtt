@@ -4,7 +4,7 @@ import { count, formatCopper, possessive, shareShort, signed, wagePhrase } from 
 import { useState } from 'react';
 import { PersonToken, isDeserting, shortClassLine, useCanSend, useParty, usePlayerView } from '@/app';
 import { Badge, BadgePopover, Button, LinkButton, Panel, cx } from '@/ui';
-import { PromoteDialog, promoteLabel, usePromotions, type Promotion } from '../sheet/Promote';
+import { PromoteDialog, promoteLabel, useOfferedPromotions, type Promotion } from '../sheet/Promote';
 import { DismissDialog } from './DismissDialog';
 import { useFirstReason } from './hooks';
 import { usePanelHeading } from './parts';
@@ -103,7 +103,7 @@ export function Employers({ settling }: { settling: boolean }) {
   const [wrapper, heading] = usePanelHeading();
   const [dismissing, setDismissing] = useState<string | null>(null);
   const [promoting, setPromoting] = useState<string | null>(null);
-  const promotions = usePromotions();
+  const promotions = useOfferedPromotions();
   const staffOf = (id: string) =>
     party.filter((member): member is Retainer => member.retainer?.employer_id === id);
   const employers = playerCharacters(party).filter(

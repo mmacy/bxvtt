@@ -38,6 +38,7 @@ import {
   Button,
   ConditionChip,
   cx,
+  fadesClass,
   Icon,
   List,
   ListItem,
@@ -47,6 +48,7 @@ import {
   SectionLabel,
   TokenPortrait,
   useMediaQuery,
+  useMoreEdge,
   useScrolls,
   type IconName,
 } from '@/ui';
@@ -130,6 +132,7 @@ export function EncounterPanel({ docked = false }: { docked?: boolean }) {
   const titleId = useId();
   const body = useRef<HTMLDivElement>(null);
   const scrolls = useScrolls(body);
+  useMoreEdge(body);
 
   useRecordSnapshots(anyEncounter);
 
@@ -232,7 +235,7 @@ export function EncounterPanel({ docked = false }: { docked?: boolean }) {
 
       <div
         ref={body}
-        className={styles.metBody}
+        className={cx(styles.metBody, fadesClass)}
         tabIndex={scrolls ? 0 : undefined}
         role={scrolls ? 'group' : undefined}
         aria-labelledby={scrolls ? titleId : undefined}

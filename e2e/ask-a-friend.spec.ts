@@ -71,6 +71,9 @@ test('a friend searches when they are asked, says not now, and the person who as
   await expect(card(ben.page, question)).toHaveCount(0);
   await expect(ben.page.getByRole('main')).toBeFocused();
   await expect(line(ana.page)).toContainText('Ben said not now.');
+  // The answer stays until Ana does something.
+  await ana.page.waitForTimeout(4000);
+  await expect(line(ana.page)).toContainText('Ben said not now.');
 
   await ask();
   await expect(card(ben.page, question)).toBeVisible();
@@ -79,7 +82,9 @@ test('a friend searches when they are asked, says not now, and the person who as
   await expect(line(ana.page)).not.toContainText('Waiting for');
 
   await ask();
-  await card(ben.page, question).getByRole('button', { name: 'Search' }).click();
+  await card(ben.page, question)
+    .getByRole('button', { name: /^Search/ })
+    .click();
   await expect(card(ben.page, question)).toHaveCount(0);
   await expect(line(ana.page)).not.toContainText('Waiting for');
   const { entries } = await ana.client.getFeed(tableId, { limit: 5 });
@@ -100,7 +105,7 @@ test('only the two people of a question hear that the game refused the order', a
   await ana.client.askOrder(tableId, search);
   await expect(line(ana.page)).toContainText('Waiting for Ben to answer.');
   await card(ben.page, /to search for secret doors\.$/)
-    .getByRole('button', { name: 'Search' })
+    .getByRole('button', { name: /^Search/ })
     .click();
   const refusal = `${second?.name} has already searched for that here.`;
   await expect(line(ana.page)).toContainText(refusal);
@@ -171,7 +176,7 @@ test('a friend talks when they are asked, on a phone, and the question ends when
 
   for (const { page } of people) await page.setViewportSize(PHONE);
   const talk = /wants .+ to talk to the goblins?\.$/;
-  await encounterPanel(ana.page).getByRole('button', { name: 'Talk' }).click();
+  await encounterPanel(ana.page).getByRole('button', { name: /^Talk/ }).click();
   const speakers = ana.page.getByRole('listbox', { name: 'Choose a speaker' });
   await expect(speakers.getByRole('group', { name: 'Your characters' })).toBeVisible();
   const theirs = speakers.getByRole('group', { name: 'Ben' }).getByRole('option');
@@ -180,7 +185,7 @@ test('a friend talks when they are asked, on a phone, and the question ends when
   await expect(line(ana.page)).toContainText('Waiting for Ben to answer.');
   await expect(card(ben.page, talk)).toBeVisible();
   await expectAccessible(ben.page, 'order-question-phone');
-  await card(ben.page, talk).getByRole('button', { name: 'Talk' }).click();
+  await card(ben.page, talk).getByRole('button', { name: /^Talk/ }).click();
   await expect(card(ben.page, talk)).toHaveCount(0);
   await expect(line(ana.page)).not.toContainText('Waiting for');
   const { entries } = await ana.client.getFeed(tableId, { limit: 5 });
@@ -227,7 +232,7 @@ test('a person alone is never told to ask', async ({ crew }) => {
   await ana.page.keyboard.press('Escape');
   await ana.page.keyboard.press('Escape');
   await meetTheGoblins(ana.client, tableId);
-  await encounterPanel(ana.page).getByRole('button', { name: 'Talk' }).click();
+  await encounterPanel(ana.page).getByRole('button', { name: /^Talk/ }).click();
   const speakers = ana.page.getByRole('listbox', { name: 'Choose a speaker' });
   await expect(speakers.getByRole('option').first()).toBeVisible();
   await expect(speakers.getByRole('group')).toHaveCount(0);
@@ -239,7 +244,7 @@ test('at a table with a referee, the caller has anyone talk', async ({ crew }) =
   const { sam } = table;
   await walkIntoGuardroom(sam.client, table.tableId);
   await sam.page.goto(table.path);
-  await encounterPanel(sam.page).getByRole('button', { name: 'Talk' }).click();
+  await encounterPanel(sam.page).getByRole('button', { name: /^Talk/ }).click();
   const speakers = sam.page.getByRole('listbox', { name: 'Choose a speaker' });
   await expect(speakers.getByRole('option').first()).toBeVisible();
   await expect(speakers.getByRole('group')).toHaveCount(0);

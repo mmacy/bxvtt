@@ -38,9 +38,9 @@ test('a town has the places that its author gave it, and no control for anything
   await expect(page.getByRole('heading', { name: 'Town services' })).toBeVisible();
   await page.keyboard.press('?');
   const keys = page.getByRole('dialog');
-  await expect(keys.getByText('Visit the store')).toBeVisible();
-  await expect(keys.getByText('Visit the temple')).toHaveCount(0);
-  await expect(keys.getByText('Hire and pay retainers')).toHaveCount(0);
+  await expect(keys.getByText('Buy', { exact: true })).toBeVisible();
+  for (const name of ['Heal', 'Hire', 'Exchange'])
+    await expect(keys.getByText(name, { exact: true })).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(keys).toHaveCount(0);
 
@@ -48,13 +48,16 @@ test('a town has the places that its author gave it, and no control for anything
   await page.keyboard.press('o');
   await expect(page.getByRole('heading', { name: "Pell's counter", level: 2 })).toBeFocused();
   const funds = game.view.town_healing_funds_gp ?? 0;
-  await expect(page.getByText(`The party has ${funds.toLocaleString('en-US')} gp.`)).toBeVisible();
+  await expect(page.getByText(`The party can pay ${funds.toLocaleString('en-US')} gp.`)).toBeVisible();
   await expect(page.getByRole('button', { name: /^Exchange/ })).toHaveCount(0);
   await page.getByRole('button', { name: 'Add Plate mail to the cart' }).click();
   const buy = page.getByRole('button', { name: /^Buy for / });
+  // The line beside the total is the reason, so no tooltip says it again.
   for (let lots = 60; (await buy.isEnabled()) && lots <= funds + 60; lots += 60)
     await page.getByRole('button', { name: /^Add one .*plate mail/i }).click();
-  await expect(buy).toHaveAccessibleDescription(/^The party doesn't have [\d,]+ gp\.$/);
+  await expect(buy).toHaveAccessibleDescription(/^The party can pay [\d,]+ gp\.$/);
+  await buy.hover();
+  await expect(page.getByRole('tooltip')).toHaveCount(0);
   await page.screenshot({ path: `${SCREENS_DIR}/town-cart.png` });
   await page
     .getByRole('button', { name: game.view.party[0]?.name ?? '', exact: true })
@@ -139,6 +142,91 @@ test('on a phone the people are under the town, and everything fits', async ({ c
   await page.screenshot({ path: `${SCREENS_DIR}/town-phone-sale.png` });
 });
 
+test('by keyboard alone, a town with no places of its own opens each page, goes back, exchanges, and rests', async ({
+  crew,
+}) => {
+  const wren = await crew.person('Wren');
+  const { page } = wren;
+  const started = await startGameWithNoReferee({ starter: wren, adventure: ADVENTURES.barrow });
+  const [first, second] = started.game.view.party;
+  if (first === undefined || second === undefined) throw new Error('The party is too small.');
+  await force(wren, started, [
+    { command_type: 'grant_coins', character_id: first.id, coins: { gp: 40 } },
+    { command_type: 'grant_coins', character_id: second.id, coins: { gp: 40 } },
+  ]);
+  await openGame(page, started.tableId);
+  // Each shortcut has its card's word.
+  await page.keyboard.press('?');
+  const keys = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
+  for (const name of ['Buy', 'Sell', 'Exchange', 'Heal', 'Hire'])
+    await expect(keys.getByText(name, { exact: true })).toBeVisible();
+  // Escape closes the tooltip of the focused Close button, and then the list.
+  await page.keyboard.press('Escape');
+  if (await keys.isVisible()) await page.keyboard.press('Escape');
+  await expect(keys).toHaveCount(0);
+
+  const square = page.getByRole('heading', { name: 'Town services' });
+  for (const key of ['o', 't', 'm', 'h']) {
+    await page.keyboard.press(key);
+    await expect(page.locator('h2:focus')).toBeVisible();
+    await expect(square).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(square).toBeVisible();
+    await expect(page.locator(':focus')).toBeVisible();
+  }
+  const card = page.getByRole('button', { name: 'Heal at the temple' });
+  await card.focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
+  await expect(card).toBeFocused();
+
+  await page.keyboard.press('x');
+  const dialog = page.getByRole('dialog', { name: / coins$/ });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: new RegExp(`^${second.name}`) }).focus();
+  await page.keyboard.press('Enter');
+  const gold = dialog.getByRole('spinbutton', { name: /^Gold/ });
+  await gold.focus();
+  await page.keyboard.press('ControlOrMeta+A');
+  await page.keyboard.type('5');
+  await page.keyboard.press('Tab');
+  // Tab goes to the next control, never to the dialog itself.
+  await expect(dialog.getByRole('combobox', { name: 'Into' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+
+  // The rest card closes on its own key and on Escape, wherever focus is.
+  const rest = page.getByRole('region', { name: 'Rest' });
+  for (const key of ['Shift+R', 'Escape']) {
+    await page.keyboard.press('Shift+R');
+    await expect(rest).toBeVisible();
+    await card.focus();
+    await page.keyboard.press(key);
+    await expect(rest).toHaveCount(0);
+    await expect(page.locator(':focus')).toBeVisible();
+  }
+});
+
+test('on a phone a place opens at its top, below the way back to the square', async ({ crew }) => {
+  const wren = await crew.person('Wren', PHONE);
+  const { page } = wren;
+  const started = await startGameWithNoReferee({ starter: wren, adventure: ADVENTURES.barrow });
+  await openGame(page, started.tableId);
+  const hire = page.getByRole('button', { name: 'Hire at the hiring hall' });
+  await hire.scrollIntoViewIfNeeded();
+  await hire.click();
+  const heading = page.getByRole('heading', { name: 'Hiring hall', level: 2 });
+  await expect(heading).toBeFocused();
+  const back = page.getByRole('button', { name: 'Back to the town square' });
+  const bottom = async () => {
+    const box = await back.boundingBox();
+    return (box?.y ?? 0) + (box?.height ?? 0);
+  };
+  await expect
+    .poll(async () => ((await heading.boundingBox())?.y ?? 0) - (await bottom()))
+    .toBeGreaterThanOrEqual(0);
+});
+
 test('a town with no places of its own exchanges coins, for each member in turn', async ({ crew }) => {
   const wren = await crew.person('Wren', PHONE);
   const { page } = wren;
@@ -151,7 +239,7 @@ test('a town with no places of its own exchanges coins, for each member in turn'
   ]);
   await openGame(page, started.tableId);
   await expect(cards(page)).toHaveCount(5);
-  const exchange = page.getByRole('button', { name: 'Exchange at Money changer' });
+  const exchange = page.getByRole('button', { name: 'Exchange at the money changer' });
   await exchange.click();
   const dialog = page.getByRole('dialog', { name: `Exchange ${first.name}'s coins` });
   await expect(dialog).toBeVisible();

@@ -131,8 +131,15 @@ describe('Add a character', () => {
     expect(dialog).toHaveAccessibleDescription('A new character arrives with coin and no gear.');
     const rolled = withRecruit(game, recruit());
     api.sendCommand.mockResolvedValueOnce(accepted(rolled));
-    await user.click(within(dialog).getByRole('button', { name: 'Roll ability scores' }));
+    // What a roll costs is on screen before each one.
+    const roll = within(dialog).getByRole('button', { name: 'Roll ability scores' });
+    expect(within(dialog).getByText('Each roll takes a day.')).toBeInTheDocument();
+    expect(roll).toHaveAccessibleDescription('Each roll takes a day.');
+    await user.click(roll);
     await waitFor(() => expect(screen.getByRole('group', { name: 'Ability scores' })).toHaveFocus());
+    expect(within(dialog).getByRole('button', { name: 'Roll again' })).toHaveAccessibleDescription(
+      'Each roll takes a day.',
+    );
 
     const add = within(dialog).getByRole('button', { name: 'Add to party' });
     await user.click(add);
@@ -208,7 +215,7 @@ describe('Add a character', () => {
     expect(screen.getByRole('radio', { name: 'Fighter' })).not.toHaveAccessibleDescription();
     for (const name of ['Add to party', 'Roll again']) {
       expect(screen.getByRole('button', { name })).toHaveAttribute('aria-disabled', 'true');
-      expect(screen.getByRole('button', { name })).toHaveAccessibleDescription('The party is full.');
+      expect(screen.getByRole('button', { name })).toHaveAccessibleDescription(/The party is full\./);
     }
   });
 

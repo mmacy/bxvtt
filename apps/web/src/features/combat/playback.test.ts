@@ -1481,6 +1481,20 @@ describe('a whole-party retreat that ends the encounter at once (osrlib 2.18.0)'
   });
 });
 
+describe('a chase that ends a battle', () => {
+  it('has the title of any other escape, and no sentence that says it again', () => {
+    const summary = summarizeFight(
+      [
+        p({ event_type: 'battle_round', code: 'battle.round.started', round: 2 }),
+        p({ event_type: 'battle_ended', code: 'battle.ended.fled' }),
+        p({ event_type: 'encounter_ended', code: 'encounter.ended', outcome: 'escaped' }),
+      ],
+      emptyContext(),
+    );
+    expect(summary).toMatchObject({ outcome: 'escaped', title: 'The party escaped', sentence: '' });
+  });
+});
+
 describe('a party that falls between rounds (osrlib 2.18.0)', () => {
   it('plays the referee’s damage beat by beat, with the monsters where they stood', () => {
     const { view, encounter, party } = battle();

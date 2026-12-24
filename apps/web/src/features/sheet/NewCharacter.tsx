@@ -200,6 +200,7 @@ function NewCharacterDialog({ onClose }: { onClose: () => void }) {
   const spellCatalog = useSpellCatalog().data;
   const classHeading = useId();
   const tradeHeading = useId();
+  const dayLine = useId();
   const scoresGroup = useRef<HTMLDivElement>(null);
   const nameInput = useRef<HTMLInputElement>(null);
   const classPart = useRef<HTMLElement>(null);
@@ -303,32 +304,37 @@ function NewCharacterDialog({ onClose }: { onClose: () => void }) {
     }
   };
 
-  // A roll takes time in the game, and no field says how long, so no line beside the buttons that roll says so. When the
-  // engine states it (mmacy/osrlib-python#992), the line goes in the footer, before the button that rolls on each step.
-  const footer =
-    recruit === null ? (
-      <Button
-        variant="primary"
-        icon="dice"
-        loading={pendingType === 'roll_recruit'}
-        disabled={rollBlock !== null}
-        disabledReason={rollBlock}
-        onClick={() => void roll()}
-      >
-        Roll ability scores
-      </Button>
-    ) : (
-      <>
+  const footer = (
+    <>
+      <p id={dayLine} className={styles.rollDay}>
+        Each roll takes a day.
+      </p>
+      {recruit === null ? (
+        <Button
+          variant="primary"
+          icon="dice"
+          loading={pendingType === 'roll_recruit'}
+          disabled={rollBlock !== null}
+          disabledReason={rollBlock}
+          aria-describedby={dayLine}
+          onClick={() => void roll()}
+        >
+          Roll ability scores
+        </Button>
+      ) : (
         <Button
           variant="secondary"
           icon="dice"
           loading={pendingType === 'roll_recruit'}
           disabled={rollBlock !== null || pending}
           disabledReason={rollBlock}
+          aria-describedby={dayLine}
           onClick={() => void roll()}
         >
           Roll again
         </Button>
+      )}
+      {recruit !== null && (
         <Button
           variant="primary"
           loading={pendingType === 'enrol_recruit'}
@@ -338,8 +344,9 @@ function NewCharacterDialog({ onClose }: { onClose: () => void }) {
         >
           Add to party
         </Button>
-      </>
-    );
+      )}
+    </>
+  );
 
   return (
     <Dialog

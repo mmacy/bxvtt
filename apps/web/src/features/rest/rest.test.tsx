@@ -10,7 +10,7 @@ import { TownShortcuts } from '@/features/town/TownShortcuts';
 import { accepted, makeCaster, refused } from '@/features/town/testKit';
 import { TownActions } from '@/features/town';
 import { ActionBar } from '@/ui';
-import { previewRest, restKinds } from './restPreview';
+import { previewRest, restKinds, restLengthLabel } from './restPreview';
 import { RestCard } from './RestCard';
 
 type View = GameState['view'];
@@ -105,13 +105,21 @@ describe('what a rest will do', () => {
     expect(notes('town', 2, 'night', 0)).not.toContain(OWN);
   });
 
+  it('calls a night by its length in the view, whatever the hour', () => {
+    const label = (rounds: number) => restLengthLabel([{ kind: 'night', rounds }], 'night');
+    expect(label(2880)).toBe('8 hours');
+    expect(label(2820)).toBe('7 hours 50 minutes');
+    expect(restLengthLabel([{ kind: 'day', rounds: 8640 }], 'day')).toBe('Days');
+    expect(restLengthLabel([{ kind: 'turn', rounds: 60 }], 'turn')).toBe('One turn');
+  });
+
   it('offers one turn only away from town', () => {
     expect(restKinds(viewOf('town'))).toEqual(['night', 'day']);
     expect(restKinds(viewOf('exploring'))).toEqual(['turn', 'night', 'day']);
   });
 });
 
-function setup(change: (snapshot: Snapshot) => void = () => undefined) {
+function setup(change: (snapshot: Snapshot) => void = () => undefined, loaded = true) {
   const snapshot = fixtureSnapshot('town', 'player');
   snapshot.table = {
     ...snapshot.table,
@@ -123,7 +131,8 @@ function setup(change: (snapshot: Snapshot) => void = () => undefined) {
   game.start_hour = 8;
   change(snapshot);
   const api = createFakeApi();
-  api.rules.mockResolvedValue({ json_schema: { properties: { days: { maximum: 28 } } } } as never);
+  if (!loaded) api.rules.mockReturnValue(new Promise(() => undefined));
+  else api.rules.mockResolvedValue({ json_schema: { properties: { days: { maximum: 28 } } } } as never);
   const rendered = renderWithTable(
     <>
       <ShortcutLayer />
@@ -157,7 +166,7 @@ describe('the rest card in town', () => {
     const button = within(card).getByRole('button', { name: 'Rest' });
     expect(button).toHaveFocus();
     expect(button).toHaveAccessibleDescription(/Day 1, 16:00/);
-    expect(within(card).getByRole('radio', { name: 'A night' })).toBeChecked();
+    expect(within(card).getByRole('radio', { name: '8 hours' })).toBeChecked();
     expect(within(card).queryByRole('radio', { name: 'One turn' })).not.toBeInTheDocument();
     await user.keyboard('{Enter}');
     expect(api.sendCommand).toHaveBeenCalledExactlyOnceWith(
@@ -239,6 +248,41 @@ describe('the rest card in town', () => {
       { command_type: 'rest', kind: 'day' },
       game.revision,
     );
+  });
+
+  it('takes no more than one day until the game says how many it accepts', async () => {
+    const { user, bar, card } = setup(undefined, false);
+    await user.click(bar().getByRole('button', { name: 'Rest' }));
+    await user.click(card().getByRole('radio', { name: 'Days' }));
+    const days = card().getByRole('spinbutton', { name: 'Days' });
+    await user.clear(days);
+    await user.type(days, '29');
+    expect(card().getByText('Day 2, 08:00')).toBeInTheDocument();
+  });
+
+  it('closes on its own key and on Escape from the days field, and from outside the card', async () => {
+    const { user, bar } = setup();
+    const closed = () => expect(screen.queryByRole('region', { name: 'Rest' })).not.toBeInTheDocument();
+    const openDays = async () => {
+      await user.keyboard('{Shift>}r{/Shift}');
+      const card = within(screen.getByRole('region', { name: 'Rest' }));
+      await user.click(card.getByRole('radio', { name: 'Days' }));
+      await user.click(card.getByRole('spinbutton', { name: 'Days' }));
+    };
+    await openDays();
+    await user.keyboard('{Shift>}r{/Shift}');
+    closed();
+    await openDays();
+    await user.keyboard('{Escape}');
+    closed();
+    await user.keyboard('{Shift>}r{/Shift}');
+    act(() => bar().getByRole('button', { name: 'Rest' }).focus());
+    await user.keyboard('{Escape}');
+    closed();
+    await user.keyboard('{Shift>}r{/Shift}');
+    act(() => bar().getByRole('button', { name: 'Rest' }).focus());
+    await user.keyboard('{Shift>}r{/Shift}');
+    closed();
   });
 
   it('closes on Escape after a click on its text', async () => {

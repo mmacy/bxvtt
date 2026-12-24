@@ -22,9 +22,14 @@ import { notFound, parseBody } from './errors';
 interface CacheEntry {
   etag: string;
   body: string;
-  cacheControl: string;
   checkedAt: number;
 }
+
+/**
+ * What a browser does with a rules response: it keeps the body, and asks each time whether it's current. After an update a
+ * browser with an hour-old command schema would offer what the game now refuses.
+ */
+export const RULES_CACHE_CONTROL = 'private, no-cache';
 
 /** How long the server serves a cached rules response before it revalidates it with bxapi. */
 const FRESH_MS = 5 * 60_000;
@@ -71,7 +76,7 @@ export class RulesCache {
    * Reads a rules path, from the cache when it's fresh.
    *
    * @param path - The path under `/v1/rules/`, with its query string.
-   * @returns The response body as text, its `ETag`, and its `Cache-Control`.
+   * @returns The response body as text, and its `ETag`.
    * @throws BxapiProblem or BxapiUnreachable when bxapi fails.
    */
   async fetch(path: string): Promise<CacheEntry> {
@@ -98,7 +103,6 @@ export class RulesCache {
     const entry: CacheEntry = {
       etag: response.headers.get('etag') ?? '',
       body: JSON.stringify(response.body),
-      cacheControl: response.headers.get('cache-control') ?? 'private, max-age=3600',
       checkedAt: Date.now(),
     };
     this.forget(path);
@@ -195,7 +199,7 @@ export function registerRulesRoutes(app: FastifyInstance, ctx: Context): void {
     } catch (error) {
       throw toApiError(error, { passNotFound: true });
     }
-    reply.header('Cache-Control', entry.cacheControl);
+    reply.header('Cache-Control', RULES_CACHE_CONTROL);
     if (entry.etag !== '') reply.header('ETag', entry.etag);
     if (etagMatches(request.headers['if-none-match'], entry.etag)) return reply.status(304).send();
     return reply.type('application/json').send(entry.body);

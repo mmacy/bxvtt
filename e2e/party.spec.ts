@@ -187,7 +187,7 @@ test('a disguised companion goes from the referee to a player, to another player
   );
   for (const { page } of [ruth, sam, theo]) await openTable(page, path);
   await theo.page.setViewportSize({ width: 390, height: 844 });
-  await theo.page.getByRole('button', { name: 'Buy at Outfitter' }).click();
+  await theo.page.getByRole('button', { name: 'Buy at the outfitter' }).click();
   const joined = await send(ruth.client, id, { command_type: 'join_party', character_ref: 'false-guard' });
   const mirel = joined.view.companions[0]?.id ?? '';
   await expect(sam.page.getByRole('region', { name: 'Party changes' })).toContainText(

@@ -32,6 +32,26 @@ describe('NumberInput', () => {
     expect(input).toHaveValue('0');
   });
 
+  it('brings a typed value to its limits before Tab moves the focus', async () => {
+    const user = userEvent.setup();
+    const seen: string[] = [];
+    render(
+      <>
+        <Arrows />
+        <button onFocus={() => seen.push(screen.getByRole<HTMLInputElement>('spinbutton').value)}>
+          Next
+        </button>
+      </>,
+    );
+    const input = screen.getByRole('spinbutton', { name: 'Arrows' });
+    input.addEventListener('blur', () => seen.push((input as HTMLInputElement).value), { capture: true });
+    await user.clear(input);
+    await user.type(input, '99');
+    await user.tab();
+    expect(seen).toEqual(['20', '20']);
+    expect(screen.getByRole('button', { name: 'Next' })).toHaveFocus();
+  });
+
   it('clamps a typed value when the field loses focus', async () => {
     const user = userEvent.setup();
     render(<Arrows />);

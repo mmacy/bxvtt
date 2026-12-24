@@ -19,6 +19,30 @@ import { ToolRail, ToolRailButton } from '../layout/TableLayout';
 
 const REASON = 'Add at least one character to the party to start the game.';
 
+describe('a button whose reason is on the page', () => {
+  it('takes focus, has the reason as its description, does nothing, and shows no tooltip', async () => {
+    const user = userEvent.setup();
+    const press = vi.fn();
+    render(
+      <>
+        <p id="funds">The party can pay 11 gp.</p>
+        <Button disabled disabledBy="funds" onClick={press}>
+          Buy
+        </Button>
+      </>,
+    );
+    const button = screen.getByRole('button', { name: 'Buy' });
+    await user.tab();
+    expect(button).toHaveFocus();
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    expect(button).toHaveAccessibleDescription('The party can pay 11 gp.');
+    await user.click(button);
+    await user.keyboard('{Enter}');
+    expect(press).not.toHaveBeenCalled();
+    expect(screen.queryByRole('tooltip')).toBeNull();
+  });
+});
+
 describe('tooltips on kit controls', () => {
   it('shows an icon button its label on hover, without changing its name', async () => {
     const user = userEvent.setup();

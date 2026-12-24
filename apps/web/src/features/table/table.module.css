@@ -403,14 +403,18 @@
   min-height: 0;
 }
 
-/* In an encounter the story gives up its height first, down to its newest lines, and then the room and the encounter
-   shrink and scroll. */
+/* In an encounter the story gives up its height first, down to its newest line. Then the encounter's text gives up
+   more than the room does, because the room has the things that the party can use, and each scrolls and fades where it's cut. */
 .page:has(> [data-encounter-panel]) > .pageStory {
-  min-height: 26%;
+  min-height: calc(var(--space-12) + var(--space-8));
 }
 
 .page:has(> [data-encounter-panel]) > [data-room] {
   flex-shrink: 1;
+}
+
+.page:has(> [data-encounter-panel]) > [data-encounter-panel] {
+  flex-shrink: 3;
 }
 
 .pageNote {

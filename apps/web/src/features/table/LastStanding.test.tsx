@@ -6,7 +6,7 @@ import type { FixtureRole, Snapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
 import { HILD, MIREL, withCompany } from '@/features/combat/company.fixtures';
 import { useTownUi } from '@/features/town/townUi';
-import { allowRetainers } from '@/features/town/testKit';
+import { accepted, allowRetainers } from '@/features/town/testKit';
 import { TownStage } from '@/features/town/TownStage';
 import { LastStanding } from './LastStanding';
 
@@ -101,7 +101,7 @@ describe('LastStanding', () => {
     unmount();
     const { user } = notice(only('Hild', 'town', 'referee'));
     expect(screen.getByRole('status')).toHaveTextContent('You decide what happens next.');
-    await user.click(screen.getByRole('button', { name: 'Open saves' }));
+    await user.click(screen.getByRole('button', { name: 'View saves' }));
     expect(useTableUi.getState().savesOpen).toBe(true);
     await user.click(screen.getByRole('button', { name: 'Set terms' }));
     expect(useRefereePerson.getState().request?.memberId).toBe(HILD);
@@ -183,35 +183,46 @@ describe('LastStanding in a game with no referee', () => {
   it('plays on as a retainer, a deserting one too, through the dialog that makes them a player character', async () => {
     const { user } = left('Hild', { [HILD]: [] }, [HILD]);
     expect(screen.getByRole('status')).toHaveTextContent('No player character is standing');
-    expect(buttons()).toEqual(['Play on as Hild', 'Restore a save']);
-    await user.click(screen.getByRole('button', { name: 'Play on as Hild' }));
+    expect(buttons()).toEqual(['Play as Hild', 'Restore a save']);
+    await user.click(screen.getByRole('button', { name: 'Play as Hild' }));
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
   });
 
   it('plays on as a companion, who works for nobody', async () => {
-    const { api, user } = left('Mirel', { [MIREL]: [] }, [MIREL]);
-    await user.click(screen.getByRole('button', { name: 'Play on as Mirel' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Promote Mirel?' });
-    await user.click(within(dialog).getByRole('button', { name: 'Promote' }));
+    const { api, user, store } = left('Mirel', { [MIREL]: [] }, [MIREL]);
+    const game = store.getState().game;
+    if (!game) throw new Error('No game.');
+    api.sendCommand.mockResolvedValue(accepted(game, []));
+    await user.click(screen.getByRole('button', { name: 'Play as Mirel' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Play as Mirel?' });
+    // The dialog has the act and Cancel, and no third button.
+    expect(
+      within(dialog)
+        .getAllByRole('button')
+        .map((button) => button.textContent),
+    ).toEqual(['Cancel', 'Play as Mirel']);
+    await user.click(within(dialog).getByRole('button', { name: 'Play as Mirel' }));
     await waitFor(() => expect(api.sendCommand).toHaveBeenCalled());
     expect(api.sendCommand.mock.calls[0]?.[1]).toEqual({
       command_type: 'promote_retainer',
       member_id: MIREL,
     });
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(useTableUi.getState().sheetMemberId).toBeNull();
   });
 
   it("turns off the button of someone who can't take over, with the game's reason", () => {
     left('Hild', { [HILD]: [{ code: 'party.promote.employer_living', params: { character: HILD } }] }, [
       HILD,
     ]);
-    const button = screen.getByRole('button', { name: 'Play on as Hild' });
+    const button = screen.getByRole('button', { name: 'Play as Hild' });
     expect(button).toHaveAttribute('aria-disabled', 'true');
     expect(button).toHaveAccessibleDescription(/employer/);
   });
 
   it("turns off the button for a friend's retainer, and names the friend", () => {
     left('Hild', { [HILD]: [] }, [HILD], 'Osric');
-    const button = screen.getByRole('button', { name: 'Play on as Hild' });
+    const button = screen.getByRole('button', { name: 'Play as Hild' });
     expect(button).toHaveAttribute('aria-disabled', 'true');
     expect(button).toHaveAccessibleDescription(/^Hild takes orders from Osric, and \w+ plays Osric\.$/);
   });

@@ -1162,7 +1162,7 @@ test.describe('exploration', () => {
     await expect(chest.getByText('Guarded', { exact: true })).toBeVisible();
     const take = chest.getByRole('button', { name: 'Take', exact: true });
     await expect(take).toHaveAttribute('aria-disabled', 'true');
-    await expect(take).toHaveAccessibleDescription(/That treasure is guarded\./);
+    await expect(take).toHaveAccessibleDescription(/ Guarded$/);
     await expect(chest.getByRole('button', { name: /^More for/ })).toHaveCount(0);
     await sam.page.screenshot({ path: `${SCREENS_DIR}/explore-guarded.png` });
 
@@ -1506,7 +1506,7 @@ test.describe('fleeing through a door, waking a sleeper, and fighting', () => {
       await expect(encounterPanel(sam.page)).toHaveCount(0, { timeout: 30_000 });
       // The player sees it twice: the scene panel says the door, now behind the party, is wedged shut, and the feed narrates the wedge.
       // On a phone the account of the chase covers the scene panel until it is closed.
-      const escaped = sam.page.getByRole('region', { name: 'Escaped' });
+      const escaped = sam.page.getByRole('region', { name: 'The party escaped' });
       if (await escaped.isVisible()) await escaped.getByRole('button', { name: 'Close' }).click();
       await openScene(sam.page);
       await expect(doorRow(scenePanel(sam.page), 'south', 'wedged shut')).toBeVisible();

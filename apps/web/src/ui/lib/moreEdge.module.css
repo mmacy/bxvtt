@@ -1,0 +1,18 @@
+/* A scrolling region fades at an edge that has more past it. `data-more` says which edges those are. */
+.fades[data-more='end'] {
+  mask-image: linear-gradient(to bottom, black calc(100% - var(--space-8)), transparent);
+}
+
+.fades[data-more='both'] {
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    black var(--space-6),
+    black calc(100% - var(--space-8)),
+    transparent
+  );
+}
+
+.fades[data-more='start'] {
+  mask-image: linear-gradient(to bottom, transparent, black var(--space-6));
+}

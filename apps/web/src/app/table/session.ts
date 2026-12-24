@@ -70,7 +70,7 @@ let namedAt = -Infinity;
 const HOLD_MS = 1500;
 let held: ReturnType<typeof setTimeout> | undefined;
 
-/** Drops the notice that waits, for a refusal that says itself what happened, as a walk's does. */
+/** Drops the notice that waits, for a refusal that says itself what happened, as a walk's does, and for an act that goes through. */
 export function dropHeldNotice(): void {
   clearTimeout(held);
 }
@@ -178,7 +178,7 @@ function openSession(tableId: string, token: string): Entry {
         table === null ? null : orderEndNotice(message.ended, table, user?.id ?? null, baseTextContext);
       if (news !== null) {
         const line = useActionLine.getState();
-        if (line.onScreen) line.setNotice(news);
+        if (line.onScreen) line.setAnswer(news);
         else toast.info(news, { id: 'order-question' });
       }
     }

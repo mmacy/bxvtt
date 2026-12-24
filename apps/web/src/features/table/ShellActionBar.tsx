@@ -78,11 +78,18 @@ function ActionLine() {
   const notice = useActionLine((s) => s.notice);
   const hint = useActionLine((s) => s.hint);
   const setNotice = useActionLine((s) => s.setNotice);
+  const answer = useActionLine((s) => s.answer);
+  const setAnswer = useActionLine((s) => s.setAnswer);
   const setOnScreen = useActionLine((s) => s.setOnScreen);
   useLayoutEffect(() => {
     setOnScreen(true);
     return () => setOnScreen(false);
   }, [setOnScreen]);
+  useEffect(() => {
+    if (answer === null) return;
+    useMapFeedback.getState().say(answer, 'answer');
+    setAnswer(null);
+  }, [answer, setAnswer]);
   useEffect(() => {
     if (message !== null) setNotice(null);
   }, [message, setNotice]);

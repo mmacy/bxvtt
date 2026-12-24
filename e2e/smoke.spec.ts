@@ -448,7 +448,7 @@ test('a referee and two players play The Toll at Crookback Bridge from table cre
       await expect(page.getByRole('main')).toContainText("Miller Aske's strongbox");
       await expect(page.getByRole('main')).toContainText(/Fallen\s*Nobody/);
     }
-    await expect(ann.page.getByText('The referee decides what comes next')).toBeVisible();
+    await expect(ann.page.getByText('The referee decides what happens next')).toBeVisible();
     await expect(ruth.page.getByRole('button', { name: /lobby/i }).first()).toBeVisible();
     await shot(sam.page, 'victory');
     await shot(ruth.page, 'victory-referee');

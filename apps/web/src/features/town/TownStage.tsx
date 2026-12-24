@@ -1,11 +1,12 @@
 import { useEffect, useRef, type ReactNode } from 'react';
-import { usePageCollapsed, usePlayerView } from '@/app';
-import { Button, usePageFits } from '@/ui';
+import { usePageCollapsed, usePlayerView, useShortcut } from '@/app';
+import { Button, useDialogOpen, usePageFits } from '@/ui';
 import { TownPeople } from '@/features/explore';
 import { LastStanding } from '@/features/table/LastStanding';
 import { Moments } from '@/features/table/Moments';
 import { useMoments } from '@/features/table/momentsStore';
 import { useRestUi } from '@/features/rest';
+import { TownExchange } from './ExchangeDialog';
 import { useHomecoming } from './homecoming';
 import { useDraftUpkeep, useShareOpenPlace, useTownServices } from './hooks';
 import { Masthead } from './Masthead';
@@ -34,6 +35,8 @@ const PAGES: Record<Exclude<TownSection, 'square'>, ReactNode> = {
  */
 function moveFocus(stage: HTMLElement, section: TownSection, card: number | null, settling: boolean) {
   if (section !== 'square') {
+    // A page starts at its top, however far down the square was scrolled.
+    stage.scrollTop = 0;
     const settleHeading = settling ? stage.querySelector<HTMLElement>('[data-town-settle] h2') : null;
     if (settleHeading !== null) settleHeading.tabIndex = -1;
     const heading =
@@ -116,11 +119,49 @@ export function TownStage() {
     return () => useMoments.getState().closeLevels(returnSeq);
   }, [returnSeq]);
 
+  const onPage = section !== 'square';
+  const goBack = () => {
+    if (selling) {
+      backToSettle.current = true;
+      returnToSettle();
+      return;
+    }
+    returnCard.current = originCard;
+    setSection('square');
+  };
+  const backLabel = selling ? 'Back to retainers' : 'Back to the town square';
+  // The rest card lies over the page, so Escape closes it before it leaves the page.
+  const restOpen = useRestUi((s) => s.card !== null);
+  const dialogOpen = useDialogOpen();
+  useShortcut({
+    id: 'town.back',
+    keys: 'escape',
+    label: backLabel,
+    group: 'Town',
+    enabled: onPage && !restOpen,
+    run: () => {
+      if (!dialogOpen) goBack();
+    },
+  });
+
   if (view === null) return null;
 
   return (
-    <div ref={stageRef} className={styles.stage}>
+    <div
+      ref={stageRef}
+      className={styles.stage}
+      onKeyDown={(event) => {
+        // The shortcut leaves a field alone, because Escape empties a search. A field with nothing to empty lets go.
+        if (event.key !== 'Escape' || event.defaultPrevented || !onPage || restOpen) return;
+        const field = event.target;
+        if (field instanceof HTMLInputElement && field.type === 'search' && field.value !== '') return;
+        if (!event.currentTarget.contains(field as Node)) return;
+        event.preventDefault();
+        goBack();
+      }}
+    >
       <TownShortcuts />
+      <TownExchange />
       <Masthead
         townName={pageShown ? null : view.town_name}
         townDescription={townText(view.town_description, view.town_services)}
@@ -145,17 +186,9 @@ export function TownStage() {
               variant="ghost"
               size="sm"
               icon="arrow-left"
-              aria-label={selling ? 'Back to retainers' : 'Back to the town square'}
+              aria-label={backLabel}
               data-town-return=""
-              onClick={() => {
-                if (selling) {
-                  backToSettle.current = true;
-                  returnToSettle();
-                  return;
-                }
-                returnCard.current = originCard;
-                setSection('square');
-              }}
+              onClick={goBack}
             >
               {selling ? 'Retainers' : 'Town square'}
             </Button>

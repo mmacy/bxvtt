@@ -69,7 +69,7 @@ A new character arrives with coin and no gear.
 2. Enter a name, and choose a class and an alignment. A class that the scores don't allow is off, with the reason. Some classes also ask for a spell, and some scores allow a trade of points or extra languages.
 3. Select **Add to party**. You play the new character.
 
-Each roll takes time in the game. The scores wait in town for the whole party: your friends see the same ones, and anyone can use them. **Roll again** replaces them for everyone, and you choose a class again.
+Each roll takes a day in the game. The scores wait in town for the whole party: your friends see the same ones, and anyone can use them. **Roll again** replaces them for everyone, and you choose a class again.
 
 ## Leave a character in town
 

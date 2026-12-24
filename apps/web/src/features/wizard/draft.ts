@@ -416,7 +416,7 @@ export function saveDraft(
 
 /** The name of each step, which heads it. */
 export const STEP_LABELS: Record<StepId, string> = {
-  roll: 'Roll abilities',
+  roll: 'Ability scores',
   class: 'Choose a class',
   adjust: 'Adjust scores',
   identity: 'Alignment and languages',

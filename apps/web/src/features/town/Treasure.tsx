@@ -1,6 +1,6 @@
 /** The treasure buyers: every gem and piece of jewellery in the party, with its value, to sell in one go. */
 import { describeEvents, formatCoins, formatGold, joinList } from '@bxvtt/shared/text';
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import {
   canSendCommand,
   PersonToken,
@@ -68,12 +68,13 @@ export function Treasure() {
         .filter((holder) => holder.valuables.length > 0),
     [party, permissions],
   );
-  // The viewer sells what the members they order carry. When that is nobody, every row reads as it would for them.
+  // The viewer sells what the members they order carry. When that is nobody, the notice at the top says why, once.
   const open = holders.filter((holder) => holder.refusal === null);
   const sellers = open.length > 0 ? open : holders;
   const allowed = open.length > 0;
   const explanation = allowed ? '' : (holders[0]?.refusal ?? '');
   const unsaid = useUnsaidReason(explanation);
+  const explanationId = useId();
   const all = sellers.flatMap((holder) => holder.valuables);
   const live = new Set(all.map((valuable) => valuable.instanceId));
   const chosen = all.filter((valuable) => picked.has(valuable.instanceId) && live.has(valuable.instanceId));
@@ -113,7 +114,11 @@ export function Treasure() {
     <div ref={rescue} className={styles.treasure}>
       <PlaceHeader icon="gem" title={title} />
 
-      {unsaid !== null && <Banner tone="info">{unsaid}</Banner>}
+      {unsaid !== null && (
+        <div id={explanationId}>
+          <Banner tone="info">{unsaid}</Banner>
+        </div>
+      )}
 
       {outcome !== null && (
         <Banner
@@ -154,7 +159,7 @@ export function Treasure() {
                     <Button
                       size="sm"
                       variant="ghost"
-                      disabled={refusal !== null}
+                      disabled={holder.refusal !== null}
                       disabledReason={refusal}
                       onClick={() =>
                         setPicked((previous) => {
@@ -177,8 +182,8 @@ export function Treasure() {
                         <span className={styles.piece}>
                           <Checkbox
                             label={valuable.name}
-                            checked={picked.has(valuable.instanceId) && refusal === null}
-                            disabled={refusal !== null}
+                            checked={picked.has(valuable.instanceId) && holder.refusal === null}
+                            disabled={holder.refusal !== null}
                             onCheckedChange={(on) => toggle(valuable.instanceId, on)}
                           />
                           {rejections[valuable.instanceId]?.some(({ code }) => code === STILL_NEEDED) ===
@@ -220,7 +225,10 @@ export function Treasure() {
                   icon="coins"
                   loading={pending}
                   disabled={chosen.length === 0 || !allowed}
-                  disabledReason={allowed ? 'Select something to sell.' : explanation}
+                  disabledReason={
+                    allowed ? 'Select something to sell.' : unsaid === null ? explanation : null
+                  }
+                  disabledBy={explanationId}
                   onClick={() => void sell(chosen)}
                 >
                   Sell selected
@@ -229,7 +237,8 @@ export function Treasure() {
                   variant="secondary"
                   loading={pending}
                   disabled={all.length === 0 || !allowed}
-                  disabledReason={explanation}
+                  disabledReason={unsaid === null ? explanation : null}
+                  disabledBy={explanationId}
                   onClick={() => void sell(all)}
                 >
                   Sell everything
