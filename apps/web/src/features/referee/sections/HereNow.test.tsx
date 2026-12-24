@@ -21,6 +21,13 @@ let games = 0;
 const HOOKS = bell.payload.hooks;
 const FIRST_HOOK = HOOKS[0] ?? '';
 
+/** Leaves the town one line of the author's under **Services**, with no named place and nobody to talk to. */
+const withLinesAlone = (adventure: Adventure) => {
+  adventure.town.services = ['A cooper who mends casks', ' '];
+  adventure.town.offered_services = [];
+  adventure.town.features = [];
+};
+
 /** The Drowned Bell, changed by `edit`, with Now drawn for a referee in town or in the dungeon. */
 function renderNow(
   where: 'town' | 'exploring' | 'battle',
@@ -126,27 +133,56 @@ function fakeLayout() {
 const lines = (count: number, what = 'text') =>
   Array.from({ length: count }, (_, index) => `Line ${index + 1} of the ${what}.`).join('\n');
 
+/** The slip with the town's own text, which comes before the slips of its people and places. */
+const slipNow = () => screen.getAllByRole('group', { name: 'Players read' })[0] as HTMLElement;
+const townSlip = async () => {
+  await screen.findAllByRole('group', { name: 'Players read' });
+  return slipNow();
+};
+
 describe('Now in town', () => {
-  it('starts with the town’s text, then its notes, the hooks, and the services, with no heading for the town', async () => {
+  it('starts with the town’s text, then its notes, the hooks, the people, and the services, with no heading for the town', async () => {
     renderNow('town');
-    const slip = await screen.findByRole('group', { name: 'Players read' });
+    const slip = await townSlip();
     expect(slip).toHaveTextContent(bell.payload.town.description.slice(0, 40));
     const notes = screen.getByRole('region', { name: 'Referee notes' });
     const hooks = screen.getByRole('region', { name: 'Hooks' });
+    const people = screen.getByRole('region', { name: 'People and places' });
     const services = screen.getByRole('region', { name: 'Services' });
-    expect(inOrder(slip, notes, hooks, services)).toBe(true);
+    expect(inOrder(slip, notes, hooks, people, services)).toBe(true);
     // The status strip names the town and says the party is there, so Now repeats neither.
     expect(screen.queryByRole('heading', { name: bell.payload.town.name })).toBeNull();
     expect(screen.queryByText(/The party is in town/)).toBeNull();
     // Each block's heading is one level under the tab's title.
-    for (const name of ['Referee notes', 'Hooks', 'Services'])
+    for (const name of ['Referee notes', 'Hooks', 'People and places', 'Services'])
       expect(screen.getByRole('heading', { level: 3, name })).toBeInTheDocument();
     expect(screen.queryByText('Rumours and hooks')).toBeNull();
+  });
+
+  it('lists each named place with its kind and its text, then the author’s own lines, and the people with their notes', async () => {
+    renderNow('town', {
+      edit: (adventure) => {
+        adventure.town.services = ['A cooper who mends casks'];
+        for (const feature of adventure.town.features) feature.referee_notes = 'Wat is Nell’s father.';
+      },
+    });
+    const services = await screen.findByRole('region', { name: 'Services' });
+    const items = within(services).getAllByRole('listitem');
+    expect(items).toHaveLength(bell.payload.town.offered_services.length + 1);
+    expect(items[0]).toHaveTextContent(/^Ostler's storeOutfitterThe only shop on the street\./);
+    expect(within(items[0] as HTMLElement).getByRole('group', { name: 'Players read' })).toBeVisible();
+    expect(items.at(-1)).toHaveTextContent('A cooper who mends casks');
+    const people = screen.getByRole('region', { name: 'People and places' });
+    expect(within(people).getByRole('group', { name: 'Players read' })).toHaveTextContent(/^Wat Tarrow/);
+    expect(within(people).getByRole('group', { name: 'Referee notes' })).toHaveTextContent(
+      'Wat is Nell’s father.',
+    );
   });
 
   it('shows nothing for a text that is empty or only whitespace', async () => {
     renderNow('town', {
       edit: (adventure) => {
+        withLinesAlone(adventure);
         adventure.town.description = '  \n ';
         adventure.town.referee_notes = '';
         adventure.hooks = [' ', ''];
@@ -155,7 +191,8 @@ describe('Now in town', () => {
       },
     });
     // The services stay, so the tab has drawn once the adventure is in.
-    await screen.findByRole('region', { name: 'Services' });
+    const services = await screen.findByRole('region', { name: 'Services' });
+    expect(within(services).getAllByRole('listitem')).toHaveLength(1);
     expect(screen.queryByRole('group', { name: 'Players read' })).toBeNull();
     expect(screen.queryByRole('region', { name: 'Referee notes' })).toBeNull();
     expect(screen.queryByRole('region', { name: 'Hooks' })).toBeNull();
@@ -187,7 +224,7 @@ describe('the clamps in town', () => {
 
   it('clamps the town’s text and its notes to eight lines each', async () => {
     renderNow('town', { edit: longTown });
-    const slip = await screen.findByRole('group', { name: 'Players read' });
+    const slip = await townSlip();
     expect(within(slip).getByRole('button', { name: 'Show more' })).toBeInTheDocument();
     const notes = screen.getByRole('region', { name: 'Referee notes' });
     expect(within(notes).getByRole('button', { name: 'Show more' })).toBeInTheDocument();
@@ -199,29 +236,29 @@ describe('the clamps in town', () => {
 
   it('keeps the town’s text open while the party stays in town, and closes it when the party leaves', async () => {
     const { user, store, rerender } = renderNow('town', { edit: longTown });
-    const slip = await screen.findByRole('group', { name: 'Players read' });
+    const slip = await townSlip();
     await user.click(within(slip).getByRole('button', { name: 'Show more' }));
     // Another tab replaces Now, and Now comes back as a new component.
     rerender(<p>Another tab</p>);
     rerender(<Now key="again" />);
-    const again = await screen.findByRole('group', { name: 'Players read' });
+    const again = await townSlip();
     expect(within(again).getByRole('button', { name: 'Show less' })).toHaveAttribute('aria-expanded', 'true');
 
     moveTo(store, { kind: 'dungeon', dungeon_id: 'priory', level_number: 1, position: [14, 22] });
     moveTo(store, { kind: 'town', dungeon_id: null, level_number: null, position: null });
-    const back = screen.getByRole('group', { name: 'Players read' });
+    const back = slipNow();
     expect(within(back).getByRole('button', { name: 'Show more' })).toHaveAttribute('aria-expanded', 'false');
   });
 
   it('starts the town’s text clamped again in a new game or a restored save, which is a new session', async () => {
     const { user, store } = renderNow('town', { edit: longTown });
-    const slip = await screen.findByRole('group', { name: 'Players read' });
+    const slip = await townSlip();
     await user.click(within(slip).getByRole('button', { name: 'Show more' }));
     act(() => {
       store.setState((state) => (state.game ? { game: { ...state.game, session_id: 'restored' } } : {}));
     });
     // The new session loads its adventure again before Now draws the town.
-    const again = await screen.findByRole('group', { name: 'Players read' });
+    const again = await townSlip();
     expect(within(again).getByRole('button', { name: 'Show more' })).toHaveAttribute(
       'aria-expanded',
       'false',
@@ -237,7 +274,7 @@ describe('the clamps in town', () => {
     const again = await screen.findByRole('region', { name: 'Referee notes' });
     expect(within(again).getByRole('button', { name: 'Show less' })).toHaveAttribute('aria-expanded', 'true');
     // The town's text for the players stays as it was.
-    const slip = screen.getByRole('group', { name: 'Players read' });
+    const slip = slipNow();
     expect(within(slip).getByRole('button', { name: 'Show more' })).toHaveAttribute('aria-expanded', 'false');
 
     moveTo(store, { kind: 'dungeon', dungeon_id: 'priory', level_number: 1, position: [14, 22] });

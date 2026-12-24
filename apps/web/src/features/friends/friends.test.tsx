@@ -332,6 +332,37 @@ describe('the result of what a friend did', () => {
     );
     expect(statusLine(container)).toHaveTextContent('Ruth: The party gets away from the monsters.');
   });
+
+  it('is what a use did, and not what it cost', () => {
+    const { snapshot, ruth } = game();
+    const { container, store } = play(snapshot);
+    const events = [
+      {
+        event_type: 'items_removed',
+        code: 'session.items.removed',
+        visibility: 'player',
+        character_id: 'character-0001',
+        item_ids: ['rations_standard'],
+        coins: { pp: 0, gp: 0, ep: 0, sp: 0, cp: 0 },
+        coins_gp_value: 0,
+      },
+      {
+        event_type: 'feature_used',
+        code: 'exploration.feature.used',
+        visibility: 'player',
+        character_id: 'character-0001',
+        label: 'Trade a loaf',
+        narrative: 'He points north.',
+      },
+    ] as unknown as GameEntry['events'];
+    const use = entry(1, ruth, {
+      command_type: 'use_feature',
+      session_id: snapshot.game?.session_id,
+      events,
+    });
+    act(() => store.setState({ feed: [use] }));
+    expect(statusLine(container)).toHaveTextContent('Ruth: He points north.');
+  });
 });
 
 describe('what a friend did', () => {

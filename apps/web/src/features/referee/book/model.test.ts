@@ -56,11 +56,17 @@ describe('buildBook', () => {
       description: '',
       referee_notes: '',
       services: ['Moneychanger'],
+      offered_services: [],
+      features: [],
       retainers: null,
     };
     expect(buildBook(variant({ town })).pages.map((page) => page.id)).toContain('town');
     const bare = { ...town, services: [] };
     expect(buildBook(variant({ town: bare })).pages.map((page) => page.id)).not.toContain('town');
+    for (const only of ['offered_services', 'features'] as const) {
+      const one = { ...bare, [only]: drownedBell.town[only] };
+      expect(buildBook(variant({ town: one })).pages.map((page) => page.id)).toContain('town');
+    }
     const hiring = { ...bare, retainers: drownedBell.town.retainers };
     expect(buildBook(variant({ town: hiring })).pages.map((page) => page.id)).toContain('town');
   });
@@ -78,7 +84,15 @@ describe('buildBook', () => {
   });
 
   it('leaves out a town with nothing written for it', () => {
-    const town = { ...drownedBell.town, description: '', referee_notes: '', services: [], retainers: null };
+    const town = {
+      ...drownedBell.town,
+      description: '',
+      referee_notes: '',
+      services: [],
+      offered_services: [],
+      features: [],
+      retainers: null,
+    };
     expect(buildBook(variant({ town })).pages.map((page) => page.id)).not.toContain('town');
   });
 

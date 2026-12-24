@@ -77,7 +77,7 @@ test.describe('resilience', () => {
     await expect(scenePanel(sam.page).getByRole('heading', { name: 'Hollin Ferry', level: 2 })).toBeVisible({
       timeout: 20_000,
     });
-    await sam.page.getByRole('button', { name: 'Buy at Outfitter' }).click();
+    await sam.page.getByRole('button', { name: "Buy at Ostler's store" }).click();
     await reload(sam.page);
     await expect(scenePanel(sam.page).getByRole('heading', { name: 'Hollin Ferry', level: 2 })).toBeVisible();
     await expect(modeBadge(sam.page, 'In town')).toBeVisible();

@@ -87,8 +87,12 @@ export function announcementFor(
         .filter((line) => !(options.mapShown && line.place !== undefined && line.place.kind !== 'town'));
       if (lines.length === 0) return null;
       // The rounds of a chase say the same thing until something changes, and once is enough to hear.
-      const texts = lines.map((line) => line.text).filter((text, index, all) => text !== all[index - 1]);
-      return clip(texts.join(' '));
+      const text = lines
+        .map((line) => line.text)
+        .filter((each, index, all) => each !== all[index - 1])
+        .join(' ');
+      // What a use did is in its author's words, which can be long, so they are read to the end.
+      return entry.command_type === 'use_feature' ? text : clip(text);
     }
   }
 }
@@ -106,7 +110,10 @@ export function storyLine(entry: GameEntry, ctx: TextContext): string | null {
   );
   // Running on in a chase tells how far it came, not how its first round went.
   if (isRunningOn(entry)) return lines.findLast((line) => line.eventType === 'pursuit')?.text ?? null;
-  return (lines.find((line) => line.weight !== 'minor') ?? lines[0])?.text ?? null;
+  // What a use cost comes before what it did, and the friends read what it did.
+  const told =
+    entry.command_type === 'use_feature' ? lines.filter((line) => line.eventType !== 'items_removed') : lines;
+  return (told.find((line) => line.weight !== 'minor') ?? told[0] ?? lines[0])?.text ?? null;
 }
 
 /**

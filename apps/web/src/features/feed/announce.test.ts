@@ -107,6 +107,19 @@ describe('announcing arrivals', () => {
     expect(announcementFor(moved([entered('dungeon'), journal, level]), options)).toBeNull();
   });
 
+  it('reads what a use did to the end, however long its author wrote it', () => {
+    const narrative = `${'He talks on. '.repeat(30)}The stair is under the altar.`;
+    const used = {
+      event_type: 'feature_used',
+      code: 'exploration.feature.used',
+      visibility: 'player',
+      character_id: 'character-0001',
+      label: 'Hear him out',
+      narrative,
+    };
+    expect(announcementFor({ ...moved([used]), command_type: 'use_feature' }, options)).toBe(narrative);
+  });
+
   it('leaves a companion who joins to the card on the stage, except in a fight', () => {
     const joins = {
       event_type: 'member_added',

@@ -1406,11 +1406,13 @@ test.describe('choosing an action (R-7, R-8, R-9)', () => {
 test.describe('the label row under the track (spec 217, D-1 and D-2)', () => {
   /** The gaps, in pixels, between each pair of neighbouring labels the row shows. */
   const labelGaps = async (track: Locator) => {
-    const boxes: Array<{ text: string; x: number; width: number }> = [];
-    for (const label of await track.locator('[class*="_labels_"] > span').all()) {
-      const box = await label.boundingBox();
-      if (box && box.width > 0) boxes.push({ text: (await label.innerText()).trim(), ...box });
-    }
+    // One read of the whole row: a label can leave while the row settles, and `boundingBox` would wait for it.
+    const boxes = await track.locator('[class*="_labels_"] > span').evaluateAll((labels) =>
+      labels.flatMap((label) => {
+        const { x, width } = label.getBoundingClientRect();
+        return width > 0 ? [{ text: (label as HTMLElement).innerText.trim(), x, width }] : [];
+      }),
+    );
     boxes.sort((a, b) => a.x - b.x);
     return boxes.slice(1).map((box, index) => {
       const before = boxes[index];

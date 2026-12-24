@@ -90,11 +90,70 @@
     "town": {
       "name": "Wethercote",
       "description": "A market village of stone barns and sheep pens at the foot of the Kingsway. Since the bandits took the bridge, no carts have come up from the lowlands, and prices in the market have doubled.",
-      "services": [
-        "Hob Tanner's smithy: weapons, armour, and gear",
-        "Wayside shrine of the Shepherd: healing, cures, and raise dead, all at high prices",
-        "Old Nan Colley, gem buyer: buys gems and jewellery",
-        "The Drover's Rest: beds and supper"
+      "services": [],
+      "offered_services": [
+        {
+          "kind": "outfitter",
+          "name": "Hob Tanner's smithy",
+          "description": "A forge beside the market, hung with blades and mail. Hob keeps rope, packs, and lamp oil in the lean-to."
+        },
+        {
+          "kind": "temple",
+          "name": "The wayside shrine of the Shepherd",
+          "description": "A stone hut beside the Kingsway, with a crook carved over its door. The shrine heals at a high price."
+        },
+        {
+          "kind": "treasure_buyer",
+          "name": "Old Nan Colley, gem buyer",
+          "description": "A kitchen table, a lens on a string, and a crock of coin on the shelf above."
+        },
+        {
+          "kind": "money_changer",
+          "name": "The wool hall",
+          "description": "Fleeces wait in the loft for carts that don't come. Below, the tally clerk changes coin at the wool scales."
+        },
+        {
+          "kind": "hiring_hall",
+          "name": "The Drover's Rest",
+          "description": "Beds, supper, and a board by the door for work wanted. The landlord charges to chalk a notice on it."
+        }
+      ],
+      "features": [
+        {
+          "id": "miller_aske",
+          "kind": "custom",
+          "description": "Miller Aske has a seat by the door of the Drover's Rest, and a story for anyone who will listen.",
+          "referee_notes": "",
+          "cell": null,
+          "item_ids": [],
+          "magic_item_ids": [],
+          "coins": {
+            "pp": 0,
+            "gp": 0,
+            "ep": 0,
+            "sp": 0,
+            "cp": 0
+          },
+          "valuables": [],
+          "trap": null,
+          "use": {
+            "id": "hear_story",
+            "label": "Hear the miller out",
+            "turns": 0,
+            "narrative": {
+              "refusal": "",
+              "success": "\"One gold a head, to cross a bridge I have crossed all my life. I said no,\" says the miller. \"They put my cart in the river and carried my strongbox up into the tower. A little man with inky fingers wrote it all in a book, as if it were honest trade.\"",
+              "fired": "",
+              "offer": "",
+              "progress": "",
+              "completion": "",
+              "failure": "",
+              "journal": "",
+              "guidance": "",
+              "speaker": ""
+            }
+          }
+        }
       ],
       "referee_notes": "Reeve Odo Pell runs Wethercote. Miller Aske, whose strongbox the bandits took, drinks every evening at the Drover's Rest and tells anyone who will listen.\n\nTwo people here will go to the bridge for pay: Wilf Garth and Hester Lorne. Both answer the first time the party looks for retainers.\n\nWhat the village knows:\n- The bandits came three weeks ago, after the old toll keeper died and the tower stood empty.\n- Their captain is a woman called Mag Corrie, who used to guard wool caravans.\n- The toll is a gold piece a head, and anyone who argues goes in the river.\n- A goat path climbs down from the road to a beach under the west end of the bridge.",
       "travel_turns": {
@@ -1434,7 +1493,8 @@
                   "alignment": null,
                   "aware": false,
                   "stance": "indifferent",
-                  "hoard": false
+                  "hoard": false,
+                  "description": "The clerk does not look up from his column of figures. The bandit at his shoulder watches your hands."
                 },
                 "features": [
                   {
@@ -1475,6 +1535,84 @@
                       },
                       "affects": "triggerer"
                     }
+                  },
+                  {
+                    "id": "open_ledger",
+                    "kind": "custom",
+                    "description": "A ledger lies open on the desk, beside a brass tray worn bright by coins.",
+                    "referee_notes": "",
+                    "cell": null,
+                    "item_ids": [],
+                    "magic_item_ids": [],
+                    "coins": {
+                      "pp": 0,
+                      "gp": 0,
+                      "ep": 0,
+                      "sp": 0,
+                      "cp": 0
+                    },
+                    "valuables": [],
+                    "trap": null,
+                    "uses": [
+                      {
+                        "id": "read_ledger",
+                        "label": "Read the open ledger",
+                        "turns": 0,
+                        "narrative": {
+                          "refusal": "",
+                          "success": "Each line gives a date, a name, a trade, and one gold. Three weeks back, one line runs longer: \"Aske, miller, refused. Cart in river, box to the captain.\"",
+                          "fired": "",
+                          "offer": "",
+                          "progress": "",
+                          "completion": "",
+                          "failure": "",
+                          "journal": "",
+                          "guidance": "",
+                          "speaker": ""
+                        }
+                      },
+                      {
+                        "id": "pay_clerk",
+                        "label": "Pay the clerk to talk",
+                        "turns": 0,
+                        "price": {
+                          "value_cp": 1000
+                        },
+                        "shown_when": [
+                          {
+                            "condition_type": "keyed_group",
+                            "dungeon_id": "bridge",
+                            "level_number": 1,
+                            "area_id": "counting_room",
+                            "state": "calm"
+                          },
+                          {
+                            "condition_type": "flag_equals",
+                            "key": "bridge.captain",
+                            "value": "beaten",
+                            "negate": true
+                          },
+                          {
+                            "condition_type": "flag_equals",
+                            "key": "bridge.clerk",
+                            "value": "beaten",
+                            "negate": true
+                          }
+                        ],
+                        "narrative": {
+                          "refusal": "",
+                          "success": "The clerk counts the coins into his tray before he says a word. \"Up the ladder. Her bodyguard will not stop while he can stand. If she offers you terms, she is lying.\"",
+                          "fired": "",
+                          "offer": "",
+                          "progress": "",
+                          "completion": "",
+                          "failure": "",
+                          "journal": "",
+                          "guidance": "",
+                          "speaker": ""
+                        }
+                      }
+                    ]
                   }
                 ],
                 "trap": null,
@@ -2325,7 +2463,9 @@
                         "transition": null,
                         "manual": null
                       },
-                      "affects": "triggerer"
+                      "affects": "triggerer",
+                      "sprung_text": "The wire pulls taut, a bowstring snaps behind the bundle, and iron hisses out of the crack.",
+                      "found_text": "The wire runs back to a small crossbow wedged in the crack and aimed at whoever opens the bundle."
                     }
                   }
                 ],
@@ -2961,6 +3101,35 @@
           "completion": "",
           "failure": "",
           "journal": "Mag Corrie is beaten, and word of it runs along the bridge faster than you can walk.",
+          "guidance": "",
+          "speaker": ""
+        }
+      },
+      {
+        "id": "clerk_falls",
+        "when": {
+          "pattern_type": "monster_defeated",
+          "template_id": "toll_clerk"
+        },
+        "conditions": [],
+        "repeatable": false,
+        "consequences": [
+          {
+            "command_type": "set_flag",
+            "source": null,
+            "key": "bridge.clerk",
+            "value": "beaten"
+          }
+        ],
+        "narrative": {
+          "refusal": "",
+          "success": "",
+          "fired": "",
+          "offer": "",
+          "progress": "",
+          "completion": "",
+          "failure": "",
+          "journal": "",
           "guidance": "",
           "speaker": ""
         }

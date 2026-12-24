@@ -85,7 +85,7 @@ Each dungeon level starts as an ASCII grid where each character represents one 1
 - Adjacent cells with the **same** character connect via open edges, while adjacent cells with **different** characters are separated by walls.
 - Characters registered with `area()` become keyed dungeon rooms; any other non-rock character becomes an unkeyed corridor cell.
 - Helper methods (`open()`, `wall()`, `door()`, `join()`, `feature()`, and `transition()`) carve doors, secret passages, treasure caches, traps, stairs, trapdoors, and chutes by `(x, y)` coordinates and cardinal direction (`north`, `east`, `south`, `west`).
-- Document helpers (`coins`, `valuable`, `monsters`, `wanderingTable`, `trap`, `gate`, `hasItem`, `flagEquals`, `narrative`, `section`, `npc`, `faction`, `character`, `candidate`, `retainers`, `prose`, and `envelope`) assemble the complete `osrlib` schema v5 envelope.
+- Document helpers (`coins`, `valuable`, `monsters`, `wanderingTable`, `trap`, `featureUse`, `gate`, `hasItem`, `flagEquals`, `keyedGroup`, `narrative`, `section`, `npc`, `faction`, `character`, `candidate`, `retainers`, `prose`, and `envelope`) assemble the complete `osrlib` schema v5 envelope.
 
 ### Design tips for multiplayer fog of war
 

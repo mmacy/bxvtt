@@ -68,7 +68,7 @@ The module's pages follow the adventure's order:
 2. Each of the author's sections, under its title, or under its kind, such as **Background** or **Getting there**, when it has no title.
 3. **NPCs and factions:** Each entry with an **NPC** or **Faction** badge and its notes.
 4. **Companions:** The characters who can join the party, each with their class, gear, and share of experience, and whatever else the author set. A badge such as **Seen as a normal human** names the class the players see. **NPC entry** opens the author's notes about them, when **NPCs and factions** has an entry with the same name.
-5. The town, with its text, its **Referee notes**, its **Services**, and its **People for hire**: what each one asks, what looking for retainers costs, and how many other people a search finds.
+5. The town, with its text, its **Referee notes**, its **People and places**, its **Services**, and its **People for hire**: what each one asks, what looking for retainers costs, and how many other people a search finds.
 6. Each dungeon, and under it each level. A level's page shows its text, its **Referee notes**, its wandering monster table, its **Narration notes** (closed until you open them), and its **Rooms**, each under its key number. The links under **Rooms** jump to each room on the page. During play, each room also has **Show in adventure key**, which closes the module, opens the room in the referee panel's **Key** tab, and moves focus to the room.
 
 A page with no text is left out of the module, but each dungeon keeps its page so that its levels have a place in the contents. The contents list every page, with the levels under their dungeon and each level's number of rooms after its name, and the names under **NPCs and factions** and **Companions** while that page is open. The contents sit beside the page when the module is at least 656 pixels wide, and on a narrower module they open from the **Contents** button. Each page ends with links to the previous and next page.
@@ -77,7 +77,7 @@ A page with no text is left out of the module, but each dungeon keeps its page s
 
 ### Find in the adventure module
 
-Type in **Find in this adventure** to list the pages, rooms, NPCs, and factions where every word you type matches, ignoring capitals and accents. A room also matches by its ID. The list shows pages and entries whose name matches first, then NPCs and factions, then the rest in the order of the contents, and shows a count of all of them above the first 50. Use the arrow keys to move through the list, and press `Enter` to open the one you chose. The module opens at that entry, with every match on the page marked and a count such as "2 of 5 on this page". Select **Previous match** or **Next match** beside the count, or press `Enter` or `Shift+Enter` in the find field, to move between the matches. Typing again shows the list again. Press `Esc` or select **Clear** to clear the find and return to the find field, and press `Esc` again to close the module. The find also covers the town's services and the rows of a level's own wandering monster table.
+Type in **Find in this adventure** to list the pages, rooms, NPCs, and factions where every word you type matches, ignoring capitals and accents. A room also matches by its ID. The list shows pages and entries whose name matches first, then NPCs and factions, then the rest in the order of the contents, and shows a count of all of them above the first 50. Use the arrow keys to move through the list, and press `Enter` to open the one you chose. The module opens at that entry, with every match on the page marked and a count such as "2 of 5 on this page". Select **Previous match** or **Next match** beside the count, or press `Enter` or `Shift+Enter` in the find field, to move between the matches. Typing again shows the list again. Press `Esc` or select **Clear** to clear the find and return to the find field, and press `Esc` again to close the module. The find also covers the town's people, places, and services, and the rows of a level's own wandering monster table.
 
 ### Place the adventure module beside the map
 
@@ -140,7 +140,8 @@ While the party is in town, the status strip shows the town's name and **In town
 3. **Hooks**: the adventure's reasons for the party to go, which players don't see until you give them one. See [Add a hook to the journal](#add-a-hook-to-the-journal).
 4. **People for hire**: everyone the adventure offers for hire and everyone else a search found. A badge says **Found**, **Not found**, **In the party**, or **Gone**. Someone is gone when they left the party or took offence at an offer. Open someone the party found to read their ability scores, hit points, and gear, and whose offers they refused. Under the list are the reputations and the ill will that make hiring harder.
 5. **Companions**: the adventure's characters who can join the party, each with **Add companion** or a badge that says they joined or left.
-6. **Services**: the town's services as the adventure lists them.
+6. **People and places**: the people to talk to and the things to use in town, each with its text for the players and its **Referee notes**.
+7. **Services**: each place the adventure names, with a badge for its kind, such as **Temple**, and its text for the players. Any other services the adventure lists are under the places.
 
 A part with no text doesn't show.
 

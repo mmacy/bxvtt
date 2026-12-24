@@ -10,7 +10,7 @@ import { PlayerTextSlip, RefereeNotesBlock, type FindTerms, type NotesMarker } f
 import { HookActions } from '../sections/Hooks';
 import { WanderingBlock } from '../sections/Wandering';
 import type { RefereeData } from '../useReferee';
-import type { AreaSpec } from '../model/adventure';
+import { namedPlaces, townPeople, type Adventure, type AreaSpec } from '../model/adventure';
 import { list, text, written } from './offered';
 import { roomName, roomNameAfterKey } from '@bxvtt/shared/text';
 import { entryId, featureLabel, headingId, neighbours, type Book, type BookPage } from './model';
@@ -410,6 +410,77 @@ function Level({
   );
 }
 
+/** The people and things in town, each with what the players read and the referee's notes. */
+function TownPeople({ town, terms }: { town: Adventure['town']; terms: FindTerms }) {
+  const people = townPeople(town);
+  if (people.length === 0) return null;
+  return (
+    <section aria-labelledby="book-town-people">
+      <h3 id="book-town-people" className={styles.blockTitle}>
+        People and places
+      </h3>
+      <div className={styles.blocks}>
+        {people.map((feature) => (
+          <div key={feature.id} className={styles.feature}>
+            <OwnedSlip
+              owner={`person:${feature.id}:description`}
+              text={text(feature.description)}
+              terms={terms}
+            />
+            <OwnedNotes
+              owner={`person:${feature.id}:notes`}
+              text={text(feature.referee_notes)}
+              terms={terms}
+              marker="label"
+            />
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+/** The places in town that the adventure names, each with its kind, and then the author's own lines about services. */
+function TownServices({ town, terms }: { town: Adventure['town']; terms: FindTerms }) {
+  const places = namedPlaces(town);
+  const lines = list(town.services).filter(written);
+  if (places.length === 0 && lines.length === 0) return null;
+  return (
+    <section aria-labelledby="book-services">
+      <h3 id="book-services" className={styles.blockTitle}>
+        Services
+      </h3>
+      {places.length > 0 && (
+        <div className={styles.blocks}>
+          {places.map((place, index) => (
+            // Two places can share a name, so the list is keyed by position.
+            <div key={index} className={styles.feature}>
+              <div className={styles.placeHead}>
+                <h4 className={styles.subTitle}>
+                  <OwnedText owner={`place:${index}:name`} text={place.name} terms={terms} />
+                </h4>
+                <Badge tone="neutral">
+                  <OwnedText owner={`place:${index}:kind`} text={place.title} terms={terms} />
+                </Badge>
+              </div>
+              <OwnedSlip owner={`place:${index}:description`} text={place.description} terms={terms} />
+            </div>
+          ))}
+        </div>
+      )}
+      {lines.length > 0 && (
+        <ul className={styles.list}>
+          {lines.map((line, index) => (
+            <li key={index}>
+              <OwnedText owner={`service:${index}`} text={line} terms={terms} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 /** One page of the module, with its title, its content, and the links to its neighbours. */
 export function BookPageView({ book, page, terms, data, onGo, onJump, onShowInKey }: PageProps) {
   const { adventure } = book;
@@ -437,7 +508,6 @@ export function BookPageView({ book, page, terms, data, onGo, onJump, onShowInKe
       break;
     case 'town': {
       const retainers = adventure.town.retainers ?? null;
-      const services = list(adventure.town.services).filter(written);
       content = (
         <>
           <PlaceText
@@ -445,20 +515,8 @@ export function BookPageView({ book, page, terms, data, onGo, onJump, onShowInKe
             notes={adventure.town.referee_notes}
             terms={terms}
           />
-          {services.length > 0 && (
-            <section aria-labelledby="book-services">
-              <h3 id="book-services" className={styles.blockTitle}>
-                Services
-              </h3>
-              <ul className={styles.list}>
-                {services.map((service, index) => (
-                  <li key={index}>
-                    <OwnedText owner={`service:${index}`} text={service} terms={terms} />
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
+          <TownPeople town={adventure.town} terms={terms} />
+          <TownServices town={adventure.town} terms={terms} />
           {retainers !== null && (
             <PeopleForHire pageId={page.id} retainers={retainers} terms={terms} ctx={data.ctx} />
           )}

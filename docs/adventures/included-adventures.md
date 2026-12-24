@@ -19,17 +19,21 @@ Every bxvtt server has three adventures. You can start each one from the home pa
 | **The Toll at Crookback Bridge** | `Sample` | 4-6 characters of levels 1-2 | Wethercote and 2 levels (13 keyed areas, 2 quests, about 1 hour) |
 | **The Barrow of the Forgotten King** | `Built-in` | Not stated | Built-in barrow adventure bundled directly inside `bxapi` |
 
-Both sample adventures fill in the text fields an adventure has for the referee and the players, so you can read them as examples: referee notes on the town, the dungeon, each level, and most rooms, headed sections for the referee, NPCs and factions, and a name and a description for each dungeon and level. Each town also has two people for hire as retainers, and each adventure has a character who can join the party as a companion. The Drowned Bell's levels are the Undercroft, the Crypts, and the Drowned Belfry, and the Toll's are the Deck and the Pier.
+Both sample adventures fill in the text fields an adventure has for the referee and the players, so you can read them as examples: referee notes on the town, the dungeon, each level, and most rooms, headed sections for the referee, NPCs and factions, and a name and a description for each dungeon and level. Each town has five places of business with their own names and descriptions, a person to talk to, and two people for hire as retainers. Each adventure also has a character who can join the party as a companion, a group of calm monsters with a line of its own, a thing in their room with two uses, and traps with their own words. The Drowned Bell's levels are the Undercroft, the Crypts, and the Drowned Belfry, and the Toll's are the Deck and the Pier.
 
 ### The Drowned Bell
 
 On still nights, the people of Hollin Ferry hear a bell tolling beneath the Grey Mere from the sunken priory on Corvane's Holm, and drowned dead have begun walking the causeway. Mother Aldis at the temple wants the bell's iron tongue brought back and melted down, Reeve Tamsin Hale offers 100 gp for the head of the hobgoblin raider Gashnak One-Ear, and the priory's lost relic (the Hand of Saint Corvane) still lies somewhere below. Designed as an introductory B/X campaign, it exercises every door type, stairs, a trapdoor, a chute, secret passages, room and treasure traps, parleyable kobolds, turnable undead, and level-specific wandering monster tables.
+
+In Hollin Ferry, Wat Tarrow the eel-catcher tells what he has seen for the price of a drink, 5 sp. In the Undercroft, the Drain Folk kobolds are calm at first. While they stay calm, the party can ask them about the goblins, or trade 3 standard rations for news. Iron rations don't count.
 
 Nell Tarrow, a torchbearer, and Bram Stott, a first-level fighter, are for hire in Hollin Ferry. Every retainer checks loyalty when the party takes the Hand. Osric Penn, a pilgrim the goblins hold captive, joins the party as a companion when Gashnak dies, and leaves it when the party returns to Hollin Ferry.
 
 ### The Toll at Crookback Bridge
 
 Mag Corrie's bandits have seized the toll tower on Crookback Bridge and extort travelers crossing the gorge. Reeve Odo Pell of Wethercote wants the bandits driven off and the east portcullis raised, while Miller Aske wants his stolen strongbox recovered. Built for a single evening of play, it pits a small party against human brigands in a compact 13-area tower and bridge.
+
+In Wethercote, Miller Aske tells his story for nothing. In the counting room, the party can read the open ledger, and can pay the toll clerk 10 gp to talk while the clerk and his bandit are calm. That payment buys only what he says, and he doesn't change sides for it.
 
 Wilf Garth, a carter who carries a lantern, and Hester Lorne, a first-level cleric, are for hire in Wethercote, where looking for retainers costs 2 gp. The toll clerk, Ambrose Tew, changes sides for a price. No trigger adds him, so at a table with a referee, use **Add companion** when the party makes the deal. The players see him as a normal human while you run him, and he is a magic-user.
 
