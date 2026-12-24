@@ -25,7 +25,8 @@ async function openFriends(page: Page) {
 
 /** A game in the priory where the first person starts and the second plays the party's second character. */
 async function together(ana: Actor, ben: Actor) {
-  const { tableId, game } = await gameInThePriory({ starter: ana, friends: [ben] });
+  // The second character of this party has gold to give.
+  const { tableId, game } = await gameInThePriory({ starter: ana, friends: [ben], partySeed: 45 });
   const [first, second] = game.view.party;
   if (first === undefined || second === undefined) throw new Error('The party is too small.');
   await ana.client.setSeat(tableId, second.id, ben.id);

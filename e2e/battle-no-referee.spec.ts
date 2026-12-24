@@ -8,6 +8,7 @@ import type { Page } from '@playwright/test';
 import { battleBoard, declarationRow, declareSuggested, declaring } from './support/combat';
 import { expect, test } from './support/fixtures';
 import {
+  force,
   gameInThePriory,
   hireRetainer,
   meetTheGoblins,
@@ -21,15 +22,15 @@ import { enterDungeon, send, waitForGame } from './support/table';
 const WIN_SEED = 7;
 /** With this seed, the goblins surprise the party, and act before its first round. */
 const SURPRISED_SEED = 3;
-/** With this seed, Hale Corrigan falls in round 1, and the retainer whom they hired deserts. */
-const DESERTER_SEED = 17;
+/** With this seed, the retainer deserts in round 1, and their employer is the only other member who stands. */
+const DESERTER_SEED = 213;
 /** With this seed, a party that attacks every round falls to the two goblins. */
 const LOSS_SEED = 5;
 /**
  * With this seed, a retainer signs on, stays loyal after everyone else has fallen, holds for a round, and beats the
  * goblins alone.
  */
-const LOYAL_SEED = 54;
+const LOYAL_SEED = 8;
 
 const namesOf = (game: GameState) => game.view.party.map((member) => member.name);
 
@@ -211,9 +212,8 @@ test('a friend who is away leaves a deserter, and the round still resolves', asy
   await ana.client.setAway(tableId, true);
   const { revision } = game;
   await declaring(page, () => flee.click());
-  await battleBoard(page)
-    .getByRole('button', { name: /^Declare all/ })
-    .click();
+  // Ana is away, so Wren declares for the employer too.
+  await battleBoard(page).getByRole('button', { name: 'Have them hold' }).click();
   game = await waitForGame(client, tableId, (next) => next.revision > revision, 'the round to resolve');
   expect(game.mode).toBe('battle');
 });
@@ -221,13 +221,21 @@ test('a friend who is away leaves a deserter, and the round still resolves', asy
 test('a round on a grid with nothing to declare starts by itself', async ({ crew }) => {
   const wren = await crew.person('Wren');
   const { client, page } = wren;
-  const { tableId } = await gameInThePriory({ starter: wren, seed: WIN_SEED, grid: true });
+  const started = await gameInThePriory({ starter: wren, seed: WIN_SEED, grid: true });
+  const { tableId } = started;
+  // Every rolled party has a caster, whose spell would be something to declare.
+  const casters = started.game.view.party.filter((member) => member.spell_book.length > 0);
+  await force(
+    wren,
+    started,
+    casters.map(({ id }) => ({ command_type: 'damage_member', character_id: id, amount: 100 })),
+  );
   await meetTheGoblins(client, tableId);
   await openGame(page, tableId);
   await page.getByRole('region', { name: 'Encounter' }).getByRole('button', { name: 'Fight' }).click();
   await expect(page.getByRole('application', { name: /^Battle board/ })).toBeVisible();
 
-  // Nobody has a spell, a slow weapon, or a withdrawal to declare, so round 1 starts with no button for it.
+  // Nobody standing has a spell, a slow weapon, or a withdrawal to declare, so round 1 starts with no button for it.
   const tab = page.getByRole('tabpanel', { name: 'Battle' });
   await expect(tab.getByRole('heading', { name: 'Round 1', exact: true })).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole('button', { name: /^Start round/ })).toHaveCount(0);
