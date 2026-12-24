@@ -201,6 +201,42 @@ describe('DropdownMenu item descriptions', () => {
   });
 });
 
+describe('a menu whose items are all off', () => {
+  const off = (label: string, disabledReason: string) => ({ label, disabled: true, disabledReason });
+
+  it('says one reason once, at its head, to a screen reader too', async () => {
+    const user = userEvent.setup();
+    render(
+      <DropdownMenu
+        trigger={<Button>Use</Button>}
+        items={[
+          { ...off('Ring the bell', 'Sam is the caller.'), description: 'New' },
+          { type: 'separator' },
+          { ...off('Pay the toll', 'Sam is the caller.'), type: 'submenu', items: [] },
+        ]}
+      />,
+    );
+    await user.click(screen.getByRole('button', { name: 'Use' }));
+    const items = await screen.findAllByRole('menuitem');
+    expect(screen.getAllByText('Sam is the caller.')).toHaveLength(1);
+    expect(items.map((item) => item.textContent)).toEqual(['Ring the bellNew', 'Pay the toll']);
+    expect(items[0]).toHaveAccessibleDescription('Sam is the caller. New');
+    expect(items[1]).toHaveAttribute('aria-disabled', 'true');
+    expect(items[1]).toHaveAccessibleDescription('');
+  });
+
+  it.each([
+    ['the reasons differ', [off('Ring', 'Sam is the caller.'), off('Pay', 'The purse is empty.')]],
+    ['an item is on', [off('Ring', 'Sam is the caller.'), { label: 'Pay' }]],
+    ['there is one item', [off('Ring', 'Sam is the caller.')]],
+  ])('keeps each reason under its item when %s', async (_name, items) => {
+    const user = userEvent.setup();
+    render(<DropdownMenu trigger={<Button>Use</Button>} items={items} />);
+    await user.click(screen.getByRole('button', { name: 'Use' }));
+    expect(await screen.findByRole('menuitem', { name: 'Ring' })).toHaveTextContent('RingSam is the caller.');
+  });
+});
+
 describe('gutterShift', () => {
   it('leaves a menu that keeps the gutter where it is', () => {
     expect(gutterShift(16, 200, 390, 16)).toBe(0);

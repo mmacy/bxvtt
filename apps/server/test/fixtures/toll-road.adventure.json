@@ -1,0 +1,653 @@
+{
+  "kind": "adventure",
+  "schema_version": 5,
+  "engine_version": "2.38.0",
+  "payload": {
+    "name": "The Toll Road",
+    "description": "Keepers take a toll on the old road.",
+    "hooks": ["The carter has not paid since the frost."],
+    "town": {
+      "name": "Harrow Cross",
+      "description": "An inn stands at the crossroads.",
+      "referee_notes": "REFEREE-ONLY The town is safe.",
+      "travel_turns": {
+        "toll": 1
+      }
+    },
+    "dungeons": [
+      {
+        "id": "toll",
+        "name": "The toll road",
+        "description": "A road runs between two walls.",
+        "referee_notes": "REFEREE-ONLY Keepers.",
+        "levels": [
+          {
+            "number": 1,
+            "width": 6,
+            "height": 1,
+            "name": "The toll road",
+            "description": "",
+            "referee_notes": "REFEREE-ONLY One road.",
+            "light": "daylight",
+            "entrance": [0, 0],
+            "edges": {
+              "1,0:west": {
+                "kind": "open",
+                "door": null
+              },
+              "2,0:west": {
+                "kind": "open",
+                "door": null
+              },
+              "3,0:west": {
+                "kind": "open",
+                "door": null
+              },
+              "4,0:west": {
+                "kind": "open",
+                "door": null
+              },
+              "5,0:west": {
+                "kind": "open",
+                "door": null
+              }
+            },
+            "wandering": {
+              "chance_in_six": 0
+            },
+            "areas": [
+              {
+                "id": "gatehouse",
+                "name": "Gatehouse",
+                "description": "A bar lies across two posts.",
+                "referee_notes": "REFEREE-ONLY The keepers take bribes.",
+                "cells": [[1, 0]],
+                "encounter": {
+                  "monsters": [
+                    {
+                      "template_id": "keeper",
+                      "count_fixed": 2
+                    }
+                  ],
+                  "hoard": false,
+                  "carried_treasure": false,
+                  "aware": true,
+                  "party_aware": true,
+                  "stance": "indifferent",
+                  "distance_feet": 20,
+                  "description": "Two keepers play dice on a barrel.",
+                  "description_when": [
+                    {
+                      "condition": {
+                        "condition_type": "flag_equals",
+                        "key": "bell-secret",
+                        "value": "rung"
+                      },
+                      "text": "The keepers stand at the window and listen."
+                    }
+                  ]
+                },
+                "features": [
+                  {
+                    "id": "slate",
+                    "kind": "custom",
+                    "description": "A slate has the tolls in chalk.",
+                    "referee_notes": "REFEREE-ONLY Nothing else.",
+                    "use": {
+                      "label": "Read the slate",
+                      "turns": 0,
+                      "narrative": {
+                        "success": "A cart pays 5 coppers."
+                      }
+                    }
+                  },
+                  {
+                    "id": "grate",
+                    "kind": "custom",
+                    "description": "An iron ring is set in the floor.",
+                    "referee_notes": "REFEREE-ONLY Nothing else.",
+                    "use": {
+                      "label": "Pull the ring",
+                      "turns": 0,
+                      "narrative": {
+                        "success": "The ring turns."
+                      }
+                    },
+                    "trap": {
+                      "kind": "treasure",
+                      "trigger": "open",
+                      "chance_in_six": 6,
+                      "sprung_text": "The floor tips.",
+                      "effect": {
+                        "transition": {
+                          "kind": "chute",
+                          "position": [1, 0],
+                          "to_dungeon_id": "toll",
+                          "to_level_number": 2,
+                          "to_position": [0, 0],
+                          "to_facing": "east"
+                        }
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "stable",
+                "name": "Stable",
+                "description": "Straw covers the floor.",
+                "referee_notes": "REFEREE-ONLY The keepers take bribes.",
+                "cells": [[3, 0]],
+                "encounter": {
+                  "monsters": [
+                    {
+                      "template_id": "groom",
+                      "count_fixed": 1
+                    },
+                    {
+                      "template_id": "keeper",
+                      "count_fixed": 3
+                    }
+                  ],
+                  "hoard": false,
+                  "carried_treasure": false,
+                  "aware": true,
+                  "party_aware": true,
+                  "stance": "friendly",
+                  "distance_feet": 20,
+                  "description": "A groom combs a grey mule."
+                },
+                "features": [
+                  {
+                    "id": "bell",
+                    "kind": "custom",
+                    "description": "A rope hangs from the roof.",
+                    "referee_notes": "REFEREE-ONLY Nothing else.",
+                    "use": {
+                      "label": "Pull the rope",
+                      "turns": 0,
+                      "narrative": {
+                        "success": "A bell rings over the road."
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "yard",
+                "name": "Yard",
+                "description": "Nettles grow by the wall.",
+                "referee_notes": "REFEREE-ONLY The keepers take bribes.",
+                "cells": [[5, 0]],
+                "encounter": {
+                  "monsters": [
+                    {
+                      "template_id": "thief",
+                      "count_fixed": 2
+                    }
+                  ],
+                  "hoard": false,
+                  "carried_treasure": false,
+                  "aware": true,
+                  "party_aware": true,
+                  "stance": "friendly",
+                  "distance_feet": 20,
+                  "description": "SECRET-LINE Two thieves count silver."
+                }
+              }
+            ]
+          },
+          {
+            "number": 2,
+            "width": 2,
+            "height": 1,
+            "name": "The cellar",
+            "description": "",
+            "referee_notes": "REFEREE-ONLY A cellar.",
+            "light": "daylight",
+            "entrance": null,
+            "edges": {
+              "1,0:west": {
+                "kind": "open",
+                "door": null
+              }
+            },
+            "wandering": {
+              "chance_in_six": 0
+            },
+            "transitions": [
+              {
+                "kind": "stairs_up",
+                "position": [1, 0],
+                "to_dungeon_id": "toll",
+                "to_level_number": 1,
+                "to_position": [0, 0],
+                "to_facing": "east"
+              }
+            ],
+            "areas": [
+              {
+                "id": "cellar",
+                "name": "Cellar",
+                "description": "Barrels stand in black water.",
+                "referee_notes": "REFEREE-ONLY The keepers take bribes.",
+                "cells": [[0, 0]],
+                "features": [
+                  {
+                    "id": "tap",
+                    "kind": "custom",
+                    "description": "A barrel has a tap.",
+                    "referee_notes": "REFEREE-ONLY Nothing else.",
+                    "use": {
+                      "label": "Turn the tap",
+                      "turns": 0,
+                      "narrative": {
+                        "success": "Sour beer runs out."
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "monsters": [
+      {
+        "id": "keeper",
+        "name": "REFEREE-ONLY toll-keeper",
+        "display_name": "toll-keeper",
+        "display_name_plural": "toll-keepers",
+        "family_id": "bandit",
+        "appears_as": null,
+        "page": "Bandit.md",
+        "intro": "REFEREE-ONLY They are not what they seem.",
+        "player_intro": "A keeper in a wet coat.",
+        "ac": 6,
+        "ac_ascending": 13,
+        "ac_alternates": [],
+        "attack_roll_required": true,
+        "hit_dice": {
+          "count": 1,
+          "die": 8,
+          "modifier": 0,
+          "asterisks": 0,
+          "average_hp": 4,
+          "fixed_hp": null
+        },
+        "attacks": [
+          {
+            "attacks": [
+              {
+                "count": 1,
+                "name": "weapon",
+                "damage": "1d6",
+                "fixed_damage": null,
+                "fixed_damage_options": [],
+                "by_weapon": true,
+                "by_weapon_modifier": 0,
+                "effects": [],
+                "range_feet": null,
+                "small_missile": false,
+                "target_ac": null,
+                "supply": null
+              }
+            ],
+            "use": "primary"
+          }
+        ],
+        "thac0": 19,
+        "attack_bonus": 0,
+        "movement": [
+          {
+            "rate_feet": 120,
+            "encounter_rate_feet": 40,
+            "descriptor": null
+          }
+        ],
+        "saves": {
+          "values": {
+            "death": 13,
+            "wands": 14,
+            "paralysis": 13,
+            "breath": 16,
+            "spells": 15
+          },
+          "save_as": "Thief 1"
+        },
+        "morale": 8,
+        "morale_alternates": [],
+        "alignment": {
+          "options": ["neutral", "chaotic"],
+          "usual": null
+        },
+        "xp": 10,
+        "xp_notes": [],
+        "number_appearing": {
+          "dungeon": {
+            "dice": "1d8",
+            "fixed": null,
+            "see_below": false
+          },
+          "lair": {
+            "dice": "3d10",
+            "fixed": null,
+            "see_below": false
+          }
+        },
+        "treasure": {
+          "letters": ["U"],
+          "parenthetical": ["A"],
+          "extra_gp": 0,
+          "multiplier": 1,
+          "special": [],
+          "see_below": false
+        },
+        "abilities": [
+          {
+            "tag": "trickery",
+            "name": "Trickery",
+            "prose": "Use disguise or trickery to surprise victims.",
+            "manual": true,
+            "params": {}
+          },
+          {
+            "tag": "leader",
+            "name": "Leader",
+            "prose": "May have a leader of 2nd level or higher (any human class).",
+            "manual": true,
+            "params": {}
+          },
+          {
+            "tag": "hoard",
+            "name": "Hoard",
+            "prose": "Only have treasure type A when encountered in their wilderness lair.",
+            "manual": true,
+            "params": {}
+          }
+        ],
+        "defenses": {
+          "harmed_only_by": [],
+          "reductions": [],
+          "energy": {},
+          "condition_immunities": []
+        },
+        "categories": ["person"],
+        "intelligent": null,
+        "always_attacks": false,
+        "large": false,
+        "overrides_applied": ["player_intro"]
+      },
+      {
+        "id": "groom",
+        "name": "REFEREE-ONLY groom",
+        "display_name": "groom",
+        "display_name_plural": "grooms",
+        "family_id": "bandit",
+        "appears_as": null,
+        "page": "Bandit.md",
+        "intro": "REFEREE-ONLY They are not what they seem.",
+        "player_intro": "A groom with straw in their hair.",
+        "ac": 6,
+        "ac_ascending": 13,
+        "ac_alternates": [],
+        "attack_roll_required": true,
+        "hit_dice": {
+          "count": 1,
+          "die": 8,
+          "modifier": 0,
+          "asterisks": 0,
+          "average_hp": 4,
+          "fixed_hp": null
+        },
+        "attacks": [
+          {
+            "attacks": [
+              {
+                "count": 1,
+                "name": "weapon",
+                "damage": "1d6",
+                "fixed_damage": null,
+                "fixed_damage_options": [],
+                "by_weapon": true,
+                "by_weapon_modifier": 0,
+                "effects": [],
+                "range_feet": null,
+                "small_missile": false,
+                "target_ac": null,
+                "supply": null
+              }
+            ],
+            "use": "primary"
+          }
+        ],
+        "thac0": 19,
+        "attack_bonus": 0,
+        "movement": [
+          {
+            "rate_feet": 120,
+            "encounter_rate_feet": 40,
+            "descriptor": null
+          }
+        ],
+        "saves": {
+          "values": {
+            "death": 13,
+            "wands": 14,
+            "paralysis": 13,
+            "breath": 16,
+            "spells": 15
+          },
+          "save_as": "Thief 1"
+        },
+        "morale": 8,
+        "morale_alternates": [],
+        "alignment": {
+          "options": ["neutral", "chaotic"],
+          "usual": null
+        },
+        "xp": 10,
+        "xp_notes": [],
+        "number_appearing": {
+          "dungeon": {
+            "dice": "1d8",
+            "fixed": null,
+            "see_below": false
+          },
+          "lair": {
+            "dice": "3d10",
+            "fixed": null,
+            "see_below": false
+          }
+        },
+        "treasure": {
+          "letters": ["U"],
+          "parenthetical": ["A"],
+          "extra_gp": 0,
+          "multiplier": 1,
+          "special": [],
+          "see_below": false
+        },
+        "abilities": [
+          {
+            "tag": "trickery",
+            "name": "Trickery",
+            "prose": "Use disguise or trickery to surprise victims.",
+            "manual": true,
+            "params": {}
+          },
+          {
+            "tag": "leader",
+            "name": "Leader",
+            "prose": "May have a leader of 2nd level or higher (any human class).",
+            "manual": true,
+            "params": {}
+          },
+          {
+            "tag": "hoard",
+            "name": "Hoard",
+            "prose": "Only have treasure type A when encountered in their wilderness lair.",
+            "manual": true,
+            "params": {}
+          }
+        ],
+        "defenses": {
+          "harmed_only_by": [],
+          "reductions": [],
+          "energy": {},
+          "condition_immunities": []
+        },
+        "categories": ["person"],
+        "intelligent": null,
+        "always_attacks": false,
+        "large": false,
+        "overrides_applied": ["player_intro"]
+      },
+      {
+        "id": "thief",
+        "name": "REFEREE-ONLY SECRET-GROUP thief",
+        "display_name": "SECRET-GROUP thief",
+        "display_name_plural": "SECRET-GROUP thieves",
+        "family_id": "bandit",
+        "appears_as": null,
+        "page": "Bandit.md",
+        "intro": "REFEREE-ONLY They are not what they seem.",
+        "player_intro": "SECRET-INTRO A thief with a scar.",
+        "ac": 6,
+        "ac_ascending": 13,
+        "ac_alternates": [],
+        "attack_roll_required": true,
+        "hit_dice": {
+          "count": 1,
+          "die": 8,
+          "modifier": 0,
+          "asterisks": 0,
+          "average_hp": 4,
+          "fixed_hp": null
+        },
+        "attacks": [
+          {
+            "attacks": [
+              {
+                "count": 1,
+                "name": "weapon",
+                "damage": "1d6",
+                "fixed_damage": null,
+                "fixed_damage_options": [],
+                "by_weapon": true,
+                "by_weapon_modifier": 0,
+                "effects": [],
+                "range_feet": null,
+                "small_missile": false,
+                "target_ac": null,
+                "supply": null
+              }
+            ],
+            "use": "primary"
+          }
+        ],
+        "thac0": 19,
+        "attack_bonus": 0,
+        "movement": [
+          {
+            "rate_feet": 120,
+            "encounter_rate_feet": 40,
+            "descriptor": null
+          }
+        ],
+        "saves": {
+          "values": {
+            "death": 13,
+            "wands": 14,
+            "paralysis": 13,
+            "breath": 16,
+            "spells": 15
+          },
+          "save_as": "Thief 1"
+        },
+        "morale": 8,
+        "morale_alternates": [],
+        "alignment": {
+          "options": ["neutral", "chaotic"],
+          "usual": null
+        },
+        "xp": 10,
+        "xp_notes": [],
+        "number_appearing": {
+          "dungeon": {
+            "dice": "1d8",
+            "fixed": null,
+            "see_below": false
+          },
+          "lair": {
+            "dice": "3d10",
+            "fixed": null,
+            "see_below": false
+          }
+        },
+        "treasure": {
+          "letters": ["U"],
+          "parenthetical": ["A"],
+          "extra_gp": 0,
+          "multiplier": 1,
+          "special": [],
+          "see_below": false
+        },
+        "abilities": [
+          {
+            "tag": "trickery",
+            "name": "Trickery",
+            "prose": "Use disguise or trickery to surprise victims.",
+            "manual": true,
+            "params": {}
+          },
+          {
+            "tag": "leader",
+            "name": "Leader",
+            "prose": "May have a leader of 2nd level or higher (any human class).",
+            "manual": true,
+            "params": {}
+          },
+          {
+            "tag": "hoard",
+            "name": "Hoard",
+            "prose": "Only have treasure type A when encountered in their wilderness lair.",
+            "manual": true,
+            "params": {}
+          }
+        ],
+        "defenses": {
+          "harmed_only_by": [],
+          "reductions": [],
+          "energy": {},
+          "condition_immunities": []
+        },
+        "categories": ["person"],
+        "intelligent": null,
+        "always_attacks": false,
+        "large": false,
+        "overrides_applied": ["player_intro"]
+      }
+    ],
+    "triggers": [
+      {
+        "id": "rope-secret",
+        "name": "REFEREE-ONLY The bell",
+        "when": {
+          "pattern_type": "feature_used",
+          "dungeon_id": "toll",
+          "level_number": 1,
+          "feature_id": "bell"
+        },
+        "consequences": [
+          {
+            "command_type": "set_flag",
+            "key": "bell-secret",
+            "value": "rung"
+          }
+        ]
+      }
+    ]
+  }
+}

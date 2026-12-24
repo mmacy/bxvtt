@@ -4,12 +4,14 @@ import {
   useOrders,
   useIsReferee,
   useAlone,
+  useGame,
   useHere,
   useNoReferee,
   placeKey,
   useAuthors,
   useOlderFeed,
   usePlayerView,
+  useRevision,
   useRefereeLens,
   useStoryFeed,
   useStoryHold,
@@ -40,7 +42,15 @@ import {
   type FeedFilter,
   type FeedRow,
 } from './model/rows';
-import { currentGameStart, isFirstEntry, roomKey, roomNameLookup, roomTextLookup } from './model/arrival';
+import {
+  currentGameStart,
+  isFirstEntry,
+  meetingLine,
+  meetingsTold,
+  roomKey,
+  roomNameLookup,
+  roomTextLookup,
+} from './model/arrival';
 import { narrateEntry } from './model/narrate';
 import { rollLister, type RollsWhose } from './model/rolls';
 import { writeLastSeen } from './model/storage';
@@ -147,9 +157,34 @@ export function FeedPanel({ inTab = false }: { inTab?: boolean }) {
   const roomAbove =
     pageFits && here?.area != null ? placeKey(here.dungeonId, here.levelNumber, here.area.id) : null;
 
+  // The same goes for the author's line about creatures: the encounter shows it, and then the room they stay in.
+  const lineMet =
+    pageFits && playerView?.mode === 'encounter' ? playerView.encounter?.description : undefined;
+  const lineHere = pageFits ? here?.area?.groups_description : undefined;
+  // An entry can arrive before the game that has its encounter, and waits for it.
+  const revision = useRevision();
+  const session = useGame()?.session_id ?? null;
+  const searchNeedle = searchOpen ? foldText(query.trim()) : '';
+  const told = meetingsTold(feed).join(' ');
+  const meetingText = useMemo(() => {
+    const seqs = new Set(told.split(' '));
+    return (entry: GameEntry) => {
+      const line = seqs.has(String(entry.seq)) ? meetingLine(entry) : null;
+      if (line === null) return null;
+      const found = searchNeedle !== '' && foldText(line).includes(searchNeedle);
+      const waits = entry.session_id === session && entry.revision > (revision ?? 0);
+      const above = line === lineMet?.trim() || line === lineHere?.trim();
+      return (!above && !waits) || found ? line : null;
+    };
+  }, [told, lineMet, lineHere, searchNeedle, session, revision]);
+  const meetingWords = useCallback(
+    (entry: GameEntry) => (told.split(' ').includes(String(entry.seq)) ? meetingLine(entry) : null),
+    [told],
+  );
+
   const textOf = useCallback(
-    (entry: FeedEntry) => searchText(entry, { ctx, lens, nameOf, alone: unnamed, roomText }),
-    [ctx, lens, nameOf, unnamed, roomText],
+    (entry: FeedEntry) => searchText(entry, { ctx, lens, nameOf, alone: unnamed, roomText, meetingWords }),
+    [ctx, lens, nameOf, unnamed, roomText, meetingWords],
   );
   // The engine rolls of each game entry, worked out once per entry while the reader stays the same.
   const rollsOf = useMemo(
@@ -209,6 +244,7 @@ export function FeedPanel({ inTab = false }: { inTab?: boolean }) {
       roomText,
       roomNames,
       roomAbove,
+      meetingText,
       memberOf,
       animate,
       readSeq,
@@ -227,15 +263,15 @@ export function FeedPanel({ inTab = false }: { inTab?: boolean }) {
       roomText,
       roomNames,
       roomAbove,
+      meetingText,
       memberOf,
       animate,
       readSeq,
     ],
   );
 
-  // A room's text shows on its first entry, and a search opens each one it matches, so the list counts those texts in a
-  // row's height.
-  const searchNeedle = searchOpen ? foldText(query.trim()) : '';
+  // A room's text shows on its first entry, a meeting's line at the first meeting, and a search opens each text it matches,
+  // so the list counts those texts in a row's height.
   const headed = !unnamed;
   const estimateSize = useMemo(() => {
     const openRoomTexts = (entry: GameEntry) =>
@@ -248,8 +284,12 @@ export function FeedPanel({ inTab = false }: { inTab?: boolean }) {
             const first = isFirstEntry(entry, room) && roomKey(room) !== roomAbove;
             return first || (searchNeedle !== '' && foldText(text).includes(searchNeedle)) ? [text] : [];
           });
-    return (row: FeedRow) => estimateRowHeight(row, { openRoomTexts, headed });
-  }, [searchNeedle, ctx, lens, roomText, roomAbove, headed]);
+    const openTexts = (entry: GameEntry) => {
+      const meeting = meetingText(entry);
+      return [...openRoomTexts(entry), ...(meeting === null ? [] : [meeting])];
+    };
+    return (row: FeedRow) => estimateRowHeight(row, { openTexts, headed });
+  }, [searchNeedle, ctx, lens, roomText, roomAbove, meetingText, headed]);
 
   // Start at the unread divider when there is one, and go back to it when the feed is shown again.
   useEffect(() => {

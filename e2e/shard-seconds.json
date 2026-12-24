@@ -3,6 +3,7 @@
   "ability-trade.spec.ts": 23,
   "adventure-module.spec.ts": 31,
   "battle-no-referee.spec.ts": 72,
+  "calm-groups.spec.ts": 33,
   "caster.spec.ts": 11,
   "combat.spec.ts": 605,
   "coming-back.spec.ts": 30,
