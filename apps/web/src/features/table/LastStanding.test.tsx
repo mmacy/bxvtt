@@ -1,5 +1,5 @@
-import type { MemberView } from '@bxvtt/shared/bxapi';
-import { act, screen, waitFor } from '@testing-library/react';
+import type { MemberView, Rejection } from '@bxvtt/shared/bxapi';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { useRefereePerson, useTableUi } from '@/app';
 import type { FixtureRole, Snapshot } from '@/app/testing/fixtures';
@@ -138,12 +138,9 @@ describe('LastStanding', () => {
 });
 
 describe('LastStanding in a game with no referee', () => {
-  /** Everyone but Hild is dead, and the server says who is left. */
-  function left(
-    last: NonNullable<Snapshot['game']>['last_standing'],
-    stage: 'town' | 'exploring' = 'exploring',
-  ) {
-    const snapshot = only('Hild', stage, 'player');
+  /** No player character stands, and the server says who does. */
+  function left(who: 'Hild' | 'Mirel', reasons: Record<string, Rejection[]>, last: string[] | null) {
+    const snapshot = only(who, 'exploring', 'player');
     if (snapshot.table) snapshot.table.kind = 'no_referee';
     if (snapshot.game) {
       snapshot.game.last_standing = last;
@@ -153,29 +150,42 @@ describe('LastStanding in a game with no referee', () => {
         class: 'member',
         member_field: 'member_id',
       });
-      snapshot.game.view.promote_rejections = { [HILD]: [] };
-      const hild = snapshot.game.view.party.find((member) => member.id === HILD);
-      if (hild?.retainer) hild.retainer = { ...hild.retainer, deserting: last?.kind === 'deserters' };
+      snapshot.game.view.promote_rejections = reasons;
     }
     return notice(snapshot);
   }
 
-  it('plays on as the retainer who takes orders, through the dialog that makes them a player character', async () => {
-    const { user } = left({ kind: 'retainer', member_ids: [HILD], may_play_on: [HILD] });
+  it('plays on as a retainer, a deserting one too, through the dialog that makes them a player character', async () => {
+    const { user } = left('Hild', { [HILD]: [] }, [HILD]);
     expect(screen.getByRole('status')).toHaveTextContent('No player character is standing');
     expect(buttons()).toEqual(['Play on as Hild', 'Restore a save']);
     await user.click(screen.getByRole('button', { name: 'Play on as Hild' }));
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
   });
 
-  it('says that a deserter is deserting, and offers no one to play', () => {
-    left({ kind: 'deserters', member_ids: [HILD], may_play_on: [] });
-    expect(screen.getByRole('status')).toHaveTextContent('Hild is deserting.');
-    expect(buttons()).toEqual(['Restore a save']);
+  it('plays on as a companion, who works for nobody', async () => {
+    const { api, user } = left('Mirel', { [MIREL]: [] }, [MIREL]);
+    await user.click(screen.getByRole('button', { name: 'Play on as Mirel' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Promote Mirel?' });
+    await user.click(within(dialog).getByRole('button', { name: 'Promote' }));
+    await waitFor(() => expect(api.sendCommand).toHaveBeenCalled());
+    expect(api.sendCommand.mock.calls[0]?.[1]).toEqual({
+      command_type: 'promote_retainer',
+      member_id: MIREL,
+    });
+  });
+
+  it("turns off the button of someone who can't take over, with the game's reason", () => {
+    left('Hild', { [HILD]: [{ code: 'party.promote.employer_living', params: { character: HILD } }] }, [
+      HILD,
+    ]);
+    const button = screen.getByRole('button', { name: 'Play on as Hild' });
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    expect(button).toHaveAccessibleDescription(/employer/);
   });
 
   it('draws nothing while a player character stands', () => {
-    left(null);
+    left('Hild', {}, null);
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 });

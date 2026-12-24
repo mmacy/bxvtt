@@ -226,6 +226,23 @@ export function initialTableData(tableId: string): TableData {
 }
 
 /**
+ * The game as the screens read it. While no player character stands, nobody is left for a deserter to leave: the game
+ * service keeps them in the party and takes their orders as it does any retainer's. The view still marks them, so the mark
+ * goes here, and every screen that keeps a deserter from acting lets them act. Only a game with no referee says who is
+ * left standing.
+ */
+function withoutDeserters(game: GameState | null): GameState | null {
+  if (game?.last_standing == null || !game.view.party.some((member) => member.retainer?.deserting === true))
+    return game;
+  const party = game.view.party.map((member) =>
+    member.retainer?.deserting === true
+      ? { ...member, retainer: { ...member.retainer, deserting: false } }
+      : member,
+  );
+  return { ...game, view: { ...game.view, party } };
+}
+
+/**
  * Picks the game state to keep: the incoming one, unless it is an older revision of the same session, or a late answer
  * from the game before a restore. A seat or caller change arrives at the same revision, so an equal revision replaces the
  * game.
@@ -339,7 +356,7 @@ export function reduceServerMessage(
       // A first snapshot holds the newest page, and `has_more` means older entries exist. A snapshot after a
       // reconnect holds the entries after the last one this client had, and the session pages the rest.
       const catchingUp = state.feed.length > 0;
-      const game = message.game;
+      const game = withoutDeserters(message.game);
       const annotations: Record<string, LevelAnnotations> = {};
       if (message.annotations !== null) annotations[levelKey(message.annotations)] = message.annotations;
       const feed = catchingUp ? mergeFeed(state.feed, message.feed.entries) : [...message.feed.entries];
@@ -377,7 +394,7 @@ export function reduceServerMessage(
         user: userFromTable(message.table, state.user),
       };
     case 'game': {
-      const game = newerGame(state.game, message.game);
+      const game = newerGame(state.game, withoutDeserters(message.game));
       if (game === state.game) return {};
       return {
         game,
@@ -464,7 +481,7 @@ export function createTableStore(
 
     receiveGame: (incoming) => {
       const state = get();
-      const game = newerGame(state.game, incoming);
+      const game = newerGame(state.game, withoutDeserters(incoming));
       if (game === state.game) return;
       set({
         game,

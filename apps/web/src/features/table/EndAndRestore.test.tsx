@@ -101,17 +101,6 @@ describe('the end of a game with no referee', () => {
     await user.click(screen.getByRole('button', { name: 'Read the journal' }));
     expect(useTableUi.getState().journalAsked).toBe(1);
   });
-
-  it('names the retainers who deserted', () => {
-    const snapshot = game({ finished: true });
-    const [member] = snapshot.game?.view.party ?? [];
-    if (snapshot.game === null || member === undefined) throw new Error('The fixture has no party.');
-    snapshot.game.last_standing = { kind: 'deserters', member_ids: [member.id], may_play_on: [] };
-    renderWithTable(<EndScreen />, { snapshot, api: api() });
-    expect(
-      screen.getByText(`${member.name} deserts, and nobody is left to lead the party.`),
-    ).toBeInTheDocument();
-  });
 });
 
 describe('restoring a save during a game with no referee', () => {

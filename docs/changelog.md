@@ -25,6 +25,7 @@ This version needs `bxapi` 0.25.0 or later, which runs `osrlib` 2.38.0 or later.
 ### Changed
 
 - **A retainer can take over for an employer turned to stone (`@bxvtt/web`, `@bxvtt/server`):** Before, the employer had to be dead.
+- **Any retainer or companion can take over (`@bxvtt/web`, `@bxvtt/server`):** In a game with no referee, when no player character is standing, **Play on as** has a button for everyone who stands, companions and deserting retainers included. A deserting retainer stays, takes orders, and can finish a fight. Before, the game was lost when only deserters stood, and a companion couldn't take over. A game that was lost that way goes on.
 - **The party pays for equipment (`@bxvtt/web`):** The buyer pays first, and then the rest of the party in marching order. The feed says who paid. The outfitter refuses a purchase only when the whole party doesn't have the coins, so it no longer offers **Give coins**.
 - **Your characters' things stay yours in a game with friends and no referee (`@bxvtt/web`, `@bxvtt/server`):** Anyone who could act for the party could sell every gem and piece of jewellery, give a whole treasure to any member, and have any caster hold a door shut during a flight. Now each of these needs someone who gives that member's orders. Friends can still do it for a person who is away.
 - **A deserting retainer still follows their employer's player (`@bxvtt/web`, `@bxvtt/server`):** In a new game with no referee, the deserter takes that player's orders until they leave the party. In a game that began on an earlier version, anyone gives them orders after the encounter, as before.
@@ -33,6 +34,7 @@ This version needs `bxapi` 0.25.0 or later, which runs `osrlib` 2.38.0 or later.
   - **Players' copies of events:** `redactEvent` also empties `use_id`, `modifier_id`, and, for a companion whose sheet is hidden, `manual`.
   - **The rule `referee`:** A new game with no referee has `absent`, and every other game has `present`, including a game with no referee that began on an earlier version. Read a table's `kind` to learn whether it has a referee. A request to change the rule in a game with no referee gets 403 `referee_required`.
   - **Who gives orders:** `orderSeat` reads `ordered_by` from the player view. In a game with no referee, `take_treasure`, `evade`, and `use_feature` in `GameState.commands` have a `member_field`, and `sell_treasure` needs the orders of every member who carries the goods. `commandOrders`, `rulingOnMember`, and `rulingOnCommand` in `@bxvtt/shared/protocol` have the rules.
+  - **Who is left standing:** `GameState.last_standing` is a list of member IDs, or `null`. Its `kind` and `may_play_on` are gone. Read `promote_rejections` in the player view.
   - **The start hour:** `clockStartHour` is gone from `@bxvtt/shared/text`. Read `start_hour` from the player view.
 
 ## [0.25.0] - 2026-12-23

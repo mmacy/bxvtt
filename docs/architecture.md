@@ -429,13 +429,9 @@ A game's `phase` moves in one direction, except that restoring a save takes a fi
 
 A refereed table is never `finished`.
 
-The game is won in the mode `victory` and lost in the mode `game_over`. It's also lost when only deserting retainers stand, which `bxapi` doesn't treat as an end: the session stays in its mode and accepts commands. `lastStanding` in `apps/server/src/game/progress.ts` reads the party in the player view, and counts a member as standing who is neither dead nor turned to stone. When no player character stands, `GameState.last_standing` states who is left:
+The game is won in the mode `victory` and lost in the mode `game_over`, and in no other way. While anybody stands, it goes on. A member stands who is neither dead nor turned to stone.
 
-| `kind` | Who stands | The game |
-| --- | --- | --- |
-| `retainer` | A retainer who isn't deserting | Goes on. `may_play_on` lists the retainers whom `promote_retainer` makes player characters now, as `bxapi` states in `promote_rejections`. It leaves out a retainer whose employer is turned to stone. In a fight `bxapi` states nothing about any retainer, so the list is empty and nobody can tell from it who can take over afterward. |
-| `companion` | A companion, and no loyal retainer | Goes on. A companion can't be promoted. In town, a person can add a character. |
-| `deserters` | Only deserting retainers | Finished, and lost. |
+When no player character stands but a retainer or a companion does, `GameState.last_standing` lists the members who stand. `lastStanding` in `apps/server/src/game/progress.ts` reads them from the player view. Nobody deserts then: `bxapi` keeps a deserting retainer in the party and takes their orders, so the browser's store clears the mark `deserting` that the view still has. In town and while exploring, `promote_rejections` says whom `promote_retainer` makes a player character. In a fight `bxapi` states nothing about it, so the screens name nobody who can take over.
 
 ### What a list and an invite show
 

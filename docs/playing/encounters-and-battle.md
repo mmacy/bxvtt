@@ -352,7 +352,7 @@ On a narrow screen, the room's card folds up under the notice. The notice closes
 
 ### When no player character stands in a game with no referee
 
-The game goes on while a retainer who still takes orders is standing. During a fight, a notice on the board says who that is, and you go on giving their orders. After the fight, select **Play on as** followed by the retainer's name to make the retainer a player character, or **Restore a save** to go back. When only deserters are left, the notice says who is deserting.
+The game goes on while a retainer or a companion is standing. During a fight, a notice on the board says who that is, and you go on giving their orders. A retainer who was deserting stays and takes orders too. After the fight, select **Play on as** followed by a name to make that retainer or companion a player character, or **Restore a save** to go back.
 
 ### End of the game
 
@@ -362,7 +362,5 @@ In a game with no referee, the screen leaves the roster to the party panel, and 
 
 - **After a victory:** **Choose another adventure** takes you to the adventures on the home page, and **Read the journal** opens the journal of the game you won.
 - **After a loss:** **Start again** opens the party page for the same adventure, with the same people in the game. When a friend has already started it again, **Join** takes you to their game. To play on from an earlier moment instead, select **Restore** beside a save.
-
-The game is also lost when only deserting retainers are left standing, because nobody can lead the party.
 
 ![The party has fallen: the names of the dead, the Start again and Home buttons, and two saves with a Restore button each](../images/end-of-game.webp)

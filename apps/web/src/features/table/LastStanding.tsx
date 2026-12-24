@@ -3,17 +3,20 @@
  *
  * - At a table with a referee, the only person left is a retainer who deserts, or a companion whom the referee controls.
  *   The game goes on then, but no player can act for anyone, so the notice says what the party can still do.
- * - In a game with no referee, no player character stands. The server says who does, and a retainer can take over.
+ * - In a game with no referee, no player character stands. The server says who does, and any of
+ *   them can take over.
  */
 import { describeRejections, joinList, memberName } from '@bxvtt/shared/text';
 import { useState } from 'react';
 import {
+  canSendCommand,
   useCanSend,
   useCompany,
   useGame,
   useGameMode,
   useIsReferee,
   useNoReferee,
+  usePermissionContext,
   usePlayerView,
   useRefereeLens,
   useRefereePerson,
@@ -23,7 +26,7 @@ import {
   type CompanyEntry,
 } from '@/app';
 import { Banner, Button, cx } from '@/ui';
-import { desertingText, NO_CHARACTER_STANDS, takesOrders } from '@/features/combat';
+import { NO_CHARACTER_STANDS } from '@/features/combat';
 import { PromoteDialog, usePromotions } from '@/features/sheet/Promote';
 import { useTownUi } from '@/features/town/townUi';
 import styles from './LastStanding.module.css';
@@ -77,45 +80,36 @@ export function LastStanding() {
   return noReferee ? <NobodyPlays /> : <OnlyOneLeft />;
 }
 
-/** In a game with no referee: a retainer who takes orders can become a player character, and the game goes on. */
+/** In a game with no referee: a retainer or a companion becomes a player character, and the game goes on. */
 function NobodyPlays() {
   const last = useGame()?.last_standing ?? null;
   const inTown = useGameMode() === 'town';
   const ctx = useTextContext();
   const reasons = usePlayerView()?.promote_rejections;
   const promotions = usePromotions();
+  const permissions = usePermissionContext();
   const openSaves = useTableUi((s) => s.setSavesOpen);
   const [asking, setAsking] = useState<{ memberId: string; open: boolean } | null>(null);
   if (last === null) return null;
-  const names = last.member_ids.map((id) => memberName(id, ctx));
-  const body =
-    last.kind === 'companion'
-      ? `${takesOrders(names)}, and a new character can join the party ${inTown ? 'here' : 'in town'}.`
-      : last.kind === 'deserters'
-        ? desertingText(names)
-        : null;
+  const reasonFor = (id: string) =>
+    describeRejections(reasons?.[id] ?? [], ctx)[0] ??
+    canSendCommand(permissions, 'promote_retainer', id).reason;
   const actions = [
-    ...(last.kind === 'retainer'
-      ? last.member_ids.map((id) => (
-          <Button
-            key={id}
-            size="sm"
-            variant={last.member_ids.length === 1 ? 'primary' : 'secondary'}
-            disabled={!last.may_play_on.includes(id) || !promotions.has(id)}
-            disabledReason={describeRejections(reasons?.[id] ?? [], ctx)[0] ?? null}
-            onClick={() => setAsking({ memberId: id, open: true })}
-          >
-            Play on as {memberName(id, ctx)}
-          </Button>
-        ))
-      : []),
-    ...(last.kind === 'companion'
-      ? []
-      : [
-          <Button key="saves" size="sm" variant="secondary" onClick={() => openSaves(true)}>
-            Restore a save
-          </Button>,
-        ]),
+    ...last.map((id) => (
+      <Button
+        key={id}
+        size="sm"
+        variant={last.length === 1 ? 'primary' : 'secondary'}
+        disabled={!promotions.has(id)}
+        disabledReason={reasonFor(id)}
+        onClick={() => setAsking({ memberId: id, open: true })}
+      >
+        Play on as {memberName(id, ctx)}
+      </Button>
+    )),
+    <Button key="saves" size="sm" variant="secondary" onClick={() => openSaves(true)}>
+      Restore a save
+    </Button>,
   ];
   return (
     <>
@@ -125,10 +119,8 @@ function NobodyPlays() {
         announce="status"
         className={cx(styles.notice, inTown && styles.inTown)}
         title={NO_CHARACTER_STANDS}
-        actions={actions.length > 0 ? actions : undefined}
-      >
-        {body}
-      </Banner>
+        actions={actions}
+      />
       {asking !== null && (
         <PromoteDialog
           key={asking.memberId}

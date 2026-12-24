@@ -320,8 +320,6 @@ export function canSendCommand(
 ): Permission {
   const game = ctx.game;
   if (game === null) return noGame(ctx);
-  // The game service still takes orders from deserters, but the game is lost, and the end screen has every choice left.
-  if (game.last_standing?.kind === 'deserters') return deny(ADVENTURE_OVER);
   const command = game.commands.find((candidate) => candidate.command_type === commandType);
   if (command === undefined) return notLegal(ctx, game, commandType);
   const phrase = act ?? commandInfo(commandType).phrase;
