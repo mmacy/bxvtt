@@ -106,7 +106,10 @@ export function storyLine(entry: GameEntry, ctx: TextContext): string | null {
   );
   // Running on in a chase tells how far it came, not how its first round went.
   if (isRunningOn(entry)) return lines.findLast((line) => line.eventType === 'pursuit')?.text ?? null;
-  return (lines.find((line) => line.weight !== 'minor') ?? lines[0])?.text ?? null;
+  // What a use cost comes before what it did, and the friends read what it did.
+  const told =
+    entry.command_type === 'use_feature' ? lines.filter((line) => line.eventType !== 'items_removed') : lines;
+  return (told.find((line) => line.weight !== 'minor') ?? told[0] ?? lines[0])?.text ?? null;
 }
 
 /**

@@ -129,7 +129,7 @@ The town square's **Town services** card lists the places where the party can do
 
 ### People and places in town
 
-Some towns have people to talk to and things to use. They're listed under **People and places**, below the town's description. Each thing the party can do has a button with its price, such as "Pay for the key, 2 gp and 5 sp". When the party can't do it, the button is unavailable, and hover or keyboard focus shows the reason. A person or a use that appears during play is marked **New**.
+Some towns have people to talk to and things to use. They're listed under **People and places**, below the town's description. Each thing the party can do has a button with its price, such as "Buy Wat a drink, 5 sp" in Hollin Ferry, the town of The Drowned Bell. When the party can't do it, the button is unavailable, and hover or keyboard focus shows the reason. A person or a use that appears during play is marked **New**.
 
 ![The town square of Hollin Ferry with the Town services cards for Ostler's store, the Temple of the Lantern, Widow Marl, The Smoked Eel, and Retainers, each with a Visit button, above the Ready for the dungeon? checklist, with Rest and Set out in the bar below](../images/town-square.webp)
 
