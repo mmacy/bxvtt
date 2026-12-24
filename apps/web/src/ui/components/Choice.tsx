@@ -211,7 +211,7 @@ export function RadioGroup({
         return (
           <div
             key={option.value}
-            className={cx(styles.choice, (disabled || option.disabled) && styles.disabled)}
+            className={cx(styles.choice, (disabled || option.disabled) && styles.disabledControl)}
           >
             <RadioPrimitive.Item
               id={id}

@@ -5,7 +5,8 @@
  * The game service answers both parts, and this module reads its answers: `ordered_by` on each member of the player view
  * says whose orders the member takes, and `order` and `order_fields` in the command catalog say whom a command orders.
  * Every rule of bxvtt's own that differs is here too: {@link orderSeat}'s deserter, {@link memberFieldOf}'s commands,
- * {@link CALLERS_CHOICE}, {@link VARIES_BUT_NAMES_ONE}, {@link END_TACTICAL_TURN}, {@link RESOLVE_ROUND}, and {@link LASTING_COMMANDS}.
+ * {@link CALLERS_CHOICE}, {@link VARIES_BUT_NAMES_ONE}, {@link END_TACTICAL_TURN}, {@link RESOLVE_ROUND},
+ * {@link RECRUIT_COMMANDS}, {@link NO_REFEREE_ONLY}, and {@link LASTING_COMMANDS}.
  *
  * bxvtt's own record of the table says whether it has a referee, and never the session's ruleset. A game with no referee
  * that began on bxapi 0.24 or earlier has `referee: "present"` in its ruleset for as long as it lasts.
@@ -51,6 +52,18 @@ export const END_TACTICAL_TURN = 'end_tactical_turn';
  * bxvtt doesn't ask that member's player, at any table.
  */
 export const RESOLVE_ROUND = 'resolve_battle_round';
+
+/**
+ * The commands that bring a new character into the party in town. In a game with no referee anyone who is here gives them,
+ * because a person with no character needs one.
+ */
+export const RECRUIT_COMMANDS: ReadonlySet<string> = new Set(['roll_recruit', 'enrol_recruit']);
+
+/**
+ * The town commands that only a game with no referee has. At a table with a referee, the referee adds and removes members
+ * with commands of their own, so the server refuses these from a player.
+ */
+const NO_REFEREE_ONLY: ReadonlySet<string> = new Set([...RECRUIT_COMMANDS, 'leave_behind']);
 
 /** The command that opens a tactical round, which goes through the tactical round route. */
 export const OPEN_TACTICAL_ROUND = 'declare_tactical_round';
@@ -124,7 +137,7 @@ export function commandOrders(entry: CatalogOrder, refereed: boolean): CommandOr
     member_field: member,
     helper_field: helper,
   });
-  if (!readable(entry)) return named('referee', null);
+  if (!readable(entry) || (refereed && NO_REFEREE_ONLY.has(type))) return named('referee', null);
   if (type === RESOLVE_ROUND || type === OPEN_TACTICAL_ROUND) return named('battle', null);
   const field = memberFieldOf(entry);
   if (refereed && CALLERS_CHOICE.has(type)) return named('party', null, field);
@@ -329,6 +342,19 @@ export function rulingForParty(question: OrdersQuestion): OrderRuling {
 }
 
 /**
+ * Decides whether a person may send a command that names no member. They act for the party, except that
+ * {@link RECRUIT_COMMANDS} are open to a person with no living character.
+ *
+ * @param question - The game and the person.
+ * @param commandType - The command.
+ */
+export function rulingOnPartyCommand(question: OrdersQuestion, commandType: string): OrderRuling {
+  const ruling = rulingForParty(question);
+  if (ruling.allowed || !RECRUIT_COMMANDS.has(commandType)) return ruling;
+  return question.steppedAway ? STEPPED_AWAY : YES;
+}
+
+/**
  * Decides whether a person may send a command that names a member, for that member.
  *
  * @param question - The game and the person.
@@ -361,7 +387,8 @@ export function rulingOnCommand(
   command: Readonly<Record<string, unknown>>,
 ): { ruling: OrderRuling; memberId: string | null } {
   const members = membersOrdered(entry, command, question.view);
-  if (members.length === 0) return { ruling: rulingForParty(question), memberId: null };
+  if (members.length === 0)
+    return { ruling: rulingOnPartyCommand(question, entry.command_type), memberId: null };
   const players = new Set<string | null>();
   for (const memberId of members) {
     const ruling = rulingOnMember(question, entry.command_type, memberId);

@@ -14,7 +14,6 @@ import type {
   RollDungeonRequest,
   RolledDungeon,
   RollAgainRequest,
-  RollMemberRequest,
   RollPartyRequest,
   ReturnLink,
   RevokeReturnLinksResponse,
@@ -1239,7 +1238,7 @@ export class BxvttClient {
   }
 
   /**
-   * Adds a character to the game in progress. A referee may add a character from the table's roster or one of their
+   * Adds a character to the game in progress at a table with a referee. A referee may add a character from the table's roster or one of their
    * own stored characters. A player may add only their own character, and only in town. A character that isn't on
    * the roster goes on it first, with no offer in the feed. The new member's seat goes to the character's owner. A
    * refusal from the game has `accepted: false`, as for a command.
@@ -1255,20 +1254,7 @@ export class BxvttClient {
   }
 
   /**
-   * Makes one ready-made character and adds it to a game with no referee, in town. The user plays it. A refusal from the
-   * game has `accepted: false`, as for a command, and the character is gone.
-   *
-   * @param tableId - The table ID.
-   * @param body - The revision of the state the user acted on.
-   */
-  rollGameMember(tableId: string, body: RollMemberRequest = {}): Promise<CommandResult> {
-    return this.request('POST', `/api/tables/${enc(tableId)}/game/members/roll`, {
-      body: { ...this.orderFor(tableId), ...body },
-    });
-  }
-
-  /**
-   * Takes a member out of the party for good. A referee may remove any member. A player may remove only a member in
+   * Takes a member out of the party for good at a table with a referee. A referee may remove any member. A player may remove only a member in
    * their own seat, in town, or while exploring when the member is dead. A refusal from the game has
    * `accepted: false`, as for a command.
    *

@@ -358,7 +358,6 @@ describe('every refusal in a game with no referee', () => {
     const requests = [
       () => alice.client.createSave(id, 'Now'),
       () => alice.client.rollParty(id),
-      () => alice.client.rollGameMember(id),
       () => alice.client.sendCommand(id, EAST),
       () => alice.client.rollAbilities(id),
       () => alice.client.addPlayableAdventure(JSON.parse(millFile)),
@@ -493,22 +492,6 @@ describe('a refusal that names what it is about', () => {
     expect(await problemOf(alice.client.setSeat(id, 'character-0001', NOBODY))).toMatchObject({
       detail: 'That person is no longer in this game.',
       name: null,
-    });
-  });
-
-  it('says which kind of follower a member is, when someone takes them out of the party', async () => {
-    const { id } = await begin();
-    const { payload } = JSON.parse(millFile) as { payload: { characters: { id: string }[] } };
-    await force(id, { command_type: 'join_party', character_ref: payload.characters[0]?.id });
-    const { view } = await alice.client.getGame(id);
-    const companion = view.party.find((member) => member.kind === 'companion');
-    expect(companion).toBeDefined();
-    expect(await problemOf(alice.client.removeGameMember(id, companion?.id ?? '', null))).toMatchObject({
-      code: 'forbidden',
-      reason: 'follower',
-      member_kind: 'companion',
-      character: companion?.name,
-      detail: `${companion?.name} is a companion and can't be taken out of the party.`,
     });
   });
 

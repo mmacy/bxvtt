@@ -773,28 +773,6 @@ describe('a place that moves in the middle of something', () => {
     });
   });
 
-  it('brings the character of the old profile into the party again after a restore', async () => {
-    const game = await gather();
-    await ben.client.removeFromRoster(
-      game.id,
-      (await ben.client.getTable(game.id)).roster.find((entry) => entry.character_id === odoId)?.id ?? '',
-    );
-    await alice.client.startGame(game.id, { adventure_id: MILL, seed: 5 });
-    const early = await alice.client.createSave(game.id, 'Without Odo');
-    await ben.client.addGameMember(game.id, odoId);
-    const visitor = await letIn(game);
-    await cass.client.leaveTable(game.id);
-    const { question } = await alice.client.askToRestore(game.id, early.id);
-    await visitor.client.answerRestore(game.id, question?.id ?? '', 'agree');
-    // Alice has no WebSocket here, so her client hears of the restored game only when it reads it.
-    await alice.client.getGame(game.id);
-    expect(await playerOf(alice, game.id, odoId)).toBe(visitor.id);
-    expect(await outcome(alice.client.addGameMember(game.id, odoId))).toMatch(NOT_IN);
-    expect((await visitor.client.addGameMember(game.id, odoId)).accepted).toBe(true);
-    await ben.client.takePlaceBack(game.id);
-    expect(await seatOf(alice, game.id, ODO)).toBe(ben.id);
-  });
-
   it('ends what the old profile was doing, which stays with its browser', async () => {
     const game = await begin();
     const shown = () => {
