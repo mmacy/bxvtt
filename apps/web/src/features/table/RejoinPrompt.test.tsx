@@ -1,5 +1,5 @@
 import type { AskedOrder, GameState, OrderQuestion } from '@bxvtt/shared/protocol';
-import { act, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { ShortcutLayer, useCameBack } from '@/app';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
@@ -167,6 +167,22 @@ describe("a friend's question about an order", () => {
     act(() => (document.activeElement as HTMLElement).blur());
     await user.keyboard('{Control>}q{/Control}{Meta>}q{/Meta}{Alt>}q{/Alt}{Shift>}Q{/Shift}');
     expect(search).not.toHaveFocus();
+  });
+
+  it('takes the key only while a question shows, because on some keyboards it is another letter', () => {
+    const { snapshot, question } = asked(SEARCH);
+    const { store } = renderWithTable(
+      <>
+        <ShortcutLayer />
+        <RejoinPrompt />
+      </>,
+      { snapshot },
+    );
+    // `fireEvent` answers `false` when a shortcut took the key.
+    const press = () => fireEvent.keyDown(document.body, { key: 'a', code: 'KeyQ' });
+    expect(press()).toBe(true);
+    act(() => store.setState({ orderQuestions: [question] }));
+    expect(press()).toBe(false);
   });
 
   it('leaves the focus in a dialog that is open over the card', async () => {
