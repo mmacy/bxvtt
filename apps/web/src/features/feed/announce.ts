@@ -87,8 +87,12 @@ export function announcementFor(
         .filter((line) => !(options.mapShown && line.place !== undefined && line.place.kind !== 'town'));
       if (lines.length === 0) return null;
       // The rounds of a chase say the same thing until something changes, and once is enough to hear.
-      const texts = lines.map((line) => line.text).filter((text, index, all) => text !== all[index - 1]);
-      return clip(texts.join(' '));
+      const text = lines
+        .map((line) => line.text)
+        .filter((each, index, all) => each !== all[index - 1])
+        .join(' ');
+      // What a use did is in its author's words, which can be long, so they are read to the end.
+      return entry.command_type === 'use_feature' ? text : clip(text);
     }
   }
 }

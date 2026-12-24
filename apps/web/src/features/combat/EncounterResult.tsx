@@ -13,8 +13,9 @@ import { announcementFor } from '@/features/feed';
 
 /**
  * Reads the result of what the reader did in an encounter. The story beside it shows the result and reads out only what
- * other people do. The panel's strip reads a chase as it plays, so this reads one only with reduced motion. Renders a
- * visually hidden live region.
+ * other people do. The panel's strip reads a chase as it plays, so this reads one only with reduced motion. In a game with
+ * no referee the line beside the actions reads what a thing did, so this leaves it out. Renders a visually hidden live
+ * region.
  */
 export function EncounterResult() {
   const store = useTableStoreApi();
@@ -31,9 +32,7 @@ export function EncounterResult() {
     if (newest === undefined || newest.seq <= openedAt || newest.session_id !== sessionId) return null;
     if (newest.user_id !== selfId) return null;
     if (isChaseEntry(newest) && !reduce) return null;
-    // The line beside the actions says all that a thing did when it ended the encounter, and a screen reader hears the line.
-    const ended = newest.events.some((event) => event.event_type === 'encounter_ended');
-    if (noReferee && ended && newest.command_type === 'use_feature') return null;
+    if (noReferee && newest.command_type === 'use_feature') return null;
     return announcementFor(newest, {
       ctx,
       lens: false,

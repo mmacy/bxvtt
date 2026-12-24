@@ -2,12 +2,19 @@
  * Here and now: the key for where the party stands. The encounter under way comes first, then the area's
  * description and key, the doors on its walls, and the level block: the level's notes and its wandering monster
  * table. On a first arrival the texts the players are reading come first, and the dungeon's notes sit above the
- * level block. In town it is the town's text, its notes, the hooks, and the services.
+ * level block. In town it is the town's text, its notes, the hooks, the people, and the places.
  */
 import { levelLabel } from '@bxvtt/shared/text';
 import { arrivalPlaces, useArrival } from '@/app';
-import { ArrivalSheet, Banner, EmptyState, Icon, SectionLabel, Skeleton } from '@/ui';
-import { doorsAround, type DungeonSpec, type LevelSpec } from '../model/adventure';
+import { ArrivalSheet, Badge, Banner, EmptyState, Icon, SectionLabel, Skeleton } from '@/ui';
+import {
+  doorsAround,
+  namedPlaces,
+  townPeople,
+  type Adventure,
+  type DungeonSpec,
+  type LevelSpec,
+} from '../model/adventure';
 import { dungeonLabel, type LevelNames } from '../model/levelNames';
 import type { RefereeData } from '../useReferee';
 import { AreaDetails, DoorRow } from './AreaDetails';
@@ -51,6 +58,59 @@ function TownNotes({ text }: { text: string }) {
       expanded={open}
       onExpandedChange={setOpen}
     />
+  );
+}
+
+/** The places in town that the adventure names, each with its kind, and then the author's own lines about services. */
+function TownServices({ town }: { town: Adventure['town'] }) {
+  const places = namedPlaces(town);
+  const lines = town.services.filter((service) => service.trim() !== '');
+  if (places.length === 0 && lines.length === 0) return null;
+  return (
+    <section aria-label="Services" className={styles.form}>
+      <SectionLabel level={3}>Services</SectionLabel>
+      {places.length > 0 && (
+        <ul className={styles.featureList}>
+          {places.map((place, index) => (
+            // Two places can share a name, so the list is keyed by position.
+            <li key={index} className={styles.feature}>
+              <div className={styles.rowHead}>
+                <Icon name={place.icon} size={16} className={styles.rowIcon} />
+                <span className={styles.rowTitle}>{place.name}</span>
+                <Badge tone="neutral">{place.title}</Badge>
+              </div>
+              <PlayerTextSlip text={place.description} />
+            </li>
+          ))}
+        </ul>
+      )}
+      {lines.length > 0 && (
+        <ul className={styles.bullets}>
+          {lines.map((line, index) => (
+            <li key={index}>{line}</li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+/** The people and things in town, each with what the players read and the referee's notes. */
+function TownPeople({ town }: { town: Adventure['town'] }) {
+  const people = townPeople(town);
+  if (people.length === 0) return null;
+  return (
+    <section aria-label="People and places" className={styles.form}>
+      <SectionLabel level={3}>People and places</SectionLabel>
+      <ul className={styles.featureList}>
+        {people.map((feature) => (
+          <li key={feature.id} className={styles.feature}>
+            <PlayerTextSlip text={feature.description} />
+            <RefereeNotesBlock text={feature.referee_notes} marker="label" />
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -133,7 +193,6 @@ export function HereNow({ data }: { data: RefereeData }) {
 
   if (place.kind === 'town') {
     const town = adventure.town;
-    const services = town.services.filter((service) => service.trim() !== '');
     // The status strip names the town and says the party is in it, so Now starts with the town's text.
     return (
       <div className={styles.section}>
@@ -144,16 +203,8 @@ export function HereNow({ data }: { data: RefereeData }) {
         <Hooks hooks={adventure.hooks} inJournal={state.hooks_in_journal} />
         <PeopleForHire data={data} />
         <Companions data={data} />
-        {services.length > 0 && (
-          <section aria-label="Services">
-            <SectionLabel level={3}>Services</SectionLabel>
-            <ul className={styles.bullets}>
-              {services.map((service) => (
-                <li key={service}>{service}</li>
-              ))}
-            </ul>
-          </section>
-        )}
+        <TownPeople town={town} />
+        <TownServices town={town} />
       </div>
     );
   }

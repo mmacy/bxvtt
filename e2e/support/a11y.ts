@@ -201,3 +201,19 @@ export async function layoutProblems(page: Page): Promise<string[]> {
     return [...new Set(problems)];
   });
 }
+
+/** Follows the live regions from now on. The function it returns gives each text that one of them has had, in order. */
+export async function liveTexts(page: Page): Promise<() => Promise<string[]>> {
+  const heard = await page.evaluateHandle(() => {
+    const texts: string[] = [];
+    new MutationObserver((changes) => {
+      for (const { target } of changes) {
+        const element = target instanceof Element ? target : target.parentElement;
+        const text = element?.closest('[aria-live="polite"], [role="status"]')?.textContent ?? '';
+        if (text !== '' && texts.at(-1) !== text) texts.push(text);
+      }
+    }).observe(document.body, { subtree: true, childList: true, characterData: true });
+    return texts;
+  });
+  return () => heard.jsonValue();
+}

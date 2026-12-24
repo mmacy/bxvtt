@@ -8,6 +8,7 @@
  */
 import type { AdventureBookPlace } from '@/app';
 import { findTerms, foldText, matchesEveryTerm, type FoldedText } from '@/ui';
+import { namedPlaces, townPeople } from '../model/adventure';
 import { ownWanderingEncounters } from '../sections/Wandering';
 import { list, text } from './offered';
 import { entryId, qualifiedLevelLabel, roomTitle, type Book, type BookPage } from './model';
@@ -129,6 +130,8 @@ export function findEntries(book: Book): FindEntry[] {
           entry(page.id, place, page.label, [
             adventure.town.description,
             adventure.town.referee_notes,
+            ...townPeople(adventure.town).flatMap((feature) => [feature.description, feature.referee_notes]),
+            ...namedPlaces(adventure.town).flatMap((place) => [place.name, place.title, place.description]),
             ...list(adventure.town.services),
           ]),
         );

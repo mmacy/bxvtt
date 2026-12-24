@@ -4,6 +4,7 @@
  */
 import type { Command, GameState } from '@bxvtt/shared/protocol';
 import type { Page } from '@playwright/test';
+import { liveTexts } from './support/a11y';
 import { SCREENS_DIR } from './support/env';
 import { expect, test, type Actor } from './support/fixtures';
 import { force, lightTorchOf, openGame, startGameWithNoReferee, type StartedGame } from './support/game';
@@ -247,6 +248,7 @@ test('alone in The Toll at Crookback Bridge: the miller, the ledger, the clerk, 
   await expect(
     story.getByText(/"Aske, miller, refused\. Cart in river, box to the captain\."$/),
   ).toBeVisible();
+  const heard = await liveTexts(page);
   await use.click();
   await items.nth(1).click();
   await expect(
@@ -254,6 +256,9 @@ test('alone in The Toll at Crookback Bridge: the miller, the ledger, the clerk, 
   ).toBeVisible();
   expect(copper(await client.getGame(tableId))).toBe(before - 1000);
   await button(page, 'Part ways').click();
+  await expect(line(page)).toHaveText(/part ways\.$/);
+  // The line beside the actions reads the clerk's words, and the encounter doesn't read them again.
+  expect((await heard()).filter((text) => text.includes('Up the ladder'))).toHaveLength(1);
   await expect(row(page, CLERK)).toBeVisible();
 
   await force(wren, started, [placeAt('bridge', 2, 1, 2, 'west')]);
