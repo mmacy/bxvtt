@@ -1,8 +1,13 @@
 /** A person alone on a phone, 390 by 844: the result of an act on the line above the bar, and the town's text. */
-import type { BxvttClient } from '@bxvtt/shared/client';
-import type { GameState } from '@bxvtt/shared/protocol';
 import { expect, test } from './support/fixtures';
-import { force, gameInThePriory, meetTheGoblins, openGame, startGameWithNoReferee } from './support/game';
+import {
+  force,
+  gameInThePriory,
+  lightTorchOf,
+  meetTheGoblins,
+  openGame,
+  startGameWithNoReferee,
+} from './support/game';
 import {
   dungeonMap,
   expectPartyAt,
@@ -11,21 +16,8 @@ import {
   partyPosition,
   scenePanel,
 } from './support/map';
-import { send } from './support/table';
 
 const PHONE = { viewport: { width: 390, height: 844 } };
-
-/** Lights a torch of the first member who has one. */
-async function lightTorchOf(client: BxvttClient, tableId: string, game: GameState): Promise<void> {
-  const holder = game.view.party.find((member) => JSON.stringify(member.inventory).includes('"torch"'));
-  if (holder === undefined) throw new Error('Nobody has a torch.');
-  await send(client, tableId, {
-    command_type: 'light_source',
-    character_id: holder.id,
-    item_id: 'torch',
-    until_lit: true,
-  });
-}
 
 test('what a search finds stays on screen until the next act', async ({ crew }) => {
   const wren = await crew.person('Wren', PHONE);

@@ -5,7 +5,7 @@
  * The game service answers both parts, and this module reads its answers: `ordered_by` on each member of the player view
  * says whose orders the member takes, and `order` and `order_fields` in the command catalog say whom a command orders.
  * Every rule of bxvtt's own that differs is here too: {@link orderSeat}'s deserter, {@link memberFieldOf}'s commands,
- * {@link VARIES_BUT_NAMES_ONE}, {@link END_TACTICAL_TURN}, {@link RESOLVE_ROUND}, and {@link LASTING_COMMANDS}.
+ * {@link CALLERS_CHOICE}, {@link VARIES_BUT_NAMES_ONE}, {@link END_TACTICAL_TURN}, {@link RESOLVE_ROUND}, and {@link LASTING_COMMANDS}.
  *
  * bxvtt's own record of the table says whether it has a referee, and never the session's ruleset. A game with no referee
  * that began on bxapi 0.24 or earlier has `referee: "present"` in its ruleset for as long as it lasts.
@@ -56,10 +56,22 @@ export const RESOLVE_ROUND = 'resolve_battle_round';
 export const OPEN_TACTICAL_ROUND = 'declare_tactical_round';
 
 /**
- * The commands that the catalog says are the order of the member in `character_id`, and that bxvtt leaves to whoever acts
- * for the party, naming any member. Item 3 of mmacy/bxvtt#335 removes this exception for a game with no referee.
+ * The commands that the catalog says are the order of the member in `character_id`, and that whoever acts for the party
+ * gives at a table with a referee, naming any member. In a game with no referee they are the member's own, and a person
+ * asks a friend for them (see `AskedOrder`).
  */
-const PARTYS_FOR_NOW: ReadonlySet<string> = new Set(['parley', 'search']);
+const CALLERS_CHOICE: ReadonlySet<string> = new Set(['parley', 'search']);
+
+/**
+ * Whether a command is an act of the whole party, which ends a friend's walk: one of the class `party`, or a talk or a
+ * search, which a member does where the party stands.
+ *
+ * @param commandType - The command.
+ * @param commandClass - Its class.
+ */
+export function actsForParty(commandType: string, commandClass: CommandClass): boolean {
+  return commandClass === 'party' || CALLERS_CHOICE.has(commandType);
+}
 
 /**
  * The commands whose order varies in the catalog and that always name one member. The catalog doesn't tell them from those
@@ -115,7 +127,7 @@ export function commandOrders(entry: CatalogOrder, refereed: boolean): CommandOr
   if (!readable(entry)) return named('referee', null);
   if (type === RESOLVE_ROUND || type === OPEN_TACTICAL_ROUND) return named('battle', null);
   const field = memberFieldOf(entry);
-  if (PARTYS_FOR_NOW.has(type)) return named('party', null, refereed ? field : null);
+  if (refereed && CALLERS_CHOICE.has(type)) return named('party', null, field);
   if (entry.order === 'member' || type === PURCHASE_HEALING || VARIES_BUT_NAMES_ONE.has(type))
     return named('member', field);
   // A command that varies and names nobody is the party's.
