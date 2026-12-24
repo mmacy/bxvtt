@@ -776,15 +776,15 @@ describe('the end of an encounter', () => {
     useMapFeedback.setState({ message: null });
   });
 
-  it.each([false, true])('leaves the end to that line in the card that closes, docked: %s', (docked) => {
+  it('leaves the end to that line in the card that closes, and still says what else an act did', () => {
     useMapFeedback.setState({ message: null });
     const snapshot = fixtureSnapshot('encounter', 'player');
     const game = snapshot.game as GameState;
     snapshot.table.kind = 'no_referee';
     const seq = snapshot.feed.entries.at(-1)?.seq ?? 0;
     snapshot.feed.entries.push(entry(game, seq + 1, [STARTED]));
-    const { store } = renderWithTable(<EncounterPanel docked={docked} />, { snapshot });
-    const receive = (at: number, outcome: string | null, user_id: string | null) =>
+    const { store } = renderWithTable(<EncounterPanel />, { snapshot });
+    const receive = (at: number, outcome: string, user_id: string) =>
       act(() =>
         store.getState().receive({
           type: 'feed',
@@ -792,9 +792,12 @@ describe('the end of an encounter', () => {
             ...entry(
               game,
               seq + at,
-              outcome === null
-                ? [{ event_type: 'light', code: 'exploration.light.expired', source: 'torch' }]
-                : [{ event_type: 'encounter_ended', outcome }],
+              [
+                ...(outcome === 'parley'
+                  ? [{ event_type: 'light', code: 'exploration.light.expired', source: 'torch' }]
+                  : []),
+                { event_type: 'encounter_ended', outcome },
+              ],
               game.revision + at,
             ),
             command_type: 'part_ways',
@@ -805,8 +808,7 @@ describe('the end of an encounter', () => {
     // The entry comes a moment before the game that closes the card.
     receive(2, 'departed', snapshot.user.id);
     expect(screen.queryByText(/part ways\.$/)).toBeNull();
-    // The card still says what else the person's acts do.
-    receive(3, null, snapshot.user.id);
+    receive(3, 'parley', snapshot.user.id);
     expect(screen.getAllByText(/The torch burns out/).length).toBeGreaterThan(0);
   });
 
