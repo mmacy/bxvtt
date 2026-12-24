@@ -12,6 +12,19 @@ const MODES: ReadonlySet<string> = new Set(['town', 'exploring', 'encounter']);
 /** The fields that name a place relative to the party. */
 const PLACE_FIELDS: ReadonlySet<string> = new Set(['direction', 'x', 'y', 'feature_id']);
 
+/** The commands that name members and mean the same whatever became of the members' health. */
+const WHATEVER_HEALTH: ReadonlySet<string> = new Set([
+  'reorder_party',
+  'purchase_equipment',
+  'exchange_coins',
+]);
+
+/** The commands that send a member away for good with what they carry. */
+const PARTINGS: ReadonlySet<string> = new Set(['leave_behind', 'dismiss_retainer']);
+
+/** The commands that pay retainers what they're owed, which grows with each day. */
+const WAGES: ReadonlySet<string> = new Set(['settle_retainers', 'dismiss_retainer']);
+
 /** What an act can depend on in the game. */
 interface Situation {
   mode: string;
@@ -22,6 +35,9 @@ interface Situation {
   chased: boolean;
   /** The dice of the character who waits in town. */
   recruit: unknown;
+  clock: number;
+  /** The hit points and conditions of each member, by ID. */
+  health: ReadonlyMap<string, readonly unknown[]>;
 }
 
 /** An accepted command, and the game as it was before it. */
@@ -30,7 +46,7 @@ interface Act {
   /** The revisions before and after it. */
   from: number;
   to: number;
-  type: string;
+  command: Command;
   /** The members it ordered. */
   members: readonly string[];
 }
@@ -44,7 +60,30 @@ function situationOf({ mode, view }: Pick<LiveGame, 'mode' | 'view'>): Situation
     stance: encounter?.stance ?? null,
     chased: encounter?.pursuit_gap_feet != null,
     recruit: town_recruit?.ability_rolls ?? null,
+    clock: view.clock_rounds,
+    health: new Map(view.party.map((member) => [member.id, [member.current_hp, member.conditions]])),
   };
+}
+
+/** Every string in a command's fields. */
+function stringsIn(value: unknown): string[] {
+  if (typeof value === 'string') return [value];
+  return typeof value === 'object' && value !== null ? Object.values(value).flatMap(stringsIn) : [];
+}
+
+/**
+ * The door, the thing, or the goods on the floor that a command is about: `north`, a feature's ID, or `pile`. A step is
+ * about none, because the game refuses one into a door that is closed now.
+ */
+function thingsOf(command: Command): string[] {
+  const { command_type: type, direction, feature_id: feature } = command;
+  if (type === 'move_party') return [];
+  if (type === 'drop_items' || (type === 'light_source' && command.item_id === 'oil_flask')) return ['pile'];
+  // A spell names a door as `door:crypt:1:1,0:west`.
+  const doors = stringsIn(command).flatMap((each) =>
+    each.startsWith('door:') ? [each.slice(each.lastIndexOf(':') + 1)] : [],
+  );
+  return [direction, feature, ...doors].filter((each): each is string => typeof each === 'string');
 }
 
 /** Whether a command is a choice for the whole party. Selling treasure is each seller's own, for what they carry. */
@@ -53,9 +92,9 @@ function isForParty(entry: CatalogOrder): boolean {
   return type !== SELL_TREASURE && actsForParty(type, commandOrders(entry, false).class);
 }
 
-/** Whether a command names a place: a field of {@link PLACE_FIELDS}, or a target such as `cell:3,4`. */
+/** Whether a command names a place: a field of {@link PLACE_FIELDS}, or a target such as a cell or a door. */
 function namesPlace(value: unknown): boolean {
-  if (typeof value === 'string') return value.startsWith('cell:');
+  if (typeof value === 'string') return value.startsWith('cell:') || value.startsWith('door:');
   if (typeof value !== 'object' || value === null) return false;
   return Object.entries(value).some(([key, each]) => PLACE_FIELDS.has(key) || namesPlace(each));
 }
@@ -86,7 +125,7 @@ export class CrossedActs {
       before: situationOf(live),
       from: live.revision,
       to: revision,
-      type: entry.command_type,
+      command,
       members: membersOrdered(entry, command, live.view),
     };
     const acts = [...(follows ? known.acts : []), act].slice(-REMEMBERED);
@@ -99,9 +138,12 @@ export class CrossedActs {
    * - the server no longer knows everything that happened since;
    * - the mode changed, or the game is in a battle;
    * - it goes on from the sender's own last act, as the run after a flight does;
-   * - someone made the same choice for the party or the same member already;
+   * - someone made the same choice for the party or the same member already, lit a light, or cast the same spell;
    * - the party has moved, and the act is the party's or names a place;
-   * - a chase began or ended, or it opens a fight with monsters whose mood changed;
+   * - a chase began or ended, or the monsters' mood changed;
+   * - someone did something else to the same door, thing, or pile, such as closing the door that it would wedge open;
+   * - a member whom it names was hurt, healed, or raised;
+   * - it sends a member away with goods that someone just gave them, or pays wages after time passed;
    * - it adds a character with ability scores that a new roll replaced.
    *
    * @param live - The game now.
@@ -113,23 +155,55 @@ export class CrossedActs {
     const known = this.acts.get(live.tableId);
     if (known?.sessionId !== live.sessionId || known.acts.at(-1)?.to !== live.revision) return false;
     const start = known.acts.findIndex((act) => act.from === expected);
+    if (start < 0) return false;
     const since = known.acts.slice(start);
-    const then = since[0]?.before;
-    if (start < 0 || then === undefined) return false;
     const now = situationOf(live);
-    if (then.mode !== now.mode || !MODES.has(now.mode) || command.until_pursuit_ends === true) return false;
+    // What changed and changed back, such as an encounter that ended before another began, counts as a change.
+    const changed = (what: keyof Situation) =>
+      since.some(({ before }) => !isDeepStrictEqual(before[what], now[what]));
+    if (changed('mode') || !MODES.has(now.mode) || command.until_pursuit_ends === true) return false;
+    if (changed('stance') || changed('chased')) return false;
+
     const type = entry.command_type;
     const party = isForParty(entry);
     const members = membersOrdered(entry, command, live.view);
     // Two people who want the same thing want it once.
-    if (since.some((act) => act.type === type && (party || act.members.some((id) => members.includes(id)))))
-      return false;
-    const moved = !isDeepStrictEqual(then.place, now.place);
+    const isSameChoice = (act: Act) =>
+      act.command.command_type === type &&
+      (party ||
+        type === 'light_source' ||
+        (type === 'cast_spell' && act.command.spell_id === command.spell_id) ||
+        act.members.some((id) => members.includes(id)));
+    if (since.some(isSameChoice)) return false;
     // What a member drops lies where the party stands.
-    if (moved && (party || type === 'drop_items' || namesPlace(command))) return false;
-    if (party && then.chased !== now.chased) return false;
-    if (type === 'engage_battle' && then.stance !== now.stance) return false;
-    return type !== 'enrol_recruit' || isDeepStrictEqual(then.recruit, now.recruit);
+    if (changed('place') && (party || type === 'drop_items' || namesPlace(command))) return false;
+
+    // Dropping adds to a pile, whatever is in it.
+    const things = type === 'drop_items' ? [] : thingsOf(command);
+    if (
+      since.some(
+        (act) =>
+          act.command.command_type !== type && thingsOf(act.command).some((thing) => things.includes(thing)),
+      )
+    )
+      return false;
+
+    const named = stringsIn(command).filter((each) => now.health.has(each));
+    const { health } = now;
+    if (
+      !WHATEVER_HEALTH.has(type) &&
+      since.some(({ before }) =>
+        named.some((id) => !isDeepStrictEqual(before.health.get(id), health.get(id))),
+      )
+    )
+      return false;
+    if (
+      PARTINGS.has(type) &&
+      since.some((act) => stringsIn(act.command).some((each) => named.includes(each)))
+    )
+      return false;
+    if (WAGES.has(type) && changed('clock')) return false;
+    return type !== 'enrol_recruit' || !changed('recruit');
   }
 
   /**

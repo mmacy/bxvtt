@@ -21,7 +21,7 @@ import {
 import { Badge, Banner, Button, CoinPurse, ConditionChip, EmptyState, HpBar, Panel } from '@/ui';
 import { readInventory, readPurse } from './inventory';
 import { memberStatus } from './members';
-import { MemberChooser, PlaceHeader } from './parts';
+import { bringIntoView, MemberChooser, PlaceHeader } from './parts';
 import { usePlaceTitle, useTownServices } from './hooks';
 import { useTownUi } from './townUi';
 import styles from './Temple.module.css';
@@ -197,6 +197,18 @@ export function Temple() {
         />
       </div>
 
+      {outcome !== null && (
+        <div ref={bringIntoView}>
+          <Banner tone={outcome.tone} title={outcome.title} onDismiss={() => setOutcome(null)}>
+            {outcome.lines.map((line) => (
+              <span key={line} className={styles.line}>
+                {line}
+              </span>
+            ))}
+          </Banner>
+        </div>
+      )}
+
       <div className={styles.grid}>
         <Panel title="Temple services" meta={`For ${patient.name}`}>
           <ul className={styles.services}>
@@ -246,15 +258,6 @@ export function Temple() {
         </Panel>
 
         <div className={styles.side}>
-          {outcome !== null && (
-            <Banner tone={outcome.tone} title={outcome.title} onDismiss={() => setOutcome(null)}>
-              {outcome.lines.map((line) => (
-                <span key={line} className={styles.line}>
-                  {line}
-                </span>
-              ))}
-            </Banner>
-          )}
           <Panel title={patient.name}>
             <div className={styles.patient}>
               {status.dead ? (

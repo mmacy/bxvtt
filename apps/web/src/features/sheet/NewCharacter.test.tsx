@@ -45,6 +45,17 @@ function recruit(str = SCORES.str): RecruitView {
   } as unknown as RecruitView;
 }
 
+const ME = fixtureSnapshot('town', 'player').user.id;
+
+/** The story's entry for a roll. */
+const rolled = (seq: number, { ability_rolls }: RecruitView, user_id: string): FeedEntry =>
+  ({
+    ...gameEntry(seq, 'roll_recruit', [
+      { event_type: 'recruit_rolled', code: 'town.recruit.rolled', visibility: 'player', ability_rolls },
+    ] as never),
+    user_id,
+  }) as FeedEntry;
+
 /** The town of a game with no referee. */
 function town(view: Partial<GameState['view']> = {}) {
   const snapshot = fixtureSnapshot('town', 'player');
@@ -190,7 +201,7 @@ describe('Add a character', () => {
     expect(api.sendCommand).not.toHaveBeenCalled();
     const friend = snapshot.table.members.find((member) => member.user_id !== snapshot.user.id);
     if (friend === undefined) throw new Error('No friend.');
-    const roll = { ...gameEntry(990, 'roll_recruit', []), user_id: friend.user_id };
+    const roll = rolled(990, recruit(6), friend.user_id);
     act(() => store.setState((state) => ({ feed: [...state.feed, roll] })));
     const line = within(screen.getByRole('dialog')).getByText(`${friend.name} rolled these scores.`);
     expect(line).toHaveTextContent(new RegExp(`^${friend.name} rolled these scores\\.$`));
@@ -201,7 +212,7 @@ describe('Add a character', () => {
       const { snapshot, game } = town({ town_recruit: recruit() });
       const friend = snapshot.table.members.find((member) => member.user_id !== snapshot.user.id);
       if (friend === undefined) throw new Error('No friend.');
-      const roll = { ...gameEntry(990, 'roll_recruit', []), user_id: friend.user_id };
+      const roll = rolled(990, recruit(), friend.user_id);
       snapshot.feed.entries = [roll];
       const rendered = renderWithTable(<Town />, { snapshot });
       await rendered.user.click(screen.getByRole('button', { name: 'Add a character' }));
@@ -242,20 +253,25 @@ describe('Add a character', () => {
       expect(add()).not.toHaveAttribute('aria-disabled', 'true');
     });
 
-    it('is anyone’s after a save took the game back, because the scores can be older than the roll', async () => {
-      const { store, add } = await opened();
-      const restored = {
-        seq: 991,
-        created_at: '2026-12-24T00:00:00Z',
-        user_id: null,
-        visibility: 'everyone',
-        to: [],
-        kind: 'system',
-        code: 'save_restored',
-        params: {},
-      } as unknown as FeedEntry;
-      act(() => store.setState((state) => ({ feed: [...state.feed, restored] })));
+    it('never names the friend of another roll, before the entry of a new one arrives or after a restore', async () => {
+      const { store, game, add, line } = await opened();
+      act(() => store.setState({ game: withRecruit(game, recruit(6)) }));
+      expect(within(screen.getByRole('dialog')).queryByText(line)).toBeNull();
       expect(add()).not.toHaveAttribute('aria-disabled', 'true');
+      // The save has the friend's scores again, although the viewer rolled last.
+      act(() => store.setState((state) => ({ feed: [...state.feed, rolled(991, recruit(6), ME)] })));
+      act(() => store.setState({ game: withRecruit(game, recruit()) }));
+      expect(within(screen.getByRole('dialog')).getByText(line)).toBeInTheDocument();
+    });
+
+    it('takes its question away with the scores that it is about', async () => {
+      const { user, store, friend } = await opened();
+      await user.click(screen.getByRole('button', { name: 'Roll again' }));
+      expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+      const gone = { user_id: friend.user_id, since: '2026-12-24T00:00:00Z', stepped_away: false };
+      act(() => store.setState({ away: [gone] }));
+      act(() => store.setState({ away: [] }));
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     });
   });
 

@@ -11,6 +11,7 @@ import { actedFirstText, friendActText } from '@/app/friendActs';
 import { useMapFeedback } from '@/features/explore';
 import { PlayShell } from '@/features/table';
 import { offer } from '@/features/town/testKit';
+import { useTownUi } from '@/features/town/townUi';
 import { toast } from '@/ui';
 import { awayFor, whileAwayText } from './words';
 
@@ -25,7 +26,7 @@ const OSRIC = 'character-0003';
 const AT = '2026-12-23T12:00:00Z';
 
 /** Sam's game with Ruth, or Sam's alone. Sam plays Brenna and Wren, and Ruth plays Osric and Tamsin. */
-function game(mode: 'exploring' | 'town' = 'exploring', alone = false) {
+function game(mode: 'exploring' | 'town' | 'encounter' = 'exploring', alone = false) {
   const snapshot = fixtureSnapshot(mode, 'player');
   const me = snapshot.user.id;
   const ruth = snapshot.table.members.find((member) => member.user_id !== me)?.user_id ?? '';
@@ -300,6 +301,66 @@ describe('the line beside the actions', () => {
       expect(statusLine(play(snapshot).container)).toHaveTextContent('Ruth moved the party.');
     });
 
+    /** The reason of every control on the page that is off, by the control's name. */
+    const offReasons = () =>
+      Object.fromEntries(
+        screen
+          .getAllByRole('button')
+          .filter((button) => button.getAttribute('aria-disabled') === 'true')
+          .map((button) => [
+            button.textContent,
+            document.getElementById(button.getAttribute('aria-describedby') ?? '')?.textContent,
+          ])
+          // The message box's button waits for text.
+          .filter(([, reason]) => reason !== 'Type a message.'),
+      );
+
+    it('gives one reason for every control that is off in an encounter, and says once when they can add one', () => {
+      const { snapshot, ruth } = game('encounter');
+      seats(snapshot, () => ruth);
+      // Osric could turn undead, and the game has a reason why not now.
+      const encounter = snapshot.game?.view.encounter;
+      if (encounter == null) throw new Error('No encounter.');
+      encounter.groups = encounter.groups.map((group) => ({ ...group, categories: ['undead'] }));
+      encounter.turn_undead_rejections = {
+        [OSRIC]: [{ code: 'magic.turning.no_holy_symbol', params: {} }],
+      };
+      const { container } = play(snapshot);
+      expect(statusLine(container)).toHaveTextContent(WHEN);
+      const off = offReasons();
+      expect(Object.keys(off).join()).toContain('Turn undead');
+      expect(new Set(Object.values(off))).toEqual(new Set(['You have no character in the party.']));
+    });
+
+    it('gives the same reason in town, where they can add a character and the line says nothing', () => {
+      const { snapshot, ruth } = game('town');
+      seats(snapshot, () => ruth);
+      const { game: state } = snapshot;
+      if (state === null) throw new Error('No game.');
+      // The fixture is from before the game had these.
+      const listed = (command_type: string, commandClass: string, member_field: string | null) =>
+        ({ ...state.commands[0], command_type, kind: 'play', class: commandClass, member_field }) as never;
+      state.commands.push(
+        listed('exchange_coins', 'member', 'character_id'),
+        listed('seek_retainers', 'party', null),
+        listed('roll_recruit', 'party', null),
+      );
+      const { container } = play(snapshot);
+      expect(statusLine(container)).toHaveAttribute('data-empty');
+      const off = offReasons();
+      expect(Object.keys(off).length).toBeGreaterThan(1);
+      expect(new Set(Object.values(off))).toEqual(new Set(['You have no character in the party.']));
+      // The store has nobody to buy for, and the hiring page nobody to make an offer.
+      for (const section of ['outfitter', 'retainers'] as const) {
+        act(() => useTownUi.getState().setSection(section));
+        expect(screen.queryByText('You have no living character in the party.')).toBeNull();
+        expect(new Set(Object.values(offReasons()))).toEqual(
+          new Set(['You have no character in the party.']),
+        );
+      }
+      act(() => useTownUi.getState().setSection('square'));
+    });
+
     it('keeps the other reason for a person whose characters are all dead', () => {
       const { snapshot, me, ruth } = game();
       seats(snapshot, (seat) => (seat.member_id === OSRIC ? me : ruth));
@@ -379,6 +440,25 @@ describe('the line beside the actions', () => {
     );
     act(() => announceNotice('table_changed', { noReferee: true }));
     expect(statusLine(container)).toHaveTextContent('Ruth moved the party first.');
+  });
+
+  it('gives the same sentence its whole reading time when a second act comes too late', () => {
+    vi.useFakeTimers();
+    try {
+      const { snapshot } = game();
+      const { container } = play(snapshot);
+      const late = () =>
+        announceNotice('table_changed', { noReferee: true, actedFirst: 'Ruth acted first.' });
+      act(late);
+      act(() => vi.advanceTimersByTime(2500));
+      act(late);
+      act(() => vi.advanceTimersByTime(2500));
+      expect(statusLine(container)).toHaveTextContent('Ruth acted first.');
+      act(() => vi.advanceTimersByTime(200));
+      expect(statusLine(container)).not.toHaveTextContent('Ruth acted first.');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("holds the server's nameless notice for the sentence that names the friend", () => {

@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { ShortcutLayer, useCameBack } from '@/app';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
+import { Dialog } from '@/ui';
 import { RejoinPrompt } from './RejoinPrompt';
 
 function request(id: string, userId: string, name: string) {
@@ -162,6 +163,29 @@ describe("a friend's question about an order", () => {
     expect(search).toHaveFocus();
     // The key goes to the question and doesn't answer it.
     expect(api.answerOrder).not.toHaveBeenCalled();
+    // With a modifier it's the browser's.
+    act(() => (document.activeElement as HTMLElement).blur());
+    await user.keyboard('{Control>}q{/Control}{Meta>}q{/Meta}{Alt>}q{/Alt}{Shift>}Q{/Shift}');
+    expect(search).not.toHaveFocus();
+  });
+
+  it('leaves the focus in a dialog that is open over the card', async () => {
+    const { snapshot, question } = asked(SEARCH);
+    const { user, store } = renderWithTable(
+      <>
+        <ShortcutLayer />
+        <Dialog open onOpenChange={() => {}} title="Set out">
+          <button>Inside</button>
+        </Dialog>
+        <RejoinPrompt />
+      </>,
+      { snapshot },
+    );
+    act(() => store.setState({ orderQuestions: [question] }));
+    const inside = screen.getByRole('button', { name: 'Inside' });
+    act(() => inside.focus());
+    await user.keyboard('q');
+    expect(inside).toHaveFocus();
   });
 
   it('names whom the character talks to, and takes no for an answer', async () => {

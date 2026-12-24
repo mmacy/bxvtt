@@ -202,3 +202,11 @@ export function usePanelHeading(): [RefCallback<HTMLElement>, RefObject<HTMLElem
   }, []);
   return [wrapper, heading];
 }
+
+/**
+ * A ref for the result of an act, which stands above a list that can be longer than the screen. It scrolls to the result as
+ * it appears, when the person pressed a button farther down.
+ */
+export function bringIntoView(element: HTMLElement | null): void {
+  element?.scrollIntoView({ block: 'nearest' });
+}

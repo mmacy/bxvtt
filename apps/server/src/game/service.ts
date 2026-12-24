@@ -1349,7 +1349,7 @@ export class GameService {
         const outcome = await this.executeLocked(live, command, requestId, user.id);
         if (outcome.accepted) {
           this.orderQuestions.given(tableId, command);
-          this.crossed.note(live, entry, command, outcome.revision);
+          if (!this.ctx.tables.isRefereed(tableId)) this.crossed.note(live, entry, command, outcome.revision);
         }
         const marked =
           !outcome.accepted &&

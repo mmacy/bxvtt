@@ -11,7 +11,7 @@ import {
   useTableDetail,
   useTableUser,
 } from '@/app';
-import { AskCard, Banner, Button } from '@/ui';
+import { AskCard, Banner, Button, useDialogOpen } from '@/ui';
 import { OrderCard } from '@/features/friends';
 import { RestoreCard, useRestoreCard } from '@/features/saves';
 import own from './RejoinPrompt.module.css';
@@ -44,16 +44,22 @@ export function useQuestionShown(): boolean {
  * one of this person's characters to talk or search comes between those two.
  */
 function Questions() {
+  const card = useRestoreCard();
+  const requests = useRejoinRequests();
+  const { toAnswer } = useOrderQuestions();
+  const dialogOpen = useDialogOpen();
   useShortcut({
     id: 'question.focus',
     keys: QUESTION_KEY,
     label: 'Go to the question',
     unlisted: true,
-    run: () => document.querySelector<HTMLElement>('[data-ask-answers] button')?.focus(),
+    // Some keyboards have another letter where Q is, and the key matches either, so it's here only with a question.
+    enabled: card !== null || requests.length > 0 || toAnswer !== null,
+    // A dialog keeps the focus until it closes.
+    run: () => {
+      if (!dialogOpen) document.querySelector<HTMLElement>('[data-ask-answers] button')?.focus();
+    },
   });
-  const card = useRestoreCard();
-  const requests = useRejoinRequests();
-  const { toAnswer } = useOrderQuestions();
   if (card?.asks !== true && requests.length > 0) return <ComeBack />;
   if (card?.asks !== true && toAnswer !== null)
     return (

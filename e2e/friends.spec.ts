@@ -186,6 +186,58 @@ test('a friend joins a running game with no character and adds one in town', asy
   expect(now.seats.filter((seat) => seat.user_id === ben.id)).toHaveLength(1);
 });
 
+test('a late press at the temple, or in a sheet on a phone, says in sight whose act came first', async ({
+  crew,
+}) => {
+  crew.allowIssues(/409/);
+  const ana = await crew.person('Ana');
+  const ben = await crew.person('Ben');
+  const started = await startGameWithNoReferee({ starter: ana, friends: [ben] });
+  const { tableId, game } = started;
+  const [first, second] = game.view.party;
+  if (first === undefined || second === undefined) throw new Error('The party is too small.');
+  const character_id = first.id;
+  await ana.client.setSeat(tableId, second.id, ben.id);
+  await force(ana, started, [
+    { command_type: 'grant_coins', character_id, coins: { gp: 100 } },
+    { command_type: 'damage_member', character_id, amount: 1 },
+  ]);
+  const { page } = ana;
+  await openGame(page, tableId);
+  await send(ben.client, tableId, { command_type: 'rest', kind: 'night' });
+  // Ana's press is from before everything that has happened, so the server refuses it.
+  const beLate = () =>
+    page.route(
+      '**/game/commands',
+      (route) => {
+        const body = route.request().postDataJSON() as Record<string, unknown>;
+        return route.continue({ postData: JSON.stringify({ ...body, expected_revision: 0 }) });
+      },
+      { times: 1 },
+    );
+  await page.getByRole('button', { name: /^Heal at/ }).click();
+  await beLate();
+  await page.getByRole('button', { name: `Buy cure light wounds for ${first.name}` }).click();
+  await expect(page.getByText(/^Ben .+ first\.$/).last()).toBeInViewport({ ratio: 1 });
+
+  await page.setViewportSize(PHONE);
+  await page.getByRole('button', { name: 'Open panels' }).click();
+  await page.getByRole('tab', { name: 'Party' }).click();
+  await page.getByRole('button', { name: first.name, exact: true }).click();
+  await page.getByRole('tab', { name: 'Inventory' }).click();
+  await beLate();
+  await page
+    .getByRole('button', { name: /^Unequip/ })
+    .first()
+    .click();
+  await expect(
+    page
+      .getByRole('region', { name: 'Notifications' })
+      .getByRole('listitem')
+      .getByText(/^Ben .+ first\.$/),
+  ).toBeInViewport({ ratio: 1 });
+});
+
 test('Add a character keeps what a person entered while the window changes its width', async ({ crew }) => {
   const ana = await crew.person('Ana');
   const { page } = ana;

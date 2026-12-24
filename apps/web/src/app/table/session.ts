@@ -7,7 +7,7 @@
  */
 import { TableConnection } from '@bxvtt/shared/client';
 import { useEffect, useSyncExternalStore } from 'react';
-import { toast } from '@/ui';
+import { isPageCovered, toast } from '@/ui';
 import { useActionLine } from '../actionLine';
 import { getApi } from '../api';
 import { orderEndNotice } from '../orderEnd';
@@ -79,7 +79,7 @@ export function dropHeldNotice(): void {
 
 /**
  * Shows a notice. `table_changed` reuses one toast so a burst of conflicts shows one notice, and in a game with no referee
- * it goes in the line beside the actions while that line is on screen.
+ * it goes in the line beside the actions while that line is on screen and no dialog or drawer is over it.
  *
  * @param code - The notice's code.
  * @param options - Whether the game has no referee, and the server's sentence, which friends see when one of them restores a save. `actedFirst` is the
@@ -102,7 +102,7 @@ export function announceNotice(
       if (named !== null) namedAt = Date.now();
       else if (Date.now() - namedAt < NAMED_MS) return;
       const line = useActionLine.getState();
-      if (line.onScreen) line.setNotice(named ?? GAME_CHANGED);
+      if (line.onScreen && !isPageCovered()) line.setNotice(named ?? GAME_CHANGED);
       else toast.info(named ?? GAME_CHANGED, { id });
       return;
     }

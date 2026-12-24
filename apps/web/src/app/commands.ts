@@ -236,9 +236,9 @@ interface Situation {
  * Tells one character who waits in town from the next by their dice, or `null` when nobody waits. The game service gives a
  * recruit no ID.
  *
- * @param recruit - `PlayerView.town_recruit`.
+ * @param recruit - `PlayerView.town_recruit`, or the event of the roll.
  */
-export function recruitKey(recruit: RecruitView | null | undefined): string | null {
+export function recruitKey(recruit: Pick<RecruitView, 'ability_rolls'> | null | undefined): string | null {
   return recruit == null ? null : JSON.stringify(recruit.ability_rolls);
 }
 

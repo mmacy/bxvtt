@@ -114,6 +114,7 @@ function ActionLine() {
   const message = useMapFeedback((s) => s.message);
   useMessageLife();
   const notice = useActionLine((s) => s.notice);
+  const noticeCount = useActionLine((s) => s.noticeCount);
   const hint = useActionLine((s) => s.hint);
   const setNotice = useActionLine((s) => s.setNotice);
   const answer = useActionLine((s) => s.answer);
@@ -138,7 +139,7 @@ function ActionLine() {
     if (feedback.message !== null) feedback.clear(feedback.message.id);
     const timer = setTimeout(() => setNotice(null), messageDuration(notice));
     return () => clearTimeout(timer);
-  }, [notice, setNotice]);
+  }, [notice, noticeCount, setNotice]);
   const { asked } = useOrderQuestions();
   const askedId = asked?.id;
   // What the last act did is old once the person asks a friend.

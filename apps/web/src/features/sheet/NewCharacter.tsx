@@ -190,25 +190,26 @@ function useFriendsRecruit(): {
   return text === null ? null : { person, label: person.name, text };
 }
 
-/** The notices after which the scores that wait can be older than the newest roll in the story. */
-const OTHER_GAME: ReadonlySet<string> = new Set(['game_started', 'save_restored', 'game_ended']);
-
 /**
  * The friend whose scores wait, or `null` when they are the viewer's or anyone's: the friend who rolled them is away or
- * has left the game, or the story that the page has doesn't say who rolled. The game takes the commands from anyone, so
- * this is an agreement among the people at the game and no rule.
+ * has left the game, or the story that the page has doesn't have the roll. The game can arrive before the story's entry
+ * for it, and a restored save has older scores than the newest roll, so the entry is the one with these dice. The game
+ * takes the commands from anyone, so this is an agreement among the people at the game and no rule.
+ *
+ * @param key - What tells the scores that wait from others, or `null` when none do.
  */
-function useRoller(): Member | null {
+function useRoller(key: string | null): Member | null {
   const { entries } = useStoryFeed();
   const members = useMembers();
   const away = useAwayPeople();
   const me = useTableUser()?.id ?? null;
+  if (key === null) return null;
   const roll = entries.findLast(
     (entry) =>
-      (entry.kind === 'game' && entry.command_type === 'roll_recruit') ||
-      (entry.kind === 'system' && OTHER_GAME.has(entry.code)),
+      entry.kind === 'game' &&
+      entry.events.some((event) => event.event_type === 'recruit_rolled' && recruitKey(event) === key),
   );
-  if (roll?.kind !== 'game' || roll.user_id === null || roll.user_id === me) return null;
+  if (roll === undefined || roll.user_id === null || roll.user_id === me) return null;
   if (away.some((person) => person.user_id === roll.user_id)) return null;
   return members.find((member) => member.user_id === roll.user_id) ?? null;
 }
@@ -231,15 +232,16 @@ function NewCharacterDialog({ onClose }: { onClose: () => void }) {
   const alignmentPart = useRef<HTMLDivElement>(null);
   const spellPart = useRef<HTMLDivElement>(null);
   const friendsAct = useFriendsRecruit();
-  const [replacing, setReplacing] = useState(false);
 
   const recruit = view?.town_recruit ?? null;
-  const rolledBy = useRoller();
-  const roller = recruit === null ? null : rolledBy;
+  const key = recruitKey(recruit);
+  const roller = useRoller(key);
+  // The scores that the open question would replace. It goes when they do, and when they become anyone's.
+  const [replacing, setReplacing] = useState<string | null>(null);
+  if (replacing !== null && (roller === null || replacing !== key)) setReplacing(null);
   const rollerLine = roller === null ? null : `${roller.name} rolled these scores.`;
   const news = roller === null || rollerLine === null ? friendsAct : { person: roller, text: rollerLine };
   const scores = readScores(recruit?.ability_rolls.scores);
-  const key = recruitKey(recruit);
   const [name, setName] = useState('');
   const [alignment, setAlignment] = useState<Alignment | null>(null);
   const [stored, setStored] = useState<Choices | null>(null);
@@ -355,7 +357,7 @@ function NewCharacterDialog({ onClose }: { onClose: () => void }) {
           loading={pendingType === 'roll_recruit'}
           disabled={rollBlock !== null || pending}
           disabledReason={rollBlock}
-          onClick={() => (roller === null ? void roll() : setReplacing(true))}
+          onClick={() => (roller === null ? void roll() : setReplacing(key))}
         >
           Roll again
         </Button>
@@ -396,8 +398,8 @@ function NewCharacterDialog({ onClose }: { onClose: () => void }) {
         </div>
         {roller !== null && (
           <ConfirmDialog
-            open={replacing}
-            onOpenChange={setReplacing}
+            open={replacing !== null}
+            onOpenChange={(next) => setReplacing(next ? key : null)}
             title={`Replace ${roller.name}'s scores?`}
             confirmLabel="Roll again"
             onConfirm={roll}

@@ -4,7 +4,7 @@ import { Icon } from '../icons/Icon';
 import { cx } from '../lib/cx';
 import { useReturnFocus } from '../lib/hooks';
 import { Button } from './Button';
-import { useCountAsOpenDialog } from './dialogPresence';
+import { useCountAsOpenDialog, useCountAsOpenDrawer } from './dialogPresence';
 import { Tooltip } from './Popover';
 import styles from './Dialog.module.css';
 
@@ -19,6 +19,12 @@ export type InitialFocus = RefObject<HTMLElement | null> | 'content' | { selecto
 /** Tells the toast stack that a dialog is open, for as long as the dialog's content is mounted. */
 function OpenMark() {
   useCountAsOpenDialog();
+  return null;
+}
+
+/** Says that a drawer is over the page, for as long as the drawer's content is mounted. */
+function DrawerMark() {
+  useCountAsOpenDrawer();
   return null;
 }
 
@@ -342,6 +348,7 @@ export function Drawer({
           }}
           {...(description ? {} : { 'aria-describedby': undefined })}
         >
+          <DrawerMark />
           <header className={cx(styles.header, styles.drawerHeader, hideTitle && styles.headerHidden)}>
             <div className={cx(styles.headings, hideTitle && 'visually-hidden')}>
               <DialogPrimitive.Title className={styles.title}>{title}</DialogPrimitive.Title>
