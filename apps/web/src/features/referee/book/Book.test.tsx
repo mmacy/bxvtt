@@ -17,6 +17,7 @@ import { buildBook, type Book } from './model';
 
 const adventure = asAdventure(bell.payload as unknown as Record<string, unknown>) as Adventure;
 const book = buildBook(adventure);
+const drownedBellPlaces = adventure.town.offered_services.map(({ name }) => name);
 const data: RefereeData = {
   state: null,
   adventure,
@@ -282,6 +283,27 @@ describe('the adventure module drawer', () => {
     await within(dialog).findByRole('heading', { name: /Guardroom/, level: 4 });
     expect(dialog.querySelectorAll('mark')).not.toHaveLength(0);
     expect(dialog.querySelectorAll('mark[data-current]')).toHaveLength(0);
+  });
+
+  it('shows the places and the people of the town, and marks and counts a match in each', async () => {
+    const { user, dialog } = await setup();
+    await user.type(find(), 'eel');
+    const results = await within(dialog).findByRole('listbox', { name: 'Results' });
+    await user.click(within(results).getByRole('option', { name: /^Hollin Ferry/ }));
+    const services = await within(dialog).findByRole('region', { name: 'Services' });
+    expect(
+      within(services)
+        .getAllByRole('heading', { level: 4 })
+        .map((name) => name.textContent),
+    ).toEqual(drownedBellPlaces);
+    const place = within(services).getByRole('heading', { name: 'The Smoked Eel' });
+    expect(place.querySelector('mark')).toHaveTextContent('Eel');
+    expect(within(services).getByText('Hiring hall')).toBeInTheDocument();
+    const people = within(dialog).getByRole('region', { name: 'People and places' });
+    expect(people).toHaveTextContent('Wat Tarrow the eel-catcher');
+    expect(people.querySelectorAll('mark')).not.toHaveLength(0);
+    const marks = dialog.querySelectorAll('mark:not([data-continued])').length;
+    expect(within(dialog).getByText(`Match 1 of ${marks} on this page`)).toBeInTheDocument();
   });
 
   it("marks and counts a match in a level's wandering table", async () => {

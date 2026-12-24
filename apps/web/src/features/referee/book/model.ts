@@ -5,13 +5,15 @@
  */
 import { adventureBookEntry, adventureBookPage } from '@/app';
 import { levelIsDungeon, levelLabel, placeInSentence, roomNameAfterKey } from '@bxvtt/shared/text';
-import type {
-  Adventure,
-  AreaSpec,
-  CharacterSpec,
-  DungeonSpec,
-  LevelSpec,
-  RetainerCandidate,
+import {
+  namedPlaces,
+  townPeople,
+  type Adventure,
+  type AreaSpec,
+  type CharacterSpec,
+  type DungeonSpec,
+  type LevelSpec,
+  type RetainerCandidate,
 } from '../model/adventure';
 import { areaKeyLabel } from '@/map/model';
 import { list, text, written } from './offered';
@@ -182,11 +184,13 @@ export function buildBook(adventure: Adventure): Book {
   }
 
   const town = adventure.town;
-  // A town with only services, or only retainers, keeps its page (ruling 17 of the review).
+  // A town with only services, people, or retainers keeps its page (ruling 17 of the review).
   if (
     written(town.description) ||
     written(town.referee_notes) ||
     list(town.services).some(written) ||
+    namedPlaces(town).length > 0 ||
+    townPeople(town).length > 0 ||
     (town.retainers ?? null) !== null
   ) {
     pages.push({

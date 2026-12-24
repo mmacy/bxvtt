@@ -6,7 +6,10 @@ import {
   coins,
   envelope,
   faction,
+  feature,
+  featureUse,
   flagEquals,
+  keyedGroup,
   monsters,
   narrative,
   npc,
@@ -110,7 +113,11 @@ level
         ['toll_clerk', 1],
         ['bandit', 1],
       ],
-      { stance: 'indifferent' },
+      {
+        stance: 'indifferent',
+        description:
+          'The clerk does not look up from his column of figures. The bandit at his shoulder watches your hands.',
+      },
     ),
     features: [
       {
@@ -120,6 +127,36 @@ level
         description: 'A strongbox is bolted to the floor under the desk, its lid worn bright by daily use.',
         coins: { gp: 90, sp: 240 },
         trap: trap({ kind: 'treasure', trigger: 'open', damage_dice: '1d4', save: save('death') }),
+      },
+      {
+        id: 'open_ledger',
+        kind: 'custom',
+        description: 'A ledger lies open on the desk, beside a brass tray worn bright by coins.',
+        uses: [
+          featureUse({
+            id: 'read_ledger',
+            label: 'Read the open ledger',
+            narrative: {
+              success:
+                'Each line gives a date, a name, a trade, and one gold. Three weeks back, one line runs longer: "Aske, miller, refused. Cart in river, box to the captain."',
+            },
+          }),
+          featureUse({
+            id: 'pay_clerk',
+            label: 'Pay the clerk to talk',
+            price: { value_cp: 1000 },
+            // `keyed_group` reads the room and not one monster, so the flag says when the clerk himself is gone.
+            shown_when: [
+              keyedGroup(DUNGEON, 1, 'counting_room', 'calm'),
+              flagEquals('bridge.captain', 'beaten', { negate: true }),
+              flagEquals('bridge.clerk', 'beaten', { negate: true }),
+            ],
+            narrative: {
+              success:
+                'The clerk counts the coins into his tray before he says a word. "Up the ladder. Her bodyguard will not stop while he can stand. If she offers you terms, she is lying."',
+            },
+          }),
+        ],
       },
     ],
   })
@@ -224,7 +261,16 @@ pier
         coins: { gp: 75 },
         valuables: [valuable('gem', 'Piece of amber', 100)],
         magic_item_ids: ['potion_of_healing'],
-        trap: trap({ kind: 'treasure', trigger: 'open', damage_dice: '1d3', volley_dice: '1d4' }),
+        trap: trap({
+          kind: 'treasure',
+          trigger: 'open',
+          sprung_text:
+            'The wire pulls taut, a bowstring snaps behind the bundle, and iron hisses out of the crack.',
+          found_text:
+            'The wire runs back to a small crossbow wedged in the crack and aimed at whoever opens the bundle.',
+          damage_dice: '1d3',
+          volley_dice: '1d4',
+        }),
       },
     ],
   });
@@ -442,11 +488,54 @@ const payload = {
     name: 'Wethercote',
     description:
       'A market village of stone barns and sheep pens at the foot of the Kingsway. Since the bandits took the bridge, no carts have come up from the lowlands, and prices in the market have doubled.',
-    services: [
-      "Hob Tanner's smithy: weapons, armour, and gear",
-      'Wayside shrine of the Shepherd: healing, cures, and raise dead, all at high prices',
-      'Old Nan Colley, gem buyer: buys gems and jewellery',
-      "The Drover's Rest: beds and supper",
+    // Each place has a card of its own, so there is no line for it.
+    services: [],
+    offered_services: [
+      {
+        kind: 'outfitter',
+        name: "Hob Tanner's smithy",
+        description:
+          'A forge beside the market, hung with blades and mail. Hob keeps rope, packs, and lamp oil in the lean-to.',
+      },
+      {
+        kind: 'temple',
+        name: 'The wayside shrine of the Shepherd',
+        description:
+          'A stone hut beside the Kingsway, with a crook carved over its door. The shrine heals at a high price.',
+      },
+      {
+        kind: 'treasure_buyer',
+        name: 'Old Nan Colley, gem buyer',
+        description: 'A kitchen table, a lens on a string, and a crock of coin on the shelf above.',
+      },
+      {
+        kind: 'money_changer',
+        name: 'The wool hall',
+        description:
+          "Fleeces wait in the loft for carts that don't come. Below, the tally clerk changes coin at the wool scales.",
+      },
+      {
+        kind: 'hiring_hall',
+        name: "The Drover's Rest",
+        description:
+          'Beds, supper, and a board by the door for work wanted. The landlord charges to chalk a notice on it.',
+      },
+    ],
+    features: [
+      feature({
+        id: 'miller_aske',
+        kind: 'custom',
+        description:
+          "Miller Aske has a seat by the door of the Drover's Rest, and a story for anyone who will listen.",
+        use: featureUse({
+          id: 'hear_story',
+          label: 'Hear the miller out',
+          narrative: {
+            success:
+              '"One gold a head, to cross a bridge I have crossed all my life. I said no," says the miller. "They put my cart in the river and carried my strongbox up into the tower. A little man with inky fingers wrote it all in a book, as if it were honest trade."',
+          },
+        }),
+      }),
     ],
     referee_notes: prose(
       "Reeve Odo Pell runs Wethercote. Miller Aske, whose strongbox the bandits took, drinks every evening at the Drover's Rest and tells anyone who will listen.",
@@ -662,6 +751,16 @@ const payload = {
         fired: 'Mag Corrie is beaten. Any bandit who meets the party from now on checks morale at once.',
         journal: 'Mag Corrie is beaten, and word of it runs along the bridge faster than you can walk.',
       }),
+    },
+    // Nobody can pay the clerk once he is slain or has fled, even while his bandit is left and calm. It has no text,
+    // because there is nothing to tell the players.
+    {
+      id: 'clerk_falls',
+      when: { pattern_type: 'monster_defeated', template_id: 'toll_clerk' },
+      conditions: [],
+      repeatable: false,
+      consequences: [{ command_type: 'set_flag', source: null, key: 'bridge.clerk', value: 'beaten' }],
+      narrative: narrative(),
     },
     {
       id: 'gate_surrenders',

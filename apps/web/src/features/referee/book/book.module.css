@@ -312,6 +312,19 @@
   gap: var(--space-2);
 }
 
+/* A place in town: its name and its kind. */
+.placeHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+
+/* The author's own lines, under the places. */
+.blocks + .list {
+  margin-top: var(--space-5);
+}
+
 .jump {
   display: flex;
   flex-wrap: wrap;

@@ -4,6 +4,7 @@
  */
 import type { Page } from '@playwright/test';
 import { describeViolations, seriousViolations } from './support/a11y';
+import { liveTexts } from './support/a11y';
 import { SCREENS_DIR } from './support/env';
 import { expect, test } from './support/fixtures';
 import { gameOnTheRoad, openGame, tollRoad } from './support/game';
@@ -20,22 +21,6 @@ const story = (page: Page) => page.getByRole('region', { name: 'Story' });
 /** The line beside the party's actions. */
 const line = (page: Page) => page.locator('[data-status-line]');
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
-
-/** Follows the live regions from now on. The function it returns gives each text that one of them has had, in order. */
-async function liveTexts(page: Page): Promise<() => Promise<string[]>> {
-  const heard = await page.evaluateHandle(() => {
-    const texts: string[] = [];
-    new MutationObserver((changes) => {
-      for (const { target } of changes) {
-        const element = target instanceof Element ? target : target.parentElement;
-        const text = element?.closest('[aria-live="polite"], [role="status"]')?.textContent ?? '';
-        if (text !== '' && texts.at(-1) !== text) texts.push(text);
-      }
-    }).observe(document.body, { subtree: true, childList: true, characterData: true });
-    return texts;
-  });
-  return () => heard.jsonValue();
-}
 
 /** Walks to a place from the Go to menu. */
 async function goTo(page: Page, name: RegExp): Promise<void> {

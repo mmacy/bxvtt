@@ -4,10 +4,13 @@ import {
   candidate,
   character,
   faction,
+  featureUse,
+  flagEquals,
   npc,
   prose,
   retainers,
   section,
+  trap,
   wanderingTable,
 } from './lib.mjs';
 
@@ -84,6 +87,35 @@ describe('a level built with LevelBuilder', () => {
     expect(hall).not.toHaveProperty('description_when');
     expect(hall.features[0]).not.toHaveProperty('use');
     expect(hall.features[0]).not.toHaveProperty('description_emptied');
+  });
+});
+
+describe('trap and featureUse', () => {
+  it('keeps the words of a trap on the trap, and the rest in its effect', () => {
+    const words = { sprung_text: 'The slab drops.', found_text: 'The slab hangs loose.' };
+    const slab = trap({ kind: 'room', trigger: 'enter', damage_dice: '1d6', ...words });
+    expect(slab).toMatchObject({ ...words, effect: { damage_dice: '1d6' } });
+    expect(slab.effect).not.toHaveProperty('sprung_text');
+    expect(trap({ kind: 'room', trigger: 'enter' })).not.toHaveProperty('sprung_text');
+  });
+
+  it('writes several uses, each with its price and the conditions that show it', () => {
+    const shown_when = [flagEquals('gate', 'open', { negate: true })];
+    const uses = [
+      featureUse({ id: 'ask', label: 'Ask', narrative: { success: 'He nods.' } }),
+      featureUse({ id: 'pay', label: 'Pay', price: { value_cp: 50 }, shown_when }),
+    ];
+    const level = smallLevel()
+      .area('E', { id: 'entry', features: [{ id: 'keeper', kind: 'custom', uses, shown_when }] })
+      .area('H', { id: 'hall' })
+      .build({ entrance: [1, 1], wandering: null });
+    expect(level.areas[0].features[0]).toMatchObject({ uses, shown_when });
+    expect(uses[0]).toMatchObject({ turns: 0, narrative: { success: 'He nods.', refusal: '' } });
+    expect(uses[0]).not.toHaveProperty('price');
+    expect(uses[1].shown_when).toEqual([
+      { condition_type: 'flag_equals', key: 'gate', value: 'open', negate: true },
+    ]);
+    expect(flagEquals('gate', 'open')).not.toHaveProperty('negate');
   });
 });
 

@@ -136,7 +136,7 @@ test.describe('axe finds no serious or critical violations', () => {
       await page.getByRole('button', { name: 'Back to the town square' }).click();
       await expect(visits.nth(index)).toBeFocused();
     }
-    await page.getByRole('button', { name: 'Exchange at Money changer' }).click();
+    await page.getByRole('button', { name: 'Exchange at Widow Marl, moneychanger' }).click();
     await check('Exchange');
     expect(found).toEqual([]);
   });

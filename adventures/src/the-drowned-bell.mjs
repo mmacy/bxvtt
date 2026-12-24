@@ -6,9 +6,12 @@ import {
   coins,
   envelope,
   faction,
+  feature,
+  featureUse,
   flagEquals,
   gate,
   hasItem,
+  keyedGroup,
   monsters,
   narrative,
   npc,
@@ -269,7 +272,15 @@ level1
       'Writing desks stand in rows under a ceiling that has partly fallen in. Loose blocks hang over the room, held up by roots from the ground above. Torn pages lie pasted to the floor by damp.',
     referee_notes:
       "The loose blocks are the room's trap. When it springs, they fall on the first character in the marching order. The pages on the floor are the priory's accounts, ruined by damp and worth nothing.",
-    trap: trap({ kind: 'room', trigger: 'enter', damage_dice: '1d6', save: save('paralysis') }),
+    trap: trap({
+      kind: 'room',
+      trigger: 'enter',
+      sprung_text: 'Roots tear overhead, and the loose blocks come down.',
+      found_text:
+        'The roots that hold the loose blocks have rotted almost through. One heavy step beneath them would bring the blocks down.',
+      damage_dice: '1d6',
+      save: save('paralysis'),
+    }),
     features: [
       {
         id: 'gilt_psalter',
@@ -304,7 +315,47 @@ level1
       'A low cave dug out of the old drains of the priory and hung with eel traps and drying fish. Small fires smoke in clay pots. The kobolds who live here are thin and frightened, and they watch you with their spears held low.',
     referee_notes:
       "The Drain Folk talk to a party that doesn't attack them at once, and they trade what they know for food or for the goblins' defeat. The hoard is the tribe's savings, scraped from drowned boats over many years.",
-    encounter: monsters([['kobold', 6]], { stance: 'indifferent', hoard: true }),
+    encounter: monsters([['kobold', 6]], {
+      stance: 'indifferent',
+      hoard: true,
+      description:
+        'The Drain Folk keep their fire pots between themselves and you. All that cooks there is a thin broth of fish heads.',
+    }),
+    features: [
+      {
+        id: 'trading_stone',
+        kind: 'custom',
+        description:
+          'Bone hooks, gut line, and one dried frog lie in a row on a flat stone between the fire pots, like goods on a stall.',
+        uses: [
+          featureUse({
+            id: 'ask_red_thumbs',
+            label: 'Ask about the Red Thumbs',
+            shown_when: [
+              keyedGroup(DUNGEON, 1, 'drain_warren', 'calm'),
+              flagEquals('priory.gashnak', 'dead', { negate: true }),
+            ],
+            narrative: {
+              success:
+                '"Red Thumbs," the kobolds hiss, and every spear swings south. "Past the long sleeping hall. Chief\'s room." Nobody offers to show you the way.',
+            },
+          }),
+          featureUse({
+            id: 'trade_food',
+            label: 'Trade food for news',
+            price: { items: [{ item_id: 'rations_standard', quantity: 3 }] },
+            shown_when: [
+              keyedGroup(DUNGEON, 1, 'drain_warren', 'calm'),
+              flagEquals('priory.sluice', 'open', { negate: true }),
+            ],
+            narrative: {
+              success:
+                'The food is gone almost before it touches the stone. Then the oldest kobold scratches a wheel in the dirt, and a stair beside it. "Big wheel, in the wet rooms below," she says. "It lets the water out of the deep stair."',
+            },
+          }),
+        ],
+      },
+    ],
   })
   .area('N', {
     id: 'night_stair',
@@ -818,6 +869,10 @@ level3
     trap: trap({
       kind: 'room',
       trigger: 'enter',
+      sprung_text:
+        'The planks give way with a wet crack. Whoever leads falls through into black water, chest-deep, and climbs out soaked and cold.',
+      found_text:
+        'The planks down the middle of the choir are soft with rot. Under the stalls, along the walls, the boards still bear weight.',
       manual:
         'The planks give way under the first character in the marching order, who drops chest-deep into the water below. That character loses any torch or lantern they carry, and the party takes one round to haul them out.',
     }),
@@ -1195,11 +1250,56 @@ const payload = {
     name: 'Hollin Ferry',
     description:
       "A huddle of reed-thatched houses and smokehouses on the shore of the Grey Mere. A flat-bottomed ferry crosses to Corvane's Holm when the ferryman can be paid to go. The temple of the Lantern stands at the top of the street, and its own bell has hung silent since the drowned bell began to toll.",
-    services: [
-      "Ostler's store: weapons, armour, and adventuring gear",
-      'Temple of the Lantern: cure light wounds, cure serious wounds, cure disease, neutralize poison, remove curse, and raise dead',
-      'Widow Marl, moneychanger: buys gems and jewellery',
-      'The Smoked Eel: beds, hot food, and a quiet corner to study spells',
+    // Each place has a card of its own, so there is no line for it.
+    services: [],
+    offered_services: [
+      {
+        kind: 'outfitter',
+        name: "Ostler's store",
+        description:
+          'The only shop on the street. Rope and lanterns hang from the rafters, and the mail and the blades are behind the counter.',
+      },
+      {
+        kind: 'temple',
+        name: 'The temple of the Lantern',
+        description:
+          'Mother Aldis keeps one lamp lit before the altar. She heals for an offering to the alms box, and she is brisk about it.',
+      },
+      {
+        kind: 'money_changer',
+        name: 'Widow Marl, moneychanger',
+        description:
+          'She weighs each coin on a brass scale by her window and pays out its worth in the coin you ask for.',
+      },
+      {
+        kind: 'treasure_buyer',
+        name: 'Widow Marl, gem buyer',
+        description:
+          "She turns each piece under a lens, names its price once, and keeps her customers' business to herself.",
+      },
+      {
+        kind: 'hiring_hall',
+        name: 'The Smoked Eel',
+        description:
+          'Beds, hot food, and a taproom where the eel-men sit out the evenings. Anyone in the village who will work for pay leaves word here.',
+      },
+    ],
+    features: [
+      feature({
+        id: 'wat_tarrow',
+        kind: 'custom',
+        description:
+          'Wat Tarrow the eel-catcher sits by the fire in the Smoked Eel, turning an empty mug in his hands.',
+        use: featureUse({
+          id: 'buy_drink',
+          label: 'Buy Wat a drink',
+          price: { value_cp: 50 },
+          narrative: {
+            success:
+              'Wat drinks before he talks. "I saw them at dusk, on the old causeway. Two, in robes, up to their knees and in no hurry." He wipes his mouth. "Little scaly folk live in the priory drains. They were there before the flood, and they never robbed a trap of mine. It\'s the goblins that rob us."',
+          },
+        }),
+      }),
     ],
     referee_notes: prose(
       'Reeve Tamsin Hale runs Hollin Ferry, and Mother Aldis keeps its temple. Both want the Holm quiet: the reeve for the sake of the ferry, and Mother Aldis because the tolling has silenced her own bell.',
@@ -1385,7 +1485,10 @@ const payload = {
       'pilgrim_dies',
       { pattern_type: 'member_died', character_ref: 'osric-penn' },
       [{ command_type: 'set_flag', source: null, key: 'priory.pilgrim', value: 'dead' }],
-      { fired: 'Osric Penn is dead. His body stays in the party until you remove it.' },
+      {
+        fired: 'Osric Penn is dead. His body stays in the party until you remove it.',
+        journal: 'Osric Penn is dead. He wanted only to see Hollin Ferry again.',
+      },
     ),
     triggerSpec(
       'pilgrim_home',
@@ -1454,8 +1557,11 @@ const payload = {
       {
         fired:
           'Each time the party crosses the choir, the bell beyond the south doors tolls once, close and loud.',
+        journal:
+          'Beyond the south doors the bell tolls once, close and loud, and the water under the planks shivers.',
       },
-      { repeatable: true },
+      // The bell is silent once the prior is laid to rest.
+      { repeatable: true, conditions: [flagEquals('priory.prior', 'laid_to_rest', { negate: true })] },
     ),
     triggerSpec(
       'prior_falls',

@@ -5,6 +5,7 @@
  */
 import type { components } from '@bxvtt/shared/bxapi';
 import type { RefereeState } from '@bxvtt/shared/protocol';
+import { townCards, type TownCard } from '@/features/town';
 import { classCatalogName, classInLabel, classLabel, hiddenWayRef } from '@bxvtt/shared/text';
 
 export { doorNow } from '@/map/model';
@@ -61,6 +62,21 @@ export function sheetClassName(sheet: Pick<CharacterSheet, 'class_id' | 'custom_
 /** The name of a class an adventure's character has, as a label: `Magic-User`. */
 export function className(classId: string): string {
   return classInLabel(classCatalogName(classId) ?? classLabel(classId));
+}
+
+/**
+ * The places in town that the adventure names, as the players' cards show them. A sample read from its file before any
+ * table plays it can lack the list.
+ */
+export function namedPlaces(town: Partial<Adventure['town']>): TownCard[] {
+  return townCards({ town_offered_services: town.offered_services ?? [], town_service_kinds: [] });
+}
+
+/** The people and things in town that have a text for the players or for the referee. */
+export function townPeople(town: Partial<Adventure['town']>): FeatureSpec[] {
+  return (town.features ?? []).filter((feature) =>
+    [feature.description, feature.referee_notes].some((text) => (text ?? '').trim() !== ''),
+  );
 }
 
 /** A level of a dungeon, or `null`. */
