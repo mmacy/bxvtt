@@ -3,7 +3,7 @@
  * and the text each quest, flag, gate, and trigger is found by. Everything here reads the document. None of it
  * decides whether a condition holds or what firing a trigger does: the engine does.
  */
-import { ROUNDS_PER_TURN, triggerTitles, type AdventureGate } from '@bxvtt/shared/text';
+import { gateConditions, ROUNDS_PER_TURN, triggerTitles, type AdventureGate } from '@bxvtt/shared/text';
 import type { Adventure, Condition, QuestSpec, TriggerClause } from './adventure';
 import { isFlagValue, type FlagValue } from './describe';
 
@@ -154,15 +154,8 @@ export function flagCatalog(
     questUses(quest, addValue, checks, watches);
   }
   for (const gate of gates) {
-    const condition = gate.requires.condition;
-    if (condition.condition_type === 'flag_equals') {
-      addValue(condition.key, condition.value, {
-        before: 'Checked by the gate ',
-        label: gate.title,
-        after: '.',
-        target: { kind: 'gate', id: gate.id },
-      });
-    }
+    const target: StoryTarget = { kind: 'gate', id: gate.id };
+    checks(gateConditions(gate.requires), { before: 'Checked by the gate ', label: gate.title, target });
   }
   for (const key of keys) entry(key);
   for (const e of entries.values()) e.values.sort((a, b) => compareNatural(String(a.value), String(b.value)));

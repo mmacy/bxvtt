@@ -229,6 +229,24 @@ export const COMMAND_INFO: Record<string, CommandInfo> = {
     'buy healing',
     'Pay the temple to heal or cure a party member.',
   ),
+  roll_recruit: play(
+    'Roll a new character',
+    'Roll',
+    'roll a new character',
+    'Spend a day in town finding a new character, and roll their ability scores.',
+  ),
+  enrol_recruit: play(
+    'Add a character',
+    'Add',
+    'add a character',
+    'A new character arrives with coin and no gear.',
+  ),
+  leave_behind: play(
+    'Leave in town',
+    'Leave in town',
+    'leave a member in town',
+    'Leave behind a member who is dead or turned to stone, or retire a player character.',
+  ),
   parley: play(
     'Talk',
     'Talk',
@@ -236,6 +254,8 @@ export const COMMAND_INFO: Record<string, CommandInfo> = {
     "Talk to them and see how they react. The speaker's Charisma affects their reaction.",
   ),
   evade: play('Run away', 'Run', 'run away', 'Run from the encounter before a battle starts.'),
+  part_ways: play('Part ways', 'Part ways', 'part ways', 'Leave calm creatures be, and end the encounter.'),
+  approach: play('Approach', 'Approach', 'approach a calm group', 'Go up to a calm group in the room.'),
   engage_battle: play('Start a battle', 'Fight', 'start a battle', 'Attack them and start a battle.'),
   wait: play('Wait', 'Wait', 'wait', 'Wait one round and see what they do.'),
   wake_member: play(
@@ -467,6 +487,30 @@ export const COMMAND_INFO: Record<string, CommandInfo> = {
     'Reveal or hide',
     'reveal or hide a treasure or way',
     'Mark a hidden treasure or a hidden way as found, or hide it again.',
+  ),
+  roll_flag: referee(
+    'Roll a flag',
+    'Roll flag',
+    'roll a flag',
+    'Roll dice and store the total in an adventure flag.',
+  ),
+  conclude_rest: referee(
+    'Record the end of a rest',
+    'Record',
+    'record the end of a rest',
+    'Record how a rest of several days ended.',
+  ),
+  apply_hazard: referee(
+    'Apply a hazard',
+    'Apply hazard',
+    'apply a hazard',
+    "Strike party members with a trap's effect, without a trap.",
+  ),
+  lift_modifier: referee(
+    'Lift a lasting effect',
+    'Lift effect',
+    'lift a lasting effect',
+    'Take a lasting effect, such as a curse, off party members.',
   ),
   increment_flag: referee(
     'Add to a count',
@@ -796,6 +840,8 @@ export const COMMAND_FIELD_TEXT: Record<string, Record<string, FieldText>> = {
   },
   use_feature: {
     feature_id: field('What to use', 'Something the party can reach and use.'),
+    use_id: field('Use', 'What to do with it. Leave it empty when there is only one use.'),
+    character_id: field('Who acts', 'Leave it empty for the first member who can act.'),
   },
   drop_items: {
     character_id: field('Who drops it', 'The party member dropping the items or coins.'),
@@ -845,6 +891,7 @@ export const COMMAND_FIELD_TEXT: Record<string, Record<string, FieldText>> = {
       'How long',
       'One turn, a night, or a full day. Casters need a night of rest before preparing spells.',
     ),
+    days: field('Days', 'How many full days to rest.'),
   },
   prepare_spells: {
     character_id: field('Caster', "The caster preparing spells after a night's rest."),
@@ -912,6 +959,38 @@ export const COMMAND_FIELD_TEXT: Record<string, Record<string, FieldText>> = {
   },
   parley: {
     character_id: field('Speaker', 'The member who talks.'),
+  },
+  wait: {
+    until_pursuit_ends: field('Until the chase ends', 'Keep running until the chase ends or changes.'),
+  },
+  roll_flag: {
+    key: field('Flag name', 'The flag that takes the total.'),
+  },
+  conclude_rest: {
+    reason: field('Reason', 'Why the rest ended.'),
+    days: field('Days rested', 'How many full days the party rested.'),
+    days_asked: field('Days planned', 'How many days the party meant to rest.'),
+    rounds_total: field('Clock', 'The game clock when the rest ended, in rounds since the game began.'),
+  },
+  apply_hazard: {
+    character_ids: field('Who it strikes', 'The members, in the order they roll.'),
+    effect: field('Effect', 'What it does to each of them.'),
+    text: field('Text', 'What the players read, before the saving throws.'),
+  },
+  lift_modifier: {
+    character_ids: field('Members', 'Who loses the effect.'),
+    modifier_id: field('Effect', 'The ID that the adventure gives the effect.'),
+  },
+  leave_behind: {
+    character_id: field('Member', 'Who stays in town, with everything they carry.'),
+  },
+  enrol_recruit: {
+    name: field('Name', "The new character's name."),
+    class_id: field('Class', 'A class that the ability scores allow.'),
+    alignment: field('Alignment', 'Lawful, neutral, or chaotic.'),
+    adjustment: field('Ability trade', 'Leave it empty to keep the scores as rolled.'),
+    starting_spell_ids: field('Starting spell', 'One first-level spell for a magic-user or an elf.'),
+    extra_languages: field('Extra languages', 'Languages that a high Intelligence allows.'),
   },
   evade: {
     drop: field(
@@ -988,6 +1067,7 @@ export const COMMAND_FIELD_TEXT: Record<string, Record<string, FieldText>> = {
       'Distance in feet',
       'How far away the monsters appear. A new encounter opens at this distance.',
     ),
+    hit_points: field('Hit points', 'One number for each monster. Leave it empty to roll them.'),
     stance: field('Reaction', 'How the monsters react to the party. Leave it empty to roll their reaction.'),
     aware: field('Monsters expect the party', "The monsters can't be surprised."),
     party_aware: field('Party expects the monsters', "The party can't be surprised."),
@@ -1160,6 +1240,7 @@ export const COMMAND_FIELD_TEXT: Record<string, Record<string, FieldText>> = {
     phrase: field('Phrase', 'How it reads in a sentence, such as a black pearl.'),
     value_gp: field('Value in gold pieces', 'Leave it empty to roll the value.'),
     weight_coins: field('Weight in coins', 'Leave it empty for the usual weight.'),
+    id: field('ID', 'The ID that triggers and conditions name it by. Leave it empty for none.'),
   },
   set_group_morale: {
     group_id: field('Group', 'The monster group to rule on.'),

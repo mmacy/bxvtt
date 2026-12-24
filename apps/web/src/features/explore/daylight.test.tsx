@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { useCombatStage } from '@/app';
 import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
 import { renderWithTable } from '@/app/testing/renderWithTable';
+import { memberEffect } from '@/app/testing/views';
 import { refereeApi } from '../referee/testing/helpers';
 import { resetDaytimes } from '../table/clock';
 import { levelLightMark } from './MapChrome';
@@ -77,7 +78,7 @@ describe('the darkness around the party', () => {
     const game = snapshot.game;
     const member = game?.view.party[0];
     if (!game || !member) throw new Error('The fixture has no party.');
-    game.view.effects = [{ kind: 'darkness', character_id: member.id, remaining_rounds: 60, in_hand: false }];
+    game.view.effects = [memberEffect({ kind: 'darkness', character_id: member.id, remaining_rounds: 60 })];
     const { container } = renderWithTable(<MapStage />, { snapshot });
     expect(darkness(container)).not.toBeNull();
   });
@@ -142,7 +143,7 @@ describe('light warnings on a level lit by daylight', () => {
     const game = snapshot.game;
     const member = game?.view.party[0];
     if (!game || !member) throw new Error('The fixture has no party.');
-    game.view.effects = [{ kind: 'darkness', character_id: member.id, remaining_rounds: 60, in_hand: false }];
+    game.view.effects = [memberEffect({ kind: 'darkness', character_id: member.id, remaining_rounds: 60 })];
     renderWithTable(<MapStage />, { snapshot });
     expect(screen.getByRole('button', { name: /^Light:/ })).toBeInTheDocument();
   });

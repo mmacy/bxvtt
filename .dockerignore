@@ -3,6 +3,7 @@
 **/dist
 .data
 .bxapi
+.bxapi-previous
 .git
 e2e
 test-results

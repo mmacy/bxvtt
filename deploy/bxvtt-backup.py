@@ -7,6 +7,10 @@ before every image update. It uses SQLite's online backup, so it is safe while t
 Usage:
     bxvtt-backup --dest DIR [--keep N] [--keep-days N] [--min-interval SECONDS] DATABASE...
 
+The installed units name `bxapi.db`, the file of bxapi 0.24.0. bxapi 0.25 has a file of its own beside it, and this
+command copies that one with it. Once `bxapi.db` is converted and nothing has changed it since, only the new file is
+copied.
+
 It skips a database file that doesn't exist yet, such as on the first start. When the newest copy in DIR is younger
 than --min-interval, it copies nothing. It keeps the --keep newest copies and the newest copy of each of the last
 --keep-days days, so a unit that restarts again and again can't push out every copy from before the trouble started.
@@ -20,6 +24,8 @@ import sys
 import time
 from datetime import UTC, datetime
 from pathlib import Path
+
+from bxapi_files import NEW_NAME, OLD_NAME, matches, read_record
 
 _STAMP = "%Y%m%dT%H%M%SZ"
 
@@ -35,6 +41,20 @@ def _copies(dest: Path) -> list[Path]:
         if path.is_dir():
             found.append(path)
     return sorted(found, key=lambda path: path.name)
+
+
+def _to_copy(databases: list[Path]) -> list[Path]:
+    """Return the database files to copy: those named that exist, with bxapi's converted file in place of its old one."""
+    found = []
+    for path in databases:
+        new = path.with_name(NEW_NAME)
+        converted = path.name == OLD_NAME and new.is_file()
+        record = read_record(new) if converted else None
+        if path.is_file() and (record is None or not matches(record, path)):
+            found.append(path)
+        if converted and new not in databases:
+            found.append(new)
+    return found
 
 
 def main() -> int:
@@ -58,7 +78,7 @@ def main() -> int:
             print(f"bxvtt-backup: the newest copy, {existing[-1].name}, is recent, so nothing was copied.")
             return 0
 
-    sources = [path for path in args.databases if path.is_file()]
+    sources = _to_copy(args.databases)
     if not sources:
         print("bxvtt-backup: no database exists yet, so nothing was copied.")
         return 0

@@ -87,6 +87,7 @@ import { advanceGroupCounts, entryGroupCounts, withGroupCounts, type GroupCounts
 import { removeDashes, humanizeMessage } from './humanize';
 import { namedLevelInDungeon, recordedLevelName } from './places';
 import {
+  abilityLabel,
   battleMoveLabel,
   battleMoveVerb,
   classLabel,
@@ -265,6 +266,12 @@ const KNOWN_EVENT_TYPES = new Set([
   'feature_used',
   'parley_answered',
   'time_elapsed',
+  // osrlib 2.37.0
+  'encounter_round_passed',
+  'hazard_applied',
+  'lasting_modifier',
+  'recruit_rolled',
+  'rest_ended',
 ]);
 
 /**
@@ -2252,11 +2259,12 @@ function describeKnown(
           : event.stance === 'friendly'
             ? 'good'
             : 'info';
-      // A new stance after a reroll or a failed turning says the group changed (osrlib 2.29.0). The opening stance,
+      // A new stance after a reroll, a failed turning (osrlib 2.29.0), or an attack outside a battle (osrlib 2.37.0) says
+      // the group changed. The opening stance,
       // and a stance from an older engine, state the stance.
       const audience = encounterAudience(ctx);
       const text =
-        event.cause === 'reroll' || event.cause === 'turn_failed'
+        event.cause === 'reroll' || event.cause === 'turn_failed' || event.cause === 'attacked'
           ? `${capitalizeFirst(audience.text)} ${stanceAnswer(event.stance, true, audience.plural)}.`
           : stanceSentence(event.stance, audience);
       return { text, category: 'encounter', tone, icon: 'monsters' };
@@ -3220,6 +3228,70 @@ function describeKnown(
     case 'treasure_share_due':
     case 'wage_paid':
       return describePeople(event, entry, ctx);
+    // New in osrlib 2.37.0.
+    case 'encounter_round_passed':
+      // The mood is a badge on the encounter, so the line leaves out the event's `stance`.
+      return { text: 'A round passes.', category: 'encounter', tone: 'neutral', icon: 'clock' };
+    case 'hazard_applied':
+      // The author's words replace the line, and the events after this one say what the hazard did to whom.
+      return {
+        text:
+          nonEmpty(event.narrative) ??
+          `A hazard strikes ${joinList(event.character_ids.map((id) => memberName(id, ctx)))}.`,
+        category: 'exploration',
+        tone: 'danger',
+        icon: 'trap',
+        ids: event.character_ids,
+      };
+    case 'lasting_modifier': {
+      const who = memberName(event.character_id, ctx);
+      const what = capitalizeFirst(nonEmpty(event.label) ?? 'a lasting effect');
+      const base = {
+        category: 'exploration',
+        tone: 'neutral',
+        icon: 'spell',
+        ids: [event.character_id],
+      } as const;
+      switch (event.code) {
+        case 'party.modifier.laid':
+          return { ...base, text: `${what} falls on ${who}.` };
+        case 'party.modifier.lifted':
+          return { ...base, text: `${what} is lifted from ${who}.` };
+        case 'party.modifier.expired':
+          return { ...base, text: `${what} on ${who} ends.` };
+        default:
+          return unknownCode(event);
+      }
+    }
+    case 'recruit_rolled':
+      return {
+        text: 'A new character comes to town.',
+        detail: Object.entries(event.ability_rolls.scores)
+          .map(([ability, score]) => `${abilityLabel(ability, 'short')} ${score}`)
+          .join(', '),
+        category: 'system',
+        tone: 'info',
+        icon: 'party',
+      };
+    case 'rest_ended': {
+      // The events before this one say what cut a rest short, except when the provisions won't last.
+      const why =
+        event.reason === 'food'
+          ? "The food won't last another day."
+          : event.reason === 'water'
+            ? 'The party has no water.'
+            : undefined;
+      return {
+        text:
+          event.reason === 'completed'
+            ? `The party has rested for ${count(event.days, 'day')}.`
+            : `The party's rest ends after ${formatInteger(event.days)} of ${count(event.days_asked, 'day')}.`,
+        detail: why,
+        category: 'time',
+        tone: event.reason === 'completed' ? 'good' : 'neutral',
+        icon: 'clock',
+      };
+    }
     default: {
       const unreachable: never = event;
       return { text: fallbackEventText(unreachable), category: 'system', tone: 'neutral', icon: 'info' };

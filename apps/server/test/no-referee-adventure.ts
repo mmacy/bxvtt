@@ -43,6 +43,11 @@ export const FOR_THE_REFEREE: Record<string, string> = {
   TimeElapsedPattern: 'since_flag',
   WanderingTable: 'id label',
   WanderingRow: 'name',
+  FeatureUseSpec: 'id',
+  FeatureUsedPattern: 'use_id',
+  LastingModifier: 'id',
+  LiftModifier: 'modifier_id',
+  RollFlag: 'key',
 };
 
 /**
@@ -50,15 +55,15 @@ export const FOR_THE_REFEREE: Record<string, string> = {
  * and values that name something in the rules.
  */
 export const NOT_FOR_THE_REFEREE: Record<string, string> = {
-  Adventure: 'name description hooks',
+  Adventure: 'name description hooks author based_on license_notice document_version cover',
   TownSpec: 'name description services travel_turns healing_prices',
   DungeonSpec: 'id name description',
   MonsterTemplate:
     'display_name display_name_plural family_id appears_as page player_intro categories overrides_applied',
-  WeaponTemplate: 'id name display_name display_name_plural damage overrides_applied',
-  ArmourTemplate: 'id name display_name display_name_plural overrides_applied',
-  GearTemplate: 'id name display_name display_name_plural params overrides_applied',
-  AmmunitionTemplate: 'id name display_name display_name_plural fired_by overrides_applied',
+  WeaponTemplate: 'description id name display_name display_name_plural damage overrides_applied',
+  ArmourTemplate: 'description id name display_name display_name_plural overrides_applied',
+  GearTemplate: 'description id name display_name display_name_plural params overrides_applied',
+  AmmunitionTemplate: 'description id name display_name display_name_plural fired_by overrides_applied',
   SpellTemplate: 'id name spell_list duration range intro conjured_monster_ids overrides_applied',
   QuestSpec: 'id name',
   CharacterSpec: 'name class_id scores item_ids appears_as',
@@ -110,7 +115,19 @@ export const NOT_FOR_THE_REFEREE: Record<string, string> = {
   ResolveArea: 'source dungeon_id area_id',
   DamageMember: 'source character_id amount_dice',
   HealMember: 'source character_id amount_dice',
-  GrantValuable: 'source character_id name phrase',
+  GrantValuable: 'source character_id id name phrase',
+  KeyedEncounter: 'description',
+  LastingModifier: 'label duration_dice',
+  LiftModifier: 'source character_ids',
+  ApplyHazard: 'source character_ids text',
+  RollFlag: 'source expression',
+  KeyedGroupCondition: 'dungeon_id area_id',
+  MemberCondition: 'class_id character_ref',
+  TrapStateCondition: 'dungeon_id area_id feature_id',
+  PriceItemSpec: 'item_id',
+  TreasureSoldPattern: 'item_id',
+  TownServiceSpec: 'name description',
+  TrapSpec: 'found_text sprung_text',
   CheckLoyalty: 'source member_id',
   JoinParty: 'source character_ref',
   LeaveParty: 'source character_ref',
@@ -199,6 +216,14 @@ const openEdge = { kind: 'open', door: null };
 const pondFlag = secret('SetFlag-key');
 const pondValue = secret('SetFlag-value');
 const bellFlag = secret('IncrementFlag-key');
+const askUse = secret('FeatureUsedPattern-use_id');
+const passingCurse = secret('LiftModifier-modifier_id');
+/** A hazard that lays a lasting penalty on the whole party. */
+const curse = (id: string, label: string) => ({
+  command_type: 'apply_hazard',
+  character_ids: ['@party'],
+  effect: { modifier: { id, label, modifiers: [{ kind: 'save_bonus', value: -1 }] } },
+});
 const flagIs = {
   condition_type: 'flag_equals',
   key: secret('FlagEqualsCondition-key'),
@@ -328,6 +353,16 @@ export function markedAdventure(goblin: Record<string, unknown>): string {
                     referee_notes: secret('FeatureSpec-referee_notes'),
                     use: { label: 'Pull the lever', turns: 0 },
                   },
+                  {
+                    id: 'millstone',
+                    kind: 'custom',
+                    description: 'A cracked millstone leans on the wall.',
+                    referee_notes: secret('FeatureSpec-referee_notes'),
+                    uses: [
+                      { id: secret('FeatureUseSpec-id'), label: 'Turn the stone', turns: 0 },
+                      { id: askUse, label: 'Read the marks', turns: 0 },
+                    ],
+                  },
                 ],
               },
               {
@@ -371,6 +406,25 @@ export function markedAdventure(goblin: Record<string, unknown>): string {
           { command_type: 'increment_flag', key: bellFlag },
         ],
         narrative: narrative({ journal: 'The sluice gate grinds open.' }),
+      },
+      {
+        id: secret('TriggerSpec-id'),
+        name: secret('TriggerSpec-name'),
+        when: {
+          pattern_type: 'feature_used',
+          dungeon_id: 'mill',
+          level_number: 1,
+          feature_id: 'millstone',
+          use_id: askUse,
+        },
+        // One curse stays with the party, and the other ends as soon as it falls.
+        consequences: [
+          { command_type: 'roll_flag', key: secret('RollFlag-key'), expression: '1d6' },
+          curse(secret('LastingModifier-id'), 'The miller’s curse'),
+          curse(passingCurse, 'The river’s curse'),
+          { command_type: 'lift_modifier', character_ids: ['@party'], modifier_id: passingCurse },
+        ],
+        narrative: narrative(),
       },
       {
         id: secret('TriggerSpec-id'),

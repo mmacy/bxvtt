@@ -55,7 +55,7 @@ When a bxvtt release is published, the [release workflow](https://github.com/mma
 | Image | Contents | Version tag |
 | --- | --- | --- |
 | `ghcr.io/mmacy/bxvtt` | The bxvtt server and the built web client. | The bxvtt version, such as `0.25.0`. |
-| `ghcr.io/mmacy/bxvtt-bxapi` | bxapi at the release that this version of bxvtt was built and tested on. | The bxapi version, such as `0.24.0`. |
+| `ghcr.io/mmacy/bxvtt-bxapi` | bxapi at the release that this version of bxvtt was built and tested on. | The bxapi version, such as `0.25.1`. |
 
 The file `.bxapi-version` in the repository names that bxapi release, and CI tests against the same release. bxapi's version changes only when a bxvtt release raises `.bxapi-version`. The workflow rebuilds the bxapi image for every release anyway, so it picks up security updates to its base image, and both containers restart for each release.
 
@@ -131,7 +131,8 @@ To see whether bxapi reached the limit, run `journalctl --user -u bxvtt-bxapi` a
 | Path | Contents |
 | --- | --- |
 | `~/.local/share/bxvtt/data/bxvtt.db` | bxvtt's database: users, tables, the feed, notes, and map annotations. |
-| `~/.local/share/bxvtt/bxapi/bxapi.db` | bxapi's database: characters, adventures, games, and saves. |
+| `~/.local/share/bxvtt/bxapi/bxapi-layout-5.db` | bxapi's database: characters, adventures, games, and saves. |
+| `~/.local/share/bxvtt/bxapi/bxapi.db` | The database that bxapi 0.24.0 used, on a server from before bxapi 0.25. See [The update to bxapi 0.25](#the-update-to-bxapi-025). |
 | `~/.local/share/bxvtt/backups/` | Copies of both databases, one directory for each copy, named by its UTC time. |
 
 Each container's unit copies both databases into `backups/` before the container starts, so you have a copy from before every update and every restart. It skips the copy when the newest one is less than 10 minutes old. It keeps the 20 newest copies and the newest copy from each of the last 30 days. The copy uses SQLite's online backup, so each file is consistent while the other server is running, but the two files can be a few seconds apart.
@@ -146,13 +147,22 @@ To restore a copy:
    systemctl --user stop bxvtt bxvtt-bxapi
    ```
 
-2. Copy both files from one backup directory over the databases, and remove any `-wal` and `-shm` files beside them:
+2. Look in the backup directory for `bxapi.db`. If it's there, restore it, even when `bxapi-layout-5.db` is there too. The backup is then from bxapi 0.24.0, and the next start converts the file. Remove the databases, with any `-wal` and `-shm` files beside them, and copy the backup:
 
    ```sh
    cd ~/.local/share/bxvtt
-   cp backups/20261201T031608Z/bxvtt.db data/bxvtt.db
-   cp backups/20261201T031608Z/bxapi.db bxapi/bxapi.db
-   rm -f data/bxvtt.db-wal data/bxvtt.db-shm bxapi/bxapi.db-wal bxapi/bxapi.db-shm
+   rm -f data/bxvtt.db* bxapi/bxapi.db* bxapi/bxapi-layout-5.db*
+   cp backups/20261201T031608Z/bxvtt.db data/
+   cp backups/20261201T031608Z/bxapi.db bxapi/
+   ```
+
+   If the backup directory has no `bxapi.db`, restore `bxapi-layout-5.db`:
+
+   ```sh
+   cd ~/.local/share/bxvtt
+   rm -f data/bxvtt.db* bxapi/bxapi-layout-5.db bxapi/bxapi-layout-5.db-*
+   cp backups/20261230T031608Z/bxvtt.db data/
+   cp backups/20261230T031608Z/bxapi-layout-5.db bxapi/
    ```
 
 3. Start bxvtt, which starts bxapi first:
@@ -163,10 +173,21 @@ To restore a copy:
 
 Starting runs the backup step again, unless the newest copy is less than 10 minutes old.
 
+### The update to bxapi 0.25
+
+bxapi 0.25 stores its data in another layout than 0.24.0. The first start after the update converts `bxapi.db` into `bxapi-layout-5.db`. Every game, save, character, and adventure keeps its ID, so you have nothing to do.
+
+- **Free space:** The conversion needs about as much free space as the size of `bxapi.db`. If it fails, bxapi doesn't start, the log says why, and Podman goes back to the previous image after an hourly update.
+- **Time:** A database of 2.6 GB took 40 seconds on a fast computer. By default bxapi stores at most 1 GB. The unit gives bxapi 2 minutes to start. On a server with a slow disk and a large database, raise the limit before the update with a drop-in file, as in [Change the memory limit](#change-the-memory-limit), that has `[Service]` and `TimeoutStartSec=600`.
+- **The old file:** The conversion doesn't change `bxapi.db`. It's your way back to bxapi 0.24.0, without anything played since the update. Delete it when you have opened your games and don't want to go back.
+- **After a return to bxapi 0.24.0:** If people play there and you update again, the start sees that `bxapi.db` changed and converts it again. It renames the earlier `bxapi-layout-5.db`, such as to `bxapi-layout-5-until-20261230T031608Z.db`, and deletes nothing. If nothing changed, the games go on from `bxapi-layout-5.db`.
+
+If you have your own backup or restore steps, use `bxapi-layout-5.db` in them. The copies in `backups/` have the new file already.
+
 ### Move an existing install into containers
 
 1. Stop your existing bxvtt and bxapi.
-2. Copy `bxvtt.db` to `~/.local/share/bxvtt/data/` and `bxapi.db` to `~/.local/share/bxvtt/bxapi/`.
+2. Copy `bxvtt.db` to `~/.local/share/bxvtt/data/`, and bxapi's database to `~/.local/share/bxvtt/bxapi/`. Name it `bxapi.db` if bxapi 0.24.0 wrote it, and `bxapi-layout-5.db` if bxapi 0.25 did.
 3. Run the install script. bxapi stores each client's data under the client's name, and the script names bxvtt's client `bxvtt`. If your bxapi ran in anonymous mode (`BXAPI_ALLOW_ANONYMOUS=true`), its client is `local`, so run `BXVTT_BXAPI_CLIENT=local bxvtt/deploy/install.sh` instead.
 
 ## Check status and logs

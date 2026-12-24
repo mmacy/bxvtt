@@ -137,6 +137,8 @@ export function stressLevel(
         valuables: [],
         hidden: false,
         guarded: true,
+        shown_when: [],
+        uses: [],
         trap:
           random() < 0.3
             ? {
@@ -146,6 +148,8 @@ export function stressLevel(
                 affects: 'triggerer',
                 chance_in_six: 2,
                 resets: false,
+                found_text: '',
+                sprung_text: '',
               }
             : null,
       });
@@ -166,6 +170,8 @@ export function stressLevel(
         valuables: [],
         hidden: false,
         guarded: true,
+        shown_when: [],
+        uses: [],
       });
     }
     return {
@@ -187,6 +193,8 @@ export function stressLevel(
               party_aware: false,
               stance_fixed: false,
               in_lair: false,
+              description: '',
+              description_when: [],
             }
           : null,
       features,
@@ -199,6 +207,8 @@ export function stressLevel(
               affects: 'triggerer',
               chance_in_six: 2,
               resets: false,
+              found_text: '',
+              sprung_text: '',
             }
           : null,
       treasure: random() < 0.1 ? { letters: [], unguarded: true } : null,

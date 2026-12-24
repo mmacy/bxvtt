@@ -317,6 +317,14 @@ describe('what the members of a game with no referee receive', () => {
       feature_id: viewHere(beside)?.features[0]?.id,
     });
     expect(pulled.view.journal.map((entry) => entry.text)).toContain('The sluice gate grinds open.');
+    // The act's ID and the curse's are the referee's. The players get a handle for each, and the curse's label.
+    const stone = viewHere(pulled)?.features[1];
+    const cursed = await must(bob, tableId, {
+      command_type: 'use_feature',
+      feature_id: stone?.id,
+      use_id: stone?.uses[1]?.id,
+    });
+    expect(new Set(cursed.view.effects.map((effect) => effect.label))).toContain('The miller’s curse');
     return must(alice, tableId, { command_type: 'move_party', direction: 'east' });
   };
 

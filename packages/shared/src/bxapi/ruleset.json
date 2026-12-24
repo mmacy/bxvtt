@@ -100,6 +100,11 @@
       "enum": ["referee", "player"],
       "default": "referee"
     },
+    "referee": {
+      "type": "string",
+      "enum": ["present", "absent"],
+      "default": "present"
+    },
     "retainer_adventure_checks": {
       "type": "boolean",
       "default": true

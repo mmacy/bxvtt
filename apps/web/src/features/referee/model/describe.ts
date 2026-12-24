@@ -227,6 +227,8 @@ const LEAVES: Record<Schemas['MemberLeaveReason'], (who: string) => string> = {
   deserted: (who) => `${who} deserts the party`,
   quit: (who) => `${who} quits`,
   dismissed: (who) => `The party dismisses ${who}`,
+  left_behind: (who) => `The party leaves ${who} behind`,
+  retired: (who) => `${who} retires`,
 };
 
 /** What makes a trigger, objective, or quest activation fire, as a sentence fragment starting with a capital. */

@@ -5,7 +5,7 @@ name: Release images
 #
 # - ghcr.io/mmacy/bxvtt:<version>, the server and web client, where <version> is the root package.json version.
 # - ghcr.io/mmacy/bxvtt-bxapi:<bxapi version>, bxapi at the release in .bxapi-version. The workflow rebuilds it for
-#   every release, so security updates to its base image and fixes to deploy/bxvtt-backup.py reach hosts.
+#   every release, so security updates to its base image and fixes to the scripts in deploy/ reach hosts.
 #
 # Then it points both images' stable tag at those builds, bxapi first. Hosts pull the stable tags, so this step is
 # what deploys a release. A prerelease, or a manual run with "Move the stable tags" cleared, skips it.

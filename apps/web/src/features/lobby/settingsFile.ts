@@ -144,6 +144,7 @@ export function gameRulesPatch(patch: SettingsPatch): SettingsPatch {
   if (patch.ruleset !== undefined) {
     const ruleset: Partial<Ruleset> = { ...patch.ruleset };
     delete ruleset.companion_control;
+    delete ruleset.referee;
     if (Object.keys(ruleset).length > 0) kept.ruleset = ruleset;
   }
   return kept;
@@ -186,7 +187,7 @@ export function gameDefaultFile(
     party_control: kept.party_control,
     auto_resolve: kept.auto_resolve,
     autosave: kept.autosave,
-    ruleset: { ...settings.ruleset, ...pickRules(kept.ruleset, ['companion_control']) },
+    ruleset: { ...settings.ruleset, ...pickRules(kept.ruleset, ['companion_control', 'referee']) },
   });
 }
 

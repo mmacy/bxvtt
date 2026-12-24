@@ -37,7 +37,7 @@ Relative filesystem paths configured through environment variables resolve again
 | `BXAPI_DIR` | `scripts/dev-bxapi.sh`, `scripts/gen-bxapi-types.mjs` | `$HOME/repos/bxapi` | Path to the local `bxapi` checkout. |
 | `BXAPI_URL` | `scripts/gen-bxapi-types.mjs`, `adventures/tools/check.mjs`, `docs/images/capture.mjs` | unset / `:8651` / `:8651` | Live `bxapi` URL. `gen-bxapi-types.mjs` fetches `/openapi.json` from it. |
 | `BXAPI_PORT` | `scripts/dev-bxapi.sh` | `8651` | Port for the local development `bxapi` server. |
-| `BXAPI_DATABASE` | `scripts/dev-bxapi.sh` | `.data/bxapi-dev-<port>.db` | SQLite file path passed to `bxapi`. |
+| `BXAPI_DATABASE` | `scripts/dev-bxapi.sh` | `.data/bxapi-dev-<port>-layout-5.db` | SQLite file path passed to `bxapi`. |
 | `BXAPI_RATE_LIMIT_PER_MINUTE` | `bxapi`, `scripts/dev-bxapi.sh` | `600` (`0` in `dev-bxapi.sh` and the `bxvtt-bxapi` image) | Maximum requests per minute from one `bxapi` client (`0` disables the limit). Use `0` for bxvtt, which is one client for every game. |
 | `BXAPI_MAX_CLIENT_BYTES` | `bxapi`, `scripts/dev-bxapi.sh` | `1073741824` (`0` in `dev-bxapi.sh`) | Maximum storage bytes per `bxapi` client (`0` disables the cap). |
 | `BXVTT_CAPTURE_PORT` | `docs/images/capture.mjs` | `8670` | Temporary server port used while capturing documentation screenshots. |

@@ -9,7 +9,7 @@ import stored from '../wizard/__fixtures__/stored.json';
 import { StoredCharacterCard } from './StoredCharacterCard';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
-import { pileView } from '@/app/testing/views';
+import { memberEffect, pileView } from '@/app/testing/views';
 import { CharacterSheet } from './CharacterSheet';
 import { entryRule } from './InventoryTab';
 import { effectLabel } from './actions';
@@ -287,13 +287,7 @@ describe('PartyPanel', () => {
     view.fatigued = true;
     Object.assign(first, { current_hp: 0, conditions: ['dead', 'poisoned'] });
     for (const member of view.party)
-      view.effects.push({
-        character_id: member.id,
-        kind: 'fatigue',
-        remaining_rounds: null,
-        light_source: null,
-        in_hand: false,
-      });
+      view.effects.push(memberEffect({ character_id: member.id, kind: 'fatigue' }));
     renderWithTable(<PartyPanel />, { snapshot });
     expect(screen.getAllByText(/^Fatigued?$/)).toHaveLength(1);
     expect(screen.getByText('Dead')).toBeInTheDocument();
@@ -306,10 +300,9 @@ describe('PartyPanel', () => {
     const tired = view?.party[1];
     if (!view || !tired) throw new Error('The fixture has no party.');
     Object.assign(view, { fatigued: true, exhausted: true });
-    const effect = { remaining_rounds: null, light_source: null, in_hand: false };
-    view.effects.push({ ...effect, character_id: tired.id, kind: 'fatigue' });
+    view.effects.push(memberEffect({ character_id: tired.id, kind: 'fatigue' }));
     for (const member of view.party)
-      view.effects.push({ ...effect, character_id: member.id, kind: 'exhausted' });
+      view.effects.push(memberEffect({ character_id: member.id, kind: 'exhausted' }));
     renderWithTable(<PartyPanel />, { snapshot });
     const head = screen.getByRole('region', { name: 'Party conditions' });
     expect(within(head).getByText('Fatigued')).toBeInTheDocument();
@@ -326,13 +319,15 @@ describe('PartyPanel', () => {
     const member = snapshot.game?.view.party[0];
     if (!member) throw new Error('fixture has no party');
     Object.assign(member, { conditions: ['asleep', 'asleep'] });
-    snapshot.game?.view.effects.push({
-      character_id: member.id,
-      kind: 'asleep',
-      remaining_rounds: null,
-      light_source: null,
-      in_hand: false,
-    });
+    snapshot.game?.view.effects.push(
+      memberEffect({
+        character_id: member.id,
+        kind: 'asleep',
+        remaining_rounds: null,
+        light_source: null,
+        in_hand: false,
+      }),
+    );
     renderWithTable(<PartyPanel />, { snapshot });
     const row = screen.getAllByRole('listitem')[0] as HTMLElement;
     expect(within(row).getAllByText('Asleep')).toHaveLength(1);
@@ -661,13 +656,13 @@ describe('party light', () => {
     const brenna = game?.view.party[0];
     if (!game || !brenna) throw new Error('no game');
     game.view.effects = [
-      {
+      memberEffect({
         character_id: brenna.id,
         kind: 'light',
         remaining_rounds: 359,
         light_source: 'torch',
         in_hand: false,
-      },
+      }),
     ];
     renderWithTable(<PartyPanel />, { snapshot });
     expect(screen.queryByText('The party has no light.')).toBeNull();

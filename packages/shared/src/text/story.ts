@@ -169,6 +169,14 @@ function distinguishTitles(gates: AdventureGate[]): AdventureGate[] {
   );
 }
 
+/** The conditions of a gate, which must all hold. The document has either one `condition` or a list of `conditions`. */
+export function gateConditions(gate: {
+  condition?: Schemas['GateSpec']['condition'];
+  conditions?: Schemas['GateSpec']['conditions'];
+}): NonNullable<Schemas['GateSpec']['condition']>[] {
+  return [...(gate.condition == null ? [] : [gate.condition]), ...(gate.conditions ?? [])];
+}
+
 function buildGates(adventure: GateSource): AdventureGate[] {
   const gates: AdventureGate[] = [];
   for (const dungeon of adventure.dungeons ?? []) {

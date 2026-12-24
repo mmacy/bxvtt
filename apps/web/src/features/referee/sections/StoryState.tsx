@@ -8,6 +8,7 @@
 import {
   adventureGates,
   gateCell,
+  gateConditions,
   triggerTitle,
   triggerTitles,
   type AdventureGate,
@@ -58,7 +59,6 @@ import {
 import {
   asClauseRich,
   clauseRich,
-  conditionRich,
   conditionsRich,
   consequenceRich,
   consequenceText,
@@ -863,15 +863,15 @@ function GateBody({
   const requestFocus = useMapBus((s) => s.requestFocus);
   const closeDock = useCloseDock();
   const showMap = useShowMap();
-  const condition = gate.requires.condition;
+  const conditions = gateConditions(gate.requires);
   const narrative = gate.requires.narrative;
-  const flag = condition.condition_type === 'flag_equals' ? condition : null;
+  const flag = conditions.find((condition) => condition.condition_type === 'flag_equals') ?? null;
   const now = flag && Object.hasOwn(flags, flag.key) ? flags[flag.key] : undefined;
   return (
     <div className={styles.questBody}>
       <div>
         <p className={styles.prose}>
-          Needs: <LinkedRich parts={conditionRich(condition, ctx, adventure)} />.
+          Needs: <LinkedRich parts={conditionsRich(conditions, ctx, adventure)} />.
         </p>
         {flag &&
           (now !== undefined && isFlagValue(now) ? (
@@ -1204,7 +1204,7 @@ function useSearch(
           if (!g) return '';
           return [
             g.title,
-            plainText(conditionRich(g.requires.condition, ctx, adventure)),
+            plainText(conditionsRich(gateConditions(g.requires), ctx, adventure)),
             narrativeText(g.requires.narrative),
           ].join(' ');
         }

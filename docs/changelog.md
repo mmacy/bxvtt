@@ -12,6 +12,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+This version needs `bxapi` 0.25.0 or later, which runs `osrlib` 2.38.0 or later. The minimums were `bxapi` 0.24.0 and `osrlib` 2.36.0. The file `.bxapi-version` names the release `v0.25.1`. Games that began on an earlier version go on with the rules they began with.
+
+**If you host a server:**
+
+- **With the containers, make sure there is free space:** The hourly update brings the new version by itself. `bxapi` 0.25 has another database layout, so its first start converts `bxapi.db` into a new file, `bxapi-layout-5.db`. It needs about as much free space as the size of `bxapi.db`, and it takes longer than other starts. If the conversion fails, Podman goes back to the previous version. See [The update to bxapi 0.25](hosting/containers.md#the-update-to-bxapi-025).
+- **Without containers, convert the database yourself:** Update `bxapi` to 0.25.1, run `bxapi convert-database`, and start `bxapi` with the new file. See [Convert the database of bxapi 0.24.0](hosting/running-a-server.md#convert-the-database-of-bxapi-0240).
+- **Change your own backup steps:** The database of `bxapi` is now `bxapi-layout-5.db`. The copies that the containers make have it already. To restore a backup from before the update in the containers, put `bxapi.db` back and remove `bxapi-layout-5.db`. The next start converts it again.
+- **Delete the old file when you're ready:** The conversion doesn't change `bxapi.db`. It's your way back to `bxapi` 0.24.0, without anything played since the update. You can delete it when your games open.
+- **Set a host key:** An adventure file of invalid values can still make `bxapi` use gigabytes of memory ([osrlib-python#979](https://github.com/mmacy/osrlib-python/issues/979)). If people you don't trust can reach your server, set [`BXVTT_HOST_KEY`](hosting/security.md).
+
+### Changed
+
+- **A retainer can take over for an employer turned to stone (`@bxvtt/web`, `@bxvtt/server`):** Before, the employer had to be dead.
+- **For client authors (`@bxvtt/server`, `@bxvtt/shared`):**
+  - **New commands, events, and refusals:** `@bxvtt/shared/text` has words for each one that `bxapi` 0.25 added. The screens have no controls for the new commands, except that a referee can send the referee's ones under **All commands**.
+  - **Players' copies of events:** `redactEvent` also empties `use_id`, `modifier_id`, and, for a companion whose sheet is hidden, `manual`.
+  - **The rule `referee`:** Every game has `present`. A request to change it in a game with no referee gets 403 `referee_required`.
+
 ## [0.25.0] - 2026-12-23
 
 You can now play an adventure with no referee, alone or with friends, and the home page starts with that. Tables with a referee work as they did, on a play screen with a new layout. This version runs on the same `bxapi` 0.24.0 and `osrlib` 2.36.0 as bxvtt 0.24.0.

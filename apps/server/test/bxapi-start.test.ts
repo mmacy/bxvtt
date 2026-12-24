@@ -1,0 +1,309 @@
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import { once } from 'node:events';
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
+import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { findRepoRoot } from '../src/config';
+
+/**
+ * The start of the bxvtt-bxapi image, `deploy/bxapi-start.py`, and `deploy/bxvtt-backup.py`, run as plain scripts
+ * against the two bxapi releases that a host's update goes between. `BXAPI_BIN` names the `bxapi` command of the release
+ * in `.bxapi-version`, and `BXAPI_PREVIOUS_BIN` names the one of bxapi 0.24.0. CI sets both. Without them the tests that
+ * need them don't run.
+ */
+const { BXAPI_BIN = '', BXAPI_PREVIOUS_BIN = '' } = process.env;
+if (process.env.CI !== undefined && (BXAPI_BIN === '' || BXAPI_PREVIOUS_BIN === ''))
+  throw new Error('CI sets BXAPI_BIN and BXAPI_PREVIOUS_BIN for this test.');
+
+const deploy = join(findRepoRoot(), 'deploy');
+const OLD = 'bxapi.db';
+const NEW = 'bxapi-layout-5.db';
+
+const freePort = async (): Promise<number> => {
+  const probe = createServer().listen(0, '127.0.0.1');
+  await once(probe, 'listening');
+  const address = probe.address();
+  probe.close();
+  await once(probe, 'close');
+  if (typeof address !== 'object' || address === null) throw new Error('The system gave no port.');
+  return address.port;
+};
+
+let root = '';
+/** A directory whose `bxapi` is the command under test, for the start script's `PATH`. */
+let bin = '';
+const running = new Set<Service>();
+
+beforeAll(() => {
+  root = mkdtempSync(join(tmpdir(), 'bxapi-start-'));
+  bin = join(root, 'bin');
+  mkdirSync(bin);
+  if (BXAPI_BIN !== '') symlinkSync(BXAPI_BIN, join(bin, 'bxapi'));
+});
+
+afterEach(async () => {
+  for (const service of running) await service.stop();
+});
+
+afterAll(() => {
+  rmSync(root, { recursive: true, force: true });
+});
+
+/** A new data directory. */
+const dataDirectory = (): string => mkdtempSync(join(root, 'data-'));
+
+/** The files with an old name that a start set aside. */
+const setAside = (data: string): string[] =>
+  readdirSync(data).filter((name) => /^bxapi-layout-5-until-\d{8}T\d{6}Z\.db$/.test(name));
+
+/** A bxapi process that a test started. */
+class Service {
+  log = '';
+  private constructor(
+    private readonly child: ChildProcess,
+    private readonly port: number,
+  ) {
+    for (const stream of [child.stdout, child.stderr])
+      stream?.on('data', (chunk: Buffer) => (this.log += chunk.toString()));
+  }
+
+  /** Starts bxapi 0.24.0 on a data directory's `bxapi.db`, as its image does, or this release through the start script. */
+  static async start(data: string, release: 'previous' | 'current'): Promise<Service> {
+    const port = await freePort();
+    const [command, args, name, path] =
+      release === 'previous'
+        ? [BXAPI_PREVIOUS_BIN, [], OLD, process.env.PATH]
+        : ['python3', [join(deploy, 'bxapi-start.py')], NEW, `${bin}:${process.env.PATH}`];
+    const child = spawn(command, args, {
+      env: {
+        ...process.env,
+        PATH: path,
+        PYTHONDONTWRITEBYTECODE: '1',
+        BXAPI_PORT: String(port),
+        BXAPI_DATABASE: join(data, name),
+        BXAPI_ALLOW_ANONYMOUS: 'true',
+        BXAPI_RATE_LIMIT_PER_MINUTE: '0',
+      },
+    });
+    const service = new Service(child, port);
+    running.add(service);
+    for (let attempt = 0; attempt < 300; attempt += 1) {
+      if (child.exitCode !== null) throw new Error(`bxapi stopped with ${child.exitCode}: ${service.log}`);
+      try {
+        if ((await fetch(`http://127.0.0.1:${port}/health`)).ok) return service;
+      } catch {
+        // It isn't listening yet.
+      }
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    throw new Error(`bxapi didn't answer: ${service.log}`);
+  }
+
+  async stop(): Promise<void> {
+    running.delete(this);
+    if (this.child.exitCode !== null) return;
+    this.child.kill('SIGTERM');
+    await once(this.child, 'exit');
+  }
+
+  /** Sends a request, and fails unless bxapi accepts it. */
+  async call<T = Record<string, unknown>>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
+    const response = await fetch(`http://127.0.0.1:${this.port}/v1${path}`, {
+      method,
+      headers: { 'content-type': 'application/json' },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+    if (!response.ok) throw new Error(`${method} ${path}: ${response.status} ${await response.text()}`);
+    return (await response.json()) as T;
+  }
+
+  /** Creates a character, and returns its ID. */
+  async newCharacter(name: string): Promise<string> {
+    const { id } = await this.call<{ id: string }>('POST', '/characters', {
+      name,
+      class_id: 'fighter',
+      alignment: 'neutral',
+    });
+    return id;
+  }
+
+  async names(): Promise<string[]> {
+    const { items } = await this.call<{ items: { name: string }[] }>('GET', '/characters');
+    return items.map((item) => item.name).sort();
+  }
+}
+
+/** Runs the start script, which should stop by itself. */
+const startFails = (data: string) =>
+  spawnSync('python3', [join(deploy, 'bxapi-start.py')], {
+    env: {
+      ...process.env,
+      PATH: `${bin}:${process.env.PATH}`,
+      PYTHONDONTWRITEBYTECODE: '1',
+      BXAPI_DATABASE: join(data, NEW),
+      BXAPI_ALLOW_ANONYMOUS: 'true',
+    },
+    encoding: 'utf8',
+    timeout: 30_000,
+  });
+
+/** Runs the backup as the installed units do, and returns the names of the files in the copy it made. */
+const backup = (data: string): string[] => {
+  const dest = mkdtempSync(join(root, 'backups-'));
+  const run = spawnSync(
+    'python3',
+    [join(deploy, 'bxvtt-backup.py'), '--dest', dest, join(data, 'bxvtt.db'), join(data, OLD)],
+    { env: { ...process.env, PYTHONDONTWRITEBYTECODE: '1' }, encoding: 'utf8' },
+  );
+  if (run.status !== 0) throw new Error(run.stderr);
+  const [copy] = readdirSync(dest);
+  return copy === undefined ? [] : readdirSync(join(dest, copy)).sort();
+};
+
+describe.skipIf(BXAPI_BIN === '' || BXAPI_PREVIOUS_BIN === '')('the start of the bxapi image', () => {
+  it('starts on a new server, and starts again', async () => {
+    const data = dataDirectory();
+    expect(backup(data)).toEqual([]);
+    const first = await Service.start(data, 'current');
+    await first.newCharacter('Wren');
+    await first.stop();
+    const second = await Service.start(data, 'current');
+    expect(await second.names()).toEqual(['Wren']);
+    await second.stop();
+    expect(readdirSync(data).filter((name) => !name.endsWith('-shm') && !name.endsWith('-wal'))).toEqual([
+      NEW,
+    ]);
+    expect(backup(data)).toEqual([NEW]);
+  });
+
+  it('keeps what bxapi 0.24.0 stored, and keeps it in play', async () => {
+    const data = dataDirectory();
+    const before = await Service.start(data, 'previous');
+    const wren = await before.newCharacter('Wren');
+    const document = JSON.parse(
+      readFileSync(join(findRepoRoot(), 'apps/server/test/fixtures/toll-house.adventure.json'), 'utf8'),
+    ) as unknown;
+    const { id: adventure } = await before.call<{ id: string }>('POST', '/adventures', document);
+    const { id: session } = await before.call<{ id: string }>('POST', '/sessions', {
+      adventure_id: adventure,
+      character_ids: [wren],
+      seed: 5,
+    });
+    const { id: save } = await before.call<{ id: string }>('POST', `/sessions/${session}/saves`, {});
+    await before.stop();
+    const old = readFileSync(join(data, OLD));
+    expect(backup(data)).toEqual([OLD]);
+
+    // A conversion that was killed left its file.
+    writeFileSync(join(data, '.bxapi-convert-abc.tmp'), 'unfinished');
+    const after = await Service.start(data, 'current');
+    expect(existsSync(join(data, '.bxapi-convert-abc.tmp'))).toBe(false);
+    expect(readFileSync(join(data, OLD)).equals(old)).toBe(true);
+    const view = await after.call<{ party: { name: string }[] }>('GET', `/sessions/${session}/view`);
+    expect(view.party.map((member) => member.name)).toEqual(['Wren']);
+    const rest = { command_type: 'rest', kind: 'day' };
+    expect(await after.call('POST', `/sessions/${session}/commands`, rest)).toMatchObject({ accepted: true });
+    const restored = await after.call<{ id: string }>('POST', `/saves/${save}/restore`, {});
+    expect(await after.call('POST', `/sessions/${restored.id}/commands`, rest)).toMatchObject({
+      accepted: true,
+    });
+    expect(await after.call('GET', `/characters/${wren}`)).toMatchObject({ name: 'Wren' });
+    await after.call('POST', '/sessions', { adventure_id: adventure, character_ids: [wren] });
+    await after.newCharacter('Odo');
+    await after.stop();
+    // The old file stays as the way back, and it needs no more copies.
+    expect(backup(data)).toEqual([NEW]);
+
+    const again = await Service.start(data, 'current');
+    expect(await again.names()).toEqual(['Odo', 'Wren']);
+    expect(again.log).not.toContain('converting');
+    await again.stop();
+    // A copy of the directory gives the old file another time.
+    utimesSync(join(data, OLD), new Date(), new Date());
+    expect(backup(data)).toEqual([NEW]);
+    const copied = await Service.start(data, 'current');
+    expect(await copied.names()).toEqual(['Odo', 'Wren']);
+    expect(copied.log).not.toContain('converting');
+  });
+
+  it('converts again after a return to bxapi 0.24.0, and only when somebody played there', async () => {
+    const data = dataDirectory();
+    const play = async (release: 'previous' | 'current', name: string | null): Promise<string[]> => {
+      const service = await Service.start(data, release);
+      if (name !== null) await service.newCharacter(name);
+      const names = await service.names();
+      await service.stop();
+      return names;
+    };
+    await play('previous', 'Wren');
+    expect(await play('current', 'Odo')).toEqual(['Odo', 'Wren']);
+
+    expect(await play('previous', null)).toEqual(['Wren']);
+    expect(await play('current', null)).toEqual(['Odo', 'Wren']);
+    expect(setAside(data)).toEqual([]);
+
+    expect(await play('previous', 'Bree')).toEqual(['Bree', 'Wren']);
+    expect(backup(data)).toEqual([NEW, OLD]);
+    expect(await play('current', null)).toEqual(['Bree', 'Wren']);
+    const [aside, ...more] = setAside(data);
+    expect(more).toEqual([]);
+    // What people played on the newer release is still in the file that was set aside.
+    const kept = new DatabaseSync(join(data, aside ?? ''));
+    expect(
+      kept
+        .prepare('SELECT name FROM characters ORDER BY name')
+        .all()
+        .map((row) => row.name),
+    ).toEqual(['Odo', 'Wren']);
+    kept.close();
+    expect(await play('current', null)).toEqual(['Bree', 'Wren']);
+    expect(setAside(data)).toEqual([aside]);
+  });
+
+  it('never opens an empty file beside an old one that it can’t convert', async () => {
+    const data = dataDirectory();
+    const file = new DatabaseSync(join(data, OLD));
+    file.exec('CREATE TABLE sessions (id TEXT); PRAGMA user_version = 3');
+    file.close();
+    const old = readFileSync(join(data, OLD));
+    for (let run = 0; run < 2; run += 1) {
+      const { status, stderr, stdout } = startFails(data);
+      expect(status).toBe(1);
+      expect(stderr).toContain('table layout version 3');
+      expect(stdout).toContain("the conversion failed, so bxapi doesn't start");
+      expect(existsSync(join(data, NEW))).toBe(false);
+    }
+    expect(readFileSync(join(data, OLD)).equals(old)).toBe(true);
+  });
+
+  it('puts back a copy of bxapi.db that a host restored', async () => {
+    const data = dataDirectory();
+    const before = await Service.start(data, 'previous');
+    await before.newCharacter('Wren');
+    await before.stop();
+    copyFileSync(join(data, OLD), join(data, 'copy.db'));
+    const after = await Service.start(data, 'current');
+    await after.newCharacter('Odo');
+    await after.stop();
+    for (const suffix of ['', '-wal', '-shm']) rmSync(join(data, NEW + suffix), { force: true });
+    copyFileSync(join(data, 'copy.db'), join(data, OLD));
+    // A log that outlived its database file never joins the new one.
+    writeFileSync(join(data, `${NEW}-wal`), 'left behind');
+    const restored = await Service.start(data, 'current');
+    expect(await restored.names()).toEqual(['Wren']);
+  });
+});

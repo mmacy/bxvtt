@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { classLabel } from '@bxvtt/shared/text';
+import type { Ruleset } from '@bxvtt/shared/bxapi';
 import type {
   CreationRules,
   DoorMark,
@@ -198,16 +199,26 @@ function requireName(
     throw new ApiError('name_required', 'Choose your name first.', extras);
 }
 
+/**
+ * A ruleset as bxvtt plays it, whatever a person's default or a settings file says: `referee` is `present`, in a game
+ * with no referee too. With `absent`, bxapi shows the players every companion's sheet, and it refuses a ruleset
+ * whose `companion_control` is `referee`.
+ */
+function withRefereePresent(ruleset: Ruleset): Ruleset {
+  return ruleset.referee === 'present' ? ruleset : { ...ruleset, referee: 'present' };
+}
+
 /** Whether a request changes something that no game with no referee lets anyone change. */
 function changesFixedSettings({ name, settings }: UpdateTableRequest): boolean {
-  const companions = settings?.ruleset?.companion_control;
+  const { companion_control: companions, referee } = settings?.ruleset ?? {};
   return (
     name !== undefined ||
     settings?.party_control !== undefined ||
     settings?.caller_user_id !== undefined ||
     settings?.auto_resolve !== undefined ||
     settings?.autosave !== undefined ||
-    (companions !== undefined && companions !== 'player')
+    (companions !== undefined && companions !== 'player') ||
+    (referee !== undefined && referee !== 'present')
   );
 }
 
@@ -328,7 +339,9 @@ export class TableStore {
       caller_user_id: strOrNull(row, 'caller_user_id'),
       auto_resolve: num(row, 'auto_resolve') === 1,
       autosave: num(row, 'autosave') === 1,
-      ruleset: completeRuleset(row.ruleset_json === null ? null : json<unknown>(row, 'ruleset_json')),
+      ruleset: withRefereePresent(
+        completeRuleset(row.ruleset_json === null ? null : json<unknown>(row, 'ruleset_json')),
+      ),
       ability_score_rerolls: row.ability_score_rerolls === null ? null : num(row, 'ability_score_rerolls'),
       sub_par_restart: num(row, 'sub_par_restart') === 1,
     };

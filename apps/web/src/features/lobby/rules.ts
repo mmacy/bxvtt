@@ -20,9 +20,12 @@ export const CREATION_RULE_FIELDS: ReadonlyArray<keyof Ruleset> = [
   'max_hp_at_first_level',
 ];
 
-/** The `Ruleset` fields that apply once a game starts: every field that doesn't change character creation. */
+/**
+ * The `Ruleset` fields that apply once a game starts: every field that doesn't change character creation, except
+ * `referee`. Whether a table has a referee is settled when it's created, so nobody chooses it among the rules.
+ */
 export const PLAY_RULE_FIELDS: ReadonlyArray<keyof Ruleset> = RULESET_FIELDS.filter(
-  (field) => !CREATION_RULE_FIELDS.includes(field),
+  (field) => field !== 'referee' && !CREATION_RULE_FIELDS.includes(field),
 );
 
 /**

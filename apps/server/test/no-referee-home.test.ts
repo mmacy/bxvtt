@@ -266,11 +266,11 @@ describe('a game with no player character left', () => {
       force(id, { command_type: 'set_member_condition', character_id, condition: 'petrified' });
     await petrify(ODO);
     await petrify(WREN);
-    // The game service promotes a retainer only when the employer is dead.
+    // The game service promotes a retainer whose employer is dead or turned to stone.
     expect((await alice.client.getGame(id)).last_standing).toEqual({
       kind: 'retainer',
       member_ids: [retainer],
-      may_play_on: [],
+      may_play_on: [retainer],
     });
     expect((await alice.client.getTable(id)).phase).toBe('playing');
     await petrify(retainer);

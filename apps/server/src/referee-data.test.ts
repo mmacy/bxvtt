@@ -45,18 +45,20 @@ const PLAYER_SCHEMAS = ['PlayerView', 'CommandOutcome', 'BattleRoundPreview', ..
 
 /**
  * The maps in what a player receives whose keys no author chooses: the IDs that the session gives a member, a group, a
- * creature, an applicant, or a piece of treasure, a place on the map, and names that the engine or the server defines.
+ * creature, an applicant, or a piece of treasure, a place on the map, and names that the engine or the server defines,
+ * such as a class, a language, or an ability.
  */
 const OTHER_MAPS =
-  'advance_feet applicants class_choice_rejections condition_counts declarations declared_by declared_for deprivation ' +
-  'dimensions edges energy evade_rejections front_rank group_distance_feet group_front_ranks group_member_ids groups ' +
-  'hit_points_before inspect_rejections listen_rejections member_distance_feet members ' +
-  'monsters movement_left moves params party_columns_rejections pick_lock_rejections piles ' +
-  'previous promote_rejections ready_items remove_trap_rejections ' +
-  'saves scores search_rejections state take_items_rejections thief_skills ' +
-  'town_dismiss_rejections town_healing_caster_levels town_healing_mode_names town_healing_mode_rejections ' +
-  'town_healing_prices town_healing_rejections town_offer_rejections turn_undead_rejections turns ' +
-  'valuable_authored_ids valuable_names wake_member_rejections xp_gained';
+  'abilities advance_feet applicants class_choice_rejections condition_counts declarations declared_by ' +
+  'declared_for deprivation dimensions dropped edges energy evade_rejections extra_languages_by_int front_rank ' +
+  'group_distance_feet group_front_ranks group_member_ids groups hit_points_before inspect_rejections ' +
+  'language_names listen_rejections member_distance_feet member_rejections members monsters movement_left moves ' +
+  'params party_columns_rejections pick_lock_rejections piles previous promote_rejections ready_items ' +
+  'remove_trap_rejections rolls saves scores search_rejections state take_items_rejections thief_skills ' +
+  'town_dismiss_rejections town_enrol_recruit_rejections town_healing_caster_levels town_healing_mode_names ' +
+  'town_healing_mode_rejections town_healing_prices town_healing_rejections town_leave_behind_rejections ' +
+  'town_offer_rejections town_sell_rejections turn_undead_rejections turns valuable_authored_ids valuable_names ' +
+  'valuable_values_gp wake_member_rejections xp_gained';
 
 /** The parts of a member that bxapi sends as objects with no description of their fields. */
 const UNDESCRIBED = ['inventory', 'memorized_spells', 'shield', 'wielded', 'worn_armour'];

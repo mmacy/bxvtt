@@ -11,6 +11,7 @@ import type {
   User,
 } from '@bxvtt/shared/protocol';
 import { AdventureDocument, LIMITS, RollPlayableRequest } from '@bxvtt/shared/protocol';
+import { infoOf } from './adventures';
 import { BxapiProblem, REFUSED_DOCUMENT, toApiError } from './bxapi';
 import type { Context } from './context';
 import type { Row } from './db';
@@ -423,6 +424,37 @@ export class PersonalAdventures {
     return deleted;
   }
 
+  /**
+   * Reads bxapi's info again for each stored adventure whose copy has no `size`, because bxapi 0.24.0 or earlier wrote it.
+   * bxapi recomputes the info when a host converts its database. An adventure that bxapi no longer has keeps its copy.
+   */
+  async refreshInfo(): Promise<void> {
+    const { bxapi, db, engine, log } = this.ctx;
+    if (engine.tooOld) return;
+    for (const [table, key] of [
+      ['personal_adventures', 'id'],
+      ['adventures', 'id'],
+      ['samples', 'adventure_id'],
+    ] as const) {
+      const old = db.all(
+        `SELECT ${key} AS id, info_json FROM ${table} WHERE json_extract(info_json, '$.size') IS NULL`,
+      );
+      for (const row of old) {
+        const id = str(row, 'id');
+        try {
+          const info = await bxapi.get<AdventureInfo>(`/v1/adventures/${encodeURIComponent(id)}`);
+          // The upload's answer also counted the fields that bxapi ignored, which the stored copy alone has.
+          const merged = { ...json<StoredAdventure>(row, 'info_json'), ...info };
+          db.run(`UPDATE ${table} SET info_json = ? WHERE ${key} = ?`, JSON.stringify(merged), id);
+        } catch (error) {
+          log.warn({ err: error, adventure: id }, "could not read an adventure's info again; will try later");
+          // bxapi is away, so the next one would fail too.
+          if (!(error instanceof BxapiProblem)) return;
+        }
+      }
+    }
+  }
+
   private ownedBy(userId: string): PlayableAdventure[] {
     return this.ctx.db
       .all(
@@ -469,7 +501,7 @@ export class PersonalAdventures {
     source: PlayableSource,
     document: string,
   ): Promise<PlayableAdventure> {
-    const { unknown_fields: _paths, unknown_field_count, ...info } = stored;
+    const { unknown_fields: _paths, unknown_field_count, ...info } = infoOf(stored);
     const id = info.id ?? '';
     try {
       this.ctx.db.run(

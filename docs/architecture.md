@@ -200,7 +200,7 @@ The server also closes three other ways to learn what comes:
 - **`engine_detail`:** a refusal leaves out `bxapi`'s own message, which can name rooms in the adventure.
 - **The feed:** the server stores no referee's copy of an entry.
 
-Some settings have one value in the game, whatever its creator's default settings say: `party_control` is `anyone`, `auto_resolve` and `autosave` are on, `caller_user_id` is `null`, and the ruleset's `companion_control` is `player`. The creator's other default settings apply.
+Some settings have one value in the game, whatever its creator's default settings say: `party_control` is `anyone`, `auto_resolve` and `autosave` are on, `caller_user_id` is `null`, and the ruleset's `companion_control` is `player`. The creator's other default settings apply. The ruleset's `referee` is `present` in every game, at a table with a referee too.
 
 ### Who may do what
 

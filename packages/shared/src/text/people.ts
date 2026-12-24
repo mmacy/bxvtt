@@ -143,6 +143,10 @@ function memberRemoved(event: EventOf<'member_removed'>, entry: Entry, ctx: Text
           ? `The party leaves ${name} behind.`
           : `The party dismisses ${name}.`,
       };
+    case 'left_behind':
+      return { ...base, text: `The party leaves ${name} behind.` };
+    case 'retired':
+      return { ...base, text: `${name} retires.` };
     case 'deserted': {
       const deserting = eventAbout(entry, 'control_changed', event.character_id);
       const cause = deserting === undefined ? null : desertionCause(deserting, entry, ctx);

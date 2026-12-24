@@ -50,6 +50,12 @@ export const COMMAND_PARAM = 'for_command';
  */
 export const NO_REFEREE_PARAM = 'no_referee';
 
+/** The refusal of an act that only calm creatures allow. `audience` names them, from the text context. */
+const NOT_CALM: Template = [
+  { is: { audience_one: 'yes' }, text: "{audience} isn't calm." },
+  { text: "{audience} aren't calm." },
+];
+
 export const REJECTION_TEMPLATES: Record<string, Template> = {
   // Battle declarations ----------------------------------------------------------------------------------------
   'battle.declaration.ammunition_not_attack': 'Only a shot uses ammunition.',
@@ -291,6 +297,8 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
     'This character can learn {allowed|count:extra language}, but you chose {chosen|number}.',
 
   // Encounters and chases --------------------------------------------------------------------------------------
+  'encounter.approach.no_calm_group': "There's no calm group here.",
+  'encounter.approach.nobody_able_to_act': 'No one in the party can act.',
   'encounter.engage.nobody_able_to_act': 'No one in the party can act.',
   'encounter.evade.already_evading': 'The party is already fleeing.',
   'encounter.evade.cannot_move': [
@@ -320,8 +328,15 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
     { is: { audience_one: 'yes' }, text: '{audience} is chasing the party.' },
     { text: '{audience} are chasing the party.' },
   ],
+  // The same two sentences as a parley's: `audience` names the groups still chasing the party.
+  'encounter.part_ways.mid_pursuit': [
+    { is: { audience_one: 'yes' }, text: '{audience} is chasing the party.' },
+    { text: '{audience} are chasing the party.' },
+  ],
+  'encounter.part_ways.not_calm': NOT_CALM,
   'encounter.spawn.mid_pursuit': "You can't spawn monsters during a chase.",
   'encounter.turning.mid_pursuit': "You can't turn undead during a chase.",
+  'encounter.wait.no_pursuit': 'No one is chasing the party.',
 
   // Exploration ------------------------------------------------------------------------------------------------
   'exploration.action.requires_light': "It's too dark for {character|member}.",
@@ -348,6 +363,13 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
   'exploration.door.not_stuck': "The door isn't stuck.",
   'exploration.door.stuck': 'The door is stuck.',
   'exploration.door.wedged': 'The door is wedged with an iron spike.',
+  // The author's refusal for a use with a price. Without one, the sentence names the price, which `describeRejection` adds
+  // from the text context. A use the context doesn't list falls back to the last sentence.
+  'exploration.feature.cannot_pay': [
+    { when: ['refusal'], text: '{refusal|sentence}' },
+    { when: ['price'], text: "The party doesn't have {price|raw}." },
+    { text: "The party can't pay for that." },
+  ],
   'exploration.feature.emptied': 'The party has already taken that treasure.',
   'exploration.feature.guarded': 'That treasure is guarded.',
   // Taking, inspecting, and disarming treasure all get this code, so it never says whether a trap exists.
@@ -360,8 +382,12 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
     { text: "The party can't use that." },
   ],
   'exploration.feature.nobody_able_to_act': 'No one in the party can act.',
+  'exploration.feature.not_calm': NOT_CALM,
   'exploration.feature.not_usable': "There's nothing the party can do with that.",
   'exploration.feature.unknown': "The party can't do that here.",
+  // A command that names a feature with several uses and no use.
+  'exploration.feature.use_required': "That didn't work.",
+  'exploration.feature.use_unknown': "That can't be done here any more.",
   'exploration.give.same_member': "{character|member} can't give items to themselves.",
   'exploration.item.nothing_named': "You haven't chosen any items or coins.",
   'exploration.item.not_carried': [
@@ -593,6 +619,7 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
   // Party changes ----------------------------------------------------------------------------------------------
   'party.add.carries_instances': '{name|raw} is carrying {item|item} from another game.',
   'party.add.id_assigned': 'That character is already in another game.',
+  'party.add.item_over_limit': '{name|raw} is carrying an item with too much text.',
   'party.add.under_effects':
     "{name|raw} is under an active spell or condition and can't join the party until it ends.",
   'party.condition.already_set': '{character|member} is already {condition|condition} by your ruling.',
@@ -603,6 +630,8 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
     },
     { text: "{character|member} isn't {condition|condition}." },
   ],
+  // The game's own limit for a whole party, which is far above the size that bxapi allows.
+  'party.full': 'The party already has {limit|count:member}.',
   'party.heal.blocked': [
     {
       is: { reason: 'diseased' },
@@ -615,12 +644,15 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
     { when: ['target'], text: '{target|member} is dead.' },
     { text: '{character|member} is dead.' },
   ],
+  'party.member.petrified': '{character|member} is turned to stone.',
+  'party.modifier.not_carried': "{character|member} isn't under that effect.",
   'party.remove.carries_quest_item':
     '{character|member} is carrying {item|item}, which is needed for a quest.',
   'party.remove.last_standing': '{character|member} is the last party member standing.',
   'party.remove.same_member': "{character|member} can't leave their belongings to themselves.",
 
   'party.control.controller_not_player_character': "{character|member} isn't a player character.",
+  'party.control.deserting': '{character|member} is deserting.',
   'party.control.not_employer':
     '{character|member} takes orders only from their employer, {employer|member}.',
   'party.control.player_character': '{character|member} is a player character.',
@@ -630,6 +662,10 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
   'party.join.already_joined': '{character_ref|castname} has already joined the party once.',
   'party.join.unknown_character': 'The adventure has no such character.',
   'party.kind.unchanged': '{character|member} is already a player character.',
+  'party.leave_behind.employs_retainers': '{character|member} employs {retainers|members}.',
+  // The member can be dead, so the sentence is about the others.
+  'party.leave_behind.last_player_character': 'The party has no other player character standing.',
+  'party.leave_behind.still_standing': '{character|member} is still standing.',
   'party.leave.not_companion': [
     { is: { kind: 'retainer' }, text: '{character|member} is a retainer now, not a companion.' },
     { text: '{character|member} is a player character now, not a companion.' },
@@ -691,6 +727,7 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
     { when: ['state'], text: 'That quest is {state|questStatus}.' },
     { text: "The quest isn't in the right state for that." },
   ],
+  'session.command.referee_only': 'Only the referee can {command_type|command}.',
   'session.command.scroll_spells': [
     { is: { reason: 'not_a_scroll' }, text: "{item|itemcap} isn't a spell scroll." },
     { is: { reason: 'spell_count' }, text: 'Choose as many spells as {item|item} holds.' },
@@ -713,6 +750,8 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
   'session.command.unknown_monster': "That monster type isn't available in this adventure.",
   'session.command.unknown_objective': 'That quest has no such objective.',
   'session.command.unknown_quest': 'This adventure has no such quest.',
+  // The ID is one that the game or a catalog already uses.
+  'session.command.valuable_id': 'The ID {id|raw} is already taken.',
   'session.command.wrong_mode': "You can't {command|command} {mode|modephrase}.",
 
   // Tactical battles -------------------------------------------------------------------------------------------
@@ -916,7 +955,18 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
   'town.retainers.retainer_deserting': '{character|member} is deserting.',
   'town.retainers.retainer_petrified': '{character|member} is turned to stone.',
   'town.retainers.unsettled': "The party hasn't settled up with {retainers|members}.",
+  'town.recruit.none_held': 'No new character is waiting in town.',
+  'town.recruit.party_full': 'The party already has {player_characters|count:player character}.',
   'town.sell.no_fixed_value': 'Merchants in town buy only gems and jewellery.',
+  'town.sell.still_needed': 'The party still needs {item|item}.',
+  'town.service.not_offered': [
+    { is: { kind: 'outfitter' }, text: 'No one in town sells equipment.' },
+    { is: { kind: 'treasure_buyer' }, text: 'No one in town buys treasure.' },
+    { is: { kind: 'money_changer' }, text: 'No one in town exchanges coins.' },
+    { is: { kind: 'temple' }, text: 'The town has no temple.' },
+    { is: { kind: 'hiring_hall' }, text: 'The town has no one for hire.' },
+    { text: "The town doesn't offer that." },
+  ],
 };
 
 /**
@@ -964,6 +1014,10 @@ export const OPTIONAL_PARAMS: Readonly<Record<string, readonly string[]>> = {
   'exploration.feature.gate_refused': ['act'],
   'battle.declaration.back_stab_target_aware': ['audience', 'audience_one'],
   'encounter.parley.mid_pursuit': ['audience', 'audience_one'],
+  'encounter.part_ways.mid_pursuit': ['audience', 'audience_one'],
+  'encounter.part_ways.not_calm': ['audience', 'audience_one'],
+  'exploration.feature.not_calm': ['audience', 'audience_one'],
+  'exploration.feature.cannot_pay': ['price'],
   // A battle's wake declaration names the sleeper in `target`, and the waker in `character` (bxapi 0.11.0).
   'exploration.wake.not_asleep': ['target'],
   'exploration.wake.not_enchanted': ['target'],
@@ -1032,14 +1086,21 @@ export function fallbackRejectionText(code: string): string {
  */
 const AUDIENCE_CODES: Readonly<Record<string, (ctx: TextContext) => Audience>> = {
   'battle.declaration.back_stab_target_aware': encounterAudience,
-  'encounter.parley.mid_pursuit': (ctx) =>
-    groupsAudience(
-      Object.entries(ctx.groups)
-        .filter(([, group]) => group.pursuing === true && groupInPlay(group))
-        .map(([groupId]) => groupId),
-      ctx,
-    ),
+  'encounter.parley.mid_pursuit': pursuingAudience,
+  'encounter.part_ways.mid_pursuit': pursuingAudience,
+  'encounter.part_ways.not_calm': encounterAudience,
+  'exploration.feature.not_calm': encounterAudience,
 };
+
+/** The groups still chasing the party. */
+function pursuingAudience(ctx: TextContext): Audience {
+  return groupsAudience(
+    Object.entries(ctx.groups)
+      .filter(([, group]) => group.pursuing === true && groupInPlay(group))
+      .map(([groupId]) => groupId),
+    ctx,
+  );
+}
 
 /**
  * The rejection's params, with the ones that only the text context knows. A move refused for the load names nobody,
@@ -1069,6 +1130,14 @@ function withContextParams(
     const feature = params.feature;
     const act = typeof feature === 'string' ? ctx.featureActs?.[feature] : undefined;
     return act === undefined ? params : { ...params, act };
+  }
+  if (rejection.code === 'exploration.feature.cannot_pay') {
+    const { feature, use } = params;
+    const prices = typeof feature === 'string' ? ctx.featurePrices?.[feature] : undefined;
+    // A command that names no use is for the only one, or bxapi refuses it with another code.
+    const price =
+      typeof use === 'string' ? prices?.[use] : prices === undefined ? undefined : Object.values(prices)[0];
+    return price === undefined ? params : { ...params, price };
   }
   if (rejection.code !== 'exploration.move.cannot_move' || params.reason !== 'overloaded') return params;
   const ids = (ctx.overloaded ?? []).filter((id) => ctx.members[id] !== undefined);

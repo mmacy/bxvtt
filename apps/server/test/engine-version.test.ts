@@ -47,20 +47,20 @@ async function healthFor(server: TestServer, user: TestUser): Promise<Health> {
 }
 
 describe('comparing engine versions', () => {
-  it('passes 2.36.0 and every later version, and fails older or unreadable ones', () => {
-    for (const version of ['2.36.0', '2.36', '2.36.1', '2.37.0', '3.0.0', '10.0.0']) {
+  it('passes 2.38.0 and every later version, and fails older or unreadable ones', () => {
+    for (const version of ['2.38.0', '2.38', '2.38.1', '2.39.0', '3.0.0', '10.0.0']) {
       expect(versionAtLeast(version, MIN_ENGINE_VERSION), version).toBe(true);
     }
-    for (const version of ['2.35.0', '2.35.99', '2.3.0', '1.35.0', '2.36.0rc1', 'v2.36.0', '', 'unknown']) {
+    for (const version of ['2.37.0', '2.37.99', '2.3.0', '1.38.0', '2.38.0rc1', 'v2.38.0', '', 'unknown']) {
       expect(versionAtLeast(version, MIN_ENGINE_VERSION), version).toBe(false);
     }
   });
 
-  it('passes bxapi 0.24.0 and every later version, and fails older or unreadable ones', () => {
-    for (const version of ['0.24.0', '0.24', '0.24.1', '0.25.0', '1.0.0']) {
+  it('passes bxapi 0.25.0 and every later version, and fails older or unreadable ones', () => {
+    for (const version of ['0.25.0', '0.25', '0.25.1', '0.26.0', '1.0.0']) {
       expect(versionAtLeast(version, MIN_BXAPI_VERSION), version).toBe(true);
     }
-    for (const version of ['0.23.0', '0.23.9', '0.3.0', '0.24.0rc1', 'v0.24.0', '']) {
+    for (const version of ['0.24.0', '0.24.9', '0.3.0', '0.25.0rc1', 'v0.25.0', '']) {
       expect(versionAtLeast(version, MIN_BXAPI_VERSION), version).toBe(false);
     }
   });
@@ -89,9 +89,9 @@ describe('a bxapi or an engine older than bxvtt needs', () => {
     await server.close();
   });
 
-  it('passes the health check for engines 2.36.0 and 3.0.0 and bxapi 0.24.0 and 1.0.0', async () => {
+  it('passes the health check for engines 2.38.0 and 3.0.0 and bxapi 0.25.0 and 1.0.0', async () => {
     for (const [version, api] of [
-      ['2.36.0', '0.24.0'],
+      ['2.38.0', '0.25.0'],
       ['3.0.0', '1.0.0'],
     ] as const) {
       setEngine(version, api);
@@ -106,13 +106,13 @@ describe('a bxapi or an engine older than bxvtt needs', () => {
   });
 
   it('reports an older engine as degraded, with the cause for a signed-in user only', async () => {
-    setEngine('2.35.0');
+    setEngine('2.37.0');
     const health = await healthFor(server, alice);
     expect(health.status).toBe('degraded');
     expect(health.bxapi.reachable).toBe(true);
     expect(health.bxapi.outdated).toBe(true);
     expect(health.bxapi.error).toBe(
-      'bxapi runs osrlib 2.35.0, and bxvtt needs 2.36.0 or later. If you host this server, update bxapi and restart it. Otherwise, ask the server host to update it.',
+      'bxapi runs osrlib 2.37.0, and bxvtt needs 2.38.0 or later. If you host this server, update bxapi and restart it. Otherwise, ask the server host to update it.',
     );
     const anonymous = await new BxvttClient({ baseUrl: server.url }).health();
     expect(anonymous.status).toBe('degraded');
@@ -125,11 +125,11 @@ describe('a bxapi or an engine older than bxvtt needs', () => {
   });
 
   it('reports an older bxapi on a new enough engine as degraded and outdated', async () => {
-    setEngine('2.36.0', '0.23.0');
+    setEngine('2.38.0', '0.24.0');
     const health = await healthFor(server, alice);
     expect(health).toMatchObject({ status: 'degraded', bxapi: { reachable: true, outdated: true } });
     expect(health.bxapi.error).toBe(
-      'bxapi is version 0.23.0, and bxvtt needs 0.24.0 or later. If you host this server, update bxapi and restart it. Otherwise, ask the server host to update it.',
+      'bxapi is version 0.24.0, and bxvtt needs 0.25.0 or later. If you host this server, update bxapi and restart it. Otherwise, ask the server host to update it.',
     );
     const command = await alice.client
       .sendCommand(tableId, { command_type: 'rest', kind: 'night' })
@@ -138,11 +138,11 @@ describe('a bxapi or an engine older than bxvtt needs', () => {
   });
 
   it('reports the engine when both bxapi and its engine are too old', async () => {
-    setEngine('2.35.0', '0.23.0');
+    setEngine('2.37.0', '0.24.0');
     const health = await healthFor(server, alice);
     expect(health.bxapi.outdated).toBe(true);
     expect(health.bxapi.error).toBe(
-      'bxapi runs osrlib 2.35.0, and bxvtt needs 2.36.0 or later. If you host this server, update bxapi and restart it. Otherwise, ask the server host to update it.',
+      'bxapi runs osrlib 2.37.0, and bxvtt needs 2.38.0 or later. If you host this server, update bxapi and restart it. Otherwise, ask the server host to update it.',
     );
   });
 
@@ -150,7 +150,7 @@ describe('a bxapi or an engine older than bxvtt needs', () => {
     setEngine(null);
     await healthFor(server, alice);
     const earlier = await alice.client.rollAbilities(tableId);
-    setEngine('2.35.0');
+    setEngine('2.37.0');
     await healthFor(server, alice);
     const recorder = recordBxapi(server);
     try {
@@ -199,7 +199,7 @@ describe('a bxapi or an engine older than bxvtt needs', () => {
   });
 
   it('serves games again once the health check finds a new enough engine', async () => {
-    setEngine('2.36.0', '0.24.0');
+    setEngine('2.38.0', '0.25.0');
     await healthFor(server, alice);
     const sent = await alice.client.sendCommand(tableId, { command_type: 'rest', kind: 'night' });
     expect(sent.accepted).toBe(true);

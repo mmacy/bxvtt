@@ -61,7 +61,7 @@ describe('the rules of a game with no referee', () => {
         auto_resolve: false,
         autosave: false,
         ability_score_rerolls: null,
-        ruleset: { companion_control: 'referee', individual_initiative: true },
+        ruleset: { companion_control: 'referee', referee: 'absent', individual_initiative: true },
       }),
     ).toEqual({ ability_score_rerolls: null, ruleset: { individual_initiative: true } });
     expect(gameRulesPatch({ ruleset: { companion_control: 'referee' } })).toEqual({});
@@ -73,6 +73,7 @@ describe('the rules of a game with no referee', () => {
     expect(read).toMatchObject({ unknown: [], invalid: [] });
     expect(read.patch.party_control).toBeUndefined();
     expect(read.patch.ruleset).not.toHaveProperty('companion_control');
+    expect(read.patch.ruleset).not.toHaveProperty('referee');
     expect(settingsFileName('The Drowned Bell', true)).toBe('The Drowned Bell rules.json');
   });
 

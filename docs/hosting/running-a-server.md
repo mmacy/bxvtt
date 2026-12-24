@@ -54,7 +54,7 @@ Each server maintains a separate SQLite database:
 | `bxvtt` | `.data/bxvtt.db` (created with mode `0700`) | `BXVTT_DATA_DIR` | Users, hashes of tokens and return links, tables, roles, seats, chat feed, notes, map annotations, and pending battle declarations. |
 | `bxapi` | `bxapi.db` (in the directory where `bxapi` starts) | `BXAPI_DATABASE` | Characters, uploaded adventures, active sessions, and saved games. |
 
-Because rows in `bxvtt.db` reference session, save, character, and adventure IDs in `bxapi.db`, always back up and restore both databases as a matched pair.
+Because rows in `bxvtt.db` reference session, save, character, and adventure IDs in `bxapi.db`, always back up and restore both databases as a matched pair. If you set `BXAPI_DATABASE`, use that file in place of `bxapi.db` on this page.
 
 ### Back up databases
 
@@ -140,11 +140,33 @@ An adventure file made of invalid values can make `bxapi` use gigabytes of memor
    npm run build
    ```
 
-5. Start `bxapi`, then start `bxvtt`.
+5. If your `bxapi` was 0.24.0, [convert its database](#convert-the-database-of-bxapi-0240).
+6. Start `bxapi`, then start `bxvtt`.
 
-This version of bxvtt needs `bxapi` 0.24.0 or later, built on `osrlib` 2.36.0 or later, so run the `git pull` in step 3 before you start the new bxvtt. bxvtt checks both versions when it starts, every 10 minutes, and on every health request. bxvtt checks the `bxapi` version as well as the engine version. With an older `bxapi` or engine, bxvtt logs an error, and it serves no game and rolls no ability scores until you update `bxapi`. See ["The game service is out of date"](#the-game-service-is-out-of-date).
+This version of bxvtt needs `bxapi` 0.25.0 or later, built on `osrlib` 2.38.0 or later, so run the `git pull` in step 3 before you start the new bxvtt. bxvtt checks both versions when it starts, every 10 minutes, and on every health request. bxvtt checks the `bxapi` version as well as the engine version. With an older `bxapi` or engine, bxvtt logs an error, and it serves no game and rolls no ability scores until you update `bxapi`. See ["The game service is out of date"](#the-game-service-is-out-of-date).
 
 When it starts, bxvtt upgrades the layout of an older `bxvtt.db` by itself, and refuses to open a database with a newer layout than it knows. To go back to an older version of bxvtt, restore the backup of both databases from before the update. Keep your pre-update backup until you verify your next session.
+
+### Convert the database of bxapi 0.24.0
+
+`bxapi` 0.25 can't open a database that 0.24.0 wrote. Its command `convert-database`, which `bxapi` 0.25.1 added, writes the contents to a new file, with every game, save, character, and adventure under the same ID. The [containers](containers.md#the-update-to-bxapi-025) run it by themselves.
+
+1. Stop `bxvtt`, then stop `bxapi`.
+2. In the `bxapi` directory, convert the database. You need about as much free space as the size of `bxapi.db`:
+
+   ```sh
+   uv run bxapi convert-database bxapi.db bxapi-layout-5.db
+   ```
+
+   The command doesn't change `bxapi.db`. It prints how much it converted, and a line for each document that the new rules engine refuses.
+
+3. Start `bxapi` with `BXAPI_DATABASE=bxapi-layout-5.db`, from now on, in addition to the settings that you use. Without it, `bxapi` finds `bxapi.db` and refuses to start:
+
+   ```sh
+   BXAPI_DATABASE=bxapi-layout-5.db BXAPI_ALLOW_ANONYMOUS=true BXAPI_RATE_LIMIT_PER_MINUTE=0 uv run bxapi
+   ```
+
+4. Start `bxvtt`, and open your games. You can then delete `bxapi.db`. Until you do, it's your way back to `bxapi` 0.24.0, without anything played since.
 
 ## Troubleshoot common issues
 
@@ -154,10 +176,10 @@ bxvtt is running, but it cannot reach `bxapi` at `BXAPI_URL` (`http://127.0.0.1:
 
 ### "The game service is out of date"
 
-bxvtt reaches `bxapi`, but `bxapi` is older than 0.24.0 or runs an `osrlib` older than 2.36.0. The startup log has an error entry that states which one is too old:
+bxvtt reaches `bxapi`, but `bxapi` is older than 0.25.0 or runs an `osrlib` older than 2.38.0. The startup log has an error entry that states which one is too old:
 
-- **An old engine:** `"api":"0.23.0","engine":"2.35.0","msg":"bxapi runs osrlib 2.35.0, and bxvtt needs 2.36.0 or later. ..."`. When both are too old, the entry has this message.
-- **An old `bxapi` on a new enough engine:** `"api":"0.23.0","engine":"2.36.0","msg":"bxapi is version 0.23.0, and bxvtt needs 0.24.0 or later. ..."`.
+- **An old engine:** `"api":"0.24.0","engine":"2.36.0","msg":"bxapi runs osrlib 2.36.0, and bxvtt needs 2.38.0 or later. ..."`. When both are too old, the entry has this message.
+- **An old `bxapi` on a new enough engine:** `"api":"0.24.0","engine":"2.38.0","msg":"bxapi is version 0.24.0, and bxvtt needs 0.25.0 or later. ..."`.
 
 bxvtt refuses every game request and every ability roll until you update `bxapi`:
 
