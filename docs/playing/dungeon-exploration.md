@@ -107,6 +107,17 @@ The room's list has the buttons for treasure, dropped goods, and stairs. `U` tak
 
 Right-click any square, wall, or door on the map (or press `Shift+F10` with the map focused) to open a context menu with the actions valid at that spot.
 
+### Use a lever, a shrine, or a ferryman
+
+Some things in a room have a use, such as a lever to pull or a ferryman to pay. The room's list shows what the party can do with each:
+
+- **One use:** The button has the adventure's words, such as **Ring the bell**.
+- **Several uses:** **Use** opens a menu of them.
+- **A price:** It follows the use, such as "Leave an offering, 5 gp and 2 torches". The whole party pays, in coins, items, or both. A use that the party can't pay for is unavailable, with the reason.
+- **Who does it:** When some of the characters you give orders to can do it and others can't, choose who does it. Otherwise the first character in marching order who can act does it.
+
+A use can appear or go away as the adventure goes on. A new one has a **New** badge until your next click or key. While the party meets monsters that aren't calm, the buttons are unavailable. Beside calm ones, you can still use what's in the room.
+
 ### Doors
 
 Step toward a closed door to open it (see [Move, turn, and track time](#move-turn-and-track-time)). Stand next to a door and right-click it on the map, or open the **Door** menu in the room's list, for every door action:

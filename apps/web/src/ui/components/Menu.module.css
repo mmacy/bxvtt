@@ -75,6 +75,19 @@
   white-space: nowrap;
 }
 
+/* A plain item, or one that opens a submenu, grows with its label, which can be an author's words and a price. */
+.wraps {
+  height: auto;
+  min-height: var(--control-md);
+  padding-block: var(--space-1);
+}
+
+.wraps .itemLabel {
+  overflow-wrap: anywhere;
+  line-height: var(--leading-snug);
+  white-space: normal;
+}
+
 /* A checkbox item's muted text after its label, such as a level's number. It never truncates. */
 .secondary {
   flex: none;

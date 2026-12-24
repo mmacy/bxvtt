@@ -19,12 +19,12 @@ import {
   stairsEntries,
   townEntries,
   treasureEntries,
-  featureUseEntries,
   turnEntries,
   type ActionContext,
 } from './actions';
 import { doorLoreKey } from './levels';
 import type { DoorLore } from './lore';
+import { thingUseEntries } from './uses';
 
 export interface MenuTools {
   /** Left out for a person alone, who has nobody to ping. */
@@ -118,7 +118,7 @@ function partyCellActions(ctx: ActionContext, map: LevelMap, doors: MapMenuInput
   return joinGroups(
     [...stairsEntries(ctx), ...townEntries(ctx)],
     treasureEntries(ctx),
-    featureUseEntries(ctx),
+    thingUseEntries(ctx),
     doorGroups,
     searchEntries(ctx),
     [

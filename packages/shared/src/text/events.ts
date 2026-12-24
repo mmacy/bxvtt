@@ -3079,13 +3079,13 @@ function describeKnown(
       };
     }
     case 'items_removed': {
-      // A payment by value comes back with change (osrlib 2.18.0). Any other removal has none.
+      // A payment by value comes back with change (osrlib 2.18.0), and a use's price can have items too (osrlib 2.38.0).
+      // Any other removal has no change.
       const change = exactCoins(event.change);
-      const paid = exactCoins(event.coins);
       return {
         text:
-          change !== undefined && paid !== undefined
-            ? `${memberName(event.character_id, ctx)} pays ${joinList(paid)} and gets ${joinList(change)} in change.`
+          change !== undefined
+            ? `${memberName(event.character_id, ctx)} pays ${goodsText(event.item_ids, event.coins, event.coins_gp_value, ctx)} and gets ${joinList(change)} in change.`
             : `${memberName(event.character_id, ctx)} loses ${goodsText(event.item_ids, event.coins, event.coins_gp_value, ctx)}.`,
         category: 'item',
         tone: 'bad',

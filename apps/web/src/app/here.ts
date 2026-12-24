@@ -3,13 +3,7 @@
  * knows and what it can reach. These functions only pick out the parts at the party's cell, so a screen can list
  * them. Whether a command works there is bxapi's decision, and its refusal explains why.
  */
-import type {
-  EnteredAreaView,
-  MapFeatureView,
-  PileView,
-  Rejection,
-  TransitionView,
-} from '@bxvtt/shared/bxapi';
+import type { EnteredAreaView, MapFeatureView, PileView, TransitionView } from '@bxvtt/shared/bxapi';
 import type { PlayerView } from '@bxvtt/shared/protocol';
 import { placeKey } from './places';
 
@@ -44,15 +38,10 @@ export interface HereFeature {
    */
   guarded: boolean;
   /**
-   * The author's text for the button that works the feature with `use_feature`, such as "Pull the lever", or an
-   * empty string for a feature the party can't work.
+   * What the party can do with the feature now (`MapFeatureView.uses`), in the author's order: each use's handle, label,
+   * and price, and the rejections that `use_feature` would get. Empty for a feature the party can only read about.
    */
-  useLabel: string;
-  /**
-   * The rejections that `use_feature` would get now, one list for the whole party (`MapFeatureView.use_rejections`).
-   * It's empty outside the exploring mode, and for a feature the party can't work.
-   */
-  useRejections: Rejection[];
+  uses: MapFeatureView['uses'];
 }
 
 /** What the party perceives on its current cell. */
@@ -118,8 +107,7 @@ export function partyHere(view: PlayerView): Here | null {
       inReach,
       emptied: feature.emptied,
       guarded: feature.guarded === true,
-      useLabel: feature.use_label,
-      useRejections: feature.use_rejections,
+      uses: feature.uses,
     });
   }
   const pileRef = `cell:${dungeonId}:${levelNumber}:${position[0]},${position[1]}`;
@@ -148,14 +136,14 @@ export function cachesToTake(here: Here | null): HereFeature[] {
 const OUT_OF_REACH = 'exploration.feature.unknown';
 
 /**
- * The features where the party stands that it can work with `use_feature`, such as a lever: each has a `use_label`,
- * and its `use_rejections` don't say it is out of reach. A feature elsewhere in the room isn't offered, as bxapi's
- * client guide says, and bxapi's refusal would say only that it isn't here.
+ * The features where the party stands that it can work with `use_feature`, such as a lever: each has a use, and no use's
+ * rejections say the feature is out of reach. A feature elsewhere in the room isn't offered, as bxapi's client guide says,
+ * and bxapi's refusal would say only that it isn't here.
  */
 export function featuresToUse(here: Here | null): HereFeature[] {
   return (here?.features ?? []).filter(
-    (feature) =>
-      feature.useLabel !== '' && !feature.useRejections.some((rejection) => rejection.code === OUT_OF_REACH),
+    ({ uses }) =>
+      uses.length > 0 && !uses.some((use) => use.rejections.some(({ code }) => code === OUT_OF_REACH)),
   );
 }
 
@@ -208,6 +196,8 @@ export interface PlaceText {
   text: string;
   /** Each thing's description by its ID. */
   things: Readonly<Record<string, string>>;
+  /** The handles of what the party can do with each thing, by the thing's ID. */
+  uses: Readonly<Record<string, readonly string[]>>;
 }
 
 /** What reads differently in a place from the last time this browser showed it. */
@@ -219,6 +209,8 @@ export interface PlaceNews {
   changed: readonly string[];
   /** The IDs of the things that weren't there before. */
   added: readonly string[];
+  /** The handles of the uses that weren't on offer before, on a thing that was there. */
+  uses: readonly string[];
 }
 
 /**
@@ -230,23 +222,26 @@ export interface PlaceNews {
  * @param view - The player view.
  */
 export function placeText(view: PlayerView): PlaceText | null {
-  if (view.location.kind === 'town') return { place: TOWN_PLACE, text: view.town_description, things: {} };
+  if (view.location.kind === 'town')
+    return { place: TOWN_PLACE, text: view.town_description, things: {}, uses: {} };
   const here = partyHere(view);
   if (here === null || here.area === null) return null;
   const { id } = here.area;
+  const things = [...here.caches, ...here.features].filter((thing) => thing.areaId === id);
   return {
     place: placeKey(here.dungeonId, here.levelNumber, id),
     text: here.area.description,
-    things: Object.fromEntries(
-      [...here.caches, ...here.features]
-        .filter((thing) => thing.areaId === id)
-        .map((thing) => [thing.id, thing.description]),
+    things: Object.fromEntries(things.map((thing) => [thing.id, thing.description])),
+    uses: Object.fromEntries(
+      things.flatMap(({ id: thing, uses }) =>
+        uses.length === 0 ? [] : [[thing, uses.map((use) => use.id)]],
+      ),
     ),
   };
 }
 
 /**
- * Compares a place's text with what this browser showed there last. A thing that has gone isn't reported.
+ * Compares a place's text with what this browser showed there last. A thing or a use that has gone isn't reported.
  *
  * @param before - The text last shown for the same place.
  * @param now - The text of the latest view.
@@ -256,7 +251,10 @@ export function placeNews(before: PlaceText, now: PlaceText): PlaceNews | null {
   const ids = Object.keys(now.things);
   const added = ids.filter((id) => !(id in before.things));
   const changed = ids.filter((id) => id in before.things && before.things[id] !== now.things[id]);
+  const uses = ids.flatMap((id) =>
+    id in before.things ? (now.uses[id] ?? []).filter((use) => before.uses[id]?.includes(use) !== true) : [],
+  );
   const text = before.text !== now.text;
-  if (!text && added.length === 0 && changed.length === 0) return null;
-  return { place: now.place, text, changed, added };
+  if (!text && added.length === 0 && changed.length === 0 && uses.length === 0) return null;
+  return { place: now.place, text, changed, added, uses };
 }
