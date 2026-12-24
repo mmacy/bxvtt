@@ -30,6 +30,25 @@ describe('scopedStorage', () => {
     expect(readStored('bxvtt.journal.order')).toBe('newest');
   });
 
+  it('reads what the page wrote last, and not the older value, when storage is full', () => {
+    writeStored('bxvtt.journal.order', 'oldest');
+    const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+    });
+    writeStored('bxvtt.journal.order', 'newest');
+    writeStored('bxvtt.journal.filter', 'open');
+    expect([readStored('bxvtt.journal.order'), readStored('bxvtt.journal.filter')]).toEqual([
+      'newest',
+      'open',
+    ]);
+    // Once there is room again, the browser's own storage has the value.
+    full.mockRestore();
+    writeStored('bxvtt.journal.order', 'oldest');
+    writeStored('bxvtt.journal.filter', null);
+    localStorage.setItem('bxvtt.journal.order', '"newest"');
+    expect([readStored('bxvtt.journal.order'), readStored('bxvtt.journal.filter')]).toEqual(['newest', null]);
+  });
+
   it("reads anything that isn't JSON as nothing", () => {
     localStorage.setItem('bxvtt.journal.order', '{not json');
     expect(readStored('bxvtt.journal.order')).toBeNull();

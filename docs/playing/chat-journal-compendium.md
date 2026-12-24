@@ -20,6 +20,8 @@ A game opens with a divider that shows the adventure's name and who started the 
 
 The first time the party reaches a dungeon, a level, or a room, the text that the adventure gives the place follows the line, under the place's name. The room you are in now is the exception: its text is at the top of the column, and it joins the story when the party moves on. A return to a place shows the line alone.
 
+The adventure's line about the monsters the party meets follows the line for their first meeting in the same way. While the encounter or the room at the top of the column shows the line, the story leaves it out.
+
 Select a room's line, or focus it and press `Enter`, to see which level the room is on and, during the current game, the room's description. A line with a description shows a scroll icon at its end. The story's search finds words in these texts too, and a match inside a room's description opens its line.
 
 ### Send messages and whispers

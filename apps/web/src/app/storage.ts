@@ -21,7 +21,7 @@ export const STORAGE_KEYS = {
 /** Which browser storage a value lives in: `local` survives a restart, `session` lasts as long as the tab. */
 export type StorageArea = 'local' | 'session';
 
-/** Values the browser refused to store, so this page still reads back what it wrote. */
+/** Values the browser refused to store, so this page reads back what it wrote, and not an older value still stored. */
 const memory = new Map<string, string>();
 
 function storageFor(area: StorageArea): Storage | undefined {
@@ -37,12 +37,13 @@ function storageFor(area: StorageArea): Storage | undefined {
  * @returns The parsed value, or `null` when the key is missing, unreadable, or not JSON.
  */
 export function readStored(key: string, area: StorageArea = 'local'): unknown {
-  let raw: string | null | undefined;
-  try {
-    const storage = storageFor(area);
-    raw = storage ? storage.getItem(key) : memory.get(`${area}:${key}`);
-  } catch {
-    raw = memory.get(`${area}:${key}`);
+  let raw: string | null | undefined = memory.get(`${area}:${key}`);
+  if (raw === undefined) {
+    try {
+      raw = storageFor(area)?.getItem(key);
+    } catch {
+      raw = null;
+    }
   }
   if (raw === null || raw === undefined) return null;
   try {
@@ -63,14 +64,15 @@ export function readStored(key: string, area: StorageArea = 'local'): unknown {
 export function writeStored(key: string, value: unknown, area: StorageArea = 'local'): void {
   const memoryKey = `${area}:${key}`;
   const raw = value === null ? null : JSON.stringify(value);
-  if (raw === null) memory.delete(memoryKey);
-  else memory.set(memoryKey, raw);
+  memory.delete(memoryKey);
   try {
     const storage = storageFor(area);
     if (raw === null) storage?.removeItem(key);
-    else storage?.setItem(key, raw);
+    else if (storage) storage.setItem(key, raw);
+    else memory.set(memoryKey, raw);
   } catch {
     // Storage is full or blocked. The value lives in memory for this page.
+    if (raw !== null) memory.set(memoryKey, raw);
   }
 }
 

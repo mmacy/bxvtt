@@ -115,7 +115,7 @@ These controls take the props:
 - `ToolRailButton` and `ActionBarMenu`: `tooltip`, `disabledReason`, and `shortcut`.
 - `Select`: `disabledReason`, which works as a button's does. The select stays focusable, never opens, and shows the reason on hover and focus.
 - `TabsTrigger` and `SegmentedControl` options: `tooltip`. With `iconOnly`, the tooltip shows the label.
-- `MenuEntry` items and submenus: `disabledReason`, which the menu shows as text under the label instead of in a tooltip.
+- `MenuEntry` items and submenus: `disabledReason`, which the menu shows as text under the label instead of in a tooltip. When one reason holds for every item of a menu with several, the menu shows it once, at its head.
 - `ListItem`: `disabledReason`, which the list shows as text under the label instead of in a tooltip. In a selectable list the item stays reachable with the arrow keys, and choosing it does nothing.
 - `CommandPalette` actions (and `useAction` definitions in `@/app`): `disabledReason`, which the palette shows under the label.
 

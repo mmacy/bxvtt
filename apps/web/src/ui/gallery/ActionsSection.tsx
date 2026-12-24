@@ -147,6 +147,23 @@ export function ActionsSection() {
                   { label: 'Remove from table', icon: 'log-out', danger: true },
                 ]}
               />
+              <DropdownMenu
+                trigger={<Button iconEnd="chevron-down">Use</Button>}
+                items={[
+                  {
+                    label: 'Ring the bell',
+                    icon: 'hand',
+                    disabled: true,
+                    disabledReason: 'Sam is the caller.',
+                  },
+                  {
+                    label: 'Pay the toll',
+                    icon: 'hand',
+                    disabled: true,
+                    disabledReason: 'Sam is the caller.',
+                  },
+                ]}
+              />
               <Caption>Unavailable, with a reason</Caption>
             </Row>
             <Row>
