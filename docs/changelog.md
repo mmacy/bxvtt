@@ -80,6 +80,8 @@ This version needs `bxapi` 0.25.0 or later, which runs `osrlib` 2.38.0 or later.
 ### Fixed
 
 - **What a thing says on a phone (`@bxvtt/web`):** In a game with no referee, the line beside the actions shows all that a use of a thing did while the story isn't beside it. It showed two lines and cut off the rest.
+- **The end of an encounter on a phone (`@bxvtt/web`):** In a game with no referee, a screen reader hears once how the person's own act ended an encounter. The closing card and the line beside the actions could both say it.
+- **The line after a paid use (`@bxvtt/web`):** An event that bxvtt has no words for shows its own message from bxapi. After a use with a price, it showed the message of the event before it.
 - **The room's card on a phone holds still (`@bxvtt/web`):** With a long list of things in the room, the card jumped between two layouts and its buttons were hard to press.
 - **What a page remembers with the browser's storage full (`@bxvtt/web`):** The page read an older value back, so a room could keep the mark **Changed** and a setting could change back.
 
