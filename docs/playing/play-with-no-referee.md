@@ -19,7 +19,7 @@ You need a current browser on a computer or a phone, and the address of a bxvtt 
 
    ![The page of The Drowned Bell, with its cover and the Play button at the left, and its description, the reasons to go, and the town at the right](../images/adventure.webp)
 
-3. Fill the party. Select **Roll a party** and the game makes the characters, or select **Make a character** to choose the class, the gear, and the name yourself, as [Create a character](getting-started.md#create-a-character) describes. **Use your characters** adds ones you made before.
+3. Fill the party. Select **Roll a party** and the game makes the characters, or select **Make a character** to choose the class, the gear, and the name yourself, as [Create a character](getting-started.md#create-a-character) describes. **Use your characters** adds ones you made before. To change a character's name, select **Rename** in the menu on their row. You can't rename them after the adventure begins.
 4. To play with friends, select **Copy link** and send them the link. They can join now or after the adventure begins.
 5. To play by other rules than standard B/X, select **Change rules**. For example, **Battles in dungeons** puts battles on a grid. You can't change the rules after the adventure begins.
 6. Select **Begin the adventure**. You need at least one character of your own in the party.

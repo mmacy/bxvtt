@@ -57,8 +57,12 @@ export function resetMyCharacters(): void {
  * roster has it.
  *
  * @param characterId - The `chr_` ID, or `null` to load nothing.
+ * @param name - The name that the page shows for the character. The sheet loads again when it changes.
  */
-export function useStoredCharacter(characterId: string | null): {
+export function useStoredCharacter(
+  characterId: string | null,
+  name?: string,
+): {
   data: StoredCharacter | null;
   loading: boolean;
   error: ProblemMessage | null;
@@ -81,7 +85,7 @@ export function useStoredCharacter(characterId: string | null): {
     return () => {
       cancelled = true;
     };
-  }, [characterId]);
+  }, [characterId, name]);
   if (characterId === null) return { data: null, loading: false, error: null };
   if (state.id !== characterId) return { data: null, loading: true, error: null };
   return { data: state.data, loading: false, error: state.error };

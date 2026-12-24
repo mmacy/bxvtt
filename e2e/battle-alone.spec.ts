@@ -200,7 +200,7 @@ test('the autosave from before a battle brings everyone back, and the next summa
   const wren = await crew.person('Wren', { playbackSpeed: 'fastest' });
   const { client, page } = wren;
   // On this seed the goblins surprise the party, and one member dies in their free round.
-  const { tableId, game: start } = await gameInThePriory({ starter: wren, seed: 3 });
+  const { tableId, game: start } = await gameInThePriory({ starter: wren, seed: 66 });
   const lost = (await walkNorth(client, tableId)).view.party.filter((member) => member.current_hp <= 0);
   expect(lost).toHaveLength(1);
   await openGame(page, tableId);

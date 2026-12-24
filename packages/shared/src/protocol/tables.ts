@@ -137,8 +137,6 @@ export type TableKind = z.infer<typeof TableKind>;
 export const ReadyMadeParty = z.object({
   /** How many characters it has. */
   size: z.number().int(),
-  /** The level of each character. */
-  level: z.number().int(),
 });
 /** What a ready-made party of a `no_referee` game is by default. */
 export type ReadyMadeParty = z.infer<typeof ReadyMadeParty>;
@@ -435,6 +433,17 @@ export const SetRosterPlayerRequest = z.strictObject({
 /** Body of `PUT /api/tables/{table_id}/roster/{entry_id}/player`. */
 export type SetRosterPlayerRequest = z.infer<typeof SetRosterPlayerRequest>;
 
+/**
+ * Body of `PUT /api/tables/{table_id}/roster/{entry_id}/name`: a new name for a character on the roster of a
+ * `no_referee` game that hasn't started. Only the person who plays the character may send it. A `refereed` table has no
+ * such route and answers `404 not_found`.
+ */
+export const RenameRosterEntryRequest = z.strictObject({
+  name: displayString(LIMITS.characterName),
+});
+/** Body of `PUT /api/tables/{table_id}/roster/{entry_id}/name`. */
+export type RenameRosterEntryRequest = z.infer<typeof RenameRosterEntryRequest>;
+
 /** A seed for tests, which only a server that allows seeds in games with no referee accepts. */
 const Seed = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional();
 
@@ -443,7 +452,7 @@ const Seed = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional();
  * started, played by the caller. Send one of these, or neither:
  *
  * - `size` fills the party until it has this many characters, whoever made them. A party that has them already gains
- *   none, so the same request again after a failure makes only the rest. Without it, the size is the table's
+ *   none, so the same request twice makes one party. Without it, the size is the table's
  *   `ready_made_party.size`.
  * - `count` makes this many more, whatever the size of the party.
  */
