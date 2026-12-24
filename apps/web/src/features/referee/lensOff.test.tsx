@@ -47,7 +47,7 @@ describe('a referee with the lens off', () => {
   });
 
   it.each(STAGES)('is offered no referee command in %s', async (stage) => {
-    if (stage === 'town') useTownUi.getState().setSection('rest', null, null);
+    if (stage === 'town') useTownUi.getState().setSection('rest');
     const { user } = renderWithTable(
       <>
         <PlayShell />

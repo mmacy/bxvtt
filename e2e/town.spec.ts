@@ -19,13 +19,9 @@ function gold(gp: number): RegExp {
   return new RegExp(`(^|\\D)${gp}\\s*gp \\(gold\\)`);
 }
 
-/** Hollin Ferry's places, as the adventure's text names them. */
-const PLACE = {
-  outfitter: "Ostler's store",
-  temple: 'Temple of the Lantern',
-  treasure: 'Widow Marl, moneychanger',
-  inn: 'The Smoked Eel',
-} as const;
+/** The places of a town whose author named none, by what the party does there. */
+const PLACE = { outfitter: 'Outfitter', temple: 'Temple', treasure: 'Treasure buyer' } as const;
+const VERB = { Outfitter: 'Buy', Temple: 'Heal', 'Treasure buyer': 'Sell' } as const;
 
 /** An adventure whose town has named people for hire: Hild, Bree, Sela, and Garrick. */
 const TOLL_HOUSE = resolve(REPO_ROOT, 'apps/server/test/fixtures/toll-house.adventure.json');
@@ -34,15 +30,22 @@ const TOLL_HOUSE = resolve(REPO_ROOT, 'apps/server/test/fixtures/toll-house.adve
 const HUNGER_ON = { ruleset: { deprivation_penalties: true } };
 
 /** Opens a place from its card on the town square. The page's heading is the card's name. */
-async function visit(page: Page, name: string): Promise<void> {
-  await page.getByRole('button', { name: `Visit ${name}` }).click();
-  await expect(page.getByRole('heading', { name, level: 2 })).toBeFocused();
+async function visit(page: Page, name: keyof typeof VERB): Promise<void> {
+  await page.getByRole('button', { name: `${VERB[name]} at ${name}` }).click();
+  await expect(page.getByRole('heading', { name, exact: true, level: 2 })).toBeFocused();
 }
 
-/** Opens the Retainers page from the town square. */
+/** Opens the page for resting, which has a key and no card. */
+async function visitInn(page: Page): Promise<void> {
+  await page.getByRole('heading', { name: 'Town services' }).waitFor();
+  await page.keyboard.press('Shift+R');
+  await expect(page.getByRole('heading', { name: 'Inn', level: 2 })).toBeFocused();
+}
+
+/** Opens the page for hiring and paying retainers from the town square. */
 async function visitRetainers(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Visit people for hire' }).click();
-  await expect(page.getByRole('heading', { name: 'Retainers', level: 2 })).toBeFocused();
+  await page.getByRole('button', { name: 'Hire at Hiring hall' }).click();
+  await expect(page.getByRole('heading', { name: 'Hiring hall', level: 2 })).toBeFocused();
 }
 
 /** The button in the bar under the stage that sets out. */
@@ -170,7 +173,7 @@ test.describe('town', () => {
     expect(await purses()).toEqual([flarg - 3, tinks + 3]);
   });
 
-  test('a purchase the party can’t afford is refused with the reason', async ({ crew }) => {
+  test('a purchase the party can’t afford is unavailable with the reason', async ({ crew }) => {
     const ruth = await crew.person('Ruth');
     const sam = await crew.person('Sam');
     const alice = await crew.person('Alice');
@@ -180,9 +183,10 @@ test.describe('town', () => {
     // The party has 113 gp and pays together, and plate mail costs 60 gp.
     await sam.page.getByRole('button', { name: 'Add Plate mail to the cart' }).click();
     await sam.page.getByRole('button', { name: /^Add one .*plate mail$/ }).click();
-    await sam.page.getByRole('button', { name: 'Buy for Flarg' }).click();
-    await expect(sam.page.getByText("The party doesn't have 120 gp.").first()).toBeVisible();
-    await expect.poll(async () => purseOf(await sam.client.getGame(table.table.id), 'Flarg')).toBe(19);
+    await expect(sam.page.getByText('The party has 113 gp.')).toBeVisible();
+    const buy = sam.page.getByRole('button', { name: 'Buy for Flarg' });
+    await expect(buy).toBeDisabled();
+    await expect(buy).toHaveAccessibleDescription("The party doesn't have 120 gp.");
   });
 
   test('the temple heals a wounded member, and the party pays the fee', async ({ crew }) => {
@@ -310,16 +314,16 @@ test.describe('town', () => {
     const clock = (page: Page) => page.getByRole('banner').getByText(/^Day \d+, \d\d:\d\d$/);
     const before = await clock(alice.page).textContent();
 
-    await visit(sam.page, PLACE.inn);
+    await visitInn(sam.page);
     await sam.page.getByRole('button', { name: 'Rest for a full day' }).click();
     await expect(clock(alice.page)).not.toHaveText(before ?? '');
     // A full day of rest heals Flarg's wounds a little.
     await expect(marchingRow(alice.page, 'Flarg')).toHaveAccessibleDescription(/, (8|9|10) of 10 hit points/);
     await expect(story(alice.page).getByText(/^The party rests until Day 2, /)).toBeVisible();
 
-    // The inn's page returns to the square, and focus goes back to the card that opened it.
+    // A key opened the page, so focus goes to the heading of the places in town.
     await sam.page.getByRole('button', { name: 'Back to the town square' }).click();
-    await expect(sam.page.getByRole('button', { name: `Visit ${PLACE.inn}` })).toBeFocused();
+    await expect(sam.page.getByRole('heading', { name: 'Town services' })).toBeFocused();
 
     // Only the caller sets out.
     await expect(setOutButton(alice.page)).toBeDisabled();
@@ -642,7 +646,7 @@ test.describe('town', () => {
     const staged = await stagedTable(crew, 'town');
     const { page } = staged.ruth;
     await openTable(page, staged.path);
-    await visit(page, PLACE.inn);
+    await visitInn(page);
     const rest = stage(page);
     await expect(rest.getByRole('button', { name: 'Open sheet for Flarg' })).toBeVisible();
     await expect(rest.getByText('Level 1 Magic-User, 1 in spell book, none memorized')).toBeVisible();

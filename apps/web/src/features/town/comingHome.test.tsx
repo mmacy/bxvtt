@@ -8,7 +8,7 @@ import { useMapFeedback } from '@/features/explore';
 import { ActionBar } from '@/ui';
 import { resetDungeonCache } from './hooks';
 import { SetOutCard } from './SetOutCard';
-import { accepted, gameEntry, giveValuables, makeCaster, refused, stubCatalog } from './testKit';
+import { accepted, gameEntry, giveValuables, makeCaster, offer, refused, stubCatalog } from './testKit';
 import { TownActions } from './TownActions';
 import { TownStage } from './TownStage';
 import { useTownUi } from './townUi';
@@ -171,6 +171,7 @@ describe('resting from the bar', () => {
       'Rest for one turn',
       'Rest for a night',
       'Rest for a full day',
+      'Spells and gear',
     ]);
     await user.click(screen.getByRole('menuitem', { name: 'Rest for a night' }));
     await waitFor(() =>
@@ -181,6 +182,20 @@ describe('resting from the bar', () => {
       ),
     );
     await waitFor(() => expect(useMapFeedback.getState().message?.text).toMatch(/^The party rests/));
+  });
+});
+
+describe("the page with each member's spells", () => {
+  it('opens from the bar, and the menu leaves it out while it is open', async () => {
+    const { user } = setup(home());
+    await user.click(screen.getByRole('button', { name: 'Rest' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Spells and gear' }));
+    await waitFor(() => expect(screen.getByRole('heading', { level: 2, name: 'Inn' })).toHaveFocus());
+    expect(screen.getAllByRole('button', { name: /^Open (spells|sheet) for / })).not.toHaveLength(0);
+    const bar = within(screen.getByRole('toolbar', { name: 'Party actions' }));
+    await user.click(bar.getByRole('button', { name: 'Rest' }));
+    await screen.findByRole('menuitem', { name: 'Rest for a night' });
+    expect(screen.queryByRole('menuitem', { name: 'Spells and gear' })).not.toBeInTheDocument();
   });
 });
 
@@ -205,7 +220,7 @@ describe('the temple for a party that is home hurt', () => {
     member(snapshot, 'Wren').current_hp = 1;
     giveValuables(snapshot, 'Brenna', [{ id: 'gem-1', kind: 'gem', name: 'Ruby', value: 50 }]);
     const { user } = setup(snapshot);
-    await user.click(screen.getByRole('button', { name: 'Temple of the Lantern' }));
+    await user.click(screen.getByRole('button', { name: 'Temple' }));
     const patients = await screen.findByRole('group', { name: 'Patient' });
     const [brenna, wren] = within(patients).getAllByRole('button');
     // The patients keep the marching order.
@@ -217,7 +232,7 @@ describe('the temple for a party that is home hurt', () => {
     expect(cure).toHaveAttribute('aria-disabled', 'true');
     expect(cure).toHaveAccessibleDescription('The party has 5 gp.');
     await user.click(screen.getByRole('button', { name: 'Sell treasure' }));
-    expect(screen.getByRole('heading', { level: 2, name: 'Widow Marl, moneychanger' })).toHaveFocus();
+    expect(screen.getByRole('heading', { level: 2, name: 'Treasure buyer' })).toHaveFocus();
   });
 
   it('offers no sale to a party with nothing to sell', async () => {
@@ -225,7 +240,7 @@ describe('the temple for a party that is home hurt', () => {
     gameOf(snapshot).view.town_healing_funds_gp = 5;
     member(snapshot, 'Wren').current_hp = 1;
     const { user } = setup(snapshot);
-    await user.click(screen.getByRole('button', { name: 'Temple of the Lantern' }));
+    await user.click(screen.getByRole('button', { name: 'Temple' }));
     await screen.findByRole('group', { name: 'Patient' });
     expect(screen.queryByRole('button', { name: 'Sell treasure' })).not.toBeInTheDocument();
   });
@@ -337,6 +352,7 @@ describe('friends in town', () => {
 
   it('says in the dialog which place a friend has open', async () => {
     const snapshot = home();
+    offer(snapshot, [{ kind: 'outfitter', name: "Pell's counter", description: '' }]);
     const { user, store } = setup(snapshot);
     const friend = snapshot.table.members.find((other) => other.user_id !== snapshot.user.id);
     if (!friend) throw new Error('No friend.');
@@ -349,16 +365,18 @@ describe('friends in town', () => {
     );
     await user.click(screen.getByRole('button', { name: 'Set out' }));
     const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText(`${friend.name} is in Ostler's store.`)).toBeInTheDocument();
+    expect(within(dialog).getByText(`${friend.name} is in Pell's counter.`)).toBeInTheDocument();
   });
 
   it('has a plain name for a place that the town names after a person or not at all', async () => {
     const snapshot = home();
+    offer(snapshot, [
+      { kind: 'temple', name: 'Chapel of the Reed', description: '' },
+      { kind: 'treasure_buyer', name: 'Ada Marl, gem buyer', description: '' },
+    ]);
     const { user, store } = setup(snapshot);
     const friend = snapshot.table.members.find((other) => other.user_id !== snapshot.user.id);
     if (!friend) throw new Error('No friend.');
-    const lines = gameOf(snapshot).view.town_services;
-    const moneychanger = lines.findIndex((line) => line.startsWith('Widow Marl, moneychanger'));
     const open = (place: 'treasure' | 'temple' | 'retainers', service: number | null) =>
       act(() =>
         store.setState({
@@ -367,7 +385,7 @@ describe('friends in town', () => {
       );
     await user.click(screen.getByRole('button', { name: 'Set out' }));
     const dialog = await screen.findByRole('dialog');
-    open('treasure', moneychanger);
+    open('treasure', 1);
     expect(within(dialog).getByText(`${friend.name} is in a shop.`)).toBeInTheDocument();
     open('temple', null);
     expect(within(dialog).getByText(`${friend.name} is in the temple.`)).toBeInTheDocument();
@@ -377,15 +395,17 @@ describe('friends in town', () => {
 
   it('tells the others which place is open, again every 5 seconds, and when it closes', () => {
     vi.useFakeTimers();
-    const { store } = setup(home());
+    const snapshot = home();
+    offer(snapshot, [{ kind: 'outfitter', name: "Pell's counter", description: '' }]);
+    const { store } = setup(snapshot);
     const sendActivity = vi.fn();
     act(() => store.setState({ sendActivity }));
-    act(() => useTownUi.getState().setSection('outfitter', "Ostler's store", 0));
+    act(() => useTownUi.getState().setSection('outfitter', 0));
     const open = { kind: 'town_place', place: 'outfitter', service: 0 };
     expect(sendActivity.mock.calls).toEqual([[open]]);
     act(() => vi.advanceTimersByTime(5000));
     expect(sendActivity.mock.calls).toEqual([[open], [open]]);
-    act(() => useTownUi.getState().setSection('square', null, null));
+    act(() => useTownUi.getState().setSection('square'));
     expect(sendActivity.mock.calls.at(-1)).toEqual([null]);
   });
 
@@ -397,7 +417,7 @@ describe('friends in town', () => {
     const friend = snapshot.table.members.find((other) => other.user_id !== snapshot.user.id);
     if (!friend) throw new Error('No friend.');
     act(() => {
-      useTownUi.getState().setSection('outfitter', "Ostler's store", 0);
+      useTownUi.getState().setSection('outfitter', 0);
       useTownUi.setState({ carts: { 'character-0001': { rope: 1 } } });
     });
     const dungeon = gameOf(fixtureSnapshot('exploring', 'player'));

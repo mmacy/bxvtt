@@ -2,7 +2,7 @@
 import type { MemberView } from '@bxvtt/shared/bxapi';
 import { formatCoins, formatGold, joinList } from '@bxvtt/shared/text';
 import { useState } from 'react';
-import { usePartyMember, useSendCommand, useTextContext } from '@/app';
+import { usePartyMember, usePlayerView, useSendCommand, useTextContext } from '@/app';
 import { Badge, Banner, Button, CoinPurse, IconButton } from '@/ui';
 import { cartLines, cartTotal } from './cartLines';
 import { ExchangeButton } from './ExchangeDialog';
@@ -50,6 +50,14 @@ export function CartPanel({
   const ctx = useTextContext();
   const lines = cartLines(cart, items);
   const total = cartTotal(lines);
+  // The whole party pays, and bxapi's view says how much it can.
+  const funds = usePlayerView()?.town_healing_funds_gp ?? null;
+  const block =
+    lines.length === 0
+      ? buyer && `${buyer.name}'s cart is empty.`
+      : funds !== null && total > funds
+        ? `The party doesn't have ${formatGold(total)}.`
+        : null;
   const lacked = problem === null ? null : lackedGold(problem);
   return (
     <div className={styles.cart}>
@@ -62,6 +70,7 @@ export function CartPanel({
           </span>
         )}
       </div>
+      {funds !== null && <p className={styles.funds}>{`The party has ${formatGold(funds)}.`}</p>}
       {lines.length > 0 && (
         <div className={styles.total}>
           <span>Total</span>
@@ -82,8 +91,8 @@ export function CartPanel({
           variant="primary"
           icon="coins"
           loading={pending}
-          disabled={lines.length === 0 || buyer === null}
-          disabledReason={buyer !== null && lines.length === 0 ? `${buyer.name}'s cart is empty.` : undefined}
+          disabled={block !== null || buyer === null}
+          disabledReason={block}
           onClick={onBuy}
         >
           {buyer ? `Buy for ${buyer.name}` : 'Buy'}

@@ -4,9 +4,17 @@
  * exchange comes out even.
  */
 import type { MemberView } from '@bxvtt/shared/bxapi';
-import { coinName, count, type Coins } from '@bxvtt/shared/text';
+import { coinName, count, formatCoins, type Coins } from '@bxvtt/shared/text';
 import { useState } from 'react';
-import { useControllableMembers, useLegalCommand, useSendCommand, useShownMode } from '@/app';
+import {
+  useCanSend,
+  useCommandCatalog,
+  useControllableMembers,
+  useLegalCommand,
+  usePlayerView,
+  useSendCommand,
+  useShownMode,
+} from '@/app';
 import { Banner, Button, Dialog, Field, NumberInput, Select } from '@/ui';
 import {
   COIN_KEYS,
@@ -17,8 +25,10 @@ import {
   type ExchangeFix,
   type ExchangeInto,
 } from './exchange';
+import { shopRefusal, useShoppers } from './hooks';
 import { isEmptyPurse, readPurse, type Purse } from './inventory';
 import { memberStatus } from './members';
+import { MemberChooser } from './parts';
 import styles from './ExchangeDialog.module.css';
 
 const INTO_OPTIONS = [
@@ -43,8 +53,31 @@ function chosenReason(chosen: Coins, into: ExchangeInto): string | null {
   return null;
 }
 
+interface ExchangeDialogProps {
+  /** Whose coins can change. With two or more, the dialog asks whose, and starts with the first who has coins. */
+  members: readonly MemberView[];
+  onClose: () => void;
+}
+
 /** Changes some of a member's coins into other coins. Starts with the whole purse chosen, into the fewest coins. */
-export function ExchangeDialog({ member, onClose }: { member: MemberView; onClose: () => void }) {
+export function ExchangeDialog({ members, onClose }: ExchangeDialogProps) {
+  // Chosen once, as the dialog opens. A friend's purchase can empty this purse while it's open, and the dialog then stays
+  // with the member instead of turning to another one with this one's amounts.
+  const [memberId, setMemberId] = useState(
+    () => (members.find((candidate) => coinRefusal(candidate) === null) ?? members[0])?.id ?? null,
+  );
+  const member = members.find((candidate) => candidate.id === memberId);
+  return member === undefined ? null : (
+    <MemberExchange member={member} members={members} onMember={setMemberId} onClose={onClose} />
+  );
+}
+
+function MemberExchange({
+  member,
+  members,
+  onMember,
+  onClose,
+}: ExchangeDialogProps & { member: MemberView; onMember: (memberId: string) => void }) {
   const purse = readPurse(member);
   const { send, pendingType } = useSendCommand();
   // Another command in flight, such as a purchase, doesn't make this dialog's buttons spin.
@@ -110,6 +143,23 @@ export function ExchangeDialog({ member, onClose }: { member: MemberView; onClos
       }
     >
       <div className={styles.form}>
+        {members.length > 1 && (
+          <MemberChooser
+            label="Member"
+            members={members}
+            value={member.id}
+            onChange={(next) => {
+              const chosenMember = members.find((candidate) => candidate.id === next);
+              if (chosenMember === undefined) return;
+              onMember(next);
+              setAmounts({ ...readPurse(chosenMember) });
+              setRefusal(null);
+            }}
+            disabledReason={coinRefusal}
+            meta={(candidate) => formatCoins(readPurse(candidate))}
+            description={(candidate) => formatCoins(readPurse(candidate))}
+          />
+        )}
         {refusal !== null && (
           <Banner
             tone="warning"
@@ -162,6 +212,11 @@ export function ExchangeDialog({ member, onClose }: { member: MemberView; onClos
   );
 }
 
+/** Why a member has nothing to exchange, or `null`. */
+function coinRefusal(member: MemberView): string | null {
+  return shopRefusal(member) ?? (isEmptyPurse(readPurse(member)) ? `${member.name} has no coins.` : null);
+}
+
 /** The reason a member's coins can't be exchanged now, or `null` when they can. */
 export function exchangeBlock(member: MemberView, purse: Purse, inTown: boolean): string | null {
   if (!inTown) return 'You can exchange coins only in town.';
@@ -170,9 +225,34 @@ export function exchangeBlock(member: MemberView, purse: Purse, inTown: boolean)
 }
 
 /**
+ * The members whose coins the viewer can exchange, for the money changer's card.
+ *
+ * @returns The members, and why the card can't open the dialog, or `null` when one of them has coins.
+ */
+export function useExchangers(): { members: readonly MemberView[]; reason: string | null } {
+  const members = useShoppers();
+  const permission = useCanSend('exchange_coins');
+  const [first] = members;
+  if (!permission.allowed) return { members, reason: permission.reason };
+  if (first === undefined) return { members, reason: 'You have no character in the party.' };
+  return {
+    members,
+    reason: members.some((member) => coinRefusal(member) === null) ? null : coinRefusal(first),
+  };
+}
+
+/** Whether nobody in this adventure's town exchanges coins, as the command's entry in bxapi's catalog has it. */
+function useNoExchange(): boolean {
+  const view = usePlayerView();
+  const entry = useCommandCatalog().data?.find((command) => command.command_type === 'exchange_coins');
+  const kind = entry?.town_service ?? null;
+  return view !== null && kind !== null && !view.town_service_kinds.includes(kind);
+}
+
+/**
  * The **Exchange** button that opens the dialog for a member. It shows only for a member the viewer controls
- * (every living member for a referee), never for a dead member, and never after the game ends. Outside town it
- * stays and says why it can't be used.
+ * (every living member for a referee), never for a dead member, never after the game ends, and never in an adventure whose
+ * town has no money changer. Outside town it stays and says why it can't be used.
  *
  * @param member - The member whose coins change.
  * @param variant - `ghost` in the outfitter's cart, `secondary` beside the sheet's Treasure title.
@@ -187,9 +267,10 @@ export function ExchangeButton({
   const controllable = useControllableMembers();
   const legal = useLegalCommand('exchange_coins');
   const mode = useShownMode();
+  const noExchange = useNoExchange();
   const [open, setOpen] = useState(false);
   const ended = mode === 'game_over' || mode === 'victory';
-  if (!controllable.includes(member.id) || memberStatus(member).dead || ended) return null;
+  if (!controllable.includes(member.id) || memberStatus(member).dead || ended || noExchange) return null;
   const block = exchangeBlock(member, readPurse(member), legal !== null);
   return (
     <>
@@ -205,7 +286,7 @@ export function ExchangeButton({
       >
         Exchange
       </Button>
-      {open && <ExchangeDialog member={member} onClose={() => setOpen(false)} />}
+      {open && <ExchangeDialog members={[member]} onClose={() => setOpen(false)} />}
     </>
   );
 }

@@ -298,7 +298,7 @@ describe('the notice that the party can’t move', () => {
 describe("the Exchange button in the outfitter's cart", () => {
   /** Opens the outfitter, if it isn't open, and shops for a member, whose coins the cart shows. */
   async function shopFor(user: ReturnType<typeof setup>['user'], name: string): Promise<HTMLElement> {
-    const visit = screen.queryByRole('button', { name: "Visit Ostler's store" });
+    const visit = screen.queryByRole('button', { name: 'Buy at Outfitter' });
     if (visit !== null) await user.click(visit);
     const group = await screen.findByRole('group', { name: 'Shopping for' });
     await user.click(within(group).getByRole('button', { name: new RegExp(`^${name},`) }));
@@ -343,7 +343,7 @@ describe("the Exchange button in the outfitter's cart", () => {
 describe('the exchange dialog', () => {
   async function open(snapshot = overloadedTown()) {
     const rendered = setup(snapshot);
-    await rendered.user.click(screen.getByRole('button', { name: "Visit Ostler's store" }));
+    await rendered.user.click(screen.getByRole('button', { name: 'Buy at Outfitter' }));
     await rendered.user.click(await screen.findByRole('button', { name: "Exchange Brenna's coins" }));
     const dialog = await screen.findByRole('dialog', { name: "Exchange Brenna's coins" });
     return { ...rendered, dialog: within(dialog) };
@@ -496,7 +496,7 @@ describe('the exchange dialog', () => {
 describe('the warning before a sale', () => {
   async function treasure(snapshot: Snapshot) {
     const rendered = setup(snapshot);
-    await rendered.user.click(screen.getByRole('button', { name: 'Visit Widow Marl, moneychanger' }));
+    await rendered.user.click(screen.getByRole('button', { name: 'Sell at Treasure buyer' }));
     await screen.findByRole('complementary', { name: 'Sale' });
     return rendered;
   }

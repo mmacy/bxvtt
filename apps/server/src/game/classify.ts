@@ -1,5 +1,5 @@
 import type { CatalogOrder } from '@bxvtt/shared/protocol';
-import type { CommandDetail } from '@bxvtt/shared/bxapi';
+import type { CommandDetail, CommandSummary } from '@bxvtt/shared/bxapi';
 import type { RulesCache } from '../rules';
 
 /** Adds the values of every `enum` and `const` in a JSON schema to a set. */
@@ -13,14 +13,17 @@ function addSchemaWords(schema: unknown, found: Set<string>): Set<string> {
   return found;
 }
 
+/** What the server reads of a command's entry: whose order it is, and the kind of service that a town needs for it. */
+export type CatalogEntry = CatalogOrder & Pick<CommandSummary, 'town_service'>;
+
 /**
  * What bxapi's command catalog says of every command, read once. `commandOrders` from `@bxvtt/shared/protocol` reads
  * whose order a command is from its entry. A command type that isn't in the catalog makes the server read the catalog
  * again, at most once a minute, so a command bxapi adds later needs no code change.
  */
 export class CommandCatalog {
-  private catalog: Map<string, CatalogOrder> | null = null;
-  private loading: Promise<Map<string, CatalogOrder>> | null = null;
+  private catalog: Map<string, CatalogEntry> | null = null;
+  private loading: Promise<Map<string, CatalogEntry>> | null = null;
   private loadedAt = 0;
 
   /**
@@ -34,7 +37,7 @@ export class CommandCatalog {
    * @param commandType - The command type.
    * @returns Its entry, or `null` for a type bxapi doesn't have.
    */
-  async find(commandType: string): Promise<CatalogOrder | null> {
+  async find(commandType: string): Promise<CatalogEntry | null> {
     let catalog = await this.all();
     let entry = catalog.get(commandType);
     if (entry === undefined && Date.now() - this.loadedAt > 60_000) {
@@ -46,10 +49,10 @@ export class CommandCatalog {
   }
 
   /** Reads the whole catalog. */
-  all(): Promise<Map<string, CatalogOrder>> {
+  all(): Promise<Map<string, CatalogEntry>> {
     if (this.catalog !== null) return Promise.resolve(this.catalog);
     this.loading ??= this.rules
-      .json<{ items: CatalogOrder[] }>('commands?limit=200')
+      .json<{ items: CatalogEntry[] }>('commands?limit=200')
       .then((page) => {
         this.catalog = new Map(page.items.map((entry) => [entry.command_type, entry]));
         this.loadedAt = Date.now();

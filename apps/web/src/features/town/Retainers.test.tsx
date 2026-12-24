@@ -13,6 +13,7 @@ import {
   allowRetainers,
   gameEntry,
   giveValuables,
+  offer,
   refused,
   stubCatalog,
 } from './testKit';
@@ -122,10 +123,10 @@ beforeEach(() => {
 describe('the square', () => {
   it('has a card for the retainers, and returns focus to it from their page', async () => {
     const { user } = setup(town(), 'square');
-    await user.click(screen.getByRole('button', { name: 'Visit people for hire' }));
-    expect(screen.getByRole('heading', { level: 2, name: 'Retainers' })).toHaveFocus();
+    await user.click(screen.getByRole('button', { name: 'Hire at Hiring hall' }));
+    expect(screen.getByRole('heading', { level: 2, name: 'Hiring hall' })).toHaveFocus();
     await user.click(screen.getByRole('button', { name: 'Back to the town square' }));
-    expect(screen.getByRole('button', { name: 'Visit people for hire' })).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Hire at Hiring hall' })).toHaveFocus();
   });
 
   it('says whom to settle up with and opens the page', async () => {
@@ -137,6 +138,21 @@ describe('the square', () => {
     expect(screen.getByText('Ysolde Fenn is owed 3 gp.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Settle up' }));
     expect(screen.getByRole('heading', { name: 'Settle up' })).toBeInTheDocument();
+  });
+
+  it('leads to paying what is still owed in a town with no hiring hall', async () => {
+    const snapshot = town();
+    addRetainer(snapshot, 'Brenna', { owed: 300 });
+    gameOf(snapshot).view.town_settle_rejections = [];
+    const withHall = setup(snapshot, 'square');
+    expect(screen.queryByText('Ysolde Fenn is owed 3 gp.')).not.toBeInTheDocument();
+    withHall.unmount();
+    offer(snapshot, [{ kind: 'outfitter', name: "Pell's counter", description: '' }]);
+    const { user } = setup(snapshot, 'square');
+    expect(screen.getByText('Ysolde Fenn is owed 3 gp.')).toBeInTheDocument();
+    expect(screen.queryByText('Settle up before you leave town')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Settle up' }));
+    expect(screen.getByRole('heading', { level: 2, name: 'Retainers' })).toHaveFocus();
   });
 
   it('closes the question about leaving when the party has to settle up first', async () => {
@@ -702,7 +718,7 @@ describe('settling up', () => {
     const { user } = setup(snapshot);
     await user.click(screen.getByRole('checkbox', { name: BONUS }));
     await user.click(screen.getByRole('button', { name: 'Sell treasure first' }));
-    expect(screen.getByRole('heading', { name: 'Widow Marl, moneychanger' })).toHaveFocus();
+    expect(screen.getByRole('heading', { name: 'Treasure buyer' })).toHaveFocus();
     await user.click(screen.getByRole('button', { name: 'Back to retainers' }));
     expect(screen.getByRole('heading', { name: 'Settle up' })).toHaveFocus();
     expect(screen.getByRole('checkbox', { name: BONUS })).toBeChecked();

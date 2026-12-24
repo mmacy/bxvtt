@@ -64,5 +64,13 @@ export function fixtureSnapshot(stage: FixtureStage, role: FixtureRole): Snapsho
   snapshot.table.settings.ruleset = completeRuleset(snapshot.table.settings.ruleset);
   // The game service says whose orders each member takes. Everyone in the fixtures is a player character.
   for (const member of snapshot.game?.view.party ?? []) member.ordered_by = member.id;
+  // The snapshots are from before a town had places of the author's, so the town offers every kind of service.
+  if (snapshot.game)
+    Object.assign(snapshot.game.view, {
+      town_offered_services: [],
+      town_service_kinds: ['outfitter', 'treasure_buyer', 'money_changer', 'temple', 'hiring_hall'],
+      town_features: [],
+      town_sell_rejections: {},
+    });
   return snapshot;
 }

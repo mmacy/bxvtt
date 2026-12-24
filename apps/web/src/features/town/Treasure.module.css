@@ -48,6 +48,13 @@
   gap: var(--space-3);
 }
 
+.piece {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+
 .value {
   min-width: 7ch;
   color: var(--color-gold);

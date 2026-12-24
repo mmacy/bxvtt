@@ -124,18 +124,20 @@ test.describe('axe finds no serious or critical violations', () => {
       );
     };
     await check('Town square');
-    // Each card's Visit button opens a page, and the page's Town square button returns.
-    const visits = page.getByRole('button', { name: /^Visit / });
+    // Each card's button opens a page, and the page's Town square button returns. The money changer's opens a dialog.
+    const visits = page.getByRole('button', { name: /^(Buy|Sell|Heal|Hire) at / });
     const count = await visits.count();
     expect(count).toBeGreaterThan(0);
     for (let index = 0; index < count; index += 1) {
       const visit = visits.nth(index);
-      const name = ((await visit.getAttribute('aria-label')) ?? `place ${index}`).replace(/^Visit /, '');
+      const name = ((await visit.getAttribute('aria-label')) ?? `place ${index}`).replace(/^\w+ at /, '');
       await visit.click();
       await check(name);
       await page.getByRole('button', { name: 'Back to the town square' }).click();
       await expect(visits.nth(index)).toBeFocused();
     }
+    await page.getByRole('button', { name: 'Exchange at Money changer' }).click();
+    await check('Exchange');
     expect(found).toEqual([]);
   });
 

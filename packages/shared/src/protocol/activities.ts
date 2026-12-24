@@ -37,8 +37,8 @@ export const TownPlace = z.enum(['outfitter', 'temple', 'treasure', 'rest', 'ret
 export type TownPlace = z.infer<typeof TownPlace>;
 
 /**
- * A place in town that a person has open. `service` is the position in the player view's `town_services`, counting from
- * 0, of the line that names the place, or `null` when no line does.
+ * A place in town that a person has open. `service` is the position in the player view's `town_offered_services`, counting
+ * from 0, of the place, or `null` when the adventure's author didn't name it.
  */
 export const TownPlaceActivity = z.strictObject({
   kind: z.literal('town_place'),

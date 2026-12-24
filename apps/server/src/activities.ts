@@ -75,7 +75,8 @@ interface GameNotices {
 function shows(view: PlayerView, activity: Activity): boolean {
   if (activity.kind === 'town_place') {
     return (
-      view.mode === 'town' && (activity.service === null || activity.service < view.town_services.length)
+      view.mode === 'town' &&
+      (activity.service === null || activity.service < view.town_offered_services.length)
     );
   }
   const { location } = view;

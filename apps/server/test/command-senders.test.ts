@@ -7,7 +7,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { BxvttProblemError } from '@bxvtt/shared/client';
 import type { CatalogOrder, Command } from '@bxvtt/shared/protocol';
 import { BxapiUnreachable } from '../src/bxapi';
-import { CommandCatalog } from '../src/game/classify';
+import { CommandCatalog, type CatalogEntry } from '../src/game/classify';
 import type { TestServer, TestUser } from './helpers';
 import {
   BXAPI_URL,
@@ -415,11 +415,12 @@ describe('a command that the server knows nothing certain about', () => {
 
   it("isn't sent when the server can't tell from its entry whom it orders", async () => {
     const { catalog: held } = server.server.ctx.game;
-    const sing: CatalogOrder = {
+    const sing: CatalogEntry = {
       command_type: 'sing',
       kind: 'play',
       order: 'member',
       order_fields: ['singers[].character_id'],
+      town_service: null,
     };
     vi.spyOn(held, 'find').mockResolvedValue(sing);
     expect(await everyone('sing', { singers: [{ character_id: WREN }] })).toEqual(
