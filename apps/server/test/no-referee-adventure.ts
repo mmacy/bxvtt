@@ -234,11 +234,12 @@ const flagIs = {
 
 /**
  * The adventure's document: a mill with a trap in its yard, a trap that only the referee can work out, a lever that
- * fires a trigger, a calm keeper beside the lever, a calm group that the party never meets, and a goblin that isn't one. Two people for hire live in the town.
+ * fires a trigger, a calm group that the party never meets, and a goblin that isn't one. Two people for hire live in the town.
  *
  * @param goblin - bxapi's goblin, which the disguised creature copies.
+ * @param calmKeeper - Whether a calm keeper stands beside the lever, so the party meets them on the way to the goblin.
  */
-export function markedAdventure(goblin: Record<string, unknown>): string {
+export function markedAdventure(goblin: Record<string, unknown>, { calmKeeper = false } = {}): string {
   const payload = {
     name: 'The Mill on the Weir',
     description: 'The mill has stood silent since the spring.',
@@ -382,17 +383,19 @@ export function markedAdventure(goblin: Record<string, unknown>): string {
                 description: 'The wheel stands still.',
                 referee_notes: secret('AreaSpec-referee_notes'),
                 cells: [[2, 0]],
-                encounter: {
-                  description: 'A keeper oils the axle.',
-                  description_when: [{ condition: flagIs, text: secret('DescriptionVariant-text') }],
-                  monsters: [{ template_id: KEEPER, count_fixed: 1 }],
-                  hoard: false,
-                  carried_treasure: false,
-                  aware: true,
-                  party_aware: true,
-                  stance: 'friendly',
-                  stance_fixed: true,
-                },
+                ...(calmKeeper && {
+                  encounter: {
+                    description: 'A keeper oils the axle.',
+                    description_when: [{ condition: flagIs, text: secret('DescriptionVariant-text') }],
+                    monsters: [{ template_id: KEEPER, count_fixed: 1 }],
+                    hoard: false,
+                    carried_treasure: false,
+                    aware: true,
+                    party_aware: true,
+                    stance: 'friendly',
+                    stance_fixed: true,
+                  },
+                }),
                 trap: {
                   kind: 'room',
                   trigger: 'enter',

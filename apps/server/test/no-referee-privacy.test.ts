@@ -440,7 +440,7 @@ describe.each([
       string,
       unknown
     >;
-    file = markedAdventure(goblin);
+    file = markedAdventure(goblin, { calmKeeper: true });
     server = await startServer({}, { 'mill.json': file });
     alice = await createUser(server, 'Alice');
     bob = await createUser(server, 'Bob');
