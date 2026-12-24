@@ -222,6 +222,7 @@ const passingCurse = secret('LiftModifier-modifier_id');
 const curse = (id: string, label: string) => ({
   command_type: 'apply_hazard',
   character_ids: ['@party'],
+  text: 'The stone grows cold.',
   effect: { modifier: { id, label, modifiers: [{ kind: 'save_bonus', value: -1 }] } },
 });
 const flagIs = {
@@ -359,6 +360,8 @@ export function markedAdventure(goblin: Record<string, unknown>): string {
                   affects: 'triggerer',
                   chance_in_six: 6,
                   effect: { damage_dice: '1d2' },
+                  sprung_text: 'The stones slide from under you.',
+                  found_text: 'The stones lie on a rotten board.',
                 },
               },
               {
