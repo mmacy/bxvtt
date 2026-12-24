@@ -9,7 +9,7 @@ import { standardRuleset } from './rulesets';
  * The version of the table layout. The server upgrades a database of an older version at startup with the
  * steps in {@link MIGRATIONS}, and refuses one of a newer version.
  */
-export const SCHEMA_VERSION = 24;
+export const SCHEMA_VERSION = 25;
 
 /** The table of monster target handles, which layout version 2 added and version 7 dropped. */
 const TARGET_HANDLES = `
@@ -395,6 +395,28 @@ ALTER TABLE table_sessions ADD COLUMN unreadable INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE saves ADD COLUMN door_marks_json TEXT;
 `;
 
+/**
+ * What bxapi's review of each adventure counted, for a game with no referee, which layout version 25 added.
+ *
+ * - `adventure_key` is bxapi's ID, or `sample:` and the file's hash for a file that comes with the server.
+ * - `combat_mode` is the mode of the games that the review is about.
+ * - `engine_version` is the version of the engine that reviewed the adventure.
+ * - `gone` is 1 once bxapi has answered that it has no such adventure.
+ */
+const ADVENTURE_CHECKS = `
+CREATE TABLE adventure_checks (
+  adventure_key TEXT NOT NULL,
+  combat_mode TEXT NOT NULL,
+  engine_version TEXT NOT NULL,
+  unfinishable INTEGER NOT NULL DEFAULT 0,
+  not_checked INTEGER NOT NULL DEFAULT 0,
+  never_happens INTEGER NOT NULL DEFAULT 0,
+  needs_referee INTEGER NOT NULL DEFAULT 0,
+  gone INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (adventure_key, combat_mode)
+);
+`;
+
 /** The SQL that upgrades a database from the version before each key to that version. */
 const MIGRATIONS: Record<number, string> = {
   2: TARGET_HANDLES,
@@ -425,6 +447,7 @@ const MIGRATIONS: Record<number, string> = {
   22: RETURN_LINKS,
   23: MOVED_PLACES,
   24: RESTORED_GAMES,
+  25: ADVENTURE_CHECKS,
 };
 
 const SCHEMA = `
@@ -569,7 +592,7 @@ CREATE TABLE samples (
   uploaded_at TEXT NOT NULL,
   PRIMARY KEY (file_name, content_hash)
 );
-${RETIRED_TOKENS}${BXAPI_GARBAGE}${STARTING_ROLLS}${VERSION_8}${PREVIOUS_DECLARATIONS}${SEAT_CHARACTERS}${SAVE_START_HOUR}${ROLLED_DUNGEONS}${TACTICAL_DECLARATIONS}${TABLE_DEFAULTS}${PLAYER_CHARACTER_SEATS}${TABLE_KIND}${PERSONAL_ADVENTURES}${READY_MADE_PARTIES}${STAND_INS}${GAME_HISTORY}${SIGN_INS}${RETURN_LINKS}${MOVED_PLACES}${RESTORED_GAMES}`;
+${RETIRED_TOKENS}${BXAPI_GARBAGE}${STARTING_ROLLS}${VERSION_8}${PREVIOUS_DECLARATIONS}${SEAT_CHARACTERS}${SAVE_START_HOUR}${ROLLED_DUNGEONS}${TACTICAL_DECLARATIONS}${TABLE_DEFAULTS}${PLAYER_CHARACTER_SEATS}${TABLE_KIND}${PERSONAL_ADVENTURES}${READY_MADE_PARTIES}${STAND_INS}${GAME_HISTORY}${SIGN_INS}${RETURN_LINKS}${MOVED_PLACES}${RESTORED_GAMES}${ADVENTURE_CHECKS}`;
 
 /** A row as `node:sqlite` returns it. */
 export type Row = Record<string, SQLInputValue>;

@@ -29,7 +29,7 @@ function entry(name: string, owner_user_id = ME, more: Partial<RosterEntry> = {}
   } as RosterEntry;
 }
 
-const adventure: PlayableAdventure = {
+const adventure = {
   id: 'adv_reeds',
   name: 'The Lantern in the Reeds',
   description: '',
@@ -44,7 +44,8 @@ const adventure: PlayableAdventure = {
   source: 'added',
   added_at: '2026-12-01T00:00:00Z',
   ignored_fields: 0,
-};
+  check: null,
+} satisfies PlayableAdventure;
 
 function game(more: Partial<TableDetail> = {}): TableDetail {
   return {

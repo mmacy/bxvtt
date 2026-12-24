@@ -20,6 +20,7 @@ import {
   Skeleton,
 } from '@/ui';
 import { About, sizeLine } from './About';
+import { Check } from './Check';
 import { ProblemBanner } from './ProblemBanner';
 import { useHostKey } from './useHostKey';
 import type { AdventureProblem } from './addProblems';
@@ -204,6 +205,7 @@ function AdventureView({ adventure }: { adventure: PlayableAdventure }) {
           Adventures
         </RouterLink>
         {adventure.description.trim() !== '' && <p className={styles.lede}>{adventure.description}</p>}
+        {adventure.check !== null && <Check check={adventure.check} />}
         {adventure.hooks.length > 0 && (
           <section className={styles.block} aria-labelledby="why-title">
             <h2 id="why-title" className={styles.shelfTitle}>

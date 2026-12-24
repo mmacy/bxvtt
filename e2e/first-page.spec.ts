@@ -95,6 +95,55 @@ test.describe('adding an adventure', () => {
     await expect(page.getByRole('link', { name: REEDS })).toHaveCount(0);
   });
 
+  test('a file that nobody can finish says so on its page and its card, and Play stays on', async ({
+    crew,
+  }, testInfo) => {
+    const { page } = await crew.person('Visitor', {
+      signedIn: false,
+      viewport: { width: 390, height: 844 },
+    });
+    await page.goto('/');
+    const pattern = { pattern_type: 'flag_set', key: 'reeds.lantern', value: 'out' };
+    const quest = {
+      id: 'put_out_the_lantern',
+      name: 'Put out the lantern',
+      objectives: [{ id: 'dark', name: 'Put it out', when: { pattern } }],
+      concludes_adventure: true,
+    };
+    await addFile(page, adventureFile({ quests: [quest] }));
+    // The result comes with the page, with no reload.
+    await expect(page.getByRole('heading', { level: 1, name: REEDS })).toBeVisible();
+    await expect(page.getByText('Unfinishable', { exact: true })).toBeVisible();
+    await expect(page.getByText('No party can complete a quest that ends this adventure.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeEnabled();
+    expect(describeViolations(await seriousViolations(page, testInfo, 'unfinishable'))).toEqual([]);
+
+    await page.getByRole('link', { name: 'Adventures' }).click();
+    await expect(page.getByRole('link', { name: REEDS })).toHaveAccessibleDescription(/ Unfinishable$/);
+
+    await addFile(
+      page,
+      adventureFile({
+        name: 'The Eel Weir',
+        triggers: [
+          {
+            id: 'splash',
+            when: {
+              pattern_type: 'area_entered',
+              dungeon_id: REEDS_DUNGEON,
+              level_number: 1,
+              area_id: 'porch',
+            },
+            consequences: [],
+            narrative: { fired: 'Something slips into the water.' },
+          },
+        ],
+      }),
+    );
+    await expect(page.getByText('Some gaps', { exact: true })).toBeVisible();
+    await expect(page.getByText('1 thing needs a referee. The game goes on without it.')).toBeVisible();
+  });
+
   test('each refusal says what is wrong with the file', async ({ crew }) => {
     // The browser logs each refused request.
     crew.allowIssues(/4\d\d/);
