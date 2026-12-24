@@ -22,21 +22,21 @@ const outcome = async (request: Promise<unknown>): Promise<string> => {
   }
 };
 
-/** Each order as a method, a path under `/game`, and a body. The routes for games alone are marked. */
-const ORDERS: [method: string, path: string, body?: Record<string, unknown>, gamesOnly?: boolean][] = [
-  ['POST', 'commands', { command: ENTER, expected_revision: 0 }],
-  ['POST', 'members', { character_id: 'chr_0000000000000000000000', expected_revision: 0 }],
-  ['POST', 'members/roll', { expected_revision: 0 }, true],
-  ['POST', `members/${WREN}/remove`, { expected_revision: 0 }],
-  ['PUT', `seats/${WREN}`, { user_id: null }],
-  ['PUT', `declarations/${WREN}`, { declaration: { action: 'hold' } }],
-  ['DELETE', `declarations/${WREN}`],
-  ['POST', 'declarations/resolve', {}],
-  ['POST', 'declarations/hold-for-away', {}, true],
-  ['PUT', `tactical/declarations/${WREN}`, { declaration: {} }],
-  ['DELETE', `tactical/declarations/${WREN}`],
-  ['POST', 'tactical/round', { expected_revision: 0 }],
-];
+/** Each order as a method, a path under `/game`, and a body. A route of one kind alone says which. */
+const ORDERS: [method: string, path: string, body?: Record<string, unknown>, only?: 'games' | 'refereed'][] =
+  [
+    ['POST', 'commands', { command: ENTER, expected_revision: 0 }],
+    ['POST', 'members', { character_id: 'chr_0000000000000000000000', expected_revision: 0 }, 'refereed'],
+    ['POST', `members/${WREN}/remove`, { expected_revision: 0 }, 'refereed'],
+    ['PUT', `seats/${WREN}`, { user_id: null }],
+    ['PUT', `declarations/${WREN}`, { declaration: { action: 'hold' } }],
+    ['DELETE', `declarations/${WREN}`],
+    ['POST', 'declarations/resolve', {}],
+    ['POST', 'declarations/hold-for-away', {}, 'games'],
+    ['PUT', `tactical/declarations/${WREN}`, { declaration: {} }],
+    ['DELETE', `tactical/declarations/${WREN}`],
+    ['POST', 'tactical/round', { expected_revision: 0 }],
+  ];
 
 beforeAll(async () => {
   server = await startServer();
@@ -82,7 +82,7 @@ describe.each([
     expect([started.revision, restored.revision]).toEqual([0, 0]);
     expect(restored.game_number).toBeGreaterThan(started.game_number ?? Infinity);
     for (const order of ORDERS) {
-      if (order[3] === true && refereed) continue;
+      if (order[3] === (refereed ? 'games' : 'refereed')) continue;
       const code = await outcome(send(order, started.game_number));
       expect(code, order.join(' ')).toBe('revision_conflict');
     }

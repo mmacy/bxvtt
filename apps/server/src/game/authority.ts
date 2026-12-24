@@ -303,11 +303,8 @@ function othersMember(ctx: Context, live: OrdersGame, playerId: string, memberId
 }
 
 /**
- * Checks that a person may take a member out of the party, which only the member's own player decides. In a game with no
- * referee, any member of the game may when the character has no player.
- *
- * This is a question of its own, and not {@link checkMayOrder}'s, because giving a member's orders for a while doesn't
- * make the member yours to give up.
+ * Checks that a player may take a member out of the party at a table with a referee: the member takes orders from the
+ * player's character, and has a seat or is dead.
  *
  * @param ctx - The server's services.
  * @param live - The game.
@@ -327,18 +324,7 @@ export function checkMayRemoveMember(
   const seats = readSeats(ctx.db, live.tableId, live.sessionId);
   if (dead || seats.some((seat) => seat.member_id === memberId)) return;
   // A player lets a living retainer go with `dismiss_retainer`.
-  if (ctx.tables.isRefereed(live.tableId))
-    throw new ApiError('forbidden', `Only a referee can ${commandInfo('remove_member').phrase}.`);
-  const name = memberName(live.view, memberId);
-  const kind =
-    live.view.party.find((member) => member.id === memberId)?.kind === 'retainer' ? 'retainer' : 'companion';
-  throw new ApiError(
-    'forbidden',
-    kind === 'retainer'
-      ? `${name} is a retainer. Dismiss them in town.`
-      : `${name} is a companion and can't be taken out of the party.`,
-    { reason: 'follower', member_kind: kind, character: name },
-  );
+  throw new ApiError('forbidden', `Only a referee can ${commandInfo('remove_member').phrase}.`);
 }
 
 /** Why a character in the party of a game with no referee can't go yet. */

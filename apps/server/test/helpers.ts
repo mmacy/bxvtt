@@ -5,13 +5,14 @@ import type { AddressInfo } from 'node:net';
 import { BxvttClient, TableConnection } from '@bxvtt/shared/client';
 import type {
   CharacterChoices,
+  CommandResult,
   GameEvent,
   GameState,
   ServerMessage,
   StoredCharacter,
 } from '@bxvtt/shared/protocol';
 import { RefereeTableDetail, memberTest, redactEvent } from '@bxvtt/shared/protocol';
-import { vi } from 'vitest';
+import { expect, vi } from 'vitest';
 import { createServer } from '../src/app';
 import type { Server } from '../src/app';
 import type { Config } from '../src/config';
@@ -330,6 +331,35 @@ export function startGamesAsBefore(server: TestServer): () => void {
     );
   }) as typeof bxapi.post);
   return () => spy.mockRestore();
+}
+
+/**
+ * Adds a new character to the party in the town of a game with no referee, as the person's own, with the two commands of
+ * the game service.
+ *
+ * @param user - The person.
+ * @param tableId - The game.
+ * @param name - The character's name.
+ * @param choices - Other fields of `enrol_recruit`. Without them, the character is a fighter, which any scores allow.
+ * @returns The game's answer to the second command.
+ */
+export async function addNewCharacter(
+  user: TestUser,
+  tableId: string,
+  name: string,
+  choices: { class_id?: string; starting_spell_ids?: string[] } = {},
+): Promise<CommandResult> {
+  const rolled = await user.client.sendCommand(tableId, { command_type: 'roll_recruit' });
+  expect(rolled.rejections).toEqual([]);
+  const added = await user.client.sendCommand(tableId, {
+    command_type: 'enrol_recruit',
+    name,
+    class_id: 'fighter',
+    alignment: 'neutral',
+    ...choices,
+  });
+  expect(added.rejections).toEqual([]);
+  return added;
 }
 
 /**

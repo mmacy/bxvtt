@@ -28,7 +28,7 @@ import { adventureGates, gateConditions, triggerTitle, triggerTitles, type GateS
 import {
   capitalizeFirst,
   classInSentence,
-  formatCopper,
+  copperParts,
   formatInteger,
   joinList,
   lowerFirst,
@@ -156,9 +156,10 @@ export interface TextContext {
    */
   notEating?: string[];
   /**
-   * The act that works each feature the party can work, by its `feature:` handle: the author's `use_label` with a
-   * lower-case first letter, such as `pull the lever`. `contextFromPlayerView` replaces it with each view. A refused
-   * `use_feature` names the feature by its handle, so its sentence can name the act.
+   * Each act that the party can do with a feature, by the `use:` handle of the act, and by the `feature:` handle of a
+   * feature with only one: the author's label with a lower-case first letter, such as `pull the lever`.
+   * `contextFromPlayerView` replaces it with each view. A refused `use_feature` has the handles, so its sentence can
+   * name the act.
    */
   featureActs?: Record<string, string>;
   /**
@@ -372,9 +373,17 @@ export interface PlayerViewLike {
     features?: ReadonlyArray<{
       id: string;
       use_label?: string;
-      uses?: ReadonlyArray<{ id: string; price?: components['schemas']['PriceView'] | null }>;
+      uses?: ReadonlyArray<UseLike>;
     }>;
   }>;
+  town_features?: ReadonlyArray<{ id: string; use_label?: string; uses?: ReadonlyArray<UseLike> }>;
+}
+
+/** A use of a feature, as far as the text reads one. */
+interface UseLike {
+  id: string;
+  label?: string;
+  price?: components['schemas']['PriceView'] | null;
 }
 
 /**
@@ -490,17 +499,30 @@ function registerItemNames(
   }
 }
 
-/** What a use costs, for the middle of a sentence: `150 gp`, or `10 gp and 2 torches`. */
+/** What a use costs, as one list: `150 gp`, `10 gp and 2 torches`, or `2 gp, 5 sp, and a torch`. */
 function priceText(price: components['schemas']['PriceView']): string {
-  const coin = price.value_cp ?? 0;
   return joinList([
-    ...(coin > 0 ? [formatCopper(coin)] : []),
+    ...copperParts(price.value_cp ?? 0),
     ...(price.items ?? []).map(({ name = '', name_plural = '', quantity = 1 }) =>
       quantity === 1
         ? itemPhrase(itemNounFromName(name))
         : `${formatInteger(quantity)} ${name_plural || name}`,
     ),
   ]);
+}
+
+/**
+ * What to call a use of a feature on its button: the author's label, and what the use costs, such as `Ring the bell`,
+ * `Buy a rumour, 10 gp`, `Light the lamp, a torch`, or `Leave an offering, 5 gp and 2 torches`.
+ *
+ * @param use The use, from the player view.
+ */
+export function featureUseLabel(use: {
+  label: string;
+  price?: components['schemas']['PriceView'] | null;
+}): string {
+  const cost = use.price == null ? '' : priceText(use.price);
+  return cost === '' ? use.label : `${use.label}, ${cost}`;
 }
 
 /**
@@ -565,14 +587,18 @@ export function contextFromPlayerView(view: PlayerViewLike, base?: TextContext):
   }
   if (view.explored !== undefined) {
     ctx.featureActs = {};
-    for (const level of view.explored) {
-      for (const feature of level.features ?? []) {
-        const label = feature.use_label?.trim() ?? '';
-        if (label !== '') ctx.featureActs[feature.id] = lowerFirst(label);
-        for (const use of feature.uses ?? []) {
-          if (use.price != null)
-            ((ctx.featurePrices ??= {})[feature.id] ??= {})[use.id] = priceText(use.price);
-        }
+    ctx.featurePrices = {};
+    const features = [
+      ...view.explored.flatMap((level) => level.features ?? []),
+      ...(view.town_features ?? []),
+    ];
+    for (const feature of features) {
+      const label = feature.use_label?.trim() ?? '';
+      if (label !== '') ctx.featureActs[feature.id] = lowerFirst(label);
+      for (const use of feature.uses ?? []) {
+        const act = use.label?.trim() ?? '';
+        if (act !== '') ctx.featureActs[use.id] = lowerFirst(act);
+        if (use.price != null) (ctx.featurePrices[feature.id] ??= {})[use.id] = priceText(use.price);
       }
     }
   }

@@ -8,9 +8,10 @@ import { HandOver } from './HandOver';
 import { RetireMember } from './RetireMember';
 
 /**
- * The buttons in a sheet's header. In a game with no referee, the first says who plays the character. The other goes by who the person is: **Retire** for a player character, **Dismiss** for a
- * retainer in town, **Hand over** for a companion, and **Remove from party** for anyone who is dead. It draws nothing
- * for a viewer who can't use it.
+ * The buttons in a sheet's header. In a game with no referee, the first ones say who plays the character and leave them in
+ * town. The other goes by who the person is: **Dismiss** for a retainer in town, **Hand over** for a companion, and at a
+ * table with a referee, **Retire** for a player character and **Remove from party** for anyone who is dead. It draws
+ * nothing for a viewer who can't use it.
  */
 export function PersonActions({ person }: { person: CompanyEntry }) {
   return (

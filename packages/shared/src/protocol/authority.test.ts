@@ -166,6 +166,20 @@ describe('who may send a command in a game with no referee', () => {
     });
   });
 
+  it('is anyone who is here for a new character, and nobody but a referee at a table with one', () => {
+    const roll = entry('roll_recruit', 'party');
+    expect(ruling(roll, {}, { userId: 'cass' }).ruling.allowed).toBe(true);
+    expect(ruling(entry('seek_retainers', 'party'), {}, { userId: 'cass' }).ruling.allowed).toBe(false);
+    expect(ruling(roll, {}, { userId: 'cass', steppedAway: true }).ruling).toEqual({
+      allowed: false,
+      because: 'stepped_away',
+    });
+    for (const command of [roll, entry('leave_behind', 'member', 'character_id')]) {
+      expect(commandOrders(command, true).class).toBe('referee');
+      expect(commandOrders(command, false).class).not.toBe('referee');
+    }
+  });
+
   it('is anyone who acts for the party, or the patient’s player, at the temple', () => {
     const heal = entry('purchase_healing', 'party');
     expect(ruling(heal, { character_id: 'odo' }).ruling.allowed).toBe(true);

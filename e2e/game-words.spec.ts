@@ -5,7 +5,7 @@
 import type { Page } from '@playwright/test';
 import { battleBoard, declarationRow } from './support/combat';
 import { expect, test, type Actor } from './support/fixtures';
-import { lose, meetTheGoblins, openGame, startGameWithNoReferee } from './support/game';
+import { gameOnTheJetty, lose, meetTheGoblins, openGame, startGameWithNoReferee } from './support/game';
 import { enterDungeon } from './support/table';
 
 const REFEREED = [
@@ -81,15 +81,34 @@ async function readTheGame(starter: Actor, friends: Actor[]) {
   await readSheet(page, 'in town', first.name);
   await readSheet(page, 'in town', second.name);
   if (friend !== undefined) {
-    // A friend brings a character in and takes them out again, which bxapi counts as a referee's commands.
-    const added = await friend.client.rollGameMember(tableId, { seed: 3 });
+    // A friend adds a new character and leaves them in town.
+    const story = page.getByRole('region', { name: 'Story' });
+    const add = page.getByRole('button', { name: 'Add a character' });
+    await add.click();
+    await read(page, 'in town, the first step of a new character', 'Roll ability scores');
+    await friend.client.sendCommand(tableId, { command_type: 'roll_recruit' });
+    const dialog = page.getByRole('dialog', { name: 'Add a character' });
+    await dialog.getByRole('button', { name: 'Add to party' }).click();
+    await dialog.getByRole('radio', { name: /^Magic-user/i }).click();
+    await read(page, 'in town, the second step of a new character', 'Enter a name.');
+    await page.keyboard.press('Escape');
+    const added = await friend.client.sendCommand(tableId, {
+      command_type: 'enrol_recruit',
+      name: 'Una',
+      class_id: 'fighter',
+      alignment: 'neutral',
+    });
     const newest = added.game.view.party.at(-1);
     if (newest === undefined) throw new Error('Nobody joined.');
-    const story = page.getByRole('region', { name: 'Story' });
     await expect(story.getByRole('article', { name: /Add a character/ })).toBeVisible();
-    await friend.client.removeGameMember(tableId, newest.id, null);
-    await expect(story.getByRole('article', { name: /Remove from party/ })).toBeVisible();
-    await read(page, 'in town, after a friend adds and removes a character', newest.name);
+    await friend.client.setSeat(tableId, newest.id, (await client.me()).id);
+    await page.getByRole('button', { name: 'Una', exact: true }).click();
+    await page.getByRole('button', { name: 'More actions for Una' }).click();
+    await page.getByRole('menuitem', { name: 'Leave in town' }).click();
+    await read(page, 'in town, the question before Una stays', 'Una leaves the game');
+    await page.getByRole('button', { name: 'Leave in town' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await read(page, 'in town, after a character came and went', newest.name);
   }
   const visits = page.getByRole('button', { name: /^Visit/ });
   for (let place = 0; place < (await visits.count()); place += 1) {
@@ -145,4 +164,19 @@ test('a person alone never reads a word for what the game lacks', async ({ crew 
 test('a person with a friend never reads a word for what the game lacks', async ({ crew }) => {
   test.slow();
   await readTheGame(await crew.person('Ana'), [await crew.person('Ben')]);
+});
+
+test('the uses of a thing have no word for what the game lacks', async ({ crew }) => {
+  const ana = await crew.person('Ana');
+  const { tableId } = await gameOnTheJetty({ starter: ana });
+  await openGame(ana.page, tableId);
+  for (const [thing, use] of [
+    ['A ferryman', 'Buy the ferry'],
+    ['A heron', 'Gild the heron'],
+  ] as const) {
+    const row = ana.page.getByRole('listitem').filter({ hasText: thing });
+    await row.getByRole('button', { name: 'Use' }).click();
+    await read(ana.page, `the uses of ${thing}`, use);
+    await ana.page.keyboard.press('Escape');
+  }
 });
