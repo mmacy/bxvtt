@@ -238,7 +238,6 @@ test('a referee and two players play The Toll at Crookback Bridge from table cre
   });
 
   await test.step('the party sets out for Crookback Bridge', async () => {
-    await sam.page.getByRole('button', { name: 'Back to the town square' }).click();
     await sam.page
       .getByRole('toolbar', { name: 'Party actions' })
       .getByRole('button', { name: 'Set out' })

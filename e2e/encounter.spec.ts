@@ -120,12 +120,11 @@ test.describe('alone', () => {
     await encounterChoices(page).getByRole('button', { name: 'Flee' }).click();
     await page.getByRole('option', { name: 'Drop food' }).click();
     await expect.poll(foodOf).not.toBe(before);
-    // On this seed the goblins aren't tempted.
-    expect(await modeOf(wren, tableId)).toBe('encounter');
+    // On this seed the goblins aren't tempted, so the party runs from them.
     await expect(encounterPanel(page).getByRole('heading', { name: 'The goblins give chase' })).toBeVisible();
     await expect(encounterPanel(page).getByText('The pursuers are 20 feet behind')).toBeVisible();
-    await expect(encounterChoices(page).getByRole('button', { name: 'Keep running' })).toBeVisible();
-    await expect(encounterChoices(page).getByRole('listitem')).toHaveCount(2);
+    await expect(encounterPanel(page)).toHaveCount(0, { timeout: 30_000 });
+    expect(await modeOf(wren, tableId)).toBe('exploring');
   });
 
   test('scatters every coin for hostile goblins, who stop for it', async ({ crew }) => {

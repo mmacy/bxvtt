@@ -1,10 +1,20 @@
 import { useMemo, useState } from 'react';
-import { useFeed, useGame, useNoReferee, useTableStoreApi, useTableUser, useTextContext } from '@/app';
+import {
+  isChaseEntry,
+  useFeed,
+  useGame,
+  useNoReferee,
+  useReduceMotion,
+  useTableStoreApi,
+  useTableUser,
+  useTextContext,
+} from '@/app';
 import { announcementFor } from '@/features/feed';
 
 /**
  * Reads the result of what the reader did in an encounter. The story beside it shows the result and reads out only what
- * other people do. Renders a visually hidden live region.
+ * other people do. The panel's strip reads a chase as it plays, so this reads one only with reduced motion. Renders a
+ * visually hidden live region.
  */
 export function EncounterResult() {
   const store = useTableStoreApi();
@@ -12,6 +22,7 @@ export function EncounterResult() {
   const sessionId = useGame()?.session_id;
   const ctx = useTextContext();
   const noReferee = useNoReferee();
+  const reduce = useReduceMotion();
   const selfId = useTableUser()?.id ?? null;
   // The meeting and everything before the panel opened has been read, or is history.
   const [openedAt] = useState(() => store.getState().feed.at(-1)?.seq ?? 0);
@@ -19,6 +30,7 @@ export function EncounterResult() {
     const newest = feed.findLast((entry) => entry.kind === 'game');
     if (newest === undefined || newest.seq <= openedAt || newest.session_id !== sessionId) return null;
     if (newest.user_id !== selfId) return null;
+    if (isChaseEntry(newest) && !reduce) return null;
     // The line beside the actions says all that a thing did when it ended the encounter, and a screen reader hears the line.
     const ended = newest.events.some((event) => event.event_type === 'encounter_ended');
     if (noReferee && ended && newest.command_type === 'use_feature') return null;
@@ -31,7 +43,7 @@ export function EncounterResult() {
       mapShown: true,
       inFight: true,
     });
-  }, [feed, openedAt, sessionId, ctx, noReferee, selfId]);
+  }, [feed, openedAt, sessionId, ctx, noReferee, reduce, selfId]);
   return (
     <div className="visually-hidden" role="status" aria-live="polite" aria-atomic="true">
       {text ?? ''}

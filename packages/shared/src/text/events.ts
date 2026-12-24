@@ -4060,10 +4060,11 @@ export function describeEvents(
         const described = describeDay(run, learned);
         const ordinary = described.ordinary;
         // A line of wages, which joins every day of its run, doesn't come between two days' rations, and neither does
-        // a line for a dusk or a dawn.
+        // a line for a dusk or a dawn, or in a rest of several days the line for what a member healed in all of them.
         let at = lines.length - 1;
         for (let line = lines[at]; line !== undefined; line = lines[at]) {
-          if (line.eventType !== 'wage_paid' && !DUSKS_AND_DAWNS.has(line.code)) break;
+          const healed = daysRested && line.eventType === 'healing_applied';
+          if (line.eventType !== 'wage_paid' && !healed && !DUSKS_AND_DAWNS.has(line.code)) break;
           at -= 1;
         }
         const last = lines[at];

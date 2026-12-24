@@ -10,7 +10,7 @@
 import type { MemberView, PlayerView } from '@bxvtt/shared/bxapi';
 import { ROUNDS_PER_TURN } from '@bxvtt/shared/text';
 import { useMemo } from 'react';
-import { useParty, usePlayerView } from './table/hooks';
+import { useShownGame } from './shownGame';
 
 /** What the party panel and the map say when no light burns. */
 export const NO_LIGHT_TEXT = 'The party has no light.';
@@ -154,11 +154,13 @@ export function isUnlit(light: Pick<PartyLight, 'lights' | 'darkness'>, daylit: 
   return light.lights.length === 0 && !light.darkness && !daylit;
 }
 
-/** The party's light, in the words the map and the party panel share. */
+/**
+ * The party's light, in the words the map and the party panel share. While a round plays, it's the light from before the
+ * round, so a torch that burns out in it doesn't go dark early.
+ */
 export function usePartyLight(): PartyLight {
-  const view = usePlayerView();
-  const party = useParty();
-  return useMemo(() => partyLightFrom(view?.effects ?? [], party), [view?.effects, party]);
+  const { view } = useShownGame();
+  return useMemo(() => partyLightFrom(view?.effects ?? [], view?.party ?? []), [view?.effects, view?.party]);
 }
 
 /** How a level is lit, from `ExploredLevelView.light`. */
@@ -228,7 +230,7 @@ export function partyLevelDaylit(
  *   or absent to read the view's own `daytime`.
  */
 export function usePartyDaylit(daytime?: boolean | null): boolean {
-  const view = usePlayerView();
+  const { view } = useShownGame();
   return useMemo(
     () => (view === null ? false : partyLevelDaylit(view, daytime ?? view.daytime)),
     [view, daytime],

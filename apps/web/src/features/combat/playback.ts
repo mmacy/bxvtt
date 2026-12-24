@@ -664,6 +664,8 @@ export const PACE = {
   maxMs: 3500,
   /** The extra time a beat holds after it is read, by what it shows. */
   holdMs: { death: 900, spell: 600, end: 1200 },
+  /** A round of a chase after another one: one that says the same thing, and one where only the distance differs. */
+  chaseMs: { same: 300, changed: 700 },
 } as const;
 
 /** The text that the strip shows for a beat: the first line and its numbers, two more lines, and a count. */
@@ -955,8 +957,9 @@ export function buildBeats(events: readonly AnyEvent[], ctx: TextContext, option
     if (lines.length === 0) continue;
     // Two slices can say the same thing, such as a member gaining the dead condition and then dying. They play
     // as one beat, so the strip never shows the same sentence twice.
+    // Each round of a chase is a beat of its own.
     const previous = beats.at(-1);
-    if (previous && sameText(previous.lines, lines)) {
+    if (previous && slice[0]?.event_type !== 'pursuit' && sameText(previous.lines, lines)) {
       for (const event of slice) beatOf.set(event, beats.length - 1);
       const events = [...previous.events, ...slice];
       beats[beats.length - 1] = {
@@ -973,7 +976,10 @@ export function buildBeats(events: readonly AnyEvent[], ctx: TextContext, option
       index: beats.length,
       events: slice,
       lines,
-      durationMs: beatDuration(lines, slice),
+      durationMs:
+        previous !== undefined && runsOn(previous.events) && runsOn(slice)
+          ? PACE.chaseMs[sameText(previous.lines, lines) ? 'same' : 'changed']
+          : beatDuration(lines, slice),
       pops: popsFor(slice, options.lookup),
       focus: focusFor(lines, options.lookup),
       roll: rollFor(slice),
@@ -986,14 +992,21 @@ export function buildBeats(events: readonly AnyEvent[], ctx: TextContext, option
   for (const event of events) {
     at = beatOf.get(event) ?? at;
     if (!options.includeReferee && event.visibility === 'referee') continue;
-    // A desertion that another beat tells applies at that beat, so the badge never comes before the words.
-    applies[beatOf.has(event) ? at : (desertionBeat(event, beats) ?? at)]?.push(event);
+    // What another beat tells applies at that beat, so the badge never comes before the words.
+    applies[beatOf.has(event) ? at : (toldByBeat(event, beats) ?? at)]?.push(event);
   }
   return beats.map((beat, i) => ({ ...beat, applies: applies[i] ?? [] }));
 }
 
-/** The first beat that tells the desertion an event repeats: the change of orders, or the deserter's removal. */
-function desertionBeat(event: AnyEvent, beats: readonly Beat[]): number | null {
+/**
+ * The first beat that tells what an event with no beat of its own repeats: a desertion, by the change of orders or the
+ * deserter's removal, or a member's exhaustion, by the party's.
+ */
+function toldByBeat(event: AnyEvent, beats: readonly Beat[]): number | null {
+  if (event.event_type === 'condition_gained' && event.condition === 'exhausted') {
+    const tired = beats.findIndex((beat) => beat.events.some((other) => other.event_type === 'exhaustion'));
+    return tired === -1 ? null : tired;
+  }
   if (event.event_type !== 'retainer_set' && event.event_type !== 'control_changed') return null;
   const found = beats.findIndex((beat) =>
     beat.events.some(
@@ -1003,6 +1016,39 @@ function desertionBeat(event: AnyEvent, beats: readonly Beat[]): number | null {
     ),
   );
   return found === -1 ? null : found;
+}
+
+/** Whether a beat's events are one round of a chase that goes on. */
+function runsOn(events: readonly AnyEvent[]): boolean {
+  return events.length === 1 && events[0]?.code === 'encounter.pursuit.round';
+}
+
+/**
+ * The first beat of the rounds of a chase in a row that say what the beat at `index` says, or `index` itself. The strip
+ * reads such rounds out once.
+ */
+export function firstOfRun(beats: readonly Beat[], index: number): number {
+  let first = index;
+  for (;;) {
+    const [beat, before] = [beats[first], beats[first - 1]];
+    if (beat === undefined || before === undefined) return first;
+    if (!runsOn(beat.events) || !runsOn(before.events) || !sameText(beat.lines, before.lines)) return first;
+    first -= 1;
+  }
+}
+
+/**
+ * How far ahead the party is at a beat of a chase, from the last round played so far, or `null` before the first.
+ *
+ * @param beats - The entry's beats.
+ * @param index - The beat on screen.
+ */
+export function gapAtBeat(beats: readonly Beat[], index: number): number | null {
+  for (const beat of beats.slice(0, index + 1).reverse()) {
+    const gap = beat.events.findLast((event) => event.event_type === 'pursuit')?.gap_feet;
+    if (typeof gap === 'number') return gap;
+  }
+  return null;
 }
 
 function sameText(a: readonly EventLine[], b: readonly EventLine[]): boolean {

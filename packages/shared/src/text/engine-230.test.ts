@@ -367,6 +367,12 @@ describe('a rest of several days', () => {
       'Wren regains 5 hit points.',
       'The party rests until Day 4, 08:00.',
     ]);
+    // The member is whole after the first day, and the later days' rations still join the first's.
+    expect(read([...day(2), ...day(0), ...day(0), ended('completed', 3)])).toEqual([
+      "The party eats and drinks 3 days' rations.",
+      'Wren regains 2 hit points.',
+      'The party rests until Day 4, 08:00.',
+    ]);
     // The wages of the days join too.
     const paid = read([...day(2), wage, ...day(3), wage, ended('completed', 2)]);
     expect(paid).toHaveLength(4);

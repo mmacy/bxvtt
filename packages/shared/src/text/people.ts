@@ -542,6 +542,7 @@ export function describePeople(event: PeopleEvent, entry: Entry, ctx: TextContex
  * - A change of orders or terms that comes with the member's change of kind or their desertion.
  * - A settlement that nobody stayed for, and an award to a member who keeps none of it.
  * - Each day of a rest of several days, whose end `rest_ended` says.
+ * - A member's exhaustion after a chase, which one line says of the party.
  *
  * @param event - The event.
  * @param entry - Every event of its entry that the reader sees.
@@ -559,6 +560,10 @@ export function saidElsewhere(event: GameEvent | LooseEvent, entry: Entry): bool
       return typed.xp_share_pct === 0;
     case 'rested':
       return entry.some((other) => other.event_type === 'rest_ended');
+    case 'condition_gained':
+      return (
+        typed.condition === 'exhausted' && entry.some((other) => other.code === 'encounter.exhaustion.gained')
+      );
     case 'control_changed':
       return typed.code === 'session.retainer.deserting'
         ? eventAbout(entry, 'member_removed', typed.character_id) !== undefined

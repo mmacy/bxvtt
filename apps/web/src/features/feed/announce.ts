@@ -1,5 +1,6 @@
 import type { FeedEntry, GameEntry, SystemEntry } from '@bxvtt/shared/protocol';
 import type { TextContext } from '@bxvtt/shared/text';
+import { isRunningOn } from '@/app';
 import { rollSentence } from './model/dice';
 import { markupText, parseMarkup } from './model/markup';
 import { narrateEntry } from './model/narrate';
@@ -85,7 +86,9 @@ export function announcementFor(
         .filter((line) => options.inFight || !onCard.has(`${line.eventType} ${line.actorIds[0] ?? ''}`))
         .filter((line) => !(options.mapShown && line.place !== undefined && line.place.kind !== 'town'));
       if (lines.length === 0) return null;
-      return clip(lines.map((line) => line.text).join(' '));
+      // The rounds of a chase say the same thing until something changes, and once is enough to hear.
+      const texts = lines.map((line) => line.text).filter((text, index, all) => text !== all[index - 1]);
+      return clip(texts.join(' '));
     }
   }
 }
@@ -101,6 +104,11 @@ export function storyLine(entry: GameEntry, ctx: TextContext): string | null {
   const lines = narrateEntry(entry, ctx, { lens: false }).items.flatMap((item) =>
     item.kind === 'line' ? [item.line] : [],
   );
+  // Running on in a chase tells how far it came, not how its first round went.
+  if (isRunningOn(entry)) return lines.findLast((line) => line.eventType === 'pursuit')?.text ?? null;
+  // A rest of several days says how it ended, not what the party ate in it.
+  const restEnded = lines.find((line) => line.eventType === 'rest_ended');
+  if (restEnded !== undefined) return restEnded.text;
   return (lines.find((line) => line.weight !== 'minor') ?? lines[0])?.text ?? null;
 }
 

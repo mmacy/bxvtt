@@ -105,7 +105,7 @@ test.describe('encounters', () => {
     await expect(encounterPanel(ann.page).or(battleBoard(ann.page)).first()).toBeVisible();
   });
 
-  test('fleeing from hostile monsters starts a pursuit that the caller can keep running', async ({
+  test('fleeing from hostile monsters starts a pursuit that the caller runs to its end with one press', async ({
     crew,
   }) => {
     // With seed 2, three hobgoblins that the referee brings in are hostile and pursue the party. Zombies would attack
@@ -136,7 +136,9 @@ test.describe('encounters', () => {
       'aria-disabled',
       'true',
     );
-    await menu.getByRole('option', { name: /^Run\b/ }).click();
+    await sam.page.keyboard.press('Escape');
+    // A chase that is on when the page has it, as after a stop.
+    await send(sam.client, tableId, { command_type: 'evade' });
 
     for (const actor of [sam, ann]) {
       const chase = encounterPanel(actor.page);
@@ -160,13 +162,13 @@ test.describe('encounters', () => {
     const choices = panel.getByRole('list', { name: 'Encounter actions' });
     await expect(choices.getByRole('button', { name: 'Talk' })).toHaveCount(0);
     await expect(choices.getByRole('button', { name: 'Turn and fight' })).toBeEnabled();
-    const before = (await sam.client.getGame(tableId)).revision;
     await choices.getByRole('button', { name: 'Keep running' }).click();
-    await waitForGame(sam.client, tableId, (game) => game.revision > before, 'a round of the chase');
-    await expect(encounterPanel(ann.page).or(battleBoard(ann.page)).first()).toBeVisible();
+    await waitForGame(sam.client, tableId, (game) => game.mode !== 'encounter', 'the chase to end');
+    for (const actor of [sam, ann])
+      await expect(encounterPanel(actor.page)).toHaveCount(0, { timeout: 30_000 });
   });
 
-  test('a group that stops chasing is left behind, and the panel holds the round before until its playback rests', async ({
+  test('a group that stops chasing is left behind, and the panel holds the groups until the chase has played', async ({
     crew,
   }) => {
     // Seed 7: Mira's sleep puts both goblins to sleep in the first round, and the party retreats in the second. The
@@ -238,8 +240,8 @@ test.describe('encounters', () => {
     const distance = async () => /(\d+) feet away/.exec(await goblinCard.innerText())?.[1];
     const first = await distance();
 
-    // A round of running, with the column folded: the panel over the map plays it, and keeps the round before until the
-    // playback rests. Beside the story, the story tells the round and nothing plays.
+    // The rest of the chase, with the column folded: the panel over the map plays it, and keeps the groups from before it
+    // until the playback ends.
     await sam.page.getByRole('button', { name: 'Collapse the room and story' }).click();
     await panel
       .getByRole('list', { name: 'Encounter actions' })
@@ -252,11 +254,8 @@ test.describe('encounters', () => {
     expect(await distance()).toBe(first);
     await shot(sam.page, 'chase-left-behind-playing');
     await panel.getByRole('button', { name: 'Skip', exact: true }).click();
-    await expect(panel.getByRole('button', { name: /^(Play|Pause)$/ })).toHaveCount(0);
-    expect(Number(await distance())).toBeGreaterThan(Number(first));
-    await expect(panel.getByRole('heading', { name: 'The orcs give chase' })).toBeVisible();
-    await expect(goblinCard).toContainText('Left behind');
-    await shot(sam.page, 'chase-left-behind-rest');
+    await expect(panel).toHaveCount(0);
+    expect((await sam.client.getGame(tableId)).mode).toBe('exploring');
   });
 
   test('an encounter that ends in parley closes with no summary, and the scene returns', async ({ crew }) => {
