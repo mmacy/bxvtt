@@ -33,6 +33,7 @@ import {
 import { hitTest, tokenBox } from './hit';
 import { TILE_H, TILE_W } from './metrics';
 import { drawUnseenMark, drawUnseenShade } from './lens';
+import { drawPlayedMark } from './playedMark';
 import { barTop, NAME_ABOVE_HEAD, NAME_BELOW_FEET, nameSide } from './labels';
 import { fieldOf, planScenery, type SceneField, type ScenePlan } from './plan';
 import { buildScenery, flames, pixelArt, type Scenery } from './scenery';
@@ -484,6 +485,7 @@ export class Board {
     placed.selected = token.selected;
     placed.target = token.target;
     placed.unseen = token.unseen;
+    placed.played = token.played;
     placed.showHp = token.showHp;
     if (placed.leaving) {
       // A figure of the same id has come back, so the one that was fading stays.
@@ -1283,7 +1285,7 @@ export class Board {
     }
     // Hit points go on top of every figure, so a figure in the next row doesn't cover them.
     for (const token of this.placed.values()) this.#drawHitPoints(scene, field, token);
-    for (const token of this.placed.values()) this.#drawUnseenMark(scene, field, token);
+    for (const token of this.placed.values()) this.#drawMark(scene, field, token);
     this.#drawSparks(scene, now);
   }
 
@@ -1551,16 +1553,19 @@ export class Board {
     scene.globalAlpha = 1;
   }
 
-  /** The eye-slash over a creature that the party can't see, to the right of its hit point bar. */
-  #drawUnseenMark(scene: Ctx, field: SceneField, token: Placed): void {
-    if (!token.unseen) return;
+  /**
+   * The mark on a figure: an eye with a slash to the right of the hit point bar of a creature that the party can't see,
+   * or a barred ring on a member who takes no orders. The ring stays in the member's own square, over the bar, so it
+   * never reads as the mark of the figure beside them. No figure has both.
+   */
+  #drawMark(scene: Ctx, field: SceneField, token: Placed): void {
+    if (!token.unseen && !token.played) return;
     const box = tokenBox(token, field.origin);
-    scene.globalAlpha = token.alpha * 0.9;
-    drawUnseenMark(
-      scene,
-      Math.round(box.feetX + token.offset[0]) + 9,
-      barTop(box.feetY + token.offset[1]) - 4,
-    );
+    const x = Math.round(box.feetX + token.offset[0]);
+    const y = barTop(box.feetY + token.offset[1]);
+    scene.globalAlpha = token.unseen ? token.alpha * 0.9 : token.alpha;
+    if (token.unseen) drawUnseenMark(scene, x + 9, y - 4);
+    else drawPlayedMark(scene, x + 3, y - 10);
     scene.globalAlpha = 1;
   }
 

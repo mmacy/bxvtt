@@ -121,6 +121,11 @@ describe('the sentence for a square', () => {
     expect(describeSquare(scene(both), [4, 3])).toBe('Monster 3, 1 square south and 2 east of Wren.');
   });
 
+  it('says that a member whose turn the game plays takes no orders', () => {
+    const hild = token('hild', [4, 2], { name: 'Hild', played: true });
+    expect(describeSquare(scene([hild]), [4, 2])).toBe('Hild, takes no orders.');
+  });
+
   it('says only what is there when no member is selected', () => {
     expect(describeSquare(scene([]), [6, 4])).toBe('Floor.');
     const goblin = token('monster-0001', [6, 4], { side: 'monsters', name: 'Goblin 1', unseen: true });

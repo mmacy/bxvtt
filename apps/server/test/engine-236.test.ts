@@ -197,6 +197,9 @@ async function lastGameEntry(user: TestUser, tableId: string): Promise<GameEntry
 const confusedIn = (game: GameState) =>
   game.view.party.filter((member) => member.conditions.includes('confused')).map((member) => member.id);
 
+/** The members whose turns the session plays this round, from the player view. */
+const playedIn = (game: GameState) => game.view.encounter?.tactical?.session_played ?? [];
+
 describe('osrlib 2.36.0: confused members on a grid', () => {
   let battle: MuddledBattle;
 
@@ -211,7 +214,8 @@ describe('osrlib 2.36.0: confused members on a grid', () => {
   it('names nobody between rounds, when a confused member can still declare', async () => {
     expect(confusedIn(battle.game)).toEqual([WREN, TOMAS]);
     const state = await battle.tactical(battle.alice);
-    expect(state).toMatchObject({ round_open: false, session_plays: [], unavailable: false });
+    expect(state).toMatchObject({ round_open: false, unavailable: false });
+    expect(playedIn(battle.game)).toEqual([]);
     expect(state.options?.members.map((option) => option.character_id)).toContain(WREN);
   });
 
@@ -219,11 +223,11 @@ describe('osrlib 2.36.0: confused members on a grid', () => {
     const opened = await battle.alice.client.openTacticalRound(battle.tableId);
     expect(opened.accepted).toBe(true);
     battle.game = opened.game;
-    expect(opened.tactical.session_plays).toEqual([WREN, TOMAS]);
+    expect(playedIn(opened.game)).toEqual([WREN, TOMAS]);
     expect(battle.game.view.encounter?.tactical?.acting).toEqual([TAM]);
     for (const user of [battle.alice, battle.bob, battle.referee]) {
       const state = await battle.tactical(user);
-      expect(state.session_plays).toEqual([WREN, TOMAS]);
+      expect(playedIn(await user.client.getGame(battle.tableId))).toEqual([WREN, TOMAS]);
       expect(Object.keys(state.turns)).toEqual([TAM]);
       expect(state.unavailable).toBe(false);
     }
@@ -246,19 +250,20 @@ describe('osrlib 2.36.0: confused members on a grid', () => {
   it('drops a member who falls asleep or dies in the round, whose turn nobody plays', async () => {
     const { referee, alice, send, tactical } = battle;
     await send(referee, { command_type: 'set_member_condition', character_id: WREN, condition: 'asleep' });
-    expect((await tactical(alice)).session_plays).toEqual([TOMAS]);
+    expect(playedIn(battle.game)).toEqual([TOMAS]);
     await send(referee, { command_type: 'damage_member', character_id: TOMAS, amount: 100 });
     expect(battle.game.view.party.find((member) => member.id === TOMAS)?.conditions).toEqual(
       expect.arrayContaining(['confused', 'dead']),
     );
-    expect(await tactical(alice)).toMatchObject({ round_open: true, session_plays: [] });
+    expect(await tactical(alice)).toMatchObject({ round_open: true });
+    expect(playedIn(battle.game)).toEqual([]);
   });
 
   it("ends the round after the last turn that is somebody's to give", async () => {
     const ended = await battle.send(battle.alice, { command_type: 'end_tactical_turn' });
     expect(ended.accepted).toBe(true);
     expect(battle.game.view.encounter?.tactical).toMatchObject({ round: 2, round_open: false });
-    expect(await battle.tactical(battle.alice)).toMatchObject({ round_open: false, session_plays: [] });
+    expect(playedIn(battle.game)).toEqual([]);
     // Wren sleeps and Tomas is dead, so the session played no turn, and the feed says nothing of one.
     for (const user of [battle.alice, battle.bob, battle.referee])
       expect((await lastGameEntry(user, battle.tableId)).confused_turns).toBeUndefined();
