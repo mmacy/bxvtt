@@ -16,16 +16,30 @@ function usePlaceShortcut(id: string, section: TownSection, keys: string, label:
     // A dialog belongs to the page behind it, such as an offer to a person for hire, so the page stays. The
     // shortcut stays enabled, because the list of keyboard shortcuts is a dialog too and shows only those.
     run: () => {
-      if (!dialogOpen) useTownUi.getState().setSection(section, null, null);
+      if (!dialogOpen) useTownUi.getState().setSection(section);
     },
   });
 }
 
+/** The command palette's entry for hiring, in a town with someone for hire. */
+function HireAction() {
+  const setSection = useTownUi((s) => s.setSection);
+  useAction({
+    id: 'town.retainers',
+    label: 'Hire and pay retainers',
+    group: 'Town',
+    icon: 'users',
+    shortcut: 'h',
+    run: () => setSection('retainers'),
+  });
+  return null;
+}
+
 /**
- * The town's keyboard shortcuts and command palette actions: the outfitter, the temple, the treasure buyers, the
+ * The town's keyboard shortcuts and command palette actions: the outfitter, the temple, the treasure buyer, the
  * inn, the retainers, resting, and setting out. They add no controls to the screen, because the square's cards and the
  * town's bar already show them. Each is enabled only when its command is legal and the viewer may send
- * it.
+ * it, which leaves out what the town lacks.
  */
 export function TownShortcuts() {
   const services = useTownServices();
@@ -40,19 +54,9 @@ export function TownShortcuts() {
   const on = !leaveOpen;
   usePlaceShortcut('outfitter', 'outfitter', 'o', 'Visit the store', services.outfitter && on);
   usePlaceShortcut('temple', 'temple', 't', 'Visit the temple', services.temple && on);
-  usePlaceShortcut('treasure', 'treasure', 'm', 'Visit the moneychanger', services.treasure && on);
+  usePlaceShortcut('treasure', 'treasure', 'm', 'Visit the treasure buyer', services.treasure && on);
   usePlaceShortcut('rest', 'rest', 'shift+r', 'Visit the inn', services.rest && on);
-  usePlaceShortcut('retainers', 'retainers', 'h', 'Hire and pay retainers', services.retainers && on);
-  useAction({
-    id: 'town.retainers',
-    label: 'Hire and pay retainers',
-    group: 'Town',
-    icon: 'users',
-    shortcut: 'h',
-    disabled: !services.retainers,
-    disabledReason: services.reasons.retainers,
-    run: () => setSection('retainers', null, null),
-  });
+  usePlaceShortcut('retainers', 'retainers', 'h', 'Hire and pay retainers', services.hire && on);
   useShortcut({
     id: 'town.leave',
     keys: 'g',
@@ -82,7 +86,7 @@ export function TownShortcuts() {
     disabledReason: restAccess.explanation || services.reasons.rest,
     keywords: ['sleep', 'camp'],
     run: () => {
-      setSection('rest', null, null);
+      setSection('rest');
       void rest('night');
     },
   });
@@ -95,9 +99,9 @@ export function TownShortcuts() {
     disabledReason: restAccess.explanation || services.reasons.rest,
     keywords: ['heal', 'camp'],
     run: () => {
-      setSection('rest', null, null);
+      setSection('rest');
       void rest('day');
     },
   });
-  return null;
+  return services.hire ? <HireAction /> : null;
 }

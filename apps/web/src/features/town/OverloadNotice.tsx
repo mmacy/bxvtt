@@ -5,7 +5,7 @@
 import type { MemberView } from '@bxvtt/shared/bxapi';
 import { joinList } from '@bxvtt/shared/text';
 import { useState } from 'react';
-import { useControllableMembers, useParty, useSendCommand, useTableUi } from '@/app';
+import { useControllableMembers, useLegalCommand, useParty, useSendCommand, useTableUi } from '@/app';
 import { Banner, Button } from '@/ui';
 import { exchangeChangedNothing, lightenCommand } from './exchange';
 import { isEmptyPurse, readPurse } from './inventory';
@@ -33,17 +33,19 @@ function fewestLine(name: string, noted: Noted): string {
 }
 
 /**
- * Whether a row offers **Lighten purse**: the viewer plays the member, the purse holds coins, and an exchange
- * hasn't just said it has done all it can.
+ * Whether a row offers **Lighten purse**: the viewer plays the member, someone in town exchanges coins, the purse
+ * holds coins, and an exchange hasn't just said it has done all it can.
  */
-function offersLighten(member: MemberView, canAct: boolean, noted: Noted | undefined): boolean {
-  if (!canAct || isEmptyPurse(readPurse(member))) return false;
+function offersLighten(member: MemberView, canExchange: boolean, noted: Noted | undefined): boolean {
+  if (!canExchange || isEmptyPurse(readPurse(member))) return false;
   return noted?.key !== loadKey(member);
 }
 
 interface OverloadRowProps {
   member: MemberView;
   canAct: boolean;
+  /** Whether someone in town exchanges coins. */
+  exchange: boolean;
   noted: Noted | undefined;
   /** Whether this row's exchange is running, and whether another row's is. */
   busy: boolean;
@@ -52,10 +54,10 @@ interface OverloadRowProps {
 }
 
 /** One overloaded member: the numbers, and the one button that fits what can be done for them. */
-function OverloadRow({ member, canAct, noted, busy, blocked, onLighten }: OverloadRowProps) {
+function OverloadRow({ member, canAct, exchange, noted, busy, blocked, onLighten }: OverloadRowProps) {
   const openSheet = useTableUi((s) => s.openCharacterSheet);
   const load = readLoad(member);
-  const lighten = offersLighten(member, canAct, noted);
+  const lighten = offersLighten(member, canAct && exchange, noted);
   const line = canAct && !lighten && noted?.key === loadKey(member) ? fewestLine(member.name, noted) : null;
   return (
     <li className={styles.row}>
@@ -106,6 +108,7 @@ function OverloadRow({ member, canAct, noted, busy, blocked, onLighten }: Overlo
 export function OverloadNotice({ variant = 'full' }: { variant?: 'full' | 'short' }) {
   const party = useParty();
   const controllable = useControllableMembers();
+  const exchange = useLegalCommand('exchange_coins') !== null;
   const { send } = useSendCommand();
   const [noted, setNoted] = useState<Record<string, Noted>>({});
   const [running, setRunning] = useState<string | null>(null);
@@ -134,7 +137,7 @@ export function OverloadNotice({ variant = 'full' }: { variant?: 'full' | 'short
 
   // Once no row offers Lighten purse, the hint is the only way on, so it doesn't say "also".
   const anyLighten = stuck.some((member) =>
-    offersLighten(member, controllable.includes(member.id), noted[member.id]),
+    offersLighten(member, exchange && controllable.includes(member.id), noted[member.id]),
   );
   return (
     <Banner tone="warning" title="The party can't move" announce="status">
@@ -144,6 +147,7 @@ export function OverloadNotice({ variant = 'full' }: { variant?: 'full' | 'short
             key={member.id}
             member={member}
             canAct={controllable.includes(member.id)}
+            exchange={exchange}
             noted={noted[member.id]}
             busy={running === member.id}
             blocked={running !== null && running !== member.id}

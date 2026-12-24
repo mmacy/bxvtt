@@ -1,7 +1,7 @@
 import { commandInfo } from '@bxvtt/shared/text';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { usePlaceNews } from '@/app';
-import { Badge, Button, DropdownMenu } from '@/ui';
+import { Badge, Button, DropdownMenu, cx } from '@/ui';
 import type { ActionContext } from './actions';
 import { focusMapAfterAct } from './mapFocus';
 import { entryForUse, usesRefusal, type UsableThing } from './uses';
@@ -13,6 +13,52 @@ function useFreshUses(thing: UsableThing): string[] {
   return thing.uses.flatMap(({ id }) => (added?.includes(id) === true ? [id] : []));
 }
 
+/** One use of a thing as a button, or as a menu of members when only some of them can do it. */
+function UseButton({
+  ctx,
+  thing,
+  use,
+  refusal,
+  describedBy,
+}: {
+  ctx: ActionContext;
+  thing: UsableThing;
+  use: UsableThing['uses'][number];
+  refusal: string | null;
+  describedBy: string | undefined;
+}) {
+  const entry = entryForUse(ctx, thing, use);
+  const off = refusal ?? (entry.disabled === true ? (entry.disabledReason ?? null) : null);
+  const button = {
+    size: 'sm',
+    variant: 'secondary',
+    className: styles.useButton,
+    'aria-describedby': describedBy,
+  } as const;
+  return entry.type === 'submenu' && off === null ? (
+    <DropdownMenu
+      align="end"
+      items={entry.items}
+      trigger={
+        <Button {...button} iconEnd="chevron-down">
+          {entry.label}
+        </Button>
+      }
+    />
+  ) : (
+    <Button
+      {...button}
+      disabled={off !== null}
+      disabledReason={off}
+      onClick={() => {
+        if (entry.type !== 'submenu') entry.onSelect?.();
+      }}
+    >
+      {entry.label}
+    </Button>
+  );
+}
+
 /**
  * The control on a thing's row for what the party can do with it: a button for one use, with the author's label and the
  * price, and one menu for several. A use that only some members can do lists the members. A room's things have it, and it
@@ -22,17 +68,20 @@ function useFreshUses(thing: UsableThing): string[] {
  * @param thing - The thing and its uses, which are the ones bxapi offers now.
  * @param blocked - Why nothing here can be done, which turns the control off, or `null`.
  * @param describedBy - The ID of the element with the thing's description.
+ * @param list - Whether several uses show as buttons and not as a menu, as they do for a person in town.
  */
 export function ThingUses({
   ctx,
   thing,
   blocked = null,
   describedBy,
+  list = false,
 }: {
   ctx: ActionContext;
   thing: UsableThing;
   blocked?: string | null;
   describedBy?: string;
+  list?: boolean;
 }) {
   const fresh = useFreshUses(thing);
   // The click that opens the menu takes the marks off the page, so the menu remembers them until it closes.
@@ -48,47 +97,20 @@ export function ThingUses({
   const [only] = thing.uses;
   if (only === undefined) return null;
   const refusal = blocked ?? usesRefusal(ctx, thing);
-  const badge = fresh.length > 0 && <Badge tone="accent">New</Badge>;
-  const button = {
-    size: 'sm',
-    variant: 'secondary',
-    className: styles.useButton,
-    'aria-describedby': describedBy,
-  } as const;
-  if (thing.uses.length === 1) {
-    const entry = entryForUse(acting, thing, only);
-    const off = refusal ?? (entry.disabled === true ? (entry.disabledReason ?? null) : null);
+  if (list || thing.uses.length === 1)
     return (
-      <div className={styles.sceneRowButtons}>
-        {badge}
-        {entry.type === 'submenu' && off === null ? (
-          <DropdownMenu
-            align="end"
-            items={entry.items}
-            trigger={
-              <Button {...button} iconEnd="chevron-down">
-                {entry.label}
-              </Button>
-            }
-          />
-        ) : (
-          <Button
-            {...button}
-            disabled={off !== null}
-            disabledReason={off}
-            onClick={() => {
-              if (entry.type !== 'submenu') entry.onSelect?.();
-            }}
-          >
-            {entry.label}
-          </Button>
-        )}
+      <div className={cx(styles.sceneRowButtons, list && styles.useList)}>
+        {thing.uses.map((use) => (
+          <Fragment key={use.id}>
+            {fresh.includes(use.id) && <Badge tone="accent">New</Badge>}
+            <UseButton ctx={acting} thing={thing} use={use} refusal={refusal} describedBy={describedBy} />
+          </Fragment>
+        ))}
       </div>
     );
-  }
   return (
     <div className={styles.sceneRowButtons}>
-      {badge}
+      {fresh.length > 0 && <Badge tone="accent">New</Badge>}
       <DropdownMenu
         align="end"
         items={thing.uses.map((use) => entryForUse(acting, thing, use, marked.includes(use.id)))}
@@ -96,7 +118,15 @@ export function ThingUses({
           if (!open) setMarked([]);
         }}
         trigger={
-          <Button {...button} iconEnd="chevron-down" disabled={refusal !== null} disabledReason={refusal}>
+          <Button
+            size="sm"
+            variant="secondary"
+            className={styles.useButton}
+            aria-describedby={describedBy}
+            iconEnd="chevron-down"
+            disabled={refusal !== null}
+            disabledReason={refusal}
+          >
             {commandInfo('use_feature').button}
           </Button>
         }

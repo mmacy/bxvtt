@@ -8,6 +8,7 @@ import { useCompany } from '@/app';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { renderWithTable } from '@/app/testing/renderWithTable';
 import limits from '../wizard/__fixtures__/adjustment-limits.json';
+import { gameEntry } from '../town/testKit';
 import { NewCharacter } from './NewCharacter';
 import { PersonActions } from './PersonActions';
 
@@ -149,6 +150,12 @@ describe('Add a character', () => {
     await user.click(screen.getByRole('button', { name: 'Add to party' }));
     expect(screen.getByText('Choose a class.')).toBeInTheDocument();
     expect(api.sendCommand).not.toHaveBeenCalled();
+    const friend = snapshot.table.members.find((member) => member.user_id !== snapshot.user.id);
+    if (friend === undefined) throw new Error('No friend.');
+    const roll = { ...gameEntry(990, 'roll_recruit', []), user_id: friend.user_id };
+    act(() => store.setState((state) => ({ feed: [...state.feed, roll] })));
+    const line = within(screen.getByRole('dialog')).getByText(`${friend.name} rolled new scores.`);
+    expect(line).toHaveTextContent(new RegExp(`^${friend.name} rolled new scores\\.$`));
   });
 
   it('shows the one reason of every class on Add to party alone', async () => {

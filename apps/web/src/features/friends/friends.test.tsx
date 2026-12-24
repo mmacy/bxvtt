@@ -10,6 +10,7 @@ import { createFakeApi, renderWithTable, type RenderWithTableOptions } from '@/a
 import { actedFirstText, friendActText } from '@/app/friendActs';
 import { useMapFeedback } from '@/features/explore';
 import { PlayShell } from '@/features/table';
+import { offer } from '@/features/town/testKit';
 import { toast } from '@/ui';
 import { awayFor, whileAwayText } from './words';
 
@@ -237,13 +238,14 @@ describe('the line beside the actions', () => {
 
   it('says which place in town a friend has open', () => {
     const { snapshot, ruth } = game('town');
+    offer(snapshot, [{ kind: 'outfitter', name: "Pell's counter", description: '' }]);
     const { container, store } = play(snapshot);
     act(() =>
       store.setState({
         activities: [{ user_id: ruth, activity: { kind: 'town_place', place: 'outfitter', service: 0 } }],
       }),
     );
-    expect(statusLine(container)).toHaveTextContent("Ruth is in Ostler's store.");
+    expect(statusLine(container)).toHaveTextContent("Ruth is in Pell's counter.");
   });
 
   it('says which friend acted first, and never the nameless sentence after it', () => {

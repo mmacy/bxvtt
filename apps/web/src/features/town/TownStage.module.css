@@ -30,6 +30,10 @@
   padding: var(--space-5) var(--space-6) var(--space-6);
 }
 
+.people:has(section) {
+  margin-bottom: var(--space-4);
+}
+
 .square {
   display: flex;
   flex-direction: column;

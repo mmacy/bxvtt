@@ -5,7 +5,14 @@ import { useHungerRule, useParty, usePlayerView, useSendCommand, useTextContext 
 import { Banner, Button, Checkbox, Dialog, RadioGroup } from '@/ui';
 import { gaps, readinessChecklist } from './checklist';
 import { hasSpellAdvice, spellsForChecklist, useSpellAdvice, useSpellPlans } from './SpellAdvice';
-import { useDungeons, useFriendsInPlaces, useLeaveAccess, useSetOut, type Dungeon } from './hooks';
+import {
+  useDungeons,
+  useFriendsInPlaces,
+  useLeaveAccess,
+  useSetOut,
+  useTownServices,
+  type Dungeon,
+} from './hooks';
 import { OverloadNotice } from './OverloadNotice';
 import { spellPlanText } from './spellPlans';
 import { useTownUi } from './townUi';
@@ -38,6 +45,7 @@ function AfterClose({ step }: { step: RefObject<(() => void) | null> }) {
 export function LeaveDialog() {
   const open = useTownUi((s) => s.leaveOpen);
   const setOpen = useTownUi((s) => s.setLeaveOpen);
+  const services = useTownServices();
   const setSection = useTownUi((s) => s.setSection);
   const { dungeons, failed, retry } = useDungeons();
   const access = useLeaveAccess();
@@ -163,12 +171,12 @@ export function LeaveDialog() {
                 <li key={line.key}>{line.key === 'spells' ? line.detail : line.title}</li>
               ))}
             </ul>
-            {missing.some((line) => line.search !== '') && (
+            {services.outfitter && missing.some((line) => line.search !== '') && (
               <Button
                 variant="ghost"
                 size="sm"
                 onClick={() => {
-                  afterClose.current = () => setSection('outfitter', null, null);
+                  afterClose.current = () => setSection('outfitter');
                   close(false);
                 }}
               >

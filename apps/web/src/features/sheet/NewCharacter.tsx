@@ -132,7 +132,12 @@ export function NewCharacter({ primary = false }: { primary?: boolean }) {
  * What a friend did to the scores while the dialog is open, or `null`. The dialog covers the line beside the actions, which
  * says it too, and the friend's act clears what the viewer chose.
  */
-function useFriendsRecruit(): { person: { name: string; color?: string }; text: string } | null {
+function useFriendsRecruit(): {
+  person: { name: string; color?: string };
+  /** The person's name, for a sentence that doesn't say it. */
+  label?: string;
+  text: string;
+} | null {
   const { entries } = useStoryFeed();
   const [opened] = useState(() => entries.at(-1)?.seq ?? 0);
   const me = useTableUser()?.id ?? null;
@@ -143,8 +148,10 @@ function useFriendsRecruit(): { person: { name: string; color?: string }; text: 
   );
   if (act?.kind !== 'game' || act.seq <= opened || act.user_id === me) return null;
   const person = authorOf(act.user_id);
+  if (person === null) return null;
+  if (act.command_type === 'roll_recruit') return { person, text: `${person.name} rolled new scores.` };
   const text = storyLine(act, ctx);
-  return person === null || text === null ? null : { person, text };
+  return text === null ? null : { person, label: person.name, text };
 }
 
 function NewCharacterDialog({ onClose }: { onClose: () => void }) {
@@ -313,12 +320,7 @@ function NewCharacterDialog({ onClose }: { onClose: () => void }) {
       <div className={wizard.stepBody}>
         <div>
           <Stepper steps={STEPS} current={recruit === null ? 0 : 1} aria-label="Add a character" />
-          <StatusLine
-            className={styles.news}
-            person={news?.person}
-            label={news?.person.name}
-            announce="status"
-          >
+          <StatusLine className={styles.news} person={news?.person} label={news?.label} announce="status">
             {news?.text}
           </StatusLine>
         </div>

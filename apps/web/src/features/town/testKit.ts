@@ -2,6 +2,7 @@
 import type { CommandResult, GameState } from '@bxvtt/shared/protocol';
 import type { Snapshot } from '@/app/testing/fixtures';
 import type { FakeApi } from '@/app/testing/renderWithTable';
+import type { ServiceKind } from './services';
 
 /** A command outcome that bxapi accepted, with the new game state one revision on. */
 export function accepted(
@@ -224,6 +225,29 @@ export function givePurse(
   const member = snapshot.game?.view.party.find((candidate) => candidate.name === memberName);
   if (!member) throw new Error(`No member named ${memberName}.`);
   (member.inventory as Record<string, unknown>).purse = { pp: 0, gp: 0, ep: 0, sp: 0, cp: 0, ...purse };
+}
+
+/** The commands that need a kind of service in town, as bxapi's catalog has them. */
+const NEEDS_SERVICE: Readonly<Record<string, ServiceKind>> = {
+  purchase_equipment: 'outfitter',
+  sell_treasure: 'treasure_buyer',
+  exchange_coins: 'money_changer',
+  purchase_healing: 'temple',
+  seek_retainers: 'hiring_hall',
+  offer_retainer: 'hiring_hall',
+};
+
+/** Gives the town the author's places, and leaves out the commands of the kinds that it lacks, as the server does. */
+export function offer(snapshot: Snapshot, places: GameState['view']['town_offered_services']): void {
+  const game = snapshot.game;
+  if (!game) throw new Error('No game.');
+  const kinds = [...new Set(places.map((place) => place.kind))];
+  game.view.town_offered_services = places;
+  game.view.town_service_kinds = kinds;
+  game.commands = game.commands.filter(({ command_type }) => {
+    const kind = NEEDS_SERVICE[command_type];
+    return kind === undefined || kinds.includes(kind);
+  });
 }
 
 /** Adds `exchange_coins` to the legal commands, which the recorded town fixtures predate. */

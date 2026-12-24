@@ -94,7 +94,7 @@ export function treasureMoreLabel(
 }
 
 /** The mark on a thing that reads differently from the last time, or that wasn't there before. */
-function NewsBadge({ id }: { id: string }) {
+export function NewsBadge({ id }: { id: string }) {
   const news = usePlaceNews((s) => s.news);
   if (news === null) return null;
   if (news.added.includes(id)) return <Badge tone="accent">New</Badge>;
@@ -107,7 +107,8 @@ interface RowProps {
   action?: ReactNode;
 }
 
-function Row({ icon, children, action }: RowProps) {
+/** A row of a list of things, with its icon and what the party can do about it. */
+export function Row({ icon, children, action }: RowProps) {
   return (
     <li className={styles.sceneRow}>
       <Icon name={icon} size={16} className={styles.sceneRowIcon} />

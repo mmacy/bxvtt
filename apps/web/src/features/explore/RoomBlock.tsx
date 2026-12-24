@@ -19,6 +19,7 @@ import { Badge, PageFoldButton, Parchment, Prose, StageLiveRegion, useScrolls } 
 import { townText } from '@/features/town/services';
 import { useDungeonNames } from './hooks';
 import { playerLevelNames, qualifiedLevelLabel } from './levelNames';
+import { TownPeople } from './TownPeople';
 import { ThingsList, treasureTrapBadge, useThings, type Things } from './SceneThings';
 import styles from './explore.module.css';
 
@@ -116,8 +117,8 @@ function RoomShortcut({ run }: { run: () => void }) {
 
 /**
  * The room at the top of the page column, in every mode: its name, its text on paper, and the things here with a button
- * for each act. In town it has the town's name and text. During an encounter the things stay, with their buttons off
- * except for what the party can do beside calm creatures, and in a battle the text folds to three lines. The texts of a
+ * for each act. In town it has the town's name and text, and the people and places there. During an encounter the things
+ * stay, with their buttons off except for what the party can do beside calm creatures, and in a battle the text folds to three lines. The texts of a
  * dungeon and a level are in the story. While the last round of a fight plays, the block stays as it was before that
  * round.
  *
@@ -177,6 +178,7 @@ export function RoomBlock() {
       : null;
   const fighting = mode === 'battle' || mode === 'tactical';
   const listed = things !== null && things.rows > 0;
+  const inTown = place.key === TOWN_PLACE;
   const hasText = place.text.trim() !== '';
   return (
     <section className={styles.room} aria-labelledby={titleId} data-room="">
@@ -202,7 +204,7 @@ export function RoomBlock() {
         )}
         <PageFoldButton className={styles.roomFold} />
       </header>
-      {(hasText || listed) && (
+      {(hasText || listed || inTown) && (
         <div
           ref={body}
           className={styles.roomBody}
@@ -221,6 +223,7 @@ export function RoomBlock() {
               />
             </Parchment>
           )}
+          {inTown && <TownPeople />}
           {listed && <ThingsList things={things} blocked={blocked} />}
         </div>
       )}
