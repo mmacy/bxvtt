@@ -174,30 +174,6 @@ export function hooksInJournal(commands: readonly RefereeView['command_log'][num
 }
 
 /**
- * Who is left in a `no_referee` game when no player character stands, as the players see it. The server decides it, so
- * a screen works nothing out. A member stands who is neither dead nor turned to stone.
- *
- * - `retainer`: a retainer who isn't deserting stands, and the game goes on.
- * - `companion`: a companion stands, and the game goes on. A companion can't become a player character, and a person can
- *   add a character in town.
- * - `deserters`: only deserting retainers stand. The game is finished, and lost.
- */
-export const LastStanding = z.strictObject({
-  kind: z.enum(['retainer', 'companion', 'deserters']),
-  /** The members of that kind who stand, in marching order. */
-  member_ids: z.array(MemberId),
-  /**
-   * The retainers whom `promote_retainer` makes player characters now, as the game service says. It accepts that only in
-   * town and while exploring, and only for a retainer whose employer is dead, so a retainer whose employer is turned to
-   * stone isn't here. In a fight it states nothing about any retainer, so an empty list there doesn't say whether one can
-   * take over when the fight ends.
-   */
-  may_play_on: z.array(MemberId),
-});
-/** Who is left in a `no_referee` game when no player character stands. */
-export type LastStanding = z.infer<typeof LastStanding>;
-
-/**
  * A door that didn't open when the party tried it, in a `no_referee` game. The mark says what bxapi's refusal said, so
  * a door with no mark can be stuck or locked too.
  */
@@ -289,10 +265,12 @@ export const GameState = z.object({
    */
   max_party_size: z.number().int().positive().nullable().optional(),
   /**
-   * Who is left when no player character stands, or `null` while one does and when nobody is left at all. Only in a
-   * `no_referee` game.
+   * The members who stand when no player character does, in marching order: the retainers and the companions who are
+   * neither dead nor turned to stone. They take orders, and the game goes on. The view's `promote_rejections` says who
+   * can take over, and states nothing in a fight. `null` while a player character stands and when nobody does. Only in
+   * a `no_referee` game.
    */
-  last_standing: LastStanding.nullable().optional(),
+  last_standing: z.array(MemberId).nullable().optional(),
   /**
    * The doors that wouldn't open for the party. A mark stays until the door opens, and a `locked` mark until somebody
    * unlocks the door. A restored save has the marks it was made with. Only in a `no_referee` game.

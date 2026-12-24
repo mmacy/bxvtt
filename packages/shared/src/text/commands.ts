@@ -563,7 +563,7 @@ export const COMMAND_INFO: Record<string, CommandInfo> = {
     'Promote a retainer',
     'Promote',
     'promote a retainer',
-    'Make the retainer of a dead employer a player character.',
+    'Make the retainer of a dead employer a player character, or any standing retainer or companion while no player character stands.',
   ),
   take_control: play(
     'Hand over a companion',

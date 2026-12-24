@@ -1,5 +1,5 @@
 import type { MemberView, PlayerView } from '@bxvtt/shared/bxapi';
-import type { GameResult, LastStanding, PartyMemberSummary } from '@bxvtt/shared/protocol';
+import type { GameResult, PartyMemberSummary } from '@bxvtt/shared/protocol';
 
 /** What the server keeps of a game with no referee, so that listing a person's games reads none of them from bxapi. */
 export interface GameProgress {
@@ -18,48 +18,22 @@ function stands(member: { conditions: readonly string[] }): boolean {
 }
 
 /**
- * Who is left when no player character stands. The engine ends the game in none of these cases, and its list of legal
- * commands can't tell them apart, so the server reads the party in the player view.
+ * Who is left when no player character stands. The game goes on while anybody does.
  *
  * @param view - The player view.
- * @returns Who is left, or `null` while a player character stands and when nobody does.
+ * @returns The retainers and the companions who stand, in marching order, or `null` while a player character stands and
+ *   when nobody does.
  */
-export function lastStanding(view: PlayerView): LastStanding | null {
-  const standing = view.party.filter(stands);
-  if (standing.some((member) => member.kind === 'player_character')) return null;
-  const retainers = standing.filter((member) => member.kind === 'retainer');
-  const loyal = retainers.filter((member) => member.retainer?.deserting !== true);
-  if (loyal.length > 0) {
-    return {
-      kind: 'retainer',
-      member_ids: loyal.map((member) => member.id),
-      // bxapi lists a member with no reasons when it accepts the promotion now, and lists nobody in a fight.
-      may_play_on: loyal
-        .filter((member) => view.promote_rejections[member.id]?.length === 0)
-        .map((member) => member.id),
-    };
-  }
-  const companions = [
-    ...standing.filter((member) => member.kind === 'companion'),
-    ...view.companions.filter(stands),
-  ];
-  if (companions.length > 0) {
-    return { kind: 'companion', member_ids: companions.map((member) => member.id), may_play_on: [] };
-  }
-  if (retainers.length === 0) return null;
-  return { kind: 'deserters', member_ids: retainers.map((member) => member.id), may_play_on: [] };
+export function lastStanding(view: PlayerView): string[] | null {
+  if (view.party.some((member) => member.kind === 'player_character' && stands(member))) return null;
+  const standing = new Set([...view.party, ...view.companions].filter(stands).map((member) => member.id));
+  return standing.size === 0 ? null : view.marching_order.filter((id) => standing.has(id));
 }
 
-/**
- * How a game finished, or `null` while it goes on.
- *
- * @param mode - The session's mode.
- * @param view - The player view.
- */
-export function gameResult(mode: string, view: PlayerView): GameResult | null {
+/** How a game finished, from the session's mode, or `null` while it goes on. */
+export function gameResult(mode: string): GameResult | null {
   if (mode === 'victory') return 'won';
-  if (mode === 'game_over' || lastStanding(view)?.kind === 'deserters') return 'lost';
-  return null;
+  return mode === 'game_over' ? 'lost' : null;
 }
 
 /** The name of the place where the party is. */
@@ -81,8 +55,8 @@ function summaryOf(member: MemberView): PartyMemberSummary {
 }
 
 /**
- * Describes where a game stands. A finished game stays finished, with the date it finished, because only a restore takes
- * it back into play, and a restore starts a new record.
+ * Describes where a game stands. A finished game keeps the date it finished, and only a restore, which starts a new
+ * record, takes it back into play.
  *
  * @param mode - The session's mode.
  * @param view - The player view.
@@ -95,8 +69,8 @@ export function gameProgress(
   before: GameProgress | undefined,
   at: string,
 ): GameProgress {
-  const result = gameResult(mode, view);
-  const finished = before?.finished ?? (result === null ? undefined : { result, at });
+  const result = gameResult(mode);
+  const finished = result === null ? undefined : (before?.finished ?? { result, at });
   return {
     place: placeOf(view),
     clock_rounds: view.clock_rounds,
