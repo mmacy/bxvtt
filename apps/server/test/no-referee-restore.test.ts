@@ -7,7 +7,7 @@ import type { Command, RestoreQuestion, RestoreQuestionEnd, SaveEntry } from '@b
 import { LIMITS } from '@bxvtt/shared/protocol';
 import { BxapiProblem, BxapiUnreachable } from '../src/bxapi';
 import type { TestServer, TestUser } from './helpers';
-import { createCharacter, createTable, createUser, startServer, waitFor } from './helpers';
+import { addNewCharacter, createCharacter, createTable, createUser, startServer, waitFor } from './helpers';
 import { clock, pass, Tab, tabs } from './tabs';
 
 const BARROW = 'builtin-barrow';
@@ -806,80 +806,64 @@ describe('who plays whom after a restore', () => {
     expect(await players(id)).toEqual({ Wren: alice.id, Odo: bob.id });
   });
 
-  it('leaves out a ready-made character who joined later, until that moment is restored', async () => {
+  it('leaves out a character who joined later, until that moment is restored', async () => {
     const { id, save } = await pair();
     await alice.client.askToRestore(id, save.id);
-    const joined = await alice.client.rollGameMember(id, { seed: 5 });
-    const rolled = joined.game.view.party.at(-1);
-    const entry = (await alice.client.getTable(id)).roster.find((each) => each.name === rolled?.name);
+    await addNewCharacter(alice, id, 'Una');
     await alice.client.askToRestore(id, save.id);
-    expect(Object.keys(await players(id))).toEqual(['Wren', 'Odo']);
+    expect(await seats(id)).toEqual({ Wren: alice.id, Odo: bob.id });
     // Before the restore, the server saved the party with the character in it.
     const [safety] = await automatic(id);
-    const { game } = await alice.client.askToRestore(id, safety?.id ?? '');
-    expect(game?.view.party.map((member) => member.name)).toContain(rolled?.name);
-    const back = (await alice.client.getTable(id)).roster.find((each) => each.name === rolled?.name);
-    expect(back).toMatchObject({
-      character_id: entry?.character_id,
-      member_id: rolled?.id,
-      owner_user_id: alice.id,
-      ready_made: true,
-    });
-    await alice.client.getCharacter(entry?.character_id ?? '');
+    await alice.client.askToRestore(id, safety?.id ?? '');
+    expect(await seats(id)).toEqual({ Wren: alice.id, Odo: bob.id, Una: alice.id });
   });
 
-  it('brings back a ready-made character who was replaced after the save', async () => {
-    const { id, save: town } = await pair();
-    await alice.client.askToRestore(id, town.id);
-    const first = (await alice.client.rollGameMember(id, { seed: 5 })).game.view.party.at(-1);
-    const save = await alice.client.createSave(id, 'With the first');
-    await alice.client.removeGameMember(id, first?.id ?? '', null);
-    const old = (await alice.client.getTable(id)).roster.find((each) => each.name === first?.name);
-    await alice.client.removeFromRoster(id, old?.id ?? '');
-    const second = (await alice.client.rollGameMember(id, { seed: 9 })).game.view.party.at(-1);
+  /** A game that Alice alone is in, in town, with Wren and a ready-made character, and the ready-made one's entry. */
+  const withReadyMade = async () => {
+    const { id } = await alice.client.createTable({ kind: 'no_referee', adventure_id: BARROW });
+    await alice.client.addToRoster(id, wrenId);
+    await alice.client.rollParty(id, { count: 1, seed: 5 });
+    await alice.client.startGame(id, { adventure_id: BARROW, seed: 1 });
+    const entry = (await alice.client.getTable(id)).roster.find((each) => each.ready_made === true);
+    if (entry === undefined) throw new Error('No ready-made character is on the roster.');
+    /** Leaves them in town, and takes them off the roster. */
+    const lose = async () => {
+      const left = await alice.client.sendCommand(id, { command_type: 'leave_behind', character_id: ODO });
+      expect(left.rejections).toEqual([]);
+      await alice.client.removeFromRoster(id, entry.id);
+    };
+    return { id, entry, lose };
+  };
+
+  it('brings back a ready-made character who left after the save', async () => {
+    const { id, entry, lose } = await withReadyMade();
+    const save = await alice.client.createSave(id, 'With them');
+    await lose();
+    expect(Object.keys(await players(id))).toEqual(['Wren']);
     await alice.client.askToRestore(id, save.id);
     const { roster } = await alice.client.getTable(id);
-    expect(roster.map((each) => each.name).sort()).toEqual(['Odo', 'Wren', first?.name ?? ''].sort());
-    expect(roster.map((each) => each.name)).not.toContain(second?.name);
-    expect(roster.find((each) => each.name === first?.name)).toMatchObject({
-      character_id: old?.character_id,
-      member_id: first?.id,
+    expect(roster.find((each) => each.name === entry.name)).toMatchObject({
+      character_id: entry.character_id,
+      member_id: ODO,
       left_game: false,
     });
-    await alice.client.getCharacter(old?.character_id ?? '');
+    await alice.client.getCharacter(entry.character_id);
     // The characters that only saves held go with the game.
     await alice.client.deleteTable(id);
     expect(server.server.ctx.db.all('SELECT id FROM characters WHERE table_id = ?', id)).toEqual([]);
   });
 
   it('deletes a ready-made character with the last save that has it', async () => {
-    const { id } = await pair();
-    await alice.client.askToRestore(id, (await alice.client.listSaves(id)).items.at(-1)?.id ?? '');
-    const rolled = (await alice.client.rollGameMember(id, { seed: 5 })).game.view.party.at(-1);
-    const entry = (await alice.client.getTable(id)).roster.find((each) => each.name === rolled?.name);
-    const kept = () =>
-      server.server.ctx.db.get('SELECT id FROM characters WHERE id = ?', entry?.character_id ?? '');
+    const { id, entry, lose } = await withReadyMade();
+    const kept = () => server.server.ctx.db.get('SELECT id FROM characters WHERE id = ?', entry.character_id);
     const save = await alice.client.createSave(id, 'With them');
     const other = await alice.client.createSave(id, 'With them too');
     // A save that goes leaves alone a character that is still in the game.
     await alice.client.deleteSave(id, other.id);
     expect(kept()).toBeDefined();
-    await alice.client.removeGameMember(id, rolled?.id ?? '', null);
-    await alice.client.removeFromRoster(id, entry?.id ?? '');
+    await lose();
     expect(kept()).toBeDefined();
     await alice.client.deleteSave(id, save.id);
     expect(kept()).toBeUndefined();
-  });
-
-  it('lets a person bring their own character again who joined after the save', async () => {
-    const { id, save } = await pair();
-    await alice.client.askToRestore(id, save.id);
-    const una = await createCharacter(alice, 'Una', 'fighter', 30, id);
-    const joined = await alice.client.addGameMember(id, una.id);
-    await alice.client.setSeat(id, joined.game.view.party.at(-1)?.id ?? '', bob.id);
-    await alice.client.askToRestore(id, save.id);
-    expect(await players(id)).toEqual({ Wren: alice.id, Odo: bob.id, Una: alice.id });
-    expect((await alice.client.addGameMember(id, una.id)).accepted).toBe(true);
-    expect(await seats(id)).toMatchObject({ Una: alice.id });
   });
 });

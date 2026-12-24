@@ -1,3 +1,4 @@
+import type { RecruitView } from '@bxvtt/shared/bxapi';
 import { BxvttProblemError } from '@bxvtt/shared/client';
 import type { CommandResult, GameState } from '@bxvtt/shared/protocol';
 import { describeRejection } from '@bxvtt/shared/text';
@@ -192,6 +193,19 @@ function Controls() {
       >
         Open the east door
       </button>
+      <button
+        type="button"
+        onClick={() =>
+          void send({
+            command_type: 'enrol_recruit',
+            name: 'Una',
+            class_id: 'fighter',
+            alignment: 'neutral',
+          }).then(record('enrol'))
+        }
+      >
+        Add Una
+      </button>
       <output aria-label="pending">{pendingType ?? 'none'}</output>
       <ol aria-label="log">
         {log.map((line, index) => (
@@ -302,6 +316,38 @@ describe('useSendCommand while a command is on its way', () => {
     );
     expect(sentTypes(api)).toEqual(['move_party']);
     expect(notifications()).toMatch(/because the situation changed/);
+  });
+
+  it("drops a new character when a friend's roll replaced the scores they were for", async () => {
+    const snapshot = fixtureSnapshot('town', 'player');
+    const game = snapshot.game as GameState;
+    const waiting = (str: number) => ({
+      ...game.view,
+      town_recruit: { ability_rolls: { scores: { str } }, classes: [] } as unknown as RecruitView,
+    });
+    game.commands = [
+      ...game.commands,
+      {
+        ...game.commands[0],
+        command_type: 'enrol_recruit',
+        kind: 'play',
+        class: 'party',
+        member_field: null,
+      },
+    ] as GameState['commands'];
+    game.view = waiting(9);
+    snapshot.table = { ...snapshot.table, kind: 'no_referee' };
+    const { api, user } = renderWithTable(<Controls />, { snapshot });
+    const rest = deferred<CommandResult>();
+    api.sendCommand.mockReturnValueOnce(rest.promise);
+    await user.click(screen.getByRole('button', { name: 'Rest' }));
+    await user.click(screen.getByRole('button', { name: 'Add Una' }));
+    const after = { ...game, revision: game.revision + 1, view: waiting(16) };
+    await act(async () => rest.resolve({ ...outcome(game, true), game: after, revision: after.revision }));
+    await waitFor(() =>
+      expect(screen.getByRole('list', { name: 'log' })).toHaveTextContent('enrol: skipped stale'),
+    );
+    expect(sentTypes(api)).toEqual(['rest']);
   });
 
   it('drops a waiting action that names a direction once the party has moved', async () => {

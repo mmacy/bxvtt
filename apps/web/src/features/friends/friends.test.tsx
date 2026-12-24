@@ -576,25 +576,12 @@ describe('who plays a character', () => {
     expect(api.setSeat).toHaveBeenCalledWith(snapshot.table.id, OSRIC, me);
   });
 
-  it('offers a person with no character three ways to add one in town, and says when anywhere else', async () => {
+  it('offers a person with no character a new one in town, and says when anywhere else', () => {
     const town = game('town');
     seats(town.snapshot, () => town.ruth);
-    const api = createFakeApi();
-    api.listCharacters.mockResolvedValue({ items: [] });
-    const { user, unmount } = play(town.snapshot, { api });
+    const { unmount } = play(town.snapshot);
     expect(screen.getByText('You have no character in the party.')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Add a character' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Add a character' });
-    expect(within(dialog).getByRole('button', { name: 'Make a character' })).toBeInTheDocument();
-    api.rollGameMember.mockResolvedValue({
-      accepted: true,
-      rejections: [],
-      events: [],
-      messages: [],
-      game: town.snapshot.game,
-    } as never);
-    await user.click(within(dialog).getByRole('button', { name: 'Roll a character' }));
-    expect(api.rollGameMember).toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Add a character' })).toBeInTheDocument();
     unmount();
 
     const dungeon = game();

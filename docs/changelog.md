@@ -25,9 +25,15 @@ This version needs `bxapi` 0.25.0 or later, which runs `osrlib` 2.38.0 or later.
 ### Added
 
 - **Size and credits of an adventure (`@bxvtt/web`, `@bxvtt/server`):** The home page, the adventure's page, and the invite page say whether an adventure is small, medium, or large. The adventure's page and the invite page also show the file's credit, what it's based on, its licence, and its version. The two sample adventures state their credit and version.
+- **Things in a room can have several uses, with prices (`@bxvtt/web`, `@bxvtt/server`):** A thing with several uses, such as a ferryman, has a **Use** menu in the room's list, and a thing with one use has its button as before. A use shows what it costs in coins and items, and one that the party can't pay for is unavailable, with the reason. When only some of the characters you give orders to can do it, you choose who does. A use that appears during play is marked **New**. See [Use a lever, a shrine, or a ferryman](playing/dungeon-exploration.md#use-a-lever-a-shrine-or-a-ferryman).
 
 ### Changed
 
+- **New characters come from the town in a game with no referee (`@bxvtt/web`, `@bxvtt/server`):** **Add a character** rolls ability scores, and then you choose a name, a class, and an alignment. The character arrives with coin and no gear, and each roll takes time in the game. Before, you could add a ready-made character or a character you had made earlier. You can still do both before the adventure begins.
+- **Leave in town replaces Retire and Remove from party in a game with no referee (`@bxvtt/web`, `@bxvtt/server`):** It's in the menu on a character's sheet while the party is in town. The character leaves for good with everything they carry, except what the party still needs. You no longer choose who takes the belongings, and a dead character stays in the party until it's in town.
+- **Calm monsters don't stop you from using what's in the room (`@bxvtt/web`):** During an encounter with calm monsters, the levers and other things in the room keep their buttons. With other monsters there, each button is unavailable, with a reason such as "The goblins are here."
+- **A long menu item wraps (`@bxvtt/web`):** Before, the end of a long label was cut off.
+- **The room's list replaces Use something here (`@bxvtt/web`):** The **More** menu no longer has the form.
 - **A retainer can take over for an employer turned to stone (`@bxvtt/web`, `@bxvtt/server`):** Before, the employer had to be dead.
 - **The party pays for equipment (`@bxvtt/web`):** The buyer pays first, and then the rest of the party in marching order. The feed says who paid. The outfitter refuses a purchase only when the whole party doesn't have the coins, so it no longer offers **Give coins**.
 - **Your characters' things stay yours in a game with friends and no referee (`@bxvtt/web`, `@bxvtt/server`):** Anyone who could act for the party could sell every gem and piece of jewellery, give a whole treasure to any member, and have any caster hold a door shut during a flight. Now each of these needs someone who gives that member's orders. Friends can still do it for a person who is away.
@@ -38,9 +44,15 @@ This version needs `bxapi` 0.25.0 or later, which runs `osrlib` 2.38.0 or later.
   - **Players' copies of events:** `redactEvent` also empties `use_id`, `modifier_id`, and, for a companion whose sheet is hidden, `manual`.
   - **The rule `referee`:** A new game with no referee has `absent`, and every other game has `present`, including a game with no referee that began on an earlier version. Read a table's `kind` to learn whether it has a referee. A request to change the rule in a game with no referee gets 403 `referee_required`.
   - **Who gives orders:** `orderSeat` reads `ordered_by` from the player view. In a game with no referee, `take_treasure`, `evade`, and `use_feature` in `GameState.commands` have a `member_field`, and `sell_treasure` needs the orders of every member who carries the goods. `commandOrders`, `rulingOnMember`, and `rulingOnCommand` in `@bxvtt/shared/protocol` have the rules.
+  - **Members in a game with no referee:** Send `roll_recruit`, `enrol_recruit`, and `leave_behind` as commands. `POST /api/tables/{table_id}/game/members` and `POST /api/tables/{table_id}/game/members/{member_id}/remove` answer 403 `referee_required` there, and `POST /api/tables/{table_id}/roster` answers 409 `game_active` during the game. The route `POST /api/tables/{table_id}/game/members/roll`, `RollMemberRequest`, `BxvttClient.rollGameMember`, the problem reason `follower`, and the problem field `member_kind` are gone.
+  - **Uses of a feature:** Send the `use:` handle of the use in `use_id` with `use_feature`. The server refuses any other `use_id` from a player with `exploration.feature.use_unknown`. `featureUseLabel` in `@bxvtt/shared/text` words a use and its price.
   - **Orders to talk and search:** In a game with no referee, `parley` and `search` in `GameState.commands` have the class `member`, and the server refuses them from anyone who doesn't give the member's orders. `askOrder` and `answerOrder` in `@bxvtt/shared/client` ask that member's player. The `order_questions` message and the snapshot field of the same name have the open questions.
   - **Size and credits:** `PlayableAdventure` and `InvitedAdventure` have `size`, `author`, `based_on`, `license_notice`, and `document_version`.
   - **The start hour:** `clockStartHour` is gone from `@bxvtt/shared/text`. Read `start_hour` from the player view.
+
+### Fixed
+
+- **The room's card on a phone holds still (`@bxvtt/web`):** With a long list of things in the room, the card jumped between two layouts and its buttons were hard to press.
 
 ## [0.25.0] - 2026-12-23
 

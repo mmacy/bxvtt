@@ -68,7 +68,7 @@ export function WaitingToJoin({ party, mode, onPlayAs }: WaitingToJoinProps) {
   const [refusal, setRefusal] = useState<{ name: string; sentence: string } | null>(null);
 
   if (table === null || mode === null) return <div ref={rescue} className={styles.host} />;
-  // In a game with no referee nobody waits for one, and **Add a character** in town brings back a character who left.
+  // In a game with no referee nobody waits for one, and a character who left the party doesn't come back.
   const roster = table.kind === 'no_referee' ? [] : table.roster;
   const waiting = waitingEntries(roster);
   const left = leftEntries(roster);

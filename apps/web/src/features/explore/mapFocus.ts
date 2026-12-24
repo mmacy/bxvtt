@@ -6,6 +6,20 @@ export function mapCanvas(): HTMLElement | null {
 }
 
 /**
+ * Moves focus to the map after an act from the page, as the action bar does after its own. A menu gives focus back to its
+ * button as it goes, so this waits until it has, and a dialog that the act opened keeps focus.
+ */
+export function focusMapAfterAct(tries = 0): void {
+  requestAnimationFrame(() => {
+    if (tries < 60 && document.querySelector('[role="menu"]') !== null) return focusMapAfterAct(tries + 1);
+    setTimeout(() => {
+      if (document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"]') === null)
+        mapCanvas()?.focus({ preventScroll: true });
+    });
+  });
+}
+
+/**
  * Moves focus to the map when the control that had it goes away, such as **Take** once the treasure is empty. The browser
  * drops focus on the page body instead.
  *
