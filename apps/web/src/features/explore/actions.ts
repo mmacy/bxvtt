@@ -15,7 +15,6 @@ import {
   itemPhrase,
   joinList,
   resolveItemNoun,
-  restKindLabel,
   searchKindLabel,
   type TextContext,
 } from '@bxvtt/shared/text';
@@ -29,6 +28,7 @@ import {
 } from '@/app';
 import { doorTrapState, type Direction } from '@/map';
 import type { IconName, MenuEntry } from '@/ui';
+import { useRestUi } from '@/features/rest/restUi';
 import type { ExploreSendOptions } from './useExploreSend';
 import type { DoorLore } from './lore';
 import { carriedLights, hasThiefSkill, livingMembers, oilOnCell, partyLight } from './party';
@@ -421,14 +421,10 @@ export function searchEntries(ctx: ActionContext): MenuEntry[] {
   });
 }
 
-/** The rest actions: a turn, a night, or a day. */
+/** Resting, which opens the card that says what each rest will do. */
 export function restEntries(ctx: ActionContext): MenuEntry[] {
   if (!ctx.can('rest')) return [];
-  return (['turn', 'night', 'day'] as const).map((kind) => ({
-    label: `Rest for ${restKindLabel(kind).toLowerCase()}`,
-    icon: kind === 'turn' ? ('hourglass' as const) : ('rest' as const),
-    onSelect: () => ctx.run({ command_type: 'rest', kind }),
-  }));
+  return [{ label: 'Rest', icon: 'rest', onSelect: () => useRestUi.getState().show('rest') }];
 }
 
 /** Light and put out torches and lanterns. */

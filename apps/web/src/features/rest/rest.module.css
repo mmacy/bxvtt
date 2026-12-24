@@ -1,0 +1,117 @@
+.card {
+  display: grid;
+  width: 100%;
+  /* The map's bar takes 76 px of the stage above the card. The stage is the size container. */
+  max-height: calc(100cqh - 76px - 2 * var(--space-3));
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-3);
+}
+
+.panel {
+  overflow-y: auto;
+}
+
+/* The card takes focus from a click, and its heading from script. Nobody operates either, so neither shows a ring. */
+.card:focus-visible,
+.panel h2:focus-visible {
+  outline: none;
+}
+
+.body,
+.facts,
+.rows,
+.members {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.body {
+  gap: var(--space-4);
+}
+
+.length,
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+}
+
+/* The number field comes and goes beside the choices, so the row keeps its height. */
+.length {
+  min-height: var(--control-sm);
+}
+
+.actions {
+  justify-content: space-between;
+}
+
+.facts,
+.members {
+  gap: var(--space-2);
+}
+
+.rows {
+  gap: var(--space-1);
+  margin: 0;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: var(--space-12) minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+.row dt {
+  color: var(--color-text-muted);
+}
+
+.row dd {
+  margin: 0;
+  color: var(--color-text-strong);
+}
+
+.note {
+  margin: 0;
+  color: var(--color-text);
+}
+
+.members {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.member {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.memberText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: var(--leading-snug);
+}
+
+.memberName {
+  overflow: hidden;
+  color: var(--color-text-strong);
+  font-weight: var(--weight-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.memberMeta {
+  color: var(--color-text-subtle);
+  font-size: var(--text-sm);
+}
+
+/* On a phone (breakpoints.phone in tokens.ts) the card takes the top of the stage, over the map's bar. */
+@media (max-width: 639px) {
+  .card {
+    max-height: calc(100cqh - 2 * var(--space-3));
+  }
+}

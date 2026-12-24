@@ -22,7 +22,6 @@ import {
 } from '@/app';
 import { toast } from '@/ui';
 import { useMapFeedback } from '@/features/explore';
-import { useStoryShown } from '@/features/feed';
 import { townPlaceText } from '@/features/friends/words';
 import { eventsOf, waitingToSettle } from './hiring';
 import { memberStatus } from './members';
@@ -198,7 +197,7 @@ export interface TownServices {
   hire: boolean;
   leave: boolean;
   /** Why each service is unavailable, or `null` while it is available. */
-  reasons: Record<ServiceSection | 'leave', string | null>;
+  reasons: Record<ServiceSection | 'rest' | 'leave', string | null>;
 }
 
 /**
@@ -347,24 +346,6 @@ export function useTellReason(): (reason: string | null) => void {
       else toast.warning(reason, { id: 'town-refused' });
     },
     [noReferee, say],
-  );
-}
-
-/**
- * Tells the viewer what a rest did while the story, which says it too, is out of sight, as it is on a phone: in the line
- * beside the actions in a game with no referee, and in a toast at a table with one.
- */
-export function useTellOutcome(): (outcome: string | null) => void {
-  const noReferee = useNoReferee();
-  const storyShown = useStoryShown();
-  const say = useMapFeedback((s) => s.say);
-  return useCallback(
-    (outcome) => {
-      if (outcome === null || storyShown) return;
-      if (noReferee) say(outcome, 'info');
-      else toast.info(outcome, { id: 'town-outcome' });
-    },
-    [noReferee, storyShown, say],
   );
 }
 

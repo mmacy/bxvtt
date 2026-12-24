@@ -75,7 +75,6 @@ const UNNAMED: Readonly<Record<TownPlaceActivity['place'], string | null>> = {
   outfitter: 'the outfitter',
   temple: 'the temple',
   treasure: 'a shop',
-  rest: 'the inn',
   retainers: null,
 };
 

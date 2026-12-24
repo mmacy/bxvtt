@@ -9,6 +9,7 @@ import { SCREENS_DIR } from './support/env';
 import { expect, test, type Crew } from './support/fixtures';
 import { battleBoard, declarationRow, declareSuggested, declaring } from './support/combat';
 import { ADVENTURES, enterDungeon, openTable, send, setupTable, openStory } from './support/table';
+import { restCard } from './support/map';
 
 /** Ruth referees, and Sam plays Flarg (a fighter) and Mazpar (a magic-user who knows Sleep). */
 async function setup(crew: Crew) {
@@ -77,10 +78,7 @@ test.describe('a new caster', () => {
     await expect(warning).toBeVisible({ timeout: 20_000 });
     await page.screenshot({ path: `${SCREENS_DIR}/caster-town-warning.png` });
     await page.getByRole('button', { name: 'Rest', exact: true }).click();
-    await page.getByRole('menuitem', { name: 'Rest for a night' }).click();
-    const confirm = page.getByRole('alertdialog');
-    if (await confirm.isVisible().catch(() => false))
-      await confirm.getByRole('button', { name: /rest/i }).click();
+    await restCard(page).getByRole('button', { name: 'Rest' }).click();
 
     // After the rest, the town points at her spells.
     await expect(page.getByText('Mazpar can prepare spells.').first()).toBeVisible();

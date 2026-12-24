@@ -15,6 +15,7 @@ import {
   partyActions,
   partyPosition,
   scenePanel,
+  restCard,
 } from './support/map';
 
 const PHONE = { viewport: { width: 390, height: 844 } };
@@ -88,7 +89,7 @@ test('the line says what a rest in town did', async ({ crew }) => {
   const { tableId } = await startGameWithNoReferee({ starter: wren });
   await openGame(page, tableId);
   await partyActions(page).getByRole('button', { name: 'Rest' }).click();
-  await page.getByRole('menuitem', { name: 'Rest for a night' }).click();
+  await restCard(page).getByRole('button', { name: 'Rest' }).click();
   await expect(page.locator('[data-status-line]')).toHaveText(/^The party rests/);
 });
 

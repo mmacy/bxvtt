@@ -36,7 +36,6 @@ const PAGE_TITLE: Record<ServiceSection, string> = {
   outfitter: KINDS.outfitter.title,
   treasure: KINDS.treasure_buyer.title,
   temple: KINDS.temple.title,
-  rest: 'Inn',
   // The party can pay and dismiss its retainers in a town where nobody is for hire.
   retainers: 'Retainers',
 };

@@ -75,7 +75,7 @@ describe('LastStanding', () => {
   });
 
   it('shows once on the town square and on each of its pages', () => {
-    for (const section of ['square', 'outfitter', 'temple', 'treasure', 'rest', 'retainers'] as const) {
+    for (const section of ['square', 'outfitter', 'temple', 'treasure', 'retainers'] as const) {
       const snapshot = only('Hild', 'town', 'player');
       // The helper makes everyone a player character, so this puts Hild’s terms back.
       const hild = snapshot.game?.view.party.find((member) => member.id === HILD);
