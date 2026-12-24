@@ -3,6 +3,7 @@ import { BxvttProblemError } from '@bxvtt/shared/client';
 import type { Command, GameState, StoredCharacter } from '@bxvtt/shared/protocol';
 import type { TestServer, TestUser } from './helpers';
 import {
+  addNewCharacter,
   BXAPI_URL,
   connect,
   createCharacter,
@@ -90,6 +91,9 @@ const begin = async (seed = SEED): Promise<Game> => {
 
 const send = (user: TestUser, id: string, command: Record<string, unknown>) =>
   user.client.sendCommand(id, command as never);
+
+/** The command that leaves a member in town. */
+const leave = (character_id: string) => ({ command_type: 'leave_behind', character_id });
 
 /** Sends a command that has to be accepted. */
 const must = async (user: TestUser, id: string, command: Record<string, unknown>): Promise<GameState> => {
@@ -285,26 +289,11 @@ const BEFORE: Row[] = [
     'ok',
     none,
   ],
-  [
-    'rolls a character into a game that has not begun',
-    (user, { id }) => user.client.rollGameMember(id),
-    "The adventure hasn't begun.",
-    "The adventure hasn't begun.",
-    "The adventure hasn't begun.",
-    none,
-  ],
   ['leaves', (user, { id }) => user.client.leaveTable(id), 'ok', 'ok', 'ok', none],
 ];
 
 const DURING: Row[] = [
-  [
-    'rolls a character for themselves',
-    (user, { id }) => user.client.rollGameMember(id),
-    'ok',
-    'ok',
-    'ok',
-    none,
-  ],
+  ['adds a new character', (user, { id }) => addNewCharacter(user, id, 'Una'), 'ok', 'ok', 'ok', none],
   [
     'rolls a party as before the start',
     (user, { id }) => user.client.rollParty(id),
@@ -365,12 +354,21 @@ const DURING: Row[] = [
     ALICE,
     none,
   ],
+  ['leaves Wren in town', (user, { id }) => must(user, id, leave(WREN)), 'ok', ALICE, ALICE, none],
   [
-    'takes Wren out of the party',
+    'takes Wren out of the party as a referee does',
     (user, { id }) => user.client.removeGameMember(id, WREN, null),
-    'ok',
-    ALICE,
-    ALICE,
+    'referee_required',
+    'referee_required',
+    'referee_required',
+    none,
+  ],
+  [
+    'puts a stored character on the roster',
+    (user, { id }) => user.client.addToRoster(id, wren.id),
+    'The adventure has begun.',
+    'The adventure has begun.',
+    'The adventure has begun.',
     none,
   ],
   [
@@ -492,11 +490,11 @@ const DURING: Row[] = [
     none,
   ],
   [
-    "brings another person's character",
-    (user, { id }) => user.client.addGameMember(id, (user === bob ? wren : odo).id),
-    none,
-    none,
-    none,
+    'brings a stored character as a referee does',
+    (user, { id }) => user.client.addGameMember(id, wren.id),
+    'referee_required',
+    'referee_required',
+    'referee_required',
     none,
   ],
   [
@@ -665,7 +663,7 @@ describe.each(KINDS)('a character with no player in %s', (_kind, referee) => {
   it('can leave the party in town, whoever sends it', async () => {
     const { id } = await begin();
     await bob.client.leaveTable(id);
-    expect((await cass.client.removeGameMember(id, ODO, null)).accepted).toBe(true);
+    await must(cass, id, leave(ODO));
   });
 });
 
@@ -695,9 +693,11 @@ describe.each(KINDS)('a retainer in %s', (_kind, referee) => {
     expect(await refusal(send(bob, id, unequip(retainer)))).toBe(
       `${name} takes orders from Wren, and Alice plays Wren.`,
     );
-    expect(await refusal(alice.client.removeGameMember(id, retainer, null))).toBe(
-      `${name} is a retainer. Dismiss them in town.`,
-    );
+    // The game service lets only a dead retainer stay in town. A living one is dismissed.
+    const { game } = await send(alice, id, leave(retainer));
+    expect(game.view.town_leave_behind_rejections[retainer]).toMatchObject([
+      { code: 'party.leave_behind.still_standing', params: { kind: 'retainer' } },
+    ]);
     // A retainer has no seat to give.
     expect((await outcome(alice.client.setSeat(id, retainer, bob.id))).code).toBe('not_found');
     await alice.client.setSeat(id, WREN, cass.id);
@@ -1040,18 +1040,6 @@ describe('a character that changes hands', () => {
     expect(await refusal(cass.client.removeFromRoster(id, entry))).toBe('The adventure has begun.');
     await cass.client.setSeat(id, ODO, cass.id);
     expect(await refusal(bob.client.setSeat(id, ODO, bob.id))).toBe('Cass plays Odo.');
-  });
-
-  it('goes back to the person who made it when they bring it into the game again', async () => {
-    const { id } = await begin();
-    await alice.client.setSeat(id, WREN, cass.id);
-    expect((await outcome(alice.client.addGameMember(id, wren.id))).code).toBe('duplicate_character');
-    await cass.client.removeGameMember(id, WREN, null);
-    const { game } = await alice.client.addGameMember(id, wren.id);
-    expect(game.seats.map((seat) => [seat.name, seat.user_id])).toEqual([
-      ['Odo', bob.id],
-      ['Wren', alice.id],
-    ]);
   });
 });
 

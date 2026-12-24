@@ -1,15 +1,5 @@
 import { z } from 'zod';
-import {
-  CharacterId,
-  GameNumber,
-  LIMITS,
-  Role,
-  TableId,
-  Timestamp,
-  UserColor,
-  UserId,
-  displayString,
-} from './common';
+import { CharacterId, LIMITS, Role, TableId, Timestamp, UserColor, UserId, displayString } from './common';
 import type { Ruleset } from './rulesets';
 import { AbilityScoreRerolls, CreationRules, RulesetPatch } from './rulesets';
 
@@ -478,17 +468,3 @@ export const RollAgainRequest = z.strictObject({
 });
 /** Body of `POST /api/tables/{table_id}/roster/roll-again`. */
 export type RollAgainRequest = z.infer<typeof RollAgainRequest>;
-
-/**
- * Body of `POST /api/tables/{table_id}/game/members/roll`: make one ready-made character and add it to a `no_referee`
- * game in town, played by the caller. Pass the `revision` of the state the caller acted on as `expected_revision`, so a
- * second click adds no second character.
- */
-export const RollMemberRequest = z.strictObject({
-  expected_revision: z.number().int().min(0).optional(),
-  /** The game that the order is for (see {@link GameNumber}). */
-  game_number: GameNumber.optional(),
-  seed: Seed,
-});
-/** Body of `POST /api/tables/{table_id}/game/members/roll`. */
-export type RollMemberRequest = z.infer<typeof RollMemberRequest>;

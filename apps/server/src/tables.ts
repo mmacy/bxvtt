@@ -1379,6 +1379,8 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
     tables.requireMember(tableId, user);
     const body = parseBody(AddRosterEntryRequest, request);
     return rosterWork(tableId, user, () => {
+      // With no referee to add them, a stored character never joins a game in progress.
+      if (!tables.isRefereed(tableId)) tables.requireLobby(tableId);
       const character = ctx.characters.owned(body.character_id, user.id, tableId);
       if (character === null) notFound('character', body.character_id);
       const existing = ctx.db.get(

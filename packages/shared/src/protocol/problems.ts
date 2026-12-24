@@ -229,8 +229,6 @@ export const ProblemReason = z.enum([
   'key_wrong',
   /** `forbidden`: only the person whose game it is may do it. `name` has the person's name, and `act` has what they may do. */
   'starter_only',
-  /** `forbidden`: a living retainer or companion doesn't leave the party this way. `member_kind` has which, and `character` the name. */
-  'follower',
   /** `forbidden` or `validation_error`: a request that no screen offers, so no sentence says more. */
   'not_offered',
   /** `validation_error`: the person who would get the character has left the game. `name` has their name, or `null`. */
@@ -343,7 +341,6 @@ export const Problem = z.looseObject({
   character: z.string().optional(),
   /** The name of the game that the refusal is about. */
   game: z.string().optional(),
-  member_kind: z.enum(['retainer', 'companion']).optional(),
   places: z.number().int().optional(),
 });
 /** An RFC 9457 problem document. */

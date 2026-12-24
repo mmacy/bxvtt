@@ -413,3 +413,14 @@ export function saveDraft(
     // Storage is full or blocked. The draft lives in memory while the page is open.
   }
 }
+
+/** The name of each step, which heads it. */
+export const STEP_LABELS: Record<StepId, string> = {
+  roll: 'Roll abilities',
+  class: 'Choose a class',
+  adjust: 'Adjust scores',
+  identity: 'Alignment and languages',
+  hp_gold: 'Hit points and gold',
+  outfit: 'Outfit',
+  review: 'Review',
+};

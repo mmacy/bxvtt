@@ -30,9 +30,11 @@ const WREN = 'character-0001';
  *   table with a referee it is Bob, the caller.
  * - `Wren`: Alice, who plays Wren.
  * - `either`: both of those.
+ * - `anyone`: Alice, Bob, and Cass, who plays nobody.
+ * - `referee`: the referee alone. The server refuses the command from everyone else as a referee command.
  * - `declared`: nobody. The command goes through the routes for a round's declarations.
  */
-type Sender = 'party' | 'Wren' | 'either' | 'declared';
+type Sender = 'party' | 'Wren' | 'either' | 'anyone' | 'referee' | 'declared';
 
 /** How a command names Wren, or `null` for a command that names nobody. */
 type Names = Record<string, unknown> | null;
@@ -64,16 +66,18 @@ const ROWS: Row[] = [
   ...['use_stairs', 'enter_dungeon', 'travel_to_town', 'engage_battle', 'wait', 'set_party_columns'].map(
     party,
   ),
-  ...['seek_retainers', 'settle_retainers', 'part_ways', 'approach', 'roll_recruit', 'enrol_recruit'].map(
-    party,
-  ),
+  ...['seek_retainers', 'settle_retainers', 'part_ways', 'approach'].map(party),
+  // At a table with a referee, the referee adds and removes members with commands of their own (mmacy/bxvtt#335, item 5).
+  ['roll_recruit', 'party', null, 'anyone', 'referee'],
+  ['enrol_recruit', 'party', null, 'anyone', 'referee'],
+  ['leave_behind', 'member character_id', { character_id: WREN }, 'Wren', 'referee'],
   ...['force_door', 'listen_at_door', 'pick_lock', 'inspect_treasure', 'remove_treasure_trap'].map(member),
   ...['drop_items', 'give_items', 'take_items', 'light_source', 'extinguish_source', 'equip_item'].map(
     member,
   ),
   ...['unequip_item', 'ready_item', 'use_item', 'prepare_spells', 'learn_spell', 'cast_spell'].map(member),
   ...['purchase_equipment', 'exchange_coins', 'turn_undead', 'wake_member', 'move_combatant'].map(member),
-  ...['offer_retainer', 'choose_class', 'leave_behind'].map(member),
+  ...['offer_retainer', 'choose_class'].map(member),
   // At a table with a referee, whoever acts for the party chooses who does these two.
   ['search', 'member character_id', { character_id: WREN }, 'Wren', 'party'],
   ['parley', 'member character_id', { character_id: WREN }, 'Wren', 'party'],
@@ -257,12 +261,16 @@ const EXPECTED: Record<'none' | 'refereed', Record<Sender, Record<'Alice' | 'Bob
     party: { Alice: 'sent', Bob: 'sent', Cass: 'forbidden' },
     Wren: { Alice: 'sent', Bob: 'forbidden', Cass: 'forbidden' },
     either: { Alice: 'sent', Bob: 'sent', Cass: 'forbidden' },
+    anyone: { Alice: 'sent', Bob: 'sent', Cass: 'sent' },
+    referee: { Alice: 'referee_command', Bob: 'referee_command', Cass: 'referee_command' },
     declared: { Alice: 'use_declarations', Bob: 'use_declarations', Cass: 'use_declarations' },
   },
   refereed: {
     party: { Alice: 'forbidden', Bob: 'sent', Cass: 'forbidden' },
     Wren: { Alice: 'sent', Bob: 'forbidden', Cass: 'forbidden' },
     either: { Alice: 'sent', Bob: 'sent', Cass: 'forbidden' },
+    anyone: { Alice: 'sent', Bob: 'sent', Cass: 'sent' },
+    referee: { Alice: 'referee_command', Bob: 'referee_command', Cass: 'referee_command' },
     declared: { Alice: 'use_declarations', Bob: 'use_declarations', Cass: 'use_declarations' },
   },
 };
@@ -329,29 +337,29 @@ describe.each([
   ['a new game with no referee', 'absent'],
   ['a game with no referee that began on an older release', 'present'],
 ] as const)('in %s', (_name, kind) => {
-  it('a person whose only character is dead orders that character, and nothing for the party', async () => {
-    await allAnswers(alice, fallen[kind], mayBe('Wren', 'either'));
-    await allAnswers(bob, fallen[kind], mayBe('party', 'either'));
-    await allAnswers(cass, fallen[kind], mayBe());
+  it('a person whose only character is dead orders that character, and adds a new one', async () => {
+    await allAnswers(alice, fallen[kind], mayBe('Wren', 'either', 'anyone'));
+    await allAnswers(bob, fallen[kind], mayBe('party', 'either', 'anyone'));
+    await allAnswers(cass, fallen[kind], mayBe('anyone'));
   });
 
   it('anyone who is here sends all but what lasts for a person who stepped away', async () => {
     const game = games[kind];
     const standsIn = (row: Row) =>
-      LASTS.includes(row[0]) ? 'forbidden' : mayBe('party', 'Wren', 'either')(row);
+      LASTS.includes(row[0]) ? 'forbidden' : mayBe('party', 'Wren', 'either', 'anyone')(row);
     await alice.client.setAway(game.id, true);
     try {
       await allAnswers(bob, game, standsIn);
       await allAnswers(cass, game, standsIn);
       // The person who stepped away still orders their own.
-      await allAnswers(alice, game, mayBe('party', 'Wren', 'either'));
+      await allAnswers(alice, game, mayBe('party', 'Wren', 'either', 'anyone'));
       await cass.client.setAway(game.id, true);
       await allAnswers(cass, game, mayBe());
     } finally {
       await cass.client.setAway(game.id, false);
       await alice.client.setAway(game.id, false);
     }
-    await allAnswers(cass, game, mayBe());
+    await allAnswers(cass, game, mayBe('anyone'));
   });
 
   it('a person who was removed and a person who never joined send nothing', async () => {

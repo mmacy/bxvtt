@@ -3,6 +3,7 @@ import { BxvttClient, BxvttProblemError } from '@bxvtt/shared/client';
 import type { Command, GameEntry, GameState } from '@bxvtt/shared/protocol';
 import type { TestServer, TestUser } from './helpers';
 import {
+  addNewCharacter,
   BXAPI_URL,
   createCharacter,
   createTable,
@@ -486,7 +487,7 @@ describe('standing in for a person who is away', () => {
     for (const request of [
       alice.client.setSeat(id, ODO, cass.id),
       alice.client.setSeat(id, ODO, alice.id),
-      alice.client.removeGameMember(id, ODO, null),
+      send(alice, id, { command_type: 'leave_behind', character_id: ODO }),
     ])
       expect(await refusal(request)).toBe('Bob plays Odo.');
   });
@@ -502,8 +503,7 @@ describe('standing in for a person who is away', () => {
       `Bob plays ${theirs?.name}`,
     );
     await bob.client.startGame(table.id, { adventure_id: ADVENTURE_ID });
-    const { accepted, game } = await alice.client.rollGameMember(table.id);
-    expect(accepted).toBe(true);
+    const { game } = await addNewCharacter(alice, table.id, 'Una');
     expect(game.seats.map((seat) => seat.user_id)).toEqual([bob.id, alice.id]);
   });
 

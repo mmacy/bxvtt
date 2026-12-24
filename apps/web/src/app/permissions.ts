@@ -26,7 +26,7 @@ import {
   orderedBy,
   orderSeat,
   partyIsFull,
-  rulingForParty,
+  rulingOnPartyCommand,
   rulingOnLasting,
   rulingOnMember,
   rulingOnOrder,
@@ -238,9 +238,12 @@ function mayOrderInGame(
   return permissionOf(ctx, game, rulingOnMember(ordersQuestion(ctx, game), commandType, memberId), memberId);
 }
 
-/** {@link canActForParty} in a game with no referee: anyone who may give a living member's orders. */
-function mayActInGame(ctx: PermissionContext, game: GameState): Permission {
-  return permissionOf(ctx, game, rulingForParty(ordersQuestion(ctx, game)));
+/**
+ * {@link canActForParty} in a game with no referee: anyone who may give a living member's orders, and for a command that
+ * brings a new character, anyone who is here.
+ */
+function mayActInGame(ctx: PermissionContext, game: GameState, commandType = ''): Permission {
+  return permissionOf(ctx, game, rulingOnPartyCommand(ordersQuestion(ctx, game), commandType));
 }
 
 /**
@@ -373,7 +376,7 @@ export function canSendCommand(
         (command.member_field !== null || commandType === SELL_TREASURE)
       )
         return mayOrderInGame(ctx, game, commandType, memberId);
-      return canActForParty(ctx, phrase);
+      return ctx.noReferee === true ? mayActInGame(ctx, game, commandType) : canActForParty(ctx, phrase);
   }
 }
 
