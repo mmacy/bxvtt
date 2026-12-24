@@ -131,8 +131,11 @@ describe("a friend's question about an order", () => {
       data: { orderQuestions: [question] },
     });
     expect(screen.getByRole('group')).toHaveTextContent('Ruth wants Osric to search for secret doors.');
-    expect(screen.getByRole('button', { name: 'Not now' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Search' }));
+    // The page can have a button of the same name, so each answer says whose question it answers.
+    const asks = 'Ruth wants Osric to search for secret doors.';
+    expect(screen.getByRole('group', { name: asks })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: `Not now ${asks}` })).toHaveTextContent('Not now');
+    await user.click(screen.getByRole('button', { name: `Search ${asks}` }));
     expect(api.answerOrder).toHaveBeenCalledWith(store.getState().tableId, 'orq_1', 'agree');
     expect(api.sendCommand).not.toHaveBeenCalled();
   });
@@ -151,7 +154,7 @@ describe("a friend's question about an order", () => {
     await user.click(screen.getByRole('button', { name: 'Elsewhere' }));
     act(() => store.setState({ orderQuestions: [question] }));
     expect(screen.getByRole('button', { name: 'Elsewhere' })).toHaveFocus();
-    const search = screen.getByRole('button', { name: 'Search' });
+    const search = screen.getByRole('button', { name: /^Search/ });
     expect(container.querySelector('[role="group"] kbd')).toHaveAttribute('data-key', 'Q');
     expect(search).toHaveAttribute('aria-keyshortcuts', 'Q');
     await user.click(screen.getByRole('textbox', { name: 'Message' }));
@@ -214,8 +217,9 @@ describe("a friend's question about an order", () => {
       data: { orderQuestions: [question] },
     });
     expect(screen.getByRole('group')).toHaveTextContent('Ruth wants Osric to talk to the goblins.');
-    expect(screen.getByRole('button', { name: 'Talk' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Not now' }));
+    expect(screen.queryByRole('button', { name: 'Talk' })).toBeNull();
+    expect(screen.getByRole('button', { name: /^Talk Ruth wants/ })).toHaveTextContent('Talk');
+    await user.click(screen.getByRole('button', { name: /^Not now/ }));
     expect(api.answerOrder).toHaveBeenCalledWith(store.getState().tableId, 'orq_1', 'refuse');
   });
 
@@ -227,7 +231,7 @@ describe("a friend's question about an order", () => {
       </main>,
       { snapshot, data: { orderQuestions: [question] } },
     );
-    act(() => screen.getByRole('button', { name: 'Search' }).focus());
+    act(() => screen.getByRole('button', { name: /^Search/ }).focus());
     act(() => store.setState({ orderQuestions: [] }));
     expect(screen.queryByRole('group')).toBeNull();
     await waitFor(() => expect(screen.getByRole('main')).toHaveFocus());
@@ -240,7 +244,7 @@ describe("a friend's question about an order", () => {
       data: { orderQuestions: [question], rejoinRequests: [request('rjq_1', 'usr_ann', 'Ann')] },
     });
     expect(screen.getByText('Someone wants to come back as Ann.')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Search' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Search/ })).toBeNull();
     first.unmount();
     renderWithTable(<RejoinPrompt />, {
       snapshot,

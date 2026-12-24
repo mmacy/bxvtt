@@ -8,7 +8,7 @@ import {
   healingServiceLabel,
 } from '@bxvtt/shared/text';
 import type { MemberView, PlayerView } from '@bxvtt/shared/bxapi';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import {
   canSendCommand,
   toParamMap,
@@ -95,6 +95,7 @@ export function Temple() {
   const [patientId, setPatientId] = useState<string | null>(null);
   const setSection = useTownUi((s) => s.setSection);
   const services = useTownServices();
+  const fundsId = useId();
   const [outcome, setOutcome] = useState<{
     tone: 'success' | 'warning';
     title: string;
@@ -210,7 +211,10 @@ export function Temple() {
       )}
 
       <div className={styles.grid}>
-        <Panel title="Temple services" meta={`For ${patient.name}`}>
+        <Panel title="Services" meta={`For ${patient.name}`}>
+          {funds !== null && Object.values(prices).some((price) => price > 0) && (
+            <p id={fundsId} className={styles.funds}>{`The party can pay ${formatGold(funds)}.`}</p>
+          )}
           <ul className={styles.services}>
             {rows.map((row) => {
               const price = prices[row.service] ?? 0;
@@ -219,9 +223,8 @@ export function Temple() {
                 ? permission.reason
                 : rejection !== undefined
                   ? describeRejection({ code: rejection.code, params: toParamMap(rejection.params) }, ctx)
-                  : funds !== null && price > 0 && price > funds
-                    ? `The party has ${formatGold(funds)}.`
-                    : null;
+                  : null;
+              const beyond = reason === null && tooDear(row);
               return (
                 <li key={row.key} className={styles.service}>
                   <div className={styles.serviceText}>
@@ -233,8 +236,9 @@ export function Temple() {
                     variant="secondary"
                     icon="heart"
                     loading={pending}
-                    disabled={reason !== null}
+                    disabled={reason !== null || beyond}
                     disabledReason={reason ?? undefined}
+                    disabledBy={beyond ? fundsId : undefined}
                     aria-label={`Buy ${row.title.toLowerCase()} for ${patient.name}`}
                     onClick={() => void buy(row)}
                   >

@@ -76,11 +76,11 @@ function servicesCard(): HTMLElement {
 
 /** The accessible names of the general cards' buttons. */
 const CARD = {
-  outfitter: 'Buy at Outfitter',
-  treasure: 'Sell at Treasure buyer',
-  exchange: 'Exchange at Money changer',
-  temple: 'Heal at Temple',
-  hire: 'Hire at Hiring hall',
+  outfitter: 'Buy at the outfitter',
+  treasure: 'Sell at the treasure buyer',
+  exchange: 'Exchange at the money changer',
+  temple: 'Heal at the temple',
+  hire: 'Hire at the hiring hall',
 } as const;
 
 /** The accessible names of the buttons of the places in town, in order. */
@@ -213,10 +213,10 @@ describe('the town square', () => {
       { snapshot, api: stubbed() },
     );
     expect(cardNames()).toEqual(['Heal at Chapel of the Reed']);
-    expect(screen.queryByRole('button', { name: 'Shop' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Go to the outfitter' })).not.toBeInTheDocument();
     const shortcuts = within(screen.getByRole('list', { name: 'Town shortcuts' }));
     expect(shortcuts.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
-      'Visit the temple',
+      'Heal',
       'Rest',
       'Set out for the dungeon',
     ]);
@@ -278,13 +278,61 @@ describe('the town square', () => {
     const { user } = setup(snapshot);
     await user.click(screen.getByRole('button', { name: CARD.outfitter }));
     await user.click(await screen.findByRole('button', { name: 'Add Sword to the cart' }));
-    expect(screen.getByText('The party has 11 gp.')).toBeInTheDocument();
+    expect(screen.getByText('The party can pay 11 gp.')).toBeInTheDocument();
     const buy = screen.getByRole('button', { name: 'Buy for Brenna' });
     expect(buy).not.toHaveAttribute('aria-disabled', 'true');
     await user.click(screen.getByRole('button', { name: 'Add Torches (6) to the cart' }));
     await user.click(screen.getByRole('button', { name: 'Add one lot of torches' }));
     expect(buy).toHaveAttribute('aria-disabled', 'true');
-    expect(buy).toHaveAccessibleDescription("The party doesn't have 12 gp.");
+    // The line beside the total is the reason, and nothing says it again.
+    expect(buy).toHaveAccessibleDescription('The party can pay 11 gp.');
+    expect(screen.getAllByText(/11 gp/)).toHaveLength(1);
+  });
+
+  it('goes back to the square on Escape, from the page and from an empty search, and keeps the search', async () => {
+    const snapshot = fixtureSnapshot('town', 'player');
+    const api = stubbed();
+    const { user } = renderWithTable(
+      <>
+        <ShortcutLayer />
+        <Town />
+      </>,
+      { snapshot, api },
+    );
+    await user.click(screen.getByRole('button', { name: CARD.temple }));
+    await user.keyboard('{Escape}');
+    expect(screen.getByRole('button', { name: CARD.temple })).toHaveFocus();
+    await user.click(screen.getByRole('button', { name: CARD.outfitter }));
+    const search = await screen.findByRole('searchbox');
+    await user.type(search, 'rope');
+    await user.keyboard('{Escape}');
+    expect(search).toHaveValue('');
+    expect(screen.queryByText('Town services')).not.toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    expect(screen.getByText('Town services')).toBeInTheDocument();
+  });
+
+  it('opens the exchange with its own key, only where somebody exchanges coins', async () => {
+    const page = (snapshot: Snapshot) =>
+      renderWithTable(
+        <>
+          <ShortcutLayer />
+          <Town />
+          <TownShortcutList />
+        </>,
+        { snapshot, api: stubbed() },
+      );
+    const without = page(fixtureSnapshot('town', 'player'));
+    expect(screen.queryByText('Exchange', { selector: 'li' })).not.toBeInTheDocument();
+    without.unmount();
+    const snapshot = fixtureSnapshot('town', 'referee');
+    allowExchange(snapshot);
+    for (const member of snapshot.game?.view.party ?? []) givePurse(snapshot, member.name, {});
+    givePurse(snapshot, 'Wren', { sp: 40 });
+    const { user } = page(snapshot);
+    expect(screen.getByText('Exchange', { selector: 'li' })).toBeInTheDocument();
+    await user.keyboard('x');
+    expect(await screen.findByRole('dialog', { name: "Exchange Wren's coins" })).toBeInTheDocument();
   });
 
   it('lists the people of the town under its text, with their uses as buttons, and says what a use did', async () => {
@@ -389,7 +437,7 @@ describe('leaving town', () => {
     api.sendCommand.mockResolvedValue(accepted(game));
     await user.click(await screen.findByRole('button', { name: 'Set out' }));
     const dialog = await screen.findByRole('dialog', { name: "Set out for the priory on Corvane's Holm?" });
-    expect(within(dialog).getByText('Tinder box')).toBeInTheDocument();
+    expect(within(dialog).getByText('Nobody carries a tinder box.')).toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: 'Set out' }));
     await waitFor(() =>
       expect(api.sendCommand).toHaveBeenCalledWith(
@@ -432,8 +480,11 @@ describe('leaving town', () => {
     expect(screen.getByText('Everyone goes thirsty on the first day out of town.')).toBeInTheDocument();
     await user.click(await screen.findByRole('button', { name: 'Set out' }));
     const dialog = await screen.findByRole('dialog', { name: "Set out for the priory on Corvane's Holm?" });
-    expect(within(dialog).getByText('Rations')).toBeInTheDocument();
-    expect(within(dialog).getByText('Waterskin')).toBeInTheDocument();
+    expect(within(dialog).getByText('Osric goes hungry on the first day out of town.')).toBeInTheDocument();
+    expect(
+      within(dialog).getByText('Everyone goes thirsty on the first day out of town.'),
+    ).toBeInTheDocument();
+    expect(within(dialog).queryByText('Rations')).not.toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: 'Go to the outfitter' }));
     await waitFor(() => expect(screen.getByRole('heading', { level: 2, name: 'Outfitter' })).toHaveFocus());
   });
@@ -558,6 +609,45 @@ describe('the outfitter', () => {
     const [first] = within(shopping).getAllByRole('button');
     expect(first).toHaveTextContent('22 pp');
     expect(first).not.toHaveTextContent('0 gp');
+  });
+
+  it('shows no purse on the receipt when the buyer paid nothing', async () => {
+    const { api, user, store } = setup();
+    const game = store.getState().game;
+    if (!game) throw new Error('No game.');
+    await user.click(screen.getByRole('button', { name: CARD.outfitter }));
+    await user.click(await screen.findByRole('button', { name: 'Add Sword to the cart' }));
+    const bought = event({
+      event_type: 'item_acquired',
+      code: 'exploration.item.acquired',
+      character_id: 'character-0001',
+      item_ids: ['sword'],
+      coins_gp_value: 0,
+      coins: { pp: 0, gp: 0, ep: 0, sp: 0, cp: 0 },
+      origin: 'purchase',
+    });
+    // Another member's coin paid, so Brenna's purse is as it was.
+    api.sendCommand.mockResolvedValue(accepted(game, [bought]));
+    await user.click(screen.getByRole('button', { name: 'Buy for Brenna' }));
+    expect(await screen.findByRole('region', { name: "Brenna's purchase" })).toBeInTheDocument();
+    expect(screen.queryByText('→')).not.toBeInTheDocument();
+  });
+
+  it("names the town's own store on the way there from the dialog", async () => {
+    const snapshot = fixtureSnapshot('town', 'player');
+    offer(snapshot, [{ kind: 'outfitter', name: "Pell's counter", description: '' }]);
+    const game = snapshot.game as GameState;
+    for (const member of game.view.party) member.inventory = { ...member.inventory, items: [] } as never;
+    const { user } = setup(snapshot);
+    // Each line of the checklist on the square goes there too, by the same words.
+    expect(screen.getAllByRole('button', { name: "Go to Pell's counter" }).length).toBeGreaterThan(1);
+    await user.click(await screen.findByRole('button', { name: 'Set out' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole('button', { name: 'Cancel' })).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: "Go to Pell's counter" }));
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { level: 2, name: "Pell's counter" })).toHaveFocus(),
+    );
   });
 
   it('buys several lots in one command and offers to equip a weapon', async () => {
@@ -931,8 +1021,8 @@ describe('shortcuts', () => {
     );
     expect(within(screen.getByRole('list', { name: 'Town shortcuts' })).getAllByRole('listitem')).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ textContent: 'Visit the store' }),
-        expect.objectContaining({ textContent: 'Visit the treasure buyer' }),
+        expect.objectContaining({ textContent: 'Buy' }),
+        expect.objectContaining({ textContent: 'Sell' }),
         expect.objectContaining({ textContent: 'Rest' }),
       ]),
     );
@@ -1019,7 +1109,7 @@ describe('spells to prepare', () => {
     await user.click(screen.getAllByRole('button', { name: 'Set out' })[0] as HTMLElement);
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText(REST)).toBeInTheDocument();
-    expect(within(dialog).getByText('Tinder box')).toBeInTheDocument();
+    expect(within(dialog).getByText('Nobody carries a tinder box.')).toBeInTheDocument();
   });
 
   it('says nothing about a new first-level cleric', async () => {
@@ -1046,11 +1136,11 @@ describe('the temple and what the party can pay', () => {
     await user.click(screen.getByRole('button', { name: CARD.temple }));
     const dear = buy('raise dead');
     expect(dear).toHaveAttribute('aria-disabled', 'true');
-    expect(dear).toHaveAccessibleDescription('The party has 150 gp.');
+    expect(dear).toHaveAccessibleDescription('The party can pay 150 gp.');
     await user.click(dear);
     expect(api.sendCommand).not.toHaveBeenCalled();
-    // The reason is the one place that says it, so no sentence repeats it under the service.
-    expect(screen.queryByText(/The party has 150 gp/, { selector: 'p' })).not.toBeInTheDocument();
+    // One line has the sum for every service.
+    expect(screen.getAllByText(/The party can pay 150 gp/)).toHaveLength(1);
     expect(buy('neutralize poison')).not.toHaveAttribute('aria-disabled');
     const free = buy('cure disease');
     expect(free).not.toHaveAttribute('aria-disabled');

@@ -95,13 +95,21 @@ export function messageDuration(text: string): number {
 /** Keys that move focus or only change another key, so pressing one isn't the person's next act. */
 const NOT_AN_ACT: ReadonlySet<string> = new Set(['Tab', 'Shift', 'Control', 'Alt', 'Meta']);
 
+/** Whether an input is a person's next act, and not a way to read the line: a move of the focus, or a scroll of a long text. */
+export function isReadersInput(event: Event): boolean {
+  if (event instanceof KeyboardEvent && NOT_AN_ACT.has(event.key)) return false;
+  return !(
+    event.target instanceof Element && event.target.closest('[data-status-line][data-whole]') !== null
+  );
+}
+
 /**
  * Takes a message away. At a table with a referee it goes once there was time to read it. In a game with no referee, where
  * the message is in the line beside the actions, it stays until the person's next input, because on a phone the line is the
  * one place on screen that says it. It goes too when the game changes without the person, such as when a friend moves the
  * party, because it's about the game before. A refusal also stays for its reading time, so a key held against a wall shows
  * one calm line, and a friend's act doesn't take away the reason for the person's own. A friend's answer comes while the
- * person does something else, so it too stays for its reading time, and only the person's own input takes it away or lets a hint take the line. Whatever
+ * person does something else, so it too stays for its reading time, and only the person's own input takes it away. Whatever
  * shows the messages calls this.
  */
 export function useMessageLife(): void {
@@ -126,7 +134,7 @@ export function useMessageLife(): void {
     const timer = setTimeout(() => {
       read = true;
       if (acted || !noReferee) clear(id);
-      else if (!answer) markRead(id);
+      else markRead(id);
     }, messageDuration(text));
     if (!noReferee) return () => clearTimeout(timer);
     const pass = () => {
@@ -134,11 +142,7 @@ export function useMessageLife(): void {
       if (read || !holds) clear(id);
     };
     const act = (event: Event) => {
-      if (event instanceof KeyboardEvent && NOT_AN_ACT.has(event.key)) return;
-      // A long result scrolls in the line, and scrolling is part of reading it.
-      if (event.target instanceof Element && event.target.closest('[data-status-line][data-whole]') !== null)
-        return;
-      pass();
+      if (isReadersInput(event)) pass();
     };
     // The message comes after the state that its own act led to, so any other state is someone else's doing.
     const stateNow = () => {

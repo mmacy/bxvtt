@@ -1,7 +1,7 @@
 /** The outfitter's cart for the chosen buyer, and the cards that show what each purchase changed. */
 import type { MemberView } from '@bxvtt/shared/bxapi';
 import { formatCoins, formatGold, joinList } from '@bxvtt/shared/text';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { usePartyMember, usePlayerView, useSendCommand, useTextContext } from '@/app';
 import { Badge, Banner, Button, CoinPurse, IconButton } from '@/ui';
 import { cartLines, cartTotal } from './cartLines';
@@ -52,12 +52,10 @@ export function CartPanel({
   const total = cartTotal(lines);
   // The whole party pays, and bxapi's view says how much it can.
   const funds = usePlayerView()?.town_healing_funds_gp ?? null;
-  const block =
-    lines.length === 0
-      ? buyer && `${buyer.name}'s cart is empty.`
-      : funds !== null && total > funds
-        ? `The party doesn't have ${formatGold(total)}.`
-        : null;
+  const block = lines.length === 0 ? buyer && `${buyer.name}'s cart is empty.` : null;
+  // The line beside the total is the reason, so the button has no other.
+  const tooDear = funds !== null && total > funds;
+  const fundsId = useId();
   const lacked = problem === null ? null : lackedGold(problem);
   return (
     <div className={styles.cart}>
@@ -70,13 +68,17 @@ export function CartPanel({
           </span>
         )}
       </div>
-      {funds !== null && <p className={styles.funds}>{`The party has ${formatGold(funds)}.`}</p>}
-      {lines.length > 0 && (
-        <div className={styles.total}>
-          <span>Total</span>
-          <span className={styles.totalValue}>{formatGold(total)}</span>
-        </div>
-      )}
+      <div className={styles.sums}>
+        {lines.length > 0 && (
+          <div className={styles.total}>
+            <span>Total</span>
+            <span className={styles.totalValue}>{formatGold(total)}</span>
+          </div>
+        )}
+        {funds !== null && (
+          <p id={fundsId} className={styles.funds}>{`The party can pay ${formatGold(funds)}.`}</p>
+        )}
+      </div>
       {problem !== null && (
         <Banner
           tone="warning"
@@ -91,8 +93,9 @@ export function CartPanel({
           variant="primary"
           icon="coins"
           loading={pending}
-          disabled={block !== null || buyer === null}
+          disabled={block !== null || buyer === null || tooDear}
           disabledReason={block}
+          disabledBy={tooDear ? fundsId : undefined}
           onClick={onBuy}
         >
           {buyer ? `Buy for ${buyer.name}` : 'Buy'}
@@ -214,12 +217,14 @@ export function PurchaseCard({ report, onDismiss }: { report: PurchaseReport; on
         </ul>
         <IconButton icon="close" size="sm" label="Close" onClick={onDismiss} />
       </header>
-      <div className={styles.purseChange}>
-        <span className={styles.purseWas}>{formatCoins(report.purseBefore)}</span>
-        <span aria-hidden="true">→</span>
-        <span className="visually-hidden">became</span>
-        {member ? <CoinPurse coins={readPurse(member)} showEmpty={false} /> : null}
-      </div>
+      {member !== null && formatCoins(readPurse(member)) !== formatCoins(report.purseBefore) && (
+        <div className={styles.purseChange}>
+          <span className={styles.purseWas}>{formatCoins(report.purseBefore)}</span>
+          <span aria-hidden="true">→</span>
+          <span className="visually-hidden">became</span>
+          <CoinPurse coins={readPurse(member)} showEmpty={false} />
+        </div>
+      )}
       {equippable.length > 0 && (
         <div>
           <p className={styles.equipTitle}>Equip now</p>

@@ -5,7 +5,9 @@ import { describeRejection } from '@bxvtt/shared/text';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
+import { useActionLine } from './actionLine';
 import { QUEUED_COMMAND_MAX_WAIT_MS, useSendCommand, type GameCommand, type SendResult } from './commands';
+import { announceNotice } from './table/session';
 import { fixtureSnapshot } from './testing/fixtures';
 import { renderWithTable } from './testing/renderWithTable';
 
@@ -60,6 +62,18 @@ describe('useSendCommand', () => {
       game.revision,
     );
     expect(store.getState().game?.revision).toBe(game.revision + 1);
+  });
+
+  it('drops the notice of an earlier refused act that still waits, once an act goes through', async () => {
+    const { api, store, user } = renderWithTable(<SearchButton />);
+    useActionLine.setState({ onScreen: true, notice: null });
+    api.sendCommand.mockResolvedValue(outcome(store.getState().game as GameState, true));
+    announceNotice('table_changed', { noReferee: true, hold: true });
+    await user.click(screen.getByRole('button', { name: 'Search' }));
+    await waitFor(() => expect(screen.getByLabelText('status')).toHaveTextContent('accepted'));
+    await new Promise((resolve) => setTimeout(resolve, 1600));
+    expect(useActionLine.getState().notice).toBeNull();
+    useActionLine.setState({ onScreen: false });
   });
 
   it("shows a refusal in the game's terms as a toast", async () => {

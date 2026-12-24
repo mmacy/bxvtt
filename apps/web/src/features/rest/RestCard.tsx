@@ -1,9 +1,9 @@
-import { formatClockReading, restKindLabel } from '@bxvtt/shared/text';
+import { formatClockReading } from '@bxvtt/shared/text';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { useCanSend, useCommandSchema, useGame, useShownMode } from '@/app';
+import { matchesShortcut, useCanSend, useCommandSchema, useGame, useShortcut, useShownMode } from '@/app';
 import { mapCanvas, useExploreSend } from '@/features/explore';
 import { Banner, Button, cx, NumberInput, Panel, RadioGroup } from '@/ui';
-import { previewRest, restKinds, type RestKind } from './restPreview';
+import { previewRest, restKinds, restLengthLabel, type RestKind } from './restPreview';
 import { useRestUi } from './restUi';
 import { SpellsAndGear } from './SpellsAndGear';
 import { restCommand, useRest, useTellOutcome } from './useRest';
@@ -43,6 +43,7 @@ function StageCard({
   children: ReactNode;
 }) {
   const close = useRestUi((s) => s.close);
+  const inTown = useShownMode() === 'town';
   const card = useRef<HTMLElement>(null);
   const find = useRef(focus);
   useLayoutEffect(() => {
@@ -58,6 +59,14 @@ function StageCard({
       });
     };
   }, []);
+  useShortcut({
+    id: 'rest.close',
+    keys: 'escape',
+    label: 'Close',
+    allowInInputs: true,
+    unlisted: true,
+    run: close,
+  });
   return (
     <section
       ref={card}
@@ -67,7 +76,10 @@ function StageCard({
       // A click on the card's text keeps the focus in the card, so `Escape` still closes it.
       tabIndex={-1}
       onKeyDown={(event) => {
-        if (event.key !== 'Escape' || event.defaultPrevented) return;
+        // The town's own key closes the card too, also from the days field, where a shortcut doesn't run.
+        const closes = event.key === 'Escape' || (inTown && matchesShortcut('shift+r', event.nativeEvent));
+        if (!closes || event.defaultPrevented) return;
+        event.preventDefault();
         event.stopPropagation();
         close();
       }}
@@ -87,11 +99,14 @@ function StageCard({
   );
 }
 
-/** The most days that bxapi accepts for one rest, from the command's schema, or `undefined` before it loads. */
-function useMostDays(): number | undefined {
+/**
+ * The most days that bxapi accepts for one rest, from the command's schema. It's one day until the schema has loaded, so the
+ * card never shows a length that the game refuses.
+ */
+function useMostDays(): number {
   const properties = useCommandSchema('rest').data?.json_schema['properties'];
   const days = (properties as Record<string, { maximum?: unknown }> | undefined)?.['days'];
-  return typeof days?.maximum === 'number' ? days.maximum : undefined;
+  return typeof days?.maximum === 'number' ? days.maximum : 1;
 }
 
 /** A label with its value. */
@@ -146,7 +161,7 @@ function RestChoice() {
   // The field brings a number outside the limits back to them when it is left, so the card counts with that number.
   const chooseDays = (value: number | null) => {
     if (value === null) return;
-    setDays(Math.max(1, mostDays === undefined ? value : Math.min(value, mostDays)));
+    setDays(Math.max(1, Math.min(value, mostDays)));
     setRefusal(null);
   };
 
@@ -166,7 +181,7 @@ function RestChoice() {
             }}
             options={kinds.map((value) => ({
               value,
-              label: value === 'day' ? 'Days' : restKindLabel(value),
+              label: restLengthLabel(view?.rests ?? [], value),
             }))}
           />
           {kind === 'day' && (
@@ -186,7 +201,7 @@ function RestChoice() {
                 size="sm"
                 value={days}
                 min={1}
-                {...(mostDays === undefined ? {} : { max: mostDays })}
+                max={mostDays}
                 onChange={chooseDays}
               />
             </div>
@@ -245,6 +260,8 @@ export function RestCard() {
   const shown = useRestCardShown();
   const mode = useShownMode();
   const session = useGame()?.session_id ?? null;
+  // The schema has the most days, so it loads before anyone opens the card.
+  useMostDays();
   // The card belongs to the place where it opened. A departure, an encounter, or a restored save closes it for good.
   useEffect(() => () => useRestUi.getState().close(), [mode, session]);
   if (!shown) return null;

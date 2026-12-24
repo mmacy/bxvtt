@@ -177,7 +177,7 @@ describe('the temple for a party that is home hurt', () => {
     member(snapshot, 'Wren').current_hp = 1;
     giveValuables(snapshot, 'Brenna', [{ id: 'gem-1', kind: 'gem', name: 'Ruby', value: 50 }]);
     const { user } = setup(snapshot);
-    await user.click(screen.getByRole('button', { name: 'Temple' }));
+    await user.click(screen.getByRole('button', { name: 'Go to the temple' }));
     const patients = await screen.findByRole('group', { name: 'Patient' });
     const [brenna, wren] = within(patients).getAllByRole('button');
     // The patients keep the marching order.
@@ -187,7 +187,7 @@ describe('the temple for a party that is home hurt', () => {
     expect(wren).toHaveAttribute('aria-pressed', 'true');
     const cure = screen.getByRole('button', { name: 'Buy cure light wounds for Wren' });
     expect(cure).toHaveAttribute('aria-disabled', 'true');
-    expect(cure).toHaveAccessibleDescription('The party has 5 gp.');
+    expect(cure).toHaveAccessibleDescription('The party can pay 5 gp.');
     await user.click(screen.getByRole('button', { name: 'Sell treasure' }));
     expect(screen.getByRole('heading', { level: 2, name: 'Treasure buyer' })).toHaveFocus();
   });
@@ -197,7 +197,7 @@ describe('the temple for a party that is home hurt', () => {
     gameOf(snapshot).view.town_healing_funds_gp = 5;
     member(snapshot, 'Wren').current_hp = 1;
     const { user } = setup(snapshot);
-    await user.click(screen.getByRole('button', { name: 'Temple' }));
+    await user.click(screen.getByRole('button', { name: 'Go to the temple' }));
     await screen.findByRole('group', { name: 'Patient' });
     expect(screen.queryByRole('button', { name: 'Sell treasure' })).not.toBeInTheDocument();
   });
@@ -343,7 +343,7 @@ describe('friends in town', () => {
     await user.click(screen.getByRole('button', { name: 'Set out' }));
     const dialog = await screen.findByRole('dialog');
     open('treasure', 1);
-    expect(within(dialog).getByText(`${friend.name} is in a shop.`)).toBeInTheDocument();
+    expect(within(dialog).getByText(`${friend.name} is at Ada Marl, gem buyer.`)).toBeInTheDocument();
     open('temple', null);
     expect(within(dialog).getByText(`${friend.name} is in the temple.`)).toBeInTheDocument();
     open('retainers', null);

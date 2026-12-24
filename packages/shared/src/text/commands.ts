@@ -233,7 +233,7 @@ export const COMMAND_INFO: Record<string, CommandInfo> = {
     'Roll a new character',
     'Roll',
     'roll a new character',
-    'Find a new character in town, and roll their ability scores.',
+    'Spend a day in town finding a new character, and roll their ability scores.',
   ),
   enrol_recruit: play(
     'Add a character',

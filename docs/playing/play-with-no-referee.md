@@ -69,7 +69,7 @@ A new character arrives with coin and no gear.
 2. Enter a name, and choose a class and an alignment. A class that the scores don't allow is off, with the reason. Some classes also ask for a spell, and some scores allow a trade of points or extra languages.
 3. Select **Add to party**. You play the new character.
 
-Each roll takes time in the game. The scores wait in town for the whole party: your friends see the same ones, with your name. While you're here, only you can add a character with them, and a friend who selects **Roll again** is asked whether to replace them. Once you're away or have left the game, anyone can use them. A new roll replaces the scores for everyone.
+Each roll takes a day in the game. The scores wait in town for the whole party: your friends see the same ones, with your name. While you're here, only you can add a character with them, and a friend who selects **Roll again** is asked whether to replace them. Once you're away or have left the game, anyone can use them. A new roll replaces the scores for everyone.
 
 ## Leave a character in town
 
@@ -92,7 +92,7 @@ This brings back one game. Your other games and characters stay in your old brow
 
 ## Play with friends
 
-Anyone with a living character can act for the party: move it, open doors, rest, and answer the monsters. The line above the actions shows what a friend last did, such as "Cy opened the north door." While a friend walks the party somewhere, the line shows where, and anyone can select **Stop**. If you and a friend act at the same moment, the game takes one after the other. When your friend's act changes what yours was for, such as when they move the party, the game doesn't take yours, and you see who acted first.
+Anyone with a living character can act for the party: move it, open doors, rest, and answer the monsters. The line above the actions shows what a friend last did, such as "Cy opened the north door.", or what it caused, such as "Cy: The party rests until Day 7, 13:20." When your character pays for a friend's purchase, the line says how much. While a friend walks the party somewhere, the line shows where, and anyone can select **Stop**. If you and a friend act at the same moment, the game takes one after the other. When your friend's act changes what yours was for, such as when they move the party, the game doesn't take yours, and you see who acted first.
 
 You choose when your own characters search or talk to monsters. To have a friend's character do it, ask the friend:
 

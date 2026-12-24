@@ -51,6 +51,11 @@ export interface AskCardProps {
   announce?: BannerAnnounce;
   /** The key that moves focus to the first button, as `Kbd` shows it. The card shows it while it has a button. */
   shortcut?: string | string[];
+  /**
+   * Whether each answer's accessible name is its label and then the question, for a card beside which the page can have a
+   * button of the same label, such as **Talk**.
+   */
+  namesQuestion?: boolean;
   className?: string;
 }
 
@@ -70,6 +75,7 @@ export function AskCard({
   people = [],
   announce = 'alert',
   shortcut,
+  namesQuestion = false,
   className,
 }: AskCardProps) {
   const id = useId();
@@ -125,10 +131,12 @@ export function AskCard({
             {answers.map((answer, index) => (
               <Button
                 key={index}
+                id={`${id}-answer-${index}`}
                 size="sm"
                 aria-keyshortcuts={
                   index === 0 && shortcut !== undefined ? ariaKeyShortcuts(shortcut) : undefined
                 }
+                aria-labelledby={namesQuestion ? `${id}-answer-${index} ${id}-question` : undefined}
                 loading={sending === index}
                 disabled={sending !== null && sending !== index}
                 onClick={() => {

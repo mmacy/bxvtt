@@ -70,10 +70,14 @@ let namedAt = -Infinity;
 const HOLD_MS = 1500;
 let held: ReturnType<typeof setTimeout> | undefined;
 
-/** Drops the notice that waits, for a refusal that says itself what happened, as a walk's does. */
+/** Drops the notice that waits, for an act that goes through. */
 export function dropHeldNotice(): void {
   clearTimeout(held);
-  // The notice can also arrive after the refusal.
+}
+
+/** Drops the server's notice, which can also arrive later, for a refusal that says itself what happened, as a walk's does. */
+export function dropNoticeOfRefusal(): void {
+  dropHeldNotice();
   namedAt = Date.now();
 }
 

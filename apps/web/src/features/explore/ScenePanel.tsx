@@ -43,6 +43,9 @@ import {
   Prose,
   StageLiveRegion,
   cx,
+  fadesClass,
+  moreEdge,
+  type MoreEdge,
   usePageFits,
 } from '@/ui';
 import { doorEntries, joinGroups, transitionAction, townEntries, treasureEntries } from './actions';
@@ -135,18 +138,6 @@ function locationLines(entry: GameEntry, ctx: TextContext): { arrival: string[];
     else arrival.push(text);
   }
   return { arrival, room };
-}
-
-/** Which edges of the panel's scrolling text have more text past them, for the fade. */
-type MoreEdge = 'none' | 'start' | 'end' | 'both';
-
-function moreEdge(body: HTMLElement): MoreEdge {
-  const above = body.scrollTop > 1;
-  const below = body.scrollTop + body.clientHeight < body.scrollHeight - 1;
-  if (above && below) return 'both';
-  if (above) return 'start';
-  if (below) return 'end';
-  return 'none';
 }
 
 /** A change of the party's square that the panel hasn't acted on yet, waiting for the command's feed entry. */
@@ -755,7 +746,7 @@ export function ScenePanel({
             <div
               ref={bodyRef}
               id={bodyId}
-              className={styles.sceneBody}
+              className={cx(styles.sceneBody, fadesClass)}
               data-over={overflow || tall ? '' : undefined}
               data-more={more}
               tabIndex={scrolls ? 0 : undefined}

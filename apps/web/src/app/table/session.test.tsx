@@ -1,9 +1,9 @@
 import { render, screen } from '@testing-library/react';
 import { act } from 'react';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { Drawer, KitProvider } from '@/ui';
 import { useActionLine } from '../actionLine';
-import { announceNotice } from './session';
+import { announceNotice, dropHeldNotice } from './session';
 
 it('names who restored a save in one line, and says only that it was restored to someone alone', async () => {
   render(<KitProvider>{null}</KitProvider>);
@@ -41,4 +41,19 @@ it('says who acted first over a sheet that covers the line beside the actions, a
   act(() => announceNotice('table_changed', { noReferee: true, actedFirst: 'Bob moved the party first.' }));
   expect(useActionLine.getState().notice).toBe('Bob moved the party first.');
   useActionLine.getState().setOnScreen(false);
+});
+
+it('says that an act came too late also right after an act that went through', () => {
+  vi.useFakeTimers();
+  try {
+    // Past the time in which the last test's named sentence holds off this one.
+    vi.advanceTimersByTime(60_000);
+    useActionLine.getState().setOnScreen(true);
+    dropHeldNotice();
+    announceNotice('table_changed', { noReferee: true });
+    expect(useActionLine.getState().notice).toBe('The game changed before you acted.');
+    useActionLine.getState().setOnScreen(false);
+  } finally {
+    vi.useRealTimers();
+  }
 });

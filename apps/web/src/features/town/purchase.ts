@@ -90,8 +90,7 @@ export function usePurchase(items: readonly ShopItem[]) {
         const sentences = describeEvents(result.result.events, ctx, {
           messages: result.result.messages,
           only: 'player',
-          // The detail says who paid when the buyer didn't pay alone.
-        }).flatMap((line) => (line.detail === undefined ? [line.text] : [line.text, line.detail]));
+        }).map((line) => line.text);
         useTownUi.getState().clearCart(member.id);
         setReports((previous) => [
           {

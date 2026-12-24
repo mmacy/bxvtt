@@ -22,6 +22,12 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement>, Co
   loading?: boolean;
   /** Stretches the button to the width of its container. */
   block?: boolean;
+  /**
+   * The ID of the text on the page that says why the button is unavailable, for a reason that is always in sight, such as
+   * the coin that a price is more than. It applies only while `disabled` is true and there is no `disabledReason`. The button
+   * then behaves as it does with a `disabledReason`, but shows no reason in a tooltip.
+   */
+  disabledBy?: string;
   /** Renders the single child element with button styles, such as a router link. */
   asChild?: boolean;
   /**
@@ -60,6 +66,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
     iconEnd,
     loading = false,
     block = false,
+    disabledBy,
     asChild = false,
     shortcut,
     tooltip,
@@ -81,12 +88,14 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
   const explicit = hasContent(tooltip);
   // A native title is the old way to give help. Until a feature moves to `tooltip`, the kit adds no label tooltip.
   const fallback = !explicit && !asChild && rest.title === undefined;
+  const explained = disabled === true && !hasContent(disabledReason) && disabledBy !== undefined;
   const help = useControlHelp({
     tooltip: explicit ? tooltip : fallback ? children : null,
     // A tooltip that repeats the label, for a label hidden at some widths, adds no description.
     tooltipIsName:
       !explicit || (typeof tooltip === 'string' && tooltip.trim() === labelText(children).trim()),
     reason: disabled && hasContent(disabledReason) ? disabledReason : null,
+    explained,
     shortcut,
     side: tooltipSide,
     when: explicit ? undefined : () => labelIsCut(own.current),
@@ -105,7 +114,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
     onPointerDown,
     onKeyDown,
   });
-  const describedBy = joinIds(rest['aria-describedby'], help.describedBy);
+  const describedBy = joinIds(rest['aria-describedby'], explained ? disabledBy : undefined, help.describedBy);
   if (asChild) {
     return (
       <KbdControlScope>

@@ -186,9 +186,13 @@ export function Aftermath({
   // At rest, the track shows how the fight ended, from the last round's final beat.
   const rest = playback.last;
   // The range track and the replay draw an abstract battle. A fight on the battle grid has neither.
-  const track = summary.tactical
-    ? null
-    : (playback.track ?? (rest ? (rest.states.at(-1) ?? rest.start) : null));
+  // After a chase the monsters are where the party lost sight of them, so no track says how far away they are, and the
+  // rounds of the battle before it say nothing of the chase.
+  const chased = summary.outcome === 'escaped';
+  const track =
+    summary.tactical || (chased && !playback.playing)
+      ? null
+      : (playback.track ?? (rest ? (rest.states.at(-1) ?? rest.start) : null));
   // The pick up row lists the pile, so the facts leave out what was left behind.
   const pileShown = here?.pile != null;
   if (pileShown && !pileSeen) setPileSeen(true);
@@ -205,7 +209,7 @@ export function Aftermath({
             <h2 ref={title} className={styles.heading} />
             <span ref={titleMore} className="visually-hidden" />
           </div>
-          {summary.rounds > 0 && (
+          {summary.rounds > 0 && !chased && (
             <Badge tone="neutral">
               {summary.rounds} {summary.rounds === 1 ? 'round' : 'rounds'}
             </Badge>

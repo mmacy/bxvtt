@@ -69,6 +69,23 @@ describe('BxvttClient.getSessionSpell', () => {
   });
 });
 
+describe('the rules', () => {
+  it('are asked for again when the browser has a stored copy, and nothing else is', async () => {
+    const caches: unknown[] = [];
+    const client = new BxvttClient({
+      baseUrl: 'http://127.0.0.1:1',
+      fetch: async (_url, init) => {
+        caches.push(init?.cache);
+        return new Response('{}', { status: 200 });
+      },
+    });
+    await client.rules('commands/rest');
+    await client.fullCatalog('spells');
+    await client.health();
+    expect(caches).toEqual(['no-cache', 'no-cache', undefined]);
+  });
+});
+
 describe('the game that an order names', () => {
   const state = (game_number: number) => ({ table_id: 'tbl_1', game_number, revision: 0 });
 

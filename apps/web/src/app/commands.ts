@@ -35,7 +35,7 @@ import { toParamMap } from './params';
 import { canSendCommand, partyFullReason, type Permission, type PermissionContext } from './permissions';
 import { useTableStore, useTableStoreApi } from './table/context';
 import { usePermissionContext } from './table/hooks';
-import { announceNotice, dropHeldNotice, GAME_CHANGED } from './table/session';
+import { announceNotice, dropHeldNotice, dropNoticeOfRefusal, GAME_CHANGED } from './table/session';
 import type { TableStore } from './table/store';
 import { useTextContext } from './text';
 
@@ -416,6 +416,8 @@ function transmit(
           result,
         };
       }
+      // A notice that waits is about an act before this one, and would take the line from what this one did.
+      dropHeldNotice();
       return { status: 'accepted', result };
     } catch (error) {
       if (isProblem(error, 'walk_stopped')) {
@@ -430,7 +432,7 @@ function transmit(
       if (isProblem(error, 'revision_conflict') && walk !== undefined) {
         // The walk says so itself, and only while it is on screen.
         await refreshGame(store);
-        dropHeldNotice();
+        dropNoticeOfRefusal();
         const actedFirst = error.problem.acted_first;
         return actedFirst === undefined
           ? { status: 'conflict', message: null }
@@ -448,7 +450,7 @@ function transmit(
         const first = actedFirst(error, store);
         if (display === 'inline') {
           // The caller shows it beside what the person pressed, which can cover the line beside the actions.
-          dropHeldNotice();
+          dropNoticeOfRefusal();
           return { status: 'conflict', message: first ?? GAME_CHANGED };
         }
         announceNotice('table_changed', { noReferee, actedFirst: first });

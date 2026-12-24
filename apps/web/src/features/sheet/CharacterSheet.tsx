@@ -37,7 +37,7 @@ import { InventoryTab } from './InventoryTab';
 import { useSheetNewLevel } from './newLevel';
 import { effectParts, effectsBesideConditions, sheetFromMember } from './model';
 import { PersonActions } from './PersonActions';
-import { FallenRetainers, PromoteBanner, PromoteDialog, usePromotions } from './Promote';
+import { FallenRetainers, PromoteBanner, PromoteDialog, useOfferedPromotions } from './Promote';
 import { RefereeNotes } from './RefereeNotes';
 import { RetainerTerms } from './RetainerTerms';
 import { RuleLinksContext } from './RuleLink';
@@ -209,7 +209,7 @@ function SheetContent({
   const ctx = useTextContext();
   const { view } = useShownGame();
   const noReferee = useNoReferee();
-  const promotion = usePromotions().get(memberId);
+  const promotion = useOfferedPromotions().get(memberId);
   const canTakeClass = useClassChoice()(memberId).length > 0;
   // The dialogs outlive the banners and buttons that open them, which go once the choice is made.
   const [promoting, setPromoting] = useState<{ memberId: string; open: boolean } | null>(null);

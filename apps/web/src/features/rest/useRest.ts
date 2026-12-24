@@ -2,7 +2,7 @@
 import { restKindLabel } from '@bxvtt/shared/text';
 import { useCallback } from 'react';
 import { useNoReferee, useSendCommand, useTextContext } from '@/app';
-import { outcomeText, useMapFeedback } from '@/features/explore';
+import { contextAfter, outcomeText, useMapFeedback } from '@/features/explore';
 import { useStoryShown } from '@/features/feed';
 import { toast } from '@/ui';
 import type { RestKind } from './restPreview';
@@ -39,8 +39,7 @@ export function useRest(): {
       const result = await send(restCommand(kind, days), { display: 'inline' });
       if (result.status === 'accepted') {
         const { events, messages, game } = result.result;
-        // The clock after the rest, so the text says when it ended, as the story does.
-        const after = { ...ctx, entryRounds: game.view.clock_rounds, restInTown: ctx.mode === 'town' };
+        const after = { ...contextAfter(ctx, game, 'rest'), restInTown: ctx.mode === 'town' };
         return { ok: true, outcome: outcomeText(events, messages, after, false) };
       }
       return { ok: false, message: result.message };

@@ -276,10 +276,21 @@ test('the last player character falls, and the game goes on with a loyal retaine
   }
   expect(said).toBe(true);
   expect(game.mode).toBe('exploring');
-  await page.getByRole('button', { name: `Play on as ${name}` }).click({ timeout: 60_000 });
+  // The notice has the one control on screen that takes over.
+  const takeOver = page.getByRole('button', { name: `Play as ${name}` });
+  await expect(takeOver).toHaveCount(1, { timeout: 60_000 });
+  // On a phone the party is behind a button, so the stage takes the keyboard afterward.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await takeOver.focus();
+  await page.keyboard.press('Enter');
   const dialog = page.getByRole('dialog');
-  await dialog.getByRole('button', { name: `Play as ${name}` }).click();
+  await expect(dialog.getByRole('button')).toHaveText(['Cancel', `Play as ${name}`]);
+  await dialog.getByRole('button', { name: `Play as ${name}` }).focus();
+  await page.keyboard.press('Enter');
   await expect(page.getByText('No player character is standing')).toHaveCount(0);
+  // The game goes on where it was, with no sheet over it and the keyboard on the page.
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator(':focus')).toBeVisible();
   expect((await client.getGame(tableId)).view.party.find((member) => member.id === id)?.kind).toBe(
     'player_character',
   );

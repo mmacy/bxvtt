@@ -826,6 +826,22 @@ describe('Playing as a retainer', () => {
     expect(await screen.findByRole('dialog', { name: 'Play as Hild?' })).toBeInTheDocument();
   });
 
+  it('offers nobody in a game with no referee while no player character stands, because the notice does', () => {
+    const snapshot = employerDead('player');
+    snapshot.table = {
+      ...snapshot.table,
+      kind: 'no_referee',
+      members: snapshot.table.members.map((member) => ({ ...member, role: 'player' as const })),
+    };
+    const { store } = open(snapshot, HILD);
+    const offers = () => screen.queryAllByRole('button', { name: 'Play as Hild', hidden: true });
+    // A friend's character stands, so nothing else on screen offers Hild.
+    expect(offers()).not.toHaveLength(0);
+    const game = gameOf(snapshot);
+    act(() => store.setState({ game: { ...game, last_standing: [HILD] } as typeof game }));
+    expect(offers()).toHaveLength(0);
+  });
+
   it('shows nothing while bxapi refuses the promotion', () => {
     const snapshot = employerDead('player');
     gameOf(snapshot).view.promote_rejections = {

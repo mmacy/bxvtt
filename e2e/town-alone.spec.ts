@@ -15,7 +15,7 @@ const setOut = (page: Page) => partyActions(page).getByRole('button', { name: 'S
 const leaving = (page: Page) => page.getByRole('dialog', { name: 'Set out for the thorn barrow?' });
 
 /** Rests from the bar under the town, for the length of this name. */
-async function rest(page: Page, length: 'A night' | 'Days'): Promise<void> {
+async function rest(page: Page, length: '8 hours' | 'Days'): Promise<void> {
   await partyActions(page).getByRole('button', { name: 'Rest' }).click();
   await restCard(page).getByRole('radio', { name: length }).click();
   await restCard(page).getByRole('button', { name: 'Rest' }).click();
@@ -45,7 +45,9 @@ test('a person alone comes home hurt, heals, sells, buys, rests, readies a spell
   });
 
   await test.step('the temple heals Yorick', async () => {
-    await main(page).getByRole('button', { name: PLACES.temple, exact: true }).click();
+    await main(page)
+      .getByRole('button', { name: `Go to ${PLACES.temple}`, exact: true })
+      .click();
     await expect(main(page).getByRole('heading', { name: PLACES.temple, level: 2 })).toBeFocused();
     await expect(page.getByRole('group', { name: 'Patient' }).getByRole('button').first()).toHaveAttribute(
       'aria-pressed',
@@ -73,7 +75,7 @@ test('a person alone comes home hurt, heals, sells, buys, rests, readies a spell
 
   await test.step('each rest moves the clock, and the story says when it ends', async () => {
     const clock = page.getByRole('banner').getByText(/^Day \d+, \d\d:\d\d$/);
-    for (const name of ['A night', 'Days'] as const) {
+    for (const name of ['8 hours', 'Days'] as const) {
       const before = (await clock.textContent()) ?? '';
       await rest(page, name);
       await expect(clock).not.toHaveText(before);
@@ -108,15 +110,19 @@ test('a party that is sick and can’t pay the temple rests, readies a spell, an
   await openGame(page, tableId);
   await expect(main(page).getByText('Yorick and 3 others are diseased. Yorick is hurt.')).toHaveCount(1);
 
-  await main(page).getByRole('button', { name: PLACES.temple, exact: true }).click();
+  await main(page)
+    .getByRole('button', { name: `Go to ${PLACES.temple}`, exact: true })
+    .click();
   const cure = page.getByRole('button', { name: 'Buy cure disease for Yorick' });
   await expect(cure).toBeDisabled();
-  await expect(cure).toHaveAccessibleDescription(/^The party has [\d,]+ gp\.$/);
+  await expect(cure).toHaveAccessibleDescription(/^The party can pay [\d,]+ gp\.$/);
   await main(page).getByRole('button', { name: 'Sell treasure' }).click();
   await page.getByRole('button', { name: 'Sell everything' }).click();
   await expect(main(page).getByRole('checkbox')).toHaveCount(0);
   await page.getByRole('button', { name: 'Back to the town square' }).click();
-  await main(page).getByRole('button', { name: PLACES.temple, exact: true }).click();
+  await main(page)
+    .getByRole('button', { name: `Go to ${PLACES.temple}`, exact: true })
+    .click();
   await expect(cure).toBeDisabled();
   await expect(main(page).getByRole('button', { name: 'Sell treasure' })).toHaveCount(0);
 

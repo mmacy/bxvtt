@@ -171,11 +171,17 @@ function ActionLine() {
   const news = useFriendNews(arrivedAt);
   const { shown } = useStory();
   const stop = news?.stop;
-  const friends = news !== null && said === null && (stop !== undefined || hint === null) ? news : null;
-  // What a use did can run long, and while the story is out of sight the line is the one place that has it. It stays whole
-  // for as long as it's on the line, also once there was time to read it.
+  // What a friend did before the answer to the person's question is older than the answer, so it doesn't take the line back.
+  const answered = told?.tone === 'answer' ? told.id : null;
+  const [before, setBefore] = useState<{ id: number; text: string | undefined } | null>(null);
+  if (answered !== null && before?.id !== answered) setBefore({ id: answered, text: news?.text });
+  const old = answered !== null && stop === undefined && before?.text === news?.text;
+  const friends =
+    news !== null && !old && said === null && (stop !== undefined || hint === null) ? news : null;
+  // An author's text can run long, and while the story is out of sight the line is the one place that has it. It stays
+  // whole for as long as it's on the line, also once there was time to read it.
   const tells = friends === null && (told?.read === true ? notice === null && hint === null : told !== null);
-  const whole = !shown && (tells ? told?.whole === true : friends?.use === true);
+  const whole = !shown && (tells ? told?.whole === true : friends?.whole === true);
   // The story reads out the same act while it is on screen.
   const spoken = friends === null ? said !== null : stop !== undefined || !shown;
   if (walk !== null) {

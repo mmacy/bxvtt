@@ -27,6 +27,7 @@ import {
 import { Banner, Button, cx } from '@/ui';
 import { NO_CHARACTER_STANDS } from '@/features/combat';
 import { PromoteDialog, usePromotions } from '@/features/sheet/Promote';
+import { usePlaceInText } from '@/features/town/hooks';
 import { useTownUi } from '@/features/town/townUi';
 import styles from './LastStanding.module.css';
 
@@ -103,7 +104,7 @@ function NobodyPlays() {
         disabledReason={reasonFor(id)}
         onClick={() => setAsking({ memberId: id, open: true })}
       >
-        Play on as {memberName(id, ctx)}
+        Play as {memberName(id, ctx)}
       </Button>
     )),
     <Button key="saves" size="sm" variant="secondary" onClick={() => openSaves(true)}>
@@ -146,6 +147,7 @@ function OnlyOneLeft() {
   const { send, pendingType } = useSendCommand();
   const onTemple = useTownUi((s) => s.section === 'temple');
   const setSection = useTownUi((s) => s.setSection);
+  const place = usePlaceInText('temple');
   const showPerson = useRefereePerson((s) => s.show);
   const openSaves = useTableUi((s) => s.setSavesOpen);
   if (last === null) return null;
@@ -156,7 +158,7 @@ function OnlyOneLeft() {
   const body = !retainer
     ? `${referee ? 'You control them' : 'The referee controls them'} and can act for the party.`
     : !inTown
-      ? `The party can still return to town${temple ? ', where the temple might raise the dead' : ''}.`
+      ? `The party can return to town${temple ? ', where the temple might raise the dead' : ''}.`
       : lost
         ? `${temple ? "The temple can't help. " : ''}${referee ? 'You decide' : 'The referee decides'} what happens next.`
         : `The temple can raise ${joinList(raisable, 'or')}.`;
@@ -176,7 +178,7 @@ function OnlyOneLeft() {
     ),
     retainer && inTown && !lost && !onTemple && (
       <Button key="temple" size="sm" variant="primary" onClick={() => setSection('temple')}>
-        Visit the temple
+        {`Go to ${place}`}
       </Button>
     ),
     referee && lens && (
@@ -186,7 +188,7 @@ function OnlyOneLeft() {
     ),
     referee && lost && (
       <Button key="saves" size="sm" variant="secondary" onClick={() => openSaves(true)}>
-        Open saves
+        View saves
       </Button>
     ),
   ].filter(Boolean);

@@ -5,7 +5,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { describeViolations, seriousViolations } from './support/a11y';
 import { expect, test, type Actor } from './support/fixtures';
-import { force, gameInThePriory, openGame, startGameWithNoReferee } from './support/game';
+import { force, gameAtTheMarket, gameInThePriory, openGame, startGameWithNoReferee } from './support/game';
 import { enterDungeon, send } from './support/table';
 
 const PHONE = { width: 390, height: 844 };
@@ -236,6 +236,34 @@ test('a late press at the temple, or in a sheet on a phone, says in sight whose 
       .getByRole('listitem')
       .getByText(/^Ben .+ first\.$/),
   ).toBeInViewport({ ratio: 1 });
+});
+
+test('a late sale to the treasure buyer says whose act came first beside the treasure', async ({ crew }) => {
+  crew.allowIssues(/409/);
+  const ana = await crew.person('Ana');
+  const ben = await crew.person('Ben');
+  const { tableId, game } = await gameAtTheMarket({ starter: ana, friends: [ben] });
+  await ana.client.setSeat(tableId, game.view.party.at(-1)?.id ?? '', ben.id);
+  const { page } = ana;
+  await openGame(page, tableId);
+  await page.getByRole('button', { name: /^Sell at/ }).click();
+  await page.getByRole('checkbox').first().check();
+  // Ben's act reaches the server first, and Ana's press is from before everything that has happened.
+  await page.route(
+    '**/game/commands',
+    async (route) => {
+      await send(ben.client, tableId, { command_type: 'rest', kind: 'night' });
+      const body = route.request().postDataJSON() as Record<string, unknown>;
+      await route.continue({ postData: JSON.stringify({ ...body, expected_revision: 0 }) });
+    },
+    { times: 1 },
+  );
+  await page
+    .getByRole('button', { name: /^Sell / })
+    .last()
+    .click();
+  await expect(page.getByText(/^Ben .+ first\.$/).last()).toBeInViewport({ ratio: 1 });
+  await expect(page.getByText("Couldn't sell treasure")).toBeVisible();
 });
 
 test('Add a character keeps what a person entered while the window changes its width', async ({ crew }) => {

@@ -123,10 +123,10 @@ beforeEach(() => {
 describe('the square', () => {
   it('has a card for the retainers, and returns focus to it from their page', async () => {
     const { user } = setup(town(), 'square');
-    await user.click(screen.getByRole('button', { name: 'Hire at Hiring hall' }));
+    await user.click(screen.getByRole('button', { name: 'Hire at the hiring hall' }));
     expect(screen.getByRole('heading', { level: 2, name: 'Hiring hall' })).toHaveFocus();
     await user.click(screen.getByRole('button', { name: 'Back to the town square' }));
-    expect(screen.getByRole('button', { name: 'Hire at Hiring hall' })).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Hire at the hiring hall' })).toHaveFocus();
   });
 
   it('says whom to settle up with and opens the page', async () => {

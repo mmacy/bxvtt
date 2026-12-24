@@ -765,7 +765,7 @@ test.describe('battle', () => {
       await expect(party).toContainText('Flarg');
       await expect(party).toContainText('Mazpar');
     }
-    await expect(ann.page.getByText('The referee decides what comes next')).toBeVisible();
+    await expect(ann.page.getByText('The referee decides what happens next')).toBeVisible();
     await shot(ann.page, 'end-screen-player');
     await shot(ruth.page, 'end-screen-referee');
     await expect(ruth.page.getByRole('button', { name: /lobby/i }).first()).toBeVisible();

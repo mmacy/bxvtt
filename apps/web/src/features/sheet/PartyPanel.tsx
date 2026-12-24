@@ -72,7 +72,7 @@ import { AddCharacter } from './AddCharacter';
 import { NewCharacter, NoCharacterCard, useNeedsCharacter } from './NewCharacter';
 import { ChooseClassDialog, useClassChoice } from './ChooseClass';
 import { useNewLevels } from './newLevel';
-import { PromoteDialog, promoteLabel, usePromotions } from './Promote';
+import { PromoteDialog, promoteLabel, useOfferedPromotions } from './Promote';
 import { conditionTone } from './SheetSections';
 import { WaitingToJoin } from './WaitingToJoin';
 import { useWaking, type WakePair, type Waking } from './wake';
@@ -132,7 +132,7 @@ export function PartyPanel() {
     member.preparable_spells.length > 0;
   const noReferee = useNoReferee();
   const needsCharacter = useNeedsCharacter(useMySeats(), party);
-  const promotions = usePromotions();
+  const promotions = useOfferedPromotions();
   const classChoice = useClassChoice();
   const newLevel = useNewLevels();
   const openSheet = useTableUi((s) => s.openCharacterSheet);

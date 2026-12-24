@@ -51,8 +51,8 @@ async function openRest(page: Page): Promise<void> {
 }
 
 /** Opens the page for hiring and paying retainers from the town square, whose place is the Smoked Eel in Hollin Ferry. */
-async function visitRetainers(page: Page, name = 'The Smoked Eel'): Promise<void> {
-  await page.getByRole('button', { name: `Hire at ${name}` }).click();
+async function visitRetainers(page: Page, name = 'The Smoked Eel', at = name): Promise<void> {
+  await page.getByRole('button', { name: `Hire at ${at}` }).click();
   await expect(page.getByRole('heading', { name, level: 2 })).toBeFocused();
 }
 
@@ -191,10 +191,10 @@ test.describe('town', () => {
     // The party has 113 gp and pays together, and plate mail costs 60 gp.
     await sam.page.getByRole('button', { name: 'Add Plate mail to the cart' }).click();
     await sam.page.getByRole('button', { name: /^Add one .*plate mail$/ }).click();
-    await expect(sam.page.getByText('The party has 113 gp.')).toBeVisible();
+    await expect(sam.page.getByText('The party can pay 113 gp.')).toBeVisible();
     const buy = sam.page.getByRole('button', { name: 'Buy for Flarg' });
     await expect(buy).toBeDisabled();
-    await expect(buy).toHaveAccessibleDescription("The party doesn't have 120 gp.");
+    await expect(buy).toHaveAccessibleDescription('The party can pay 113 gp.');
   });
 
   test('the temple heals a wounded member, and the party pays the fee', async ({ crew }) => {
@@ -247,7 +247,7 @@ test.describe('town', () => {
     // Cure serious wounds would help, but the party can't pay for it.
     await expect(
       sam.page.getByRole('button', { name: 'Buy cure serious wounds for Flarg' }),
-    ).toHaveAccessibleDescription('The party has 93 gp.');
+    ).toHaveAccessibleDescription('The party can pay 93 gp.');
 
     // A keyboard user hears why raise dead is unavailable, and pressing it sends nothing.
     const raise = sam.page.getByRole('button', { name: 'Buy raise dead for Flarg' });
@@ -741,9 +741,9 @@ test.describe('town', () => {
 
     await setOutButton(sam.page).click();
     const leave = sam.page.getByRole('dialog', { name: /^Set out for/ });
-    await expect(leave.getByText('Rations', { exact: true })).toBeVisible();
-    await expect(leave.getByText('Waterskin', { exact: true })).toBeVisible();
-    await leave.getByRole('button', { name: 'Go to the outfitter' }).click();
+    await expect(leave.getByText(hungry)).toBeVisible();
+    await expect(leave.getByText('Everyone goes thirsty on the first day out of town.')).toBeVisible();
+    await leave.getByRole('button', { name: `Go to ${PLACE.outfitter}` }).click();
     await expect(sam.page.getByRole('heading', { name: PLACE.outfitter, level: 2 })).toBeFocused();
 
     // Four rations feed everyone for a day, and Flarg's waterskin waters the party.
@@ -865,7 +865,7 @@ test.describe('town', () => {
     await ruth.client.startGame(id, { adventure_id: adventure, seed: 1981 });
     await send(sam.client, id, { command_type: 'seek_retainers' });
     await openTable(sam.page, table.path);
-    await visitRetainers(sam.page, 'Hiring hall');
+    await visitRetainers(sam.page, 'Hiring hall', 'the hiring hall');
 
     const poorOffer = async (name: string) => {
       await sam.page.getByRole('button', { name: `Make an offer to ${name}` }).click();

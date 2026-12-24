@@ -7,7 +7,7 @@ import type { FeatureUseView } from '@bxvtt/shared/bxapi';
 import { describeRejectionsText, featureUseLabel, lowerFirst } from '@bxvtt/shared/text';
 import { featuresToUse, type GameCommand, type HereFeature } from '@/app';
 import type { MenuEntry } from '@/ui';
-import { cacheSnippet, joinGroups, type ActionContext } from './actions';
+import { joinGroups, type ActionContext } from './actions';
 import { livingMembers } from './party';
 
 /** What the uses of a thing need of it. A feature of the town has the same fields as one of a room. */
@@ -92,7 +92,7 @@ export function thingsBesideCalm(ctx: ActionContext): HereFeature[] {
 }
 
 /**
- * The uses of several things, for one menu. A thing with several uses has the start of its description over them, and so
+ * The uses of several things, for one menu. A thing with several uses has its whole description over them, and so
  * has each of two things whose one use has the same label.
  */
 export function entriesForThings(ctx: ActionContext, things: readonly HereFeature[]): MenuEntry[] {
@@ -107,8 +107,8 @@ export function entriesForThings(ctx: ActionContext, things: readonly HereFeatur
     ...things
       .filter((thing) => !plain(thing))
       .map((thing): MenuEntry[] => {
-        const name = cacheSnippet(thing);
-        return [...(name === null ? [] : [{ type: 'label' as const, label: name }]), ...entries(thing)];
+        const name = thing.description.trim();
+        return [...(name === '' ? [] : [{ type: 'label' as const, label: name }]), ...entries(thing)];
       }),
   );
 }

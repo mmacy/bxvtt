@@ -11,7 +11,7 @@ export function sheetName(): HTMLElement | null {
 /**
  * Where focus goes when a dialog about a person closes and the control that opened it has left the page: the name at the
  * top of the open sheet, or the person's name in the marching order when no sheet is open. When the person has left the
- * party, it's the **Marching order** heading.
+ * party, it's the **Marching order** heading. On a phone the party is behind a button, so it's the stage.
  *
  * @param memberId - The person.
  */
@@ -19,7 +19,12 @@ export function useReturnToPerson(memberId: string): RefObject<HTMLElement | nul
   return useMemo(
     () => ({
       get current(): HTMLElement | null {
-        return sheetName() ?? memberRowButton(memberId) ?? marchingOrderHeading();
+        return (
+          sheetName() ??
+          memberRowButton(memberId) ??
+          marchingOrderHeading() ??
+          document.querySelector<HTMLElement>('main')
+        );
       },
     }),
     [memberId],

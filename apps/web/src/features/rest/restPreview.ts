@@ -1,7 +1,7 @@
 /** What a rest will do, from the player view's `rests`, for the rest card to say before the party rests. */
 import type { RestView } from '@bxvtt/shared/bxapi';
 import type { PlayerView } from '@bxvtt/shared/protocol';
-import { joinList } from '@bxvtt/shared/text';
+import { formatElapsed, joinList, restKindLabel } from '@bxvtt/shared/text';
 
 /** A kind of rest. */
 export type RestKind = RestView['kind'];
@@ -28,6 +28,17 @@ export interface RestPreview {
 export function restKinds(view: RestingParty): RestKind[] {
   const kinds = view.rests.map((rest) => rest.kind);
   return view.location.kind === 'town' ? kinds.filter((kind) => kind !== 'turn') : kinds;
+}
+
+/**
+ * The label of a length on the card. A night is as long as the view says: "8 hours", whatever the hour, or a little less
+ * when part of a turn has passed.
+ */
+export function restLengthLabel(rests: readonly Pick<RestView, 'kind' | 'rounds'>[], kind: RestKind): string {
+  if (kind === 'day') return 'Days';
+  const rounds = rests.find((rest) => rest.kind === kind)?.rounds;
+  const length = kind === 'night' && rounds !== undefined ? formatElapsed(rounds) : null;
+  return length ?? restKindLabel(kind);
 }
 
 /**

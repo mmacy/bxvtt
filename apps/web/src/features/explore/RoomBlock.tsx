@@ -15,7 +15,17 @@ import {
   useShortcut,
   useShownMode,
 } from '@/app';
-import { Badge, PageFoldButton, Parchment, Prose, StageLiveRegion, useScrolls } from '@/ui';
+import {
+  Badge,
+  cx,
+  fadesClass,
+  PageFoldButton,
+  Parchment,
+  Prose,
+  StageLiveRegion,
+  useMoreEdge,
+  useScrolls,
+} from '@/ui';
 import { townText } from '@/features/town/services';
 import { useDungeonNames } from './hooks';
 import { playerLevelNames, qualifiedLevelLabel } from './levelNames';
@@ -118,7 +128,8 @@ function RoomShortcut({ run }: { run: () => void }) {
 /**
  * The room at the top of the page column, in every mode: its name, its text on paper, and the things here with a button
  * for each act. In town it has the town's name and text, and the people and places there. During an encounter the things
- * stay, with their buttons off except for what the party can do beside calm creatures, and in a battle the text folds to three lines. The texts of a
+ * stay, with their buttons off except for what the party can do beside calm creatures. The text folds to three lines in a
+ * battle, and to two in an encounter when the things would otherwise be out of sight. The texts of a
  * dungeon and a level are in the story. While the last round of a fight plays, the block stays as it was before that
  * round.
  *
@@ -147,6 +158,8 @@ export function RoomBlock() {
   const title = useRef<HTMLHeadingElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const scrolls = useScrolls(body);
+  useMoreEdge(body);
+  const [folded, setFolded] = useState<string | null>(null);
   const [focusTitle, setFocusTitle] = useState(0);
   const key = place?.key ?? null;
   // A new place's text starts at its top.
@@ -178,6 +191,12 @@ export function RoomBlock() {
       : null;
   const fighting = mode === 'battle' || mode === 'tactical';
   const listed = things !== null && things.rows > 0;
+  // Beside an encounter the things come before the whole of the text: when the column can't hold both, the text folds, and
+  // it stays folded for as long as the encounter lasts, so nothing moves.
+  const foldsNow =
+    mode === 'encounter' && listed ? (scrolls || folded === place.key ? place.key : null) : null;
+  if (foldsNow !== folded) setFolded(foldsNow);
+  const folds = (fighting && marks?.text !== true) || foldsNow !== null;
   const inTown = place.key === TOWN_PLACE;
   const hasText = place.text.trim() !== '';
   return (
@@ -207,7 +226,7 @@ export function RoomBlock() {
       {(hasText || listed || inTown) && (
         <div
           ref={body}
-          className={styles.roomBody}
+          className={cx(styles.roomBody, fadesClass)}
           tabIndex={scrolls ? 0 : undefined}
           role={scrolls ? 'group' : undefined}
           aria-labelledby={scrolls ? titleId : undefined}
@@ -219,7 +238,7 @@ export function RoomBlock() {
                 key={`${place.key} ${place.text}`}
                 text={place.text}
                 variant="card"
-                {...(fighting && marks?.text !== true ? { clampLines: 3 } : {})}
+                {...(folds ? { clampLines: fighting ? 3 : 2 } : {})}
               />
             </Parchment>
           )}

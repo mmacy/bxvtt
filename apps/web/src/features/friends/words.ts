@@ -68,19 +68,19 @@ export function walkText(name: string, walk: WalkActivity, view: PlayerView): st
 }
 
 /**
- * What to call a place that the adventure's author didn't name, after "is in". `null` for people for hire, who are in no
- * place of their own.
+ * Where a friend is in a place that the adventure's author didn't name. `null` for people for hire, who are in no place of
+ * their own.
  */
 const UNNAMED: Readonly<Record<TownPlaceActivity['place'], string | null>> = {
-  outfitter: 'the outfitter',
-  temple: 'the temple',
-  treasure: 'a shop',
+  outfitter: 'in the outfitter',
+  temple: 'in the temple',
+  treasure: 'at the treasure buyer',
   retainers: null,
 };
 
 /**
  * The line for a friend who has a place in town open, such as "Ben is in Ostler's store.", or `null` when the place has
- * no name.
+ * no name. "Widow Marl, moneychanger" names a person, whom the friend is at.
  *
  * @param name - The friend's name.
  * @param activity - The place.
@@ -88,9 +88,9 @@ const UNNAMED: Readonly<Record<TownPlaceActivity['place'], string | null>> = {
  */
 export function townPlaceText(name: string, activity: TownPlaceActivity, view: PlayerView): string | null {
   const named = view.town_offered_services[activity.service ?? -1]?.name ?? '';
-  // "Widow Marl, moneychanger" names a person, and nobody is in one.
-  const place = named !== '' && !named.includes(',') ? nameInSentence(named) : UNNAMED[activity.place];
-  return place === null ? null : `${name} is in ${place}.`;
+  const place =
+    named === '' ? UNNAMED[activity.place] : `${named.includes(',') ? 'at' : 'in'} ${nameInSentence(named)}`;
+  return place === null ? null : `${name} is ${place}.`;
 }
 
 /**

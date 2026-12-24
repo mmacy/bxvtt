@@ -12,6 +12,7 @@ import {
   levelClassLine,
   useCombatStage,
   useCompany,
+  useGame,
   useNoReferee,
   usePermissionContext,
   usePlayerView,
@@ -55,11 +56,26 @@ export function usePromotions(): ReadonlyMap<string, Promotion> {
       // At a table with a referee, the referee rules on a companion.
       if (employer === null && !noReferee) continue;
       if (!canSendCommand(permissions, 'promote_retainer', retainer.id).allowed) continue;
-      promotions.set(retainer.id, { retainer, employer, forViewer: retainer.yours });
+      // With no referee, a companion who takes over becomes the character of whoever asks.
+      const forViewer = retainer.yours || (noReferee && employer === null);
+      promotions.set(retainer.id, { retainer, employer, forViewer });
     }
     return promotions;
   }, [company, rejections, permissions, noReferee, playing]);
 }
+
+/**
+ * The promotions that the party panel, a sheet, and the retainers' page offer. In a game with no referee, when no player
+ * character stands, the notice that says so has the one control for each, so everything else offers none.
+ */
+export function useOfferedPromotions(): ReadonlyMap<string, Promotion> {
+  const promotions = usePromotions();
+  const noReferee = useNoReferee();
+  const nobodyStands = (useGame()?.last_standing ?? null) !== null;
+  return noReferee && nobodyStands ? NO_PROMOTIONS : promotions;
+}
+
+const NO_PROMOTIONS: ReadonlyMap<string, Promotion> = new Map();
 
 /** The words on a control that promotes a retainer. A referee promotes them for someone else. */
 export function promoteLabel({ retainer, forViewer }: Promotion): string {
@@ -92,6 +108,7 @@ export function PromoteDialog({ memberId, open, onOpenChange }: PromoteDialogPro
   const [refusal, setRefusal] = useState<string | null>(null);
   const returnFocus = useReturnToPerson(memberId);
   const openSheet = useTableUi((s) => s.openCharacterSheet);
+  const noReferee = useNoReferee();
   const close = () => {
     setRefusal(null);
     onOpenChange(false);
@@ -109,9 +126,9 @@ export function PromoteDialog({ memberId, open, onOpenChange }: PromoteDialogPro
     );
     if (result.status === 'accepted') {
       close();
-      // The player goes on as this person, so their sheet takes the place of the dead character's. A referee who
-      // promotes someone for a player stays where they were.
-      if (forViewer) {
+      // At a table with a referee the player goes on as this person, so their sheet takes the place of the dead
+      // character's. A referee who promotes someone for a player stays where they were, and so does everyone with no referee.
+      if (forViewer && !noReferee) {
         openSheet(memberId);
         focusWhenSettled(() => (useTableUi.getState().sheetMemberId === memberId ? sheetName() : null));
       }
@@ -126,6 +143,7 @@ export function PromoteDialog({ memberId, open, onOpenChange }: PromoteDialogPro
       }}
       title={forViewer ? `Play as ${retainer.name}?` : `Promote ${retainer.name}?`}
       size="sm"
+      hideClose={noReferee}
       returnFocus={returnFocus}
       footer={
         <>
@@ -214,7 +232,9 @@ export function FallenRetainers({
   employerId: string;
   onPromote: (memberId: string) => void;
 }) {
-  const promotions = [...usePromotions().values()].filter(({ employer }) => employer?.id === employerId);
+  const promotions = [...useOfferedPromotions().values()].filter(
+    ({ employer }) => employer?.id === employerId,
+  );
   const [first] = promotions;
   if (first === undefined) return null;
   return (
