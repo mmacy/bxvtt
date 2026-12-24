@@ -114,20 +114,13 @@ function partyCellActions(ctx: ActionContext, map: LevelMap, doors: MapMenuInput
       });
     }
   }
-  const rest = restEntries(ctx);
   return joinGroups(
     [...stairsEntries(ctx), ...townEntries(ctx)],
     treasureEntries(ctx),
     thingUseEntries(ctx),
     doorGroups,
     searchEntries(ctx),
-    [
-      ...lightEntries(ctx),
-      ...(rest.length > 0
-        ? [{ type: 'submenu' as const, label: 'Rest', icon: 'rest' as const, items: rest }]
-        : []),
-      ...turnEntries(ctx),
-    ],
+    [...lightEntries(ctx), ...restEntries(ctx), ...turnEntries(ctx)],
   );
 }
 

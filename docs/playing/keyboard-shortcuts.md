@@ -42,11 +42,11 @@ In a battle on a grid, the map tools are hidden, and their keys do nothing. Thos
 | Keys | Action |
 | --- | --- |
 | `O`, `T`, `M`, `H` | In town: go to the outfitter, the temple, the treasure buyer, or the hiring hall, when the town has one. |
-| `Shift+R`, `G` | In town: open the page for resting, or **Set out** for the dungeon. |
+| `Shift+R`, `G` | In town: open the rest card, or **Set out** for the dungeon. |
 | `Up` | While exploring: move the party forward. |
 | `Left`, `Right` | While exploring: turn the party left or right. |
 | `Down` | While exploring: turn the party around. |
-| `S`, `L`, `T`, `Z` | While exploring: **Search**, **Listen**, **Light**, or **Rest**. |
+| `S`, `L`, `T`, `Z` | While exploring: **Search**, **Listen**, **Light**, or open the rest card. |
 | `G`, `Shift+G`, `U`, `M` | While exploring: open **Go to**, move focus to the treasure in the room's list, use stairs/transitions, or open **More**. |
 | `Shift+R` | While exploring: **Return to town** from the dungeon entrance, or walk the party to the entrance from anywhere else on the level. |
 | `Esc` | While the party walks: stop. |

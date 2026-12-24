@@ -102,6 +102,11 @@ export function partyActions(page: Page): Locator {
   return page.getByRole('toolbar', { name: 'Party actions' });
 }
 
+/** The rest card over the stage, which the bar's Rest opens. */
+export function restCard(page: Page): Locator {
+  return page.getByRole('region', { name: 'Rest', exact: true });
+}
+
 /** The toolbar above the map: the level, the map style, the Pins list, and the light indicator. */
 export function mapOptions(page: Page): Locator {
   return page.getByRole('toolbar', { name: 'Map view options' });

@@ -1,8 +1,8 @@
 /** The chain that rests the party for a night and then prepares each caster's spells. */
 import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useParty, useSendCommand } from '@/app';
+import { useRest, type StepResult } from '@/features/rest';
 import { PrepareSpellsDialog } from '@/features/sheet';
-import { useRest, type StepResult } from './RestAndPrepare';
 import type { SpellPlan } from './spellPlans';
 
 const DONE: StepResult = { ok: true };

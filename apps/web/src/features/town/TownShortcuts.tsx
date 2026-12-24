@@ -1,7 +1,7 @@
 import { useAction, useShortcut } from '@/app';
 import { useDialogOpen } from '@/ui';
+import { useRestUi } from '@/features/rest';
 import { usePartyAccess, useSetOut, useTownServices } from './hooks';
-import { useRest } from './RestAndPrepare';
 import { useTownUi, type TownSection } from './townUi';
 
 /** Registers the shortcut that opens one page of the town. */
@@ -37,17 +37,16 @@ function HireAction() {
 
 /**
  * The town's keyboard shortcuts and command palette actions: the outfitter, the temple, the treasure buyer, the
- * inn, the retainers, resting, and setting out. They add no controls to the screen, because the square's cards and the
+ * retainers, resting, and setting out. They add no controls to the screen, because the square's cards and the
  * town's bar already show them. Each is enabled only when its command is legal and the viewer may send
  * it, which leaves out what the town lacks.
  */
 export function TownShortcuts() {
   const services = useTownServices();
   const { allowed: canLeave, reason: cantLeave } = useSetOut();
-  const setSection = useTownUi((s) => s.setSection);
   const leaveOpen = useTownUi((s) => s.leaveOpen);
   const setLeaveOpen = useTownUi((s) => s.setLeaveOpen);
-  const { rest, pending } = useRest();
+  const showRest = useRestUi((s) => s.show);
   const restAccess = usePartyAccess('rest');
 
   const dialogOpen = useDialogOpen();
@@ -55,8 +54,17 @@ export function TownShortcuts() {
   usePlaceShortcut('outfitter', 'outfitter', 'o', 'Visit the store', services.outfitter && on);
   usePlaceShortcut('temple', 'temple', 't', 'Visit the temple', services.temple && on);
   usePlaceShortcut('treasure', 'treasure', 'm', 'Visit the treasure buyer', services.treasure && on);
-  usePlaceShortcut('rest', 'rest', 'shift+r', 'Visit the inn', services.rest && on);
   usePlaceShortcut('retainers', 'retainers', 'h', 'Hire and pay retainers', services.hire && on);
+  useShortcut({
+    id: 'town.rest',
+    keys: 'shift+r',
+    label: 'Rest',
+    group: 'Town',
+    enabled: services.rest && on,
+    run: () => {
+      if (!dialogOpen) showRest('rest');
+    },
+  });
   useShortcut({
     id: 'town.leave',
     keys: 'g',
@@ -78,30 +86,15 @@ export function TownShortcuts() {
     run: () => setLeaveOpen(true),
   });
   useAction({
-    id: 'town.rest.night',
-    label: 'Rest for a night',
+    id: 'town.rest',
+    label: 'Rest',
     group: 'Town',
     icon: 'moon',
-    disabled: !restAccess.allowed || !services.rest || pending,
+    shortcut: 'shift+r',
+    disabled: !restAccess.allowed || !services.rest,
     disabledReason: restAccess.explanation || services.reasons.rest,
-    keywords: ['sleep', 'camp'],
-    run: () => {
-      setSection('rest');
-      void rest('night');
-    },
-  });
-  useAction({
-    id: 'town.rest.day',
-    label: 'Rest for a full day',
-    group: 'Town',
-    icon: 'sun',
-    disabled: !restAccess.allowed || !services.rest || pending,
-    disabledReason: restAccess.explanation || services.reasons.rest,
-    keywords: ['heal', 'camp'],
-    run: () => {
-      setSection('rest');
-      void rest('day');
-    },
+    keywords: ['sleep', 'camp', 'heal'],
+    run: () => showRest('rest'),
   });
   return services.hire ? <HireAction /> : null;
 }

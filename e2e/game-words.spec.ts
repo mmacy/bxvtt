@@ -131,6 +131,14 @@ async function readTheGame(starter: Actor, friends: Actor[]) {
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
 
+  await page.keyboard.press('Shift+R');
+  const card = page.getByRole('region', { name: 'Rest' });
+  await card.getByRole('radio', { name: 'Days' }).click();
+  await read(page, 'in town, the rest card', 'Ends');
+  await card.getByRole('button', { name: 'Spells and gear' }).click();
+  await read(page, 'in town, the spells and gear', 'Open sheet');
+  await page.keyboard.press('Escape');
+
   await enterDungeon(client, tableId, 'priory');
   const map = page.getByRole('application', { name: /^Dungeon map/ });
   await expect(map).toBeVisible();
@@ -145,6 +153,10 @@ async function readTheGame(starter: Actor, friends: Actor[]) {
     await read(page, "in the dungeon, a friend's question", `wants ${first.name} to search`);
     await client.answerOrder(tableId, question.id, 'refuse');
   }
+  await map.focus();
+  await page.keyboard.press('z');
+  await read(page, 'in the dungeon, the rest card', 'Monsters can interrupt the rest.');
+  await page.keyboard.press('Escape');
   await map.focus();
   await page.keyboard.press('Shift+F10');
   await expect(page.getByRole('menu')).toBeVisible();

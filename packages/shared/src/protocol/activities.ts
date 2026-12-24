@@ -32,7 +32,7 @@ export const WalkActivity = z.strictObject({
 export type WalkActivity = z.infer<typeof WalkActivity>;
 
 /** The places in town that have a page of their own. */
-export const TownPlace = z.enum(['outfitter', 'temple', 'treasure', 'rest', 'retainers']);
+export const TownPlace = z.enum(['outfitter', 'temple', 'treasure', 'retainers']);
 /** A place in town that has a page of its own. */
 export type TownPlace = z.infer<typeof TownPlace>;
 

@@ -32,6 +32,7 @@
   "referee.spec.ts": 278,
   "rejoin.spec.ts": 104,
   "resilience.spec.ts": 37,
+  "rest.spec.ts": 10,
   "restart.spec.ts": 26,
   "roll.spec.ts": 50,
   "rules.spec.ts": 37,

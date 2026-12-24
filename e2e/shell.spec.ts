@@ -6,6 +6,7 @@ import { expect, test } from './support/fixtures';
 import { expectSiteInfo } from './support/site-info';
 import { stagedTable } from './support/states';
 import { openTable, placeParty } from './support/table';
+import { restCard } from './support/map';
 
 test.describe('play screen shell', () => {
   test('the shortcuts dialog and the command palette open from the keyboard', async ({ crew }) => {
@@ -140,8 +141,7 @@ test.describe('play screen shell', () => {
     await page.keyboard.press('ArrowUp');
     await expect.poll(() => sent).toContain('move_party');
     await page.getByRole('toolbar', { name: 'Party actions' }).getByRole('button', { name: 'Rest' }).click();
-    const restEntry = page.getByRole('menuitem').first();
-    if (await restEntry.isVisible().catch(() => false)) await restEntry.click();
+    await restCard(page).getByRole('button', { name: 'Rest' }).click();
 
     // The player should either see the rest go out once the move lands, or be told it didn't.
     const told = page

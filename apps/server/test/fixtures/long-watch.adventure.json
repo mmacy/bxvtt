@@ -1,0 +1,85 @@
+{
+  "kind": "adventure",
+  "schema_version": 5,
+  "engine_version": "2.38.0",
+  "payload": {
+    "name": "The Long Watch",
+    "description": "A cave above the tide.",
+    "hooks": ["The tide is out until midwinter."],
+    "town": {
+      "name": "Gull Stair",
+      "description": "Six huts stand above the shingle.",
+      "referee_notes": "REFEREE-ONLY The town is safe.",
+      "travel_turns": {
+        "cave": 1
+      }
+    },
+    "dungeons": [
+      {
+        "id": "cave",
+        "name": "The tide cave",
+        "description": "A dry cave opens in the cliff.",
+        "referee_notes": "REFEREE-ONLY Nothing lives here.",
+        "levels": [
+          {
+            "number": 1,
+            "width": 2,
+            "height": 1,
+            "name": "The tide cave",
+            "description": "",
+            "referee_notes": "REFEREE-ONLY Two squares.",
+            "light": "dark",
+            "entrance": [0, 0],
+            "edges": {
+              "1,0:west": {
+                "kind": "open",
+                "door": null
+              }
+            },
+            "wandering": {
+              "enabled": false
+            }
+          }
+        ]
+      }
+    ],
+    "triggers": [
+      {
+        "id": "falling-rock",
+        "name": "REFEREE-ONLY falling-rock",
+        "when": {
+          "pattern_type": "time_elapsed",
+          "turns": 1748
+        },
+        "consequences": [
+          {
+            "command_type": "damage_member",
+            "character_id": "@first",
+            "amount": 2
+          }
+        ],
+        "narrative": {
+          "journal": "A rock falls from the roof."
+        }
+      },
+      {
+        "id": "great-wave",
+        "name": "REFEREE-ONLY great-wave",
+        "when": {
+          "pattern_type": "time_elapsed",
+          "turns": 3764
+        },
+        "consequences": [
+          {
+            "command_type": "damage_member",
+            "character_id": "@party",
+            "amount": 1000
+          }
+        ],
+        "narrative": {
+          "journal": "The sea fills the cave."
+        }
+      }
+    ]
+  }
+}

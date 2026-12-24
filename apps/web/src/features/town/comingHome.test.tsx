@@ -1,10 +1,9 @@
 /** The town in a game with no referee: the return's card, the town's actions, what comes before setting out, and friends. */
-import type { GameEvent, GameState } from '@bxvtt/shared/protocol';
+import type { GameState } from '@bxvtt/shared/protocol';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
-import { useMapFeedback } from '@/features/explore';
 import { ActionBar } from '@/ui';
 import { resetDungeonCache } from './hooks';
 import { SetOutCard } from './SetOutCard';
@@ -154,48 +153,6 @@ describe("the return's card", () => {
     other.feed.entries.push(gameEntry(950, 'travel_to_town', [AWARD]));
     setup(other);
     expect(screen.queryByRole('region', { name: 'Back in Hollin Ferry' })).not.toBeInTheDocument();
-  });
-});
-
-describe('resting from the bar', () => {
-  it('offers each rest that the game allows, and says what it did while the story is out of sight', async () => {
-    const { api, user, game, store } = setup(home());
-    api.sendCommand.mockResolvedValue(
-      accepted(game, [
-        { event_type: 'rested', code: 'exploration.rest.rested', kind: 'night', visibility: 'player' },
-      ] as unknown as GameEvent[]),
-    );
-    await user.click(screen.getByRole('button', { name: 'Rest' }));
-    const items = await screen.findAllByRole('menuitem');
-    expect(items.map((item) => item.textContent)).toEqual([
-      'Rest for one turn',
-      'Rest for a night',
-      'Rest for a full day',
-      'Spells and gear',
-    ]);
-    await user.click(screen.getByRole('menuitem', { name: 'Rest for a night' }));
-    await waitFor(() =>
-      expect(api.sendCommand).toHaveBeenCalledWith(
-        store.getState().tableId,
-        { command_type: 'rest', kind: 'night' },
-        game.revision,
-      ),
-    );
-    await waitFor(() => expect(useMapFeedback.getState().message?.text).toMatch(/^The party rests/));
-  });
-});
-
-describe("the page with each member's spells", () => {
-  it('opens from the bar, and the menu leaves it out while it is open', async () => {
-    const { user } = setup(home());
-    await user.click(screen.getByRole('button', { name: 'Rest' }));
-    await user.click(await screen.findByRole('menuitem', { name: 'Spells and gear' }));
-    await waitFor(() => expect(screen.getByRole('heading', { level: 2, name: 'Inn' })).toHaveFocus());
-    expect(screen.getAllByRole('button', { name: /^Open (spells|sheet) for / })).not.toHaveLength(0);
-    const bar = within(screen.getByRole('toolbar', { name: 'Party actions' }));
-    await user.click(bar.getByRole('button', { name: 'Rest' }));
-    await screen.findByRole('menuitem', { name: 'Rest for a night' });
-    expect(screen.queryByRole('menuitem', { name: 'Spells and gear' })).not.toBeInTheDocument();
   });
 });
 

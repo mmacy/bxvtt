@@ -7,7 +7,7 @@ import type { ExploredLevelView } from '@bxvtt/shared/bxapi';
 import { BxvttProblemError } from '@bxvtt/shared/client';
 import type { CommandResult, DoorMark, GameEvent, GameState } from '@bxvtt/shared/protocol';
 import { contextFromPlayerView } from '@bxvtt/shared/text';
-import { act, screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import type { UserEvent } from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
@@ -24,6 +24,7 @@ import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
 import { playerView } from '@/app/testing/views';
 import { StoryProvider } from '@/features/feed';
+import { RestCard } from '@/features/rest';
 import { ShellActionBar } from '@/features/table/ShellActionBar';
 import { aimAt, aimHint } from './aim';
 import { outcomeText } from './useExploreSend';
@@ -355,7 +356,8 @@ describe('a walk', () => {
     const first = snapshot.game;
     if (first === null) throw new Error('The fixture has no game.');
     if (!refereed) first.door_marks = [];
-    first.view = { ...hall(options), party: first.view.party };
+    const { rests } = first.view;
+    first.view = { ...hall(options), party: first.view.party, rests };
     let game = first;
     const sent: Array<{ type: string; id: string | undefined }> = [];
     const api = createFakeApi();
@@ -374,7 +376,7 @@ describe('a walk', () => {
       game = {
         ...game,
         revision: game.revision + 1,
-        view: { ...hall({ ...options, at: to, open }), party },
+        view: { ...hall({ ...options, at: to, open }), party, rests },
       };
       const result: CommandResult = {
         accepted: true,
@@ -406,6 +408,7 @@ describe('a walk', () => {
         <ShortcutLayer />
         <Walker to={place} />
         <Stepper />
+        <RestCard />
         <ShellActionBar />
       </StoryProvider>,
       { snapshot, api },
@@ -645,7 +648,9 @@ describe('a walk', () => {
     const { walk, store, user, sent } = setup();
     await walk();
     await user.keyboard('z');
-    await user.click(await screen.findByRole('menuitem', { name: 'Rest for one turn' }));
+    await user.click(
+      within(screen.getByRole('region', { name: 'Rest' })).getByRole('button', { name: 'Rest' }),
+    );
     expect(store.getState().walk).toBeNull();
     expect(sent.filter((step) => step.id === undefined).length).toBeLessThanOrEqual(1);
   });

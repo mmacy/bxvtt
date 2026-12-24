@@ -75,6 +75,9 @@ export const heronMarket = () => fixture('heron-market');
 /** The Toll Road, whose rooms have calm groups, and a trap that carries the party away (see `apps/server/test/fixtures`). */
 export const tollRoad = () => fixture('toll-road');
 
+/** The Long Watch, where the sea ends a game that rests too long (see `apps/server/test/fixtures`). */
+export const longWatch = () => fixture('long-watch');
+
 /** Starts a game with no referee of The Toll Road, with the party at the start of the road. */
 export async function gameOnTheRoad(setup: Omit<GameSetup, 'adventure'>): Promise<StartedGame> {
   const { client } = setup.starter;

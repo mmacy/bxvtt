@@ -11,7 +11,7 @@ import { expect, readFeedLines, test } from './support/fixtures';
 import { choose, screenshot } from './support/referee';
 import { stagedTable } from './support/states';
 import { ADVENTURES, openTable, send, setupTable, openStory } from './support/table';
-import { openScene, partyActions, scenePanel } from './support/map';
+import { openScene, partyActions, restCard, scenePanel } from './support/map';
 import { AFTER_DELVE, purseOf, returnToTown, townTable } from './support/town';
 
 /** Matches a coins list that holds this many gold pieces. The coin icon adds a letter to the text. */
@@ -43,11 +43,11 @@ async function visit(page: Page, name: keyof typeof VERB): Promise<void> {
   await expect(page.getByRole('heading', { name, exact: true, level: 2 })).toBeFocused();
 }
 
-/** Opens the page for resting, which has a key and no card. */
-async function visitInn(page: Page): Promise<void> {
+/** Opens the rest card with its key. Its button has the focus. */
+async function openRest(page: Page): Promise<void> {
   await page.getByRole('heading', { name: 'Town services' }).waitFor();
   await page.keyboard.press('Shift+R');
-  await expect(page.getByRole('heading', { name: 'Inn', level: 2 })).toBeFocused();
+  await expect(restCard(page).getByRole('button', { name: 'Rest' })).toBeFocused();
 }
 
 /** Opens the page for hiring and paying retainers from the town square, whose place is the Smoked Eel in Hollin Ferry. */
@@ -322,16 +322,17 @@ test.describe('town', () => {
     const clock = (page: Page) => page.getByRole('banner').getByText(/^Day \d+, \d\d:\d\d$/);
     const before = await clock(alice.page).textContent();
 
-    await visitInn(sam.page);
-    await sam.page.getByRole('button', { name: 'Rest for a full day' }).click();
+    await openRest(sam.page);
+    await restCard(sam.page).getByRole('radio', { name: 'Days' }).click();
+    await restCard(sam.page).getByRole('button', { name: 'Rest' }).click();
     await expect(clock(alice.page)).not.toHaveText(before ?? '');
     // A full day of rest heals Flarg's wounds a little.
     await expect(marchingRow(alice.page, 'Flarg')).toHaveAccessibleDescription(/, (8|9|10) of 10 hit points/);
     await expect(story(alice.page).getByText(/^The party rests until Day 2, /)).toBeVisible();
 
-    // A key opened the page, so focus goes to the heading of the places in town.
-    await sam.page.getByRole('button', { name: 'Back to the town square' }).click();
-    await expect(sam.page.getByRole('heading', { name: 'Town services' })).toBeFocused();
+    // The card goes with the rest, and focus goes to the bar's button.
+    await expect(restCard(sam.page)).toHaveCount(0);
+    await expect(partyActions(sam.page).getByRole('button', { name: 'Rest' })).toBeFocused();
 
     // Only the caller sets out.
     await expect(setOutButton(alice.page)).toBeDisabled();
@@ -648,14 +649,15 @@ test.describe('town', () => {
     await expect(sam.page.getByText(/character-\d+/)).toHaveCount(0);
   });
 
-  test('a caster’s button on the rest page opens the sheet at its Spells tab', async ({ crew }) => {
+  test('a caster’s button under Spells and gear opens the sheet at its Spells tab', async ({ crew }) => {
     // Mazpar is a magic-user with Sleep in her spell book. Clarence is a first-level cleric: bxapi lists spell
     // levels for him with no slots yet, so he has no spells to open. Flarg casts nothing.
     const staged = await stagedTable(crew, 'town');
     const { page } = staged.ruth;
     await openTable(page, staged.path);
-    await visitInn(page);
-    const rest = stage(page);
+    await openRest(page);
+    await restCard(page).getByRole('button', { name: 'Spells and gear' }).click();
+    const rest = page.getByRole('region', { name: 'Spells and gear' });
     await expect(rest.getByRole('button', { name: 'Open sheet for Flarg' })).toBeVisible();
     await expect(rest.getByText('Level 1 Magic-User, 1 in spell book, none memorized')).toBeVisible();
     await expect(rest.getByText('Level 1 Cleric', { exact: true })).toBeVisible();

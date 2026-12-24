@@ -5,7 +5,7 @@ import { ShortcutLayer, useTableUi } from '@/app';
 import { fixtureSnapshot, type FixtureStage } from '@/app/testing/fixtures';
 import { renderWithTable } from '@/app/testing/renderWithTable';
 import { PlayShell } from '@/features/table';
-import { useTownUi } from '@/features/town/townUi';
+import { useRestUi } from '@/features/rest';
 
 /** A referee who plays solo with the lens off sees the game as a player does, in every mode. */
 
@@ -35,7 +35,7 @@ const STAGES: FixtureStage[] = [
 ];
 
 beforeEach(() => {
-  useTownUi.getState().reset();
+  useRestUi.getState().close();
 });
 
 describe('a referee with the lens off', () => {
@@ -47,7 +47,7 @@ describe('a referee with the lens off', () => {
   });
 
   it.each(STAGES)('is offered no referee command in %s', async (stage) => {
-    if (stage === 'town') useTownUi.getState().setSection('rest');
+    if (stage === 'town') useRestUi.getState().show('gear');
     const { user } = renderWithTable(
       <>
         <PlayShell />

@@ -25,6 +25,7 @@ import {
   memberEffect,
 } from '@/app/testing/views';
 import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
+import { RestCard } from '@/features/rest';
 import { ExploreActions } from './ExploreActions';
 import { useMapFeedback } from './feedback';
 import { MapStage } from './MapStage';
@@ -43,6 +44,7 @@ function Bar() {
   return (
     <ActionBar aria-label="Party actions">
       <ExploreActions />
+      <RestCard />
     </ActionBar>
   );
 }
@@ -2198,7 +2200,15 @@ describe('ExploreActions', () => {
     api.sendCommand.mockResolvedValue(result(game, { events: [] }));
     const { user } = renderWithTable(<Bar />, { snapshot, api });
     await user.click(screen.getByRole('button', { name: 'Rest' }));
-    await user.click(await screen.findByRole('menuitem', { name: /Rest for one turn/i }));
+    // The card has one turn chosen in a dungeon.
+    await user.click(
+      within(screen.getByRole('region', { name: 'Rest' })).getByRole('button', { name: 'Rest' }),
+    );
+    expect(api.sendCommand).toHaveBeenCalledWith(
+      expect.any(String),
+      { command_type: 'rest', kind: 'turn' },
+      game.revision,
+    );
     // The toast shows the line, and the kit repeats it in a live region.
     expect((await screen.findAllByText('Nothing seems to happen.')).length).toBeGreaterThan(0);
   });
