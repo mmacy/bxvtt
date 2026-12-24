@@ -28,7 +28,6 @@ import {
   SaveTacticalDeclarationRequest,
   TacticalActionBody,
   TacticalDeclarationBody,
-  marchingMembers,
   orderedBy,
 } from '@bxvtt/shared/protocol';
 import { confusedTurns } from '@bxvtt/shared/text';
@@ -91,33 +90,6 @@ export function isEmptyDeclaration(declaration: TacticalDeclarationBody): boolea
     declaration.gaze_defense == null &&
     declaration.reversed !== true
   );
-}
-
-/**
- * The confused members whose turns the session plays in the open round: those whose saving throw against the confusion
- * is settled and didn't give them free will. bxapi's player view leaves them out of `acting`, and only the referee
- * view's round says why. The players see each saving throw and who is confused, so the list tells them nothing new.
- * A member who can't act, such as one who died or fell asleep this round, has no turn to play and isn't in it.
- *
- * @param view - The player view.
- * @param referee - The referee state at the same revision.
- */
-export function membersSessionPlays(view: PlayerView, referee: Pick<RefereeState, 'battle'>): string[] {
-  const round = referee.battle?.grid?.round;
-  if (round == null) return [];
-  const able = new Set(
-    (view.encounter?.tactical?.combatants ?? []).filter((entry) => entry.able).map((entry) => entry.id),
-  );
-  return marchingMembers(view)
-    .map((entry) => entry.member ?? entry.companion)
-    .filter(
-      (member) =>
-        able.has(member.id) &&
-        member.conditions.includes(CONFUSED) &&
-        round.confusion_checked.includes(member.id) &&
-        !round.free_will.includes(member.id),
-    )
-    .map((member) => member.id);
 }
 
 /**
@@ -348,20 +320,6 @@ export class TacticalService {
     );
   }
 
-  /**
-   * The members whose turns the session plays in the open round. It reads the referee state only while someone in the
-   * party is confused, so a battle without confusion asks bxapi nothing more.
-   *
-   * @param live - The game.
-   */
-  async sessionPlays(live: LiveGame): Promise<string[]> {
-    if (tacticalOf(live)?.round_open !== true) return [];
-    const confused = [...live.view.party, ...live.view.companions].some((member) =>
-      member.conditions.includes(CONFUSED),
-    );
-    return confused ? membersSessionPlays(live.view, await this.game.refereeFor(live)) : [];
-  }
-
   /** The members on the field who can act, which are the ones who may declare. */
   private partyOnField(live: LiveGame): string[] {
     return (tacticalOf(live)?.combatants ?? [])
@@ -425,20 +383,10 @@ export class TacticalService {
     let turns: Record<string, TacticalTurnPreview> = {};
     let stored: Stored = { declarations: {}, declaredBy: {}, declaredFor: {} };
     let previous: Record<string, TacticalDeclaration> = {};
-    let sessionPlays: string[] = [];
     if (open) {
       const answer = await this.actions(live, tactical.acting, visibility);
       if (answer === null) unavailable = true;
       else turns = answer;
-      try {
-        sessionPlays = await this.sessionPlays(live);
-      } catch (error) {
-        this.ctx.log.warn(
-          { err: error, table: live.tableId },
-          'could not read whose turns the session plays',
-        );
-        unavailable = true;
-      }
     } else {
       stored = this.read(live, 'stored');
       previous = this.read(live, 'sent').declarations;
@@ -464,7 +412,6 @@ export class TacticalService {
       refusals,
       previous: withoutHidden(previous, hidden),
       turns,
-      session_plays: sessionPlays,
       unavailable,
     };
   }
@@ -483,7 +430,6 @@ export class TacticalService {
       refusals: [],
       previous: {},
       turns: {},
-      session_plays: [],
       unavailable: false,
     };
   }
