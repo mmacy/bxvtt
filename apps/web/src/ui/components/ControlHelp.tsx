@@ -62,6 +62,8 @@ export interface ControlHelpOptions {
   tooltipIsName: boolean;
   /** Why the control is unavailable, or `null` when it is available. */
   reason: ReactNode;
+  /** Whether the control is unavailable for a reason that the page already shows, so no tooltip says it again. */
+  explained?: boolean;
   /** For a control with no visible text, the name the tooltip shows above the reason. */
   name?: ReactNode;
   /** Keys the tooltip shows while the control is available. */
@@ -78,7 +80,7 @@ export interface ControlHandlers<T extends HTMLElement> {
 }
 
 export interface ControlHelp {
-  /** Whether the control is unavailable: disabled, with a reason. */
+  /** Whether the control is unavailable: disabled, with a reason that it gives or that the page shows. */
   unavailable: boolean;
   /** The ID of the control's description, for its `aria-describedby`. */
   describedBy: string | undefined;
@@ -99,6 +101,7 @@ export function useControlHelp({
   tooltip,
   tooltipIsName,
   reason,
+  explained = false,
   name,
   shortcut,
   side = 'top',
@@ -107,8 +110,9 @@ export function useControlHelp({
   const [open, setOpen] = useState(false);
   const outer = useContext(TooltipTriggerContext);
   const descriptionId = useId();
-  const unavailable = hasContent(reason);
-  const description = unavailable ? reason : tooltipIsName ? null : tooltip;
+  const refused = hasContent(reason);
+  const unavailable = explained || refused;
+  const description = refused ? reason : tooltipIsName ? null : tooltip;
   const described = hasContent(description);
   const reveal = outer ? outer.reveal : () => setOpen(true);
 
@@ -118,7 +122,7 @@ export function useControlHelp({
       onClick: (event: MouseEvent<T>) => {
         // Stops a submit button from submitting its form, too.
         event.preventDefault();
-        reveal();
+        if (refused) reveal();
       },
       onPointerDown: undefined,
       onKeyDown: (event) => {
@@ -128,7 +132,8 @@ export function useControlHelp({
     };
   };
 
-  const content = unavailable ? (
+  // A control that the page explains keeps its own tooltip, if any, and the wrapper with it, so it stays the same element.
+  const content = refused ? (
     hasContent(name) ? (
       <span className={styles.lines}>
         <span>{name}</span>
@@ -149,7 +154,7 @@ export function useControlHelp({
         side={side}
         describe={false}
         open={open}
-        onOpenChange={(next) => setOpen(next && (unavailable || when === undefined || when()))}
+        onOpenChange={(next) => setOpen(next && (refused || when === undefined || when()))}
       >
         {control}
       </Tooltip>

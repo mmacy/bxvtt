@@ -988,7 +988,9 @@ describe('ScenePanel', () => {
     ).toEqual(['Guarded', 'Trapped']);
     const take = within(row).getByRole('button', { name: 'Take anyway' });
     expect(take).toHaveAttribute('aria-disabled', 'true');
-    expect(take).toHaveAccessibleDescription(/That treasure is guarded\./);
+    // The badge beside the button is the reason, so no tooltip says it again.
+    expect(take).toHaveAccessibleDescription(/Guarded$/);
+    expect(screen.queryByText(/That treasure is guarded/)).toBeNull();
     expect(within(row).queryByRole('button', { name: /^More for/ })).toBeNull();
     unmount();
     chest.guarded = false;
@@ -2214,13 +2216,16 @@ describe('ExploreActions', () => {
   });
 
   it('offers every other legal command under More, and the character sheet for items', async () => {
-    const { snapshot } = exploring();
+    const { snapshot, game } = exploring();
+    game.commands.push({ ...(game.commands[0] as object), command_type: 'approach', kind: 'play' } as never);
     const { user } = renderWithTable(<Bar />, { snapshot });
     await user.click(screen.getByRole('button', { name: 'More' }));
     const menu = await screen.findByRole('menu');
     expect(within(menu).getByRole('menuitem', { name: 'Cast a spell…' })).toBeInTheDocument();
     expect(within(menu).getByRole('menuitem', { name: 'Drop items' })).toBeInTheDocument();
     expect(within(menu).queryByRole('menuitem', { name: /Move the party/ })).toBeNull();
+    // The group's row in the room has the one Approach.
+    expect(within(menu).queryByRole('menuitem', { name: /Approach/ })).toBeNull();
   });
 
   it('keeps the same buttons on a stair, which the room has the button for and U climbs', async () => {

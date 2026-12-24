@@ -30,6 +30,8 @@ export const CUSTOM_COMMANDS: ReadonlySet<string> = new Set([
   // The party column sets the order and the width.
   'reorder_party',
   'set_party_columns',
+  // Each calm group's row has its button, so a room with no group offers none.
+  'approach',
 ]);
 
 /** Commands the character sheet handles, which the bar's "Other" menu opens the sheet for. */

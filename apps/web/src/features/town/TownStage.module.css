@@ -7,6 +7,8 @@
   overflow-y: auto;
   background: var(--color-bg-stage);
   scrollbar-gutter: stable;
+  /* What takes focus stays clear of the row that sticks to the top. */
+  scroll-padding-top: calc(var(--control-md) + 2 * var(--space-2));
 }
 
 /* A page heading takes focus when a shortcut or a card opens the page, but nobody operates it, so it shows no ring. */

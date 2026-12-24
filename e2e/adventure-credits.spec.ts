@@ -51,6 +51,12 @@ for (const [where, viewport] of [
     await expect(about(page).getByRole('definition')).toHaveText(['1.0']);
     await expect(page.getByText(/written by/i)).toHaveCount(0);
     await expectNoOverflow(page);
+    // At the end of the page the licence link is clear of the buttons, which a phone keeps at the bottom of the screen.
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    const licence = page.getByRole('link', { name: /Open Game License/ });
+    await expect(licence).toBeInViewport({ ratio: 1 });
+    // A click that lands on something else over the link fails.
+    await licence.click({ trial: true });
     expect(describeViolations(await seriousViolations(page, testInfo, `credit-${where}`))).toEqual([]);
 
     const game = await ana.client.createTable({

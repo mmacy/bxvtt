@@ -212,6 +212,7 @@ function TreasureRow({
   ctx: ActionContext;
 }) {
   const descriptionId = useId();
+  const guardedId = useId();
   const text = treasureRowText(cache, list);
   if (cache.emptied) {
     return (
@@ -224,7 +225,8 @@ function TreasureRow({
     );
   }
   const badge = cache.trapState ? treasureTrapBadge(cache.trapState) : null;
-  const guarded = guardedReason(ctx, cache);
+  // The badge is the reason, so the button has no other.
+  const guarded = guardedReason(ctx, cache) !== null;
   const more = cache.inReach ? cacheMoreEntries(ctx, cache) : [];
   const showTake = cache.inReach && take.legal;
   const action =
@@ -236,8 +238,9 @@ function TreasureRow({
             variant="secondary"
             data-treasure-act=""
             aria-describedby={descriptionId}
-            disabled={guarded !== null || !take.permission.allowed}
-            disabledReason={guarded ?? take.permission.reason}
+            disabled={guarded || !take.permission.allowed}
+            disabledReason={guarded ? null : take.permission.reason}
+            disabledBy={guarded ? guardedId : undefined}
             onClick={() => ctx.run({ command_type: 'take_treasure', feature_id: cache.id })}
           >
             {takeLabel(cache)}
@@ -264,7 +267,11 @@ function TreasureRow({
       <span className={styles.sceneLine}>
         <span id={descriptionId}>{text}</span>
         <NewsBadge id={cache.id} />
-        {cache.guarded && <Badge tone="danger">Guarded</Badge>}
+        {cache.guarded && (
+          <span id={guardedId}>
+            <Badge tone="danger">Guarded</Badge>
+          </span>
+        )}
         {badge && (
           <Badge tone={badge.tone} icon={badge.icon}>
             {badge.label}

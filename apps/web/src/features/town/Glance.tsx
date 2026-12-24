@@ -1,12 +1,12 @@
 /** The town square's panels: what the town offers, and the ready checklist. */
-import { useId, useMemo, useState } from 'react';
+import { useId, useMemo } from 'react';
 import { useHungerRule, useParty, usePlayerView } from '@/app';
 import { Button, Icon, Panel, Prose } from '@/ui';
 import { gaps, readinessChecklist } from './checklist';
-import { ExchangeDialog, useExchangers } from './ExchangeDialog';
-import { usePlaceTitle, useTownServices } from './hooks';
+import { useExchangers } from './ExchangeDialog';
+import { usePlaceInText, useTownServices } from './hooks';
 import { hasSpellAdvice, useSpellAdvice } from './SpellAdvice';
-import { townCards } from './services';
+import { cardLabel, townCards } from './services';
 import { useTownUi } from './townUi';
 import styles from './Glance.module.css';
 
@@ -19,7 +19,7 @@ export function ServicesPanel() {
   const view = usePlayerView();
   const services = useTownServices();
   const exchange = useExchangers();
-  const [exchanging, setExchanging] = useState(false);
+  const setExchangeOpen = useTownUi((s) => s.setExchangeOpen);
   const setSection = useTownUi((s) => s.setSection);
   const cards = view === null ? [] : townCards(view);
   if (cards.length === 0) return null;
@@ -45,12 +45,12 @@ export function ServicesPanel() {
                 <Button
                   size="sm"
                   variant="secondary"
-                  aria-label={`${card.verb} at ${card.name}`}
+                  aria-label={cardLabel(card)}
                   data-town-card={index}
                   disabled={reason !== null}
                   disabledReason={reason}
                   onClick={() => {
-                    if (page === null) setExchanging(true);
+                    if (page === null) setExchangeOpen(true);
                     else setSection(page, index);
                   }}
                 >
@@ -61,7 +61,6 @@ export function ServicesPanel() {
           })}
         </ul>
       </Panel>
-      {exchanging && <ExchangeDialog members={exchange.members} onClose={() => setExchanging(false)} />}
     </div>
   );
 }
@@ -78,7 +77,8 @@ export function ChecklistPanel() {
   const spells = hasSpellAdvice(useSpellAdvice());
   const view = usePlayerView();
   const supplies = view?.supplies ?? null;
-  const temple = usePlaceTitle('temple');
+  const temple = usePlaceInText('temple');
+  const store = usePlaceInText('outfitter');
   const hunger = useHungerRule();
   const checklist = useMemo(
     () => readinessChecklist(party, undefined, { supplies, hunger }),
@@ -112,7 +112,7 @@ export function ChecklistPanel() {
             </div>
             {line.key === 'health' && services.temple && (
               <Button size="sm" variant="ghost" onClick={() => setSection('temple')}>
-                {temple}
+                {`Go to ${temple}`}
               </Button>
             )}
             {!line.covered && line.search !== '' && services.outfitter && (
@@ -123,7 +123,7 @@ export function ChecklistPanel() {
                 aria-describedby={`${baseId}-${line.key}`}
                 onClick={() => shop(line.search)}
               >
-                Shop
+                {`Go to ${store}`}
               </Button>
             )}
           </li>

@@ -69,6 +69,7 @@ export function OrderCard({ question }: { question: OrderQuestion }) {
         { label: 'Not now', onClick: () => void refuse() },
       ]}
       sending={sending}
+      namesQuestion
     >
       {orderQuestionText(personAt(table, user_id), question, ctx)}
     </AskCard>

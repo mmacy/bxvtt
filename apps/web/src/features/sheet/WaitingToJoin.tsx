@@ -25,7 +25,7 @@ import {
   useJoinGame,
   waitingEntries,
 } from './joinGame';
-import { promoteLabel, usePromotions } from './Promote';
+import { promoteLabel, useOfferedPromotions } from './Promote';
 import party from './party.module.css';
 import styles from './waiting.module.css';
 
@@ -63,7 +63,7 @@ export function WaitingToJoin({ party, mode, onPlayAs }: WaitingToJoinProps) {
   const addPermission = useCanSend('add_member');
   const { remove, add } = useJoinGame();
   const rescue = useFocusRescue();
-  const promotions = usePromotions();
+  const promotions = useOfferedPromotions();
   const [busy, setBusy] = useState<string | null>(null);
   const [refusal, setRefusal] = useState<{ name: string; sentence: string } | null>(null);
 

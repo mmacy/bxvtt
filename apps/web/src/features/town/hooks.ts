@@ -25,7 +25,7 @@ import { useMapFeedback } from '@/features/explore';
 import { townPlaceText } from '@/features/friends/words';
 import { eventsOf, waitingToSettle } from './hiring';
 import { memberStatus } from './members';
-import { cardOf, pageTitle, townCards, type ServiceSection } from './services';
+import { cardOf, pageTitle, placeInText, townCards, type ServiceSection } from './services';
 import { useTownUi, type TownSection } from './townUi';
 
 /** A dungeon the party can set out for. */
@@ -276,6 +276,12 @@ export function usePlaceTitle(section: ServiceSection): string {
   return pageTitle(view === null ? [] : townCards(view), section, opened);
 }
 
+/** The place in town that does a page's job, for the words on a control that goes there: "Ostler's store", or "the outfitter". */
+export function usePlaceInText(section: ServiceSection): string {
+  const view = usePlayerView();
+  return placeInText(view === null ? [] : townCards(view), section);
+}
+
 /**
  * Drops what the viewer filled in once it no longer applies: everything when the game changes, and the bonuses after
  * any settlement, whoever paid it, and when the party leaves town. Mount it with the town.
@@ -327,6 +333,7 @@ export function useSquareOnArrival(): void {
         if (mode !== 'town' || before === null || before === 'town') return;
         useTownUi.getState().setSection('square');
         useTownUi.getState().setLeaveOpen(false);
+        useTownUi.getState().setExchangeOpen(false);
       }),
     [store],
   );

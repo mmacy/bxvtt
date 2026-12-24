@@ -412,6 +412,8 @@ function transmit(
           result,
         };
       }
+      // A notice that waits is about an act before this one, and would take the line from what this one did.
+      dropHeldNotice();
       return { status: 'accepted', result };
     } catch (error) {
       if (isProblem(error, 'walk_stopped')) {

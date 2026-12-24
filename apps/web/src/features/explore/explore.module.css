@@ -716,25 +716,6 @@
   flex-shrink: 1;
 }
 
-/* The body fades at an edge that has more text past it. */
-.sceneBody[data-more='end'] {
-  mask-image: linear-gradient(to bottom, black calc(100% - var(--space-8)), transparent);
-}
-
-.sceneBody[data-more='both'] {
-  mask-image: linear-gradient(
-    to bottom,
-    transparent,
-    black var(--space-6),
-    black calc(100% - var(--space-8)),
-    transparent
-  );
-}
-
-.sceneBody[data-more='start'] {
-  mask-image: linear-gradient(to bottom, transparent, black var(--space-6));
-}
-
 /* The card's overflow would clip an outline, so a body that scrolls shows its focus inside. */
 .sceneBody:focus-visible {
   outline: none;
@@ -1101,7 +1082,8 @@
   margin-inline-start: calc(-1 * var(--space-2));
 }
 
-/* The room at the top of the page column. The story under it keeps at least its own third of the column. */
+/* The room at the top of the page column. The story under it keeps at least its own third of the column, except in an
+   encounter, where `.page` in the table's styles shares the column out. */
 .room {
   display: flex;
   flex: none;

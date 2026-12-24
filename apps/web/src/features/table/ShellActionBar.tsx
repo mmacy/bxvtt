@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import {
   getApi,
   personAt,
@@ -78,11 +78,18 @@ function ActionLine() {
   const notice = useActionLine((s) => s.notice);
   const hint = useActionLine((s) => s.hint);
   const setNotice = useActionLine((s) => s.setNotice);
+  const answer = useActionLine((s) => s.answer);
+  const setAnswer = useActionLine((s) => s.setAnswer);
   const setOnScreen = useActionLine((s) => s.setOnScreen);
   useLayoutEffect(() => {
     setOnScreen(true);
     return () => setOnScreen(false);
   }, [setOnScreen]);
+  useEffect(() => {
+    if (answer === null) return;
+    useMapFeedback.getState().say(answer, 'answer');
+    setAnswer(null);
+  }, [answer, setAnswer]);
   useEffect(() => {
     if (message !== null) setNotice(null);
   }, [message, setNotice]);
@@ -124,7 +131,13 @@ function ActionLine() {
   const news = useFriendNews();
   const { shown } = useStory();
   const stop = news?.stop;
-  const friends = news !== null && said === null && (stop !== undefined || hint === null) ? news : null;
+  // What a friend did before the answer to the person's question is older than the answer, so it doesn't take the line back.
+  const answered = told?.tone === 'answer' ? told.id : null;
+  const [before, setBefore] = useState<{ id: number; text: string | undefined } | null>(null);
+  if (answered !== null && before?.id !== answered) setBefore({ id: answered, text: news?.text });
+  const old = answered !== null && stop === undefined && before?.text === news?.text;
+  const friends =
+    news !== null && !old && said === null && (stop !== undefined || hint === null) ? news : null;
   // An author's text can run long, and while the story is out of sight the line is the one place that has it. It stays
   // whole for as long as it's on the line, also once there was time to read it.
   const tells = friends === null && (told?.read === true ? notice === null && hint === null : told !== null);

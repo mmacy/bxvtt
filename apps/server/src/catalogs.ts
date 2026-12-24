@@ -9,7 +9,7 @@ import { BxapiProblem, toApiError } from './bxapi';
 import type { Context } from './context';
 import { notFound } from './errors';
 import type { RulesCache } from './rules';
-import { etagMatches } from './rules';
+import { etagMatches, RULES_CACHE_CONTROL } from './rules';
 import { sleep } from './util';
 
 /** A whole catalog, ready to send. */
@@ -143,7 +143,7 @@ export function registerCatalogRoutes(app: FastifyInstance, ctx: Context): void 
     } catch (error) {
       throw toApiError(error);
     }
-    reply.header('Cache-Control', 'private, max-age=3600');
+    reply.header('Cache-Control', RULES_CACHE_CONTROL);
     reply.header('ETag', built.etag);
     reply.header('Vary', 'Accept-Encoding');
     if (etagMatches(request.headers['if-none-match'], built.etag)) return reply.status(304).send();

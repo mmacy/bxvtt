@@ -193,8 +193,8 @@
   }
 
   /* The page's buttons stay in a bar at the bottom of the screen, and the footer ends above it. */
-  :global(body):has(.actions) {
-    padding-bottom: var(--space-16);
+  :global(#root):has(.actions) :global(footer) {
+    margin-bottom: calc(var(--control-lg) + 2 * var(--space-3) + var(--space-4));
   }
 
   .actions {

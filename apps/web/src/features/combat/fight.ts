@@ -402,6 +402,8 @@ export function summarizeFight(events: readonly AnyEvent[], ctx: TextContext): F
       title = 'Defeat';
       sentence = '';
       break;
+    // A chase that a battle led to ends as `escaped`.
+    case 'escaped':
     case 'fled':
       title = 'The party escaped';
       sentence = '';

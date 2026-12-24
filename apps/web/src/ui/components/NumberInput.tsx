@@ -156,6 +156,9 @@ export function NumberInput({
         if (draft !== null) commit(draft.trim() === '' ? null : Number(draft));
       },
     };
+    // The number is settled before focus leaves. Settling it can take a limit's words off the page, and a dialog that loses
+    // part of itself between one field and the next takes the focus for itself.
+    if (event.key === 'Tab') keys['Enter']?.();
     const action = keys[event.key];
     if (action) {
       event.preventDefault();

@@ -276,7 +276,7 @@ export function PlaybackStrip({
     return (
       <div className={styles.strip}>
         <div className={styles.stripDie} aria-hidden="true">
-          <Icon name={resultIcon(last.digest)} size={20} />
+          <Icon name={resultIcon(last)} size={20} />
         </div>
         <StripText bodyRef={setBody}>
           <div
@@ -302,8 +302,15 @@ export function PlaybackStrip({
   return null;
 }
 
-/** The icon of a round's result card: footprints for a round of a chase, the battle icon for any other round. */
-export function resultIcon(digest: RoundDigest): IconName {
+/**
+ * The icon of a round's result card: the mark of a use for what a thing in the room did, footprints for a round of a chase,
+ * and the battle icon for any other round.
+ */
+export function resultIcon({
+  commandType,
+  digest,
+}: Pick<PlaybackItem, 'commandType'> & { digest: Pick<RoundDigest, 'chase'> }): IconName {
+  if (commandType === 'use_feature') return 'hand';
   return digest.chase ? 'footprints' : 'battle';
 }
 

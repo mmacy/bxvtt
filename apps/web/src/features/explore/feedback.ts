@@ -10,7 +10,8 @@ import type { Direction, Rect } from '@/map';
 export interface MapMessage {
   id: number;
   text: string;
-  tone: 'refused' | 'info';
+  /** An `answer` is a friend's, to the person's own question. */
+  tone: 'refused' | 'info' | 'answer';
   /** Whether the reader has had time to read it, so a hint or a friend's news may take the line from it. */
   read: boolean;
   /** Whether the line beside the actions shows all of it, and not two lines. */
@@ -107,8 +108,9 @@ export function isReadersInput(event: Event): boolean {
  * the message is in the line beside the actions, it stays until the person's next input, because on a phone the line is the
  * one place on screen that says it. It goes too when the game changes without the person, such as when a friend moves the
  * party, because it's about the game before. A refusal also stays for its reading time, so a key held against a wall shows
- * one calm line, and a friend's act doesn't take away the reason for the person's own. Whatever shows the messages calls
- * this.
+ * one calm line, and a friend's act doesn't take away the reason for the person's own. A friend's answer comes while the
+ * person does something else, so it too stays for its reading time, and only the person's own input takes it away. Whatever
+ * shows the messages calls this.
  */
 export function useMessageLife(): void {
   const message = useMapFeedback((s) => s.message);
@@ -123,7 +125,8 @@ export function useMessageLife(): void {
   }, []);
   const id = message?.id ?? null;
   const text = message?.text ?? '';
-  const refused = message?.tone === 'refused';
+  const answer = message?.tone === 'answer';
+  const holds = message?.tone === 'refused' || answer;
   useEffect(() => {
     if (id === null) return;
     let read = false;
@@ -136,7 +139,7 @@ export function useMessageLife(): void {
     if (!noReferee) return () => clearTimeout(timer);
     const pass = () => {
       acted = true;
-      if (read || !refused) clear(id);
+      if (read || !holds) clear(id);
     };
     const act = (event: Event) => {
       if (isReadersInput(event)) pass();
@@ -148,7 +151,7 @@ export function useMessageLife(): void {
     };
     const about = stateNow();
     const unsubscribe = store.subscribe(() => {
-      if (!acted && stateNow() !== about) pass();
+      if (!acted && !answer && stateNow() !== about) pass();
     });
     document.addEventListener('pointerdown', act, true);
     document.addEventListener('keydown', act, true);
@@ -158,7 +161,7 @@ export function useMessageLife(): void {
       document.removeEventListener('pointerdown', act, true);
       document.removeEventListener('keydown', act, true);
     };
-  }, [id, text, refused, noReferee, store, clear, markRead]);
+  }, [id, text, holds, answer, noReferee, store, clear, markRead]);
 }
 
 function sameRect(a: SceneRect, b: SceneRect): boolean {

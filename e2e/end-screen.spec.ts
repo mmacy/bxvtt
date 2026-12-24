@@ -76,7 +76,7 @@ test('after a victory, the end screen tells the story and the referee restores a
     await expect(await fact(page, 'Quests completed')).toHaveText('Open the Kingsway');
     await expect(page.getByRole('list', { name: 'The party' }).getByRole('listitem')).toHaveCount(2);
   }
-  await expect(sam.page.getByText('The referee decides what comes next')).toBeVisible();
+  await expect(sam.page.getByText('The referee decides what happens next')).toBeVisible();
   await expect(sam.page.getByRole('region', { name: 'Restore a save' })).toHaveCount(0);
 
   // The referee sees the newest saves, the hand-made one first.

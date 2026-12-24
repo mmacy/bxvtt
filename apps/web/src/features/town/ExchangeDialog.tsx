@@ -5,7 +5,7 @@
  */
 import type { MemberView } from '@bxvtt/shared/bxapi';
 import { coinName, count, formatCoins, type Coins } from '@bxvtt/shared/text';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   useCanSend,
   useCommandCatalog,
@@ -29,6 +29,7 @@ import { shopRefusal, useShoppers } from './hooks';
 import { isEmptyPurse, readPurse, type Purse } from './inventory';
 import { memberStatus } from './members';
 import { MemberChooser } from './parts';
+import { useTownUi } from './townUi';
 import styles from './ExchangeDialog.module.css';
 
 const INTO_OPTIONS = [
@@ -239,6 +240,18 @@ export function useExchangers(): { members: readonly MemberView[]; reason: strin
     members,
     reason: members.some((member) => coinRefusal(member) === null) ? null : coinRefusal(first),
   };
+}
+
+/**
+ * The money changer's dialog, which its card and its key open from the square or from any page of the town. Mount it with
+ * the town.
+ */
+export function TownExchange() {
+  const { members } = useExchangers();
+  const open = useTownUi((s) => s.exchangeOpen);
+  const setOpen = useTownUi((s) => s.setExchangeOpen);
+  useEffect(() => () => setOpen(false), [setOpen]);
+  return open ? <ExchangeDialog members={members} onClose={() => setOpen(false)} /> : null;
 }
 
 /** Whether nobody in this adventure's town exchanges coins, as the command's entry in bxapi's catalog has it. */

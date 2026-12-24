@@ -41,8 +41,10 @@ In a battle on a grid, the map tools are hidden, and their keys do nothing. Thos
 
 | Keys | Action |
 | --- | --- |
-| `O`, `T`, `M`, `H` | In town: go to the outfitter, the temple, the treasure buyer, or the hiring hall, when the town has one. |
-| `Shift+R`, `G` | In town: open the rest card, or **Set out** for the dungeon. |
+| `O`, `T`, `M`, `H` | In town: buy at the outfitter, heal at the temple, sell at the treasure buyer, or hire at the hiring hall, when the town has one. |
+| `X` | In town: open the dialog that exchanges coins, when the town has a money changer. |
+| `Esc` | In a place in town: go back to the town square. |
+| `Shift+R`, `G` | In town: open or close the rest card, or **Set out** for the dungeon. |
 | `Up` | While exploring: move the party forward. |
 | `Left`, `Right` | While exploring: turn the party left or right. |
 | `Down` | While exploring: turn the party around. |

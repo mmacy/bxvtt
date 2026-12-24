@@ -31,6 +31,9 @@ export interface TownUiState {
   /** Whether the "set out" dialog is open. */
   leaveOpen: boolean;
   setLeaveOpen: (open: boolean) => void;
+  /** Whether the money changer's dialog is open. */
+  exchangeOpen: boolean;
+  setExchangeOpen: (open: boolean) => void;
   /** The member the viewer is shopping for, or `null` until they choose. */
   buyerId: string | null;
   setBuyerId: (memberId: string | null) => void;
@@ -55,6 +58,7 @@ const INITIAL = {
   sellingToSettle: false,
   settleDraft: [],
   leaveOpen: false,
+  exchangeOpen: false,
   buyerId: null,
   outfitterSearch: '',
   carts: {},
@@ -78,6 +82,7 @@ export const useTownUi = create<TownUiState>()((set) => ({
     }),
   clearBonuses: () => set({ settleDraft: [] }),
   setLeaveOpen: (leaveOpen) => set({ leaveOpen }),
+  setExchangeOpen: (exchangeOpen) => set({ exchangeOpen }),
   setBuyerId: (buyerId) => set({ buyerId }),
   setOutfitterSearch: (outfitterSearch) => set({ outfitterSearch }),
   setLots: (memberId, itemId, lots) =>

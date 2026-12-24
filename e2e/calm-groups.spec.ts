@@ -63,6 +63,79 @@ test('the party parts from a calm group, and goes up to it again, by keyboard', 
   await expect(line(page)).toHaveText('');
 });
 
+const LONG_ROOM =
+  'A long counting room runs the width of the bridge tower. Ledgers stand in rows on shelves of black oak, and coins lie sorted by size in shallow trays. A narrow window looks down the road, and a brazier smokes in the corner under a painted map of the valley. The floor is worn in a line from the door to the desk, where a high stool stands empty, and three lamps hang from a beam that has been cut with the years of the toll.';
+const LONG_LINE =
+  'Two keepers play dice on a barrel, and neither looks up until the game is done. The older one keeps the count on a knotted cord, and the younger has a bandaged hand and a new pair of boots.';
+const LONG_SLATE =
+  'A slate on a hook has the tolls in chalk: a copper for a foot, two for a hoof, a silver for a wheel, and nothing for the dead. Somebody has rubbed out the last line and written it again in a smaller hand.';
+
+test("beside a calm group each thing's line shows whole, and a list that goes on says so", async ({
+  crew,
+}) => {
+  const wren = await crew.person('Wren');
+  const { page, client } = wren;
+  const text = JSON.stringify(tollRoad())
+    .replace('A bar lies across two posts.', LONG_ROOM)
+    .replaceAll(LINE, LONG_LINE)
+    .replace('A slate has the tolls in chalk.', LONG_SLATE);
+  const road = JSON.parse(text, (_key, value: { description?: string; use?: object; uses?: object[] }) => {
+    // The slate has two uses, so the menu on a phone names it over them.
+    if (value?.description !== LONG_SLATE || value.use === undefined) return value;
+    const { use, ...slate } = value;
+    return {
+      ...slate,
+      uses: [
+        { ...use, id: 'read' },
+        { ...use, id: 'wipe', label: 'Wipe the slate' },
+      ],
+    };
+  }) as ReturnType<typeof tollRoad>;
+  const { adventure } = await client.addPlayableAdventure(road);
+  const { tableId } = await startGameWithNoReferee({ starter: wren, adventure: adventure.id });
+  await enterDungeon(client, tableId, 'toll');
+  await openGame(page, tableId);
+  await send(client, tableId, { command_type: 'move_party', direction: 'east' });
+  await expect(encounter(page)).toBeVisible();
+  const slate = things(page).getByText(LONG_SLATE);
+  for (const [width, height] of [
+    [1440, 900],
+    [1280, 720],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await expect(slate).toBeInViewport({ ratio: 1 });
+    // The list goes on under its edge only on the short screen, and the edge fades to say so.
+    const more = page.locator('[data-room] :is([data-more="end"], [data-more="both"])');
+    await expect(more).toHaveCount(height === 720 ? 1 : 0);
+    await page.screenshot({ path: `${SCREENS_DIR}/calm-long-${width}.png` });
+  }
+  await page.setViewportSize(PHONE.viewport);
+  await page.getByRole('button', { name: /things? here$/ }).click();
+  await expect(page.getByRole('menu').getByText(LONG_SLATE)).toBeInViewport({ ratio: 1 });
+});
+
+test('on a short screen the message field, which friends have, leaves the encounter uncovered', async ({
+  crew,
+}) => {
+  const wren = await crew.person('Wren');
+  const cy = await crew.person('Cy');
+  const { page, client } = wren;
+  const { tableId } = await gameOnTheRoad({ starter: wren, friends: [cy] });
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await openGame(page, tableId);
+  await send(client, tableId, { command_type: 'move_party', direction: 'east' });
+  await expect(encounter(page)).toBeVisible();
+  const top = async () => (await encounter(page).boundingBox())?.y ?? 0;
+  const field = page.getByRole('textbox', { name: 'Message your friends' });
+  const bottom = async () => {
+    const box = await field.boundingBox();
+    return (box?.y ?? 0) + (box?.height ?? 0);
+  };
+  await expect.poll(async () => (await top()) - (await bottom())).toBeGreaterThan(0);
+  // The story's newest line is in sight above the field.
+  await expect(story(page).getByText(/take no interest in the party/)).toBeInViewport();
+});
+
 test('a walk goes past a group the party left, and stops when the group reads differently', async ({
   crew,
 }) => {

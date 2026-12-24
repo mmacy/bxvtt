@@ -11,7 +11,7 @@ import { healthLines } from './members';
 export interface Suggestion {
   /** A stable key for the line. */
   key: 'health' | 'spells' | 'light' | 'tinder' | 'rations' | 'water' | 'rope';
-  /** What to check, such as "Light source". The **Set out** dialog lists it when the line is not covered. */
+  /** What to check, such as "Light source". */
   title: string;
   /** Whether someone in the party carries it. */
   covered: boolean;
@@ -19,6 +19,8 @@ export interface Suggestion {
   detail: string;
   /** What a screen reader hears after the title, when "missing" doesn't fit. Empty when the title says it all. */
   status?: string;
+  /** What the check found, as a sentence. The **Set out** dialog says it when the line is not covered. */
+  gap: string;
   /** Text to search the outfitter for when the line is not covered. */
   search: string;
 }
@@ -38,6 +40,18 @@ function carriers(party: readonly MemberView[], ids: readonly string[]): string[
       return ids.some((id) => countCarried(inventory, id) > 0);
     })
     .map((member) => member.name);
+}
+
+/**
+ * What the check found when no living member carries one of the items. A dead member can still have one in their pack,
+ * which the party brought home with them.
+ */
+function noneCarried(party: readonly MemberView[], ids: readonly string[], what: string): string {
+  const onTheDead = party.some(
+    (member) =>
+      member.conditions.includes('dead') && ids.some((id) => countCarried(readInventory(member), id) > 0),
+  );
+  return `${onTheDead ? 'Only the dead carry' : 'Nobody carries'} ${what}.`;
 }
 
 /** The verb for a list of carriers: "Brenna carries", "Brenna and Tamsin carry". */
@@ -88,19 +102,31 @@ export function readinessChecklist(
             covered: false,
             detail: spellsAdvice.detail,
             status: spellsAdvice.status,
+            gap: spellsAdvice.detail,
             search: '',
           },
         ];
   return [
     ...(health === ''
       ? []
-      : [{ key: 'health' as const, title: health, covered: false, detail: '', status: '', search: '' }]),
+      : [
+          {
+            key: 'health' as const,
+            title: health,
+            covered: false,
+            detail: '',
+            status: '',
+            gap: health,
+            search: '',
+          },
+        ]),
     ...spells,
     {
       key: 'light',
       title: 'Light source',
       covered: light.length > 0,
       detail: light.length > 0 ? `${carry(light)} torches or a lantern.` : '',
+      gap: noneCarried(party, LIGHT_IDS, 'torches or a lantern'),
       search: 'torch',
     },
     {
@@ -108,6 +134,7 @@ export function readinessChecklist(
       title: 'Tinder box',
       covered: tinder.length > 0,
       detail: tinder.length > 0 ? `${carry(tinder)} a tinder box.` : '',
+      gap: noneCarried(party, ['tinder_box'], 'a tinder box'),
       search: 'tinder',
     },
     rationsLine(party, rations, food),
@@ -117,6 +144,7 @@ export function readinessChecklist(
       title: 'Rope',
       covered: rope.length > 0,
       detail: rope.length > 0 ? `${carry(rope)} rope.` : '',
+      gap: noneCarried(party, ['rope'], 'rope'),
       search: 'rope',
     },
   ];
@@ -131,17 +159,14 @@ function rationsLine(
   rations: readonly string[],
   food: ChecklistSupplies,
 ): Suggestion {
-  const line = { key: 'rations', title: 'Rations', search: 'rations' } as const;
+  const gap = noneCarried(party, RATION_IDS, 'rations');
+  const line = { key: 'rations', title: 'Rations', gap, search: 'rations' } as const;
   if (rations.length === 0) return { ...line, covered: false, detail: '' };
   const supplies = food.supplies;
   if (food.hunger && supplies !== null) {
     if (supplies.food_days === 0 && supplies.food_short_first_ids.length > 0) {
-      return {
-        ...line,
-        covered: false,
-        detail: `${goHungry(party, supplies.food_short_first_ids)} on the first day out of town.`,
-        status: 'too few',
-      };
+      const hungry = `${goHungry(party, supplies.food_short_first_ids)} on the first day out of town.`;
+      return { ...line, covered: false, detail: hungry, status: 'too few', gap: hungry };
     }
     if (supplies.food_days > 0)
       return {
@@ -161,9 +186,9 @@ function waterLine(party: readonly MemberView[], food: ChecklistSupplies): Sugge
   const supplies = food.supplies;
   // A view from osrlib 2.16.0 or earlier states no water fields.
   if (!food.hunger || supplies === null || !('water_short_ids' in supplies)) return [];
-  const line = { key: 'water', title: 'Waterskin', search: 'waterskin' } as const;
-  if (supplies.water_short_ids.length > 0)
-    return [{ ...line, covered: false, detail: 'Everyone goes thirsty on the first day out of town.' }];
+  const gap = 'Everyone goes thirsty on the first day out of town.';
+  const line = { key: 'water', title: 'Waterskin', gap, search: 'waterskin' } as const;
+  if (supplies.water_short_ids.length > 0) return [{ ...line, covered: false, detail: gap }];
   const waterskins = carriers(party, ['waterskin']);
   const detail =
     waterskins.length === 0

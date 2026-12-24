@@ -3,6 +3,7 @@
  * for each kind of service in a town whose author named none. The kind decides what the party does there.
  */
 import type { PlayerView } from '@bxvtt/shared/protocol';
+import { nameInSentence } from '@bxvtt/shared/text';
 import type { IconName } from '@/ui';
 import type { TownSection } from './townUi';
 
@@ -31,6 +32,11 @@ const KINDS: Record<ServiceKind, KindEntry> = {
   hiring_hall: { title: 'Hiring hall', verb: 'Hire', icon: 'users', page: 'retainers' },
 };
 
+/** What the party does at a kind of place, as the button of its card says it: "Buy". */
+export function serviceVerb(kind: ServiceKind): string {
+  return KINDS[kind].verb;
+}
+
 /** The title of a page that no place in town has. */
 const PAGE_TITLE: Record<ServiceSection, string> = {
   outfitter: KINDS.outfitter.title,
@@ -47,6 +53,13 @@ export interface TownCard extends KindEntry {
   name: string;
   /** The author's text about the place, or an empty string. */
   description: string;
+  /** Whether the author named the place. A general card has its kind's title for a name. */
+  named: boolean;
+}
+
+/** The accessible name of a card's button: "Buy at Ostler's store", or "Buy at the outfitter" for a general card. */
+export function cardLabel({ verb, name, named }: Pick<TownCard, 'verb' | 'name' | 'named'>): string {
+  return `${verb} at ${named ? nameInSentence(name) : `the ${name.toLowerCase()}`}`;
 }
 
 /** The parts of the player view that say what a town has. */
@@ -63,12 +76,14 @@ export function townCards(view: TownPlaces): TownCard[] {
       kind,
       name,
       description: description.trim(),
+      named: true,
     }));
   return view.town_service_kinds.map((kind) => ({
     ...KINDS[kind],
     kind,
     name: KINDS[kind].title,
     description: '',
+    named: false,
   }));
 }
 
@@ -97,6 +112,12 @@ export function pageTitle(
   opened: number | null = null,
 ): string {
   return cards[cardOf(cards, section, opened) ?? -1]?.name ?? PAGE_TITLE[section];
+}
+
+/** The name of a page's place in the middle of a sentence: the author's own name for it, or "the outfitter". See {@link cardOf}. */
+export function placeInText(cards: readonly TownCard[], section: ServiceSection): string {
+  const card = cards[cardOf(cards, section, null) ?? -1];
+  return card?.named === true ? nameInSentence(card.name) : `the ${pageTitle(cards, section).toLowerCase()}`;
 }
 
 /**

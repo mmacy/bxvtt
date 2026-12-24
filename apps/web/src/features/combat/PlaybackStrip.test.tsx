@@ -379,9 +379,9 @@ describe('the last round’s summary', () => {
 });
 
 describe('the icon of the result card', () => {
-  it('shows footprints for a chase round and the battle icon for any other round', () => {
-    const none = digestRound([], () => null);
-    expect(resultIcon({ ...none, chase: true })).toBe('footprints');
-    expect(resultIcon({ ...none, chase: false })).toBe('battle');
+  it('shows footprints for a chase round, the mark of a use for a use, and the battle icon for any other round', () => {
+    expect(resultIcon({ commandType: 'evade', digest: { chase: true } })).toBe('footprints');
+    expect(resultIcon({ commandType: 'use_feature', digest: { chase: false } })).toBe('hand');
+    expect(resultIcon({ commandType: 'resolve_round', digest: { chase: false } })).toBe('battle');
   });
 });

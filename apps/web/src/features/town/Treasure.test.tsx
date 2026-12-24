@@ -62,7 +62,12 @@ describe('selling treasure with a friend in a game with no referee', () => {
 
   it('sells nothing for a viewer whose members carry none', () => {
     sale(['character-0002']);
-    expect(screen.getByRole('button', { name: 'Sell everything' })).toHaveAttribute('aria-disabled', 'true');
+    for (const box of screen.getAllByRole('checkbox')) expect(box).toBeDisabled();
+    const sell = screen.getByRole('button', { name: 'Sell everything' });
+    expect(sell).toHaveAttribute('aria-disabled', 'true');
+    // The notice at the top is the one place that says why.
+    expect(sell).toHaveAccessibleDescription(/ plays /);
+    expect(screen.getAllByText(/ plays /)).toHaveLength(1);
   });
 
   it('marks a piece that the adventure still needs, and shows why the game refuses a sale with it', async () => {
