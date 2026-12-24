@@ -26,6 +26,7 @@ import {
   orderedBy,
   orderSeat,
   partyIsFull,
+  rulingForParty,
   rulingOnPartyCommand,
   rulingOnLasting,
   rulingOnMember,
@@ -74,7 +75,7 @@ export type Permission = { allowed: true; reason: null } | { allowed: false; rea
 const ALLOWED: Permission = { allowed: true, reason: null };
 
 const NO_CHARACTER = 'You have no character in the party.';
-/** The same in a game with no referee, where only a living character's player acts for the party. */
+/** The same for someone whose characters are all dead, in a game with no referee. */
 const NO_LIVING_CHARACTER = 'You have no living character in the party.';
 
 function deny(reason: string): Permission {
@@ -179,6 +180,8 @@ function permissionOf(
       return STEPPED_AWAY;
     case 'played':
       return othersMember(ctx, game, ruling.playerId, memberId);
+    case 'no_member':
+      return deny(NO_CHARACTER);
     case 'no_living_member':
       return deny(NO_LIVING_CHARACTER);
   }
@@ -226,6 +229,21 @@ export function mayDecideFor(ctx: PermissionContext, memberId: string): Permissi
   const { game } = ctx;
   if (ctx.noReferee !== true || game === null) return canControlMember(ctx, memberId);
   return permissionOf(ctx, game, rulingOnLasting(ordersQuestion(ctx, game), memberId), memberId);
+}
+
+/**
+ * Why the user can do nothing for the party in a game with no referee: they have no character in it, or no living one.
+ * It goes before any other reason, so every control that is off for it says the same.
+ *
+ * @param ctx - The permission context.
+ * @returns The sentence, or `null` when the user can act for the party or something else stops them.
+ */
+export function noCharacterReason(ctx: PermissionContext): string | null {
+  const { game } = ctx;
+  if (ctx.noReferee !== true || game === null) return null;
+  const ruling = rulingForParty(ordersQuestion(ctx, game));
+  if (ruling.allowed || ruling.because === 'stepped_away') return null;
+  return permissionOf(ctx, game, ruling).reason;
 }
 
 /** Whether the user may send a command for one member in a game with no referee. */

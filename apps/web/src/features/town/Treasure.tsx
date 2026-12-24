@@ -18,7 +18,7 @@ import { usePlaceTitle } from './hooks';
 import { readInventory, totalValue, type Valuable } from './inventory';
 import { OverloadNotice } from './OverloadNotice';
 import { membersOverloadedBySale } from './overload';
-import { PlaceHeader } from './parts';
+import { bringIntoView, PlaceHeader } from './parts';
 import styles from './Treasure.module.css';
 
 /** The game's reason for a piece that the adventure still depends on. */
@@ -107,7 +107,7 @@ export function Treasure() {
       }).map((line) => line.text);
       setPicked(new Set());
       setOutcome({ tone: 'success', lines: lines.length > 0 ? lines : ['Treasure sold.'] });
-    } else if (result.status === 'refused' || result.status === 'error' || result.status === 'skipped') {
+    } else if (result.message !== null) {
       setOutcome({ tone: 'warning', lines: [result.message] });
     }
   };
@@ -123,17 +123,19 @@ export function Treasure() {
       )}
 
       {outcome !== null && (
-        <Banner
-          tone={outcome.tone}
-          title={outcome.tone === 'success' ? 'Treasure sold' : "Couldn't sell treasure"}
-          onDismiss={() => setOutcome(null)}
-        >
-          {outcome.lines.map((line) => (
-            <span key={line} className={styles.line}>
-              {line}
-            </span>
-          ))}
-        </Banner>
+        <div ref={bringIntoView}>
+          <Banner
+            tone={outcome.tone}
+            title={outcome.tone === 'success' ? 'Treasure sold' : "Couldn't sell treasure"}
+            onDismiss={() => setOutcome(null)}
+          >
+            {outcome.lines.map((line) => (
+              <span key={line} className={styles.line}>
+                {line}
+              </span>
+            ))}
+          </Banner>
+        </div>
       )}
 
       <OverloadNotice />

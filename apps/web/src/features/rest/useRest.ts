@@ -42,7 +42,7 @@ export function useRest(): {
         const after = { ...contextAfter(ctx, game, 'rest'), restInTown: ctx.mode === 'town' };
         return { ok: true, outcome: outcomeText(events, messages, after, false) };
       }
-      return { ok: false, message: result.status === 'conflict' ? null : result.message };
+      return { ok: false, message: result.message };
     },
     [send, ctx],
   );

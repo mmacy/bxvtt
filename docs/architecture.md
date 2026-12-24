@@ -118,7 +118,7 @@ In a game with no referee, both routes answer `403 referee_required`, and the se
 
 - **Who may send them:** anyone who is here may send `roll_recruit` and `enrol_recruit`, including a person with no living character. `leave_behind` needs the person who gives the member's orders, or anyone here when the member has no player. Nobody sends it for a player who is away.
 - **Who plays the new character:** `bxapi` has one set of ability scores for the whole party and doesn't record who asked for it. The server gives the seat to the person who sent `enrol_recruit`, from the ID in the `member_added` event, before it stores the event. No stored character stands behind the new member, so the member isn't on the roster.
-- **Two people at once:** everyone sees the same scores in `PlayerView.town_recruit`, and a new roll replaces them. A command that names an older `expected_revision` gets `409 revision_conflict`, so nobody adds a character with scores that they didn't see.
+- **Two people at once:** everyone sees the same scores in `PlayerView.town_recruit`, and a new roll replaces them. A command that names an older `expected_revision` gets `409 revision_conflict`, so nobody adds a character with scores that they didn't see. The browser treats the scores as belonging to the person who rolled them until that person is away or leaves. It finds the person by the feed entry whose `recruit_rolled` event has the same dice, and without that entry the scores are anyone's. That is an agreement among the people at the game, and neither the server nor `bxapi` enforces it.
 
 A game that began on an earlier version of `bxapi` works the same way. At a table with a referee, the server refuses the three commands from a player with `403 referee_command`.
 
@@ -317,7 +317,20 @@ A notice ends when the person's browser says so, when the connection that opened
 - Every refusal while only one person is in the game.
 - The same refusal of the same command by the same person while nothing in the game has changed, and more than 10 refusals of one person in a minute.
 
-**When two acts cross,** the `revision_conflict` that the second person gets has `acted_first`: the person whose command came first and the `seq` of its feed entry. The server leaves `acted_first` out when it can't name the right person: when nobody else has sent a command since, when nobody else has acted since a restore, when `bxapi` reports the conflict itself, and when 50 or more commands came between.
+**When two acts cross** in a game with no referee, the second command names a revision from before the first. The server holds the table's lock while each one runs. When the second still means what the person chose, the server sends it to `bxapi`, which does it or refuses it with a reason. `apps/server/src/game/crossed.ts` decides, from the commands that ran in between. The second command gets `409 revision_conflict` when:
+
+- The mode changed, or the game isn't in town, exploring, or in an encounter.
+- The first person made the same choice for the party, such as a rest, or for the same member. Lighting a second light, or casting the same spell with a second member, also counts as the same choice.
+- The party moved, and the command is the party's, drops items, or names a place.
+- A chase began or ended, or the monsters' mood changed.
+- The first person did something else to the same door, thing, or pile. Wedging a door that a friend just closed would hold it shut.
+- A member whom the command names was hurt, healed, or raised. This doesn't hold back a purchase of equipment, an exchange of coins, or a new marching order.
+- The command sends a member away for good, and the first person's command named that member.
+- The command pays retainers, and time passed.
+- The ability scores were rolled again, and the command adds a character with them.
+- The server doesn't have every command in between.
+
+In such a game, a `revision_conflict` has `acted_first`: the person whose command came first and the `seq` of its feed entry. The server leaves `acted_first` out when it can't name the right person: when nobody else has sent a command since, when nobody else has acted since a restore, when `bxapi` reports the conflict itself, and when 50 or more commands came between.
 
 A table with a referee has none of this. `apps/server/test/no-referee-friends.test.ts` tests each rule.
 

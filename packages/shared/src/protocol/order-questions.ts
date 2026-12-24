@@ -42,9 +42,10 @@ export const OrderQuestionEnd = z.strictObject({
    * - `refused`: the member's player said no.
    * - `withdrawn`: the person who asked took it back, asked something else, went away, or left the game.
    * - `over`: the question no longer fits the game. The encounter changed or ended, the party moved, or the member's
-   *   player is away or plays the member no more.
+   *   player left or plays the member no more.
+   * - `away`: the member's player is away, so anyone here gives the order themselves.
    */
-  reason: z.enum(['answered', 'refused', 'withdrawn', 'over']),
+  reason: z.enum(['answered', 'refused', 'withdrawn', 'over', 'away']),
   /** Why the game refused the order that the player agreed to, and otherwise empty. */
   rejections: z.array(z.custom<Rejection>()),
 });

@@ -639,8 +639,7 @@ export function TransferDialog({
           : { command_type: 'drop_items', character_id: member.id, item_ids: itemIds, coins: coinBody };
     const result = await send(command, { display: 'inline' });
     if (result.status === 'accepted') onClose();
-    else if (result.status === 'refused' || result.status === 'error' || result.status === 'skipped')
-      setError(result.message);
+    else setError(result.message);
   };
 
   return (
@@ -834,7 +833,7 @@ function UseItemDialog({
     if (result.status === 'accepted') {
       setReadReversed(false);
       onClose();
-    } else if (result.status !== 'conflict') setError(result.message);
+    } else setError(result.message);
   };
 
   return (

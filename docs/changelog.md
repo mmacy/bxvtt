@@ -108,6 +108,14 @@ This version needs `bxapi` 0.25.0 or later, which runs `osrlib` 2.38.0 or later.
 - **The treasure buyer for a person who can't sell (`@bxvtt/web`):** The boxes could still be ticked. They're off, and the page gives the reason once.
 - **Pages on a phone (`@bxvtt/web`):** The licence link was under the **Play** button on an adventure's page, and a place in town could open below its title.
 - **The line keeps what your act did (`@bxvtt/web`):** "The game changed before you acted." no longer replaces the result of a later act that went through.
+- **The way to the temple (`@bxvtt/web`):** When only a retainer is left at a table with a referee, the button to the temple reads **Go to**, as the other buttons to a place do.
+- **Friends who act at the same moment (`@bxvtt/web`, `@bxvtt/server`):** In a game with no referee, two purchases at once both reach the game, as do most other acts that don't get in each other's way. The second person's act used to be dropped, sometimes without a word. An act that no longer fits is still refused, and the person reads who acted first. A receipt for an earlier purchase no longer stays over a cart whose purchase failed. The temple shows its result above the list of services, where it was below the end of the list, and a sheet on a phone no longer covers the sentence.
+- **A friend who joins while the party is away from town (`@bxvtt/web`, `@bxvtt/server`):** The line beside the actions says once when they can add a character. Every control that is off because they have none gives the same reason, "You have no character in the party."
+- **A key for a friend's question (`@bxvtt/web`):** `Q` moves focus to the first button on the card. The card shows the key.
+- **The end of a question to a friend (`@bxvtt/web`, `@bxvtt/server`):** When the friend goes away, the person who asked reads that anyone can give the order. After any end, the line no longer goes back to something a friend did earlier. The `order_questions` message has the new `reason` `away`.
+- **Whose ability scores wait in town (`@bxvtt/web`):** **Add a character** says which friend rolled the scores. Only that friend can add a character with them while they're here, and **Roll again** asks before it replaces them.
+- **Roll again before the adventure (`@bxvtt/web`):** The button reads **Roll the party again** only for the person who began the game, while every character is theirs to roll. For anyone else it reads **Roll again**, because it rolls only their own characters.
+- **The name of a place's description (`@bxvtt/web`):** In a game with no referee, a screen reader no longer calls it "Players read".
 
 ## [0.25.0] - 2026-12-23
 

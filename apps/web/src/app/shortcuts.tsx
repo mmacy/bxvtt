@@ -248,6 +248,9 @@ export function useAction(definition: ActionDefinition): void {
   }, [id, label, group, icon, shortcut, disabled, disabledReason, keywords]);
 }
 
+/** The key that moves focus to the first button of the question over the stage. Nothing else uses it in any mode. */
+export const QUESTION_KEY = 'q';
+
 /** Every registered shortcut, for the help dialog. */
 export function useRegisteredShortcuts(): ShortcutDefinition[] {
   const shortcuts = useRegistry((s) => s.shortcuts);

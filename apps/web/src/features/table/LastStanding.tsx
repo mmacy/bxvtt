@@ -178,7 +178,7 @@ function OnlyOneLeft() {
     ),
     retainer && inTown && !lost && !onTemple && (
       <Button key="temple" size="sm" variant="primary" onClick={() => setSection('temple')}>
-        {`Visit ${place}`}
+        {`Go to ${place}`}
       </Button>
     ),
     referee && lens && (

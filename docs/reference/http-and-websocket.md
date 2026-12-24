@@ -623,7 +623,7 @@ An `activities` frame has a list of `{ user_id, activity }` for everyone but the
 
 Neither member is present when the walk ended in another way, such as after a refused step.
 
-A `revision_conflict` has the same `acted_first` for the first command that someone else sent after `expected_revision`, and no such member when the server can't name one, such as when only the sender acted since or the game was restored. One person can send 20 notices, new walks, and stops in 10 seconds. After that the server answers `rate_limited`.
+A `revision_conflict` has the same `acted_first` for the first command that someone else sent after `expected_revision`, and no such member when the server can't name one, such as when only the sender acted since or the game was restored. A command that still means the same after the acts it missed gets no `revision_conflict` in such a game, and the server sends it to `bxapi`. See [What people see of each other](../architecture.md#what-people-see-of-each-other). One person can send 20 notices, new walks, and stops in 10 seconds. After that the server answers `rate_limited`.
 
 The feed gets an `action_refused` notice when the game refuses something that a person tried for the party. The entry's `user_id` is the person, and `params.command_type` is the command. `rejections` has the reasons, each with a `code` and `params`, and `names` has the names for their IDs, in the form of a `game` entry's `names`. To get the sentence, call `describeRecordedRejections` from `@bxvtt/shared/text`. It uses the third person and gives no advice, unlike the sentence that `describeRejections` writes for the person who tried. The server leaves out a reason that has no such sentence, such as a step into a wall, and adds no notice when none is left. It also adds none while only one person is in the game.
 
@@ -670,7 +670,8 @@ When a question ends, `ended.reason` in the `order_questions` frame is one of th
 | `answered` | The member's player gave the order. If the game refused it, `ended.rejections` has the reasons, as in a `CommandResult`. Otherwise `ended.rejections` is empty, as it is for every other `reason`. |
 | `refused` | The member's player refused. |
 | `withdrawn` | The person who asked withdrew the question, asked something else, became away, or left. |
-| `over` | The question no longer fits the game, or the member's player is away, left, or no longer plays the member. |
+| `over` | The question no longer fits the game, or the member's player left or no longer plays the member. |
+| `away` | The member's player is away, so anyone who is here can give the order. |
 
 A question also ends when the server restarts, and no frame says so.
 

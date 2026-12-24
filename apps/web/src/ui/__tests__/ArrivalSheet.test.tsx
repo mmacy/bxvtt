@@ -70,4 +70,18 @@ describe('ArrivalSheet', () => {
     );
     expect(container).toBeEmptyDOMElement();
   });
+
+  it('is no named group where the reader is a player', () => {
+    render(
+      <ArrivalSheet
+        form="card"
+        headingLevel={3}
+        showSingleHeading={false}
+        places={[dungeon]}
+        named={false}
+      />,
+    );
+    expect(screen.getByText(dungeon.text)).toBeInTheDocument();
+    expect(screen.queryByRole('group')).toBeNull();
+  });
 });

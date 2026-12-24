@@ -1,9 +1,10 @@
 import type { AskedOrder, GameState, OrderQuestion } from '@bxvtt/shared/protocol';
-import { act, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { useCameBack } from '@/app';
+import { ShortcutLayer, useCameBack } from '@/app';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
+import { Dialog } from '@/ui';
 import { RejoinPrompt } from './RejoinPrompt';
 
 function request(id: string, userId: string, name: string) {
@@ -137,6 +138,73 @@ describe("a friend's question about an order", () => {
     await user.click(screen.getByRole('button', { name: `Search ${asks}` }));
     expect(api.answerOrder).toHaveBeenCalledWith(store.getState().tableId, 'orq_1', 'agree');
     expect(api.sendCommand).not.toHaveBeenCalled();
+  });
+
+  it('has a key that moves focus to its first answer from anywhere but a text field, and never takes focus', async () => {
+    const { snapshot, question } = asked(SEARCH);
+    const { user, store, container, api } = renderWithTable(
+      <>
+        <ShortcutLayer />
+        <button>Elsewhere</button>
+        <input aria-label="Message" />
+        <RejoinPrompt />
+      </>,
+      { snapshot },
+    );
+    await user.click(screen.getByRole('button', { name: 'Elsewhere' }));
+    act(() => store.setState({ orderQuestions: [question] }));
+    expect(screen.getByRole('button', { name: 'Elsewhere' })).toHaveFocus();
+    const search = screen.getByRole('button', { name: /^Search/ });
+    expect(container.querySelector('[role="group"] kbd')).toHaveAttribute('data-key', 'Q');
+    expect(search).toHaveAttribute('aria-keyshortcuts', 'Q');
+    await user.click(screen.getByRole('textbox', { name: 'Message' }));
+    await user.keyboard('q');
+    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('q');
+    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveFocus();
+    act(() => (document.activeElement as HTMLElement).blur());
+    await user.keyboard('q');
+    expect(search).toHaveFocus();
+    // The key goes to the question and doesn't answer it.
+    expect(api.answerOrder).not.toHaveBeenCalled();
+    // With a modifier it's the browser's.
+    act(() => (document.activeElement as HTMLElement).blur());
+    await user.keyboard('{Control>}q{/Control}{Meta>}q{/Meta}{Alt>}q{/Alt}{Shift>}Q{/Shift}');
+    expect(search).not.toHaveFocus();
+  });
+
+  it('takes the key only while a question shows, because on some keyboards it is another letter', () => {
+    const { snapshot, question } = asked(SEARCH);
+    const { store } = renderWithTable(
+      <>
+        <ShortcutLayer />
+        <RejoinPrompt />
+      </>,
+      { snapshot },
+    );
+    // `fireEvent` answers `false` when a shortcut took the key.
+    const press = () => fireEvent.keyDown(document.body, { key: 'a', code: 'KeyQ' });
+    expect(press()).toBe(true);
+    act(() => store.setState({ orderQuestions: [question] }));
+    expect(press()).toBe(false);
+  });
+
+  it('leaves the focus in a dialog that is open over the card', async () => {
+    const { snapshot, question } = asked(SEARCH);
+    const { user, store } = renderWithTable(
+      <>
+        <ShortcutLayer />
+        <Dialog open onOpenChange={() => {}} title="Set out">
+          <button>Inside</button>
+        </Dialog>
+        <RejoinPrompt />
+      </>,
+      { snapshot },
+    );
+    act(() => store.setState({ orderQuestions: [question] }));
+    const inside = screen.getByRole('button', { name: 'Inside' });
+    act(() => inside.focus());
+    await user.keyboard('q');
+    expect(inside).toHaveFocus();
   });
 
   it('names whom the character talks to, and takes no for an answer', async () => {

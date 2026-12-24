@@ -16,10 +16,12 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type 
 import {
   formatShortcut,
   isChaseEntry,
+  noCharacterReason,
   useEncounter,
   useEncounterHeld,
   useGame,
   useParty,
+  usePermissionContext,
   usePlayerView,
   usePreferences,
   useRefereeLens,
@@ -783,6 +785,7 @@ function PartyOptions({
   // One sentence says why the person can't choose for the party, instead of the same refusal beside every choice. It's
   // here only when the row above the actions doesn't have it. Each button gives its own reason on hover and focus.
   const partyReason = useUnsaidReason(commands.partyPermission.reason);
+  const noCharacter = noCharacterReason(usePermissionContext());
   const fleeing = fleeReasons(encounter, ctx);
   // Flee opens the menu while any way to flee works, and says why when none does.
   const cannotFlee = noWayToFlee(fleeing);
@@ -883,11 +886,12 @@ function PartyOptions({
       icon: 'class-cleric',
       label: 'Turn undead',
       disabledReason:
-        turnable.length === 0
+        noCharacter ??
+        (turnable.length === 0
           ? turnReason(turners[0]?.id ?? '')
           : ownTurner
             ? null
-            : reasonFor(commands, 'turn_undead', turnable[0]?.id),
+            : reasonFor(commands, 'turn_undead', turnable[0]?.id)),
       loading: busy('turn_undead'),
       popover:
         ready.length > 1

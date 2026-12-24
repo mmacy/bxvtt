@@ -108,8 +108,11 @@ export function usePurchase(items: readonly ShopItem[]) {
           },
           ...previous.filter((report) => report.memberId !== member.id),
         ]);
-      } else if (result.status === 'refused' || result.status === 'error' || result.status === 'skipped') {
+      } else {
+        // An earlier receipt would read as this purchase's.
         setReports((previous) => previous.filter((report) => report.memberId !== member.id));
+        if (result.message === null) return;
+        const { message } = result;
         const rejections = result.status === 'refused' ? result.rejections : [];
         const lacked = lackedGold({ rejections });
         setProblems((previous) => [
@@ -117,7 +120,7 @@ export function usePurchase(items: readonly ShopItem[]) {
           {
             memberId: member.id,
             memberName: member.name,
-            message: lacked === null ? result.message : `The party doesn't have ${formatGold(lacked)}.`,
+            message: lacked === null ? message : `The party doesn't have ${formatGold(lacked)}.`,
             rejections,
             purses: pursesOf(partyNow()),
           },

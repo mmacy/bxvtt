@@ -15,6 +15,7 @@ Press `?` on any screen to inspect the shortcuts active right now, or press `Ctr
 | `?` | Show active keyboard shortcuts. |
 | `Ctrl+K` | Open the command palette to search and run actions. |
 | `B` | Open or close the rules reference. |
+| `Q` | In a game with no referee: move focus to the first button of a friend's question. It works while no dialog is open. |
 | `Ctrl+S` | Save the game immediately. |
 | `Alt+1`, `Alt+3` | Open the **Party** or **Journal** dock tab. In a battle on a grid, `Alt+1` opens the **Battle** tab, which replaces **Party**. |
 | `Alt+2` | Fold the room and story into a strip, or open them. On a phone, open the **Story** tab. |

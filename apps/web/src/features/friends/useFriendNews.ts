@@ -9,6 +9,7 @@ import {
   useBoardBehind,
   useGameMode,
   useNoReferee,
+  useOrderQuestions,
   useOrders,
   usePlayerView,
   useStoryFeed,
@@ -98,9 +99,12 @@ function unseenMessage(feed: readonly FeedEntry[], me: string | null, seen: numb
 /**
  * What the line beside the actions says about a friend, or `null` when there is nothing to say: the walk that a friend
  * takes the party on, a message in a story that is out of sight, the last act for the party, or, once the reader has done
- * something since that act, a place in town that a friend has open. A person alone and a table with a referee have none.
+ * something since that act, a place in town that a friend has open. Once the viewer asks a friend for an order, only what
+ * happened after that is news, also when the question ends. A person alone and a table with a referee have none.
+ *
+ * @param after - The newest story entry that is too old to be news, or `null`.
  */
-export function useFriendNews(): FriendNews | null {
+export function useFriendNews(after: number | null): FriendNews | null {
   const noReferee = useNoReferee();
   const alone = useAlone();
   const authorOf = useAuthors();
@@ -113,10 +117,17 @@ export function useFriendNews(): FriendNews | null {
   const ctx = useTextContext();
   const stopWalk = useTableStore((s) => s.stopWalk);
   const { shown, atBottom, seenSeq } = useStory();
+  const { asked } = useOrderQuestions();
+  const [askedAt, setAskedAt] = useState<string | null>(null);
+  if (asked !== null && asked.asked_at !== askedAt) setAskedAt(asked.asked_at);
   const orders = useOrders();
-  const act = latestFriendAct(feed, me);
-  const passed = useActPassed(act?.seq ?? null);
+  const latest = latestFriendAct(feed, me);
+  const passed = useActPassed(latest?.seq ?? null);
   if (!noReferee || alone || view === null) return null;
+  const isOld = (entry: FeedEntry | null) =>
+    entry !== null &&
+    ((after !== null && entry.seq <= after) ||
+      (askedAt !== null && Date.parse(entry.created_at) <= Date.parse(askedAt)));
   const personOf = (id: string | null) => {
     const member = authorOf(id);
     return member === null || member.user_id === me ? undefined : member;
@@ -128,14 +139,16 @@ export function useFriendNews(): FriendNews | null {
     return { person, text: walkText(person.name, activity, view), stop: () => stopWalk(user_id) };
   }
 
-  const message = shown && atBottom ? null : unseenMessage(feed, me, seenSeq);
+  const act = isOld(latest) ? null : latest;
+  const unseen = shown && atBottom ? null : unseenMessage(feed, me, seenSeq);
+  const message = isOld(unseen) ? null : unseen;
   if (message !== null && message.seq > (act?.seq ?? 0)) {
     const person = personOf(message.user_id);
     const text = messageText(message);
     if (person !== undefined && text !== null) return { person, label: person.name, text };
   }
 
-  if (mode === 'town' && passed)
+  if (mode === 'town' && (act === null || passed))
     for (const { user_id, activity } of activities) {
       const person = personOf(user_id);
       if (person === undefined || activity.kind !== 'town_place') continue;

@@ -331,8 +331,8 @@ export class OrderQuestions {
           const { askerId, playerId } = question;
           if (tables.roleOf(tableId, askerId) === null || away.isAway(tableId, askerId))
             this.end(tableId, question, 'withdrawn');
-          else if (tables.roleOf(tableId, playerId) === null || away.isAway(tableId, playerId))
-            this.end(tableId, question, 'over');
+          else if (tables.roleOf(tableId, playerId) === null) this.end(tableId, question, 'over');
+          else if (away.isAway(tableId, playerId)) this.end(tableId, question, 'away');
         }
       } catch (error) {
         this.ctx.log.error({ err: error, table: tableId }, 'could not look at a question about an order');

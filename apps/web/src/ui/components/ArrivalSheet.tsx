@@ -22,6 +22,10 @@ export interface ArrivalSheetProps {
   highlight?: string | readonly string[];
   /** Clamps each place's text to this many lines, as `Prose` does. */
   clampLines?: number;
+  /**
+   * Whether the sheet is a group named "Players read". Pass false in a game with no referee, where the reader is a player.
+   */
+  named?: boolean;
   className?: string;
 }
 
@@ -38,6 +42,7 @@ export function ArrivalSheet({
   showSingleHeading,
   highlight,
   clampLines,
+  named = true,
   className,
 }: ArrivalSheetProps) {
   const shown = places.filter((place) => place.text.trim() !== '');
@@ -50,8 +55,8 @@ export function ArrivalSheet({
   return (
     <Parchment
       variant={form === 'card' ? 'note' : 'plain'}
-      role="group"
-      aria-label="Players read"
+      role={named ? 'group' : undefined}
+      aria-label={named ? 'Players read' : undefined}
       className={cx(styles.sheet, className)}
       data-form={form}
     >

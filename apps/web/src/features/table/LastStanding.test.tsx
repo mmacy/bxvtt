@@ -69,9 +69,9 @@ describe('LastStanding', () => {
     if (snapshot.game) snapshot.game.view.town_healing_funds_gp = 1500;
     const { user } = notice(snapshot);
     expect(screen.getByRole('status')).toHaveTextContent('The temple can raise Brenna, Osric, or Tamsin.');
-    await user.click(screen.getByRole('button', { name: 'Visit the temple' }));
+    await user.click(screen.getByRole('button', { name: 'Go to the temple' }));
     expect(useTownUi.getState().section).toBe('temple');
-    expect(screen.queryByRole('button', { name: 'Visit the temple' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Go to the temple' })).not.toBeInTheDocument();
   });
 
   it('shows once on the town square and on each of its pages', () => {

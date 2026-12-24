@@ -47,7 +47,7 @@ export function useActionCommands(): ActionCommands {
       if (result.status === 'accepted') {
         setReselect(true);
         cancelPick();
-      } else if (result.status === 'refused' || result.status === 'error') setRefusal(result.message);
+      } else setRefusal(result.message);
       return result;
     },
     [send, setRefusal, setReselect, cancelPick],

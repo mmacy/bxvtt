@@ -19,6 +19,7 @@ import {
   useGameEntryAt,
   useHere,
   useMapBus,
+  useNoReferee,
   usePlaceNews,
   usePlayerTextContext,
   usePlayerView,
@@ -212,6 +213,7 @@ export function ScenePanel({
   const ctxText = usePlayerTextContext();
   const doorLore = useSessionDoors();
   const lens = useRefereeLens();
+  const noReferee = useNoReferee();
   const me = useTableUser()?.id ?? null;
   const tableId = useTableId();
   const arrival = useArrival();
@@ -757,6 +759,7 @@ export function ScenePanel({
                   form="card"
                   headingLevel={3}
                   showSingleHeading={showSingleHeading}
+                  named={!noReferee}
                   className={settleAt === place ? styles.sceneSettle : undefined}
                 />
                 {hasRoomText && (

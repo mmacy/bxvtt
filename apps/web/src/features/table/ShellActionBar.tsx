@@ -3,15 +3,21 @@ import {
   getApi,
   personAt,
   reportError,
+  scopedStorage,
   useActionLine,
   useCaller,
+  useGame,
+  useGameMode,
+  useMySeats,
   useNoReferee,
   useOrderQuestions,
   useShortcut,
   useShownMode,
+  useStoryFeed,
   useTableDetail,
   useTableSettings,
   useTableStore,
+  useTableUser,
 } from '@/app';
 import { ActionBar, Avatar, StatusLine } from '@/ui';
 import { CombatActions, TacticalActions } from '@/features/combat';
@@ -24,6 +30,7 @@ import {
 } from '@/features/explore';
 import { useStory } from '@/features/feed';
 import { useFriendNews } from '@/features/friends';
+import { WHEN_TO_ADD } from '@/features/sheet';
 import { TownActions } from '@/features/town';
 import styles from './table.module.css';
 
@@ -64,6 +71,37 @@ function CallerStatus() {
   );
 }
 
+/** Where the browser keeps that a person has read the line of {@link useArrivalLine}, so a reload doesn't say it again. */
+const arrivals = scopedStorage('arrival', 'local');
+
+/**
+ * Tells a person who comes into a game with no referee while the party is out of town, and who has no character, when they
+ * can add one. The line says it once in each game, and the party column keeps saying it. A friend's next act takes the line
+ * from it.
+ *
+ * @returns The newest entry of the story when the line said it, so an older act doesn't take the line, or `null`.
+ */
+function useArrivalLine(): number | null {
+  const noReferee = useNoReferee();
+  const inTown = useGameMode() === 'town';
+  const none = useMySeats().length === 0;
+  const me = useTableUser()?.id;
+  const session = useGame()?.session_id;
+  const newest = useStoryFeed().entries.at(-1)?.seq ?? 0;
+  // Only what is so on arrival counts, not a character given away later or a party that sets out.
+  const [arrived] = useState(() => {
+    if (!noReferee || inTown || !none || me === undefined || session === undefined) return null;
+    const own = `${me}.${session}`;
+    return arrivals.read(own) === null ? { key: own, newest } : null;
+  });
+  useEffect(() => {
+    if (arrived === null) return;
+    arrivals.write(arrived.key, true);
+    useMapFeedback.getState().say(WHEN_TO_ADD, 'info');
+  }, [arrived]);
+  return arrived?.newest ?? null;
+}
+
 /**
  * The line beside the actions: the person's own walk with **Stop**, what just happened, such as a refusal, a friend's
  * walk, the wait for a friend's answer with **Cancel**, what the control under the pointer does, or what a friend just
@@ -76,6 +114,7 @@ function ActionLine() {
   const message = useMapFeedback((s) => s.message);
   useMessageLife();
   const notice = useActionLine((s) => s.notice);
+  const noticeCount = useActionLine((s) => s.noticeCount);
   const hint = useActionLine((s) => s.hint);
   const setNotice = useActionLine((s) => s.setNotice);
   const answer = useActionLine((s) => s.answer);
@@ -85,6 +124,7 @@ function ActionLine() {
     setOnScreen(true);
     return () => setOnScreen(false);
   }, [setOnScreen]);
+  const arrivedAt = useArrivalLine();
   useEffect(() => {
     if (answer === null) return;
     useMapFeedback.getState().say(answer, 'answer');
@@ -99,7 +139,7 @@ function ActionLine() {
     if (feedback.message !== null) feedback.clear(feedback.message.id);
     const timer = setTimeout(() => setNotice(null), messageDuration(notice));
     return () => clearTimeout(timer);
-  }, [notice, setNotice]);
+  }, [notice, noticeCount, setNotice]);
   const { asked } = useOrderQuestions();
   const askedId = asked?.id;
   // What the last act did is old once the person asks a friend.
@@ -128,7 +168,7 @@ function ActionLine() {
   const said = (told?.read === true ? null : told?.text) ?? notice;
   // What a friend did gives way to what the person did or points at. A friend's walk gives way only to what just happened,
   // such as a refusal, and keeps **Stop** beside it.
-  const news = useFriendNews();
+  const news = useFriendNews(arrivedAt);
   const { shown } = useStory();
   const stop = news?.stop;
   // What a friend did before the answer to the person's question is older than the answer, so it doesn't take the line back.

@@ -260,6 +260,12 @@ test('a friend joins by the link, each brings a character, and the starter begin
   await expect(rows(page).last()).toContainText('Ben');
   await expect(friends.getByText('No character')).toHaveCount(0);
 
+  // Each rolls only their own characters again.
+  for (const each of [page, ben.page]) {
+    await expect(each.getByRole('button', { name: 'Roll again', exact: true })).toBeVisible();
+    await expect(each.getByRole('button', { name: 'Roll the party again' })).toHaveCount(0);
+  }
+
   // Ana gives Ben one of hers. Ben's own rows have no such choice for Ana's characters.
   await rows(page)
     .first()

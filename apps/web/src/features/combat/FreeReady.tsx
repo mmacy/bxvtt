@@ -158,7 +158,7 @@ export function FreeReadyButton({
     if (result.status === 'accepted') {
       const sentence = readiedSentence(result, ctx);
       if (sentence !== null) onAnnounce(sentence);
-    } else if (result.status === 'refused' || result.status === 'error') onRefusal(result.message);
+    } else onRefusal(result.message);
   };
 
   const items: MenuEntry[] = menu.entries.map((entry) => ({

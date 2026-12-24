@@ -35,7 +35,7 @@ import { toParamMap } from './params';
 import { canSendCommand, partyFullReason, type Permission, type PermissionContext } from './permissions';
 import { useTableStore, useTableStoreApi } from './table/context';
 import { usePermissionContext } from './table/hooks';
-import { announceNotice, dropHeldNotice } from './table/session';
+import { announceNotice, dropHeldNotice, dropNoticeOfRefusal, GAME_CHANGED } from './table/session';
 import type { TableStore } from './table/store';
 import { useTextContext } from './text';
 
@@ -46,7 +46,8 @@ export type GameCommand = { command_type: string } & Record<string, unknown>;
  * How a refusal or error reaches the player:
  *
  * - `toast` (default): the hook shows a toast, and the result still has the message.
- * - `inline`: the hook shows nothing, and the caller shows `result.message`, such as in a `Banner` next to a form.
+ * - `inline`: the hook shows nothing, and the caller shows `result.message` of every result but `accepted`, such as in a
+ *   `Banner` next to a form. It's `null` when something on the page says it already.
  */
 export type RefusalDisplay = 'toast' | 'inline';
 
@@ -142,8 +143,11 @@ export type SendResult =
       rejections: Rejection[];
       result: CommandResult;
     }
-  /** The game moved on before the command arrived. The store has the new state. Let the user choose again. */
-  | { status: 'conflict'; walkOver?: WalkOver }
+  /**
+   * The game moved on before the command arrived. The store has the new state. Let the user choose again. `message` says
+   * whose act came first, for a caller that shows its own refusals. It's `null` when a notice or the walk says it already.
+   */
+  | { status: 'conflict'; message: string | null; walkOver?: WalkOver }
   /**
    * The client didn't send it. `reason` says why: another command is in flight (`busy`), the client is pacing
    * rapid commands (`throttled`), no game is running (`no_game`), the user may not send it (`not_allowed`), the
@@ -232,9 +236,9 @@ interface Situation {
  * Tells one character who waits in town from the next by their dice, or `null` when nobody waits. The game service gives a
  * recruit no ID.
  *
- * @param recruit - `PlayerView.town_recruit`.
+ * @param recruit - `PlayerView.town_recruit`, or the event of the roll.
  */
-export function recruitKey(recruit: RecruitView | null | undefined): string | null {
+export function recruitKey(recruit: Pick<RecruitView, 'ability_rolls'> | null | undefined): string | null {
   return recruit == null ? null : JSON.stringify(recruit.ability_rolls);
 }
 
@@ -421,17 +425,18 @@ function transmit(
         const { stopped_by, acted_first } = error.problem;
         return {
           status: 'conflict',
+          message: null,
           walkOver: { stoppedBy: stopped_by ?? null, actedFirst: acted_first ?? null },
         };
       }
       if (isProblem(error, 'revision_conflict') && walk !== undefined) {
         // The walk says so itself, and only while it is on screen.
         await refreshGame(store);
-        dropHeldNotice();
+        dropNoticeOfRefusal();
         const actedFirst = error.problem.acted_first;
         return actedFirst === undefined
-          ? { status: 'conflict' }
-          : { status: 'conflict', walkOver: { stoppedBy: null, actedFirst } };
+          ? { status: 'conflict', message: null }
+          : { status: 'conflict', message: null, walkOver: { stoppedBy: null, actedFirst } };
       }
       if (isProblem(error, 'revision_conflict')) {
         const noReferee = state.table?.kind === 'no_referee';
@@ -441,8 +446,15 @@ function transmit(
         else if (!noReferee) announceNotice('table_changed');
         await refreshGame(store);
         // The friend's act is in the feed by now, so the sentence can say what it was.
-        if (noReferee) announceNotice('table_changed', { noReferee, actedFirst: actedFirst(error, store) });
-        return { status: 'conflict' };
+        if (!noReferee) return { status: 'conflict', message: null };
+        const first = actedFirst(error, store);
+        if (display === 'inline') {
+          // The caller shows it beside what the person pressed, which can cover the line beside the actions.
+          dropNoticeOfRefusal();
+          return { status: 'conflict', message: first ?? GAME_CHANGED };
+        }
+        announceNotice('table_changed', { noReferee, actedFirst: first });
+        return { status: 'conflict', message: null };
       }
       return errorResult(error, display, store);
     } finally {
@@ -553,7 +565,7 @@ function pump(store: TableStore, lane: Lane): void {
  *
  * // Inline display: show the refusal next to the form instead of a toast.
  * const result = await send(command, { display: 'inline' });
- * if (result.status === 'refused') setError(result.message);
+ * if (result.status !== 'accepted') setError(result.message);
  * ```
  *
  * @returns `send`; whether a command is in flight or waiting; the latest such command type; and every one of

@@ -1,13 +1,14 @@
 import type { Rejection } from '@bxvtt/shared/bxapi';
-import { RECRUIT_COMMANDS } from '@bxvtt/shared/protocol';
+import { RECRUIT_COMMANDS, type Member } from '@bxvtt/shared/protocol';
 import { abilityLabel, classLabel, describeRejectionsText, spellName } from '@bxvtt/shared/text';
 import { useEffect, useId, useRef, useState, type RefObject } from 'react';
 import {
-  GAME_CHANGED,
   recruitKey,
   useAlone,
   useAuthors,
+  useAwayPeople,
   useCanSend,
+  useMembers,
   useNoReferee,
   usePlayerView,
   useRuleTable,
@@ -23,6 +24,7 @@ import {
 import {
   Banner,
   Button,
+  ConfirmDialog,
   Dialog,
   Field,
   isShown,
@@ -81,15 +83,14 @@ export function useNeedsCharacter(
   return !alone && hasNoLivingCharacter(mySeats, party);
 }
 
+/** When a person with no character can add one, while the party is out of town. */
+export const WHEN_TO_ADD = 'You can add a character when the party is back in town.';
+
 /** The card for a person with no character, at the top of the party panel: a button in town, and when to come back anywhere else. */
 export function NoCharacterCard({ mode }: { mode: string }) {
   return (
     <section className={styles.ownCard} aria-label="Your characters">
-      <p className={styles.empty}>
-        {mode === 'town'
-          ? 'You have no character in the party.'
-          : 'You can add a character when the party is back in town.'}
-      </p>
+      <p className={styles.empty}>{mode === 'town' ? 'You have no character in the party.' : WHEN_TO_ADD}</p>
       {mode === 'town' && <NewCharacter primary />}
     </section>
   );
@@ -169,7 +170,7 @@ export function NewCharacterOverlay() {
 function useFriendsRecruit(): {
   person: { name: string; color?: string };
   /** The person's name, for a sentence that doesn't say it. */
-  label?: string;
+  label: string;
   text: string;
 } | null {
   const { entries } = useStoryFeed();
@@ -183,9 +184,34 @@ function useFriendsRecruit(): {
   if (act?.kind !== 'game' || act.seq <= opened || act.user_id === me) return null;
   const person = authorOf(act.user_id);
   if (person === null) return null;
-  if (act.command_type === 'roll_recruit') return { person, text: `${person.name} rolled new scores.` };
+  // The line that says whose the scores are tells of a roll.
+  if (act.command_type === 'roll_recruit') return null;
   const text = storyLine(act, ctx);
   return text === null ? null : { person, label: person.name, text };
+}
+
+/**
+ * The friend whose scores wait, or `null` when they are the viewer's or anyone's: the friend who rolled them is away or
+ * has left the game, or the story that the page has doesn't have the roll. The game can arrive before the story's entry
+ * for it, and a restored save has older scores than the newest roll, so the entry is the one with these dice. The game
+ * takes the commands from anyone, so this is an agreement among the people at the game and no rule.
+ *
+ * @param key - What tells the scores that wait from others, or `null` when none do.
+ */
+function useRoller(key: string | null): Member | null {
+  const { entries } = useStoryFeed();
+  const members = useMembers();
+  const away = useAwayPeople();
+  const me = useTableUser()?.id ?? null;
+  if (key === null) return null;
+  const roll = entries.findLast(
+    (entry) =>
+      entry.kind === 'game' &&
+      entry.events.some((event) => event.event_type === 'recruit_rolled' && recruitKey(event) === key),
+  );
+  if (roll === undefined || roll.user_id === null || roll.user_id === me) return null;
+  if (away.some((person) => person.user_id === roll.user_id)) return null;
+  return members.find((member) => member.user_id === roll.user_id) ?? null;
 }
 
 function NewCharacterDialog({ onClose }: { onClose: () => void }) {
@@ -206,11 +232,17 @@ function NewCharacterDialog({ onClose }: { onClose: () => void }) {
   const classPart = useRef<HTMLElement>(null);
   const alignmentPart = useRef<HTMLDivElement>(null);
   const spellPart = useRef<HTMLDivElement>(null);
-  const news = useFriendsRecruit();
+  const friendsAct = useFriendsRecruit();
 
   const recruit = view?.town_recruit ?? null;
-  const scores = readScores(recruit?.ability_rolls.scores);
   const key = recruitKey(recruit);
+  const roller = useRoller(key);
+  // The scores that the open question would replace. It goes when they do, and when they become anyone's.
+  const [replacing, setReplacing] = useState<string | null>(null);
+  if (replacing !== null && (roller === null || replacing !== key)) setReplacing(null);
+  const rollerLine = roller === null ? null : `${roller.name} rolled these scores.`;
+  const news = roller === null || rollerLine === null ? friendsAct : { person: roller, text: rollerLine };
+  const scores = readScores(recruit?.ability_rolls.scores);
   const [name, setName] = useState('');
   const [alignment, setAlignment] = useState<Alignment | null>(null);
   const [stored, setStored] = useState<Choices | null>(null);
@@ -251,14 +283,14 @@ function NewCharacterDialog({ onClose }: { onClose: () => void }) {
 
   const nameProblem = characterNameProblem(name);
   const rollBlock = mayRoll.reason ?? reason(view?.town_roll_recruit_rejections, 'roll_recruit');
-  const addBlock = mayEnrol.reason ?? everyClass ?? (chosen === null ? null : (trade?.reason ?? null));
+  const addBlock =
+    mayEnrol.reason ?? rollerLine ?? everyClass ?? (chosen === null ? null : (trade?.reason ?? null));
 
   /** Shows why a command failed. After a friend's roll the scores differ, and the friend's line says so instead. */
   const fail = (title: string, result: SendResult) => {
-    if (result.status === 'refused') setFailed({ recruit: key, title, detail: result.message });
-    if (result.status === 'error') setFailed({ recruit: key, title, detail: result.problem.detail });
-    if (result.status === 'conflict') setFailed({ recruit: key, title, detail: GAME_CHANGED });
-    if (result.status === 'skipped') setFailed({ recruit: key, title, detail: result.message });
+    if (result.status === 'accepted') return;
+    const detail = result.status === 'error' ? result.problem.detail : result.message;
+    if (detail !== null) setFailed({ recruit: key, title, detail });
   };
 
   const roll = async () => {
@@ -329,7 +361,7 @@ function NewCharacterDialog({ onClose }: { onClose: () => void }) {
           disabled={rollBlock !== null || pending}
           disabledReason={rollBlock}
           aria-describedby={dayLine}
-          onClick={() => void roll()}
+          onClick={() => (roller === null ? void roll() : setReplacing(key))}
         >
           Roll again
         </Button>
@@ -362,10 +394,24 @@ function NewCharacterDialog({ onClose }: { onClose: () => void }) {
       <div className={wizard.stepBody}>
         <div>
           <Stepper steps={STEPS} current={recruit === null ? 0 : 1} aria-label="Add a character" />
-          <StatusLine className={styles.news} person={news?.person} label={news?.label} announce="status">
+          <StatusLine
+            className={styles.news}
+            person={news?.person}
+            label={news === friendsAct ? friendsAct?.label : undefined}
+            announce="status"
+          >
             {news?.text}
           </StatusLine>
         </div>
+        {roller !== null && (
+          <ConfirmDialog
+            open={replacing !== null}
+            onOpenChange={(next) => setReplacing(next ? key : null)}
+            title={`Replace ${roller.name}'s scores?`}
+            confirmLabel="Roll again"
+            onConfirm={roll}
+          />
+        )}
         {failure !== null && (
           <Banner tone="warning" title={failure.title}>
             {failure.detail}

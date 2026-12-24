@@ -78,6 +78,7 @@ import {
   personName,
 } from './authority';
 import { checkHelper, onlyRefereeOrders, unseenGoods } from './orders';
+import { CrossedActs } from './crossed';
 import { OrderQuestions } from './order-questions';
 import { RestoreQuestions } from './restores';
 import { SaveService, type TakenSave } from './saves';
@@ -288,6 +289,8 @@ export class GameService {
   readonly tactical: TacticalService;
   /** What everyone hears when the game refuses a decision of the party. */
   private readonly refusals: SharedRefusals;
+  /** The last commands of each game, for an act that was made before them. */
+  private readonly crossed = new CrossedActs();
   /** The saves. */
   readonly saves: SaveService;
   /** The questions about restoring a save in games with no referee. */
@@ -1311,7 +1314,16 @@ export class GameService {
     }
     return this.lockedOrder(tableId, user.id, request.game_number, async () => {
       const live = await this.require(tableId);
-      this.checkRevision(live, request.expected_revision, user.id);
+      const { expected_revision: expected } = request;
+      const late = expected !== undefined && expected !== live.revision;
+      // Two people pressed at once, and the other's act came first. The game hasn't judged this one, so it does now. A step
+      // of a walk is for the square that the last step reached.
+      const fits =
+        late &&
+        !this.ctx.tables.isRefereed(tableId) &&
+        request.walk === undefined &&
+        this.crossed.stillFits(live, expected, entry, command);
+      if (!fits) this.checkRevision(live, expected, user.id);
       if (questionId !== null) this.orderQuestions.require(tableId, user.id, questionId);
       const forUserId = this.checkPermission(live, user, role, entry, command);
       const unseen = role === 'referee' ? null : (rawFeatureId(command) ?? unseenGoods(command, live.view));
@@ -1335,7 +1347,10 @@ export class GameService {
       const taken = await this.saves.captureLocked(live, command.command_type);
       try {
         const outcome = await this.executeLocked(live, command, requestId, user.id);
-        if (outcome.accepted) this.orderQuestions.given(tableId, command);
+        if (outcome.accepted) {
+          this.orderQuestions.given(tableId, command);
+          if (!this.ctx.tables.isRefereed(tableId)) this.crossed.note(live, entry, command, outcome.revision);
+        }
         const marked =
           !outcome.accepted &&
           this.markDoors(live, (marks) => markRefusedDoor(marks, live.view, command, outcome.rejections));
@@ -2177,6 +2192,7 @@ export class GameService {
       this.refusals.forgetTable(tableId);
       this.restores.forgetTable(tableId);
       this.orderQuestions.forgetTable(tableId);
+      this.crossed.forgetTable(tableId);
       // A deletion that fails is remembered and tried again later (see BxapiJanitor).
       for (const row of this.ctx.db.all('SELECT id FROM saves WHERE table_id = ?', tableId)) {
         await this.ctx.janitor.remove('save', str(row, 'id'));

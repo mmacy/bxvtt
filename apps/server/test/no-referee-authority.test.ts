@@ -171,6 +171,7 @@ type Row = [
 const REMOVES = 'Only Alice can remove someone from this game.';
 const DELETES = 'Only Alice can delete this game.';
 const NO_LIVING = 'You have no living character in the party.';
+const NO_MEMBER = 'You have no character in the party.';
 const ALICE = 'Alice plays Wren.';
 const none = 'not_found';
 
@@ -329,7 +330,7 @@ const DURING: Row[] = [
     (user, { id }) => send(user, id, { command_type: 'seek_retainers' }),
     'ok',
     'ok',
-    NO_LIVING,
+    NO_MEMBER,
     none,
   ],
   ['orders Wren', (user, { id }) => send(user, id, unequip(WREN)), 'ok', ALICE, ALICE, none],
@@ -554,7 +555,7 @@ const IN_BATTLE: Row[] = [
     (user, { id }) => user.client.resolveRound(id),
     'declarations_incomplete',
     'declarations_incomplete',
-    NO_LIVING,
+    NO_MEMBER,
     none,
   ],
   [
@@ -584,7 +585,7 @@ const ON_A_GRID: Row[] = [
     ALICE,
     none,
   ],
-  ['opens the round', (user, { id }) => user.client.openTacticalRound(id), 'ok', 'ok', NO_LIVING, none],
+  ['opens the round', (user, { id }) => user.client.openTacticalRound(id), 'ok', 'ok', NO_MEMBER, none],
 ];
 
 /** Both kinds of game with no referee: the engine knows that a new one has none, and thinks that an older one has. */

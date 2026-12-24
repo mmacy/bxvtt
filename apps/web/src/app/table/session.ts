@@ -7,7 +7,7 @@
  */
 import { TableConnection } from '@bxvtt/shared/client';
 import { useEffect, useSyncExternalStore } from 'react';
-import { toast } from '@/ui';
+import { isPageCovered, toast } from '@/ui';
 import { useActionLine } from '../actionLine';
 import { getApi } from '../api';
 import { orderEndNotice } from '../orderEnd';
@@ -70,14 +70,20 @@ let namedAt = -Infinity;
 const HOLD_MS = 1500;
 let held: ReturnType<typeof setTimeout> | undefined;
 
-/** Drops the notice that waits, for a refusal that says itself what happened, as a walk's does, and for an act that goes through. */
+/** Drops the notice that waits, for an act that goes through. */
 export function dropHeldNotice(): void {
   clearTimeout(held);
 }
 
+/** Drops the server's notice, which can also arrive later, for a refusal that says itself what happened, as a walk's does. */
+export function dropNoticeOfRefusal(): void {
+  dropHeldNotice();
+  namedAt = Date.now();
+}
+
 /**
  * Shows a notice. `table_changed` reuses one toast so a burst of conflicts shows one notice, and in a game with no referee
- * it goes in the line beside the actions while that line is on screen.
+ * it goes in the line beside the actions while that line is on screen and no dialog or drawer is over it.
  *
  * @param code - The notice's code.
  * @param options - Whether the game has no referee, and the server's sentence, which friends see when one of them restores a save. `actedFirst` is the
@@ -100,7 +106,7 @@ export function announceNotice(
       if (named !== null) namedAt = Date.now();
       else if (Date.now() - namedAt < NAMED_MS) return;
       const line = useActionLine.getState();
-      if (line.onScreen) line.setNotice(named ?? GAME_CHANGED);
+      if (line.onScreen && !isPageCovered()) line.setNotice(named ?? GAME_CHANGED);
       else toast.info(named ?? GAME_CHANGED, { id });
       return;
     }
@@ -137,7 +143,7 @@ function openSession(tableId: string, token: string): Entry {
 
   const offStatus = connection.onStatus((status, reason) => store.getState().setStatus(status, reason));
   const offAny = connection.onAny((message) => {
-    const { feed: feedBefore, restoreQuestion, walk } = store.getState();
+    const { feed: feedBefore, restoreQuestion, orderQuestions, walk } = store.getState();
     const hadFeed = feedBefore.length > 0;
     store.getState().receive(message);
     // A walk that ended here already shows nothing.
@@ -174,8 +180,11 @@ function openSession(tableId: string, token: string): Entry {
     }
     if (message.type === 'order_questions' && message.ended !== null) {
       const { table, user, baseTextContext } = store.getState();
+      const { ended } = message;
+      const asked = orderQuestions.find((question) => question.id === ended.id);
+      const memberId = asked?.command.character_id ?? null;
       const news =
-        table === null ? null : orderEndNotice(message.ended, table, user?.id ?? null, baseTextContext);
+        table === null ? null : orderEndNotice(ended, memberId, table, user?.id ?? null, baseTextContext);
       if (news !== null) {
         const line = useActionLine.getState();
         if (line.onScreen) line.setAnswer(news);

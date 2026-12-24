@@ -360,8 +360,7 @@ export function PickUp() {
       { display: 'inline' },
     );
     if (result.status === 'accepted') setOutcome(takeOutcome(result.result.events as AnyEvent[], ctx));
-    else if (result.status === 'refused' || result.status === 'error')
-      setOutcome({ tone: 'danger', text: result.message });
+    else if (result.message !== null) setOutcome({ tone: 'danger', text: result.message });
   };
   const busy = pendingType === 'take_treasure';
   return (

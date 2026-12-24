@@ -66,6 +66,10 @@ test('a friend searches when they are asked, says not now, and the person who as
   await ask();
   await expect(card(ben.page, question)).toBeVisible();
   await expectAccessible(ben.page, 'order-question');
+  // The key goes to the card's first answer from anywhere on the page.
+  await ben.page.getByRole('button', { name: 'Friends', exact: true }).focus();
+  await ben.page.keyboard.press('q');
+  await expect(card(ben.page, question).getByRole('button', { name: /^Search/ })).toBeFocused();
   // Nobody else hears of it.
   await expect(cy.page.getByText(question)).toHaveCount(0);
   // The card is there again after a reload.
@@ -82,7 +86,7 @@ test('a friend searches when they are asked, says not now, and the person who as
   await expect(card(ben.page, question)).toBeVisible();
   await line(ana.page).getByRole('button', { name: 'Cancel' }).click();
   await expect(card(ben.page, question)).toHaveCount(0);
-  await expect(line(ana.page)).not.toContainText('Waiting for');
+  await expect(line(ana.page)).toHaveText('');
 
   await ask();
   await card(ben.page, question)
@@ -199,16 +203,18 @@ test('a friend talks when they are asked, on a phone, and the question ends when
 });
 
 test('the question ends when the friend steps away, and then anyone gives the order', async ({ crew }) => {
-  const { people, members } = await together(crew, ['Ana', 'Ben']);
+  const { tableId, people, members } = await together(crew, ['Ana', 'Ben']);
   const [ana, ben] = people as [Actor, Actor];
   const second = members[1]?.name ?? '';
+  await send(ben.client, tableId, { command_type: 'turn_party', facing: 'east' });
+  await expect(line(ana.page)).toContainText('Ben');
   await openSearch(ana.page);
   await ana.page.getByRole('menuitem', { name: second }).click();
   await expect(card(ben.page, /to search for secret doors\.$/)).toBeVisible();
   await ben.page.getByRole('button', { name: 'Friends', exact: true }).click();
   await ben.page.getByRole('dialog', { name: 'Friends' }).getByRole('button', { name: 'Step away' }).click();
   await expect(card(ben.page, /to search for secret doors\.$/)).toHaveCount(0);
-  await expect(line(ana.page)).not.toContainText('Waiting for');
+  await expect(line(ana.page)).toHaveText(`Ben is away. Anyone can give orders for ${second}.`);
   await openSearch(ana.page);
   await expect(ana.page.getByRole('menuitem', { name: second })).toBeVisible();
   await expect(ana.page.getByText('Ask Ben')).toHaveCount(0);

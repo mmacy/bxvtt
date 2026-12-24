@@ -506,7 +506,7 @@ function PrepareDialog({
       { display: 'inline' },
     );
     if (result.status === 'accepted') onClose(true);
-    else if (result.status !== 'conflict') setError(result.message);
+    else setError(result.message);
   };
 
   return (
@@ -701,7 +701,7 @@ function CastDialog({
       { display: 'inline' },
     );
     if (result.status === 'accepted') onClose();
-    else if (result.status !== 'conflict') setError(result.message);
+    else setError(result.message);
   };
 
   return (
@@ -846,7 +846,7 @@ function LearnDialog({
       { display: 'inline' },
     );
     if (result.status === 'accepted') onClose();
-    else if (result.status !== 'conflict') setError(result.message);
+    else setError(result.message);
   };
 
   return (

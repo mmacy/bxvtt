@@ -1,6 +1,7 @@
 import { useEffect, useSyncExternalStore } from 'react';
 
 let openCount = 0;
+let drawerCount = 0;
 const listeners = new Set<() => void>();
 
 function change(by: number) {
@@ -33,4 +34,22 @@ export function useCountAsOpenDialog(): void {
     change(1);
     return () => change(-1);
   }, []);
+}
+
+/** Counts the component that calls it as an open drawer for as long as it is mounted. */
+export function useCountAsOpenDrawer(): void {
+  useEffect(() => {
+    drawerCount += 1;
+    return () => {
+      drawerCount -= 1;
+    };
+  }, []);
+}
+
+/**
+ * Whether a dialog or a drawer is over the page, so that a message on the page can be out of sight, and is hidden from a
+ * screen reader.
+ */
+export function isPageCovered(): boolean {
+  return openCount + drawerCount > 0;
 }

@@ -120,7 +120,7 @@ export function LeaveDialog() {
       { display: 'inline' },
     );
     if (result.status === 'accepted') close(false);
-    else if (result.status !== 'conflict') setError(result.message);
+    else setError(result.message);
   };
 
   return (

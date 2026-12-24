@@ -156,7 +156,7 @@ function RestChoice() {
     }
     const result = await explore.send(restCommand(kind, days), { feedback: 'inline' });
     if (result.status === 'accepted') close();
-    else if (result.status !== 'conflict') setRefusal(result.message);
+    else setRefusal(result.message);
   };
   // The field brings a number outside the limits back to them when it is left, so the card counts with that number.
   const chooseDays = (value: number | null) => {
