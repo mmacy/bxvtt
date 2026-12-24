@@ -745,8 +745,15 @@ describe.each(KINDS)('members who take no orders on the grid in %s', (_kind, ref
       }
       if (opened.session_played.length > 0) waited += 1;
       for (const member of opened.session_played) expect(opened.acting).not.toContain(member);
-      // Alice ends the turns that are left, and nobody ends one for the members in the list.
-      game = await must(alice, id, { command_type: 'end_tactical_turn' });
+      // Each turn that is left ends by name, and nobody ends one for the members in the list. In the second such round Bob
+      // is away, so Alice ends Odo's.
+      const away = waited === 2;
+      if (away) await bob.client.setAway(id, true);
+      for (let acting = opened.acting; acting.length > 0; acting = grid(game)?.acting ?? []) {
+        const [member = ''] = acting;
+        const user = member === ODO && !away ? bob : alice;
+        game = await must(user, id, { command_type: 'end_tactical_turn', character_id: member });
+      }
       expect(grid(game)?.round_open ?? false).toBe(false);
     }
     // The battle has rounds of both sorts.

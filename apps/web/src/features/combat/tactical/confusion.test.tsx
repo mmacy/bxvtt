@@ -198,38 +198,31 @@ describe('declaring for a confused member', () => {
 });
 
 describe('a round in which the game plays the turn of a confused member', () => {
-  it('says so in the list and under the card of the person who orders them', () => {
+  it('says so once, in the list, to the person who orders them', () => {
     screenOf(muddled('tactical-round', 'player', [WREN], { plays: [WREN] }), WREN);
     expect(screen.getByRole('button', { name: 'Wren, takes no orders' })).toBeInTheDocument();
-    expect(screen.getByText('Wren takes no orders this round.')).toBeInTheDocument();
+    expect(screen.getAllByText(/takes no orders/i)).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: "End Wren's turn" })).not.toBeInTheDocument();
   });
 
-  it('gives no hint to anyone else', () => {
-    screenOf(muddled('tactical-round', 'player', [OSRIC], { plays: [OSRIC] }), OSRIC);
-    expect(screen.getByRole('button', { name: 'Osric, takes no orders' })).toBeInTheDocument();
-    expect(screen.queryByText(/takes no orders this round/)).not.toBeInTheDocument();
-  });
-
-  it('gives no hint for a deserter, who takes no orders', () => {
-    screenOf(muddled('tactical-round', 'player', [HILD], { plays: [HILD], deserting: true }), HILD);
-    expect(screen.getByRole('button', { name: 'Hild, takes no orders' })).toBeInTheDocument();
-    expect(screen.queryByText(/takes no orders this round/)).not.toBeInTheDocument();
-  });
-
-  it('gives a referee the hint for a companion with the lens on alone', () => {
+  it('offers a referee nothing to do for a companion, with the lens on or off', () => {
     const snapshot = () => muddled('tactical-round', 'referee', [MIREL], { plays: [MIREL] });
-    const { unmount } = screenOf(snapshot(), MIREL);
-    expect(screen.getByText('Mirel takes no orders this round.')).toBeInTheDocument();
-    unmount();
-    screenOf(snapshot(), MIREL, { refereeLens: false });
-    expect(screen.queryByText(/takes no orders this round|Turn on the referee lens/)).not.toBeInTheDocument();
+    for (const refereeLens of [true, false]) {
+      const { unmount } = screenOf(snapshot(), MIREL, { refereeLens });
+      expect(screen.getAllByText(/takes no orders/i)).toHaveLength(1);
+      expect(screen.queryByText(/Turn on the referee lens/)).not.toBeInTheDocument();
+      unmount();
+    }
   });
 
-  it('reads that they take no orders in place of Deserting', () => {
-    screenOf(muddled('tactical-round', 'player', [HILD], { plays: [HILD], deserting: true }), OSRIC);
-    expect(screen.getByRole('button', { name: 'Hild, takes no orders' })).toBeInTheDocument();
-    expect(screen.queryByText('Deserting')).not.toBeInTheDocument();
-  });
+  it.each([HILD, OSRIC])(
+    'reads that they take no orders in place of Deserting, with %s selected',
+    (selected) => {
+      screenOf(muddled('tactical-round', 'player', [HILD], { plays: [HILD], deserting: true }), selected);
+      expect(screen.getByRole('button', { name: 'Hild, takes no orders' })).toBeInTheDocument();
+      expect(screen.queryByText('Deserting')).not.toBeInTheDocument();
+    },
+  );
 
   it('reads Done after the turn, and Dead after a death', () => {
     const snapshot = muddled('tactical-round', 'player', [WREN, HILD], { plays: [WREN, HILD] });
@@ -250,7 +243,7 @@ describe('a round in which the game plays the turn of a confused member', () => 
     screenOf(muddled('tactical-round', 'player', [WREN]), WREN);
     expect(screen.queryByRole('button', { name: 'Wren, takes no orders' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: "End Wren's turn" })).toBeInTheDocument();
-    expect(screen.queryByText(/takes no orders this round/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/takes no orders/i)).not.toBeInTheDocument();
   });
 
   it('holds the choices back while the turn plays', () => {
@@ -293,13 +286,12 @@ describe('the battle sheet of a confused member', () => {
     expect(useFrame.getState().sheetExpanded).toBe(false);
   });
 
-  it('shows that they take no orders, and the hint, at rest', () => {
+  it('shows once at rest that they take no orders', () => {
     useTacticalUi.getState().setSelected(WREN);
     renderWithTable(<BattleSheet />, {
       snapshot: muddled('tactical-round', 'player', [WREN], { plays: [WREN] }),
     });
     const sheet = within(screen.getByRole('region', { name: 'Battle' }));
-    expect(sheet.getByText('Takes no orders')).toBeInTheDocument();
-    expect(sheet.getByText('Wren takes no orders this round.')).toBeInTheDocument();
+    expect(sheet.getByText(/takes no orders/i)).toHaveTextContent('Takes no orders');
   });
 });

@@ -1554,15 +1554,18 @@ export class Board {
   }
 
   /**
-   * The mark to the right of a figure's hit point bar: an eye with a slash over a creature that the party can't see, or
-   * a barred ring over a member who takes no orders. No figure has both.
+   * The mark on a figure: an eye with a slash to the right of the hit point bar of a creature that the party can't see,
+   * or a barred ring on a member who takes no orders. The ring stays in the member's own square, over the bar, so it
+   * never reads as the mark of the figure beside them. No figure has both.
    */
   #drawMark(scene: Ctx, field: SceneField, token: Placed): void {
     if (!token.unseen && !token.played) return;
     const box = tokenBox(token, field.origin);
-    scene.globalAlpha = token.alpha * 0.9;
-    const draw = token.unseen ? drawUnseenMark : drawPlayedMark;
-    draw(scene, Math.round(box.feetX + token.offset[0]) + 9, barTop(box.feetY + token.offset[1]) - 4);
+    const x = Math.round(box.feetX + token.offset[0]);
+    const y = barTop(box.feetY + token.offset[1]);
+    scene.globalAlpha = token.unseen ? token.alpha * 0.9 : token.alpha;
+    if (token.unseen) drawUnseenMark(scene, x + 9, y - 4);
+    else drawPlayedMark(scene, x + 3, y - 10);
     scene.globalAlpha = 1;
   }
 

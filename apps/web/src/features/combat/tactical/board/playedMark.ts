@@ -1,12 +1,14 @@
 /** The mark on a member whose turn the game plays, who takes no orders this round. */
 type Ctx = OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D;
 
-// A ring with a bar across it, 9 pixels wide, as rows of pixels: `#` is the outline and `o` the ring and the bar.
+// A ring with a bar across it, 9 pixels wide and high, as rows of pixels: `#` is the outline and `o` the ring and the bar.
 const BARRED_RING = [
   '..#####..',
   '.#ooooo#.',
   '#o#####o#',
+  '#o#####o#',
   '#ooooooo#',
+  '#o#####o#',
   '#o#####o#',
   '.#ooooo#.',
   '..#####..',

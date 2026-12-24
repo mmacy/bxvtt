@@ -178,7 +178,7 @@ On the turn of a companion whom the referee controls, the **Battle** tab shows t
 
 ### When a character is confused
 
-At the start of a round, a confused character makes a saving throw. On a success, you take their turn as usual. On a failure, the game takes their turn, and the status in the **Party** list is **Takes no orders** until that turn is over. A small barred ring marks their figure on the board, and pointing at the figure says the same. They might attack a friend. Nobody waits for you to take that turn, and the character's card says "Wren takes no orders this round." The card of a deserting retainer, who takes no orders, leaves that sentence out.
+At the start of a round, a confused character makes a saving throw. On a success, you take their turn as usual. On a failure, the game takes their turn, and the status in the **Party** list is **Takes no orders** until that turn is over. A small barred ring marks their figure on the board, and pointing at the figure says the same. They might attack a friend. Nobody waits for you to take that turn.
 
 With individual initiative, a character can also become confused in the middle of a round, before their turn. They make the saving throw when their turn comes, and their status is **Waiting** until then.
 
