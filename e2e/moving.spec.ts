@@ -134,6 +134,8 @@ test('Shift+R walks to the way out and stops, and a second press returns to town
     'The way back to town',
   ]);
   await page.keyboard.press('Escape');
+  // A menu that is still closing takes the next key.
+  await expect(page.getByRole('menuitem')).toHaveCount(0);
   await page.keyboard.press('Shift+R');
   await expect(line(page)).toContainText('Walking to the way back to town.');
   await expectPartyAt(page, 0, 1);

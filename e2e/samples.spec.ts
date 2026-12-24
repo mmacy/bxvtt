@@ -303,7 +303,7 @@ test('three friends in The Drowned Bell: who may act, and what the others read',
     for (const [card, said] of [
       ["Buy at Ostler's store", "Ben is in Ostler's store."],
       ['Heal at The temple of the Lantern', 'Ben is in the temple of the Lantern.'],
-      ['Sell at Widow Marl, gem buyer', 'Ben is in a shop.'],
+      ['Sell at Widow Marl, gem buyer', 'Ben is at Widow Marl, gem buyer.'],
       ['Hire at The Smoked Eel', 'Ben is in the Smoked Eel.'],
     ] as const) {
       await button(ben.page, card).click();

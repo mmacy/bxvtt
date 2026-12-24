@@ -613,6 +613,9 @@ export function movementRunText(steps: readonly PartyStep[]): string {
   if (steps.length === 1 && last !== undefined && last.facing !== '') {
     return last.turned ? `The party turns to face ${last.facing}.` : `The party moves ${last.facing}.`;
   }
+  // Only the way the party faces in the end matters, however many turns it took.
+  if (moves === 0 && last !== undefined && last.facing !== '')
+    return `The party turns to face ${last.facing}.`;
   // Steps that all go one way read as a direction: "The party moves 3 steps north."
   const facings = new Set(steps.map((step) => step.facing));
   if (turns === 0 && facings.size === 1 && last !== undefined && last.facing !== '') {

@@ -83,11 +83,13 @@ This version needs `bxapi` 0.25.0 or later, which runs `osrlib` 2.38.0 or later.
 - **The monsters in the line beside the actions (`@bxvtt/web`):** In a game with no referee, when monsters interrupted a rest, the line could name the ones the party fought before, such as "The goblins are hostile." It also gives the time a rest ended, as the story does.
 - **An author's words on a phone (`@bxvtt/web`):** In a game with no referee, the line beside the actions shows the whole text of a trap, a hazard, or a person's answer until the next act. It cut off a long one.
 - **Who paid (`@bxvtt/web`):** The story's line for a purchase or for healing names each payer and the amount, unless the buyer paid alone. You had to open the line to read them.
+- **What a friend did (`@bxvtt/web`):** The line beside the actions says what a friend's act caused, such as "Ben: The party meets 2 goblins, 30 feet away." or "Ana: The party rests until Day 7, 13:20.". It said only that Ben moved the party or that Ana had it rest. In town, the act comes before the place where a friend stands, until your next input, and every place has its name there. When your character pays for a friend's purchase or use, the line says how much.
 - **The story's wording (`@bxvtt/web`):** These changes are at every table, except the line for **Leave in town**:
   - **Prices:** A character pays coins or gives goods for a use, such as "Tobin pays 1 electrum piece." The story said that the character lost them, which it now says only of a trap, a thief, or another effect.
   - **Traps:** The author's text for a trap comes after the line for the search that found it.
   - **Exhaustion:** The end of it is one line for the party, and no longer a second line for each member.
   - **Leaving monsters:** "The party leaves the goblins." replaces "The party and the goblins part ways.", and "The party gets away from the goblins." is the one line for every escape. While a chase plays, the encounter shows the distance once.
+  - **Turns:** Several turns in a row read as the way the party faces at the end, such as "The party turns to face east."
   - **Sales:** The line for a sale names the piece sold.
   - **People in town:** The line for a roll says that the party spends a day finding a new character, who might never join. After **Leave in town**, the line says that the character stays in town, with the town's name when it has one.
 - **What a thing says on a phone (`@bxvtt/web`):** In a game with no referee, the line beside the actions shows all that a use of a thing did while the story isn't beside it. It showed two lines and cut off the rest.

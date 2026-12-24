@@ -1,5 +1,5 @@
 import type { FeedEntry, GameEntry, SystemEntry } from '@bxvtt/shared/protocol';
-import { hasAuthorsWords, type TextContext } from '@bxvtt/shared/text';
+import { describeGameEntry, hasAuthorsWords, type TextContext } from '@bxvtt/shared/text';
 import { isRunningOn } from '@/app';
 import { rollSentence } from './model/dice';
 import { markupText, parseMarkup } from './model/markup';
@@ -117,6 +117,84 @@ export function storyLine(entry: GameEntry, ctx: TextContext, whole = false): st
   const weighty = told.filter((line) => line.weight !== 'minor');
   if (whole && weighty.length > 0) return weighty.map((line) => line.text).join(' ');
   return (weighty[0] ?? told[0] ?? lines[0])?.text ?? null;
+}
+
+/** What a sentence of its own already says of an act, such as "Cy moved the party." */
+const OF_THE_ACT: ReadonlySet<string> = new Set(['party_moved', 'location_entered', 'door']);
+
+/** What an act can set off that matters more than the act. */
+const SET_OFF: ReadonlySet<string> = new Set(['encounter_started', 'battle_started', 'trap', 'death']);
+
+/** The acts whose own sentence says how they came out, such as "Cy opened the north door." */
+const SAY_ENOUGH: ReadonlySet<string | null> = new Set([
+  'open_door',
+  'close_door',
+  'enter_dungeon',
+  'travel_to_town',
+  'reorder_party',
+  'declare_tactical_round',
+  'end_tactical_turn',
+]);
+
+/**
+ * What a friend's act caused, in the story's words, or `null` when it caused nothing that the story tells, such as a step
+ * down a corridor.
+ *
+ * @param entry - The friend's entry.
+ * @param ctx - The text context.
+ * @param options.whole - Whether to give every line that matters and not only one.
+ * @param options.mine - The IDs of the members the reader gives orders to. When one of them paid, the line says so.
+ */
+export function causedLine(
+  entry: GameEntry,
+  ctx: TextContext,
+  { whole = false, mine = new Set<string>() }: { whole?: boolean; mine?: ReadonlySet<string> } = {},
+): string | null {
+  const paid = paidLine(entry, ctx, mine);
+  if (paid !== null && entry.command_type !== 'use_feature') return paid;
+  const caused = resultLine(entry, ctx, whole);
+  return paid === null ? caused : [paid, caused].filter((text) => text !== null).join(' ');
+}
+
+/** The lines of a friend's purchase or use that say what the reader's members paid, or `null` when they paid nothing. */
+function paidLine(entry: GameEntry, ctx: TextContext, mine: ReadonlySet<string>): string | null {
+  const lines = entry.events.flatMap((event, index) => {
+    switch (event.event_type) {
+      case 'item_acquired':
+      case 'healing_purchased': {
+        const others = (event.payers ?? []).some((payer) => payer !== event.character_id && mine.has(payer));
+        // Its message goes along, so the line stays the story's.
+        return others ? describeGameEntry({ ...entry, events: [event] }, ctx).slice(0, 1) : [];
+      }
+      case 'items_removed': {
+        const used = entry.events.slice(index + 1).find((later) => later.event_type === 'feature_used');
+        return used !== undefined && mine.has(event.character_id)
+          ? describeGameEntry({ ...entry, events: [event, used] }, ctx).slice(0, 1)
+          : [];
+      }
+      default:
+        return [];
+    }
+  });
+  return lines.length === 0 ? null : lines.map((line) => line.text).join(' ');
+}
+
+function resultLine(entry: GameEntry, ctx: TextContext, whole: boolean): string | null {
+  if (whole || entry.command_type === 'use_feature' || isRunningOn(entry))
+    return storyLine(entry, ctx, whole);
+  const lines = narrateEntry(entry, ctx, { lens: false })
+    .items.flatMap((item) =>
+      item.kind === 'cluster' ? [] : item.kind === 'trap' ? item.lines.slice(0, 1) : [item.line],
+    )
+    .filter((line) => line.weight !== 'minor' && !OF_THE_ACT.has(line.eventType));
+  const setOff = lines.find((line) => SET_OFF.has(line.eventType));
+  if (SAY_ENOUGH.has(entry.command_type)) return setOff?.text ?? null;
+  // A rest reads by when it ended, after the lines for food and wounds, unless something came during it.
+  const rested =
+    entry.command_type === 'rest'
+      ? (setOff ?? lines.findLast((line) => line.eventType === 'rested' || line.eventType === 'rest_ended'))
+      : undefined;
+  return (rested ?? lines[0])?.text ?? null;
 }
 
 /**

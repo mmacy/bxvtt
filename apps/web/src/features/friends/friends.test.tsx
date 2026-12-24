@@ -391,8 +391,129 @@ describe('the result of what a friend did', () => {
     expect(statusLine(container)).toHaveTextContent('Ruth: The party gets away from the monsters.');
   });
 
-  it('is what a use did, and not what it cost', () => {
+  const happened = (...events: Record<string, unknown>[]) =>
+    events.map((event) => ({ visibility: 'player', ...event })) as unknown as GameEntry['events'];
+  const moved = { event_type: 'party_moved', code: 'exploration.party.moved', x: 1, y: 1, facing: 'north' };
+
+  it('is what a step, a talk, a rest, and a find caused, and names who acted alone when nothing did', () => {
     const { snapshot, ruth } = game();
+    const { container, store } = play(snapshot);
+    let seq = 0;
+    const reads = (command_type: string, ...events: Record<string, unknown>[]) => {
+      seq += 1;
+      const did = entry(seq, ruth, {
+        command_type,
+        session_id: snapshot.game?.session_id,
+        clock_rounds: 60 * 6,
+        start_hour: 8,
+        events: happened(...events),
+      } as Partial<GameEntry>);
+      act(() => store.setState({ feed: [did] }));
+      return statusLine(container).textContent;
+    };
+    const room = {
+      event_type: 'location_entered',
+      code: 'exploration.location.entered',
+      location_kind: 'area',
+      location_id: 'hall',
+      display_name: 'Hall',
+    };
+    const trap = { event_type: 'trap', code: 'exploration.trap.sprung', narrative: 'Roots tear overhead.' };
+    expect(reads('move_party', moved, room)).toContain('Ruth moved the party.');
+    expect(reads('move_party', moved, room, trap)).toMatch(/Ruth: Roots tear overhead\.$/);
+    expect(reads('open_door', ...(door('north') as never as Record<string, unknown>[]), trap)).toMatch(
+      /Ruth: Roots tear overhead\.$/,
+    );
+    const met = {
+      event_type: 'encounter_started',
+      code: 'encounter.started',
+      monster_name: 'goblin',
+      monster_name_plural: 'goblins',
+      count: 2,
+      party_surprised: false,
+      monsters_surprised: false,
+      group_labels: ['goblin'],
+      group_labels_plural: ['goblins'],
+      group_counts: [2],
+      distance_feet: 50,
+    };
+    expect(reads('move_party', moved, met)).toMatch(/Ruth: The party meets .*50 feet away\.$/);
+    const rested = { event_type: 'rested', code: 'exploration.rest.completed', kind: 'night' };
+    expect(reads('rest', rested)).toMatch(/Ruth: The party rests until Day 1, 09:00\.$/);
+    const found = {
+      event_type: 'item_acquired',
+      code: 'session.items.acquired',
+      character_id: 'character-0001',
+      item_ids: ['torch'],
+      coins: { pp: 0, gp: 0, ep: 0, sp: 0, cp: 0 },
+      coins_gp_value: 0,
+      origin: 'treasure',
+    };
+    expect(reads('take_treasure', found)).toMatch(/Ruth: Brenna takes a torch\.$/);
+  });
+
+  it('comes before the place where a friend stands in town, until the reader does something', () => {
+    const { snapshot, ruth } = game('town');
+    offer(snapshot, [{ kind: 'treasure_buyer', name: 'Widow Marl, gem buyer', description: '' }]);
+    const { container, store } = play(snapshot);
+    const activities = [
+      { user_id: ruth, activity: { kind: 'town_place', place: 'treasure', service: 0 } } as const,
+    ];
+    act(() => store.setState({ activities }));
+    expect(statusLine(container)).toHaveTextContent('Ruth is at Widow Marl, gem buyer.');
+    const rested = { event_type: 'rested', code: 'exploration.rest.completed', kind: 'night' };
+    const rest = entry(5000, ruth, { command_type: 'rest', events: happened(rested) });
+    act(() => store.setState({ feed: [rest] }));
+    expect(statusLine(container)).toHaveTextContent(/Ruth: The party rests /);
+    fireEvent.keyDown(document.body, { key: 'Tab' });
+    expect(statusLine(container)).toHaveTextContent(/Ruth: The party rests /);
+    fireEvent.keyDown(document.body, { key: 'a' });
+    expect(statusLine(container)).toHaveTextContent('Ruth is at Widow Marl, gem buyer.');
+  });
+
+  it("says what the reader's own member paid for a friend", () => {
+    const { snapshot, me, ruth } = game('town');
+    seats(snapshot, (seat) => (seat.member_id === OSRIC ? me : ruth));
+    const { container, store } = play(snapshot);
+    const NO_COINS = { pp: 0, gp: 0, ep: 0, sp: 0, cp: 0 };
+    const bought = {
+      event_type: 'item_acquired',
+      code: 'session.items.acquired',
+      character_id: 'character-0001',
+      item_ids: ['long_bow'],
+      coins: NO_COINS,
+      coins_gp_value: 0,
+      origin: 'purchase',
+      payers: [OSRIC],
+      payments_gp: [27],
+    };
+    const session_id = snapshot.game?.session_id;
+    const buy = entry(5000, ruth, { command_type: 'purchase', session_id, events: happened(bought) });
+    act(() => store.setState({ feed: [buy] }));
+    expect(statusLine(container)).toHaveTextContent(/Ruth: Brenna buys a long bow\. Osric pays 27 gp\.$/);
+    const price = {
+      event_type: 'items_removed',
+      code: 'session.items.removed',
+      character_id: OSRIC,
+      item_ids: [],
+      coins: { ...NO_COINS, sp: 5 },
+      coins_gp_value: 0,
+    };
+    const used = {
+      event_type: 'feature_used',
+      code: 'exploration.feature.used',
+      character_id: 'character-0001',
+      label: 'Buy a drink',
+      narrative: 'He points north.',
+    };
+    const use = entry(5001, ruth, { command_type: 'use_feature', session_id, events: happened(price, used) });
+    act(() => store.setState({ feed: [use] }));
+    expect(statusLine(container)).toHaveTextContent(/Ruth: Osric pays 5 silver pieces\. He points north\.$/);
+  });
+
+  it('is what a use did, and not what it cost them', () => {
+    const { snapshot, ruth } = game();
+    seats(snapshot, () => ruth);
     const { container, store } = play(snapshot);
     const events = [
       {
