@@ -13,14 +13,13 @@ import {
   useAlone,
   useTableStoreApi,
 } from '@/app';
-import { ActionBarDivider, ActionBarMenu, type IconName, type MenuEntry } from '@/ui';
+import { ActionBarDivider, ActionBarItem, ActionBarMenu, Button, type IconName, type MenuEntry } from '@/ui';
 import {
   doorEntries,
   entryLabel,
   doorsHere,
   lightEntries,
   lightUnavailableReason,
-  restEntries,
   searchEntries,
   stairsHere,
   transitionAction,
@@ -28,6 +27,7 @@ import {
   turnEntries,
   type ActionContext,
 } from './actions';
+import { useRestUi } from '@/features/rest/restUi';
 import { CommandFormDialog } from './CommandForm';
 import { CUSTOM_COMMANDS, SHEET_COMMANDS } from './commandSets';
 import { useSummaryPicksUp, useActionContext, useCanTravelToTown, useSessionDoors } from './hooks';
@@ -150,6 +150,32 @@ function MenuAction({ id, label, icon, keys, items, reason, emptyReason, loading
   );
 }
 
+/** **Rest**, which opens the card that says what each rest will do. */
+function RestAction({ loading }: { loading: boolean }) {
+  const { allowed, reason } = useCanSend('rest');
+  const show = useRestUi((s) => s.show);
+  const run = () => show('rest');
+  const definition = { id: 'explore.rest', label: 'Rest', group: 'Party', run };
+  useShortcut({ ...definition, keys: 'z', enabled: allowed });
+  useAction({ ...definition, icon: 'rest', shortcut: 'z', disabled: !allowed, disabledReason: reason });
+  return (
+    <ActionBarItem>
+      <Button
+        size="sm"
+        variant="secondary"
+        icon="rest"
+        shortcut={formatShortcut('z')}
+        loading={loading}
+        disabled={!allowed}
+        disabledReason={reason}
+        onClick={run}
+      >
+        Rest
+      </Button>
+    </ActionBarItem>
+  );
+}
+
 /** A key, and the palette's entry, for an act whose one button is in the room: `U` for the stairs the party stands on. */
 function RoomKey({
   id,
@@ -213,7 +239,6 @@ export function ExploreActions() {
   const { pendingType, send } = useExploreSend();
   const [form, setForm] = useState<string | null>(null);
   const searchPermission = useCanSend('search');
-  const restPermission = useCanSend('rest');
   const permissions = usePermissionContext();
 
   const here = ctx?.here ?? null;
@@ -291,7 +316,6 @@ export function ExploreActions() {
   const search = searchEntries(ctx);
   const { items: listen, reason: listenReason } = listenEntries(ctx, doorLore);
   const light = lightEntries(ctx);
-  const rest = restEntries(ctx);
   // While the summary of a fight is open, picking up is there and nowhere else.
   const treasure = !inSummary && treasureEntries(ctx).length > 0;
   const [transition] = stairsHere(ctx.here);
@@ -337,15 +361,7 @@ export function ExploreActions() {
         }
         loading={pendingType === 'light_source' || pendingType === 'extinguish_source'}
       />
-      <MenuAction
-        id="explore.rest"
-        label="Rest"
-        icon="rest"
-        keys="z"
-        items={rest}
-        reason={restPermission.allowed ? null : restPermission.reason}
-        loading={pendingType === 'rest'}
-      />
+      <RestAction loading={pendingType === 'rest'} />
       <ActionBarDivider />
       <MenuAction
         id="explore.goto"

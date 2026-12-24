@@ -607,7 +607,7 @@ In a game with no referee, each person sees what the others are doing. [What peo
 An `activities` frame has a list of `{ user_id, activity }` for everyone but the recipient, and the `snapshot` has the same list. An `activity` is one of these:
 
 - **A walk:** `{ "kind": "walk", "dungeon_id": "mill", "level_number": 1, "to": { "kind": "room", "area_id": "yard" } }`. `to` can also be `{ "kind": "transition", "x": 4, "y": 2 }`, `{ "kind": "square", "x": 4, "y": 2 }`, or `{ "kind": "way_out" }`. Find the name of a room or a transition in the player view.
-- **A place in town:** `{ "kind": "town_place", "place": "temple", "service": 2 }`. `place` is `outfitter`, `temple`, `treasure`, `rest`, or `retainers`. `service` is the zero-based position in the player view's `town_offered_services` of the entry that names the place, or `null` when the page has a general name.
+- **A place in town:** `{ "kind": "town_place", "place": "temple", "service": 2 }`. `place` is `outfitter`, `temple`, `treasure`, or `retainers`. `service` is the zero-based position in the player view's `town_offered_services` of the entry that names the place, or `null` when the page has a general name.
 
 **To share a place in town,** call `sendActivity(activity)` on `TableConnection` when the page opens and every 5 seconds while it stays open, because the server drops a notice after 10 seconds without a renewal. Call `sendActivity(null)` when it closes.
 

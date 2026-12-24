@@ -12,9 +12,9 @@ import { joinList } from '@bxvtt/shared/text';
 import { useMemo, useRef } from 'react';
 import { useControllableMembers, useParty, usePlayerView, useTableUi } from '@/app';
 import { Banner, Button } from '@/ui';
+import { restActionLabel, useRest } from '@/features/rest';
 import { usePartyAccess, useTellReason, useTownServices } from './hooks';
 import { memberStatus } from './members';
-import { restActionLabel, useRest } from './RestAndPrepare';
 import { spellPlan, type SpellPlan } from './spellPlans';
 import { usePreparation } from './usePreparation';
 

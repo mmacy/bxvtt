@@ -37,7 +37,9 @@ This version needs `bxapi` 0.25.0 or later, which runs `osrlib` 2.38.0 or later.
 
 ### Changed
 
-- **The cards in town say what you do there (`@bxvtt/web`):** The button is **Buy**, **Sell**, **Exchange**, **Heal**, or **Hire** in place of **Visit**. The town no longer guesses its places from the lines of text under `services` in an adventure, and shows those lines with the town's description. The inn has no card. **Rest** is in the bar under the town, and **Spells and gear** in its menu, or `Shift+R`, opens the page for resting.
+- **The cards in town say what you do there (`@bxvtt/web`):** The button is **Buy**, **Sell**, **Exchange**, **Heal**, or **Hire** in place of **Visit**. The town no longer guesses its places from the lines of text under `services` in an adventure, and shows those lines with the town's description. The inn has no card, and **Rest** is in the bar under the town.
+- **Rest shows what it does before the party rests (`@bxvtt/web`):** **Rest** opens a card with the time the rest ends, who heals, and whether monsters can interrupt it. Away from town, the card says when the party's food or water won't last. You can rest for up to 28 days at once. The card replaces the **Rest** menu and the town's page for resting, and **Spells and gear** in town is a card that it opens. See [Rest and prepare spells](playing/table-and-town.md#rest-and-prepare-spells).
+- **A rest of several days is a few lines in the story (`@bxvtt/web`):** The story had lines for each day. It now has one line for the rations, one for what each character healed, and one for the end, which says what stopped a rest that ended early.
 - **The cart shows what the party has (`@bxvtt/web`):** **Buy for** is unavailable when the cart costs more than the whole party can pay.
 - **No line for a hazard without words (`@bxvtt/web`):** The story and the feed no longer say "A hazard strikes" someone. The lines that follow say what happened to whom.
 - **Rolled characters suit the adventure (`@bxvtt/web`, `@bxvtt/server`):** In a game with no referee, **Roll a party**, **Roll a character**, and **Roll another** make characters of the level that the adventure asks for. Before, they were always level 1. Casters come with their spells memorized, and a rolled party comes in marching order. `bxapi` now makes the whole party, so a roll that fails leaves the party as it was.
@@ -68,6 +70,7 @@ This version needs `bxapi` 0.25.0 or later, which runs `osrlib` 2.38.0 or later.
   - **Uses of a feature:** Send the `use:` handle of the use in `use_id` with `use_feature`. The server refuses any other `use_id` from a player with `exploration.feature.use_unknown`. `featureUseLabel` in `@bxvtt/shared/text` words a use and its price.
   - **Orders to talk and search:** In a game with no referee, `parley` and `search` in `GameState.commands` have the class `member`, and the server refuses them from anyone who doesn't give the member's orders. `askOrder` and `answerOrder` in `@bxvtt/shared/client` ask that member's player. The `order_questions` message and the snapshot field of the same name have the open questions.
   - **Size and credits:** `PlayableAdventure` and `InvitedAdventure` have `size`, `author`, `based_on`, `license_notice`, and `document_version`. The items of `GET /api/adventures` are `ListedAdventure`, which has no `license_notice`, and `GET /api/tables/{table_id}/adventures` leaves it empty.
+  - **Places in town:** `rest` is gone from the values of `place` in a `town_place` activity, because resting has no page. The server refuses it.
   - **The start hour:** `clockStartHour` is gone from `@bxvtt/shared/text`. Read `start_hour` from the player view.
 
 ### Fixed

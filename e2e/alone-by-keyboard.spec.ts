@@ -5,7 +5,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './support/fixtures';
 import { gameInThePriory, openGame } from './support/game';
-import { partyActions } from './support/map';
+import { partyActions, restCard } from './support/map';
 
 const map = (page: Page) => page.getByRole('application', { name: /^Dungeon map/ });
 
@@ -68,7 +68,9 @@ test('the arrow keys move the party after an act from the bar', async ({ crew })
   const at = async () => (await client.getGame(tableId)).view.location.position;
   const start = await at();
   await page.keyboard.press('z');
-  await page.getByRole('menuitem', { name: 'Rest for one turn' }).press('Enter');
+  await expect(restCard(page).getByRole('button', { name: 'Rest' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(restCard(page)).toHaveCount(0);
   await expect(map(page)).toBeFocused();
   // The ring shows for a key, and a click takes it away.
   const ring = () => map(page).evaluate((canvas) => getComputedStyle(canvas).outlineStyle);

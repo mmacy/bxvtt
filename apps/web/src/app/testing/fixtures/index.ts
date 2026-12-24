@@ -16,7 +16,13 @@
  *
  * Sam (the player) owns Brenna and Wren and is the caller. Ruth (the referee) owns Osric and Tamsin.
  */
-import { completeRuleset, SnapshotMessage, type ServerMessageOf } from '@bxvtt/shared/protocol';
+import type { RestView } from '@bxvtt/shared/bxapi';
+import {
+  completeRuleset,
+  SnapshotMessage,
+  type PlayerView,
+  type ServerMessageOf,
+} from '@bxvtt/shared/protocol';
 import battlePlayer from './battle-player.json';
 import battleReferee from './battle-referee.json';
 import encounterPlayer from './encounter-player.json';
@@ -52,6 +58,28 @@ const RAW: Record<FixtureStage, Record<FixtureRole, unknown>> = {
   'tactical-round': { referee: tacticalRoundReferee, player: tacticalRoundPlayer },
 };
 
+/** What each rest would do for a party that nothing ails, as bxapi states it since 0.25, in the modes that allow one. */
+function restViews(view: PlayerView): RestView[] {
+  if (view.mode !== 'town' && view.mode !== 'exploring') return [];
+  return (['turn', 'night', 'day'] as const).map((kind) => {
+    const rounds = { turn: 60, night: 2880, day: 8640 }[kind];
+    const ends = view.clock_rounds + rounds;
+    return {
+      kind,
+      rounds,
+      ends_clock_rounds: ends,
+      ends_hour: Math.floor(ends / 360) % 24,
+      counts_as_sleep: kind !== 'turn',
+      clears_fatigue: false,
+      clears_exhaustion: false,
+      heals: [],
+      healing_dice: null,
+      feedings: kind === 'day' ? 1 : 0,
+      can_be_interrupted: view.mode === 'exploring',
+    };
+  });
+}
+
 /**
  * A fixture snapshot, parsed with the protocol schema, with every rule in the table's ruleset. Each call returns a fresh copy, so a test can change it.
  *
@@ -71,6 +99,7 @@ export function fixtureSnapshot(stage: FixtureStage, role: FixtureRole): Snapsho
       town_service_kinds: ['outfitter', 'treasure_buyer', 'money_changer', 'temple', 'hiring_hall'],
       town_features: [],
       town_sell_rejections: {},
+      rests: restViews(snapshot.game.view),
     });
   return snapshot;
 }

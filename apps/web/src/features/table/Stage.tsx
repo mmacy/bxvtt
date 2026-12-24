@@ -36,6 +36,7 @@ import {
 } from '@/features/combat';
 import { PlaceNewsAnnouncer, ScenePanel } from '@/features/explore';
 import { AwayBar } from '@/features/friends';
+import { RestCard, useRestCardShown } from '@/features/rest';
 import { SetOutCard, TownStage, useFocusAcrossTown, useSquareOnArrival } from '@/features/town';
 import { ConnectionBanner } from './ConnectionBanner';
 import { EndScreen } from './EndScreen';
@@ -205,12 +206,13 @@ export function Stage() {
   const noReferee = useNoReferee();
   // A summary that fills the stage takes the notice in, so neither covers the other.
   const noticeInSummary = noReferee && lastStanding && aftermath !== null && (phone || !boardStays);
-  // On a phone, the bar of a person who stepped away, or a question for this person, takes the top of the stage too, so the
-  // room's card can't cover it.
+  // On a phone, the bar of a person who stepped away, a question for this person, or the card about resting takes the top
+  // of the stage too, so the room's card can't cover it.
   const asked = useQuestionShown();
   const steppedAway = hasSteppedAway(usePermissionContext());
   const standingOnTop = lastStanding && !noticeInSummary;
-  const noticeOnTop = standingOnTop || steppedAway || asked;
+  const resting = useRestCardShown();
+  const noticeOnTop = standingOnTop || steppedAway || asked || resting;
   const topHeight = useHeight(top, noticeOnTop);
   const boardOpen = useBoardOpen();
   // A referee picks a place on the map, so the board and the summary make way for it.
@@ -270,6 +272,7 @@ export function Stage() {
           <AwayBar className={styles.floatingBanner} />
           <RejoinPrompt />
           <SetOutCard className={styles.floatingBanner} />
+          <RestCard />
           <PickPrompt />
           {standingOnTop && <LastStanding />}
           {(mode === 'encounter' || mode === 'tactical') && <FightLastStanding />}

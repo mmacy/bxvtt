@@ -20,7 +20,7 @@ import {
   stepParty,
 } from './support/combat';
 import { SCREENS_DIR } from './support/env';
-import { doorRow, openScene, scenePanel } from './support/map';
+import { doorRow, openScene, restCard, scenePanel } from './support/map';
 
 /** The seed for each character's ability roll, chosen so each class qualifies with useful scores. */
 const ROLLS = { Flarg: 56, Clarence: 34, Mazpar: 27, Elfy: 9 } as const;
@@ -212,9 +212,10 @@ test('a referee and two players play The Toll at Crookback Bridge from table cre
 
   await test.step('in town, the caller rests the party and the casters prepare sleep', async () => {
     await sam.page.keyboard.press('Shift+R');
-    await sam.page.getByRole('button', { name: 'Rest for a night' }).click();
+    await restCard(sam.page).getByRole('button', { name: 'Rest' }).click();
     await expect(ann.page.getByRole('banner').getByText(/Day 1, (0[89]|14):/)).toBeVisible();
     await ann.page.keyboard.press('Shift+R');
+    await restCard(ann.page).getByRole('button', { name: 'Spells and gear' }).click();
     for (const name of ['Mazpar', 'Elfy']) {
       // A caster's button opens the sheet at its Spells tab.
       await ann.page.getByRole('button', { name: `Open spells for ${name}` }).click();

@@ -299,7 +299,7 @@ The server keeps absences in memory. After a restart, nobody has stepped away, e
 Nobody leads the party, so the server tells everyone in the game what the others are doing. `ActivityService` in `apps/server/src/activities.ts` keeps one notice for each person in memory, and never stores it. There are two kinds:
 
 - **A walk:** the level, and a room that the party has entered, a known staircase or other transition, the way back to town, or a square on the party's map.
-- **A place in town:** the page for the outfitter, the temple, selling treasure, resting, or retainers, and the entry of `town_offered_services` that names it.
+- **A place in town:** the page for the outfitter, the temple, selling treasure, or retainers, and the entry of `town_offered_services` that names it.
 
 A notice contains only IDs and positions, and the server relays one only when the player view already shows what it names. A walk to any other place gets the same refusal whether the place exists or not, so nobody can use a walk to look for rooms. Each person receives the notices of the others and never their own.
 

@@ -217,7 +217,7 @@ describe('the town square', () => {
     const shortcuts = within(screen.getByRole('list', { name: 'Town shortcuts' }));
     expect(shortcuts.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
       'Visit the temple',
-      'Visit the inn',
+      'Rest',
       'Set out for the dungeon',
     ]);
     act(() => useTownUi.getState().setSection('temple'));
@@ -912,79 +912,6 @@ describe('the treasure buyers', () => {
   });
 });
 
-describe('rest and preparation', () => {
-  it('sends the chosen rest and says what it did while the story is out of sight', async () => {
-    const snapshot = fixtureSnapshot('town', 'player');
-    if (!snapshot.game) throw new Error('No game.');
-    snapshot.game.view.hour = 8;
-    const { api, user, store } = setup(snapshot);
-    const game = store.getState().game;
-    if (!game) throw new Error('No game.');
-    api.rules.mockImplementation(async () => {
-      throw new Error('not stubbed');
-    });
-    act(() => useTownUi.getState().setSection('rest'));
-    api.sendCommand.mockResolvedValue(
-      accepted(game, [event({ event_type: 'rested', code: 'exploration.rest.rested', kind: 'night' })], {
-        clock_rounds: 2880,
-        hour: 16,
-      }),
-    );
-    await user.click(screen.getByRole('button', { name: 'Rest for a night' }));
-    await waitFor(() =>
-      expect(api.sendCommand).toHaveBeenCalledWith(
-        store.getState().tableId,
-        { command_type: 'rest', kind: 'night' },
-        game.revision,
-      ),
-    );
-    // The story is out of sight here, so a notice says it.
-    expect((await screen.findAllByText(/The party rests/)).length).toBeGreaterThan(0);
-  });
-
-  it('names each rest by what it is for, without a length that bxapi does not state', async () => {
-    setup();
-    act(() => useTownUi.getState().setSection('rest'));
-    expect(await screen.findByText('Spell casters can prepare spells.')).toBeInTheDocument();
-    expect(
-      screen.getByText('Spell casters can prepare spells. The party recovers hit points.'),
-    ).toBeInTheDocument();
-    expect(screen.queryByText(/of game time$/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/six turns|10 minutes\./)).not.toBeInTheDocument();
-  });
-
-  it('offers no spells to a 1st-level cleric, whose spell levels have no slots yet', async () => {
-    setup();
-    act(() => useTownUi.getState().setSection('rest'));
-    expect(await screen.findByRole('button', { name: 'Open sheet for Osric' })).toBeInTheDocument();
-    expect(screen.queryByText(/none memorized/)).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /^Open spells/ })).not.toBeInTheDocument();
-  });
-
-  it('opens the character sheet from the party list', async () => {
-    const { user } = setup();
-    act(() => useTownUi.getState().setSection('rest'));
-    await user.click(screen.getByRole('button', { name: 'Open sheet for Wren' }));
-    const { useTableUi } = await import('@/app');
-    expect(useTableUi.getState().sheetMemberId).toBe('character-0002');
-  });
-});
-
-describe('the rest panel caster line', () => {
-  it('writes the level and class as the sheet does', async () => {
-    const snapshot = fixtureSnapshot('town', 'player');
-    makeCaster(snapshot, 'Tamsin', 'magic_user', { book: 1, className: 'Magic-User' });
-    const { user } = setup(snapshot);
-    act(() => useTownUi.getState().setSection('rest'));
-    expect(
-      await screen.findByText('Level 1 Magic-User, 1 in spell book, none memorized'),
-    ).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Open spells for Tamsin' }));
-    const { useTableUi } = await import('@/app');
-    expect(useTableUi.getState().sheetTab).toBe('spells');
-  });
-});
-
 describe('shortcuts', () => {
   it('opens a page with its key and ignores a key for a service that is not legal', async () => {
     const snapshot = fixtureSnapshot('town', 'player');
@@ -1006,7 +933,7 @@ describe('shortcuts', () => {
       expect.arrayContaining([
         expect.objectContaining({ textContent: 'Visit the store' }),
         expect.objectContaining({ textContent: 'Visit the treasure buyer' }),
-        expect.objectContaining({ textContent: 'Visit the inn' }),
+        expect.objectContaining({ textContent: 'Rest' }),
       ]),
     );
     await user.keyboard('t');
@@ -1014,8 +941,8 @@ describe('shortcuts', () => {
     // A shortcut opens the page under the name the town's text gives the place.
     await user.keyboard('m');
     expect(screen.getByRole('heading', { level: 2, name: 'Treasure buyer' })).toHaveFocus();
-    await user.keyboard('{Shift>}r{/Shift}');
-    expect(screen.getByRole('heading', { level: 2, name: 'Inn' })).toHaveFocus();
+    await user.keyboard('o');
+    expect(screen.getByRole('heading', { level: 2, name: 'Outfitter' })).toHaveFocus();
     // No card opened the page, so focus returns to the Town services heading.
     await user.click(screen.getByRole('button', { name: 'Back to the town square' }));
     expect(screen.getByRole('heading', { name: 'Town services' })).toHaveFocus();

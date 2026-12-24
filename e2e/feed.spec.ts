@@ -17,6 +17,7 @@ import {
   partyActions,
   pickFromMenu,
   scenePanel,
+  restCard,
 } from './support/map';
 import { combatTable, encounterPanel, walkIntoGuardroom } from './support/combat';
 import {
@@ -219,7 +220,8 @@ test.describe('feed', () => {
       character_id: 'character-0001',
       amount: 25,
     });
-    await pickFromMenu(partyActions(sam.page).getByRole('button', { name: 'Rest' }), 'Rest for one turn');
+    await partyActions(sam.page).getByRole('button', { name: 'Rest' }).click();
+    await restCard(sam.page).getByRole('button', { name: 'Rest' }).click();
     await openFeed(sam.page);
     await post(sam.page, '/roll 1d6 to see if the rope holds');
 

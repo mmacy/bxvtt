@@ -5,11 +5,11 @@ import { TownPeople } from '@/features/explore';
 import { LastStanding } from '@/features/table/LastStanding';
 import { Moments } from '@/features/table/Moments';
 import { useMoments } from '@/features/table/momentsStore';
+import { useRestUi } from '@/features/rest';
 import { useHomecoming } from './homecoming';
 import { useDraftUpkeep, useShareOpenPlace, useTownServices } from './hooks';
 import { Masthead } from './Masthead';
 import { Outfitter } from './Outfitter';
-import { RestAndPrepare } from './RestAndPrepare';
 import { Retainers } from './Retainers';
 import { LeaveDialog } from './Road';
 import { townText } from './services';
@@ -24,7 +24,6 @@ const PAGES: Record<Exclude<TownSection, 'square'>, ReactNode> = {
   outfitter: <Outfitter />,
   temple: <Temple />,
   treasure: <Treasure />,
-  rest: <RestAndPrepare />,
   retainers: <Retainers />,
 };
 
@@ -80,7 +79,6 @@ export function TownStage() {
     outfitter: services.outfitter,
     temple: services.temple,
     treasure: services.treasure,
-    rest: services.rest,
     retainers: services.retainers,
   };
   const section = allowed[stored] ? stored : 'square';
@@ -90,6 +88,8 @@ export function TownStage() {
   useEffect(() => {
     const requested = asked.current !== stored;
     asked.current = stored;
+    // The card about resting lies over the page, so it makes way for the one just opened.
+    if (requested) useRestUi.getState().close();
     const from = shown.current;
     if (from === section) return;
     shown.current = section;

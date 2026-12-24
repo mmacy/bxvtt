@@ -6,7 +6,7 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './support/fixtures';
 import { force, openGame } from './support/game';
 import { homeFromTheBarrow, PLACES } from './support/homecoming';
-import { partyActions, scenePanel } from './support/map';
+import { partyActions, restCard, scenePanel } from './support/map';
 
 const back = (page: Page) => page.getByRole('region', { name: 'Back in Marl End' });
 const main = (page: Page) => page.getByRole('main');
@@ -14,10 +14,11 @@ const story = (page: Page) => page.getByRole('region', { name: 'Story' });
 const setOut = (page: Page) => partyActions(page).getByRole('button', { name: 'Set out' });
 const leaving = (page: Page) => page.getByRole('dialog', { name: 'Set out for the thorn barrow?' });
 
-/** Rests from the bar under the town. */
-async function rest(page: Page, name: string): Promise<void> {
+/** Rests from the bar under the town, for the length of this name. */
+async function rest(page: Page, length: 'A night' | 'Days'): Promise<void> {
   await partyActions(page).getByRole('button', { name: 'Rest' }).click();
-  await page.getByRole('menuitem', { name }).click();
+  await restCard(page).getByRole('radio', { name: length }).click();
+  await restCard(page).getByRole('button', { name: 'Rest' }).click();
 }
 
 test('a person alone comes home hurt, heals, sells, buys, rests, readies a spell, and sets out', async ({
@@ -72,7 +73,7 @@ test('a person alone comes home hurt, heals, sells, buys, rests, readies a spell
 
   await test.step('each rest moves the clock, and the story says when it ends', async () => {
     const clock = page.getByRole('banner').getByText(/^Day \d+, \d\d:\d\d$/);
-    for (const name of ['Rest for one turn', 'Rest for a night', 'Rest for a full day']) {
+    for (const name of ['A night', 'Days'] as const) {
       const before = (await clock.textContent()) ?? '';
       await rest(page, name);
       await expect(clock).not.toHaveText(before);

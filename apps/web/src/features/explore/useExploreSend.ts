@@ -95,6 +95,9 @@ export function outcomeText(
   step: boolean,
 ): string | null {
   const lines = describeEvents(withoutPrice(events), ctx, { only: 'player', messages: [...messages] });
+  // The end of a rest of several days says how long it was and what stopped it. The days before it are the story's.
+  const restEnded = lines.find((line) => line.eventType === 'rest_ended');
+  if (restEnded !== undefined) return restEnded.text;
   const told = lines.filter(
     (line) =>
       !OUTCOME_SKIPS.has(line.category) &&

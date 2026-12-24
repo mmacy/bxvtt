@@ -3288,22 +3288,24 @@ function describeKnown(
         icon: 'party',
       };
     case 'rest_ended': {
-      // The events before this one say what cut a rest short, except when the provisions won't last.
-      const why =
-        event.reason === 'food'
-          ? "The food won't last another day."
-          : event.reason === 'water'
-            ? 'The party has no water.'
-            : undefined;
+      const after = event.days === 0 ? '' : ` after ${count(event.days, 'day')}`;
+      const until =
+        ctx.startHour == null
+          ? `for ${count(event.days, 'day')}`
+          : `until ${formatGameClock(event.rounds_total, { startHour: ctx.startHour })}`;
+      const text = {
+        completed: `The party rests ${until}.`,
+        interrupted: `The party's rest is interrupted${after}.`,
+        death: `A death ends the party's rest${after}.`,
+        changed: `The party's rest ends${after}.`,
+        food: `The party's food runs out, and its rest ends${after}.`,
+        water: `The party's water runs out, and its rest ends${after}.`,
+      }[event.reason];
       return {
-        text:
-          event.reason === 'completed'
-            ? `The party has rested for ${count(event.days, 'day')}.`
-            : `The party's rest ends after ${formatInteger(event.days)} of ${count(event.days_asked, 'day')}.`,
-        detail: why,
-        category: 'time',
-        tone: event.reason === 'completed' ? 'good' : 'neutral',
-        icon: 'clock',
+        text,
+        category: 'exploration',
+        tone: event.reason === 'completed' ? 'good' : event.reason === 'changed' ? 'neutral' : 'bad',
+        icon: 'rest',
       };
     }
     default: {
@@ -3780,6 +3782,7 @@ export function describeEvents(
   const severalDawns = ['session.time.dawn', 'exploration.light.dawn'].some(
     (code) => entry.filter((event) => event.code === code).length > 1,
   );
+  const daysRested = entry.some((event) => event.event_type === 'rest_ended');
   const messageOption = (index: number): { message?: string } => {
     const message = messages[index];
     return message === undefined ? {} : { message };
@@ -4005,6 +4008,24 @@ export function describeEvents(
       // The search's line already says the member finds the trap, so the trap's own line would say it twice.
       continue;
     }
+    if (dropRedundant && daysRested && event.event_type === 'healing_applied' && event.source === 'natural') {
+      // A member heals on each day of a long rest, so one line at the last of them has what the days came to.
+      const sameMember = (other: GameEvent | LooseEvent) =>
+        other.event_type === 'healing_applied' &&
+        other.source === 'natural' &&
+        other.target_id === event.target_id &&
+        other.code === event.code;
+      if (list.slice(index + 1).some(sameMember)) continue;
+      const amount = list
+        .filter(sameMember)
+        .reduce(
+          (sum, other) => sum + ('amount' in other && typeof other.amount === 'number' ? other.amount : 0),
+          0,
+        );
+      if (amount > 0 || event.code === 'combat.healing.blocked')
+        lines.push(describeEvent({ ...event, amount }, learned));
+      continue;
+    }
     if (
       dropRedundant &&
       event.event_type === 'healing_applied' &&
@@ -4077,7 +4098,8 @@ export function describeEvents(
         if (later?.event_type === 'wage_paid') {
           paidOut.add(next);
           run.push(later as WageEvent);
-        } else if (later !== undefined && !isDailyRoutine(later)) break;
+        } else if (later !== undefined && !isDailyRoutine(later) && !(daysRested && isDayOfRest(later)))
+          break;
       }
       for (const group of wageGroups(run)) {
         const first = group[0];
@@ -4422,6 +4444,13 @@ const DUSKS_AND_DAWNS: ReadonlySet<string> = new Set([
   'exploration.light.dawn',
   'exploration.light.dusk',
 ]);
+
+/** Whether an event is part of each day of a rest of several days: the day's rest, or what a member healed in it. */
+function isDayOfRest(event: GameEvent | LooseEvent): boolean {
+  return (
+    event.event_type === 'rested' || (event.event_type === 'healing_applied' && event.source === 'natural')
+  );
+}
 
 /** Whether an event between two days' wages leaves them one run: a day's food, a dusk or a dawn, or an event that has no line. */
 function isDailyRoutine(event: GameEvent | LooseEvent): boolean {
