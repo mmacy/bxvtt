@@ -1,4 +1,5 @@
-import { screen } from '@testing-library/react';
+import type { AskedOrder, GameState, OrderQuestion } from '@bxvtt/shared/protocol';
+import { act, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { useCameBack } from '@/app';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
@@ -84,6 +85,100 @@ describe('RejoinPrompt', () => {
     ).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Close' }));
     expect(screen.queryByText(/^Your other games and characters are in your other browser/)).toBeNull();
+  });
+});
+
+describe("a friend's question about an order", () => {
+  const OSRIC = 'character-0003';
+  /** Sam's game with Ruth, who asks for a search by one of Sam's characters. */
+  function asked(command: AskedOrder, mode: 'exploring' | 'encounter' = 'exploring') {
+    const snapshot = fixtureSnapshot(mode, 'player');
+    const ruth = snapshot.table.members.find((member) => member.user_id !== snapshot.user.id)?.user_id ?? '';
+    const question: OrderQuestion = {
+      id: 'orq_1',
+      user_id: ruth,
+      player_id: snapshot.user.id,
+      command,
+      asked_at: '2026-12-23T12:00:00Z',
+    };
+    return {
+      snapshot: { ...snapshot, table: { ...snapshot.table, kind: 'no_referee' as const } },
+      question,
+      ruth,
+    };
+  }
+  const SEARCH: AskedOrder = { command_type: 'search', character_id: OSRIC, kind: 'secret_doors' };
+
+  it('names the order, and gives it as the person asked', async () => {
+    const { snapshot, question } = asked(SEARCH);
+    const api = createFakeApi();
+    api.answerOrder.mockResolvedValue({
+      result: {
+        accepted: true,
+        revision: 1,
+        rejections: [],
+        events: [],
+        messages: [],
+        mode: 'exploring',
+        ended: false,
+        game: snapshot.game as GameState,
+      },
+    });
+    const { user, store } = renderWithTable(<RejoinPrompt />, {
+      snapshot,
+      api,
+      data: { orderQuestions: [question] },
+    });
+    expect(screen.getByRole('group')).toHaveTextContent('Ruth wants Osric to search for secret doors.');
+    expect(screen.getByRole('button', { name: 'Not now' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Search' }));
+    expect(api.answerOrder).toHaveBeenCalledWith(store.getState().tableId, 'orq_1', 'agree');
+    expect(api.sendCommand).not.toHaveBeenCalled();
+  });
+
+  it('names whom the character talks to, and takes no for an answer', async () => {
+    const { snapshot, question } = asked({ command_type: 'parley', character_id: OSRIC }, 'encounter');
+    const api = createFakeApi();
+    api.answerOrder.mockResolvedValue({ result: null });
+    const { user, store } = renderWithTable(<RejoinPrompt />, {
+      snapshot,
+      api,
+      data: { orderQuestions: [question] },
+    });
+    expect(screen.getByRole('group')).toHaveTextContent('Ruth wants Osric to talk to the goblins.');
+    expect(screen.getByRole('button', { name: 'Talk' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Not now' }));
+    expect(api.answerOrder).toHaveBeenCalledWith(store.getState().tableId, 'orq_1', 'refuse');
+  });
+
+  it('gives the keyboard back to the page when it ends while it has focus', async () => {
+    const { snapshot, question } = asked(SEARCH);
+    const { store } = renderWithTable(
+      <main tabIndex={-1}>
+        <RejoinPrompt />
+      </main>,
+      { snapshot, data: { orderQuestions: [question] } },
+    );
+    act(() => screen.getByRole('button', { name: 'Search' }).focus());
+    act(() => store.setState({ orderQuestions: [] }));
+    expect(screen.queryByRole('group')).toBeNull();
+    await waitFor(() => expect(screen.getByRole('main')).toHaveFocus());
+  });
+
+  it('waits behind a person who wants to come back, and shows nothing to the person who asked', () => {
+    const { snapshot, question, ruth } = asked(SEARCH);
+    const first = renderWithTable(<RejoinPrompt />, {
+      snapshot,
+      data: { orderQuestions: [question], rejoinRequests: [request('rjq_1', 'usr_ann', 'Ann')] },
+    });
+    expect(screen.getByText('Someone wants to come back as Ann.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Search' })).toBeNull();
+    first.unmount();
+    renderWithTable(<RejoinPrompt />, {
+      snapshot,
+      data: { orderQuestions: [{ ...question, user_id: snapshot.user.id, player_id: ruth }] },
+    });
+    expect(screen.queryByRole('group')).toBeNull();
   });
 });
 

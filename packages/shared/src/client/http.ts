@@ -70,7 +70,11 @@ import type {
   RejoinTicket,
   ResolveRoundResult,
   Role,
+  AnswerOrderRequest,
+  AnswerOrderResponse,
   AnswerRestoreRequest,
+  AskedOrder,
+  AskOrderResponse,
   RestoreAnswer,
   RestoreQuestionResponse,
   SaveEntry,
@@ -1618,6 +1622,38 @@ export class BxvttClient {
     answer: AnswerRestoreRequest['answer'],
   ): Promise<RestoreQuestionResponse> {
     return this.request('POST', `/api/tables/${enc(tableId)}/restore-question/${enc(questionId)}/answer`, {
+      body: { answer },
+    });
+  }
+
+  /**
+   * Asks a friend in a game with no referee to have their character talk or search.
+   *
+   * @param tableId - The game's table ID.
+   * @param command - The order, which names the friend's character.
+   * @param expectedRevision - The revision of the state the user acted on.
+   * @returns The open question, which takes the place of the user's last one.
+   */
+  askOrder(tableId: string, command: AskedOrder, expectedRevision?: number): Promise<AskOrderResponse> {
+    return this.request('POST', `/api/tables/${enc(tableId)}/order-questions`, {
+      body: { command, expected_revision: expectedRevision, ...this.orderFor(tableId) },
+    });
+  }
+
+  /**
+   * Answers a friend's question about an order, or takes back the user's own.
+   *
+   * @param tableId - The game's table ID.
+   * @param questionId - The question's ID.
+   * @param answer - `agree`, which gives the order, or `refuse`, or `withdraw` from the person who asked.
+   * @returns What the order did after `agree`, and otherwise `null`.
+   */
+  answerOrder(
+    tableId: string,
+    questionId: string,
+    answer: AnswerOrderRequest['answer'],
+  ): Promise<AnswerOrderResponse> {
+    return this.request('POST', `/api/tables/${enc(tableId)}/order-questions/${enc(questionId)}/answer`, {
       body: { answer },
     });
   }

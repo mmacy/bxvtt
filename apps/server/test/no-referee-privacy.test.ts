@@ -97,6 +97,8 @@ const ROUTES: Record<string, 'member' | 'starter' | 'referee'> = {
   'DELETE /api/tables/:tableId/saves/:saveId': 'member',
   'POST /api/tables/:tableId/saves/:saveId/restore': 'member',
   'POST /api/tables/:tableId/restore-question/:questionId/answer': 'member',
+  'POST /api/tables/:tableId/order-questions': 'member',
+  'POST /api/tables/:tableId/order-questions/:questionId/answer': 'member',
   'GET /api/tables/:tableId/saves/:saveId/document': 'referee',
   'GET /api/tables/:tableId/feed': 'member',
   'POST /api/tables/:tableId/feed': 'member',
@@ -188,6 +190,7 @@ const FRAMES: Record<ServerMessage['type'], boolean> = {
   activities: true,
   walk_stopped: true,
   restore_question: true,
+  order_questions: true,
 };
 
 /** The parts of a marked adventure file that the test breaks. */
@@ -567,6 +570,14 @@ describe.each([
     expect(late.text).toContain('"revision_conflict"');
 
     await readWhileUnreadable(tableId);
+
+    // Bob asks for a word with the goblin from Alice's character, who says no and then has it.
+    const talk = { command_type: 'parley', character_id: 'character-0001' } as const;
+    const no = await bob.client.askOrder(tableId, talk);
+    await alice.client.answerOrder(tableId, no.question.id, 'refuse');
+    const yes = await bob.client.askOrder(tableId, talk);
+    const { result } = await alice.client.answerOrder(tableId, yes.question.id, 'agree');
+    expect(result).toMatchObject({ accepted: true, game: { referee: null } });
 
     // Everything else that sends a frame.
     const level = { dungeon_id: 'mill', level_number: 1 };
