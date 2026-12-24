@@ -11,8 +11,8 @@ export const FOLDED_LINES = 2;
 /** The height of a list's **Show more**, and of a folded text's: a small button and the gap over it. */
 export const MORE_HEIGHT = 32;
 
-/** The most of the column that the room takes while no encounter is under the story. */
-const ROOM_SHARE = 0.62;
+/** The most of the column that the room takes with the whole of its text, while no encounter is under the story. */
+const WHOLE_TEXT_SHARE = 0.62;
 
 /**
  * The forms of the encounter's block, from the whole of it to its names alone. `plain` takes the author's line off its
@@ -154,8 +154,8 @@ function fitColumn(parts: ColumnParts, open: boolean, was: ColumnFit): ColumnFit
   const meeting = column.querySelector<HTMLElement>(':scope > [data-encounter-panel]');
   const free = column.clientHeight - least;
   /** The height left for the room's block beside a form of the encounter's. */
-  const left = (form: MeetingForm) =>
-    meeting === null ? Math.min(free, column.clientHeight * ROOM_SHARE) : free - meetingHeight(meeting, form);
+  const left = (form: MeetingForm) => free - (meeting === null ? 0 : meetingHeight(meeting, form));
+  const most = meeting === null ? column.clientHeight * WHOLE_TEXT_SHARE : Infinity;
 
   const style = getComputedStyle(content);
   const prose = parts.paper.current?.querySelector<HTMLElement>('[data-voice]') ?? null;
@@ -176,7 +176,7 @@ function fitColumn(parts: ColumnParts, open: boolean, was: ColumnFit): ColumnFit
   const folded = isFolded ? holder.offsetHeight : Math.min(whole, FOLDED_LINES * line + MORE_HEIGHT);
 
   const shares: Share[] = [
-    { folds: false, room: left('whole') - around(whole, false) },
+    { folds: false, room: Math.min(left('whole'), most) - around(whole, false) },
     ...STEPS.map(({ form, tight }) => ({ folds: true, room: left(form) - around(folded, tight) })),
   ];
   const { bottoms } = things === null ? { bottoms: [] } : measureRows(things);

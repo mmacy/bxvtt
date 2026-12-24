@@ -1090,8 +1090,8 @@
   margin-inline-start: calc(-1 * var(--space-2));
 }
 
-/* The room at the top of the page column. The story under it keeps at least its own third of the column, except in an
-   encounter. `columnFit.ts` shares the column out, and `.page` in the table's styles has what it can't fit scroll. */
+/* The room at the top of the page column. A text with no list under it leaves the story at least a third of the column.
+   With a list, and in an encounter, `columnFit.ts` shares the column out, and what it can't fit scrolls. */
 .room {
   display: flex;
   flex: none;
@@ -1099,6 +1099,11 @@
   min-height: 0;
   max-height: 62%;
   border-bottom: var(--border-hair) solid var(--color-border);
+}
+
+.room[data-lists] {
+  flex-shrink: 1;
+  max-height: none;
 }
 
 .roomHeader {

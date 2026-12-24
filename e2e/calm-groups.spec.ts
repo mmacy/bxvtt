@@ -71,7 +71,10 @@ const LONG_LINE =
 const LONG_SLATE =
   'A slate on a hook has the tolls in chalk: a copper for a foot, two for a hoof, a silver for a wheel, and nothing for the dead. Somebody has rubbed out the last line and written it again in a smaller hand.';
 
-/** What of the room's list and of the story a person can see. */
+/**
+ * What of the room's list and of the story a person can see. `spare` is the height that the story has beyond its least,
+ * and `next` is the height of the first row that doesn't show.
+ */
 function columnNow(page: Page) {
   return page.evaluate(() => {
     const inside = (box: DOMRect, frame: DOMRect) =>
@@ -107,25 +110,50 @@ function columnNow(page: Page) {
     const scrolls = [...document.querySelectorAll('[data-room], [data-room] > div')].some(
       (each) => each.scrollHeight > each.clientHeight + 1,
     );
-    return { rows, lines, scrolls };
+    const spare =
+      story === null ? 0 : story.clientHeight - Number.parseFloat(getComputedStyle(story).minHeight);
+    const next = list?.children[rows.indexOf('out')]?.getBoundingClientRect().height ?? null;
+    return { rows, lines, scrolls, spare, next };
   });
 }
 
-/** Expects whole rows, and **Show more** under them exactly when some don't show. */
+/**
+ * Expects whole rows, with **Show more** under them when some don't show, and a row left out only when the story has no
+ * height to give it.
+ */
 async function expectWholeRows(page: Page): Promise<void> {
   const more = scenePanel(page).locator('[aria-controls]').filter({ hasText: 'Show more' });
   await expect
     .poll(async () => {
-      const { rows, scrolls } = await columnNow(page);
+      const { rows, scrolls, spare, next } = await columnNow(page);
       const marked = (await more.last().count()) > 0 && (await more.last().boundingBox());
       const under = (await things(page).boundingBox())?.y ?? 0;
       return {
         cut: rows.includes('cut') || scrolls,
         some: rows.includes('whole'),
+        early: next !== null && spare >= next,
         marked: !rows.includes('out') || (marked !== false && marked !== null && marked.y > under),
       };
     })
-    .toEqual({ cut: false, some: true, marked: true });
+    .toEqual({ cut: false, some: true, early: false, marked: true });
+}
+
+/** Expects each **Show more** in the page column to show more of the part that it opens. */
+async function expectMoreReveals(page: Page): Promise<void> {
+  const column = page.locator('[data-room], [data-encounter-panel]');
+  const parts = await column
+    .getByRole('button', { name: 'Show more' })
+    .evaluateAll((buttons) => buttons.map((button) => button.getAttribute('aria-controls')));
+  for (const id of parts) {
+    const toggle = column.locator(`button[aria-controls="${id}"]`);
+    const height = async () => (await page.locator(`[id="${id}"]`).boundingBox())?.height ?? 0;
+    const folded = await height();
+    await toggle.click();
+    await expect(toggle).toHaveText('Show less');
+    await expect.poll(height).toBeGreaterThan(folded + 10);
+    await toggle.click();
+    await expect.poll(height).toBeLessThan(folded + 1);
+  }
 }
 
 const CALM_ROOMS = [
@@ -208,16 +236,19 @@ for (const { room, adventure, spot, groups, thing } of CALM_ROOMS)
       await expect(button(page, 'Part ways')).toBeInViewport({ ratio: 1 });
       await met.getByRole('button', { name: 'Show less' }).click();
       await expectWholeRows(page);
+      await expectMoreReveals(page);
 
       await button(page, 'Part ways').click();
       await expect(met).toHaveCount(0);
       await expect(row(page, groups[0] ?? '')).toBeInViewport({ ratio: 1 });
       await expectWholeRows(page);
+      await expectMoreReveals(page);
+      if (kind === 'alone') await expect(row(page, thing)).toBeInViewport({ ratio: 1 });
       await expect.poll(async () => (await columnNow(page)).lines).toBeGreaterThanOrEqual(3);
     });
 
 test('Show more under the things opens the whole list, by keyboard, and on a phone too', async ({ crew }) => {
-  const wren = await crew.person('Wren', { viewport: { width: 1280, height: 720 } });
+  const wren = await crew.person('Wren', { viewport: { width: 1280, height: 600 } });
   const { page, client } = wren;
   const started = await startGameWithNoReferee({ starter: wren, adventure: ADVENTURES.toll });
   const { tableId } = started;
@@ -240,7 +271,7 @@ test('Show more under the things opens the whole list, by keyboard, and on a pho
   await openGame(page, tableId);
   const ledger = row(page, 'A ledger lies open').getByRole('button', { name: 'Use' });
   for (const [width, height] of [
-    [1280, 720],
+    [1280, 600],
     [390, 844],
   ] as const) {
     await page.setViewportSize({ width, height });

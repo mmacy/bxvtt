@@ -36,8 +36,8 @@ export class CancelledQuestions {
   }
 
   /**
-   * The refusal of an answer to a question that isn't open. It names the person who cancelled the question to anyone whom
-   * the question was for.
+   * The refusal of an answer to a question that isn't open. It names the person who cancelled the question to anyone else
+   * whom the question was for.
    *
    * @param tableId - The game's table ID.
    * @param userId - The person who answered.
@@ -45,7 +45,10 @@ export class CancelledQuestions {
    */
   refusal(tableId: string, userId: string, questionId: string): ApiError {
     const question = this.cancelled.get(questionId);
-    const told = question?.tableId === tableId && (question.playerId ?? userId) === userId;
+    const told =
+      question?.tableId === tableId &&
+      question.askerId !== userId &&
+      (question.playerId ?? userId) === userId;
     const name = told ? personName(this.ctx, question.askerId) : null;
     return new ApiError(
       'not_found',

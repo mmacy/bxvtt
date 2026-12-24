@@ -222,6 +222,7 @@ export function RoomBlock() {
       className={styles.room}
       aria-labelledby={titleId}
       data-room=""
+      data-lists={listed ? '' : undefined}
       data-opened={open.text || open.things ? '' : undefined}
     >
       <RoomShortcut
