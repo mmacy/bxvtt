@@ -458,7 +458,7 @@ A refereed table is never `finished`.
 
 The game is won in the mode `victory` and lost in the mode `game_over`, and in no other way. While anybody stands, it goes on. A member stands who is neither dead nor turned to stone.
 
-When no player character stands but a retainer or a companion does, `GameState.last_standing` lists the members who stand. `lastStanding` in `apps/server/src/game/progress.ts` reads them from the player view. Nobody deserts then: `bxapi` keeps a deserting retainer in the party and takes their orders, so the browser's store clears the mark `deserting` that the view still has. In town and while exploring, `promote_rejections` says whom `promote_retainer` makes a player character. In a fight `bxapi` states nothing about it, so the screens name nobody who can take over.
+When no player character stands but a retainer or a companion does, `GameState.last_standing` lists the members who stand. `lastStanding` in `apps/server/src/game/progress.ts` reads them from the player view. Nobody deserts then, at any table: `bxapi` keeps a deserting retainer in the party and takes their orders. The view still marks them `deserting`, so the screens ask `isDeserting` in `apps/web/src/app/deserters.ts`, which reads the party too. In town and while exploring, `promote_rejections` says whom `promote_retainer` makes a player character. In a fight `bxapi` states nothing about it, so the screens name nobody who can take over.
 
 ### What a list and an invite show
 

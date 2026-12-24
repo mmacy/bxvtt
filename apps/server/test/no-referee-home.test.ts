@@ -341,7 +341,34 @@ describe.each([
     const promoted = await must(id, { command_type: 'promote_retainer', member_id: companion?.id });
     expect(promoted.last_standing).toBeNull();
     expect(promoted.view.party.find((member) => member.id === companion?.id)?.kind).toBe('player_character');
+    // Alice plays Wren, who had the companion's orders.
+    expect(promoted.seats.find((seat) => seat.member_id === companion?.id)?.user_id).toBe(alice.id);
   });
+
+  // With `referee: "absent"` a companion always takes orders from a player character.
+  it.runIf(referee === 'present')(
+    'leaves someone whom nobody ordered to anyone here, until a person takes them',
+    async () => {
+      const id = await begin();
+      const { payload } = JSON.parse(millFile) as { payload: { characters: { id: string }[] } };
+      await force(id, { command_type: 'join_party', character_ref: payload.characters[0]?.id });
+      const joined = (await alice.client.getGame(id)).view.party.find(
+        (member) => member.kind === 'companion',
+      );
+      const companion = joined?.id ?? '';
+      await force(id, { command_type: 'revoke_control', member_id: companion });
+      for (const member of [WREN, ODO]) await kill(id, member);
+      const promoted = await must(id, { command_type: 'promote_retainer', member_id: companion });
+      const player = (state: GameState) => state.seats.find((seat) => seat.member_id === companion)?.user_id;
+      expect(player(promoted)).toBeNull();
+      for (const { client } of [alice, bob]) {
+        const { rejections } = await client.sendCommand(id, { command_type: 'rest', kind: 'night' });
+        expect(rejections).toEqual([]);
+      }
+      await bob.client.setSeat(id, companion, bob.id);
+      expect(player(await bob.client.getGame(id))).toBe(bob.id);
+    },
+  );
 
   it('goes on with a deserter, who can take over and stay', async () => {
     // With this seed the retainer fails the loyalty check that follows the employer's death.

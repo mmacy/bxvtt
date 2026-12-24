@@ -1,10 +1,9 @@
 /**
  * The notice when nobody whom a player orders is left standing, outside a fight.
  *
- * - At a table with a referee, the only person left is a retainer who deserts, or a companion whom the referee controls.
+ * - At a table with a referee, the only person left is a retainer or a companion whose orders the referee gives.
  *   The game goes on then, but no player can act for anyone, so the notice says what the party can still do.
- * - In a game with no referee, no player character stands. The server says who does, and any of
- *   them can take over.
+ * - In a game with no referee, no player character stands. The server says who does, and any of them can take over.
  */
 import { describeRejections, joinList, memberName } from '@bxvtt/shared/text';
 import { useState } from 'react';
@@ -47,7 +46,7 @@ function useOnlyOneLeft(): CompanyEntry | null {
   const left = company.filter(standing);
   const [only] = left;
   if (only === undefined || left.length > 1) return null;
-  return only.deserting || only.companion !== null ? only : null;
+  return only.orderSeat === null ? only : null;
 }
 
 /** Whether the notice shows now: in town or while exploring, when nobody whom a player orders stands. */
@@ -150,17 +149,18 @@ function OnlyOneLeft() {
   if (last === null) return null;
 
   const inTown = mode === 'town';
-  const lost = inTown && last.deserting && raisable.length === 0;
-  const body = !last.deserting
+  const retainer = last.kind === 'retainer';
+  const lost = inTown && retainer && raisable.length === 0;
+  const body = !retainer
     ? `${referee ? 'You control them' : 'The referee controls them'} and can act for the party.`
     : !inTown
-      ? `${last.name} is deserting. The party can still return to town, where the temple might raise the dead.`
+      ? 'The party can still return to town, where the temple might raise the dead.'
       : lost
-        ? `${last.name} is deserting, and the temple can't help. ${referee ? 'You decide' : 'The referee decides'} what happens next.`
-        : `${last.name} is deserting, but the temple can raise ${joinList(raisable, 'or')}.`;
+        ? `The temple can't help. ${referee ? 'You decide' : 'The referee decides'} what happens next.`
+        : `The temple can raise ${joinList(raisable, 'or')}.`;
 
   const actions = [
-    last.deserting && !inTown && legal && mayTravel && (
+    retainer && !inTown && legal && mayTravel && (
       <Button
         key="travel"
         size="sm"
@@ -172,14 +172,14 @@ function OnlyOneLeft() {
         Return to town
       </Button>
     ),
-    last.deserting && inTown && !lost && !onTemple && (
+    retainer && inTown && !lost && !onTemple && (
       <Button key="temple" size="sm" variant="primary" onClick={() => setSection('temple', null, null)}>
         Visit the temple
       </Button>
     ),
     referee && lens && (
       <Button key="person" size="sm" variant="secondary" onClick={() => showPerson(last.id)}>
-        {last.deserting ? 'Set terms' : 'Referee panel'}
+        {retainer ? 'Set terms' : 'Referee panel'}
       </Button>
     ),
     referee && lost && (

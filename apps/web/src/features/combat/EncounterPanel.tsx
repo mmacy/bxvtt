@@ -59,7 +59,7 @@ import {
   type EncounterCommands,
   type Speaker,
 } from './useEncounterCommands';
-import { takesOrders } from './people';
+import { whoTakeOrders } from './people';
 import { useCombatUi } from './state';
 import { ACCEPT_ALL, ACCEPT_NONE, usePlayback } from './usePlayback';
 import { EncounterResult } from './EncounterResult';
@@ -238,7 +238,7 @@ export function EncounterPanel({ docked = false }: { docked?: boolean }) {
         {/* bxapi refuses every command that names a deserter, so the choices list only the people who take orders. */}
         <PartyOptions
           encounter={encounter}
-          party={party.filter(takesOrders)}
+          party={whoTakeOrders(party)}
           commands={commands}
           ctx={ctx}
           large={!docked}

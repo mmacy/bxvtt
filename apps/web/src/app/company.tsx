@@ -41,6 +41,7 @@ import {
 import { useMemo, type RefObject } from 'react';
 import { create } from 'zustand';
 import { ConfirmDialog, PlayerChip, TokenPortrait, cx, type TokenSize, type TokenState } from '@/ui';
+import { isDeserting } from './deserters';
 import { memberClassName, tokenClass } from './display';
 import {
   useAlone,
@@ -149,7 +150,7 @@ export function companyOf(
       member,
       companion: null,
       employer: member.retainer ? nameOf(member.retainer.employer_id) : null,
-      deserting: member.retainer?.deserting ?? false,
+      deserting: isDeserting(member, view.party),
       dead: member.conditions.includes('dead'),
     };
   });

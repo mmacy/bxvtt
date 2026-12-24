@@ -1,4 +1,3 @@
-import type { MemberView } from '@bxvtt/shared/bxapi';
 import type { FeedEntry, GameState, ServerMessage } from '@bxvtt/shared/protocol';
 import { emptyContext, itemCount, itemName } from '@bxvtt/shared/text';
 import { describe, expect, it } from 'vitest';
@@ -205,30 +204,6 @@ describe('reduceServerMessage', () => {
     expect(state.serverTimeOffsetMs).toBe(2_000);
     state = apply(state, { type: 'removed', reason: 'kicked' });
     expect(state.removed).toBe('kicked');
-  });
-});
-
-describe('a deserter in a game with no referee', () => {
-  const deserting = (lastStanding: string[] | null) => {
-    const snapshot = fixtureSnapshot('exploring', 'player');
-    const [member] = snapshot.game?.view.party ?? [];
-    if (snapshot.game === null || member === undefined) throw new Error('The fixture has no party.');
-    member.kind = 'retainer';
-    member.retainer = { employer_id: 'character-0002', deserting: true } as NonNullable<
-      MemberView['retainer']
-    >;
-    snapshot.game.last_standing = lastStanding;
-    const first = apply(initialTableData(snapshot.table.id), snapshot);
-    const later = apply(first, {
-      type: 'game',
-      game: withRevision(snapshot.game, snapshot.game.revision + 1),
-    });
-    return [first, later].map((state) => state.game?.view.party[0]?.retainer?.deserting);
-  };
-
-  it('has nobody to leave while no player character stands', () => {
-    expect(deserting(['character-0001'])).toEqual([false, false]);
-    expect(deserting(null)).toEqual([true, true]);
   });
 });
 

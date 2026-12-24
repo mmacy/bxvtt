@@ -344,9 +344,11 @@ In the summary:
 
 At a table with a referee, the game goes on while anyone in the party is alive, even when no player can give that person orders. A notice then names the person and says what the party can do:
 
-- **A deserting retainer in a dungeon:** The party can still travel. When it stands where it can leave for town, the caller and the referee have a **Return to town** button.
-- **A deserting retainer in town:** When the party can pay the temple to raise someone, the notice names who, and **Visit the temple** opens the temple's page. Otherwise the referee decides what happens next.
+- **A retainer in a dungeon:** The party can still travel. When it stands where it can leave for town, the caller and the referee have a **Return to town** button.
+- **A retainer in town:** When the party can pay the temple to raise someone, the notice names who, and **Visit the temple** opens the temple's page. Otherwise the referee decides what happens next.
 - **A companion whom the referee controls:** The referee acts for the party.
+
+A retainer who was deserting stays while no player character stands, and the referee gives their orders.
 
 On a narrow screen, the room's card folds up under the notice. The notice closes by itself as soon as someone else is back on their feet.
 
