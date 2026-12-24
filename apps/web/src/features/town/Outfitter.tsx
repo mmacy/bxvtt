@@ -7,7 +7,7 @@ import { CartPanel, PurchaseCard } from './Cart';
 import { Catalog } from './Catalog';
 import { cartCount } from './cartLines';
 import { useShopItems } from './equipment';
-import { shopRefusal, usePlace, useShoppers } from './hooks';
+import { shopRefusal, usePlaceTitle, useShoppers } from './hooks';
 import { ItemDetails } from './ItemDetails';
 import { readInventory, readPurse } from './inventory';
 import { MemberChooser, PlaceHeader } from './parts';
@@ -16,7 +16,7 @@ import { useTownUi } from './townUi';
 import styles from './Outfitter.module.css';
 
 export function Outfitter() {
-  const place = usePlace('outfitter');
+  const title = usePlaceTitle('outfitter');
   const shoppers = useShoppers();
   const { items, loading, error, retry } = useShopItems();
   const buyerId = useTownUi((s) => s.buyerId);
@@ -56,7 +56,7 @@ export function Outfitter() {
 
   return (
     <div className={styles.outfitter}>
-      <PlaceHeader icon="chest" dense {...place} />
+      <PlaceHeader icon="chest" dense title={title} />
       <div className={styles.buyers}>
         <span className={styles.buyersLabel}>Shopping for</span>
         <MemberChooser

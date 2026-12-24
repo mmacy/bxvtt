@@ -1,0 +1,226 @@
+{
+  "kind": "adventure",
+  "schema_version": 5,
+  "engine_version": "2.38.0",
+  "payload": {
+    "name": "The Heron Market",
+    "description": "A market on a causeway, and a drowned customs house.",
+    "hooks": [],
+    "town": {
+      "name": "Saltreed",
+      "description": "Stalls stand on the causeway.",
+      "referee_notes": "REFEREE-ONLY The harbourmaster lies.",
+      "services": ["The well. Nobody drinks from it after dark."],
+      "travel_turns": {
+        "customs": 1
+      },
+      "offered_services": [
+        {
+          "kind": "outfitter",
+          "name": "Pell's counter",
+          "description": "Rope and lamps hang from the beams."
+        },
+        {
+          "kind": "treasure_buyer",
+          "name": "Ada Marl, gem buyer",
+          "description": ""
+        }
+      ],
+      "features": [
+        {
+          "id": "harbourmaster",
+          "kind": "custom",
+          "description": "The harbourmaster counts boats from a stool.",
+          "referee_notes": "REFEREE-ONLY She sank the customs house.",
+          "uses": [
+            {
+              "id": "ask-secret",
+              "label": "Ask about the customs house",
+              "turns": 0,
+              "narrative": {
+                "success": "She points at the tide pole."
+              }
+            },
+            {
+              "id": "pay-secret",
+              "label": "Pay for the key",
+              "turns": 0,
+              "price": {
+                "value_cp": 250
+              },
+              "shown_when": [
+                {
+                  "condition_type": "flag_equals",
+                  "key": "tide",
+                  "value": "known"
+                }
+              ],
+              "narrative": {
+                "success": "She slides the key across the ledger."
+              }
+            },
+            {
+              "id": "bribe-secret",
+              "label": "Buy the harbour",
+              "turns": 0,
+              "price": {
+                "value_cp": 90000000
+              },
+              "narrative": {
+                "refusal": "She laughs at the purse."
+              }
+            },
+            {
+              "id": "seal-secret",
+              "label": "Return the seal",
+              "turns": 0,
+              "requires": {
+                "condition": {
+                  "condition_type": "has_item",
+                  "item_id": "harbour-seal",
+                  "consumes": true
+                },
+                "narrative": {
+                  "refusal": "She wants the harbour seal.",
+                  "success": "She breathes on the seal and wipes it."
+                }
+              }
+            },
+            {
+              "id": "accuse-secret",
+              "label": "REFEREE-ONLY Accuse the harbourmaster",
+              "turns": 0,
+              "shown_when": [
+                {
+                  "condition_type": "flag_equals",
+                  "key": "wreck",
+                  "value": "found"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "notices",
+          "kind": "custom",
+          "description": "A notice board leans in the wind.",
+          "referee_notes": "REFEREE-ONLY The notices are old.",
+          "use": {
+            "label": "Read the notices",
+            "turns": 0,
+            "narrative": {
+              "success": "Every notice is about a lost boat."
+            }
+          }
+        },
+        {
+          "id": "gulls",
+          "kind": "custom",
+          "description": "Gulls stand on the harbour wall.",
+          "referee_notes": "REFEREE-ONLY They are gulls."
+        },
+        {
+          "id": "tide-pole",
+          "kind": "custom",
+          "description": "A tide pole stands in the mud.",
+          "referee_notes": "REFEREE-ONLY It is cracked.",
+          "shown_when": [
+            {
+              "condition_type": "flag_equals",
+              "key": "tide",
+              "value": "known"
+            }
+          ]
+        },
+        {
+          "id": "tunnel-secret",
+          "kind": "custom",
+          "description": "REFEREE-ONLY A tunnel opens under the counter.",
+          "referee_notes": "REFEREE-ONLY It leads to the wreck.",
+          "shown_when": [
+            {
+              "condition_type": "flag_equals",
+              "key": "wreck",
+              "value": "found"
+            }
+          ]
+        }
+      ]
+    },
+    "dungeons": [
+      {
+        "id": "customs",
+        "name": "The customs house",
+        "description": "",
+        "referee_notes": "REFEREE-ONLY It leaks.",
+        "levels": [
+          {
+            "number": 1,
+            "width": 1,
+            "height": 1,
+            "name": "The ledger room",
+            "description": "",
+            "referee_notes": "REFEREE-ONLY One room.",
+            "light": "daylight",
+            "entrance": [0, 0],
+            "edges": {},
+            "wandering": {
+              "chance_in_six": 0
+            },
+            "areas": [
+              {
+                "id": "ledger",
+                "name": "Ledger room",
+                "description": "Wet ledgers cover the floor.",
+                "referee_notes": "REFEREE-ONLY The seal is here.",
+                "cells": [[0, 0]],
+                "features": [
+                  {
+                    "id": "drawer",
+                    "kind": "treasure_cache",
+                    "description": "A drawer hangs open.",
+                    "description_emptied": "The drawer is empty.",
+                    "referee_notes": "REFEREE-ONLY The seal and two pearls.",
+                    "valuables": [
+                      {
+                        "id": "harbour-seal",
+                        "kind": "jewellery",
+                        "name": "The harbour seal",
+                        "value_gp": 200,
+                        "weight_coins": 1
+                      },
+                      {
+                        "kind": "gem",
+                        "name": "Grey pearl",
+                        "value_gp": 50,
+                        "weight_coins": 1
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "triggers": [
+      {
+        "id": "tide-secret",
+        "name": "REFEREE-ONLY The tide",
+        "when": {
+          "pattern_type": "feature_used",
+          "feature_id": "harbourmaster",
+          "use_id": "ask-secret"
+        },
+        "consequences": [
+          {
+            "command_type": "set_flag",
+            "key": "tide",
+            "value": "known"
+          }
+        ]
+      }
+    ]
+  }
+}

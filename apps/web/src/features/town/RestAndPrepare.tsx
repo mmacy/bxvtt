@@ -13,7 +13,7 @@ import {
 } from '@/app';
 import { outcomeText } from '@/features/explore';
 import { Banner, Button, Icon, Panel, type IconName } from '@/ui';
-import { usePartyAccess, usePlace, useTellOutcome } from './hooks';
+import { usePartyAccess, usePlaceTitle, useTellOutcome } from './hooks';
 import { PlaceHeader } from './parts';
 import { readFields } from './schemaForm';
 import { useTownUi } from './townUi';
@@ -173,10 +173,10 @@ function SheetPanel() {
 
 /** Rest, and the way to each member's sheet. */
 export function RestAndPrepare() {
-  const place = usePlace('rest');
+  const title = usePlaceTitle('rest');
   return (
     <div className={styles.wrap}>
-      <PlaceHeader icon="rest" {...place} />
+      <PlaceHeader icon="rest" title={title} />
       <div className={styles.page}>
         <RestPanel />
         <SheetPanel />

@@ -85,7 +85,7 @@ describe('LastStanding', () => {
       allowRetainers(snapshot);
       Object.assign(hild, terms);
       const { unmount } = renderWithTable(<TownStage />, { snapshot });
-      act(() => useTownUi.getState().setSection(section, null, null));
+      act(() => useTownUi.getState().setSection(section));
       expect(useTownUi.getState().section).toBe(section);
       const onPage = document.querySelector('[data-town-page]') !== null;
       expect({ section, onPage }).toEqual({ section, onPage: section !== 'square' });

@@ -174,7 +174,7 @@ test("a friend's roll clears the class another person chose, and the dialog says
 
   await ben.page.getByRole('button', { name: 'Add a character' }).click();
   await at(ben.page).getByRole('button', { name: 'Roll again' }).click();
-  await expect(line(mine)).toHaveText(/Ben: A new character comes to town\.$/);
+  await expect(line(mine)).toHaveText(/Ben rolled new scores\.$/);
   await expect(mine.getByRole('radio', { name: 'Fighter' })).not.toBeChecked();
   await expect(mine.getByRole('radio', { name: 'Neutral' })).toBeChecked();
   await expect(mine.getByRole('textbox', { name: 'Name' })).toHaveValue('Una');
@@ -193,7 +193,7 @@ test("a friend's roll clears the class another person chose, and the dialog says
   );
   await mine.getByRole('button', { name: 'Add to party' }).click();
   await expect(mine.getByRole('radio', { name: 'Fighter' })).not.toBeChecked();
-  await expect(line(mine)).toHaveText(/Ben: A new character comes to town\.$/);
+  await expect(line(mine)).toHaveText(/Ben rolled new scores\.$/);
   const { view } = await ana.client.getGame(tableId);
   expect(view.party.map((member) => member.name)).not.toContain('Una');
 });
@@ -224,8 +224,11 @@ test('a person whose only character died leaves them in town and adds another, b
   await page.getByRole('menuitem', { name: 'Leave in town' }).press('Enter');
   await page.getByRole('alertdialog').getByRole('button', { name: 'Leave in town' }).press('Enter');
   await expect(page.getByRole('button', { name: fallen.name, exact: true })).toHaveCount(0);
-
-  await page.getByRole('button', { name: 'Add a character' }).press('Enter');
+  // Focus goes to the heading once the sheet has closed, and stays until the person presses a key.
+  await expect(page.getByRole('heading', { name: 'Marching order' })).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(page.getByRole('button', { name: 'Add a character' })).toBeFocused();
+  await page.keyboard.press('Enter');
   const dialog = page.getByRole('dialog', { name: 'Add a character' });
   await dialog.getByRole('button', { name: 'Roll ability scores' }).press('Enter');
   await expect(dialog.getByRole('group', { name: 'Ability scores' })).toBeFocused();

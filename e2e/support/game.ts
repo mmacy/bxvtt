@@ -60,11 +60,20 @@ export async function gameInThePriory(setup: Omit<GameSetup, 'adventure'>): Prom
   return { ...started, game };
 }
 
-/** The Toll Road, whose rooms have calm groups, and a trap that carries the party away (see `apps/server/test/fixtures`). */
-export function tollRoad(): AdventureDocument {
-  const file = 'apps/server/test/fixtures/toll-road.adventure.json';
+/** An adventure of the server's tests, by its name in `apps/server/test/fixtures`. */
+function fixture(name: string): AdventureDocument {
+  const file = `apps/server/test/fixtures/${name}.adventure.json`;
   return JSON.parse(readFileSync(resolve(REPO_ROOT, file), 'utf8')) as AdventureDocument;
 }
+
+/** The Reed Landing, whose things have several uses, prices, and a use that is hidden (see `apps/server/test/fixtures`). */
+export const reedLanding = () => fixture('reed-landing');
+
+/** The Heron Market, whose town has a shop, a gem buyer, and people with uses (see `apps/server/test/fixtures`). */
+export const heronMarket = () => fixture('heron-market');
+
+/** The Toll Road, whose rooms have calm groups, and a trap that carries the party away (see `apps/server/test/fixtures`). */
+export const tollRoad = () => fixture('toll-road');
 
 /** Starts a game with no referee of The Toll Road, with the party at the start of the road. */
 export async function gameOnTheRoad(setup: Omit<GameSetup, 'adventure'>): Promise<StartedGame> {
@@ -75,10 +84,21 @@ export async function gameOnTheRoad(setup: Omit<GameSetup, 'adventure'>): Promis
   return { ...started, game };
 }
 
-/** The Reed Landing, whose things have several uses, prices, and a use that is hidden (see `apps/server/test/fixtures`). */
-export function reedLanding(): AdventureDocument {
-  const file = 'apps/server/test/fixtures/reed-landing.adventure.json';
-  return JSON.parse(readFileSync(resolve(REPO_ROOT, file), 'utf8')) as AdventureDocument;
+/**
+ * Starts a game with no referee of The Heron Market, and brings the party back to town with a pearl, and with the seal that
+ * the harbourmaster wants.
+ */
+export async function gameAtTheMarket(setup: Omit<GameSetup, 'adventure'>): Promise<StartedGame> {
+  const { client } = setup.starter;
+  const { adventure } = await client.addPlayableAdventure(heronMarket());
+  const started = await startGameWithNoReferee({ ...setup, adventure: adventure.id });
+  const inside = await enterDungeon(client, started.tableId, 'customs');
+  await send(client, started.tableId, {
+    command_type: 'take_treasure',
+    feature_id: inside.view.features_here[0] ?? '',
+  });
+  const game = await send(client, started.tableId, { command_type: 'travel_to_town' });
+  return { ...started, game };
 }
 
 /**

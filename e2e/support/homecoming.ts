@@ -15,7 +15,6 @@ export const BARROW = 'thornbarrow';
 export const PLACES = {
   shop: "Pell's counter",
   temple: 'Shrine of the Shepherd',
-  inn: 'The Tallow Lamp',
 } as const;
 
 /** Falling stones. Like every room trap, it springs by chance as the party enters. */
@@ -41,10 +40,10 @@ export function thornbarrow(): unknown {
       town: {
         name: 'Marl End',
         description: 'Six houses and a shrine stand round a duck pond.',
-        services: [
-          `${PLACES.shop}: rope, lamp oil, and other gear for sale, and the owner buys gems`,
-          `${PLACES.temple}: healing and cures`,
-          `${PLACES.inn}: beds and supper`,
+        offered_services: [
+          { kind: 'outfitter', name: PLACES.shop, description: 'Rope and lamp oil hang from the beams.' },
+          { kind: 'treasure_buyer', name: PLACES.shop, description: 'The owner has a scale for gems.' },
+          { kind: 'temple', name: PLACES.temple, description: '' },
         ],
         healing_prices: { cure_light_wounds: 5, cure_disease: 5000 },
       },

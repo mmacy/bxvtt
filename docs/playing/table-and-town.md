@@ -115,50 +115,64 @@ The card stays until you select **Close** or the party sets out. A return that b
 
 ### Places in town
 
-The town square's **Town services** card lists the places in town. Each place the adventure names has a card, and each service the party can use that the adventure doesn't name has a card with a plain name: **Outfitter**, **Temple**, **Treasure buyers**, **Inn**, or **Retainers**. A town with two temples shows two cards. Select **Visit** on a card to open its page, and select **Town square** at the top of the page to return to the square. A place that does two jobs has a button for each, such as **Buy** and **Sell** for a shop that also buys gems. When the adventure describes a service without naming the place, its card has the plain name above the adventure's words. A line about something the party can't use, such as a well, is part of the town's description and has no card. When the party can't use a place the adventure names, its **Visit** button is unavailable, and hover or keyboard focus shows the reason. The keyboard shortcuts open the same pages: `O` for the outfitter, `T` for the temple, `M` for the treasure buyers, `Shift+R` for the inn, and `H` for the retainers.
+The town square's **Town services** card lists the places where the party can do business. When the adventure lists the town's places, each one has a card with its name and description, and the town has nothing else to offer: a town with no temple has no healing. When the adventure lists none, the town has all five, under plain names. The button on a card says what the party does there:
 
-The bar under the town has the party's actions: **Rest** and **Set out**.
+| Button | Place | Shortcut |
+| --- | --- | --- |
+| **Buy** | **Outfitter** | `O` |
+| **Sell** | **Treasure buyer** | `M` |
+| **Exchange** | **Money changer** | None |
+| **Heal** | **Temple** | `T` |
+| **Hire** | **Hiring hall** | `H` |
+
+**Exchange** opens a dialog, and each other button opens a page. Select **Town square** at the top of the page to return to the square. The bar under the town has **Rest** and **Set out** in every town. **Spells and gear** in the **Rest** menu, or `Shift+R`, opens a page for resting and for the casters' spells.
+
+### People and places in town
+
+Some towns have people to talk to and things to use. They're listed under **People and places**, below the town's description. Each thing the party can do has a button with its price, such as "Pay for the key, 2 gp and 5 sp". When the party can't do it, the button is unavailable, and hover or keyboard focus shows the reason. A person or a use that appears during play is marked **New**.
 
 ![The town square of Hollin Ferry with the Town services cards for Ostler's store, the Temple of the Lantern, Widow Marl, The Smoked Eel, and Retainers, each with a Visit button, above the Ready for the dungeon? checklist, with Rest and Set out in the bar below](../images/town-square.webp)
 
 ### Day and night in town
 
-The town square's picture follows the time of day. By day the sky is blue with a sun and the windows are dark, and by night the sky has stars and a moon. The picture fades from one to the other over about a second, or changes at once if you reduce motion. The clock in the top bar says the same time. Resting at the inn moves the clock, and the picture changes when the time of day does.
+The town square's picture follows the time of day. By day the sky is blue with a sun and the windows are dark, and by night the sky has stars and a moon. The picture fades from one to the other over about a second, or changes at once if you reduce motion. The clock in the top bar says the same time. Resting moves the clock, and the picture changes when the time of day does.
 
 ### Buy gear at the outfitter
 
-1. Select **Visit** on the outfitter's card (`O`).
-2. Under **Shopping for**, select the character buying equipment. The page opens on the first living character in marching order that you can shop for. Each button displays that character's available gold, and the cart shows the coins that the character carries.
+1. Select **Buy** on the outfitter's card (`O`).
+2. Under **Shopping for**, select the character buying equipment. The page opens on the first living character in marching order that you can shop for. Each button displays that character's available gold, and the cart shows the coins that the character carries and what the whole party has.
 3. Search or filter items across **All**, **Weapons**, **Armour**, **Gear**, and **Ammunition** (prices are in gold pieces and weights are measured in coins, where 10 coins equal 1 pound). Select an item's name to inspect its stats, or select **Add** to place it in that character's cart.
 4. Optionally select **Copy to your other characters** to copy the current cart to your other living characters.
-5. Select **Buy for** that character (such as **Buy for Wren**, or **Buy all carts** when multiple characters have items queued). The character pays first, and then the rest of the party in marching order. If the whole party lacks the gold for the cart, nothing is bought and nobody pays. After buying weapons, armour, or a shield, use **Wear** or **Wield** followed by the item's name under **Equip now** on the confirmation card to equip it immediately.
+5. Select **Buy for** that character (such as **Buy for Wren**, or **Buy all carts** when multiple characters have items queued). The character pays first, and then the rest of the party in marching order. The story says who paid. **Buy for** is unavailable when the cart costs more than the whole party has. After buying weapons, armour, or a shield, use **Wear** or **Wield** followed by the item's name under **Equip now** on the confirmation card to equip it immediately.
 
 ![The page of Ostler's store with a Town square button at the top, the characters to shop for with 4 items in Tinks's cart, and the list of items with an Add button each, with Rest and Set out in the bar below](../images/town.webp)
 
-The **Ready for the dungeon?** card starts with who is hurt or has a condition, and a button with the temple's name opens its page. It then checks whether the party has prepared spells (**Spells to prepare**), a light source, a tinder box, rations, and rope. **Shop** beside a line opens the outfitter with that item listed. With the **Hunger and thirst** rule on, the rations line counts only when the party's rations last a day, and otherwise names who goes hungry on the first day out of town. A **Waterskin** line follows it, which one waterskin anywhere in the party covers. These reminders are advisory and never block departure.
+The **Ready for the dungeon?** card starts with who is hurt or has a condition, and a button with the temple's name opens its page when the town has a temple. It then checks whether the party has prepared spells (**Spells to prepare**), a light source, a tinder box, rations, and rope. **Shop** beside a line opens the outfitter with that item listed. With the **Hunger and thirst** rule on, the rations line counts only when the party's rations last a day, and otherwise names who goes hungry on the first day out of town. A **Waterskin** line follows it, which one waterskin anywhere in the party covers. These reminders are advisory and never block departure.
 
 ### Heal and recover at the temple
 
-1. Select **Visit** on the temple's card (`T`).
+1. Select **Heal** on the temple's card (`T`).
 2. Choose a character under **Patient**. The page opens on the first character in marching order that the temple can treat.
 3. Select **Buy** beside a temple service: **Cure light wounds**, **Cure paralysis**, **Cure serious wounds**, **Cure disease**, **Neutralize poison**, **Remove curse**, or **Raise dead**.
 
 The services keep their order. A **Buy** button is unavailable when the temple can't help the patient, with the reason on hover and keyboard focus, such as "Tinks already has all their hit points." or "Flarg has been dead too long for any temple cleric to raise." The temple sends a cleric of the level each service needs, so raise dead reaches as far back as any temple cleric can.
 
-The whole party shares temple fees. `bxapi` charges the patient's purse first, then the other members' purses in marching order, dead members included. Each purse pays what its coins are worth in whole gold pieces, so silver, electrum, platinum, and copper count, and any value under one gold piece stays in the purse. `bxapi` refuses the purchase when the purses together hold fewer whole gold pieces than the price. A fallen character with an empty purse can still be raised when the other purses cover the fee. A **Buy** button is also unavailable when the party can't pay the price, and its reason says how much the party has. If the party has gems or jewellery, **Sell treasure** beside the service opens the treasure buyers' page.
+The whole party shares temple fees. `bxapi` charges the patient's purse first, then the other members' purses in marching order, dead members included. Each purse pays what its coins are worth in whole gold pieces, so silver, electrum, platinum, and copper count, and any value under one gold piece stays in the purse. `bxapi` refuses the purchase when the purses together hold fewer whole gold pieces than the price. A fallen character with an empty purse can still be raised when the other purses cover the fee. A **Buy** button is also unavailable when the party can't pay the price, and its reason says how much the party has. If the party has gems or jewellery, **Sell treasure** beside the service opens the treasure buyer's page when the town has one.
 
 ### Sell gems and jewellery
 
-Select **Visit** on the treasure buyers' card (`M`) to appraise and sell gems and jewellery in the party's packs for full gold value. Choose individual items and select **Sell selected**, or select **Sell everything**; proceeds go into the purse of the character who had each piece.
+Select **Sell** on the treasure buyer's card (`M`) to appraise and sell gems and jewellery in the party's packs for full gold value. Choose individual items and select **Sell selected**, or select **Sell everything**; proceeds go into the purse of the character who had each piece.
+
+A piece that the party needs for something in the adventure has a **Still needed** badge. The game accepts or refuses a sale as a whole, so a sale that includes the piece sells nothing, and the page says why.
 
 When a sale could leave a member carrying too much to move, a line under **Selected** or **Everything** names the member. [Exchange coins](#exchange-coins) afterwards to lighten the purse. The warning never blocks the sale. It appears only for a member who can move now, and with a bag of holding it can be a false alarm.
 
 ### Exchange coins
 
-Coins weigh the same whatever their metal, so changing many small coins into a few large ones lightens a purse. Exchanging works only in town.
+Coins weigh the same whatever their metal, so changing many small coins into a few large ones lightens a purse. Exchanging works only in a town with a money changer.
 
-- **Lighten purse:** When a member carries too much to move, the town square and the treasure buyers' page show **The party can't move**, with a row for each overloaded member and a **Lighten purse** button for each member you play. The button changes every coin in that member's purse into the fewest coins of the same value. When **Lighten purse** can't free a member, the row says that the coins are now (or already) the fewest they can be and offers **Open inventory**, because giving coins or gear to a member who can carry more is the next step. A member who is overloaded by gear alone has no coins to exchange, so the row offers **Open inventory** from the start. After you choose a button with the keyboard and its row goes away, focus moves to the next row's button, or to the next heading on the page when no row is left.
-- **Exchange:** Select **Exchange** beside the coins in the outfitter's cart, for the character you shop for, or beside **Treasure** on the character sheet, to choose which coins to change and what to change them into. The dialog starts with the whole purse chosen and **Fewest coins** selected. When the coins don't exchange into a whole number of the coin you choose, the dialog says so and offers the amount that does, such as **Exchange 10 gp**.
+- **Lighten purse:** When a member carries too much to move, the town square and the treasure buyer's page show **The party can't move**, with a row for each overloaded member and a **Lighten purse** button for each member you play. The button changes every coin in that member's purse into the fewest coins of the same value. When **Lighten purse** can't free a member, the row says that the coins are now (or already) the fewest they can be and offers **Open inventory**, because giving coins or gear to a member who can carry more is the next step. A member who is overloaded by gear alone has no coins to exchange, so the row offers **Open inventory** from the start. After you choose a button with the keyboard and its row goes away, focus moves to the next row's button, or to the next heading on the page when no row is left.
+- **Exchange:** Select **Exchange** on the money changer's card and choose the member, or select it beside the coins in the outfitter's cart, for the character you shop for, or beside **Treasure** on the character sheet. Then choose which coins to change and what to change them into. The dialog starts with the whole purse chosen and **Fewest coins** selected. When the coins don't exchange into a whole number of the coin you choose, the dialog says so and offers the amount that does, such as **Exchange 10 gp**.
 
 A referee can exchange coins for any member. A player can exchange coins only for the members they play.
 
@@ -166,21 +180,21 @@ A referee can exchange coins for any member. A player can exchange coins only fo
 
 When a caster in the party has nothing memorized and could prepare spells, the town square shows a **Spells to prepare** banner. It names who needs a night's rest before preparing spells and who can prepare spells now. **Rest and prepare** rests the party for a night and then prepares the spells of the casters you play. A caster with more spells than slots has a choice to make, so a dialog asks you which spells to prepare. If you play none of the casters, the button is **Rest for a night**. A caster who can prepare spells now has an **Open** button (such as **Open Mazpar's spells**). While the banner shows, the **Spells to prepare** line of the readiness checklist shows only its status.
 
-Select **Rest** in the bar under the town, or **Visit** on the inn's card (`Shift+R`), and choose a rest:
+Select **Rest** in the bar under the town and choose a rest. **Spells and gear** in the same menu, or `Shift+R`, opens a page with every rest and the casters' spells.
 
 - **Rest for one turn:** A short break.
 - **Rest for a night:** Spell casters can prepare spells.
 - **Rest for a full day:** Spell casters can prepare spells. The party recovers hit points.
 
-At the inn, each rest is a row with a **Rest** button. The story lists the hit points each character recovered and says when the rest ends, such as "The party rests until Day 1, 16:00." Under **Spells and gear**, each character's row shows their level and class, and for a character with spells to prepare how many spells are in the spell book and how many are memorized, such as "Level 1 magic-user, 1 in spell book, none memorized". Select **Open spells** in that row (or use the **Party** panel) to prepare spells on the character sheet. For anyone else, the button is **Open sheet**.
+On the page, each rest is a row with a **Rest** button. The story lists the hit points each character recovered and says when the rest ends, such as "The party rests until Day 1, 16:00." Under **Spells and gear**, each character's row shows their level and class, and for a character with spells to prepare how many spells are in the spell book and how many are memorized, such as "Level 1 magic-user, 1 in spell book, none memorized". Select **Open spells** in that row (or use the **Party** panel) to prepare spells on the character sheet. For anyone else, the button is **Open sheet**.
 
 ### Hire retainers
 
-A retainer is someone a player character pays to join the party. The player of the character who hires them, their employer, gives their orders. Hiring, paying, and dismissing all happen on the **Retainers** page.
+A retainer is someone a player character pays to join the party. The player of the character who hires them, their employer, gives their orders. Hiring, paying, and dismissing all happen on one page. You can hire in a town with a hiring hall, and pay or dismiss retainers in any town.
 
 ![The Retainers page in Hollin Ferry: the Settle up card lists a share of treasure of 24 gp each for Bram Stott and Nell Tarrow, each with an empty Bonus of 24 gp checkbox, above the Sell treasure first and Pay 48 gp buttons, the For hire card lists Yorick and Brisa, each with a Make an offer button](../images/retainers.webp)
 
-1. Select **Visit** on the **Retainers** card (`H`).
+1. Select **Hire** on the hiring hall's card (`H`).
 2. Select **Look for retainers**. The search takes a day, and the line beside the button gives the fee when the town charges one. Searching is a party action, so only the caller or a referee can do it, unless your referee lets anyone with a character act for the party. Everyone at the table sees who turns up under **For hire**. Another search can bring in new people, but some of those you haven't hired might leave.
 3. Select **Make an offer** beside someone. You can hire for the characters you play, and a referee can hire for any character.
 4. Under **Employer**, choose the character who hires them. Each button shows how many retainers the character has and the most their Charisma allows. When a character can't make the offer, their button is unavailable and gives the reason on hover and keyboard focus.
@@ -199,7 +213,7 @@ The **Employers** card lists each player character with the retainers who work f
 A retainer earns their share of the treasure when the party returns to town, and the party can't leave again until it settles up. Until then, the town square shows **Settle up before you leave town** with who is owed what, and **Set out** is unavailable. You settle up even when the party owes nothing, because each retainer decides then whether to stay, unless the table turns that rule off.
 
 1. Select **Settle up** in the banner. The **Settle up** card lists each retainer with what they are owed and what it is for, such as **share of treasure** or **back pay**.
-2. If the party has gems or jewellery to sell, select **Sell treasure first** to open the treasure buyers' page. **Retainers** at the top of that page brings you back, with any bonuses you ticked still there.
+2. If the party has gems or jewellery to sell, select **Sell treasure first** to open the treasure buyer's page. **Retainers** at the top of that page brings you back, with any bonuses you ticked still there.
 3. To give someone a bonus, tick the box beside their name, such as **Bonus of 30 gp**. The game sets the amount. A bonus can make a retainer more loyal. Only a retainer who came back from an adventure since you last settled up has a box. A box is unavailable when its bonus costs more than the party has left.
 4. Check **Party's coin**, **Owed**, **Bonuses**, and **Left over**, and then select **Pay** followed by the total, such as **Pay 58 gp**.
 
@@ -219,7 +233,7 @@ Select **Dismiss** beside a retainer on the **Employers** card. The dialog says 
 
 1. Select **Set out** in the bar under the town (`G`).
 2. When the adventure has more than one dungeon, choose where to go.
-3. Read what the dialog lists, such as who is hurt or **Rations**. **Go to the outfitter** opens the outfitter's page instead.
+3. Read what the dialog lists, such as who is hurt or **Rations**. **Go to the outfitter** opens the outfitter's page instead, in a town that has one.
 4. Leave **Prepare spells first** on to prepare the spells of the casters you play before the party leaves. The dialog says what each one prepares, and whether the party rests for a night first. The party stays in town if the game refuses a step.
 5. Select **Set out** in the dialog.
 

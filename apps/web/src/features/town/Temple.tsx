@@ -22,7 +22,7 @@ import { Badge, Banner, Button, CoinPurse, ConditionChip, EmptyState, HpBar, Pan
 import { readInventory, readPurse } from './inventory';
 import { memberStatus } from './members';
 import { MemberChooser, PlaceHeader } from './parts';
-import { usePlace, useTownServices } from './hooks';
+import { usePlaceTitle, useTownServices } from './hooks';
 import { useTownUi } from './townUi';
 import styles from './Temple.module.css';
 
@@ -87,7 +87,7 @@ function serviceRows(view: PlayerView | null, memberId: string): ServiceRow[] {
 
 export function Temple() {
   const view = usePlayerView();
-  const place = usePlace('temple');
+  const title = usePlaceTitle('temple');
   const party = useParty();
   const permissionContext = usePermissionContext();
   const ctx = useTextContext();
@@ -168,7 +168,7 @@ export function Temple() {
 
   return (
     <div className={styles.temple}>
-      <PlaceHeader icon="heart" {...place} />
+      <PlaceHeader icon="heart" title={title} />
       <div className={styles.patients}>
         <span className={styles.label}>Patient</span>
         <MemberChooser
@@ -234,7 +234,7 @@ export function Temple() {
                       size="sm"
                       icon="gem"
                       className={styles.sell}
-                      onClick={() => setSection('treasure', null, null)}
+                      onClick={() => setSection('treasure')}
                     >
                       Sell treasure
                     </Button>

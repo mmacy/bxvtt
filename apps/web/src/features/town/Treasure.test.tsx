@@ -1,10 +1,11 @@
 /** Who sells what at the treasure page of a game with no referee: each person sells what the members they order carry. */
+import type { Rejection } from '@bxvtt/shared/bxapi';
 import type { GameState } from '@bxvtt/shared/protocol';
 import { act, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
-import { accepted, giveValuables, stubCatalog } from './testKit';
+import { accepted, giveValuables, refused, stubCatalog } from './testKit';
 import { TownStage } from './TownStage';
 import { useTownUi } from './townUi';
 
@@ -31,7 +32,7 @@ function sale(viewerPlays: readonly string[] = ['character-0001', 'character-000
   stubCatalog(api, { items: [] });
   api.sendCommand.mockResolvedValue(accepted(game as GameState, []));
   const rendered = renderWithTable(<TownStage />, { snapshot, api });
-  act(() => useTownUi.getState().setSection('treasure', null, null));
+  act(() => useTownUi.getState().setSection('treasure'));
   return { ...rendered, api, friend };
 }
 
@@ -62,5 +63,29 @@ describe('selling treasure with a friend in a game with no referee', () => {
   it('sells nothing for a viewer whose members carry none', () => {
     sale(['character-0002']);
     expect(screen.getByRole('button', { name: 'Sell everything' })).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it('marks a piece that the adventure still needs, and shows why the game refuses a sale with it', async () => {
+    const { api, user, store } = sale(['character-0001', 'character-0002']);
+    const game = store.getState().game as GameState;
+    const needed = { code: 'town.sell.still_needed', params: { item: 'valuable-0001' } };
+    act(() =>
+      store.getState().receiveGame({
+        ...game,
+        revision: game.revision + 1,
+        view: {
+          ...game.view,
+          town_sell_rejections: {
+            'valuable-0001': [needed as unknown as Rejection],
+            'valuable-0002': [],
+          },
+        },
+      }),
+    );
+    expect(screen.getAllByText('Still needed')).toHaveLength(1);
+    expect(screen.getByRole('checkbox', { name: 'Pearl' }).closest('li')).toHaveTextContent('Still needed');
+    api.sendCommand.mockResolvedValueOnce(refused(game, needed.code, needed.params));
+    await user.click(screen.getByRole('button', { name: 'Sell everything' }));
+    expect(await screen.findByText(/^The party still needs /)).toBeInTheDocument();
   });
 });

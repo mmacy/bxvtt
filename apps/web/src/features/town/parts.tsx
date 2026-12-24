@@ -140,19 +140,16 @@ export function MemberChooser({
 }
 
 /**
- * The heading of a part of town: an emblem and the place's name in the display face, over the author's sentences for a
- * place that has them and no name. The name takes focus from script, so `TownStage` can move focus to it when the page opens.
+ * The heading of a part of town: an emblem and the place's name in the display face. The name takes focus from script, so
+ * `TownStage` can move focus to it when the page opens.
  */
 export function PlaceHeader({
   icon,
   title,
-  text = null,
   dense = false,
 }: {
   icon: IconName;
   title: string;
-  /** The author's sentences about the place, from `usePlace`. */
-  text?: string | null;
   /** A smaller heading, for pages that need the room. */
   dense?: boolean;
 }) {
@@ -164,7 +161,6 @@ export function PlaceHeader({
       <h2 className={styles.placeTitle} tabIndex={-1}>
         {title}
       </h2>
-      {text !== null && <p className={styles.placeText}>{text}</p>}
     </header>
   );
 }
