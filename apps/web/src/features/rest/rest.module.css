@@ -11,7 +11,8 @@
   overflow-y: auto;
 }
 
-/* The heading takes focus from script when the card opens, and nobody operates it, so it shows no ring. */
+/* The card takes focus from a click, and its heading from script. Nobody operates either, so neither shows a ring. */
+.card:focus-visible,
 .panel h2:focus-visible {
   outline: none;
 }

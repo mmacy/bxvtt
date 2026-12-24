@@ -1,11 +1,12 @@
 /** A rest of 28 days, which is one command, one entry, and a few lines, in town and in the priory of The Drowned Bell. */
 import { readFile } from 'node:fs/promises';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { GameEntry, GameState } from '@bxvtt/shared/protocol';
+import type { AdventureDocument, GameEntry, GameState } from '@bxvtt/shared/protocol';
 import { contextFromPlayerView, describeEvents } from '@bxvtt/shared/text';
 import { findRepoRoot } from '../src/config';
 import type { TestServer, TestUser } from './helpers';
 import {
+  BXAPI_URL,
   createCharacter,
   createTable,
   createUser,
@@ -110,5 +111,100 @@ describe.each([
     expect(ended).not.toMatchObject({ reason: 'completed' });
     const text = lines(entry, after.game);
     expect(text.filter((line) => / rest (is interrupted|ends)/.test(line))).toHaveLength(1);
+  });
+});
+
+describe.each(['absent', 'present'] as const)('long rests in a cave, with `referee: %s`', (kind) => {
+  let server: TestServer;
+  let alice: TestUser;
+  let tableId: string;
+  let game: GameState;
+
+  /** Has the game service do what only a referee can, and reads the game again. */
+  const force = async (commands: Array<Record<string, unknown>>) => {
+    for (const command of commands) {
+      const response = await fetch(`${BXAPI_URL}/v1/sessions/${game.session_id}/commands`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(command),
+      });
+      expect(await response.json()).toMatchObject({ accepted: true });
+    }
+    // The server finds out from the next command, which it refuses because the game changed first.
+    await alice.client.sendCommand(tableId, { command_type: 'rest', kind: 'turn' }).catch(() => undefined);
+    game = await alice.client.getGame(tableId);
+  };
+  /** Rests, and returns the lines of the player's story with what each member's hit points did. */
+  const rest = async (days: number) => {
+    const before = game;
+    const result = await alice.client.sendCommand(tableId, { command_type: 'rest', kind: 'day', days });
+    expect(result.accepted).toBe(true);
+    game = result.game;
+    const ctx = {
+      ...contextFromPlayerView(game.view),
+      entryRounds: game.view.clock_rounds,
+      startHour: game.start_hour ?? null,
+    };
+    const change = (index: number) =>
+      (game.view.party[index]?.current_hp ?? 0) - (before.view.party[index]?.current_hp ?? 0);
+    return { lines: describeEvents(result.events, ctx, { only: 'player' }).map((line) => line.text), change };
+  };
+
+  beforeAll(async () => {
+    const text = await readFile(new URL('./fixtures/long-watch.adventure.json', import.meta.url), 'utf8');
+    server = await startServer();
+    if (kind === 'present') startGamesAsBefore(server);
+    alice = await createUser(server, 'Alice');
+    const { adventure } = await alice.client.addPlayableAdventure(JSON.parse(text) as AdventureDocument);
+    tableId = (await alice.client.createTable({ kind: 'no_referee', adventure_id: adventure.id })).id;
+    await alice.client.rollParty(tableId, { seed: 41 });
+    await alice.client.startGame(tableId, { adventure_id: adventure.id, seed: 7 });
+    game = (await alice.client.sendCommand(tableId, { command_type: 'enter_dungeon', dungeon_id: 'cave' }))
+      .game;
+  }, 60_000);
+
+  afterAll(async () => {
+    await server.close();
+  });
+
+  it('tells what each member healed, which stops at their most hit points, and one line for shared food', async () => {
+    const [first, second, , , , last] = game.view.party;
+    if (first === undefined || second === undefined || last === undefined)
+      throw new Error('No party of six.');
+    await force([
+      { command_type: 'damage_member', character_id: first.id, amount: 1 },
+      { command_type: 'damage_member', character_id: second.id, amount: second.max_hp - 1 },
+      // The others run out of their own rations and eat from this pack.
+      { command_type: 'grant_item', character_id: last.id, item_id: 'rations_standard', quantity: 600 },
+    ]);
+    const { lines, change } = await rest(10);
+    expect(change(0)).toBe(1);
+    expect(change(1)).toBe(second.max_hp - 1);
+    expect(lines).toEqual([
+      "The party eats and drinks 10 days' rations.",
+      `${first.name} regains 1 hit point.`,
+      `${second.name} regains ${second.max_hp - 1} hit points.`,
+      expect.stringMatching(/^The party rests until Day 11, /),
+    ]);
+  });
+
+  it('keeps what happens on a day in the middle', async () => {
+    const [first] = game.view.party;
+    const { lines, change } = await rest(10);
+    // The rock does 2 damage, and the days after it heal them.
+    expect(change(0)).toBe(0);
+    expect(lines).toContain(`${first?.name} takes 2 damage.`);
+    expect(lines).toContain(`${first?.name} regains 2 hit points.`);
+    expect(lines.filter((line) => line.includes('A rock falls from the roof.'))).toHaveLength(1);
+    expect(lines.filter((line) => /rations/.test(line))).toHaveLength(2);
+    expect(lines.at(-1)).toMatch(/^The party rests until Day 21, /);
+  });
+
+  it('is a few lines when the game ends during it', async () => {
+    const { lines } = await rest(28);
+    expect(game.mode).toBe('game_over');
+    expect(lines.filter((line) => /rations/.test(line))).toHaveLength(1);
+    expect(lines.filter((line) => /^The party rests/.test(line))).toHaveLength(1);
+    expect(lines.filter((line) => line.includes('The sea fills the cave.'))).toHaveLength(1);
   });
 });

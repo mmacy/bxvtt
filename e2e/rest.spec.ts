@@ -1,8 +1,10 @@
 /** The rest card: what it says before the party rests, and what the story says after, alone, with a friend, and on a phone. */
 import type { Page } from '@playwright/test';
+import { SCREENS_DIR } from './support/env';
 import { expect, test } from './support/fixtures';
-import { gameInThePriory, openGame, startGameWithNoReferee } from './support/game';
+import { force, gameInThePriory, longWatch, openGame, startGameWithNoReferee } from './support/game';
 import { partyActions, restCard, scenePanel } from './support/map';
+import { enterDungeon } from './support/table';
 
 const PHONE = { viewport: { width: 390, height: 844 } };
 const clock = (page: Page) => page.getByRole('banner').getByText(/^Day \d+, \d\d:\d\d$/);
@@ -94,4 +96,27 @@ test('on a phone the card fits over the stage, and the room goes under it', asyn
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await restCard(page).getByRole('button', { name: 'Close' }).click();
   await expect(restCard(page)).toHaveCount(0);
+});
+
+test('a rest that ends the game leaves the end screen, with nothing of the card', async ({ crew }) => {
+  const wren = await crew.person('Wren');
+  const { page, client } = wren;
+  const { adventure } = await client.addPlayableAdventure(longWatch());
+  const started = await startGameWithNoReferee({ starter: wren, adventure: adventure.id });
+  const { tableId } = started;
+  await enterDungeon(client, tableId, 'cave');
+  const last = started.game.view.party.at(-1)?.id;
+  // The sea comes on day 27.
+  await force(wren, started, [
+    { command_type: 'grant_item', character_id: last, item_id: 'rations_standard', quantity: 600 },
+  ]);
+  await openGame(page, tableId);
+  await partyActions(page).getByRole('button', { name: 'Rest' }).click();
+  await restCard(page).getByRole('radio', { name: 'Days' }).click();
+  await restCard(page).getByRole('spinbutton', { name: 'Days' }).fill('28');
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('The sea fills the cave.').first()).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('[data-rest-card]')).toHaveCount(0);
+  await expect(partyActions(page).getByRole('button', { name: 'Rest' })).toHaveCount(0);
+  await page.screenshot({ path: `${SCREENS_DIR}/rest-end.png` });
 });

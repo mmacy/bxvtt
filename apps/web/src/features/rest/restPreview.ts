@@ -64,7 +64,8 @@ export function previewRest(
     notes.push('Spell casters can prepare spells.');
   if (rest.can_be_interrupted) notes.push('Monsters can interrupt the rest.');
   // Going short ends a rest of several days early, and costs the party something shorter only under the hunger rule.
-  const feedings = rest.feedings * length;
+  // Each day after the first has one feeding, whatever the first has.
+  const feedings = rest.feedings + (length - 1);
   const { supplies } = view;
   if (view.location.kind !== 'town' && supplies && feedings > 0 && (length > 1 || hunger)) {
     if (feedings > supplies.food_days) notes.push("The party's rations won't last that long.");

@@ -12,6 +12,9 @@ import styles from './rest.module.css';
 /** The button in the bar that opens the rest card. It takes the focus back in town. */
 const OPENER = '[data-rest-open]';
 
+/** What the days field takes. */
+const DIGITS = /^\d+$/;
+
 /** Moves focus into the card. A menu that opened the card gives focus back to its button as it goes, so this waits for it. */
 function focusOnce(target: () => HTMLElement | null, tries = 0): void {
   if (tries < 60 && document.querySelector('[role="menu"]') !== null) {
@@ -61,6 +64,8 @@ function StageCard({
       aria-label={title}
       className={cx(styles.card, className)}
       data-rest-card=""
+      // A click on the card's text keeps the focus in the card, so `Escape` still closes it.
+      tabIndex={-1}
       onKeyDown={(event) => {
         if (event.key !== 'Escape' || event.defaultPrevented) return;
         event.stopPropagation();
@@ -138,9 +143,10 @@ function RestChoice() {
     if (result.status === 'accepted') close();
     else if (result.status !== 'conflict') setRefusal(result.message);
   };
+  // The field brings a number outside the limits back to them when it is left, so the card counts with that number.
   const chooseDays = (value: number | null) => {
-    if (value === null || !Number.isInteger(value) || value < 1) return;
-    setDays(mostDays === undefined ? value : Math.min(value, mostDays));
+    if (value === null) return;
+    setDays(Math.max(1, mostDays === undefined ? value : Math.min(value, mostDays)));
     setRefusal(null);
   };
 
@@ -167,8 +173,12 @@ function RestChoice() {
             // The card says when the rest ends as the number is typed. The field itself waits until it is left.
             <div
               onInput={(event) => {
-                if (event.target instanceof HTMLInputElement && event.target.value.trim() !== '')
+                if (event.target instanceof HTMLInputElement && DIGITS.test(event.target.value))
                   chooseDays(Number(event.target.value));
+              }}
+              onKeyDown={(event) => {
+                if (event.key !== 'Enter' || !allowed) return;
+                if (event.target instanceof HTMLInputElement && DIGITS.test(event.target.value)) void rest();
               }}
             >
               <NumberInput

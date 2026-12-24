@@ -379,6 +379,45 @@ describe('a rest of several days', () => {
     expect(paid.at(-1)).toBe('The party rests until Day 3, 08:00.');
   });
 
+  it("joins the days on which one member's pack feeds the others", () => {
+    const fed = ['character-0001', 'character-0002', 'character-0003'].flatMap((id) => [
+      id === 'character-0001' ? meal(id, 'food') : meal(id, 'food', 'character-0001'),
+      meal(id, 'water'),
+    ]);
+    const lines = read([...day(2), ...fed, ...fed, ended('completed', 3)]);
+    expect(lines[0]).toBe("The party eats and drinks 3 days' rations.");
+    expect(lines.filter((line) => /food|rations/.test(line))).toHaveLength(1);
+  });
+
+  it("has one report of a member's hit points for the referee", () => {
+    const report = (hp: number) => ({
+      event_type: 'hit_points_reported',
+      code: 'combat.hit_points.reported',
+      visibility: 'referee',
+      target_id: 'character-0001',
+      current_hp: hp,
+      max_hp: 9,
+    });
+    const healed = (amount: number, hp: number) =>
+      day(amount).flatMap((entry) =>
+        entry.event_type === 'healing_applied' ? [entry, report(hp)] : [entry],
+      );
+    expect(read([...healed(2, 4), ...healed(3, 7), ...healed(1, 8), ended('completed', 3)])).toEqual([
+      "The party eats and drinks 3 days' rations.",
+      'Wren regains 6 hit points.',
+      'Wren has 8 of 9 hit points.',
+      'The party rests until Day 4, 08:00.',
+    ]);
+  });
+
+  it('is a few lines too when the game ends during it, which has no end of its own', () => {
+    expect(read([...day(2), ...day(3)])).toEqual([
+      "The party eats and drinks 2 days' rations.",
+      'Wren regains 5 hit points.',
+      'The party rests for a full day.',
+    ]);
+  });
+
   it('says why it ended early', () => {
     const last = (reason: string, days: number) => read([ended(reason, days)]);
     expect(last('interrupted', 0)).toEqual(["The party's rest is interrupted."]);

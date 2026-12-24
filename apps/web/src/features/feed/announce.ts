@@ -106,9 +106,6 @@ export function storyLine(entry: GameEntry, ctx: TextContext): string | null {
   );
   // Running on in a chase tells how far it came, not how its first round went.
   if (isRunningOn(entry)) return lines.findLast((line) => line.eventType === 'pursuit')?.text ?? null;
-  // A rest of several days says how it ended, not what the party ate in it.
-  const restEnded = lines.find((line) => line.eventType === 'rest_ended');
-  if (restEnded !== undefined) return restEnded.text;
   return (lines.find((line) => line.weight !== 'minor') ?? lines[0])?.text ?? null;
 }
 

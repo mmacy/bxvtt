@@ -541,7 +541,7 @@ export function describePeople(event: PeopleEvent, entry: Entry, ctx: TextContex
  * - An accepted offer and a new retainer, which `retainer_hired` says.
  * - A change of orders or terms that comes with the member's change of kind or their desertion.
  * - A settlement that nobody stayed for, and an award to a member who keeps none of it.
- * - Each day of a rest of several days, whose end `rest_ended` says.
+ * - Each day of a rest of several days, whose end `rest_ended` says, or the last day's line when the rest ends the game.
  * - A member's exhaustion after a chase, which one line says of the party.
  *
  * @param event - The event.
@@ -559,7 +559,10 @@ export function saidElsewhere(event: GameEvent | LooseEvent, entry: Entry): bool
     case 'xp_awarded':
       return typed.xp_share_pct === 0;
     case 'rested':
-      return entry.some((other) => other.event_type === 'rest_ended');
+      return (
+        entry.some((other) => other.event_type === 'rest_ended') ||
+        entry.findLast((other) => other.event_type === 'rested') !== event
+      );
     case 'condition_gained':
       return (
         typed.condition === 'exhausted' && entry.some((other) => other.code === 'encounter.exhaustion.gained')

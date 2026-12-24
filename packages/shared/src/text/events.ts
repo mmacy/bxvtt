@@ -3679,8 +3679,13 @@ interface DayLines {
  * short of a supply has the "has no ... for the day" line and then a line for what they did get. A shared ration
  * counts as a meal, and each companion who shared it gets a line at the end, in marching order (osrlib 2.30.0). A
  * companion who went hungry while others ate their rations "gives" the food rather than "shares" it.
+ *
+ * @param run - The day's events.
+ * @param ctx - The text context.
+ * @param daysRested - Whether the day is one of a rest of several. When everyone eats, such a day doesn't say who shared,
+ *   because the same member shares on each of them.
  */
-function describeDay(run: readonly ProvisionsEvent[], ctx: TextContext): DayLines {
+function describeDay(run: readonly ProvisionsEvent[], ctx: TextContext, daysRested: boolean): DayLines {
   type Outcome = 'ate' | 'short' | 'none';
   const outcome = (id: string, kind: string): Outcome => {
     const found = run.find((entry) => entry.character_id === id && entry.kind === kind);
@@ -3729,11 +3734,15 @@ function describeDay(run: readonly ProvisionsEvent[], ctx: TextContext): DayLine
     const own = run.findIndex((entry) => entry.character_id === id);
     return own === -1 ? run.length + run.findIndex((entry) => entry.from_id === id) : own;
   };
-  const givers = [...new Set(run.flatMap((entry) => (entry.from_id ? [entry.from_id] : [])))].sort(
-    (a, b) => place(a) - place(b),
-  );
+  const allAte = groups.size === 1 && groups.has('ate/ate');
+  const givers =
+    daysRested && allAte
+      ? []
+      : [...new Set(run.flatMap((entry) => (entry.from_id ? [entry.from_id] : [])))].sort(
+          (a, b) => place(a) - place(b),
+        );
   // Only a day that reads as one line, in which everyone named ate and drank their own, can join the days around it.
-  const plain = groups.size === 1 && groups.has('ate/ate') && givers.length === 0 && lines.length === 1;
+  const plain = allAte && givers.length === 0 && lines.length === 1;
   for (const giver of givers) {
     const shared = run.filter((entry) => entry.from_id === giver);
     const first = shared[0];
@@ -3782,7 +3791,10 @@ export function describeEvents(
   const severalDawns = ['session.time.dawn', 'exploration.light.dawn'].some(
     (code) => entry.filter((event) => event.code === code).length > 1,
   );
-  const daysRested = entry.some((event) => event.event_type === 'rest_ended');
+  // A rest that ends the game has no `rest_ended`, and each day of it has its own `rested`.
+  const daysRested =
+    entry.some((event) => event.event_type === 'rest_ended') ||
+    entry.filter((event) => event.event_type === 'rested').length > 1;
   const messageOption = (index: number): { message?: string } => {
     const message = messages[index];
     return message === undefined ? {} : { message };
@@ -3888,6 +3900,16 @@ export function describeEvents(
         continue;
       }
     }
+    if (
+      dropRedundant &&
+      daysRested &&
+      event.event_type === 'hit_points_reported' &&
+      list
+        .slice(index + 1)
+        .some((other) => other.event_type === 'hit_points_reported' && other.target_id === event.target_id)
+    )
+      // The referee reads where each member stands after the last day that changed it, beside what the days healed.
+      continue;
     if (dropRedundant && event.event_type === 'hit_points_reported') {
       const target = String(event.target_id);
       const numbers = `${String(event.current_hp)}/${String(event.max_hp)}`;
@@ -4057,13 +4079,14 @@ export function describeEvents(
       }
       if (run.length > 1) {
         for (const at of day) gathered.add(at);
-        const described = describeDay(run, learned);
+        const described = describeDay(run, learned, daysRested);
         const ordinary = described.ordinary;
         // A line of wages, which joins every day of its run, doesn't come between two days' rations, and neither does
         // a line for a dusk or a dawn, or in a rest of several days the line for what a member healed in all of them.
         let at = lines.length - 1;
         for (let line = lines[at]; line !== undefined; line = lines[at]) {
-          const healed = daysRested && line.eventType === 'healing_applied';
+          const healed =
+            daysRested && (line.eventType === 'healing_applied' || line.eventType === 'hit_points_reported');
           if (line.eventType !== 'wage_paid' && !healed && !DUSKS_AND_DAWNS.has(line.code)) break;
           at -= 1;
         }

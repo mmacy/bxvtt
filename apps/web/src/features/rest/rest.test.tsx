@@ -179,6 +179,41 @@ describe('the rest card in town', () => {
     );
   });
 
+  it('counts with the number that the field settles on, and rests from the field with Enter', async () => {
+    const { api, user, game, bar, card } = setup();
+    api.sendCommand.mockResolvedValue(accepted(game));
+    await user.click(bar().getByRole('button', { name: 'Rest' }));
+    await user.click(card().getByRole('radio', { name: 'Days' }));
+    const days = card().getByRole('spinbutton', { name: 'Days' });
+    const type = async (text: string) => {
+      await user.clear(days);
+      await user.type(days, text);
+    };
+    await type('7');
+    // The field turns 0 into 1 when it is left, so the card says one day.
+    await type('0');
+    expect(card().getByText('Day 2, 08:00')).toBeInTheDocument();
+    await type('7');
+    for (const pasted of ['x', '1e1', '0x10', ' 9']) {
+      await user.clear(days);
+      await user.type(days, '7');
+      await user.tripleClick(days);
+      await user.paste(pasted);
+      expect(days).toHaveValue('7');
+      expect(card().getByText('Day 8, 08:00')).toBeInTheDocument();
+    }
+    await user.clear(days);
+    await user.keyboard('{Enter}');
+    expect(api.sendCommand).not.toHaveBeenCalled();
+    await type('5');
+    await user.keyboard('{Enter}');
+    expect(api.sendCommand).toHaveBeenCalledExactlyOnceWith(
+      expect.any(String),
+      { command_type: 'rest', kind: 'day', days: 5 },
+      game.revision,
+    );
+  });
+
   it('sends one day without a number of days', async () => {
     const { api, user, game, bar, card } = setup();
     api.sendCommand.mockResolvedValue(accepted(game));
@@ -190,6 +225,15 @@ describe('the rest card in town', () => {
       { command_type: 'rest', kind: 'day' },
       game.revision,
     );
+  });
+
+  it('closes on Escape after a click on its text', async () => {
+    const { user, bar, card } = setup();
+    await user.click(bar().getByRole('button', { name: 'Rest' }));
+    await user.click(card().getByText('Ends'));
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('region', { name: 'Rest' })).not.toBeInTheDocument();
+    await waitFor(() => expect(bar().getByRole('button', { name: 'Rest' })).toHaveFocus());
   });
 
   it("stays open with the game's reason when it refuses the rest", async () => {

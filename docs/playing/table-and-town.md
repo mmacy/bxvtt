@@ -180,7 +180,7 @@ A referee can exchange coins for any member. A player can exchange coins only fo
 
 When a caster in the party has nothing memorized and could prepare spells, the town square shows a **Spells to prepare** banner. It names who needs a night's rest before preparing spells and who can prepare spells now. **Rest and prepare** rests the party for a night and then prepares the spells of the casters you play. A caster with more spells than slots has a choice to make, so a dialog asks you which spells to prepare. If you play none of the casters, the button is **Rest for a night**. A caster who can prepare spells now has an **Open** button (such as **Open Mazpar's spells**). While the banner shows, the **Spells to prepare** line of the readiness checklist shows only its status.
 
-Select **Rest** in the bar under the town, or press `Shift+R`, to open the rest card. **A night** is already chosen, so select **Rest** or press `Enter` to rest for a night. For a longer rest, select **Days** and enter how many, up to 28.
+Select **Rest** in the bar under the town, or press `Shift+R`, to open the rest card. **A night** is already chosen, so select **Rest** or press `Enter` to rest for a night. For a longer rest, select **Days** and enter how many, up to 28. `Enter` in that field starts the rest too.
 
 The card shows what the rest does before you start it:
 
@@ -188,7 +188,7 @@ The card shows what the rest does before you start it:
 - **Heals:** Who recovers hit points. For one day, it also shows the dice that each of them rolls.
 - **Lifts:** Fatigue or exhaustion that the rest ends.
 
-Below that, the card says when the rest lets spell casters prepare spells. In town, nobody goes short of food or water during a rest.
+Below that, the card says when the rest lets spell casters prepare spells. In town, each character eats a ration a day from their own pack during a rest, and nobody goes short of food or water when the rations run out.
 
 A rest of several days is one entry in the story, with the rations eaten and the hit points each character recovered. Its last line says when the rest ended, such as "The party rests until Day 8, 08:00." When something stops the rest early, the line says what it was and after how many days.
 

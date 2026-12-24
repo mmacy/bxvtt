@@ -1,7 +1,7 @@
 import type { GameEntry, SystemEntry } from '@bxvtt/shared/protocol';
 import { emptyContext } from '@bxvtt/shared/text';
 import { describe, expect, it } from 'vitest';
-import { announcementFor, storyLine } from './announce';
+import { announcementFor } from './announce';
 
 function started(params: SystemEntry['params']): SystemEntry {
   return {
@@ -194,31 +194,5 @@ describe('announcing a chase', () => {
     );
     expect(text?.match(/20 feet/g)).toHaveLength(1);
     expect(text?.match(/40 feet/g)).toHaveLength(1);
-  });
-});
-
-describe('the line for what a friend did', () => {
-  it('says how a rest of several days ended, not what the party ate in it', () => {
-    const meal = {
-      event_type: 'provisions',
-      code: 'exploration.provisions.short',
-      visibility: 'player',
-      character_id: 'character-0001',
-      kind: 'food',
-      from_id: null,
-    };
-    const ended = {
-      event_type: 'rest_ended',
-      code: 'exploration.rest.ended',
-      visibility: 'player',
-      reason: 'food',
-      days: 3,
-      days_asked: 5,
-      rounds_total: 25920,
-    };
-    const entry = { ...moved([meal, ended]), command_type: 'rest' };
-    expect(storyLine(entry, emptyContext())).toBe(
-      "The party's food runs out, and its rest ends after 3 days.",
-    );
   });
 });
