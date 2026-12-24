@@ -1,4 +1,5 @@
 /** The two steps that add a character in the town of a game with no referee, and the goodbye that leaves one there. */
+import { BxvttProblemError } from '@bxvtt/shared/client';
 import type { Rejection, RecruitView } from '@bxvtt/shared/bxapi';
 import type { AdjustmentLimits, CommandResult, GameState } from '@bxvtt/shared/protocol';
 import { act, screen, waitFor, within } from '@testing-library/react';
@@ -15,7 +16,7 @@ const REQUIREMENTS: Rejection = {
   code: 'creation.class.requirements_not_met',
   params: { class: 'dwarf', ability: 'con', minimum: 9, score: 7 },
 } as unknown as Rejection;
-const FULL = { code: 'party.recruit.party_full', params: {} } as unknown as Rejection;
+const FULL = { code: 'town.recruit.party_full', params: {} } as unknown as Rejection;
 
 /** A fighter who can trade scores, a magic-user who chooses a spell, and a dwarf whom the scores don't allow. */
 function recruit(str = SCORES.str): RecruitView {
@@ -105,14 +106,19 @@ describe('Add a character', () => {
     expect(dwarf).toHaveAccessibleDescription(/Constitution 9 or higher/);
 
     await user.keyboard('Una');
+    await user.click(add);
+    expect(within(dialog).getByRole('radio', { name: 'Fighter' })).toHaveFocus();
     await user.click(within(dialog).getByRole('radio', { name: 'Fighter' }));
     expect(within(dialog).getByText(/raises a prime requisite/)).toBeInTheDocument();
     expect(within(dialog).queryByText('First spell')).toBeNull();
     await user.click(within(dialog).getByRole('radio', { name: /magic-user/i }));
     expect(within(dialog).queryByText(/raises a prime requisite/)).toBeNull();
+    await user.click(add);
+    expect(within(dialog).getByRole('radio', { name: 'Lawful' })).toHaveFocus();
     await user.click(within(dialog).getByRole('radio', { name: 'Neutral' }));
     await user.click(add);
     expect(within(dialog).getByText('Choose a spell.')).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: /^Sleep/ })).toHaveFocus();
     expect(api.sendCommand).toHaveBeenCalledTimes(1);
     await user.click(within(dialog).getByRole('button', { name: /^Sleep/ }));
     await user.click(within(dialog).getByRole('checkbox', { name: 'Elvish' }));
@@ -155,14 +161,18 @@ describe('Add a character', () => {
     await user.click(screen.getByRole('button', { name: 'Add a character' }));
     expect(screen.getByRole('radio', { name: 'Fighter' })).toBeDisabled();
     expect(screen.getByRole('radio', { name: 'Fighter' })).not.toHaveAccessibleDescription();
-    for (const name of ['Add to party', 'Roll again'])
+    for (const name of ['Add to party', 'Roll again']) {
       expect(screen.getByRole('button', { name })).toHaveAttribute('aria-disabled', 'true');
+      expect(screen.getByRole('button', { name })).toHaveAccessibleDescription('The party is full.');
+    }
   });
 
   it('is off with the reason of the game while nobody waits and nobody can come', () => {
     const { snapshot } = town({ town_roll_recruit_rejections: [FULL] });
     renderWithTable(<NewCharacter />, { snapshot });
-    expect(screen.getByRole('button', { name: 'Add a character' })).toHaveAttribute('aria-disabled', 'true');
+    const add = screen.getByRole('button', { name: 'Add a character' });
+    expect(add).toHaveAttribute('aria-disabled', 'true');
+    expect(add).toHaveAccessibleDescription('The party is full.');
   });
 
   it("says why the game refused, under the act's title", async () => {
@@ -172,6 +182,30 @@ describe('Add a character', () => {
     api.sendCommand.mockResolvedValueOnce({ ...accepted(game), accepted: false, rejections: [FULL] });
     await user.click(screen.getByRole('button', { name: 'Roll ability scores' }));
     expect(await screen.findByText("Couldn't roll ability scores")).toBeInTheDocument();
+    expect(screen.getByText('The party is full.')).toBeInTheDocument();
+  });
+
+  it('says that the game changed when a friend acted before the new character joined', async () => {
+    const { snapshot, game } = town({ town_recruit: recruit() });
+    const { api, user } = renderWithTable(<NewCharacter />, { snapshot });
+    await user.click(screen.getByRole('button', { name: 'Add a character' }));
+    await user.type(screen.getByRole('textbox', { name: /Name/ }), 'Una');
+    await user.click(screen.getByRole('radio', { name: 'Fighter' }));
+    await user.click(screen.getByRole('radio', { name: 'Neutral' }));
+    api.getGame.mockResolvedValue({ ...game, revision: game.revision + 1 });
+    api.sendCommand.mockRejectedValueOnce(
+      new BxvttProblemError({
+        code: 'revision_conflict',
+        title: 'Conflict',
+        status: 409,
+        detail: '',
+      } as never),
+    );
+    await user.click(screen.getByRole('button', { name: 'Add to party' }));
+    const dialog = screen.getByRole('dialog', { name: 'Add a character' });
+    expect(await within(dialog).findByText("Couldn't add Una")).toBeInTheDocument();
+    expect(within(dialog).getByText('The game changed before you acted.')).toBeInTheDocument();
+    expect(within(dialog).getByRole('radio', { name: 'Fighter' })).toBeChecked();
   });
 });
 
@@ -216,5 +250,6 @@ describe('Leave in town', () => {
     await user.click(screen.getByRole('button', { name: `More actions for ${seat.name}` }));
     const item = await screen.findByRole('menuitem', { name: /Leave in town/ });
     expect(item).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByText('The party has no other player character standing.')).toBeInTheDocument();
   });
 });

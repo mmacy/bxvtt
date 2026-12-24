@@ -2,11 +2,18 @@
  * New characters and goodbyes in the town of a game with no referee, in both kinds of it: `roll_recruit`,
  * `enrol_recruit`, and `leave_behind` against a real bxapi, and who plays the character that joins.
  */
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { BxvttProblemError } from '@bxvtt/shared/client';
 import type { GameState } from '@bxvtt/shared/protocol';
 import type { TestServer, TestUser } from './helpers';
-import { addNewCharacter, createCharacter, createUser, startGamesAsBefore, startServer } from './helpers';
+import {
+  addNewCharacter,
+  BXAPI_URL,
+  createCharacter,
+  createUser,
+  startGamesAsBefore,
+  startServer,
+} from './helpers';
 
 const BARROW = 'builtin-barrow';
 const WREN = 'character-0001';
@@ -107,6 +114,65 @@ describe.each([
     expect(players(await alice.client.getGame(id))).toEqual({ Wren: alice.id });
   });
 
+  it('two people who add a character at once get one member with one player', async () => {
+    const id = await begin();
+    await alice.client.sendCommand(id, ROLL);
+    // With no revision in the requests, both reach the game service, which has one set of scores.
+    const answers = await Promise.all([
+      alice.client.sendCommand(id, UNA),
+      bob.client.sendCommand(id, { ...UNA, name: 'Ivo' }),
+    ]);
+    expect(answers.map((answer) => answer.accepted).sort()).toEqual([false, true]);
+    const { view, seats } = await alice.client.getGame(id);
+    expect(seats.map((seat) => seat.member_id)).toEqual(view.party.map((member) => member.id));
+    expect(players({ seats } as GameState)).toEqual(
+      answers[0].accepted ? { Wren: alice.id, Una: alice.id } : { Wren: alice.id, Ivo: bob.id },
+    );
+  });
+
+  it('a character whose person left as they joined has no player, and a friend takes them', async () => {
+    const id = await begin();
+    await alice.client.sendCommand(id, ROLL);
+    const { bxapi } = server.server.ctx;
+    const request = bxapi.request.bind(bxapi);
+    let leaving: Promise<unknown> | undefined;
+    const spy = vi.spyOn(bxapi, 'request').mockImplementation((async (
+      ...args: Parameters<typeof request>
+    ) => {
+      const answer = await request(...args);
+      if (String(args[2]?.rawBody).includes('enrol_recruit')) {
+        leaving = bob.client.leaveTable(id);
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      return answer;
+    }) as typeof bxapi.request);
+    await bob.client.sendCommand(id, UNA).catch(() => undefined);
+    spy.mockRestore();
+    expect(leaving).toBeDefined();
+    await leaving;
+    const game = await alice.client.getGame(id);
+    expect(players(game)).toEqual({ Wren: alice.id, Una: null });
+    await alice.client.setSeat(id, game.view.party.at(-1)?.id ?? '', alice.id);
+    expect(players(await alice.client.getGame(id))).toEqual({ Wren: alice.id, Una: alice.id });
+  });
+
+  it('a character who joined as the server stopped has no player, and a friend takes them', async () => {
+    const id = await begin();
+    const { game } = await bob.client.sendCommand(id, ROLL);
+    // The game service adds Una, and the server never records whose she is.
+    const added = await fetch(`${BXAPI_URL}/v1/sessions/${encodeURIComponent(game.session_id)}/commands`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(UNA),
+    });
+    expect(added.status).toBe(200);
+    expect(await problemOf(alice.client.sendCommand(id, ROLL))).toMatchObject({ code: 'revision_conflict' });
+    const found = await bob.client.getGame(id);
+    expect(players(found)).toEqual({ Wren: alice.id, Una: null });
+    await bob.client.setSeat(id, found.view.party.at(-1)?.id ?? '', bob.id);
+    expect(players(await bob.client.getGame(id))).toEqual({ Wren: alice.id, Una: bob.id });
+  });
+
   it('the last player character standing stays in the party, with the reason of the game service', async () => {
     const id = await begin();
     const leave = { command_type: 'leave_behind', character_id: WREN };
@@ -119,7 +185,9 @@ describe.each([
 
   it('nobody gives a class to scores that nobody rolled, or adds a character outside a town', async () => {
     const id = await begin();
-    expect((await bob.client.sendCommand(id, UNA)).accepted).toBe(false);
+    const refused = await bob.client.sendCommand(id, UNA);
+    expect(refused.accepted).toBe(false);
+    expect(players(refused.game)).toEqual({ Wren: alice.id });
     const enter = { command_type: 'enter_dungeon', dungeon_id: 'barrow' };
     expect((await alice.client.sendCommand(id, enter)).accepted).toBe(true);
     const outside = await bob.client.sendCommand(id, ROLL).then(

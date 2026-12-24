@@ -1,18 +1,24 @@
 import type { Rejection } from '@bxvtt/shared/bxapi';
+import { RECRUIT_COMMANDS } from '@bxvtt/shared/protocol';
 import { abilityLabel, classLabel, describeRejectionsText, spellName } from '@bxvtt/shared/text';
 import { useId, useRef, useState } from 'react';
 import {
+  GAME_CHANGED,
   recruitKey,
   useAlone,
+  useAuthors,
   useCanSend,
   usePlayerView,
   useRuleTable,
   useSendCommand,
   useSpellCatalog,
+  useStoryFeed,
+  useTableUser,
   useTextContext,
   type SendResult,
 } from '@/app';
-import { Banner, Button, Dialog, Field, RadioGroup, StatBox, Stepper, TextInput } from '@/ui';
+import { Banner, Button, Dialog, Field, RadioGroup, StatBox, StatusLine, Stepper, TextInput } from '@/ui';
+import { storyLine } from '../feed';
 import { AdjustStep } from '../wizard/AdjustStep';
 import { characterNameProblem } from '../wizard/characterName';
 import { adjustedScores, STEP_LABELS, type Adjustment, type Alignment } from '../wizard/draft';
@@ -122,6 +128,25 @@ export function NewCharacter({ primary = false }: { primary?: boolean }) {
   );
 }
 
+/**
+ * What a friend did to the scores while the dialog is open, or `null`. The dialog covers the line beside the actions, which
+ * says it too, and the friend's act clears what the viewer chose.
+ */
+function useFriendsRecruit(): { person: { name: string; color?: string }; text: string } | null {
+  const { entries } = useStoryFeed();
+  const [opened] = useState(() => entries.at(-1)?.seq ?? 0);
+  const me = useTableUser()?.id ?? null;
+  const authorOf = useAuthors();
+  const ctx = useTextContext();
+  const act = entries.findLast(
+    (entry) => entry.kind === 'game' && RECRUIT_COMMANDS.has(entry.command_type ?? ''),
+  );
+  if (act?.kind !== 'game' || act.seq <= opened || act.user_id === me) return null;
+  const person = authorOf(act.user_id);
+  const text = storyLine(act, ctx);
+  return person === null || text === null ? null : { person, text };
+}
+
 function NewCharacterDialog({ onClose }: { onClose: () => void }) {
   const view = usePlayerView();
   const ctx = useTextContext();
@@ -136,6 +161,10 @@ function NewCharacterDialog({ onClose }: { onClose: () => void }) {
   const tradeHeading = useId();
   const scoresGroup = useRef<HTMLDivElement>(null);
   const nameInput = useRef<HTMLInputElement>(null);
+  const classPart = useRef<HTMLElement>(null);
+  const alignmentPart = useRef<HTMLDivElement>(null);
+  const spellPart = useRef<HTMLDivElement>(null);
+  const news = useFriendsRecruit();
 
   const recruit = view?.town_recruit ?? null;
   const scores = readScores(recruit?.ability_rolls.scores);
@@ -182,10 +211,12 @@ function NewCharacterDialog({ onClose }: { onClose: () => void }) {
   const rollBlock = mayRoll.reason ?? reason(view?.town_roll_recruit_rejections, 'roll_recruit');
   const addBlock = mayEnrol.reason ?? everyClass ?? (chosen === null ? null : (trade?.reason ?? null));
 
-  /** Shows why a command failed. The client's own notice says why it sent nothing, or that a friend acted first. */
+  /** Shows why a command failed. After a friend's roll the scores differ, and the friend's line says so instead. */
   const fail = (title: string, result: SendResult) => {
     if (result.status === 'refused') setFailed({ recruit: key, title, detail: result.message });
     if (result.status === 'error') setFailed({ recruit: key, title, detail: result.problem.detail });
+    if (result.status === 'conflict') setFailed({ recruit: key, title, detail: GAME_CHANGED });
+    if (result.status === 'skipped') setFailed({ recruit: key, title, detail: result.message });
   };
 
   const roll = async () => {
@@ -200,7 +231,12 @@ function NewCharacterDialog({ onClose }: { onClose: () => void }) {
     const spellsMissing = chosen !== null && choices.spells.length !== chosen.starting_spell_count;
     if (nameProblem !== null || chosen === null || alignment === null || spellsMissing) {
       choose({ showErrors: true });
+      // The part that misses something can be out of sight, so focus goes to the first one.
       if (nameProblem !== null) nameInput.current?.focus();
+      else {
+        const part = chosen === null ? classPart : alignment === null ? alignmentPart : spellPart;
+        part.current?.querySelector<HTMLElement>('button:not(:disabled)')?.focus();
+      }
       return;
     }
     const { adjustment } = choices;
@@ -275,7 +311,17 @@ function NewCharacterDialog({ onClose }: { onClose: () => void }) {
       dismissOnOutsideClick={false}
     >
       <div className={wizard.stepBody}>
-        <Stepper steps={STEPS} current={recruit === null ? 0 : 1} aria-label="Add a character" />
+        <div>
+          <Stepper steps={STEPS} current={recruit === null ? 0 : 1} aria-label="Add a character" />
+          <StatusLine
+            className={styles.news}
+            person={news?.person}
+            label={news?.person.name}
+            announce="status"
+          >
+            {news?.text}
+          </StatusLine>
+        </div>
         {failure !== null && (
           <Banner tone="warning" title={failure.title}>
             {failure.detail}
@@ -311,7 +357,7 @@ function NewCharacterDialog({ onClose }: { onClose: () => void }) {
               />
             </Field>
             <div className={wizard.identityGrid}>
-              <section className={wizard.fieldset} aria-labelledby={classHeading}>
+              <section ref={classPart} className={wizard.fieldset} aria-labelledby={classHeading}>
                 <h3 id={classHeading} className={wizard.subTitle}>
                   Class
                 </h3>
@@ -332,11 +378,13 @@ function NewCharacterDialog({ onClose }: { onClose: () => void }) {
                   <p className={wizard.fieldError}>Choose a class.</p>
                 )}
               </section>
-              <AlignmentChoice
-                alignment={alignment}
-                onAlignment={setAlignment}
-                showErrors={choices.showErrors}
-              />
+              <div ref={alignmentPart}>
+                <AlignmentChoice
+                  alignment={alignment}
+                  onAlignment={setAlignment}
+                  showErrors={choices.showErrors}
+                />
+              </div>
             </div>
             {chosen?.adjustment.can_trade === true && (
               <section className={wizard.fieldset} aria-labelledby={tradeHeading}>
@@ -358,15 +406,18 @@ function NewCharacterDialog({ onClose }: { onClose: () => void }) {
               </section>
             )}
             {chosen !== null && chosen.starting_spell_count > 0 && (
-              <FirstSpells
-                bookSize={chosen.starting_spell_count}
-                offered={chosen.starting_spell_ids.map(
-                  (id) => spellCatalog?.find((spell) => spell.id === id) ?? { id, name: spellName(id, ctx) },
-                )}
-                spells={choices.spells}
-                onSpells={(spells) => choose({ spells })}
-                showErrors={choices.showErrors}
-              />
+              <div ref={spellPart}>
+                <FirstSpells
+                  bookSize={chosen.starting_spell_count}
+                  offered={chosen.starting_spell_ids.map(
+                    (id) =>
+                      spellCatalog?.find((spell) => spell.id === id) ?? { id, name: spellName(id, ctx) },
+                  )}
+                  spells={choices.spells}
+                  onSpells={(spells) => choose({ spells })}
+                  showErrors={choices.showErrors}
+                />
+              </div>
             )}
             {chosen !== null && extraLanguages > 0 && (classEntry.data !== null || classEntry.failed) && (
               <LanguageChoice

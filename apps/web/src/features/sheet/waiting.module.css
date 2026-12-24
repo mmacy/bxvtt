@@ -99,3 +99,8 @@
   border-radius: var(--radius-md);
   background: var(--color-surface-1);
 }
+
+/* What a friend did to the scores, under the steps of the dialog. */
+.news:not([data-empty]) {
+  margin-top: var(--space-2-5);
+}
