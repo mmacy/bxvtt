@@ -275,6 +275,14 @@ export const PlayableAdventure = z.strictObject({
 /** An adventure that a person can start a game with no referee from. */
 export type PlayableAdventure = z.infer<typeof PlayableAdventure>;
 
+/**
+ * An adventure in a list, without `license_notice`, whose length has no limit of its own. Read the adventure itself to
+ * show its licence.
+ */
+export const ListedAdventure = PlayableAdventure.omit({ license_notice: true });
+/** An adventure in a list. */
+export type ListedAdventure = z.infer<typeof ListedAdventure>;
+
 /** What the page of an invite code says about a game's adventure: the parts that a player may read before play. */
 export const InvitedAdventure = PlayableAdventure.pick({
   name: true,
@@ -301,7 +309,7 @@ export const HOST_KEY_HEADER = 'x-host-key';
  * Response of `GET /api/adventures`: the person's own adventures, newest first, and then the server's. Without a user
  * token, only the server's.
  */
-export const PlayableAdventureList = z.strictObject({ items: z.array(PlayableAdventure) });
+export const PlayableAdventureList = z.strictObject({ items: z.array(ListedAdventure) });
 /** Response of `GET /api/adventures`. */
 export type PlayableAdventureList = z.infer<typeof PlayableAdventureList>;
 

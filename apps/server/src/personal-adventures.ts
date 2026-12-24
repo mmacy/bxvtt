@@ -5,6 +5,7 @@ import type {
   AddedAdventure,
   AdventureInfo,
   InvitedAdventure,
+  ListedAdventure,
   PlayableAdventure,
   PlayableSource,
   RefusedAdventureReason,
@@ -84,6 +85,11 @@ function playable(
     added_at: own.addedAt,
     ignored_fields: own.ignoredFields,
   };
+}
+
+/** An adventure as a list has it, without its licence. */
+function listed({ license_notice: _licence, ...adventure }: PlayableAdventure): ListedAdventure {
+  return adventure;
 }
 
 /** What a person may read about an adventure of their own. */
@@ -225,9 +231,9 @@ export class PersonalAdventures {
    *
    * @param userId - The person, or `null` for a visitor who hasn't signed in, who gets the server's alone.
    */
-  async list(userId: string | null): Promise<PlayableAdventure[]> {
+  async list(userId: string | null): Promise<ListedAdventure[]> {
     const included = await this.included();
-    return userId === null ? included : [...this.ownedBy(userId), ...included];
+    return (userId === null ? included : [...this.ownedBy(userId), ...included]).map(listed);
   }
 
   /**
@@ -306,8 +312,20 @@ export class PersonalAdventures {
         ? playable(own, adventureId, 'added')
         : (await this.included().catch(() => [])).find((each) => each.id === adventureId);
     if (found === undefined) return null;
-    const { id: _id, source: _source, added_at: _added, ignored_fields: _ignored, ...invited } = found;
-    return invited;
+    const { name, description, hooks, party, town } = found;
+    const { size, author, based_on, license_notice, document_version } = found;
+    return {
+      name,
+      description,
+      hooks,
+      party,
+      town,
+      size,
+      author,
+      based_on,
+      license_notice,
+      document_version,
+    };
   }
 
   /**

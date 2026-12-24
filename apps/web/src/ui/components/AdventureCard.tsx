@@ -12,9 +12,11 @@ export interface AdventureCardProps {
   line?: string;
   /** The adventure's size, such as "A medium adventure". Leave it out when it isn't known. */
   sizeLine?: string;
+  /** The author's own credit. The card shows three lines of it. Leave it out when the file has none. */
+  credit?: string;
   /** The adventure's description for the players. The card shows two lines of it. */
   description?: string;
-  /** The address of the cover's image. Without one, the cover is a plate with the name, the party line, and the size. */
+  /** The address of the cover's image. Without one, the cover is a plate with the name, the credit, the party line, and the size. */
   image?: string | null;
   /** `Badge` elements, such as `Playing` and `Added`. */
   badges?: ReactNode;
@@ -33,6 +35,7 @@ export function AdventureCard({
   name,
   line,
   sizeLine,
+  credit,
   description,
   image,
   badges,
@@ -61,6 +64,7 @@ export function AdventureCard({
         name={linkedName}
         line={line}
         sizeLine={sizeLine}
+        credit={credit}
         lineId={`${id}-line`}
         image={pictured ? image : null}
         onImageError={() => setFailed(image ?? null)}
@@ -72,6 +76,7 @@ export function AdventureCard({
         <div className={styles.body}>
           {pictured && <Name className={styles.name}>{linkedName}</Name>}
           <div id={`${id}-body`} className={styles.facts}>
+            {pictured && credit && <p className={cx(styles.line, styles.credit)}>{credit}</p>}
             {pictured && line && <p className={styles.line}>{line}</p>}
             {pictured && sizeLine && <p className={styles.line}>{sizeLine}</p>}
             {text && <p className={styles.description}>{description}</p>}

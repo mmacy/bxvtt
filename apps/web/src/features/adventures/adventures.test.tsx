@@ -221,13 +221,13 @@ describe('the size and the credit', () => {
     expect(screen.queryByRole('region', { name: 'About' })).toBeNull();
   });
 
-  it('put the size on the card, and not the credit', async () => {
+  it('are on the card too', async () => {
     api.listPlayableAdventures.mockResolvedValue({ items: [{ ...reeds, author: 'Produced by Nobody' }] });
     renderAt('/');
     expect(await screen.findByRole('link', { name: reeds.name })).toHaveAccessibleDescription(
       /characters of level 1 A small adventure/,
     );
-    expect(screen.queryByText('Produced by Nobody')).toBeNull();
+    expect(screen.getByText('Produced by Nobody')).toBeInTheDocument();
   });
 });
 

@@ -17,6 +17,7 @@ const bell = {
   name: 'The Drowned Bell',
   line: 'For 3 to 6 characters of level 1',
   sizeLine: 'A medium adventure',
+  credit: 'Produced by the Hollin Ferry Players',
   description:
     "On still nights, the people of Hollin Ferry hear a bell tolling under the Grey Mere, from the sunken priory on Corvane's Holm. Since it began, the drowned dead have been seen walking on the causeway.",
 };
@@ -45,7 +46,7 @@ function Covers() {
       wide
     >
       <Row gap="lg" align="start">
-        <Cover {...bell} credit="Produced by the Hollin Ferry Players" size="lg" />
+        <Cover {...bell} size="lg" />
         <Cover name={bell.name} />
         <Cover {...kiln} image={coverImage} />
         <Cover name={longName} line={kiln.line} />
@@ -58,7 +59,7 @@ function Shelf() {
   return (
     <Specimen
       title="Adventure cards"
-      note="One link covers each card. A plate has the name, the party line, and the size on it, and an image has them as text under it."
+      note="One link covers each card. A plate has the name, the credit, the party line, and the size on it, and an image has them as text under it."
       wide
     >
       <ul className={styles.shelf}>

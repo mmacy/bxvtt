@@ -232,7 +232,7 @@ A user with an empty `name` can create a game with no referee and play it alone.
 | `GET /catalogs/{catalog}` | `fullCatalog(catalog)` | Public | `FullCatalog` (`classes`, `equipment`, `monsters`, `spells`, `magic-items`) |
 | `POST /dice/roll` | `rollDice(body)` | User | `bxapi` `DiceRollResponse` |
 | `POST /tables/{t}/generate/{kind}` | `generate(tableId, kind, body)` | Referee | `bxapi` generator output |
-| `GET /tables/{t}/adventures` | `listAdventures(tableId)` | Table member | `AdventureList`. A referee gets every adventure the table can play, and each one that isn't rolled has `referee_text`, the counts of its referee text (see [Reading an adventure before a game](#reading-an-adventure-before-a-game)). A player gets no adventure before a game starts, and the adventure being played after, with only its name and each dungeon's `id` and `name`: the description, hooks, party, and town fields are empty. |
+| `GET /tables/{t}/adventures` | `listAdventures(tableId)` | Table member | `AdventureList`. A referee gets every adventure the table can play, with an empty `license_notice`, and each one that isn't rolled has `referee_text`, the counts of its referee text (see [Reading an adventure before a game](#reading-an-adventure-before-a-game)). A player gets no adventure before a game starts, and the adventure being played after, with only its name and each dungeon's `id` and `name`: the description, hooks, party, and town fields are empty. |
 | `GET /adventures` | `listPlayableAdventures()` | Public, or User | `PlayableAdventureList`: the user's own adventures, newest first, and then the server's. Without a token, only the server's. See [A person's own adventures](#a-persons-own-adventures). |
 | `GET /adventures/{id}` | `getPlayableAdventure(id)` | Public for the server's adventures, or the adventure's owner | `PlayableAdventure` |
 | `POST /adventures` | `addPlayableAdventure(doc, hostKey?)` | User (`X-Host-Key` required when configured) | `AddedAdventure`: `201` for a new adventure, and `200` with `added: false` when the user already has one from the same file |
@@ -314,7 +314,7 @@ A `PlayableAdventure` has only these fields:
 - **`source`:** `included` for one of the server's adventures, `added` for one from the user's file, and `rolled` for a dungeon the user rolled.
 - **`party`:** `min_level`, `max_level`, `min_size`, and `max_size`, or `null` when the adventure states no party. Either size can be `null`.
 - **`size`:** `small`, `medium`, or `large`, or `null` until the server has read it from `bxapi`. The server never sends the counts of levels and rooms behind it.
-- **`author`, `based_on`, `license_notice`, and `document_version`:** the credit, the source, the licence, and the version that the file states, each as its author wrote it, or an empty string. Show `license_notice` wherever you show `author`.
+- **`author`, `based_on`, `license_notice`, and `document_version`:** the credit, the source, the licence, and the version that the file states, each as its author wrote it, or an empty string. The items of `GET /api/adventures` have no `license_notice`, because its length has no limit but the file's. Read the adventure itself to show its licence.
 - **`town`:** the town's `name` and `description`.
 - **`added_at`:** when the user added or rolled the adventure, or `null` for one of the server's.
 - **`ignored_fields`:** how many fields of the user's file the game ignores.

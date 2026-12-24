@@ -1,10 +1,10 @@
-import type { PlayableAdventure } from '@bxvtt/shared/protocol';
+import type { ListedAdventure } from '@bxvtt/shared/protocol';
 import { useCallback, useEffect, useState } from 'react';
 import { describeProblem, getApi, underTitle, useIdentity } from '@/app';
 
 export interface AdventuresState {
   /** The server's adventures and the person's own, or `null` until they load. */
-  adventures: PlayableAdventure[] | null;
+  adventures: ListedAdventure[] | null;
   /** Why they didn't load, or `null`. */
   error: string | null;
   reload: () => void;
@@ -14,7 +14,7 @@ export interface AdventuresState {
 export function useAdventures(): AdventuresState {
   const unknown = useIdentity((s) => s.status === 'unknown');
   const token = useIdentity((s) => s.token);
-  const [adventures, setAdventures] = useState<PlayableAdventure[] | null>(null);
+  const [adventures, setAdventures] = useState<ListedAdventure[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const reload = useCallback(() => setAttempt((n) => n + 1), []);

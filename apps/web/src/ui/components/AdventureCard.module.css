@@ -47,6 +47,14 @@
   color: var(--color-text-muted);
 }
 
+.credit {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
 .description {
   display: -webkit-box;
   font-size: var(--text-sm);

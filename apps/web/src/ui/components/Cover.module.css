@@ -88,6 +88,14 @@
   text-wrap: balance;
 }
 
+/* A card isn't the place for a credit of 500 characters. The adventure's page has all of it. */
+.band .credit {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
 .lg .credit {
   font-size: var(--text-sm);
 }
