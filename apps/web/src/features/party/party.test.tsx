@@ -47,7 +47,7 @@ function game(more: Partial<TableDetail> = {}): TableDetail {
     kind: 'no_referee',
     name: adventure.name,
     adventure_id: adventure.id,
-    ready_made_party: { size: 3, level: 1 },
+    ready_made_party: { size: 3 },
     invite_code: 'AAAAA-BBBBB-CCCCC-DDDDD',
     members: [person(ME, 'Ana')],
     created_by: ME,
@@ -143,8 +143,6 @@ describe('an empty party', () => {
   it('rolls the size that the server gives, or the one the person sets', async () => {
     const { api, user, store } = open(game());
     api.rollParty.mockResolvedValue(game({ roster: [entry('Wren', ME, { ready_made: true })] }));
-    // The adventure is written for higher levels than the party that the game rolls.
-    expect(await screen.findByText('The game rolls level 1 characters.')).toBeInTheDocument();
     expect(screen.getByRole('spinbutton', { name: 'Characters' })).toHaveValue('3');
     expect(begin()).toHaveAccessibleDescription('The party has no characters.');
     await user.click(button('Increase Characters'));
@@ -155,11 +153,10 @@ describe('an empty party', () => {
     await waitFor(() => expect(begin()).toHaveFocus());
   });
 
-  it('keeps the characters of a roll that failed, and the same request makes the rest', async () => {
+  it('says why a roll failed, and the same button rolls again', async () => {
     const { api, user, store } = open(game());
-    api.rollParty.mockImplementationOnce(async () => {
-      store.getState().receiveTable(game({ roster: [entry('Wren', ME, { ready_made: true })] }));
-      throw new BxvttProblemError({
+    api.rollParty.mockRejectedValueOnce(
+      new BxvttProblemError({
         type: 'about:blank',
         title: 'Too many requests',
         status: 429,
@@ -168,8 +165,8 @@ describe('an empty party', () => {
         reason: 'rolling_fast',
         retry_after: 5,
         no_referee: true,
-      });
-    });
+      }),
+    );
     await user.click(button('Roll a party'));
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent("You're rolling too quickly");
@@ -177,7 +174,7 @@ describe('an empty party', () => {
     api.rollParty.mockResolvedValue(
       game({ roster: ['Wren', 'Osric', 'Edda'].map((name) => entry(name, ME, { ready_made: true })) }),
     );
-    await user.click(within(alert).getByRole('button', { name: 'Roll a party' }));
+    await user.click(button('Roll a party'));
     expect(api.rollParty).toHaveBeenLastCalledWith(store.getState().tableId, { size: 3 });
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
     expect(screen.getByRole('heading', { name: 'Marching order' })).toBeInTheDocument();
@@ -234,6 +231,27 @@ describe('the party', () => {
     expect(
       within(screen.getByRole('list', { name: 'Party in marching order' })).getAllByRole('listitem'),
     ).toHaveLength(4);
+  });
+
+  it('renames a character in a dialog, and gives focus back to its menu', async () => {
+    const { api, user, store } = open(game({ roster: rolled }));
+    const [wren, osric, edda] = rolled;
+    api.renameRosterEntry.mockResolvedValue(
+      game({ roster: [wren, { ...osric, name: 'Maud' }, edda] as RosterEntry[] }),
+    );
+    await user.click(button('More actions for Osric'));
+    await user.click(screen.getByRole('menuitem', { name: 'Rename' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Rename Osric' });
+    const name = within(dialog).getByRole('textbox', { name: 'Name' });
+    expect(name).toHaveFocus();
+    await user.clear(name);
+    await user.keyboard('{Enter}');
+    expect(name).toHaveAccessibleDescription('Enter a name.');
+    expect(api.renameRosterEntry).not.toHaveBeenCalled();
+    await user.type(name, ' Maud {Enter}');
+    expect(api.renameRosterEntry).toHaveBeenCalledWith(store.getState().tableId, 'ros_Osric', 'Maud');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(button('More actions for Maud')).toHaveFocus());
   });
 
   it('has the adventure’s name with no link for a friend who may not read it, and asks for nothing refused', async () => {
@@ -313,7 +331,13 @@ describe('friends', () => {
     };
     // The name opens a friend's character's sheet, and nothing else is this person's to do.
     expect(screen.queryByRole('button', { name: 'More actions for Osric' })).toBeNull();
-    expect(await actions('Wren')).toEqual(['Open sheet', 'Roll another', 'Give to Ben', 'Remove from party']);
+    expect(await actions('Wren')).toEqual([
+      'Open sheet',
+      'Roll another',
+      'Rename',
+      'Give to Ben',
+      'Remove from party',
+    ]);
     await user.keyboard('{Escape}');
     expect(screen.getByText('No player')).toBeInTheDocument();
     expect(await actions('Edda')).toEqual(['Open sheet', 'Play this character', 'Remove from party']);

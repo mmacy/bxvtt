@@ -1554,6 +1554,7 @@
           "left": [],
           "round_open": false,
           "acting": [],
+          "session_played": [],
           "movement_left": {
             "character-0001": 12,
             "character-0002": 12,
@@ -3454,7 +3455,6 @@
     "refusals": [],
     "previous": {},
     "turns": {},
-    "session_plays": [],
     "unavailable": false
   },
   "feed": {

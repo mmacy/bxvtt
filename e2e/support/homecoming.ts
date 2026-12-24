@@ -89,14 +89,14 @@ export function thornbarrow(): unknown {
 /**
  * How the party comes home, by the seed of the game's dice.
  *
- * - `hurt`: Clarence has 6 of his 7 hit points, and everyone else has all of theirs.
- * - `sick`: Clarence has 3 of his 7 hit points, and all four are diseased.
+ * - `hurt`: Yorick has 6 of his 7 hit points, and everyone else has all of theirs.
+ * - `sick`: Yorick has 3 of his 7 hit points, and all four are diseased.
  */
 const HOMECOMINGS = { hurt: 2, sick: 4 } as const;
 
 /**
- * Starts a game with no referee whose party has been to the barrow and back with the jar's gem. The four are Clarence, a
- * fighter; Delia Marsh, a thief; Lucan Merrow, a magic-user with one spell in the book; and Brisa Holloway, a cleric.
+ * Starts a game with no referee whose party has been to the barrow and back with the jar's gem. The four are Yorick, a
+ * fighter; Runa, a cleric; Nessa, a thief; and Edda, a magic-user with one spell in the book.
  *
  * @param how - How the party comes home.
  * @param starter - The person who makes the game.
@@ -112,7 +112,7 @@ export async function homeFromTheBarrow(
     starter,
     friends,
     adventure: added.adventure.id,
-    partySeed: 43,
+    partySeed: 31,
     seed: HOMECOMINGS[how],
   });
   const go = (command: Parameters<typeof send>[2]) => send(starter.client, started.tableId, command);
@@ -127,6 +127,15 @@ export async function homeFromTheBarrow(
     .flatMap((level) => level.features)
     .find((feature) => feature.kind === 'treasure_cache');
   if (!jar) throw new Error('The burial chamber has no jar.');
+  // Edda starts with the spell ready, so casting it leaves something to prepare in town.
+  const edda = burial?.view.party.find((member) => member.name === 'Edda')?.id ?? '';
+  await go({
+    command_type: 'cast_spell',
+    character_id: edda,
+    spell_id: 'light_mu',
+    mode: 'illuminate',
+    targets: [edda],
+  });
   await go({ command_type: 'take_treasure', feature_id: jar.id });
   await step('east', 2);
   await step('west', 5);

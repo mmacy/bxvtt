@@ -5,6 +5,7 @@ import { CreationRulesMark, useMarchingOrder, useTableRequest } from '@/features
 import { StoredCharacterCard } from '@/features/sheet';
 import { DropdownMenu, IconButton, PlayerChip, Skeleton, toast, type MenuEntry } from '@/ui';
 import { mayChange, playerOf, refusalOf } from './party';
+import { RenameDialog } from './RenameDialog';
 import styles from './party.module.css';
 
 /** What the page is rolling: a whole party, one more character, every character again, or one again by entry ID. */
@@ -28,6 +29,7 @@ function PartyRow({
   const me = useTableUser()?.id ?? null;
   const request = useTableRequest();
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [renaming, setRenaming] = useState(false);
   if (table === null) return null;
   const player = playerOf(entry, members);
   const mine = player !== null && player.user_id === me;
@@ -61,7 +63,8 @@ function PartyRow({
         disabled: rolling !== null,
         onSelect: onRollAnother,
       });
-    if (mine)
+    if (mine) {
+      items.push({ label: 'Rename', icon: 'edit', onSelect: () => setRenaming(true) });
       for (const friend of members)
         if (friend.user_id !== me)
           items.push({
@@ -69,6 +72,7 @@ function PartyRow({
             icon: 'user',
             onSelect: () => void give(friend),
           });
+    }
     items.push(
       { type: 'separator' },
       { label: 'Remove from party', icon: 'close', danger: true, onSelect: () => void remove() },
@@ -109,6 +113,7 @@ function PartyRow({
               items={items}
             />
           )}
+          {renaming && <RenameDialog entry={entry} onClose={() => setRenaming(false)} />}
         </>
       }
     />

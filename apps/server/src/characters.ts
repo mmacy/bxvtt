@@ -99,6 +99,25 @@ export class CharacterStore {
   }
 
   /**
+   * Renames a character, in bxapi and in the summary that every list shows.
+   *
+   * @param characterId - The character ID.
+   * @param name - The new name.
+   * @param requestId - The request ID, for bxapi's log.
+   * @throws ApiError for a bxapi failure, which leaves the name as it was.
+   */
+  async rename(characterId: string, name: string, requestId: string): Promise<void> {
+    const { bxapi, db } = this.ctx;
+    const renamed = await callBxapi(() =>
+      bxapi.request<StoredCharacter>('PATCH', `/v1/characters/${encodeURIComponent(characterId)}`, {
+        body: { name },
+        requestId,
+      }),
+    );
+    db.run('UPDATE characters SET name = ? WHERE id = ?', renamed.name, characterId);
+  }
+
+  /**
    * Takes a ready-made character off its game's roster and deletes it, here and in bxapi. While a save of the game has
    * the character in its party, only the roster entry goes, because restoring the save brings the character back. The
    * character then goes with the last save that has it (see {@link discardUnsaved}), or with the game. The same is true of a

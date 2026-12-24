@@ -35,7 +35,7 @@ test('a person alone comes home hurt, heals, sells, buys, rests, readies a spell
     await expect(back(page)).not.toContainText('From monsters');
     // The checklist says who is hurt, beside the way to the temple, so the card doesn't.
     await expect(back(page)).not.toContainText('hurt');
-    await expect(main(page).getByText('Clarence is hurt.')).toHaveCount(1);
+    await expect(main(page).getByText('Yorick is hurt.')).toHaveCount(1);
     await back(page).getByRole('button', { name: 'Close' }).click();
     await expect(back(page)).toHaveCount(0);
     await page.reload();
@@ -43,15 +43,15 @@ test('a person alone comes home hurt, heals, sells, buys, rests, readies a spell
     await expect(back(page)).toHaveCount(0);
   });
 
-  await test.step('the temple heals Clarence', async () => {
+  await test.step('the temple heals Yorick', async () => {
     await main(page).getByRole('button', { name: PLACES.temple, exact: true }).click();
     await expect(main(page).getByRole('heading', { name: PLACES.temple, level: 2 })).toBeFocused();
     await expect(page.getByRole('group', { name: 'Patient' }).getByRole('button').first()).toHaveAttribute(
       'aria-pressed',
       'true',
     );
-    await page.getByRole('button', { name: 'Buy cure light wounds for Clarence' }).click();
-    await expect.poll(async () => (await member('Clarence'))?.current_hp).toBe(7);
+    await page.getByRole('button', { name: 'Buy cure light wounds for Yorick' }).click();
+    await expect.poll(async () => (await member('Yorick'))?.current_hp).toBe(7);
     await page.getByRole('button', { name: 'Back to the town square' }).click();
   });
 
@@ -62,14 +62,11 @@ test('a person alone comes home hurt, heals, sells, buys, rests, readies a spell
     await page.getByRole('button', { name: 'Back to the town square' }).click();
     await expect(page.getByRole('button', { name: `Sell at ${PLACES.shop}` })).toBeFocused();
     await page.getByRole('button', { name: `Buy at ${PLACES.shop}` }).click();
-    await page
-      .getByRole('group', { name: 'Shopping for' })
-      .getByRole('button', { name: /^Lucan Merrow/ })
-      .click();
+    await page.getByRole('group', { name: 'Shopping for' }).getByRole('button', { name: /^Edda/ }).click();
     await page.getByRole('button', { name: 'Add Rope (50’) to the cart' }).press('Enter');
     await expect(page.getByRole('button', { name: /^Add one .*rope/ })).toBeFocused();
-    await page.getByRole('button', { name: 'Buy for Lucan Merrow' }).click();
-    await expect(story(page).getByText(/^Lucan Merrow buys /)).toBeVisible();
+    await page.getByRole('button', { name: 'Buy for Edda' }).click();
+    await expect(story(page).getByText(/^Edda buys /)).toBeVisible();
     await page.getByRole('button', { name: 'Back to the town square' }).click();
   });
 
@@ -87,10 +84,10 @@ test('a person alone comes home hurt, heals, sells, buys, rests, readies a spell
   });
 
   await test.step('Rest and prepare gives the caster the one spell in the book', async () => {
-    await main(page).getByRole('button', { name: "Open Lucan Merrow's spells" }).waitFor();
+    await main(page).getByRole('button', { name: "Open Edda's spells" }).waitFor();
     await setOut(page).click();
     await expect(leaving(page).getByRole('checkbox', { name: 'Prepare spells first' })).toBeChecked();
-    await expect(leaving(page)).toContainText('Lucan Merrow prepares Light.');
+    await expect(leaving(page)).toContainText('Edda prepares Light.');
     await expect(leaving(page)).not.toContainText('The party rests for a night');
     await leaving(page).getByRole('button', { name: 'Set out' }).click();
   });
@@ -98,7 +95,7 @@ test('a person alone comes home hurt, heals, sells, buys, rests, readies a spell
   await expect(scenePanel(page).getByRole('heading', { name: 'Barrow mouth' })).toBeVisible();
   // The button that set out went with the town, so the stage has focus.
   await expect(main(page)).toBeFocused();
-  expect((await member('Lucan Merrow'))?.memorized_spells).toHaveLength(1);
+  expect((await member('Edda'))?.memorized_spells).toHaveLength(1);
 });
 
 test('a party that is sick and can’t pay the temple rests, readies a spell, and sets out as it is', async ({
@@ -108,10 +105,10 @@ test('a party that is sick and can’t pay the temple rests, readies a spell, an
   const { page } = wren;
   const { tableId } = await homeFromTheBarrow('sick', wren);
   await openGame(page, tableId);
-  await expect(main(page).getByText('Clarence and 3 others are diseased. Clarence is hurt.')).toHaveCount(1);
+  await expect(main(page).getByText('Yorick and 3 others are diseased. Yorick is hurt.')).toHaveCount(1);
 
   await main(page).getByRole('button', { name: PLACES.temple, exact: true }).click();
-  const cure = page.getByRole('button', { name: 'Buy cure disease for Clarence' });
+  const cure = page.getByRole('button', { name: 'Buy cure disease for Yorick' });
   await expect(cure).toBeDisabled();
   await expect(cure).toHaveAccessibleDescription(/^The party has [\d,]+ gp\.$/);
   await main(page).getByRole('button', { name: 'Sell treasure' }).click();
@@ -123,12 +120,12 @@ test('a party that is sick and can’t pay the temple rests, readies a spell, an
   await expect(main(page).getByRole('button', { name: 'Sell treasure' })).toHaveCount(0);
 
   await page.keyboard.press('g');
-  await expect(leaving(page)).toContainText('Clarence and 3 others are diseased.');
+  await expect(leaving(page)).toContainText('Yorick and 3 others are diseased.');
   await expect(leaving(page)).toContainText('The party rests for a night before it sets out.');
   await leaving(page).getByRole('button', { name: 'Set out' }).click();
   await expect(scenePanel(page).getByRole('heading', { name: 'Barrow mouth' })).toBeVisible();
   const { view } = await wren.client.getGame(tableId);
-  expect(view.party.find((member) => member.name === 'Lucan Merrow')?.memorized_spells).toHaveLength(1);
+  expect(view.party.find((member) => member.name === 'Edda')?.memorized_spells).toHaveLength(1);
 });
 
 test('a friend in a shop is named to whoever sets out, and sees who left and that the cart was not bought', async ({
@@ -137,8 +134,8 @@ test('a friend in a shop is named to whoever sets out, and sees who left and tha
   const wren = await crew.person('Wren');
   const ben = await crew.person('Ben');
   const { tableId, game } = await homeFromTheBarrow('hurt', wren, [ben]);
-  const clarence = game.view.party.find((member) => member.name === 'Clarence')?.id ?? '';
-  await wren.client.setSeat(tableId, clarence, ben.id);
+  const yorick = game.view.party.find((member) => member.name === 'Yorick')?.id ?? '';
+  await wren.client.setSeat(tableId, yorick, ben.id);
   await openGame(wren.page, tableId);
   await openGame(ben.page, tableId);
 

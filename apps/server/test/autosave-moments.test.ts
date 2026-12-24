@@ -1,6 +1,6 @@
 /**
  * Restores each autosave and compares the game with the moment that the save's name states. Every die is seeded: with
- * seed 3 the two goblins in the guardroom of The Drowned Bell surprise the party, attack, and kill a member before
+ * seed 66 the two goblins in the guardroom of The Drowned Bell surprise the party, attack, and kill a member before
  * anyone can act.
  */
 import { readFile } from 'node:fs/promises';
@@ -14,7 +14,7 @@ import { createUser, recordBxapi, startServer } from './helpers';
 
 const BELL = 'sample:the-drowned-bell';
 const NORTH: Command = { command_type: 'move_party', direction: 'north' };
-const AMBUSH = 3;
+const AMBUSH = 66;
 const MEETING = 7;
 const FIGHT = "Before the battle in the priory on Corvane's Holm, level 1";
 

@@ -87,7 +87,17 @@ type CursorToken = Pick<BoardToken, 'id' | 'square' | 'side'> &
   Partial<
     Pick<
       BoardToken,
-      'name' | 'badge' | 'facing' | 'selected' | 'acting' | 'target' | 'able' | 'turnOver' | 'unseen' | 'hp'
+      | 'name'
+      | 'badge'
+      | 'facing'
+      | 'selected'
+      | 'acting'
+      | 'target'
+      | 'able'
+      | 'turnOver'
+      | 'unseen'
+      | 'played'
+      | 'hp'
     >
   >;
 
@@ -186,9 +196,10 @@ const EFFECT_NAMES: Record<BoardEffect['kind'], string> = {
   burning_oil_pool: 'Burning oil',
 };
 
-/** The name a screen reader hears for a figure. */
+/** The name a screen reader hears for a figure, with the mark on it. */
 function nameOf(token: CursorToken): string {
-  return token.name ?? (token.badge ? `Monster ${token.badge}` : 'Creature');
+  const name = token.name ?? (token.badge ? `Monster ${token.badge}` : 'Creature');
+  return token.played ? `${name}, takes no orders` : name;
 }
 
 /**
