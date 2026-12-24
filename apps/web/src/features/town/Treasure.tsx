@@ -104,7 +104,7 @@ export function Treasure() {
       }).map((line) => line.text);
       setPicked(new Set());
       setOutcome({ tone: 'success', lines: lines.length > 0 ? lines : ['Treasure sold.'] });
-    } else if (result.status === 'refused' || result.status === 'error' || result.status === 'skipped') {
+    } else if (result.message !== null) {
       setOutcome({ tone: 'warning', lines: [result.message] });
     }
   };

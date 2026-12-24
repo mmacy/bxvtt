@@ -2,7 +2,9 @@ import type { RestoreQuestion } from '@bxvtt/shared/protocol';
 import { joinList } from '@bxvtt/shared/text';
 import { useState } from 'react';
 import {
+  QUESTION_KEY,
   describeProblem,
+  formatShortcut,
   gameCantLoad,
   getApi,
   personAt,
@@ -70,6 +72,7 @@ export function RestoreCard({ question }: { question: RestoreQuestion }) {
     return (
       <AskCard
         icon="undo"
+        shortcut={formatShortcut(QUESTION_KEY)}
         announce="status"
         answers={[{ label: 'Cancel', onClick: () => void send(0, 'withdraw') }]}
         sending={sending}
@@ -85,6 +88,7 @@ export function RestoreCard({ question }: { question: RestoreQuestion }) {
   ];
   return (
     <AskCard
+      shortcut={formatShortcut(QUESTION_KEY)}
       asker={{ name: personAt(table, question.user_id), color: asker?.color }}
       answers={asked ? answers : []}
       sending={sending}

@@ -17,7 +17,8 @@ import { awayFor, whileAwayText } from './words';
 // These outlive a page, as they do while a person plays.
 afterEach(() => {
   useMapFeedback.setState({ message: null });
-  useActionLine.setState({ notice: null, hint: null });
+  useActionLine.setState({ notice: null, hint: null, answer: null });
+  localStorage.clear();
 });
 
 const OSRIC = 'character-0003';
@@ -229,6 +230,81 @@ describe('the line beside the actions', () => {
     act(() => useMapFeedback.setState({ message: null }));
     await user.click(within(statusLine(container)).getByRole('button', { name: 'Cancel' }));
     expect(api.answerOrder).toHaveBeenCalledWith(store.getState().tableId, 'orq_1', 'withdraw');
+  });
+
+  it("never goes back to an older friend's line when a question ends", () => {
+    vi.useFakeTimers();
+    try {
+      const { snapshot, me, ruth } = game();
+      const { container, store } = play(snapshot);
+      const line = statusLine(container);
+      const old = entry(5, ruth, { command_type: 'open_door', events: door('north') });
+      act(() => store.setState({ feed: [old] }));
+      expect(line).toHaveTextContent('Ruth opened the north door.');
+      const command = { command_type: 'search', character_id: OSRIC, kind: 'secret_doors' } as const;
+      const asked_at = '2026-12-23T12:01:00Z';
+      act(() =>
+        store.setState({
+          orderQuestions: [{ id: 'orq_1', user_id: me, player_id: ruth, command, asked_at }],
+        }),
+      );
+      expect(line).toHaveTextContent('Waiting for Ruth to answer.');
+      act(() => store.setState({ orderQuestions: [] }));
+      expect(line).toHaveAttribute('data-empty');
+
+      // The answer to the question stays until the asker's own input, whatever a friend does to the game.
+      const away = 'Ruth is away. Anyone can give orders for Osric.';
+      act(() => useActionLine.getState().setAnswer(away));
+      act(() => void vi.advanceTimersByTime(60_000));
+      const { game: now } = store.getState();
+      if (now) act(() => store.setState({ game: { ...now, revision: now.revision + 1 } }));
+      expect(line).toHaveTextContent(away);
+      fireEvent.keyDown(document.body, { key: 'x' });
+      expect(line).toHaveAttribute('data-empty');
+
+      const later = { ...entry(6, ruth), created_at: '2026-12-23T12:02:00Z' };
+      act(() => store.setState({ feed: [old, later] }));
+      expect(line).toHaveTextContent('Ruth moved the party.');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  describe('for a friend who comes while the party is out of town', () => {
+    const WHEN = 'You can add a character when the party is back in town.';
+    const reasons = (container: HTMLElement) => {
+      const bar = container.querySelector<HTMLElement>('[role="toolbar"][aria-label="Party actions"]');
+      if (bar === null) throw new Error('No action bar.');
+      return within(bar)
+        .getAllByRole('button')
+        .filter((button) => button.getAttribute('aria-disabled') === 'true')
+        .map((button) => document.getElementById(button.getAttribute('aria-describedby') ?? '')?.textContent);
+    };
+
+    it('says once when they can add a character, and gives one reason for every control that is off', () => {
+      const { snapshot, ruth } = game();
+      seats(snapshot, () => ruth);
+      snapshot.feed.entries = [entry(5, ruth)];
+      const first = play(snapshot);
+      expect(statusLine(first.container)).toHaveTextContent(WHEN);
+      const said = reasons(first.container);
+      expect(said.length).toBeGreaterThan(3);
+      expect(new Set(said)).toEqual(new Set(['You have no character in the party.']));
+      first.unmount();
+      expect(statusLine(play(snapshot).container)).toHaveTextContent('Ruth moved the party.');
+    });
+
+    it('keeps the other reason for a person whose characters are all dead', () => {
+      const { snapshot, me, ruth } = game();
+      seats(snapshot, (seat) => (seat.member_id === OSRIC ? me : ruth));
+      if (snapshot.game !== null)
+        snapshot.game.view.party = snapshot.game.view.party.map((member) =>
+          member.id === OSRIC ? { ...member, conditions: ['dead'] } : member,
+        );
+      const { container } = play(snapshot);
+      expect(statusLine(container)).toHaveAttribute('data-empty');
+      expect(new Set(reasons(container))).toEqual(new Set(['You have no living character in the party.']));
+    });
   });
 
   it('keeps the keyboard on the line when a question ends while Cancel has focus', () => {
@@ -656,14 +732,18 @@ describe('who plays a character', () => {
     const town = game('town');
     seats(town.snapshot, () => town.ruth);
     const { unmount } = play(town.snapshot);
-    expect(screen.getByText('You have no character in the party.')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Your characters' })).toHaveTextContent(
+      'You have no character in the party.',
+    );
     expect(screen.getByRole('button', { name: 'Add a character' })).toBeInTheDocument();
     unmount();
 
     const dungeon = game();
     seats(dungeon.snapshot, () => dungeon.ruth);
     play(dungeon.snapshot);
-    expect(screen.getByText('You can add a character when the party is back in town.')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Your characters' })).toHaveTextContent(
+      'You can add a character when the party is back in town.',
+    );
     expect(screen.queryByRole('button', { name: 'Add a character' })).toBeNull();
   });
 });

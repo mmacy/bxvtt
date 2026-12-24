@@ -1,10 +1,13 @@
 import type { RejoinRequestSummary } from '@bxvtt/shared/protocol';
 import { useState } from 'react';
 import {
+  QUESTION_KEY,
+  formatShortcut,
   useCameBack,
   useDecideRejoin,
   useOrderQuestions,
   useRejoinRequests,
+  useShortcut,
   useTableDetail,
   useTableUser,
 } from '@/app';
@@ -41,6 +44,13 @@ export function useQuestionShown(): boolean {
  * one of this person's characters to talk or search comes between those two.
  */
 function Questions() {
+  useShortcut({
+    id: 'question.focus',
+    keys: QUESTION_KEY,
+    label: 'Go to the question',
+    unlisted: true,
+    run: () => document.querySelector<HTMLElement>('[data-ask-answers] button')?.focus(),
+  });
   const card = useRestoreCard();
   const requests = useRejoinRequests();
   const { toAnswer } = useOrderQuestions();
@@ -95,6 +105,7 @@ function ComeBackCard({ request, more }: { request: RejoinRequestSummary; more: 
     <section aria-label="People asking to come back">
       <AskCard
         icon="users"
+        shortcut={formatShortcut(QUESTION_KEY)}
         detail={self ? 'Someone else has to answer.' : `Let them in only if ${name} has told you it's them.`}
         answers={
           self

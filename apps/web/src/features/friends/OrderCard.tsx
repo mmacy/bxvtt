@@ -2,6 +2,8 @@ import type { OrderQuestion } from '@bxvtt/shared/protocol';
 import { encounterAudience, memberName, searchKindLabel, type TextContext } from '@bxvtt/shared/text';
 import { useState } from 'react';
 import {
+  QUESTION_KEY,
+  formatShortcut,
   getApi,
   personAt,
   reportError,
@@ -63,6 +65,7 @@ export function OrderCard({ question }: { question: OrderQuestion }) {
   };
   return (
     <AskCard
+      shortcut={formatShortcut(QUESTION_KEY)}
       asker={{ name: personAt(table, user_id), color: asker?.color }}
       answers={[
         { label: command.command_type === 'parley' ? 'Talk' : 'Search', onClick: () => void agree() },

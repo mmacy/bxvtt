@@ -38,7 +38,7 @@ import { BeginButton, BeginPanel, useBegin } from './BeginPanel';
 import { FriendsPanel } from './FriendsPanel';
 import { PartyRows, type Rolling } from './PartyRows';
 import { StoredCharacters } from './StoredCharacters';
-import { mayRollAgain, refusalOf } from './party';
+import { mayRollAgain, refusalOf, rollAgainLabel } from './party';
 import { useAdventure } from './useAdventure';
 import styles from './party.module.css';
 
@@ -237,7 +237,7 @@ function Party({ table, banner }: { table: TableDetail; banner?: ReactNode }) {
                   disabled={rolling !== null && rolling !== 'again'}
                   onClick={() => rolls.rollAgain()}
                 >
-                  Roll the party again
+                  {rollAgainLabel(table, me)}
                 </Button>
               ) : undefined
             }

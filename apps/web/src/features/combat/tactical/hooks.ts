@@ -309,7 +309,7 @@ export function useTacticalCommands(): TacticalCommands {
       const result = await send(command, { display: 'inline' });
       if (result.status === 'accepted') setReselect(true);
       // The turn panel's banner is an alert, so it announces the refusal itself.
-      else if (result.status === 'refused' || result.status === 'error') setRefusal(result.message);
+      else setRefusal(result.message);
       return result;
     },
     [send, setRefusal, setReselect],

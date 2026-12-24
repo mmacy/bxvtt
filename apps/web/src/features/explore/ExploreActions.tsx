@@ -2,6 +2,7 @@ import { commandInfo, directionLabel } from '@bxvtt/shared/text';
 import { useMemo, useState } from 'react';
 import {
   canSendCommand,
+  noCharacterReason,
   formatShortcut,
   useAction,
   useCanSend,
@@ -241,6 +242,8 @@ export function ExploreActions() {
   const searchPermission = useCanSend('search');
   const permissions = usePermissionContext();
 
+  const noCharacter = noCharacterReason(permissions);
+
   const here = ctx?.here ?? null;
   const location = ctx?.view.location;
   const doorLore = (direction: string) => {
@@ -329,7 +332,7 @@ export function ExploreActions() {
         icon="search"
         keys="s"
         items={search}
-        reason={searchPermission.allowed ? sharedReason(search) : searchPermission.reason}
+        reason={noCharacter ?? (searchPermission.allowed ? sharedReason(search) : searchPermission.reason)}
         emptyReason="No one in the party can search."
         loading={pendingType === 'search'}
       />
@@ -340,11 +343,12 @@ export function ExploreActions() {
         keys="l"
         items={listen}
         reason={
-          hasDoor
+          noCharacter ??
+          (hasDoor
             ? listen.length === 0
               ? 'None of your characters can listen at this door.'
               : listenReason
-            : 'No closed door is beside the party.'
+            : 'No closed door is beside the party.')
         }
         loading={pendingType === 'listen_at_door'}
       />
@@ -355,9 +359,13 @@ export function ExploreActions() {
         keys="t"
         items={light}
         reason={
-          light.length === 0
-            ? lightUnavailableReason(ctx, (memberId) => canSendCommand(permissions, 'light_source', memberId))
-            : null
+          light.length === 0 && noCharacter !== null
+            ? noCharacter
+            : light.length === 0
+              ? lightUnavailableReason(ctx, (memberId) =>
+                  canSendCommand(permissions, 'light_source', memberId),
+                )
+              : null
         }
         loading={pendingType === 'light_source' || pendingType === 'extinguish_source'}
       />
@@ -369,7 +377,7 @@ export function ExploreActions() {
         icon="route"
         keys="g"
         items={places}
-        reason={canWalk ? null : ctx.permission('move_party').reason}
+        reason={canWalk ? null : (noCharacter ?? ctx.permission('move_party').reason)}
         emptyReason="The party knows no way to another place."
       />
       {treasure && (
@@ -399,7 +407,7 @@ export function ExploreActions() {
         keys="m"
         items={more}
         reason={null}
-        emptyReason="The party has no other actions here."
+        emptyReason={noCharacter ?? 'The party has no other actions here.'}
       />
       <CommandFormDialog commandType={form} onClose={() => setForm(null)} />
     </>

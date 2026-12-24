@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { FeedEntry, GameEntry, Member, SystemEntry } from '@bxvtt/shared/protocol';
 import {
   friendActText,
@@ -8,6 +9,7 @@ import {
   useBoardBehind,
   useGameMode,
   useNoReferee,
+  useOrderQuestions,
   usePlayerView,
   useStoryFeed,
   useTableStore,
@@ -77,7 +79,8 @@ function unseenMessage(feed: readonly FeedEntry[], me: string | null, seen: numb
 /**
  * What the line beside the actions says about a friend, or `null` when there is nothing to say: the walk that a friend
  * takes the party on, a message in a story that is out of sight, a place in town that a friend has open, or the last act
- * for the party. A person alone and a table with a referee have none.
+ * for the party. Once the viewer asks a friend for an order, only what happened after that is news, also when the question
+ * ends. A person alone and a table with a referee have none.
  */
 export function useFriendNews(): FriendNews | null {
   const noReferee = useNoReferee();
@@ -92,7 +95,12 @@ export function useFriendNews(): FriendNews | null {
   const ctx = useTextContext();
   const stopWalk = useTableStore((s) => s.stopWalk);
   const { shown, atBottom, seenSeq } = useStory();
+  const { asked } = useOrderQuestions();
+  const [askedAt, setAskedAt] = useState<string | null>(null);
+  if (asked !== null && asked.asked_at !== askedAt) setAskedAt(asked.asked_at);
   if (!noReferee || alone || view === null) return null;
+  const isOld = (entry: FeedEntry | null) =>
+    entry !== null && askedAt !== null && Date.parse(entry.created_at) <= Date.parse(askedAt);
   const personOf = (id: string | null) => {
     const member = authorOf(id);
     return member === null || member.user_id === me ? undefined : member;
@@ -104,8 +112,10 @@ export function useFriendNews(): FriendNews | null {
     return { person, text: walkText(person.name, activity, view), stop: () => stopWalk(user_id) };
   }
 
-  const act = latestFriendAct(feed, me);
-  const message = shown && atBottom ? null : unseenMessage(feed, me, seenSeq);
+  const latest = latestFriendAct(feed, me);
+  const act = isOld(latest) ? null : latest;
+  const unseen = shown && atBottom ? null : unseenMessage(feed, me, seenSeq);
+  const message = isOld(unseen) ? null : unseen;
   if (message !== null && message.seq > (act?.seq ?? 0)) {
     const person = personOf(message.user_id);
     const text = messageText(message);

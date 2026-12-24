@@ -316,7 +316,7 @@ test('three friends in The Drowned Bell: who may act, and what the others read',
   await drink(ben.page).click();
   await expect(line(ana.page)).toHaveText(/Ben.*Wat drinks before he talks\./);
   await expect(drink(cy.page)).toHaveAttribute('aria-disabled', 'true');
-  await expect(drink(cy.page)).toHaveAccessibleDescription(/You have no living character in the party\.$/);
+  await expect(drink(cy.page)).toHaveAccessibleDescription(/You have no character in the party\.$/);
 
   await enterDungeon(ana.client, tableId, 'priory');
   await force(ana, started, [placeAt('priory', 1, 25, 7, 'north')]);

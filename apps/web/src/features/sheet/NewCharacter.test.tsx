@@ -1,7 +1,7 @@
 /** The two steps that add a character in the town of a game with no referee, and the goodbye that leaves one there. */
 import { BxvttProblemError } from '@bxvtt/shared/client';
 import type { Rejection, RecruitView } from '@bxvtt/shared/bxapi';
-import type { AdjustmentLimits, CommandResult, GameState } from '@bxvtt/shared/protocol';
+import type { AdjustmentLimits, CommandResult, FeedEntry, GameState } from '@bxvtt/shared/protocol';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { useCompany, useTableUi } from '@/app';
@@ -192,8 +192,71 @@ describe('Add a character', () => {
     if (friend === undefined) throw new Error('No friend.');
     const roll = { ...gameEntry(990, 'roll_recruit', []), user_id: friend.user_id };
     act(() => store.setState((state) => ({ feed: [...state.feed, roll] })));
-    const line = within(screen.getByRole('dialog')).getByText(`${friend.name} rolled new scores.`);
-    expect(line).toHaveTextContent(new RegExp(`^${friend.name} rolled new scores\\.$`));
+    const line = within(screen.getByRole('dialog')).getByText(`${friend.name} rolled these scores.`);
+    expect(line).toHaveTextContent(new RegExp(`^${friend.name} rolled these scores\\.$`));
+  });
+
+  describe("on a friend's roll", () => {
+    async function opened() {
+      const { snapshot, game } = town({ town_recruit: recruit() });
+      const friend = snapshot.table.members.find((member) => member.user_id !== snapshot.user.id);
+      if (friend === undefined) throw new Error('No friend.');
+      const roll = { ...gameEntry(990, 'roll_recruit', []), user_id: friend.user_id };
+      snapshot.feed.entries = [roll];
+      const rendered = renderWithTable(<Town />, { snapshot });
+      await rendered.user.click(screen.getByRole('button', { name: 'Add a character' }));
+      const add = () => screen.getByRole('button', { name: 'Add to party' });
+      return { ...rendered, game, friend, add, line: `${friend.name} rolled these scores.` };
+    }
+
+    it('says whose it is, keeps Add to party off, and asks before it rolls again', async () => {
+      const { user, api, game, friend, add, line } = await opened();
+      expect(within(screen.getByRole('dialog')).getByText(line)).toBeInTheDocument();
+      expect(add()).toHaveAttribute('aria-disabled', 'true');
+      expect(add()).toHaveAccessibleDescription(line);
+      const again = () => screen.getByRole('button', { name: 'Roll again' });
+      await user.click(again());
+      const question = screen.getByRole('alertdialog', { name: `Replace ${friend.name}'s scores?` });
+      await user.click(within(question).getByRole('button', { name: 'Cancel' }));
+      expect(api.sendCommand).not.toHaveBeenCalled();
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+      await user.click(again());
+      api.sendCommand.mockResolvedValueOnce(accepted(withRecruit(game, recruit(6))));
+      await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Roll again' }));
+      await waitFor(() => expect(api.sendCommand).toHaveBeenCalledTimes(1));
+      expect(api.sendCommand.mock.calls[0]?.[1]).toEqual({ command_type: 'roll_recruit' });
+    });
+
+    it('is anyone’s once the friend is away or has left the game', async () => {
+      const { store, friend, add, line } = await opened();
+      const { table } = store.getState();
+      const gone = { user_id: friend.user_id, since: '2026-12-24T00:00:00Z', stepped_away: false };
+      act(() => store.setState({ away: [gone] }));
+      expect(screen.queryByText(line)).toBeNull();
+      expect(add()).not.toHaveAttribute('aria-disabled', 'true');
+      act(() => store.setState({ away: [] }));
+      expect(add()).toHaveAttribute('aria-disabled', 'true');
+      if (table === null) throw new Error('No table.');
+      const members = table.members.filter((member) => member.user_id !== friend.user_id);
+      act(() => store.setState({ table: { ...table, members } }));
+      expect(add()).not.toHaveAttribute('aria-disabled', 'true');
+    });
+
+    it('is anyone’s after a save took the game back, because the scores can be older than the roll', async () => {
+      const { store, add } = await opened();
+      const restored = {
+        seq: 991,
+        created_at: '2026-12-24T00:00:00Z',
+        user_id: null,
+        visibility: 'everyone',
+        to: [],
+        kind: 'system',
+        code: 'save_restored',
+        params: {},
+      } as unknown as FeedEntry;
+      act(() => store.setState((state) => ({ feed: [...state.feed, restored] })));
+      expect(add()).not.toHaveAttribute('aria-disabled', 'true');
+    });
   });
 
   it('shows the one reason of every class on Add to party alone', async () => {

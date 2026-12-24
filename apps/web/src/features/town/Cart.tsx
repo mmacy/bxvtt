@@ -169,7 +169,7 @@ function EquipRow({ report, bought }: { report: PurchaseReport; bought: Purchase
       { display: 'inline' },
     );
     if (result.status === 'accepted') setDone(true);
-    else if (result.status === 'refused' || result.status === 'error' || result.status === 'skipped') {
+    else {
       setError(result.message);
     }
   };

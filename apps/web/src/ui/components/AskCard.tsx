@@ -4,6 +4,7 @@ import { cx } from '../lib/cx';
 import { Avatar } from './Avatar';
 import { Button } from './Button';
 import type { BannerAnnounce } from './Feedback';
+import { ariaKeyShortcuts, Kbd } from './Kbd';
 import { Card } from './Surfaces';
 import styles from './AskCard.module.css';
 
@@ -48,6 +49,8 @@ export interface AskCardProps {
    * itself after a time. Pass `status` to the person who asked, who then hears each change to the wait.
    */
   announce?: BannerAnnounce;
+  /** The key that moves focus to the first button, as `Kbd` shows it. The card shows it while it has a button. */
+  shortcut?: string | string[];
   className?: string;
 }
 
@@ -66,6 +69,7 @@ export function AskCard({
   progress,
   people = [],
   announce = 'alert',
+  shortcut,
   className,
 }: AskCardProps) {
   const id = useId();
@@ -117,11 +121,14 @@ export function AskCard({
           )}
         </div>
         {answers.length > 0 && (
-          <div className={styles.answers}>
+          <div className={styles.answers} data-ask-answers="">
             {answers.map((answer, index) => (
               <Button
                 key={index}
                 size="sm"
+                aria-keyshortcuts={
+                  index === 0 && shortcut !== undefined ? ariaKeyShortcuts(shortcut) : undefined
+                }
                 loading={sending === index}
                 disabled={sending !== null && sending !== index}
                 onClick={() => {
@@ -135,6 +142,7 @@ export function AskCard({
           </div>
         )}
       </div>
+      {shortcut !== undefined && answers.length > 0 && <Kbd keys={shortcut} decorative />}
     </Card>
   );
 }

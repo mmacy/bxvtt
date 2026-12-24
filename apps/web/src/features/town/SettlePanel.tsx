@@ -63,7 +63,7 @@ export function useSettlement(): Settlement {
       clearBonuses();
       setReceipt(receiptOf(result.result.events, party));
     } else if (result.status === 'error') setError(underTitle(result.problem));
-    else if (result.status !== 'conflict') setError(result.message);
+    else setError(result.message);
   };
 
   return {

@@ -196,6 +196,8 @@ function refusalOf(
       return new ApiError('forbidden', STEPPED_AWAY.orders);
     case 'played':
       return othersMember(ctx, live, ruling.playerId, memberId);
+    case 'no_member':
+      return new ApiError('forbidden', 'You have no character in the party.');
     case 'no_living_member':
       return new ApiError('forbidden', 'You have no living character in the party.');
   }

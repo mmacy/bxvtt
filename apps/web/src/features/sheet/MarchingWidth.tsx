@@ -64,8 +64,7 @@ export function MarchingWidth() {
       { command_type: 'set_party_columns', columns: next === SPACE ? null : Number(next) },
       { display: 'inline' },
     );
-    if (result.status === 'refused' || result.status === 'error' || result.status === 'skipped')
-      setError(result.message);
+    if (result.status !== 'accepted') setError(result.message);
   };
 
   return (

@@ -280,7 +280,7 @@ export type OrderRuling =
   /** Someone who is here gives the member's orders. */
   | { allowed: false; because: 'played'; playerId: string }
   /** The person may give no living member's orders, so they don't act for the party. */
-  | { allowed: false; because: 'no_living_member' };
+  | { allowed: false; because: 'no_member' | 'no_living_member' };
 
 const YES: OrderRuling = { allowed: true, standsInFor: null };
 const STEPPED_AWAY: OrderRuling = { allowed: false, because: 'stepped_away' };
@@ -343,7 +343,12 @@ export function rulingForParty(question: OrdersQuestion): OrderRuling {
     .map((member) => orderedBy(view, seats, member.id));
   if (players.includes(userId)) return YES;
   if (!players.some((playerId) => playerId === null || question.isAway(playerId)))
-    return { allowed: false, because: 'no_living_member' };
+    return {
+      allowed: false,
+      because: view.party.some((member) => orderedBy(view, seats, member.id) === userId)
+        ? 'no_living_member'
+        : 'no_member',
+    };
   return question.steppedAway ? STEPPED_AWAY : YES;
 }
 

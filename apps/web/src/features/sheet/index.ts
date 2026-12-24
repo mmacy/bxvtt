@@ -1,4 +1,4 @@
-export { NewCharacterOverlay } from './NewCharacter';
+export { NewCharacterOverlay, WHEN_TO_ADD } from './NewCharacter';
 export { PartyPanel } from './PartyPanel';
 export { CharacterSheet } from './CharacterSheet';
 export type { CharacterSheetProps } from './CharacterSheet';

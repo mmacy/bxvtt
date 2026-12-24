@@ -104,7 +104,7 @@ function MemberExchange({
       const inexact = result.rejections.find((rejection) => rejection.code === 'town.exchange.inexact');
       const answer = inexact ? inexactAnswer(inexact, coins, target) : null;
       setRefusal({ text: answer?.text ?? result.message, fix: answer?.fix ?? null, into: target });
-    } else if (result.status === 'error' || result.status === 'skipped') {
+    } else if (result.message !== null) {
       setRefusal({ text: result.message, fix: null, into: target });
     }
   };

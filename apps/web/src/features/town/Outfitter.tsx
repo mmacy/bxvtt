@@ -1,7 +1,7 @@
 /** The outfitter: a catalog, item details, and a cart per party member, for buying a whole party's gear quickly. */
 import { count, formatCoins } from '@bxvtt/shared/text';
 import { useMemo, useRef, useState } from 'react';
-import { useNoReferee } from '@/app';
+import { noCharacterReason, useNoReferee, usePermissionContext } from '@/app';
 import { Badge, Banner, Button, EmptyState, Panel } from '@/ui';
 import { CartPanel, PurchaseCard } from './Cart';
 import { Catalog } from './Catalog';
@@ -30,6 +30,7 @@ export function Outfitter() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const asideRef = useRef<HTMLElement>(null);
   const noReferee = useNoReferee();
+  const noCharacter = noCharacterReason(usePermissionContext());
   const { buy, pending, reports, problems, dismiss, clearProblem, keepProblem } = usePurchase(items);
 
   const able = shoppers.filter((member) => shopRefusal(member) === null);
@@ -44,7 +45,7 @@ export function Outfitter() {
 
   if (buyer === null) {
     if (noReferee || shoppers.length > 0)
-      return <EmptyState icon="user" title="You have no living character in the party." />;
+      return <EmptyState icon="user" title={noCharacter ?? 'You have no living character in the party.'} />;
     return (
       <EmptyState
         icon="user"

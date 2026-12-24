@@ -256,7 +256,7 @@ function UseItemPopover({
       { display: 'inline' },
     );
     if (result.status === 'accepted') setOpen(false);
-    else if (result.status === 'refused' || result.status === 'error') setError(result.message);
+    else setError(result.message);
   };
   return (
     <BarPopover {...bar} label="Use an item" icon="potion" open={open} onOpenChange={setOpen}>
@@ -335,7 +335,7 @@ function ReadyItemPopover({
     if (result.status === 'accepted') {
       setOpen(false);
       if (free) setReadied(readiedSentence(result, ctx) ?? '');
-    } else if (result.status === 'refused' || result.status === 'error') setError(result.message);
+    } else setError(result.message);
   };
   return (
     <>
@@ -428,7 +428,7 @@ function GivePopover({
       { display: 'inline' },
     );
     if (result.status === 'accepted') setOpen(false);
-    else if (result.status === 'refused' || result.status === 'error') setError(result.message);
+    else setError(result.message);
   };
   return (
     <BarPopover {...bar} label="Give items" icon="hand" open={open} onOpenChange={setOpen}>
@@ -518,7 +518,7 @@ function DropPopover({
     if (result.status === 'accepted') {
       setOpen(false);
       setChosen([]);
-    } else if (result.status === 'refused' || result.status === 'error') setError(result.message);
+    } else setError(result.message);
   };
   return (
     <BarPopover

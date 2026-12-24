@@ -73,7 +73,7 @@ export function usePreparation(returnFocus: RefObject<HTMLElement | null>): {
             { display: 'inline' },
           );
           if (result.status === 'accepted') continue;
-          return { ok: false, message: result.status === 'conflict' ? null : result.message };
+          return { ok: false, message: result.message };
         }
         return DONE;
       } finally {

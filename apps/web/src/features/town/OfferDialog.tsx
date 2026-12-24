@@ -414,7 +414,7 @@ export function OfferDialog({ applicant, onClose, returnFocus }: OfferDialogProp
       // The sentence for a full party says everything, and the banner has a title of its own.
       const { problem } = result;
       setError(problem.code === 'party_invalid' ? problem.detail : underTitle(problem));
-    } else if (result.status !== 'conflict') setError(result.message);
+    } else setError(result.message);
   };
 
   const next = answer === null ? null : (able.find((member) => member.id !== answer.employer.id) ?? null);

@@ -65,6 +65,36 @@ test('friends see who plays whom, what a friend does, and who acted first', asyn
   await expect(line(ana.page)).toContainText('Ben moved the party first.');
 });
 
+test('two friends buy at the same moment, and both read what became of it', async ({ crew }) => {
+  const ana = await crew.person('Ana');
+  const ben = await crew.person('Ben');
+  const { tableId, game } = await startGameWithNoReferee({ starter: ana, friends: [ben] });
+  const second = game.view.party[1];
+  if (second === undefined) throw new Error('The party is too small.');
+  await ana.client.setSeat(tableId, second.id, ben.id);
+  for (const { page } of [ana, ben]) {
+    await openGame(page, tableId);
+    await page.getByRole('button', { name: /^Buy at / }).click();
+    await page
+      .getByRole('button', { name: /^Add .*torch/i })
+      .first()
+      .click();
+  }
+  // Ben's purchase reaches the server before Ana's, which was for the game as it was.
+  const buy = (page: Page) => page.getByRole('button', { name: /^Buy for / });
+  await ana.page.route(
+    '**/game/commands',
+    async (route) => {
+      await buy(ben.page).click();
+      await expect(ben.page.getByRole('region', { name: /'s purchase$/ })).toBeVisible();
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  await buy(ana.page).click();
+  await expect(ana.page.getByRole('region', { name: /'s purchase$/ })).toBeVisible();
+});
+
 test('a person steps away, a friend stands in, and they hear of it when they come back', async ({ crew }) => {
   const ana = await crew.person('Ana');
   const ben = await crew.person('Ben');
@@ -127,7 +157,8 @@ test('a friend joins a running game with no character and adds one in town', asy
   await openGame(ben.page, tableId);
   await expect(ana.page.getByText('Ben has no character in the party.')).toBeVisible();
   const panel = ben.page;
-  await expect(panel.getByText('You have no character in the party.')).toBeVisible();
+  const own = panel.getByRole('region', { name: 'Your characters' });
+  await expect(own).toContainText('You have no character in the party.');
   await expectAccessible(ben.page, 'no-character');
   await panel.getByRole('button', { name: 'Add a character' }).click();
   const dialog = panel.getByRole('dialog', { name: 'Add a character' });
@@ -148,7 +179,7 @@ test('a friend joins a running game with no character and adds one in town', asy
   await dialog.getByRole('radio', { name: 'Neutral' }).click();
   await dialog.getByRole('button', { name: 'Add to party' }).click();
   await expect(panel.getByRole('button', { name: 'Una', exact: true })).toBeFocused();
-  await expect(panel.getByText('You have no character in the party.')).toHaveCount(0);
+  await expect(own).toHaveCount(0);
   await expect(ana.page.getByText('Ben has no character in the party.')).toHaveCount(0);
   const now = await ben.client.getGame(tableId);
   expect(now.view.party).toHaveLength(game.view.party.length + 1);
@@ -197,13 +228,26 @@ test("a friend's roll clears the class another person chose, and the dialog says
   await mine.getByRole('radio', { name: 'Neutral' }).click();
 
   await ben.page.getByRole('button', { name: 'Add a character' }).click();
-  await at(ben.page).getByRole('button', { name: 'Roll again' }).click();
-  await expect(line(mine)).toHaveText(/Ben rolled new scores\.$/);
+  // The scores are Ana's while she is here.
+  await expect(line(at(ben.page))).toHaveText(/Ana rolled these scores\.$/);
+  await expect(at(ben.page).getByRole('button', { name: 'Add to party' })).toHaveAccessibleDescription(
+    'Ana rolled these scores.',
+  );
+  const replace = async (page: Page, name: string) => {
+    await at(page).getByRole('button', { name: 'Roll again' }).click();
+    const question = page.getByRole('alertdialog', { name: `Replace ${name}'s scores?` });
+    await question.getByRole('button', { name: 'Roll again' }).click();
+    await expect(question).toHaveCount(0);
+  };
+  await replace(ben.page, 'Ana');
+  await expect(line(mine)).toHaveText(/Ben rolled these scores\.$/);
   await expect(mine.getByRole('radio', { name: 'Fighter' })).not.toBeChecked();
   await expect(mine.getByRole('radio', { name: 'Neutral' })).toBeChecked();
   await expect(mine.getByRole('textbox', { name: 'Name' })).toHaveValue('Una');
   // Ben's own dialog doesn't tell him what he did.
   await expect(line(at(ben.page))).toHaveText('');
+  await replace(ana.page, 'Ben');
+  await expect(line(mine)).toHaveText('');
 
   // Ben's next roll reaches the server before Ana's character, who was for the scores that it replaces.
   await mine.getByRole('radio', { name: 'Fighter' }).click();
@@ -217,9 +261,14 @@ test("a friend's roll clears the class another person chose, and the dialog says
   );
   await mine.getByRole('button', { name: 'Add to party' }).click();
   await expect(mine.getByRole('radio', { name: 'Fighter' })).not.toBeChecked();
-  await expect(line(mine)).toHaveText(/Ben rolled new scores\.$/);
+  await expect(line(mine)).toHaveText(/Ben rolled these scores\.$/);
   const { view } = await ana.client.getGame(tableId);
   expect(view.party.map((member) => member.name)).not.toContain('Una');
+
+  // Once Ben is away, his scores are anyone's.
+  await ben.client.setAway(tableId, true);
+  await expect(line(mine)).toHaveText('');
+  await expect(mine.getByRole('button', { name: 'Add to party' })).toBeEnabled();
 });
 
 test('a person whose only character died leaves them in town and adds another, by keyboard on a phone', async ({
@@ -276,7 +325,9 @@ test('one person gives a character to another, and the starter removes a person'
   if (second === undefined) throw new Error('The party is too small.');
   await openGame(ana.page, tableId);
   await openGame(ben.page, tableId);
-  await expect(ben.page.getByText('You can add a character when the party is back in town.')).toBeVisible();
+  const when = 'You can add a character when the party is back in town.';
+  await expect(line(ben.page)).toHaveText(when);
+  await expect(ben.page.getByRole('region', { name: 'Your characters' })).toHaveText(when);
 
   await ana.page.getByRole('button', { name: second.name, exact: true }).click();
   await ana.page.getByRole('button', { name: `More actions for ${second.name}` }).click();
@@ -286,7 +337,7 @@ test('one person gives a character to another, and the starter removes a person'
   await expect(
     ana.page.getByRole('region', { name: 'Story' }).getByText(`Ana gave ${second.name} to Ben.`),
   ).toBeVisible();
-  await expect(ben.page.getByText('You can add a character when the party is back in town.')).toHaveCount(0);
+  await expect(ben.page.getByRole('region', { name: 'Your characters' })).toHaveCount(0);
 
   // Ben may not remove anyone.
   const bens = await openFriends(ben.page);

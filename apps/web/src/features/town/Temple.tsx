@@ -143,7 +143,7 @@ export function Temple() {
         title: `${row.title} for ${patient.name}`,
         lines: lines.length > 0 ? lines : ['Service complete.'],
       });
-    } else if (result.status === 'refused' || result.status === 'error' || result.status === 'skipped') {
+    } else if (result.message !== null) {
       setOutcome({
         tone: 'warning',
         title: `Couldn't treat ${patient.name}`,

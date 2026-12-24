@@ -73,6 +73,8 @@ let held: ReturnType<typeof setTimeout> | undefined;
 /** Drops the notice that waits, for a refusal that says itself what happened, as a walk's does. */
 export function dropHeldNotice(): void {
   clearTimeout(held);
+  // The notice can also arrive after the refusal.
+  namedAt = Date.now();
 }
 
 /**
@@ -137,7 +139,7 @@ function openSession(tableId: string, token: string): Entry {
 
   const offStatus = connection.onStatus((status, reason) => store.getState().setStatus(status, reason));
   const offAny = connection.onAny((message) => {
-    const { feed: feedBefore, restoreQuestion, walk } = store.getState();
+    const { feed: feedBefore, restoreQuestion, orderQuestions, walk } = store.getState();
     const hadFeed = feedBefore.length > 0;
     store.getState().receive(message);
     // A walk that ended here already shows nothing.
@@ -174,11 +176,14 @@ function openSession(tableId: string, token: string): Entry {
     }
     if (message.type === 'order_questions' && message.ended !== null) {
       const { table, user, baseTextContext } = store.getState();
+      const { ended } = message;
+      const asked = orderQuestions.find((question) => question.id === ended.id);
+      const memberId = asked?.command.character_id ?? null;
       const news =
-        table === null ? null : orderEndNotice(message.ended, table, user?.id ?? null, baseTextContext);
+        table === null ? null : orderEndNotice(ended, memberId, table, user?.id ?? null, baseTextContext);
       if (news !== null) {
         const line = useActionLine.getState();
-        if (line.onScreen) line.setNotice(news);
+        if (line.onScreen) line.setAnswer(news);
         else toast.info(news, { id: 'order-question' });
       }
     }

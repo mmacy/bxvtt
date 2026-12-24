@@ -284,7 +284,7 @@ describe.each([
     const first = await ask(alice, id, SEARCH);
     await bob.client.setAway(id, true);
     await pass(1000);
-    expect(await ended(open.alice)).toMatchObject({ id: first.id, reason: 'over' });
+    expect(await ended(open.alice)).toMatchObject({ id: first.id, reason: 'away' });
     expect(await outcome(alice.client.askOrder(id, SEARCH))).toBe(NOT_OFFERED);
     expect((await alice.client.sendCommand(id, SEARCH)).accepted).toBe(true);
     expect(await lastEntry(id)).toMatchObject({ user_id: alice.id, actor_id: ODO, for_user_id: bob.id });
@@ -313,7 +313,7 @@ describe.each([
     await pass(MINUTE);
     expect(server.server.ctx.game.orderQuestions.forPerson(id, bob.id)).toEqual([question]);
     await pass(MINUTE + 10_000);
-    expect(await ended(open.alice)).toMatchObject({ id: question.id, reason: 'over' });
+    expect(await ended(open.alice)).toMatchObject({ id: question.id, reason: 'away' });
     expect(open.alice.presence?.away?.map((person) => person.user_id)).toEqual([bob.id]);
   });
 
@@ -329,7 +329,7 @@ describe.each([
     const { id } = await begin();
     expect(await outcome(bob.client.askOrder(id, SEARCH))).toBe(NOT_OFFERED);
     expect(await outcome(cass.client.askOrder(id, SEARCH))).toBe(
-      'forbidden: You have no living character in the party.',
+      'forbidden: You have no character in the party.',
     );
     expect(await outcome(alice.client.askOrder(id, { ...SEARCH, character_id: 'character-0099' }))).toMatch(
       /^not_found/,

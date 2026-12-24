@@ -37,6 +37,7 @@ export {
   hasSteppedAway,
   isReferee,
   mayDecideFor,
+  noCharacterReason,
   orderableMemberIds,
   orderedMemberIds,
   partyFullReason,
@@ -149,6 +150,7 @@ export type {
 } from './adventureBook';
 export type { CompendiumEntry, SettingsTab, SheetTab, TableUiState } from './ui';
 export {
+  QUESTION_KEY,
   ShortcutLayer,
   formatShortcut,
   matchesShortcut,

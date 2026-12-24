@@ -1,10 +1,14 @@
-import { useEffect, useLayoutEffect } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import {
   getApi,
   personAt,
   reportError,
+  scopedStorage,
   useActionLine,
   useCaller,
+  useGame,
+  useGameMode,
+  useMySeats,
   useNoReferee,
   useOrderQuestions,
   useShortcut,
@@ -12,6 +16,7 @@ import {
   useTableDetail,
   useTableSettings,
   useTableStore,
+  useTableUser,
 } from '@/app';
 import { ActionBar, Avatar, StatusLine } from '@/ui';
 import { CombatActions, TacticalActions } from '@/features/combat';
@@ -24,6 +29,7 @@ import {
 } from '@/features/explore';
 import { useStory } from '@/features/feed';
 import { useFriendNews } from '@/features/friends';
+import { WHEN_TO_ADD } from '@/features/sheet';
 import { TownActions } from '@/features/town';
 import styles from './table.module.css';
 
@@ -64,6 +70,32 @@ function CallerStatus() {
   );
 }
 
+/** Where the browser keeps that a person has read the line of {@link useArrivalLine}, so a reload doesn't say it again. */
+const arrivals = scopedStorage('arrival', 'local');
+
+/**
+ * Tells a person who comes into a game with no referee while the party is out of town, and who has no character, when they
+ * can add one. The line says it once in each game, and the party column keeps saying it.
+ */
+function useArrivalLine(): void {
+  const noReferee = useNoReferee();
+  const inTown = useGameMode() === 'town';
+  const none = useMySeats().length === 0;
+  const me = useTableUser()?.id;
+  const session = useGame()?.session_id;
+  // Only what is so on arrival counts, not a character given away later or a party that sets out.
+  const [key] = useState(() => {
+    if (!noReferee || inTown || !none || me === undefined || session === undefined) return null;
+    const own = `${me}.${session}`;
+    return arrivals.read(own) === null ? own : null;
+  });
+  useEffect(() => {
+    if (key === null) return;
+    arrivals.write(key, true);
+    useActionLine.getState().setAnswer(WHEN_TO_ADD);
+  }, [key]);
+}
+
 /**
  * The line beside the actions: the person's own walk with **Stop**, what just happened, such as a refusal, a friend's
  * walk, the wait for a friend's answer with **Cancel**, what the control under the pointer does, or what a friend just
@@ -78,11 +110,19 @@ function ActionLine() {
   const notice = useActionLine((s) => s.notice);
   const hint = useActionLine((s) => s.hint);
   const setNotice = useActionLine((s) => s.setNotice);
+  const answer = useActionLine((s) => s.answer);
+  const setAnswer = useActionLine((s) => s.setAnswer);
   const setOnScreen = useActionLine((s) => s.setOnScreen);
   useLayoutEffect(() => {
     setOnScreen(true);
     return () => setOnScreen(false);
   }, [setOnScreen]);
+  useArrivalLine();
+  useEffect(() => {
+    if (answer === null) return;
+    useMapFeedback.getState().say(answer, 'answer');
+    setAnswer(null);
+  }, [answer, setAnswer]);
   useEffect(() => {
     if (message !== null) setNotice(null);
   }, [message, setNotice]);

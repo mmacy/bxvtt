@@ -230,6 +230,12 @@ export function useExploreSend(): {
           const line = outcomeLine(result.result.events, result.result.messages, ctxRef.current);
           if (line) say(line, 'info');
         }
+      } else if (result.status === 'conflict' || result.status === 'skipped') {
+        // A walk says itself how it ended, and an extra repeat of a held key says nothing.
+        const silent = options.walk !== undefined || options.repeatable === true;
+        const { message } = result;
+        if (noReferee && (onMap || onLine) && message !== null && !(result.status === 'skipped' && silent))
+          say(message);
       } else if (
         result.status === 'error' &&
         noReferee &&

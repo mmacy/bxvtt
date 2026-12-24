@@ -4,6 +4,7 @@ import { capitalizeFirst, count, formatInteger, joinList, shareShort, wagePhrase
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   levelClassLine,
+  noCharacterReason,
   partyFullReason,
   underTitle,
   useCanSend,
@@ -11,6 +12,7 @@ import {
   useFeed,
   useGame,
   useIsReferee,
+  usePermissionContext,
   usePlayerView,
   useSendCommand,
 } from '@/app';
@@ -82,10 +84,11 @@ function useOfferReason(): (applicant: ApplicantView) => string | null {
   const controllable = useControllableMembers();
   const referee = useIsReferee();
   const refusalReason = useOfferRefusal();
+  const noCharacter = noCharacterReason(usePermissionContext());
   const full = game === null ? null : partyFullReason(game);
   return (applicant) => {
     const mine = offerers(view?.party ?? [], controllable);
-    if (mine.length === 0) return 'You have no character in the party.';
+    if (mine.length === 0) return noCharacter ?? 'You have no character in the party.';
     if (full !== null) return full;
     const refusals = mine.map((member) => view?.town_offer_rejections?.[member.id]?.[applicant.id] ?? []);
     if (refusals.some((list) => list.length === 0)) return null;
@@ -169,7 +172,7 @@ export function Applicants() {
       const found = eventsOf(result.result.events, 'applicants_found').at(-1);
       if (found !== undefined) setHeard(searchResult(found));
     } else if (result.status === 'error') setError(underTitle(result.problem));
-    else if (result.status !== 'conflict') setError(result.message);
+    else setError(result.message);
   };
 
   const total = applicants.length;

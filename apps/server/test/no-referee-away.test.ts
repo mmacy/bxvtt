@@ -214,7 +214,7 @@ const equip = (character_id: string) => ({ command_type: 'equip_item', character
 const hold = { action: 'hold' } as const;
 const REST = { command_type: 'rest', kind: 'night' };
 const STEPPED = 'You stepped away, so you can give orders only for your own characters.';
-const NO_LIVING = 'You have no living character in the party.';
+const NO_MEMBER = 'You have no character in the party.';
 
 /** Runs something while the table's lock is held, and lets the lock go afterwards. */
 const underLock = async (id: string, work: () => Promise<void>): Promise<void> => {
@@ -376,7 +376,7 @@ describe('a person is away', () => {
       await pass(3 * MINUTE);
       // Alice is active and can act for the party, so nobody waits for Bob.
       expect(awayIds(open.cass)).toEqual([]);
-      expect(await refusal(act[where]())).toBe(NO_LIVING);
+      expect(await refusal(act[where]())).toBe(NO_MEMBER);
       open.alice.busy = false;
       await pass(2 * MINUTE + 10 * SECOND);
       expect(awayIds(open.cass)).toEqual([bob.id]);
@@ -440,7 +440,7 @@ describe('a person is away', () => {
 describe('standing in for a person who is away', () => {
   it('gives their characters orders in town and in the dungeon, and the feed names both', async () => {
     const { id } = await begin();
-    expect(await refusal(send(cass, id, REST))).toBe(NO_LIVING);
+    expect(await refusal(send(cass, id, REST))).toBe(NO_MEMBER);
     await bob.client.setAway(id, true);
     await must(alice, id, unequip(ODO));
     expect(await lastGameEntry(cass, id)).toMatchObject({
@@ -465,7 +465,7 @@ describe('standing in for a person who is away', () => {
     expect(await lastGameEntry(cass, id)).toMatchObject({ actor_id: ODO, for_user_id: bob.id });
     await bob.client.setAway(id, false);
     expect(await refusal(send(alice, id, unequip(ODO)))).toBe('Bob plays Odo.');
-    expect(await refusal(send(cass, id, REST))).toBe(NO_LIVING);
+    expect(await refusal(send(cass, id, REST))).toBe(NO_MEMBER);
   });
 
   it('is only for someone who is here, and the person who stepped away still gives their own orders', async () => {

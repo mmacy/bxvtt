@@ -23,10 +23,12 @@ const DARK = {
 
 it('tells the person who asked of a no and of a refusal by the game, and tells the friend nothing', () => {
   const said = (ended: OrderQuestionEnd, reader = ana) =>
-    orderEndNotice(ended, table, reader?.user_id ?? null, ctx);
+    orderEndNotice(ended, 'character-0002', table, reader?.user_id ?? null, ctx);
   expect(said(end({ reason: 'refused' }))).toBe(`${ben?.name} said not now.`);
   expect(said(end({ rejections: [DARK] }))).toBe("It's too dark for Fennick Rye.");
   expect(said(end({ rejections: [DARK] }), ben)).toBeNull();
+  expect(said(end({ reason: 'away' }))).toBe(`${ben?.name} is away. Anyone can give orders for Fennick Rye.`);
+  expect(said(end({ reason: 'away' }), ben)).toBeNull();
   // The story tells an order that the game took, and the screen shows every other end.
   for (const reason of ['answered', 'withdrawn', 'over'] as const) expect(said(end({ reason }))).toBeNull();
 });

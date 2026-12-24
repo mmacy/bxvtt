@@ -36,7 +36,7 @@ export function mayChange(
 }
 
 /**
- * Whether the page offers **Roll the party again**: the game rolled every character, and at least one is the person's to
+ * Whether the page offers to roll again: the game rolled every character, and at least one is the person's to
  * change.
  *
  * @param table - The game.
@@ -47,6 +47,21 @@ export function mayRollAgain(table: Pick<TableDetail, 'roster' | 'members'>, use
     table.roster.every((entry) => entry.ready_made === true) &&
     table.roster.some((entry) => mayChange(entry, table.members, userId))
   );
+}
+
+/**
+ * What the button that rolls again says. For the person who began the game, while every character is theirs to change, it
+ * rolls the party again. For anyone else it rolls only their own.
+ *
+ * @param table - The game.
+ * @param userId - The person.
+ */
+export function rollAgainLabel(
+  table: Pick<TableDetail, 'roster' | 'members' | 'created_by'>,
+  userId: string | null,
+): string {
+  const all = table.roster.every((entry) => mayChange(entry, table.members, userId));
+  return table.created_by === userId && all ? 'Roll the party again' : 'Roll again';
 }
 
 /**

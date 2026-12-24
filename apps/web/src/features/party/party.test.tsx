@@ -6,7 +6,14 @@ import { resetMyCharacters, useIdentity } from '@/app';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
 import { PartyPage } from './PartyPage';
-import { beginBlock, characterLine, friendsWithoutCharacter, mayRollAgain, refusalOf } from './party';
+import {
+  beginBlock,
+  characterLine,
+  friendsWithoutCharacter,
+  mayRollAgain,
+  rollAgainLabel,
+  refusalOf,
+} from './party';
 
 const lobby = fixtureSnapshot('lobby', 'player');
 const ME = lobby.user.id;
@@ -111,6 +118,18 @@ describe('who may do what', () => {
     expect(mayRollAgain({ members, roster: [entry('A', GONE, rolled)] }, ME)).toBe(true);
     expect(mayRollAgain({ members, roster: [entry('A', BEN, rolled)] }, ME)).toBe(false);
     expect(mayRollAgain({ members, roster: [entry('A', ME, rolled), entry('B')] }, ME)).toBe(false);
+  });
+
+  it('rolls the party again only for the person who began the game, while every character is theirs to change', () => {
+    const table = (created_by: string, ...roster: ReturnType<typeof entry>[]) => ({
+      members,
+      created_by,
+      roster,
+    });
+    expect(rollAgainLabel(table(ME, entry('A', ME), entry('B', GONE)), ME)).toBe('Roll the party again');
+    expect(rollAgainLabel(table(ME, entry('A', ME), entry('B', BEN)), ME)).toBe('Roll again');
+    expect(rollAgainLabel(table(BEN, entry('A', ME), entry('B', BEN)), ME)).toBe('Roll again');
+    expect(rollAgainLabel(table(BEN, entry('A', ME)), ME)).toBe('Roll again');
   });
 
   it('shows a refusal that the server worded as the whole message', () => {

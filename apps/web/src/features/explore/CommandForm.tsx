@@ -735,7 +735,7 @@ function CommandFormBody({ commandType, onDone }: { commandType: string; onDone:
     setError(null);
     const result = await send(commandFromValues(commandType, fields, values), { feedback: 'inline' });
     if (result.status === 'accepted') onDone();
-    else if (result.status === 'refused' || result.status === 'error') setError(result.message);
+    else setError(result.message);
   };
   return (
     <form

@@ -43,7 +43,7 @@ export function useRest(): {
         const after = { ...ctx, entryRounds: game.view.clock_rounds, restInTown: ctx.mode === 'town' };
         return { ok: true, outcome: outcomeText(events, messages, after, false) };
       }
-      return { ok: false, message: result.status === 'conflict' ? null : result.message };
+      return { ok: false, message: result.message };
     },
     [send, ctx],
   );
