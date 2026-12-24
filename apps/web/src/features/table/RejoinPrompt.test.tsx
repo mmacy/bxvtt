@@ -134,8 +134,8 @@ describe("a friend's question about an order", () => {
     // The page can have a button of the same name, so each answer says whose question it answers.
     const asks = 'Ruth wants Osric to search for secret doors.';
     expect(screen.getByRole('group', { name: asks })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: `Not now ${asks}` })).toHaveTextContent('Not now');
-    await user.click(screen.getByRole('button', { name: `Search ${asks}` }));
+    expect(screen.getByRole('button', { name: `Not now. ${asks}` })).toHaveTextContent('Not now');
+    await user.click(screen.getByRole('button', { name: `Search. ${asks}` }));
     expect(api.answerOrder).toHaveBeenCalledWith(store.getState().tableId, 'orq_1', 'agree');
     expect(api.sendCommand).not.toHaveBeenCalled();
   });
@@ -218,7 +218,9 @@ describe("a friend's question about an order", () => {
     });
     expect(screen.getByRole('group')).toHaveTextContent('Ruth wants Osric to talk to the goblins.');
     expect(screen.queryByRole('button', { name: 'Talk' })).toBeNull();
-    expect(screen.getByRole('button', { name: /^Talk Ruth wants/ })).toHaveTextContent('Talk');
+    expect(
+      screen.getByRole('button', { name: 'Talk. Ruth wants Osric to talk to the goblins.' }),
+    ).toHaveTextContent('Talk');
     await user.click(screen.getByRole('button', { name: /^Not now/ }));
     expect(api.answerOrder).toHaveBeenCalledWith(store.getState().tableId, 'orq_1', 'refuse');
   });

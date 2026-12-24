@@ -26,6 +26,9 @@ const FIXED_ACTS: Readonly<Record<string, string>> = {
   travel_to_town: 'took the party back to town',
 };
 
+/** The commands whose words start with "chose". */
+const CHOICES: ReadonlySet<string | null> = new Set(['engage_battle', 'parley', 'search']);
+
 /** What an entry says a person did, to follow their name with no full stop, or `null` for an act with no words here. */
 function actOf(entry: GameEntry, ctx: TextContext): string | null {
   // A friend who runs on in a chase is still fleeing.
@@ -96,6 +99,7 @@ export function actedFirstText(
   const name = table?.members.find((member) => member.user_id === first.user_id)?.name;
   if (name === undefined) return null;
   const entry = feed.find((candidate) => candidate.seq === first.seq);
-  const act = entry?.kind === 'game' ? actOf(entry, ctx) : null;
+  // After "chose", "first" would belong to what the friend chose: "Cy chose to fight first."
+  const act = entry?.kind === 'game' && !CHOICES.has(entry.command_type) ? actOf(entry, ctx) : null;
   return act === null ? `${name} acted first.` : `${name} ${act} first.`;
 }

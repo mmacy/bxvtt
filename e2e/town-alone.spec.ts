@@ -86,7 +86,7 @@ test('a person alone comes home hurt, heals, sells, buys, rests, readies a spell
     await expect(story(page).getByText('The party rests for a night.')).toHaveCount(0);
   });
 
-  await test.step('Rest and prepare gives the caster the one spell in the book', async () => {
+  await test.step('setting out gives the caster the one spell in the book', async () => {
     await main(page).getByRole('button', { name: "Open Edda's spells" }).waitFor();
     await setOut(page).click();
     await expect(leaving(page).getByRole('checkbox', { name: 'Prepare spells first' })).toBeChecked();

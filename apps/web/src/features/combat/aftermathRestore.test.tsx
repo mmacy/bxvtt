@@ -145,6 +145,8 @@ describe('the summary of a battle that ended before this browser opened the tabl
       const summary = within(await screen.findByRole('region', { name: 'The party escaped' }));
       expect(summary.queryAllByText('2 rounds')).toHaveLength(shown ? 1 : 0);
       expect(summary.queryAllByText('Party line')).toHaveLength(shown ? 1 : 0);
+      const replay = shown ? 'Replay last round' : 'Replay the chase';
+      expect(summary.getByRole('button', { name: /^Replay/ })).toHaveTextContent(replay);
     },
   );
 

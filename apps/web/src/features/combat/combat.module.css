@@ -1279,6 +1279,71 @@
   box-shadow: var(--focus-ring-inset);
 }
 
+/*
+ * The forms of the block where the page column is short of height, which `columnFit.ts` in the explore feature chooses.
+ * Each leaves out what the one before it does, and **Show more** brings all of it back.
+ */
+.met {
+  --met-line: var(--color-text);
+}
+
+.met:is([data-form='plain'], [data-form='short']):not([data-opened]) .metLine {
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--met-line);
+  transform: none;
+}
+
+.met:is([data-form='plain'], [data-form='short']):not([data-opened]) .metLine > * {
+  font-size: var(--text-sm);
+  line-height: var(--leading-snug);
+}
+
+.met:is([data-form='short'], [data-form='names']):not([data-opened]) .groupIntro,
+.met[data-form='names']:not([data-opened]) :is(.metLine, .refereeBlock) {
+  display: none;
+}
+
+.met:is([data-form='short'], [data-form='names']):not([data-opened]) .groupCards {
+  gap: var(--space-1);
+}
+
+.met:is([data-form='short'], [data-form='names']):not([data-opened]) .groupCard {
+  align-items: center;
+}
+
+.met:is([data-form='short'], [data-form='names']):not([data-opened]) .groupToken {
+  zoom: 0.6;
+}
+
+.met:is([data-form='short'], [data-form='names']):not([data-opened]) .groupInfo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-2);
+}
+
+/* The party's choices stay in sight while the column scrolls to what the reader opened. */
+.met[data-opened] > .metFoot {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  background: var(--color-surface-2);
+}
+
+/* The button keeps the heading's height as it comes and goes. */
+.metMore {
+  display: none;
+  margin-block: calc(-1 * var(--space-1));
+}
+
+.met[data-form='short']:not([data-opened]):has(.groupIntro) .metMore,
+.met[data-form='names']:not([data-opened]):has(.groupIntro, .metLine, .refereeBlock) .metMore,
+.met[data-opened='all'] .metMore {
+  display: inline-flex;
+}
+
 /* The card over the stage on a phone, no taller than the space it's given. */
 .metCard {
   overflow: hidden;

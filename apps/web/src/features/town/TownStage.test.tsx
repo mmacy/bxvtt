@@ -1,3 +1,4 @@
+import { BxvttProblemError } from '@bxvtt/shared/client';
 import type { GameEvent } from '@bxvtt/shared/protocol';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { ShortcutLayer, useRegisteredShortcuts } from '@/app';
@@ -218,7 +219,7 @@ describe('the town square', () => {
     expect(shortcuts.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
       'Heal',
       'Rest',
-      'Set out for the dungeon',
+      'Set out',
     ]);
     act(() => useTownUi.getState().setSection('temple'));
     expect(screen.queryByRole('button', { name: 'Sell treasure' })).not.toBeInTheDocument();
@@ -929,7 +930,7 @@ describe('the temple', () => {
         }),
       ]),
     );
-    expect(screen.getByText(/The whole party shares temple fees/)).toBeInTheDocument();
+    expect(screen.getByText('The whole party shares the fees.')).toBeInTheDocument();
     await user.click(await screen.findByRole('button', { name: /^Wren/ }));
     await user.click(screen.getByRole('button', { name: 'Buy cure light wounds for Wren' }));
     await waitFor(() =>
@@ -1052,7 +1053,7 @@ describe('spells to prepare', () => {
     return snapshot;
   }
 
-  it('warns on the town square with a button that rests for a night', async () => {
+  it('warns on the town square with a button that names the length of the rest', async () => {
     const snapshot = withMage();
     const { api, user, store } = setup(snapshot);
     const game = store.getState().game;
@@ -1060,10 +1061,10 @@ describe('spells to prepare', () => {
     expect(await screen.findAllByText('Spells to prepare')).toHaveLength(1);
     // The banner is the one place that says it.
     expect(screen.getAllByText(REST)).toHaveLength(1);
-    expect(screen.getAllByRole('button', { name: 'Rest for a night' })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: 'Rest 8 hours' })).toHaveLength(1);
     expect(screen.queryByText('Ready')).not.toBeInTheDocument();
     api.sendCommand.mockResolvedValue(accepted(game));
-    await user.click(screen.getAllByRole('button', { name: 'Rest for a night' })[0] as HTMLElement);
+    await user.click(screen.getAllByRole('button', { name: 'Rest 8 hours' })[0] as HTMLElement);
     await waitFor(() =>
       expect(api.sendCommand).toHaveBeenCalledWith(
         store.getState().tableId,
@@ -1079,7 +1080,7 @@ describe('spells to prepare', () => {
     makeCaster(snapshot, 'Wren', 'magic_user', { book: 1, slept: true });
     const { user } = setup(snapshot);
     expect((await screen.findAllByText('Wren can prepare spells.')).length).toBeGreaterThanOrEqual(1);
-    expect(screen.queryByRole('button', { name: 'Rest for a night' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Rest 8 hours' })).not.toBeInTheDocument();
     await user.click(screen.getAllByRole('button', { name: "Open Wren's spells" })[0] as HTMLElement);
     expect(useTableUi.getState().sheetMemberId).toBe('character-0002');
     expect(useTableUi.getState().sheetTab).toBe('spells');
@@ -1331,6 +1332,31 @@ describe('the temple and a dead member in a stored view', () => {
     await user.click(screen.getByRole('button', { name: 'Buy cure light wounds for Osric' }));
     expect(await screen.findByText("Couldn't treat Osric")).toBeInTheDocument();
     expect(api.sendCommand).toHaveBeenCalled();
+  });
+
+  it('names the friend who acted first, and nothing else, when a purchase comes too late', async () => {
+    const snapshot = withDeadOsric();
+    snapshot.table = { ...snapshot.table, kind: 'no_referee' };
+    const friend = snapshot.table.members.find((member) => member.user_id !== snapshot.user.id);
+    const { api, user, store } = setup(snapshot);
+    const game = store.getState().game;
+    if (!game || friend === undefined) throw new Error('No game.');
+    api.getGame.mockResolvedValue(game);
+    api.sendCommand.mockRejectedValue(
+      new BxvttProblemError({
+        type: 'about:blank',
+        title: 'Conflict',
+        status: 409,
+        code: 'revision_conflict',
+        detail: '',
+        acted_first: { user_id: friend.user_id, seq: 1 },
+      } as never),
+    );
+    await user.click(screen.getByRole('button', { name: CARD.temple }));
+    await user.click(await screen.findByRole('button', { name: /^Osric/ }));
+    await user.click(screen.getByRole('button', { name: 'Buy cure light wounds for Osric' }));
+    expect((await screen.findAllByText(`${friend.name} acted first.`)).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/^Couldn't treat/)).toBeNull();
   });
 });
 

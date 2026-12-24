@@ -14,6 +14,7 @@ import { ApiError, parseBody } from '../errors';
 import { inGame, NOT_OFFERED } from '../game-words';
 import { newId, now } from '../ids';
 import { checkHere, personName, restoreNeedsAgreement } from './authority';
+import { CancelledQuestions } from './cancelled-questions';
 import type { SaveService } from './saves';
 
 /** How long a question about restoring a save stays open. */
@@ -48,6 +49,7 @@ interface OpenQuestion {
  */
 export class RestoreQuestions {
   private readonly open = new Map<string, OpenQuestion>();
+  private readonly cancelled: CancelledQuestions;
   private readonly stopSweep: () => void;
 
   /**
@@ -58,6 +60,7 @@ export class RestoreQuestions {
     private readonly ctx: Context,
     private readonly saves: SaveService,
   ) {
+    this.cancelled = new CancelledQuestions(ctx);
     this.stopSweep = ctx.config.clock.every(SWEEP_MS, () => this.sweep());
   }
 
@@ -119,16 +122,14 @@ export class RestoreQuestions {
     this.ctx.tables.requireMember(tableId, user);
     const question = this.open.get(tableId);
     if (question?.id !== questionId) {
-      throw new ApiError('not_found', 'The question ended before you answered.', {
-        resource: 'question',
-        id: questionId,
-      });
+      throw this.cancelled.refusal(tableId, user.id, questionId);
     }
     this.ctx.away.ordered(tableId, user.id);
     // The screens offer the asker only a way to take it back, and nobody else that way.
     if ((answer === 'withdraw') !== (user.id === question.askerId))
       throw new ApiError('forbidden', NOT_OFFERED, { reason: 'not_offered' });
     if (answer === 'withdraw') {
+      this.cancelled.add(questionId, { tableId, askerId: user.id, playerId: null });
       this.end(tableId, 'withdrawn', { by: user.id });
       return null;
     }

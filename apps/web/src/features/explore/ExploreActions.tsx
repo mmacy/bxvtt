@@ -197,14 +197,19 @@ function RoomKey({
   return null;
 }
 
+/** The first button of a treasure or of dropped goods in a row that shows. */
+function treasureButton(): HTMLElement | null {
+  const buttons = document.querySelectorAll<HTMLElement>('[data-treasure-act]');
+  return Array.from(buttons).find((button) => button.closest('[data-past]') === null) ?? null;
+}
+
 /** Shows the room and puts focus on the first button of the treasure or the goods in it, once no dialog is open. */
 function focusTreasure(tries = 0): void {
-  if (tries === 0) {
-    setPageCollapsed(false);
-    if (document.querySelector('[data-treasure-act]') === null) useMapFeedback.getState().askForScene();
-  }
+  if (tries === 0) setPageCollapsed(false);
+  // The panel opens first, and then the list in it.
+  if (treasureButton() === null) useMapFeedback.getState().askForScene();
   requestAnimationFrame(() => {
-    const button = document.querySelector<HTMLElement>('[data-treasure-act]');
+    const button = treasureButton();
     if (tries < 60 && (button === null || document.querySelector('[role="dialog"]') !== null))
       focusTreasure(tries + 1);
     else button?.focus();

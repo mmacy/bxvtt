@@ -34,7 +34,7 @@
   color: var(--color-text-subtle);
 }
 
-/* Beside an encounter the page column gives the story its least height, so its newest line stays in sight. */
+/* The page column gives the story its least height, so its newest three lines stay in sight. */
 .listWrap {
   position: relative;
   flex: 1;

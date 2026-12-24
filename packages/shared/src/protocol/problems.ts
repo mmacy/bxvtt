@@ -31,7 +31,10 @@ export const PROBLEM_CODES = {
   host_key_required: 403,
   /** 403: a player sent a referee command. Extra member: `command_type`. */
   referee_command: 403,
-  /** 404: no resource the user can read has that ID, or no route has that path. Extra members: `resource`, `id`. */
+  /**
+   * 404: no resource the user can read has that ID, or no route has that path. Extra members: `resource`, `id`. For a
+   * question that the person who asked it cancelled, `name` is that person.
+   */
   not_found: 404,
   /** 404: the invite code matches no table. */
   invite_invalid: 404,

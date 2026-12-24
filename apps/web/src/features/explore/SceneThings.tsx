@@ -5,7 +5,7 @@
  */
 import type { TransitionView } from '@bxvtt/shared/bxapi';
 import { directionLabel, doorStateLabel } from '@bxvtt/shared/text';
-import { useId, type ReactNode } from 'react';
+import { useId, type ReactNode, type Ref } from 'react';
 import {
   cachesNotEmptied,
   calmGroups,
@@ -48,6 +48,7 @@ import {
   type ActionContext,
 } from './actions';
 import { CalmGroups } from './CalmGroups';
+import type { RowFit } from './columnFit';
 import { useSummaryPicksUp, useActionContext, useSessionDoors } from './hooks';
 import { doorLoreKey } from './levels';
 import { useFocusFallsToMap } from './mapFocus';
@@ -398,7 +399,7 @@ export function useThings(): Things | null {
  *   off. `null` while the party explores. In an encounter it doesn't hold for a feature's uses, because calm creatures
  *   don't stop them and bxapi's view has the answer for each.
  */
-export function ThingsList({ things, blocked = null }: { things: Things; blocked?: string | null }) {
+function ThingsList({ things, blocked = null }: { things: Things; blocked?: string | null }) {
   const { here, ctx, stairs, townExit, passages, doors, openTraps, openCaches, pile } = things;
   const { caches } = here;
   const usesBlocked = ctx.view.mode === 'encounter' ? null : blocked;
@@ -563,5 +564,52 @@ export function ThingsList({ things, blocked = null }: { things: Things; blocked
         <FeatureRow key={feature.id} feature={feature} here={here} ctx={ctx} blocked={usesBlocked} />
       ))}
     </ul>
+  );
+}
+
+/**
+ * The **Things here** list with the rows that fit, and **Show more** under them when some don't. `fitRows` in
+ * `columnFit.ts` measures the rows and takes those past the last out of reach.
+ */
+export function FoldedThings({
+  ref,
+  things,
+  blocked = null,
+  fit,
+  open,
+  onOpenChange,
+}: {
+  ref: Ref<HTMLDivElement>;
+  things: Things;
+  blocked?: string | null;
+  fit: RowFit;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const id = useId();
+  return (
+    <div>
+      <div
+        ref={ref}
+        id={id}
+        className={styles.foldedThings}
+        style={open || fit.rows === null ? undefined : { height: `${fit.height}px` }}
+      >
+        <ThingsList things={things} blocked={blocked} />
+      </div>
+      {(open || fit.rows !== null) && (
+        <Button
+          variant="ghost"
+          size="sm"
+          icon={open ? 'chevron-up' : 'chevron-down'}
+          className={styles.thingsMore}
+          aria-expanded={open}
+          aria-controls={id}
+          onClick={() => onOpenChange(!open)}
+        >
+          {open ? 'Show less' : 'Show more'}
+        </Button>
+      )}
+    </div>
   );
 }

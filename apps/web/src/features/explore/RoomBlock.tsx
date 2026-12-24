@@ -30,7 +30,9 @@ import { townText } from '@/features/town/services';
 import { useDungeonNames } from './hooks';
 import { playerLevelNames, qualifiedLevelLabel } from './levelNames';
 import { TownPeople } from './TownPeople';
-import { ThingsList, treasureTrapBadge, useThings, type Things } from './SceneThings';
+import { ALL_ROWS, FOLDED_LINES, useColumnFit } from './columnFit';
+import { useMapFeedback } from './feedback';
+import { FoldedThings, treasureTrapBadge, useThings, type Things } from './SceneThings';
 import styles from './explore.module.css';
 
 /** The place the party is in, as the head of the page column and the announcements name it. */
@@ -129,7 +131,8 @@ function RoomShortcut({ run }: { run: () => void }) {
  * The room at the top of the page column, in every mode: its name, its text on paper, and the things here with a button
  * for each act. In town it has the town's name and text, and the people and places there. During an encounter the things
  * stay, with their buttons off except for what the party can do beside calm creatures. The text folds to three lines in a
- * battle, and to two in an encounter when the things would otherwise be out of sight. The texts of a
+ * battle, and to two where the things don't all fit under the whole of it. Rows that still don't fit are behind
+ * **Show more**, and opening the text or the list lets the whole column scroll. The texts of a
  * dungeon and a level are in the story. While the last round of a fight plays, the block stays as it was before that
  * round.
  *
@@ -159,7 +162,26 @@ export function RoomBlock() {
   const body = useRef<HTMLDivElement>(null);
   const scrolls = useScrolls(body);
   useMoreEdge(body);
-  const [folded, setFolded] = useState<string | null>(null);
+  const paper = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const block = useRef<HTMLElement>(null);
+  // Another place or text, and the start and the end of an encounter, show everything folded again.
+  const openKey = place === null ? '' : `${place.key} ${mode === 'encounter'} ${place.text}`;
+  const [opened, setOpened] = useState({ key: openKey, text: false, things: false });
+  const open = opened.key === openKey ? opened : { key: openKey, text: false, things: false };
+  const fit = useColumnFit({ block, body, paper, list }, open.text || open.things);
+  // `Shift` `G` asks for a treasure's button, which can be in a row that doesn't show.
+  useEffect(
+    () =>
+      useMapFeedback.subscribe((now, before) => {
+        if (
+          now.sceneAsked !== before.sceneAsked &&
+          list.current?.querySelector('[data-past] [data-treasure-act]')
+        )
+          setOpened((was) => ({ key: openKey, text: was.key === openKey && was.text, things: true }));
+      }),
+    [openKey],
+  );
   const [focusTitle, setFocusTitle] = useState(0);
   const key = place?.key ?? null;
   // A new place's text starts at its top.
@@ -191,16 +213,17 @@ export function RoomBlock() {
       : null;
   const fighting = mode === 'battle' || mode === 'tactical';
   const listed = things !== null && things.rows > 0;
-  // Beside an encounter the things come before the whole of the text: when the column can't hold both, the text folds, and
-  // it stays folded for as long as the encounter lasts, so nothing moves.
-  const foldsNow =
-    mode === 'encounter' && listed ? (scrolls || folded === place.key ? place.key : null) : null;
-  if (foldsNow !== folded) setFolded(foldsNow);
-  const folds = (fighting && marks?.text !== true) || foldsNow !== null;
+  const folds = (fighting && marks?.text !== true) || (listed && fit.folds);
   const inTown = place.key === TOWN_PLACE;
   const hasText = place.text.trim() !== '';
   return (
-    <section className={styles.room} aria-labelledby={titleId} data-room="">
+    <section
+      ref={block}
+      className={styles.room}
+      aria-labelledby={titleId}
+      data-room=""
+      data-opened={open.text || open.things ? '' : undefined}
+    >
       <RoomShortcut
         run={() => {
           setPageCollapsed(false);
@@ -232,18 +255,29 @@ export function RoomBlock() {
           aria-labelledby={scrolls ? titleId : undefined}
         >
           {hasText && (
-            <Parchment variant="note">
+            <Parchment ref={paper} variant="note" className={styles.roomPaper}>
               {/* Other text, or another place, starts folded or open again as the mode has it. */}
               <Prose
                 key={`${place.key} ${place.text}`}
                 text={place.text}
                 variant="card"
-                {...(folds ? { clampLines: fighting ? 3 : 2 } : {})}
+                expanded={open.text}
+                onExpandedChange={(text) => setOpened({ ...open, text })}
+                {...(folds ? { clampLines: fighting ? 3 : FOLDED_LINES } : {})}
               />
             </Parchment>
           )}
           {inTown && <TownPeople />}
-          {listed && <ThingsList things={things} blocked={blocked} />}
+          {listed && (
+            <FoldedThings
+              ref={list}
+              things={things}
+              blocked={blocked}
+              fit={!open.things && (open.text || fit.besideOpen) ? ALL_ROWS : fit.rows}
+              open={open.things}
+              onOpenChange={(next) => setOpened({ ...open, things: next })}
+            />
+          )}
         </div>
       )}
     </section>

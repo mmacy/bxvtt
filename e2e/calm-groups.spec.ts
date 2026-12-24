@@ -1,14 +1,15 @@
 /**
  * Calm groups, in The Toll Road: parting from one, its row in the room, going up to it again, a walk past it, and a trap
- * that carries the party away during the meeting. Alone, with a friend, at 390 by 844, and at a table with a referee.
+ * that carries the party away during the meeting. Alone, with a friend, at 390 by 844, and at a table with a referee. The
+ * two samples' calm rooms show how the page column shares its height.
  */
 import type { Page } from '@playwright/test';
 import { describeViolations, liveTexts, seriousViolations } from './support/a11y';
 import { SCREENS_DIR } from './support/env';
 import { expect, test } from './support/fixtures';
-import { gameOnTheRoad, openGame, startGameWithNoReferee, tollRoad } from './support/game';
+import { force, gameOnTheRoad, openGame, startGameWithNoReferee, tollRoad } from './support/game';
 import { dungeonMap, expectPartyAt, openScene, scenePanel } from './support/map';
-import { enterDungeon, openTable, send, setupTable } from './support/table';
+import { ADVENTURES, enterDungeon, openTable, placeParty, send, setupTable } from './support/table';
 
 const PHONE = { viewport: { width: 390, height: 844 } };
 const LINE = 'Two keepers play dice on a barrel.';
@@ -70,6 +71,197 @@ const LONG_LINE =
 const LONG_SLATE =
   'A slate on a hook has the tolls in chalk: a copper for a foot, two for a hoof, a silver for a wheel, and nothing for the dead. Somebody has rubbed out the last line and written it again in a smaller hand.';
 
+/** What of the room's list and of the story a person can see. */
+function columnNow(page: Page) {
+  return page.evaluate(() => {
+    const inside = (box: DOMRect, frame: DOMRect) =>
+      box.top >= frame.top - 1 && box.bottom <= frame.bottom + 1 && box.height > 0;
+    const list = document.querySelector('ul[aria-label="Things here"]');
+    const block = list?.closest('section')?.getBoundingClientRect();
+    const rows = [...(list?.children ?? [])].map((row) =>
+      getComputedStyle(row).visibility === 'hidden'
+        ? 'out'
+        : block !== undefined && inside(row.getBoundingClientRect(), block)
+          ? 'whole'
+          : 'cut',
+    );
+    // The story's lines of text that show whole.
+    const story = document.querySelector('[data-story-lines]');
+    const boxes: DOMRect[] = [];
+    if (story !== null) {
+      const frame = story.getBoundingClientRect();
+      const texts = document.createTreeWalker(story, NodeFilter.SHOW_TEXT);
+      while (texts.nextNode()) {
+        const range = document.createRange();
+        range.selectNodeContents(texts.currentNode);
+        for (const box of range.getClientRects()) if (inside(box, frame)) boxes.push(box);
+      }
+    }
+    let lines = 0;
+    let bottom = -Infinity;
+    for (const box of boxes.sort((a, b) => a.bottom - b.bottom)) {
+      if (box.top < bottom - 4) continue;
+      lines += 1;
+      bottom = box.bottom;
+    }
+    const scrolls = [...document.querySelectorAll('[data-room], [data-room] > div')].some(
+      (each) => each.scrollHeight > each.clientHeight + 1,
+    );
+    return { rows, lines, scrolls };
+  });
+}
+
+/** Expects whole rows, and **Show more** under them exactly when some don't show. */
+async function expectWholeRows(page: Page): Promise<void> {
+  const more = scenePanel(page).locator('[aria-controls]').filter({ hasText: 'Show more' });
+  await expect
+    .poll(async () => {
+      const { rows, scrolls } = await columnNow(page);
+      const marked = (await more.last().count()) > 0 && (await more.last().boundingBox());
+      const under = (await things(page).boundingBox())?.y ?? 0;
+      return {
+        cut: rows.includes('cut') || scrolls,
+        some: rows.includes('whole'),
+        marked: !rows.includes('out') || (marked !== false && marked !== null && marked.y > under),
+      };
+    })
+    .toEqual({ cut: false, some: true, marked: true });
+}
+
+const CALM_ROOMS = [
+  {
+    room: 'the counting room',
+    adventure: ADVENTURES.toll,
+    spot: { dungeon: 'bridge', level: 1, x: 12, y: 5 },
+    groups: ['Ink-stained clerk', 'Bandit'],
+    thing: 'A ledger lies open',
+  },
+  {
+    room: 'the Drain Folk warren',
+    adventure: ADVENTURES.bell,
+    spot: { dungeon: 'priory', level: 1, x: 25, y: 7 },
+    groups: ['Kobolds'],
+    thing: 'one dried frog',
+  },
+];
+
+for (const { room, adventure, spot, groups, thing } of CALM_ROOMS)
+  for (const kind of ['alone', 'at a table'] as const)
+    test(`${kind} in ${room} at 1280 by 720, the column cuts no row, and the story keeps three lines`, async ({
+      crew,
+    }) => {
+      const sam = await crew.person('Sam', { viewport: { width: 1280, height: 720 } });
+      const { page, client } = sam;
+      let tableId: string;
+      if (kind === 'alone') {
+        const started = await startGameWithNoReferee({ starter: sam, adventure });
+        tableId = started.tableId;
+        await enterDungeon(client, tableId, spot.dungeon);
+        await force(sam, started, [
+          {
+            command_type: 'place_party',
+            location: {
+              kind: 'dungeon',
+              dungeon_id: spot.dungeon,
+              level_number: spot.level,
+              position: [spot.x, spot.y],
+              facing: 'north',
+            },
+          },
+        ]);
+      } else {
+        const ruth = await crew.person('Ruth');
+        const setup = await setupTable({
+          referee: ruth,
+          players: [sam],
+          party: [{ owner: sam, name: 'Flarg', classId: 'fighter' }],
+          adventure,
+          seed: 7,
+        });
+        tableId = setup.table.id;
+        await enterDungeon(client, tableId, spot.dungeon);
+        await placeParty(ruth.client, tableId, spot);
+      }
+      if (kind === 'alone') await openGame(page, tableId);
+      else await openTable(page, `/tables/${tableId}`);
+      await send(client, tableId, { command_type: 'open_door', direction: 'north' });
+      const game = await send(client, tableId, { command_type: 'move_party', direction: 'north' });
+      expect(game.view.encounter?.stance).toBe('indifferent');
+
+      const met = encounter(page);
+      await expect(met.getByRole('heading', { name: 'The party meets' })).toBeInViewport({ ratio: 1 });
+      await expectWholeRows(page);
+      await expect(met.getByText('Indifferent', { exact: true })).toBeInViewport({ ratio: 1 });
+      for (const name of groups)
+        await expect(met.getByText(new RegExp(`^${name}`))).toBeInViewport({ ratio: 1 });
+      for (const name of ['Talk', 'Wait', 'Flee', 'Fight', 'Part ways'])
+        await expect(met.getByRole('button', { name, exact: true })).toBeInViewport({ ratio: 1 });
+      await expect.poll(async () => (await columnNow(page)).lines).toBeGreaterThanOrEqual(3);
+      if (kind === 'alone') await expect(row(page, thing)).toBeInViewport({ ratio: 1 });
+
+      // What the block leaves out comes back with Show more, and the column scrolls to it.
+      const intro = met.locator('[aria-label="Groups the party meets"] li').first();
+      const short = (await intro.boundingBox())?.height ?? 0;
+      await met.getByRole('button', { name: 'Show more' }).click();
+      await expect.poll(async () => (await intro.boundingBox())?.height ?? 0).toBeGreaterThan(short + 20);
+      await button(page, 'Part ways').scrollIntoViewIfNeeded();
+      await expect(button(page, 'Part ways')).toBeInViewport({ ratio: 1 });
+      await met.getByRole('button', { name: 'Show less' }).click();
+      await expectWholeRows(page);
+
+      await button(page, 'Part ways').click();
+      await expect(met).toHaveCount(0);
+      await expect(row(page, groups[0] ?? '')).toBeInViewport({ ratio: 1 });
+      await expectWholeRows(page);
+      await expect.poll(async () => (await columnNow(page)).lines).toBeGreaterThanOrEqual(3);
+    });
+
+test('Show more under the things opens the whole list, by keyboard, and on a phone too', async ({ crew }) => {
+  const wren = await crew.person('Wren', { viewport: { width: 1280, height: 720 } });
+  const { page, client } = wren;
+  const started = await startGameWithNoReferee({ starter: wren, adventure: ADVENTURES.toll });
+  const { tableId } = started;
+  await enterDungeon(client, tableId, 'bridge');
+  await force(wren, started, [
+    {
+      command_type: 'place_party',
+      location: {
+        kind: 'dungeon',
+        dungeon_id: 'bridge',
+        level_number: 1,
+        position: [12, 5],
+        facing: 'north',
+      },
+    },
+  ]);
+  await send(client, tableId, { command_type: 'open_door', direction: 'north' });
+  await send(client, tableId, { command_type: 'move_party', direction: 'north' });
+  await send(client, tableId, { command_type: 'part_ways' });
+  await openGame(page, tableId);
+  const ledger = row(page, 'A ledger lies open').getByRole('button', { name: 'Use' });
+  for (const [width, height] of [
+    [1280, 720],
+    [390, 844],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    if (width === 390) await openScene(page);
+    await expectWholeRows(page);
+    // Nobody reaches a row that doesn't show.
+    await expect(ledger).toHaveCount(0);
+    const more = scenePanel(page).getByRole('button', { name: 'Show more' }).last();
+    await more.focus();
+    await page.keyboard.press('Enter');
+    const less = scenePanel(page).getByRole('button', { name: 'Show less' });
+    await expect(less).toBeFocused();
+    await ledger.scrollIntoViewIfNeeded();
+    await expect(ledger).toBeInViewport({ ratio: 1 });
+    await page.screenshot({ path: `${SCREENS_DIR}/calm-room-open-${width}.png` });
+    await less.click();
+    await expect(more).toBeFocused();
+    await expectWholeRows(page);
+  }
+});
+
 test("beside a calm group each thing's line shows whole, and a list that goes on says so", async ({
   crew,
 }) => {
@@ -103,10 +295,10 @@ test("beside a calm group each thing's line shows whole, and a list that goes on
     [1280, 720],
   ] as const) {
     await page.setViewportSize({ width, height });
-    await expect(slate).toBeInViewport({ ratio: 1 });
-    // The list goes on under its edge only on the short screen, and the edge fades to say so.
-    const more = page.locator('[data-room] :is([data-more="end"], [data-more="both"])');
-    await expect(more).toHaveCount(height === 720 ? 1 : 0);
+    // Each row that shows is whole, and on the short screen the list ends with a button for the rest.
+    await expectWholeRows(page);
+    if (height === 900) await expect(slate).toBeInViewport({ ratio: 1 });
+    await expect.poll(async () => (await columnNow(page)).lines).toBeGreaterThanOrEqual(3);
     await page.screenshot({ path: `${SCREENS_DIR}/calm-long-${width}.png` });
   }
   await page.setViewportSize(PHONE.viewport);

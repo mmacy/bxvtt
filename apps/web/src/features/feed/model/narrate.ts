@@ -604,7 +604,7 @@ export function movementSteps(
   return { steps, checks };
 }
 
-/** A sentence for a run of party movement: "The party moves 6 steps and turns once, facing west." */
+/** A sentence for a run of party movement: "The party moves 6 steps and faces west." */
 export function movementRunText(steps: readonly PartyStep[]): string {
   const moves = steps.filter((step) => !step.turned).length;
   const turns = steps.length - moves;
@@ -621,8 +621,11 @@ export function movementRunText(steps: readonly PartyStep[]): string {
   if (turns === 0 && facings.size === 1 && last !== undefined && last.facing !== '') {
     return `The party moves ${moves} steps ${last.facing}.`;
   }
+  const moved = moves === 1 ? 'moves one step' : `moves ${moves} steps`;
+  if (moves > 0 && turns > 0 && last !== undefined && last.facing !== '')
+    return `The party ${moved} and faces ${last.facing}.`;
   const parts: string[] = [];
-  if (moves > 0) parts.push(moves === 1 ? 'moves one step' : `moves ${moves} steps`);
+  if (moves > 0) parts.push(moved);
   if (turns > 0) parts.push(turns === 1 ? 'turns once' : `turns ${turns} times`);
   const action = parts.length > 0 ? parts.join(' and ') : 'stays where it is';
   const facing = last && last.facing !== '' ? `, ${facingLabel(last.facing)}` : '';

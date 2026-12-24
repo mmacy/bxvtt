@@ -443,7 +443,10 @@ function textInGame(problem: Problem): ProblemText | null {
       };
     case 'not_found':
       if (problem.resource === 'question')
-        return { title: 'The question ended before you answered', detail: '' };
+        return {
+          title: name == null ? 'The question ended before you answered' : `${name} cancelled the question.`,
+          detail: '',
+        };
       // The server says which: an adventure of the person's own, or something of the game's that is gone.
       return problem.resource === 'adventure' ? wholeSentence(problem.detail) : null;
     case 'walk_stopped':

@@ -203,9 +203,8 @@ function EquipRow({ report, bought }: { report: PurchaseReport; bought: Purchase
   );
 }
 
-/** What one purchase changed: what was bought, the purse before and now, and a way to equip it at once. */
+/** What one purchase changed: what was bought, the purse before and after it, and a way to equip it at once. */
 export function PurchaseCard({ report, onDismiss }: { report: PurchaseReport; onDismiss: () => void }) {
-  const member = usePartyMember(report.memberId);
   const equippable = report.bought.filter((item) => isEquippable(item.itemType));
   return (
     <section className={styles.report} aria-label={`${report.memberName}'s purchase`}>
@@ -217,12 +216,12 @@ export function PurchaseCard({ report, onDismiss }: { report: PurchaseReport; on
         </ul>
         <IconButton icon="close" size="sm" label="Close" onClick={onDismiss} />
       </header>
-      {member !== null && formatCoins(readPurse(member)) !== formatCoins(report.purseBefore) && (
+      {formatCoins(report.purseAfter) !== formatCoins(report.purseBefore) && (
         <div className={styles.purseChange}>
           <span className={styles.purseWas}>{formatCoins(report.purseBefore)}</span>
           <span aria-hidden="true">→</span>
           <span className="visually-hidden">became</span>
-          <CoinPurse coins={readPurse(member)} showEmpty={false} />
+          <CoinPurse coins={report.purseAfter} showEmpty={false} />
         </div>
       )}
       {equippable.length > 0 && (

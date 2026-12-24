@@ -697,6 +697,17 @@
   min-height: 0;
 }
 
+/* A tall panel scrolls as one page under its header. */
+.scene[data-tall='true'] .sceneContent {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.scene[data-tall='true'] .sceneContent > .sceneBody {
+  flex: none;
+  overflow: visible;
+}
+
 /* The text the players read, which scrolls under the fixed header, above the fixed list. */
 .sceneBody {
   flex: 1 1 auto;
@@ -705,15 +716,6 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
-}
-
-/* On a phone a long list of what's here leaves the text two lines, and the list scrolls. */
-.scene[data-compact='true'] .sceneBody[data-over] {
-  min-height: calc(2 * var(--space-6) + 2 * var(--space-3) + var(--space-3));
-}
-
-.scene[data-compact='true'] .sceneBody[data-over] ~ .sceneFooter {
-  flex-shrink: 1;
 }
 
 /* The card's overflow would clip an outline, so a body that scrolls shows its focus inside. */
@@ -776,20 +778,11 @@
   padding-bottom: var(--space-3);
 }
 
-/* The list of what's here, which stays in reach however long the text is. */
+/* The list of what's here, in whole rows, which stays in reach however long the text is. */
 .sceneFooter {
   flex: none;
-  max-height: 50%;
   padding: var(--space-2) var(--space-3) var(--space-3);
   border-top: var(--border-hair) solid var(--color-border);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-
-/* A list longer than half the card scrolls, and the card's overflow would clip an outline. */
-.sceneFooter:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring-inset);
 }
 
 /* With no text above it, the list sits under the header as it always did. */
@@ -804,6 +797,21 @@
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+/* The rows that fit. The rest keep their size, so they can be measured again, but nobody sees or reaches them. */
+.foldedThings {
+  overflow: clip;
+  overflow-clip-margin: var(--space-1);
+}
+
+[data-past] {
+  visibility: hidden;
+}
+
+.thingsMore {
+  margin-top: var(--space-1);
+  margin-inline-start: calc(-1 * var(--space-2));
 }
 
 .sceneList:empty {
@@ -1083,7 +1091,7 @@
 }
 
 /* The room at the top of the page column. The story under it keeps at least its own third of the column, except in an
-   encounter, where `.page` in the table's styles shares the column out. */
+   encounter. `columnFit.ts` shares the column out, and `.page` in the table's styles has what it can't fit scroll. */
 .room {
   display: flex;
   flex: none;
@@ -1132,6 +1140,20 @@
   overflow-y: auto;
   padding: 0 var(--space-4) var(--space-3);
   scrollbar-width: thin;
+}
+
+/* Where the things still don't fit under a folded text, its paper gives up most of its margin. */
+.room[data-tight] .roomPaper {
+  padding-block: var(--space-2) var(--space-1);
+}
+
+.room[data-tight] .roomBody {
+  padding-bottom: var(--space-1);
+}
+
+/* The column scrolls once the reader opens a part of it. */
+.room[data-opened] .roomBody {
+  overflow: visible;
 }
 
 .roomBody:focus-visible {

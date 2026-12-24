@@ -1,11 +1,10 @@
 /** Sending a rest, and saying what it did. */
-import { restKindLabel } from '@bxvtt/shared/text';
 import { useCallback } from 'react';
-import { useNoReferee, useSendCommand, useTextContext } from '@/app';
+import { useNoReferee, usePlayerView, useSendCommand, useTextContext } from '@/app';
 import { contextAfter, outcomeText, useMapFeedback } from '@/features/explore';
 import { useStoryShown } from '@/features/feed';
 import { toast } from '@/ui';
-import type { RestKind } from './restPreview';
+import { restLengthLabel, type RestKind } from './restPreview';
 
 /** What came of a rest or a preparation. `message` is the reason it failed, or `null` when a notice already says it. */
 export type StepResult = { ok: true } | { ok: false; message: string | null };
@@ -13,9 +12,10 @@ export type StepResult = { ok: true } | { ok: false; message: string | null };
 /** What came of a rest. `outcome` is what the rest did, for a screen that doesn't show the story. */
 type RestResult = { ok: true; outcome: string | null } | { ok: false; message: string | null };
 
-/** What the button of a kind of rest says, such as "Rest for a night". */
-export function restActionLabel(kind: string): string {
-  return `Rest for ${restKindLabel(kind).toLowerCase()}`;
+/** What a button that rests the party for a night says, with the length that the rest card shows: "Rest 8 hours". */
+export function useNightRestLabel(): string {
+  const view = usePlayerView();
+  return `Rest ${restLengthLabel(view?.rests ?? [], 'night').toLowerCase()}`;
 }
 
 /** The command for a rest. A rest of one day leaves out `days`, as bxapi writes it. */

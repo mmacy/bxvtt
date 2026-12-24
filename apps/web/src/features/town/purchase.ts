@@ -16,8 +16,9 @@ export interface PurchaseReport {
   memberName: string;
   /** The sentences that describe the purchase. */
   lines: string[];
-  /** What the buyer carried in coins before. */
+  /** What the buyer carried in coins before the purchase and after it, whatever anyone buys later. */
   purseBefore: Purse;
+  purseAfter: Purse;
   /** The items bought, one entry for each kind. */
   bought: Array<{ id: string; name: string; itemType: string; lots: number }>;
 }
@@ -73,7 +74,7 @@ export function usePurchase(items: readonly ShopItem[]) {
   const [problems, setProblems] = useState<PurchaseProblem[]>([]);
 
   const buyFor = useCallback(
-    async (memberId: string): Promise<void> => {
+    async (memberId: string, firstReport: number): Promise<void> => {
       // Each purchase draws on every purse, so one that follows another reads the party as it is by then.
       const partyNow = (): readonly MemberView[] => store.getState().game?.view.party ?? [];
       const member = partyNow().find((candidate) => candidate.id === memberId);
@@ -87,6 +88,7 @@ export function usePurchase(items: readonly ShopItem[]) {
         { display: 'inline' },
       );
       if (result.status === 'accepted') {
+        const after = result.result.game.view.party.find((candidate) => candidate.id === member.id);
         const sentences = describeEvents(result.result.events, ctx, {
           messages: result.result.messages,
           only: 'player',
@@ -99,6 +101,7 @@ export function usePurchase(items: readonly ShopItem[]) {
             memberName: member.name,
             lines: sentences,
             purseBefore,
+            purseAfter: after === undefined ? purseBefore : readPurse(after),
             bought: lines.map((line) => ({
               id: line.item.summary.id,
               name: line.item.summary.name,
@@ -109,8 +112,8 @@ export function usePurchase(items: readonly ShopItem[]) {
           ...previous.filter((report) => report.memberId !== member.id),
         ]);
       } else {
-        // An earlier receipt would read as this purchase's.
-        setReports((previous) => previous.filter((report) => report.memberId !== member.id));
+        // A receipt from before this try would read as this purchase's, whoever it is for.
+        setReports((previous) => previous.filter((report) => report.id >= firstReport));
         if (result.message === null) return;
         const { message } = result;
         const rejections = result.status === 'refused' ? result.rejections : [];
@@ -134,9 +137,10 @@ export function usePurchase(items: readonly ShopItem[]) {
     async (memberIds: readonly string[]): Promise<void> => {
       // A refusal is about the last try, so it goes with the next one, whoever buys.
       setProblems([]);
+      const firstReport = nextReportId;
       for (const [index, id] of memberIds.entries()) {
         if (index > 0) await new Promise((resolve) => setTimeout(resolve, PAUSE_MS));
-        await buyFor(id);
+        await buyFor(id, firstReport);
       }
     },
     [buyFor],

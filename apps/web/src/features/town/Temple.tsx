@@ -99,7 +99,7 @@ export function Temple() {
   const [outcome, setOutcome] = useState<{
     tone: 'success' | 'warning';
     title: string;
-    lines: string[];
+    lines?: string[];
   } | null>(null);
 
   const prices = view?.town_healing_prices ?? {};
@@ -144,7 +144,9 @@ export function Temple() {
         title: `${row.title} for ${patient.name}`,
         lines: lines.length > 0 ? lines : ['Service complete.'],
       });
-    } else if (result.message !== null) {
+    } else if (result.status === 'conflict') {
+      if (result.message !== null) setOutcome({ tone: 'warning', title: result.message });
+    } else {
       setOutcome({
         tone: 'warning',
         title: `Couldn't treat ${patient.name}`,
@@ -201,7 +203,7 @@ export function Temple() {
       {outcome !== null && (
         <div ref={bringIntoView}>
           <Banner tone={outcome.tone} title={outcome.title} onDismiss={() => setOutcome(null)}>
-            {outcome.lines.map((line) => (
+            {outcome.lines?.map((line) => (
               <span key={line} className={styles.line}>
                 {line}
               </span>
@@ -290,7 +292,7 @@ export function Temple() {
             </div>
           </Panel>
           <Panel title="Who pays">
-            <p className={styles.pays}>The whole party shares temple fees.</p>
+            <p className={styles.pays}>The whole party shares the fees.</p>
             <ul className={styles.purses}>
               {party.map((member) => (
                 <li key={member.id} className={styles.purseLine}>

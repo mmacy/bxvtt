@@ -404,7 +404,7 @@ const payload = {
   author: 'Produced by Slophaus Games, with the assistance of AI: Claude Fable 5.2 and Claude Opus 5.6.',
   document_version: '1.0',
   description:
-    'Bandits have taken the toll tower on Crookback Bridge, and they charge whatever they like to cross the gorge. A short adventure for four to six characters of first or second level, written to be played in about an hour.',
+    'Bandits have taken the toll tower on Crookback Bridge, and they charge whatever they like to cross the gorge.',
   hooks: [
     'Reeve Odo Pell of Wethercote wants the bandits off the bridge and the east portcullis raised, so the carts can run again.',
     'Miller Aske refused to pay the toll. The bandits took his strongbox and threw his cart into the river, and he wants the box back.',
